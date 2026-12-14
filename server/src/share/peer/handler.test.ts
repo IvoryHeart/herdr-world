@@ -1,9 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { SHARE_SCOPES } from "../../../../shared/shareGrants";
 import { VERBS } from "../../verbs/registry";
 import type { PeerIdentity, Verified } from "../identity/identity";
 import type { ShareChange } from "../../storage/share-store";
 import { createPeerHandler, type PeerOperations, PeerRefusal } from "./handler";
-import { PEER_CALLS, PEER_LIMITS, type PeerCall, peerPath } from "./protocol";
+import {
+  LOGIN_CALL,
+  PEER_CALLS,
+  PEER_LIMITS,
+  type PeerCall,
+  peerPath,
+} from "./protocol";
 import { createPeerSessions } from "./sessions";
 import {
   acceptedShare,
@@ -14,10 +21,13 @@ import {
   SHARE_UID,
 } from "./testing/shares";
 
+const EVERY = [...SHARE_SCOPES];
 const ADDRESS = "198.51.100.7";
 const BODIES: Record<PeerCall, object> = {
-  "share.accept": {},
+  "share.accept": { member: { world: "worlddevb", name: "Dev B" } },
   "share.state": {},
+  "share.leave": {},
+  "share.login": {},
   "asks.list": {},
   "asks.answer": { id: "q-1", answer: "Yes" },
   "asks.dismiss": { id: "q-1" },
@@ -30,6 +40,7 @@ function endpoint(
     who?: Verified<PeerIdentity>;
     self?: string | null;
     operations?: Partial<PeerOperations>;
+    upgrade?: boolean;
   } = {},
 ) {
   const clock = { now: 0 };
@@ -40,6 +51,7 @@ function endpoint(
   const asked: string[] = [];
   const ran: PeerCall[] = [];
   const logs: string[] = [];
+  const logins = { cancelled: 0 };
   const noted = (call: PeerCall) => async () => {
     ran.push(call);
     return {};
@@ -55,9 +67,19 @@ function endpoint(
     self: () => (options.self === undefined ? DEV_A.node : options.self),
     shares,
     sessions,
+    logins: {
+      async prepare() {
+        ran.push("share.login");
+        return {
+          start: () => ({ received() {}, closed() {} }),
+          cancel: () => void logins.cancelled++,
+        };
+      },
+    },
     operations: {
       "share.accept": noted("share.accept"),
       "share.state": noted("share.state"),
+      "share.leave": noted("share.leave"),
       "asks.list": noted("asks.list"),
       "asks.answer": noted("asks.answer"),
       "asks.dismiss": noted("asks.dismiss"),
@@ -65,31 +87,37 @@ function endpoint(
     },
     log: (message) => logs.push(message),
   });
-  const call = (
+  /** A login that became a stream answers as its connection does: 101. */
+  const call = async (
     name: PeerCall,
     init: RequestInit & { uid?: string; address?: string | null } = {},
-  ) => {
+  ): Promise<{ status: number; json(): unknown; text(): unknown }> => {
     const { uid = SHARE_UID, address = ADDRESS, ...rest } = init;
-    return handle(
+    const reply = await handle(
       new Request(`http://peer.example.test${peerPath(uid, name)}`, {
-        method: "POST",
-        body: JSON.stringify(BODIES[name]),
+        ...(name === LOGIN_CALL
+          ? { method: "GET", headers: { upgrade: "websocket" } }
+          : { method: "POST", body: JSON.stringify(BODIES[name]) }),
         ...rest,
       }),
       address,
+      () => options.upgrade ?? true,
     );
+    return reply ?? { status: 101, json: () => ({}), text: () => "" };
   };
-  return { call, handle, shares, sessions, asked, ran, logs, clock };
+  return { call, handle, shares, sessions, asked, ran, logs, clock, logins };
 }
+/** What each call answers when it went well. */
+const went = (name: PeerCall) => (name === LOGIN_CALL ? 101 : 200);
 
 const UNIFORM = { ok: false, error: "refused" };
 
 describe("who is admitted", () => {
   test("the verified person on their own computer, with a live grant, reaches each call", async () => {
     for (const name of PEER_CALLS) {
-      const peer = endpoint();
+      const peer = endpoint({ share: acceptedShare({ scopes: EVERY }) });
       const reply = await peer.call(name);
-      expect([name, reply.status]).toEqual([name, 200]);
+      expect([name, reply.status]).toEqual([name, went(name)]);
       expect(peer.ran).toEqual([name]);
       expect(peer.asked).toEqual([ADDRESS]);
     }
@@ -172,6 +200,9 @@ describe("who is admitted", () => {
     const peer = endpoint();
     for (const [method, path] of [
       ["GET", peerPath(SHARE_UID, "asks.list")],
+      // A login is a GET that asks to become a WebSocket, and nothing else.
+      ["GET", peerPath(SHARE_UID, "share.login")],
+      ["POST", peerPath(SHARE_UID, "share.login")],
       ["POST", "/"],
       ["POST", "/ws"],
       ["POST", "/api/world/ask-peers"],
@@ -184,7 +215,7 @@ describe("who is admitted", () => {
         new Request(`http://peer.example.test${path}`, { method }),
         ADDRESS,
       );
-      expect([path, reply.status]).toEqual([path, 403]);
+      expect([path, reply?.status]).toEqual([path, 403]);
     }
     expect((await peer.call("share.state", { address: null })).status).toBe(
       403,
@@ -213,6 +244,27 @@ describe("what an admitted person may do", () => {
     for (const name of ["asks.list", "asks.answer", "asks.dismiss"] as const)
       expect((await peer.call(name)).status).toBe(403);
     expect(peer.ran).toEqual(["share.state"]);
+  });
+
+  test("only join opens a login: no other scope, alone or together, reaches the container", async () => {
+    const others = EVERY.filter((scope) => scope !== "join");
+    for (const scopes of [others, ...others.map((scope) => [scope])]) {
+      const peer = endpoint({ share: acceptedShare({ scopes }) });
+      expect([scopes, (await peer.call("share.login")).status]).toEqual([
+        scopes,
+        403,
+      ]);
+      expect(peer.ran).toEqual([]);
+    }
+  });
+
+  test("a login whose connection can't become a stream gives its place back", async () => {
+    const peer = endpoint({
+      share: acceptedShare({ scopes: ["join"] }),
+      upgrade: false,
+    });
+    expect((await peer.call("share.login")).status).toBe(400);
+    expect(peer.logins.cancelled).toBe(1);
   });
 
   test("accepting works for the invited person and again from that computer only", async () => {
@@ -379,7 +431,7 @@ describe("how much one computer may call", () => {
     });
     const from = (n: number) =>
       peer.call("share.state", { address: `198.51.100.${n}` });
-    const held: Promise<Response>[] = [];
+    const held: ReturnType<typeof from>[] = [];
     for (let n = 0; n < PEER_LIMITS.inFlightPerAddress; n++) held.push(from(1));
     expect((await from(1)).status).toBe(429);
     for (let n = held.length; n < PEER_LIMITS.inFlight; n++)

@@ -2,80 +2,147 @@
  * How this World learns that a share it accepted was changed or revoked
  * (openspec share-world, D15): nothing can dial it, so it asks the sharer's
  * World every minute. Only that World's own answer changes anything; one
- * that can't be reached or verified leaves the share as it was.
+ * that can't be reached or verified leaves the share as it was, and the
+ * share says so (`problem`).
  */
+import { type Person, samePerson } from "../../../../shared/shareTasks";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
 import type { IdentityAdapter } from "../identity/identity";
-import { callPeer, type PeerSend } from "../peer/client";
+import { callPeer, type PeerReply, type PeerSend } from "../peer/client";
 import type { ShareHistory } from "./history";
 import {
   boxOf,
   changeOf,
   parseShareTerms,
   revokedChange,
-  shareTerms,
+  type ShareTerms,
 } from "./share-record";
+import type { SharedHosts } from "./shared-hosts";
 
 const ACCEPTED_SHARES_POLL_MS = 60_000;
 
-export function watchAcceptedShares(ports: {
+export type AcceptedSharesPorts = {
   shares: SharesPort;
   identity: Pick<IdentityAdapter, "locate">;
   send: PeerSend;
   history: ShareHistory;
   scheduler: Scheduler;
+  hosts: Pick<SharedHosts, "settle">;
+  /** This World's person; null where shares have no tasks. */
+  person(): Promise<Person | null>;
   publish(): void;
   log(message: string): void;
-}) {
+};
+
+const UNREADABLE = "Their World answered in a form World can't read.";
+const ANOTHER =
+  "Their World describes another share than the one you accepted.";
+
+/** Whether these terms are the share that was accepted, as it may now stand. */
+function sameShare(share: ShareRecord, terms: ShareTerms, me: Person | null) {
+  const { member, hostKey } = share.grant;
+  return (
+    terms.engine === share.engine &&
+    terms.share_id === share.shareId &&
+    terms.access === share.access &&
+    terms.generation === share.generation &&
+    (!terms.host_key || !hostKey || terms.host_key === hostKey) &&
+    (!terms.member || !member || samePerson(terms.member, member)) &&
+    !(terms.member && me && samePerson(terms.member, me))
+  );
+}
+
+export function watchAcceptedShares(ports: AcceptedSharesPorts) {
   let stopped = false;
   let timer: { cancel(): void } | null = null;
+  /** Why each share's World could not be asked, or was not believed. */
+  const problems = new Map<string, string>();
+
+  const tell = (uid: string, why: string | null) => {
+    if ((problems.get(uid) ?? null) === why) return;
+    if (why) problems.set(uid, why);
+    else problems.delete(uid);
+    ports.publish();
+  };
+  async function change(
+    share: ShareRecord,
+    command: string,
+    what: { going: string; done: string },
+    next: Parameters<SharesPort["put"]>[1],
+  ) {
+    const settle = await ports.history.begin({
+      by: share.grant.person,
+      command,
+      summary: what.going,
+    });
+    await ports.shares.put(share.revision, next);
+    await settle(what.done);
+    ports.hosts.settle();
+    ports.publish();
+  }
+  const ended = (share: ShareRecord) =>
+    change(
+      share,
+      "share.revoke",
+      {
+        going: `Revoking ${boxOf(share)}`,
+        done: `Revoked ${boxOf(share)}`,
+      },
+      revokedChange(share),
+    );
+
+  /** Takes up the scopes, name and host key the terms hold, if any is new. */
+  async function follow(share: ShareRecord, terms: ShareTerms) {
+    const { grant } = share;
+    const before = grant.scopes.join(", ");
+    const after = terms.scopes.join(", ");
+    const member = terms.member ?? grant.member;
+    const hostKey = grant.hostKey ?? terms.host_key ?? null;
+    const next = {
+      ...changeOf(share),
+      grant: { ...grant, scopes: terms.scopes, member, hostKey },
+    };
+    if (before !== after) {
+      const words = `what you may do in ${boxOf(share)}: ${before} → ${after}`;
+      await change(
+        share,
+        "share.scopes",
+        { going: `Changing ${words}`, done: `Changed ${words}` },
+        next,
+      );
+    } else if (member?.name !== grant.member?.name || hostKey !== grant.hostKey)
+      await change(
+        share,
+        "share.details",
+        {
+          going: `Learning how ${boxOf(share)} is reached`,
+          done: `Learned how ${boxOf(share)} is reached`,
+        },
+        next,
+      );
+  }
 
   async function check(share: ShareRecord) {
     const { person, node } = share.grant;
     if (node === null) return;
-    const reply = await callPeer(
+    const reply: PeerReply = await callPeer(
       ports,
       { uid: share.uid, person, node, port: share.port },
       "share.state",
     );
     if (stopped) return;
     if (reply.kind === "revoked") {
-      const settle = await ports.history.begin({
-        by: person,
-        command: "share.revoke",
-        summary: `Revoking ${boxOf(share)}`,
-      });
-      await ports.shares.put(share.revision, revokedChange(share));
-      await settle(`Revoked ${boxOf(share)}`);
-      ports.publish();
-      return;
+      problems.delete(share.uid);
+      return ended(share);
     }
-    const terms = reply.kind === "ok" ? parseShareTerms(reply.result) : null;
-    // Another container or generation under this id is not the share accepted.
-    if (
-      !terms ||
-      terms.engine !== share.engine ||
-      terms.share_id !== share.shareId ||
-      terms.access !== share.access ||
-      terms.generation !== share.generation
-    )
-      return;
-    const before = shareTerms(share).scopes.join(", ");
-    const after = terms.scopes.join(", ");
-    if (before === after) return;
-    const change = `what you may do in ${boxOf(share)}: ${before} → ${after}`;
-    const settle = await ports.history.begin({
-      by: person,
-      command: "share.scopes",
-      summary: `Changing ${change}`,
-    });
-    await ports.shares.put(share.revision, {
-      ...changeOf(share),
-      grant: { ...share.grant, scopes: terms.scopes },
-    });
-    await settle(`Changed ${change}`);
-    ports.publish();
+    if (reply.kind !== "ok") return tell(share.uid, reply.why);
+    const terms = parseShareTerms(reply.result);
+    if (!terms) return tell(share.uid, UNREADABLE);
+    if (!sameShare(share, terms, await ports.person()))
+      return tell(share.uid, ANOTHER);
+    await follow(share, terms);
+    tell(share.uid, null);
   }
 
   const checkAll = async () => {
@@ -99,6 +166,8 @@ export function watchAcceptedShares(ports: {
   };
 
   return {
+    /** Why a share's World can't be asked now; null when it answered. */
+    problem: (uid: string) => problems.get(uid) ?? null,
     /** Checks now and then every minute; settles after the first check. */
     start: () => checkAll().finally(schedule),
     stop() {

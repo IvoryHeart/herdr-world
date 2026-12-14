@@ -5,9 +5,13 @@
  * peer address, and the stored grant. The grant is read again after the body
  * and wherever a change is about to be made, so a revoke in between wins.
  *
+ * A login to the container (`share.login`) passes the same steps and then
+ * becomes a stream instead of an answer; it has no body to read.
+ *
  * Every refusal reads the same to the caller, except that the person a share
  * was made with, on the computer it is bound to, is told it was revoked.
  */
+import { asRecord } from "../../containers/engine-call";
 import { readJsonBody } from "../../http/json-body";
 import {
   isLiveGrant,
@@ -18,8 +22,15 @@ import { admitVerb, checkVerbResult, VerbRefusal } from "../../verbs/admission";
 import { peerVerbs } from "../../verbs/peer";
 import type { Actor } from "../../verbs/types";
 import type { IdentityAdapter, PeerIdentity } from "../identity/identity";
+import type { ReadyLogin, ShareLogins } from "../login/logins";
 import { createAdmissionLimits } from "./admission-limits";
-import { type PeerCall, PEER_LIMITS, parsePeerPath } from "./protocol";
+import {
+  type AnsweredCall,
+  LOGIN_CALL,
+  type PeerCall,
+  PEER_LIMITS,
+  parsePeerPath,
+} from "./protocol";
 import type { PeerSessions } from "./sessions";
 
 /** A plain sentence the admitted person may read. */
@@ -34,10 +45,20 @@ export type AdmittedCall = {
   current(): ShareRecord;
 };
 
+/** What the person who accepts says of themselves; not yet checked further. */
+export type AcceptParams = { member: unknown; loginKey: string | null };
+
+/** Turns the request into a stream; false when its connection can't. */
+export type PeerUpgrade = (open: ReadyLogin["start"]) => boolean;
+
 /** What answers each call, given a body already checked against its verb. */
 export type PeerOperations = {
-  "share.accept": (call: AdmittedCall) => Promise<unknown>;
+  "share.accept": (
+    call: AdmittedCall,
+    params: AcceptParams,
+  ) => Promise<unknown>;
   "share.state": (call: AdmittedCall) => Promise<unknown>;
+  "share.leave": (call: AdmittedCall) => Promise<unknown>;
   "asks.list": (call: AdmittedCall) => Promise<unknown>;
   "asks.answer": (
     call: AdmittedCall,
@@ -57,6 +78,7 @@ export type PeerHandlerPorts = {
   shares: Pick<SharesPort, "get">;
   sessions: PeerSessions;
   operations: PeerOperations;
+  logins: Pick<ShareLogins, "prepare">;
   log(message: string): void;
 };
 
@@ -64,6 +86,8 @@ export type PeerHandlerPorts = {
 const CALL_ACTORS: Record<PeerCall, Extract<Actor, `remote_${string}`>> = {
   "share.accept": "remote_person",
   "share.state": "remote_world",
+  "share.leave": "remote_person",
+  "share.login": "remote_world",
   "asks.list": "remote_world",
   "asks.answer": "remote_person",
   "asks.dismiss": "remote_person",
@@ -130,7 +154,8 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
     at: { uid: string; call: PeerCall },
     person: PeerIdentity,
     signal: AbortSignal,
-  ): Promise<Response> {
+    upgrade: PeerUpgrade,
+  ): Promise<Response | undefined> {
     const { uid, call } = at;
     const first = ports.shares.get(uid);
     const current = () => {
@@ -143,12 +168,13 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
         throw new GrantEnded();
       return share;
     };
-    let params: unknown;
-    try {
-      params = await readJsonBody(request, PEER_LIMITS.requestBytes);
-    } catch {
-      return answer({ ok: false, error: "That call isn't valid." }, 400);
-    }
+    let params: unknown = {};
+    if (call !== LOGIN_CALL)
+      try {
+        params = await readJsonBody(request, PEER_LIMITS.requestBytes);
+      } catch {
+        return answer({ ok: false, error: "That call isn't valid." }, 400);
+      }
     // Its own channel's verbs only: no other verb can even be named here.
     const verb = peerVerbs.find(({ name }) => name === call);
     const granted = current();
@@ -159,6 +185,18 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
       preconditions: () => allows(ports.shares.get(uid), person, call),
     });
     const admitted: AdmittedCall = { person, current };
+    if (call === LOGIN_CALL) {
+      const login = await ports.logins.prepare(admitted);
+      try {
+        current();
+        if (upgrade(login.start)) return undefined;
+      } catch (error) {
+        login.cancel();
+        throw error;
+      }
+      login.cancel();
+      return answer({ ok: false, error: "That call isn't valid." }, 400);
+    }
     const result = await dispatch(ports.operations, call, admitted, params);
     checkVerbResult(verb, result);
     return answer({ ok: true, result }, 200);
@@ -167,11 +205,16 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
   return async (
     request: Request,
     peerAddress: string | null | undefined,
-  ): Promise<Response> => {
+    /** Absent where the connection can't become a stream. */
+    upgrade: PeerUpgrade = () => false,
+  ): Promise<Response | undefined> => {
     const at = parsePeerPath(new URL(request.url).pathname);
     if (
       !at ||
-      request.method !== "POST" ||
+      (at.call === LOGIN_CALL
+        ? request.method !== "GET" ||
+          request.headers.get("upgrade")?.toLowerCase() !== "websocket"
+        : request.method !== "POST") ||
       FOREIGN_HEADERS.some((name) => request.headers.has(name)) ||
       !peerAddress
     )
@@ -196,7 +239,7 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
       const session = ports.sessions.open(at.uid);
       try {
         return await untilEnded(
-          run(request, at, person, session.signal),
+          run(request, at, person, session.signal, upgrade),
           session.signal,
         );
       } finally {
@@ -241,11 +284,18 @@ const textField = (params: unknown, name: string): string => {
 
 function dispatch(
   operations: PeerOperations,
-  call: PeerCall,
+  call: AnsweredCall,
   admitted: AdmittedCall,
   params: unknown,
 ): Promise<unknown> {
   switch (call) {
+    case "share.accept": {
+      const of = asRecord(params);
+      return operations[call](admitted, {
+        member: of?.member,
+        loginKey: typeof of?.login_key === "string" ? of.login_key : null,
+      });
+    }
     case "asks.answer":
       return operations[call](admitted, {
         id: textField(params, "id"),

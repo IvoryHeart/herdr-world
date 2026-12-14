@@ -3,6 +3,8 @@
  * share-world, D14): a POST to `/peer/v1/<share>/<call>` with a small JSON
  * body, answered `{ ok: true, result }` or `{ ok: false, error }`. The path
  * names the share and the call, so both are known before the body is read.
+ * `share.login` alone is a GET that becomes a WebSocket, whose messages are
+ * one login's bytes (`../login/stream.ts`).
  */
 import { isShareUid, SHARE_UID } from "../../../../shared/shareGrants";
 import { NODE_ID } from "../../storage/share-store";
@@ -11,11 +13,17 @@ import { NODE_ID } from "../../storage/share-store";
 export const PEER_CALLS = [
   "share.accept",
   "share.state",
+  "share.leave",
+  "share.login",
   "asks.list",
   "asks.answer",
   "asks.dismiss",
 ] as const;
 export type PeerCall = (typeof PEER_CALLS)[number];
+/** The call that becomes a stream of bytes instead of one answer. */
+export const LOGIN_CALL = "share.login";
+/** A call answered once, in JSON. */
+export type AnsweredCall = Exclude<PeerCall, typeof LOGIN_CALL>;
 
 export const PEER_LIMITS = {
   /** An answer's text at four bytes a character, and its envelope. */

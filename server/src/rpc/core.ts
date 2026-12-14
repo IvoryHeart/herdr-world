@@ -57,6 +57,8 @@ import {
   type SharedRunPlan,
   sharedRunPlan,
 } from "../share/run-env";
+import { sharedRouteFolder } from "../herdr-core/ssh-forward";
+import { SharedRouteSlot } from "../herdr-core/share-route";
 import { SharedInputGate } from "../share/drivers/gate";
 import type { SharedRunToken } from "../share/harness/types";
 import {
@@ -95,6 +97,12 @@ export type CoreRpcServices = {
   sharedRunToken(harness: string): SharedRunToken | undefined;
   /** Who may type into a shared container (share-world D9). */
   sharedInput?: SharedInputGate;
+  /** The ways into containers other people share (share-world D14). */
+  sharedRoutes?: {
+    slot: SharedRouteSlot;
+    /** A new private folder for one share's known-hosts file. */
+    makeFolder(uid: string): string;
+  };
 };
 
 /**
@@ -104,7 +112,10 @@ export type CoreRpcServices = {
  */
 type CoreConnectionsArgs = Parameters<typeof createCoreConnections>[0];
 export function composeCore(
-  args: Omit<CoreConnectionsArgs, "topology" | "profiles" | "sharedInput"> & {
+  args: Omit<
+    CoreConnectionsArgs,
+    "topology" | "profiles" | "sharedInput" | "sharedRoutes"
+  > & {
     /** The profile service: core profiles in full, for where each runs. */
     profiles(): Omit<
       ReturnType<CoreConnectionsArgs["profiles"]>,
@@ -124,9 +135,11 @@ export function composeCore(
   const topology = args.topology ?? memoryCoreTopologyPort();
   const { readSettings, conversations, vaultPath, ...connections } = args;
   const sharedInput = new SharedInputGate();
+  const sharedRoutes = new SharedRouteSlot();
   const core = createCoreConnections({
     ...connections,
     sharedInput: sharedInput.refusal,
+    sharedRoutes,
     topology: () => topology,
   });
   const host = (connectionId: string) => {
@@ -134,13 +147,14 @@ export function composeCore(
       .profiles()
       .coreList()
       .find((item) => item.id === connectionId);
-    return profile ? coreHostForProfile(profile) : null;
+    return profile ? coreHostForProfile(profile, { sharedRoutes }) : null;
   };
   const rpc: CoreRpcServices = {
     manager: core.manager,
     topology,
     host,
     sharedInput,
+    sharedRoutes: { slot: sharedRoutes, makeFolder: sharedRouteFolder },
     sharedHost: (connectionId) =>
       args
         .profiles()

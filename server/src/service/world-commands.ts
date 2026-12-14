@@ -251,7 +251,6 @@ export function composeWorldPublication(
   const boardRelations =
     deps.boardRelations ?? (() => boardRelationsOf(deps.board().get()));
   const reach = new HostReachPublication(() => publishWorld());
-  const sharing: SharingSlot = { service: null, containerKey };
   // A share's tasks: published as `share_tasks`, changed by world.command.
   const shareTasks = deps.shareTasks
     ? composeShareTasks({
@@ -263,6 +262,11 @@ export function composeWorldPublication(
         log: deps.log,
       })
     : null;
+  const sharing: SharingSlot = {
+    service: null,
+    containerKey,
+    person: async () => (await shareTasks?.refreshPerson()) ?? null,
+  };
   // Who drives a share's terminals: published as `share_drivers`.
   const shareDrivers =
     deps.shareTasks && shareTasks
@@ -271,6 +275,7 @@ export function composeWorldPublication(
           watch: deps.shareTasks.drivers,
           me: shareTasks.me,
           gate: deps.core?.()?.sharedInput ?? null,
+          limits: () => sharing.service?.driving ?? null,
         })
       : null;
   /** The Observatory's counts as last published; a read that changes them republishes. */

@@ -191,7 +191,6 @@ export function WorldNavigator({
           <Suspense fallback={null}>
             <ShareTaskList
               connectionId={host.source.connectionId}
-              shareId={share.shareId}
               rooms={spaces.map((space) => ({
                 id: space.nativeId,
                 name: space.label,

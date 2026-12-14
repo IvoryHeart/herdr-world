@@ -53,6 +53,8 @@
   "peer:asks.dismiss": "deny deny deny deny deny deny deny allow",
   "peer:asks.list": "deny deny deny deny deny deny allow deny",
   "peer:share.accept": "deny deny deny deny deny deny deny allow",
+  "peer:share.leave": "deny deny deny deny deny deny deny allow",
+  "peer:share.login": "deny deny deny deny deny deny allow deny",
   "peer:share.state": "deny deny deny deny deny deny allow deny",
   "rpc:agent.list": "allow deny deny deny deny deny deny deny",
   "rpc:agent_artifacts.get": "allow deny deny deny deny deny deny deny",

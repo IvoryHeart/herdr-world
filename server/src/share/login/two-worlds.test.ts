@@ -1,0 +1,288 @@
+/**
+ * Dev B opens Dev A's container from their own World, over the real peer
+ * listener, WebSocket, relay and child processes (`testing/pair.ts`). A
+ * program that echoes stands in for `sshd -i`; `two-worlds.live.test.ts`
+ * runs the real one.
+ */
+import { afterEach, describe, expect, test } from "bun:test";
+import { shareLoginArgv } from "../../containers/share-container";
+import { shareLoginWord } from "../../containers/share-keys";
+import { DEV_A_ADDRESS, DEV_B_ADDRESS } from "../grants/testing/worlds";
+import { HOST_KEY, LOGIN_KEY, OTHER_LOGIN_KEY } from "../testing/keys";
+import { LOGINS_PER_SHARE } from "./logins";
+import {
+  type AcceptedPair,
+  acceptedPair,
+  DEV_B,
+  type PairOptions,
+  stopPairs,
+} from "./testing/pair";
+
+afterEach(stopPairs);
+
+describe("a person with join opens the container from their own World", () => {
+  test("their bytes reach the one fixed command and back, and it ends when they leave", async () => {
+    const pair = await acceptedPair();
+    const { a, b, uid, started } = pair;
+    const client = await pair.dial();
+    await client.echo("SSH-2.0-synthetic");
+    // Nothing of the request is in the command: it is the stored share's.
+    expect(started.map(({ argv }) => argv)).toEqual([
+      shareLoginArgv("docker", "demo"),
+    ]);
+    expect(a.container.logins.at(-1)).toBe(
+      `${LOGIN_KEY} ${shareLoginWord(uid)}`,
+    );
+    // Both Worlds hold the same two public keys and each other's name.
+    for (const world of [a, b])
+      expect(pair.shareOf(world).grant).toMatchObject({
+        loginKey: LOGIN_KEY,
+        hostKey: HOST_KEY,
+      });
+    expect(pair.shareOf(a).grant.member?.name).toBe("Dev B");
+    expect(pair.shareOf(b).grant.member?.name).toBe("Dev A");
+    // Dev B's World has a host for it, which names the share and no address.
+    expect(b.profiles).toMatchObject([
+      { share_role: "recipient", share_uid: uid, share_id: "demo" },
+    ]);
+    expect(JSON.stringify(b.profiles)).not.toMatch(/198\.51|nDev|4100/);
+    client.socket.destroy();
+    await started[0]?.gone;
+  });
+
+  test("more than either side may keep passes through whole, each way", async () => {
+    const pair = await acceptedPair();
+    const client = await pair.dial();
+    const sent = Buffer.alloc(3 * 1024 * 1024);
+    for (let at = 0; at < sent.length; at += 4) sent.writeUInt32BE(at, at);
+    client.send(sent);
+    const back = await client.read(sent.length);
+    expect(Bun.hash(back)).toBe(Bun.hash(sent));
+    client.socket.destroy();
+    await pair.started[0]?.gone;
+  });
+
+  test("the program ending ends the connection, with its last words", async () => {
+    const pair = await acceptedPair({
+      login: ["/bin/sh", "-c", "read -r line; printf 'bye %s' \"$line\""],
+    });
+    const client = await pair.dial();
+    client.send("now\n");
+    expect((await client.read(7)).toString()).toBe("bye now");
+    await client.closed;
+    await pair.started[0]?.gone;
+  });
+
+  test("logins at once are bounded, and one that ends makes room", async () => {
+    const pair = await acceptedPair();
+    const clients = [];
+    for (let n = 0; n < LOGINS_PER_SHARE; n++) {
+      const client = await pair.dial();
+      await client.echo("hello");
+      clients.push(client);
+    }
+    const more = await pair.dial();
+    await more.closed;
+    expect(pair.started).toHaveLength(LOGINS_PER_SHARE);
+    clients[0]?.socket.destroy();
+    await pair.started[0]?.gone;
+    const next = await pair.dial();
+    await next.echo("hello");
+  });
+});
+
+describe("what never opens it", () => {
+  test("every refusal is plain in Dev B's World, and starts nothing in Dev A's", async () => {
+    const cases: [string, PairOptions, (pair: AcceptedPair) => unknown][] = [
+      [
+        "hasn't let you open",
+        { scopes: ["view", "ask", "drive:prompt", "drive:approve"] },
+        () => {},
+      ],
+      ["Add your public SSH key", { loginKey: null }, () => {}],
+      [
+        "Tailscale isn't running",
+        {},
+        ({ tailnet }) => tailnet.down.add(DEV_B_ADDRESS),
+      ],
+      [
+        "doesn't belong to",
+        {},
+        ({ tailnet }) =>
+          tailnet.nodes.set(DEV_A_ADDRESS, {
+            login: "dev-c@example.test",
+            node: "nDevA1",
+          }),
+      ],
+    ];
+    for (const [why, options, change] of cases) {
+      const pair = await acceptedPair(options);
+      change(pair);
+      await expect(pair.port()).rejects.toThrow(why);
+      expect(pair.started).toEqual([]);
+    }
+  });
+
+  test("Dev A's World refuses by itself, whatever Dev B's World believes", async () => {
+    const cases: Record<string, (pair: AcceptedPair) => unknown> = {
+      "another person's computer": ({ tailnet }) =>
+        tailnet.nodes.set(DEV_B_ADDRESS, {
+          login: "dev-c@example.test",
+          node: "nDevB1",
+        }),
+      "the person's other computer": ({ tailnet }) =>
+        tailnet.nodes.set(DEV_B_ADDRESS, { login: DEV_B, node: "nDevB2" }),
+      "a container that isn't running": ({ a }) => {
+        a.container.running = false;
+      },
+      "a lowered scope": ({ a, shareOf, uid }) =>
+        a.sharing.commands.submit({
+          id: "c-scopes",
+          field: "scopes",
+          uid,
+          revision: shareOf(a).revision,
+          scopes: ["view"],
+        }),
+    };
+    for (const [why, change] of Object.entries(cases)) {
+      const pair = await acceptedPair();
+      await change(pair);
+      const client = await pair.dial();
+      await client.closed;
+      expect([why, pair.started]).toEqual([why, []]);
+      expect(pair.b.logs.join()).toContain("refused the login");
+    }
+  });
+});
+
+describe("what ends a login at once", () => {
+  async function open() {
+    const pair = await acceptedPair();
+    const client = await pair.dial();
+    await client.echo("working");
+    return { ...pair, client };
+  }
+  const over = async ({
+    client,
+    started,
+  }: Awaited<ReturnType<typeof open>>) => {
+    await client.closed;
+    await Promise.all(started.map(({ gone }) => gone));
+  };
+
+  test("a revoke, which also leaves nothing that could let them in again", async () => {
+    const pair = await open();
+    const { a, b, uid } = pair;
+    await a.sharing.commands.submit({
+      id: "c-revoke",
+      field: "revoke",
+      uid,
+      revision: pair.shareOf(a).revision,
+      container: "archive",
+      confirmed: false,
+    });
+    await over(pair);
+    expect(pair.shareOf(a).grant.loginKey).toBeNull();
+    const again = await pair.dial();
+    await again.closed;
+    expect(pair.started).toHaveLength(1);
+    // Dev B's World learns of it; its host stays and says why.
+    await b.scheduler.fire();
+    await b.sharing.hostsSettled();
+    await expect(pair.port()).rejects.toThrow("no longer shares");
+    expect(b.profiles).toHaveLength(1);
+  });
+
+  test("a revoke whose container won't stop still takes their key out of it", async () => {
+    const pair = await open();
+    const { a, uid } = pair;
+    a.faults.engine = true;
+    await a.sharing.commands.submit({
+      id: "c-revoke",
+      field: "revoke",
+      uid,
+      revision: pair.shareOf(a).revision,
+      container: "archive",
+      confirmed: false,
+    });
+    await over(pair);
+    expect(a.container.logins.join()).not.toContain(uid);
+    expect(a.container.logins).toHaveLength(1);
+  });
+
+  test("losing join, and Dev A is told what goes on running", async () => {
+    const pair = await open();
+    const { a, uid } = pair;
+    const change = await a.sharing.commands.submit({
+      id: "c-scopes",
+      field: "scopes",
+      uid,
+      revision: pair.shareOf(a).revision,
+      scopes: ["view"],
+    });
+    expect(change).toMatchObject({
+      state: "stored",
+      detail: expect.stringContaining("run on until you stop it"),
+    });
+    await over(pair);
+    expect(a.container.logins.join()).not.toContain(uid);
+  });
+
+  test("a new login key, which then is the only one that opens it", async () => {
+    const pair = await open();
+    const { a, b, uid } = pair;
+    const given = await b.sharing.commands.submit({
+      id: "c-key",
+      field: "login_key",
+      uid,
+      revision: pair.shareOf(b).revision,
+      loginKey: OTHER_LOGIN_KEY,
+    });
+    expect(given.state).toBe("stored");
+    await over(pair);
+    const client = await pair.dial();
+    await client.echo("again");
+    expect(a.container.logins.filter((line) => line.includes(uid))).toEqual([
+      `${OTHER_LOGIN_KEY} ${shareLoginWord(uid)}`,
+    ]);
+  });
+
+  test("Dev A's Tailscale stopping, or their World", async () => {
+    const signedOut = await open();
+    signedOut.tailnet.down.add(DEV_A_ADDRESS);
+    await signedOut.a.scheduler.fire();
+    await over(signedOut);
+    expect(signedOut.a.sharing.published()[0]?.problem).toBe(
+      "Tailscale isn't running.",
+    );
+    const stopping = await open();
+    await stopping.a.sharing.stop();
+    await over(stopping);
+    expect(stopping.tailnet.real.size).toBe(0);
+  });
+
+  test("Dev B leaving, which takes the host away and refuses the next call", async () => {
+    const pair = await open();
+    const { a, b, uid } = pair;
+    const left = await b.sharing.commands.submit({
+      id: "c-leave",
+      field: "leave",
+      uid,
+      revision: pair.shareOf(b).revision,
+    });
+    expect(left).toEqual({ id: "c-leave", state: "stored", uid });
+    await over(pair);
+    expect(b.profiles).toEqual([]);
+    expect(a.sharing.published()[0]).toMatchObject({
+      state: "revoked",
+      grant: "revoked",
+    });
+    expect(a.container.logins).toHaveLength(1);
+    // Leaving never stops the sharer's container.
+    expect(a.engine).toEqual([]);
+    expect(a.ledger.get().changes.at(-1)).toMatchObject({
+      actor: { label: DEV_B },
+      summary: expect.stringContaining("Left container demo"),
+    });
+  });
+});

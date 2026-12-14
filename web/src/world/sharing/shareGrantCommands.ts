@@ -19,7 +19,13 @@ type RevokeChoice = { container: "archive" } | { container: "destroy" };
 /** The key a share's change is pending under; a new share has no id yet. */
 export const shareKey = (uid: string | null) => pendingKey("shares", uid);
 
-type ShareChangeField = "create" | "accept" | "scopes" | "revoke";
+type ShareChangeField =
+  | "create"
+  | "accept"
+  | "scopes"
+  | "revoke"
+  | "login_key"
+  | "leave";
 
 /** The words shown while a change waits for World's publication. */
 const PENDING_WORDS: Record<ShareChangeField, string> = {
@@ -27,6 +33,8 @@ const PENDING_WORDS: Record<ShareChangeField, string> = {
   accept: "Accepting…",
   scopes: "Saving permissions…",
   revoke: "Revoking…",
+  login_key: "Sending your login key…",
+  leave: "Leaving…",
 };
 
 /** The share a command changes, at the revision the view showed. */
@@ -70,8 +78,32 @@ export function shareGrantCommandsOver(
         scopes,
       }),
     /** Take up an invitation from the person it is expected from. */
-    accept: (invite: string, person: string) =>
-      send(call, source, "accept", { kind: "shares" }, "", { invite, person }),
+    accept: (invite: string, person: string, loginKey: string | null) =>
+      send(call, source, "accept", { kind: "shares" }, "", {
+        invite,
+        person,
+        ...(loginKey ? { login_key: loginKey } : {}),
+      }),
+    /** Give, or replace, the public key this person logs in with. */
+    giveKey: (share: Shown, loginKey: string) =>
+      send(
+        call,
+        source,
+        "login_key",
+        { kind: "share", uid: share.uid },
+        String(share.revision),
+        loginKey,
+      ),
+    /** End this World's part in a share someone else made. */
+    leave: (share: Shown) =>
+      send(
+        call,
+        source,
+        "leave",
+        { kind: "share", uid: share.uid },
+        String(share.revision),
+        "",
+      ),
     /** Change what the other person may do. */
     scopes: (share: Shown, scopes: readonly ShareScope[]) =>
       send(

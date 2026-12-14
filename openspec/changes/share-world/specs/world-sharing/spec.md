@@ -156,12 +156,22 @@ Each task SHALL have its own worktree and branch in pair-box. Code SHALL leave p
 
 ### Requirement: Grants, scopes and the driver lock
 
-A share grant SHALL name the person and the scopes: `view`, `ask`, `drive:prompt` and `drive:approve`, each off unless granted. Driving SHALL need the driver lock, held by one person at a time, and SHALL be allowed only into pair-box's plain shells or into an agent whose owner is present and agrees. Each driven input SHALL be recorded with the driver.
+A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `drive:prompt` and `drive:approve`, each off unless granted. Only `join` SHALL open pair-box, whose shared account is full control of it; no other scope, alone or together, SHALL. Driving SHALL need the driver lock, held by one person at a time, and SHALL be allowed only into pair-box's plain shells or into an agent whose owner is present and agrees. Each driven input SHALL be recorded with the driver.
 
 #### Scenario: Driving someone else's agent
 
 - **WHEN** Dev B tries to type into Dev A's agent while Dev A has not agreed
 - **THEN** World refuses and offers a handover to Dev B's own agent instead
+
+#### Scenario: Every scope but join
+
+- **WHEN** Dev B holds `view`, `ask`, `drive:prompt` and `drive:approve` but not `join`
+- **THEN** Dev A's World refuses to open pair-box for Dev B
+
+#### Scenario: Driving beyond the grant
+
+- **WHEN** Dev A agrees to Dev B driving Dev A's agent for a scope Dev B's grant lacks, or agrees to a person the container is not shared with
+- **THEN** Dev A's World refuses and the drivers stay as they were
 
 #### Scenario: Approve is separate
 
@@ -206,9 +216,64 @@ A grant SHALL be live only while the invited person has accepted it, the share i
 - **WHEN** a person other than Dev B, or Dev B on another computer after accepting, uses the invitation
 - **THEN** Dev A's World refuses and the share stays as it was
 
+### Requirement: Each World says who its person is
+
+Accepting a share SHALL carry each World's person, as tasks and drivers name them, to the other World, which SHALL publish it with the share. A World SHALL refuse a person that names itself, and SHALL NOT let the accepted World's identity change.
+
+#### Scenario: Dev B's World claims to be Dev A's
+
+- **WHEN** Dev B's World accepts naming Dev A's World as its own
+- **THEN** Dev A's World refuses and the share stays as it was
+
+### Requirement: The person with join opens pair-box through the sharer's World
+
+Dev A's World SHALL carry a login to pair-box only for a live grant with `join`, to one fixed command made from its own stored share. OpenSSH SHALL authenticate end to end: Dev B by the public login key given with the accept, pair-box by the host key Dev B's World pinned from Dev A's. World SHALL send no private key or token. Both keys SHALL be published as fingerprints.
+
+#### Scenario: Dev B opens pair-box
+
+- **WHEN** Dev B holds `join` and gave a login key
+- **THEN** pair-box is a host in Dev B's World with its share mark, reached through Dev A's World and never through Dev B's own container engine
+
+#### Scenario: Another container answers
+
+- **WHEN** the login presents another host key than the pinned one, or Dev A's World sends another one later
+- **THEN** Dev B's World does not log in and keeps the pinned key
+
+#### Scenario: The share ends while a login is open
+
+- **WHEN** Dev A revokes, lowers a scope or stops World, Dev B leaves, or Dev A's Tailscale stops
+- **THEN** the login ends at once at both ends and its process on Dev A's computer is killed
+
+### Requirement: Logins are bounded
+
+Logins at once in a share, the time to start one, the time it may stay quiet and the bytes either World keeps for it SHALL be bounded, and a side that reads slowly SHALL slow the other down.
+
+#### Scenario: Dev B's computer stops reading
+
+- **WHEN** pair-box sends more than Dev B's side takes
+- **THEN** Dev A's World stops reading from pair-box until there is room
+
+### Requirement: The invited person can leave
+
+The invited person SHALL be able to leave a share. Their World SHALL let go first, whether or not the sharer's World can be told, and remove its host; the sharer's World SHALL then refuse them and leave the container as it is.
+
+#### Scenario: Dev A's World is offline
+
+- **WHEN** Dev B leaves while Dev A's World can't be reached
+- **THEN** Dev B's World no longer has the host and says that Dev A still sees Dev B in the share until Dev A revokes it
+
+### Requirement: A share that can't be reached says why
+
+World SHALL publish, with the share, why its peer endpoint can't open or the sharer's World can't be reached, in plain words without an address or port.
+
+#### Scenario: Dev A signs out of Tailscale
+
+- **WHEN** Dev A's World can no longer listen for an active share
+- **THEN** every view of Dev A's World shows the reason on the share until it can
+
 ### Requirement: Shares change only through World commands
 
-Every create, accept, change of scopes and revoke SHALL be a World command checked against the value its view showed, recorded in history before anything changes, and published in `world.snapshot` without any computer, address or port.
+Every create, accept, change of scopes, login key, leave and revoke SHALL be a World command checked against the value its view showed, recorded in history before anything changes, and published in `world.snapshot` without any computer, address or port.
 
 #### Scenario: Scopes narrowed
 

@@ -1,3 +1,4 @@
+import type { PublishedShare } from "../../../../shared/shareGrants";
 import { clock as fixtureTime } from "../testing/installTestClock";
 import { presentTestFrame } from "../testing/testClock";
 import { createRoot } from "react-dom/client";
@@ -17,6 +18,7 @@ import {
   groupedBox,
   INVITE,
   offered,
+  KEY_PRINT,
   received,
   revoked,
 } from "./shareGrant.fixture";
@@ -59,9 +61,16 @@ const demoBox = {
   name: "herdr-world-share-demo-box",
   shareId: "demo-box",
 };
-const SHARES = [
+const SHARES: PublishedShare[] = [
   { ...offered, share_id: "demo-box" },
-  { ...received, share_id: "studio-box" },
+  {
+    ...received,
+    share_id: "studio-box",
+    scopes: ["join", ...received.scopes],
+    login_key: KEY_PRINT,
+    host_key: KEY_PRINT,
+    problem: "Their World can't be reached now.",
+  },
   { ...revoked, share_id: "old-box" },
 ];
 const HOSTS: HostGrouping = {

@@ -20,7 +20,13 @@ export const peerVerbs = [
   declare(
     "peer",
     "share.accept",
-    exactly({}),
+    exactly({
+      member: exactly({
+        world: Type.String({ minLength: 8, maxLength: 64 }),
+        name: Type.String({ minLength: 1, maxLength: 256 }),
+      }),
+      login_key: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
+    }),
     result,
     "reconcilable",
     policies({ remote_person: "allow" }),
@@ -36,6 +42,26 @@ export const peerVerbs = [
     policies({ remote_world: "allow" }),
     [],
     [LIVE_GRANT],
+  ),
+  declare(
+    "peer",
+    "share.leave",
+    exactly({}),
+    result,
+    "reconcilable",
+    policies({ remote_person: "allow" }),
+    [],
+    [LIVE_GRANT],
+  ),
+  declare(
+    "peer",
+    "share.login",
+    exactly({}),
+    result,
+    "reconcilable",
+    policies({ remote_world: "allow" }),
+    ["join"],
+    [LIVE_GRANT, "the login key accepted with the share"],
   ),
   declare(
     "peer",

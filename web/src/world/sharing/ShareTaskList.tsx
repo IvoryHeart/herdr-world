@@ -43,13 +43,10 @@ const publishedShares = () => worldRuntimeStore.get().shares;
  */
 export function ShareTaskList({
   connectionId,
-  shareId,
   rooms,
   terminals,
 }: {
   connectionId: string;
-  /** The container's share id: its shares' people can be offered a task. */
-  shareId: string;
   /** The container's rooms, where a run's terminal opens. */
   rooms: readonly RunRoom[];
   /** Each terminal of the container the navigator can open, by its id. */
@@ -69,7 +66,7 @@ export function ShareTaskList({
     <ShareTaskListView
       published={published}
       connectionId={connectionId}
-      members={shareMembers(shares, shareId)}
+      members={shareMembers(shares, connectionId)}
       commands={shareTaskCommands}
       pending={usePendingShareTasks()}
       runs={{ ports: runPorts, rooms, terminals }}

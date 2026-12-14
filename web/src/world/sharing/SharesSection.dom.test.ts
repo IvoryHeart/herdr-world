@@ -12,8 +12,16 @@ if (
   const { createRoot } = await import("react-dom/client");
   const { SharesSectionView } = await import("./SharesSection");
   const { REVOKE_NOTE } = await import("../../../../shared/shareGrants");
-  const { accepted, groupedBox, INVITE, offered, received, revoked } =
-    await import("./shareGrant.fixture");
+  const {
+    accepted,
+    groupedBox,
+    INVITE,
+    KEY_PRINT,
+    LOGIN_KEY,
+    offered,
+    received,
+    revoked,
+  } = await import("./shareGrant.fixture");
   const { running } = await import("./sharing.fixture");
   type Commands = Parameters<typeof SharesSectionView>[0]["commands"];
 
@@ -37,6 +45,14 @@ if (
       accept: async (...args) => {
         sent.push({ verb: "accept", args });
         return answer("accept");
+      },
+      giveKey: async (...args) => {
+        sent.push({ verb: "giveKey", args });
+        return answer("giveKey");
+      },
+      leave: async (...args) => {
+        sent.push({ verb: "leave", args });
+        return answer("leave");
       },
       scopes: async (...args) => {
         sent.push({ verb: "scopes", args });
@@ -99,7 +115,7 @@ if (
         '[data-field="scopes"] input',
       ),
     ].map((box) => box.checked);
-    expect(ticked).toEqual([true, true, false, false]);
+    expect(ticked).toEqual([true, true, false, false, false]);
     expect(dialogText()).toContain("See its rooms, agents and tasks.");
     await tools.click("Invite");
     expect(dialogText()).toContain("name@example.com");
@@ -164,7 +180,7 @@ if (
     await tools.type(tools.field("Expected from"), "Dev-A@example.com");
     await tools.click("Accept");
     expect(sent).toEqual([
-      { verb: "accept", args: [INVITE, "dev-a@example.com"] },
+      { verb: "accept", args: [INVITE, "dev-a@example.com", null] },
     ]);
     expect(view.dialog()).toBeNull();
     view.close();
@@ -209,9 +225,59 @@ if (
     expect(rows[1]?.textContent).toContain(
       "Only dev-a@example.com can change this share.",
     );
+    expect(rows[1]?.textContent).toContain(
+      "You may: See the container, Answer questions",
+    );
     expect(rows[1]?.textContent).not.toContain("Revoke…");
     expect(rows[2]?.textContent).toContain("Revoked");
     expect(rows[2]?.textContent).not.toContain("Permissions…");
+    view.close();
+  });
+
+  test("the person invited gives a key, and sees both fingerprints and any problem", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands, shares: [received] });
+    await tools.click("Add login key…");
+    await tools.click("Send key");
+    expect(dialogText()).toContain("Never paste a private key");
+    expect(sent).toEqual([]);
+    await tools.type(tools.field("Your public SSH key"), LOGIN_KEY);
+    await tools.click("Send key");
+    expect(sent).toEqual([{ verb: "giveKey", args: [received, LOGIN_KEY] }]);
+    expect(view.dialog()).toBeNull();
+    view.close();
+
+    const keyed = await show({
+      commands,
+      shares: [
+        {
+          ...received,
+          login_key: KEY_PRINT,
+          host_key: KEY_PRINT,
+          problem: "Their World can't be reached now.",
+        },
+      ],
+    });
+    const row = keyed.host.querySelector("li.share-item")?.textContent;
+    expect(row).toContain(`Login key ${KEY_PRINT}`);
+    expect(row).toContain(`Container key ${KEY_PRINT}`);
+    expect(row).toContain("Their World can't be reached now.");
+    expect(row).toContain("Change key…");
+    keyed.close();
+  });
+
+  test("leaving is confirmed, and a refusal stays in the dialog", async () => {
+    const why = "This share changed since you looked; look again.";
+    const { commands, sent } = fakeCommands({ leave: why });
+    const view = await show({ commands, shares: [received] });
+    await tools.click("Leave…");
+    expect(dialogText()).toContain("keep running");
+    expect(sent).toEqual([]);
+    await tools.click("Leave");
+    expect(sent).toEqual([{ verb: "leave", args: [received] }]);
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
+      why,
+    );
     view.close();
   });
 

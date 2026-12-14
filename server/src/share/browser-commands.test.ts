@@ -23,6 +23,7 @@ import { registeredVerb } from "../verbs/registry";
 import type { Admission } from "../verbs/types";
 import { parseShareDriverCommand } from "./drivers/commands";
 import { parseShareCommand } from "./grants/command";
+import { LOGIN_KEY } from "./testing/keys";
 import { parseShareTaskCommand } from "./tasks/commands";
 
 const browser: Admission = {
@@ -137,10 +138,12 @@ test("every people button's request is admitted and parsed", async () => {
   expect(
     reply(await commands.invite("box", "dev-b@example.com", ["view", "ask"])),
   ).toBe("stored");
-  expect(reply(await commands.accept(INVITE, "dev-a@example.com"))).toBe(
-    "stored",
-  );
+  expect(
+    reply(await commands.accept(INVITE, "dev-a@example.com", LOGIN_KEY)),
+  ).toBe("stored");
   expect(reply(await commands.scopes(share, ["view"]))).toBe("stored");
+  expect(reply(await commands.giveKey(share, LOGIN_KEY))).toBe("stored");
+  expect(reply(await commands.leave(share))).toBe("stored");
   expect(reply(await commands.revoke(share, { container: "archive" }))).toBe(
     "stored",
   );
@@ -152,6 +155,8 @@ test("every people button's request is admitted and parsed", async () => {
     "shares create",
     "shares accept",
     "shares scopes",
+    "shares login_key",
+    "shares leave",
     "shares revoke",
     "shares revoke",
     "world.shares.invite",

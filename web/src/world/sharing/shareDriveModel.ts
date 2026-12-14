@@ -26,6 +26,8 @@ import {
   shareTasksOf,
   type WorldShareTasks,
 } from "../../../../shared/shareTasks";
+import { recipientsOf, shareMembers } from "./shareMembers";
+import type { ShareReplica } from "./shareReplica";
 
 /** The terminal a view shows, as World's snapshot names it. */
 export type ShareDriveTarget = {
@@ -64,6 +66,8 @@ export type ShareDrive = {
 type PublishedShareDriving = {
   tasks: WorldShareTasks | undefined;
   drivers: WorldShareDrivers | null;
+  /** The people the container's shares name (`shareMembers`). */
+  members?: readonly Person[];
 };
 
 const NOT_READ = "World has not read who drives this shared container yet.";
@@ -129,7 +133,11 @@ export function shareDriveOf(
           ? "You are not driving this terminal. Drive it to type here."
           : NOBODY)),
     offers,
-    people: shareTaskPeople(list, me),
+    people: recipientsOf(
+      shareTaskPeople(list, me),
+      published.members ?? [],
+      me,
+    ),
   };
 }
 
@@ -139,13 +147,14 @@ export function shareDriveOf(
  * container ever loads their parser.
  */
 export const shareDriveFromReplica = (
-  replica: { shareTasks?: WorldShareTasks; shareDrivers?: unknown },
+  replica: ShareReplica,
   target: ShareDriveTarget,
 ): ShareDrive | null =>
   shareDriveOf(
     {
       tasks: replica.shareTasks,
       drivers: parseWorldShareDrivers(replica.shareDrivers),
+      members: shareMembers(replica.shares, target.connectionId),
     },
     target,
   );

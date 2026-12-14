@@ -14,7 +14,11 @@ import {
   type ShareRole,
 } from "../../../shared/hostShare";
 import { isShareUid } from "../../../shared/shareGrants";
-import { isShareId, PAIR_BOX } from "../containers/share-container";
+import {
+  isShareId,
+  PAIR_BOX,
+  RECIPIENT_UNREACHABLE,
+} from "../containers/share-container";
 import {
   assertExactKeys,
   type CoreProfileCommon,
@@ -49,20 +53,18 @@ export type ContainerCoreConnectionProfile = CoreProfileCommon & {
   share_uid?: string;
 };
 
-/** @internal What World says when asked to open a container on another computer. */
-export const RECIPIENT_UNREACHABLE =
-  "World can't open a container another person shared yet; it runs on their computer.";
-
 /**
- * Refuses a recipient's profile where World would run its own engine: the
- * container is on the sharer's computer, and one here with the same name is
- * another container.
+ * The identity of a share another person made, or null for this World's own
+ * container. A recipient's container is on the sharer's computer, and one
+ * here with the same name is another: it is reached by this identity through
+ * the sharer's World and never through this computer's engine.
  */
-export function refuseRecipientContainer(
-  profile: ContainerCoreConnectionProfile,
-): void {
-  if (profile.share_role === "recipient")
-    throw new Error(RECIPIENT_UNREACHABLE);
+export function recipientShare(
+  profile: Pick<ContainerCoreConnectionProfile, "share_role" | "share_uid">,
+): string | null {
+  if (profile.share_role !== "recipient") return null;
+  if (!profile.share_uid) throw new Error(RECIPIENT_UNREACHABLE);
+  return profile.share_uid;
 }
 
 /** Where a core keeps its session: stored for a host, derived for a share container. */

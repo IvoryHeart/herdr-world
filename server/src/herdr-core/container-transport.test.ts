@@ -26,8 +26,10 @@ import { CoreUnavailableError } from "./errors";
 import {
   coreHarnessReadiness,
   coreHostForProfile,
+  coreHostScope,
   resolveCoreExecutable,
 } from "./host";
+import { shareRouteOptions, SharedRouteSlot } from "./share-route";
 import { coreTransportForProfile } from "./transport";
 
 const HOST_KEY =
@@ -366,15 +368,14 @@ test("a share container's scripts run inside it through its engine, never on thi
   const unused = async (): Promise<never> => {
     throw new Error("a share container never runs through the SSH helpers");
   };
-  const host = coreHostForProfile(
-    profile({ container_engine: "podman" }),
-    unused,
-    unused,
-    async (argv, options) => {
+  const host = coreHostForProfile(profile({ container_engine: "podman" }), {
+    run: unused,
+    runInput: unused,
+    containerProcess: async (argv, options) => {
       calls.push([argv, options]);
       return { code: 0, stdout: new TextEncoder().encode("ok"), stderr: "" };
     },
-  );
+  });
   expect(host.destination).toBe("box@herdr-world-share-demo");
   expect(host.windows).toBe(false);
   expect(await host.run("printf ok", 1000)).toMatchObject({
@@ -418,16 +419,13 @@ test("a share container's scripts run inside it through its engine, never on thi
 });
 
 test("a share container that prints past the cap fails the script plainly", async () => {
-  const host = coreHostForProfile(
-    profile(),
-    undefined,
-    undefined,
-    async (argv, options) => {
+  const host = coreHostForProfile(profile(), {
+    containerProcess: async (argv, options) => {
       throw new Error(
         `${argv[0]} printed more than ${options.maxOutputBytes} bytes`,
       );
     },
-  );
+  });
   await expect(host.run("cat big", 1000)).rejects.toThrow(
     `docker printed more than ${SHARE_OUTPUT_LIMIT_BYTES} bytes`,
   );
@@ -435,11 +433,8 @@ test("a share container that prints past the cap fails the script plainly", asyn
 
 test("a share container's probes run a plain sh with the image's fixed HOME and PATH, never the account's rc shell", async () => {
   const scripts: string[] = [];
-  const host = coreHostForProfile(
-    profile(),
-    undefined,
-    undefined,
-    async (argv) => {
+  const host = coreHostForProfile(profile(), {
+    containerProcess: async (argv) => {
       scripts.push(argv.at(-1)!);
       return {
         code: 0,
@@ -447,7 +442,7 @@ test("a share container's probes run a plain sh with the image's fixed HOME and 
         stderr: "",
       };
     },
-  );
+  });
   await coreHarnessReadiness(host, ["claude"]);
   await resolveCoreExecutable(host, "claude").catch(() => undefined);
   expect(scripts).toHaveLength(2);
@@ -468,7 +463,7 @@ test("a container another person shared is never opened on this computer's engin
     share_role: "recipient",
     share_uid: "s-0123456789abcdefghijklmnop",
   });
-  const refusal = "it runs on their computer";
+  const refusal = "another person shares it from their computer";
   const route = harness(runningEngine);
   const transport = containerCoreTransport(
     recipient,
@@ -480,14 +475,57 @@ test("a container another person shared is never opened on this computer's engin
   );
   expect([route.engineCalls, route.reads, route.spawned]).toEqual([[], [], []]);
   await transport.close();
-  const host = coreHostForProfile(
-    recipient,
-    undefined,
-    undefined,
-    async (): Promise<never> => {
+  const host = coreHostForProfile(recipient, {
+    containerProcess: async (): Promise<never> => {
       throw new Error("nothing may run for another person's container");
     },
-  );
+  });
   await expect(host.run("id", 1000)).rejects.toThrow(refusal);
   await expect(host.runInput!("cat", "data", 1000)).rejects.toThrow(refusal);
+});
+
+test("another person's container is opened over the route sharing gives, and only that", async () => {
+  const uid = "s-0123456789abcdefghijklmnop";
+  const asked: string[] = [];
+  const sharedRoutes = new SharedRouteSlot();
+  sharedRoutes.fill({
+    async open(of) {
+      asked.push(of);
+      return shareRouteOptions(
+        "demo",
+        ["ProxyCommand=none", "HostName=127.0.0.1", "Port=4102"],
+        "/run/synthetic/known_hosts",
+      );
+    },
+  });
+  const ran: string[][] = [];
+  const host = coreHostForProfile(
+    profile({ share_role: "recipient", share_uid: uid }),
+    {
+      sharedRoutes,
+      containerProcess: async (argv) => {
+        ran.push([...argv]);
+        throw new Error("synthetic end");
+      },
+    },
+  );
+  await expect(host.run("id", 1000)).rejects.toThrow("synthetic end");
+  expect(asked).toEqual([uid]);
+  expect(coreHostScope(host)).toBe(`container:shared:${uid}`);
+  const [argv = []] = ran;
+  expect(argv[0]).toBe("ssh");
+  // This computer's SSH config is never read, and nothing is forwarded.
+  for (const option of [
+    "/dev/null",
+    "StrictHostKeyChecking=yes",
+    "BatchMode=yes",
+    "ForwardAgent=no",
+    "ClearAllForwardings=yes",
+    "ProxyCommand=none",
+    "HostKeyAlias=herdr-world-share-demo",
+    "UserKnownHostsFile=/run/synthetic/known_hosts",
+  ])
+    expect(argv).toContain(option);
+  expect(argv.at(-1)).toBe("sh -c 'id'");
+  expect(argv).not.toContain("docker");
 });

@@ -8,6 +8,11 @@ type ScopeWords = { label: string; sentence: string };
  * scope in `SHARE_SCOPES` does not compile until it has its words here.
  */
 const SCOPE_WORDS: Record<ShareScope, ScopeWords> = {
+  join: {
+    label: "Open the container",
+    sentence:
+      "Log in to it, with full control of everything inside whatever else is ticked.",
+  },
   view: {
     label: "See the container",
     sentence: "See its rooms, agents and tasks.",

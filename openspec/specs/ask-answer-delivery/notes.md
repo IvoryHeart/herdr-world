@@ -53,6 +53,10 @@
 - `server/src/config/data-paths.ts`
 - `server/src/config/data-paths.test.ts`
 - `server/src/world/ask-peers.ts`
+- `server/src/share/grants/letters.ts` (share-world 4.3: questions from a
+  container another person shares, listed beside this World's own as
+  "outside, untrusted" and closed in the sharer's World), its type
+  `OutsideAsks` in `server/src/world/shared-ask.ts`
 - `web/src/world/NeedsYouItem.tsx`
 - `server/src/service/world-ask-peers.test.ts`
 - `server/src/world/ask-peers.test.ts`

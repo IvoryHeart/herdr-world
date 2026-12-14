@@ -2,15 +2,22 @@
  * A share between two people's Worlds and what the other person may do in it
  * (openspec share-world, D14 and D15): the words both the service and every
  * view use. World publishes `shares` in `world.snapshot`; it names the other
- * person and their scopes, never a computer, address, port or key.
+ * person, their scopes and the fingerprints of the two public keys a login to
+ * the container uses, never a computer, address, port or private key.
  */
 import type { ContainerEngineId } from "./containerEngine";
 import type { ShareAccess, ShareRole } from "./hostShare";
+import type { Person } from "./shareTasks";
 
-/** What a grant may allow, each off unless granted, in the order shown. */
+/**
+ * What a grant may allow, each off unless granted, in the order shown. Only
+ * `join` opens the container: its one account is full control of it, so no
+ * other scope ever does (design, decision 7).
+ */
 export const SHARE_SCOPES = [
   "view",
   "ask",
+  "join",
   "drive:prompt",
   "drive:approve",
 ] as const;
@@ -42,7 +49,20 @@ export type PublishedShare = {
   person: string;
   scopes: ShareScope[];
   grant: GrantState;
+  /** This World's connection to the container; absent while it has none. */
+  connection_id?: string;
+  /** The other World's person, as tasks and drivers name them; absent until known. */
+  member?: Person;
+  /** The invited person's login key, as `ssh-keygen -lf` prints it; absent until given. */
+  login_key?: string;
+  /** The container's host key in the same form; absent until it was read. */
+  host_key?: string;
+  /** Why the other World can't be reached or can't reach this one now, in plain words. */
+  problem?: string;
 };
+
+/** The most characters of a published `problem`. */
+export const SHARE_PROBLEM_LIMIT = 200;
 
 /** What every revoke says, before and after. */
 export const REVOKE_NOTE =
@@ -85,9 +105,21 @@ export const publishedShares = (value: unknown): PublishedShare[] | null =>
 /** One share in a line, for `herdr-world ls`. */
 export function publishedShareLine(share: PublishedShare): string {
   const place = `Shared container ${share.share_id}`;
+  const who = share.member
+    ? `${share.member.name} <${share.person}>`
+    : share.person;
   if (share.state === "revoked")
-    return `${place}: revoked (${share.role === "owner" ? "was shared with" : "was shared by"} ${share.person})`;
-  return share.role === "owner"
-    ? `${place}: ${share.grant === "offered" ? "offered to" : "shared with"} ${share.person} (${share.scopes.join(", ")})`
-    : `${place}: shared by ${share.person} (${share.scopes.join(", ")})`;
+    return `${place}: revoked (${share.role === "owner" ? "was shared with" : "was shared by"} ${who})`;
+  const words =
+    share.role === "recipient"
+      ? "shared by"
+      : share.grant === "offered"
+        ? "offered to"
+        : "shared with";
+  return [
+    `${place}: ${words} ${who} (${share.scopes.join(", ")})`,
+    ...(share.login_key ? [`login key ${share.login_key}`] : []),
+    ...(share.host_key ? [`host key ${share.host_key}`] : []),
+    ...(share.problem ? [share.problem] : []),
+  ].join("; ");
 }

@@ -3,13 +3,16 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { HOST_KEY, LOGIN_KEY, OTHER_HOST_KEY } from "../share/testing/keys";
 import {
   createSharesPort,
+  grantKeysMigration,
   isLiveGrant,
   MAX_ACTIVE_SHARES,
   parseShareChange,
   readShares,
   SHARE_CONFLICT,
+  shareStoreMigration,
   type ShareChange,
   writeShare,
 } from "./share-store";
@@ -32,6 +35,7 @@ function database(migrations: number = worldMigrations.length) {
   return { db, path };
 }
 
+const MEMBER = { world: "worlddevb", name: "Dev B" };
 const uid = (n: number) => `s-${String(n).padStart(26, "0")}`;
 const offered = (n = 1): ShareChange => ({
   uid: uid(n),
@@ -48,11 +52,21 @@ const offered = (n = 1): ShareChange => ({
     generation: 1,
     state: "offered",
     node: null,
+    member: null,
+    loginKey: null,
+    hostKey: null,
   },
 });
 const accepted = (n = 1): ShareChange => ({
   ...offered(n),
-  grant: { ...offered(n).grant, state: "accepted", node: "nB1" },
+  grant: {
+    ...offered(n).grant,
+    state: "accepted",
+    node: "nB1",
+    member: MEMBER,
+    loginKey: LOGIN_KEY,
+    hostKey: HOST_KEY,
+  },
 });
 const revoked = (n = 1): ShareChange => ({
   ...accepted(n),
@@ -119,6 +133,21 @@ describe("shares and grants", () => {
         "never offered again",
       ],
       [{ ...revoked(), generation: 1 }, "revoking raises the generation"],
+      [
+        {
+          ...accepted(),
+          grant: { ...grant, member: { ...MEMBER, world: "worlddevc" } },
+        },
+        "accepted World never changes",
+      ],
+      [
+        { ...accepted(), grant: { ...grant, hostKey: OTHER_HOST_KEY } },
+        "pinned host key never changes",
+      ],
+      [
+        { ...accepted(), grant: { ...grant, hostKey: null } },
+        "pinned host key never changes",
+      ],
     ];
     for (const [change, why] of steps)
       expect(() => writeShare(db, 1, change, 2)).toThrow(why);
@@ -163,13 +192,23 @@ describe("shares and grants", () => {
       { ...offered(), grant: { ...offered().grant, node: "198.51.100.4" } },
       { ...accepted(), grant: { ...accepted().grant, node: null } },
       { ...accepted(), state: "revoked" },
+      ...[
+        { member: { world: "worlddevb" } },
+        { member: { world: "worlddevb", name: "Dev\nB" } },
+        { loginKey: `${LOGIN_KEY}\n${LOGIN_KEY}` },
+        { loginKey: "-----BEGIN" },
+        { hostKey: "ssh-ed25519 AAAA" },
+      ].map((grant) => ({
+        ...offered(),
+        grant: { ...offered().grant, ...grant },
+      })),
     ];
     for (const value of bad)
       expect(() => parseShareChange(value)).toThrow("invalid share");
   });
 
   test("the schema upgrade keeps existing data and adds empty tables", () => {
-    const { db, path } = database(worldMigrations.length - 1);
+    const { db, path } = database(worldMigrations.indexOf(shareStoreMigration));
     db.query(
       "INSERT INTO core_topology VALUES('c0ffee0000000001',1,'{}')",
     ).run();
@@ -178,6 +217,21 @@ describe("shares and grants", () => {
     expect(db.query("SELECT COUNT(*) AS n FROM core_topology").get()).toEqual({
       n: 1,
     });
+  });
+
+  test("a share made before keys were kept is read without them", () => {
+    const { db, path } = database(worldMigrations.indexOf(grantKeysMigration));
+    db.query(
+      `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at)
+       VALUES(?,'owner','docker','demo-1','shared-account',1,'active',4100,1,1,1)`,
+    ).run(uid(1));
+    db.query(
+      `INSERT INTO grants VALUES(?,'dev-b@example.test','["view","ask"]',1,'offered',NULL)`,
+    ).run(uid(1));
+    migrateWorldDatabase(db, path, worldMigrations, 5);
+    expect(readShares(db)).toEqual([
+      { ...offered(1), revision: 1, createdAt: 1, updatedAt: 1 },
+    ]);
   });
 });
 

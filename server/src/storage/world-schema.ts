@@ -24,7 +24,7 @@ import {
 } from "./world-board";
 import { runtimeStatusMigration } from "./runtime-status";
 import { coreTopologyMigration } from "./core-topology";
-import { shareStoreMigration } from "./share-store";
+import { grantKeysMigration, shareStoreMigration } from "./share-store";
 import {
   apartmentSessionsMigration,
   apartmentsMigration,
@@ -124,6 +124,7 @@ export const worldMigrations = [
   // Apartments reads agent records; the residents tables retire (task 7.5).
   moveResidentsToAgents,
   shareStoreMigration,
+  grantKeysMigration,
 ] as const;
 
 /** A consistent private rollback copy before any noninitial migration. */

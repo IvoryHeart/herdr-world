@@ -71,6 +71,9 @@
   lock read, so the person's SSH config and the container's sshd config
   never add a forward (design D11); golden argv for the read and the
   forward in the test)
+- `server/src/herdr-core/share-route.ts` (share-world D14: the SSH options
+  every login to a share container carries, and the slot the sharing feature
+  fills with the way into a container another person shares)
 - `server/src/herdr-core/host.ts` (`coreHostForProfile`: a share container's
   scripts run inside it through its engine, never on this computer, with
   their output capped; its probes run a plain `/bin/sh` with the image's

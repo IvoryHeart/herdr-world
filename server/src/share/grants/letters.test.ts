@@ -1,0 +1,230 @@
+/** Dev A's questions in Dev B's Post office, over the fake tailnet. */
+import { afterEach, describe, expect, test } from "bun:test";
+import { connectionRecoveryFingerprint } from "../../connections/profiles";
+import { admitVerb } from "../../verbs/admission";
+import { registeredVerb } from "../../verbs/registry";
+import { createWorldCliService } from "../../world/world-cli-service";
+import { type LedgerAsk, WorldLedger } from "../../world/world-ledger";
+import { parseInvite } from "../peer/protocol";
+import { LETTER_LIMITS } from "./letters";
+import {
+  DEV_A_ADDRESS,
+  DEV_B_ADDRESS,
+  fakeTailnet,
+  SHARED,
+  shareWorld,
+} from "./testing/worlds";
+import type { ShareScope } from "../../../../shared/shareGrants";
+
+const DEV_B = "dev-b@example.test";
+const stops: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const stop of stops.splice(0)) await stop();
+});
+
+const ask = (patch: Partial<LedgerAsk> = {}): LedgerAsk => ({
+  id: "q-1",
+  at: 1,
+  actor: { label: "Builder", verified: true },
+  question: "Which branch?",
+  options: ["main", "next"],
+  owner_only: false,
+  runtimes: [connectionRecoveryFingerprint(SHARED)],
+  ...patch,
+});
+
+/** Dev A's World with these questions, shared with Dev B's, which reads them. */
+async function letters(
+  asks: LedgerAsk[],
+  scopes: ShareScope[] = ["view", "ask"],
+) {
+  const tailnet = fakeTailnet();
+  const closed: string[] = [];
+  const ledger = () =>
+    new WorldLedger("/synthetic/ledger.json", { persist: false });
+  const [ledgerA, ledgerB] = [ledger(), ledger()];
+  const a = shareWorld(tailnet, DEV_A_ADDRESS, {
+    ledger: () => ledgerA,
+    publish: () => {},
+    questions: {
+      open: () => asks,
+      close: async (id, close, person, recheck) => {
+        recheck();
+        closed.push(`${id} ${JSON.stringify(close)} by ${person}`);
+        asks.splice(
+          asks.findIndex((each) => each.id === id),
+          1,
+        );
+      },
+    },
+  });
+  const b = shareWorld(tailnet, DEV_B_ADDRESS, {
+    ledger: () => ledgerB,
+    publish: () => {},
+  });
+  stops.push(a.sharing.stop, b.sharing.stop);
+  const made = await a.sharing.commands.submit({
+    id: "c-create",
+    field: "create",
+    connectionId: SHARED.id,
+    person: DEV_B,
+    scopes,
+  });
+  const invite = parseInvite(made.invite ?? "");
+  if (!invite) throw new Error("no invitation");
+  await b.sharing.commands.submit({
+    id: "c-accept",
+    field: "accept",
+    invite,
+    person: "dev-a@example.test",
+    loginKey: null,
+  });
+  await b.sharing.start();
+  // Dev B's own World, as its Post office asks it.
+  const office = createWorldCliService({
+    board: () => {
+      throw new Error("no board here");
+    },
+    ledger: () => ledgerB,
+    now: () => b.clock.now,
+    townMoveQueues: new Map(),
+    publishBoard: () => {},
+    broadcast: () => {},
+    snapshots: () => null,
+    connections: () => ({
+      list: () => [],
+      defaultId: () => null,
+      readyRuntimeLease: () => null,
+    }),
+  });
+  office.showOutsideAsks(b.sharing.letters);
+  return { a, b, tailnet, closed, office, uid: invite.uid };
+}
+
+describe("a letter in Dev B's Post office", () => {
+  test("shows Dev A's question as theirs, outside and untrusted, and one answer closes it there", async () => {
+    const { b, closed, office, uid } = await letters([ask()]);
+    const id = `share~${uid}~q-1`;
+    expect(await office.rpc("world.asks.get", {})).toMatchObject({
+      asks: [
+        {
+          id,
+          question: "Which branch?",
+          options: ["main", "next"],
+          actor: { label: "Builder", verified: false },
+          home: { name: "Dev A's World (outside, untrusted)", url: null },
+        },
+      ],
+    });
+    expect(b.letters.changed).toBe(1);
+    admitVerb(
+      registeredVerb("rpc", "world.ask.answer"),
+      { id, answer: "main" },
+      {
+        actor: "browser",
+        authorized: () => true,
+        capabilities: () => new Set(["world"]),
+        preconditions: () => true,
+      },
+    );
+    expect(
+      await office.rpc("world.ask.answer", { id, answer: "main" }),
+    ).toMatchObject({ asks: [] });
+    expect(closed).toEqual([`q-1 {"answer":"main"} by ${DEV_B}`]);
+    // Nothing of it is kept, or delivered to anything, in Dev B's World.
+    expect(b.sharing.letters.list()).toEqual([]);
+  });
+
+  test("is dismissed one at a time, and a closed one says so", async () => {
+    const { closed, office, uid } = await letters([ask(), ask({ id: "q-2" })]);
+    const id = `share~${uid}~q-2`;
+    await expect(
+      office.rpc("world.ask.dismiss", { id, all_from_asker: true }),
+    ).rejects.toThrow("one at a time");
+    await office.rpc("world.ask.dismiss", { id });
+    expect(closed).toEqual([`q-2 "dismiss" by ${DEV_B}`]);
+    await expect(
+      office.rpc("world.ask.answer", { id, answer: "Yes" }),
+    ).rejects.toThrow("may be closed already");
+  });
+
+  test("an answer that could act in a terminal is not sent", async () => {
+    const { closed, office, uid, tailnet } = await letters([ask()]);
+    const before = tailnet.sent.length;
+    await expect(
+      office.rpc("world.ask.answer", {
+        id: `share~${uid}~q-1`,
+        answer: "yes\u001b[A",
+      }),
+    ).rejects.toThrow("plain text");
+    expect([closed, tailnet.sent.length]).toEqual([[], before]);
+  });
+});
+
+describe("what never shows", () => {
+  test("a question kept for Dev A, or asked elsewhere, or without the scope ask", async () => {
+    const kept = await letters([
+      ask({ owner_only: true }),
+      ask({ id: "q-2", runtimes: ["0".repeat(64)] }),
+    ]);
+    expect(kept.b.sharing.letters.list()).toEqual([]);
+    const { b, tailnet, uid } = await letters([ask()], ["view", "join"]);
+    expect(b.sharing.letters.list()).toEqual([]);
+    expect(tailnet.sent.map(({ path }) => path).join()).not.toContain("asks.");
+    await expect(
+      b.sharing.letters.answer(`share~${uid}~q-1`, "Yes"),
+    ).rejects.toThrow("no longer lets you answer");
+    await expect(
+      b.sharing.letters.answer("share~s-1~../x", "Yes"),
+    ).rejects.toThrow("no longer lets you answer");
+  });
+
+  test("text that acts instead of being read, or more than World lists", async () => {
+    const asks = Array.from({ length: 80 }, (_, n) =>
+      ask({
+        id: `q-${n}`,
+        question: `Look ![x](https://example.test/p.png) <img src=x>\u001b]0;‮${"y".repeat(9_000)}`,
+        options: Array.from({ length: 40 }, () => "a\nb".repeat(400)),
+        actor: { label: "Builder\nDev B", verified: true },
+      }),
+    );
+    asks.unshift(ask({ id: "../up" }), ask({ id: "q-x", question: " " }));
+    // Dev A's World bounds its own answer; a changed program would not.
+    const { b } = await letters(asks);
+    const listed = b.sharing.letters.list();
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.length).toBeLessThanOrEqual(60);
+    for (const { id, question, options, actor } of listed) {
+      expect(id).toMatch(/~q-\d+$/);
+      expect(question).not.toMatch(/!\[|<img|[\u001b‮]/);
+      expect(question.length).toBeLessThanOrEqual(LETTER_LIMITS.question);
+      expect(options.length).toBeLessThanOrEqual(LETTER_LIMITS.options);
+      expect(options.join()).not.toContain("\n");
+      expect(actor).toEqual({ label: "Builder Dev B", verified: false });
+    }
+  });
+
+  test("questions stay a minute while Dev A's World doesn't answer, and go at once with the share", async () => {
+    const { a, b, tailnet, uid } = await letters([ask()]);
+    tailnet.down.add(DEV_B_ADDRESS);
+    b.clock.now += LETTER_LIMITS.pollMs;
+    await b.scheduler.fire();
+    expect(b.sharing.letters.list()).toHaveLength(1);
+    b.clock.now += LETTER_LIMITS.keptMs;
+    await b.scheduler.fire();
+    expect(b.sharing.letters.list()).toEqual([]);
+    tailnet.down.clear();
+    await b.scheduler.fire();
+    expect(b.sharing.letters.list()).toHaveLength(1);
+    await a.sharing.commands.submit({
+      id: "c-revoke",
+      field: "revoke",
+      uid,
+      revision: a.shares.get(uid)?.revision ?? 0,
+      container: "archive",
+      confirmed: false,
+    });
+    await b.scheduler.fire();
+    expect(b.sharing.letters.list()).toEqual([]);
+  });
+});

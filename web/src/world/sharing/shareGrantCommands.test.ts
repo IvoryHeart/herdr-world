@@ -56,7 +56,7 @@ test("invite names the container, the login and the permissions, and answers wit
 
 test("accept sends the invitation as pasted and who it is from", async () => {
   const { commands, calls } = recorder({ id: "x", state: "stored", uid: "s" });
-  await commands.accept(INVITE, "dev-a@example.com");
+  await commands.accept(INVITE, "dev-a@example.com", null);
   expect(calls[0]?.params).toMatchObject({
     entity: { kind: "shares" },
     field: "accept",
@@ -100,9 +100,11 @@ test("a refusal gives the service's own sentence and clears what was pending", a
 
 test("a call that throws, or a reply that is not one, is a plain sentence and clears pending", async () => {
   const down = recorder(new Error("World is not reachable."));
-  expect(await down.commands.accept(INVITE, "dev-a@example.com")).toEqual({
-    why: "World is not reachable.",
-  });
+  expect(await down.commands.accept(INVITE, "dev-a@example.com", null)).toEqual(
+    {
+      why: "World is not reachable.",
+    },
+  );
   const odd = recorder("nonsense");
   const sent = await odd.commands.revoke(accepted, { container: "archive" });
   expect("why" in sent && sent.why).toContain("not understood");

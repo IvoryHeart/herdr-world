@@ -73,6 +73,7 @@ import {
   shareDriversOf,
 } from "../../../shared/shareDrivers";
 import type { Person } from "../../../shared/shareTasks";
+import { LOGIN_KEY } from "../share/testing/keys";
 import { publishedShareLine } from "../../../shared/shareGrants";
 import { parseShareCommand } from "../share/grants/command";
 import {
@@ -2192,7 +2193,11 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
       entity: { kind: "shares" },
       field: "accept",
       expected: "",
-      value: { invite: made.invite, person: "dev-a@example.test" },
+      value: {
+        invite: made.invite,
+        person: "dev-a@example.test",
+        login_key: LOGIN_KEY,
+      },
     }),
   ).toMatchObject({ state: "stored" });
   const [atA] = await a.seen();
@@ -2203,8 +2208,14 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
     "generation",
     "scopes",
     "grant",
+    "login_key",
   ] as const)
     expect(atB![key]).toEqual(atA![key]);
+  expect(atA!.login_key).toContain("SHA256:");
+  // Each World names its own connection to the one container.
+  expect(atA!.connection_id).toBe(shareCore.id);
+  expect(atB!.connection_id).toBe(`shared-${atB!.uid}`);
+  expect([atA!.member?.name, atB!.member?.name]).toEqual(["Dev B", "Dev A"]);
   expect([atA!.person, atB!.person]).toEqual([
     "dev-b@example.test",
     "dev-a@example.test",

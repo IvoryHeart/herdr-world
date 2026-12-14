@@ -1,30 +1,38 @@
 import type { PublishedShare } from "../../../../shared/shareGrants";
-import type { Person } from "../../../../shared/shareTasks";
+import { type Person, samePerson } from "../../../../shared/shareTasks";
 
 /**
- * The person a share names, as a task's owner is named. The published share
- * does not carry them yet (it holds only their login), so nothing is named.
- *
- * AT MERGE, once `PublishedShare` has `member?: Person`, this is the one line
- * to change (`shareMembers` already passes each share):
- *   const memberOf = (share: PublishedShare): Person[] =>
- *     share.member ? [share.member] : [];
- */
-const memberOf = (): Person[] => [];
-
-/**
- * The people a shared container's live shares name, for a first handover
- * before any task names them: shares of this container, active and accepted.
+ * The people a shared container's live shares name, for a first handover or
+ * agreement before any task names them. World publishes which connection
+ * opens each share, so two containers of one name are never mixed up.
  */
 export const shareMembers = (
   shares: readonly PublishedShare[] | undefined,
-  shareId: string,
+  connectionId: string,
 ): Person[] =>
-  (shares ?? [])
-    .filter(
-      (share) =>
-        share.share_id === shareId &&
-        share.state === "active" &&
-        share.grant === "accepted",
-    )
-    .flatMap(memberOf);
+  (shares ?? []).flatMap((share) =>
+    share.connection_id === connectionId &&
+    share.state === "active" &&
+    share.grant === "accepted" &&
+    share.member
+      ? [share.member]
+      : [],
+  );
+
+/**
+ * People a handover or agreement can go to: those the tasks name, then the
+ * share's own members, never this World's person and each once.
+ */
+export function recipientsOf(
+  named: readonly Person[],
+  members: readonly Person[],
+  me: Person,
+): Person[] {
+  const others = [...named, ...members].filter(
+    (person) => !samePerson(person, me),
+  );
+  return others.filter(
+    (person, index) =>
+      others.findIndex((each) => samePerson(each, person)) === index,
+  );
+}

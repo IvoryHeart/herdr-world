@@ -25,38 +25,43 @@ import { CONTAINER_ENGINE_LABELS } from "../../../shared/containerEngine";
 import {
   type ContainerCoreConnectionProfile,
   coreSessionPlace,
-  refuseRecipientContainer,
+  recipientShare,
 } from "../connections/container-profile";
-import { callEngine } from "../containers/engine-call";
 import type { EngineRun } from "../containers/engines";
 import {
   PAIR_BOX,
   shareContainerName,
-  shareHostKeyArgv,
   shareLoginArgv,
 } from "../containers/share-container";
+import { parseHostKey } from "../containers/public-keys";
+import { readShareHostKey } from "../containers/share-keys";
 import type { SshTunnelConfig, SshTunnelError } from "../terminal/ssh-tunnel";
 import { boundedEngineRun, runBounded } from "../containers/bounded-run";
 import { CoreUnavailableError } from "./errors";
 import type { CoreTransport } from "./runtime";
+import {
+  KNOWN_HOSTS_FILE,
+  knownHostLine,
+  plainWord,
+  type SharedRoutes,
+  SharedRouteSlot,
+  shareRouteOptions,
+  withoutForwards,
+} from "./share-route";
 import {
   type ForwardedCoreDependencies,
   forwardedCoreTransport,
   sshRouteConfig,
 } from "./ssh-forward";
 
-const HOST_KEY_TIMEOUT_MS = 10_000;
 const LOCK_READ_TIMEOUT_MS = 20_000;
 /** A core lock names one socket path; anything longer is not one. */
 const LOCK_READ_LIMIT_BYTES = 64 * 1024;
-/** One OpenSSH ed25519 public key line, as the image's entrypoint writes it. */
-const HOST_KEY = /^(ssh-ed25519 [A-Za-z0-9+/]+={0,3})(?: [^\r\n]*)?\r?\n?$/;
-/** What may stand in an option World builds: no space, quote, `%` or `~`. */
-const PLAIN_WORD = /^[A-Za-z0-9._/-]+$/;
-const KNOWN_HOSTS_FILE = "known_hosts";
 
 /** @internal */
 export type ContainerCoreTransportDependencies = ForwardedCoreDependencies & {
+  /** The ways into containers other people share with this World. */
+  routes?: SharedRoutes;
   createConfig?: (
     destination: string,
     profile: ContainerCoreConnectionProfile,
@@ -72,37 +77,6 @@ export function containerSshDestination(
   return `${PAIR_BOX.account}@${shareContainerName(profile.share_id)}`;
 }
 
-function plainWord(value: string): string {
-  if (!PLAIN_WORD.test(value))
-    throw new Error("a share container route holds only plain words");
-  return value;
-}
-
-/**
- * The client-side pins that keep a share container's route to what World
- * asks for, whatever the container's sshd allows: no config file of the
- * person's (no `Host *` forwarding, `RemoteForward`, `ProxyJump` or
- * `SendEnv` from it), and no agent or X11 forwarding.
- * `PermitLocalCommand=no` comes with the non-interactive policy.
- * `PermitRemoteOpen` is not set: it needs OpenSSH 8.2 or later, and with no
- * config read there is no remote forward for it to restrict.
- */
-const ISOLATED_ROUTE = [
-  "-F",
-  "/dev/null",
-  "-o",
-  "ForwardAgent=no",
-  "-o",
-  "ForwardX11=no",
-] as const;
-
-/**
- * Added to a share container command that needs no forward at all (the
- * core lock read). Never on the socket forward: `ClearAllForwardings` also
- * clears forwards given on the command line.
- */
-const NO_FORWARDS = ["-o", "ClearAllForwardings=yes"] as const;
-
 /**
  * @internal The SSH options of a share container's route: every one derived
  * from the profile's engine and share id and the World-owned known-hosts
@@ -113,25 +87,15 @@ const NO_FORWARDS = ["-o", "ClearAllForwardings=yes"] as const;
 export function containerSshOptions(
   profile: ContainerCoreConnectionProfile,
   knownHostsFile: string,
-): string[] {
+): readonly string[] {
   const proxy = shareLoginArgv(profile.container_engine, profile.share_id)
     .map(plainWord)
     .join(" ");
-  return [
-    ...ISOLATED_ROUTE,
-    "-o",
-    `ProxyCommand=${proxy}`,
-    "-o",
-    `HostKeyAlias=${shareContainerName(profile.share_id)}`,
-    "-o",
-    `UserKnownHostsFile=${plainWord(knownHostsFile)}`,
-    "-o",
-    "GlobalKnownHostsFile=/dev/null",
-    "-o",
-    "CheckHostIP=no",
-    "-o",
-    "UpdateHostKeys=no",
-  ];
+  return shareRouteOptions(
+    profile.share_id,
+    [`ProxyCommand=${proxy}`],
+    knownHostsFile,
+  ).tunnel;
 }
 
 /** @internal The known-hosts line for a host key the engine printed, or a refusal. */
@@ -139,12 +103,12 @@ export function pinnedHostKeyLine(
   profile: ContainerCoreConnectionProfile,
   printed: string,
 ): string {
-  const key = HOST_KEY.exec(printed)?.[1];
+  const key = parseHostKey(printed);
   if (!key)
     throw new CoreUnavailableError(
       "the shared container has no readable SSH host key",
     );
-  return `${shareContainerName(profile.share_id)} ${key}\n`;
+  return knownHostLine(profile.share_id, key);
 }
 
 /** Reads the container's host key through its engine: the one trusted channel. */
@@ -153,11 +117,10 @@ async function readHostKey(
   run: EngineRun,
 ): Promise<string> {
   const engine = CONTAINER_ENGINE_LABELS[profile.container_engine];
-  const outcome = await callEngine(
-    run,
-    shareHostKeyArgv(profile.container_engine, profile.share_id),
-    HOST_KEY_TIMEOUT_MS,
-  );
+  const outcome = await readShareHostKey(run, {
+    engine: profile.container_engine,
+    shareId: profile.share_id,
+  });
   if (outcome.kind === "ok") return outcome.stdout;
   if (outcome.kind === "missing")
     throw new CoreUnavailableError(`${engine} isn't installed here`);
@@ -209,7 +172,10 @@ export function containerCoreTransport(
       stateDir: place.stateDir,
       config,
       prepare: async (route) => {
-        refuseRecipientContainer(profile);
+        // Another person's container is never this computer's engine's.
+        const shared = recipientShare(profile);
+        if (shared)
+          return (dependencies.routes ?? new SharedRouteSlot()).open(shared);
         const directory = route.ownedRuntimeDirectory;
         if (!directory)
           throw new Error("a share container route needs its own directory");
@@ -219,7 +185,7 @@ export function containerCoreTransport(
           pinnedHostKeyLine(profile, await readHostKey(profile, run)),
         );
         const tunnel = containerSshOptions(profile, knownHosts);
-        return { tunnel, command: [...tunnel, ...NO_FORWARDS] };
+        return { tunnel, command: withoutForwards(tunnel) };
       },
     },
     options,

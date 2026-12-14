@@ -7,6 +7,7 @@ import {
   runningIn,
   tasksOf,
 } from "./shareDrive.fixture";
+import { accepted } from "./shareGrant.fixture";
 import { shareDriveFromReplica, shareDriveOf } from "./shareDriveModel";
 
 const shell = { connectionId: "box", terminal: "term-1", agent: false };
@@ -158,4 +159,16 @@ test("the people to agree to are those the share names, not you", () => {
   expect(shareDriveOf({ tasks, drivers: driversOf() }, agent)?.people).toEqual([
     other,
   ]);
+});
+
+test("the share's member can be agreed to before any task names them", () => {
+  const drive = shareDriveFromReplica(
+    {
+      shareTasks: tasksOf(),
+      shareDrivers: driversOf(),
+      shares: [{ ...accepted, connection_id: "box", member: other }],
+    },
+    agent,
+  );
+  expect(drive?.people).toEqual([other]);
 });

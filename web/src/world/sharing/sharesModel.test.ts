@@ -13,7 +13,9 @@ test("a share says who shares what with whom, where it stands, and what is allow
   const [row] = shareRows([offered]);
   expect(row?.headline).toBe("You share pair-box with dev-b@example.com");
   expect(row?.status).toBe("Waiting for dev-b@example.com to accept");
-  expect(row?.permissions).toBe("See the container, Answer questions");
+  expect(row?.permissions).toBe(
+    "They may: See the container, Answer questions",
+  );
   expect(row?.mayChange).toBe(true);
   expect(row?.mayShowInvitation).toBe(true);
 });

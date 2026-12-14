@@ -5,6 +5,10 @@ import { running } from "./sharing.fixture";
 /** An invitation as the service words it: synthetic. */
 export const INVITE = `hw1.s-${"a".repeat(26)}.n${"b".repeat(8)}.4242`;
 
+/** A public login key line and its fingerprint: synthetic, no one's key. */
+export const LOGIN_KEY = `ssh-ed25519 ${"A".repeat(68)}`;
+export const KEY_PRINT = `ssh-ed25519 SHA256:${"k".repeat(43)}`;
+
 /** A share this World made and the other person has not accepted. */
 export const offered: PublishedShare = {
   uid: `s-${"a".repeat(26)}`,

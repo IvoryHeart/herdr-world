@@ -54,6 +54,7 @@ They stay on the qualified terminal relay and are outside this design.
 | Source | Facts it owns | How World learns them | Changes go back through |
 |---|---|---|---|
 | Instance registry (`<data>/instances/*.json`) | Other local World instances, peer asks | Leases renewed every 15 s; peer asks every 5 s (`shipyard/instances.ts`, `world/ask-peers.ts`) | Each instance writes only its own entry |
+| The World of a person who shares a container with you (share-world D14) | Whether the share and its scopes still stand, who that person is, the container's host key (pinned once) and the questions open in it | Asked over Tailscale: the share every minute (`share/grants/watch.ts`), questions every 15 s with the scope `ask`, in memory only (`share/grants/letters.ts`) | Accept, login key, leave, and an answer or dismissal, each a peer call that World checks |
 | World and Herdr releases | Newer versions | On check (`http/update.ts`, `herdr/release.ts`) | Install routes (security-sensitive, unchanged) |
 
 ## 5. Integrations
@@ -74,7 +75,7 @@ committed write is the observation: World's value changes when the store commits
 
 | Store | Facts |
 |---|---|
-| `world.sqlite` | Board document (notes, strings, shapes, layout, card placement), colours and appearance, pins of Herdr TUI tabs and of rooms, desk rank, interest, groups, spawn claims, profiles and assignments, Town Master, chimes, asks and results, outbox and effects, identities and bindings, terminal marks, apartments, `core_topology` import/provenance/checkout metadata, `shares` and `grants` (containers shared between two people's Worlds and what the other person may do), and the agent and place records of #1315 |
+| `world.sqlite` | Board document (notes, strings, shapes, layout, card placement), colours and appearance, pins of Herdr TUI tabs and of rooms, desk rank, interest, groups, spawn claims, profiles and assignments, Town Master, chimes, asks and results, outbox and effects, identities and bindings, terminal marks, apartments, `core_topology` import/provenance/checkout metadata, `shares` and `grants` (containers shared between two people's Worlds, who the other person is and what they may do, and the two public keys of their login), and the agent and place records of #1315 |
 | `settings.json` | Repository and worktree settings, auto-sync, terminal transport, UI settings such as `ui.runtimeGrouping` |
 | `connections.json` | Connection and host profiles |
 | Browser keys | Listed in the catalog. Some hold World facts today (agent order, PR summaries); the old pin keys are uploaded through World once and removed; the `world-one-object` change's audit lists them |

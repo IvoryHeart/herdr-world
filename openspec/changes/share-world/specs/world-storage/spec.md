@@ -11,7 +11,7 @@ Each person's harness tokens SHALL be in the Vault under a per-harness name, lis
 
 ### Requirement: Share records
 
-World SHALL store its shares and grants (share identity, role, the other person's Tailscale login and node id, scopes, access mode, engine, generation, state, peer port) in two tables of its own store, listed in the storage catalog. Both SHALL be changed together and only from the revision the change was made from. They SHALL hold no token, key, address or host name.
+World SHALL store its shares and grants (share identity, role, the other person's Tailscale login and node id, scopes, access mode, engine, generation, state, peer port, the other person as their World names them, and the two public keys of a login) in two tables of its own store, listed in the storage catalog. Both SHALL be changed together and only from the revision the change was made from. They SHALL hold no token, private key, address or host name.
 
 #### Scenario: Nothing is trimmed
 
@@ -25,5 +25,5 @@ World SHALL store its shares and grants (share identity, role, the other person'
 
 #### Scenario: A revoked share
 
-- **WHEN** a change would make a revoked share active again, name another person or computer, or lower its generation
+- **WHEN** a change would make a revoked share active again, name another person or computer, or lower its generation, or a change would replace a pinned host key or the accepted World
 - **THEN** World refuses it

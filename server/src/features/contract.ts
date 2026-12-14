@@ -79,6 +79,11 @@ export type FeatureKernel = Readonly<
       slot: import("../share/grants/compose").SharingSlot;
       closeQuestion: import("../share/peer/questions").CloseForPerson;
       publish(): void;
+      /** Where the transports ask for the way into a shared container. */
+      routes: import("../rpc/core").CoreRpcServices["sharedRoutes"];
+      /** Lists other people's questions in this World's Post office. */
+      showLetters(asks: import("../world/shared-ask").OutsideAsks): void;
+      lettersChanged(): void;
     };
   }
 >;
@@ -130,6 +135,9 @@ export function featureKernel(
       closeQuestion: (id, close, person, recheck) =>
         rpc.worldCli.closeForPerson(id, close, person, recheck),
       publish: () => rpc.publishWorld?.(),
+      routes: rpc.coreControl?.sharedRoutes,
+      showLetters: (asks) => rpc.worldCli.showOutsideAsks(asks),
+      lettersChanged: () => rpc.worldCli.peersChanged(),
     },
   });
 }

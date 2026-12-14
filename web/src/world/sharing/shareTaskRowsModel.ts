@@ -18,10 +18,10 @@ import {
 } from "../../../../shared/shareTaskRules";
 import {
   type Person,
-  samePerson,
   shareTasksOf,
   type WorldShareTasks,
 } from "../../../../shared/shareTasks";
+import { recipientsOf } from "./shareMembers";
 import { type TaskRun, taskRunOf } from "./shareRunModel";
 
 /** The container and generation a command names. */
@@ -41,23 +41,6 @@ export type ShareTaskList = {
   /** Whether changes can be made: only a list that was read and is current. */
   ready: boolean;
 };
-
-/**
- * People a handover can go to: those the tasks name, then the share's own
- * members, never this World's person and each once.
- */
-function recipientsOf(
-  named: readonly Person[],
-  members: readonly Person[],
-  me: Person,
-): Person[] {
-  const seen = new Set<string>();
-  return [...named, ...members].filter((person) => {
-    if (samePerson(person, me) || seen.has(person.world)) return false;
-    seen.add(person.world);
-    return true;
-  });
-}
 
 /**
  * The list World published for a connection, for this World's person.

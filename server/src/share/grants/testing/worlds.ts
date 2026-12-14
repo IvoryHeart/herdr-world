@@ -1,34 +1,130 @@
 /**
  * Two people's Worlds on one fake tailnet (openspec share-world, D14): real
  * share commands, admission and stores on both sides, with Tailscale, the
- * listener and the container engine faked.
+ * container engine and the profile service faked. The listener is faked too,
+ * unless a test asks for `loopback`: then the real one runs on ports the
+ * system chooses, and the fake tailnet only says whose each address is.
  */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Person } from "../../../../../shared/shareTasks";
+import {
+  type ContainerCoreConnectionProfile,
+  coreSessionPlace,
+} from "../../../connections/container-profile";
 import { shareHostProfile } from "../../../features/containers/share-host";
-import { connectionRecoveryFingerprint } from "../../../connections/profiles";
+import {
+  connectionRecoveryFingerprint,
+  type PublicCoreConnectionProfile,
+} from "../../../connections/profiles";
+import {
+  ADD_LOGIN_SCRIPT,
+  type KeyRun,
+  REMOVE_LOGIN_SCRIPT,
+} from "../../../containers/share-keys";
+import { shareHostKeyArgv } from "../../../containers/share-container";
+import { PEER_LIMITS } from "../../peer/protocol";
 import { fakeScheduler } from "../../testing/container";
 import type { IdentityAdapter, PeerIdentity } from "../../identity/identity";
-import type { PeerServe } from "../../peer/listener";
+import { connectLogin } from "../../login/connect";
+import type { StartLogin } from "../../login/process";
+import { bunPeerServe, type PeerServe } from "../../peer/listener";
 import { memoryShares } from "../../peer/testing/shares";
+import { HOST_KEY } from "../../testing/keys";
 import { createSharing, type SharingPorts } from "../compose";
 
 export const DEV_A_ADDRESS = "198.51.100.1";
 export const DEV_B_ADDRESS = "198.51.100.2";
 export const SHARED = shareHostProfile("docker", "demo", "shared-account");
+export const PEOPLE: Record<string, Person> = {
+  [DEV_A_ADDRESS]: { world: "worlddeva", name: "Dev A" },
+  [DEV_B_ADDRESS]: { world: "worlddevb", name: "Dev B" },
+};
+
+type Network = Pick<SharingPorts, "serve" | "send" | "connectLogin">;
 
 /** Who owns each address, and what listens there. */
-export function fakeTailnet() {
+export function fakeTailnet(options: { loopback?: boolean } = {}) {
   const nodes = new Map<string, PeerIdentity>([
     [DEV_A_ADDRESS, { login: "dev-a@example.test", node: "nDevA1" }],
     [DEV_B_ADDRESS, { login: "dev-b@example.test", node: "nDevB1" }],
   ]);
   const listening = new Map<string, Parameters<PeerServe>[0]["handle"]>();
+  /** The real loopback port behind each address and port. */
+  const real = new Map<string, number>();
   /** Computers whose Tailscale is stopped. */
   const down = new Set<string>();
   const STOPPED = { ok: false, why: "Tailscale isn't running." } as const;
   /** Each call that crossed, as the other side received it. */
   const sent: { from: string; to: string; path: string; status: number }[] = [];
 
-  const at = (address: string) => {
+  const faked = (address: string): Network => ({
+    serve: ({ hostname, port, handle }) => {
+      const given = port || 4100;
+      listening.set(`${hostname}:${given}`, handle);
+      return {
+        port: given,
+        stop: async () => void listening.delete(`${hostname}:${given}`),
+      };
+    },
+    send: async ({ address: to, port, path, body }) => {
+      const handle = listening.get(`${to}:${port}`);
+      if (!handle) throw new Error("ECONNREFUSED");
+      const reply = await handle(
+        new Request(`http://${to}:${port}${path}`, { method: "POST", body }),
+        address,
+        () => false,
+      );
+      if (!reply) throw new Error("that call answered nothing");
+      sent.push({ from: address, to, path, status: reply.status });
+      return { status: reply.status, text: await reply.text() };
+    },
+    connectLogin: () => Promise.reject(new Error("no login on this tailnet")),
+  });
+
+  /** Real connections; who dials is told by the port dialled through. */
+  const loopback = (
+    address: string,
+    scheduler: SharingPorts["scheduler"],
+  ): Network => {
+    const { serve, send } = faked(address);
+    const realPort = (to: string, port: number) => {
+      const found = real.get(`${to}:${port}`);
+      if (found === undefined) throw new Error("ECONNREFUSED");
+      return found;
+    };
+    const dial = connectLogin(scheduler, PEER_LIMITS.timeoutMs);
+    return {
+      send,
+      serve({ hostname, port, handle }) {
+        const fake = serve({ hostname, port, handle });
+        const name = `${hostname}:${fake.port}`;
+        // Only the other computer dials in these tests.
+        const [caller = null] = [...nodes.keys()].filter(
+          (each) => each !== address,
+        );
+        const server = bunPeerServe({
+          hostname: "127.0.0.1",
+          port: 0,
+          handle: (request, _loopback, upgrade) =>
+            handle(request, caller, upgrade),
+        });
+        real.set(name, server.port);
+        return {
+          port: fake.port,
+          async stop() {
+            real.delete(name);
+            await Promise.all([fake.stop(), server.stop()]);
+          },
+        };
+      },
+      connectLogin: async ({ address: to, port, path }, start) =>
+        dial({ address: "127.0.0.1", port: realPort(to, port), path }, start),
+    };
+  };
+
+  const at = (address: string, scheduler = fakeScheduler()) => {
     const identity: IdentityAdapter = {
       async self() {
         const node = nodes.get(address);
@@ -48,32 +144,78 @@ export function fakeTailnet() {
       },
       status: async () => ({ state: "ready", detail: "", version: null }),
     };
-    const serve: PeerServe = ({ hostname, port, handle }) => {
-      const given = port || 4100;
-      listening.set(`${hostname}:${given}`, handle);
-      return {
-        port: given,
-        stop: async () => void listening.delete(`${hostname}:${given}`),
-      };
+    return {
+      identity,
+      ...(options.loopback ? loopback(address, scheduler) : faked(address)),
     };
-    const send: SharingPorts["send"] = async ({
-      address: to,
-      port,
-      path,
-      body,
-    }) => {
-      const handle = listening.get(`${to}:${port}`);
-      if (!handle) throw new Error("ECONNREFUSED");
-      const reply = await handle(
-        new Request(`http://${to}:${port}${path}`, { method: "POST", body }),
-        address,
-      );
-      sent.push({ from: address, to, path, status: reply.status });
-      return { status: reply.status, text: await reply.text() };
-    };
-    return { identity, serve, send };
   };
-  return { at, nodes, listening, down, sent };
+  return { at, nodes, listening, real, down, sent };
+}
+
+/** The shared container's two key files, as its image keeps them. */
+export function fakeShareKeys() {
+  const box = {
+    running: true,
+    hostKey: HOST_KEY,
+    /** `authorized_keys`, whose first line the container started with. */
+    logins: ["ssh-ed25519 AAAA started-with"],
+    /** The exact commands asked for. */
+    asked: [] as string[][],
+  };
+  const ok = (stdout = "") => ({
+    stdout,
+    stderr: "",
+    code: box.running ? 0 : 1,
+  });
+  const run: KeyRun = async (argv, { input = "" }) => {
+    box.asked.push([...argv]);
+    const line = input.trimEnd();
+    if (!box.running) return ok();
+    if (argv.join(" ") === shareHostKeyArgv("docker", "demo").join(" "))
+      return ok(`${box.hostKey} host\n`);
+    if (argv.at(-1) === ADD_LOGIN_SCRIPT) {
+      if (!box.logins.includes(line)) box.logins.push(line);
+    } else if (argv.at(-1) === REMOVE_LOGIN_SCRIPT)
+      box.logins = box.logins.filter((each) => !each.endsWith(` ${line}`));
+    else throw new Error("an unknown engine command");
+    return ok();
+  };
+  return { box, run };
+}
+
+/** A share container's profile as the profile service lists it. */
+const publicShareHost = (
+  profile: ContainerCoreConnectionProfile,
+): PublicCoreConnectionProfile => {
+  const { session, stateDir } = coreSessionPlace(profile);
+  return {
+    ...profile,
+    core_session: session,
+    core_state_dir: stateDir,
+    read_only: false,
+  };
+};
+
+/** The profile service, as far as shared hosts use it. */
+function fakeProfiles(initial: ContainerCoreConnectionProfile[]) {
+  const profiles = initial.map(publicShareHost);
+  const connects: string[] = [];
+  return {
+    profiles,
+    connects,
+    catalogue: {
+      coreList: () => profiles,
+      async create(profile: ContainerCoreConnectionProfile) {
+        profiles.push(publicShareHost(profile));
+        connects.push(profile.id);
+      },
+      connect: async (id: string) => void connects.push(id),
+      async remove(id: string) {
+        const at = profiles.findIndex((each) => each.id === id);
+        if (at >= 0) profiles.splice(at, 1);
+      },
+    },
+  };
 }
 
 /** One person's World on the tailnet; Dev A's holds the shared container. */
@@ -82,6 +224,7 @@ export function shareWorld(
   address: string,
   ports: Pick<SharingPorts, "ledger" | "publish"> & {
     questions?: Partial<SharingPorts["questions"]>;
+    startLogin?: StartLogin;
   },
 ) {
   const scheduler = fakeScheduler();
@@ -91,13 +234,24 @@ export function shareWorld(
   const engine: string[] = [];
   const faults = { engine: false };
   const clock = { now: 0 };
+  const letters = { changed: 0 };
+  const person = { current: PEOPLE[address] ?? null };
+  const keys = fakeShareKeys();
+  const hosts = fakeProfiles(address === DEV_A_ADDRESS ? [SHARED] : []);
   const sharing = createSharing({
-    ...tailnet.at(address),
+    startLogin: () => {
+      throw new Error("no login starts in this test");
+    },
+    ...tailnet.at(address, scheduler),
     ...ports,
     shares,
     scheduler,
+    lettersChanged: () => void (letters.changed += 1),
     now: () => clock.now,
-    coreList: () => (address === DEV_A_ADDRESS ? [SHARED] : []),
+    profiles: hosts.catalogue,
+    person: async () => person.current,
+    engineRun: keys.run,
+    makeFolder: () => mkdtempSync(join(tmpdir(), "hw-share-route-")),
     async containers(method, { engine: id, name }) {
       engine.push(
         `${method} ${id} ${name} ${shares.list().map(({ state }) => state)}`,
@@ -116,5 +270,18 @@ export function shareWorld(
     },
     log: (message) => logs.push(message),
   });
-  return { sharing, shares, scheduler, logs, engine, faults, clock };
+  return {
+    sharing,
+    shares,
+    scheduler,
+    logs,
+    engine,
+    faults,
+    clock,
+    person,
+    letters,
+    container: keys.box,
+    profiles: hosts.profiles,
+    connects: hosts.connects,
+  };
 }

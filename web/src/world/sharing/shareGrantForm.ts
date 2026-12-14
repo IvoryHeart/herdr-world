@@ -3,6 +3,7 @@
  * the service's own rules (shared/shareGrants.ts); World still refuses
  * anything else in its own words.
  */
+import { isLoginKey } from "../../../../shared/containerShare";
 import {
   parseLogin,
   parseScopes,
@@ -41,7 +42,25 @@ export function checkInvite(
   };
 }
 
-export type AcceptDraft = { invite: string; person: string };
+const LOGIN_KEY_PROBLEM =
+  "Paste one whole public key line, like ssh-ed25519 AAAA…. Never paste a private key.";
+
+/** One public login key line to send, or what is wrong with it. */
+export function checkLoginKey(
+  draft: string,
+): { ok: true; loginKey: string } | { ok: false; problem: string } {
+  const loginKey = draft.trim();
+  return isLoginKey(loginKey)
+    ? { ok: true, loginKey }
+    : { ok: false, problem: LOGIN_KEY_PROBLEM };
+}
+
+export type AcceptDraft = {
+  invite: string;
+  person: string;
+  /** Their own public login key; empty when it is given later. */
+  loginKey: string;
+};
 export type AcceptProblems = Partial<Record<keyof AcceptDraft, string>>;
 
 /** The most an invitation holds (server/src/share/grants/command.ts). */
@@ -51,12 +70,15 @@ const INVITE_LONGEST = 200;
 export function checkAccept(
   draft: AcceptDraft,
 ):
-  | { ok: true; invite: string; person: string }
+  | { ok: true; invite: string; person: string; loginKey: string | null }
   | { ok: false; problems: AcceptProblems } {
   const invite = draft.invite.trim();
   const person = parseLogin(draft.person);
   const invited = invite.length > 0 && invite.length <= INVITE_LONGEST;
-  if (invited && person) return { ok: true, invite, person };
+  const loginKey = draft.loginKey.trim();
+  const keyed = !loginKey || checkLoginKey(loginKey).ok;
+  if (invited && person && keyed)
+    return { ok: true, invite, person, loginKey: loginKey || null };
   return {
     ok: false,
     problems: {
@@ -64,6 +86,7 @@ export function checkAccept(
         ? {}
         : { invite: "Paste the whole invitation the other person gave you." }),
       ...(person ? {} : { person: `Who is it from? ${LOGIN_PROBLEM}` }),
+      ...(keyed ? {} : { loginKey: LOGIN_KEY_PROBLEM }),
     },
   };
 }

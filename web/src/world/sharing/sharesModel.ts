@@ -16,10 +16,12 @@ export type ShareRow = {
   headline: string;
   /** Where the share stands. */
   status: string;
-  /** What the other person may do, by name. */
+  /** What the person invited may do, by name. */
   permissions: string;
   /** Only the person who shared an active share changes or ends it. */
   mayChange: boolean;
+  /** The person invited gives their key, or leaves, while it is active. */
+  mayAnswer: boolean;
   /** The invitation can be given again while it has not been accepted. */
   mayShowInvitation: boolean;
 };
@@ -44,8 +46,9 @@ function shareRowOf(share: PublishedShare): ShareRow {
     share,
     headline,
     status: statusOf(share),
-    permissions: share.scopes.map(scopeLabel).join(", ") || "Nothing yet",
+    permissions: `${owner ? "They" : "You"} may: ${share.scopes.map(scopeLabel).join(", ")}`,
     mayChange: owner && active,
+    mayAnswer: !owner && active && share.grant === "accepted",
     mayShowInvitation: owner && active && share.grant === "offered",
   };
 }

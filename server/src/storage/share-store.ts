@@ -4,9 +4,12 @@
  * Worlds, under one id both hold; its grant names the other person and what
  * they may do. They change together, in one compare-and-set write.
  *
- * Neither table holds a token, key, address or host name: the other person's
- * computer is kept only as Tailscale's own node id, and its address is asked
- * for on every call. A revoked share keeps its row; nothing is trimmed.
+ * Neither table holds a token, private key, address or host name: the other
+ * person's computer is kept only as Tailscale's own node id, and its address
+ * is asked for on every call. The two public keys of the container's login
+ * are kept, each in both Worlds: the container's host key, which the person
+ * it was shared with pins, and their own login key, which the sharer's World
+ * lets in. A revoked share keeps its row; nothing is trimmed.
  */
 import type { Database } from "bun:sqlite";
 import {
@@ -31,6 +34,8 @@ import {
   type ShareScope,
   type ShareState,
 } from "../../../shared/shareGrants";
+import { type Person, parsePerson } from "../../../shared/shareTasks";
+import { parseHostKey, parseLoginKey } from "../containers/public-keys";
 import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 
 /** @internal The most shares that may be active at once; revoked ones don't count. */
@@ -49,6 +54,12 @@ type ShareGrant = {
   state: GrantState;
   /** The other World's node id; null until the person accepts. */
   node: string | null;
+  /** The other World's person, as tasks and drivers name them; null until told. */
+  member: Person | null;
+  /** The invited person's public login key; null until they give one. */
+  loginKey: string | null;
+  /** The container's public host key; null until the sharer's World read it. */
+  hostKey: string | null;
 };
 
 /** A share as a change writes it; the store adds revision and times. */
@@ -105,6 +116,14 @@ CREATE TABLE grants (
 );
 CREATE UNIQUE INDEX grants_one_live ON grants(share_uid) WHERE state<>'revoked';`;
 
+/** What joining the container needs of a grant (D14): two public keys and who the other person is. */
+export const grantKeysMigration = `ALTER TABLE grants ADD COLUMN member TEXT
+ CHECK(member IS NULL OR json_valid(member));
+ALTER TABLE grants ADD COLUMN login_key TEXT
+ CHECK(login_key IS NULL OR length(login_key)<=512);
+ALTER TABLE grants ADD COLUMN host_key TEXT
+ CHECK(host_key IS NULL OR length(host_key)<=512);`;
+
 const invalid = (why: string): never => {
   throw new Error(`invalid share: ${why}`);
 };
@@ -116,6 +135,14 @@ const object = (value: unknown, why: string): object =>
     : invalid(why);
 const count = (value: unknown, least: number, why: string): number =>
   isCount(value, least) ? value : invalid(why);
+
+/** A field that may be empty, or is exactly what `parse` makes of it. */
+const optional = <T>(
+  value: unknown,
+  parse: (value: unknown) => T | null,
+  why: string,
+): T | null =>
+  value === null || value === undefined ? null : need(parse(value), why);
 
 /** @internal Validates a whole change; the worker trusts nothing it is sent. */
 export function parseShareChange(value: unknown): ShareChange {
@@ -154,6 +181,9 @@ export function parseShareChange(value: unknown): ShareChange {
         "grant state",
       ),
       node,
+      member: optional(granted("member"), parsePerson, "member"),
+      loginKey: optional(granted("loginKey"), parseLoginKey, "login key"),
+      hostKey: optional(granted("hostKey"), parseHostKey, "host key"),
     },
   };
   if (change.grant.generation > change.generation) invalid("grant generation");
@@ -181,6 +211,9 @@ type Row = {
   grant_generation: number;
   grant_state: string;
   node: string | null;
+  member: string | null;
+  login_key: string | null;
+  host_key: string | null;
 };
 
 const decode = (row: Row): ShareRecord => ({
@@ -199,6 +232,9 @@ const decode = (row: Row): ShareRecord => ({
       generation: row.grant_generation,
       state: row.grant_state,
       node: row.node,
+      member: row.member === null ? null : JSON.parse(row.member),
+      loginKey: row.login_key,
+      hostKey: row.host_key,
     },
   }),
   revision: row.revision,
@@ -207,7 +243,7 @@ const decode = (row: Row): ShareRecord => ({
 });
 
 const SELECT = `SELECT s.*, g.person, g.scopes, g.generation AS grant_generation,
- g.state AS grant_state, g.node FROM shares s JOIN grants g ON g.share_uid=s.uid`;
+ g.state AS grant_state, g.node, g.member, g.login_key, g.host_key FROM shares s JOIN grants g ON g.share_uid=s.uid`;
 
 /** Every share with its grant, oldest first. */
 export function readShares(db: Database): ShareRecord[] {
@@ -229,6 +265,13 @@ function checkStep(previous: ShareRecord, next: ShareChange) {
     invalid("the person never changes");
   if (previous.grant.node && previous.grant.node !== next.grant.node)
     invalid("the accepted computer never changes");
+  if (
+    previous.grant.member &&
+    previous.grant.member.world !== next.grant.member?.world
+  )
+    invalid("the accepted World never changes");
+  if (previous.grant.hostKey && previous.grant.hostKey !== next.grant.hostKey)
+    invalid("the pinned host key never changes");
   if (previous.grant.state === "accepted" && next.grant.state === "offered")
     invalid("an accepted grant is never offered again");
   if (next.generation < previous.generation) invalid("generation fell");
@@ -286,9 +329,11 @@ export function writeShare(
       saved.updatedAt,
     );
     db.query(
-      `INSERT INTO grants VALUES(?,?,?,?,?,?) ON CONFLICT(share_uid,person) DO UPDATE SET
+      `INSERT INTO grants(share_uid,person,scopes,generation,state,node,member,login_key,host_key)
+       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(share_uid,person) DO UPDATE SET
        scopes=excluded.scopes, generation=excluded.generation,
-       state=excluded.state, node=excluded.node`,
+       state=excluded.state, node=excluded.node, member=excluded.member,
+       login_key=excluded.login_key, host_key=excluded.host_key`,
     ).run(
       saved.uid,
       saved.grant.person,
@@ -296,6 +341,9 @@ export function writeShare(
       saved.grant.generation,
       saved.grant.state,
       saved.grant.node,
+      saved.grant.member && JSON.stringify(saved.grant.member),
+      saved.grant.loginKey,
+      saved.grant.hostKey,
     );
     return saved;
   })();

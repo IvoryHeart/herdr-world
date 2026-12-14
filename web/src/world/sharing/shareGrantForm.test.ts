@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { checkAccept, checkInvite, toggled } from "./shareGrantForm";
+import { LOGIN_KEY } from "./shareGrant.fixture";
+import {
+  checkAccept,
+  checkInvite,
+  checkLoginKey,
+  toggled,
+} from "./shareGrantForm";
 
 const good = {
   connectionId: "box",
@@ -27,22 +33,49 @@ test("each wrong field of an invitation is named, in plain words", () => {
 
 test("accepting needs the whole invitation and who it is from", () => {
   expect(
-    checkAccept({ invite: "  hw1.x  ", person: "Dev-A@example.com" }),
+    checkAccept({
+      invite: "  hw1.x  ",
+      person: "Dev-A@example.com",
+      loginKey: " ",
+    }),
   ).toEqual({
     ok: true,
     invite: "hw1.x",
     person: "dev-a@example.com",
+    loginKey: null,
   });
-  const none = checkAccept({ invite: " ", person: "" });
+  const none = checkAccept({ invite: " ", person: "", loginKey: "" });
   if (none.ok) throw new Error("expected problems");
   expect(none.problems.invite).toContain("whole invitation");
   expect(none.problems.person).toContain("Tailscale login");
   expect(
-    checkAccept({ invite: "x".repeat(201), person: "a@example.com" }).ok,
+    checkAccept({
+      invite: "x".repeat(201),
+      person: "a@example.com",
+      loginKey: "",
+    }).ok,
   ).toBe(false);
 });
 
 test("toggling a permission adds or removes only that one", () => {
   expect(toggled(["view"], "ask")).toEqual(["view", "ask"]);
   expect(toggled(["view", "ask"], "view")).toEqual(["ask"]);
+});
+
+test("a login key is one whole public line; a private key is refused in words", () => {
+  const draft = { invite: "hw1.x", person: "dev-a@example.com" };
+  expect(checkAccept({ ...draft, loginKey: ` ${LOGIN_KEY}\n` })).toMatchObject({
+    ok: true,
+    loginKey: LOGIN_KEY,
+  });
+  for (const loginKey of [
+    "ssh-ed25519",
+    `${LOGIN_KEY}\n${LOGIN_KEY}`,
+    "-----BEGIN SOMETHING-----",
+  ]) {
+    const check = checkAccept({ ...draft, loginKey });
+    if (check.ok) throw new Error("expected problems");
+    expect(check.problems.loginKey).toContain("Never paste a private key");
+  }
+  expect(checkLoginKey("").ok).toBe(false);
 });

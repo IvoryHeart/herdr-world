@@ -65,3 +65,12 @@
     flex-wrap: wrap;
   }
 }
+
+.share-item .share-key {
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+}
+
+.share-item .share-problem {
+  color: var(--danger-text);
+}

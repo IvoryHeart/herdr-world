@@ -51,9 +51,18 @@ World SHALL derive the container name, the login route, the SSH options and the 
 - **WHEN** a feature that needs its own SSH route (a terminal upload or a web IDE) is asked of a shared container's host
 - **THEN** World answers "Not available in a shared container yet" and runs nothing on this computer
 
+### Requirement: A recipient's World logs in through the sharer's
+
+In the recipient's World, the login and every script World runs for that host SHALL go through the sharer's World with the same pinned client options. Nothing for that host SHALL run on the recipient's own container engine.
+
+#### Scenario: A container here with the same name
+
+- **WHEN** Dev B's own engine also runs a share container named `demo`
+- **THEN** everything for Dev A's `demo` still goes through Dev A's World or is refused
+
 ### Requirement: World pins a shared container's host key through its engine
 
-World SHALL read the container's SSH host key through the engine on every connect and SHALL check the login strictly against a known-hosts file it owns for that connection, never the person's own known-hosts file.
+World SHALL read the container's SSH host key through the engine on every connect (a recipient's World SHALL use the key pinned from the sharer's World) and SHALL check the login strictly against a known-hosts file it owns for that connection, never the person's own known-hosts file.
 
 #### Scenario: A changed host key
 

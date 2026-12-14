@@ -11,6 +11,8 @@ export function ShareItem({
   onInvitation,
   onScopes,
   onRevoke,
+  onLoginKey,
+  onLeave,
 }: {
   row: ShareRow;
   /** Words for a change in flight on this share, or undefined. */
@@ -18,6 +20,8 @@ export function ShareItem({
   onInvitation: () => void;
   onScopes: () => void;
   onRevoke: () => void;
+  onLoginKey: () => void;
+  onLeave: () => void;
 }) {
   const busy = pending !== undefined;
   const { share } = row;
@@ -35,12 +39,27 @@ export function ShareItem({
           <strong>{row.headline}</strong>
         </span>
         <p className="integration-row-detail">
-          {row.status} · They may: {row.permissions}
+          {row.status} · {row.permissions}
           {pending ? ` · ${pending}` : ""}
         </p>
         {share.role === "recipient" && share.state === "active" ? (
           <p className="integration-row-detail">
             Only {share.person} can change this share.
+          </p>
+        ) : null}
+        {share.login_key ? (
+          <p className="integration-row-detail share-key">
+            Login key {share.login_key}
+          </p>
+        ) : null}
+        {share.host_key ? (
+          <p className="integration-row-detail share-key">
+            Container key {share.host_key}
+          </p>
+        ) : null}
+        {share.problem ? (
+          <p className="integration-row-detail share-problem" role="status">
+            {share.problem}
           </p>
         ) : null}
       </div>
@@ -71,6 +90,26 @@ export function ShareItem({
             onClick={onRevoke}
           >
             Revoke…
+          </button>
+        </span>
+      ) : null}
+      {row.mayAnswer ? (
+        <span className="integration-row-actions">
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={onLoginKey}
+          >
+            {share.login_key ? "Change key…" : "Add login key…"}
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={onLeave}
+          >
+            Leave…
           </button>
         </span>
       ) : null}

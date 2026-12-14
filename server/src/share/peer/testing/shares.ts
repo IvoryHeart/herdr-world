@@ -29,6 +29,9 @@ export const acceptedShare = (
     generation: 1,
     state: "accepted",
     node: DEV_B.node,
+    member: null,
+    loginKey: null,
+    hostKey: null,
     ...grant,
   },
 });

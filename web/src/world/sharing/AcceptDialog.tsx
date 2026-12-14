@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LoginKeyField } from "./LoginKeyField";
 import type { ShareGrantCommands } from "./shareGrantCommands";
 import { type AcceptDraft, checkAccept } from "./shareGrantForm";
 import { ShareModal } from "./ShareModal";
@@ -15,7 +16,11 @@ export function AcceptDialog({
   commands: ShareGrantCommands;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<AcceptDraft>({ invite: "", person: "" });
+  const [draft, setDraft] = useState<AcceptDraft>({
+    invite: "",
+    person: "",
+    loginKey: "",
+  });
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -27,7 +32,11 @@ export function AcceptDialog({
     if (!check.ok || busy) return;
     setBusy(true);
     setFailure(null);
-    const sent = await commands.accept(check.invite, check.person);
+    const sent = await commands.accept(
+      check.invite,
+      check.person,
+      check.loginKey,
+    );
     if ("why" in sent) {
       setBusy(false);
       return setFailure(sent.why);
@@ -94,7 +103,14 @@ export function AcceptDialog({
           </small>
         ) : null}
       </label>
+      <LoginKeyField
+        value={draft.loginKey}
+        problem={problems.loginKey}
+        disabled={busy}
+        onChange={(loginKey) => setDraft((now) => ({ ...now, loginKey }))}
+      />
       <p className="share-note">
+        The key is only needed to open the container; you can add it later.
         Needs Tailscale installed and signed in on this computer. Their World
         checks it is you before it accepts.
       </p>

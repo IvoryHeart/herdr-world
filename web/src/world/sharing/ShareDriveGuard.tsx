@@ -98,6 +98,10 @@ export function ShareDriveGuard({
     source.subscribe,
     () => source.get().shareDrivers,
   );
+  const shares = useSyncExternalStore(
+    source.subscribe,
+    () => source.get().shares,
+  );
   const shared =
     target !== null && shareTasksOf(tasks, target.connectionId) !== undefined;
   const code = useShareDriveCode(shared, load);
@@ -111,7 +115,11 @@ export function ShareDriveGuard({
     if (!("shareDriveFromReplica" in code))
       return code.state === "failed" ? LOAD_FAILED : CHECKING;
     const drive = code.shareDriveFromReplica(
-      { shareTasks: tasks, shareDrivers: drivers },
+      {
+        ...(tasks ? { shareTasks: tasks } : {}),
+        shareDrivers: drivers,
+        ...(shares ? { shares } : {}),
+      },
       { connectionId, terminal, agent },
     );
     return drive
@@ -121,6 +129,6 @@ export function ShareDriveGuard({
           bar: <code.ShareDriveBar drive={drive} />,
         }
       : null;
-  }, [shared, code, tasks, drivers, connectionId, terminal, agent]);
+  }, [shared, code, tasks, drivers, shares, connectionId, terminal, agent]);
   return children(gate);
 }

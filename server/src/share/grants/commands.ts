@@ -1,5 +1,6 @@
 /**
- * Creating, accepting, changing and revoking a share (openspec share-world,
+ * Creating, changing and revoking a share; what its recipient does with it
+ * is in `received.ts` (openspec share-world,
  * D15). Each command is checked against what the view
  * showed, recorded in history, then stored; the stored write is World's
  * observation and is published at once. A command World can't record or
@@ -10,23 +11,21 @@ import type {
   ShareRecord,
   SharesPort,
 } from "../../storage/share-store";
-import type { IdentityAdapter } from "../identity/identity";
-import { callPeer, type PeerSend } from "../peer/client";
+import type { ShareScope } from "../../../../shared/shareGrants";
 import type { PeerListener } from "../peer/listener";
 import { formatInvite } from "../peer/protocol";
 import type { PeerSessions } from "../peer/sessions";
 import type { ShareCommand } from "./command";
 import type { ShareHistory } from "./history";
 import { createRevoke, type RevokePorts } from "./revoke";
-import { boxOf, changeOf, NOT_STORED, parseShareTerms } from "./share-record";
+import { createReceivedShares, type ReceivedSharePorts } from "./received";
+import { boxOf, changeOf, NOT_STORED } from "./share-record";
 
 /** A shared container of this World's own, by its connection. */
 export type OwnContainer = Pick<ShareChange, "engine" | "shareId" | "access">;
 
 export type ShareCommandPorts = {
   shares: SharesPort;
-  identity: Pick<IdentityAdapter, "locate">;
-  send: PeerSend;
   listener: Pick<PeerListener, "ensure" | "reconcile">;
   sessions: Pick<PeerSessions, "end">;
   history: ShareHistory;
@@ -36,7 +35,14 @@ export type ShareCommandPorts = {
   container(connectionId: string): OwnContainer | null;
   publish(): void;
   log(message: string): void;
-} & RevokePorts;
+} & RevokePorts &
+  ReceivedSharePorts;
+
+/** Stores one change; null when it wasn't stored. */
+export type StoreShare = (
+  revision: number,
+  change: ShareChange,
+) => Promise<ShareRecord | null>;
 
 export type ShareCommandResult = {
   id: string;
@@ -59,8 +65,7 @@ export function createShareCommands(ports: ShareCommandPorts) {
     detail,
   });
 
-  /** Stores one change; null when it wasn't stored. */
-  const store = async (revision: number, change: ShareChange) => {
+  const store: StoreShare = async (revision, change) => {
     try {
       return await ports.shares.put(revision, change);
     } catch (error) {
@@ -123,6 +128,9 @@ export function createShareCommands(ports: ShareCommandPorts) {
         generation: 1,
         state: "offered",
         node: null,
+        member: null,
+        loginKey: null,
+        hostKey: null,
       },
     });
     // Closes the listener again when nothing was stored to need it.
@@ -131,61 +139,6 @@ export function createShareCommands(ports: ShareCommandPorts) {
     if (!saved) return { state: "failed", detail: NOT_STORED };
     ports.publish();
     return { state: "stored", uid, invite: formatInvite({ uid, node, port }) };
-  }
-
-  async function accept(
-    command: Extract<ShareCommand, { field: "accept" }>,
-  ): Promise<ShareOutcome> {
-    const { uid, node, port } = command.invite;
-    if (ports.shares.get(uid))
-      return refused("This World already has that share.");
-    const settle = await ports.history.begin({
-      by: "World",
-      command: "share.accept",
-      summary: `Accepting a share from ${command.person}`,
-    });
-    const fail = async (
-      state: "refused" | "failed",
-      detail: string,
-    ): Promise<ShareOutcome> => {
-      await settle(`Did not accept a share from ${command.person}: ${detail}`);
-      return { state, detail };
-    };
-    const reply = await callPeer(
-      ports,
-      { uid, person: command.person, node, port },
-      "share.accept",
-    );
-    if (reply.kind === "revoked")
-      return fail("refused", "This share was revoked.");
-    if (reply.kind !== "ok") return fail("refused", reply.why);
-    const terms = parseShareTerms(reply.result);
-    if (!terms)
-      return fail("failed", "Their World answered in a form World can't read.");
-    const saved = await store(0, {
-      uid,
-      role: "recipient",
-      engine: terms.engine,
-      shareId: terms.share_id,
-      access: terms.access,
-      generation: terms.generation,
-      state: "active",
-      port,
-      grant: {
-        person: command.person,
-        scopes: terms.scopes,
-        generation: terms.generation,
-        state: "accepted",
-        node,
-      },
-    });
-    if (!saved)
-      return fail("failed", `${NOT_STORED} Accept the invitation again.`);
-    await settle(
-      `Accepted ${boxOf(saved)} from ${command.person} (${terms.scopes.join(", ")})`,
-    );
-    ports.publish();
-    return { state: "stored", uid };
   }
 
   async function changeScopes(
@@ -205,13 +158,35 @@ export function createShareCommands(ports: ShareCommandPorts) {
     });
     // What was admitted under the old scopes ends; the next call has the new.
     if (saved) ports.sessions.end(share.uid);
-    await settle(saved ? `Changed ${change}` : `Did not change ${change}`);
-    if (!saved) return { state: "failed", detail: NOT_STORED };
+    if (!saved) {
+      await settle(`Did not change ${change}`);
+      return { state: "failed", detail: NOT_STORED };
+    }
     ports.publish();
-    return { state: "stored", uid: share.uid };
+    const detail = await afterScopes(share, command.scopes);
+    await settle(`Changed ${change}${detail ? `; ${detail}` : ""}`);
+    return { state: "stored", uid: share.uid, ...(detail ? { detail } : {}) };
+  }
+
+  /** Ends logins made while more was allowed; what the sharer must know of it. */
+  async function afterScopes(
+    before: ShareRecord,
+    scopes: readonly ShareScope[],
+  ): Promise<string | null> {
+    const had = before.grant.scopes;
+    if (!had.includes("join") || scopes.includes("join")) {
+      if (had.some((scope) => !scopes.includes(scope)))
+        ports.logins.end(before.uid);
+      return null;
+    }
+    const out = await ports.logins.shutOut(before);
+    return out
+      ? "Their logins ended. Programs they started in the container run on until you stop it."
+      : "Their logins ended, but their key couldn't be taken out of the container: stop it in Integrations, Containers.";
   }
 
   const revoke = createRevoke(ports, { shown, store });
+  const received = createReceivedShares(ports, store);
 
   return {
     async submit(command: ShareCommand): Promise<ShareCommandResult> {
@@ -220,7 +195,11 @@ export function createShareCommands(ports: ShareCommandPorts) {
         case "create":
           return { id, ...(await create(command)) };
         case "accept":
-          return { id, ...(await accept(command)) };
+          return { id, ...(await received.accept(command)) };
+        case "login_key":
+          return { id, ...(await received.giveKey(command)) };
+        case "leave":
+          return { id, ...(await received.leave(command)) };
         case "scopes":
           return { id, ...(await changeScopes(command)) };
         case "revoke":
