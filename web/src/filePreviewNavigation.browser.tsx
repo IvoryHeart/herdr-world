@@ -1,6 +1,7 @@
 import { createThroughWorldWith } from "./world/worldCreate";
 import { createLikeWorld } from "./store/testing/worldService";
 import { clock as fixtureTime } from "./world/testing/installTestClock";
+import { shellWorldFixture } from "./world/testing/shellWorldFixture";
 import { checkAnnotationUX } from "./annotations.browser";
 import { worldLocalStorage } from "./browserStorage";
 import { flushSync } from "react-dom";
@@ -9,7 +10,7 @@ import App from "./App";
 import { AgentMessageDialog } from "./components/AgentMessageDialog";
 import { AgentSessionPreviewDialog } from "./components/AgentSessionPreviewDialog";
 import { bridge, type ConnectionClient } from "./api";
-import { __storeTesting, store } from "./store";
+import { store } from "./store";
 import type { FilePreview, Workspace } from "./types";
 import {
   defaultShortcutBindings,
@@ -377,6 +378,7 @@ async function checkModalCopyFeedback() {
 }
 
 async function run() {
+  const world = shellWorldFixture();
   void fetch("/event", { method: "POST", body: "fixture started" });
   // Only this disposable loopback page's storage and transport are used.
   store.init = () => {};
@@ -386,7 +388,7 @@ async function run() {
   worldLocalStorage.setItem("diffViewMode", "split");
   worldLocalStorage.setItem("desktopDiffWrap", "false");
   worldLocalStorage.setItem("mobileDiffWrap", "true");
-  __storeTesting.replaceState({
+  world.replaceState({
     ...store.get(),
     status: "connected",
     catalogueReady: true,
@@ -671,7 +673,7 @@ async function run() {
   await showA();
   link("B");
   const retiredWorkspace = request("B.md");
-  __storeTesting.replaceState({
+  world.replaceState({
     ...store.get(),
     workspaces: workspaces.map((workspace) => ({
       ...workspace,
@@ -727,6 +729,7 @@ async function run() {
 
   root.unmount();
   element.remove();
+  world.restore();
   await checkAnnotationUX(check);
 }
 
