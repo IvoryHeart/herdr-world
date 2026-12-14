@@ -5,8 +5,8 @@
  */
 import { SHARE_UID } from "../../../../shared/shareGrants";
 import type { Person } from "../../../../shared/shareTasks";
-import { shareContainerName } from "../../containers/share-container";
 import { parseHostKey } from "../../containers/public-keys";
+import { shareContainerName } from "../../containers/share-container";
 import { type KeyRun, readShareHostKey } from "../../containers/share-keys";
 import type { ShareHostCatalogue } from "../../features/containers/share-host";
 import type { Scheduler } from "../../service/ports";
@@ -161,6 +161,22 @@ export function createSharing(ports: SharingPorts) {
     publish,
     log,
   });
+  /** The container of this World's own that a connection opens, or null. */
+  const ownContainer = (connectionId: string): OwnContainer | null => {
+    const profile = ports.profiles
+      .coreList()
+      .find(({ id }) => id === connectionId);
+    // Only a shared account can be shared today; per-person access is later.
+    return profile?.type === "container" &&
+      profile.share_role !== "recipient" &&
+      profile.share_access === "shared-account"
+      ? {
+          engine: profile.container_engine,
+          shareId: profile.share_id,
+          access: profile.share_access,
+        }
+      : null;
+  };
   const questions = sharedQuestions(ports.questions);
   const handle = createPeerHandler({
     now: ports.now,
@@ -203,21 +219,7 @@ export function createSharing(ports: SharingPorts) {
     person,
     history,
     newUid: newShareUid,
-    container(connectionId) {
-      const profile = ports.profiles
-        .coreList()
-        .find(({ id }) => id === connectionId);
-      // Only a shared account can be shared today; per-person access is later.
-      return profile?.type === "container" &&
-        profile.share_role !== "recipient" &&
-        profile.share_access === "shared-account"
-        ? {
-            engine: profile.container_engine,
-            shareId: profile.share_id,
-            access: profile.share_access,
-          }
-        : null;
-    },
+    container: ownContainer,
     containment,
     publish,
     log,
@@ -262,6 +264,14 @@ export function createSharing(ports: SharingPorts) {
             connections.connectionOf(share),
           ),
         ),
+    /**
+     * Whether a container may still run what somebody shut out started, as
+     * stopping it failed: no run may use a person's account there.
+     */
+    uncontained(connectionId: string): boolean {
+      const container = ownContainer(connectionId);
+      return container !== null && containment.holds(container);
+    },
     commands,
     /** Questions asked in containers other people share with this World. */
     letters: letters.asks,
@@ -305,7 +315,10 @@ export type Sharing = ReturnType<typeof createSharing>;
  * composed after them, and fills it in. Empty without World storage.
  */
 export type SharingSlot = {
-  service: Pick<Sharing, "published" | "commands" | "driving"> | null;
+  service: Pick<
+    Sharing,
+    "published" | "uncontained" | "commands" | "driving"
+  > | null;
   containerKey: SharingPorts["questions"]["containerKey"];
   person: SharingPorts["person"];
 };

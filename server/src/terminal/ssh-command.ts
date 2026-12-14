@@ -94,7 +94,8 @@ export function sshReadCommandArgv(
 }
 
 /**
- * A long-lived stdio bridge (the remote Windows Herdr bridges). It holds its
+ * A long-lived stdio bridge (the remote Windows Herdr bridges, a shared
+ * run's model relay). `trustedArgs` are options World derives itself. It holds its
  * own connection for as long as its socket client stays, so it never
  * multiplexes over a master and does not take one of the destination's
  * session slots.
@@ -102,10 +103,12 @@ export function sshReadCommandArgv(
 export function sshBridgeCommandArgv(
   destination: string,
   command: string,
+  trustedArgs: readonly string[] = [],
 ): string[] {
   return [
     "ssh",
     ...SSH_NONINTERACTIVE_ARGS,
+    ...trustedArgs,
     "--",
     validateSshDestination(destination),
     command,

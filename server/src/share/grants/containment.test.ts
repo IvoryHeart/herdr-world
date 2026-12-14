@@ -75,6 +75,8 @@ test("a stop that fails stays on the share, is tried again, and no one else is l
     state: "revoked",
     problem: expect.stringContaining("may still run"),
   });
+  expect(a.sharing.uncontained(SHARED.id)).toBe(true);
+  expect(a.sharing.uncontained("other")).toBe(false);
   const again = () =>
     a.sharing.commands.submit({
       id: "c-again",
@@ -92,6 +94,7 @@ test("a stop that fails stays on the share, is tried again, and no one else is l
   a.faults.engine = false;
   await a.scheduler.fire();
   expect(a.sharing.published()[0]).not.toHaveProperty("problem");
+  expect(a.sharing.uncontained(SHARED.id)).toBe(false);
   const asked = a.engine.length;
   await a.scheduler.fire();
   expect(a.engine).toHaveLength(asked);

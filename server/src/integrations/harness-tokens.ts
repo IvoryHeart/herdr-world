@@ -14,7 +14,8 @@ import { fileVault, type Vault } from "./vault";
 /**
  * Each person's harness token for shared runs, kept in the Vault. Views learn
  * only whether one is set and its kind; the value reaches nothing but the
- * service, which reads it with `harnessToken` to put into a run's environment.
+ * service, which reads it with `harnessToken` for the model calls World makes
+ * for a run (`share/broker/`); no run and no container is ever given it.
  */
 
 /**
@@ -108,7 +109,7 @@ export function setHarnessToken(
 }
 
 /**
- * For the service only, to place in a run's environment. Not exposed over any
+ * For the service only, for the model calls it makes. Not exposed over any
  * route. Undefined when no token is set or its kind is unknown.
  */
 export function harnessToken(

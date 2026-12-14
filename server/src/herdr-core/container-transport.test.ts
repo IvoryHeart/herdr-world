@@ -10,12 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ContainerCoreConnectionProfile } from "../connections/container-profile";
 import * as sshConfig from "../connections/ssh-profile-runtime";
+import { SHARE_OUTPUT_LIMIT_BYTES } from "../containers/bounded-run";
 import type { EngineRun } from "../containers/engines";
+import type { CopyProcessOptions } from "../share/copy-process";
+import * as copyProcess from "../share/copy-process";
 import { SSH_NONINTERACTIVE_ARGS } from "../terminal/ssh-command";
 import * as tunnels from "../terminal/ssh-tunnel";
-import { SHARE_OUTPUT_LIMIT_BYTES } from "../containers/bounded-run";
-import * as copyProcess from "../share/copy-process";
-import type { CopyProcessOptions } from "../share/copy-process";
 import {
   type ContainerCoreTransportDependencies,
   containerCoreTransport,
@@ -29,7 +29,7 @@ import {
   coreHostScope,
   resolveCoreExecutable,
 } from "./host";
-import { shareRouteOptions, SharedRouteSlot } from "./share-route";
+import { SharedRouteSlot, shareRouteOptions } from "./share-route";
 import { coreTransportForProfile } from "./transport";
 
 const HOST_KEY =
@@ -163,7 +163,7 @@ test("the route is derived from engine and share id alone: golden host-key, read
       "-o",
       "ForwardX11=no",
       "-o",
-      "ProxyCommand=docker exec -i -u box herdr-world-share-demo /usr/sbin/sshd -i -e -f /run/sshd_config",
+      "ProxyCommand=docker exec -i -w / -u 0 herdr-world-share-demo /usr/local/sbin/pair-box-login /usr/sbin/sshd -i -e -f /etc/herdr-share/sshd_config",
       "-o",
       "HostKeyAlias=herdr-world-share-demo",
       "-o",
@@ -179,12 +179,15 @@ test("the route is derived from engine and share id alone: golden host-key, read
       [
         "docker",
         "exec",
+        "-w",
+        "/",
         "-u",
-        "box",
+        "0",
         "herdr-world-share-demo",
-        "cat",
+        "/usr/local/sbin/pair-box-login",
+        "/bin/cat",
         "--",
-        "/workspace/ssh/ssh_host_ed25519_key.pub",
+        "/etc/herdr-share/login/ssh_host_ed25519_key.pub",
       ],
     ]);
     expect(readFileSync(knownHosts, "utf8")).toBe(
@@ -241,7 +244,7 @@ test("a Podman share logs in through Podman", () => {
     "/tmp/herdr-world-ssh-abc123/known_hosts",
   );
   expect(options[7]).toBe(
-    "ProxyCommand=podman exec -i -u box herdr-world-share-team-7 /usr/sbin/sshd -i -e -f /run/sshd_config",
+    "ProxyCommand=podman exec -i -w / -u 0 herdr-world-share-team-7 /usr/local/sbin/pair-box-login /usr/sbin/sshd -i -e -f /etc/herdr-share/sshd_config",
   );
   expect(options[9]).toBe("HostKeyAlias=herdr-world-share-team-7");
 });
@@ -528,4 +531,57 @@ test("another person's container is opened over the route sharing gives, and onl
     expect(argv).toContain(option);
   expect(argv.at(-1)).toBe("sh -c 'id'");
   expect(argv).not.toContain("docker");
+});
+
+test("a command is held open in a shared container over this World's own way in", async () => {
+  const command = ["/usr/bin/env", "-i", "HOME=/workspace/home", "it's one"];
+  expect(await coreHostForProfile(profile()).openArgv!(command)).toEqual([
+    "docker",
+    "exec",
+    "-i",
+    "-u",
+    "box",
+    "herdr-world-share-demo",
+    ...command,
+  ]);
+  const uid = "s-0123456789abcdefghijklmnop";
+  const recipient = profile({ share_role: "recipient", share_uid: uid });
+  // Without sharing there is no way in, and none is made up.
+  await expect(
+    coreHostForProfile(recipient).openArgv!(command),
+  ).rejects.toThrow("another person shares it from their computer");
+  const sharedRoutes = new SharedRouteSlot();
+  sharedRoutes.fill({
+    open: async () =>
+      shareRouteOptions(
+        "demo",
+        ["ProxyCommand=none", "HostName=127.0.0.1", "Port=4102"],
+        "/run/synthetic/known_hosts",
+      ),
+  });
+  const argv = await coreHostForProfile(recipient, { sharedRoutes }).openArgv!(
+    command,
+  );
+  expect(argv[0]).toBe("ssh");
+  for (const option of [
+    "/dev/null",
+    "StrictHostKeyChecking=yes",
+    "BatchMode=yes",
+    "ForwardAgent=no",
+    "ClearAllForwardings=yes",
+    "HostKeyAlias=herdr-world-share-demo",
+    "UserKnownHostsFile=/run/synthetic/known_hosts",
+  ])
+    expect(argv).toContain(option);
+  expect(argv.at(-1)).toBe(
+    "'/usr/bin/env' '-i' 'HOME=/workspace/home' 'it'\\''s one'",
+  );
+  expect(argv).not.toContain("docker");
+  // Not a shared container: nothing is ever held open.
+  expect(
+    coreHostForProfile({
+      ...profile(),
+      type: "local",
+    } as unknown as ContainerCoreConnectionProfile).openArgv,
+  ).toBeUndefined();
 });

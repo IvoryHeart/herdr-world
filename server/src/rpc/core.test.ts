@@ -1,25 +1,29 @@
-import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { coreWorld } from "../herdr-core/testing/core-world";
-import type { CoreHost } from "../herdr-core/host";
-import { createCoreRoom, launchCore } from "../herdr-core/operations";
+import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { tabCardKey } from "../../../shared/terminalColor";
-import { BoardStore, emptyBoardDocument } from "../world/board-store";
-import { createMoveSettle } from "../world/move-settle";
 import { shHost } from "../agent/harness-host.fixture";
+import type { CoreHost } from "../herdr-core/host";
 import {
   CORE_LAUNCH_FILE_ARG,
   CORE_LAUNCH_FILE_NAME,
   coreLaunchFileArgv,
 } from "../herdr-core/launch-file";
-import { SharedRunRefused } from "../share/run-env";
+import { createCoreRoom, launchCore } from "../herdr-core/operations";
+import { coreWorld } from "../herdr-core/testing/core-world";
+import { runTerminalState } from "../share/broker/launch";
+import { createRunBrokers, type RunBrokers } from "../share/broker/runs";
+import { handRelay } from "../share/broker/testing/relay";
 import { claudeSharedRun } from "../share/harness/claude";
+import { SharedRunRefused } from "../share/run-env";
 import { sharedRunProgram } from "../share/shared-run-program";
-import { handleCoreRpc } from "./core";
+import { fakeScheduler } from "../share/testing/container";
+import { BoardStore, emptyBoardDocument } from "../world/board-store";
+import { createMoveSettle } from "../world/move-settle";
 import type { BridgeRpcContext } from "./context";
+import { handleCoreRpc } from "./core";
 
 /**
  * world.core.* as the browser reaches it: every request names the core
@@ -162,7 +166,39 @@ describe("world.core.* answers only the core connection it names", () => {
   });
 
   describe("a run in a shared container", () => {
-    const launchClaude = (w: World, coreControl: Record<string, unknown>) =>
+    /** The real broker, over a relay and a provider that stand in. */
+    const broker = (w: World, listens = true) => {
+      const relays: ReturnType<typeof handRelay>[] = [];
+      const runBrokers = createRunBrokers({
+        start() {
+          const relay = handRelay();
+          relays.push(relay);
+          if (listens) relay.ready();
+          else relay.end.stop();
+          return relay.end;
+        },
+        send: async () => Response.json({}),
+        scheduler: fakeScheduler(),
+        terminal: (at, terminal) =>
+          runTerminalState(w.core.manager)(at, terminal),
+      });
+      brokers.push(runBrokers);
+      return { relays, runBrokers };
+    };
+    const brokers: RunBrokers[] = [];
+    afterEach(async () => {
+      for (const each of brokers.splice(0)) await each.stop();
+    });
+    const boxHost = () =>
+      host({ openArgv: async (command) => ["into-the-box", ...command] });
+    const TOKEN = "test-token-not-real";
+    const token = () => ({ kind: "oauth", value: TOKEN });
+    const PLACEHOLDER = expect.stringMatching(/^world-run-[0-9a-f]{64}$/);
+    const launchClaude = (
+      w: World,
+      coreControl: Record<string, unknown>,
+      services?: Record<string, unknown>,
+    ) =>
       call(
         w,
         "world.core.launch",
@@ -174,35 +210,83 @@ describe("world.core.* answers only the core connection it names", () => {
           label: "Claude",
           text: "Fix the failing test",
         },
-        { coreControl },
+        { coreControl, host: boxHost(), services },
       );
     const runs = (w: World) =>
       w.fake.calls.filter((c) => c.method === "terminal.run");
 
-    test("starts with this World's own token as that run's environment", async () => {
+    test("starts with a placeholder and the relay's address; this World's token goes nowhere", async () => {
       const w = await world({ terminalPut: true });
+      const { relays, runBrokers } = broker(w);
       const asked: string[] = [];
       const result = await launchClaude(w, {
+        runBrokers,
         sharedHost: (id: string) => id === "box",
         sharedRunToken: (harness: string) => {
           asked.push(harness);
-          return { kind: "oauth", value: "test-token-not-real" };
+          return token();
         },
       });
       expect(result.error).toBeUndefined();
-      expect(asked).toEqual(["claude"]);
+      expect(new Set(asked)).toEqual(new Set(["claude"]));
       expect(runs(w)[0]?.params).toMatchObject({
-        env: { CLAUDE_CODE_OAUTH_TOKEN: "test-token-not-real" },
+        env: {
+          ANTHROPIC_BASE_URL: "http://127.0.0.1:8080",
+          CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER,
+        },
       });
-      // The token is the run's environment only, never its reply.
-      expect(JSON.stringify(result.reply)).not.toContain("test-token-not-real");
+      // Not in anything the core was told, nor in the reply; the placeholder
+      // is the run's environment only.
+      expect(JSON.stringify([w.fake.calls, w.fake.puts, result])).not.toContain(
+        TOKEN,
+      );
+      expect(JSON.stringify(result)).not.toContain("world-run-");
+      expect(relays).toHaveLength(1);
+      expect(relays[0]!.stopped()).toBe(false);
     });
 
-    test("runs headless: the image's own program, started directly, with the prompt as a file and the token only in its environment", async () => {
+    test("without a way to its model the run is refused in one sentence, and its token is never passed instead", async () => {
+      const refusals: [Record<string, unknown>, string][] = [
+        [{}, "World cannot reach the shared container."],
+        [
+          { listens: false },
+          "World couldn't open Claude Code's way to its model in this container, so the run didn't start.",
+        ],
+      ];
+      for (const [how, sentence] of refusals) {
+        const w = await world({ terminalPut: true });
+        const runsOf = taskRuns();
+        const result = await launchOnTask(
+          w,
+          runsOf.shareTasks,
+          {},
+          "listens" in how ? broker(w, false).runBrokers : undefined,
+        );
+        expect(result.error).toBe(sentence);
+        expect(runs(w)).toEqual([]);
+        // Its claim is given back with the same words.
+        expect(runsOf.seen.at(-1)).toEqual(["failed", sentence]);
+        expect(JSON.stringify([w.fake.calls, runsOf.seen])).not.toContain(
+          TOKEN,
+        );
+      }
+    });
+
+    test("a start that fails keeps no way open", async () => {
+      const w = await world({ terminalPut: true });
+      const { relays, runBrokers } = broker(w);
+      const runsOf = taskRuns(undefined, "/nonexistent/t-aaaa1111");
+      const result = await launchOnTask(w, runsOf.shareTasks, {}, runBrokers);
+      expect(result.reply?.result).not.toHaveProperty("terminal_id");
+      expect(relays[0]!.stopped()).toBe(true);
+    });
+
+    test("runs headless: the image's own program, started directly, with the prompt as a file and a placeholder only in its environment", async () => {
       const w = await world({ terminalPut: true });
       const result = await launchClaude(w, {
+        runBrokers: broker(w).runBrokers,
         sharedHost: () => true,
-        sharedRunToken: () => ({ kind: "oauth", value: "test-token-not-real" }),
+        sharedRunToken: token,
       });
       expect(result.error).toBeUndefined();
       const params = runs(w)[0]!.params as {
@@ -219,12 +303,14 @@ describe("world.core.* answers only the core connection it names", () => {
       expect(params.env).toEqual({
         HOME: "/workspace/home",
         PATH: "/usr/local/bin:/usr/bin:/bin",
-        CLAUDE_CODE_OAUTH_TOKEN: "test-token-not-real",
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:8080",
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER,
       });
-      // The prompt is the run's file, never an argument; the token is in
-      // neither.
+      // The prompt is the run's file, never an argument; the placeholder is
+      // in neither.
       expect(params.argv.join("\n")).not.toContain("Fix the failing test");
-      expect(JSON.stringify(params.argv)).not.toContain("test-token-not-real");
+      expect(JSON.stringify(params.argv)).not.toContain("world-run-");
       expect(w.fake.puts).toEqual([
         expect.objectContaining({
           terminal: "t1",
@@ -305,7 +391,7 @@ describe("world.core.* answers only the core connection it names", () => {
     });
 
     /** A share's task runs that record what the launch asked and settled. */
-    const taskRuns = (refuse?: string) => {
+    const taskRuns = (refuse?: string, cwd = "/workspace/tasks/t-aaaa1111") => {
       const seen: unknown[] = [];
       return {
         seen,
@@ -315,7 +401,7 @@ describe("world.core.* answers only the core connection it names", () => {
               seen.push(["claim", at, task, help]);
               if (refuse) throw new SharedRunRefused(refuse);
               return {
-                cwd: "/workspace/tasks/t-aaaa1111",
+                cwd,
                 started: async (terminal: string) => {
                   seen.push(["started", terminal]);
                 },
@@ -332,6 +418,7 @@ describe("world.core.* answers only the core connection it names", () => {
       w: World,
       shareTasks: unknown,
       extra: Record<string, unknown> = {},
+      runBrokers?: RunBrokers,
     ) =>
       call(
         w,
@@ -347,12 +434,11 @@ describe("world.core.* answers only the core connection it names", () => {
           ...extra,
         },
         {
+          host: boxHost(),
           coreControl: {
+            runBrokers,
             sharedHost: () => true,
-            sharedRunToken: () => ({
-              kind: "oauth",
-              value: "test-token-not-real",
-            }),
+            sharedRunToken: token,
           },
           services: { shareTasks },
         },
@@ -361,7 +447,12 @@ describe("world.core.* answers only the core connection it names", () => {
     test("a run on a share task is claimed first, starts in its worktree and names its terminal", async () => {
       const w = await world({ terminalPut: true });
       const runsOf = taskRuns();
-      const result = await launchOnTask(w, runsOf.shareTasks, { help: true });
+      const result = await launchOnTask(
+        w,
+        runsOf.shareTasks,
+        { help: true },
+        broker(w).runBrokers,
+      );
       expect(result.error).toBeUndefined();
       expect(runsOf.seen).toEqual([
         [
@@ -374,7 +465,7 @@ describe("world.core.* answers only the core connection it names", () => {
       ]);
       expect(runs(w)[0]?.params).toMatchObject({
         cwd: "/workspace/tasks/t-aaaa1111",
-        env: { CLAUDE_CODE_OAUTH_TOKEN: "test-token-not-real" },
+        env: { CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER },
       });
     });
 

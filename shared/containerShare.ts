@@ -11,13 +11,9 @@ export const CONTAINER_LIMIT_BOUNDS = {
   pids: { min: 64, max: 2_048, default: 512 },
 } as const;
 
-/**
- * What a shared container's open network lets its programs reach, said where
- * a person starts one (design D11). World puts nothing in the way: each engine
- * routes a container's traffic out through this computer.
- */
-export const OPEN_NETWORK_NOTE =
-  "Programs in the container can reach the internet and, depending on the engine, services on this computer (those that listen only on it included), its local network and its tailnet; World does not block them.";
+/** What having no network means inside, said where a person starts a container (design D11). */
+export const NO_NETWORK_NOTE =
+  "Programs in the container have no network: not the internet, this computer or its local network. Installing packages and using a git remote don't work there; only a run's model calls go out, and World makes them.";
 
 /** What no engine setting caps: the workspace volume, where copied projects live. */
 export const NO_DISK_LIMIT_NOTE =

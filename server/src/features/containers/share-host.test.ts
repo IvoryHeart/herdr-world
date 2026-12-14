@@ -3,6 +3,7 @@ import type { ContainerCoreConnectionProfile } from "../../connections/container
 import type { PublicCoreConnectionProfile } from "../../connections/profiles";
 import type { EngineRun } from "../../containers/engines";
 import { PAIR_BOX_IMAGE } from "../../containers/placement";
+import { inspectedImage } from "../../containers/testing/docker";
 import { createContainers } from "./service";
 import { type ShareHostCatalogue, shareHostProfile } from "./share-host";
 
@@ -29,6 +30,8 @@ function engine(): EngineRun {
         }),
         stderr: "",
       };
+    if (argv[1] === "image")
+      return { code: 0, stdout: inspectedImage(), stderr: "" };
     if (argv[1] === "run") return { code: 0, stdout: id, stderr: "" };
     if (argv[1] === "ps")
       return {

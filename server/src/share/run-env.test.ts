@@ -41,18 +41,14 @@ test("a host that isn't a shared container, or a plain shell, gets no token", ()
   expect(tokens.asked).toEqual([]);
 });
 
-test("a run in a shared container gets this World's token in the adapter's variable", () => {
-  expect(sharedRunPlan(launch(), ports({ claude: OAUTH }))?.secretEnv).toEqual({
-    CLAUDE_CODE_OAUTH_TOKEN: "test-token-not-real",
-  });
-  expect(sharedRunPlan(launch(), ports({ claude: KEY }))?.secretEnv).toEqual({
-    ANTHROPIC_API_KEY: "test-key-not-real",
-  });
-});
-
-test("the token is never in the program, only in the secret environment", () => {
-  const plan = sharedRunPlan(launch(), ports({ claude: OAUTH }))!;
-  expect(JSON.stringify(plan.program)).not.toContain("test-token-not-real");
+test("a run in a shared container needs this World's token, and its plan never holds it", () => {
+  for (const token of [OAUTH, KEY]) {
+    const tokens = ports({ claude: token });
+    const plan = sharedRunPlan(launch(), tokens)!;
+    expect(tokens.asked).toEqual(["claude"]);
+    expect(plan.name).toBe("Claude Code");
+    expect(JSON.stringify(plan)).not.toContain(token.value);
+  }
 });
 
 test("an alias is read as the harness's own id", () => {

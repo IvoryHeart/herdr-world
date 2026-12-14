@@ -10,11 +10,16 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 - **THEN** World starts pair-box with its own herdr-core session and copies in only the items Dev A chose
 - **AND** neither Dev A's other hosts nor any of their rooms, terminals, files or secrets are copied or mounted into pair-box or opened to Dev B's World by World
 
-#### Scenario: What the open network reaches
+#### Scenario: Programs inside have no network
 
-- **WHEN** Dev A opens the share dialog while a shared container's outbound network is open
-- **THEN** the dialog says in one plain sentence, before the container starts, that programs in it can reach the internet and, depending on the engine, services on this computer (those that listen only on it included), its local network and its tailnet, and that World does not block them
-- **AND** no text in World claims that the container shares no network with the computer
+- **WHEN** a program in a shared container connects to the internet, to the sharer's computer or to its local network
+- **THEN** the connection fails, because the container has no network, and no setting gives it one
+- **AND** the share dialog says so before the container starts, and that installing packages and using a git remote do not work there
+
+#### Scenario: A container with the earlier open network
+
+- **WHEN** Dev A presses Start on a stopped container that an older World made with an open network
+- **THEN** World does not start it, names its network as the difference, and says to remove it and share again, and that its workspace is kept
 
 #### Scenario: Starting a stopped container again
 
@@ -42,17 +47,17 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 
 ### Requirement: Placement, engine and access mode are chosen by the user
 
-pair-box SHALL be started through a placement (version 1: the sharer's own machine) and a container engine the user chose (Docker or Podman). The sharer SHALL choose an access mode per share: `shared-account` or `per-person`. The share dialog SHALL state what each mode means for token visibility, and an unavailable placement or engine SHALL be listed with its reason.
+pair-box SHALL be started through a placement (version 1: the sharer's own machine) and a container engine the user chose (Docker or Podman). The sharer SHALL choose an access mode per share: `shared-account` or `per-person`. The share dialog SHALL state what each mode means for a run's model access, and an unavailable placement or engine SHALL be listed with its reason.
 
 #### Scenario: Choosing the shared-account mode
 
 - **WHEN** Dev A chooses `shared-account`
-- **THEN** the dialog states that both Worlds use one container account and that either side could read the other's per-run token while a run is going, labels the mode "trusted teammates only", and the shared island shows the mode
+- **THEN** the dialog states that both Worlds use one container account and that either side can change the other's work and spend the model access of the other's run while it goes on, labels the mode "trusted teammates only", and the shared island shows the mode
 
 #### Scenario: Choosing the per-person mode
 
 - **WHEN** Dev A chooses `per-person`
-- **THEN** each person has their own Linux user in pair-box, runs start under the owner's user, and tokens are added by the credential proxy without entering the container
+- **THEN** each person has their own Linux user in pair-box, runs start under the owner's user, and only that user's programs reach the run's model access
 
 #### Scenario: No engine installed
 
@@ -145,7 +150,22 @@ Facts both Worlds must agree on (rooms, tasks and their owners, the driver lock,
 
 ### Requirement: Runs use the starter's own account, and only the owner starts runs
 
-Every run in pair-box SHALL use the token of the person whose World started it, taken from that person's Vault for that run only. Each task SHALL have one owner; only the owner's World SHALL start runs on it, except a helper who chose to help, whose runs use the helper's token and are recorded as help. Two accounts SHALL NOT run one task at the same time. No World SHALL start a run with another person's token.
+Every run in pair-box SHALL use the token of the person whose World started it. That World SHALL keep the token in its Vault and make the run's model calls itself; the token SHALL never enter the container. Each task SHALL have one owner; only the owner's World SHALL start runs on it, except a helper who chose to help, whose runs use the helper's token and are recorded as help. Two accounts SHALL NOT run one task at the same time. No World SHALL start a run with another person's token.
+
+#### Scenario: The token is not in the container
+
+- **WHEN** a run is going and another program of the container's account searches its processes, memory, files and core's records
+- **THEN** it finds at most the run's placeholder, which only that run's World accepts, only for the model calls the harness adapter lists, up to a fixed number, and only until the run, the share or the login ends
+
+#### Scenario: No way to the model
+
+- **WHEN** World cannot open the run's way to its model inside the container
+- **THEN** the run is refused with one plain sentence, its task is free again, and the token is not passed instead
+
+#### Scenario: A call that is not the run's own
+
+- **WHEN** a request carries another placeholder, names another path, method or address, is larger than the limit, or comes after the share was revoked
+- **THEN** World refuses it and sends nothing to the provider
 
 #### Scenario: Handover
 
@@ -227,7 +247,7 @@ A share grant SHALL name the person and the scopes: `ask`, `join`, `drive:prompt
 
 ### Requirement: A scope is offered as what it does
 
-The words for a scope SHALL say only what it does today: `join` is full control of pair-box and, its network being open, may reach services on the sharer's computer and network. The drive scopes SHALL be granted only together with `join`, SHALL go when it goes, and SHALL be described as taking turns, not as a lock. An accepted share's own status SHALL be readable whatever its scopes.
+The words for a scope SHALL say only what it does today: `join` is full control of pair-box, the model access of a run going on there included. The drive scopes SHALL be granted only together with `join`, SHALL go when it goes, and SHALL be described as taking turns, not as a lock. An accepted share's own status SHALL be readable whatever its scopes.
 
 #### Scenario: A share without join
 
@@ -241,7 +261,7 @@ The words for a scope SHALL say only what it does today: `join` is full control 
 
 ### Requirement: Losing join ends what was started
 
-When a person who could open pair-box loses `join` or leaves, World SHALL end their logins and stop pair-box, since nothing else ends what they started there. While a stop fails, the share SHALL say so, World SHALL try again, and pair-box SHALL NOT be shared with anyone. The sharer SHALL be told before it stops.
+When a person who could open pair-box loses `join` or leaves, World SHALL end their logins and stop pair-box, since nothing else ends what they started there. While a stop fails, the share SHALL say so, World SHALL try again, pair-box SHALL NOT be shared with anyone, and no run SHALL use a token there. The sharer SHALL be told before it stops.
 
 #### Scenario: Dev A takes join away
 
@@ -317,6 +337,16 @@ Dev A's World SHALL carry a login to pair-box only for a live grant with `join`,
 
 - **WHEN** Dev B holds `join` and gave a login key
 - **THEN** pair-box is a host in Dev B's World with its share mark, reached through Dev A's World and never through Dev B's own container engine
+
+#### Scenario: Nobody inside holds the login server's keys
+
+- **WHEN** Dev B, an agent or any program of the container's account tries to read or replace pair-box's host key, login settings or login keys
+- **THEN** it is refused, and it can't become root
+
+#### Scenario: A new container has a new host key
+
+- **WHEN** Dev A removes a shared container and shares again under the same name
+- **THEN** the new container has another host key, and Dev B logs in to it only after accepting a new invitation
 
 #### Scenario: Another container answers
 

@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { isLoginKey } from "../../../shared/containerShare";
 
-/** One OpenSSH ed25519 public key line, as the image's entrypoint writes it. */
+/** One OpenSSH ed25519 public key line, as the image's `pair-box-login` makes it. */
 const HOST_KEY = /^(ssh-ed25519 [A-Za-z0-9+/]+={0,3})(?: [^\r\n]*)?\r?\n?$/;
 
 /**

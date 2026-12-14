@@ -2,7 +2,7 @@
 
 ### Requirement: Harness tokens for shared runs
 
-Each person's harness tokens SHALL be in the Vault under a per-harness name, listed in the storage catalog with its owner, identity and limit. Tokens SHALL never leave the service except into a run's environment. The chosen container engine SHALL be a `settings.json` key changed through `world.command`.
+Each person's harness tokens SHALL be in the Vault under a per-harness name, listed in the storage catalog with its owner, identity and limit. A token SHALL leave the service only in the model calls World makes to its provider; no container and no run is given it. The chosen container engine SHALL be a `settings.json` key changed through `world.command`.
 
 #### Scenario: Revoked share
 

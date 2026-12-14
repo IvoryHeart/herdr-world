@@ -19,6 +19,13 @@ export function shareContainerName(shareId: string): string {
   return `herdr-world-share-${shareId}`;
 }
 
+/**
+ * The volume only a share's SSH host key is on. The dot keeps it apart from
+ * every container and workspace: a share id holds none.
+ */
+export const shareHostKeyVolume = (shareId: string): string =>
+  `${shareContainerName(shareId)}.key`;
+
 /** What World says of another person's container when sharing isn't running. */
 export const RECIPIENT_UNREACHABLE =
   "World can't open this container: another person shares it from their computer, and sharing isn't running here.";
@@ -27,17 +34,38 @@ export const RECIPIENT_UNREACHABLE =
  * The pair-box image's fixed facts (containers/pair-box): the one account
  * every person logs in as in a shared-account share, where its herdr-core
  * session keeps its state, and how its sshd runs one login over stdin and
- * stdout with the config its entrypoint writes.
+ * stdout. The sshd config is a file of the read-only image; the host key is
+ * on a volume only the container's root may open, and the login keys on its
+ * root-owned in-memory `/run`, so `box` can change none of them (D11).
  */
 export const PAIR_BOX = {
   account: "box",
   home: "/workspace/home",
   coreSession: "default",
   coreStateDir: "/workspace/state/herdr-core/default",
-  hostPublicKey: "/workspace/ssh/ssh_host_ed25519_key.pub",
-  /** The login keys sshd reads, on the in-memory `/run` (entrypoint.sh). */
+  /** Where the host key's own volume is mounted: root's alone. */
+  hostKeyDir: "/etc/herdr-share/login",
+  hostPublicKey: "/etc/herdr-share/login/ssh_host_ed25519_key.pub",
+  /** The login keys sshd reads, on the in-memory `/run`. */
   loginKeys: "/run/herdr-share/authorized_keys",
-  sshdInetd: ["/usr/sbin/sshd", "-i", "-e", "-f", "/run/sshd_config"],
+  /**
+   * The image's own root-owned program every command run as root goes
+   * through: it makes the host key and the login key file where they are
+   * missing, then becomes the command given.
+   */
+  login: "/usr/local/sbin/pair-box-login",
+  sshdInetd: [
+    "/usr/sbin/sshd",
+    "-i",
+    "-e",
+    "-f",
+    "/etc/herdr-share/sshd_config",
+  ],
+  /** Carries a run's model calls to World (containers/pair-box/model-relay.mjs). */
+  modelRelay: [
+    "/usr/local/bin/node",
+    "/usr/local/lib/pair-box/model-relay.mjs",
+  ],
   /**
    * A search path of the image's root-owned folders only. The account's own
    * folders (`~/.local/bin`) are never on it: the other person writes them.
@@ -86,12 +114,39 @@ export function shareExecArgv(
   ];
 }
 
+/**
+ * One command in a running share container as its root, through the image's
+ * `pair-box-login`. Only for what `box` must not be able to change: the
+ * login server, its host key and its login keys. The command is always fixed
+ * here; nothing a person or the container says becomes part of it.
+ */
+export function shareRootArgv(
+  engine: ContainerEngineId,
+  shareId: string,
+  command: readonly string[],
+  stdin = false,
+): string[] {
+  return [
+    engine,
+    "exec",
+    ...(stdin ? ["-i"] : []),
+    // Not the workspace, which box could shut root out of.
+    "-w",
+    "/",
+    "-u",
+    "0",
+    shareContainerName(shareId),
+    PAIR_BOX.login,
+    ...command,
+  ];
+}
+
 /** The engine command that opens one sshd login over its stdin and stdout. */
 export function shareLoginArgv(
   engine: ContainerEngineId,
   shareId: string,
 ): string[] {
-  return shareExecArgv(engine, shareId, PAIR_BOX.sshdInetd, true);
+  return shareRootArgv(engine, shareId, PAIR_BOX.sshdInetd, true);
 }
 
 /** The engine command that prints the container's SSH host public key. */
@@ -99,5 +154,9 @@ export function shareHostKeyArgv(
   engine: ContainerEngineId,
   shareId: string,
 ): string[] {
-  return shareExecArgv(engine, shareId, ["cat", "--", PAIR_BOX.hostPublicKey]);
+  return shareRootArgv(engine, shareId, [
+    "/bin/cat",
+    "--",
+    PAIR_BOX.hostPublicKey,
+  ]);
 }

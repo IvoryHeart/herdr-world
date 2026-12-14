@@ -1,0 +1,31 @@
+# The login server of a shared container: one login for each connection, over
+# the standard input and output of `sshd -i`, which World starts through the
+# container engine as root. Every file here belongs to root, so nobody who
+# logs in as box can change it.
+HostKey /etc/herdr-share/login/ssh_host_ed25519_key
+AuthorizedKeysFile /run/herdr-share/authorized_keys
+PidFile none
+StrictModes yes
+UsePAM no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+PermitRootLogin no
+AllowUsers box
+# World needs no terminal of its own here; giving one would need a privilege.
+PermitTTY no
+AllowAgentForwarding no
+# OpenSSH applies AllowTcpForwarding (and PermitOpen) to Unix-socket
+# forwards too, so the core socket forward needs "local" and no PermitOpen.
+# A local TCP forward gives a logged-in person nothing their shell doesn't;
+# no listener is ever opened on the person's side of the container.
+AllowTcpForwarding local
+PermitListen none
+AllowStreamLocalForwarding local
+GatewayPorts no
+PermitTunnel no
+X11Forwarding no
+PermitUserEnvironment no
+SetEnv XDG_STATE_HOME=/workspace/state HC_SESSION=default
+LogLevel INFO

@@ -1,4 +1,5 @@
-import { homedir } from "node:os";
+import { randomUUID } from "node:crypto";
+import { homedir, tmpdir } from "node:os";
 import { posix } from "node:path";
 import {
   CONTAINER_ENGINE_IDS,
@@ -6,59 +7,59 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
+import { CONTAINER_LIMIT_BOUNDS } from "../../../../shared/containerShare";
 import type { ShareAccess } from "../../../../shared/hostShare";
+import type { WorldShareContainers } from "../../../../shared/shareContainers";
 import type { KeptChoices } from "../../containers/container-check";
 import type { EngineRun } from "../../containers/engines";
+import {
+  type BuildProcess,
+  createImageBuild,
+  spawnBuildProcess,
+} from "../../containers/image-build";
+import { describeImageBuild } from "../../containers/image-recipe";
+import {
+  type ContainerInventory,
+  createContainerInventory,
+} from "../../containers/inventory";
 import {
   type ContainerPlacement,
   type ContainerStatus,
   localPlacement,
   PAIR_BOX_IMAGE,
   PlacementError,
-  shareNetworkName,
 } from "../../containers/placement";
 import {
   describeHardening,
   type ShareRunSpec,
 } from "../../containers/run-spec";
-import { listSharedRunHarnesses } from "../../share/harness/registry";
-import { runProcessWithCodeTimeout } from "../../utils/process-utils";
-import type { FeatureRpcHandler } from "../contract";
-import { CONTAINER_LIMIT_BOUNDS } from "../../../../shared/containerShare";
 import {
   isShareId,
   PAIR_BOX,
   shareContainerName,
+  shareHostKeyVolume,
 } from "../../containers/share-container";
-import { randomUUID } from "node:crypto";
-import { tmpdir } from "node:os";
+import { type Scheduler, systemClock } from "../../service/clock";
 import { type CopyProcess, spawnCopyProcess } from "../../share/copy-process";
-import {
-  createImageBuild,
-  spawnBuildProcess,
-  type BuildProcess,
-} from "../../containers/image-build";
-import { describeImageBuild } from "../../containers/image-recipe";
+import { listSharedRunHarnesses } from "../../share/harness/registry";
+import { runProcessWithCodeTimeout } from "../../utils/process-utils";
+import type { FeatureRpcHandler } from "../contract";
 import { handleBuildImage, type ImageBuildHistory } from "./build-image";
 import { type CopyInHistory, chosenId, handleCopyIn } from "./copy-in";
-import {
-  type ContainerInventory,
-  createContainerInventory,
-} from "../../containers/inventory";
-import { type Scheduler, systemClock } from "../../service/clock";
-import type { WorldShareContainers } from "../../../../shared/shareContainers";
-import {
-  handleShareUpdate,
-  SHARE_UPDATE_METHODS,
-  type ShareUpdateHistory,
-} from "./share-update";
 import {
   addShareHost,
   removeShareHost,
   type ShareHostCatalogue,
 } from "./share-host";
+import {
+  handleShareUpdate,
+  SHARE_UPDATE_METHODS,
+  type ShareUpdateHistory,
+} from "./share-update";
 
 type Ports = {
+  /** The image shared containers run; only the live tests name another. */
+  image?: string;
   run?: EngineRun;
   homeDir?: string;
   /** The engine chosen in World's settings (`ui.containerEngine`), or null. */
@@ -183,6 +184,7 @@ function savedLoginMasks(): string[] {
 export function shareSpec(
   input: unknown,
   engine: ContainerEngineId,
+  image: string = PAIR_BOX_IMAGE,
 ): ShareRunSpec {
   const params = asParams(input);
   const shareId = params.share_id;
@@ -195,17 +197,20 @@ export function shareSpec(
   return {
     engine,
     name: volume,
-    image: PAIR_BOX_IMAGE,
+    image,
     hostname: "pair-box",
     shareId,
     workdir: "/workspace",
-    mounts: [{ kind: "volume", volume, target: "/workspace", writable: true }],
+    mounts: [
+      { kind: "volume", volume, target: "/workspace", writable: true },
+      {
+        kind: "volume",
+        volume: shareHostKeyVolume(shareId),
+        target: PAIR_BOX.hostKeyDir,
+        writable: true,
+      },
+    ],
     maskFiles: savedLoginMasks(),
-    // Its own network with open outbound, the owner's choice until the
-    // egress allow-list lands (task 7); that includes this computer and what
-    // it can reach (`OPEN_NETWORK_NOTE`). Nothing is published inbound: World
-    // reaches the login through the engine (`exec … sshd -i`).
-    network: { mode: "open", networkName: shareNetworkName(shareId) },
     logins: loginsOf(params.logins),
     users,
     limits: {
@@ -221,6 +226,7 @@ export function createContainers(ports: Ports = {}) {
   const run: EngineRun =
     ports.run ??
     ((argv, timeoutMs) => runProcessWithCodeTimeout(argv, timeoutMs));
+  const image = ports.image ?? PAIR_BOX_IMAGE;
   const context = { homeDir: ports.homeDir ?? homedir() };
   const placement = (engine: ContainerEngineId) =>
     localPlacement({ engine, run, context });
@@ -236,7 +242,7 @@ export function createContainers(ports: Ports = {}) {
   const build = createImageBuild({
     process: ports.buildProcess ?? spawnBuildProcess,
     tempRoot,
-    tag: PAIR_BOX_IMAGE,
+    tag: image,
   });
 
   /** The engine a call names, else the one chosen in World's settings. */
@@ -271,7 +277,7 @@ export function createContainers(ports: Ports = {}) {
         containers.push(...(await local.list()));
         images.push({
           engine: id,
-          built: await local.hasImage(PAIR_BOX_IMAGE),
+          built: await local.hasImage(image),
         });
       } catch (error) {
         unavailable.push({ engine: id, reason: plain(error) });
@@ -298,7 +304,7 @@ export function createContainers(ports: Ports = {}) {
     const local = placement(engine);
     const ready = await local.available();
     if (!ready.ok) throw new PlacementError(ready.reason);
-    const spec = shareSpec(params, engine);
+    const spec = shareSpec(params, engine, image);
     const started = await local.start(spec);
     return joined(local, started.name, engine, spec.users.access);
   }
@@ -323,6 +329,7 @@ export function createContainers(ports: Ports = {}) {
           pids: kept.pids,
         },
         engine,
+        image,
       );
     const started = await local.startAgain(name, specFor, id);
     // Only the shared account can run (`usersFor`), so that is its access.

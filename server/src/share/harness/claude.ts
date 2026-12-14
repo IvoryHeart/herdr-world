@@ -2,10 +2,10 @@ import { isCoreEnvName } from "../../herdr-core/run-params";
 import {
   buildHandoverPrompt,
   type HeadlessCommand,
+  type RunAccess,
   type SharedRunEvent,
   type SharedRunHarness,
   type SharedRunOptions,
-  type SharedRunToken,
 } from "./types";
 
 const SUMMARY_LIMIT = 200;
@@ -147,11 +147,52 @@ export const claudeSharedRun: SharedRunHarness = {
     };
   },
 
-  credentialEnv(token: SharedRunToken): Record<string, string> {
-    const name =
-      token.kind === "oauth" ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY";
-    if (!isCoreEnvName(name)) throw new Error("Unsafe credential variable.");
-    return { [name]: token.value };
+  // What `claude -p` 2.1.337 asks with a base address of its own and
+  // nonessential traffic off: seen with a stand-in provider (design D5).
+  model: {
+    origin: "https://api.anthropic.com",
+    calls: [
+      "/v1/messages",
+      "/v1/messages?beta=true",
+      "/v1/messages/count_tokens",
+      "/v1/messages/count_tokens?beta=true",
+    ].map((target) => ({ method: "POST", target })),
+    requestHeaders: [
+      "accept",
+      "content-type",
+      "user-agent",
+      "anthropic-beta",
+      "anthropic-version",
+      "anthropic-dangerous-direct-browser-access",
+      "x-app",
+      "x-claude-code-session-id",
+      "x-stainless-*",
+    ],
+    // Not the account's own name (`anthropic-organization-id`).
+    responseHeaders: [
+      "content-type",
+      "request-id",
+      "retry-after",
+      "x-should-retry",
+      "anthropic-ratelimit-*",
+    ],
+    credentialHeader: {
+      oauth: { name: "authorization", prefix: "Bearer " },
+      api_key: { name: "x-api-key", prefix: "" },
+    },
+  },
+
+  runEnv({ address, placeholder, kind }: RunAccess): Record<string, string> {
+    const env = {
+      ANTHROPIC_BASE_URL: address,
+      [kind === "oauth" ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY"]:
+        placeholder,
+      // The container has no network for updates, reports or telemetry.
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    };
+    if (!Object.keys(env).every(isCoreEnvName))
+      throw new Error("Unsafe credential variable.");
+    return env;
   },
 
   readOutputLine(line: string): SharedRunEvent {

@@ -1,6 +1,4 @@
 import type { ContainerEngineId } from "../../../shared/containerEngine";
-import { sshCommandArgv, sshReadCommandArgv } from "../terminal/ssh-command";
-import { powershellCommand } from "../terminal/ssh-windows";
 import {
   harnessReadiness,
   harnessSpec,
@@ -8,15 +6,21 @@ import {
 } from "../agent/harness-readiness";
 import { recipientShare } from "../connections/container-profile";
 import type { CoreConnectionProfile } from "../connections/profiles";
+import { type BoundedRunOptions, runBounded } from "../containers/bounded-run";
+import { pairBoxPlainArgv, shareExecArgv } from "../containers/share-container";
+import { type CopyProcess, spawnCopyProcess } from "../share/copy-process";
+import {
+  sshBridgeCommandArgv,
+  sshCommandArgv,
+  sshReadCommandArgv,
+} from "../terminal/ssh-command";
+import { powershellCommand } from "../terminal/ssh-windows";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
 import { runProcessWithInputTimeout } from "../workspace/process";
-import { windowsCoreCommand } from "./windows";
-import { coreShellArgv } from "./shell";
-import { pairBoxPlainArgv, shareExecArgv } from "../containers/share-container";
-import { type BoundedRunOptions, runBounded } from "../containers/bounded-run";
-import { type CopyProcess, spawnCopyProcess } from "../share/copy-process";
 import { containerSshDestination } from "./container-transport";
-import { type SharedRoutes, SharedRouteSlot } from "./share-route";
+import { SharedRouteSlot, type SharedRoutes } from "./share-route";
+import { coreShellArgv } from "./shell";
+import { windowsCoreCommand } from "./windows";
 
 /**
  * Where a core runs, locally, over the profile's SSH or in a share
@@ -43,6 +47,12 @@ export type CoreHost = {
     /** The share's identity when another person runs the container. */
     uid?: string;
   };
+  /**
+   * Set only for a share container: the argv that runs one fixed command in
+   * it as its account, with standard input and output held open for as long
+   * as the caller likes, over this World's own way in.
+   */
+  openArgv?(command: readonly string[]): Promise<string[]>;
   /** A Windows host: scripts are PowerShell, executables Windows paths. */
   windows: boolean;
   run(
@@ -117,6 +127,14 @@ export function coreHostForProfile(
       destination,
       sharedContainer: { engine, shareId, ...(uid ? { uid } : {}) },
       windows: false,
+      openArgv: async (command) =>
+        uid
+          ? sshBridgeCommandArgv(
+              destination,
+              command.map(shQuote).join(" "),
+              (await sharedRoutes.open(uid)).command,
+            )
+          : shareExecArgv(engine, shareId, command, true),
       run: (script, timeoutMs) => runScript(script, { timeoutMs }),
       runInput: (script, input, timeoutMs) =>
         runScript(script, { timeoutMs, input }),

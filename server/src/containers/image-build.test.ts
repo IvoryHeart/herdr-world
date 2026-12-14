@@ -17,6 +17,7 @@ import {
   spawnBuildProcess,
 } from "./image-build";
 import { describeImageBuild, RECIPE_FILES } from "./image-recipe";
+import { PAIR_BOX_RECIPE } from "./placement";
 
 const REPOSITORY = fileURLToPath(new URL("../../..", import.meta.url));
 const TAG = "localhost/example:dev";
@@ -41,6 +42,8 @@ test("the recipe World carries is the repository's own, and holds every file it 
   expect(copied.length).toBeGreaterThan(0);
   for (const source of copied)
     expect(Object.keys(RECIPE_FILES)).toContain(source ?? "");
+  // The label by which World knows an image it can run.
+  expect(recipe).toContain(`LABEL pair-box.recipe="${PAIR_BOX_RECIPE}"`);
   // What a person reads names the recipe's pins.
   for (const [, pin] of recipe.matchAll(/^ARG \w+=(\S+)$/gm))
     expect(describeImageBuild()).toContain(pin ?? "");
@@ -71,6 +74,8 @@ test("a build gets a fixed argv over the written recipe, and its folder is remov
   ]);
   expect(seen[0]?.files.sort()).toEqual([
     "containers/pair-box/entrypoint.sh",
+    "containers/pair-box/login.sh",
+    "containers/pair-box/model-relay.mjs",
     "scripts/herdr-core-install.sh",
   ]);
   expect(await readdir(root)).toEqual([]);

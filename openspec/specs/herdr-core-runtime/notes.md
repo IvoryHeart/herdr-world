@@ -62,7 +62,8 @@
   `server/src/herdr-core/transport.test.ts`
 - `server/src/herdr-core/container-transport.ts`,
   `server/src/herdr-core/container-transport.test.ts` (share-world 1.2: a
-  share container's core over SSH through `<engine> exec -i … sshd -i`; the
+  share container's core over SSH through `<engine> exec -i … sshd -i`, started as
+  the container's root so its account can't touch the login's keys; the
   host key is read through the engine on each connect and pinned in a
   known-hosts file in the connection's own runtime directory, never
   `~/.ssh/known_hosts`; user `box`, the person's own agent or default keys;
@@ -110,7 +111,7 @@
 - `server/src/share/run-env.ts`, `server/src/share/run-env.test.ts`,
   `server/src/share/shared-run-program.ts`,
   `server/src/share/shared-run-program.test.ts` (share-world D5: a harness
-  launch on a shared container carries this World's token, so it runs only
+  launch on a shared container spends this World's account, so it runs only
   as the adapter's headless command at the image's root-owned path
   (`pairBoxExecutable`), through a plain `/bin/sh` that reads the prompt from
   core's per-launch file, with a fixed `HOME` and `PATH`; a profile, a resume
@@ -118,6 +119,18 @@
   `program` (`server/src/herdr-core/launch-file.ts` `CoreLaunchProgram`),
   never `coreShellArgv`; `server/src/herdr-core/launch-failure.ts` words a
   failed `terminal.run`)
+- `server/src/share/broker/`, `containers/pair-box/model-relay.mjs` (share-world
+  D5: a shared run's model calls are made by the World that starts it, so its
+  token never enters the container. `launch.ts` opens the way before
+  `terminal.run` from `server/src/rpc/core.ts` and refuses the run without it;
+  `runs.ts` ends it with the run, the share, the connection or World;
+  `broker.ts` checks and sends each call; `policy.ts` says what may pass,
+  from the adapter's `model` (`server/src/share/harness/claude.ts`);
+  `frames.ts` is the form both ends speak; `redact.ts` keeps the credential
+  out of answers. The relay runs in the container over
+  `CoreHost.openArgv`. `bun run test --live
+  server/src/share/broker/broker.live.test.ts` runs the image's real agent
+  against a stand-in provider on Docker)
 - `server/src/herdr-core/host-runtime.ts`
 - `server/src/herdr-core/host-runtime.test.ts`
 - `server/src/herdr-core/town-move.ts`

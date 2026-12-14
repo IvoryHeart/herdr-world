@@ -9,7 +9,7 @@ Sharing World as it is would be unsafe. An island is a machine plus your account
 - **One World per person, as today.** Nothing in a person's own World is handed to anyone.
 - **A share creates a shared container.** Dev A picks what to share from their World (a project, some tasks, some memory entries, chosen files). World starts a hardened container with its own herdr-core session and copies only those items in: a git clone of the chosen repository and branch, a tasks file, the chosen memory and skill entries.
 - **The container is a shared island in both Worlds.** Both Worlds add the container as a host, so it appears as an island in Dev A's World and in Dev B's World, reached by a ferry rather than a bridge. Both derive the same island from the container's runtime and its tasks file; neither World holds a copy the other must trust.
-- **Credentials never enter the container.** Each run in the container uses the token of the person whose World started it, passed for that run only (headless runs first: `claude -p` and the other harnesses' headless modes). Tokens stay in each person's Vault.
+- **Credentials never enter the container.** Each run in the container uses the account of the person whose World started it, and that World makes its model calls (headless runs first: `claude -p` and the other harnesses' headless modes). Tokens stay in each person's Vault.
 - **Tasks have one owner.** Only the owner's World starts runs on a task, on the owner's token. A handover moves ownership when the recipient accepts; help on someone else's task runs on the helper's token and is recorded as help.
 - **Letters between Worlds.** Agents on the shared island ask and guide each other through the Post office, extending today's peer asks beyond loopback; only the question and the answer cross, labelled untrusted.
 - **Watching and driving, under grants.** A share grant names the person, the items and the scopes (`ask`, `join`, `drive:prompt`, `drive:approve`); only `join` opens the container, and driving needs it too. Driving also needs the driver lock and is allowed only on the container's own terminals.
@@ -43,6 +43,6 @@ Sharing World as it is would be unsafe. An island is a machine plus your account
 - Verbs and commands: `server/src/verbs/` (actors, policies, registry), `server/src/rpc/`, `server/src/world/commands.ts`.
 - Vault: `server/src/integrations/vault.ts` (closed `VAULT_SECRETS`).
 - Ledger and storage: `server/src/world/world-ledger.ts` (`CliActor` names a pane, not a person), `server/src/storage/catalog.ts`.
-- New: a container runner (engine adapter, hardening profile, egress allow-list), a copy-in scanner for secrets, and the Tailscale identity adapter.
+- New: a container runner (engine adapter, hardening profile without a network), a copy-in scanner for secrets, and the Tailscale identity adapter.
 - Depends on `world-view` (the 3D World view, not yet on `main`) for the island art; Town shows the shared host as a building until then. Builds on `towns-per-host` for per-host sections.
 - Security-sensitive throughout: listener binding, authentication, terminal operations and credentials.

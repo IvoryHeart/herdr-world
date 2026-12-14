@@ -1,31 +1,21 @@
-import { type CoreLaunchProgram, coreLaunchFileArgv } from "./launch-file";
-import { launchRunFailure } from "./launch-failure";
+import { randomBytes, randomUUID } from "node:crypto";
+import { AGENT_KIND, agentNameFor } from "../../../shared/agentProfile";
+import type { ReadyRuntimeLease } from "../connections/manager";
 import {
   appIntentIds,
   appSpaceId,
-  captionAppPlacement,
   CoreLayoutPartial,
   CoreLayoutRefused,
+  captionAppPlacement,
   editAppDocument,
   folderName,
   serializeCoreLayout,
 } from "./app-layout-edit";
-import { coreSpaceWorkspaceId } from "./room-identity";
-import { deliverLaunchBrief } from "./launch-brief";
-import { coreShellArgv } from "./shell";
-import { randomBytes, randomUUID } from "node:crypto";
-import { agentNameFor, AGENT_KIND } from "../../../shared/agentProfile";
-import type { ReadyRuntimeLease } from "../connections/manager";
-import {
-  type CoreRoomCheckout,
-  type CoreTopologyPort,
-  CORE_TOPOLOGY_LIMITS,
-} from "./layout";
 import {
   CoreRpcError,
   type CoreTerminalRecord,
-  CoreWriteUncertainError,
   type CoreWriteMethod,
+  CoreWriteUncertainError,
 } from "./client";
 import { CoreFenceError, CoreOperationFence } from "./fence";
 import {
@@ -38,8 +28,18 @@ import {
   coreKillUnconfirmed,
 } from "./kill-plan";
 import { CORE_SPAWNED_BY_LABEL } from "./labels";
+import { deliverLaunchBrief } from "./launch-brief";
+import { launchRunFailure } from "./launch-failure";
+import { type CoreLaunchProgram, coreLaunchFileArgv } from "./launch-file";
+import {
+  CORE_TOPOLOGY_LIMITS,
+  type CoreRoomCheckout,
+  type CoreTopologyPort,
+} from "./layout";
 import type { CoreMirrorTerminal } from "./mirror";
+import { coreSpaceWorkspaceId } from "./room-identity";
 import type { CoreConnectionRuntime } from "./runtime";
+import { coreShellArgv } from "./shell";
 import {
   CORE_ROOM_REFUSALS,
   type CoreRoomKind,
@@ -148,7 +148,7 @@ export type CoreLaunchRequest = {
   args?: string[] | ((agentName: string) => string[]);
   text: string;
   /**
-   * Environment for this run only (a harness token). Values go to core's
+   * Environment for this run only (a shared run's placeholder). Values go to core's
    * `terminal.run` `env` and nowhere else: never a file, a log, a store, a
    * snapshot or an error message (`redactSecretEnv`). Keys may be shown.
    */

@@ -26,21 +26,23 @@ import {
   buildRunCommand,
   type RunSpecContext,
   RunSpecError,
-  SHARE_NETWORK_PREFIX,
   type ShareRunSpec,
 } from "./run-spec";
+import { shareHostKeyVolume } from "./share-container";
 
 /** The image the share recipe builds (containers/pair-box). */
 export const PAIR_BOX_IMAGE = "localhost/herdr-world-pair-box:dev";
 const IMAGE_MISSING =
   "The shared container image isn't built yet; press Build image under Integrations, Containers.";
+/**
+ * @internal The `pair-box.recipe` label of the image this World can run: an
+ * image built from an older recipe has another login and is refused.
+ */
+export const PAIR_BOX_RECIPE = "2";
+const IMAGE_OLD =
+  "The shared container image was built by an older World; press Build image under Integrations, Containers.";
 const SHARE_LABEL = "herdr-world.share";
 const ACCESS_LABEL = "herdr-world.access";
-
-/** The network World makes for one share: no other container joins it; outbound is open. */
-export function shareNetworkName(shareId: string): string {
-  return `${SHARE_NETWORK_PREFIX}${shareId}-net`;
-}
 
 const START_TIMEOUT_MS = 120_000;
 const CALL_TIMEOUT_MS = 30_000;
@@ -119,7 +121,7 @@ export interface ContainerPlacement {
   readonly id: string;
   readonly label: string;
   available(): Promise<PlacementAvailability>;
-  /** Whether this engine has the image; null when it didn't say. */
+  /** Whether this engine has the image this World runs; null when it didn't say. */
   hasImage(image: string): Promise<boolean | null>;
   /**
    * Starts a new container. When the share's own container is already there
@@ -142,7 +144,7 @@ export interface ContainerPlacement {
    * name now is refused, and the engine is always called with the id.
    */
   stop(name: string, id?: string): Promise<void>;
-  /** Remove the container (by `id`, as `stop`). Its named workspace volume is kept. */
+  /** Remove the container (by `id`, as `stop`) and its SSH host key. Its workspace volume is kept. */
   destroy(name: string, id?: string): Promise<void>;
   /** Every container World started on this engine, running or not. */
   list(): Promise<ContainerStatus[]>;
@@ -153,6 +155,10 @@ type Failure = Exclude<EngineCallOutcome, { kind: "ok" }>;
 
 /** An engine's words for a name that is taken. */
 const NAME_TAKEN = /already in use|name is already|already exists/i;
+
+/** An engine's words for a volume that isn't there, or that a container has. */
+const NO_VOLUME = /no such volume/i;
+const VOLUME_IN_USE = /in use|being used/i;
 
 /** One plain sentence for a failed call; the engine's raw text never leaves. */
 function refusal(
@@ -268,6 +274,12 @@ export function parseContainerList(
     });
   }
   return out;
+}
+
+/** Whether `image inspect` printed an image of the recipe this World runs. */
+function currentRecipe(stdout: string): boolean {
+  const config = asRecord(asRecord(entriesOf(stdout)?.[0])?.Config);
+  return asRecord(config?.Labels)?.["pair-box.recipe"] === PAIR_BOX_RECIPE;
 }
 
 export type LocalPlacementPorts = {
@@ -396,30 +408,20 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
     return { engine: engine.id, id, name: target.name };
   }
 
-  /** The share's own network, made once and labelled like its container. */
-  async function ensureNetwork(networkName: string, shareId: string) {
-    const found = await callEngine(
+  /**
+   * Removes a share's SSH host key, so the next container of that name has a
+   * new one. Returns the engine's words when the key is still there.
+   */
+  async function dropHostKey(shareId: string): Promise<Failure | null> {
+    const gone = await callEngine(
       run,
-      [engine.id, "network", "inspect", networkName],
-      PROBE_TIMEOUT_MS,
-    );
-    if (found.kind === "ok") return;
-    if (found.kind !== "failed")
-      throw refusal(engine, found, "make the share's network");
-    const made = await callEngine(
-      run,
-      [
-        engine.id,
-        "network",
-        "create",
-        "--driver=bridge",
-        `--label=${SHARE_LABEL}=${shareId}`,
-        networkName,
-      ],
+      [engine.id, "volume", "rm", shareHostKeyVolume(shareId)],
       CALL_TIMEOUT_MS,
     );
-    if (made.kind !== "ok")
-      throw refusal(engine, made, "make the share's network");
+    return gone.kind === "ok" ||
+      (gone.kind === "failed" && NO_VOLUME.test(gone.output))
+      ? null
+      : gone;
   }
 
   return {
@@ -437,7 +439,7 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         [engine.id, "image", "inspect", image],
         PROBE_TIMEOUT_MS,
       );
-      if (found.kind === "ok") return true;
+      if (found.kind === "ok") return currentRecipe(found.stdout);
       return found.kind === "failed" ? false : null;
     },
     async start(spec) {
@@ -456,8 +458,12 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
           ? new PlacementError(IMAGE_MISSING)
           : reason;
       }
-      if (spec.network.mode !== "none")
-        await ensureNetwork(spec.network.networkName, spec.shareId);
+      if (!currentRecipe(image.stdout)) throw new PlacementError(IMAGE_OLD);
+      // A new container never keeps an earlier one's host key. A volume in
+      // use belongs to a container that is still there: `run` says so below.
+      const kept = await dropHostKey(spec.shareId);
+      if (kept && !(kept.kind === "failed" && VOLUME_IN_USE.test(kept.output)))
+        throw refusal(engine, kept, "make the container a new SSH host key");
       const outcome = await callEngine(run, argv, START_TIMEOUT_MS);
       if (outcome.kind === "timeout")
         throw new PlacementUncertain(
@@ -496,13 +502,12 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
     },
     async destroy(name, id) {
       const removed = await act("rm", name, "remove the container", id);
-      // The share's empty network goes with its container; one that is
-      // already gone is fine. The workspace volume is kept.
-      await callEngine(
-        run,
-        [engine.id, "network", "rm", shareNetworkName(removed.shareId)],
-        CALL_TIMEOUT_MS,
-      );
+      // Its host key goes with it, so one that may have leaked is never used
+      // again. The workspace volume is kept.
+      if (await dropHostKey(removed.shareId))
+        throw new PlacementError(
+          `${name} is removed, but ${engine.label} kept its SSH host key; remove the volume ${shareHostKeyVolume(removed.shareId)} before sharing it again.`,
+        );
     },
     list,
   };

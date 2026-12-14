@@ -101,13 +101,13 @@ test.each<[string, Edit]>([
   ["another program", config({ Entrypoint: ["/bin/sh"] })],
   ["another image", config({ Image: "alpine" })],
   ["the host's network", host({ NetworkMode: "host" })],
+  ["a privilege less than its login needs", host({ CapAdd: ["CAP_SETUID"] })],
   [
-    "a second network",
+    "its host key in the workspace",
     (container) => {
-      container.NetworkSettings.Networks = {
-        "herdr-world-share-demo-net": {},
-        bridge: {},
-      };
+      container.Mounts = container.Mounts.filter(
+        ({ Name }) => Name !== "herdr-world-share-demo.key",
+      );
     },
   ],
   ["the host's processes", host({ PidMode: "host" })],
@@ -154,6 +154,19 @@ test.each<[string, Edit]>([
   const { docker, again, changes } = await stoppedShare();
   docker.change(NAME, edit);
   await expect(again()).rejects.toThrow("World doesn't start it");
+  expect(changes()).toEqual([]);
+});
+
+test("a container an older World made with an open network is refused, and what to do is said", async () => {
+  const { docker, again, changes } = await stoppedShare();
+  docker.change(NAME, (container) => {
+    // As World made them before: another network, login and key place too.
+    container.HostConfig.NetworkMode = "herdr-world-share-demo-net";
+    container.HostConfig.CapAdd = null;
+  });
+  const refused = await again().catch((error: Error) => error.message);
+  expect(refused).toContain("its network");
+  expect(refused).toContain("Remove it and share again; its workspace is kept");
   expect(changes()).toEqual([]);
 });
 

@@ -25,7 +25,7 @@ export function createIntegrations(
       ...owners,
       vault,
     }),
-    /** For the service only (a run's environment); never routed. */
+    /** For the service only (a run's model calls); never routed. */
     harnessToken: (harness: HarnessTokenHarness) =>
       harnessToken(vault, harness),
     rpc: (rpc: Parameters<FeatureRpcHandler>[0]) =>

@@ -132,11 +132,11 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
     view.close();
   });
 
-  test("what the open network lets the container reach is said before it starts", async () => {
+  test("that programs inside have no network, and what that costs, is said before it starts", async () => {
     const view = await open();
     const note = view.q('[data-field="reach"]');
-    expect(note.textContent).toContain("services on this computer");
-    expect(note.textContent).toContain("tailnet");
+    expect(note.textContent).toContain("have no network");
+    expect(note.textContent).toContain("Installing packages");
     expect(note.textContent).toContain("has no size limit");
     expect(note.closest("details")).toBeNull();
     view.close();

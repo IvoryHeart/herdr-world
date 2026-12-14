@@ -2,7 +2,7 @@
  * What a launch tells the person when core's `terminal.run` failed
  * (`launchCore`): a fence that moved and core's own refusals start nothing;
  * a lost reply may have started the program. Every message passes through
- * `redactSecretEnv`, so a run's token never reaches a reply.
+ * `redactSecretEnv`, so a run's placeholder never reaches a reply.
  */
 import { CoreUnsupportedError, CoreWriteUncertainError } from "./client";
 import { CoreFenceError } from "./fence";

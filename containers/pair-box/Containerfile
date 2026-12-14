@@ -1,5 +1,6 @@
 # pair-box: the shared container for the share-world feature (openspec change
-# share-world, D1, D5, D8). One herdr-core session, one sshd, Claude Code.
+# share-world, D1, D5, D8, D11). One herdr-core session, one login server,
+# Claude Code.
 # Build from the repository root (scripts/containers/build-pair-box.ts does):
 #   docker build -f containers/pair-box/Containerfile -t localhost/herdr-world-pair-box:dev .
 # Works with `podman build` the same way. See containers/pair-box/README.md.
@@ -41,21 +42,33 @@ RUN HC_INSTALL_DIR=/usr/local/bin sh -c \
 RUN groupadd --gid 10001 box \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /workspace/home \
       --shell /bin/bash box \
- && mkdir -p /workspace/home /workspace/state /workspace/ssh \
+ && mkdir -p /workspace/home /workspace/state \
  && (cd /workspace/home && mkdir -p .claude) \
  && chown -R 10001:10001 /workspace \
- && chmod 0700 /workspace/state /workspace/ssh
+ && chmod 0700 /workspace/state
 
+# The login server's own files are root's and the root filesystem is read-only
+# at run time. Its host key is made at the first login on a volume mounted at
+# /etc/herdr-share/login, which a new volume copies as root's alone. The
+# account has no password at all (`*`): sshd refuses a locked one (`!`).
+RUN usermod --password '*' box \
+ && mkdir -p /etc/herdr-share/login /usr/local/lib/pair-box \
+ && chmod 0700 /etc/herdr-share/login
+COPY containers/pair-box/sshd_config /etc/herdr-share/sshd_config
+COPY containers/pair-box/login.sh /usr/local/sbin/pair-box-login
+COPY containers/pair-box/model-relay.mjs /usr/local/lib/pair-box/model-relay.mjs
 COPY containers/pair-box/entrypoint.sh /usr/local/bin/pair-box-entrypoint
-RUN chmod 0755 /usr/local/bin/pair-box-entrypoint
+RUN chmod 0644 /etc/herdr-share/sshd_config /usr/local/lib/pair-box/model-relay.mjs \
+ && chmod 0755 /usr/local/sbin/pair-box-login /usr/local/bin/pair-box-entrypoint
+
+# World runs only an image of the recipe it knows (PAIR_BOX_RECIPE in
+# server/src/containers/placement.ts); raise both when the login changes.
+LABEL pair-box.recipe="2"
 
 ENV HOME=/workspace/home \
     XDG_STATE_HOME=/workspace/state \
-    HC_SESSION=default \
-    HERDR_SHARE_SSH_PORT=2222 \
-    HERDR_SHARE_AUTHORIZED_KEYS=/etc/herdr-share/authorized_keys
+    HC_SESSION=default
 
 USER 10001:10001
 WORKDIR /workspace
-EXPOSE 2222
 ENTRYPOINT ["/usr/local/bin/pair-box-entrypoint"]

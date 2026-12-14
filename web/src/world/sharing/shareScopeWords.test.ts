@@ -20,7 +20,7 @@ test("each permission says what it does today, and no more", () => {
   expect(said.ask).toContain("without opening the container");
   expect(said["drive:prompt"]).toContain("not a lock");
   expect(said.join).toContain("full control");
-  expect(said.join).toContain("services on your computer and network");
+  expect(said.join).toContain("model access of a run");
   for (const scope of ["drive:prompt", "drive:approve"])
     expect(said[scope]).toContain(`needs "${scopeLabel("join")}"`);
 });
