@@ -16,7 +16,7 @@ const create = {
   value: {
     connection_id: "share-docker-demo",
     person: " Dev-B@example.test ",
-    scopes: ["ask", "view"],
+    scopes: ["ask"],
   },
 };
 const invite = formatInvite({ uid: SHARE_UID, node: "nDevA1", port: 4100 });
@@ -32,7 +32,7 @@ const scopes = {
   entity: share,
   field: "scopes",
   expected: "3",
-  value: ["view"],
+  value: ["ask"],
 };
 const revoke = {
   id: "c4",
@@ -76,7 +76,7 @@ test("each share command is admitted by world.command and read exactly", () => {
     });
   expect(parseShareCommand(create)).toMatchObject({
     person: "dev-b@example.test",
-    scopes: ["view", "ask"],
+    scopes: ["ask"],
   });
   expect(parseShareCommand(accept)).toMatchObject({
     invite: { uid: SHARE_UID, node: "nDevA1", port: 4100 },
@@ -102,7 +102,7 @@ test("each share command is admitted by world.command and read exactly", () => {
 });
 
 test("join is a permission of its own, kept in the one order shown", () => {
-  const asked = { ...scopes, value: ["drive:approve", "join", "view"] };
+  const asked = { ...scopes, value: ["drive:approve", "join", "ask"] };
   admitVerb(registeredVerb("rpc", "world.command"), asked, {
     actor: "browser",
     authorized: () => true,
@@ -110,13 +110,13 @@ test("join is a permission of its own, kept in the one order shown", () => {
     preconditions: () => true,
   });
   expect(parseShareCommand(asked)).toMatchObject({
-    scopes: ["view", "join", "drive:approve"],
+    scopes: ["ask", "join", "drive:approve"],
   });
 });
 
 test("a permission to drive is refused without the one that opens the container", () => {
   for (const drive of ["drive:prompt", "drive:approve"]) {
-    const lacking = ["view", "ask", drive];
+    const lacking = ["ask", drive];
     for (const asked of [
       { ...scopes, value: lacking },
       { ...create, value: { ...create.value, scopes: lacking } },
@@ -137,7 +137,7 @@ test("a command about something else is left alone; a wrong share command is ref
     { ...create, expected: "1" },
     { ...create, value: { ...create.value, person: "dev-b" } },
     { ...create, value: { ...create.value, scopes: [] } },
-    { ...create, value: { ...create.value, scopes: ["view", "view"] } },
+    { ...create, value: { ...create.value, scopes: ["ask", "ask"] } },
     { ...create, value: { ...create.value, scopes: ["admin"] } },
     { ...create, value: { ...create.value, token: "x" } },
     { ...accept, value: { ...accept.value, invite: `${invite}x.y` } },

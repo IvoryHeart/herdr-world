@@ -103,7 +103,7 @@ describe("the host of a container another person shares", () => {
   });
 
   test("without join there is no host to look broken; with it, one is added once", async () => {
-    const { a, b, uid, shareOf } = await acceptedPair({ scopes: ["view"] });
+    const { a, b, uid, shareOf } = await acceptedPair({ scopes: ["ask"] });
     expect(b.profiles).toEqual([]);
     expect(b.sharing.published()[0]).not.toHaveProperty("connection_id");
     await a.sharing.commands.submit({
@@ -111,7 +111,7 @@ describe("the host of a container another person shares", () => {
       field: "scopes",
       uid,
       revision: shareOf(a).revision,
-      scopes: ["view", "join"],
+      scopes: ["ask", "join"],
     });
     await b.scheduler.fire();
     await b.sharing.hostsSettled();

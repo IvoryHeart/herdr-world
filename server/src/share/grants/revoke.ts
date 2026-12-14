@@ -5,14 +5,14 @@
  * stopped or removed, which ends what they started in it and forgets their
  * login key.
  */
-import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
 import { REVOKE_NOTE } from "../../../../shared/shareGrants";
 import type { ShareChange, ShareRecord } from "../../storage/share-store";
 import type { PeerListener } from "../peer/listener";
 import type { ShareLogins } from "../login/logins";
 import type { PeerSessions } from "../peer/sessions";
 import type { ShareCommand } from "./command";
-import type { OwnContainer, ShareOutcome } from "./commands";
+import type { ShareOutcome } from "./commands";
+import type { Containment } from "./containment";
 import type { ShareHistory } from "./history";
 import { boxOf, NOT_STORED, revokedChange } from "./share-record";
 
@@ -21,12 +21,7 @@ export type RevokePorts = {
   sessions: Pick<PeerSessions, "end">;
   logins: Pick<ShareLogins, "end" | "shutOut">;
   history: ShareHistory;
-  containers: {
-    /** Stops it; its workspace is kept. */
-    stop(container: OwnContainer): Promise<void>;
-    /** Removes it and its host; the workspace volume is kept. */
-    destroy(container: OwnContainer): Promise<void>;
-  };
+  containment: Pick<Containment, "end" | "problem" | "holds">;
   publish(): void;
   log(message: string): void;
 };
@@ -51,21 +46,12 @@ export function createRevoke(
     share: ShareRecord,
     how: "archive" | "destroy",
   ): Promise<string> {
-    const { engine, shareId, access } = share;
-    const container = { engine, shareId, access };
-    try {
-      if (how === "destroy") {
-        await ports.containers.destroy(container);
-        return "the container was removed and its workspace kept";
-      }
-      await ports.containers.stop(container);
-      return "the container was stopped and its workspace kept";
-    } catch (error) {
-      ports.log(`A revoked share's container: ${String(error)}`);
-      // Still running, then: at least their key goes out of it.
-      await ports.logins.shutOut(share);
-      return `${CONTAINER_ENGINE_LABELS[engine]} couldn't ${how === "destroy" ? "remove" : "stop"} the container, so logins already open in it may still run: end it in Integrations, Containers`;
-    }
+    const destroy = how === "destroy";
+    if (await ports.containment.end(share, destroy ? "destroy" : "stop"))
+      return `the container was ${destroy ? "removed" : "stopped"} and its workspace kept`;
+    // Still running, then: at least their key goes out of it.
+    await ports.logins.shutOut(share);
+    return `but not complete: ${ports.containment.problem(share.uid)} You can end it in Integrations, Containers`;
   }
 
   return async function revoke(

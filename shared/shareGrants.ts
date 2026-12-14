@@ -11,12 +11,12 @@ import type { Person } from "./shareTasks";
 
 /**
  * What a grant may allow, each off unless granted, in the order shown.
- * `view` is the least a share can allow: it lists the share in the other
- * person's World, as every share is, and shows nothing inside. Only `join` opens the container: its one account is full control of it, so no
- * other scope ever does (design, decision 7).
+ * Every share is listed in the other person's World with its state, scopes
+ * and fingerprints whatever it allows. Only `join` opens the container: its
+ * one account is full control of it, so no other scope ever does (design,
+ * decision 7).
  */
 export const SHARE_SCOPES = [
-  "view",
   "ask",
   "join",
   "drive:prompt",

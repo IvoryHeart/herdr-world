@@ -17,15 +17,16 @@ test("each permission says what it does today, and no more", () => {
   const said = Object.fromEntries(
     scopeChoices().map(({ scope, words }) => [scope, words.sentence]),
   );
-  expect(said.view).toContain("shows nothing inside the container");
+  expect(said.ask).toContain("without opening the container");
+  expect(said["drive:prompt"]).toContain("not a lock");
   expect(said.join).toContain("full control");
   expect(said.join).toContain("services on your computer and network");
   for (const scope of ["drive:prompt", "drive:approve"])
     expect(said[scope]).toContain(`needs "${scopeLabel("join")}"`);
 });
 
-test("an invitation starts with seeing the share and answering, and nothing that types", () => {
-  expect([...DEFAULT_SCOPES]).toEqual(["view", "ask"]);
+test("an invitation starts with answering, and nothing that types", () => {
+  expect([...DEFAULT_SCOPES]).toEqual(["ask"]);
   for (const scope of DEFAULT_SCOPES)
     expect(scope.startsWith("drive:")).toBe(false);
 });

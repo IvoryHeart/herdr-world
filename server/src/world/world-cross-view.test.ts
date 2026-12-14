@@ -2188,7 +2188,7 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
     value: {
       connection_id: shareCore.id,
       person: "dev-b@example.test",
-      scopes: ["view", "ask", "join"],
+      scopes: ["ask", "join"],
     },
   });
   expect(await a.seen()).toMatchObject([{ role: "owner", grant: "offered" }]);
@@ -2232,12 +2232,12 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
     entity: { kind: "share", uid: atA!.uid },
     field: "scopes",
     expected: String(atA!.revision),
-    value: ["view"],
+    value: ["ask"],
   });
   await b.sharing.start();
   const [narrowed] = await a.seen();
-  expect(narrowed!.scopes).toEqual(["view"]);
-  expect((await b.seen())[0]!.scopes).toEqual(["view"]);
+  expect(narrowed!.scopes).toEqual(["ask"]);
+  expect((await b.seen())[0]!.scopes).toEqual(["ask"]);
   await submit(a, {
     id: "s-4",
     entity: { kind: "share", uid: atA!.uid },

@@ -48,7 +48,7 @@ export function LeaveDialog({
       <p className="share-note">
         {ended
           ? `${share.person} no longer shares this container with you. This only takes it out of your World's hosts; files you pulled from it stay yours.`
-          : `The container leaves your World and your open logins end. Programs you started inside keep running, so stop them first. To come back you need a new invitation from ${share.person}.`}
+          : `The container leaves your World and your open logins end.${share.scopes.includes("join") ? " Their World then stops the container, so anything running in it ends too." : ""} To come back you need a new invitation from ${share.person}.`}
       </p>
     </ShareModal>
   );

@@ -25,7 +25,7 @@ export const acceptedShare = (
   port: 4100,
   grant: {
     person: DEV_B.login,
-    scopes: ["view", "ask"],
+    scopes: ["ask"],
     generation: 1,
     state: "accepted",
     node: DEV_B.node,

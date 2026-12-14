@@ -265,7 +265,7 @@ describe("who is admitted", () => {
 
 describe("what an admitted person may do", () => {
   test("a call outside the grant's scopes is refused", async () => {
-    const peer = endpoint({ share: acceptedShare({ scopes: ["view"] }) });
+    const peer = endpoint({ share: acceptedShare({ scopes: ["join"] }) });
     expect((await peer.call("share.state")).status).toBe(200);
     for (const name of ["asks.list", "asks.answer", "asks.dismiss"] as const)
       expect(await (await peer.call(name)).json()).toEqual({

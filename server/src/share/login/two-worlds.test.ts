@@ -94,7 +94,7 @@ describe("a person with join opens the container from their own World", () => {
 describe("what never opens it", () => {
   test("every refusal is plain in Dev B's World, and starts nothing in Dev A's", async () => {
     const cases: [string, PairOptions, (pair: AcceptedPair) => unknown][] = [
-      ["hasn't let you open", { scopes: ["view", "ask"] }, () => {}],
+      ["hasn't let you open", { scopes: ["ask"] }, () => {}],
       ["Add your public SSH key", { loginKey: null }, () => {}],
       [
         "Tailscale isn't running",
@@ -137,7 +137,7 @@ describe("what never opens it", () => {
           field: "scopes",
           uid,
           revision: shareOf(a).revision,
-          scopes: ["view"],
+          scopes: ["ask"],
         }),
     };
     const said: Record<string, string> = {
@@ -229,7 +229,7 @@ describe("what ends a login at once", () => {
     expect(a.container.logins).toHaveLength(1);
   });
 
-  test("losing join, and Dev A is told what goes on running", async () => {
+  test("losing join, which stops the container too", async () => {
     const pair = await open();
     const { a, uid } = pair;
     const change = await a.sharing.commands.submit({
@@ -237,11 +237,11 @@ describe("what ends a login at once", () => {
       field: "scopes",
       uid,
       revision: pair.shareOf(a).revision,
-      scopes: ["view"],
+      scopes: ["ask"],
     });
     expect(change).toMatchObject({
       state: "stored",
-      detail: expect.stringContaining("run on until you stop it"),
+      detail: expect.stringContaining("the container was stopped"),
     });
     await over(pair);
     expect(a.container.logins.join()).not.toContain(uid);
@@ -297,8 +297,10 @@ describe("what ends a login at once", () => {
       grant: "revoked",
     });
     expect(a.container.logins).toHaveLength(1);
-    // Leaving never stops the sharer's container.
-    expect(a.engine).toEqual([]);
+    // Nothing Dev B started may run on beside Dev A's next run.
+    expect(a.engine).toEqual([
+      "world.containers.stop docker herdr-world-share-demo revoked",
+    ]);
     expect(a.ledger.get().changes.at(-1)).toMatchObject({
       actor: { label: DEV_B },
       summary: expect.stringContaining("Left container demo"),

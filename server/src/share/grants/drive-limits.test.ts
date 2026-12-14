@@ -62,7 +62,7 @@ const agree = (
 ): ShareDriverCommand => ({ ...ON, field: "agree", value: { to, scopes } });
 
 test("the sharer's World lets nobody agree to more than the share allows, nor to anyone else", async () => {
-  const narrow = world("owner", ["view", "join", "drive:prompt"]);
+  const narrow = world("owner", ["join", "drive:prompt"]);
   for (const [command, why] of [
     [
       agree(DEV_B, "drive:prompt", "drive:approve"),
@@ -86,14 +86,14 @@ test("the sharer's World lets nobody agree to more than the share allows, nor to
 });
 
 test("the person's own World takes a terminal only within the share, and stops typing when it is lowered", async () => {
-  const none = world("recipient", ["view", "join"]);
+  const none = world("recipient", ["join"]);
   expect(await none.submit(take("drive:prompt"))).toMatchObject({
     state: "refused",
     detail: "dev-b@example.test hasn't let you drive here for prompts.",
   });
   expect(none.box.drivers).toBeNull();
 
-  const some = world("recipient", ["view", "join", "drive:prompt"]);
+  const some = world("recipient", ["join", "drive:prompt"]);
   expect(await some.submit(take("drive:prompt"))).toMatchObject({
     state: "stored",
   });
@@ -109,7 +109,7 @@ test("the person's own World takes a terminal only within the share, and stops t
   if (!share) throw new Error("no share");
   await some.shares.put(share.revision, {
     ...changeOf(share),
-    grant: { ...share.grant, scopes: ["view", "join"] },
+    grant: { ...share.grant, scopes: ["join"] },
   });
   expect(typing()).toContain("hasn't let you drive here");
 });

@@ -20,7 +20,7 @@ export const offered: PublishedShare = {
   generation: 1,
   revision: 3,
   person: "dev-b@example.com",
-  scopes: ["view", "ask"],
+  scopes: ["ask"],
   grant: "offered",
 };
 

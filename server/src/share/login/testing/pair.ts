@@ -37,7 +37,7 @@ export type PairOptions = {
 
 /** Two Worlds with one accepted share, and every login process started. */
 export async function acceptedPair({
-  scopes = ["view", "join"],
+  scopes = ["join"],
   loginKey = LOGIN_KEY,
   login = ["/bin/cat"],
   hostKey = HOST_KEY,

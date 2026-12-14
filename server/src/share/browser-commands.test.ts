@@ -136,12 +136,12 @@ test("every people button's request is admitted and parsed", async () => {
   const reply = (sent: Awaited<ReturnType<typeof commands.invite>>) =>
     "reply" in sent ? sent.reply.state : sent.why;
   expect(
-    reply(await commands.invite("box", "dev-b@example.com", ["view", "ask"])),
+    reply(await commands.invite("box", "dev-b@example.com", ["ask"])),
   ).toBe("stored");
   expect(
     reply(await commands.accept(INVITE, "dev-a@example.com", LOGIN_KEY)),
   ).toBe("stored");
-  expect(reply(await commands.scopes(share, ["view"]))).toBe("stored");
+  expect(reply(await commands.scopes(share, ["join"]))).toBe("stored");
   expect(reply(await commands.giveKey(share, LOGIN_KEY))).toBe("stored");
   expect(reply(await commands.leave(share))).toBe("stored");
   expect(reply(await commands.revoke(share, { container: "archive" }))).toBe(

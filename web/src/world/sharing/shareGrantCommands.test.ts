@@ -39,7 +39,7 @@ test("invite names the container, the login and the permissions, and answers wit
     uid: offered.uid,
     invite: INVITE,
   });
-  const sent = await commands.invite("box", "dev-b@example.com", ["view"]);
+  const sent = await commands.invite("box", "dev-b@example.com", ["join"]);
   expect(calls[0]?.params).toMatchObject({
     entity: { kind: "shares" },
     field: "create",
@@ -47,7 +47,7 @@ test("invite names the container, the login and the permissions, and answers wit
     value: {
       connection_id: "box",
       person: "dev-b@example.com",
-      scopes: ["view"],
+      scopes: ["join"],
     },
   });
   expect("reply" in sent && sent.reply.invite).toBe(INVITE);
@@ -66,7 +66,7 @@ test("accept sends the invitation as pasted and who it is from", async () => {
 
 test("scopes and revoke carry the revision shown; removing carries the confirmation", async () => {
   const { commands, calls } = recorder({ id: "x", state: "stored" });
-  await commands.scopes(accepted, ["view"]);
+  await commands.scopes(accepted, ["join"]);
   await commands.revoke(accepted, { container: "archive" });
   await commands.revoke(accepted, { container: "destroy" });
   expect(calls.map((call) => call.params)).toMatchObject([
@@ -74,7 +74,7 @@ test("scopes and revoke carry the revision shown; removing carries the confirmat
       entity: { kind: "share", uid: accepted.uid },
       field: "scopes",
       expected: "3",
-      value: ["view"],
+      value: ["join"],
     },
     { field: "revoke", expected: "3", value: { container: "archive" } },
     {
@@ -91,7 +91,7 @@ test("a refusal gives the service's own sentence and clears what was pending", a
     state: "refused",
     detail: "Tailscale is signed out; sign in and try again.",
   });
-  const sent = await commands.scopes(accepted, ["view"]);
+  const sent = await commands.scopes(accepted, ["join"]);
   expect(sent).toEqual({
     why: "Tailscale is signed out; sign in and try again.",
   });
@@ -113,11 +113,11 @@ test("a call that throws, or a reply that is not one, is a plain sentence and cl
 
 test("a stored change stays pending until World publishes it", async () => {
   const { commands, source } = recorder({ id: "x", state: "stored" });
-  await commands.scopes(accepted, ["view"]);
+  await commands.scopes(accepted, ["join"]);
   expect(readPendingShares().get(shareKey(accepted.uid))).toBe(
     "Saving permissions…",
   );
-  source.publish([{ ...accepted, scopes: ["view"], revision: 4 }]);
+  source.publish([{ ...accepted, scopes: ["join"], revision: 4 }]);
   expect(readPendingShares().size).toBe(0);
 });
 

@@ -19,6 +19,7 @@ import {
   PeerRefusal,
 } from "../peer/handler";
 import type { ShareLogins } from "../login/logins";
+import { type Containment, mayHaveStarted } from "./containment";
 import type { ShareHistory } from "./history";
 import { boxOf, changeOf, revokedChange, shareTerms } from "./share-record";
 
@@ -26,6 +27,7 @@ export type IncomingSharePorts = {
   shares: Pick<SharesPort, "put">;
   history: ShareHistory;
   logins: Pick<ShareLogins, "shutOut">;
+  containment: Pick<Containment, "end">;
   /** This World's person; null where shares have no tasks. */
   person(): Promise<Person | null>;
   /** The running container's host key, or null when it can't be read now. */
@@ -129,7 +131,7 @@ export function createIncomingShareCalls(
       return terms(call);
     },
     "share.state": terms,
-    /** The person gives the share up; the container stays as it is. */
+    /** The person gives the share up; a container they could open is stopped. */
     async "share.leave"(call: AdmittedCall) {
       const what = boxOf(call.current());
       const settle = await ports.history.begin({
@@ -146,12 +148,13 @@ export function createIncomingShareCalls(
         throw error;
       }
       ports.publish();
-      const out = await ports.logins.shutOut(left);
-      await settle(
-        out
-          ? `Left ${what}; what they started in it runs on until you stop it`
-          : `Left ${what}; their login key couldn't be taken out of it, so stop it in Integrations, Containers`,
-      );
+      await ports.logins.shutOut(left);
+      const ended = !mayHaveStarted(left)
+        ? ""
+        : (await ports.containment.end(left))
+          ? "; the container was stopped, so nothing they started in it runs on"
+          : "; the container couldn't be stopped, so what they started in it may still run";
+      await settle(`Left ${what}${ended}`);
       return {};
     },
   };

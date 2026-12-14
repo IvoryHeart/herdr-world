@@ -13,11 +13,6 @@ const SCOPE_WORDS: Record<ShareScope, ScopeWords> = {
     sentence:
       "Log in to it with full control of everything inside, and, as its network is open, probably reach services on your computer and network too.",
   },
-  view: {
-    label: "See the share",
-    sentence:
-      "Lists the share in their World, as every share is, and shows nothing inside the container.",
-  },
   ask: {
     label: "Answer questions",
     sentence:
@@ -26,17 +21,17 @@ const SCOPE_WORDS: Record<ShareScope, ScopeWords> = {
   "drive:prompt": {
     label: "Send prompts",
     sentence:
-      'Type into its terminals, and message an agent whose owner agrees, one person at a time; needs "Open the container".',
+      'Take turns typing into its terminals and messaging an agent whose owner agrees, which is a courtesy between two Worlds and not a lock; needs "Open the container".',
   },
   "drive:approve": {
     label: "Approve actions",
     sentence:
-      'Answer the permission questions of an agent whose owner agrees, such as running a command; needs "Open the container".',
+      'Take turns answering the permission questions of an agent whose owner agrees, such as running a command, as a courtesy in the same way; needs "Open the container".',
   },
 };
 
-/** Ticked when a person invites someone: they see the share and answer, nothing more. */
-export const DEFAULT_SCOPES: readonly ShareScope[] = ["view", "ask"];
+/** Ticked when a person invites someone: they answer questions, nothing more. */
+export const DEFAULT_SCOPES: readonly ShareScope[] = ["ask"];
 
 /** Every permission in its one order, with its words. */
 export const scopeChoices = (): { scope: ShareScope; words: ScopeWords }[] =>

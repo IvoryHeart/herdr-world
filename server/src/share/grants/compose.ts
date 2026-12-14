@@ -24,6 +24,7 @@ import { formatInvite } from "../peer/protocol";
 import { sharedQuestions } from "../peer/questions";
 import { createPeerSessions } from "../peer/sessions";
 import { createShareCommands, type OwnContainer } from "./commands";
+import { createContainment } from "./containment";
 import { createDriveLimits } from "./drive-limits";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
@@ -143,6 +144,23 @@ export function createSharing(ports: SharingPorts) {
       )?.port ?? null,
     log,
   });
+  const ending =
+    (method: "world.containers.stop" | "world.containers.destroy") =>
+    async ({ engine, shareId }: OwnContainer) => {
+      await ports.containers(method, {
+        engine,
+        name: shareContainerName(shareId),
+      });
+    };
+  const containment = createContainment({
+    containers: {
+      stop: ending("world.containers.stop"),
+      destroy: ending("world.containers.destroy"),
+    },
+    scheduler: ports.scheduler,
+    publish,
+    log,
+  });
   const questions = sharedQuestions(ports.questions);
   const handle = createPeerHandler({
     now: ports.now,
@@ -157,6 +175,7 @@ export function createSharing(ports: SharingPorts) {
         shares,
         history,
         logins,
+        containment,
         person,
         async hostKey(share) {
           const printed = await readShareHostKey(
@@ -173,14 +192,6 @@ export function createSharing(ports: SharingPorts) {
     },
     log,
   });
-  const ending =
-    (method: "world.containers.stop" | "world.containers.destroy") =>
-    async ({ engine, shareId }: OwnContainer) => {
-      await ports.containers(method, {
-        engine,
-        name: shareContainerName(shareId),
-      });
-    };
   const commands = createShareCommands({
     shares,
     identity,
@@ -207,10 +218,7 @@ export function createSharing(ports: SharingPorts) {
           }
         : null;
     },
-    containers: {
-      stop: ending("world.containers.stop"),
-      destroy: ending("world.containers.destroy"),
-    },
+    containment,
     publish,
     log,
   });
@@ -235,11 +243,12 @@ export function createSharing(ports: SharingPorts) {
   });
   /** Why a share doesn't work now, where this World knows. */
   const problem = ({ uid, role, state }: ShareRecord) =>
-    state !== "active"
+    containment.problem(uid) ??
+    (state !== "active"
       ? null
       : role === "owner"
         ? listener.problem()
-        : (watch.problem(uid) ?? routes.problem(uid));
+        : (watch.problem(uid) ?? routes.problem(uid)));
 
   return {
     /** Every share as `world.snapshot` carries it. */
@@ -279,6 +288,7 @@ export function createSharing(ports: SharingPorts) {
     async stop() {
       watch.stop();
       letters.stop();
+      containment.stop();
       sessions.endAll();
       logins.endAll();
       await Promise.all([listener.stop(), routes.closeAll()]);

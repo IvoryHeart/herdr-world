@@ -62,6 +62,13 @@ export function ScopesDialog({
       <p className="share-note">
         A narrower list takes effect at once for what they ask next.
       </p>
+      {share.scopes.includes("join") && !scopes.includes("join") ? (
+        <p className="share-warning" role="alert">
+          This stops the container, because what they started in it can only be
+          ended that way. Anything you run there stops too; you can start it
+          again in Containers.
+        </p>
+      ) : null}
     </ShareModal>
   );
 }
