@@ -7,7 +7,13 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../shared/containerEngine";
-import { parseShareAccess, type ShareAccess } from "../../../shared/hostShare";
+import {
+  parseShareAccess,
+  parseShareRole,
+  type ShareAccess,
+  type ShareRole,
+} from "../../../shared/hostShare";
+import { isShareUid } from "../../../shared/shareGrants";
 import { isShareId, PAIR_BOX } from "../containers/share-container";
 import {
   assertExactKeys,
@@ -33,7 +39,31 @@ export type ContainerCoreConnectionProfile = CoreProfileCommon & {
    * kept: that was a shared account, the only mode that could start.
    */
   share_access?: ShareAccess;
+  /** This World's part in the share; absent means it started the container. */
+  share_role?: ShareRole;
+  /**
+   * The share's identity in both Worlds, kept only by a recipient: it is how
+   * the recipient names a container it can't see. The owner's World finds
+   * its container through its own share record.
+   */
+  share_uid?: string;
 };
+
+/** What World says when asked to open a container on another computer. */
+export const RECIPIENT_UNREACHABLE =
+  "World can't open a container another person shared yet; it runs on their computer.";
+
+/**
+ * Refuses a recipient's profile where World would run its own engine: the
+ * container is on the sharer's computer, and one here with the same name is
+ * another container.
+ */
+export function refuseRecipientContainer(
+  profile: ContainerCoreConnectionProfile,
+): void {
+  if (profile.share_role === "recipient")
+    throw new Error(RECIPIENT_UNREACHABLE);
+}
 
 /** Where a core keeps its session: stored for a host, derived for a share container. */
 export function coreSessionPlace(profile: CoreConnectionProfile): {
@@ -65,7 +95,7 @@ export function validateContainerCoreProfile(
       "auto_connect",
     ],
     "connection profile",
-    ["share_access"],
+    ["share_access", "share_role", "share_uid"],
   );
   const id = validateConnectionId(value.id);
   if (id === STARTUP_DEFAULT_CONNECTION_ID)
@@ -83,6 +113,16 @@ export function validateContainerCoreProfile(
       : parseShareAccess(value.share_access);
   if (access === null)
     throw new Error("share_access must be shared-account or per-person");
+  const role =
+    value.share_role === undefined
+      ? undefined
+      : parseShareRole(value.share_role);
+  if (role === null) throw new Error("share_role must be owner or recipient");
+  const uid = value.share_uid;
+  if (uid !== undefined && !isShareUid(uid))
+    throw new Error("share_uid is not a share's identity");
+  if ((role === "recipient") !== (uid !== undefined))
+    throw new Error("share_uid belongs to a recipient's profile, and only it");
   if (typeof value.auto_connect !== "boolean")
     throw new Error("auto_connect must be a boolean");
   return {
@@ -93,6 +133,8 @@ export function validateContainerCoreProfile(
     container_engine: engine,
     share_id: value.share_id,
     ...(access ? { share_access: access } : {}),
+    ...(role ? { share_role: role } : {}),
+    ...(uid !== undefined ? { share_uid: uid } : {}),
     auto_connect: value.auto_connect,
   };
 }

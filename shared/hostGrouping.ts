@@ -25,7 +25,12 @@
  */
 
 import type { ContainerEngineId } from "./containerEngine";
-import { type HostShare, parseHostShare, parseShareAccess } from "./hostShare";
+import {
+  type HostShare,
+  parseHostShare,
+  parseShareAccess,
+  parseShareRole,
+} from "./hostShare";
 
 export type RuntimeGrouping = "machine" | "runtime";
 export type GroupingRuntime = "herdr" | "herdr-core";
@@ -65,6 +70,9 @@ export type GroupingProfile = {
   container_engine?: ContainerEngineId;
   share_id?: string;
   share_access?: string;
+  /** This World's part in the share (absent means owner) and its identity. */
+  share_role?: string;
+  share_uid?: string;
   read_only?: boolean;
   /** The service's startup default: World lists it first. */
   is_default?: boolean;
@@ -139,6 +147,9 @@ function coreEndpoint(profile: GroupingProfile): string {
   return JSON.stringify([
     "herdr-core",
     profile.type,
+    ...(profile.type === "container"
+      ? [profile.share_uid ?? "", profile.container_engine, profile.share_id]
+      : []),
     profile.ssh_destination ?? "",
     profile.core_state_dir,
     profile.core_session,
@@ -183,9 +194,9 @@ export function groupingHosts(
 }
 
 /**
- * The share of a shared container's host. This World started every container
- * it lists, so it is the owner; a recipient's host arrives with the Tailscale
- * reach (share-world, task 3). A profile saved before the access mode was
+ * The share of a shared container's host, with this World's role as its
+ * profile keeps it: a profile with no role is a container this World started.
+ * A profile saved before the access mode was
  * kept is a shared-account one, the only mode a container could be started in.
  */
 function optionalShare(profile: GroupingProfile): { share?: HostShare } {
@@ -198,7 +209,7 @@ function optionalShare(profile: GroupingProfile): { share?: HostShare } {
   return {
     share: {
       shareId: profile.share_id,
-      role: "owner",
+      role: parseShareRole(profile.share_role) ?? "owner",
       access: parseShareAccess(profile.share_access) ?? "shared-account",
       engine: profile.container_engine,
     },

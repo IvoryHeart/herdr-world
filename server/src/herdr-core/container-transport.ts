@@ -25,6 +25,7 @@ import { CONTAINER_ENGINE_LABELS } from "../../../shared/containerEngine";
 import {
   type ContainerCoreConnectionProfile,
   coreSessionPlace,
+  refuseRecipientContainer,
 } from "../connections/container-profile";
 import { callEngine } from "../containers/engine-call";
 import type { EngineRun } from "../containers/engines";
@@ -208,6 +209,7 @@ export function containerCoreTransport(
       stateDir: place.stateDir,
       config,
       prepare: async (route) => {
+        refuseRecipientContainer(profile);
         const directory = route.ownedRuntimeDirectory;
         if (!directory)
           throw new Error("a share container route needs its own directory");

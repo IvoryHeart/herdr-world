@@ -350,6 +350,28 @@ test("only a shared container's host publishes a share: this World owns it, with
   expect(byRuntime.groups[0]!.share?.shareId).toBe("demo");
 });
 
+test("shared containers are endpoints of their own, and a recipient's host says so", () => {
+  const uid = "s-0123456789abcdefghijklmnop";
+  const grouping = deriveHostGrouping(
+    groupingHosts(
+      [],
+      [
+        container("box"),
+        container("other", { share_id: "other" }),
+        container("theirs", { share_role: "recipient", share_uid: uid }),
+      ],
+    ),
+    null,
+    () => false,
+  );
+  expect(grouping.endpoints).toEqual([]);
+  expect(grouping.hosts.map(({ share }) => share?.role)).toEqual([
+    "owner",
+    "owner",
+    "recipient",
+  ]);
+});
+
 test("a container profile missing its engine or share id is no share", () => {
   const published = deriveHostGrouping(
     groupingHosts([], [container("a", { share_id: undefined })]),

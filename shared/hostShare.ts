@@ -14,7 +14,7 @@ export type ShareAccess = (typeof SHARE_ACCESS_MODES)[number];
 
 /** This World's part in a share: it started it, or it was invited into it. */
 const SHARE_ROLES = ["owner", "recipient"] as const;
-type ShareRole = (typeof SHARE_ROLES)[number];
+export type ShareRole = (typeof SHARE_ROLES)[number];
 
 /** A host's share: present on a shared container's host and on no other. */
 export type HostShare = {
@@ -40,7 +40,7 @@ const SHARE_ACCESS_NOTES: Record<ShareAccess, string> = {
 export const parseShareAccess = (value: unknown): ShareAccess | null =>
   SHARE_ACCESS_MODES.find((mode) => mode === value) ?? null;
 
-const parseShareRole = (value: unknown): ShareRole | null =>
+export const parseShareRole = (value: unknown): ShareRole | null =>
   SHARE_ROLES.find((role) => role === value) ?? null;
 
 /** The mark's text: that the host is shared, and how. */

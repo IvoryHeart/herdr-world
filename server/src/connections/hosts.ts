@@ -4,6 +4,7 @@ import type { ConnectionProfile } from "./profiles";
 import { isCoreProfile } from "./profiles";
 import { validateConnectionId } from "./protocol";
 import { parseContainerEngine } from "../../../shared/containerEngine";
+import { isShareUid } from "../../../shared/shareGrants";
 import { isShareId } from "../containers/share-container";
 
 export type {
@@ -25,6 +26,9 @@ export function hostId(target: HostTarget): string {
     const engine = parseContainerEngine(target.container_engine);
     if (!engine || !isShareId(target.share_id))
       throw new Error("a container host needs its engine and share id");
+    // Never the id of a container here with the same engine and name.
+    if (target.share_uid !== undefined)
+      return `host-shared-${target.share_uid}`;
     return `host-share-${engine}-${target.share_id}`;
   }
   return `host-${createHash("sha256").update(validateSshDestination(target.ssh_destination)).digest("hex").slice(0, 24)}`;
@@ -37,6 +41,7 @@ function hostTargetOf(profile: ConnectionProfile): HostTarget {
       type: "container",
       container_engine: profile.container_engine,
       share_id: profile.share_id,
+      ...(profile.share_uid ? { share_uid: profile.share_uid } : {}),
     };
   if (profile.type === "local") return { type: "local" };
   return {
@@ -111,11 +116,22 @@ export function forgetHostRuntime(
   }));
 }
 
-function containerHostTarget(engine: unknown, shareId: unknown): HostTarget {
+function containerHostTarget(
+  engine: unknown,
+  shareId: unknown,
+  uid: unknown,
+): HostTarget {
   const container_engine = parseContainerEngine(engine);
   if (!container_engine || !isShareId(shareId))
     throw new Error("a container host needs its engine and share id");
-  return { type: "container", container_engine, share_id: shareId };
+  if (uid !== undefined && !isShareUid(uid))
+    throw new Error("invalid share identity");
+  return {
+    type: "container",
+    container_engine,
+    share_id: shareId,
+    ...(uid !== undefined ? { share_uid: uid } : {}),
+  };
 }
 
 export function validateHostProfile(value: unknown): HostProfile {
@@ -130,6 +146,7 @@ export function validateHostProfile(value: unknown): HostProfile {
     "remote_platform",
     "container_engine",
     "share_id",
+    "share_uid",
     "auto_connect",
     "discovered",
     "preview_fixture",
@@ -144,7 +161,9 @@ export function validateHostProfile(value: unknown): HostProfile {
     throw new Error("invalid host type");
   if (
     input.type !== "container" &&
-    (input.container_engine !== undefined || input.share_id !== undefined)
+    (input.container_engine !== undefined ||
+      input.share_id !== undefined ||
+      input.share_uid !== undefined)
   )
     throw new Error("only a container host names an engine and share");
   if (
@@ -159,7 +178,11 @@ export function validateHostProfile(value: unknown): HostProfile {
           ssh_destination: validateSshDestination(input.ssh_destination),
         }
       : input.type === "container"
-        ? containerHostTarget(input.container_engine, input.share_id)
+        ? containerHostTarget(
+            input.container_engine,
+            input.share_id,
+            input.share_uid,
+          )
         : { type: "local" };
   if (
     input.type === "local" &&

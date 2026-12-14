@@ -25,6 +25,7 @@ import { readBoard, executeBoardOperation } from "./world-board";
 import { importRuntimeStatus } from "./runtime-status-import";
 import { readRuntimeStatus, writeRuntimeStatus } from "./runtime-status";
 import { readCoreTopologies, writeCoreTopology } from "./core-topology";
+import { readShares, writeShare } from "./share-store";
 import { readApartments, writeApartments } from "./apartments";
 import { readAgents, writeAgents } from "./agent-store";
 import { readAgentTurns } from "./agent-turns";
@@ -257,6 +258,7 @@ export function openWorldWriter(
       ...(board ? { board } : {}),
       ...(runtimeStatus ? { runtimeStatus } : {}),
       coreTopology,
+      shares: readShares(db),
       apartments: readApartments(db),
       agents: readAgents(db),
       agentTurns: readAgentTurns(db),
@@ -549,6 +551,8 @@ export function openWorldWriter(
         return ids.issue(request.kind);
       case "core-topology":
         return writeCoreTopology(db, request.expected, request.document);
+      case "share":
+        return writeShare(db, request.expected, request.share, at);
       case "apartments":
         return writeApartments(db, request.operation, at);
       case "agents":

@@ -9,9 +9,14 @@ World MAY accept peer calls from another person's World beyond loopback only for
 - **WHEN** a tailnet peer with a verified identity but no grant calls the peer endpoint
 - **THEN** World refuses it before reading the request body
 
+#### Scenario: The same person on another computer
+
+- **WHEN** the invited person calls from a computer other than the one that accepted the share
+- **THEN** World refuses it
+
 ### Requirement: Remote actors denied by default
 
-Remote actors (a remote World, a remote person) SHALL be new actors, denied for every verb unless that verb allows them.
+Remote actors (a remote World, a remote person) SHALL be new actors, denied for every verb unless that verb allows them. Calls from another World SHALL be bounded in size, rate and number at once.
 
 #### Scenario: A verb not allowed for remote actors
 
@@ -20,9 +25,19 @@ Remote actors (a remote World, a remote person) SHALL be new actors, denied for 
 
 ### Requirement: No public exposure
 
-The peer endpoint SHALL NOT be exposed publicly: Tailscale Serve only, never Funnel. The browser SHALL stay on one World origin.
+The peer endpoint SHALL listen apart from the browser's origin, only on this computer's own Tailscale address as Tailscale reports it, and only while this World has an active share of its own. World SHALL NOT bind it to a wildcard, LAN or configured address, SHALL NOT change Tailscale's settings, and SHALL refuse requests that came through a proxy, Tailscale Serve or Funnel, or a browser. Existing routes, Host and Origin rules and CSP SHALL stay as they are; the browser SHALL stay on one World origin.
 
-#### Scenario: Funnel requested
+#### Scenario: No active share
 
-- **WHEN** a configuration would publish the peer endpoint through Tailscale Funnel or any public address
-- **THEN** World refuses to start the endpoint and names the setting
+- **WHEN** Dev A's World has no active share of its own, or revokes the last one
+- **THEN** nothing listens for peers
+
+#### Scenario: A request through Funnel or a proxy
+
+- **WHEN** a request reaches the peer endpoint with a proxy's, Funnel's or a browser's headers
+- **THEN** World refuses it without asking who sent it or reading its body
+
+#### Scenario: Tailscale is missing, stopped or signed out
+
+- **WHEN** Tailscale cannot say who owns the caller's address, or answers in a form World does not recognize
+- **THEN** World refuses the call, trusts no header or address instead, and says why in its own integrations list

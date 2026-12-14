@@ -128,6 +128,12 @@ export type StorageRequest =
       document: import("./core-topology").CoreTopologyDocument;
     }
   | {
+      type: "share";
+      /** The share revision the change was made from, 0 for a new one. */
+      expected: number;
+      share: import("./share-store").ShareChange;
+    }
+  | {
       type: "apartments";
       operation: import("./apartments").ApartmentOperation;
     }
@@ -241,6 +247,7 @@ export type WorldLedgerStorage = {
   board: import("../world/board-store").BoardStorePort;
   runtimeStatus: import("./runtime-status").RuntimeStatusPort;
   coreTopology: import("./core-topology").CoreTopologyPort;
+  shares: import("./share-store").SharesPort;
   apartments: import("./apartments-port").ApartmentsPort;
   agents: import("./agent-store").AgentsPort;
   profiles: import("../agent/profile-store").ProfileStorePort;
@@ -282,6 +289,7 @@ export type StorageSnapshot = {
   board?: import("../world/board-store").BoardDocument;
   runtimeStatus?: Record<string, import("./runtime-status").AutoSyncRunStatus>;
   coreTopology?: import("./core-topology").CoreTopologyDocument[];
+  shares?: import("./share-store").ShareRecord[];
   apartments?: import("../../../shared/apartments").ApartmentResident[];
   agents?: import("../world/agent-resolver").AgentRecord[];
   agentTurns?: import("./agent-turns").AgentTurn[];

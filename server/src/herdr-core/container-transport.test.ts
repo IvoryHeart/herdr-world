@@ -462,3 +462,32 @@ test("a share container's probes run a plain sh with the image's fixed HOME and 
     expect(script).not.toContain("-ic");
   }
 });
+
+test("a container another person shared is never opened on this computer's engine", async () => {
+  const recipient = profile({
+    share_role: "recipient",
+    share_uid: "s-0123456789abcdefghijklmnop",
+  });
+  const refusal = "it runs on their computer";
+  const route = harness(runningEngine);
+  const transport = containerCoreTransport(
+    recipient,
+    { connectionId: "shared-demo" },
+    route.dependencies,
+  );
+  await expect(transport.open(new AbortController().signal)).rejects.toThrow(
+    refusal,
+  );
+  expect([route.engineCalls, route.reads, route.spawned]).toEqual([[], [], []]);
+  await transport.close();
+  const host = coreHostForProfile(
+    recipient,
+    undefined,
+    undefined,
+    async (): Promise<never> => {
+      throw new Error("nothing may run for another person's container");
+    },
+  );
+  await expect(host.run("id", 1000)).rejects.toThrow(refusal);
+  await expect(host.runInput!("cat", "data", 1000)).rejects.toThrow(refusal);
+});

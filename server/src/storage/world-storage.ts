@@ -3,6 +3,7 @@ import { createEffectStore } from "./effect-client";
 import { createBoardPort } from "./board-port";
 import { createRuntimeStatusPort } from "./runtime-status";
 import { createCoreTopologyPort } from "./core-topology";
+import { createSharesPort } from "./share-store";
 import { createApartmentsPort } from "./apartments-port";
 import { createAgentsPort } from "./agent-store";
 import { createProfilePort } from "./profile-port";
@@ -138,6 +139,10 @@ export async function openWorldLedger(
         );
       return client.request<T>(request);
     },
+  );
+  const shares = createSharesPort(
+    client.snapshot.shares ?? [],
+    <T>(request: StorageRequest) => client.request<T>(request),
   );
   for (const entry of client.snapshot.attention) remember(entry);
   const transition = async (request: StorageRequest) => {
@@ -321,6 +326,7 @@ export async function openWorldLedger(
     ),
     runtimeStatus,
     coreTopology,
+    shares,
     apartments,
     agents,
     profiles,
@@ -478,6 +484,7 @@ export async function openWorldLedger(
       board.close();
       runtimeStatus.close();
       coreTopology.close();
+      shares.close();
       apartments.close();
       agents.close();
       closed = Promise.allSettled([tail, bindingTail, board.settled()]).then(

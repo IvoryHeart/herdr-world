@@ -57,6 +57,10 @@
   probed; its one runtime is the core its share started)
 - `shared/hosts.ts` (host types `local`, `ssh` and `container`, a share
   container named by engine and share id; host id `host-share-<engine>-<id>`)
+- `server/src/storage/share-store.ts`, `shared/shareGrants.ts` (share-world
+  D15: the `shares` and `grants` tables, written together from the revision a
+  change was made from; `server/src/connections/container-profile.ts` keeps a
+  shared host's role and, for a recipient, the share's identity).
 - `server/src/features/containers/share-host.ts`,
   `server/src/features/containers/share-host.test.ts` (`containers.start`
   adds the share's core profile through the profile service's own create;
