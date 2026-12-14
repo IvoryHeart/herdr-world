@@ -1,4 +1,4 @@
-import { Container, FolderInput, Play, Square, Trash2 } from "lucide-react";
+import { Container, Play, Square, Trash2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
 import { ConfirmDialog } from "../../components/ModalDialogs";
@@ -11,6 +11,8 @@ import {
 import type { SharedContainer } from "./containersReply";
 import { CopyInDialog } from "./CopyInDialog";
 import { ShareDialog } from "./ShareDialog";
+import type { UpdateDirection } from "./updateReply";
+import { UpdateDialog } from "./UpdateDialog";
 import "./ShareDialog.css";
 import { failureText, useSharedContainers } from "./useSharedContainers";
 
@@ -24,12 +26,14 @@ function ContainerRow({
   container,
   busy,
   onCopyIn,
+  onUpdate,
   onStop,
   onRemove,
 }: {
   container: SharedContainer;
   busy: boolean;
   onCopyIn: () => void;
+  onUpdate: (direction: UpdateDirection) => void;
   onStop: () => void;
   onRemove: () => void;
 }) {
@@ -57,7 +61,23 @@ function ContainerRow({
               disabled={busy}
               onClick={onCopyIn}
             >
-              <FolderInput size={12} aria-hidden="true" /> Copy in…
+              Copy in…
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy}
+              onClick={() => onUpdate("push")}
+            >
+              Push…
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy}
+              onClick={() => onUpdate("pull")}
+            >
+              Pull…
             </button>
             <button
               type="button"
@@ -99,6 +119,10 @@ export function SharedContainersPanel({
   );
   const [sharing, setSharing] = useState(false);
   const [copyingInto, setCopyingInto] = useState<SharedContainer | null>(null);
+  const [updating, setUpdating] = useState<{
+    container: SharedContainer;
+    direction: UpdateDirection;
+  } | null>(null);
   const [justStarted, setJustStarted] = useState<SharedContainer | null>(null);
   const [removing, setRemoving] = useState<SharedContainer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -157,6 +181,7 @@ export function SharedContainersPanel({
               container={container}
               busy={busy}
               onCopyIn={() => setCopyingInto(container)}
+              onUpdate={(direction) => setUpdating({ container, direction })}
               onStop={() => void act(() => client.stop(container))}
               onRemove={() => setRemoving(container)}
             />
@@ -188,6 +213,14 @@ export function SharedContainersPanel({
           container={copyingInto}
           client={client}
           onClose={() => setCopyingInto(null)}
+        />
+      ) : null}
+      {updating ? (
+        <UpdateDialog
+          container={updating.container}
+          direction={updating.direction}
+          client={client}
+          onClose={() => setUpdating(null)}
         />
       ) : null}
       {sharing && list ? (

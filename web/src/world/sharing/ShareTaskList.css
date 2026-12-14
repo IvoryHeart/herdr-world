@@ -13,3 +13,23 @@
 .world-share-tasks li[data-share-task-mine] {
   font-weight: 600;
 }
+
+.world-share-tasks li {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.world-share-actions,
+.world-share-offer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.world-share-new {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}

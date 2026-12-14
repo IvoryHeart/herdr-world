@@ -4,6 +4,12 @@ import type {
   CopyInReply,
   SharedContainer,
 } from "./containersReply";
+import type {
+  UpdateApplied,
+  UpdateChange,
+  UpdatePreview,
+  UpdateRequest,
+} from "./updateReply";
 
 export const KEY =
   "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExample01 pat@example";
@@ -54,6 +60,40 @@ export const copiedAll = (
   historyRecorded: true,
 });
 
+/** A repository's change as the service previews it. */
+export const repositoryChange: UpdateChange = {
+  kind: "repository",
+  branch: "main",
+  ref: "refs/heads/main",
+  from: "1111111111111111111111111111111111111111",
+  to: "2222222222222222222222222222222222222222",
+  commits: 2,
+  files: ["src/app.ts", "README.md"],
+  filesTotal: 2,
+};
+
+/** What the service answers to a preview of something that would change. */
+export const readyPreview = (request: UpdateRequest): UpdatePreview => ({
+  request,
+  status: "ready",
+  change: repositoryChange,
+  expected: {
+    old_commit: "1111111111111111111111111111111111111111",
+    new_commit: "2222222222222222222222222222222222222222",
+  },
+});
+
+/** What the service answers when the update was applied. */
+export const appliedUpdate = (request: UpdateRequest): UpdateApplied => ({
+  outcome: {
+    request,
+    status: "done",
+    change: repositoryChange,
+    destination: "/workspace/app",
+  },
+  historyRecorded: true,
+});
+
 /** A client that records each call and answers from `overrides`. */
 export function fakeClient(overrides: Partial<ContainersClient> = {}) {
   const calls: { verb: string; arg?: unknown }[] = [];
@@ -75,6 +115,14 @@ export function fakeClient(overrides: Partial<ContainersClient> = {}) {
     copyIn: async (container, items) => {
       calls.push({ verb: "copyIn", arg: items });
       return copiedAll(container, items);
+    },
+    previewUpdate: async (_container, request) => {
+      calls.push({ verb: "previewUpdate", arg: request });
+      return readyPreview(request);
+    },
+    applyUpdate: async (_container, request, expected) => {
+      calls.push({ verb: "applyUpdate", arg: { request, expected } });
+      return appliedUpdate(request);
     },
     ...overrides,
   };

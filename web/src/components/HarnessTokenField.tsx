@@ -9,7 +9,7 @@ import {
   fetchHarnessToken,
   type HarnessTokenStatus,
   saveHarnessToken,
-} from "../integrations";
+} from "../harnessTokenClient";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 

@@ -15,10 +15,7 @@ import {
   type VaultStatus,
   WORLD_INTEGRATIONS_PATH,
 } from "../../shared/integrations";
-import {
-  type HarnessTokenKind,
-  parseHarnessTokenKind,
-} from "../../shared/harnessToken";
+import { parseHarnessTokenKind } from "../../shared/harnessToken";
 import type { WorldSourcesSnapshot } from "../../shared/worldSources";
 import { useWorldSources } from "./world/worldSources";
 
@@ -48,7 +45,10 @@ export function integrationsChanged(): void {
   window.dispatchEvent(new Event(WORLD_INTEGRATIONS_CHANGED_EVENT));
 }
 
-type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+export type FetchLike = (
+  input: string,
+  init?: RequestInit,
+) => Promise<Response>;
 
 export async function fetchIntegrations(
   fetchImpl: FetchLike = fetch,
@@ -62,11 +62,12 @@ export async function fetchIntegrations(
   return parseIntegrations(await response.json());
 }
 
-const record = (value: unknown): Record<string, unknown> | null =>
+export const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
-const text = (value: unknown) => (typeof value === "string" ? value : "");
+export const text = (value: unknown) =>
+  typeof value === "string" ? value : "";
 const oneOf = <T extends string>(values: readonly T[], value: unknown) =>
   values.includes(value as T) ? (value as T) : null;
 
@@ -308,77 +309,4 @@ export function integrationMatches(
       (provision) => INTEGRATION_PROVISION_LABELS[provision],
     ),
   ]);
-}
-
-export type HarnessTokenStatus = {
-  harness: string;
-  set: boolean;
-  kind?: HarnessTokenKind;
-};
-
-/** Whether a Vault secret name is a harness's shared-run token. */
-export function isHarnessTokenSecret(name: string): boolean {
-  return /^harness\.[a-z0-9-]+\.token$/u.test(name);
-}
-
-function parseHarnessTokenStatus(
-  value: unknown,
-  harness: string,
-): HarnessTokenStatus {
-  const item = record(value);
-  const kind = parseHarnessTokenKind(item?.kind);
-  return {
-    harness,
-    set: item?.set === true,
-    ...(item?.set === true && kind ? { kind } : {}),
-  };
-}
-
-async function harnessTokenRequest(
-  harness: string,
-  init: RequestInit,
-  fetchImpl: FetchLike,
-): Promise<HarnessTokenStatus> {
-  const response = await fetchImpl(
-    `${WORLD_INTEGRATIONS_PATH}/harness-token/${encodeURIComponent(harness)}`,
-    {
-      ...init,
-      headers: {
-        accept: "application/json",
-        ...(init.body ? { "content-type": "application/json" } : {}),
-      },
-      signal: AbortSignal.timeout(15_000),
-    },
-  );
-  const body: unknown = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new Error(
-      text(record(body)?.error) || "Could not reach the token settings",
-    );
-  return parseHarnessTokenStatus(body, harness);
-}
-
-/** Whether a shared-run token is set for the harness, and its kind. */
-export function fetchHarnessToken(
-  harness: string,
-  fetchImpl: FetchLike = fetch,
-): Promise<HarnessTokenStatus> {
-  return harnessTokenRequest(harness, { method: "GET" }, fetchImpl);
-}
-
-/** Save (a string) or clear (null) the token; the value is never returned. */
-export function saveHarnessToken(
-  harness: string,
-  token: string | null,
-  kind: HarnessTokenKind,
-  fetchImpl: FetchLike = fetch,
-): Promise<HarnessTokenStatus> {
-  return harnessTokenRequest(
-    harness,
-    {
-      method: "PUT",
-      body: JSON.stringify(token === null ? { token: null } : { token, kind }),
-    },
-    fetchImpl,
-  );
 }

@@ -28,7 +28,7 @@ export type CopyInRow = { draft: DraftItem; outcome?: CopyInOutcome };
 export const pendingRows = (rows: readonly CopyInRow[]) =>
   rows.filter((row) => row.outcome?.status !== "copied");
 
-function checkPath(path: string, touched: boolean): string | undefined {
+export function checkPath(path: string, touched: boolean): string | undefined {
   if (!path)
     return touched ? "Enter the full path on this computer." : undefined;
   if (!path.startsWith("/")) return "Use the full path, starting with /.";
@@ -36,7 +36,10 @@ function checkPath(path: string, touched: boolean): string | undefined {
   return undefined;
 }
 
-function checkBranch(branch: string, touched: boolean): string | undefined {
+export function checkBranch(
+  branch: string,
+  touched: boolean,
+): string | undefined {
   if (!branch) return touched ? "Name the branch." : undefined;
   if (branch.length > MAX_BRANCH)
     return `Use at most ${MAX_BRANCH} characters.`;

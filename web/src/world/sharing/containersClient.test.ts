@@ -106,3 +106,84 @@ test("copyIn passes a service error through and refuses a reply that counts wron
     }).client.copyIn(running, [{ kind: "file", path: "/home/example/a" }]),
   ).rejects.toThrow(/not understood/);
 });
+
+test("a preview says the person acted and changes nothing; an apply carries the preview's values and a yes", async () => {
+  const item = { kind: "file", path: "/home/example/notes.txt" } as const;
+  const expected = {
+    container_sha256: "a".repeat(64),
+    local_sha256: "b".repeat(64),
+  };
+  const preview = recorder({
+    container: running.name,
+    preview: { item, status: "ready", expected },
+  });
+  const read = await preview.client.previewUpdate(running, {
+    direction: "push",
+    item,
+  });
+  expect(preview.calls).toEqual([
+    [
+      "world.containers.push_preview",
+      { engine: "docker", name: running.name, item, user_action: true },
+    ],
+  ]);
+  expect(read.expected).toEqual(expected);
+  const apply = recorder({
+    container: running.name,
+    result: {
+      item,
+      status: "done",
+      destination: "/workspace/shared/notes.txt",
+    },
+    history_recorded: true,
+  });
+  await apply.client.applyUpdate(
+    running,
+    { direction: "push", item },
+    expected,
+  );
+  expect(apply.calls).toEqual([
+    [
+      "world.containers.push",
+      {
+        engine: "docker",
+        name: running.name,
+        item,
+        expected,
+        user_action: true,
+        confirmed: true,
+      },
+    ],
+  ]);
+  expect(apply.waits).toEqual([COPY_IN_TIMEOUT_MS]);
+});
+
+test("a pull uses the pull verbs; a service error passes through and a malformed reply is refused", async () => {
+  const item = {
+    kind: "file",
+    name: "notes.txt",
+    folder: "/home/example/in",
+  } as const;
+  const pulled = recorder({ preview: { item, status: "unchanged" } });
+  await pulled.client.previewUpdate(running, { direction: "pull", item });
+  expect(pulled.calls[0]?.[0]).toBe("world.containers.pull_preview");
+  const failing = containersClientOver(async () => {
+    throw new Error("The container is not running.");
+  });
+  await expect(
+    failing.applyUpdate(
+      running,
+      { direction: "pull", item },
+      { sha256: "c".repeat(64) },
+    ),
+  ).rejects.toThrow("The container is not running.");
+  await expect(
+    recorder({ preview: { item, status: "ready" } }).client.previewUpdate(
+      running,
+      {
+        direction: "pull",
+        item,
+      },
+    ),
+  ).rejects.toThrow(/not understood/);
+});

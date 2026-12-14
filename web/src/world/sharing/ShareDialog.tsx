@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ContainerEngineId } from "../../../../shared/containerEngine";
 import { CloseButton } from "../../components/CloseButton";
-import { focusDialogElement } from "../../components/dialogFocus";
-import { useEffectCallback } from "../../useEffectCallback";
 import type { ContainersClient } from "./containersClient";
 import type { ContainersList, SharedContainer } from "./containersReply";
 import {
@@ -13,6 +11,7 @@ import {
   Protections,
 } from "./ShareDialogParts";
 import { checkShare, EMPTY_DRAFT, type ShareDraft } from "./shareForm";
+import { useModalDialog } from "./useModalDialog";
 import "./ShareDialog.css";
 
 /**
@@ -39,22 +38,9 @@ export function ShareDialog({
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const dialog = useRef<HTMLFormElement>(null);
-  const close = useEffectCallback(onClose);
+  const dialog = useModalDialog<HTMLFormElement>(onClose);
   const check = checkShare(draft, submitted);
   const problems = check.ok ? { limits: {} } : check.problems;
-
-  useEffect(() => {
-    const cancel = focusDialogElement(dialog.current);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      cancel();
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [close]);
 
   const set = (patch: Partial<ShareDraft>) =>
     setDraft((current) => ({ ...current, ...patch }));
