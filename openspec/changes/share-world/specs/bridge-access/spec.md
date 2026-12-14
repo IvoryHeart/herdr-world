@@ -59,3 +59,17 @@ World SHALL refuse peer requests that came through a proxy, Tailscale Serve or F
 
 - **WHEN** Tailscale cannot say who owns the caller's address, or answers in a form World does not recognize
 - **THEN** World refuses the call, trusts no header or address instead, and says why in its own integrations list
+
+### Requirement: A refused peer learns no more than it may
+
+Every refusal of a peer request SHALL read the same, except to the invited person on their bound computer after their login, node and grant were checked: they SHALL be told that the share was revoked, or get one of a fixed list of reason codes. Their World SHALL say a code in its own words and SHALL NOT show text the other World sent.
+
+#### Scenario: Pair-box is stopped
+
+- **WHEN** Dev B, holding `join`, logs in while pair-box isn't running
+- **THEN** Dev B's World says that it isn't running, in its own words, until a login works
+
+#### Scenario: Someone else asks
+
+- **WHEN** another person, or Dev B from another computer, makes the same request
+- **THEN** they get the one answer every refused caller gets, with no code

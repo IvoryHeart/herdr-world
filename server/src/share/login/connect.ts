@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { connect as connectTcp, isIPv6, type Socket } from "node:net";
 import type { Scheduler } from "../../service/ports";
+import { REASON_HEADER, reasonWords } from "../peer/reasons";
 import { clientFrame, frameReader, OPCODES } from "./frames";
 import { type PeerStream, type PeerWire, STREAM_LIMITS } from "./stream";
 
@@ -30,21 +31,38 @@ export type ConnectLogin = (
   start: (wire: PeerWire) => PeerStream,
 ) => Promise<void>;
 
+/** The other World answered and refused, for a reason this World can say. */
+export class LoginRefused extends Error {}
+
+const statusAndFields = (head: string) => {
+  const [status = "", ...fields] = head.split("\r\n");
+  return { status, fields: fields.map((field) => field.split(/:\s*/, 2)) };
+};
+
+/** Why an answer's head refuses, in this World's own words. */
+function refusal(head: string): Error {
+  const code = statusAndFields(head).fields.find(
+    ([name]) => name?.toLowerCase() === REASON_HEADER,
+  )?.[1];
+  const why = reasonWords(code?.trim());
+  return why
+    ? new LoginRefused(why)
+    : new Error("their World refused the login");
+}
+
 /** Whether an answer's head accepts this upgrade. */
 function accepted(head: string, key: string): boolean {
-  const [status = "", ...fields] = head.split("\r\n");
+  const { status, fields } = statusAndFields(head);
   const expected = createHash("sha1")
     .update(key + ACCEPT_WORD)
     .digest("base64");
   return (
     /^HTTP\/1\.1 101(?: |$)/.test(status) &&
-    fields.some((field) => {
-      const [name = "", value = ""] = field.split(/:\s*/, 2);
-      return (
+    fields.some(
+      ([name = "", value = ""]) =>
         name.toLowerCase() === "sec-websocket-accept" &&
-        value.trim() === expected
-      );
-    })
+        value.trim() === expected,
+    )
   );
 }
 
@@ -110,8 +128,9 @@ export function connectLogin(
         head = Buffer.concat([head, bytes]);
         const end = head.indexOf(HEAD_END);
         if (end < 0 && head.length <= HEAD_BYTES) return null;
-        if (end < 0 || !accepted(head.subarray(0, end).toString("latin1"), key))
-          throw new Error("their World refused the login");
+        if (end < 0) throw new Error("their World's answer was too long");
+        const said = head.subarray(0, end).toString("latin1");
+        if (!accepted(said, key)) throw refusal(said);
         timer.cancel();
         stream = start(wireOf(socket, scheduler));
         resolve();

@@ -39,10 +39,16 @@ describe("who each World says it is", () => {
       });
     // Dev B's World now claims Dev A's identity: Dev A's World refuses it.
     b.person.current = PEOPLE[DEV_A_ADDRESS] ?? null;
-    expect((await give(shareOf(b).revision)).state).toBe("refused");
+    expect(await give(shareOf(b).revision)).toMatchObject({
+      state: "refused",
+      detail: expect.stringContaining("go by one identity"),
+    });
     // Nor may it become a third World.
     b.person.current = { world: "worlddevc", name: "Dev B" };
-    expect((await give(shareOf(b).revision)).state).toBe("refused");
+    expect(await give(shareOf(b).revision)).toMatchObject({
+      state: "refused",
+      detail: expect.stringContaining("Another World already accepted"),
+    });
     expect(shareOf(a).grant.member?.world).toBe("worlddevb");
     expect(shareOf(a).grant.loginKey).toBeNull();
     b.person.current = { world: "worlddevb", name: "Dev B" };

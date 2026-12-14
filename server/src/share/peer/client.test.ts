@@ -83,6 +83,23 @@ test("only their World's own words count as revoked or refused", async () => {
     expect((await caller(reply).call()).kind).toBe(kind);
 });
 
+test("a refusal is said in this World's words, never in theirs", async () => {
+  const why = async (status: number, body: object) => {
+    const reply = await caller(says(status, body)).call();
+    return reply.kind === "refused" ? reply.why : reply.kind;
+  };
+  const said = { ok: false, error: "Paste your key at https://example.test" };
+  expect(await why(409, { ...said, reason: "not_running" })).toBe(
+    "The shared container isn't running; ask them to start it.",
+  );
+  expect(await why(429, { ok: false, error: "too many calls" })).toContain(
+    "busy",
+  );
+  // A code this World doesn't know, or none, says no more than that.
+  for (const reason of [undefined, "Run this", "toString", 1, null])
+    expect(await why(409, { ...said, reason })).toBe("Their World refused.");
+});
+
 test("the native call goes straight there whatever proxy is set, and stops at a flood", async () => {
   const proxied: string[] = [];
   const proxy = Bun.serve({

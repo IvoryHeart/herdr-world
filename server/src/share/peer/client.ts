@@ -9,6 +9,7 @@ import { request } from "node:http";
 import { parseJsonObject } from "../../containers/engine-call";
 import type { IdentityAdapter, Verified } from "../identity/identity";
 import { type AnsweredCall, PEER_LIMITS, peerPath } from "./protocol";
+import { reasonWords } from "./reasons";
 
 /** Which World to call: the share and the computer it was accepted from. */
 export type PeerTarget = {
@@ -22,7 +23,7 @@ export type PeerReply =
   | { kind: "ok"; result: unknown }
   /** Their World says this share was revoked. */
   | { kind: "revoked" }
-  /** Their World answered, and refused. */
+  /** Their World answered, and refused; `why` is always this World's words. */
   | { kind: "refused"; why: string }
   /** Nothing was learned: not verified, not reached, or not understood. */
   | { kind: "unreachable"; why: string };
@@ -118,6 +119,12 @@ export async function callPeer(
   if (reply.status === 410 && answer?.revoked === true)
     return { kind: "revoked" };
   if (answer?.ok === false)
-    return { kind: "refused", why: "Their World refused." };
+    return {
+      kind: "refused",
+      why:
+        reply.status === 429
+          ? "Their World is busy; try again in a moment."
+          : (reasonWords(answer.reason) ?? "Their World refused."),
+    };
   return { kind: "unreachable", why: UNREACHED };
 }

@@ -8,8 +8,9 @@
  * A login to the container (`share.login`) passes the same steps and then
  * becomes a stream instead of an answer; it has no body to read.
  *
- * Every refusal reads the same to the caller, except that the person a share
- * was made with, on the computer it is bound to, is told it was revoked.
+ * Every refusal reads the same to the caller. Only the person a share was
+ * made with, on the computer it is bound to, is told that it was revoked, or
+ * gets a code from `reasons.ts` for why a call they may make went nowhere.
  */
 import { asRecord } from "../../containers/engine-call";
 import { readJsonBody } from "../../http/json-body";
@@ -31,10 +32,16 @@ import {
   PEER_LIMITS,
   parsePeerPath,
 } from "./protocol";
+import { type PeerReason, REASON_HEADER } from "./reasons";
 import type { PeerSessions } from "./sessions";
 
-/** A plain sentence the admitted person may read. */
-export class PeerRefusal extends Error {}
+/** Why an admitted call is refused; only the person who was verified reads it. */
+export class PeerRefusal extends Error {
+  constructor(readonly reason: PeerReason) {
+    super(reason);
+    this.name = "PeerRefusal";
+  }
+}
 /** The grant ended while a call was being answered. */
 class GrantEnded extends Error {}
 
@@ -118,6 +125,12 @@ const answer = (body: unknown, status: number) =>
 const refused = () => answer({ ok: false, error: "refused" }, 403);
 const revoked = () =>
   answer({ ok: false, error: "This share was revoked.", revoked: true }, 410);
+/** To the verified person only, never to anyone refused before that. */
+const because = (reason: PeerReason, status: number) => {
+  const reply = answer({ ok: false, error: "refused", reason }, status);
+  reply.headers.set(REASON_HEADER, reason);
+  return reply;
+};
 const tooMany = () => answer({ ok: false, error: "too many calls" }, 429);
 
 /** Whether the share, as stored now, lets this person make this call. */
@@ -224,6 +237,7 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
     const leave = limits.enter(address);
     if (!leave) return tooMany();
     let person: PeerIdentity | null = null;
+    let admitted = false;
     try {
       const owner = await ports.identity.whois(address);
       if (!owner.ok) {
@@ -236,6 +250,7 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
       const share = ports.shares.get(at.uid);
       if (wasRevoked(share, person)) return revoked();
       if (!allows(share, person, at.call)) return refused();
+      admitted = true;
       const session = ports.sessions.open(at.uid);
       try {
         return await untilEnded(
@@ -251,12 +266,10 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
         return person && wasRevoked(ports.shares.get(at.uid), person)
           ? revoked()
           : refused();
-      if (error instanceof PeerRefusal)
-        return answer({ ok: false, error: error.message }, 409);
-      if (error instanceof VerbRefusal)
-        return answer({ ok: false, error: "That call isn't allowed." }, 403);
+      if (error instanceof PeerRefusal) return because(error.reason, 409);
+      if (error instanceof VerbRefusal) return because("not_allowed", 403);
       ports.log(`A call from another World failed: ${String(error)}`);
-      return answer({ ok: false, error: "World couldn't do that." }, 500);
+      return admitted ? because("failed", 500) : refused();
     } finally {
       leave();
     }

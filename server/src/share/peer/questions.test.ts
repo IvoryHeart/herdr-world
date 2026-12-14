@@ -94,6 +94,6 @@ test("an answer that could drive a terminal is refused", async () => {
   for (const answer of ["  ", "\u001b[201~rm", "a\u0000b", "a\rb", "a\u009bb"])
     await expect(
       shared.answer(call, { id: "q-shared", answer }),
-    ).rejects.toThrow("plain text");
+    ).rejects.toThrow("not_plain_text");
   expect(closed).toEqual([]);
 });

@@ -11,6 +11,7 @@ import {
   type PeerCall,
   peerPath,
 } from "./protocol";
+import { REASON_HEADER } from "./reasons";
 import { createPeerSessions } from "./sessions";
 import {
   acceptedShare,
@@ -91,7 +92,12 @@ function endpoint(
   const call = async (
     name: PeerCall,
     init: RequestInit & { uid?: string; address?: string | null } = {},
-  ): Promise<{ status: number; json(): unknown; text(): unknown }> => {
+  ): Promise<{
+    status: number;
+    headers?: Headers;
+    json(): unknown;
+    text(): unknown;
+  }> => {
     const { uid = SHARE_UID, address = ADDRESS, ...rest } = init;
     const reply = await handle(
       new Request(`http://peer.example.test${peerPath(uid, name)}`, {
@@ -149,6 +155,9 @@ describe("who is admitted", () => {
     };
     for (const [why, options] of Object.entries(cases)) {
       const peer = endpoint(options);
+      expect((await peer.call("share.login")).headers?.get(REASON_HEADER)).toBe(
+        null,
+      );
       const reply = await peer.call("asks.list");
       expect([why, reply.status, await reply.json()]).toEqual([
         why,
@@ -242,7 +251,11 @@ describe("what an admitted person may do", () => {
     const peer = endpoint({ share: acceptedShare({ scopes: ["view"] }) });
     expect((await peer.call("share.state")).status).toBe(200);
     for (const name of ["asks.list", "asks.answer", "asks.dismiss"] as const)
-      expect((await peer.call(name)).status).toBe(403);
+      expect(await (await peer.call(name)).json()).toEqual({
+        ok: false,
+        error: "refused",
+        reason: "not_allowed",
+      });
     expect(peer.ran).toEqual(["share.state"]);
   });
 
@@ -301,17 +314,18 @@ describe("what an admitted person may do", () => {
     expect(peer.ran).toEqual([]);
   });
 
-  test("a plain refusal is passed on, and an unexpected error says nothing of itself", async () => {
+  test("a refusal says which of the known reasons it is, and an unexpected error says nothing of itself", async () => {
     const plain = endpoint({
       operations: {
         "asks.list": async () => {
-          throw new PeerRefusal("Not shared.");
+          throw new PeerRefusal("question_closed");
         },
       },
     });
     expect(await (await plain.call("asks.list")).json()).toEqual({
       ok: false,
-      error: "Not shared.",
+      error: "refused",
+      reason: "question_closed",
     });
     const broken = endpoint({
       operations: {
@@ -323,7 +337,7 @@ describe("what an admitted person may do", () => {
     const reply = await broken.call("asks.list");
     expect([reply.status, await reply.text()]).toEqual([
       500,
-      JSON.stringify({ ok: false, error: "World couldn't do that." }),
+      JSON.stringify({ ok: false, error: "refused", reason: "failed" }),
     ]);
     expect(broken.logs.join()).toContain("synthetic internal detail");
   });
