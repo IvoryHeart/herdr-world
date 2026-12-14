@@ -118,7 +118,8 @@ connection disabled and reports the normal empty-host installation choices.
 other destination, so it cannot replace discovery on a real host.
 
 Version 3 of the private atomic `connections.json` adds `hosts` and presence/version
-records. Versions 1 and 2 remain readable. Local profiles group under `host-local`;
+records. Versions 1 and 2 remain readable. World writes version 4 only while the
+file holds a shared container, which older releases don't know. Local profiles group under `host-local`;
 SSH host IDs are derived from the exact destination. Matching aliases and
 `user@host` strings group, but different aliases are never guessed equivalent.
 No OpenSSH configuration is copied into the registry.
