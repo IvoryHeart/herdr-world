@@ -2,6 +2,7 @@ import { tailscaleIdentity } from "../../share/identity/tailscale";
 import { createSharing, type Sharing } from "../../share/grants/compose";
 import { sendToPeer } from "../../share/peer/client";
 import { bunPeerServe } from "../../share/peer/listener";
+import { containersKey } from "../containers/register";
 import { defineFeature, type FeatureRpcHandler, featureKey } from "../contract";
 import { sharingVerbs } from "./verbs";
 
@@ -24,10 +25,11 @@ export const sharingKey = featureKey<Sharing | null>("sharing");
 export const feature = defineFeature({
   id: sharingKey,
   capability: "share-world",
-  requires: [],
+  requires: [containersKey],
   verbs: sharingVerbs,
-  create(kernel) {
+  create(kernel, get) {
     const { shares, ledger } = kernel.storage;
+    const containers = get(containersKey);
     const world = kernel.sharing;
     const sharing =
       shares && world
@@ -40,6 +42,7 @@ export const feature = defineFeature({
             now: () => kernel.clock.now(),
             ledger,
             coreList: () => kernel.profiles.coreList(),
+            containers: containers.handle,
             questions: {
               open: () => ledger().openAsks().asks,
               close: world.closeQuestion,

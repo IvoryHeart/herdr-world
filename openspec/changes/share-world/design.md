@@ -112,7 +112,7 @@ Dev B's World ──tailnet (WireGuard)──> Dev A's World, peer listener ─�
 
 | | Dev A's World (sharer) | Dev B's World (recipient) |
 | --- | --- | --- |
-| Listens | One extra listener, separate from the browser's, bound to this computer's own Tailscale address as `tailscale status --json` names it; only while a share of its own is active. Never a wildcard, LAN or configured address. | Nothing. |
+| Listens | One extra listener, separate from the browser's, bound to this computer's own Tailscale address as `tailscale status --json` names it; only while a share of its own is active, and for five minutes after the last one is revoked, when it answers nothing but "revoked". Never a wildcard, LAN or configured address. | Nothing. |
 | Proves who the other is | `tailscale whois --json` on the connection's real TCP peer address: an untagged node, its login the one invited, and, once accepted, the node id pinned at accept. Then a live grant at the share's current generation. | Looks the pinned node id up in its own `tailscale status --json`, then asks `whois` about that address and needs the same node id and the sharer's login, on every call. |
 | Stores | The share and its grant: the person's login, scopes, generation, state, the pinned node id. | The share and its grant: the sharer's login and node id, the peer port, scopes, generation. No address, host name, key or token. |
 
@@ -128,10 +128,10 @@ Dev B's World ──tailnet (WireGuard)──> Dev A's World, peer listener ─�
 
 - **A share is one record in both Worlds**, under one random id (`s-` and 26 characters) that Dev A's World makes. It holds this World's role, the container's engine and name, the access mode, a generation from 1, the state and the one other person's grant. Runtimes are matched by this id; Dev A's World maps it to its own container, and no connection fingerprint crosses.
 - **A grant is live** only while it is accepted, the share is active and the two generations match.
-- **Commands** (`world.command`, recorded in `ledger_changes` before anything changes, published as `shares`): `create` and `scopes` and `revoke` by the sharer, `accept` by the recipient. Each carries the revision the view showed.
+- **Commands** (`world.command`, recorded in `ledger_changes` before anything changes, published as `shares`): `create`, `scopes` and `revoke` by the sharer, `accept` by the recipient. A change to a share carries the revision the view showed. `create` answers with the invitation, which the sharer gives to the other person themselves; World sends it nowhere. Accepting names the person it is expected from, and World compares that with the login Tailscale verified. The recipient has no command to leave a share yet.
 - **Revoke is stored first.** The generation rises and the share is revoked in one write; then open peer requests are cut, then the container is stopped (workspace kept) or, when the person also confirmed it, removed. A container step that fails leaves the share revoked and says which step to repeat. Both ways stop the container, which is what ends logins already open in it: taking a key out of a file would not, because `box` owns that file and an open login does not read it again. Every answer to a revoke says that copies the other person already pulled cannot be recalled.
-- **The recipient learns of changes by asking** every minute (`share.state`); a refusal that says revoked marks its own record revoked, while an unreachable or unverified World changes nothing.
-- **A container whose share is active can't be removed or replaced** through the container verbs; revoke it first, so an old grant never applies to a new container with the same name.
+- **The recipient learns of changes by asking** every minute (`share.state`); a refusal that says revoked marks its own record revoked, while an unreachable or unverified World changes nothing. A recipient that was offline for the five minutes after the sharer's last share was revoked keeps showing the share, which opens nothing, until the sharer's World listens again.
+- **A container whose share is active can't be removed** through the container verbs; revoke it first, so an old grant never applies to a new container with the same name.
 
 ### D12. Harness adapters for shared runs
 Version 1 ships Claude. Every harness plugs in through one adapter, so adding one is a new adapter and its tests, nothing else:

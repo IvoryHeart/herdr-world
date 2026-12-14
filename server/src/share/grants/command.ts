@@ -4,7 +4,8 @@
  *
  * - `shares` / `create`: share one of this World's containers with a person;
  * - `shares` / `accept`: take up an invitation from a person;
- * - `share` / `scopes`: change what the other person may do.
+ * - `share` / `scopes`: change what the other person may do;
+ * - `share` / `revoke`: end it, and stop or remove the container.
  */
 import { type TProperties, Type } from "typebox";
 import { Value } from "typebox/value";
@@ -60,6 +61,16 @@ export const shareCommandInputs = [
     expected: shown,
     value: scopes,
   }),
+  exactly({
+    id,
+    entity: oneShare,
+    field: Type.Literal("revoke"),
+    expected: shown,
+    value: exactly({
+      container: Type.Union([Type.Literal("archive"), Type.Literal("destroy")]),
+      confirmed: Type.Optional(Type.Boolean()),
+    }),
+  }),
 ] as const;
 
 export type ShareCommand =
@@ -77,6 +88,14 @@ export type ShareCommand =
       uid: string;
       revision: number;
       scopes: ShareScope[];
+    }
+  | {
+      id: string;
+      field: "revoke";
+      uid: string;
+      revision: number;
+      container: "archive" | "destroy";
+      confirmed: boolean;
     };
 
 const invalid = (why: string): never => {
@@ -104,7 +123,7 @@ function namesShares(params: unknown): boolean {
 /** A share command, or null when the command is about something else. */
 export function parseShareCommand(params: unknown): ShareCommand | null {
   if (!namesShares(params)) return null;
-  const [create, accept, scopeChange] = shareCommandInputs;
+  const [create, accept, scopeChange, revoke] = shareCommandInputs;
   if (Value.Check(create, params))
     return {
       id: params.id,
@@ -129,6 +148,15 @@ export function parseShareCommand(params: unknown): ShareCommand | null {
       uid: params.entity.uid,
       revision: Number(params.expected),
       scopes: scopesOf(params.value),
+    };
+  if (Value.Check(revoke, params) && isShareUid(params.entity.uid))
+    return {
+      id: params.id,
+      field: "revoke",
+      uid: params.entity.uid,
+      revision: Number(params.expected),
+      container: params.value.container,
+      confirmed: params.value.confirmed === true,
     };
   return invalid("That share command is not valid.");
 }

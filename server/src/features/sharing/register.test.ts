@@ -62,16 +62,16 @@ test("a share command reaches sharing through the browser's world.command, and a
         params: {
           id: "c-1",
           entity: { kind: "share", uid: SHARE_UID },
-          field: "scopes",
+          field: "revoke",
           expected: "2",
           value,
         },
       }),
     );
-  await send(["view"]);
-  expect(submitted).toMatchObject([{ field: "scopes", scopes: ["view"] }]);
+  await send({ container: "archive" });
+  expect(submitted).toMatchObject([{ field: "revoke", confirmed: false }]);
   expect(replies.at(-1)).toContain("stored");
-  await send(["admin"]);
+  await send({ container: "erase" });
   expect(submitted).toHaveLength(1);
   expect(replies.at(-1)).toContain("error");
 });

@@ -1,5 +1,5 @@
 /**
- * Creating, accepting and changing a share (openspec share-world,
+ * Creating, accepting, changing and revoking a share (openspec share-world,
  * D15). Each command is checked against what the view
  * showed, recorded in history, then stored; the stored write is World's
  * observation and is published at once. A command World can't record or
@@ -17,6 +17,7 @@ import { formatInvite } from "../peer/protocol";
 import type { PeerSessions } from "../peer/sessions";
 import type { ShareCommand } from "./command";
 import type { ShareHistory } from "./history";
+import { createRevoke, type RevokePorts } from "./revoke";
 import { boxOf, changeOf, NOT_STORED, parseShareTerms } from "./share-record";
 
 /** A shared container of this World's own, by its connection. */
@@ -35,7 +36,7 @@ export type ShareCommandPorts = {
   container(connectionId: string): OwnContainer | null;
   publish(): void;
   log(message: string): void;
-};
+} & RevokePorts;
 
 export type ShareCommandResult = {
   id: string;
@@ -210,6 +211,8 @@ export function createShareCommands(ports: ShareCommandPorts) {
     return { state: "stored", uid: share.uid };
   }
 
+  const revoke = createRevoke(ports, { shown, store });
+
   return {
     async submit(command: ShareCommand): Promise<ShareCommandResult> {
       const { id } = command;
@@ -220,6 +223,8 @@ export function createShareCommands(ports: ShareCommandPorts) {
           return { id, ...(await accept(command)) };
         case "scopes":
           return { id, ...(await changeScopes(command)) };
+        case "revoke":
+          return { id, ...(await revoke(command)) };
       }
     },
   };

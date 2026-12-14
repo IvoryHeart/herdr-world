@@ -195,3 +195,30 @@ test("the handlers drive the placement through the injected engine run", async (
     unavailable: [{ engine: "docker" }],
   });
 });
+
+test("a container an active share names can't be removed until the share is revoked", async () => {
+  const seen: string[] = [];
+  const shared = new Map([
+    ["docker herdr-world-share-demo", "dev-b@example.test"],
+  ]);
+  const containers = createContainers({
+    homeDir: "/home/example",
+    run: async (argv) => {
+      seen.push(argv.join(" "));
+      return { code: 1, stdout: "", stderr: "Cannot connect" };
+    },
+    sharedWith: (engine, name) => shared.get(`${engine} ${name}`) ?? null,
+  });
+  const destroy = () =>
+    containers.handle("world.containers.destroy", {
+      engine: "docker",
+      name: "herdr-world-share-demo",
+    });
+  await expect(destroy()).rejects.toThrow(
+    "shared with dev-b@example.test; revoke the share first",
+  );
+  expect(seen).toEqual([]);
+  shared.clear();
+  await expect(destroy()).rejects.toThrow("Docker");
+  expect(seen.length).toBeGreaterThan(0);
+});

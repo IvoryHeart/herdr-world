@@ -33,9 +33,17 @@ const scopes = {
   expected: "3",
   value: ["view"],
 };
+const revoke = {
+  id: "c4",
+  entity: share,
+  field: "revoke",
+  expected: "3",
+  value: { container: "destroy", confirmed: true },
+};
+
 test("each share command is admitted by world.command and read exactly", () => {
   const verb = registeredVerb("rpc", "world.command");
-  for (const params of [create, accept, scopes])
+  for (const params of [create, accept, scopes, revoke])
     admitVerb(verb, params, {
       actor: "browser",
       authorized: () => true,
@@ -50,6 +58,10 @@ test("each share command is admitted by world.command and read exactly", () => {
     invite: { uid: SHARE_UID, node: "nDevA1", port: 4100 },
   });
   expect(parseShareCommand(scopes)).toMatchObject({ revision: 3 });
+  expect(parseShareCommand(revoke)).toMatchObject({ confirmed: true });
+  expect(
+    parseShareCommand({ ...revoke, value: { container: "destroy" } }),
+  ).toMatchObject({ confirmed: false });
 });
 
 test("a command about something else is left alone; a wrong share command is refused", () => {
@@ -66,6 +78,8 @@ test("a command about something else is left alone; a wrong share command is ref
     { ...scopes, expected: "0" },
     { ...scopes, expected: "latest" },
     { ...scopes, entity: { kind: "share", uid: "s-short" } },
+    { ...revoke, value: { container: "erase" } },
+    { ...revoke, field: "extend" },
   ])
     expect(() => parseShareCommand(wrong)).toThrow();
 });

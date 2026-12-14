@@ -5,6 +5,7 @@
  */
 import { SHARE_UID } from "../../../../shared/shareGrants";
 import type { CoreConnectionProfile } from "../../connections/profiles";
+import { shareContainerName } from "../../containers/share-container";
 import type { Scheduler } from "../../service/ports";
 import type { SharesPort } from "../../storage/share-store";
 import type { LedgerStore } from "../../world/world-ledger";
@@ -15,7 +16,7 @@ import { createPeerListener, type PeerServe } from "../peer/listener";
 import { formatInvite } from "../peer/protocol";
 import { sharedQuestions } from "../peer/questions";
 import { createPeerSessions } from "../peer/sessions";
-import { createShareCommands } from "./commands";
+import { createShareCommands, type OwnContainer } from "./commands";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
 import { publishedShare } from "./share-record";
@@ -31,10 +32,22 @@ export type SharingPorts = {
   ledger(): LedgerStore;
   /** World's herdr-core connections, its own shared containers among them. */
   coreList(): readonly CoreConnectionProfile[];
+  /** The containers feature's own verbs, by name. */
+  containers(
+    method: "world.containers.stop" | "world.containers.destroy",
+    params: { engine: string; name: string },
+  ): Promise<unknown>;
   questions: Parameters<typeof sharedQuestions>[0];
   publish(): void;
   log(message: string): void;
 };
+
+/**
+ * How long a World whose last share was revoked still answers, only to say
+ * so: the other World asks every minute, and one that never hears it would
+ * go on showing the share.
+ */
+const REVOKE_NOTICE_MS = 5 * 60_000;
 
 /** 26 characters of 32, so 130 random bits. */
 const UID_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
@@ -59,7 +72,19 @@ export function createSharing(ports: SharingPorts) {
     serve: ports.serve,
     scheduler: ports.scheduler,
     handle: (request, address) => handle(request, address),
-    wanted: () => owned()[0]?.port ?? null,
+    wanted: () =>
+      (
+        owned()[0] ??
+        shares
+          .list()
+          .find(
+            ({ role, state, grant, updatedAt }) =>
+              role === "owner" &&
+              state === "revoked" &&
+              grant.node !== null &&
+              ports.now() - updatedAt < REVOKE_NOTICE_MS,
+          )
+      )?.port ?? null,
     log,
   });
   const questions = sharedQuestions(ports.questions);
@@ -77,6 +102,14 @@ export function createSharing(ports: SharingPorts) {
     },
     log,
   });
+  const ending =
+    (method: "world.containers.stop" | "world.containers.destroy") =>
+    async ({ engine, shareId }: OwnContainer) => {
+      await ports.containers(method, {
+        engine,
+        name: shareContainerName(shareId),
+      });
+    };
   const commands = createShareCommands({
     shares,
     identity,
@@ -97,6 +130,10 @@ export function createSharing(ports: SharingPorts) {
             access: profile.share_access,
           }
         : null;
+    },
+    containers: {
+      stop: ending("world.containers.stop"),
+      destroy: ending("world.containers.destroy"),
     },
     publish,
     log,

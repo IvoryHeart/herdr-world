@@ -87,6 +87,9 @@ export function shareWorld(
   const scheduler = fakeScheduler();
   const shares = memoryShares();
   const logs: string[] = [];
+  /** What the engine was asked, with whether the share was already revoked. */
+  const engine: string[] = [];
+  const faults = { engine: false };
   const clock = { now: 0 };
   const sharing = createSharing({
     ...tailnet.at(address),
@@ -95,6 +98,13 @@ export function shareWorld(
     scheduler,
     now: () => clock.now,
     coreList: () => (address === DEV_A_ADDRESS ? [SHARED] : []),
+    async containers(method, { engine: id, name }) {
+      engine.push(
+        `${method} ${id} ${name} ${shares.list().map(({ state }) => state)}`,
+      );
+      if (faults.engine) throw new Error("synthetic engine failure");
+      return { ok: true };
+    },
     questions: {
       open: () => [],
       close: async () => {},
@@ -106,5 +116,5 @@ export function shareWorld(
     },
     log: (message) => logs.push(message),
   });
-  return { sharing, shares, scheduler, logs, clock };
+  return { sharing, shares, scheduler, logs, engine, faults, clock };
 }

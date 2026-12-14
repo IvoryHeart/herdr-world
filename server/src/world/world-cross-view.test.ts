@@ -2016,9 +2016,9 @@ test("share tasks: both Worlds publish one owner, and every view and the CLI agr
  * share-world D15: a share between Dev A's and Dev B's Worlds. Each World
  * publishes it as `shares` with its own role; every browser of a World and
  * `herdr-world ls` read only that, so they agree through the offer, the
- * accept and a change of scopes.
+ * accept, a change of scopes and the revoke.
  */
-test("shares: every browser and the CLI of both Worlds agree through offer, accept and scopes", async () => {
+test("shares: every browser and the CLI of both Worlds agree from offer to revoke", async () => {
   const tailnet = fakeTailnet();
   const person = (fixture: Fixture, address: string) => {
     const at = service(fixture);
@@ -2099,11 +2099,22 @@ test("shares: every browser and the CLI of both Worlds agree through offer, acce
   const [narrowed] = await a.seen();
   expect(narrowed!.scopes).toEqual(["view"]);
   expect((await b.seen())[0]!.scopes).toEqual(["view"]);
+  await submit(a, {
+    id: "s-4",
+    entity: { kind: "share", uid: atA!.uid },
+    field: "revoke",
+    expected: String(narrowed!.revision),
+    value: { container: "archive" },
+  });
+  expect(await a.seen()).toMatchObject([
+    { state: "revoked", grant: "revoked", generation: 2 },
+  ]);
   // Each change is one settled history entry.
   expect(a.at.ledger.get().changes.map(({ command }) => command)).toEqual([
     "share.create",
     "share.accept",
     "share.scopes",
+    "share.revoke",
   ]);
   await b.sharing.stop();
 });

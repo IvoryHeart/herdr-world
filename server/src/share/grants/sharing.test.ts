@@ -55,6 +55,7 @@ function twoWorlds() {
     b: world(DEV_B_ADDRESS),
   };
 }
+type Pair = ReturnType<typeof twoWorlds>;
 
 const create = (
   patch: Partial<Extract<ShareCommand, { field: "create" }>> = {},
@@ -66,6 +67,19 @@ const create = (
   scopes: ["view", "ask"],
   ...patch,
 });
+const revoke = (
+  { a }: Pair,
+  patch: Partial<Extract<ShareCommand, { field: "revoke" }>> = {},
+): ShareCommand => ({
+  id: "c-revoke",
+  field: "revoke",
+  uid: a.shares.list()[0]!.uid,
+  revision: a.shares.list()[0]!.revision,
+  container: "archive",
+  confirmed: false,
+  ...patch,
+});
+
 async function offered(pair = twoWorlds()) {
   const made = await pair.a.sharing.commands.submit(create());
   const invite = parseInvite(made.invite ?? "")!;
@@ -220,6 +234,98 @@ test("scopes change from the value shown, at once here and within a minute there
     scopes: ["view"],
     state: "active",
   });
+  await b.sharing.stop();
+});
+
+test("revoke refuses the other World before the container is stopped, and both Worlds say revoked", async () => {
+  const pair = await accepted();
+  const { a, b, invite } = pair;
+  const result = await a.sharing.commands.submit(revoke(pair));
+  expect(result).toMatchObject({ state: "stored" });
+  expect(result.detail).toContain("can't be recalled");
+  // The share was already revoked when the engine was asked.
+  expect(a.engine).toEqual([
+    "world.containers.stop docker herdr-world-share-demo revoked",
+  ]);
+  expect(a.sharing.published()[0]).toMatchObject({
+    state: "revoked",
+    grant: "revoked",
+    generation: 2,
+  });
+  // For a few minutes it still answers, only to say so.
+  expect((await call(pair, "asks.list")).status).toBe(410);
+  await b.scheduler.fire();
+  expect(b.sharing.published()[0]).toMatchObject({
+    state: "revoked",
+    generation: 2,
+  });
+  expect(b.ledger.get().changes.at(-1)).toMatchObject({
+    actor: { label: "dev-a@example.test" },
+    summary: "Revoked container demo",
+  });
+  // Then nothing listens at all.
+  await a.sharing.start();
+  expect(pair.tailnet.listening.size).toBe(1);
+  a.clock.now += 5 * 60_000;
+  await a.scheduler.fire();
+  expect(pair.tailnet.listening.size).toBe(0);
+  expect(await a.sharing.commands.submit(revoke(pair))).toMatchObject({
+    state: "refused",
+    detail: "This share is already revoked.",
+  });
+  expect(a.shares.get(invite.uid)?.generation).toBe(2);
+});
+
+test("a World that can't be reached or verified changes nothing at the other", async () => {
+  const pair = await accepted();
+  const { a, b, tailnet } = pair;
+  tailnet.down.add(DEV_B_ADDRESS);
+  await b.scheduler.fire();
+  tailnet.down.clear();
+  await a.sharing.stop();
+  await b.scheduler.fire();
+  // Another person's computer now answers for that node.
+  tailnet.nodes.set(DEV_A_ADDRESS, {
+    login: "dev-c@example.test",
+    node: "nDevA1",
+  });
+  await b.scheduler.fire();
+  expect(b.sharing.published()[0]).toMatchObject({
+    state: "active",
+    revision: 1,
+  });
+});
+
+test("removing the container needs a confirmation, and an engine that fails leaves it revoked", async () => {
+  const pair = await accepted();
+  const { a } = pair;
+  expect(
+    await a.sharing.commands.submit(revoke(pair, { container: "destroy" })),
+  ).toMatchObject({ state: "refused" });
+  expect(a.engine).toEqual([]);
+  expect(a.sharing.published()[0]!.state).toBe("active");
+  a.faults.engine = true;
+  const result = await a.sharing.commands.submit(
+    revoke(pair, { container: "destroy", confirmed: true }),
+  );
+  expect(result.state).toBe("stored");
+  expect(result.detail).toContain("Docker couldn't remove the container");
+  expect(result.detail).not.toContain("synthetic");
+  expect(a.sharing.published()[0]!.state).toBe("revoked");
+});
+
+test("a revoked share never comes back: a new one has its own id and needs a new accept", async () => {
+  const pair = await accepted();
+  const { a, b } = pair;
+  const old = pair.invite.uid;
+  await a.sharing.commands.submit(revoke(pair));
+  const again = await a.sharing.commands.submit(create());
+  expect(again.state).toBe("stored");
+  expect(again.uid).not.toBe(old);
+  // The new share's live grant is not the old one's.
+  expect((await call(pair, "asks.list")).status).toBe(410);
+  pair.invite.uid = again.uid!;
+  expect((await call(pair, "asks.list")).status).toBe(403);
   await b.sharing.stop();
 });
 
