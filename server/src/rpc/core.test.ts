@@ -1,4 +1,5 @@
 import { STARTER_PROFILES } from "../../../shared/agentProfile";
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
@@ -15,6 +16,9 @@ import {
   CORE_LAUNCH_FILE_NAME,
   coreLaunchFileArgv,
 } from "../herdr-core/launch-file";
+import { seededProfiles } from "../agent/profile-store";
+import { readProfiles, writeProfiles } from "../storage/world-profiles";
+import { migrateWorldDatabase, worldMigrations } from "../storage/world-schema";
 import { handleCoreRpc } from "./core";
 import type { BridgeRpcContext } from "./context";
 
@@ -225,6 +229,77 @@ describe("world.core.* answers only the core connection it names", () => {
       expect((call.params as { argv: string[] }).argv[0]).not.toMatch(
         /(^|\/)(sh|bash|bun|node)$/,
       );
+  });
+
+  const codexReviewer = async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "core-reviewer-"));
+    homes.push(home);
+    const w = await world({
+      runStatus: "idle",
+      runForeground: "codex",
+      hostFiles: shHost(home).hostFiles,
+    });
+    return {
+      home,
+      w,
+      launch: (document: ReturnType<typeof seededProfiles>) =>
+        call(
+          w,
+          "world.core.launch",
+          {
+            connection_id: "box",
+            connection_generation: w.lease().generation,
+            workspace_id: "hc:unplaced",
+            profile_id: "reviewer",
+          },
+          {
+            profiles: {
+              profile: (id: string) =>
+                document.profiles.find((p) => p.id === id),
+            },
+          },
+        ),
+    };
+  };
+
+  test("the fresh factory Codex Reviewer starts on core without code-review", async () => {
+    const { w, launch } = await codexReviewer();
+    const result = await launch(seededProfiles());
+    expect(result.reply?.result).toMatchObject({ status: "started" });
+    expect(result.reply?.result).not.toHaveProperty("note");
+    const run = w.fake.calls.find((c) => c.method === "terminal.run");
+    expect(run?.params).toMatchObject({
+      argv: expect.arrayContaining([
+        "/opt/example/bin/codex",
+        expect.stringContaining("developer_instructions="),
+      ]),
+    });
+  });
+
+  test("core refuses an upgraded customized Codex Reviewer whose required skill is missing", async () => {
+    const { home, w, launch } = await codexReviewer();
+    const database = path.join(home, "world.sqlite");
+    using db = new Database(database);
+    migrateWorldDatabase(db, database, worldMigrations.slice(0, 19), 1000);
+    const before = seededProfiles();
+    const reviewer = before.profiles.find(
+      (profile) => profile.id === "reviewer",
+    )!;
+    reviewer.role = "Review synthetic changes.";
+    reviewer.skills = ["code-review"];
+    db.transaction(() => writeProfiles(db, before))();
+    migrateWorldDatabase(db, database, worldMigrations, 1001);
+    const upgraded = readProfiles(db)!;
+    expect(
+      upgraded.profiles.find((profile) => profile.id === "reviewer"),
+    ).toEqual(reviewer);
+
+    const result = await launch(upgraded);
+    expect(result.reply?.result).toMatchObject({
+      status: "failed",
+      message: expect.stringContaining("missing skill code-review"),
+    });
+    expect(w.fake.calls.some((c) => c.method === "terminal.run")).toBe(false);
   });
 
   // A Claude profile naming one MCP server, on a core host whose home has it.
