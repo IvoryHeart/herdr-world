@@ -218,6 +218,25 @@ export const isLiteralForwardPath = (path: string): boolean =>
   !/[$%]/.test(path);
 
 /**
+ * The one way World writes a socket forward: both ends are absolute paths
+ * ssh takes as they stand, with no `:` that would move the split between
+ * them and no control character.
+ */
+function socketForwardArgs(forward: {
+  local: string;
+  remote: string;
+}): string[] {
+  for (const end of ["local", "remote"] as const) {
+    const path = forward[end];
+    if (!isLiteralForwardPath(path))
+      throw new Error(`ssh would expand the ${end} socket path`);
+    if (!/^\/[^:\u0000-\u001f\u007f]+$/.test(path))
+      throw new Error(`the ${end} socket path can't be forwarded`);
+  }
+  return ["-L", `${forward.local}:${forward.remote}`];
+}
+
+/**
  * A stream-local forward. `trustedArgs` are options World derives itself
  * (a share container's login route), never a profile's or a person's text.
  */
@@ -238,11 +257,7 @@ export function sshTunnelArgv(
     "StreamLocalBindMask=0177",
     "-N",
   ];
-  for (const forward of forwards) {
-    if (!isLiteralForwardPath(forward.remote))
-      throw new Error("ssh would expand the remote socket path");
-    argv.push("-L", `${forward.local}:${forward.remote}`);
-  }
+  for (const forward of forwards) argv.push(...socketForwardArgs(forward));
   argv.push("--", validateSshDestination(destination));
   return argv;
 }

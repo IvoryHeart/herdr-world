@@ -1,6 +1,6 @@
 import {
-  isLiteralForwardPath,
   SSH_NONINTERACTIVE_ARGS,
+  sshTunnelArgv,
   validateSshDestination,
 } from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
@@ -97,26 +97,21 @@ export function systemForward(environment = process.env): IdeForward {
   return (destination, remoteSocket, localSocket) => {
     // The host reports this path. One that ssh would expand is never
     // forwarded: World detaches as for a connection that ended at once.
-    if (!isLiteralForwardPath(remoteSocket))
+    validateSshDestination(destination);
+    let argv: string[];
+    try {
+      argv = sshTunnelArgv(destination, [
+        { local: localSocket, remote: remoteSocket },
+      ]);
+    } catch {
       return { exited: Promise.resolve(null), kill() {} };
-    const child = Bun.spawn(
-      [
-        "ssh",
-        ...SSH_NONINTERACTIVE_ARGS,
-        "-o",
-        "ExitOnForwardFailure=yes",
-        "-o",
-        "StreamLocalBindUnlink=yes",
-        "-o",
-        "StreamLocalBindMask=0177",
-        "-N",
-        "-L",
-        `${localSocket}:${remoteSocket}`,
-        "--",
-        validateSshDestination(destination),
-      ],
-      { env: environment, stdin: "ignore", stdout: "ignore", stderr: "ignore" },
-    );
+    }
+    const child = Bun.spawn(argv, {
+      env: environment,
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+    });
     return {
       exited: child.exited.catch(() => null),
       kill() {
