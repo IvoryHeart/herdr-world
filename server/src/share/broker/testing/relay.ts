@@ -3,7 +3,7 @@
  * that speaks frames by hand, so a test can also say what no honest relay
  * would, and the real program the image carries, run here.
  */
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { startLoginProcess } from "../../login/process";
 import type { ByteEnd } from "../../login/stream";
 import {
@@ -14,16 +14,17 @@ import {
   KIND,
 } from "../frames";
 
-const PROGRAM = fileURLToPath(
+const PROGRAM = readFileSync(
   new URL(
-    "../../../../../containers/pair-box/model-relay.mjs",
+    "../../../../../containers/pair-box/model-relay.mjs.txt",
     import.meta.url,
   ),
+  "utf8",
 );
 
 /** The image's own relay, on this computer's loopback. */
 export const realRelay = (): ByteEnd =>
-  startLoginProcess([process.execPath, PROGRAM]);
+  startLoginProcess([process.execPath, "-e", PROGRAM]);
 
 export function handRelay() {
   const toWorld: Uint8Array[] = [];

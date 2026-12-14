@@ -75,7 +75,7 @@ test("a build gets a fixed argv over the written recipe, and its folder is remov
   expect(seen[0]?.files.sort()).toEqual([
     "containers/pair-box/entrypoint.sh",
     "containers/pair-box/login.sh",
-    "containers/pair-box/model-relay.mjs",
+    "containers/pair-box/model-relay.mjs.txt",
     "scripts/herdr-core-install.sh",
   ]);
   expect(await readdir(root)).toEqual([]);

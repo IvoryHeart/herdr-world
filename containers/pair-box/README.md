@@ -41,8 +41,9 @@ The build needs network access (apt, npm, releases.herdr.dev).
   root, and only when World starts it. It makes the SSH host key and the login
   key file where they are missing, then becomes the command World gave.
 - `sshd_config`: the settings of the sshd World starts for one connection.
-- `model-relay.mjs`: carries one run's model calls from the container's
-  loopback to World, which makes them.
+- `model-relay.mjs.txt`: carries one run's model calls from the container's
+  loopback to World, which makes them. World embeds it as text, so it is named
+  as text here; the image has it as `/usr/local/lib/pair-box/model-relay.mjs`.
 
 ## Run
 

@@ -61,7 +61,7 @@ export const PAIR_BOX = {
     "-f",
     "/etc/herdr-share/sshd_config",
   ],
-  /** Carries a run's model calls to World (containers/pair-box/model-relay.mjs). */
+  /** Carries a run's model calls to World (containers/pair-box/model-relay.mjs.txt). */
   modelRelay: [
     "/usr/local/bin/node",
     "/usr/local/lib/pair-box/model-relay.mjs",

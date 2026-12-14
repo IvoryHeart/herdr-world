@@ -119,7 +119,7 @@
   `program` (`server/src/herdr-core/launch-file.ts` `CoreLaunchProgram`),
   never `coreShellArgv`; `server/src/herdr-core/launch-failure.ts` words a
   failed `terminal.run`)
-- `server/src/share/broker/`, `containers/pair-box/model-relay.mjs` (share-world
+- `server/src/share/broker/`, `containers/pair-box/model-relay.mjs.txt` (share-world
   D5: a shared run's model calls are made by the World that starts it, so its
   token never enters the container. `launch.ts` opens the way before
   `terminal.run` from `server/src/rpc/core.ts` and refuses the run without it;

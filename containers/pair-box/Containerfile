@@ -56,7 +56,7 @@ RUN usermod --password '*' box \
  && chmod 0700 /etc/herdr-share/login
 COPY containers/pair-box/sshd_config /etc/herdr-share/sshd_config
 COPY containers/pair-box/login.sh /usr/local/sbin/pair-box-login
-COPY containers/pair-box/model-relay.mjs /usr/local/lib/pair-box/model-relay.mjs
+COPY containers/pair-box/model-relay.mjs.txt /usr/local/lib/pair-box/model-relay.mjs
 COPY containers/pair-box/entrypoint.sh /usr/local/bin/pair-box-entrypoint
 RUN chmod 0644 /etc/herdr-share/sshd_config /usr/local/lib/pair-box/model-relay.mjs \
  && chmod 0755 /usr/local/sbin/pair-box-login /usr/local/bin/pair-box-entrypoint

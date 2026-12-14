@@ -1,6 +1,6 @@
 /**
  * The frames a run's model calls travel in between World and the relay in
- * the container (openspec share-world, D5; `containers/pair-box/model-relay.mjs`
+ * the container (openspec share-world, D5; `containers/pair-box/model-relay.mjs.txt`
  * is the other side): payload length (4 bytes), kind (1), request id (4),
  * payload. Everybody who may log in to the container is the relay's own
  * account, so what comes from there is read as anything could be in it: the

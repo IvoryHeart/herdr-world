@@ -200,9 +200,9 @@ describe("a question whose share changed since it was shown", () => {
     if (!share) throw new Error("no share");
     const reading = b.scheduler.fire();
     // Stored while Dev A's World still answers under the revision before.
-    const { revision, createdAt: _made, updatedAt: _at, ...kept } = share;
-    await b.shares.put(revision, {
-      ...kept,
+    const { role, state, engine, shareId, access, generation, port } = share;
+    await b.shares.put(share.revision, {
+      ...{ uid, role, state, engine, shareId, access, generation, port },
       grant: { ...share.grant, scopes: ["ask", "join"] },
     });
     expect(b.sharing.letters.list()).toEqual([]);
