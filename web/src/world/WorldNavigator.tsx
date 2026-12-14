@@ -189,7 +189,28 @@ export function WorldNavigator({
         ) : null}
         {share ? (
           <Suspense fallback={null}>
-            <ShareTaskList connectionId={host.source.connectionId} />
+            <ShareTaskList
+              connectionId={host.source.connectionId}
+              shareId={share.shareId}
+              rooms={spaces.map((space) => ({
+                id: space.nativeId,
+                name: space.label,
+              }))}
+              terminals={
+                new Map(
+                  leaves.flatMap((leaf) =>
+                    leaf.terminalId
+                      ? [
+                          [
+                            leaf.terminalId,
+                            () => void selectNode(leaf),
+                          ] as const,
+                        ]
+                      : [],
+                  ),
+                )
+              }
+            />
           </Suspense>
         ) : null}
         {host.omittedSpaceCount ? (

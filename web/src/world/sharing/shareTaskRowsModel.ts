@@ -18,9 +18,11 @@ import {
 } from "../../../../shared/shareTaskRules";
 import {
   type Person,
+  samePerson,
   shareTasksOf,
   type WorldShareTasks,
 } from "../../../../shared/shareTasks";
+import { type TaskRun, taskRunOf } from "./shareRunModel";
 
 /** The container and generation a command names. */
 export type ShareTasksTarget = { connection_id: string; generation: number };
@@ -31,17 +33,40 @@ export type ShareTaskList = {
   rows: ShareTaskRow[];
   /** The changes this World's person may make to each task, by task id. */
   actions: ReadonlyMap<string, ShareTaskUserAction[]>;
-  /** The people a handover can go to: those already named in this share. */
+  /** The people a handover can go to: those the tasks and the share name. */
   people: Person[];
+  /** How each task's run may be started and where a going one is, by task id. */
+  runs: ReadonlyMap<string, TaskRun>;
   target: ShareTasksTarget;
   /** Whether changes can be made: only a list that was read and is current. */
   ready: boolean;
 };
 
-/** The list World published for a connection, for this World's person. */
+/**
+ * People a handover can go to: those the tasks name, then the share's own
+ * members, never this World's person and each once.
+ */
+function recipientsOf(
+  named: readonly Person[],
+  members: readonly Person[],
+  me: Person,
+): Person[] {
+  const seen = new Set<string>();
+  return [...named, ...members].filter((person) => {
+    if (samePerson(person, me) || seen.has(person.world)) return false;
+    seen.add(person.world);
+    return true;
+  });
+}
+
+/**
+ * The list World published for a connection, for this World's person.
+ * `members` are the people the container's shares name (`shareMembers`).
+ */
 export function shareTaskListOf(
   published: WorldShareTasks | undefined,
   connectionId: string,
+  members: readonly Person[] = [],
 ): ShareTaskList | null {
   const list = shareTasksOf(published, connectionId);
   if (!published || !list) return null;
@@ -56,7 +81,14 @@ export function shareTaskListOf(
         ready ? allowedShareTaskActions(task, published.me) : [],
       ]),
     ),
-    people: shareTaskPeople(list, published.me),
+    people: recipientsOf(
+      shareTaskPeople(list, published.me),
+      members,
+      published.me,
+    ),
+    runs: new Map(
+      list.tasks.map((task) => [task.id, taskRunOf(task, published.me, ready)]),
+    ),
     target: { connection_id: list.connection_id, generation: list.generation },
     ready,
   };

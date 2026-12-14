@@ -38,3 +38,18 @@ test("a list being read or unavailable offers no change and says why", () => {
     expect(list?.actions.get("t-aaaa1111")).toEqual([]);
   }
 });
+
+test("a first handover can go to a person only the share names, once, and never to yourself", () => {
+  const stranger = { world: "c1b2c3d4e5f60718", name: "Dev C" };
+  const alone = published([task("t-aaaa1111")]);
+  expect(shareTaskListOf(alone, "box")?.people).toEqual([]);
+  expect(
+    shareTaskListOf(alone, "box", [other, me, other, stranger])?.people,
+  ).toEqual([other, stranger]);
+  // A person the tasks already name keeps their place and is not repeated.
+  const named = published([task("t-aaaa1111", { helpers: [other] })]);
+  expect(shareTaskListOf(named, "box", [stranger, other])?.people).toEqual([
+    other,
+    stranger,
+  ]);
+});

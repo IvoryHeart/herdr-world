@@ -1,0 +1,302 @@
+import { expect, test } from "bun:test";
+import { insideIsolatedDom, pageTools } from "./shareDom.fixture";
+
+if (
+  insideIsolatedDom(
+    import.meta,
+    "SHARE_PEOPLE_DOM",
+    "shares in an isolated React DOM",
+  )
+) {
+  const { act, createElement: h } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { SharesSectionView } = await import("./SharesSection");
+  const { REVOKE_NOTE } = await import("../../../../shared/shareGrants");
+  const { accepted, groupedBox, INVITE, offered, received, revoked } =
+    await import("./shareGrant.fixture");
+  const { running } = await import("./sharing.fixture");
+  type Commands = Parameters<typeof SharesSectionView>[0]["commands"];
+
+  const tools = pageTools(act);
+  type Sent = { verb: string; args: unknown[] };
+
+  /** Commands that record what the section sent; `answers` can refuse one. */
+  function fakeCommands(answers: Partial<Record<string, string>> = {}) {
+    const sent: Sent[] = [];
+    const answer = (verb: string, reply: Record<string, string> = {}) => {
+      const why = answers[verb];
+      return why === undefined
+        ? { reply: { state: "stored" as const, ...reply } }
+        : { why };
+    };
+    const commands: Commands = {
+      invite: async (...args) => {
+        sent.push({ verb: "invite", args });
+        return answer("invite", { invite: INVITE });
+      },
+      accept: async (...args) => {
+        sent.push({ verb: "accept", args });
+        return answer("accept");
+      },
+      scopes: async (...args) => {
+        sent.push({ verb: "scopes", args });
+        return answer("scopes");
+      },
+      revoke: async (...args) => {
+        sent.push({ verb: "revoke", args });
+        return answer("revoke", {
+          detail: `Revoked; the container was stopped and its workspace kept. ${REVOKE_NOTE}`,
+        });
+      },
+      invitation: async (uid) => {
+        sent.push({ verb: "invitation", args: [uid] });
+        return INVITE;
+      },
+    };
+    return { commands, sent };
+  }
+
+  async function show(
+    props: Partial<Parameters<typeof SharesSectionView>[0]> & {
+      commands: Commands;
+    },
+  ) {
+    const copied: string[] = [];
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(
+        h(SharesSectionView, {
+          containers: [running],
+          shares: [],
+          grouping: groupedBox,
+          pending: new Map(),
+          onCopy: (text: string) => copied.push(text),
+          ...props,
+        }),
+      );
+    });
+    return {
+      host,
+      copied,
+      dialog: () => document.body.querySelector('[role="dialog"]'),
+      close: () => {
+        act(() => root.unmount());
+        host.remove();
+      },
+    };
+  }
+
+  const dialogText = () =>
+    document.body.querySelector('[role="dialog"]')?.textContent ?? "";
+
+  test("inviting names the login, starts with the safe permissions, and shows the invitation once to copy", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands });
+    await tools.click("Invite a person…");
+    const ticked = [
+      ...document.body.querySelectorAll<HTMLInputElement>(
+        '[data-field="scopes"] input',
+      ),
+    ].map((box) => box.checked);
+    expect(ticked).toEqual([true, true, false, false]);
+    expect(dialogText()).toContain("See its rooms, agents and tasks.");
+    await tools.click("Invite");
+    expect(dialogText()).toContain("name@example.com");
+    expect(sent).toEqual([]);
+    await tools.type(tools.field("Their Tailscale login"), "Dev-B@example.com");
+    await tools.tick(
+      document.body.querySelector('[data-scope="drive:prompt"] input'),
+    );
+    await tools.click("Invite");
+    expect(sent).toEqual([
+      {
+        verb: "invite",
+        args: ["box", "dev-b@example.com", ["view", "ask", "drive:prompt"]],
+      },
+    ]);
+    expect(tools.field("Invitation")?.value).toBe(INVITE);
+    expect(dialogText()).toContain("This is not a secret");
+    expect(dialogText()).toContain("yourself");
+    await tools.click("Copy");
+    expect(view.copied).toEqual([INVITE]);
+    await tools.click("Done");
+    expect(view.dialog()).toBeNull();
+    view.close();
+  });
+
+  test("a refused invitation shows the service's sentence, such as Tailscale being signed out, and keeps what was typed", async () => {
+    const why =
+      "Tailscale is signed out on this computer; sign in and try again.";
+    const { commands } = fakeCommands({ invite: why });
+    const view = await show({ commands });
+    await tools.click("Invite a person…");
+    await tools.type(tools.field("Their Tailscale login"), "dev-b@example.com");
+    await tools.click("Invite");
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
+      why,
+    );
+    expect(tools.field("Their Tailscale login")?.value).toBe(
+      "dev-b@example.com",
+    );
+    expect(tools.field("Invitation")).toBeNull();
+    view.close();
+  });
+
+  test("with no running container connected, Invite says why and is off", async () => {
+    const { commands } = fakeCommands();
+    const view = await show({ commands, containers: [], grouping: undefined });
+    expect(tools.button("Invite a person…")?.hasAttribute("disabled")).toBe(
+      true,
+    );
+    expect(view.host.textContent).toContain("Start a shared container first.");
+    view.close();
+  });
+
+  test("accepting sends the pasted invitation and who it is from, and asks for both", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands });
+    await tools.click("Accept an invitation…");
+    await tools.click("Accept");
+    expect(dialogText()).toContain("Paste the whole invitation");
+    expect(sent).toEqual([]);
+    await tools.type(tools.field("Invitation"), ` ${INVITE} `);
+    await tools.type(tools.field("Expected from"), "Dev-A@example.com");
+    await tools.click("Accept");
+    expect(sent).toEqual([
+      { verb: "accept", args: [INVITE, "dev-a@example.com"] },
+    ]);
+    expect(view.dialog()).toBeNull();
+    view.close();
+  });
+
+  test("a refused acceptance keeps the dialog open with the other World's sentence", async () => {
+    const why = "That invitation is for someone else.";
+    const { commands } = fakeCommands({ accept: why });
+    const view = await show({ commands });
+    await tools.click("Accept an invitation…");
+    await tools.type(tools.field("Invitation"), INVITE);
+    await tools.type(tools.field("Expected from"), "dev-a@example.com");
+    await tools.click("Accept");
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
+      why,
+    );
+    view.close();
+  });
+
+  test("the list shows role, person, state and permissions; only the sharer of a live share can change it", async () => {
+    const { commands } = fakeCommands();
+    const view = await show({
+      commands,
+      shares: [offered, received, revoked],
+    });
+    const rows = [...view.host.querySelectorAll("li.share-item")];
+    expect(rows.map((row) => row.getAttribute("data-share-state"))).toEqual([
+      "active",
+      "active",
+      "revoked",
+    ]);
+    expect(rows[0]?.textContent).toContain(
+      "You share pair-box with dev-b@example.com",
+    );
+    expect(rows[0]?.textContent).toContain(
+      "Waiting for dev-b@example.com to accept",
+    );
+    expect(rows[0]?.textContent).toContain(
+      "They may: See the container, Answer questions",
+    );
+    expect(rows[0]?.textContent).toContain("Revoke…");
+    expect(rows[1]?.textContent).toContain(
+      "Only dev-a@example.com can change this share.",
+    );
+    expect(rows[1]?.textContent).not.toContain("Revoke…");
+    expect(rows[2]?.textContent).toContain("Revoked");
+    expect(rows[2]?.textContent).not.toContain("Permissions…");
+    view.close();
+  });
+
+  test("Show invitation reads the invitation again for a share not yet accepted", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands, shares: [offered] });
+    await tools.click("Show invitation");
+    expect(tools.field("Invitation")?.value).toBe(INVITE);
+    expect(sent).toEqual([{ verb: "invitation", args: [offered.uid] }]);
+    view.close();
+  });
+
+  test("changing permissions sends the full list, refuses an empty one, and shows a refusal", async () => {
+    const why = "This share changed since you looked; look again.";
+    const { commands, sent } = fakeCommands({ scopes: why });
+    const view = await show({ commands, shares: [accepted] });
+    await tools.click("Permissions…");
+    await tools.tick(document.body.querySelector('[data-scope="view"] input'));
+    await tools.tick(document.body.querySelector('[data-scope="ask"] input'));
+    expect(tools.button("Save")?.hasAttribute("disabled")).toBe(true);
+    expect(dialogText()).toContain("Choose at least one permission.");
+    await tools.tick(document.body.querySelector('[data-scope="ask"] input'));
+    await tools.click("Save");
+    expect(sent).toEqual([{ verb: "scopes", args: [accepted, ["ask"]] }]);
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
+      why,
+    );
+    view.close();
+  });
+
+  test("revoke defaults to stopping the container, always shows the note, and reports what happened", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands, shares: [accepted] });
+    await tools.click("Revoke…");
+    expect(dialogText()).toContain(REVOKE_NOTE);
+    await tools.click("Revoke");
+    expect(sent).toEqual([
+      { verb: "revoke", args: [accepted, { container: "archive" }] },
+    ]);
+    expect(dialogText()).toContain(
+      "the container was stopped and its workspace kept",
+    );
+    expect(dialogText()).toContain(REVOKE_NOTE);
+    await tools.click("Done");
+    expect(view.dialog()).toBeNull();
+    view.close();
+  });
+
+  test("removing the container needs its own confirmation, asked again after a change of mind", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands, shares: [accepted] });
+    await tools.click("Revoke…");
+    const radios = document.body.querySelectorAll<HTMLInputElement>(
+      '[name="share-ending"]',
+    );
+    await tools.tick(radios[1] ?? null);
+    expect(tools.button("Revoke")?.hasAttribute("disabled")).toBe(true);
+    await tools.tick(
+      document.body.querySelector('[data-field="confirm-remove"] input'),
+    );
+    expect(tools.button("Revoke")?.hasAttribute("disabled")).toBe(false);
+    await tools.tick(radios[0] ?? null);
+    await tools.tick(radios[1] ?? null);
+    expect(tools.button("Revoke")?.hasAttribute("disabled")).toBe(true);
+    await tools.tick(
+      document.body.querySelector('[data-field="confirm-remove"] input'),
+    );
+    await tools.click("Revoke");
+    expect(sent).toEqual([
+      { verb: "revoke", args: [accepted, { container: "destroy" }] },
+    ]);
+    view.close();
+  });
+
+  test("pending words show on the share while World has not published the change", async () => {
+    const { commands } = fakeCommands();
+    const view = await show({
+      commands,
+      shares: [accepted],
+      pending: new Map([
+        [JSON.stringify(["shares", accepted.uid]), "Revoking…"],
+      ]),
+    });
+    expect(view.host.textContent).toContain("Revoking…");
+    expect(tools.button("Revoke…")?.hasAttribute("disabled")).toBe(true);
+    view.close();
+  });
+}

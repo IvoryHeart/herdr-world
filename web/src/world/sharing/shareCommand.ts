@@ -1,16 +1,17 @@
 import { bridge } from "../../api";
 import { newId } from "../worldCommands";
-import { parseShareReply } from "./shareReply";
+import { parseShareReply, type ShareReply } from "./shareReply";
 import { failureText } from "./useSharedContainers";
 
 /** How a share command reaches World: the bridge, or a test's own call. */
 export type ShareCall = (
   method: string,
   params: Record<string, unknown>,
+  timeoutMs?: number,
 ) => Promise<unknown>;
 
-export const bridgeShareCall: ShareCall = (method, params) =>
-  bridge.call(method, params, 60_000);
+export const bridgeShareCall: ShareCall = (method, params, timeoutMs) =>
+  bridge.call(method, params, timeoutMs ?? 60_000);
 
 /** What `sendShareCommand` clears when the command is answered. */
 type Held = { release(): void; published(): void };
@@ -24,29 +25,45 @@ type ShareCommand = {
   value: unknown;
 };
 
+/** A stored reply, or why the command did not go through. */
+export type ShareSent = { reply: ShareReply } | { why: string };
+
 /**
- * Sends one share `world.command` (a task or a driver) and answers why it
- * did not go through, in the service's own sentence, or null when it was
- * stored. The pending words clear at once on a refusal or failure, and when
- * World publishes the result after a stored one.
+ * Sends one share `world.command` and answers with the service's reply when
+ * it stored the change, or its own sentence when it refused or failed. The
+ * pending words clear at once on a refusal or failure, and when World
+ * publishes the result after a stored one.
  */
-export async function sendShareCommand(
+export async function sendShare(
   call: ShareCall,
   held: Held,
   command: ShareCommand,
-): Promise<string | null> {
+): Promise<ShareSent> {
   try {
     const reply = parseShareReply(
       await call("world.command", { id: newId(), ...command }),
     );
     if (reply.state === "stored") {
       held.published();
-      return null;
+      return { reply };
     }
     held.release();
-    return reply.detail ?? "World did not make the change.";
+    return { why: reply.detail ?? "World did not make the change." };
   } catch (cause) {
     held.release();
-    return failureText(cause, "World could not make the change.");
+    return { why: failureText(cause, "World could not make the change.") };
   }
+}
+
+/**
+ * Sends one share command (a task or a driver) and answers why it did not go
+ * through, in the service's own sentence, or null when it was stored.
+ */
+export async function sendShareCommand(
+  call: ShareCall,
+  held: Held,
+  command: ShareCommand,
+): Promise<string | null> {
+  const sent = await sendShare(call, held, command);
+  return "why" in sent ? sent.why : null;
 }

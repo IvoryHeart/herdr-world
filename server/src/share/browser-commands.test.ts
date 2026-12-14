@@ -7,7 +7,10 @@
 import { expect, test } from "bun:test";
 import type { DriveScope } from "../../../shared/shareDrivers";
 import { shareTaskRows } from "../../../shared/shareTaskRows";
+import { shareRunCommandsOver } from "../../../web/src/world/sharing/shareRunCommands";
 import { shareDriveCommandsOver } from "../../../web/src/world/sharing/shareDriveCommands";
+import { INVITE } from "../../../web/src/world/sharing/shareGrant.fixture";
+import { shareGrantCommandsOver } from "../../../web/src/world/sharing/shareGrantCommands";
 import {
   me,
   other,
@@ -19,6 +22,7 @@ import { admitVerb } from "../verbs/admission";
 import { registeredVerb } from "../verbs/registry";
 import type { Admission } from "../verbs/types";
 import { parseShareDriverCommand } from "./drivers/commands";
+import { parseShareCommand } from "./grants/command";
 import { parseShareTaskCommand } from "./tasks/commands";
 
 const browser: Admission = {
@@ -28,21 +32,39 @@ const browser: Admission = {
   preconditions: () => true,
 };
 
-/** A call that admits each request as World does, then parses it. */
-function frontDoor() {
+/** What World's parser makes of a `world.command`, as one line; null if none took it. */
+function parsed(params: Record<string, unknown>): string | null {
+  const share = parseShareCommand(params);
+  if (share) return `shares ${share.field}`;
+  const command =
+    parseShareTaskCommand(params) ?? parseShareDriverCommand(params);
+  return command ? `${command.entity.kind} ${command.field}` : null;
+}
+
+/**
+ * A call that admits each request as World does, then parses it. A
+ * `world.command` must be taken by one of the share parsers; any other verb
+ * is only admitted, and answers with `reply`.
+ */
+function frontDoor(reply: Record<string, unknown> = {}) {
   const fields: string[] = [];
+  const sent: Record<string, unknown>[] = [];
   const source = { get: () => ({}), subscribe: () => () => {} };
   const call = async (method: string, params: Record<string, unknown>) => {
     const verb = registeredVerb("rpc", method);
     if (!verb) throw new Error(`${method} is not registered`);
     admitVerb(verb, params, browser);
-    const command =
-      parseShareTaskCommand(params) ?? parseShareDriverCommand(params);
-    if (!command) throw new Error("no share parser took the command");
-    fields.push(`${command.entity.kind} ${command.field}`);
+    sent.push(params);
+    if (method !== "world.command") {
+      fields.push(method);
+      return reply;
+    }
+    const line = parsed(params);
+    if (!line) throw new Error("no share parser took the command");
+    fields.push(line);
     return { id: params.id, state: "stored" };
   };
-  return { fields, call, source };
+  return { fields, sent, call, source };
 }
 
 const at = { connection_id: "box", generation: 4 };
@@ -104,6 +126,72 @@ test("every driving button's request is admitted and parsed", async () => {
     "share_driver release",
     "share_driver withdraw",
   ]);
+});
+
+test("every people button's request is admitted and parsed", async () => {
+  const { fields, call, source } = frontDoor({ invite: INVITE });
+  const commands = shareGrantCommandsOver(call, source);
+  const share = { uid: `s-${"a".repeat(26)}`, revision: 3 };
+  const reply = (sent: Awaited<ReturnType<typeof commands.invite>>) =>
+    "reply" in sent ? sent.reply.state : sent.why;
+  expect(
+    reply(await commands.invite("box", "dev-b@example.com", ["view", "ask"])),
+  ).toBe("stored");
+  expect(reply(await commands.accept(INVITE, "dev-a@example.com"))).toBe(
+    "stored",
+  );
+  expect(reply(await commands.scopes(share, ["view"]))).toBe("stored");
+  expect(reply(await commands.revoke(share, { container: "archive" }))).toBe(
+    "stored",
+  );
+  expect(reply(await commands.revoke(share, { container: "destroy" }))).toBe(
+    "stored",
+  );
+  expect(await commands.invitation(share.uid)).toBe(INVITE);
+  expect(fields).toEqual([
+    "shares create",
+    "shares accept",
+    "shares scopes",
+    "shares revoke",
+    "shares revoke",
+    "world.shares.invite",
+  ]);
+});
+
+test("the run button's launch is admitted with its task and help", async () => {
+  const { fields, sent, call, source } = frontDoor({
+    status: "started",
+    terminal_id: "term-3",
+  });
+  const commands = shareRunCommandsOver(call, source);
+  const request = {
+    workspaceId: "room-1",
+    kind: "claude",
+    label: "Fix it",
+    prompt: "Fix it",
+    help: false,
+  };
+  for (const help of [false, true])
+    expect(
+      await commands.start(at, { id: "t-aaaa1111" }, { ...request, help }),
+    ).toEqual({ outcome: { status: "started", terminalId: "term-3" } });
+  expect(fields).toEqual(["world.launch", "world.launch"]);
+  expect(sent).toMatchObject([
+    { share_task: "t-aaaa1111", help: false, connection_generation: 4 },
+    { share_task: "t-aaaa1111", help: true },
+  ]);
+});
+
+test("a launch without its room is refused before it reaches the service", async () => {
+  const verb = registeredVerb("rpc", "world.launch");
+  if (!verb) throw new Error("world.launch is not registered");
+  expect(() =>
+    admitVerb(
+      verb,
+      { connection_id: "box", connection_generation: 4 },
+      browser,
+    ),
+  ).toThrow("invalid parameters");
 });
 
 test("a command's unknown scope, field or revision is refused before any parser", () => {
