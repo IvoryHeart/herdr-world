@@ -1,0 +1,103 @@
+import { useState } from "react";
+import type { ShareGrantCommands } from "./shareGrantCommands";
+import { type AcceptDraft, checkAccept } from "./shareGrantForm";
+import { ShareModal } from "./ShareModal";
+
+/**
+ * Accept an invitation: paste it, and name who it is expected from. World
+ * asks that person's World and compares the name with the Tailscale login it
+ * verifies, so a wrong name is refused there, in its own words.
+ */
+export function AcceptDialog({
+  commands,
+  onClose,
+}: {
+  commands: ShareGrantCommands;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState<AcceptDraft>({ invite: "", person: "" });
+  const [submitted, setSubmitted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const check = checkAccept(draft);
+  const problems = submitted && !check.ok ? check.problems : {};
+
+  const submit = async () => {
+    setSubmitted(true);
+    if (!check.ok || busy) return;
+    setBusy(true);
+    setFailure(null);
+    const sent = await commands.accept(check.invite, check.person);
+    if ("why" in sent) {
+      setBusy(false);
+      return setFailure(sent.why);
+    }
+    onClose();
+  };
+
+  return (
+    <ShareModal
+      title="Accept an invitation"
+      failure={failure}
+      onSubmit={() => void submit()}
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" className="ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" disabled={busy}>
+            Accept
+          </button>
+        </>
+      }
+    >
+      <label className="form-field" data-field="invite">
+        <span>Invitation</span>
+        <input
+          type="text"
+          aria-label="Invitation"
+          aria-invalid={problems.invite ? true : undefined}
+          value={draft.invite}
+          placeholder="hw1.…"
+          disabled={busy}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) =>
+            setDraft((now) => ({ ...now, invite: event.target.value }))
+          }
+        />
+        {problems.invite ? (
+          <small className="modal-error" role="alert">
+            {problems.invite}
+          </small>
+        ) : null}
+      </label>
+      <label className="form-field" data-field="person">
+        <span>Expected from (their Tailscale login)</span>
+        <input
+          type="text"
+          aria-label="Expected from"
+          aria-invalid={problems.person ? true : undefined}
+          value={draft.person}
+          placeholder="name@example.com"
+          disabled={busy}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) =>
+            setDraft((now) => ({ ...now, person: event.target.value }))
+          }
+        />
+        {problems.person ? (
+          <small className="modal-error" role="alert">
+            {problems.person}
+          </small>
+        ) : null}
+      </label>
+      <p className="share-note">
+        Needs Tailscale installed and signed in on this computer. Their World
+        checks it is you before it accepts.
+      </p>
+    </ShareModal>
+  );
+}

@@ -11,6 +11,7 @@ import {
 import type { SharedContainer } from "./containersReply";
 import { CopyInDialog } from "./CopyInDialog";
 import { ShareDialog } from "./ShareDialog";
+import { SharesSection } from "./SharesSection";
 import type { UpdateDirection } from "./updateReply";
 import { UpdateDialog } from "./UpdateDialog";
 import "./ShareDialog.css";
@@ -223,6 +224,7 @@ export function SharedContainersPanel({
           onClose={() => setUpdating(null)}
         />
       ) : null}
+      {list ? <SharesSection containers={list.containers} /> : null}
       {sharing && list ? (
         <ShareDialog
           engine={engine}

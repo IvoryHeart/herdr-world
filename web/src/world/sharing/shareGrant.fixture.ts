@@ -1,0 +1,58 @@
+import type { HostGrouping } from "../../../../shared/hostGrouping";
+import type { PublishedShare } from "../../../../shared/shareGrants";
+import { running } from "./sharing.fixture";
+
+/** An invitation as the service words it: synthetic. */
+export const INVITE = `hw1.s-${"a".repeat(26)}.n${"b".repeat(8)}.4242`;
+
+/** A share this World made and the other person has not accepted. */
+export const offered: PublishedShare = {
+  uid: `s-${"a".repeat(26)}`,
+  role: "owner",
+  engine: "docker",
+  share_id: running.shareId,
+  access: "shared-account",
+  state: "active",
+  generation: 1,
+  revision: 3,
+  person: "dev-b@example.com",
+  scopes: ["view", "ask"],
+  grant: "offered",
+};
+
+export const accepted: PublishedShare = { ...offered, grant: "accepted" };
+
+export const revoked: PublishedShare = {
+  ...accepted,
+  uid: `s-${"d".repeat(26)}`,
+  state: "revoked",
+  grant: "revoked",
+  generation: 2,
+};
+
+/** Someone else's share this World accepted. */
+export const received: PublishedShare = {
+  ...accepted,
+  uid: `s-${"c".repeat(26)}`,
+  role: "recipient",
+  person: "dev-a@example.com",
+};
+
+/** The grouping World publishes once the running container is connected. */
+export const groupedBox: Pick<HostGrouping, "hosts"> = {
+  hosts: [
+    {
+      key: "container:box",
+      label: running.shareId,
+      members: [
+        { connection_id: "box", runtime: "herdr-core", label: running.shareId },
+      ],
+      share: {
+        shareId: running.shareId,
+        role: "owner",
+        access: "shared-account",
+        engine: "docker",
+      },
+    },
+  ],
+};

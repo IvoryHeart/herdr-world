@@ -1,0 +1,158 @@
+import { useState, useSyncExternalStore } from "react";
+import type { HostGrouping } from "../../../../shared/hostGrouping";
+import type { PublishedShare } from "../../../../shared/shareGrants";
+import { copyTextWithFeedback } from "../../copyText";
+import { useHostGrouping } from "../useHostGroups";
+import { worldRuntimeStore } from "../runtimeStore";
+import { AcceptDialog } from "./AcceptDialog";
+import type { SharedContainer } from "./containersReply";
+import { InvitationDialog } from "./InvitationDialog";
+import { InviteDialog } from "./InviteDialog";
+import { RevokeDialog } from "./RevokeDialog";
+import { ScopesDialog } from "./ScopesDialog";
+import { ShareItem } from "./ShareItem";
+import {
+  type ShareGrantCommands,
+  shareGrantCommands,
+  shareKey,
+} from "./shareGrantCommands";
+import { usePendingShares } from "./shareGrantPending";
+import { inviteTargets, shareRows } from "./sharesModel";
+import "./SharePeople.css";
+
+const publishedShares = () => worldRuntimeStore.get().shares;
+
+/**
+ * Integrations → Containers, below the containers: the shares with other
+ * people. Reads what World published and sends changes as commands; the
+ * list changes only when World publishes the result.
+ */
+export function SharesSection({
+  containers,
+}: {
+  containers: readonly SharedContainer[];
+}) {
+  const shares = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    publishedShares,
+    publishedShares,
+  );
+  return (
+    <SharesSectionView
+      containers={containers}
+      shares={shares}
+      grouping={useHostGrouping()}
+      commands={shareGrantCommands}
+      pending={usePendingShares()}
+      onCopy={(text) => void copyTextWithFeedback(text)}
+    />
+  );
+}
+
+type Open =
+  | { dialog: "invite" | "accept" }
+  | { dialog: "invitation" | "scopes" | "revoke"; share: PublishedShare }
+  | null;
+
+/**
+ * The section for what World published; the commands, pending words and
+ * clipboard are given.
+ * @internal Tests render it with their own commands.
+ */
+export function SharesSectionView({
+  containers,
+  shares,
+  grouping,
+  commands,
+  pending,
+  onCopy,
+}: {
+  containers: readonly SharedContainer[];
+  shares: readonly PublishedShare[] | undefined;
+  grouping: Pick<HostGrouping, "hosts"> | undefined;
+  commands: ShareGrantCommands;
+  pending: ReadonlyMap<string, string>;
+  onCopy: (text: string) => void;
+}) {
+  const [open, setOpen] = useState<Open>(null);
+  const close = () => setOpen(null);
+  const rows = shareRows(shares);
+  const { targets, why } = inviteTargets(containers, grouping, shares);
+  const newPending = pending.get(shareKey(null));
+  return (
+    <section className="shares" aria-label="Shares with people">
+      <div className="shared-containers-head">
+        <h3>Shares with people</h3>
+        <span className="integration-row-actions">
+          <button
+            type="button"
+            className="ghost"
+            disabled={!targets.length}
+            onClick={() => setOpen({ dialog: "invite" })}
+          >
+            Invite a person…
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => setOpen({ dialog: "accept" })}
+          >
+            Accept an invitation…
+          </button>
+        </span>
+      </div>
+      {!targets.length ? <p className="integrations-help">{why}</p> : null}
+      {newPending ? (
+        <p className="integrations-help" role="status">
+          {newPending}
+        </p>
+      ) : null}
+      {rows.length ? (
+        <ul className="integrations-list" aria-label="Shares">
+          {rows.map((row) => (
+            <ShareItem
+              key={row.share.uid}
+              row={row}
+              pending={pending.get(shareKey(row.share.uid))}
+              onInvitation={() =>
+                setOpen({ dialog: "invitation", share: row.share })
+              }
+              onScopes={() => setOpen({ dialog: "scopes", share: row.share })}
+              onRevoke={() => setOpen({ dialog: "revoke", share: row.share })}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="integrations-empty">
+          No one has this World's containers yet, and no one has shared theirs
+          with you.
+        </p>
+      )}
+      {open?.dialog === "invite" ? (
+        <InviteDialog
+          targets={targets}
+          commands={commands}
+          onCopy={onCopy}
+          onClose={close}
+        />
+      ) : null}
+      {open?.dialog === "accept" ? (
+        <AcceptDialog commands={commands} onClose={close} />
+      ) : null}
+      {open?.dialog === "invitation" ? (
+        <InvitationDialog
+          share={open.share}
+          commands={commands}
+          onCopy={onCopy}
+          onClose={close}
+        />
+      ) : null}
+      {open?.dialog === "scopes" ? (
+        <ScopesDialog share={open.share} commands={commands} onClose={close} />
+      ) : null}
+      {open?.dialog === "revoke" ? (
+        <RevokeDialog share={open.share} commands={commands} onClose={close} />
+      ) : null}
+    </section>
+  );
+}
