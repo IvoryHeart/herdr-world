@@ -7,11 +7,16 @@ import {
 } from "three";
 import { townLookFor } from "../spatial/look";
 import { IslesActors } from "./islesActors";
+import { Color } from "three";
+import { islesBeanSoft } from "./islesBean";
 import { islesBeanHead, islesFigure } from "./islesFigure";
 import { IslesKit } from "./islesKit";
 import type { IslesAgent } from "./islesModel";
 
 const look = townLookFor("bean");
+/** Its shoes: its trousers, darker (islesFigure.ts). */
+const shoeOf = (pants: string) =>
+  `#${new Color(pants).multiplyScalar(0.55).getHexString()}`;
 const paints = (kit: IslesKit) => {
   const out: string[] = [];
   kit.root.traverse((o) => {
@@ -43,6 +48,29 @@ describe("the close-up bean (owner try 6, item 12)", () => {
     expect(height(seated)).toBeLessThan(1.62);
     expect(paints(seated)).toContain(look.skin);
     expect(paints(seated)).toContain(look.hair);
+  });
+
+  test("it is one soft body on tiny stub feet, no legs (port-74, X36)", () => {
+    for (const pose of ["stand", "type"] as const) {
+      const kit = new IslesKit();
+      const plain = { ...look, outfit: "shirt", accessory: "none" } as const;
+      islesFigure(kit, plain, pose, { x: 0, y: 0, z: 0 });
+      // In its trousers only its round bottom: one piece.
+      expect(
+        paints(kit).filter((c) => c === islesBeanSoft(look.pants)),
+      ).toHaveLength(1);
+      // Its feet: two stubs, each under 0.1 tall.
+      kit.root.updateMatrixWorld(true);
+      const feet: Box3[] = [];
+      kit.root.traverse((o) => {
+        const paint = o.userData.paint as { colour: string } | undefined;
+        if (paint?.colour === shoeOf(look.pants))
+          feet.push(new Box3().setFromObject(o, true));
+      });
+      expect(feet).toHaveLength(2);
+      for (const foot of feet)
+        expect(foot.max.y - foot.min.y).toBeLessThan(0.1);
+    }
   });
 
   test("asleep its eyes are closed: no glint", () => {

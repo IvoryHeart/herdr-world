@@ -191,7 +191,7 @@ describe("an agent at its turned desk", () => {
     expect(screen.z).toBeLessThan(seat.z);
     expect(screen.z - monitor.max.z).toBeLessThan(0.03);
     // Its status (the face's top 42 of 64 rows, islesScreens.ts) stands over
-    // the seated agent's head: a bean's head, its middle 0.475 m over its
+    // the seated agent's head: a bean's head, its middle 0.515 m over its
     // seat, 0.107 m to its top (islesBean.ts), so the agent never hides it
     // (port-54).
     actors.setFigures([

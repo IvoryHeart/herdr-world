@@ -14,7 +14,8 @@ import { type IslesKit, lit } from "./islesKit";
 /**
  * The World view's agent close up (owner try 6, item 12: direction B,
  * "Bean"): a soft, round, toy-like figure, the far bean's build
- * (islesBean.ts) with a face, hands and feet, its look the one World
+ * (islesBean.ts), one soft body on tiny stub feet, with a face and hands,
+ * its look the one World
  * published for the agent (spatial/look.ts: skin, hair, shirt, trousers,
  * hair style, outfit and accessory), never one the view makes up. In the
  * prototype's units: about 1.45 tall standing on y = 0, facing +z; seated,
@@ -57,7 +58,7 @@ export function islesBeanHead(
   const skin = lit(look.skin);
   const hair = lit(look.hair);
   const dark = lit(DARK);
-  k.mesh(new SphereGeometry(HEAD, 24, 16), skin, 0, 0, 0, head).scale.set(
+  k.mesh(new SphereGeometry(HEAD, 36, 24), skin, 0, 0, 0, head).scale.set(
     1,
     0.94,
     0.96,
@@ -93,8 +94,8 @@ export function islesBeanHead(
   const cap = k.mesh(
     new SphereGeometry(
       HEAD + 0.012,
-      24,
-      12,
+      36,
+      14,
       0,
       Math.PI * 2,
       0,
@@ -109,7 +110,7 @@ export function islesBeanHead(
   cap.rotation.x = -0.3;
   if (look.style === 1)
     k.mesh(
-      new SphereGeometry(HEAD - 0.01, 20, 12),
+      new SphereGeometry(HEAD - 0.01, 28, 16),
       hair,
       0,
       -0.08,
@@ -119,7 +120,15 @@ export function islesBeanHead(
   if (look.style === 3) k.sphere(0.1, hair, 0, 0.26, -0.13, head);
   if (look.style === 2) {
     k.mesh(
-      new SphereGeometry(HEAD + 0.02, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.42),
+      new SphereGeometry(
+        HEAD + 0.02,
+        28,
+        10,
+        0,
+        Math.PI * 2,
+        0,
+        Math.PI * 0.42,
+      ),
       lit(shade(look.shirt, 0.9)),
       0,
       0.05,
@@ -170,34 +179,29 @@ export function islesFigure(
   const acc = look.accessory ?? "none";
   const seated = pose === "sit" || pose === "read" || pose === "type";
   const hip = seated ? 0.44 : 0.3;
-  // Legs: short round stubs on pebble feet; seated, a lap forward.
-  const leg = new CapsuleGeometry(0.085, 0.12, 4, 10);
-  const foot = new SphereGeometry(0.095, 12, 8);
+  // One soft bean, no legs (port-74, X36): its round bottom in its
+  // trousers reaches the ground on two tiny stub feet; seated, the bottom
+  // rests on its chair, the feet just in front.
+  const foot = new SphereGeometry(0.065, 12, 8);
   for (const s of [-1, 1]) {
-    if (seated) {
-      k.mesh(leg, pants, s * 0.11, hip + 0.02, 0.14, body).rotation.x =
-        Math.PI / 2;
-      k.mesh(foot, shoe, s * 0.11, hip - 0.1, 0.3, body).scale.set(
+    if (seated)
+      k.mesh(foot, shoe, s * 0.1, hip - 0.06, 0.29, body).scale.set(
         1,
-        0.65,
-        1.2,
+        0.55,
+        1.3,
       );
-    } else {
-      k.mesh(leg, pants, s * 0.1, hip - 0.14, 0, body);
-      k.mesh(foot, shoe, s * 0.1, 0.055, 0.04, body).scale.set(1, 0.6, 1.35);
-    }
+    else k.mesh(foot, shoe, s * 0.1, 0.03, 0.13, body).scale.set(1, 0.55, 1.3);
   }
-  // Body: one soft bean, its bottom in trousers, its top in its shirt.
   k.mesh(
-    new SphereGeometry(0.25, 20, 14),
+    new SphereGeometry(0.26, 28, 18),
     pants,
     0,
-    hip + 0.1,
-    0,
+    seated ? hip + 0.07 : hip - 0.03,
+    seated ? 0.04 : 0,
     body,
-  ).scale.set(1, 0.8, 0.9);
+  ).scale.set(1, seated ? 0.7 : 1.02, seated ? 1.05 : 0.9);
   k.mesh(
-    new CapsuleGeometry(0.245, 0.16, 6, 20),
+    new CapsuleGeometry(0.245, 0.16, 8, 28),
     shirt,
     0,
     hip + 0.34,

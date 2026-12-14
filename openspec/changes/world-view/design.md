@@ -503,7 +503,11 @@ The *Places that open in place* rules apply, drawn in 3D:
     outfits and accessories, used by every place; Apartments' sleepers lay
     its head on the pillow, eyes closed; a carried agent's label shows the
     bean flat (`islesBeanAvatar.ts`). Town's own pixel art is unchanged:
-    the beans read the same published look it does.
+    the beans read the same published look it does. Port-74, X36: the
+    close-up's trouser legs fold into the bean's round bottom, on two tiny
+    stub feet, as B draws it; its head and hair have more segments, so
+    the flat-shaded islands' material shows no facets close up; a seated
+    far bean drops 0.16, not 0.24, so its body shows over its desk.
 - **Daylight and weather** follow Town's settings and published weather. At
   night windows light by Town's urgency order (D3).
 - **As built (checkpoint 5: legible at every hour).** Owner review at night

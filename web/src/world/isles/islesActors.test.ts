@@ -137,9 +137,9 @@ describe("the World view's agents", () => {
           return m;
         })(),
       );
-    // Seated, its body drops 0.24 onto its chair, lifted 0.26 onto it, at
+    // Seated, its body drops 0.16 onto its chair, lifted 0.26 onto it, at
     // our half scale; its lantern 0.3 over its 1.16 height.
-    expect(at(meshes[3]!, 0).y).toBeCloseTo((0.93 - 0.24 + 0.26) * 0.5, 5);
+    expect(at(meshes[3]!, 0).y).toBeCloseTo((0.93 - 0.16 + 0.26) * 0.5, 5);
     expect(at(meshes[6]!, 0).y).toBeCloseTo((1.16 + 0.3 + 0.26) * 0.5, 5);
     // Its lap comes forward of its body, toward its desk (+z here).
     expect(at(meshes[1]!, 0).z).toBeGreaterThan(at(meshes[0]!, 0).z + 0.04);

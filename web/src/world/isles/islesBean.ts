@@ -35,7 +35,9 @@ export const ISLES_BEAN_SCALE = 0.5;
 /** A bean's height standing, its neck (where its head nods), and how far its body drops seated. */
 export const ISLES_BEAN_HEIGHT = 1.16;
 const ISLES_BEAN_NECK = 0.93;
-const SIT_DROP = 0.24;
+// Little enough that its body shows over its desk from the office camera
+// (port-74), enough that its head stays under its screen.
+const SIT_DROP = 0.16;
 
 const EYE = "#2a2622";
 const GREY = new Color(ISLES_PALETTE.stale);
