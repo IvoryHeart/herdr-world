@@ -406,6 +406,7 @@ export function parseWorldSnapshotResult(
     ...(apartments ? { apartments } : {}),
     ...(harnesses ? { harnesses } : {}),
     ...(shareTasks ? { shareTasks } : {}),
+    shareDrivers: item.share_drivers,
     ...(sections ? { sections } : {}),
     commands: parseWorldCommands(item.commands),
   };
@@ -437,6 +438,7 @@ export function keepPublished(
       | "apartments"
       | "harnesses"
       | "shareTasks"
+      | "shareDrivers"
       | "sections",
   >(
     key: K,
@@ -454,6 +456,7 @@ export function keepPublished(
     apartments: keep("apartments"),
     harnesses: keep("harnesses"),
     shareTasks: keep("shareTasks"),
+    shareDrivers: keep("shareDrivers"),
     sections: keep("sections"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
@@ -474,4 +477,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.apartments === before.apartments &&
   next.harnesses === before.harnesses &&
   next.shareTasks === before.shareTasks &&
+  next.shareDrivers === before.shareDrivers &&
   next.sections === before.sections;

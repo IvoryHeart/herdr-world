@@ -1,0 +1,37 @@
+/**
+ * The watches of every shared container's files (openspec share-world, D2;
+ * tasks 2.5 and 5.1), made once over the containers' own hosts: World's
+ * watches run them (`world/world-watches.ts`) and the service publishes and
+ * changes them (`tasks/compose.ts`, `drivers/compose.ts`).
+ */
+
+import { ShareDriverWatch } from "./drivers/watch";
+import type { ShareHosts } from "./hosts";
+import type { ShareWatchPorts } from "./state-watch";
+import { ShareTaskWatch } from "./tasks/watch";
+
+/** What World's watches provide: each file's watch and their hosts. */
+export type ShareSource = {
+  watch: ShareTaskWatch;
+  /** Who drives each shared container's terminals (`drivers/watch.ts`). */
+  drivers: ShareDriverWatch;
+  hosts: ShareHosts;
+  /** This World's instance key (`launchWorldKey`). */
+  worldKey: string;
+};
+
+/** The watches of every shared container's files, over its own host. */
+export function shareSource(
+  ports: Pick<ShareWatchPorts, "scheduler" | "now" | "watching" | "publish">,
+  hosts: ShareHosts,
+  worldKey: string,
+): ShareSource {
+  const shared = { ...ports, shared: hosts.shared, host: hosts.host };
+  const watch = new ShareTaskWatch(shared);
+  return {
+    watch,
+    drivers: new ShareDriverWatch(shared, watch, worldKey),
+    hosts,
+    worldKey,
+  };
+}

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { readShareTasks } from "./file";
-import { BOX, DEV_A, twoWorlds } from "./testing/worlds";
-import { SHARE_RUN_GRACE_MS, SHARE_TASKS_WATCH_MS } from "./watch";
+import { SHARE_FILE_WATCH_MS } from "../state-watch";
+import { shareTasksFile } from "./file";
+import { BOX, DEV_A, twoWorlds } from "../testing/worlds";
+import { SHARE_RUN_GRACE_MS } from "./watch";
 
 async function withTask(clockB?: { now: number }) {
   const worlds = twoWorlds(["t-aaaa1111"], clockB);
@@ -33,7 +34,7 @@ test("a new generation is read in the background; the snapshot never waits", asy
   expect(ready).toMatchObject({ state: "ready", revision: 1, as_of: 1_000 });
   expect(ready.tasks.map((task) => task.owner)).toEqual([DEV_A]);
   // Read again only after the interval, while a browser is connected.
-  expect(b.scheduler.delays()).toEqual([SHARE_TASKS_WATCH_MS]);
+  expect(b.scheduler.delays()).toEqual([SHARE_FILE_WATCH_MS]);
 });
 
 test("a failed read keeps the last tasks, unavailable and stale", async () => {
@@ -41,7 +42,7 @@ test("a failed read keeps the last tasks, unavailable and stale", async () => {
   b.look();
   await b.scheduler.fire();
   box.failWith = 75;
-  clock.now += SHARE_TASKS_WATCH_MS;
+  clock.now += SHARE_FILE_WATCH_MS;
   await b.scheduler.fire();
   const stale = b.look().hosts[0]!;
   expect(stale.state).toBe("unavailable");
@@ -75,14 +76,14 @@ test("a run is cleared when its terminal ends, not before", async () => {
   // Still live in the core: the run stays.
   b.look(["share-box:7"]);
   await b.scheduler.fire();
-  expect((await readShareTasks(box)).file.tasks[0]?.run?.terminal).toBe(
+  expect((await shareTasksFile.read(box)).file.tasks[0]?.run?.terminal).toBe(
     "share-box:7",
   );
   // The terminal ended: Dev B's World observes it and clears the run.
-  clock.now += SHARE_TASKS_WATCH_MS;
+  clock.now += SHARE_FILE_WATCH_MS;
   b.look([]);
   await b.scheduler.fire();
-  expect((await readShareTasks(box)).file.tasks[0]?.run).toBeUndefined();
+  expect((await shareTasksFile.read(box)).file.tasks[0]?.run).toBeUndefined();
   expect(b.look().hosts[0]?.tasks[0]?.run).toBeUndefined();
 });
 
@@ -93,22 +94,22 @@ test("a claim that never got a terminal is cleared after the grace period", asyn
   a.watch.reconcile();
   clock.now += SHARE_RUN_GRACE_MS - 1;
   await a.scheduler.fire();
-  expect((await readShareTasks(box)).file.tasks[0]?.run).toBeDefined();
-  clock.now += SHARE_TASKS_WATCH_MS;
+  expect((await shareTasksFile.read(box)).file.tasks[0]?.run).toBeDefined();
+  clock.now += SHARE_FILE_WATCH_MS;
   a.look([]);
   await a.scheduler.fire();
-  expect((await readShareTasks(box)).file.tasks[0]?.run).toBeUndefined();
+  expect((await shareTasksFile.read(box)).file.tasks[0]?.run).toBeUndefined();
 });
 
 test("a stale connection never clears a run", async () => {
   const { a, box, clock } = await withTask();
   const claim = await a.runs.claim(BOX, "t-aaaa1111", false);
   await claim.started("share-box:7");
-  clock.now += SHARE_RUN_GRACE_MS + SHARE_TASKS_WATCH_MS;
+  clock.now += SHARE_RUN_GRACE_MS + SHARE_FILE_WATCH_MS;
   a.watch.published([{ ...BOX, stale: true, snapshot: { panes: [] } }], DEV_A);
   a.watch.reconcile();
   await a.scheduler.fire();
-  expect((await readShareTasks(box)).file.tasks[0]?.run?.terminal).toBe(
+  expect((await shareTasksFile.read(box)).file.tasks[0]?.run?.terminal).toBe(
     "share-box:7",
   );
 });
@@ -123,8 +124,8 @@ test("a connection that is not a shared container has no task list", async () =>
   ).toEqual([]);
 });
 
-const runOf = async (box: Parameters<typeof readShareTasks>[0]) =>
-  (await readShareTasks(box)).file.tasks[0]?.run;
+const runOf = async (box: Parameters<typeof shareTasksFile.read>[0]) =>
+  (await shareTasksFile.read(box)).file.tasks[0]?.run;
 
 for (const [name, ahead] of [
   ["a day ahead", 86_400_000],
@@ -141,7 +142,7 @@ for (const [name, ahead] of [
     clockB.now += SHARE_RUN_GRACE_MS - 1;
     await b.scheduler.fire();
     expect(await runOf(box)).toBeDefined();
-    clockB.now += SHARE_TASKS_WATCH_MS;
+    clockB.now += SHARE_FILE_WATCH_MS;
     await b.scheduler.fire();
     expect(await runOf(box)).toBeUndefined();
   });
@@ -158,7 +159,7 @@ test("a clock set back starts the grace again, and reads go on", async () => {
   clock.now += SHARE_RUN_GRACE_MS - 1;
   await a.scheduler.fire();
   expect(await runOf(box)).toBeDefined();
-  clock.now += SHARE_TASKS_WATCH_MS;
+  clock.now += SHARE_FILE_WATCH_MS;
   await a.scheduler.fire();
   expect(await runOf(box)).toBeUndefined();
 });
@@ -178,7 +179,7 @@ test("a terminal that met three conflicts is written on the next read, and no Wo
   };
   b.look([live]);
   await b.scheduler.fire();
-  clock.now += SHARE_RUN_GRACE_MS + SHARE_TASKS_WATCH_MS;
+  clock.now += SHARE_RUN_GRACE_MS + SHARE_FILE_WATCH_MS;
   // Dev B's World knows no terminal, but sees the agent: the run stays.
   await b.scheduler.fire();
   expect(await runOf(box)).toBeDefined();
@@ -189,7 +190,7 @@ test("a terminal that met three conflicts is written on the next read, and no Wo
   expect((await runOf(box))?.terminal).toBe("share-box:7");
   // Both Worlds then clear it only once the terminal is gone.
   b.look([]);
-  clock.now += SHARE_TASKS_WATCH_MS;
+  clock.now += SHARE_FILE_WATCH_MS;
   await b.scheduler.fire();
   clock.now += SHARE_RUN_GRACE_MS;
   await b.scheduler.fire();
@@ -204,7 +205,7 @@ test("a terminal whose write got no answer is written again, and a plain shell i
   box.failWrite = null;
   a.look(["share-box:7"]);
   a.watch.reconcile();
-  clock.now += SHARE_TASKS_WATCH_MS;
+  clock.now += SHARE_FILE_WATCH_MS;
   await a.scheduler.fire();
   expect((await runOf(box))?.terminal).toBe("share-box:7");
   const shell = {

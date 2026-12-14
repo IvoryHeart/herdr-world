@@ -7,12 +7,12 @@
  * same in both Worlds' history.
  */
 
-import type { Person } from "../../../../shared/shareTasks";
-import type { LedgerChange, LedgerStore } from "../../world/world-ledger";
+import type { Person } from "../../../shared/shareTasks";
+import type { LedgerChange, LedgerStore } from "../world/world-ledger";
 import { personLabel } from "./person";
 
 /** One history entry: created when `id` is absent, replaced in place after. */
-export type ShareTaskEntry = {
+export type ShareChangeEntry = {
   /** The change id from the first record; absent on the first. */
   id?: string;
   at: number;
@@ -24,9 +24,9 @@ export type ShareTaskEntry = {
 };
 
 /** Record or settle one entry; resolves with its change id. */
-export async function recordShareTask(
+export async function recordShareChange(
   ledger: LedgerStore,
-  entry: ShareTaskEntry,
+  entry: ShareChangeEntry,
 ): Promise<string> {
   const id = entry.id ?? (await ledger.nextId("c"));
   await ledger.update((document) => {

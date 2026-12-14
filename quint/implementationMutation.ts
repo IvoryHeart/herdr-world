@@ -51,6 +51,7 @@ export type ImplementationFault =
   | "identity-end"
   | "identity-conflict"
   | "share-one-run"
+  | "share-agent-agreement"
   | "ide-queue"
   | "ide-start-epoch";
 export async function mutateImplementation(
@@ -93,6 +94,7 @@ export async function mutateImplementation(
     "world-write-path": ["primary", "write-cas", "write-settle-publish"],
     "agent-identity": ["primary", "identity-end", "identity-conflict"],
     "share-task-ownership": ["primary", "share-one-run"],
+    "share-driver-lock": ["primary", "share-agent-agreement"],
     "effect-recovery": [
       "primary",
       "effect-authorization",
@@ -133,6 +135,7 @@ export async function mutateImplementation(
     "world-write-path": "server/src/world/snapshot.ts",
     "agent-identity": "server/src/world/agent-resolver.ts",
     "share-task-ownership": "shared/shareTaskRules.ts",
+    "share-driver-lock": "shared/shareDriverRules.ts",
     "ide-lifecycle": "server/src/ide/instances.ts",
     "binding-resolution": "server/src/world/binding-resolution.ts",
     "observation-base": "server/src/world/observation-v1.ts",
@@ -348,6 +351,22 @@ export async function mutateImplementation(
       "share-one-run": [
         "      if (task.run)\n        return refuse(\n          `${task.run.by.name} is running",
         "      if (false)\n        return refuse(\n          `${task.run.by.name} is running",
+      ],
+    };
+    const [guard, replacement] = guards[fault]!;
+    assert.equal(original.split(guard).length, 2, `${fault} target changed`);
+    contents = original.replace(guard, replacement);
+  } else if (name === "share-driver-lock") {
+    const guards: Record<string, [string, string]> = {
+      // A second person takes a terminal someone is still driving.
+      primary: [
+        "if (driver && !samePerson(driver.by, me) && !action.lapsed)",
+        "if (false)",
+      ],
+      // Another person's agent is driven without its owner's agreement.
+      "share-agent-agreement": [
+        "  if (samePerson(run.owner, me)) return null;",
+        "  return null;",
       ],
     };
     const [guard, replacement] = guards[fault]!;
@@ -655,7 +674,9 @@ export async function mutateImplementation(
                         ? "quint/agent-identity.ts"
                         : name === "share-task-ownership"
                           ? "quint/share-task-ownership.ts"
-                          : owner,
+                          : name === "share-driver-lock"
+                            ? "quint/share-driver-lock.ts"
+                            : owner,
       ),
     ],
     target: "bun",

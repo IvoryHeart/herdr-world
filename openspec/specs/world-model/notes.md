@@ -199,18 +199,32 @@
   accepted is settled by the next command or start, as uncertain when the value held
   is not the one asked for; an agent order based on one that has changed since is
   refused and recorded nowhere)
+- Share drivers (share-world 5.1): `shared/shareDrivers.ts` (the drivers
+  file's types, limits and parser, `share_drivers` as published and the line
+  `herdr-world ls` prints), `shared/shareDriverRules.ts` (take, release, agree,
+  withdraw, renew and the scope each input needs);
+  `server/src/share/drivers/` (`file.ts`, `watch.ts` the read that renews and
+  releases this World's locks, `holds.ts` how long a lock lasts, `commands.ts`
+  the `world.command`s, `gate.ts` whether World may send input, `compose.ts`);
+  the browser replica keeps `shareDrivers` unparsed (`parseWorldShareDrivers`
+  reads it); no browser control yet, so typing into a shared container from a
+  page is refused until its terminal is taken by command
 - Share tasks (share-world 2.5 and 2.6): `shared/shareTasks.ts` (the tasks
   file's types, limits and parser, and `share_tasks` as published),
   `shared/shareTaskRules.ts` (owner, offer, accept, decline, withdraw, help,
   remove and the one run), `shared/shareTaskRows.ts` (the rows and line every
   view and `herdr-world ls` show, "you" from the published person);
-  `server/src/share/tasks/` (`file.ts` compare-and-swap read and write
-  scripts, `update.ts`, `worktree.ts`, `watch.ts` the bounded cached read and
+  `shared/shareFields.ts` (strict field reading);
+  `server/src/share/` (`state-file.ts` the compare-and-swap read and write
+  scripts, `state-watch.ts` the bounded cached read, `change.ts` one recorded
+  change, `target.ts`, `hosts.ts`, `person.ts`, `history.ts`, `random-name.ts`,
+  `source.ts` the watches, fakes in `testing/`);
+  `server/src/share/tasks/` (`file.ts`, `worktree.ts`, `watch.ts` the
   run end, counted from this World's own first sight of the run
   (`server/src/share/first-seen.ts`), `commands.ts` the `world.command`s, `runs.ts` the
-  `world.core.launch` claim, `person.ts`, `history.ts`, `compose.ts`, wired
+  `world.core.launch` claim, `compose.ts`, wired
   through `server/src/world/world-watches.ts` and
-  `server/src/service/world-commands.ts`; fakes in `testing/`); the navigator's
+  `server/src/service/world-commands.ts`); the navigator's
   read-only list `web/src/world/sharing/ShareTaskList.tsx` (with its own
   `ShareTaskList.css`, loaded only under a shared host) and
   `shareTaskRowsModel.ts`; model `quint/share-task-ownership.qnt`

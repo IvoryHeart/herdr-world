@@ -26,6 +26,7 @@ const actions = {
   "world-write-path": [],
   "agent-identity": [],
   "share-task-ownership": [],
+  "share-driver-lock": [],
   "ide-lifecycle": [],
   "effect-recovery": effectActions,
   "binding-resolution": [],
@@ -215,6 +216,10 @@ export function validateTrace(
   if (model === "share-task-ownership")
     throw new Error(
       "Share task scenarios use their dedicated replay validator",
+    );
+  if (model === "share-driver-lock")
+    throw new Error(
+      "Share driver scenarios use their dedicated replay validator",
     );
   if (model === "effect-recovery") return validateEffectTrace(value);
   if (model === "observation-base") return validateObservationTrace(value);

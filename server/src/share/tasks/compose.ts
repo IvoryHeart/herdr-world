@@ -8,25 +8,17 @@
  * claims through `runs`.
  */
 
-import { randomBytes } from "node:crypto";
 import type { Person, WorldShareTasks } from "../../../../shared/shareTasks";
 import type { LedgerStore } from "../../world/world-ledger";
+import { randomName } from "../random-name";
 import { createShareTaskCommands } from "./commands";
-import type { ShareTaskHosts } from "./hosts";
-import { sharePerson } from "./person";
+import type { ShareSource } from "../source";
+import { sharePerson } from "../person";
 import { createShareTaskRuns } from "./runs";
 import type { ShareTaskWatch } from "./watch";
 
-/** What World's watches provide: the tasks files' watch and their hosts. */
-export type ShareTasksSource = {
-  watch: ShareTaskWatch;
-  hosts: ShareTaskHosts;
-  /** This World's instance key (`launchWorldKey`). */
-  worldKey: string;
-};
-
 /** What a share's tasks need from the composed service. */
-export type ShareTasksServicePorts = ShareTasksSource & {
+export type ShareTasksServicePorts = ShareSource & {
   /** The title suffix this World's person chose in Settings, if any. */
   titleSuffix(): Promise<string | undefined>;
   now(): number;
@@ -35,12 +27,6 @@ export type ShareTasksServicePorts = ShareTasksSource & {
   publish(): void;
   log(message: string): void;
 };
-
-/** A task id: `t-` and eight random lowercase letters or digits. */
-function newShareTaskId(): string {
-  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
-  return `t-${[...randomBytes(8)].map((byte) => alphabet[byte % alphabet.length]).join("")}`;
-}
 
 /** See the module note. */
 export function composeShareTasks(ports: ShareTasksServicePorts) {
@@ -64,8 +50,15 @@ export function composeShareTasks(ports: ShareTasksServicePorts) {
     log: ports.log,
   };
   return {
-    commands: createShareTaskCommands({ ...common, newTaskId: newShareTaskId }),
+    commands: createShareTaskCommands({
+      ...common,
+      newTaskId: () => `t-${randomName(8)}`,
+    }),
     runs: createShareTaskRuns(common),
+    /** What every share command acts through, the driver commands included. */
+    ports: common,
+    /** This World's person, as last known. */
+    me: () => me,
     /** Read this World's name again before a publication (async settings). */
     refreshPerson: person,
     /** Every shared container's task list, with this World's person. */

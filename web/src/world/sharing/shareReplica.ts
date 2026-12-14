@@ -1,0 +1,13 @@
+import type { WorldShareTasks } from "../../../../shared/shareTasks";
+
+/** What the browser replica holds of the shared containers, when there are any. */
+export type ShareReplica = {
+  /** Each shared container's tasks and this World's person (shared/shareTasks.ts). */
+  shareTasks?: WorldShareTasks;
+  /**
+   * Who drives each shared container's terminals, as it arrived: a shared
+   * host's own view reads it with `parseWorldShareDrivers`, so World's
+   * startup does not load that parser.
+   */
+  shareDrivers?: unknown;
+};

@@ -8,6 +8,8 @@
  * plainly, with the reason, and a published value by dropping it.
  */
 
+import { counter, fields, line, ShareFileError } from "./shareFields";
+
 /** Bounds of one tasks file: a longer file or field is refused, never cut. */
 export const SHARE_TASK_LIMITS = {
   tasks: 64,
@@ -34,7 +36,7 @@ const WORLD_KEY = /^[a-z0-9]{8,64}$/;
 /**
  * A person in a share: the World they use and the name it shows. Until the
  * Tailscale identity lands (task 3.2) both come from World's own identity
- * (`server/src/share/tasks/person.ts`); two people are the same person
+ * (`server/src/share/person.ts`); two people are the same person
  * exactly when their World is the same.
  */
 export type Person = { world: string; name: string };
@@ -99,14 +101,6 @@ export type ShareTasksAt = {
 /** What World publishes as `share_tasks`: this World's person and each list. */
 export type WorldShareTasks = { me: Person; hosts: ShareTasksAt[] };
 
-/** A tasks file World refuses, with one plain sentence saying why. */
-export class ShareTasksFileError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ShareTasksFileError";
-  }
-}
-
 /** The branch a task's work leaves on. */
 export const shareTaskBranch = (id: string) => `share/${id}`;
 
@@ -116,26 +110,8 @@ export const shareTaskWorktree = (id: string) => `${SHARE_TASKS_ROOT}/${id}`;
 /** Whether two people are the same person: the same World. */
 export const samePerson = (a: Person, b: Person) => a.world === b.world;
 
-type Fields = Record<string, unknown>;
-
-const fields = (value: unknown): Fields | null =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Fields)
-    : null;
-
-/** C0 controls, DEL, C1 controls and bidirectional overrides. */
-const CONTROL = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/u;
-/** The same, except a line break and a tab, which a body may hold. */
+/** C0 controls except a line break and a tab, DEL, C1 controls and overrides. */
 const BODY_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/u;
-
-const line = (value: unknown, limit: number): value is string =>
-  typeof value === "string" &&
-  value.trim().length > 0 &&
-  [...value].length <= limit &&
-  !CONTROL.test(value);
-
-const counter = (value: unknown): value is number =>
-  Number.isSafeInteger(value) && (value as number) >= 0;
 
 /** A task's title as a person typed it: trimmed, one line, bounded. */
 export function shareTaskTitle(value: unknown): string | null {
@@ -179,16 +155,9 @@ function parseRun(value: unknown): ShareTaskRun | null {
     !counter(item.startedAt)
   )
     return null;
-  if (item.terminal === undefined)
-    return { by, help: item.help, startedAt: item.startedAt };
-  return line(item.terminal, 256)
-    ? {
-        by,
-        help: item.help,
-        terminal: item.terminal,
-        startedAt: item.startedAt,
-      }
-    : null;
+  const { help, terminal, startedAt } = item;
+  if (terminal === undefined) return { by, help, startedAt };
+  return line(terminal, 256) ? { by, help, terminal, startedAt } : null;
 }
 
 /** Why a task is not one, or the task. */
@@ -219,7 +188,7 @@ function parseTask(value: unknown): ShareTask | string {
   )
     return `task ${id} has no valid helpers`;
   const helpers = item.helpers.map(parsePerson);
-  if (helpers.some((helper) => !helper))
+  if (!helpers.every((helper) => helper !== null))
     return `task ${id} has a helper that is not a person`;
   const offer = item.offer === undefined ? undefined : parseOffer(item.offer);
   const run = item.run === undefined ? undefined : parseRun(item.run);
@@ -232,7 +201,7 @@ function parseTask(value: unknown): ShareTask | string {
     body,
     owner,
     ...(offer ? { offer } : {}),
-    helpers: helpers.filter((helper): helper is Person => helper !== null),
+    helpers,
     branch: item.branch,
     worktree: item.worktree,
     ...(run ? { run } : {}),
@@ -241,41 +210,39 @@ function parseTask(value: unknown): ShareTask | string {
 }
 
 /**
- * The tasks file read from the container, or a `ShareTasksFileError` saying
+ * The tasks file read from the container, or a `ShareFileError` saying
  * plainly why World refuses it: not JSON, another version, too large, too
  * many tasks, a repeated id or any field outside its form or bound.
  */
 export function parseShareTasksFile(text: string): ShareTasksFile {
   if (new TextEncoder().encode(text).length > SHARE_TASK_LIMITS.fileBytes)
-    throw new ShareTasksFileError("The share's tasks file is too large.");
+    throw new ShareFileError("The share's tasks file is too large.");
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    throw new ShareTasksFileError("The share's tasks file is not JSON.");
+    throw new ShareFileError("The share's tasks file is not JSON.");
   }
   const item = fields(value);
   if (item?.version !== SHARE_TASKS_VERSION)
-    throw new ShareTasksFileError(
+    throw new ShareFileError(
       "The share's tasks file is not a version World reads.",
     );
   if (!counter(item.revision) || !Array.isArray(item.tasks))
-    throw new ShareTasksFileError(
+    throw new ShareFileError(
       "The share's tasks file has no revision or task list.",
     );
   if (item.tasks.length > SHARE_TASK_LIMITS.tasks)
-    throw new ShareTasksFileError(
+    throw new ShareFileError(
       `The share's tasks file holds more than ${SHARE_TASK_LIMITS.tasks} tasks.`,
     );
   const tasks: ShareTask[] = [];
   for (const entry of item.tasks) {
     const task = parseTask(entry);
     if (typeof task === "string")
-      throw new ShareTasksFileError(
-        `The share's tasks file is refused: ${task}.`,
-      );
+      throw new ShareFileError(`The share's tasks file is refused: ${task}.`);
     if (tasks.some((other) => other.id === task.id))
-      throw new ShareTasksFileError(
+      throw new ShareFileError(
         `The share's tasks file is refused: task ${task.id} appears twice.`,
       );
     tasks.push(task);
@@ -295,7 +262,11 @@ export const emptyShareTasksFile = (): ShareTasksFile => ({
   tasks: [],
 });
 
-const STATES = new Set<unknown>(["ready", "reading", "unavailable"]);
+/** How World's last read of one of a share's files stands. */
+export const isShareReadState = (
+  value: unknown,
+): value is ShareTasksAt["state"] =>
+  value === "ready" || value === "reading" || value === "unavailable";
 
 function parseTasksAt(value: unknown): ShareTasksAt | null {
   const item = fields(value);
@@ -303,21 +274,21 @@ function parseTasksAt(value: unknown): ShareTasksAt | null {
     !item ||
     typeof item.connection_id !== "string" ||
     !counter(item.generation) ||
-    !STATES.has(item.state) ||
+    !isShareReadState(item.state) ||
     !(item.as_of === null || counter(item.as_of)) ||
     !(item.revision === null || counter(item.revision)) ||
     !Array.isArray(item.tasks)
   )
     return null;
   const tasks = item.tasks.map(parseTask);
-  if (tasks.some((task) => typeof task === "string")) return null;
+  if (!tasks.every((task) => typeof task !== "string")) return null;
   return {
     connection_id: item.connection_id,
     generation: item.generation,
-    state: item.state as ShareTasksAt["state"],
+    state: item.state,
     as_of: item.as_of,
     revision: item.revision,
-    tasks: tasks.filter((task): task is ShareTask => typeof task !== "string"),
+    tasks,
     ...(typeof item.reason === "string" ? { reason: item.reason } : {}),
   };
 }
@@ -328,9 +299,7 @@ export function parseWorldShareTasks(value: unknown): WorldShareTasks | null {
   const me = parsePerson(item?.me);
   if (!item || !me || !Array.isArray(item.hosts)) return null;
   const hosts = item.hosts.map(parseTasksAt);
-  return hosts.every((host) => host !== null)
-    ? { me, hosts: hosts.filter((host): host is ShareTasksAt => host !== null) }
-    : null;
+  return hosts.every((host) => host !== null) ? { me, hosts } : null;
 }
 
 /** The task list World published for one connection, if any. */

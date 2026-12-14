@@ -24,6 +24,7 @@ import type {
   TerminalRow,
   WorkspaceRow,
 } from "../../adapters/runtime-ports";
+import type { SharedInputCheck } from "../../share/drivers/gate";
 import { createCoreConnections } from "../connections";
 import { localCoreTransport } from "../transport";
 import { FakeCore, type FakeCoreOptions } from "./fake-core";
@@ -42,6 +43,8 @@ export async function coreWorld(
     foregroundGroups?: ForegroundGroupReader;
     /** A recording logger, to prove what is never logged. */
     logger?: Logger;
+    /** Who may type into a shared container (share-world D9). */
+    sharedInput?: SharedInputCheck;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "hcw-op-"));
@@ -65,8 +68,13 @@ export async function coreWorld(
     },
     profiles: () => service,
     transportFor: (profile) =>
-      localCoreTransport(coreSessionPlace(profile).stateDir),
+      localCoreTransport(
+        profile.type === "container"
+          ? stateDir
+          : coreSessionPlace(profile).stateDir,
+      ),
     topology: () => topology,
+    ...(options.sharedInput ? { sharedInput: options.sharedInput } : {}),
   });
   const store = new ConnectionProfileStore({
     path: join(root, "data", "connections.json"),
@@ -115,6 +123,19 @@ export async function coreWorld(
     });
     await until(() => core.manager.status(id).state === "ready");
   };
+  /** The same core, as a shared container's connection. */
+  const connectShared = async (id = "share-box") => {
+    await service.create({
+      id,
+      label: id,
+      type: "container",
+      runtime: "herdr-core",
+      container_engine: "docker",
+      share_id: "demo",
+      auto_connect: true,
+    });
+    await until(() => core.manager.status(id).state === "ready");
+  };
   const watched = new WeakSet<object>();
   const stopWatching: (() => void)[] = [];
   const lease = (id = "box") => {
@@ -152,6 +173,7 @@ export async function coreWorld(
     changes,
     changedAt,
     connect,
+    connectShared,
     lease,
     rows,
     /** Waits until the mirror has applied everything core has sent. */

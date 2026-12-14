@@ -2,17 +2,11 @@ import { expect, test } from "bun:test";
 import {
   emptyShareTasksFile,
   type ShareTasksFile,
-  ShareTasksFileError,
   serializeShareTasksFile,
 } from "../../../../shared/shareTasks";
-import {
-  readShareTasks,
-  SHARE_TASKS_READ_SCRIPT,
-  SHARE_TASKS_WRITE_SCRIPT,
-  writeShareTasks,
-} from "./file";
-import { fakeContainer } from "./testing/container";
-import { updateShareTasks } from "./update";
+import { shareTasksFile } from "./file";
+import { ShareFileError } from "../../../../shared/shareFields";
+import { fakeContainer } from "../testing/container";
 
 const devA = { world: "a1b2c3d4e5f60718", name: "Dev A" };
 
@@ -34,39 +28,46 @@ const withTask = (file: ShareTasksFile, id: string): ShareTasksFile => ({
 });
 
 test("the scripts are fixed text that names only World's own paths", () => {
-  for (const script of [SHARE_TASKS_READ_SCRIPT, SHARE_TASKS_WRITE_SCRIPT]) {
+  for (const script of [
+    shareTasksFile.script.read,
+    shareTasksFile.script.write,
+  ]) {
     expect(script).toContain("/workspace/state/share");
     expect(script).toContain("flock");
   }
   // A write compares under the exclusive lock, then renames a temporary file.
-  expect(SHARE_TASKS_WRITE_SCRIPT).toContain("flock -x");
-  expect(SHARE_TASKS_WRITE_SCRIPT).toMatch(/cat > "\$t"\nmv -f "\$t"/);
-  expect(SHARE_TASKS_READ_SCRIPT).toContain("flock -s");
+  expect(shareTasksFile.script.write).toContain("flock -x");
+  expect(shareTasksFile.script.write).toMatch(/cat > "\$t"\nmv -f "\$t"/);
+  expect(shareTasksFile.script.read).toContain("flock -s");
 });
 
 test("no file reads as an empty list; a write creates it and reads back", async () => {
   const box = fakeContainer();
-  const first = await readShareTasks(box);
+  const first = await shareTasksFile.read(box);
   expect(first).toEqual({ digest: null, file: emptyShareTasksFile() });
   const next = withTask({ ...first.file, revision: 1 }, "t-abcd1234");
-  const written = await writeShareTasks(box, first.digest, next);
+  const written = await shareTasksFile.write(box, first.digest, next);
   expect(written.status).toBe("written");
-  const again = await readShareTasks(box);
+  const again = await shareTasksFile.read(box);
   expect(again.file).toEqual(next);
   expect(written).toEqual({ status: "written", digest: again.digest! });
 });
 
 test("a write based on an old version is a conflict and writes nothing", async () => {
   const box = fakeContainer();
-  const read = await readShareTasks(box);
-  await writeShareTasks(box, read.digest, withTask(read.file, "t-aaaa1111"));
-  const stale = await writeShareTasks(
+  const read = await shareTasksFile.read(box);
+  await shareTasksFile.write(
+    box,
+    read.digest,
+    withTask(read.file, "t-aaaa1111"),
+  );
+  const stale = await shareTasksFile.write(
     box,
     read.digest,
     withTask(read.file, "t-bbbb2222"),
   );
   expect(stale).toEqual({ status: "conflict" });
-  expect((await readShareTasks(box)).file.tasks.map((t) => t.id)).toEqual([
+  expect((await shareTasksFile.read(box)).file.tasks.map((t) => t.id)).toEqual([
     "t-aaaa1111",
   ]);
 });
@@ -79,12 +80,12 @@ test("two Worlds writing at once: the second re-reads and keeps both changes", a
       withTask({ ...emptyShareTasksFile(), revision: 1 }, "t-bbbb2222"),
     );
   };
-  const update = await updateShareTasks(box, (file) => ({
+  const update = await shareTasksFile.update(box, (file) => ({
     file: withTask(file, "t-aaaa1111"),
     result: "added",
   }));
   expect(update.status).toBe("written");
-  const read = await readShareTasks(box);
+  const read = await shareTasksFile.read(box);
   expect(read.file.tasks.map((t) => t.id)).toEqual([
     "t-bbbb2222",
     "t-aaaa1111",
@@ -100,7 +101,7 @@ test("a change refused on the re-read version writes nothing", async () => {
       withTask({ ...emptyShareTasksFile(), revision: 1 }, "t-bbbb2222"),
     );
   };
-  const update = await updateShareTasks(box, (file) =>
+  const update = await shareTasksFile.update(box, (file) =>
     file.tasks.length > 0
       ? { refused: "The list is taken." }
       : { file: withTask(file, "t-aaaa1111"), result: null },
@@ -124,7 +125,7 @@ test("a file that keeps changing gives up after a bounded number of tries", asyn
     box.beforeWrite = interfere;
   };
   box.beforeWrite = interfere;
-  const update = await updateShareTasks(box, (file) => ({
+  const update = await shareTasksFile.update(box, (file) => ({
     file,
     result: null,
   }));
@@ -134,21 +135,21 @@ test("a file that keeps changing gives up after a bounded number of tries", asyn
 
 test("a malformed, busy or unconfirmed file is refused plainly", async () => {
   const bad = fakeContainer({ text: "{nope" });
-  await expect(readShareTasks(bad)).rejects.toThrow("not JSON");
+  await expect(shareTasksFile.read(bad)).rejects.toThrow("not JSON");
   const busy = fakeContainer();
   busy.failWith = 75;
-  await expect(readShareTasks(busy)).rejects.toThrow("busy");
+  await expect(shareTasksFile.read(busy)).rejects.toThrow("busy");
   await expect(
-    writeShareTasks(busy, null, emptyShareTasksFile()),
-  ).rejects.toBeInstanceOf(ShareTasksFileError);
+    shareTasksFile.write(busy, null, emptyShareTasksFile()),
+  ).rejects.toBeInstanceOf(ShareFileError);
   const odd = fakeContainer();
   odd.runInput = async () => ({ code: 0, stdout: "maybe\n" });
   await expect(
-    writeShareTasks(odd, null, emptyShareTasksFile()),
+    shareTasksFile.write(odd, null, emptyShareTasksFile()),
   ).rejects.toThrow("did not confirm");
   // World never sends a file it would refuse to read back.
   await expect(
-    writeShareTasks(fakeContainer(), null, {
+    shareTasksFile.write(fakeContainer(), null, {
       ...emptyShareTasksFile(),
       tasks: [
         {

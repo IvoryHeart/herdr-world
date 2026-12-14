@@ -34,30 +34,27 @@ import {
   shareTaskTitle,
   shareTaskWorktree,
 } from "../../../../shared/shareTasks";
-import type { LedgerStore } from "../../world/world-ledger";
+import { fields } from "../../../../shared/shareFields";
 import {
-  readShareTasks,
-  type ShareTasksHost,
-  type ShareTasksVersion,
-} from "./file";
-import { recordShareTask } from "./history";
-import { type ShareTasksChange, updateShareTasks } from "./update";
-import type { ShareTasksTarget, ShareTaskWatch } from "./watch";
+  admitShareTarget,
+  makeShareChange,
+  plainError,
+  type ShareChangeOutcome,
+  type ShareChangePorts,
+} from "../change";
+import { recordShareChange } from "../history";
+import type { ShareFileChange, ShareHost } from "../state-file";
+import { parseShareTarget, type ShareTarget } from "../target";
+import { shareTasksFile } from "./file";
+import type { ShareTaskWatch } from "./watch";
 import {
   addShareWorktree,
   removeShareWorktree,
   shareRepositoryName,
 } from "./worktree";
 
-type ListEntity = {
-  kind: "share_tasks";
-  connection_id: string;
-  generation: number;
-};
-type TaskEntity = Omit<ListEntity, "kind"> & {
-  kind: "share_task";
-  task_id: string;
-};
+type ListEntity = ShareTarget & { kind: "share_tasks" };
+type TaskEntity = ShareTarget & { kind: "share_task"; task_id: string };
 
 /** The task fields a command changes without a value of its own. */
 const PLAIN_FIELDS = [
@@ -94,32 +91,13 @@ export type ShareTaskCommand =
       value: "";
     };
 
-export type ShareTaskResult = {
+export type ShareTaskResult = ShareChangeOutcome & {
   id: string;
-  state: "stored" | "refused" | "failed";
-  detail?: string;
   /** The task the command made or changed. */
   task_id?: string;
 };
 
-type Fields = Record<string, unknown>;
-const fields = (value: unknown): Fields | null =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Fields)
-    : null;
-
 const INVALID = "That share task command is not valid.";
-
-function target(entity: Fields): ShareTasksTarget | null {
-  const { connection_id: id, generation } = entity;
-  return typeof id === "string" &&
-    id.length > 0 &&
-    id.length <= 256 &&
-    Number.isSafeInteger(generation) &&
-    (generation as number) >= 0
-    ? { connection_id: id, generation: generation as number }
-    : null;
-}
 
 const isPlain = (field: unknown): field is PlainField =>
   PLAIN_FIELDS.some((each) => each === field);
@@ -133,7 +111,7 @@ export function parseShareTaskCommand(
   if (entity?.kind !== "share_tasks" && entity?.kind !== "share_task")
     return null;
   const id = input?.id;
-  const at = target(entity);
+  const at = parseShareTarget(entity);
   if (typeof id !== "string" || !id || id.length > 64 || !at)
     throw new Error(INVALID);
   if (entity.kind === "share_tasks") {
@@ -170,52 +148,26 @@ export function parseShareTaskCommand(
   return { id, entity: task, field: input.field, expected, value: "" };
 }
 
-export type ShareTaskPorts = {
-  now(): number;
+export type ShareTaskPorts = ShareChangePorts & {
   /** A fresh task id (`t-` and eight lowercase letters or digits). */
   newTaskId(): string;
-  /** This World's person (`person.ts`). */
-  person(): Promise<Person>;
-  /** The ready generation of a shared container's connection, else null. */
-  generation(connectionId: string): number | null;
-  /** The container's core host, or null when World cannot reach it. */
-  host(connectionId: string): ShareTasksHost | null;
   /** The task lists World holds; a write is remembered as its observation. */
-  watch: {
-    current(target: ShareTasksTarget): ShareTasksVersion | null;
-    remember(target: ShareTasksTarget, version: ShareTasksVersion): void;
-    /** Write a started run's terminal on the next read (`watch.ts`). */
-    bindLater: ShareTaskWatch["bindLater"];
-  };
-  ledger(): LedgerStore;
-  /** Publish World under a new revision for this connection. */
-  publish(target: ShareTasksTarget): void;
-  log(message: string): void;
+  watch: Pick<ShareTaskWatch, "current" | "remember" | "bindLater">;
 };
 
-const RECONNECTED = "This shared container reconnected since; look again.";
 const CHANGED = "This task changed since you looked; look again.";
 const GONE = "That task no longer exists.";
 const KEPT_CHANGING =
   "The share's task list kept changing; look again and retry.";
 
-/** Why World refuses the target at once, or its host. */
-function admit(
-  ports: ShareTaskPorts,
-  at: ShareTasksTarget,
-): ShareTasksHost | string {
-  if (ports.generation(at.connection_id) !== at.generation) return RECONNECTED;
-  return (
-    ports.host(at.connection_id) ?? "World cannot reach the shared container."
-  );
-}
+type ShareTasksChange = ShareFileChange<ShareTasksFile, string>;
 
 /** The one task a change edits, re-checked against what the view showed. */
 function editTask(
   command: Exclude<ShareTaskCommand, { field: "create" }>,
   me: Person,
   now: number,
-): ShareTasksChange<string> {
+): ShareTasksChange {
   return (file) => {
     const task = file.tasks.find((each) => each.id === command.entity.task_id);
     if (!task) return { refused: GONE };
@@ -236,7 +188,7 @@ function editTask(
 }
 
 /** Add the new task, if the list still has room and the id is free. */
-function addTask(task: ShareTask): ShareTasksChange<string> {
+function addTask(task: ShareTask): ShareTasksChange {
   return (file: ShareTasksFile) => {
     if (file.tasks.length >= SHARE_TASK_LIMITS.tasks)
       return {
@@ -266,13 +218,10 @@ const SUMMARIES: Record<
 
 /** The share task commands over their ports; see the module note. */
 export function createShareTaskCommands(ports: ShareTaskPorts) {
-  const plain = (detail: unknown) =>
-    detail instanceof Error ? detail.message : String(detail);
-
   async function create(
     command: Extract<ShareTaskCommand, { field: "create" }>,
     me: Person,
-    host: ShareTasksHost,
+    host: ShareHost,
   ): Promise<ShareTaskResult> {
     const at = command.entity;
     const known = ports.watch.current(at);
@@ -290,7 +239,7 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
       connectionId: at.connection_id,
       command: "share.task.create",
     };
-    const changeId = await recordShareTask(ports.ledger(), {
+    const changeId = await recordShareChange(ports.ledger(), {
       ...entry,
       summary: `${me.name} is creating “${title}”`,
     });
@@ -300,7 +249,7 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
     try {
       await addShareWorktree(host, repository, id);
       made = true;
-      const update = await updateShareTasks(
+      const update = await shareTasksFile.update(
         host,
         addTask({
           id,
@@ -323,10 +272,10 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
           detail: update.status === "refused" ? update.detail : KEPT_CHANGING,
         };
     } catch (error) {
-      result = { id: command.id, state: "failed", detail: plain(error) };
+      result = { id: command.id, state: "failed", detail: plainError(error) };
       // A write that did not answer plainly may have landed: read again.
       if (made) {
-        const after = await readShareTasks(host).catch(() => null);
+        const after = await shareTasksFile.read(host).catch(() => null);
         if (after?.file.tasks.some((task) => task.id === id)) {
           ports.watch.remember(at, after);
           result = { id: command.id, state: "stored", task_id: id };
@@ -342,10 +291,10 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
     if (made && !keepWorktree && result.state !== "stored")
       await removeShareWorktree(host, repository, id).catch((error) =>
         ports.log(
-          `A share task's worktree was not taken back: ${plain(error)}`,
+          `A share task's worktree was not taken back: ${plainError(error)}`,
         ),
       );
-    await recordShareTask(ports.ledger(), {
+    await recordShareChange(ports.ledger(), {
       ...entry,
       id: changeId,
       summary:
@@ -353,7 +302,7 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
           ? `${me.name} created “${title}” on branch ${shareTaskBranch(id)}`
           : `${me.name} did not create “${title}”: ${result.detail}`,
     }).catch((error) =>
-      ports.log(`Share task history not settled: ${plain(error)}`),
+      ports.log(`Share task history not settled: ${plainError(error)}`),
     );
     if (result.state === "stored") ports.publish(at);
     return result;
@@ -362,7 +311,7 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
   async function edit(
     command: Exclude<ShareTaskCommand, { field: "create" }>,
     me: Person,
-    host: ShareTasksHost,
+    host: ShareHost,
   ): Promise<ShareTaskResult> {
     const at = command.entity;
     const taskId = at.task_id;
@@ -383,60 +332,23 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
         detail: CHANGED,
         task_id: taskId,
       };
-    const title = shown?.title ?? taskId;
-    const summary = SUMMARIES[command.field];
-    const entry = {
-      at: ports.now(),
+    const what = SUMMARIES[command.field](shown?.title ?? taskId, command);
+    const outcome = await makeShareChange<ShareTasksFile>(ports, {
+      at,
       person: me,
-      connectionId: at.connection_id,
       command: `share.task.${command.field}`,
-    };
-    const changeId = await recordShareTask(ports.ledger(), {
-      ...entry,
-      summary: `${me.name} ${summary(title, command)} (sending)`,
+      what,
+      write: () =>
+        shareTasksFile.update(host, editTask(command, me, ports.now())),
+      remember: (version) => ports.watch.remember(at, version),
     });
-    let result: ShareTaskResult;
-    try {
-      const update = await updateShareTasks(
-        host,
-        editTask(command, me, ports.now()),
-      );
-      if (update.status === "written") {
-        ports.watch.remember(at, update.version);
-        result = { id: command.id, state: "stored", task_id: taskId };
-      } else
-        result = {
-          id: command.id,
-          state: "refused",
-          detail: update.status === "refused" ? update.detail : KEPT_CHANGING,
-          task_id: taskId,
-        };
-    } catch (error) {
-      result = {
-        id: command.id,
-        state: "failed",
-        detail: plain(error),
-        task_id: taskId,
-      };
-    }
-    await recordShareTask(ports.ledger(), {
-      ...entry,
-      id: changeId,
-      summary:
-        result.state === "stored"
-          ? `${me.name} ${summary(title, command)}`
-          : `${me.name} did not get to: ${summary(title, command)}: ${result.detail}`,
-    }).catch((error) =>
-      ports.log(`Share task history not settled: ${plain(error)}`),
-    );
-    if (result.state === "stored") ports.publish(at);
-    return result;
+    return { id: command.id, ...outcome, task_id: taskId };
   }
 
   return {
     /** Check, record, write with compare-and-swap, publish; see the module note. */
     async submit(command: ShareTaskCommand): Promise<ShareTaskResult> {
-      const host = admit(ports, command.entity);
+      const host = admitShareTarget(ports, command.entity);
       if (typeof host === "string")
         return { id: command.id, state: "refused", detail: host };
       const me = await ports.person();

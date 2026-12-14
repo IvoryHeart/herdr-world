@@ -8,7 +8,7 @@
  */
 
 import { SHARE_TASK_ID, SHARE_TASKS_ROOT } from "../../../../shared/shareTasks";
-import type { ShareTasksHost } from "./file";
+import type { ShareHost } from "../state-file";
 
 /** A repository folder name directly under `/workspace`. */
 const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
@@ -70,7 +70,7 @@ const input = (repository: string, taskId: string) => {
 
 /** Make the task's branch and worktree; throws with the reason if it can't. */
 export async function addShareWorktree(
-  host: ShareTasksHost,
+  host: ShareHost,
   repository: string,
   taskId: string,
 ): Promise<void> {
@@ -92,7 +92,7 @@ export async function addShareWorktree(
 
 /** Take back the branch and worktree of a task that was never written. */
 export async function removeShareWorktree(
-  host: ShareTasksHost,
+  host: ShareHost,
   repository: string,
   taskId: string,
 ): Promise<void> {
