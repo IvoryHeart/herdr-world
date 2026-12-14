@@ -150,6 +150,20 @@ describe("remote endpoint over SSH", () => {
     );
   });
 
+  test("a host's socket path that ssh would expand is refused", () => {
+    expect(remoteCoreEndpointResult(0, "/run/core/c.sock")).toBe(
+      "/run/core/c.sock",
+    );
+    for (const socket of [
+      "/tmp/x-${HERDR_WORLD_PASSWORD}/c.sock",
+      "/tmp/$HOME/c.sock",
+      "/tmp/%h/c.sock",
+    ])
+      expect(() => remoteCoreEndpointResult(0, socket)).toThrow(
+        CoreEndpointRefusedError,
+      );
+  });
+
   test("a session name cannot inject shell", () => {
     for (const bad of ["a;b", "$(x)", "../x", "a b", ""])
       expect(() => remoteCoreEndpointCommand(bad, "")).toThrow(

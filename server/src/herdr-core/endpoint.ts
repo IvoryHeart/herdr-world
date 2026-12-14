@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { isLiteralForwardPath } from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
 import { CoreUnavailableError } from "./client";
 
@@ -146,7 +147,11 @@ export function remoteCoreEndpointResult(code: number, stdout: string): string {
       `reading the remote core.lock failed (${code})`,
     );
   const socket = parseLock(stdout, "the remote core.lock");
-  if (!/^\/[\x21-\x7e]+$/.test(socket) || /[:\\\s]/.test(socket))
+  if (
+    !/^\/[\x21-\x7e]+$/.test(socket) ||
+    /[:\\\s]/.test(socket) ||
+    !isLiteralForwardPath(socket)
+  )
     throw new CoreEndpointRefusedError(
       "the remote core socket path cannot be forwarded",
     );

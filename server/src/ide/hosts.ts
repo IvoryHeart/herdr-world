@@ -1,4 +1,5 @@
 import {
+  isLiteralForwardPath,
   SSH_NONINTERACTIVE_ARGS,
   validateSshDestination,
 } from "../terminal/ssh-command";
@@ -94,6 +95,10 @@ export function systemHostRun(environment = process.env): IdeHostRun {
  */
 export function systemForward(environment = process.env): IdeForward {
   return (destination, remoteSocket, localSocket) => {
+    // The host reports this path. One that ssh would expand is never
+    // forwarded: World detaches as for a connection that ended at once.
+    if (!isLiteralForwardPath(remoteSocket))
+      return { exited: Promise.resolve(null), kill() {} };
     const child = Bun.spawn(
       [
         "ssh",

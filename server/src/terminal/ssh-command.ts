@@ -210,6 +210,14 @@ export function sshMasterCheckArgv(
 }
 
 /**
+ * Whether ssh takes a forwarded socket path as it stands. OpenSSH expands
+ * `${NAME}` from its own environment and `%` tokens in these paths, so a path
+ * a host reports could make it send that host a secret of World's.
+ */
+export const isLiteralForwardPath = (path: string): boolean =>
+  !/[$%]/.test(path);
+
+/**
  * A stream-local forward. `trustedArgs` are options World derives itself
  * (a share container's login route), never a profile's or a person's text.
  */
@@ -231,6 +239,8 @@ export function sshTunnelArgv(
     "-N",
   ];
   for (const forward of forwards) {
+    if (!isLiteralForwardPath(forward.remote))
+      throw new Error("ssh would expand the remote socket path");
     argv.push("-L", `${forward.local}:${forward.remote}`);
   }
   argv.push("--", validateSshDestination(destination));
