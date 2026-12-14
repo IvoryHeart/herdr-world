@@ -107,6 +107,18 @@ export function Protections({ hardening }: { hardening: readonly string[] }) {
   );
 }
 
+/** What each state of the registry is called. */
+const SUPPORT_WORDS: Record<HarnessListing["support"]["state"], string> = {
+  supported: "Supported",
+  planned: "Planned",
+  not_supported: "Not supported",
+};
+
+/**
+ * Which agents can run in a shared container now, and for each that cannot,
+ * whether it is planned or not supported and why, as the service's registry
+ * says it.
+ */
 export function HarnessSupport({
   harnesses,
 }: {
@@ -121,11 +133,21 @@ export function HarnessSupport({
       <p className="share-note">
         {supported.length
           ? `${supported.map((h) => harnessName(h.id)).join(", ")} can run now.`
-          : "No agent can run yet."}{" "}
-        {later.length
-          ? `Planned: ${later.map((h) => harnessName(h.id)).join(", ")}.`
-          : ""}
+          : "No agent can run yet."}
       </p>
+      {later.length ? (
+        <details className="share-protections" data-field="harnesses-later">
+          <summary>Agents that can't run yet</summary>
+          <ul>
+            {later.map(({ id, support }) => (
+              <li key={id} data-harness-support={support.state}>
+                <b>{harnessName(id)}</b>: {SUPPORT_WORDS[support.state]}
+                {support.reason ? `. ${support.reason}` : "."}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </div>
   );
 }
