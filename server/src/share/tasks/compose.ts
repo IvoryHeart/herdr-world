@@ -30,14 +30,20 @@ export type ShareTasksServicePorts = ShareSource & {
 
 /** See the module note. */
 export function composeShareTasks(ports: ShareTasksServicePorts) {
-  let me: Person = sharePerson(ports.worldKey, "");
-  const person = async () => {
+  const { world, keep } = ports.identity;
+  let me: Person = sharePerson(world, "");
+  const named = async () => {
     try {
-      me = sharePerson(ports.worldKey, (await ports.titleSuffix()) ?? "");
+      me = sharePerson(world, (await ports.titleSuffix()) ?? "");
     } catch (error) {
       ports.log(`World kept its share name: ${String(error)}`);
     }
     return me;
+  };
+  /** This World's person, once its identity is stored: from now on it is used. */
+  const person = async () => {
+    await keep();
+    return named();
   };
   const common = {
     now: ports.now,
@@ -57,10 +63,12 @@ export function composeShareTasks(ports: ShareTasksServicePorts) {
     runs: createShareTaskRuns(common),
     /** What every share command acts through, the driver commands included. */
     ports: common,
+    /** This World's person for another World to keep; throws if it can't be stored. */
+    person,
     /** This World's person, as last known. */
     me: () => me,
     /** Read this World's name again before a publication (async settings). */
-    refreshPerson: person,
+    refreshPerson: named,
     /** Every shared container's task list, with this World's person. */
     published: (
       connections: Parameters<ShareTaskWatch["published"]>[0],

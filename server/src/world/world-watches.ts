@@ -11,6 +11,7 @@ import { MemoryWatch, type MemoryShelves } from "./memory-watch";
 import { PullRequestWatch, roomPullRequestReader } from "./pull-request-watch";
 import { type ShareCoreServices, shareHosts } from "../share/hosts";
 import { shareSource } from "../share/source";
+import type { ShareWorldId } from "../share/world-id";
 
 type HostWatchDeps<Runtime extends { operations: unknown }> = Parameters<
   typeof watchPublishedHosts<Runtime>
@@ -47,6 +48,8 @@ export function watchWorld<
       ShareCoreServices;
     /** This World instance, whose per-launch files a host sweep may delete. */
     world?: string;
+    /** Who this World is in its shares; absent where nothing is shared. */
+    shareWorld?: ShareWorldId;
     /** Tells every browser; a re-read that advanced the revision is announced. */
     broadcast(line: string, kind: "world-invalidation"): void;
     /** A published pull request changed: advance World's revision. */
@@ -114,7 +117,7 @@ export function watchWorld<
     },
     publish: deps.publish,
   });
-  const shareTasks = deps.world
+  const shareTasks = deps.shareWorld
     ? shareSource(
         {
           scheduler: deps.scheduler,
@@ -123,7 +126,7 @@ export function watchWorld<
           publish: deps.publish,
         },
         shareHosts(deps.core),
-        deps.world,
+        deps.shareWorld,
       )
     : null;
   return {

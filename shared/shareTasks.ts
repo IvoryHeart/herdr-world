@@ -30,14 +30,16 @@ export const SHARE_TASKS_ROOT = "/workspace/tasks";
 /** A task id: World makes it, and it names the task's branch and worktree. */
 export const SHARE_TASK_ID = /^t-[a-z0-9]{8}$/;
 
-/** A World's identity in a share: World's own key, never a path or host. */
+/** A World's identity in a share: random, never a path, host or account. */
 const WORLD_KEY = /^[a-z0-9]{8,64}$/;
 
+export const isShareWorld = (value: unknown): value is string =>
+  typeof value === "string" && WORLD_KEY.test(value);
+
 /**
- * A person in a share: the World they use and the name it shows. Until the
- * Tailscale identity lands (task 3.2) both come from World's own identity
- * (`server/src/share/person.ts`); two people are the same person
- * exactly when their World is the same.
+ * A person in a share: the World they use and the name it shows
+ * (`server/src/share/person.ts`). Two people are the same person exactly
+ * when their World is the same; a grant ties it to their Tailscale login.
  */
 export type Person = { world: string; name: string };
 
@@ -132,8 +134,7 @@ export function shareTaskBody(value: unknown): string | null {
 export function parsePerson(value: unknown): Person | null {
   const item = fields(value);
   return item &&
-    typeof item.world === "string" &&
-    WORLD_KEY.test(item.world) &&
+    isShareWorld(item.world) &&
     line(item.name, SHARE_TASK_LIMITS.name)
     ? { world: item.world, name: item.name }
     : null;

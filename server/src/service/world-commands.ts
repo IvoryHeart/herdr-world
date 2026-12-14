@@ -265,7 +265,7 @@ export function composeWorldPublication(
   const sharing: SharingSlot = {
     service: null,
     containerKey,
-    person: async () => (await shareTasks?.refreshPerson()) ?? null,
+    person: async () => (await shareTasks?.person()) ?? null,
   };
   // Who drives a share's terminals: published as `share_drivers`.
   const shareDrivers =

@@ -1866,7 +1866,7 @@ test("grouping: a shared container's share is published once and every view and 
 async function twoSharingWorlds() {
   const box = fakeContainer({ repositories: ["checkout-api"] });
   const clock = { now: 50_000 };
-  const shareWorld = (worldKey: string) => {
+  const shareWorld = (world: string) => {
     const scheduler = fakeScheduler();
     const hosts = {
       shared: (id: string) => id === shareCore.id,
@@ -1884,7 +1884,7 @@ async function twoSharingWorlds() {
             publish,
           },
           hosts,
-          worldKey,
+          { world, keep: async () => {} },
         ),
     };
   };

@@ -7,6 +7,7 @@
 
 import { ShareDriverWatch } from "./drivers/watch";
 import type { ShareHosts } from "./hosts";
+import type { ShareWorldId } from "./world-id";
 import type { ShareWatchPorts } from "./state-watch";
 import { ShareTaskWatch } from "./tasks/watch";
 
@@ -16,22 +17,22 @@ export type ShareSource = {
   /** Who drives each shared container's terminals (`drivers/watch.ts`). */
   drivers: ShareDriverWatch;
   hosts: ShareHosts;
-  /** This World's instance key (`launchWorldKey`). */
-  worldKey: string;
+  /** Who this World is in its shares. */
+  identity: ShareWorldId;
 };
 
 /** The watches of every shared container's files, over its own host. */
 export function shareSource(
   ports: Pick<ShareWatchPorts, "scheduler" | "now" | "watching" | "publish">,
   hosts: ShareHosts,
-  worldKey: string,
+  identity: ShareWorldId,
 ): ShareSource {
   const shared = { ...ports, shared: hosts.shared, host: hosts.host };
   const watch = new ShareTaskWatch(shared);
   return {
     watch,
-    drivers: new ShareDriverWatch(shared, watch, worldKey),
+    drivers: new ShareDriverWatch(shared, watch, identity.world),
     hosts,
-    worldKey,
+    identity,
   };
 }
