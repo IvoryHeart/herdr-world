@@ -64,6 +64,19 @@ test("each share command is admitted by world.command and read exactly", () => {
   ).toMatchObject({ confirmed: false });
 });
 
+test("join is a permission of its own, kept in the one order shown", () => {
+  const asked = { ...scopes, value: ["drive:approve", "join", "view"] };
+  admitVerb(registeredVerb("rpc", "world.command"), asked, {
+    actor: "browser",
+    authorized: () => true,
+    capabilities: () => new Set(["world"]),
+    preconditions: () => true,
+  });
+  expect(parseShareCommand(asked)).toMatchObject({
+    scopes: ["view", "join", "drive:approve"],
+  });
+});
+
 test("a command about something else is left alone; a wrong share command is refused", () => {
   for (const other of [null, [], "x", {}, { entity: { kind: "setting" } }])
     expect(parseShareCommand(other)).toBeNull();

@@ -7,10 +7,15 @@
 import type { ContainerEngineId } from "./containerEngine";
 import type { ShareAccess, ShareRole } from "./hostShare";
 
-/** What a grant may allow, each off unless granted, in the order shown. */
+/**
+ * What a grant may allow, each off unless granted, in the order shown. Only
+ * `join` opens the container: its one account is full control of it, so no
+ * other scope ever does (design, decision 7).
+ */
 export const SHARE_SCOPES = [
   "view",
   "ask",
+  "join",
   "drive:prompt",
   "drive:approve",
 ] as const;

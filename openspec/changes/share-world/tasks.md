@@ -35,7 +35,7 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 ## 3. Reach over Tailscale (P1)
 
-- [ ] 3.1 The recipient's way into pair-box: their OpenSSH stream through the sharer's peer listener to the fixed `sshd -i` exec (design D14, which replaces the earlier "container as a tailnet node"); needs the decision on which scopes open it.
+- [ ] 3.1 The recipient's way into pair-box: their OpenSSH stream through the sharer's peer listener to the fixed `sshd -i` exec (design D14, which replaces the earlier "container as a tailnet node"), opened by the scope `join` only.
 - [ ] 3.2 Tailscale identity adapter (`WhoIs`) as a listed integration; World's grant decides scopes (done: `server/src/share/identity/`, `tailscale whois --json` and `status --json` through the bounded process port, parsed strictly against Tailscale's source, listed under Integrations → Containers once installed; still to do: check it against a real Tailscale, which was not installed where this was built).
 - [x] 3.4 A run's end grace without comparing two Worlds' clocks (done: design, decided for tasks 2.5 and 2.6, item 5: each World counts it on its own injected clock from when it first saw the claim (`server/src/share/first-seen.ts`, `server/src/share/tasks/watch.ts`); a run terminal whose write met three conflicts or got no answer is kept by the World that started it and written on its next read (`bindLater`), and a claim that names no terminal is kept while an agent is live in the task's worktree; tested with a second World a day ahead and a day behind, and with a clock set back).
 - [ ] 3.3 View-only summaries of chosen rooms of a person's own islands, read-only, no socket.

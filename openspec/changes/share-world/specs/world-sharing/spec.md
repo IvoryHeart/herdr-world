@@ -156,12 +156,17 @@ Each task SHALL have its own worktree and branch in pair-box. Code SHALL leave p
 
 ### Requirement: Grants, scopes and the driver lock
 
-A share grant SHALL name the person and the scopes: `view`, `ask`, `drive:prompt` and `drive:approve`, each off unless granted. Driving SHALL need the driver lock, held by one person at a time, and SHALL be allowed only into pair-box's plain shells or into an agent whose owner is present and agrees. Each driven input SHALL be recorded with the driver.
+A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `drive:prompt` and `drive:approve`, each off unless granted. Only `join` SHALL open pair-box, whose shared account is full control of it; no other scope, alone or together, SHALL. Driving SHALL need the driver lock, held by one person at a time, and SHALL be allowed only into pair-box's plain shells or into an agent whose owner is present and agrees. Each driven input SHALL be recorded with the driver.
 
 #### Scenario: Driving someone else's agent
 
 - **WHEN** Dev B tries to type into Dev A's agent while Dev A has not agreed
 - **THEN** World refuses and offers a handover to Dev B's own agent instead
+
+#### Scenario: Every scope but join
+
+- **WHEN** Dev B holds `view`, `ask`, `drive:prompt` and `drive:approve` but not `join`
+- **THEN** Dev A's World refuses to open pair-box for Dev B
 
 #### Scenario: Approve is separate
 

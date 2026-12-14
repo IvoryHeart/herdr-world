@@ -142,7 +142,7 @@ Dev B's World ──tailnet (WireGuard)──> Dev A's World, peer listener ─�
 - **What is checked, in order, before the body is read:** path and method, proxy and `Origin` headers, the rate limit for the address, identity, grant. The grant is checked again after the body is read and again before anything is changed, so a revoke in between wins. Nothing about an identity is cached.
 - **No fallback.** Tailscale missing, stopped, signed out, slow or printing something World does not recognize means refused, with one plain reason in Dev A's World. The caller gets one answer for every refusal; only the invited person on their pinned computer is told that the share was revoked.
 - **What each side trusts.** The tailnet's control plane for "which login and node owns this address", Dev A's World for the questions it lists, and nothing that came from pair-box. Another program on Dev B's computer reaches Dev A's peer listener with Dev B's identity; Tailscale identifies computers, not programs, so that is inside what Dev A grants to Dev B.
-- **Opening pair-box itself (task 3.1, not built).** The same listener would carry Dev B's OpenSSH stream to the fixed `sshd -i` exec, so pair-box stays without a port or a tailnet identity, and ending the stream ends the login. Until then a recipient's host is refused in plain words and never opened on this computer's own engine. With one shared account a login is full control of the container, so `view` alone must not open it (decision 2 below).
+- **Opening pair-box itself (task 3.1, not built).** The same listener would carry Dev B's OpenSSH stream to the fixed `sshd -i` exec, so pair-box stays without a port or a tailnet identity, and ending the stream ends the login. Until then a recipient's host is refused in plain words and never opened on this computer's own engine. With one shared account a login is full control of the container, so only the scope `join` opens it (decision 7 below).
 - **Letters from Dev A to Dev B's agents.** Dev B's World cannot be dialled, so version 1 shows Dev A's questions to Dev B, not the reverse. The reverse needs Dev B's World to push over its own outbound connection.
 
 ### D15. Shares, grants and what each command does
@@ -203,7 +203,6 @@ The lock is coordination between Worlds, not a security boundary. Anyone who can
 ## Open decisions (maintainer)
 
 1. The two new tables need the maintainer's approval in the pull request (AGENTS.md, storage catalog rule).
-2. Which scopes open pair-box itself (D14). One shared account makes any login full control, so either all of `view`, `drive:prompt` and `drive:approve` are needed (assumed until decided) or a separate `join` scope is added.
 
 ## Risks
 
