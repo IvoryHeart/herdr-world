@@ -215,6 +215,20 @@ test("a branch not checked out in the container moves only by a compare-and-swap
   );
 });
 
+test("a secret inside a binary blob the new commits add refuses the push too", async () => {
+  const state = {
+    ...initialState(top),
+    newBlob: `\u0000\u0001${token}\u0000`,
+  };
+  const fake = updateWorld(state);
+  const preview = await previewPush(repository(), target, ports(fake.process));
+  expect(preview).toMatchObject({
+    status: "refused",
+    reason:
+      "World found what looks like a secret, so this wasn't pushed: src/a.ts: Slack token.",
+  });
+});
+
 test("a secret in a blob the new commits add refuses the push by path and kind, never the secret", async () => {
   const state = {
     ...initialState(top),

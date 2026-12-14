@@ -28,6 +28,7 @@ import {
   type PairBoxCopy as Copier,
   pairBoxCopy,
 } from "./pair-box-copy";
+import { OPAQUE_KIND } from "./secret-scan";
 import {
   bundleTip,
   findingsSentence,
@@ -53,9 +54,10 @@ export function findingsReason(
   findings: string[],
   done = "copied",
 ): string | null {
-  return findings.length
-    ? `World found what looks like a secret, so this wasn't ${done}: ${findingsSentence(findings)}.`
-    : null;
+  if (findings.length === 0) return null;
+  if (findings.every((finding) => finding.endsWith(OPAQUE_KIND)))
+    return `World can't look inside compressed archives to check them for secrets, so this wasn't ${done}: ${findingsSentence(findings)}.`;
+  return `World found what looks like a secret, so this wasn't ${done}: ${findingsSentence(findings)}.`;
 }
 
 /** Refuse an item whose scan found anything, naming each path and kind. */

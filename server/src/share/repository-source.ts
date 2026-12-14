@@ -7,7 +7,8 @@
  * The scan reads the branch's tip as committed (not the working folder), and
  * the copy-in sends only that tip commit (`bundleTip`), never older history,
  * so the scan covers everything that enters the container; it is bounded by
- * file count and size, and binary files are skipped. Every git call is a fixed argv through the injected process.
+ * file count and size. Binary files are scanned as bytes, a symlink's target
+ * as text, and a submodule has no object in the bundle. Every git call is a fixed argv through the injected process.
  */
 import { stat } from "node:fs/promises";
 import { basename, isAbsolute, join, normalize } from "node:path";
@@ -24,7 +25,7 @@ import {
   localGit,
   QUIET_WRITE,
 } from "./git-history";
-import { secretFileKind, secretKindsIn } from "./secret-scan";
+import { contentKindsIn, secretFileKind } from "./secret-scan";
 
 /** Most blobs the scan reads; a larger set is refused. */
 export const MAX_SCAN_FILES = 20_000;
@@ -114,7 +115,7 @@ type TrackedFile = { mode: string; oid: string; size: number; path: string };
 /** One blob the scan reads: its object id, size in bytes and a path it has. */
 export type ScannedBlob = { oid: string; size: number; path: string };
 
-/** @internal Parses `git ls-tree -r -z -l`: blobs only, symlinks and submodules left out. */
+/** @internal Parses `git ls-tree -r -z -l`: blobs only (symlinks included), submodules left out. */
 export function parseTree(output: string): TrackedFile[] {
   const files: TrackedFile[] = [];
   for (const record of output.split("\0")) {
@@ -122,8 +123,10 @@ export function parseTree(output: string): TrackedFile[] {
     const tab = record.indexOf("\t");
     const [mode, type, oid, size] = record.slice(0, tab).split(/ +/);
     const path = record.slice(tab + 1);
-    // 120000 is a symlink (its "content" is a link target), 160000 a submodule.
-    if (type !== "blob" || mode === "120000" || !oid || !size) continue;
+    // A symlink (120000) is a blob whose content is its target, and the
+    // bundle carries it, so it is scanned as text. A submodule (160000) is
+    // type "commit": no object of it travels, only its path and commit id.
+    if (type !== "blob" || !oid || !size) continue;
     files.push({ mode, oid, size: Number(size), path });
   }
   return files;
@@ -174,9 +177,10 @@ export function exceedsScanBounds(
 
 /**
  * The secrets in the given blobs of the repository at `top`, each as
- * "path: kind": names that are secret files, then text contents the
- * recognizer matches; binary blobs are skipped. The caller checks the
- * bounds first (`exceedsScanBounds`).
+ * "path: kind": names that are secret files, then contents the recognizer
+ * matches. Every blob that travels is read: text, binary (as bytes) and a
+ * symlink's target; a compressed archive is a finding of its own kind. The
+ * caller checks the bounds first (`exceedsScanBounds`).
  */
 export async function scanBlobs(
   process: CopyProcess,
@@ -202,13 +206,11 @@ export async function scanBlobs(
     { tool: "Git", doing: "read the branch's files" },
   );
   const contents = parseBatch(batch.stdout);
-  const decoder = new TextDecoder();
   for (const blob of blobs) {
     const bytes = contents.get(blob.oid);
     if (!bytes)
       throw new CopyInError("failed", `Git couldn't read ${blob.path}.`);
-    if (isBinary(bytes)) continue;
-    for (const kind of secretKindsIn(decoder.decode(bytes)))
+    for (const kind of contentKindsIn(bytes))
       findings.push(`${blob.path}: ${kind}`);
   }
   return findings;

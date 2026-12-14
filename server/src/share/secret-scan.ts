@@ -55,3 +55,41 @@ export function secretFileKind(path: string): string | null {
   if (SSH_KEY_FILE.test(name)) return "private SSH key file";
   return null;
 }
+
+/**
+ * What a finding says about a compressed archive: the recognizer reads bytes
+ * as they are, so a secret inside a compressed stream can't be seen, and
+ * World refuses the file rather than pass what it could not check. Images,
+ * PDFs, fonts and other formats that hold plain bytes are scanned as bytes
+ * and pass when nothing matches.
+ */
+export const OPAQUE_KIND = "compressed archive World can't look inside";
+
+/** The first bytes of the archive formats whose contents are compressed (zip, gzip, bzip2, xz, 7-Zip, zstd). */
+const ARCHIVE_MAGIC: readonly (readonly number[])[] = [
+  [0x50, 0x4b, 0x03, 0x04],
+  [0x50, 0x4b, 0x05, 0x06],
+  [0x1f, 0x8b],
+  [0x42, 0x5a, 0x68],
+  [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00],
+  [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c],
+  [0x28, 0xb5, 0x2f, 0xfd],
+];
+
+/** Whether bytes start like a compressed archive. */
+export function isOpaqueArchive(bytes: Uint8Array): boolean {
+  return ARCHIVE_MAGIC.some((magic) =>
+    magic.every((byte, at) => bytes[at] === byte),
+  );
+}
+
+/**
+ * Every finding in some content, as the kinds to report: archives are named
+ * as such; any other bytes (text or binary) are read through latin1, which
+ * keeps every byte and leaves ASCII as it is, so a key inside a binary file
+ * is still seen and a text file reads as before.
+ */
+export function contentKindsIn(bytes: Uint8Array): string[] {
+  if (isOpaqueArchive(bytes)) return [OPAQUE_KIND];
+  return secretKindsIn(Buffer.from(bytes).toString("latin1"));
+}

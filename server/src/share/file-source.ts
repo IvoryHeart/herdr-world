@@ -12,7 +12,7 @@ import { basename, join, normalize } from "node:path";
 import { exposesHomeSecrets } from "../containers/run-spec";
 import { isFullPath, isPlainName } from "./copy-in-items";
 import { CopyInError, errorCode, refuse } from "./copy-step";
-import { secretFileKind, secretKindsIn } from "./secret-scan";
+import { contentKindsIn, secretFileKind } from "./secret-scan";
 
 /** @internal Largest file one copy-in item may carry. */
 export const MAX_COPY_FILE_BYTES = 16 * 1024 * 1024;
@@ -101,8 +101,7 @@ export function scanFile(path: string, file: StagedFile): string[] {
   const findings: string[] = [];
   const kind = secretFileKind(path);
   if (kind) findings.push(`${path}: ${kind}`);
-  // latin1 keeps every byte, so a key inside a binary file is still seen.
-  for (const found of secretKindsIn(Buffer.from(file.bytes).toString("latin1")))
+  for (const found of contentKindsIn(file.bytes))
     findings.push(`${path}: ${found}`);
   return findings;
 }

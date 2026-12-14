@@ -88,3 +88,19 @@ test("the scan reads text and binary content and names path and kind", async () 
   const file = await stageFile({ path, homeDir: home }, stage);
   expect(scanFile(path, file)).toEqual([`${path}: private key`]);
 });
+
+test("a compressed archive is a finding of its own kind; a PNG-like binary passes", async () => {
+  const zip = join(home, "notes", "backup.zip");
+  await writeFile(
+    zip,
+    Buffer.concat([Buffer.from("PK\u0003\u0004"), Buffer.alloc(30)]),
+  );
+  const png = join(home, "notes", "logo.png");
+  await writeFile(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3, 4]));
+  expect(
+    scanFile(zip, await stageFile({ path: zip, homeDir: home }, stage)),
+  ).toEqual([`${zip}: compressed archive World can't look inside`]);
+  expect(
+    scanFile(png, await stageFile({ path: png, homeDir: home }, stage)),
+  ).toEqual([]);
+});

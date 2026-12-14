@@ -205,12 +205,13 @@ function batch(objects: [oid: string, bytes: Uint8Array][]): Uint8Array {
 
 const text = (value: string) => new TextEncoder().encode(value);
 
-test("the scan reads the branch's tracked files at the commit, skips binaries, symlinks and submodules, and names path and kind", async () => {
+test("the scan reads the branch's tracked files at the commit, binaries and symlink targets too, skips only submodules, and names path and kind", async () => {
   const files: [string, string, Uint8Array][] = [
     ["100644", blob(1), text("export const ok = 1;\n")],
     ["100644", blob(2), text(`const auth = "${token}";\n`)],
     ["100755", blob(3), Buffer.concat([new Uint8Array([0, 1]), text(token)])],
     ["100644", blob(4), text("PORT=8080\n")],
+    ["120000", blob(5), text(`../${token}`)],
   ];
   const fake = fakeCopyProcess((argv, options: CopyProcessOptions) => {
     if (argv.includes("ls-tree"))
@@ -220,13 +221,13 @@ test("the scan reads the branch's tracked files at the commit, skips binaries, s
           ["100644", blob(2), files[1][2].length, "src/auth.ts"],
           ["100755", blob(3), files[2][2].length, "assets/logo.bin"],
           ["100644", blob(4), files[3][2].length, ".env"],
-          ["120000", blob(5), 9, "link"],
+          ["120000", blob(5), files[4][2].length, "link"],
           ["160000", blob(6), 0, "vendor/lib"],
         ]),
       };
     if (argv.includes("cat-file")) {
       expect(options.stdin).toEqual({
-        text: `${blob(1)}\n${blob(2)}\n${blob(3)}\n${blob(4)}\n`,
+        text: `${blob(1)}\n${blob(2)}\n${blob(3)}\n${blob(4)}\n${blob(5)}\n`,
       });
       return { stdout: batch(files.map(([, oid, bytes]) => [oid, bytes])) };
     }
@@ -236,6 +237,8 @@ test("the scan reads the branch's tracked files at the commit, skips binaries, s
   expect(findings).toEqual([
     ".env: environment file",
     "src/auth.ts: GitHub token",
+    "assets/logo.bin: GitHub token",
+    "link: GitHub token",
   ]);
   expect(findings.join(" ")).not.toContain(token);
   expect(fake.calls.map((call) => call.argv)).toEqual([
@@ -252,6 +255,32 @@ test("the scan reads the branch's tracked files at the commit, skips binaries, s
       COMMIT,
     ],
     ["git", "--no-replace-objects", "-C", TOP, "cat-file", "--batch"],
+  ]);
+});
+
+test("an archive the scan can't look inside is a finding of its own kind, so it is refused, not passed; an ordinary image is scanned as bytes and passes", async () => {
+  const zip = Buffer.concat([text("PK\u0003\u0004"), new Uint8Array(20)]);
+  const png = Buffer.concat([
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]),
+    new Uint8Array(40).fill(7),
+  ]);
+  const files: [string, Uint8Array][] = [
+    [blob(1), zip],
+    [blob(2), png],
+  ];
+  const fake = fakeCopyProcess((argv) => {
+    if (argv.includes("ls-tree"))
+      return {
+        stdout: tree([
+          ["100644", blob(1), zip.length, "fixtures/data.zip"],
+          ["100644", blob(2), png.length, "assets/logo.png"],
+        ]),
+      };
+    if (argv.includes("cat-file")) return { stdout: batch(files) };
+    return { code: 2 };
+  });
+  expect(await scanBranch(fake.process, source)).toEqual([
+    "fixtures/data.zip: compressed archive World can't look inside",
   ]);
 });
 
@@ -384,7 +413,7 @@ test("git missing or too slow fails the item with a plain sentence", async () =>
   expect(error.message).toBe("Git isn't installed on this computer.");
 });
 
-test("parsers keep exact bytes and leave out what isn't a blob", () => {
+test("parsers keep exact bytes, keep symlinks and leave out submodules", () => {
   const bytes = new Uint8Array([0, 10, 255]);
   expect(parseBatch(batch([[blob(1), bytes]])).get(blob(1))).toEqual(bytes);
   expect(parseBatch(text(`${blob(2)} missing\n`)).has(blob(2))).toBe(false);
@@ -393,7 +422,11 @@ test("parsers keep exact bytes and leave out what isn't a blob", () => {
       tree([
         ["100644", blob(1), 3, "a b/c.txt"],
         ["120000", blob(2), 1, "l"],
+        ["160000", blob(3), 0, "vendor/lib"],
       ]),
     ),
-  ).toEqual([{ mode: "100644", oid: blob(1), size: 3, path: "a b/c.txt" }]);
+  ).toEqual([
+    { mode: "100644", oid: blob(1), size: 3, path: "a b/c.txt" },
+    { mode: "120000", oid: blob(2), size: 1, path: "l" },
+  ]);
 });
