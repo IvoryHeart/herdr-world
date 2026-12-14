@@ -104,7 +104,7 @@ Version 1 ships Claude. Every harness plugs in through one adapter, so adding on
 
 - `SharedRunHarness`: `id`, `support` (supported, planned or not supported, with the reason), `headlessArgv(prompt, options)` (returns the argv and the prompt for stdin, so a prompt never reaches the argv, is never read as an option and never shows in the process list), `credentialEnv(token)` (the variable names, for example `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`), `readOutput(stream)` (progress, finished, failed), `isQuotaExhausted(event)`, and `handoverPrompt(task, summary, gitState)`.
 - The adapter reuses what already exists: the harness registry (`shared/harnessRegistry.ts`), the headless table that recognizes headless runs (`server/src/herdr-core/harness.ts` `HEADLESS`) and the transcript readers (`server/src/agent/chat-harnesses.ts`).
-- Every other harness in the registry is listed as planned with its reason until its adapter lands.
+- Every other harness in the registry or the headless table is listed with its reason until its adapter lands: planned when World knows its one-task command, not supported when World knows none or has no registry entry to start it from. Knowing the command is not support: an adapter is marked supported only once its prompt, token, output and usage limit are checked.
 
 ## Decided (owner, 2026-12-08)
 

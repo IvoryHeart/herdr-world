@@ -7,7 +7,12 @@ Shared runs SHALL go through one harness adapter per harness, giving its headles
 #### Scenario: A harness without an adapter
 
 - **WHEN** Dev A tries to start a shared run with a harness that has no adapter yet
-- **THEN** World shows it as planned with its reason and starts no run
+- **THEN** World shows it as planned or not supported with its reason and starts no run
+
+#### Scenario: A harness World knows no one-task command for
+
+- **WHEN** World lists the harnesses a shared container can run
+- **THEN** that harness is listed as not supported with that reason, and one whose one-task command World knows but has not checked is listed as planned
 
 #### Scenario: Quota exhausted
 
