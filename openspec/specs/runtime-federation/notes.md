@@ -61,6 +61,12 @@
   D15: the `shares` and `grants` tables, written together from the revision a
   change was made from; `server/src/connections/container-profile.ts` keeps a
   shared host's role and, for a recipient, the share's identity).
+- `server/src/share/` (share-world: everything a shared container adds on the
+  service, the parts below; `testing/` holds its fakes)
+- `server/src/containers/` (share-world D11, D13: the container engines, the
+  run command, the placement and the image build)
+- `containers/pair-box/` (the recipe of the shared container's image and its
+  entrypoint)
 - `server/src/share/identity/identity.ts`, `server/src/share/identity/tailscale.ts`
   (share-world D14: who owns a tailnet address, from `tailscale whois --json`
   and `status --json`; anything missing, signed out or unexpected verifies
