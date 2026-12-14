@@ -21,7 +21,7 @@ function OutcomeLine({ outcome }: { outcome: CopyInOutcome }) {
   );
 }
 
-function Field({
+export function Field({
   label,
   value,
   placeholder,

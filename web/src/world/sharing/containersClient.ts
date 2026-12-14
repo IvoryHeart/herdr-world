@@ -9,6 +9,14 @@ import {
   parseStarted,
   type SharedContainer,
 } from "./containersReply";
+import {
+  parseUpdateApplied,
+  parseUpdatePreview,
+  type UpdateApplied,
+  type UpdateExpected,
+  type UpdatePreview,
+  type UpdateRequest,
+} from "./updateReply";
 
 /** What a person chose for one share; the engine is World's own setting. */
 export type StartShare = {
@@ -25,6 +33,17 @@ export type ContainersClient = {
   remove(container: SharedContainer): Promise<void>;
   /** Copies the items into a running container; one outcome per item. */
   copyIn(container: SharedContainer, items: CopyInItem[]): Promise<CopyInReply>;
+  /** What a push or pull would change; nothing is changed. */
+  previewUpdate(
+    container: SharedContainer,
+    request: UpdateRequest,
+  ): Promise<UpdatePreview>;
+  /** Applies a previewed update, carrying the values the preview read. */
+  applyUpdate(
+    container: SharedContainer,
+    request: UpdateRequest,
+    expected: UpdateExpected,
+  ): Promise<UpdateApplied>;
 };
 
 type Call = (
@@ -37,7 +56,8 @@ type Call = (
  * The browser's default wait is 30 seconds. One copied branch may take
  * minutes (the service allows a repository's transfer 5 minutes and its
  * clone 2), and a copy carries up to 20 items, so this call waits 30 minutes.
- * @internal Tests read the wait; the page uses it through `copyIn`.
+ * A push or pull moves one item and waits as long.
+ * @internal Tests read the wait; the page uses it through `copyIn`, `previewUpdate` and `applyUpdate`.
  */
 export const COPY_IN_TIMEOUT_MS = 30 * 60 * 1000;
 
@@ -94,6 +114,36 @@ export function containersClientOver(call: Call): ContainersClient {
           COPY_IN_TIMEOUT_MS,
         ),
         items.length,
+      ),
+    previewUpdate: async (container, { direction, item }) =>
+      parseUpdatePreview(
+        await call(
+          `world.containers.${direction}_preview`,
+          {
+            ...on(container.engine),
+            name: container.name,
+            item,
+            user_action: true,
+          },
+          COPY_IN_TIMEOUT_MS,
+        ),
+        direction,
+      ),
+    applyUpdate: async (container, { direction, item }, expected) =>
+      parseUpdateApplied(
+        await call(
+          `world.containers.${direction}`,
+          {
+            ...on(container.engine),
+            name: container.name,
+            item,
+            expected,
+            user_action: true,
+            confirmed: true,
+          },
+          COPY_IN_TIMEOUT_MS,
+        ),
+        direction,
       ),
   };
 }

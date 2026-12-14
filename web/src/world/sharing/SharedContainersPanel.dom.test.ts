@@ -167,6 +167,31 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
     view.close();
   });
 
+  test("Push… and Pull… are offered on a running container only and open the dialog for each direction", async () => {
+    const { client } = fakeClient({
+      list: async () => listing([running, stopped]),
+    });
+    const view = await show(client);
+    const rows = view.host.querySelectorAll("li");
+    for (const label of ["Push…", "Pull…"]) {
+      expect(rows[0]?.textContent).toContain(label);
+      expect(rows[1]?.textContent).not.toContain(label);
+    }
+    await view.click("Push…");
+    expect(
+      document.body.querySelector('[aria-label="Push into a container"]')
+        ?.textContent,
+    ).toContain(`Push into ${running.shareId}`);
+    await view.click("Cancel");
+    await view.click("Pull…");
+    expect(
+      document.body.querySelector('[aria-label="Pull from a container"]')
+        ?.textContent,
+    ).toContain(`Pull from ${running.shareId}`);
+    await view.click("Cancel");
+    view.close();
+  });
+
   test("a started share offers Copy items in now, which opens the dialog for it", async () => {
     const { client } = fakeClient({
       start: async () => running,

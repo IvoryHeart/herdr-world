@@ -1,8 +1,6 @@
 import { GitBranch } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CloseButton } from "../../components/CloseButton";
-import { focusDialogElement } from "../../components/dialogFocus";
-import { useEffectCallback } from "../../useEffectCallback";
 import type { ContainersClient } from "./containersClient";
 import type { SharedContainer } from "./containersReply";
 import { CopyInItemRow } from "./CopyInParts";
@@ -15,6 +13,7 @@ import {
   pendingRows,
   toRequestItem,
 } from "./copyInForm";
+import { useModalDialog } from "./useModalDialog";
 import { failureText } from "./useSharedContainers";
 import "./ShareDialog.css";
 
@@ -43,20 +42,7 @@ export function CopyInDialog({
   const [failure, setFailure] = useState<string | null>(null);
   const [historyLost, setHistoryLost] = useState(false);
   const nextId = useRef(1);
-  const dialog = useRef<HTMLFormElement>(null);
-  const close = useEffectCallback(onClose);
-
-  useEffect(() => {
-    const cancel = focusDialogElement(dialog.current);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      cancel();
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [close]);
+  const dialog = useModalDialog<HTMLFormElement>(onClose);
 
   const add = (kind: DraftItem["kind"]) =>
     setRows((current) => [...current, blank(nextId.current++, kind)]);

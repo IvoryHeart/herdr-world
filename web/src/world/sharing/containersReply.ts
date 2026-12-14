@@ -8,6 +8,7 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
+import { fields, list, ReplyError, text } from "./replyReading";
 
 type ContainerState = "running" | "stopped" | "other";
 
@@ -39,33 +40,6 @@ export type ContainersList = {
   hardening: string[];
   harnesses: HarnessListing[];
 };
-
-const NOT_UNDERSTOOD =
-  "World's reply about shared containers was not understood.";
-
-class ReplyError extends Error {
-  constructor() {
-    super(NOT_UNDERSTOOD);
-  }
-}
-
-type Fields = { readonly [key: string]: unknown };
-
-function fields(value: unknown): Fields {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    throw new ReplyError();
-  return Object.fromEntries(Object.entries(value));
-}
-
-function text(value: unknown): string {
-  if (typeof value !== "string") throw new ReplyError();
-  return value;
-}
-
-function list<T>(value: unknown, read: (item: unknown) => T): T[] {
-  if (!Array.isArray(value)) throw new ReplyError();
-  return value.map(read);
-}
 
 function engine(value: unknown): ContainerEngineId {
   const id = parseContainerEngine(value);

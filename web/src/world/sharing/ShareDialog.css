@@ -106,3 +106,35 @@
   gap: 6px;
   align-items: center;
 }
+
+.update-change {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.update-change p {
+  margin: 0;
+}
+
+.update-files {
+  margin: 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.update-lines {
+  max-height: 200px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.update-kind {
+  display: flex;
+  gap: 12px;
+}
