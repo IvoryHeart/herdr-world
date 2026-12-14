@@ -1,28 +1,6 @@
 import { expect, test } from "bun:test";
 import { fakeContainer } from "../testing/container";
-import {
-  addShareWorktree,
-  SHARE_WORKTREE_ADD_SCRIPT,
-  shareRepositoryName,
-} from "./worktree";
-
-test("only a plain folder name under /workspace is a repository", () => {
-  expect(shareRepositoryName("checkout-api")).toBe("checkout-api");
-  expect(shareRepositoryName("web.v2_x")).toBe("web.v2_x");
-  for (const bad of [
-    "",
-    "..",
-    ".git",
-    "a/b",
-    "a b",
-    "home",
-    "state",
-    "tasks",
-    "ssh",
-    7,
-  ])
-    expect(shareRepositoryName(bad)).toBeNull();
-});
+import { addShareWorktree, SHARE_WORKTREE_ADD_SCRIPT } from "./worktree";
 
 test("the script reads its values from standard input, never from its text", async () => {
   const box = fakeContainer({ repositories: ["checkout-api"] });

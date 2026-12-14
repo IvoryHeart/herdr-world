@@ -1,0 +1,25 @@
+/* Who drives a shared terminal, shown with or in place of its input. */
+.world-share-drive {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.world-share-drive[data-share-drive="you"] .world-share-drive-status {
+  font-weight: 600;
+}
+
+.world-share-drive .modal-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.world-share-drive-agree {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}

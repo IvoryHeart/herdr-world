@@ -124,6 +124,24 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
     view.close();
   });
 
+  test("agents that cannot run yet are labelled planned or not supported, each with its reason", async () => {
+    const view = await open();
+    const rows = [
+      ...view.host.querySelectorAll('[data-field="harnesses"] li'),
+    ].map((row) => [row.getAttribute("data-harness-support"), row.textContent]);
+    expect(rows).toEqual([
+      ["planned", "Codex: Planned. No adapter yet."],
+      [
+        "not_supported",
+        "Pi: Not supported. World knows no command that makes it run one task and exit.",
+      ],
+    ]);
+    expect(view.q('[data-field="harnesses"]').textContent).not.toContain(
+      "Planned: Codex, Pi",
+    );
+    view.close();
+  });
+
   test("the share name and keys are checked as the person types", async () => {
     const view = await open();
     await view.type(view.q("input[aria-label='Share name']"), "Bad Name");

@@ -42,16 +42,13 @@ import {
   type ShareChangeOutcome,
   type ShareChangePorts,
 } from "../change";
+import { shareRepositoryName } from "../../../../shared/shareRepository";
 import { recordShareChange } from "../history";
 import type { ShareFileChange, ShareHost } from "../state-file";
 import { parseShareTarget, type ShareTarget } from "../target";
 import { shareTasksFile } from "./file";
 import type { ShareTaskWatch } from "./watch";
-import {
-  addShareWorktree,
-  removeShareWorktree,
-  shareRepositoryName,
-} from "./worktree";
+import { addShareWorktree, removeShareWorktree } from "./worktree";
 
 type ListEntity = ShareTarget & { kind: "share_tasks" };
 type TaskEntity = ShareTarget & { kind: "share_task"; task_id: string };

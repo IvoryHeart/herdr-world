@@ -20,6 +20,10 @@ import {
   hideFloatShell,
   useFloatShellTarget,
 } from "../world/floatShell";
+import {
+  ShareDriveGuard,
+  type ShareDriveGate,
+} from "../world/sharing/ShareDriveGuard";
 import { FloatShellInput } from "./floatShellInput";
 
 const RESIZE_DEBOUNCE_MS = 150;
@@ -83,18 +87,52 @@ export function FloatShellOverlay({
   );
 }
 
-function FloatShellWindow({
-  target,
-  authority,
-  terminalTheme,
-  terminalFontFamily,
-  terminalFontScale,
-}: {
+type FloatShellWindowProps = {
   target: FloatShellTarget;
   authority: FloatShellAuthority;
   terminalTheme: ITheme;
   terminalFontFamily: string;
   terminalFontScale: number;
+};
+
+/**
+ * The room's shell. In a shared container it takes keys only while this
+ * World's person drives it (share-world D9): the view stays readable and
+ * shows who drives; any other host's shell is unchanged.
+ */
+function FloatShellWindow(props: FloatShellWindowProps) {
+  const [address, setAddress] = useState<string | null>(null);
+  return (
+    <ShareDriveGuard
+      target={
+        address
+          ? {
+              connectionId: props.target.connectionId,
+              terminal: address,
+              agent: false,
+            }
+          : null
+      }
+    >
+      {(gate) => (
+        <FloatShellView {...props} gate={gate} onOpened={setAddress} />
+      )}
+    </ShareDriveGuard>
+  );
+}
+
+function FloatShellView({
+  target,
+  authority,
+  terminalTheme,
+  terminalFontFamily,
+  terminalFontScale,
+  gate,
+  onOpened,
+}: FloatShellWindowProps & {
+  gate: ShareDriveGate | null;
+  /** The shell's core address, once it is open. */
+  onOpened: (address: string) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -222,6 +260,7 @@ function FloatShellWindow({
         stream = opened.stream;
         streamRef.current = opened.stream;
         addressRef.current = opened.address;
+        onOpened(opened.address);
         view = "open";
         setPhase({ kind: "open", created: opened.created });
         fit.fit();
@@ -277,6 +316,12 @@ function FloatShellWindow({
     // Theme updates in place; a font change applies to the next open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
+
+  // A shared container's shell takes keys only from its driver.
+  const notDriving = gate !== null && !gate.typing;
+  useEffect(() => {
+    if (termRef.current) termRef.current.options.disableStdin = notDriving;
+  }, [notDriving, attempt]);
 
   /** Open again: the connection's current authority, never a retired one. */
   const reopen = () => {
@@ -391,6 +436,7 @@ function FloatShellWindow({
             {phase.reason}
           </p>
         ) : null}
+        {gate?.bar}
         <div ref={containerRef} className="float-shell-screen" />
       </section>
     </div>

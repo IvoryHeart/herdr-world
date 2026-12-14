@@ -43,6 +43,13 @@ export const listing = (
   harnesses: [
     { id: "claude", support: { state: "supported" } },
     { id: "codex", support: { state: "planned", reason: "No adapter yet." } },
+    {
+      id: "pi",
+      support: {
+        state: "not_supported",
+        reason: "World knows no command that makes it run one task and exit.",
+      },
+    },
   ],
 });
 

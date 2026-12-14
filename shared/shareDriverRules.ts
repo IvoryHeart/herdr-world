@@ -11,11 +11,12 @@
 import {
   type DriveScope,
   driveScopeWords,
+  type PublishedSharedTerminal,
   type ShareAgentRun,
   type SharedTerminal,
   SHARE_DRIVER_LIMITS,
 } from "./shareDrivers";
-import { type Person, samePerson } from "./shareTasks";
+import { type Person, samePerson, type ShareTask } from "./shareTasks";
 
 /**
  * What runs in a terminal now: a plain shell, or an agent with the task run
@@ -207,4 +208,112 @@ export function applyShareDriverAction(
       return { entry: { ...entry, driver: { ...driver, beat } } };
     }
   }
+}
+
+/**
+ * What runs in a terminal, from the share's tasks and whether core shows an
+ * agent there: a task's run names the terminal and so whose agent it is.
+ */
+export function sharedOccupant(
+  tasks: readonly ShareTask[],
+  terminal: string,
+  agent: boolean,
+): SharedOccupant {
+  const task = tasks.find((each) => each.run?.terminal === terminal);
+  if (task?.run)
+    return {
+      kind: "agent",
+      run: { owner: task.run.by, task: task.id, startedAt: task.run.startedAt },
+    };
+  return agent ? { kind: "agent", run: null } : { kind: "shell" };
+}
+
+/** A change a view may offer: take names the scopes it would take. */
+export type ShareDriverOffer =
+  | { kind: "take"; scopes: DriveScope[] }
+  | { kind: "release" }
+  | { kind: "agree" }
+  | { kind: "withdraw" };
+
+/** What a view offers for one terminal, and why it cannot be taken. */
+export type ShareDriverOffers = {
+  offers: ShareDriverOffer[];
+  /** The rules' own sentence for why `take` is not offered, else null. */
+  whyNot: string | null;
+};
+
+/** Scopes a person may try to take, widest first. */
+const TAKE_CHOICES: readonly (readonly DriveScope[])[] = [
+  ["drive:prompt", "drive:approve"],
+  ["drive:prompt"],
+  ["drive:approve"],
+];
+
+const SOMEONE_ELSE: Person = { world: "someone-else", name: "Someone else" };
+
+/** The published entry in the form the rules read (no lease or beat shown). */
+function entryToProbe(entry: PublishedSharedTerminal): SharedTerminal {
+  const { driver, ...rest } = entry;
+  if (!driver) return rest;
+  const { by, scopes, agent } = driver;
+  return {
+    ...rest,
+    driver: { by, scopes, ...(agent ? { agent } : {}), lease: "", beat: 0 },
+  };
+}
+
+/**
+ * The changes `me` may make to one terminal's driving, found by asking the
+ * same rules the service applies (`applyShareDriverAction`) with each
+ * change, so a view offers exactly what the rules accept for the entry as
+ * published. The service checks again against what it re-reads.
+ */
+export function allowedShareDriverActions(
+  entry: PublishedSharedTerminal,
+  me: Person,
+  occupant: SharedOccupant,
+): ShareDriverOffers {
+  const probe = entryToProbe(entry);
+  const accepts = (action: ShareDriverAction) =>
+    !("refused" in applyShareDriverAction(probe, me, action, 1));
+  const lapsed = entry.driver?.lapsed ?? false;
+  const attempt = (scopes: readonly DriveScope[]): ShareDriverAction => ({
+    kind: "take",
+    scopes: [...scopes],
+    lease: "",
+    occupant,
+    lapsed,
+  });
+  const driving =
+    entry.driver !== undefined &&
+    samePerson(entry.driver.by, me) &&
+    !entry.driver.lapsed;
+  const offers: ShareDriverOffer[] = [];
+  let whyNot: string | null = null;
+  if (driving) offers.push({ kind: "release" });
+  else {
+    const scopes = TAKE_CHOICES.find((each) => accepts(attempt(each)));
+    if (scopes) offers.push({ kind: "take", scopes: [...scopes] });
+    else {
+      const [widest] = TAKE_CHOICES;
+      const outcome = applyShareDriverAction(
+        probe,
+        me,
+        attempt(widest ?? []),
+        1,
+      );
+      whyNot = "refused" in outcome ? outcome.refused : null;
+    }
+  }
+  if (
+    accepts({
+      kind: "agree",
+      to: SOMEONE_ELSE,
+      scopes: ["drive:prompt"],
+      occupant,
+    })
+  )
+    offers.push({ kind: "agree" });
+  if (accepts({ kind: "withdraw" })) offers.push({ kind: "withdraw" });
+  return { offers, whyNot };
 }

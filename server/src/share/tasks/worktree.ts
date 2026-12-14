@@ -7,14 +7,9 @@
  * are checked here first, so nothing a person typed is part of a shell string.
  */
 
+import { shareRepositoryName } from "../../../../shared/shareRepository";
 import { SHARE_TASK_ID, SHARE_TASKS_ROOT } from "../../../../shared/shareTasks";
 import type { ShareHost } from "../state-file";
-
-/** A repository folder name directly under `/workspace`. */
-const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
-
-/** Folders under `/workspace` that the container itself uses. */
-const RESERVED = new Set(["home", "state", "ssh", "tasks"]);
 
 /** A worktree World could not make, with the reason for the person. */
 class ShareWorktreeError extends Error {
@@ -22,15 +17,6 @@ class ShareWorktreeError extends Error {
     super(message);
     this.name = "ShareWorktreeError";
   }
-}
-
-/** The repository name, or null when it is not one World starts tasks from. */
-export function shareRepositoryName(value: unknown): string | null {
-  return typeof value === "string" &&
-    REPOSITORY.test(value) &&
-    !RESERVED.has(value)
-    ? value
-    : null;
 }
 
 const TIMEOUT_MS = 60_000;

@@ -6,9 +6,13 @@ test("a repository name is a plain folder under /workspace that the container do
   expect(shareRepositoryName("my-app_2.0")).toBe("my-app_2.0");
   for (const bad of [
     "",
+    "..",
+    ".git",
     ".hidden",
     "a/b",
     "a b",
+    "home",
+    "ssh",
     "tasks",
     "state",
     "x".repeat(101),
