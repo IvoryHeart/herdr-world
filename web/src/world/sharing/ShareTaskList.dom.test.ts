@@ -155,6 +155,19 @@ if (process.env.SHARE_TASKS_DOM !== "1") {
     view.close();
   });
 
+  test("a first handover can go to a person the share names, though no task does", async () => {
+    const { commands, calls } = fakeCommands();
+    const view = await show({
+      commands,
+      published: published([task("t-aaaa1111")]),
+      members: [other],
+    });
+    await view.choose(view.q("select") as HTMLSelectElement, other.world);
+    await view.click("Offer");
+    expect(calls.map((c) => c.verb)).toEqual(["offer"]);
+    view.close();
+  });
+
   test("a handover offered to you can be accepted or declined; withdrawing is the owner's", async () => {
     const { commands, calls } = fakeCommands();
     const view = await show({

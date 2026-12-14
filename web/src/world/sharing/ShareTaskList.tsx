@@ -1,16 +1,18 @@
 import { useState, useSyncExternalStore } from "react";
 import { ConfirmDialog } from "../../components/ModalDialogs";
-import type { WorldShareTasks } from "../../../../shared/shareTasks";
+import type { Person, WorldShareTasks } from "../../../../shared/shareTasks";
 import { worldRuntimeStore } from "../runtimeStore";
 import { ShareTaskItemRow } from "./ShareTaskItemRow";
 import { ShareTaskNew } from "./ShareTaskNew";
 import { type ShareTaskCommands, shareTaskCommands } from "./shareTaskCommands";
 import { pendingKey, usePendingShareTasks } from "./shareTaskPending";
 import type { ShareTaskRow } from "../../../../shared/shareTaskRows";
+import { shareMembers } from "./shareMembers";
 import { shareTaskListOf } from "./shareTaskRowsModel";
 import "./ShareTaskList.css";
 
 const publishedTasks = () => worldRuntimeStore.get().shareTasks;
+const publishedShares = () => worldRuntimeStore.get().shares;
 
 /**
  * A shared container's tasks under its host: each task's owner, handover,
@@ -19,16 +21,29 @@ const publishedTasks = () => worldRuntimeStore.get().shareTasks;
  * revision shown; the list changes only when World publishes the result.
  * Renders nothing for a host that is not a shared container.
  */
-export function ShareTaskList({ connectionId }: { connectionId: string }) {
+export function ShareTaskList({
+  connectionId,
+  shareId,
+}: {
+  connectionId: string;
+  /** The container's share id: its shares' people can be offered a task. */
+  shareId: string;
+}) {
   const published = useSyncExternalStore(
     worldRuntimeStore.subscribe,
     publishedTasks,
     publishedTasks,
   );
+  const shares = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    publishedShares,
+    publishedShares,
+  );
   return (
     <ShareTaskListView
       published={published}
       connectionId={connectionId}
+      members={shareMembers(shares, shareId)}
       commands={shareTaskCommands}
       pending={usePendingShareTasks()}
     />
@@ -42,17 +57,20 @@ export function ShareTaskList({ connectionId }: { connectionId: string }) {
 export function ShareTaskListView({
   published,
   connectionId,
+  members = [],
   commands,
   pending,
 }: {
   published: WorldShareTasks | undefined;
   connectionId: string;
+  /** The people the container's shares name (`shareMembers`). */
+  members?: readonly Person[];
   commands: ShareTaskCommands;
   pending: ReadonlyMap<string, string>;
 }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ShareTaskRow | null>(null);
-  const list = shareTaskListOf(published, connectionId);
+  const list = shareTaskListOf(published, connectionId, members);
   if (!list) return null;
   const { target } = list;
   const run = async (change: Promise<string | null>) => {

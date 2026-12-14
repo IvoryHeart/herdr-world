@@ -189,7 +189,10 @@ export function WorldNavigator({
         ) : null}
         {share ? (
           <Suspense fallback={null}>
-            <ShareTaskList connectionId={host.source.connectionId} />
+            <ShareTaskList
+              connectionId={host.source.connectionId}
+              shareId={share.shareId}
+            />
           </Suspense>
         ) : null}
         {host.omittedSpaceCount ? (
