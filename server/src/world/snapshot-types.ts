@@ -252,6 +252,8 @@ export type WorldSnapshotResult = {
   share_invite?: import("../../../shared/shareGrants").PublishedShareInvite;
   /** The shared containers on this computer's engines and the image build (shared/shareContainers.ts). */
   share_containers?: WorldShareContainers;
+  /** The direct-connection library's status (shared/shareNet.ts). */
+  share_net?: import("../../../shared/shareNet").PublishedDirectNet;
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

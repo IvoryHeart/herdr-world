@@ -79,7 +79,8 @@ export type FeatureKernel = Readonly<
     /** What a share with another person needs of World (openspec share-world). */
     sharing?: {
       slot: import("../share/grants/compose").SharingSlot &
-        import("../containers/inventory").InventorySlot;
+        import("../containers/inventory").InventorySlot &
+        import("../share/net/slot").DirectNetSlot;
       closeQuestion: import("../share/peer/questions").CloseForPerson;
       publish(): void;
       /** Where the transports ask for the way into a shared container. */

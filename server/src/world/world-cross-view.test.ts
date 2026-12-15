@@ -45,6 +45,7 @@ import {
 } from "../../../shared/shareGrants";
 import { shareRows } from "../../../web/src/world/sharing/sharesModel";
 import { sharingOn } from "../../../shared/sharingSetting";
+import { directNetLine } from "../../../shared/shareNet";
 import { shareTaskLine } from "../../../shared/shareTaskRows";
 import type { Person } from "../../../shared/shareTasks";
 import { cardKey } from "../../../shared/terminalColor";
@@ -167,6 +168,7 @@ import { createGuiSettingsStore } from "../config/gui-settings";
 import { coreSessionPlace } from "../connections/container-profile";
 import { createLegacyRoutingLogger } from "../connections/protocol";
 import { fakeDocker } from "../containers/testing/docker";
+import type { FeatureApis } from "../features/cli-contract";
 import { createContainers } from "../features/containers/service";
 import { shareHostProfile } from "../features/containers/share-host";
 import { handleDeskRpc } from "../features/desk/rpc";
@@ -177,12 +179,22 @@ import { composeAgentRecords } from "../service/world-agents";
 import { savedBoardRows } from "../service/world-appearance";
 import { composeWorldPublication } from "../service/world-commands";
 import { parseShareCommand } from "../share/grants/command";
+import { shareHistory } from "../share/grants/history";
 import {
   DEV_A_ADDRESS,
   DEV_B_ADDRESS,
   fakeTailnet,
   shareWorld,
 } from "../share/grants/testing/worlds";
+import {
+  createShareNetCommands,
+  parseShareNetCommand,
+} from "../share/net/commands";
+import {
+  createDirectNetLibrary,
+  publishedDirectNet,
+} from "../share/net/library";
+import { pinFor, tarball } from "../share/net/testing/tar";
 import { acceptedShare } from "../share/peer/testing/shares";
 import { type ShareSource, shareSource } from "../share/source";
 import { SHARE_FILE_WATCH_MS } from "../share/state-watch";
@@ -209,6 +221,7 @@ import { recordLaunchSpawn } from "./relations";
 import { parseSettingCommand } from "./setting-commands";
 import { type WorldSnapshotResult, WorldSnapshotService } from "./snapshot";
 import { createWorldCli } from "./world-cli";
+import { CliError } from "./world-cli-errors";
 import { type TurnStore, WorldFinishes } from "./world-finishes";
 import { clearHistory, historyPage } from "./world-history";
 import type { LedgerAsk } from "./world-ledger";
@@ -1201,6 +1214,11 @@ function service(
     snapshot: () => snapshots.snapshot(),
     publishBoard: () => {},
     publishLedger: () => {},
+    // The one feature API these cases fill: the direct-connection library.
+    features: ((key: string) => {
+      if (key === "share-net" && world.sharing.net) return world.sharing.net;
+      throw new CliError("unavailable", "Feature APIs are unavailable");
+    }) as FeatureApis,
     now: () => now,
   });
   return {
@@ -4074,6 +4092,110 @@ test("sharing: off until one World command turns it on; every browser and the CL
     }),
   ).toThrow("invalid World setting command");
   expect(world.writes).toEqual([]);
+});
+
+/**
+ * share-world D18: the direct-connection library's status is one published
+ * value (`share_net`); Settings installs it through one `world.command`,
+ * recorded in history and refused while sharing is off, and every browser,
+ * the published reply and `herdr-world share-net status` show the same
+ * status at each step. The real library runs over a scratch data folder and
+ * a synthetic pinned download.
+ */
+test("direct connections: one published status; one World command installs it; every browser and the CLI agree", async () => {
+  const at = service(twoMachines);
+  const dataRoot = mkdtempSync(join(tmpdir(), "share-netlib-cross-"));
+  try {
+    const file = new TextEncoder().encode("synthetic library");
+    const tgz = tarball([{ name: "package/iroh.test-x64.node", body: file }]);
+    const pin = pinFor(tgz, file);
+    let release!: () => void;
+    const downloaded = new Promise<void>((resolve) => (release = resolve));
+    const library = createDirectNetLibrary({
+      platform: "linux",
+      arch: "x64",
+      libc: () => "gnu",
+      dataRoot,
+      pin,
+      fetch: async () => {
+        await downloaded;
+        return new Response(tgz);
+      },
+      dlopen: () => ({ Endpoint() {} }),
+      changed: () => at.world.publishWorld(),
+    });
+    let sharing = false;
+    const commands = createShareNetCommands({
+      library,
+      enabled: async () => sharing,
+      history: shareHistory({
+        ledger: () => at.ledger,
+        now: () => 0,
+        log() {},
+      }),
+      scheduler: { schedule: () => ({ cancel() {} }) },
+      log() {},
+    });
+    const path = join(dataRoot, "lib", "iroh-1.2.0", pin.file);
+    at.world.sharing.net = {
+      library,
+      commands,
+      published: () => publishedDirectNet(library.status(), { pin, path }),
+    };
+    at.world.publishWorld();
+    const windows = [browser(at.reply), browser(at.reply)];
+    const seen = async () => {
+      const [first, second] = await Promise.all(
+        windows.map(async (replica) => {
+          await replica.refresh();
+          return replica.get().shareNet;
+        }),
+      );
+      expect(second).toEqual(first);
+      expect(((await at.reply()) as WorldSnapshotResult).share_net).toEqual(
+        first,
+      );
+      const listed = JSON.parse(
+        await at.cli(["share-net", "status", "--json"]),
+      ).result;
+      expect(listed).toEqual(first);
+      expect(await at.cli(["share-net", "status"])).toBe(directNetLine(first!));
+      return first!;
+    };
+    expect(await seen()).toMatchObject({
+      state: "missing",
+      version: "1.2.0",
+      manual: { file: pin.file, sha256: pin.sha256, path },
+    });
+    const install = (id: string) =>
+      commands.submit(
+        parseShareNetCommand({
+          id,
+          entity: { kind: "share_net" },
+          field: "install",
+        })!,
+      );
+    // Sharing is off: refused, unrecorded, nothing changes anywhere.
+    expect(await install("net-1")).toMatchObject({ state: "refused" });
+    expect(await seen()).toMatchObject({ state: "missing" });
+    sharing = true;
+    expect(await install("net-2")).toMatchObject({ state: "stored" });
+    expect(await seen()).toMatchObject({ state: "installing" });
+    release();
+    await commands.settled();
+    expect(await seen()).toMatchObject({
+      state: "ready",
+      detail: "Direct connections are ready.",
+    });
+    const history = JSON.parse(await at.cli(["history", "--json"])).result as {
+      summary: string;
+    }[];
+    expect(history.map((change) => change.summary)).toEqual([
+      "Installed direct connections (iroh 1.2.0)",
+    ]);
+  } finally {
+    rmSync(dataRoot, { recursive: true, force: true });
+  }
 });
 
 /**

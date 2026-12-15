@@ -21,6 +21,7 @@ import { parseSettingCommand } from "../world/setting-commands";
 import { parseSkillTeachCommand } from "../world/skill-teach";
 import { parseShareDriverCommand } from "../share/drivers/commands";
 import { parseShareCommand } from "../share/grants/command";
+import { parseShareNetCommand } from "../share/net/commands";
 import { parseShareTaskCommand } from "../share/tasks/commands";
 import { legacyTownMasterTarget } from "../../../shared/worldProfiles";
 import type { ObservedSnapshots } from "./context";
@@ -141,6 +142,13 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
         const share = rpc.services.shareDrivers;
         if (!share) throw new Error("World commands are unavailable");
         sendReply({ id, result: await share.commands.submit(drive) }, method);
+        return;
+      }
+      const net = parseShareNetCommand(params);
+      if (net) {
+        const library = rpc.services.sharing?.net;
+        if (!library) throw new Error("World commands are unavailable");
+        sendReply({ id, result: await library.commands.submit(net) }, method);
         return;
       }
       const share = parseShareCommand(params);

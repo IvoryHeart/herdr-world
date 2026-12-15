@@ -3,6 +3,7 @@ import type {
   PublishedShare,
   PublishedShareInvite,
 } from "../../../../shared/shareGrants";
+import type { PublishedDirectNet } from "../../../../shared/shareNet";
 import type { WorldShareTasks } from "../../../../shared/shareTasks";
 
 /** What the browser replica holds of the shared containers, when there are any. */
@@ -23,4 +24,6 @@ export type ShareReplica = {
   shareInvite?: PublishedShareInvite;
   /** The shared containers on this computer's engines and the image build (shared/shareContainers.ts). */
   shareContainers?: WorldShareContainers;
+  /** The direct-connection library's status (shared/shareNet.ts). */
+  shareNet?: PublishedDirectNet;
 };

@@ -139,7 +139,8 @@ export type RpcServices = {
   shareDrivers?: import("../share/drivers/compose").ShareDriversService | null;
   /** Shares with another person, once the feature has filled it (share-world D15). */
   sharing?: import("../share/grants/compose").SharingSlot &
-    import("../containers/inventory").InventorySlot;
+    import("../containers/inventory").InventorySlot &
+    import("../share/net/slot").DirectNetSlot;
   /** Teach a skill at another harness (agent-university D12). */
   skillTeach?: import("../world/skill-teach").SkillTeach;
   boardElements?: import("../world/board-element-service").BoardElementService;
