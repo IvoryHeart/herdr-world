@@ -9,8 +9,8 @@ import { systemClock, systemScheduler } from "../service/ports";
 import {
   apartmentFields,
   applyApartmentChanges,
-  parseApartmentMoveIn,
   moveResidentsToAgents,
+  parseApartmentMoveIn,
   readApartments,
   writeApartments as storeWrite,
   type ApartmentMoveIn,

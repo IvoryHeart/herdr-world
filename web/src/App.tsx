@@ -36,8 +36,8 @@ import { MinimizedWindowDock } from "./world/windows/MinimizedWindowDock";
 import { OperationalContext } from "./store";
 import { terminalPresentationTarget } from "./appSurface";
 import { useState } from "react";
-import { connectionSnapshot, store, useStoreSelector } from "./store";
-import { agentStateKind } from "./components/agentSession";
+import { connectionSnapshot, store } from "./store";
+import { useAppShellAttention } from "./appShellTopology";
 import {
   worldInspectorWindowId,
   terminalPlace,
@@ -346,8 +346,8 @@ export default function App(props: AppProps = {}) {
     resourceUiKey,
     settingsUiKey,
     tabWorkspace,
+    tabNavigation,
     focusedWorkspaceTabCount,
-    workspaceSurfaceContext,
     activateTerminalSurface,
     chooseZenMode,
     openWorkspaces,
@@ -360,18 +360,10 @@ export default function App(props: AppProps = {}) {
     assistantEntry,
   } = scope9;
   // Another pane in the focused workspace is blocked on the user.
-  const focusedWorkspaceAttention = useStoreSelector((state) => {
-    const snapshot =
-      hasWorkspaceSurface && workspaceSurfaceContext
-        ? connectionSnapshot(state, workspaceSurfaceContext.connectionId)
-        : state;
-    return snapshot.panes.some(
-      (pane) =>
-        pane.workspace_id === tabWorkspace?.workspace_id &&
-        !pane.focused &&
-        agentStateKind(pane.status) === "blocked",
-    );
-  });
+  const focusedWorkspaceAttention = useAppShellAttention(
+    tabNavigation,
+    tabWorkspace?.workspace_id,
+  );
   const topbar = (
     <header className={`topbar ${zenActive || topbarHidden ? "is-zen" : ""}`}>
       <div className="topbar-start">

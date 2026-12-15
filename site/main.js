@@ -207,7 +207,8 @@ const copyText = async (text) => {
 };
 
 const installCommands = {
-  homebrew: "brew install IvoryHeart/tap/herdr-world",
+  homebrew:
+    "brew trust --formula IvoryHeart/tap/herdr-world IvoryHeart/tap/herdr-world-rc\nbrew install IvoryHeart/tap/herdr-world",
   npm: "npm install --global @ivoryheart/herdr-world",
   standalone:
     "curl -fsSL https://github.com/IvoryHeart/herdr-world/releases/latest/download/install-herdr-world.sh | sh",

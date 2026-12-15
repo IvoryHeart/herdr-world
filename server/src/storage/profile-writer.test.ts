@@ -258,3 +258,62 @@ test("invalid UTF-8 source bytes receive an exact private backup before import r
   expect(readFileSync(backup)).toEqual(source);
   expect(readFileSync(p.profiles)).toEqual(source);
 });
+
+test.each(["sqlite", "legacy JSON"] as const)(
+  "refreshes only the former factory Reviewer from %s and keeps skills saved after the upgrade",
+  (source) => {
+    for (const edited of [false, true]) {
+      const p = fresh();
+      const document = seededProfiles();
+      const reviewer = document.profiles.find(
+        (profile) => profile.id === "reviewer",
+      )!;
+      reviewer.skills = ["code-review"];
+      if (edited) reviewer.role = "Review synthetic changes.";
+
+      if (source === "legacy JSON") {
+        writeFileSync(p.profiles, JSON.stringify(document));
+      } else {
+        open(p).close();
+        using db = new Database(p.database);
+        db.query("UPDATE agent_profiles SET body=? WHERE id='reviewer'").run(
+          JSON.stringify(reviewer),
+        );
+        // The fixture's rows and schema now match a database before the
+        // data-only migration: the tables later versions add are not there yet.
+        db.exec("DROP TABLE grants; DROP TABLE shares; PRAGMA user_version=19");
+      }
+
+      const getReviewer = (writer: ReturnType<typeof open>) =>
+        writer
+          .read()
+          .profiles!.profiles.find((profile) => profile.id === "reviewer");
+      {
+        const writer = open(p);
+        expect(getReviewer(writer)).toEqual({
+          ...reviewer,
+          skills: edited ? ["code-review"] : [],
+        });
+        if (!edited)
+          expect(
+            writer.batch(
+              [
+                {
+                  ticket: 1,
+                  request: {
+                    type: "profiles",
+                    operation: { type: "save", profile: reviewer },
+                  },
+                },
+              ],
+              1000,
+            )[0]?.error,
+          ).toBeUndefined();
+        writer.close();
+      }
+      const reopened = open(p);
+      expect(getReviewer(reopened)).toEqual(reviewer);
+      reopened.close();
+    }
+  },
+);
