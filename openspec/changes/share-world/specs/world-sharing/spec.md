@@ -157,6 +157,11 @@ Every run in pair-box SHALL use the token of the person whose World started it. 
 - **WHEN** a run is going and a program of the shared account, or of the other person's run account, searches its processes, memory, files and core's records
 - **THEN** it finds neither the token nor the run's placeholder; a program of the starter's own account finds at most the placeholder, which only that run's World accepts, only for the model calls the harness adapter lists, within the run's limits, and only until the run, the share or the login ends
 
+#### Scenario: A run's allowance
+
+- **WHEN** a run's call names a model its harness adapter does not list, can't be read for its model, would take the run past its allowance of output tokens, comes after the run's calls for the minute, or comes after the run's absolute time limit
+- **THEN** World refuses it and sends nothing to the provider; the limits are counted on World's injected clock
+
 #### Scenario: The other person's programs reach no relay
 
 - **WHEN** Dev B is joined while Dev A's run is going, and a program Dev B starts in the container connects to the run's relay with the run's placeholder

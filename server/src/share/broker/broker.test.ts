@@ -330,8 +330,13 @@ describe("the bounds", () => {
     await world.scheduler.fire(BROKER_LIMITS.bodyIdleMs);
     expect((await relay.answer(100_001)).status).toBe(504);
     let made = BROKER_LIMITS.atOnce;
-    for (; made < BROKER_LIMITS.perRun; made += 1)
+    for (; made < BROKER_LIMITS.perRun; made += 1) {
+      // A minute passes as often as the rate needs.
+      if (made % BROKER_LIMITS.callsPerMinute === 0)
+        await world.scheduler.fire(60_000);
       if ((await world.call()).status !== 200) throw new Error("refused early");
+    }
+    await world.scheduler.fire(60_000);
     expect((await world.call()).status).toBe(403);
     expect(world.sent).toHaveLength(
       BROKER_LIMITS.perRun - BROKER_LIMITS.atOnce,
@@ -463,6 +468,69 @@ describe("with the image's own relay", () => {
     broker.end();
     await relay.gone;
     expect(ask()).rejects.toThrow();
+  });
+});
+
+describe("the run's allowance (R2-A1)", () => {
+  const asking = (model: string, most?: number) =>
+    JSON.stringify({
+      model,
+      ...(most === undefined ? {} : { max_tokens: most }),
+    });
+
+  test("only the adapter's models, and only a call World can read, go on", async () => {
+    const world = await started();
+    expect((await world.call({ body: asking("other-model", 10) })).status).toBe(
+      403,
+    );
+    for (const body of ["not json", "{}", asking("claude-m", -1), "[1]"])
+      expect((await world.call({ body })).status).toBe(400);
+    expect(
+      (
+        await world.call({
+          body: asking("claude-m"),
+          target: "/v1/messages/count_tokens",
+        })
+      ).status,
+    ).toBe(200);
+    expect(world.sent).toHaveLength(1);
+  });
+
+  test("the output its calls ask for stops at the run's allowance", async () => {
+    const world = await started();
+    const half = BROKER_LIMITS.outputTokens / 2;
+    expect((await world.call({ body: asking("claude-m", half) })).status).toBe(
+      200,
+    );
+    expect((await world.call({ body: asking("claude-m", half) })).status).toBe(
+      200,
+    );
+    const over = await world.call({ body: asking("claude-m", 1) });
+    expect(over.status).toBe(403);
+    expect(over.body).toContain("allowance");
+    // A count asks for no output and still goes.
+    expect((await world.call({ body: asking("claude-m") })).status).toBe(200);
+    expect(world.sent).toHaveLength(3);
+  });
+
+  test("calls in one minute are bounded, and a minute later they go again", async () => {
+    const world = await started();
+    for (let made = 0; made < BROKER_LIMITS.callsPerMinute; made += 1)
+      expect((await world.call()).status).toBe(200);
+    const fast = await world.call();
+    expect(fast.status).toBe(429);
+    expect(world.sent).toHaveLength(BROKER_LIMITS.callsPerMinute);
+    await world.scheduler.fire(60_000);
+    expect((await world.call()).status).toBe(200);
+  });
+
+  test("however long the run goes on, its access ends at its time limit", async () => {
+    const world = await started();
+    expect(world.scheduler.delays()).toContain(BROKER_LIMITS.runtimeMs);
+    await world.scheduler.fire(BROKER_LIMITS.runtimeMs);
+    await world.broker.ended;
+    expect(world.relay.stopped()).toBe(true);
+    expect(world.scheduler.delays()).toEqual([]);
   });
 });
 

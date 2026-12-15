@@ -27,6 +27,7 @@ import {
 import {
   carriesPlaceholder,
   incomingHeaders,
+  isAllowedModel,
   isListedCall,
   outgoingHeaders,
   parseAskedCall,
@@ -48,6 +49,14 @@ export const BROKER_LIMITS = {
   bodyIdleMs: 60_000,
   /** Nothing from the model for this long: a long answer sends signs of life. */
   answerIdleMs: 10 * 60_000,
+  /**
+   * The run's allowance (R2-A1): the output tokens its calls may ask for in
+   * all (each call's own maximum counts in full), how many calls it may
+   * start in any one minute, and how long it may have access at all.
+   */
+  outputTokens: 8_000_000,
+  callsPerMinute: 60,
+  runtimeMs: 8 * 60 * 60_000,
 } as const;
 
 /** Sends one request to the model's provider; it must follow no redirect. */
@@ -160,7 +169,12 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
   let held = 0;
   let listening = false;
   let started = false;
-
+  /** Output tokens the run's calls asked for so far. */
+  let asked = 0;
+  /** Calls begun in the last minute: each counts until a minute after it. */
+  let recent = 0;
+  const minute = new Set<{ cancel(): void }>();
+  let lifetime: { cancel(): void } | null = null;
   /** Frames leave in order, each once the one before it was taken. */
   let writing: Promise<void> = Promise.resolve();
 
@@ -168,6 +182,8 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
     if (ended) return;
     ended = true;
     starting.cancel();
+    lifetime?.cancel();
+    for (const each of minute) each.cancel();
     for (const id of [...calls.keys()]) forget(id)?.abort.abort();
     relay.stop();
     ready.reject(new Error("the container's model relay didn't start"));
@@ -228,6 +244,14 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
       return refuse(id, 403, "This run made as many model calls as it may.");
     if (calls.size >= BROKER_LIMITS.atOnce)
       return refuse(id, 429, "This run has too many model calls going.");
+    if (recent >= BROKER_LIMITS.callsPerMinute)
+      return refuse(id, 429, "This run made too many model calls this minute.");
+    recent += 1;
+    const counted = scheduler.schedule(() => {
+      recent -= 1;
+      minute.delete(counted);
+    }, 60_000);
+    minute.add(counted);
     made += 1;
     const call: Call = {
       abort: new AbortController(),
@@ -302,10 +326,18 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
     await write(KIND.end, id);
   }
 
-  function whole(id: number) {
+  function whole(id: number): Promise<void> | void {
     const call = calls.get(id);
     if (!call || call.sent) return;
     call.sent = true;
+    // What the call asks of the model counts before it goes anywhere.
+    const metered = access.meter.read(call.body.subarray(0, call.size));
+    if (!metered) return drop(id, 400, "World couldn't read that model call.");
+    if (!isAllowedModel(access, metered.model))
+      return drop(id, 403, "World passes on only the models a run may use.");
+    if (asked + metered.outputTokens > BROKER_LIMITS.outputTokens)
+      return drop(id, 403, "This run used up its allowance of model output.");
+    asked += metered.outputTokens;
     watch(id, call, BROKER_LIMITS.answerIdleMs);
     // Its own errors may name what was sent, so none of their words is kept.
     void forward(id, call).catch(() => {
@@ -346,6 +378,8 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
   void listen().then(end, end);
 
   const { port, view } = await ready.promise;
+  // However long the run goes on, its access ends by then.
+  lifetime = scheduler.schedule(end, BROKER_LIMITS.runtimeMs);
   return {
     address: `http://127.0.0.1:${port}`,
     placeholder,

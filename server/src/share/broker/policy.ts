@@ -65,6 +65,10 @@ const listed = (names: readonly string[], name: string) =>
     each.endsWith("*") ? name.startsWith(each.slice(0, -1)) : each === name,
   );
 
+/** Whether the run may ask for that model (`ModelAccess.meter.models`). */
+export const isAllowedModel = (access: ModelAccess, model: string): boolean =>
+  listed(access.meter.models, model);
+
 /**
  * The headers World sends: the listed ones, then the real credential. The
  * placeholder never goes out, because no adapter may list its header.

@@ -180,6 +180,24 @@ export const claudeSharedRun: SharedRunHarness = {
       oauth: { name: "authorization", prefix: "Bearer " },
       api_key: { name: "x-api-key", prefix: "" },
     },
+    // Messages and token counts name their model; a message call says the
+    // most it may answer with (`max_tokens`), a count asks for none.
+    meter: {
+      models: ["claude-*"],
+      read(body) {
+        try {
+          const call: unknown = JSON.parse(new TextDecoder().decode(body));
+          if (!isRecord(call) || typeof call.model !== "string") return null;
+          const most = call.max_tokens;
+          if (most === undefined) return { model: call.model, outputTokens: 0 };
+          return typeof most === "number" && Number.isInteger(most) && most >= 0
+            ? { model: call.model, outputTokens: most }
+            : null;
+        } catch {
+          return null;
+        }
+      },
+    },
   },
 
   runEnv({ address, placeholder, kind }: RunAccess): Record<string, string> {
