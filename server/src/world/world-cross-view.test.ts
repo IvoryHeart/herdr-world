@@ -44,6 +44,7 @@ import {
   shareStatus,
 } from "../../../shared/shareGrants";
 import { shareRows } from "../../../web/src/world/sharing/sharesModel";
+import { sharingOn } from "../../../shared/sharingSetting";
 import { shareTaskLine } from "../../../shared/shareTaskRows";
 import type { Person } from "../../../shared/shareTasks";
 import { cardKey } from "../../../shared/terminalColor";
@@ -3988,6 +3989,53 @@ test("container engine: one World command chooses it; every browser and the CLI 
     }),
   ).toThrow("invalid World setting command");
   // Topology itself was never written.
+  expect(world.writes).toEqual([]);
+});
+
+// Sharing (share-world D16): whether this World shares containers with
+// people is World's own setting, off until one World command turns it on;
+// every browser replica and the published snapshot show it, the CLI's
+// history records it, and a value other than on or off is refused.
+test("sharing: off until one World command turns it on; every browser and the CLI agree", async () => {
+  const world = service(twoMachines);
+  const first = browser(world.reply);
+  await first.refresh();
+  const shown = (replica: ReturnType<typeof browser>) =>
+    sharingOn(replica.get().uiSettings?.ui);
+  expect(shown(first)).toBe(false);
+
+  const record = await world.world.settingCommands.submit({
+    id: "share-1",
+    entity: { kind: "setting", key: "sharing" },
+    field: "value",
+    expected: null,
+    value: "on",
+  });
+  expect(record).toMatchObject({
+    state: "stored",
+    before: null,
+    observed: "on",
+  });
+  const second = browser(world.reply);
+  await Promise.all([first.refresh(), second.refresh()]);
+  expect(shown(first)).toBe(true);
+  expect(shown(second)).toBe(true);
+  expect((await world.reply()).ui_settings).toMatchObject({
+    ui: { sharing: "on" },
+  });
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toEqual(["Sharing off → on"]);
+  expect(() =>
+    parseSettingCommand({
+      id: "share-2",
+      entity: { kind: "setting", key: "sharing" },
+      field: "value",
+      expected: "on",
+      value: true,
+    }),
+  ).toThrow("invalid World setting command");
   expect(world.writes).toEqual([]);
 });
 

@@ -13,7 +13,7 @@ import { fetchHarnessToken } from "../../harnessTokenClient";
 import { shareRunCommands } from "./shareRunCommands";
 import type { RunWay } from "./shareRunModel";
 import { shareMembers } from "./shareMembers";
-import { shareTaskListOf } from "./shareTaskRowsModel";
+import { type ShareTasksTarget, shareTaskListOf } from "./shareTaskRowsModel";
 import "./ShareTaskList.css";
 
 /** What starting a run needs beyond the list: the service's ports and this host's rooms and terminals. */
@@ -102,14 +102,20 @@ export function ShareTaskListView({
   runs?: RunSetup;
 }) {
   const [failure, setFailure] = useState<string | null>(null);
+  // What a confirmation was opened on: the run or removal goes only there.
   const [starting, setStarting] = useState<{
     row: ShareTaskRow;
     way: RunWay;
+    target: ShareTasksTarget;
   } | null>(null);
-  const [removing, setRemoving] = useState<ShareTaskRow | null>(null);
+  const [removing, setRemoving] = useState<{
+    row: ShareTaskRow;
+    target: ShareTasksTarget;
+  } | null>(null);
   const list = shareTaskListOf(published, connectionId, members);
   if (!list) return null;
   const { target } = list;
+  const listed = (id: string) => list.rows.some((row) => row.id === id);
   const run = async (change: Promise<string | null>) => {
     setFailure(null);
     const why = await change;
@@ -130,13 +136,13 @@ export function ShareTaskListView({
               people={list.people}
               pending={pending.get(pendingKey(connectionId, row.id))}
               run={runs ? list.runs.get(row.id) : undefined}
-              onRun={(way) => setStarting({ row, way })}
+              onRun={(way) => setStarting({ row, way, target })}
               onOpenTerminal={openerOf(runs, list.runs.get(row.id)?.terminal)}
               onChange={(field) =>
                 void run(commands.change(target, row, field))
               }
               onOffer={(to) => void run(commands.offer(target, row, to))}
-              onRemove={() => setRemoving(row)}
+              onRemove={() => setRemoving({ row, target })}
             />
           ))}
         </ul>
@@ -167,7 +173,9 @@ export function ShareTaskListView({
             prompt: list.runs.get(starting.row.id)?.prompt ?? "",
           }}
           way={starting.way}
-          target={target}
+          target={starting.target}
+          current={target}
+          taskListed={listed(starting.row.id)}
           rooms={runs.rooms}
           ports={runs.ports}
           onClose={() => setStarting(null)}
@@ -176,14 +184,25 @@ export function ShareTaskListView({
       <ConfirmDialog
         open={!!removing}
         title="Remove shared task"
-        message={`Remove “${removing?.title ?? "this task"}” from the share's task list? Its branch and worktree stay in the container.`}
+        message={`Remove “${removing?.row.title ?? "this task"}” from the share's task list? Its branch and worktree stay in the container.`}
         confirmLabel="Remove"
         danger
         onClose={() => setRemoving(null)}
         onConfirm={() => {
-          const row = removing;
+          const chosen = removing;
           setRemoving(null);
-          if (row) void run(commands.change(target, row, "remove"));
+          if (!chosen) return;
+          // A restarted container or a task that went since is not removed
+          // from: the person looks again and chooses again.
+          if (
+            chosen.target.connection_id !== target.connection_id ||
+            chosen.target.generation !== target.generation ||
+            !listed(chosen.row.id)
+          )
+            return setFailure(
+              "The container restarted or the task changed since you chose Remove. Nothing was removed; look again and choose Remove again.",
+            );
+          void run(commands.change(chosen.target, chosen.row, "remove"));
         }}
       />
     </section>

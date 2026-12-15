@@ -98,6 +98,33 @@ export function startupAssetFiles(manifest) {
   return initialAssetFiles(manifest, [...entries, ...STARTUP_SOURCES]);
 }
 
+/** The stylesheets a built page links. @internal Test seam. */
+export function linkedStylesheets(html) {
+  const links = [];
+  for (const [tag] of html.matchAll(/<link\b[^>]*>/g)) {
+    if (!/\brel=["']?stylesheet\b/.test(tag)) continue;
+    const href = tag.match(/\bhref=["']?([^"' >]+)/)?.[1];
+    if (href) links.push(href.replace(/^\//, ""));
+  }
+  return links;
+}
+
+/**
+ * Rules that load with their lazy panel, never at startup, each found by a
+ * selector only its stylesheet has: the share dialogs (share-world).
+ * @internal Test seam.
+ */
+export const LAZY_ONLY_SELECTORS = [".share-dialog"];
+
+/** Startup stylesheets that carry a lazy-only rule. @internal Test seam. */
+export function startupStyleLeaks(startupCss) {
+  return startupCss.flatMap(({ name, content }) =>
+    LAZY_ONLY_SELECTORS.filter((selector) => content.includes(selector)).map(
+      (selector) => `${name} carries ${selector}`,
+    ),
+  );
+}
+
 /**
  * Code that must stay out of the first load or out of the bundle, found by a
  * string only that library carries: xterm (Terminal.open) loads with the
@@ -364,6 +391,21 @@ async function checkAssets() {
       cssBytes += content.length;
     }
   }
+  // CSS the page links and CSS the startup chunks import, read once each.
+  const startupCss = [];
+  const html = await readFile(`${publicRoot}/index.html`, "utf8").catch(
+    () => "",
+  );
+  for (const file of new Set([
+    ...linkedStylesheets(html),
+    ...startupAssetFiles(manifest).filter((name) => name.endsWith(".css")),
+  ]))
+    startupCss.push({
+      name: file,
+      content: await readFile(`${publicRoot}/${file}`, "utf8"),
+    });
+  for (const leak of startupStyleLeaks(startupCss))
+    failures.push(`The startup CSS loads a lazy panel's rules: ${leak}`);
   for (const file of startupXtermFiles(startupTexts))
     failures.push(`The startup load includes xterm: ${file}`);
   const texts = await textAssets(publicRoot);

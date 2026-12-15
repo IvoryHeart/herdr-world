@@ -368,7 +368,10 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
     expect(focusOf("integrations.agents")).toBe("harness:");
     expect(ids("upgrade herdr")[0]).toBe("system.runtime");
     expect(ids("connection details")).toContain("system.runtime");
-    expect(ids("vault")[0]).toBe("integrations.all");
+    // The Vault has its own entry, opening Integrations at the Vault tab.
+    expect(focusOf("integrations.vault")).toBe("vault");
+    expect(ids("vault")[0]).toBe("integrations.vault");
+    expect(ids("vault")).toContain("integrations.all");
   });
 
   test("a page opens inside Settings, and Back returns to its row", async () => {
@@ -443,6 +446,96 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
     expect(closing.closed()).toBe(1);
     await closing.unmount();
     defineSettings("page-test", []);
+  });
+
+  test("a share dialog over a Settings page owns Escape and Tab: Escape closes only Revoke, Tab wraps inside Invite", async () => {
+    const { SharesSectionView } = await import(
+      "../world/sharing/SharesSection"
+    );
+    const { accepted, boxInvite } = await import(
+      "../world/sharing/shareGrant.fixture"
+    );
+    type Commands = Parameters<typeof SharesSectionView>[0]["commands"];
+    // Nothing is sent in this test; any command would be a failure.
+    const commands = new Proxy({} as Commands, {
+      get: () => async () => {
+        throw new Error("no command is sent here");
+      },
+    });
+    // An accepted share to revoke; then none, so its container can be offered.
+    let shares = [accepted];
+    defineSettings("share-dialog-test", [
+      {
+        kind: "panel",
+        id: "test.shares",
+        category: "system",
+        title: "Shares page",
+        description: "Shares with people, as Integrations shows them",
+        scope: "world",
+        page: {
+          load: async () => ({
+            default: () =>
+              createElement(SharesSectionView, {
+                invite: boxInvite,
+                shares,
+                commands,
+                pending: new Map(),
+                onCopy: () => {},
+              }),
+          }),
+        },
+      },
+    ]);
+    let view = await render(makeHost().host, "test.shares");
+    await act(async () => {});
+    const page = () => view.dialog().querySelector(".shares");
+    const shareDialog = () =>
+      document.querySelector<HTMLElement>(".share-dialog[role='dialog']");
+    const press = (key: string, shiftKey = false) =>
+      act(async () => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }),
+        );
+      });
+    const click = (label: string) =>
+      act(async () => {
+        [...view.dialog().querySelectorAll("button")]
+          .find((button) => button.textContent?.startsWith(label))
+          ?.click();
+      });
+    expect(page()).not.toBeNull();
+
+    await click("Revoke");
+    expect(shareDialog()?.getAttribute("aria-label")).toContain("Revoke");
+    await press("Escape");
+    expect(shareDialog()).toBeNull();
+    // Only the dialog closed: the page and Settings stay.
+    expect(page()).not.toBeNull();
+    expect(view.closed()).toBe(0);
+    await view.unmount();
+
+    shares = [];
+    view = await render(makeHost().host, "test.shares");
+    await act(async () => {});
+    await click("Invite a person");
+    const invite = shareDialog()!;
+    expect(invite).not.toBeNull();
+    const { tabbableElements } = await import("../components/dialogFocus");
+    const inside = tabbableElements(invite);
+    expect(inside.length).toBeGreaterThan(1);
+    const first = inside[0]!;
+    const last = inside[inside.length - 1]!;
+    last.focus();
+    await press("Tab");
+    expect(document.activeElement).toBe(first);
+    await press("Tab", true);
+    expect(document.activeElement).toBe(last);
+    await press("Escape");
+    expect(shareDialog()).toBeNull();
+    expect(page()).not.toBeNull();
+    expect(view.closed()).toBe(0);
+    await view.unmount();
+    defineSettings("share-dialog-test", []);
   });
 
   test("view settings change subscribed consumers through search and Cmd+K", async () => {

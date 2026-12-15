@@ -222,6 +222,12 @@ Dev B's ssh ──loopback──> relay in Dev B's World ──tailnet, WebSocke
 - **The recipient learns of changes by asking** every minute (`share.state`); a refusal that says revoked marks its own record revoked, while an unreachable or unverified World changes nothing. A recipient that was offline for the five minutes after the sharer's last share was revoked keeps showing the share, which opens nothing, until the sharer's World listens again.
 - **A container whose share is active can't be removed** through the container verbs; revoke it first, so an old grant never applies to a new container with the same name.
 
+### D16. Sharing is off until the owner turns it on (review of PR #1836, round two)
+
+- **One World setting.** `ui.sharing` in `settings.json`, `off` or `on`, absent meaning off (`shared/sharingSetting.ts`). It is published in `world.snapshot`'s `ui_settings` and changed only by a setting `world.command`, recorded in history ("Sharing off → on"), as "Group runtimes" and the container engine are. Settings lists it as "Share containers with people"; Integrations → Containers offers "Turn on sharing".
+- **While it is off, nothing looks and nothing starts.** All in Integrations never mounts the shared containers panel; the Containers tab shows one line and the switch. The service refuses `create` and `accept` and every container verb but stop, remove and cancelling a build, before any engine is called; the inventory's watch is never armed and stops at its next turn. Shares already made still change, revoke and leave, and turning sharing off ends none of them.
+- **With no engine ready**, the panel says so once and still offers Accept an invitation, which needs no engine of one's own.
+
 ### D12. Harness adapters for shared runs
 Version 1 ships Claude. Every harness plugs in through one adapter, so adding one is a new adapter and its tests, nothing else:
 

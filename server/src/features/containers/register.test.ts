@@ -439,3 +439,33 @@ test("an old Stop or Remove dialog confirmed after the container was made again 
   ).toBe(true);
   expect(seen.some((call) => /stop|rm|start/.test(call))).toBe(false);
 });
+
+test("while sharing is off, no engine is called: a look and a start are refused; stop and remove still work", async () => {
+  const seen: string[][] = [];
+  const run: EngineRun = async (argv) => {
+    seen.push(argv);
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  const containers = createContainers({
+    run,
+    homeDir: "/home/example",
+    enabled: async () => false,
+  });
+  await expect(containers.handle("world.containers.list", {})).rejects.toThrow(
+    "Sharing is off",
+  );
+  await expect(
+    containers.handle("world.containers.start", startParams),
+  ).rejects.toThrow("Sharing is off");
+  expect(seen).toEqual([]);
+  // A stop passes the switch to the engine (this fake engine has no such
+  // container, so the stop itself fails there).
+  const stopped = await containers
+    .handle("world.containers.stop", {
+      engine: "docker",
+      name: "herdr-world-share-demo",
+    })
+    .catch((error: Error) => error.message);
+  expect(String(stopped)).not.toContain("Sharing is off");
+  expect(seen.length).toBeGreaterThan(0);
+});

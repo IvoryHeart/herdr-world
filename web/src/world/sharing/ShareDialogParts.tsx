@@ -10,6 +10,7 @@ import {
   NO_NETWORK_NOTE,
 } from "../../../../shared/containerShare";
 import { harnessName } from "../../../../shared/harnessLabels";
+import { SHARED_RUN_TOKEN_NOTE } from "../../../../shared/harnessToken";
 import type { HarnessListing } from "./containersReply";
 import { LIMIT_FIELDS, type ShareDraft, type ShareProblems } from "./shareForm";
 
@@ -66,8 +67,7 @@ export function AccessField() {
       <p className="share-warning" role="note">
         <TriangleAlert size={13} aria-hidden="true" /> Trusted teammates only.
         Everyone with a key logs in as one account: each can see and change the
-        other's work, and can spend the model access of a run while it goes on.
-        The token itself never enters the container.
+        other's work. {SHARED_RUN_TOKEN_NOTE}
       </p>
     </fieldset>
   );

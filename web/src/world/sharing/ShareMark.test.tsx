@@ -15,6 +15,13 @@ test("the mark says shared and the access mode; a shared account warns in its to
   expect(markup).toContain("Shared · shared account");
   expect(markup).toContain('data-share-access="shared-account"');
   expect(markup).toContain("trusted teammates only");
+  // Owner-facing words, not the share's internal role names.
+  expect(markup).toContain("you share it with people you invited");
+  expect(markup).not.toMatch(/you are the (owner|recipient)/);
+  const invited = renderToStaticMarkup(
+    <ShareMark share={{ ...share, role: "recipient" }} />,
+  );
+  expect(invited).toContain("someone shares it with you");
 });
 
 test("a per-person share is marked as such and carries no trusted-teammates warning", () => {

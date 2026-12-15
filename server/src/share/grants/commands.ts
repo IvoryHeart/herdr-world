@@ -6,6 +6,7 @@
  * observation and is published at once. A command World can't record or
  * store changes nothing.
  */
+
 import type {
   ShareChange,
   ShareRecord,
@@ -21,6 +22,7 @@ import { mayHaveStarted } from "./containment";
 import { createRevoke, type RevokePorts } from "./revoke";
 import { createReceivedShares, type ReceivedSharePorts } from "./received";
 import { boxOf, changeOf, NOT_STORED } from "./share-record";
+import { SHARING_OFF } from "../../../../shared/sharingSetting";
 
 /** A shared container of this World's own, by its connection. */
 export type OwnContainer = Pick<ShareChange, "engine" | "shareId" | "access">;
@@ -42,6 +44,12 @@ export type ShareCommandPorts = {
   }): boolean;
   publish(): void;
   log(message: string): void;
+  /**
+   * Whether the owner turned sharing on (settings.json `ui.sharing`); absent
+   * where a test composes sharing on its own. While it is off, no invitation
+   * is made or accepted; a share already made can still be changed or ended.
+   */
+  enabled?(): Promise<boolean>;
 } & RevokePorts &
   ReceivedSharePorts;
 
@@ -227,6 +235,12 @@ export function createShareCommands(ports: ShareCommandPorts) {
   return {
     async submit(command: ShareCommand): Promise<ShareCommandResult> {
       const { id } = command;
+      if (
+        (command.field === "create" || command.field === "accept") &&
+        ports.enabled &&
+        !(await ports.enabled())
+      )
+        return { id, ...refused(SHARING_OFF) };
       switch (command.field) {
         case "create":
           return { id, ...(await create(command)) };

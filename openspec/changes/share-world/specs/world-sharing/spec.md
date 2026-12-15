@@ -45,6 +45,26 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 - **WHEN** Dev A opens the share action on their host atlas
 - **THEN** World offers to share chosen items from atlas into a new shared container, and never offers atlas's runtime or connection itself
 
+### Requirement: Sharing is off until the owner turns it on
+
+World SHALL keep sharing off until the owner turns it on through a World command; the switch SHALL be one World setting published in `world.snapshot`. While it is off, no view SHALL look at a container engine, and the service SHALL refuse to invite a person, accept an invitation, or start, build or copy into a shared container, before calling any engine; stopping or removing a container and ending a share SHALL still work.
+
+#### Scenario: Someone who never shares opens Integrations
+
+- **WHEN** a person who never turned sharing on opens Integrations, on All or on Containers
+- **THEN** World lists no engine and arms no watch, and neither Invite a person nor Accept an invitation is offered
+- **AND** Containers says sharing is off, what turning it on does, and offers to turn it on
+
+#### Scenario: Sharing is turned on
+
+- **WHEN** the owner turns sharing on in one browser
+- **THEN** World records the change in history and publishes it, every browser and the CLI show it, and the Containers tab lists the engines once
+
+#### Scenario: No engine is ready
+
+- **WHEN** sharing is on and neither Docker nor Podman is ready
+- **THEN** the Containers tab says so once, with a way to look again, and still offers Accept an invitation
+
 ### Requirement: Placement, engine and access mode are chosen by the user
 
 pair-box SHALL be started through a placement (version 1: the sharer's own machine) and a container engine the user chose (Docker or Podman). The sharer SHALL choose an access mode per share: `shared-account` or `per-person`. The share dialog SHALL state what each mode means for a run's model access, and an unavailable placement or engine SHALL be listed with its reason.

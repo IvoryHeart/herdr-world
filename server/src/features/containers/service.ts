@@ -62,6 +62,7 @@ import {
   SHARE_UPDATE_METHODS,
   type ShareUpdateHistory,
 } from "./share-update";
+import { SHARING_OFF } from "../../../../shared/sharingSetting";
 
 type Ports = {
   /** The image shared containers run; only the live tests name another. */
@@ -94,7 +95,23 @@ type Ports = {
   publish?: () => void;
   /** Whether this World has an active shared container of its own, a reason to keep looking. */
   hasShares?: () => boolean;
+  /**
+   * Whether the owner turned sharing on (settings.json `ui.sharing`); absent
+   * where a test composes the service on its own.
+   */
+  enabled?: () => Promise<boolean>;
 };
+
+/**
+ * What still works while sharing is off: stopping or removing what was
+ * shared, and cancelling a build. Everything else, a look at the engines
+ * included, is refused before any engine is called.
+ */
+const WHILE_OFF = new Set([
+  "world.containers.stop",
+  "world.containers.destroy",
+  "world.containers.build_cancel",
+]);
 
 /** The verbs after which the engines are read again, whatever the outcome. */
 const ACTIONS = new Set([
@@ -259,6 +276,7 @@ export function createContainers(ports: Ports = {}) {
     now: ports.now ?? (() => systemClock.now()),
     scheduler: ports.scheduler,
     hasShares: ports.hasShares,
+    enabled: ports.enabled,
   });
   const build = createImageBuild({
     process: ports.buildProcess ?? spawnBuildProcess,
@@ -469,6 +487,8 @@ export function createContainers(ports: Ports = {}) {
   }
 
   async function handle(method: string, input: unknown): Promise<unknown> {
+    if (!WHILE_OFF.has(method) && ports.enabled && !(await ports.enabled()))
+      throw new PlacementError(SHARING_OFF);
     try {
       return await dispatch(method, input);
     } finally {

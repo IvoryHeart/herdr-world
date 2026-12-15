@@ -9,6 +9,7 @@ import { PEER_LIMITS } from "../../share/peer/protocol";
 import { containersKey } from "../containers/register";
 import { defineFeature, type FeatureRpcHandler, featureKey } from "../contract";
 import { sharingVerbs } from "./verbs";
+import { sharingOn } from "../../../../shared/sharingSetting";
 
 const inviteRpc =
   (sharing: Sharing | null): FeatureRpcHandler =>
@@ -86,6 +87,7 @@ export const feature = defineFeature({
             publish: world.publish,
             lettersChanged: world.lettersChanged,
             log: (message) => kernel.logger.warn(message),
+            enabled: async () => sharingOn((await kernel.settings.read()).ui),
           })
         : null;
     if (world) world.slot.service = sharing;
