@@ -37,6 +37,9 @@ export type ReadyLogin = {
   cancel(): void;
 };
 
+/** The share's revision and login key a login was admitted under. */
+type Admitted = { revision: number; key: string };
+
 /** Nothing listens to a login that didn't start. */
 const NO_STREAM: PeerStream = { received() {}, closed() {} };
 
@@ -45,6 +48,11 @@ export function createShareLogins(ports: {
   run: KeyRun;
   scheduler: Scheduler;
   now(): number;
+  /**
+   * Whether World still owes the share's container a stop (containment):
+   * nobody logs in until it is done.
+   */
+  held(share: ShareRecord): boolean;
   log(message: string): void;
   /**
    * The engine's id of the share's container World's host names, if it knows
@@ -54,6 +62,21 @@ export function createShareLogins(ports: {
 }) {
   const sessions = createPeerSessions();
   const open = new Map<string, number>();
+  /**
+   * Logins admitted and waiting for their connection (the HTTP upgrade
+   * becoming a WebSocket), by share: ending a share's logins ends these too.
+   */
+  const waiting = new Map<string, Set<() => void>>();
+  const unwait = (uid: string, cancel: () => void) => {
+    const each = waiting.get(uid);
+    each?.delete(cancel);
+    if (each?.size === 0) waiting.delete(uid);
+  };
+  const endWaiting = (uid?: string) => {
+    for (const [each, cancels] of [...waiting])
+      if (uid === undefined || each === uid)
+        for (const cancel of [...cancels]) cancel();
+  };
   const ending = new Set<Promise<void>>();
 
   /** Takes one of the share's places; returns how to give it back, once. */
@@ -71,14 +94,28 @@ export function createShareLogins(ports: {
     };
   };
 
+  /**
+   * Whether the share as stored now still lets in the login it admitted:
+   * the same revision (so the same join, key and grant), and nothing owed.
+   */
+  const stillAdmits = (share: ShareRecord, admitted: Admitted) =>
+    share.revision === admitted.revision &&
+    share.grant.loginKey === admitted.key &&
+    share.grant.scopes.includes("join") &&
+    !ports.held(share);
+
   function start(
     call: AdmittedCall,
+    admitted: Admitted,
     wire: PeerWire,
     release: () => void,
   ): PeerStream {
     try {
-      // Read once more: the grant may have ended since the call was admitted.
+      // Read once more, right before the engine is asked: the grant may have
+      // changed or ended since the call was admitted.
       const share = call.current();
+      if (!stillAdmits(share, admitted))
+        throw new Error("its grant changed before it started");
       const { uid, engine, shareId } = share;
       const end = ports.start(
         shareLoginArgv(engine, shareId, ports.instance?.(share)),
@@ -108,6 +145,7 @@ export function createShareLogins(ports: {
       const share = call.current();
       const { loginKey } = share.grant;
       if (!loginKey) throw new PeerRefusal("no_login_key");
+      if (ports.held(share)) throw new PeerRefusal("not_running");
       const release = takePlace(share.uid);
       let added = false;
       try {
@@ -122,17 +160,45 @@ export function createShareLogins(ports: {
         if (added) await removeShareLogin(ports.run, share, share.uid);
         throw error;
       }
-      return { start: (wire) => start(call, wire, release), cancel: release };
+      const admitted = { revision: share.revision, key: loginKey };
+      let over = false;
+      const cancel = () => {
+        over = true;
+        unwait(share.uid, cancel);
+        release();
+      };
+      let set = waiting.get(share.uid);
+      if (!set) waiting.set(share.uid, (set = new Set()));
+      set.add(cancel);
+      return {
+        start(wire) {
+          // Ended while its connection was being made: nothing starts.
+          if (over) {
+            wire.end(true);
+            return NO_STREAM;
+          }
+          unwait(share.uid, cancel);
+          return start(call, admitted, wire, release);
+        },
+        cancel,
+      };
     },
     /** Ends a share's logins at once; they are gone when `settled` resolves. */
-    end: (uid: string) => void sessions.end(uid),
-    endAll: () => sessions.endAll(),
+    end(uid: string) {
+      endWaiting(uid);
+      sessions.end(uid);
+    },
+    endAll() {
+      endWaiting();
+      sessions.endAll();
+    },
     /**
      * Ends a share's logins and takes its key out of the container; false
      * when the key couldn't be taken out. What the person left running in
      * the container runs on until the container stops.
      */
     async shutOut(share: ShareRecord): Promise<boolean> {
+      endWaiting(share.uid);
       sessions.end(share.uid);
       if (!share.grant.loginKey) return true;
       return removeShareLogin(ports.run, share, share.uid);

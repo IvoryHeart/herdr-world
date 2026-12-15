@@ -33,8 +33,8 @@ import { type ContainedInstance, createContainment } from "./containment";
 import { createDriveLimits } from "./drive-limits";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
-import { createShareLetters } from "./letters";
 import { sameInviteTarget, shareInviteTargets } from "./invite-targets";
+import { createShareLetters } from "./letters";
 import { createShareConnections } from "./share-connections";
 import { publishedShare } from "./share-record";
 import { createSharedHosts } from "./shared-hosts";
@@ -70,6 +70,8 @@ export type SharingPorts = {
     method: "world.containers.stop" | "world.containers.destroy",
     params: { engine: string; name: string; id?: string },
   ): Promise<unknown>;
+  /** What World owes a container changed: shared runs look again at once. */
+  runsChanged?(): void;
   questions: Omit<Parameters<typeof sharedQuestions>[0], "instanceKey">;
   /**
    * The engine's immutable id of the container running now for a share
@@ -120,6 +122,7 @@ export function createSharing(ports: SharingPorts) {
     run: ports.engineRun,
     scheduler: ports.scheduler,
     now: ports.now,
+    held: (share) => containment.holds(share),
     log,
   });
   const routes = createSharedRoutes({
@@ -179,10 +182,12 @@ export function createSharing(ports: SharingPorts) {
       await ports.containers(method, {
         engine,
         name: shareContainerName(shareId),
+        // That very container: another made since under its name is not it.
         ...(id ? { id } : {}),
       });
     };
   const containment = createContainment({
+    shares,
     containers: {
       stop: ending("world.containers.stop"),
       destroy: ending("world.containers.destroy"),
@@ -190,6 +195,7 @@ export function createSharing(ports: SharingPorts) {
     instance,
     scheduler: ports.scheduler,
     publish,
+    runsChanged: () => ports.runsChanged?.(),
     log,
   });
   /** The container of this World's own that a connection opens, or null. */
@@ -312,9 +318,17 @@ export function createSharing(ports: SharingPorts) {
   return {
     /**
      * The shares `world.snapshot` carries: every live one and the most
-     * recently revoked (R2-B8).
+     * recently revoked (R2-B8). Each finds its connection in one lookup
+     * built for this publication (R3-15).
      */
-    published: () => windowShares(shares.list()).shown.map(present),
+    published: () => {
+      const connectionOf = connections.connections();
+      return windowShares(shares.list()).shown.map((share) =>
+        publishedShare(share, problem(share), connectionOf(share)),
+      );
+    },
+    /** Whether the share a connection's container is in still stands (R3-15). */
+    standing: connections.standing,
     /** How many older revoked shares are stored and not in the snapshot. */
     olderRevokedCount: () => windowShares(shares.list()).older.length,
     /** One page of the older revoked shares, most recent first. */
@@ -371,6 +385,8 @@ export function createSharing(ports: SharingPorts) {
     },
     /** Resolves once both have looked for the first time. */
     async start() {
+      // What World owed a container when it last stopped, before anything else.
+      await containment.resume();
       hosts.settle();
       await Promise.all([listener.start(), watch.start(), letters.start()]);
     },
@@ -397,6 +413,7 @@ export type SharingSlot = {
   service: Pick<
     Sharing,
     | "published"
+    | "standing"
     | "olderRevokedCount"
     | "uncontained"
     | "commands"

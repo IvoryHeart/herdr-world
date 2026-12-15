@@ -55,7 +55,7 @@ function engine(rows: string[]): EngineRun {
 function service(rows: string[]) {
   const copy = fakeCopyProcess((argv) => {
     const at = argv.indexOf("box");
-    const [program, , script] = at >= 0 ? argv.slice(at + 2) : [];
+    const [program, , script] = at >= 0 ? argv.slice(at + 3) : [];
     if (program === "sh" && script === READ_SCRIPT) return { stdout: "old\n" };
     return {};
   });

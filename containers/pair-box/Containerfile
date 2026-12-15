@@ -34,36 +34,55 @@ RUN HC_INSTALL_DIR=/usr/local/bin sh -c \
  && rm -f /tmp/herdr-core-install.sh \
  && herdr-core --version
 
-# The shared account: uid/gid 10001, home and state on the workspace volume
-# (the root filesystem is read-only at run time).
+# The accounts (openspec share-world, D17). `box`, uid/gid 10001, is the one
+# both people share: herdr-core, every terminal and both people's logins to
+# the core run as box, with home and state on the workspace volume (the root
+# filesystem is read-only at run time). A paid run never does: it runs under
+# the account of the person who started it, `sharer` (10002) for the sharer
+# through the engine and `guest` (10003) for the other person through their
+# own login, so the other person's programs can't reach its model relay or
+# read its placeholder. Both are in group box, which is how a run edits the
+# shared workspace; neither has a home on the volume (a run makes its own,
+# private one in /tmp).
 # Each harness's own folder exists, owned by box, so World's read-only mask
 # over its saved-login file (D5: a run uses only its starter's token) leaves
 # the rest of the folder writable; a new volume copies these owners.
 RUN groupadd --gid 10001 box \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /workspace/home \
       --shell /bin/bash box \
+ && useradd --uid 10002 --gid 10001 --no-create-home --home-dir /nonexistent \
+      --shell /usr/sbin/nologin sharer \
+ && useradd --uid 10003 --gid 10001 --no-create-home --home-dir /nonexistent \
+      --shell /bin/sh guest \
  && mkdir -p /workspace/home /workspace/state \
  && (cd /workspace/home && mkdir -p .claude) \
  && chown -R 10001:10001 /workspace \
- && chmod 0700 /workspace/state
+ && chmod 0770 /workspace \
+ && chmod 0700 /workspace/home /workspace/state \
+ && git config --system safe.directory '*'
 
 # The login server's own files are root's and the root filesystem is read-only
 # at run time. Its host key is made at the first login on a volume mounted at
 # /etc/herdr-share/login, which a new volume copies as root's alone. The
 # account has no password at all (`*`): sshd refuses a locked one (`!`).
 RUN usermod --password '*' box \
+ && usermod --password '*' guest \
  && mkdir -p /etc/herdr-share/login /usr/local/lib/pair-box \
  && chmod 0700 /etc/herdr-share/login
 COPY containers/pair-box/sshd_config /etc/herdr-share/sshd_config
 COPY containers/pair-box/login.sh /usr/local/sbin/pair-box-login
 COPY containers/pair-box/model-relay.mjs.txt /usr/local/lib/pair-box/model-relay.mjs
+COPY containers/pair-box/run-view.mjs.txt /usr/local/lib/pair-box/run-view.mjs
+COPY containers/pair-box/exec.sh /usr/local/bin/pair-box-exec
 COPY containers/pair-box/entrypoint.sh /usr/local/bin/pair-box-entrypoint
 RUN chmod 0644 /etc/herdr-share/sshd_config /usr/local/lib/pair-box/model-relay.mjs \
- && chmod 0755 /usr/local/sbin/pair-box-login /usr/local/bin/pair-box-entrypoint
+      /usr/local/lib/pair-box/run-view.mjs \
+ && chmod 0755 /usr/local/sbin/pair-box-login /usr/local/bin/pair-box-entrypoint \
+      /usr/local/bin/pair-box-exec
 
 # World runs only an image of the recipe it knows (PAIR_BOX_RECIPE in
 # server/src/containers/placement.ts); raise both when the login changes.
-LABEL pair-box.recipe="2"
+LABEL pair-box.recipe="3"
 
 ENV HOME=/workspace/home \
     XDG_STATE_HOME=/workspace/state \

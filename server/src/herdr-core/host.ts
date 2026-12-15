@@ -7,7 +7,12 @@ import {
 import { recipientShare } from "../connections/container-profile";
 import type { CoreConnectionProfile } from "../connections/profiles";
 import { type BoundedRunOptions, runBounded } from "../containers/bounded-run";
-import { pairBoxPlainArgv, shareExecArgv } from "../containers/share-container";
+import {
+  PAIR_BOX,
+  pairBoxPlainArgv,
+  shareContainerName,
+  shareExecArgv,
+} from "../containers/share-container";
 import { type CopyProcess, spawnCopyProcess } from "../share/copy-process";
 import {
   sshBridgeCommandArgv,
@@ -53,6 +58,13 @@ export type CoreHost = {
    * as the caller likes, over this World's own way in.
    */
   openArgv?(command: readonly string[]): Promise<string[]>;
+  /**
+   * Set only for a share container: as `openArgv`, but under this World's
+   * person's own run account (`sharer` through the engine, `guest` through
+   * their login), never the shared `box` (share-world D17). A paid run's
+   * relay, and the run, go on there alone.
+   */
+  runArgv?(command: readonly string[]): Promise<string[]>;
   /** A Windows host: scripts are PowerShell, executables Windows paths. */
   windows: boolean;
   run(
@@ -147,6 +159,21 @@ export function coreHostForProfile(
               (await sharedRoutes.open(uid)).command,
             )
           : shareExecArgv(engine, shareId, command, true, containerId),
+      runArgv: async (command) =>
+        uid
+          ? sshBridgeCommandArgv(
+              `${PAIR_BOX.runAccounts.recipient}@${shareContainerName(shareId)}`,
+              command.map(shQuote).join(" "),
+              (await sharedRoutes.open(uid)).command,
+            )
+          : shareExecArgv(
+              engine,
+              shareId,
+              command,
+              true,
+              containerId,
+              PAIR_BOX.runAccounts.owner,
+            ),
       run: (script, timeoutMs) => runScript(script, { timeoutMs }),
       runInput: (script, input, timeoutMs) =>
         runScript(script, { timeoutMs, input }),

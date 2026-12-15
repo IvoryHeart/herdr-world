@@ -1,10 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { SHARE_SCOPES } from "../../../../shared/shareGrants";
+import type { ShareChange, SharesPort } from "../../storage/share-store";
 import { VERBS } from "../../verbs/registry";
+import { changeOf } from "../grants/share-record";
 import type { PeerIdentity, Verified } from "../identity/identity";
-import type { ShareChange } from "../../storage/share-store";
-import { createPeerHandler, type PeerOperations, PeerRefusal } from "./handler";
+import { createShareLogins, LOGINS_PER_SHARE } from "../login/logins";
+import type { PeerWire } from "../login/stream";
 import { fakeScheduler } from "../testing/container";
+import {
+  createPeerHandler,
+  type PeerHandlerPorts,
+  type PeerOperations,
+  PeerRefusal,
+  type PeerUpgrade,
+} from "./handler";
 import {
   LOGIN_CALL,
   PEER_CALLS,
@@ -35,6 +44,8 @@ const BODIES: Record<PeerCall, object> = {
   "asks.dismiss": { id: "q-1", terms: 1 },
 };
 
+type PeerHandlerLogins = PeerHandlerPorts["logins"];
+
 /** A peer endpoint with a fake Tailscale and operations that record calls. */
 function endpoint(
   options: {
@@ -42,7 +53,9 @@ function endpoint(
     who?: Verified<PeerIdentity>;
     self?: string | null;
     operations?: Partial<PeerOperations>;
-    upgrade?: boolean;
+    upgrade?: boolean | PeerUpgrade;
+    /** The real logins, made over this endpoint's store. */
+    logins?: (shares: SharesPort) => PeerHandlerLogins;
     /** Addresses Tailscale never answers about. */
     silent?: readonly string[];
   } = {},
@@ -74,7 +87,7 @@ function endpoint(
     self: () => (options.self === undefined ? DEV_A.node : options.self),
     shares,
     sessions,
-    logins: {
+    logins: options.logins?.(shares) ?? {
       async prepare() {
         ran.push("share.login");
         return {
@@ -113,7 +126,9 @@ function endpoint(
         ...rest,
       }),
       address,
-      () => options.upgrade ?? true,
+      typeof options.upgrade === "function"
+        ? options.upgrade
+        : () => (options.upgrade as boolean | undefined) ?? true,
     );
     return reply ?? { status: 101, json: () => ({}), text: () => "" };
   };
@@ -546,5 +561,96 @@ describe("how much one computer may call", () => {
     expect((await from(PEER_LIMITS.addresses)).status).toBe(429);
     peer.clock.now += PEER_LIMITS.refillMs;
     expect((await from(PEER_LIMITS.addresses)).status).toBe(403);
+  });
+});
+
+describe("a login is let in only as admitted, up to the moment it starts (R2-A4)", () => {
+  const KEY =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB";
+  const NEW_KEY = KEY.replace(/AEB$/, "AEC");
+  /** The real logins; the engine and `sshd` stand in, and each start counts. */
+  function gated() {
+    const starts: string[][] = [];
+    /** Each admitted login's start, held where the WebSocket would open. */
+    const held: Parameters<PeerUpgrade>[0][] = [];
+    const logins = createShareLogins({
+      start: (argv) => {
+        starts.push([...argv]);
+        return {
+          input: () => {},
+          output: (async function* () {})(),
+          stop: () => {},
+          gone: Promise.resolve(),
+        } as never;
+      },
+      run: async () => ({ code: 0, stdout: "", stderr: "" }),
+      scheduler: fakeScheduler(),
+      now: () => 0,
+      held: () => false,
+      log: () => {},
+    });
+    const peer = endpoint({
+      share: acceptedShare({ scopes: ["join"], loginKey: KEY }),
+      upgrade: (open) => (held.push(open), true),
+      logins: () => logins,
+    });
+    const wire = () => {
+      const ended: boolean[] = [];
+      const each: PeerWire = {
+        bytes: () => {},
+        words: () => {},
+        end: (now) => void ended.push(now === true),
+      };
+      return { each, ended };
+    };
+    const change = async (grant: Partial<ShareChange["grant"]>) => {
+      const share = peer.shares.get(SHARE_UID)!;
+      await peer.shares.put(share.revision, {
+        ...changeOf(share),
+        grant: { ...share.grant, ...grant },
+      });
+    };
+    return { peer, logins, starts, held, wire, change };
+  }
+
+  for (const [what, act] of [
+    ["join taken away", (g) => g.change({ scopes: ["ask"] })],
+    ["a new login key", (g) => g.change({ loginKey: NEW_KEY })],
+    ["the same grant stored again", (g) => g.change({})],
+    ["the share revoked", (g) => revokeShare(g.peer.shares, SHARE_UID)],
+  ] as [string, (g: ReturnType<typeof gated>) => Promise<unknown>][]) {
+    test(`${what} while its connection opens: nothing starts, and its place is free`, async () => {
+      const g = gated();
+      expect((await g.peer.call("share.login")).status).toBe(101);
+      await act(g);
+      const { each, ended } = g.wire();
+      g.held[0]!(each);
+      expect(g.starts).toEqual([]);
+      expect(ended).toEqual([true]);
+    });
+  }
+
+  test("its share's logins ended while its connection opens: nothing starts, and every place is reusable", async () => {
+    const g = gated();
+    const fill = async () => {
+      for (let at = 0; at < LOGINS_PER_SHARE; at += 1)
+        expect((await g.peer.call("share.login")).status).toBe(101);
+      // Every place is taken by a login still waiting for its connection.
+      expect((await g.peer.call("share.login")).status).toBe(409);
+      return g.held.splice(0);
+    };
+    const waiting = await fill();
+    g.logins.end(SHARE_UID);
+    const ended = waiting.map((open) => {
+      const { each, ended } = g.wire();
+      open(each);
+      return ended;
+    });
+    expect(g.starts).toEqual([]);
+    expect(ended.flat()).toEqual(waiting.map(() => true));
+    // Their places are free again: as many logins are admitted, and start.
+    for (const open of await fill()) open(g.wire().each);
+    expect(g.starts).toHaveLength(LOGINS_PER_SHARE);
+    g.logins.endAll();
   });
 });

@@ -37,7 +37,13 @@ liveTest(
       .toLowerCase()
       .replace(/[^a-z0-9]/g, "x")}`;
     const name = `herdr-world-share-${shareId}`;
-    const containers = createContainers({ homeDir: join(scratch, "home") });
+    const containers = createContainers({
+      homeDir: join(scratch, "home"),
+      // Another build of the recipe, as the other live tests take it.
+      ...(process.env.HERDR_WORLD_LIVE_IMAGE
+        ? { image: process.env.HERDR_WORLD_LIVE_IMAGE }
+        : {}),
+    });
     const run = (argv: string[]) => runProcessWithCodeTimeout(argv, 60_000);
     const internet = fakeInternet();
     let session: ReturnType<typeof startEgress> | null = null;

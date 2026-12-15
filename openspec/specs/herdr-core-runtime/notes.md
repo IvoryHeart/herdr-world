@@ -113,9 +113,10 @@
   `server/src/share/shared-run-program.test.ts` (share-world D5: a harness
   launch on a shared container spends this World's account, so it runs only
   as the adapter's headless command at the image's root-owned path
-  (`pairBoxExecutable`), through a plain `/bin/sh` that reads the prompt from
-  core's per-launch file, with a fixed `HOME` and `PATH`; a profile, a resume
-  or a launch with no prompt is refused; `launchCore` takes it as
+  (`pairBoxExecutable`), started by the run's relay under the starter's own
+  account with its prompt on stdin (D17); its terminal in core runs only
+  `sharedRunView`, the image's `run-view.mjs`; a profile, a resume or a
+  launch with no prompt is refused; `launchCore` takes the view as
   `program` (`server/src/herdr-core/launch-file.ts` `CoreLaunchProgram`),
   never `coreShellArgv`; a launch file it could not hand over whose kill core
   did not confirm throws `CoreLaunchFileUncertain`, and `launchCore` answers
@@ -131,7 +132,9 @@
   from the adapter's `model` (`server/src/share/harness/claude.ts`);
   `frames.ts` is the form both ends speak; `redact.ts` keeps the credential
   out of answers. The relay runs in the container over
-  `CoreHost.openArgv`. `bun run test --live
+  `CoreHost.runArgv`, as `sharer` or `guest`, never `box` (D17), admits only
+  its own account's connections and starts the run from World's `start`
+  frame. `bun run test --live
   server/src/share/broker/broker.live.test.ts` runs the image's real agent
   against a stand-in provider on Docker)
 - `server/src/share/egress/`, `containers/pair-box/egress-relay.mjs.txt` (share-world

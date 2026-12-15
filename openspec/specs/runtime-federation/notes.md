@@ -95,7 +95,11 @@
   `entrypoint.sh` starts core as `box`; `login.sh` is the only thing run as
   root, keeps the SSH host key on its own volume and the login keys on `/run`,
   and starts `sshd_config`'s login server for one connection;
-  `model-relay.mjs` carries a run's model calls to World. Raise the
+  `model-relay.mjs` runs a paid run under its starter's own account
+  (`sharer` or `guest`, D17) and carries its model calls to World;
+  `run-view.mjs` shows that run in its core terminal; `exec.sh`
+  (`pair-box-exec`) drops and checks Linux privileges before every ordinary
+  command, engine or login (R3-11). Raise the
   `pair-box.recipe` label with `PAIR_BOX_RECIPE` in
   `server/src/containers/placement.ts` when World needs the new image)
 - `server/src/share/identity/identity.ts`, `server/src/share/identity/tailscale.ts`

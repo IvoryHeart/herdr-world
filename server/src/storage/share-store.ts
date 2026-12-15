@@ -67,6 +67,36 @@ type ShareGrant = {
   hostKey: string | null;
 };
 
+/**
+ * What World still owes a container after a person was shut out of it
+ * (openspec share-world D15, review R2-A2/R2-C1): stop it, or remove it,
+ * and which instance (the engine's id; null when the engine couldn't say).
+ * Written with the grant change that shut them out, cleared only once that
+ * instance is known stopped, removed or gone; a replacement under the same
+ * name is never acted on.
+ */
+export type ContainmentDue = {
+  how: "stop" | "destroy";
+  instance: string | null;
+};
+
+/** An engine's container id, as World keeps one. */
+const INSTANCE = /^[0-9a-f]{12,64}$/;
+
+/** A containment that is exactly one, or null. */
+function parseContainment(value: unknown): ContainmentDue | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const how = Reflect.get(value, "how");
+  const instance = Reflect.get(value, "instance");
+  if (how !== "stop" && how !== "destroy") return null;
+  if (
+    instance !== null &&
+    !(typeof instance === "string" && INSTANCE.test(instance))
+  )
+    return null;
+  return Object.keys(value).length === 2 ? { how, instance } : null;
+}
+
 /** A share as a change writes it; the store adds revision and times. */
 export type ShareChange = {
   uid: string;
@@ -85,6 +115,8 @@ export type ShareChange = {
   /** The port of the sharer's peer listener. */
   port: number;
   grant: ShareGrant;
+  /** What World still owes the container; only an own share has any. */
+  containment?: ContainmentDue | null;
 };
 
 export type ShareRecord = ShareChange & {
@@ -161,6 +193,18 @@ export function shareStoreUpgrade(db: Database) {
   else db.exec(shareStoreMigration);
 }
 
+/**
+ * Schema 24 (after the shared network's 23): a share's containment, written
+ * with the grant change that shut a person out. A database that already has
+ * the column took it at another number while the two were being merged.
+ */
+const shareContainmentMigration = `ALTER TABLE shares ADD COLUMN containment TEXT
+ CHECK(containment IS NULL OR json_valid(containment));`;
+export function shareContainmentUpgrade(db: Database) {
+  if (!hasColumn(db, "shares", "containment"))
+    db.exec(shareContainmentMigration);
+}
+
 /** Schema 22; a database that already has the key columns came from this change's earlier numbering, as above. */
 export function grantKeysUpgrade(db: Database) {
   if (hasColumn(db, "grants", "member")) migrateFactoryReviewer(db);
@@ -230,6 +274,14 @@ export function parseShareChange(value: unknown): ShareChange {
       hostKey: optional(granted("hostKey"), parseHostKey, "host key"),
     },
   };
+  const containment = optional(
+    of("containment"),
+    parseContainment,
+    "containment",
+  );
+  if (containment) change.containment = containment;
+  if (change.containment && change.role !== "owner")
+    invalid("only an own container is contained");
   if (change.grant.generation > change.generation) invalid("grant generation");
   if (change.grant.state === "accepted" && node === null)
     invalid("an accepted grant names its computer");
@@ -259,6 +311,7 @@ type Row = {
   member: string | null;
   login_key: string | null;
   host_key: string | null;
+  containment: string | null;
 };
 
 const decode = (row: Row): ShareRecord => ({
@@ -282,6 +335,7 @@ const decode = (row: Row): ShareRecord => ({
       loginKey: row.login_key,
       hostKey: row.host_key,
     },
+    containment: row.containment === null ? null : JSON.parse(row.containment),
   }),
   revision: row.revision,
   createdAt: row.created_at,
@@ -302,9 +356,44 @@ export function readShares(db: Database): ShareRecord[] {
 /** @internal Refused when the share changed since the change was made. */
 export const SHARE_CONFLICT = "This share changed since; look again.";
 
+/** The share without its containment, to compare two of them. */
+const withoutContainment = ({
+  uid,
+  role,
+  engine,
+  shareId,
+  access,
+  generation,
+  state,
+  port,
+  network,
+  grant,
+}: ShareChange) =>
+  JSON.stringify([
+    uid,
+    role,
+    engine,
+    shareId,
+    access,
+    generation,
+    state,
+    port,
+    network,
+    grant,
+  ]);
+
 /** What a change may never do to the share it replaces. */
 function checkStep(previous: ShareRecord, next: ShareChange) {
-  if (previous.state === "revoked") invalid("a revoked share never changes");
+  if (previous.state === "revoked") {
+    // All that is left to do is end its container, once.
+    if (
+      !previous.containment ||
+      next.containment ||
+      withoutContainment(previous) !== withoutContainment(next)
+    )
+      invalid("a revoked share never changes");
+    return;
+  }
   for (const key of ["role", "engine", "shareId", "access"] as const)
     if (previous[key] !== next[key]) invalid(`${key} never changes`);
   if (previous.grant.person !== next.grant.person)
@@ -358,10 +447,11 @@ export function writeShare(
       updatedAt: at,
     };
     db.query(
-      `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at,network)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET
+      `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at,network,containment)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET
        generation=excluded.generation, state=excluded.state, port=excluded.port,
-       revision=excluded.revision, updated_at=excluded.updated_at, network=excluded.network`,
+       revision=excluded.revision, updated_at=excluded.updated_at, network=excluded.network,
+       containment=excluded.containment`,
     ).run(
       saved.uid,
       saved.role,
@@ -375,6 +465,7 @@ export function writeShare(
       saved.createdAt,
       saved.updatedAt,
       saved.network,
+      saved.containment ? JSON.stringify(saved.containment) : null,
     );
     db.query(
       `INSERT INTO grants(share_uid,person,scopes,generation,state,node,member,login_key,host_key)
@@ -399,8 +490,14 @@ export function writeShare(
 
 /** Committed reads and compare-and-set writes of World's shares. */
 export type SharesPort = {
+  /** Every share, revoked ones included: one copy of the whole history. */
   list(): readonly ShareRecord[];
   get(uid: string): ShareRecord | null;
+  /**
+   * The active share this World made of its own container, or null: by an
+   * index, so it never reads the retained history (R3-15).
+   */
+  activeOwned(engine: ContainerEngineId, shareId: string): ShareRecord | null;
   /** Rejects when the stored revision is not `expected`. */
   put(expected: number, change: ShareChange): Promise<ShareRecord>;
   close(): void;
@@ -412,10 +509,25 @@ export function createSharesPort(
   request: <T>(operation: StorageRequest) => Promise<T>,
 ): SharesPort {
   const cache = new Map(initial.map((share) => [share.uid, share]));
+  /** Each active own share's uid, by its container. */
+  const owned = new Map<string, string>();
+  const containerKey = (engine: string, shareId: string) =>
+    `${engine}\u0000${shareId}`;
+  const index = (share: ShareRecord) => {
+    const key = containerKey(share.engine, share.shareId);
+    if (share.role === "owner" && share.state === "active")
+      owned.set(key, share.uid);
+    else if (owned.get(key) === share.uid) owned.delete(key);
+  };
+  for (const share of cache.values()) index(share);
   let closed = false;
   return {
     list: () => [...cache.values()].map((share) => structuredClone(share)),
     get: (uid) => structuredClone(cache.get(uid) ?? null),
+    activeOwned(engine, shareId) {
+      const uid = owned.get(containerKey(engine, shareId));
+      return uid ? structuredClone(cache.get(uid) ?? null) : null;
+    },
     async put(expected, share) {
       if (closed) throw new StorageWriteRejected("World storage is closed");
       const saved = await request<ShareRecord>({
@@ -423,8 +535,10 @@ export function createSharesPort(
         expected,
         share,
       });
-      if ((cache.get(saved.uid)?.revision ?? 0) < saved.revision)
+      if ((cache.get(saved.uid)?.revision ?? 0) < saved.revision) {
         cache.set(saved.uid, saved);
+        index(saved);
+      }
       return structuredClone(saved);
     },
     close: () => {

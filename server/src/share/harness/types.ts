@@ -32,6 +32,16 @@ export type ModelAccess = {
     HarnessTokenKind,
     { name: string; prefix: string }
   >;
+  /**
+   * What each call asks of the model, for the run's allowance (R2-A1): the
+   * models a run may name (one ending in `*` stands for all it begins) and
+   * how a call's body says which model and how many output tokens at most.
+   * `read` gives null for a body it can't read; World refuses that call.
+   */
+  readonly meter: {
+    readonly models: readonly string[];
+    read(body: Uint8Array): { model: string; outputTokens: number } | null;
+  };
 };
 
 /** What a run is given in place of a credential. */

@@ -13,8 +13,9 @@ import {
   parseShareChange,
   readShares,
   SHARE_CONFLICT,
-  shareNetworkMigration,
   type ShareChange,
+  shareContainmentUpgrade,
+  shareNetworkMigration,
   shareStoreMigration,
   shareStoreUpgrade,
   writeShare,
@@ -244,7 +245,8 @@ test("main's schema 20 upgrades: share tables at 21, key columns at 22, the netw
   expect(worldMigrations.indexOf(shareStoreUpgrade) + 1).toBe(21);
   expect(worldMigrations.indexOf(grantKeysUpgrade) + 1).toBe(22);
   expect(worldMigrations.indexOf(shareNetworkMigration) + 1).toBe(23);
-  expect(worldMigrations.length).toBe(23);
+  expect(worldMigrations.indexOf(shareContainmentUpgrade) + 1).toBe(24);
+  expect(worldMigrations.length).toBe(24);
   const { db, path } = database(worldMigrations.indexOf(shareStoreUpgrade));
   const version = () =>
     (db.query("PRAGMA user_version").get() as { user_version: number })
@@ -274,7 +276,7 @@ test("main's schema 20 upgrades: share tables at 21, key columns at 22, the netw
     before.map((table) => [table, count(table)] as const),
   );
   migrateWorldDatabase(db, path, worldMigrations, 5);
-  expect(version()).toBe(23);
+  expect(version()).toBe(24);
   // Nothing of main's went: every table is there with every row.
   expect(tables()).toEqual([...before, "grants", "shares"].sort());
   for (const [table, rows] of Object.entries(kept))
@@ -356,4 +358,36 @@ test("the port serves committed shares, copies them out and refuses once closed"
   expect(port.get(uid(2))).toBeNull();
   port.close();
   await expect(port.put(2, revoked())).rejects.toThrow("closed");
+});
+
+test("what a revoke owes the container is kept across a restart, and cleared once, by a change of nothing else (R2-C1)", () => {
+  const { db, path } = database();
+  const owed = {
+    ...revoked(),
+    containment: { how: "destroy" as const, instance: "0123456789ab" },
+  };
+  writeShare(db, 0, accepted(), 10);
+  writeShare(db, 1, owed, 20);
+  db.close();
+  const again = new Database(path);
+  cleanup.push(() => again.close());
+  const [kept] = readShares(again);
+  expect(kept).toMatchObject({
+    state: "revoked",
+    containment: owed.containment,
+  });
+  // A revoked share changes once more only to clear what it owed.
+  expect(() =>
+    writeShare(again, 2, { ...owed, port: 4101, containment: null }, 30),
+  ).toThrow("a revoked share never changes");
+  writeShare(again, 2, { ...owed, containment: null }, 30);
+  expect(readShares(again)[0]).not.toHaveProperty("containment");
+  expect(() => writeShare(again, 3, owed, 40)).toThrow(
+    "a revoked share never changes",
+  );
+  // Only an own container is contained, and only a stop or a removal.
+  expect(() => parseShareChange({ ...owed, role: "recipient" })).toThrow();
+  expect(() =>
+    parseShareChange({ ...owed, containment: { how: "kill", instance: null } }),
+  ).toThrow();
 });

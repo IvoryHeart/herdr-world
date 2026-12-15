@@ -214,6 +214,7 @@ test("a person's login key, which the stopped container forgot, is put back by t
       keys.add(input.trim());
       return { code: 0, stdout: "", stderr: "" };
     },
+    held: () => false,
     scheduler: fakeScheduler(),
     now: () => 0,
     log: () => {},

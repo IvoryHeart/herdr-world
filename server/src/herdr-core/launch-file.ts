@@ -35,7 +35,7 @@ const WAIT_FOR_FILE = [
 export type CoreLaunchProgram = {
   argv: string[];
   env: Record<string, string>;
-  file: { name: string; content: string };
+  file?: { name: string; content: string };
 };
 
 /**

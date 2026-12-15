@@ -1,32 +1,95 @@
 #!/usr/local/bin/node
 /**
- * The model relay of one run in a shared container (openspec share-world,
- * D5): the container has no network, so this program listens on the
- * container's own loopback and carries each HTTP request over its standard
- * input and output to the World that started it, which alone decides about
- * it, holds the credential and calls the model provider. It knows no
- * secret, host or path. It runs as box like everything else here, so World
- * trusts nothing it says.
+ * One run in a shared container and its way to its model (openspec
+ * share-world, D5 and D17). World starts this program under the account of
+ * the person who starts the run (`sharer` through the engine, `guest`
+ * through that person's own login), never as `box`, the account both people
+ * share. It:
  *
- * Frames, both ways: payload length (4 bytes), kind (1), request id (4),
- * payload. The other side is server/src/share/broker/frames.ts.
+ * - listens on the container's own loopback and carries each HTTP request,
+ *   as frames over its standard input and output, to the World that started
+ *   it, which alone decides about it, holds the credential and calls the
+ *   model provider. A connection is let in only when the kernel says the
+ *   connecting socket belongs to this program's own account
+ *   (`/proc/net/tcp`, the TCP counterpart of SO_PEERCRED): the other
+ *   person's programs run as other accounts and are cut before one byte is
+ *   read;
+ * - starts the run itself, once World sends it (the `start` frame: argv,
+ *   environment, folder, then the prompt as its standard input), in a home
+ *   folder of its own that only this account can open, so the run's
+ *   placeholder is in no process or file the other person can read;
+ * - shows the run's output to anyone in the container through a read-only
+ *   socket (`run-view.mjs`), which the run's terminal in herdr-core shows.
+ *
+ * It knows no secret, host or path of World's, and World trusts nothing it
+ * says. When World ends the run's access (or goes away) its standard input
+ * ends; then the run and everything it started are stopped too.
+ *
+ * Frames with World, both ways: payload length (4 bytes), kind (1), request
+ * id (4), payload. Id 0 is the run itself. The other side is
+ * server/src/share/broker/frames.ts.
  */
 import { Buffer } from "node:buffer";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createSocketServer } from "node:net";
 import process from "node:process";
 
-const KIND = { ready: 1, head: 2, body: 3, end: 4, abort: 5 };
+const KIND = {
+  ready: 1,
+  head: 2,
+  body: 3,
+  end: 4,
+  abort: 5,
+  start: 6,
+  exit: 7,
+};
 const HEAD_BYTES = 9;
 const MAX_PAYLOAD = 64 * 1024;
 /** The most kept for a program that stopped reading its answer. */
 const MAX_UNREAD = 16 * 1024 * 1024;
+/** The run's output kept for a view that comes late. */
+const MAX_KEPT_OUTPUT = 4 * 1024 * 1024;
+const MAX_VIEWS = 8;
+const VIEW = { output: 1, exit: 2 };
+
+const me = process.getuid();
+if (me === 0) {
+  process.stderr.write("model-relay: refusing to run as root\n");
+  process.exit(1);
+}
 
 const answers = new Map();
 let lastId = 0;
+/** The run's own folders, removed when this ends. */
+const home = mkdtempSync("/tmp/pair-box-run-");
+chmodSync(home, 0o700);
+const viewDir = mkdtempSync("/tmp/pair-box-view-");
+const viewPath = `${viewDir}/view.sock`;
+let run = null;
+let starting = null;
+let ended = false;
 
-const gone = () => process.exit(0);
-process.stdout.on("error", gone);
+function finish() {
+  if (ended) return;
+  ended = true;
+  if (run && run.exitCode === null && run.signalCode === null) {
+    try {
+      // The run and every program it started, in its own group.
+      process.kill(-run.pid, "SIGKILL");
+    } catch {}
+  }
+  try {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(viewDir, { recursive: true, force: true });
+  } catch {}
+  process.exit(0);
+}
+process.stdout.on("error", finish);
+process.on("SIGTERM", finish);
+process.on("SIGHUP", finish);
 
 function send(kind, id, payload = Buffer.alloc(0)) {
   const head = Buffer.alloc(HEAD_BYTES);
@@ -34,6 +97,34 @@ function send(kind, id, payload = Buffer.alloc(0)) {
   head[4] = kind;
   head.writeUInt32BE(id, 5);
   return process.stdout.write(Buffer.concat([head, payload]));
+}
+
+/** The account whose socket connects from that port to this one, or null. */
+function accountOf(socket) {
+  const hex = (port) => port.toString(16).toUpperCase().padStart(4, "0");
+  const loopback = new Set(["0100007F", "7F000001"]);
+  const from = hex(socket.remotePort);
+  const to = hex(socket.localPort);
+  let table;
+  try {
+    table = readFileSync("/proc/net/tcp", "latin1");
+  } catch {
+    return null;
+  }
+  for (const line of table.split("\n").slice(1)) {
+    const field = line.trim().split(/\s+/);
+    if (field.length < 8) continue;
+    const [localAddress, localPort] = field[1].split(":");
+    const [remoteAddress, remotePort] = field[2].split(":");
+    if (
+      localPort === from &&
+      remotePort === to &&
+      loopback.has(localAddress) &&
+      loopback.has(remoteAddress)
+    )
+      return Number(field[7]);
+  }
+  return null;
 }
 
 async function carry(request, response) {
@@ -56,7 +147,67 @@ async function carry(request, response) {
   send(KIND.end, id);
 }
 
-function answer(kind, id, payload) {
+// The run's output, for every view: kept from the start, up to a limit.
+const kept = [];
+let keptBytes = 0;
+const views = new Set();
+let exitCode = null;
+const viewFrame = (kind, payload) => {
+  const head = Buffer.alloc(5);
+  head[0] = kind;
+  head.writeUInt32BE(payload.length, 1);
+  return Buffer.concat([head, payload]);
+};
+function output(bytes) {
+  kept.push(bytes);
+  keptBytes += bytes.length;
+  while (keptBytes > MAX_KEPT_OUTPUT && kept.length > 1)
+    keptBytes -= kept.shift().length;
+  for (const view of views) view.write(viewFrame(VIEW.output, bytes));
+}
+function exited(code) {
+  exitCode = code;
+  const status = Buffer.alloc(4);
+  status.writeInt32BE(code);
+  for (const view of views) view.end(viewFrame(VIEW.exit, status));
+  send(KIND.exit, 0, status);
+}
+
+function startRun(description, stdin) {
+  const { argv, env, cwd } = JSON.parse(description.toString());
+  if (
+    !Array.isArray(argv) ||
+    !argv.length ||
+    !argv.every((part) => typeof part === "string")
+  )
+    throw new Error("no command");
+  run = spawn(argv[0], argv.slice(1), {
+    cwd: typeof cwd === "string" && cwd ? cwd : "/workspace",
+    env: { ...env, HOME: home },
+    stdio: ["pipe", "pipe", "pipe"],
+    detached: true,
+  });
+  run.on("error", () => exited(127));
+  run.on("exit", (code, signal) => exited(code ?? (signal ? 128 : 1)));
+  run.stdout.on("data", output);
+  run.stderr.on("data", output);
+  run.stdin.on("error", () => {});
+  run.stdin.end(stdin);
+}
+
+function fromWorld(kind, id, payload) {
+  if (id === 0) {
+    // The run: its description, then its prompt, once.
+    if (kind === KIND.start && !run && !starting)
+      starting = { description: payload, stdin: [] };
+    else if (kind === KIND.body && starting) starting.stdin.push(payload);
+    else if (kind === KIND.end && starting) {
+      const { description, stdin } = starting;
+      starting = null;
+      startRun(description, Buffer.concat(stdin));
+    } else finish();
+    return;
+  }
   const response = answers.get(id);
   if (!response) return;
   if (kind === KIND.head) {
@@ -75,31 +226,61 @@ function answer(kind, id, payload) {
   }
 }
 
-let kept = Buffer.alloc(0);
+let unread = Buffer.alloc(0);
 process.stdin.on("data", (bytes) => {
-  kept = kept.length ? Buffer.concat([kept, bytes]) : bytes;
-  while (kept.length >= HEAD_BYTES) {
-    const size = HEAD_BYTES + kept.readUInt32BE(0);
-    if (kept.length < size) return;
-    const id = kept.readUInt32BE(5);
+  unread = unread.length ? Buffer.concat([unread, bytes]) : bytes;
+  while (unread.length >= HEAD_BYTES) {
+    const size = HEAD_BYTES + unread.readUInt32BE(0);
+    if (unread.length < size) return;
+    const id = unread.readUInt32BE(5);
     try {
-      answer(kept[4], id, kept.subarray(HEAD_BYTES, size));
+      fromWorld(unread[4], id, unread.subarray(HEAD_BYTES, size));
     } catch {
+      if (id === 0) finish();
       answers.get(id)?.destroy();
     }
-    kept = kept.subarray(size);
+    unread = unread.subarray(size);
   }
 });
-// World ended the run's access, or is gone: so is this.
-process.stdin.on("end", gone);
-process.stdin.on("error", gone);
+// World ended the run's access, or is gone: so is the run.
+process.stdin.on("end", finish);
+process.stdin.on("error", finish);
 
 const server = createServer((request, response) => {
   carry(request, response).catch(() => response.destroy());
 });
 server.maxConnections = 64;
-server.listen(0, "127.0.0.1", () => {
-  const port = Buffer.alloc(2);
-  port.writeUInt16BE(server.address().port);
-  send(KIND.ready, 0, port);
+server.on("connection", (socket) => {
+  if (accountOf(socket) !== me) socket.destroy();
 });
+
+const view = createSocketServer((socket) => {
+  if (views.size >= MAX_VIEWS) return socket.destroy();
+  socket.on("error", () => views.delete(socket));
+  socket.on("close", () => views.delete(socket));
+  // A view only reads: nothing it sends is looked at.
+  socket.on("data", () => {});
+  for (const bytes of kept) socket.write(viewFrame(VIEW.output, bytes));
+  if (exitCode !== null) {
+    const status = Buffer.alloc(4);
+    status.writeInt32BE(exitCode);
+    socket.end(viewFrame(VIEW.exit, status));
+  } else views.add(socket);
+});
+
+let listening = 0;
+const ready = () => {
+  if (++listening < 2) return;
+  // Anyone in the container may watch the run; nobody may steer it here.
+  chmodSync(viewDir, 0o711);
+  chmodSync(viewPath, 0o666);
+  send(
+    KIND.ready,
+    0,
+    Buffer.from(
+      JSON.stringify({ port: server.address().port, view: viewPath }),
+    ),
+  );
+};
+server.listen(0, "127.0.0.1", ready);
+view.listen(viewPath, ready);

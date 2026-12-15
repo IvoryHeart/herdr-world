@@ -36,8 +36,11 @@ export function fakeCopyProcess(
   return { process, calls };
 }
 
-/** The program and its first words after `<engine> exec [-i] -u box <container>`. */
+/**
+ * The program and its first words after
+ * `<engine> exec [-i] -u box <container> pair-box-exec`.
+ */
 export function insideCommand(argv: readonly string[]): string[] {
   const at = argv.indexOf("box");
-  return at >= 0 ? argv.slice(at + 2) : [];
+  return at >= 0 ? argv.slice(at + 3) : [];
 }

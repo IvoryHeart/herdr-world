@@ -10,8 +10,8 @@
 import { createHash } from "node:crypto";
 import { SHARE_DRIVER_LIMITS } from "../../../../shared/shareDrivers";
 import { SHARE_TASK_LIMITS } from "../../../../shared/shareTasks";
-import type { ShareHost } from "../state-file";
 import { shareDriversFile } from "../drivers/file";
+import type { ShareHost } from "../state-file";
 import { shareTasksFile } from "../tasks/file";
 import {
   SHARE_WORKTREE_ADD_SCRIPT,
@@ -164,9 +164,12 @@ export function fakeScheduler() {
       timers.add(timer);
       return { cancel: () => timers.delete(timer) };
     },
-    async fire() {
-      const due = [...timers];
-      timers.clear();
+    /** Fires every timer, or only those set for `delay`. */
+    async fire(delay?: number) {
+      const due = [...timers].filter(
+        (timer) => delay === undefined || timer.delay === delay,
+      );
+      for (const timer of due) timers.delete(timer);
       await Promise.all(due.map((timer) => timer.run()));
     },
   };

@@ -70,7 +70,7 @@ async function started(patch: Partial<BrokerPorts> = {}) {
       target = CALL,
       method = "POST",
       headers = [["Authorization", `Bearer ${PLACEHOLDER}`]],
-      body = "{}",
+      body = JSON.stringify({ model: "claude-test", max_tokens: 16 }),
     } = {}) {
       id += 1;
       relay.ask(id, { target, method, headers });
@@ -95,7 +95,7 @@ describe("a model call", () => {
         ["Cookie", "a=b"],
         ["X-Forwarded-For", "192.0.2.1"],
       ],
-      body: '{"model":"m"}',
+      body: '{"model":"claude-m"}',
     });
     expect(answer).toMatchObject({
       cut: false,
@@ -110,7 +110,7 @@ describe("a model call", () => {
       ["authorization", `Bearer ${TOKEN}`],
       ["x-stainless-lang", "js"],
     ]);
-    expect(Buffer.from(request.body).toString()).toBe('{"model":"m"}');
+    expect(Buffer.from(request.body).toString()).toBe('{"model":"claude-m"}');
   });
 
   test("carries an API key in its own header, never as the other kind", async () => {
@@ -225,8 +225,8 @@ describe("an answer", () => {
     };
     const never = world.call();
     await begun.promise;
-    expect(world.scheduler.delays()).toEqual([BROKER_LIMITS.answerIdleMs]);
-    await world.scheduler.fire();
+    expect(world.scheduler.delays()).toContain(BROKER_LIMITS.answerIdleMs);
+    await world.scheduler.fire(BROKER_LIMITS.answerIdleMs);
     expect((await never).status).toBe(504);
     world.state.respond = async () =>
       new Response(
@@ -241,7 +241,7 @@ describe("an answer", () => {
       )
     )
       await world.relay.next();
-    await world.scheduler.fire();
+    await world.scheduler.fire(BROKER_LIMITS.answerIdleMs);
     expect(await half).toMatchObject({ cut: true, status: 200, body: "begun" });
     expect(world.sent.every(([, { signal }]) => signal.aborted)).toBe(true);
   });
@@ -306,7 +306,10 @@ describe("the bounds", () => {
       method: "POST",
       headers: [["Authorization", `Bearer ${PLACEHOLDER}`]],
     });
-    const body = "0123456789".repeat(200);
+    const body = JSON.stringify({
+      model: "claude-m",
+      text: "0123456789".repeat(200),
+    });
     for (const piece of body) {
       world.relay.say(KIND.body, 1, piece);
       world.relay.say(KIND.body, 1, "");
@@ -324,11 +327,16 @@ describe("the bounds", () => {
       relay.ask(id, { target: CALL, headers });
     expect((await world.call()).status).toBe(429);
     // They never finish their bodies.
-    await world.scheduler.fire();
+    await world.scheduler.fire(BROKER_LIMITS.bodyIdleMs);
     expect((await relay.answer(100_001)).status).toBe(504);
     let made = BROKER_LIMITS.atOnce;
-    for (; made < BROKER_LIMITS.perRun; made += 1)
+    for (; made < BROKER_LIMITS.perRun; made += 1) {
+      // A minute passes as often as the rate needs.
+      if (made % BROKER_LIMITS.callsPerMinute === 0)
+        await world.scheduler.fire(60_000);
       if ((await world.call()).status !== 200) throw new Error("refused early");
+    }
+    await world.scheduler.fire(60_000);
     expect((await world.call()).status).toBe(403);
     expect(world.sent).toHaveLength(
       BROKER_LIMITS.perRun - BROKER_LIMITS.atOnce,
@@ -413,7 +421,7 @@ describe("with the image's own relay", () => {
       fetch(broker.address + target, {
         method: "POST",
         headers: { authorization: `Bearer ${PLACEHOLDER}` },
-        body: JSON.stringify({ model: "m", stream: true }),
+        body: JSON.stringify({ model: "claude-m", stream: true }),
         ...init,
       });
     return { provider, broker, ask, relay: made.relay };
@@ -442,7 +450,10 @@ describe("with the image's own relay", () => {
 
   test("a large body arrives whole, several calls go on at once, and refusals reach the program", async () => {
     const { provider, ask } = await real();
-    const body = JSON.stringify({ model: "m", text: "é".repeat(700_000) });
+    const body = JSON.stringify({
+      model: "claude-m",
+      text: "é".repeat(700_000),
+    });
     const answers = await Promise.all([ask({ body }), ask({ body }), ask()]);
     expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
     for (const answer of answers) await answer.text();
@@ -457,5 +468,117 @@ describe("with the image's own relay", () => {
     broker.end();
     await relay.gone;
     expect(ask()).rejects.toThrow();
+  });
+});
+
+describe("the run's allowance (R2-A1)", () => {
+  const asking = (model: string, most?: number) =>
+    JSON.stringify({
+      model,
+      ...(most === undefined ? {} : { max_tokens: most }),
+    });
+
+  test("only the adapter's models, and only a call World can read, go on", async () => {
+    const world = await started();
+    expect((await world.call({ body: asking("other-model", 10) })).status).toBe(
+      403,
+    );
+    for (const body of ["not json", "{}", asking("claude-m", -1), "[1]"])
+      expect((await world.call({ body })).status).toBe(400);
+    expect(
+      (
+        await world.call({
+          body: asking("claude-m"),
+          target: "/v1/messages/count_tokens",
+        })
+      ).status,
+    ).toBe(200);
+    expect(world.sent).toHaveLength(1);
+  });
+
+  test("the output its calls ask for stops at the run's allowance", async () => {
+    const world = await started();
+    const half = BROKER_LIMITS.outputTokens / 2;
+    expect((await world.call({ body: asking("claude-m", half) })).status).toBe(
+      200,
+    );
+    expect((await world.call({ body: asking("claude-m", half) })).status).toBe(
+      200,
+    );
+    const over = await world.call({ body: asking("claude-m", 1) });
+    expect(over.status).toBe(403);
+    expect(over.body).toContain("allowance");
+    // A count asks for no output and still goes.
+    expect((await world.call({ body: asking("claude-m") })).status).toBe(200);
+    expect(world.sent).toHaveLength(3);
+  });
+
+  test("calls in one minute are bounded, and a minute later they go again", async () => {
+    const world = await started();
+    for (let made = 0; made < BROKER_LIMITS.callsPerMinute; made += 1)
+      expect((await world.call()).status).toBe(200);
+    const fast = await world.call();
+    expect(fast.status).toBe(429);
+    expect(world.sent).toHaveLength(BROKER_LIMITS.callsPerMinute);
+    await world.scheduler.fire(60_000);
+    expect((await world.call()).status).toBe(200);
+  });
+
+  test("however long the run goes on, its access ends at its time limit", async () => {
+    const world = await started();
+    expect(world.scheduler.delays()).toContain(BROKER_LIMITS.runtimeMs);
+    await world.scheduler.fire(BROKER_LIMITS.runtimeMs);
+    await world.broker.ended;
+    expect(world.relay.stopped()).toBe(true);
+    expect(world.scheduler.delays()).toEqual([]);
+  });
+});
+
+describe("the run itself (D17)", () => {
+  test("the run starts once through the relay, and its exit is heard", async () => {
+    const world = await started();
+    expect(world.broker.view).toBe("/tmp/pair-box-view-AbC123/view.sock");
+    await world.broker.start({
+      argv: ["/usr/local/bin/claude", "-p"],
+      env: { A: "1" },
+      cwd: "/workspace/repo",
+      stdin: "Say hello",
+    });
+    const own = world.relay.answers.filter(({ id }) => id === 0);
+    expect(own.map(({ kind }) => kind)).toEqual([
+      KIND.start,
+      KIND.body,
+      KIND.end,
+    ]);
+    expect(JSON.parse(own[0]!.payload.toString())).toEqual({
+      argv: ["/usr/local/bin/claude", "-p"],
+      env: { A: "1" },
+      cwd: "/workspace/repo",
+    });
+    expect(own[1]!.payload.toString()).toBe("Say hello");
+    expect(
+      world.broker.start({ argv: ["x"], env: {}, stdin: "" }),
+    ).rejects.toThrow();
+    const status = Buffer.alloc(4);
+    status.writeInt32BE(3);
+    world.relay.say(KIND.exit, 0, status);
+    expect(await world.broker.exited).toBe(3);
+    // Anything else about the run from the container ends its access.
+    world.relay.say(KIND.start, 0, "{}");
+    await world.broker.ended;
+  });
+
+  test("a relay whose view isn't the image's own starts nothing", async () => {
+    for (const said of [
+      { port: 8080, view: "/workspace/view.sock" },
+      { port: 0, view: "/tmp/pair-box-view-AbC123/view.sock" },
+      { port: 8080 },
+    ]) {
+      const relay = handRelay();
+      const { made } = ports(relay.end);
+      relay.say(KIND.ready, 0, JSON.stringify(said));
+      expect(startRunBroker(made)).rejects.toThrow();
+      await relay.end.gone;
+    }
   });
 });

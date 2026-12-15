@@ -274,12 +274,27 @@ Facts both Worlds must agree on (rooms, tasks and their owners, the driver lock,
 
 ### Requirement: Runs use the starter's own account, and only the owner starts runs
 
-Every run in pair-box SHALL use the token of the person whose World started it. That World SHALL keep the token in its Vault and make the run's model calls itself; the token SHALL never enter the container. Each task SHALL have one owner; only the owner's World SHALL start runs on it, except a helper who chose to help, whose runs use the helper's token and are recorded as help. Two accounts SHALL NOT run one task at the same time. No World SHALL start a run with another person's token.
+Every run in pair-box SHALL use the token of the person whose World started it. That World SHALL keep the token in its Vault and make the run's model calls itself; the token SHALL never enter the container. A run SHALL go on under its starter's own account in the container, never the account both people share, and its relay SHALL admit only that account's programs, so that the other person's programs cause no model call. Both people SHALL keep using the container while it runs. Each task SHALL have one owner; only the owner's World SHALL start runs on it, except a helper who chose to help, whose runs use the helper's token and are recorded as help. Two accounts SHALL NOT run one task at the same time. No World SHALL start a run with another person's token.
 
 #### Scenario: The token is not in the container
 
-- **WHEN** a run is going and another program of the container's account searches its processes, memory, files and core's records
-- **THEN** it finds at most the run's placeholder, which only that run's World accepts, only for the model calls the harness adapter lists, up to a fixed number, and only until the run, the share or the login ends
+- **WHEN** a run is going and a program of the shared account, or of the other person's run account, searches its processes, memory, files and core's records
+- **THEN** it finds neither the token nor the run's placeholder; a program of the starter's own account finds at most the placeholder, which only that run's World accepts, only for the model calls the harness adapter lists, within the run's limits, and only until the run, the share or the login ends
+
+#### Scenario: A run's allowance
+
+- **WHEN** a run's call names a model its harness adapter does not list, can't be read for its model, would take the run past its allowance of output tokens, comes after the run's calls for the minute, or comes after the run's absolute time limit
+- **THEN** World refuses it and sends nothing to the provider; the limits are counted on World's injected clock
+
+#### Scenario: The other person's programs reach no relay
+
+- **WHEN** Dev B is joined while Dev A's run is going, and a program Dev B starts in the container connects to the run's relay with the run's placeholder
+- **THEN** the relay closes the connection before reading it, World's provider receives no call from it, and Dev B's terminals, messages and own runs go on meanwhile
+
+#### Scenario: Every ordinary command holds no privilege
+
+- **WHEN** World runs a command in the container through the engine or a login, as the shared account or a run account
+- **THEN** it first gives up every Linux privilege and sets no-new-privileges, and refuses to start the command when it is root or still holds one; only the login server runs as root
 
 #### Scenario: No way to the model
 
@@ -401,6 +416,13 @@ When a person who could open pair-box loses `join` or leaves, World SHALL end th
 
 - **WHEN** the engine cannot stop pair-box after a revoke or a lost `join`
 - **THEN** the share says what Dev B started may still run, and World tries again until it is stopped
+- **AND** until then no run in pair-box makes a model call or starts, nobody logs in, `join` can't be given again and pair-box can't be shared again
+
+#### Scenario: World restarts before the stop is done
+
+- **WHEN** World stops after a revoke, a lost `join` or a leave and before the engine said pair-box stopped, or after it failed to
+- **THEN** the restarted World holds everything refused as above from its start, and stops again exactly what it owed: a stop as a stop, a removal as a removal
+- **AND** it acts only on the container that was running when the person was shut out; a container made again under its name meanwhile is left running, and World owes nothing more
 
 ### Requirement: An answer belongs to the grant it was asked under
 
@@ -524,6 +546,11 @@ Dev A's World SHALL carry a login to pair-box only for a live grant with `join`,
 
 - **WHEN** Dev A revokes, lowers a scope or stops World, Dev B leaves, or Dev A's Tailscale stops
 - **THEN** the login ends at once at both ends and its process on Dev A's computer is killed
+
+#### Scenario: The grant changes while a login connects
+
+- **WHEN** Dev A's World admitted a login and, before its connection is ready, the share is revoked, `join` is taken away, Dev B's login key changes or anything else of the grant is stored again
+- **THEN** no login process starts, the connection closes and its place among the share's logins is free again
 
 ### Requirement: Logins are bounded
 

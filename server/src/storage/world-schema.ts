@@ -28,6 +28,7 @@ import { migrateFactoryReviewer } from "./reviewer-profile-upgrade";
 import { runtimeStatusMigration } from "./runtime-status";
 import {
   grantKeysUpgrade,
+  shareContainmentUpgrade,
   shareNetworkMigration,
   shareStoreUpgrade,
 } from "./share-store";
@@ -132,6 +133,7 @@ export const worldMigrations = [
   shareStoreUpgrade,
   grantKeysUpgrade,
   shareNetworkMigration,
+  shareContainmentUpgrade,
 ] as const;
 
 /** A consistent private rollback copy before any noninitial migration. */

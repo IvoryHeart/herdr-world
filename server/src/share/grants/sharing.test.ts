@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { parseInvite } from "../peer/protocol";
 import type { LedgerAsk } from "../../world/world-ledger";
 import { WorldLedger } from "../../world/world-ledger";
+import { parseInvite } from "../peer/protocol";
+import { containerInstanceKey } from "../peer/questions";
 import type { ShareCommand } from "./command";
 import { newShareUid } from "./compose";
 import {
@@ -13,7 +14,6 @@ import {
   SHARED_TARGET,
   shareWorld,
 } from "./testing/worlds";
-import { containerInstanceKey } from "../peer/questions";
 
 const DEV_B = "dev-b@example.test";
 const ASK: LedgerAsk = {

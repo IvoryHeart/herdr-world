@@ -1,6 +1,8 @@
 /** One egress relay per running container with internet access, and none for any other (openspec share-world, D11). */
+
 import { expect, test } from "bun:test";
 import type { ContainerStatus } from "../../containers/placement";
+import { PAIR_BOX } from "../../containers/share-container";
 import { fakeScheduler } from "../testing/container";
 import { createEgressSupervisor } from "./supervisor";
 import { fakeInternet, fakeRelay } from "./testing/fakes";
@@ -48,15 +50,41 @@ test("a running container with internet access gets one relay, through the engin
     container({ id: "c".repeat(12), shareId: "resting", state: "stopped" }),
   ]);
   expect(started).toHaveLength(1);
-  const [docker, exec, i, u, box, id, node, inputType, e, script, port] =
-    started[0]?.argv ?? [];
-  expect([docker, exec, i, u, box, id, node, inputType, e, port]).toEqual([
+  const [
+    docker,
+    exec,
+    i,
+    u,
+    box,
+    id,
+    wrapper,
+    node,
+    inputType,
+    e,
+    script,
+    port,
+  ] = started[0]?.argv ?? [];
+  expect([
+    docker,
+    exec,
+    i,
+    u,
+    box,
+    id,
+    wrapper,
+    node,
+    inputType,
+    e,
+    port,
+  ]).toEqual([
     "docker",
     "exec",
     "-i",
     "-u",
     "box",
     "a".repeat(12),
+    // As box, through the image's privilege check (R3-11).
+    PAIR_BOX.exec,
     "/usr/local/bin/node",
     "--input-type=module",
     "-e",

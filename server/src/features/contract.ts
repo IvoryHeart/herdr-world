@@ -1,14 +1,16 @@
-import type { ConnectionManager } from "../connections/manager";
+import type {
+  ConnectionManager,
+  ConnectionRuntime,
+} from "../connections/manager";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
-import type { CoreConnectionRuntime } from "../herdr-core/runtime";
 import type { ConnectionStatus } from "../connections/types";
-import type { ConnectionRuntime } from "../connections/manager";
+import type { CoreConnectionRuntime } from "../herdr-core/runtime";
 import type { BridgeRpcContext, RpcServices } from "../rpc/context";
 import type { WorldServiceDeps } from "../service/ports";
 import type { WorldStorage } from "../service/storage";
 import type { composeSources } from "../sources/composition";
-import { createRevisionPublisher } from "../world/revision-publisher";
 import type { Verb } from "../verbs/types";
+import { createRevisionPublisher } from "../world/revision-publisher";
 
 type Connections<T extends ConnectionRuntime> = Pick<
   ConnectionManager<T>,
@@ -85,6 +87,8 @@ export type FeatureKernel = Readonly<
       /** Lists other people's questions in this World's Post office. */
       showLetters(asks: import("../world/shared-ask").OutsideAsks): void;
       lettersChanged(): void;
+      /** Shared runs look again at whether they may go on. */
+      runsChanged(): void;
       /** Records where each new question was asked (a shared container's instance). */
       askProvenance(
         keys: (asker: import("../world/world-ledger").CliActor) => string[],
@@ -143,6 +147,7 @@ export function featureKernel(
       routes: rpc.coreControl?.sharedRoutes,
       showLetters: (asks) => rpc.worldCli.showOutsideAsks(asks),
       lettersChanged: () => rpc.worldCli.peersChanged(),
+      runsChanged: () => rpc.coreControl?.runBrokers?.changed(),
       askProvenance: (keys) => rpc.worldCli.recordAskProvenance(keys),
     },
   });

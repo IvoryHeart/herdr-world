@@ -7,12 +7,12 @@
  */
 import { REVOKE_NOTE } from "../../../../shared/shareGrants";
 import type { ShareChange, ShareRecord } from "../../storage/share-store";
-import type { PeerListener } from "../peer/listener";
 import type { ShareLogins } from "../login/logins";
+import type { PeerListener } from "../peer/listener";
 import type { PeerSessions } from "../peer/sessions";
 import type { ShareCommand } from "./command";
 import type { ShareOutcome } from "./commands";
-import type { Containment } from "./containment";
+import { type Containment, owing } from "./containment";
 import type { ShareHistory } from "./history";
 import { boxOf, NOT_STORED, revokedChange } from "./share-record";
 
@@ -21,7 +21,7 @@ export type RevokePorts = {
   sessions: Pick<PeerSessions, "end">;
   logins: Pick<ShareLogins, "end" | "shutOut">;
   history: ShareHistory;
-  containment: Pick<Containment, "end" | "problem" | "holds">;
+  containment: Pick<Containment, "due" | "owe" | "end" | "problem" | "holds">;
   publish(): void;
   log(message: string): void;
 };
@@ -44,10 +44,11 @@ export function createRevoke(
    */
   async function endContainer(
     share: ShareRecord,
+    saved: ShareRecord,
     how: "archive" | "destroy",
   ): Promise<string> {
     const destroy = how === "destroy";
-    if (await ports.containment.end(share, destroy ? "destroy" : "stop"))
+    if (await ports.containment.end(saved))
       return `the container was ${destroy ? "removed" : "stopped"} and its workspace kept`;
     // Still running, then: at least their key goes out of it.
     await ports.logins.shutOut(share);
@@ -69,11 +70,21 @@ export function createRevoke(
       command: "share.revoke",
       summary: `Revoking ${who}`,
     });
-    if (!(await of.store(share.revision, revokedChange(share)))) {
+    // What it owes the container is stored with the revoke itself.
+    const due = ports.containment.due(
+      share,
+      command.container === "destroy" ? "destroy" : "stop",
+    );
+    const saved = await of.store(
+      share.revision,
+      owing(revokedChange(share), due),
+    );
+    if (!saved) {
       await settle(`Did not revoke ${who}`);
       return { state: "failed", detail: NOT_STORED };
     }
     // Stored first: from here every call is refused, whatever happens next.
+    ports.containment.owe(saved);
     ports.sessions.end(share.uid);
     ports.logins.end(share.uid);
     ports.publish();
@@ -82,7 +93,7 @@ export function createRevoke(
       .catch((error) =>
         ports.log(`The peer listener was not settled: ${String(error)}`),
       );
-    const ending = await endContainer(share, command.container);
+    const ending = await endContainer(share, saved, command.container);
     await settle(`Revoked ${who}; ${ending}`);
     return {
       state: "stored",

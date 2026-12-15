@@ -100,7 +100,8 @@ export function directoryContainer(root: string, engine: string): CopyProcess {
   return async (argv, options) => {
     if (argv[0] !== engine) return spawnCopyProcess(argv, options);
     const at = argv.indexOf("box");
-    const command = argv.slice(at + 2).map(inside);
+    // After the container, the image's privilege check, then the command.
+    const command = argv.slice(at + 3).map(inside);
     if (command[0] === "sh" && command[2] === READ_SCRIPT) {
       const read = await readScript(command.slice(4));
       return {

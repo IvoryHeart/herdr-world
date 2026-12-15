@@ -23,6 +23,7 @@ import {
   REMOVE_LOGIN_SCRIPT,
 } from "../../../containers/share-keys";
 import { shareHostProfile } from "../../../features/containers/share-host";
+import type { SharesPort } from "../../../storage/share-store";
 import type { IdentityAdapter, PeerIdentity } from "../../identity/identity";
 import { connectLogin } from "../../login/connect";
 import type { StartLogin } from "../../login/process";
@@ -258,18 +259,26 @@ export function shareWorld(
     questions?: Partial<SharingPorts["questions"]>;
     instance?: SharingPorts["instance"];
     startLogin?: StartLogin;
+    /** The store a World restarting over it reads; a new one otherwise. */
+    shares?: SharesPort;
   },
 ) {
   const scheduler = fakeScheduler();
-  const shares = memoryShares();
+  const shares = ports.shares ?? memoryShares();
   const logs: string[] = [];
   /** What the engine was asked, with whether the share was already revoked. */
   const engine: string[] = [];
   /** The containers the engine really stopped or removed, by the id named. */
   const ended: string[] = [];
-  const faults = { engine: false, gone: false };
+  const faults = {
+    engine: false,
+    gone: false,
+    /** Called at each stop or removal, which waits for what it returns. */
+    stall: null as (() => Promise<void>) | null,
+  };
   /** The container the engine has under the share's name now; null when none. */
   const instance = { id: SHARED_INSTANCE as string | null };
+  let runsChanged = 0;
   const clock = { now: 0 };
   const letters = { changed: 0 };
   const person = { current: PEOPLE[address] ?? null };
@@ -294,6 +303,7 @@ export function shareWorld(
       engine.push(
         `${method} ${id} ${name} ${shares.list().map(({ state }) => state)}`,
       );
+      if (faults.stall) await faults.stall();
       if (faults.gone) throw new ContainerGone();
       if (faults.engine) throw new Error("synthetic engine failure");
       // As the real service: a container made again under the name is
@@ -308,6 +318,7 @@ export function shareWorld(
       close: async () => {},
       ...ports.questions,
     },
+    runsChanged: () => void (runsChanged += 1),
     instance: ports.instance ?? (() => instance.id),
     log: (message) => logs.push(message),
   });
@@ -317,6 +328,8 @@ export function shareWorld(
       { connection_id: SHARED.id, generation: SHARED_TARGET.generation },
     ]);
   return {
+    /** How often shared runs were told to look again. */
+    runsChanged: () => runsChanged,
     sharing,
     shares,
     scheduler,

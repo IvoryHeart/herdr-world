@@ -7,7 +7,7 @@ declare module "*.ps1" {
   const text: string;
   export default text;
 }
-declare module "*/model-relay.mjs.txt" {
+declare module "*.mjs.txt" {
   const text: string;
   export default text;
 }

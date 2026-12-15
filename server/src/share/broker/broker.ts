@@ -12,6 +12,7 @@
  * may happen are bounded here. The broker ends with its run, and with it the
  * placeholder is worth nothing.
  */
+import { PAIR_BOX } from "../../containers/share-container";
 import type { Scheduler } from "../../service/clock";
 import type { ModelAccess, SharedRunToken } from "../harness/types";
 import type { ByteEnd } from "../login/stream";
@@ -26,6 +27,7 @@ import {
 import {
   carriesPlaceholder,
   incomingHeaders,
+  isAllowedModel,
   isListedCall,
   outgoingHeaders,
   parseAskedCall,
@@ -47,6 +49,14 @@ export const BROKER_LIMITS = {
   bodyIdleMs: 60_000,
   /** Nothing from the model for this long: a long answer sends signs of life. */
   answerIdleMs: 10 * 60_000,
+  /**
+   * The run's allowance (R2-A1): the output tokens its calls may ask for in
+   * all (each call's own maximum counts in full), how many calls it may
+   * start in any one minute, and how long it may have access at all.
+   */
+  outputTokens: 8_000_000,
+  callsPerMinute: 60,
+  runtimeMs: 8 * 60 * 60_000,
 } as const;
 
 /** Sends one request to the model's provider; it must follow no redirect. */
@@ -81,6 +91,15 @@ export type BrokerPorts = {
   newPlaceholder(): string;
 };
 
+/** The run World starts through the relay, once the broker is there (D17). */
+type RunStart = {
+  argv: readonly string[];
+  env: Record<string, string>;
+  cwd?: string;
+  /** Its standard input: the prompt. */
+  stdin: string;
+};
+
 type Call = {
   abort: AbortController;
   asked: NonNullable<ReturnType<typeof parseAskedCall>>;
@@ -99,11 +118,33 @@ export type RunBroker = {
   address: string;
   placeholder: string;
   kind: SharedRunToken["kind"];
+  /** The relay's read-only view of the run, which its terminal shows. */
+  view: string;
+  /** Starts the run under the relay's account; once. */
+  start(run: RunStart): Promise<void>;
+  /** The run's exit status, once the relay says it ended. */
+  exited: Promise<number>;
   /** Ends the run's access at once; more than once is fine. */
   end(): void;
   /** Resolves once it ended, whoever ended it. */
   ended: Promise<void>;
 };
+
+/** What the relay says once it listens: its port and its view's socket. */
+function readyOf(payload: Buffer): { port: number; view: string } | null {
+  try {
+    const { port, view } = JSON.parse(payload.toString()) ?? {};
+    return Number.isInteger(port) &&
+      port > 0 &&
+      port < 65_536 &&
+      typeof view === "string" &&
+      PAIR_BOX.runViewPath.test(view)
+      ? { port, view }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 const refusalBody = (message: string) =>
   JSON.stringify({ type: "error", error: { type: "world_refused", message } });
@@ -121,11 +162,19 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
   const placeholder = ports.newPlaceholder();
   const calls = new Map<number, Call>();
   const over = Promise.withResolvers<void>();
-  const ready = Promise.withResolvers<number>();
+  const ready = Promise.withResolvers<{ port: number; view: string }>();
+  const exit = Promise.withResolvers<number>();
   let ended = false;
   let made = 0;
   let held = 0;
   let listening = false;
+  let started = false;
+  /** Output tokens the run's calls asked for so far. */
+  let asked = 0;
+  /** Calls begun in the last minute: each counts until a minute after it. */
+  let recent = 0;
+  const minute = new Set<{ cancel(): void }>();
+  let lifetime: { cancel(): void } | null = null;
   /** Frames leave in order, each once the one before it was taken. */
   let writing: Promise<void> = Promise.resolve();
 
@@ -133,9 +182,12 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
     if (ended) return;
     ended = true;
     starting.cancel();
+    lifetime?.cancel();
+    for (const each of minute) each.cancel();
     for (const id of [...calls.keys()]) forget(id)?.abort.abort();
     relay.stop();
     ready.reject(new Error("the container's model relay didn't start"));
+    exit.resolve(-1);
     over.resolve();
   };
   const starting = scheduler.schedule(end, BROKER_LIMITS.readyMs);
@@ -192,6 +244,14 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
       return refuse(id, 403, "This run made as many model calls as it may.");
     if (calls.size >= BROKER_LIMITS.atOnce)
       return refuse(id, 429, "This run has too many model calls going.");
+    if (recent >= BROKER_LIMITS.callsPerMinute)
+      return refuse(id, 429, "This run made too many model calls this minute.");
+    recent += 1;
+    const counted = scheduler.schedule(() => {
+      recent -= 1;
+      minute.delete(counted);
+    }, 60_000);
+    minute.add(counted);
     made += 1;
     const call: Call = {
       abort: new AbortController(),
@@ -266,10 +326,18 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
     await write(KIND.end, id);
   }
 
-  function whole(id: number) {
+  function whole(id: number): Promise<void> | void {
     const call = calls.get(id);
     if (!call || call.sent) return;
     call.sent = true;
+    // What the call asks of the model counts before it goes anywhere.
+    const metered = access.meter.read(call.body.subarray(0, call.size));
+    if (!metered) return drop(id, 400, "World couldn't read that model call.");
+    if (!isAllowedModel(access, metered.model))
+      return drop(id, 403, "World passes on only the models a run may use.");
+    if (asked + metered.outputTokens > BROKER_LIMITS.outputTokens)
+      return drop(id, 403, "This run used up its allowance of model output.");
+    asked += metered.outputTokens;
     watch(id, call, BROKER_LIMITS.answerIdleMs);
     // Its own errors may name what was sent, so none of their words is kept.
     void forward(id, call).catch(() => {
@@ -280,11 +348,16 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
 
   function take({ kind: frame, id, payload }: BrokerFrame) {
     if (!listening) {
-      if (frame !== KIND.ready || payload.length !== 2) return end();
+      const said = frame === KIND.ready ? readyOf(payload) : null;
+      if (!said) return end();
       listening = true;
       starting.cancel();
-      return ready.resolve(payload.readUInt16BE());
+      return ready.resolve(said);
     }
+    if (id === 0)
+      return frame === KIND.exit && payload.length === 4
+        ? exit.resolve(payload.readInt32BE(0))
+        : end();
     if (frame === KIND.head) return open(id, payload);
     if (frame === KIND.body) return more(id, payload);
     if (frame === KIND.end) return whole(id);
@@ -304,11 +377,30 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
   }
   void listen().then(end, end);
 
-  const port = await ready.promise;
+  const { port, view } = await ready.promise;
+  // However long the run goes on, its access ends by then.
+  lifetime = scheduler.schedule(end, BROKER_LIMITS.runtimeMs);
   return {
     address: `http://127.0.0.1:${port}`,
     placeholder,
     kind,
+    view,
+    async start(run) {
+      if (started || ended) throw new Error("the run was started already");
+      started = true;
+      const description = Buffer.from(
+        JSON.stringify({
+          argv: run.argv,
+          env: run.env,
+          ...(run.cwd ? { cwd: run.cwd } : {}),
+        }),
+      );
+      await write(KIND.start, 0, description);
+      await body(0, Buffer.from(run.stdin));
+      await write(KIND.end, 0);
+      if (ended) throw new Error("the run's access ended");
+    },
+    exited: exit.promise,
     end,
     ended: over.promise,
   };

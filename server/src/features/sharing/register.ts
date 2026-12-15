@@ -92,6 +92,7 @@ export const feature = defineFeature({
                 )?.id ?? null,
             publish: world.publish,
             lettersChanged: world.lettersChanged,
+            runsChanged: world.runsChanged,
             log: (message) => kernel.logger.warn(message),
             enabled: async () => sharingOn((await kernel.settings.read()).ui),
           })

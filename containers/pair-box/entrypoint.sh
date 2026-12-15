@@ -46,11 +46,17 @@ if privileged; then
   [ "${1:-}" != plain ] || die "this container gives its user Linux privileges; refusing to run"
   exec setpriv --ambient-caps=-all --inh-caps=-all "$0" plain
 fi
-umask 077
+# Group box is everyone's: a person's run writes the shared workspace as its
+# own account (D17), and each side must be able to change what the other
+# wrote. The home and state folders stay box's alone.
+umask 007
+chmod 0770 /workspace 2>/dev/null || true
+find /workspace -mindepth 1 \( -path "$home" -o -path "$state" \) -prune -o \
+  -user box ! -type l ! -perm -g=rw -exec chmod g+rwX {} + 2>/dev/null || true
 
 mkdir -p "$home/.local/bin" "$state/herdr-core/$session"
 # Core refuses a socket directory that is not 0700 and ours.
-chmod 0700 "$state" "$state/herdr-core" "$state/herdr-core/$session"
+chmod 0700 "$home" "$state" "$state/herdr-core" "$state/herdr-core/$session"
 # Where World's probes look (Claude: harness registry; core: its install dir).
 ln -sf /usr/local/bin/claude "$home/.local/bin/claude"
 ln -sf /usr/local/bin/herdr-core "$home/.local/bin/herdr-core"
