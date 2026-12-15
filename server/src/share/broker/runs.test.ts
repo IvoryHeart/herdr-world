@@ -266,3 +266,56 @@ test("a share stands until it is revoked; a container shared with nobody has non
   expect(standing()).toBe(false);
   expect(alone()).toBe(true);
 });
+
+test("a relay started for a run that is then refused is stopped, and World's stop settles (R2-C10)", async () => {
+  const w = world();
+  const gate = Promise.withResolvers<void>();
+  let token: SharedRunToken | undefined = tokenOf();
+  const opening = w.brokers.open({
+    at: AT,
+    adapter: claudeSharedRun,
+    name: "Claude Code",
+    token: () => token,
+    allowed: () => true,
+    runArgv: async (argv) => {
+      await gate.promise;
+      return [...argv];
+    },
+    program: sharedRunProgram(claudeSharedRun, "Say hello"),
+  });
+  // The credential goes while the command is still being made.
+  token = undefined;
+  gate.resolve();
+  expect(await opening.catch((error: unknown) => error)).toBeInstanceOf(
+    SharedRunRefused,
+  );
+  expect(w.relays).toHaveLength(1);
+  expect(w.relays[0]!.stopped()).toBe(true);
+  await w.brokers.stop();
+  expect(w.scheduler.delays()).toEqual([]);
+});
+
+test("World stopping while a run's relay is being started stops that relay too", async () => {
+  const w = world();
+  w.state.listens = true;
+  const gate = Promise.withResolvers<void>();
+  const opening = w.brokers.open({
+    at: AT,
+    adapter: claudeSharedRun,
+    name: "Claude Code",
+    token: tokenOf,
+    allowed: () => true,
+    runArgv: async (argv) => {
+      await gate.promise;
+      return [...argv];
+    },
+    program: sharedRunProgram(claudeSharedRun, "Say hello"),
+  });
+  const stopping = w.brokers.stop();
+  gate.resolve();
+  expect(await opening.catch((error: unknown) => error)).toBeInstanceOf(
+    SharedRunRefused,
+  );
+  await stopping;
+  expect(w.relays.every((relay) => relay.stopped())).toBe(true);
+});

@@ -35,6 +35,8 @@ export type RunTerminalState = (
 
 type Open = {
   at: ShareTarget;
+  /** The relay's process, owned from the moment it is started. */
+  relay: { stop(): void } | null;
   broker: RunBroker | null;
   terminal: string | null;
   /** The core has shown the terminal, or a whole check has passed. */
@@ -75,7 +77,9 @@ export function createRunBrokers(ports: {
   const close = (run: Open) => {
     run.over = true;
     open.delete(run);
-    run.broker?.end();
+    // Before the broker owns the relay, the run does: nothing outlives it.
+    if (run.broker) run.broker.end();
+    else run.relay?.stop();
     if (!open.size) {
       check?.cancel();
       check = null;
@@ -126,6 +130,7 @@ export function createRunBrokers(ports: {
         );
       const run: Open = {
         at,
+        relay: null,
         broker: null,
         terminal: null,
         seen: false,
@@ -140,8 +145,10 @@ export function createRunBrokers(ports: {
         );
         if (stopped) throw new Error("World is stopping");
         const relay = ports.start(argv);
+        run.relay = relay;
         const gone = relay.gone.finally(() => processes.delete(gone));
         processes.add(gone);
+        if (run.over) throw new Error("the run ended while it started");
         const broker = await startRunBroker({
           access: adapter.model,
           token: request.token,
