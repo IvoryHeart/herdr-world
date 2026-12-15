@@ -8,14 +8,18 @@ import {
   realpath,
   rm,
   symlink,
+  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CopyInPorts } from "./copy-in";
+import { copyIn } from "./copy-in";
 import { sha256Of } from "./file-source";
+import { READ_SCRIPT } from "./pair-box-update";
 import { applyPull, previewPull } from "./share-update";
 import type { FakeCall } from "./testing/copy-process";
 import { insideCommand } from "./testing/copy-process";
+import { commit, git, ok, realShare } from "./testing/real-git";
 import { initialState, NEW, OLD, updateWorld } from "./testing/update-world";
 
 const target = { engine: "docker", shareId: "demo" } as const;
@@ -66,9 +70,10 @@ const localGit = (calls: FakeCall[]) =>
     .map((call) => call.argv.slice(4).join(" "));
 
 test("a repository pull previews the branch, then fetches it into a new share ref only, with no hook and no checkout", async () => {
-  const fake = updateWorld(pullState());
+  const state = pullState();
+  const fake = updateWorld(state);
   const preview = await previewPull(repository(), target, ports(fake.process));
-  expect(preview).toEqual({
+  expect(preview).toMatchObject({
     item: repository(),
     status: "ready",
     change: {
@@ -78,15 +83,8 @@ test("a repository pull previews the branch, then fetches it into a new share re
       from: null,
       to: NEW,
       commits: 2,
-      files: [],
-      files_total: 0,
-      // No single starting commit to compare with: said, not guessed.
-      review: {
-        entries: [],
-        total: 0,
-        attention: [],
-        unavailable: expect.stringContaining("no single starting commit"),
-      },
+      // Compared with the commit the shared copy started from.
+      review: { total: 2, commits: 2 },
     },
     expected: { old_commit: null, new_commit: NEW },
   });
@@ -106,7 +104,7 @@ test("a repository pull previews the branch, then fetches it into a new share re
   });
   expect(container(fake.calls).slice(-5)).toEqual([
     "mkdir -p -- /workspace/.herdr-copy-in",
-    "git --no-replace-objects -C /workspace/checkout-api bundle create --quiet /workspace/.herdr-copy-in/n1.bundle refs/heads/main",
+    `git --no-replace-objects -C /workspace/checkout-api bundle create --quiet /workspace/.herdr-copy-in/n1.bundle ${OLD}..refs/heads/main`,
     "stat --format=%F:%s -- /workspace/.herdr-copy-in/n1.bundle",
     "cat -- /workspace/.herdr-copy-in/n1.bundle",
     "rm -f -- /workspace/.herdr-copy-in/n1.bundle",
@@ -118,19 +116,21 @@ test("a repository pull previews the branch, then fetches it into a new share re
     join(temp, "herdr-world-pull-"),
   );
   const git = localGit(fake.calls);
-  const fetch = git.find((line) => line.includes(" fetch "));
-  expect(fetch).toBe(
-    `-c core.hooksPath=/dev/null -c core.fsmonitor=false -c gc.auto=0 -c fetch.fsckObjects=true fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules -- ${cat?.options.stdout?.file} refs/heads/main:${SHARE_REF}`,
+  const quiet =
+    "-c core.hooksPath=/dev/null -c core.fsmonitor=false -c gc.auto=0 -c fetch.fsckObjects=true";
+  const fetches = git.filter((line) => line.includes(" fetch "));
+  // First into the quarantine, where the commits are checked; then only
+  // their objects here, with no ref written by the fetch.
+  expect(fetches.at(-1)).toBe(
+    `${quiet} fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules -- ${cat?.options.stdout?.file} refs/heads/main`,
   );
+  // The ref is set once, from "absent" as previewed, never forced.
+  expect(git.filter((line) => line.includes("update-ref"))).toEqual([
+    `${quiet} update-ref -m World pull ${SHARE_REF} ${NEW} `,
+  ]);
+  expect(state.localShareRef).toBe(NEW);
   // Nothing checks out, resets, merges or touches another ref here.
-  for (const word of [
-    "checkout",
-    "switch",
-    "reset",
-    "merge ",
-    "update-ref",
-    "--force",
-  ])
+  for (const word of ["checkout", "switch", "reset", "merge ", "--force"])
     expect(git.some((line) => line.split(" ").includes(word.trim()))).toBe(
       false,
     );
@@ -241,7 +241,8 @@ test("a bundle that doesn't name the previewed commit, or a fetch git refuses, s
   expect(container(wrongHead.calls).at(-1)).toBe(
     "rm -f -- /workspace/.herdr-copy-in/n1.bundle",
   );
-  const rejected = updateWorld(pullState(), (argv) =>
+  const rejectedState = pullState();
+  const rejected = updateWorld(rejectedState, (argv) =>
     argv[0] === "git" && argv.includes("fetch") ? { code: 1 } : undefined,
   );
   const refused = await applyPull(
@@ -253,7 +254,8 @@ test("a bundle that doesn't name the previewed commit, or a fetch git refuses, s
     target,
     ports(rejected.process),
   );
-  expect(refused.status).toBe("refused");
+  expect(refused.status).toBe("failed");
+  expect(rejectedState.localShareRef).toBeNull();
   expect(await readdir(temp)).toEqual([]);
 });
 
@@ -374,7 +376,7 @@ async function pullWhileSwapped(swap: (folder: string) => void) {
   const sha256 = sha256Of(new TextEncoder().encode("one\ntwo\n"));
   let swapped = false;
   const fake = updateWorld(state, (argv) => {
-    if (argv.includes("dd") && !swapped) {
+    if (argv.includes(READ_SCRIPT) && !swapped) {
       swapped = true;
       swap(downloads);
     }
@@ -495,5 +497,233 @@ test("a preview whose bundle names another commit than the one previewed is refu
   });
   const preview = await previewPull(repository(), target, ports(fake.process));
   expect(preview.status).toBe("refused");
-  expect(preview.reason).toContain("changed while World made the preview");
+  expect(preview.reason).toContain(
+    "changed while World read it from the container",
+  );
+});
+
+test("a share ref moved here while the bundle copies out is refused at the final write, and keeps the value it was moved to", async () => {
+  const state = { ...pullState(), localShareRef: OLD };
+  const between = "c".repeat(40);
+  const fake = updateWorld(state, (argv) => {
+    // Past every check before the write: the person (or a tool) moves the
+    // share ref to an intermediate commit while the bundle streams out.
+    if (insideCommand(argv)[0] === "cat") state.localShareRef = between;
+    return undefined;
+  });
+  const result = await applyPull(
+    {
+      kind: "repository",
+      item: repository(),
+      expected: { old_commit: OLD, new_commit: NEW },
+    },
+    target,
+    ports(fake.process),
+  );
+  expect(result).toMatchObject({
+    status: "refused",
+    reason:
+      "share/demo/main changed on this computer while World pulled; preview again.",
+  });
+  expect(state.localShareRef).toBe(between);
+  const swap = localGit(fake.calls).find((line) => line.includes("update-ref"));
+  expect(swap).toEndWith(`update-ref -m World pull ${SHARE_REF} ${NEW} ${OLD}`);
+});
+
+/** A real repository copied into a real-git share, with its tip. */
+async function copiedShare() {
+  const share = await realShare(root, target.engine);
+  await ok(share.top, "init", "--quiet", "--initial-branch=main");
+  await commit(share.top, "app.txt", "one\n", "first");
+  const tip = await commit(share.top, "app.txt", "two\n", "second");
+  const [copied] = await copyIn(
+    [{ kind: "repository", path: share.top, branch: "main" }],
+    target,
+    share.ports(),
+  );
+  expect(copied).toMatchObject({ status: "copied" });
+  const pull = () =>
+    ({
+      kind: "repository",
+      folder: "checkout-api",
+      branch: "main",
+      path: share.top,
+    }) as const;
+  return { ...share, tip, pull };
+}
+
+/** Every ref here and whether `commit` reached this repository's objects. */
+async function localState(top: string, commit: string) {
+  return {
+    refs: await ok(top, "for-each-ref"),
+    has: (await git(top, "cat-file", "-e", `${commit}^{commit}`)).code === 0,
+  };
+}
+
+test("a first pull whose history merged in another starting point is refused before any ref or object changes here", async () => {
+  const share = await copiedShare();
+  await ok(share.box, "checkout", "--quiet", "--orphan", "elsewhere");
+  await ok(share.box, "rm", "-rf", "--quiet", ".");
+  const stray = await commit(share.box, "stray.txt", "x\n", "unrelated");
+  await ok(share.box, "checkout", "--quiet", "main");
+  await ok(
+    share.box,
+    "merge",
+    "--quiet",
+    "--allow-unrelated-histories",
+    "-m",
+    "merge unrelated",
+    "elsewhere",
+  );
+  const merged = await ok(share.box, "rev-parse", "main");
+  const before = await localState(share.top, stray);
+  const preview = await previewPull(share.pull(), target, share.ports());
+  expect(preview).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("more than one starting commit"),
+  });
+  const applied = await applyPull(
+    {
+      kind: "repository",
+      item: share.pull(),
+      expected: { old_commit: null, new_commit: merged },
+    },
+    target,
+    share.ports(),
+  );
+  expect(applied.status).toBe("refused");
+  expect(await localState(share.top, stray)).toEqual(before);
+  expect(before.has).toBe(false);
+});
+
+test("a later pull that merged in another starting point is refused from the quarantined objects", async () => {
+  const share = await copiedShare();
+  const first = await commit(share.box, "box.txt", "1\n", "box one");
+  expect(
+    await applyPull(
+      {
+        kind: "repository",
+        item: share.pull(),
+        expected: { old_commit: null, new_commit: first },
+      },
+      target,
+      share.ports(),
+    ),
+  ).toMatchObject({ status: "done" });
+  await ok(share.box, "checkout", "--quiet", "--orphan", "elsewhere");
+  await ok(share.box, "rm", "-rf", "--quiet", ".");
+  const stray = await commit(share.box, "stray.txt", "x\n", "unrelated");
+  await ok(share.box, "checkout", "--quiet", "main");
+  await ok(
+    share.box,
+    "merge",
+    "--quiet",
+    "--allow-unrelated-histories",
+    "-m",
+    "merge unrelated",
+    "elsewhere",
+  );
+  const merged = await ok(share.box, "rev-parse", "main");
+  const before = await localState(share.top, stray);
+  const preview = await previewPull(share.pull(), target, share.ports());
+  expect(preview).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("doesn't follow"),
+  });
+  const applied = await applyPull(
+    {
+      kind: "repository",
+      item: share.pull(),
+      expected: { old_commit: first, new_commit: merged },
+    },
+    target,
+    share.ports(),
+  );
+  expect(applied).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("doesn't follow"),
+  });
+  expect(await localState(share.top, stray)).toEqual(before);
+});
+
+test("a base the container claims that isn't on this repository's history (a moved shallow boundary, or a base no branch holds) is refused; a valid descendant imports", async () => {
+  const share = await copiedShare();
+  const one = await commit(share.box, "box.txt", "1\n", "box one");
+  const two = await commit(share.box, "box.txt", "2\n", "box two");
+  // The container moves its shallow boundary up to its own commit: the
+  // same tip now claims a base this computer never had.
+  await writeFile(join(share.box, ".git", "shallow"), `${one}\n`);
+  const before = await localState(share.top, two);
+  expect(await previewPull(share.pull(), target, share.ports())).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("started from"),
+  });
+  expect(await localState(share.top, two)).toEqual(before);
+  // Back to the real boundary: the same tip imports onto the person's history.
+  await writeFile(join(share.box, ".git", "shallow"), `${share.tip}\n`);
+  const preview = await previewPull(share.pull(), target, share.ports());
+  expect(preview).toMatchObject({
+    status: "ready",
+    change: { from: null, to: two, commits: 2 },
+  });
+  // A base that is only an object here, on no branch, is no base either.
+  await ok(share.top, "checkout", "--quiet", "--orphan", "fresh");
+  await commit(share.top, "other.txt", "o\n", "fresh start");
+  await ok(share.top, "branch", "--quiet", "-D", "main");
+  expect(await previewPull(share.pull(), target, share.ports())).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("started from"),
+  });
+  await ok(share.top, "branch", "--quiet", "main", share.tip);
+  expect(
+    await applyPull(
+      {
+        kind: "repository",
+        item: share.pull(),
+        expected: { old_commit: null, new_commit: two },
+      },
+      target,
+      share.ports(),
+    ),
+  ).toMatchObject({ status: "done" });
+  expect(await ok(share.top, "rev-parse", SHARE_REF)).toBe(two);
+  expect(await ok(share.top, "rev-parse", `${SHARE_REF}~2`)).toBe(share.tip);
+});
+
+test("a path added and removed again by the incoming commits is listed with its flag, and the pull asks for acknowledgment", async () => {
+  const share = await copiedShare();
+  await commit(
+    share.box,
+    ".vscode/tasks.json",
+    '{"tasks":[{"command":"./run.sh"}]}\n',
+    "add a task",
+  );
+  await ok(share.box, "rm", "--quiet", "-r", ".vscode");
+  await ok(share.box, "commit", "--quiet", "-m", "drop the task");
+  const tip = await commit(share.box, "notes.txt", "n\n", "notes");
+  const preview = await previewPull(share.pull(), target, share.ports());
+  expect(preview).toMatchObject({ status: "ready", change: { to: tip } });
+  if (preview.change?.kind !== "repository") throw new Error("repository");
+  const review = preview.change.review;
+  // The net change shows only notes.txt; the task file lands in the history.
+  expect(review?.entries.map((entry) => entry.path)).toEqual(["notes.txt"]);
+  expect(review?.commits).toBe(3);
+  expect(review?.intermediate).toEqual([
+    {
+      path: ".vscode/tasks.json",
+      flags: [
+        {
+          kind: "auto",
+          label: "editor or container settings the tool applies by itself",
+        },
+      ],
+    },
+  ]);
+  expect(review?.intermediate_total).toBe(1);
+  expect(review?.attention).toContain(
+    "Changed only by commits in between, not in the end result: 1 flagged file.",
+  );
+  expect(review?.confirm).toEqual([
+    "1 flagged file is changed only by commits in between, so the end result doesn't show it.",
+  ]);
 });

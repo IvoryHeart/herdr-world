@@ -16,20 +16,30 @@
  *   external diff, text conversion or filter runs.
  * - The bundle must name the previewed commit, and the quarantine's ref must
  *   be that commit, so what is shown is what the apply fetches (it checks the
- *   same commit again).
+ *   same commit again, in a quarantine of its own).
+ * - Every incoming commit must descend from the receiving side's commit, read
+ *   from the quarantined objects themselves, not from what the container
+ *   says: history that starts somewhere else (an unrelated root merged in)
+ *   is refused, not reviewed (review R3-5).
+ * - The diffs are the net change between the two end commits; a path that
+ *   only commits in between touch is listed with its flags too, since its
+ *   content lands in the history (review R2-A7).
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type ChangeReview,
+  type IntermediatePath,
   MAX_DIFF_LINE_CHARS,
   MAX_DIFF_LINES,
   MAX_DIFFED_BLOB_BYTES,
   MAX_DIFFED_FILES,
+  MAX_INTERMEDIATE_PATHS,
   MAX_REVIEW_FILES,
   MAX_REVIEW_LINES,
   type ReviewEntry,
   reviewAttention,
+  reviewConfirm,
   reviewFlags,
 } from "../../../shared/shareReview";
 import type { CopyProcess } from "./copy-process";
@@ -43,6 +53,7 @@ import {
   type GitRunner,
   localGit,
   OBJECT_ID,
+  onlyDescendants,
   QUIET_WRITE,
 } from "./git-history";
 import type { PairBoxUpdate } from "./pair-box-update";
@@ -70,7 +81,7 @@ export function parseRaw(output: string): RawChange[] {
   const parts = output.split("\0");
   const changes: RawChange[] = [];
   for (let at = 0; at + 1 < parts.length; at += 2) {
-    const header = parts[at] ?? "";
+    const header = (parts[at] ?? "").replace(/^\n+/, "");
     const path = parts[at + 1] ?? "";
     const match = /^:(\d{6}) (\d{6}) ([0-9a-f]+) ([0-9a-f]+) [A-Z]/.exec(
       header,
@@ -190,35 +201,24 @@ async function blobSizes(
 }
 
 /**
- * Make the review of the commits after `since` up to `to` in the container's
- * branch. A bundle that doesn't name `to` is refused, since it would show
- * something else than the apply fetches.
+ * Take the bundle `bundle`, which must name `to` as `branch`, into a fresh
+ * quarantine in `dir`, and check from its objects that every commit after
+ * `since` up to `to` descends from `since`. Refused otherwise; returns git in
+ * the quarantine.
  */
-export async function reviewPull(input: {
+export async function verifyIncoming(input: {
   process: CopyProcess;
-  update: PairBoxUpdate;
-  container: GitRunner;
-  /** Git in the person's repository, only for where its objects are. */
   local: GitRunner;
+  bundle: string;
   branch: string;
-  since: string | null;
+  since: string;
   to: string;
   dir: string;
-}): Promise<ChangeReview> {
-  const { process, update, container, local, branch, since, to, dir } = input;
-  if (!since || !OBJECT_ID.test(since))
-    return {
-      entries: [],
-      total: 0,
-      attention: [],
-      unavailable:
-        "World can't show what changed: the shared copy has no single starting commit to compare with.",
-    };
-  const bundle = join(dir, "review.bundle");
-  await update.bundleOut(container, { branch, since, localFile: bundle });
+}): Promise<GitRunner> {
+  const { process, local, bundle, branch, since, to, dir } = input;
   const q = await makeQuarantine(process, local, dir);
-  const stale = `"${branch}" changed while World made the preview; try again.`;
-  const heads = await q(["bundle", "list-heads", bundle], "check the preview");
+  const stale = `"${branch}" changed while World read it from the container; try again.`;
+  const heads = await q(["bundle", "list-heads", bundle], "check the commits");
   if (!bundleNames(heads, to, `refs/heads/${branch}`)) refuse(stale);
   await q(
     [
@@ -232,10 +232,101 @@ export async function reviewPull(input: {
       bundle,
       `refs/heads/${branch}:${REVIEW_REF}`,
     ],
-    "take the preview in",
+    "take the commits in",
     { timeoutMs: GIT_BUNDLE_TIMEOUT_MS },
   );
   if ((await commitOf(q, REVIEW_REF)) !== to) refuse(stale);
+  if (!(await onlyDescendants(q, since, to)))
+    refuse(
+      `The shared copy's "${branch}" brings history that doesn't follow ${since.slice(0, 12)} (another starting point was merged in); World pulls only commits that follow it.`,
+    );
+  return q;
+}
+
+/**
+ * Every path an incoming commit changes, against each of its parents, with
+ * the modes on each side: what `reviewFlags` reads.
+ */
+async function rangeChanges(
+  q: GitRunner,
+  since: string,
+  to: string,
+): Promise<RawChange[]> {
+  const listed = await q(
+    [
+      "log",
+      "--raw",
+      "-z",
+      "-m",
+      "--no-abbrev",
+      "--format=",
+      ...NO_FILTERS,
+      "--end-of-options",
+      `${since}..${to}`,
+    ],
+    "list the changes of every commit",
+    { maxOutputBytes: MAX_LIST_BYTES },
+  );
+  return parseRaw(textOf(listed));
+}
+
+/**
+ * The paths commits in between change that the net change doesn't, each
+ * once with the flags of every change to it, flagged ones first.
+ */
+function intermediatePaths(
+  every: readonly RawChange[],
+  net: ReadonlySet<string>,
+): IntermediatePath[] {
+  const byPath = new Map<string, IntermediatePath>();
+  for (const change of every) {
+    if (net.has(change.path)) continue;
+    const entry = byPath.get(change.path) ?? {
+      path: sanitizeDiffLine(change.path),
+      flags: [],
+    };
+    for (const flag of reviewFlags(change.path, change.oldMode, change.newMode))
+      if (!entry.flags.some((each) => each.label === flag.label))
+        entry.flags.push(flag);
+    byPath.set(change.path, entry);
+  }
+  return [...byPath.values()].sort(
+    (a, b) => b.flags.length - a.flags.length || a.path.localeCompare(b.path),
+  );
+}
+
+/**
+ * Make the review of the commits after `since` up to `to` in the container's
+ * branch. A bundle that doesn't name `to`, or history that doesn't follow
+ * `since`, is refused, since it would show something else than the apply
+ * fetches.
+ */
+export async function reviewPull(input: {
+  process: CopyProcess;
+  update: PairBoxUpdate;
+  container: GitRunner;
+  /** Git in the person's repository, only for where its objects are. */
+  local: GitRunner;
+  branch: string;
+  since: string;
+  to: string;
+  commits: number;
+  dir: string;
+}): Promise<ChangeReview> {
+  const { process, update, container, local, branch, since, to, dir } = input;
+  if (!OBJECT_ID.test(since))
+    refuse(`World can't tell which commit "${branch}" started from.`);
+  const bundle = join(dir, "review.bundle");
+  await update.bundleOut(container, { branch, since, localFile: bundle });
+  const q = await verifyIncoming({
+    process,
+    local,
+    bundle,
+    branch,
+    since,
+    to,
+    dir,
+  });
 
   const range = [since, to, "--"] as const;
   const raw = parseRaw(
@@ -340,9 +431,25 @@ export async function reviewPull(input: {
     entry.note = result.cut ? "cut" : null;
   }
   const entries = rows.map(({ entry }) => entry);
-  return {
+  const between = intermediatePaths(
+    await rangeChanges(q, since, to),
+    new Set(raw.map((change) => change.path)),
+  );
+  const flaggedBetween = between.filter((each) => each.flags.length).length;
+  const review = {
     entries: entries.slice(0, MAX_REVIEW_FILES),
     total: entries.length,
-    attention: reviewAttention(entries),
+    commits: input.commits,
+    intermediate: between.slice(0, MAX_INTERMEDIATE_PATHS),
+    intermediate_total: between.length,
+    attention: [
+      ...reviewAttention(entries),
+      ...(flaggedBetween
+        ? [
+            `Changed only by commits in between, not in the end result: ${flaggedBetween} flagged file${flaggedBetween === 1 ? "" : "s"}.`,
+          ]
+        : []),
+    ],
   };
+  return { ...review, confirm: reviewConfirm(review) };
 }

@@ -76,11 +76,17 @@
   removal command, `web/src/world/sharing/publishedContainers.ts` and
   `SharedContainersPanel.tsx`).
 - `server/src/share/repository-review.ts`, `shared/shareReview.ts`,
-  `web/src/world/sharing/UpdateReviewView.tsx` (share-world D3a: a pull
-  preview's per-file sanitized diffs from quarantined objects, and the flags
-  for executables, symlinks, submodules and files tools run by themselves).
-- `server/src/share/pinned-folder.ts` (share-world D3a: a pulled file is created
-  relative to the descriptor of the folder that was checked).
+  `web/src/world/sharing/UpdateReviewView.tsx` (share-world D3a, D3c: a pull
+  preview's per-file sanitized net diffs from quarantined objects, the paths
+  only commits in between change, the flags for executables, symlinks,
+  submodules and files tools run by themselves, and the `confirm` lines),
+  `web/src/world/sharing/UpdateStageView.tsx` (the acknowledgment a flagged or
+  partly reviewed pull waits for, cleared by a new preview; no change shown
+  for a refused or failed stage).
+- `server/src/share/pinned-folder.ts` (share-world D3a, D3c: a pulled file is
+  written under a private name relative to the descriptor of the folder that
+  was checked and published with `linkat`, which never replaces; only the
+  private name is ever removed; no descriptor-relative create, no pull).
 - `server/src/share/` (share-world: everything a shared container adds on the
   service, the parts below; `testing/` holds its fakes)
 - `server/src/containers/` (share-world D11, D13: the container engines, the
@@ -208,32 +214,48 @@
   commits bundled from the container's commit; every blob they add scanned,
   20,000 files and 64 MB at most; refused when the container's branch moved:
   "pull first", or when a new commit merges in history older than the
-  container's commit, which would send history it lacks), `server/src/share/file-push.ts` (replace
+  container's commit, which would send history it lacks; D3c: each new
+  commit's own text and every path the new commits add are scanned too),
+  `server/src/share/file-push.ts` (scanned before any diff is made; replace
   `/workspace/shared/<name>` only while its content hash matches the
-  preview, checked again before the rename), `server/src/share/repository-pull.ts`
-  (bundle packed inside the container, streamed out bounded, heads checked,
-  the first pull being the commits after the copied commit, which the
-  repository must hold; fetched only into `refs/heads/share/<share-id>/<branch>`, forward only, no
+  preview, compared and renamed in one step under World's lock),
+  `server/src/share/repository-pull.ts` (bundle packed inside the container,
+  streamed out bounded; the first pull being the commits after the one root
+  the copy started from, which must be on the repository's own history;
+  checked in a quarantine that every incoming commit follows it, then the
+  objects fetched and `refs/heads/share/<share-id>/<branch>` set by a
+  compare-and-swap from the previewed value while no worktree has it, no
   hook, no checkout), `server/src/share/file-pull.ts` (a new local file only,
   never through a link on either side, 16 MB at most),
-  `server/src/share/pair-box-update.ts` (container argv: `stat`, `dd
-  iflag=nofollow`, `mv -T`, `fetch` then `merge --ff-only` in the folder that has the branch, or a
-  compare-and-swap `update-ref`, `bundle create` and `cat` out),
+  `server/src/share/pair-box-update.ts` (container argv; fixed `sh` scripts
+  with positional arguments: the shared-file read and the compare-and-replace
+  under `flock`, both inside the shared folder entered with `cd -P`; `fetch`
+  then `merge --ff-only` only while the folder's HEAD is still the branch at
+  the previewed commit, or a compare-and-swap `update-ref` only while no
+  folder has it; `bundle create` and `cat` out), with
+  `pair-box-update.live.test.ts` (the scripts in the real image, Docker,
+  `HERDR_WORLD_LIVE_DOCKER=1`),
   `server/src/share/container-checkout.ts` (which folder of the container has
   a branch checked out, and how much is uncommitted there),
   `server/src/share/git-history.ts` (one set of history questions for both
   sides, and `GIT`, the one start of every git call: `--no-replace-objects`,
   so the scan reads what a bundle carries), `server/src/share/share-tip.test.ts` (real git in temporary
   folders against a local-folder container, `testing/directory-container.ts`:
-  a deleted key's blob never enters; push, pull and task worktrees), `server/src/share/text-change.ts` (bounded line summary), with
+  a deleted key's blob never enters; push, pull and task worktrees), `server/src/share/text-change.ts` (bounded line summary: work bounded before
+  any split; a two-sided change past 20,000 lines a side is size-only), with
   `share-push.test.ts`, `share-pull.test.ts`, `pair-box-update.test.ts`,
-  `text-change.test.ts`, the fake `server/src/share/testing/update-world.ts`
+  `text-change.test.ts`, the fake `server/src/share/testing/update-world.ts`,
+  real-git helpers `server/src/share/testing/real-git.ts`
   and `server/src/share/share-update.live.test.ts` (Docker,
   `HERDR_WORLD_LIVE_DOCKER=1`)
 - `server/src/share/secret-scan.ts`, `server/src/share/secret-scan.test.ts`
   (World's one secret recognizer: kinds only, never the value; the share
   run command's setting check and copy-in both use it; environment files and
-  private SSH keys by name)
+  private SSH keys by name; a secret in a path's own name, shown by a
+  stand-in; the archive and container formats refused, D3c),
+  `server/src/share/file-source.ts` (a chosen file opened without following a
+  link or waiting on a pipe, and checked by its real path to be the very
+  file that is open)
 - `server/src/connections/host-service.test.ts`
 - `server/src/connections/host-discovery.test.ts`
 - `server/src/service/host-connections.test.ts`

@@ -9,8 +9,9 @@
  * first (the whole new history, not only its tip). The branch moves only if
  * it still names the commit read for the preview; World never forces it.
  */
-import { findingsReason, refuseFindings, withStaged } from "./copy-in";
+
 import type { CopyInPorts } from "./copy-in";
+import { findingsReason, refuseFindings, withStaged } from "./copy-in";
 import type { CopyProcess } from "./copy-process";
 import { refuse, textOf } from "./copy-step";
 import {
@@ -33,7 +34,9 @@ import {
   type RepositorySource,
   type ScannedBlob,
   scanBlobs,
+  scanCommits,
 } from "./repository-source";
+import { pathFindings } from "./secret-scan";
 import type {
   PushItem,
   RepositoryChange,
@@ -55,15 +58,18 @@ type RepositoryPushPlan = {
 /** Most bytes of object listing the scan reads from git. */
 const MAX_OBJECT_LIST_BYTES = MAX_SCAN_FILES * 1024;
 
+/** What a bundle from `older` carries: every new commit, and every new blob with a path it has. */
+type NewObjects = { commits: string[]; blobs: ScannedBlob[] };
+
 /**
- * Every blob the commits after `older` up to `newer` add, with a path it
- * has: exactly what a bundle from `older` carries.
+ * Every commit and blob the commits after `older` up to `newer` add, each
+ * blob with a path it has: exactly what a bundle from `older` carries.
  */
-async function newBlobs(
+async function newObjects(
   run: GitRunner,
   older: string,
   newer: string,
-): Promise<ScannedBlob[]> {
+): Promise<NewObjects> {
   const listed = await run(
     ["rev-list", "--objects", "--end-of-options", `${older}..${newer}`],
     "list the new files",
@@ -71,10 +77,15 @@ async function newBlobs(
   );
   const paths = new Map<string, string>();
   for (const line of textOf(listed).split("\n")) {
+    if (!line) continue;
     const space = line.indexOf(" ");
-    if (space > 0) paths.set(line.slice(0, space), line.slice(space + 1));
+    // A commit is listed alone; a tree or blob with the path it has.
+    paths.set(
+      space > 0 ? line.slice(0, space) : line,
+      space > 0 ? line.slice(space + 1) : "",
+    );
   }
-  if (paths.size === 0) return [];
+  if (paths.size === 0) return { commits: [], blobs: [] };
   const checked = await run(
     ["cat-file", "--batch-check"],
     "list the new files",
@@ -83,24 +94,79 @@ async function newBlobs(
       stdin: { text: `${[...paths.keys()].join("\n")}\n` },
     },
   );
-  const blobs: ScannedBlob[] = [];
+  const found: NewObjects = { commits: [], blobs: [] };
   for (const line of textOf(checked).split("\n")) {
     const [oid = "", type, size] = line.split(" ");
     const path = paths.get(oid);
-    if (type === "blob" && path !== undefined)
-      blobs.push({ oid, size: Number(size), path });
+    if (path === undefined) continue;
+    if (type === "commit") found.commits.push(oid);
+    else if (type === "blob")
+      found.blobs.push({ oid, size: Number(size), path });
   }
-  return blobs;
+  return found;
 }
 
-/** The secrets in the new commits' blobs; refuses past the scan's bounds. */
+/** A header of `git log --raw -z`: `:<old> <new> <oid> <oid> <status>`. */
+const RAW_HEADER = /^:\d{6} \d{6} [0-9a-f]+ [0-9a-f]+ ([A-Z])\d*$/;
+
+/** @internal Every path `git log --raw -z --no-renames` reports as added (`A`), each once. */
+export function addedPaths(output: string): string[] {
+  const parts = output.split("\0");
+  const added = new Set<string>();
+  for (let at = 0; at < parts.length; at++) {
+    const header = RAW_HEADER.exec((parts[at] ?? "").replace(/^\n+/, ""));
+    if (!header) continue;
+    const path = parts[at + 1] ?? "";
+    at += 1;
+    if (header[1] === "A" && path) added.add(path);
+  }
+  return [...added];
+}
+
+/**
+ * Every path any new commit adds, against each of its parents: a file
+ * renamed without changing its bytes, a second name for a blob the
+ * container already has, and a name added then removed again all travel as
+ * names in the new commits' trees, so each is checked by name even when its
+ * content needs no new read. `--no-renames` makes a rename its added name.
+ */
+async function newPaths(
+  run: GitRunner,
+  older: string,
+  newer: string,
+): Promise<string[]> {
+  const listed = await run(
+    [
+      "log",
+      "--raw",
+      "-z",
+      "-m",
+      "--no-renames",
+      "--no-abbrev",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--format=",
+      "--end-of-options",
+      `${older}..${newer}`,
+    ],
+    "list the new files",
+    { maxOutputBytes: MAX_OBJECT_LIST_BYTES },
+  );
+  return addedPaths(textOf(listed));
+}
+
+/**
+ * The secrets in what the new commits carry: each commit's own text, the
+ * name of every path they add, and the content of every new blob (each read
+ * once); refuses past the scan's bounds.
+ */
 async function scanNewCommits(
   process: CopyProcess,
   source: RepositorySource,
   older: string,
 ): Promise<string[]> {
   const local = localGit(process, source.top);
-  const blobs = await newBlobs(local, older, source.commit);
+  const { commits, blobs } = await newObjects(local, older, source.commit);
   const exceeded = exceedsScanBounds(blobs);
   if (exceeded === "files")
     refuse(
@@ -110,7 +176,12 @@ async function scanNewCommits(
     refuse(
       `The new commits on "${source.branch}" add more than ${MAX_SCAN_BYTES / 1024 / 1024} MB; World scans at most that much before pushing.`,
     );
-  return scanBlobs(process, source.top, blobs);
+  const named = new Set(blobs.map((blob) => blob.path));
+  const findings = await scanCommits(process, source.top, commits);
+  for (const path of await newPaths(local, older, source.commit))
+    if (!named.has(path)) findings.push(...pathFindings(path));
+  findings.push(...(await scanBlobs(process, source.top, blobs)));
+  return findings;
 }
 
 /**
@@ -211,7 +282,7 @@ export async function applyRepositoryPush(
   const from = change.from;
   const bundle = await bundleBranch(ports.process, source, tools.dir, from);
   await withStaged(tools.copier, bundle, (remote) =>
-    tools.update.fastForward(plan.container, remote, {
+    tools.update.fastForward(plan.container, plan.dest, remote, {
       branch: source.branch,
       from,
       to: source.commit,

@@ -3,18 +3,30 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
   realpath,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CopyInPorts } from "./copy-in";
+import { pushSummary } from "../features/containers/share-update";
+import { type CopyInPorts, copyIn } from "./copy-in";
 import { sha256Of } from "./file-source";
+import { IF_CHECKED_OUT_SCRIPT, REPLACE_SCRIPT } from "./pair-box-update";
 import { applyPush, previewPush } from "./share-update";
 import type { FakeCall } from "./testing/copy-process";
 import { insideCommand } from "./testing/copy-process";
-import { initialState, NEW, OLD, updateWorld } from "./testing/update-world";
+import { workspaceIn } from "./testing/directory-container";
+import { commit, ok, realShare } from "./testing/real-git";
+import {
+  commandLine,
+  initialState,
+  NEW,
+  OLD,
+  updateWorld,
+} from "./testing/update-world";
 
 const target = { engine: "podman", shareId: "demo" } as const;
 const token = ["xo", "xb-", "1234567890-abcdefghij"].join("");
@@ -46,7 +58,7 @@ const repository = () =>
 const container = (calls: FakeCall[]) =>
   calls
     .filter((call) => call.argv[0] === "podman")
-    .map((call) => insideCommand(call.argv).join(" "));
+    .map((call) => commandLine(insideCommand(call.argv)));
 const localGit = (calls: FakeCall[]) =>
   calls
     .filter((call) => call.argv[0] === "git")
@@ -104,7 +116,7 @@ test("a repository push previews the fast-forward, then sends only the new commi
     `git --no-replace-objects -C /workspace/checkout-api ${quiet} fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules -- /workspace/.herdr-copy-in/n1.part refs/heads/main`,
     "git --no-replace-objects -C /workspace/checkout-api worktree list --porcelain -z",
     "git --no-replace-objects -C /workspace/checkout-api --no-optional-locks -c core.fsmonitor=false status --porcelain=v1 -z --no-renames --untracked-files=no",
-    `git --no-replace-objects -C /workspace/checkout-api ${quiet} merge --ff-only --no-overwrite-ignore --quiet ${NEW}`,
+    `sh -c <if-checked-out> sh /workspace/checkout-api refs/heads/main ${OLD} git --no-replace-objects -C /workspace/checkout-api ${quiet} merge --ff-only --no-overwrite-ignore --quiet ${NEW}`,
     "rm -f -- /workspace/.herdr-copy-in/n1.part",
   ]);
   const git = localGit(fake.calls);
@@ -319,15 +331,13 @@ test("a file push previews sizes and a text summary, then replaces the shared fi
     destination: "/workspace/shared/plan.md",
   });
   expect(container(fake.calls)).toEqual([
-    "stat --format=%F:%s -- /workspace/shared/plan.md",
-    "dd if=/workspace/shared/plan.md iflag=nofollow bs=1M status=none",
+    "sh -c <read> sh /workspace/shared plan.md 16777216",
     "mkdir -p -- /workspace/.herdr-copy-in",
     "dd of=/workspace/.herdr-copy-in/n1.part bs=1M conv=excl status=none",
-    "stat --format=%F:%s -- /workspace/shared/plan.md",
-    "dd if=/workspace/shared/plan.md iflag=nofollow bs=1M status=none",
-    "mv -T -f -- /workspace/.herdr-copy-in/n1.part /workspace/shared/plan.md",
+    `sh -c <replace> sh /workspace/shared plan.md /workspace/.herdr-copy-in/n1.part ${expected.container_sha256} plan.md.replaced-n1 /workspace/state/herdr-shared-files.lock`,
     "rm -f -- /workspace/.herdr-copy-in/n1.part",
   ]);
+  expect(state.sharedFile).toBe("one\nthree\n");
   expect(await readdir(temp)).toEqual([]);
 });
 
@@ -446,5 +456,244 @@ test("a file push refuses a secret, a link in the container and a file never cop
     ports(updateWorld({ ...initialState(top), sharedFile: null }).process),
   );
   expect(absent.reason).toContain("copy it in first");
+  expect(await readdir(temp)).toEqual([]);
+});
+
+/** A real repository copied into a real-git share, ready for a push. */
+async function copiedShare() {
+  const share = await realShare(root);
+  await ok(share.top, "init", "--quiet", "--initial-branch=main");
+  await commit(share.top, "app.txt", "one\n", "first");
+  const tip = await commit(share.top, "sample.env.txt", "PORT=1\n", "second");
+  const [copied] = await copyIn([realItem(share.top)], target, share.ports());
+  expect(copied).toMatchObject({ status: "copied" });
+  return { ...share, tip };
+}
+const realItem = (path: string) =>
+  ({ kind: "repository", path, branch: "main" }) as const;
+
+/** What the container's copy holds, to show nothing moved there. */
+async function boxState(box: string) {
+  return {
+    refs: await ok(box, "for-each-ref"),
+    head: await ok(box, "symbolic-ref", "HEAD"),
+    status: await ok(box, "status", "--porcelain"),
+  };
+}
+
+test("a secret only in an outgoing commit's message refuses the push before anything is written in the container, and neither the reason nor the history holds it", async () => {
+  const share = await copiedShare();
+  await commit(share.top, "app.txt", "two\n", `Deploy with ${token}`);
+  const next = await commit(share.top, "app.txt", "three\n", "clean tip");
+  const before = await boxState(share.box);
+  let writes = 0;
+  const watched = share.ports((inner) => async (argv, options) => {
+    const command = insideCommand(argv);
+    if (["dd", "mv", "sh", "mkdir"].includes(command[0] ?? "")) writes++;
+    return inner(argv, options);
+  });
+  const preview = await previewPush(realItem(share.top), target, watched);
+  expect(preview).toMatchObject({ status: "refused" });
+  expect(preview.reason).toMatch(
+    /^World found what looks like a secret, so this wasn't pushed: commit [0-9a-f]{12}: Slack token\.$/,
+  );
+  const applied = await applyPush(
+    {
+      kind: "repository",
+      item: realItem(share.top),
+      expected: { old_commit: share.tip, new_commit: next },
+    },
+    target,
+    watched,
+  );
+  expect(applied.status).toBe("refused");
+  expect(writes).toBe(0);
+  expect(await boxState(share.box)).toEqual(before);
+  const history = pushSummary(applied, "herdr-world-share-demo");
+  expect(JSON.stringify([preview, applied, history])).not.toContain(token);
+});
+
+test.each([
+  [
+    "a pure rename to a secret file's name",
+    async (top: string) => {
+      await ok(top, "mv", "sample.env.txt", ".env");
+      await ok(top, "commit", "--quiet", "-m", "rename");
+    },
+  ],
+  [
+    "a second name for a blob the container already has",
+    async (top: string) => {
+      await ok(top, "show", "HEAD:sample.env.txt").then((text) =>
+        writeFile(join(top, ".env.local"), `${text}\n`),
+      );
+      await ok(top, "add", "-A");
+      await ok(top, "commit", "--quiet", "-m", "copy");
+    },
+  ],
+  [
+    "a secret file's name added in an intermediate commit only",
+    async (top: string) => {
+      await commit(top, "deploy/id_ed25519", "not a key\n", "add");
+      await ok(top, "rm", "--quiet", "deploy/id_ed25519");
+      await ok(top, "commit", "--quiet", "-m", "remove");
+    },
+  ],
+] as const)("%s is refused before anything is sent", async (_, change) => {
+  const share = await copiedShare();
+  await change(share.top);
+  const next = await ok(share.top, "rev-parse", "HEAD");
+  const before = await boxState(share.box);
+  const preview = await previewPush(realItem(share.top), target, share.ports());
+  expect(preview).toMatchObject({ status: "refused" });
+  expect(preview.reason).toMatch(/environment file|private SSH key file/);
+  // A refused preview carries nothing of what it would change.
+  expect(preview).not.toHaveProperty("change");
+  const applied = await applyPush(
+    {
+      kind: "repository",
+      item: realItem(share.top),
+      expected: { old_commit: share.tip, new_commit: next },
+    },
+    target,
+    share.ports(),
+  );
+  expect(applied.status).toBe("refused");
+  expect(await boxState(share.box)).toEqual(before);
+});
+
+test("a branch switched in the container at the same commit after the push's last check is refused, and no branch or file moves", async () => {
+  const share = await copiedShare();
+  const next = await commit(share.top, "app.txt", "two\n", "second line");
+  const gated = share.ports((inner) => async (argv, options) => {
+    // Past the lookup of where "main" is checked out, right before the
+    // final write: the folder switches to another branch at that commit.
+    if (argv.includes(IF_CHECKED_OUT_SCRIPT))
+      await ok(share.box, "checkout", "--quiet", "-b", "other");
+    return inner(argv, options);
+  });
+  const applied = await applyPush(
+    {
+      kind: "repository",
+      item: realItem(share.top),
+      expected: { old_commit: share.tip, new_commit: next },
+    },
+    target,
+    gated,
+  );
+  expect(applied).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining('moved off "main"'),
+  });
+  expect(await ok(share.box, "rev-parse", "main")).toBe(share.tip);
+  expect(await ok(share.box, "rev-parse", "other")).toBe(share.tip);
+  expect(await ok(share.box, "symbolic-ref", "HEAD")).toBe("refs/heads/other");
+  expect(await ok(share.box, "status", "--porcelain")).toBe("");
+});
+
+test("of two pushes from the same shared version at once, one goes through, the other is refused, and both versions are kept", async () => {
+  const share = await realShare(root);
+  const shared = join(workspaceIn(join(root, "container")), "shared");
+  await mkdir(shared, { recursive: true });
+  await writeFile(join(shared, "plan.md"), "base\n");
+  await mkdir(join(root, "home", "a"));
+  await mkdir(join(root, "home", "b"));
+  const first = join(root, "home", "a", "plan.md");
+  const second = join(root, "home", "b", "plan.md");
+  await writeFile(first, "mine\n");
+  await writeFile(second, "yours\n");
+  // Both applies pass their own checks against "base" before either
+  // replaces: each waits at the final compare-and-replace for the other.
+  let arrived = 0;
+  let release = () => {};
+  const both = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const gated = share.ports((inner) => async (argv, options) => {
+    if (argv.includes(REPLACE_SCRIPT)) {
+      arrived += 1;
+      if (arrived === 2) release();
+      await both;
+    }
+    return inner(argv, options);
+  });
+  const base = sha256Of(new TextEncoder().encode("base\n"));
+  const push = (path: string, text: string) =>
+    applyPush(
+      {
+        kind: "file",
+        item: { kind: "file", path },
+        expected: {
+          container_sha256: base,
+          local_sha256: sha256Of(new TextEncoder().encode(text)),
+        },
+      },
+      target,
+      gated,
+    );
+  const results = await Promise.all([
+    push(first, "mine\n"),
+    push(second, "yours\n"),
+  ]);
+  expect(results.map((result) => result.status).sort()).toEqual([
+    "done",
+    "refused",
+  ]);
+  const refused = results.find((result) => result.status === "refused");
+  expect(refused?.reason).toBe(
+    "The shared copy of plan.md changed since you saw it; pull first.",
+  );
+  const winner = results[0]?.status === "done" ? "mine\n" : "yours\n";
+  expect(await readFile(join(shared, "plan.md"), "utf8")).toBe(winner);
+  // The other version is still where it came from, and nothing else was left.
+  expect(await readFile(first, "utf8")).toBe("mine\n");
+  expect(await readFile(second, "utf8")).toBe("yours\n");
+  expect(await readdir(shared)).toEqual(["plan.md"]);
+});
+
+test("a file push preview of a secret on an added line carries no line of it, even after a valid preview of the same file", async () => {
+  const plan = join(home, "plan.md");
+  await writeFile(plan, "one\nthree\n");
+  const fake = updateWorld(initialState(top));
+  const item = { kind: "file", path: plan } as const;
+  const valid = await previewPush(item, target, ports(fake.process));
+  expect(valid).toMatchObject({
+    status: "ready",
+    change: { text: { lines: ["- two", "+ three"] } },
+  });
+  await writeFile(plan, `one\nslack: ${token}\n`);
+  const refused = await previewPush(item, target, ports(fake.process));
+  expect(refused).toEqual({
+    item,
+    status: "refused",
+    reason: `World found what looks like a secret, so this wasn't pushed: ${plan}: Slack token.`,
+  });
+  expect(JSON.stringify(refused)).not.toContain(token);
+});
+
+test("a folder on the way swapped between the pushed file's open and its check refuses the push before anything is staged or sent", async () => {
+  const notes = join(home, "notes");
+  await mkdir(notes);
+  await writeFile(join(notes, "plan.md"), "one\nthree\n");
+  const other = join(home, "other");
+  await mkdir(other);
+  await writeFile(join(other, "plan.md"), "one\nfour\n");
+  const fake = updateWorld(initialState(top));
+  const preview = await previewPush(
+    { kind: "file", path: join(notes, "plan.md") },
+    target,
+    {
+      ...ports(fake.process),
+      afterSourceOpen: async () => {
+        await rename(notes, join(home, "notes-away"));
+        await rename(other, notes);
+      },
+    },
+  );
+  expect(preview).toMatchObject({
+    status: "refused",
+    reason: `${join(notes, "plan.md")} changed while World read it; try again.`,
+  });
+  expect(fake.calls).toEqual([]);
   expect(await readdir(temp)).toEqual([]);
 });

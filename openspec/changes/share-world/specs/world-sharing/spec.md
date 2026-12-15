@@ -148,6 +148,70 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 - **WHEN** Dev A pulls pair-box's `main` into their own `checkout-api` work tree
 - **THEN** World shows the change first, then saves the branch only as `share/<share-id>/main`, never touching Dev A's checked-out branch, working folder, index or other branches and running no hook; the pulled commits sit on Dev A's own history (their parent is the commit that was copied in), so they merge and push normally, and a repository that does not hold that commit is refused; a `share/<share-id>/main` that already holds commits pair-box lacks is refused, never overwritten, and a pulled file is written only as a new file
 
+#### Scenario: A secret outside the files
+
+- **WHEN** a commit that would travel (the copied tip, or any new commit of a push) holds a recognized key or token in its message or other text, or a path that would travel is named like a secret file or holds a token in its own name, also only in an intermediate commit, as a pure rename or as a second name for content pair-box already has
+- **THEN** World refuses the item before anything is written in pair-box, naming the commit or path and the kind of secret, never the secret; a path whose own name holds the secret is named by a stand-in
+- **AND** a scan that cannot read everything that would travel fails the item rather than passing it
+
+#### Scenario: Archive formats World can't look inside
+
+- **WHEN** a chosen file or a file on a branch is in an archive or container format World doesn't unpack (zip and the formats built on it, gzip, bzip2, xz, lzma, 7-Zip, zstd, RAR, cabinet, lz4, lzip, Unix compress, xar, squashfs, a Debian package)
+- **THEN** World refuses it before it is sent, saying it can't look inside
+- **AND** any other file, text or binary, is read as raw bytes and passes when nothing matches; World doesn't decompress streams inside media formats
+
+#### Scenario: A file changes under the copy
+
+- **WHEN** a folder on the way to a chosen file is swapped between World opening the file and checking its path, or the chosen file is a named pipe with no writer
+- **THEN** World refuses the item before anything is staged or sent, and never waits for a writer
+
+#### Scenario: A refused push preview
+
+- **WHEN** a push preview is refused by the secret scan
+- **THEN** the reply carries only the item, the status and the reason: no diff, line, path list or size, and the dialog shows none, also after an earlier valid preview of the same item
+
+#### Scenario: Two pushes of one shared file at once
+
+- **WHEN** Dev A and Dev B push different versions of the same shared file, both previewed from the same version
+- **THEN** at most one replaces it; the other is refused with "pull first" and its version stays where it came from
+- **AND** when someone edits the shared file in pair-box during the replace, outside World, the version replaced is kept next to it and the result says where
+
+#### Scenario: A shared folder swapped for a link
+
+- **WHEN** pair-box's shared folder is replaced by a link to another folder while World reads or replaces a shared file
+- **THEN** World reads nothing from and writes nothing into the folder the link leads to, and refuses
+
+#### Scenario: A branch switched at the moment of a push
+
+- **WHEN** the folder that has the pushed branch checked out switches to another branch at the same commit, or a folder checks out a branch that no folder had, after World's last look and before it moves the branch
+- **THEN** World refuses and no branch or file in pair-box moves
+
+#### Scenario: A pull's history doesn't follow the copied commit
+
+- **WHEN** the branch Dev A pulls has more than one starting commit (unrelated history merged in), claims a starting commit that isn't on Dev A's own history (no branch, remote branch or tag of the repository holds it), or brings commits that don't descend from Dev A's share ref
+- **THEN** World refuses the preview and the pull, checked from the incoming objects themselves in a quarantine, before any ref or object changes in Dev A's repository; a valid descendant of the copied commit still imports
+
+#### Scenario: The share ref moves during a pull
+
+- **WHEN** Dev A's `share/<share-id>/main` moves (to an intermediate commit, or comes into being) after the preview, or a worktree checks it out, while the bundle is on its way
+- **THEN** World refuses at the final write, which sets the ref only from the previewed value (absence included), and leaves the ref as it was moved
+
+#### Scenario: How much of a pull was reviewed
+
+- **WHEN** a pull's commits add and then remove a file tools run by themselves, or the review couldn't show every file's whole diff, or a file is flagged
+- **THEN** the preview says its diffs are the net change over the commits, lists each path only commits in between change with its flags, and says what it couldn't show
+- **AND** the pull waits for an explicit acknowledgment of those lines, and a new preview asks again
+
+#### Scenario: Pulling a file into a folder
+
+- **WHEN** World writes a pulled file into the chosen folder and something else takes the file's name meanwhile, the write fails, or this system can't create a file relative to the pinned folder
+- **THEN** World leaves whatever has the name exactly as it is, removes only its own unfinished file, doesn't claim another file as the pull's, and on such a system refuses the pull rather than writing by path
+
+#### Scenario: A large text file's preview
+
+- **WHEN** a pushed or pulled text file has very many short lines
+- **THEN** the preview counts a one-sided change exactly in one pass and shows its first lines, and a two-sided change too large to compare says only the sizes, never a guessed count
+
 #### Scenario: Dev B pushes an updated task
 
 - **WHEN** Dev B edits a shared task in their World and pushes it

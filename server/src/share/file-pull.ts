@@ -5,7 +5,10 @@
  * file within the size limit, and written as a new file only: a name that
  * already exists in the chosen folder is refused, never replaced, and the
  * folder must be a real folder (not a link) outside the home folder's hidden
- * folders. Nothing is scanned: it arrives in the person's own World.
+ * folders. The file is written only relative to the folder as pinned right
+ * after that check, and published under its name only when whole
+ * (`pinned-folder.ts`); a system that can't do that refuses the pull.
+ * Nothing is scanned: it arrives in the person's own World.
  */
 import { lstat, realpath } from "node:fs/promises";
 import { join, normalize } from "node:path";
@@ -14,9 +17,13 @@ import type { CopyInPorts } from "./copy-in";
 import { isFullPath, isPlainName } from "./copy-in-items";
 import { CopyInError, errorCode, refuse } from "./copy-step";
 import { sha256Of } from "./file-source";
-import { type PinnedFolder, pinFolder } from "./pinned-folder";
 import { COPY_IN_PATHS } from "./pair-box-copy";
 import type { PairBoxUpdate } from "./pair-box-update";
+import {
+  type CreateOutcome,
+  type PinnedFolder,
+  pinFolder,
+} from "./pinned-folder";
 import type {
   FileChange,
   FilePullExpected,
@@ -102,8 +109,7 @@ export async function planFilePull(
     pin,
   );
   try {
-    const source = `${COPY_IN_PATHS.shared}/${item.name}`;
-    const current = await update.readFile(source);
+    const current = await update.readFile(COPY_IN_PATHS.shared, item.name);
     if (!current)
       refuse(`No file named ${item.name} is in the container's shared folder.`);
     return planOf(dest, pinned, item.name, current.bytes);
@@ -155,9 +161,10 @@ export async function applyFilePull(
       refuse(
         `The shared copy of ${item.name} changed since you saw it; preview again.`,
       );
-    // Exclusive create inside the pinned folder: an existing name, or a link
-    // there, is refused; a folder replaced meanwhile gets nothing.
-    let landed: "same" | "changed";
+    // Written privately inside the pinned folder, then published under its
+    // name without replacing anything: an existing name, or a link there, is
+    // refused and left as it is; a folder replaced meanwhile gets nothing.
+    let landed: CreateOutcome;
     try {
       landed = pinned.createNew(plan.name, plan.bytes);
     } catch (error) {
@@ -165,9 +172,21 @@ export async function applyFilePull(
         refuse(
           `${plan.dest} already exists; World never replaces a file when pulling.`,
         );
+      if (errorCode(error) === "ENOTSUP")
+        refuse(
+          "World can't write into a folder safely on this system, so it pulls no files here; nothing was written.",
+        );
       throw new CopyInError("failed", `World couldn't write ${plan.dest}.`);
     }
     if (landed === "changed") refuse(CHANGED(item.folder));
+    if (landed === "moved")
+      refuse(
+        `${item.folder} was moved or renamed while World wrote ${plan.name}; the file is in that folder, wherever it is now.`,
+      );
+    if (landed === "replaced")
+      refuse(
+        `Something replaced ${plan.dest} right after World wrote it; World doesn't claim that file as the pull's.`,
+      );
   } finally {
     pinned.close();
   }
