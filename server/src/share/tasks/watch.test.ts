@@ -219,3 +219,50 @@ test("a terminal whose write got no answer is written again, and a plain shell i
   await b.scheduler.fire();
   expect(await runOf(box)).toBeUndefined();
 });
+
+test("a dispatched claim whose terminal shows only after the grace keeps the claim, and no second run starts", async () => {
+  // share-world R2-E1: the launch was dispatched but neither World's snapshot
+  // shows its terminal yet. Past the grace, that is no evidence it never
+  // started: the claim stays until its launcher settles it.
+  const { a, b, box, clock } = await withTask();
+  await b.commands.submit({
+    id: "h1",
+    entity: { kind: "share_task", ...BOX, task_id: "t-aaaa1111" },
+    field: "help",
+    expected: "2",
+    value: "",
+  });
+  await a.runs.claim(BOX, "t-aaaa1111", false);
+  for (const world of [a, b]) {
+    world.look([]);
+    world.watch.reconcile();
+    await world.scheduler.fire();
+  }
+  clock.now += SHARE_RUN_GRACE_MS + SHARE_FILE_WATCH_MS;
+  for (const world of [a, b]) {
+    world.look([]);
+    world.watch.reconcile();
+    await world.scheduler.fire();
+  }
+  expect((await shareTasksFile.read(box)).file.tasks[0]?.run?.by).toEqual(
+    DEV_A,
+  );
+  await expect(b.runs.claim(BOX, "t-aaaa1111", true)).rejects.toThrow(
+    "one run at a time",
+  );
+  // The terminal shows at last, in the task's worktree: still Dev A's run.
+  const late = [
+    {
+      terminal_id: "share-box:9",
+      agent: "claude",
+      cwd: "/workspace/tasks/t-aaaa1111",
+    },
+  ];
+  clock.now += SHARE_FILE_WATCH_MS;
+  b.look(late);
+  b.watch.reconcile();
+  await b.scheduler.fire();
+  expect((await shareTasksFile.read(box)).file.tasks[0]?.run?.by).toEqual(
+    DEV_A,
+  );
+});

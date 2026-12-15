@@ -29,7 +29,7 @@ import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
 import { createDesk } from "../features/desk/service";
 import { integrationsKey } from "../features/integrations/register";
-import { createIntegrations } from "../features/integrations/service";
+import { integrationsWith } from "../features/integrations/service";
 import { usageKey } from "../features/usage/register";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { coreCallerSource } from "../herdr-core/ask-caller";
@@ -806,7 +806,7 @@ async function compose(
       desk,
       republishingProfileServices(() => republishWorld()),
       createArtefactShelf,
-      createIntegrations,
+      integrationsWith(deps.adapters.probes),
     ),
   );
   worldUsage = features.get(usageKey);

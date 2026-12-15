@@ -1,0 +1,60 @@
+{
+  "id": "share-driver-lock",
+  "area": "Share driver lock: who may send input to a shared container's terminal",
+  "owner": "server/src/share/drivers/holds.ts",
+  "requirement": "openspec/changes/share-world/specs/world-sharing/spec.md",
+  "properties": "At most one World may send input to a terminal and the drivers file names it; another person's agent is taken or renewed only under its owner's agreement to that very run; a driver holds only while both its elapsed and its wall time since its last confirmed take or renewal are under the hold, and a lock found out of time stays dropped until a fresh confirmation; another World takes over only after its own elapsed time has shown the same beat for the lapse, so a wall-clock jump never shortens the wait and its own sleep lengthens it; every write is compare-and-swap on the drivers file's digest; World sends input into the container only through its input check",
+  "existingTests": [
+    "quint/share-driver-lock.test.ts",
+    "quint/share-verification.test.ts",
+    "server/src/share/drivers/drivers.test.ts",
+    "server/src/share/tasks/file.test.ts"
+  ],
+  "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/1836",
+  "status": "pending",
+  "technique": "design-model-with-production-replay",
+  "assessment": "Bounded model of one terminal, two Worlds reading and compare-and-swap writing one drivers file, two agent runs, and for each World an independent wall and elapsed clock with wall-clock jumps and computer sleeps. Seventeen named scenarios pass; three seeds of 2,000 simulated runs of up to 30 steps check the safety invariant. Four model controls (no compare-and-swap, lapse shorter than the hold, waits on wall time alone, holds on elapsed time alone) give counterexamples at named seeds. All seventeen scenarios replay through two Worlds' real driver commands, watches and input check, each World on its own injected wall and elapsed clock, asserting each write's exact answer, the driver tracked from the scenario and input authority. Three production mutants (take over a driver, drive an agent without agreement, refuse all input) are rejected at their named steps.",
+  "remaining": "Independent review. Sampling, not exhaustive. Assumed: a wall clock is not set back while its computer sleeps, before World checks its lock on waking. Fixture limits: one terminal and no scopes in the model; the container is a fake answering the real scripts; the real write script runs against a scratch folder (tasks file) with a stand-in for flock on hosts without util-linux. Dispatch of typed input into herdr-core through the input check is covered by server/src/herdr-core and rpc unit tests, not the replay. Pending engine evidence: Docker and Podman runs of the image's scripts in CI. The model's clock rule is R2-C4's: the replay's clock cases pass only with that production change.",
+  "requiredChecks": ["bun run check", "bun run verification:gate"],
+  "partialEvidence": {
+    "models": ["quint/share-driver-lock.qnt"],
+    "contracts": ["verification/contracts/share-driver-lock.md"],
+    "tests": [
+      "quint/share-driver-lock.test.ts",
+      "quint/share-verification.test.ts",
+      "server/src/share/drivers/drivers.test.ts"
+    ],
+    "checks": ["bun run verification:gate"],
+    "review": "New design contract pending PR review."
+  },
+  "supplementalContracts": [
+    {
+      "requirement": "openspec/changes/share-world/specs/world-sharing/spec.md",
+      "contract": "verification/contracts/share-driver-lock.md",
+      "owners": [
+        "shared/shareDriverRules.ts",
+        "shared/shareDrivers.ts",
+        "server/src/share/state-file.ts",
+        "server/src/share/drivers/file.ts",
+        "server/src/share/drivers/commands.ts",
+        "server/src/share/drivers/watch.ts",
+        "server/src/share/drivers/holds.ts",
+        "server/src/share/drivers/gate.ts",
+        "server/src/share/drivers/compose.ts",
+        "server/src/share/first-seen.ts",
+        "server/src/share/state-watch.ts",
+        "server/src/service/clock.ts",
+        "server/src/herdr-core/connections.ts",
+        "quint/share-driver-lock.ts",
+        "quint/share-verification.ts",
+        "server/src/share/testing/container.ts",
+        "server/src/share/testing/worlds.ts"
+      ],
+      "tests": [
+        "quint/share-driver-lock.test.ts",
+        "quint/share-verification.test.ts",
+        "server/src/share/drivers/drivers.test.ts"
+      ]
+    }
+  ]
+}
