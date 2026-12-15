@@ -58,13 +58,20 @@ changed or removed, also when its copy expires.
 ### Requirement: The CLI names the file the path reads
 
 The CLI SHALL resolve a relative path, and any linked folder or `..` in it, as
-the system reads that path, never by tidying its text. A refusal SHALL be one
+the system reads that path, never by tidying its text. A path ending in `/`,
+`.` or `..` names a folder: the CLI SHALL refuse it, and a harness's own
+send-file call naming one SHALL offer no file to share. A refusal SHALL be one
 line, whatever the name holds.
 
 #### Scenario: A `..` after a linked folder
 
 - **WHEN** an agent shares `link/../report.txt` and `link` is a linked folder
 - **THEN** World copies the `report.txt` a program reading that path finds, in the link target's parent, never one beside `link`
+
+#### Scenario: A file named as a folder
+
+- **WHEN** an agent shares or sends `report.txt/` or `report.txt/.`
+- **THEN** nothing is offered or shared, and `report.txt` is never copied
 
 ### Requirement: Only the copy World made is served
 

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  namesFolder,
   parseWorldShares,
   shareSizeText,
   worldShareUrl,
@@ -48,4 +49,24 @@ test("links stay on World's origin and sizes read plainly", () => {
   expect(shareSizeText(12)).toBe("12 B");
   expect(shareSizeText(2048)).toBe("2.0 KB");
   expect(shareSizeText(25 * 1024 * 1024)).toBe("25 MB");
+});
+
+test("a path ending in `/`, `.` or `..` names a folder, never the file before it (#1837)", () => {
+  for (const path of [
+    "/w/abc.txt/",
+    "/w/abc.txt/.",
+    "/w/abc.txt/..",
+    ".",
+    "..",
+    "abc.txt//",
+  ])
+    expect(namesFolder(path)).toBe(true);
+  for (const path of [
+    "/w/abc.txt",
+    "/w/.env",
+    "/w/..notes",
+    "a/../b.txt",
+    "abc.txt",
+  ])
+    expect(namesFolder(path)).toBe(false);
 });

@@ -12,6 +12,7 @@ import {
   type ArtefactEvidence,
   type ArtefactMaker,
 } from "../../../shared/agentArtefacts";
+import { namesFolder } from "../../../shared/worldShares";
 import { isConversationStep } from "./session-messages";
 import type { AtifStep, AtifTrajectory } from "./session-types";
 import { isRecord, stringValue } from "./session-utils";
@@ -138,10 +139,13 @@ function fileCandidate(
   // A send-file call names its file exactly: spaces are part of the name,
   // and a `..` after a linked folder is not the folder's text parent, so
   // the path stays as sent (World's share then refuses one it can't open
-  // plainly). Other evidence is prose, trimmed and resolved.
+  // plainly), and one that names a folder (`report.md/`, `report.md/.`)
+  // names no file at all, as the CLI refuses it. Other evidence is prose,
+  // trimmed and resolved.
   const exact = evidence === "native_send";
   const value = exact ? raw : raw.trim();
   if (!value || value.includes("\0") || value.length > 4096) return null;
+  if (exact && namesFolder(value)) return null;
   if (!value.startsWith("/") && !cwd) return null;
   const path =
     exact && value.split("/").includes("..")

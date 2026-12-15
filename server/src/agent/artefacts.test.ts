@@ -395,3 +395,17 @@ test("a send-file call's file name stays exactly as sent: its spaces and a `..` 
       .sort(),
   ).toEqual(["/work/repo/linked/../notes.txt", "/work/repo/out/ report.md "]);
 });
+
+test("a send-file call naming a folder ending (`abc.txt/`, `abc.txt/.`) offers no file, as the CLI refuses it (#1837)", () => {
+  const found = sessionArtefacts(
+    trajectory([
+      call("1", "SendUserFile", {
+        files: ["abc.txt/", "abc.txt/.", "/work/repo/abc.txt/", "out/..", "."],
+      }),
+    ]),
+    "/work/repo",
+  );
+  expect(
+    found.map((entry) => (entry.where.type === "file" ? entry.where.path : "")),
+  ).toEqual([]);
+});
