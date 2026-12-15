@@ -1,11 +1,74 @@
 /** What Dev B's World does with a share Dev A made with them. */
 import { afterEach, describe, expect, test } from "bun:test";
+import {
+  endpointFingerprint,
+  parseInvite,
+} from "../../../../shared/shareGrants";
 import { validateContainerCoreProfile } from "../../connections/container-profile";
-import { acceptedPair, DEV_A, stopPairs } from "../login/testing/pair";
+import { WorldLedger } from "../../world/world-ledger";
+import { acceptedPair, stopPairs } from "../login/testing/pair";
+import { INVITE_LIFETIME_MS } from "../peer/protocol";
 import { acceptedShare } from "../peer/testing/shares";
 import { HOST_KEY, LOGIN_KEY, OTHER_HOST_KEY } from "../testing/keys";
 import { sharedHostProfile } from "./shared-hosts";
-import { DEV_A_ADDRESS, PEOPLE } from "./testing/worlds";
+import {
+  DEV_A_WORLD,
+  DEV_B_WORLD,
+  endpointOf,
+  fakeNetwork,
+  PEOPLE,
+  SHARED,
+  SHARED_TARGET,
+  shareWorld,
+} from "./testing/worlds";
+
+const DEV_A = `Dev A (World ${endpointFingerprint(endpointOf(DEV_A_WORLD))})`;
+/** The first look after joining (`watch.ts`), and the one every minute after. */
+const FIRST_LOOK_MS = 10_000;
+const POLL_MS = 60_000;
+
+/** Dev B opened Dev A's link and waits to be let in; Dev B's World runs. */
+async function waiting() {
+  const network = fakeNetwork();
+  const world = (name: string) => {
+    const ledger = new WorldLedger("/synthetic/ledger.json", {
+      persist: false,
+    });
+    return {
+      ledger,
+      ...shareWorld(network, name, { ledger: () => ledger, publish: () => {} }),
+    };
+  };
+  const a = world(DEV_A_WORLD);
+  const b = world(DEV_B_WORLD);
+  const made = await a.sharing.commands.submit({
+    id: "c-create",
+    field: "create",
+    connectionId: SHARED.id,
+    ...SHARED_TARGET,
+    scopes: ["ask", "join"],
+    network: "none",
+  });
+  const invite = parseInvite(made.invite ?? "")!;
+  await b.sharing.start();
+  expect(
+    await b.sharing.commands.submit({
+      id: "c-accept",
+      field: "accept",
+      invite,
+    }),
+  ).toMatchObject({ state: "stored" });
+  const { uid } = invite;
+  const shareOf = (of: typeof a) => of.shares.get(uid)!;
+  const answer = (field: "allow" | "deny") =>
+    a.sharing.commands.submit({
+      id: `c-${field}`,
+      field,
+      uid,
+      revision: shareOf(a).revision,
+    });
+  return { network, a, b, uid, shareOf, answer };
+}
 
 afterEach(stopPairs);
 
@@ -23,7 +86,12 @@ describe("who each World says it is", () => {
       owned?.host_key,
     ]);
     const published = JSON.stringify([owned, received]);
-    for (const hidden of [LOGIN_KEY, HOST_KEY, "nDev", "198.51"])
+    for (const hidden of [
+      LOGIN_KEY,
+      HOST_KEY,
+      endpointOf(DEV_A_WORLD),
+      endpointOf(DEV_B_WORLD),
+    ])
       expect(published).not.toContain(hidden);
   });
 
@@ -38,7 +106,7 @@ describe("who each World says it is", () => {
         loginKey: LOGIN_KEY,
       });
     // Dev B's World now claims Dev A's identity: Dev A's World refuses it.
-    b.person.current = PEOPLE[DEV_A_ADDRESS] ?? null;
+    b.person.current = PEOPLE[DEV_A_WORLD] ?? null;
     expect(await give(shareOf(b).revision)).toMatchObject({
       state: "refused",
       detail: expect.stringContaining("go by one identity"),
@@ -145,7 +213,7 @@ describe("leaving", () => {
     );
     expect(left).toMatchObject({
       state: "stored",
-      detail: expect.stringContaining(`${DEV_A} revokes it`),
+      detail: `${DEV_A}'s World couldn't be told, so it still lists you until they revoke it.`,
     });
     expect(b.profiles).toEqual([]);
     expect(b.sharing.published()[0]?.state).toBe("revoked");
@@ -182,19 +250,93 @@ describe("leaving", () => {
 });
 
 test("a World that can't be asked says so on the share until it answers", async () => {
-  const { a, b, tailnet } = await acceptedPair();
-  tailnet.nodes.set(DEV_A_ADDRESS, {
-    login: "dev-c@example.test",
-    node: "nDevA1",
-  });
+  const { a, b, network } = await acceptedPair();
+  network.down.add(DEV_A_WORLD);
   await b.scheduler.fire();
   const [share] = b.sharing.published();
   expect(share).toMatchObject({
     state: "active",
-    problem: `That computer doesn't belong to ${DEV_A}.`,
+    problem: "Their World couldn't be reached.",
   });
-  tailnet.nodes.set(DEV_A_ADDRESS, { login: DEV_A, node: "nDevA1" });
+  network.down.clear();
   await b.scheduler.fire();
   expect(b.sharing.published()[0]?.problem).toBeUndefined();
   expect(a.sharing.published()[0]?.problem).toBeUndefined();
+});
+
+describe("waiting to be let in", () => {
+  test("Dev B's World looks soon after joining, then every minute, and takes the share up once allowed", async () => {
+    const { a, b, shareOf, answer, network } = await waiting();
+    expect(b.sharing.published()[0]).toMatchObject({
+      role: "recipient",
+      grant: "offered",
+      member: { name: "Dev A" },
+    });
+    // Nothing opens before Dev A allows it: no host, no key sent.
+    expect(b.profiles).toEqual([]);
+    expect(shareOf(b).grant.hostKey).toBeNull();
+    // One quick look is due, besides the minute's.
+    const looks = (delay: number) =>
+      b.scheduler.delays().filter((each) => each === delay).length;
+    expect(looks(FIRST_LOOK_MS)).toBe(1);
+    expect(looks(POLL_MS)).toBeGreaterThan(0);
+    const asked = () =>
+      network.sent.filter(({ path }) => path.endsWith("/share.state")).length;
+    await b.scheduler.fire(FIRST_LOOK_MS);
+    expect(asked()).toBe(1);
+    expect(shareOf(b).grant.state).toBe("offered");
+    expect(looks(FIRST_LOOK_MS)).toBe(0);
+    expect((await answer("allow")).state).toBe("stored");
+    await b.scheduler.fire(POLL_MS);
+    expect(asked()).toBe(2);
+    expect(shareOf(b).grant).toMatchObject({
+      state: "accepted",
+      hostKey: HOST_KEY,
+    });
+    await b.sharing.hostsSettled();
+    expect(b.profiles).toHaveLength(1);
+    expect(b.ledger.get().changes.at(-1)).toMatchObject({
+      command: "share.allow",
+      actor: { label: DEV_A },
+    });
+    // And it goes on looking every minute, with no quick look left.
+    expect(looks(POLL_MS)).toBeGreaterThan(0);
+    expect(looks(FIRST_LOOK_MS)).toBe(0);
+    expect(a.sharing.published()[0]?.grant).toBe("accepted");
+    await b.sharing.stop();
+  });
+
+  test("leaving while waiting lets go here, and the sharer's World stops waiting too", async () => {
+    const { a, b, uid, shareOf, answer } = await waiting();
+    const left = await b.sharing.commands.submit({
+      id: "c-leave",
+      field: "leave",
+      uid,
+      revision: shareOf(b).revision,
+    });
+    expect(left).toEqual({ id: "c-leave", state: "stored", uid });
+    expect(b.sharing.published()[0]?.state).toBe("revoked");
+    expect(a.sharing.published()[0]?.pending).toBeUndefined();
+    expect(await answer("allow")).toMatchObject({ state: "refused" });
+    expect(a.ledger.get().changes.at(-1)?.summary).toContain(
+      "Stopped waiting to join",
+    );
+    await b.sharing.stop();
+  });
+
+  test("a join the sharer denied shows revoked at the next look", async () => {
+    const { b, answer } = await waiting();
+    expect((await answer("deny")).state).toBe("stored");
+    await b.scheduler.fire(FIRST_LOOK_MS);
+    expect(b.sharing.published()[0]).toMatchObject({ state: "revoked" });
+    await b.sharing.stop();
+  });
+
+  test("a join nobody answered within a day shows revoked", async () => {
+    const { a, b } = await waiting();
+    a.clock.now += INVITE_LIFETIME_MS;
+    await b.scheduler.fire(FIRST_LOOK_MS);
+    expect(b.sharing.published()[0]).toMatchObject({ state: "revoked" });
+    await b.sharing.stop();
+  });
 });

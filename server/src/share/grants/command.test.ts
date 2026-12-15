@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
+import { formatInvite } from "../../../../shared/shareGrants";
 import { admitVerb } from "../../verbs/admission";
 import { registeredVerb } from "../../verbs/registry";
-import { formatInvite } from "../peer/protocol";
 import { SHARE_UID } from "../peer/testing/shares";
 import { LOGIN_KEY } from "../testing/keys";
-import { parseShareCommand } from "./command";
+import { parseShareCommand, type ShareCommand } from "./command";
 
 const shares = { kind: "shares" };
 const share = { kind: "share", uid: SHARE_UID };
@@ -17,15 +17,16 @@ const create = {
     connection_id: "share-docker-demo",
     generation: 1,
     container_id: "c-1",
-    person: " Dev-B@example.test ",
     scopes: ["ask"],
     network: "none",
   },
 };
+const ENDPOINT = "a".repeat(64);
+const SECRET = "b".repeat(52);
 const invite = formatInvite({
   uid: SHARE_UID,
-  node: "nDevA1",
-  port: 4100,
+  endpoint: ENDPOINT,
+  secret: SECRET,
   network: "none",
 });
 const accept = {
@@ -33,8 +34,15 @@ const accept = {
   entity: shares,
   field: "accept",
   expected: "",
-  value: { invite, person: "dev-a@example.test" },
+  value: { invite },
 };
+const answers = (["invite_again", "allow", "deny"] as const).map((field) => ({
+  id: `c-${field}`,
+  entity: share,
+  field,
+  expected: "3",
+  value: "",
+}));
 const scopes = {
   id: "c3",
   entity: share,
@@ -70,7 +78,7 @@ test("each share command is admitted by world.command and read exactly", () => {
   for (const params of [
     create,
     accept,
-    { ...accept, value: { ...accept.value, login_key: LOGIN_KEY } },
+    ...answers,
     scopes,
     revoke,
     loginKey,
@@ -82,20 +90,40 @@ test("each share command is admitted by world.command and read exactly", () => {
       capabilities: () => new Set(["world"]),
       preconditions: () => true,
     });
-  expect(parseShareCommand(create)).toMatchObject({
-    person: "dev-b@example.test",
+  expect(parseShareCommand(create)).toEqual({
+    id: "c1",
+    field: "create",
+    connectionId: "share-docker-demo",
+    generation: 1,
+    containerId: "c-1",
     scopes: ["ask"],
+    network: "none",
   });
-  expect(parseShareCommand(accept)).toMatchObject({
-    invite: { uid: SHARE_UID, node: "nDevA1", port: 4100 },
-  });
+  const opened: ShareCommand = {
+    id: "c2",
+    field: "accept",
+    invite: {
+      uid: SHARE_UID,
+      endpoint: ENDPOINT,
+      secret: SECRET,
+      network: "none",
+    },
+  };
+  expect(parseShareCommand(accept)).toEqual(opened);
+  // Only the `hw2.` part, as pasted, with spaces around it.
   expect(
     parseShareCommand({
       ...accept,
-      value: { ...accept.value, login_key: `${LOGIN_KEY} comment` },
+      value: { invite: `  ${invite.slice(invite.indexOf("hw2."))} ` },
     }),
-  ).toMatchObject({ loginKey: LOGIN_KEY });
-  expect(parseShareCommand(accept)).toMatchObject({ loginKey: null });
+  ).toEqual(opened);
+  for (const answer of answers)
+    expect(parseShareCommand(answer)).toEqual({
+      id: answer.id,
+      field: answer.field,
+      uid: SHARE_UID,
+      revision: 3,
+    });
   // A key's comment often names a person's account and computer: none is kept.
   expect(parseShareCommand(loginKey)).toMatchObject({
     revision: 2,
@@ -143,12 +171,25 @@ test("a command about something else is left alone; a wrong share command is ref
     expect(parseShareCommand(other)).toBeNull();
   for (const wrong of [
     { ...create, expected: "1" },
-    { ...create, value: { ...create.value, person: "dev-b" } },
+    { ...create, value: { ...create.value, person: "dev-b@example.test" } },
     { ...create, value: { ...create.value, scopes: [] } },
     { ...create, value: { ...create.value, scopes: ["ask", "ask"] } },
     { ...create, value: { ...create.value, scopes: ["admin"] } },
     { ...create, value: { ...create.value, token: "x" } },
-    { ...accept, value: { ...accept.value, invite: `${invite}x.y` } },
+    { ...accept, value: { invite: `${invite}x.y` } },
+    { ...accept, value: { invite: "junk" } },
+    { ...accept, value: { invite: "" } },
+    { ...accept, value: { invite: `${invite}${" ".repeat(300)}` } },
+    { ...accept, value: { invite: invite.replace(SECRET, "b".repeat(51)) } },
+    { ...accept, value: { invite: invite.replace(ENDPOINT, "A".repeat(64)) } },
+    { ...accept, value: { invite: invite.replace("hw2.", "hw1.") } },
+    { ...accept, value: { invite, person: "dev-a@example.test" } },
+    { ...accept, value: { invite, login_key: LOGIN_KEY } },
+    ...answers.flatMap((answer) => [
+      { ...answer, value: "now" },
+      { ...answer, expected: "" },
+      { ...answer, entity: shares },
+    ]),
     { ...scopes, expected: "0" },
     { ...scopes, expected: "latest" },
     { ...scopes, entity: { kind: "share", uid: "s-short" } },
@@ -159,7 +200,6 @@ test("a command about something else is left alone; a wrong share command is ref
     { ...loginKey, value: `${LOGIN_KEY}\n${LOGIN_KEY}` },
     { ...loginKey, value: `ssh-rsa ${LOGIN_KEY.split(" ")[1]}` },
     { ...loginKey, entity: shares },
-    { ...accept, value: { ...accept.value, login_key: "not a key" } },
     { ...leave, value: "now" },
     { ...leave, expected: "" },
   ])

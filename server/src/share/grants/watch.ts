@@ -208,7 +208,8 @@ export function watchAcceptedShares(ports: AcceptedSharesPorts) {
         const share = ports.shares.get(uid);
         if (stopped || share?.role !== "recipient" || share.state !== "active")
           return;
-        void check(share).catch((error) =>
+        // Returned, as the minute's look is, so a scheduler may await it.
+        return check(share).catch((error) =>
           ports.log(`A joined share was not checked: ${String(error)}`),
         );
       }, FIRST_LOOK_MS);

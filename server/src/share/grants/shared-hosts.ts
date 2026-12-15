@@ -9,8 +9,8 @@
  */
 import type { ContainerCoreConnectionProfile } from "../../connections/container-profile";
 import type { ShareHostCatalogue } from "../../features/containers/share-host";
-import type { SharedRouteService } from "../login/routes";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
+import type { SharedRouteService } from "../login/routes";
 
 /** A host's name has at most 80 characters (`profile-fields.ts`); this much is a person's. */
 const NAME_LENGTH = 28;
@@ -56,6 +56,7 @@ export type SharedHosts = {
 /** Whether a share may be opened, as far as this World knows. */
 const opens = ({ state, grant }: ShareRecord) =>
   state === "active" &&
+  grant.state === "accepted" &&
   grant.scopes.includes("join") &&
   grant.loginKey !== null &&
   grant.hostKey !== null;
@@ -86,8 +87,13 @@ export function createSharedHosts(ports: {
     }
     const host = hostOf(uid);
     if (!host) {
-      // Without `join` there is nothing to open, so no host to look broken.
-      if (share.state === "active" && share.grant.scopes.includes("join"))
+      // Without `join`, or before the sharer let this World in, there is
+      // nothing to open, so no host to look broken.
+      if (
+        share.state === "active" &&
+        share.grant.state === "accepted" &&
+        share.grant.scopes.includes("join")
+      )
         await ports.profiles.create(sharedHostProfile(share));
     } else if (!could && opens(share)) await ports.profiles.connect(host.id);
   }

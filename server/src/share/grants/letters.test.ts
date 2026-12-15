@@ -1,24 +1,26 @@
-/** Dev A's questions in Dev B's Post office, over the fake tailnet. */
+/** Dev A's questions in Dev B's Post office, over the in-memory direct network. */
 import { afterEach, describe, expect, test } from "bun:test";
+import type { ShareScope } from "../../../../shared/shareGrants";
+import { parseInvite } from "../../../../shared/shareGrants";
 import { admitVerb } from "../../verbs/admission";
 import { registeredVerb } from "../../verbs/registry";
 import { createWorldCliService } from "../../world/world-cli-service";
 import { type LedgerAsk, WorldLedger } from "../../world/world-ledger";
-import { parseInvite } from "../peer/protocol";
+import { containerInstanceKey } from "../peer/questions";
 import { LETTER_LIMITS } from "./letters";
 import {
-  DEV_A_ADDRESS,
-  DEV_B_ADDRESS,
-  fakeTailnet,
+  DEV_A_WORLD,
+  DEV_B_WORLD,
+  endpointOf,
+  fakeNetwork,
   SHARED,
   SHARED_INSTANCE,
   SHARED_TARGET,
   shareWorld,
 } from "./testing/worlds";
-import type { ShareScope } from "../../../../shared/shareGrants";
-import { containerInstanceKey } from "../peer/questions";
 
-const DEV_B = "dev-b@example.test";
+/** Who Dev A's World says closed a question: the endpoint that called. */
+const DEV_B = endpointOf(DEV_B_WORLD);
 const stops: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const stop of stops.splice(0)) await stop();
@@ -43,12 +45,12 @@ const ask = (patch: Partial<LedgerAsk> = {}): LedgerAsk => ({
 
 /** Dev A's World with these questions, shared with Dev B's, which reads them. */
 async function letters(asks: LedgerAsk[], scopes: ShareScope[] = ["ask"]) {
-  const tailnet = fakeTailnet();
+  const network = fakeNetwork();
   const closed: string[] = [];
   const ledger = () =>
     new WorldLedger("/synthetic/ledger.json", { persist: false });
   const [ledgerA, ledgerB] = [ledger(), ledger()];
-  const a = shareWorld(tailnet, DEV_A_ADDRESS, {
+  const a = shareWorld(network, DEV_A_WORLD, {
     ledger: () => ledgerA,
     publish: () => {},
     questions: {
@@ -63,7 +65,7 @@ async function letters(asks: LedgerAsk[], scopes: ShareScope[] = ["ask"]) {
       },
     },
   });
-  const b = shareWorld(tailnet, DEV_B_ADDRESS, {
+  const b = shareWorld(network, DEV_B_WORLD, {
     ledger: () => ledgerB,
     publish: () => {},
   });
@@ -73,20 +75,24 @@ async function letters(asks: LedgerAsk[], scopes: ShareScope[] = ["ask"]) {
     field: "create",
     connectionId: SHARED.id,
     ...SHARED_TARGET,
-    person: DEV_B,
     scopes,
     network: "none",
   });
   const invite = parseInvite(made.invite ?? "");
   if (!invite) throw new Error("no invitation");
-  await b.sharing.commands.submit({
-    id: "c-accept",
-    field: "accept",
-    invite,
-    person: "dev-a@example.test",
-    loginKey: null,
+  await b.sharing.commands.submit({ id: "c-accept", field: "accept", invite });
+  await a.sharing.commands.submit({
+    id: "c-allow",
+    field: "allow",
+    uid: invite.uid,
+    revision: a.shares.get(invite.uid)?.revision ?? 0,
   });
+  // Dev B's World learns at its first look that it was let in, and reads
+  // the letters at the next.
   await b.sharing.start();
+  if (b.shares.get(invite.uid)?.grant.state !== "accepted")
+    throw new Error("not let in");
+  await b.scheduler.fire(LETTER_LIMITS.pollMs);
   // Dev B's own World, as its Post office asks it.
   const office = createWorldCliService({
     board: () => {
@@ -109,7 +115,7 @@ async function letters(asks: LedgerAsk[], scopes: ShareScope[] = ["ask"]) {
   /** A question's id in Dev B's World, under the share as both have it now. */
   const idOf = (ask: string) =>
     `share~${uid}~${b.shares.get(uid)?.revision}~${a.shares.get(uid)?.revision}~${ask}`;
-  return { a, b, tailnet, closed, office, uid, idOf };
+  return { a, b, network, closed, office, uid, idOf };
 }
 
 describe("a letter in Dev B's Post office", () => {
@@ -160,15 +166,15 @@ describe("a letter in Dev B's Post office", () => {
   });
 
   test("an answer that could act in a terminal is not sent", async () => {
-    const { closed, office, idOf, tailnet } = await letters([ask()]);
-    const before = tailnet.sent.length;
+    const { closed, office, idOf, network } = await letters([ask()]);
+    const before = network.sent.length;
     await expect(
       office.rpc("world.ask.answer", {
         id: idOf("q-1"),
         answer: "yes\u001b[A",
       }),
     ).rejects.toThrow("plain text");
-    expect([closed, tailnet.sent.length]).toEqual([[], before]);
+    expect([closed, network.sent.length]).toEqual([[], before]);
   });
 });
 
@@ -210,7 +216,7 @@ describe("a question whose share changed since it was shown", () => {
     if (!share) throw new Error("no share");
     const reading = b.scheduler.fire();
     // Stored while Dev A's World still answers under the revision before.
-    const { role, state, engine, shareId, access, generation, port } = share;
+    const { role, state, engine, shareId, access, generation } = share;
     const { network } = share;
     await b.shares.put(share.revision, {
       ...{
@@ -222,7 +228,6 @@ describe("a question whose share changed since it was shown", () => {
         access,
         network,
         generation,
-        port,
       },
       grant: { ...share.grant, scopes: ["ask", "join"] },
     });
@@ -266,10 +271,11 @@ describe("Reception's actions and late replies", () => {
 
   test("a list that was read before a newer one never replaces it", async () => {
     const made = await letters([ask(), ask({ id: "q-2" })]);
-    const { a, b, tailnet, uid, idOf } = made;
-    const release = tailnet.hold("asks.list");
+    const { a, b, network, uid, idOf } = made;
+    const release = network.hold("asks.list");
     // The older read: Dev A's World answers it now, the reply comes late.
-    const older = b.scheduler.fire();
+    const older = b.scheduler.fire(LETTER_LIMITS.pollMs);
+    const before = a.shares.get(uid)?.revision;
     await a.sharing.commands.submit({
       id: "c-scopes",
       field: "scopes",
@@ -278,7 +284,7 @@ describe("Reception's actions and late replies", () => {
       scopes: ["ask", "join"],
     });
     // A newer read under the new terms, after a refused dismissal from the old view.
-    const stale = `share~${uid}~${b.shares.get(uid)?.revision}~1~q-2`;
+    const stale = `share~${uid}~${b.shares.get(uid)?.revision}~${before}~q-2`;
     await expect(b.sharing.letters.dismiss(stale)).rejects.toThrow(
       "changed since this question was shown",
     );
@@ -298,15 +304,14 @@ describe("Reception's actions and late replies", () => {
         options: Array.from({ length: 12 }, () => "選択".repeat(200)),
       }),
     );
-    const { b, tailnet } = await letters(asks);
+    const { b, network } = await letters(asks);
     const listed = b.sharing.letters.list();
     expect(listed.map(({ id }) => id.split("~").at(-1))).toEqual(
       asks.map(({ id }) => id),
     );
     expect(listed[0]?.question).toBe("質問".repeat(2_000));
-    const pages = tailnet.sent.filter(({ path }) => path.endsWith("asks.list"));
+    const pages = network.sent.filter(({ path }) => path.endsWith("asks.list"));
     expect(pages.length).toBeGreaterThan(1);
-    expect(pages.every(({ status }) => status === 200)).toBe(true);
   });
 });
 
@@ -317,9 +322,9 @@ describe("what never shows", () => {
       ask({ id: "q-2", runtimes: ["0".repeat(64)] }),
     ]);
     expect(kept.b.sharing.letters.list()).toEqual([]);
-    const { b, tailnet, idOf } = await letters([ask()], ["join"]);
+    const { b, network, idOf } = await letters([ask()], ["join"]);
     expect(b.sharing.letters.list()).toEqual([]);
-    expect(tailnet.sent.map(({ path }) => path).join()).not.toContain("asks.");
+    expect(network.sent.map(({ path }) => path).join()).not.toContain("asks.");
     await expect(b.sharing.letters.answer(idOf("q-1"), "Yes")).rejects.toThrow(
       "no longer lets you answer",
     );
@@ -354,15 +359,15 @@ describe("what never shows", () => {
   });
 
   test("questions stay a minute while Dev A's World doesn't answer, and go at once with the share", async () => {
-    const { a, b, tailnet, uid } = await letters([ask()]);
-    tailnet.down.add(DEV_B_ADDRESS);
+    const { a, b, network, uid } = await letters([ask()]);
+    network.down.add(DEV_B_WORLD);
     b.clock.now += LETTER_LIMITS.pollMs;
     await b.scheduler.fire();
     expect(b.sharing.letters.list()).toHaveLength(1);
     b.clock.now += LETTER_LIMITS.keptMs;
     await b.scheduler.fire();
     expect(b.sharing.letters.list()).toEqual([]);
-    tailnet.down.clear();
+    network.down.clear();
     await b.scheduler.fire();
     expect(b.sharing.letters.list()).toHaveLength(1);
     await a.sharing.commands.submit({

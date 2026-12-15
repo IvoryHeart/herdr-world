@@ -7,10 +7,10 @@
 import { expect, test } from "bun:test";
 import type { DriveScope } from "../../../shared/shareDrivers";
 import { shareTaskRows } from "../../../shared/shareTaskRows";
-import { shareRunCommandsOver } from "../../../web/src/world/sharing/shareRunCommands";
 import { shareDriveCommandsOver } from "../../../web/src/world/sharing/shareDriveCommands";
 import { INVITE } from "../../../web/src/world/sharing/shareGrant.fixture";
 import { shareGrantCommandsOver } from "../../../web/src/world/sharing/shareGrantCommands";
+import { shareRunCommandsOver } from "../../../web/src/world/sharing/shareRunCommands";
 import {
   me,
   other,
@@ -23,8 +23,8 @@ import { registeredVerb } from "../verbs/registry";
 import type { Admission } from "../verbs/types";
 import { parseShareDriverCommand } from "./drivers/commands";
 import { parseShareCommand } from "./grants/command";
-import { LOGIN_KEY } from "./testing/keys";
 import { parseShareTaskCommand } from "./tasks/commands";
+import { LOGIN_KEY } from "./testing/keys";
 
 const browser: Admission = {
   actor: "browser",
@@ -131,7 +131,7 @@ test("every driving button's request is admitted and parsed", async () => {
 });
 
 test("every people button's request is admitted and parsed", async () => {
-  const { fields, call, source } = frontDoor({ invite: INVITE });
+  const { fields, call, source } = frontDoor();
   const commands = shareGrantCommandsOver(call, source);
   const share = { uid: `s-${"a".repeat(26)}`, revision: 3 };
   const reply = (sent: Awaited<ReturnType<typeof commands.invite>>) =>
@@ -146,16 +146,19 @@ test("every people button's request is admitted and parsed", async () => {
           label: "box",
           network: "none",
         },
-        "dev-b@example.com",
         ["ask"],
         "none",
       ),
     ),
   ).toBe("stored");
-  expect(
-    reply(await commands.accept(INVITE, "dev-a@example.com", LOGIN_KEY)),
-  ).toBe("stored");
+  expect(reply(await commands.accept(INVITE))).toBe("stored");
+  // A pasted link with spaces around it, as copied from a message.
+  expect(reply(await commands.accept(` ${INVITE}\n`))).toBe("stored");
+  expect(reply(await commands.inviteAgain(share))).toBe("stored");
+  expect(reply(await commands.answer(share, true))).toBe("stored");
+  expect(reply(await commands.answer(share, false))).toBe("stored");
   expect(reply(await commands.scopes(share, ["join"]))).toBe("stored");
+  expect(reply(await commands.network(share, "internet"))).toBe("stored");
   expect(reply(await commands.giveKey(share, LOGIN_KEY))).toBe("stored");
   expect(reply(await commands.leave(share))).toBe("stored");
   expect(reply(await commands.revoke(share, { container: "archive" }))).toBe(
@@ -164,16 +167,19 @@ test("every people button's request is admitted and parsed", async () => {
   expect(reply(await commands.revoke(share, { container: "destroy" }))).toBe(
     "stored",
   );
-  expect(await commands.invitation(share.uid)).toBe(INVITE);
   expect(fields).toEqual([
     "shares create",
     "shares accept",
+    "shares accept",
+    "shares invite_again",
+    "shares allow",
+    "shares deny",
     "shares scopes",
+    "shares network",
     "shares login_key",
     "shares leave",
     "shares revoke",
     "shares revoke",
-    "world.shares.invite",
   ]);
 });
 
