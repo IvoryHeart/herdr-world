@@ -128,6 +128,50 @@ function sameCapabilities(
         sameSet(bare(host.CapAdd), added);
 }
 
+const SIZE_UNITS: Record<string, number> = {
+  "": 1,
+  b: 1,
+  k: 1e3,
+  kb: 1e3,
+  kib: 1024,
+  m: 1e6,
+  mb: 1e6,
+  mib: 1024 ** 2,
+  g: 1e9,
+  gb: 1e9,
+  gib: 1024 ** 3,
+};
+
+/**
+ * @internal A size as Podman prints it in `inspect` ("20MB", "19.07MiB",
+ * "20m") or as World passes it ("20m"), in bytes; null when it isn't one.
+ * Podman's own parser reads "m" and "MB" as decimal units.
+ */
+export function sizeInBytes(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const match = /^\s*(\d+(?:\.\d+)?)\s*([kmg]i?b?|b)?\s*$/i.exec(value);
+  const unit = SIZE_UNITS[(match?.[2] ?? "").toLowerCase()];
+  if (!match?.[1] || unit === undefined) return null;
+  const bytes = Number(match[1]) * unit;
+  return Number.isFinite(bytes) ? bytes : null;
+}
+
+/**
+ * Whether Podman's reported log size is World's limit: the same number of
+ * bytes, within the rounding of its printed size. Missing, unlimited (0 or
+ * -1), malformed and larger sizes all differ (R3-14).
+ */
+function samePodmanLogSize(argv: readonly string[], size: unknown): boolean {
+  const wanted = sizeInBytes(
+    runOptions(argv, "log-opt")
+      .find((option) => option.startsWith("max-size="))
+      ?.slice("max-size=".length),
+  );
+  const reported = sizeInBytes(size);
+  if (wanted === null || reported === null || reported <= 0) return false;
+  return Math.abs(reported - wanted) <= wanted * 0.01;
+}
+
 /** Docker keeps the log options; Podman only the driver and the size in words. */
 function sameLog(
   engine: ContainerEngineId,
@@ -136,8 +180,7 @@ function sameLog(
 ): boolean {
   const { Type, Config, Size } = fieldsOf(value);
   if (Type !== runOptions(argv, "log-driver")[0]) return false;
-  if (engine === "podman")
-    return typeof Size === "string" && /^[1-9]/.test(Size);
+  if (engine === "podman") return samePodmanLogSize(argv, Size);
   return sameSet(
     runOptions(argv, "log-opt"),
     Object.entries(fieldsOf(Config)).map(([key, set]) => `${key}=${set}`),

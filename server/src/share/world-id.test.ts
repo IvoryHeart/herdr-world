@@ -38,6 +38,7 @@ test("two people whose computers are laid out the same are still two people", as
       {
         scheduler: fakeScheduler(),
         now: () => 0,
+        elapsed: () => 0,
         watching: () => true,
         publish() {},
       },

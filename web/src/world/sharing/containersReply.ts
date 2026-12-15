@@ -12,7 +12,8 @@ import {
   parseShareNetwork,
   type ShareNetwork,
 } from "../../../../shared/containerShare";
-import { type ImageState, readImageState } from "./imageBuildReply";
+import type { RetainedVolume } from "../../../../shared/shareContainers";
+import type { ImageState } from "./imageBuildReply";
 import { fields, list, ReplyError, text } from "./replyReading";
 
 type ContainerState = "running" | "stopped" | "other";
@@ -41,12 +42,29 @@ export type HarnessListing = {
   support: { state: HarnessSupportState; reason?: string };
 };
 
+/**
+ * What the Containers screens show: the rows are World's published
+ * inventory (`publishedContainers.ts`); the protections, harnesses and what
+ * a build downloads are the service's fixed words (`ContainersWords`).
+ */
 export type ContainersList = {
   containers: SharedContainer[];
   unavailable: EngineProblem[];
+  /** Volumes no container uses now: kept workspaces and host keys. */
+  retained: RetainedVolume[];
+  /** How many rows are past the published bound. */
+  omitted: { containers: number; retained: number };
   hardening: string[];
   harnesses: HarnessListing[];
   image: ImageState;
+};
+
+/** The `world.containers.list` reply: the service's fixed words, never the rows. */
+export type ContainersWords = Pick<
+  ContainersList,
+  "hardening" | "harnesses"
+> & {
+  image: Pick<ImageState, "note">;
 };
 
 function engine(value: unknown): ContainerEngineId {
@@ -100,17 +118,12 @@ function readHarness(value: unknown): HarnessListing {
   };
 }
 
-export function parseContainersList(reply: unknown): ContainersList {
+export function parseContainersWords(reply: unknown): ContainersWords {
   const body = fields(reply);
   return {
-    containers: list(body.containers, readContainer),
-    unavailable: list(body.unavailable, (item) => {
-      const row = fields(item);
-      return { engine: engine(row.engine), reason: text(row.reason) };
-    }),
     hardening: list(body.hardening, text),
     harnesses: list(body.harnesses, readHarness),
-    image: readImageState(body),
+    image: { note: text(body.build_note) },
   };
 }
 

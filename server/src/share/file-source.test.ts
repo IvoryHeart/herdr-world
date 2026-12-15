@@ -2,8 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
+  rename,
   rm,
   symlink,
   truncate,
@@ -103,4 +105,60 @@ test("a compressed archive is a finding of its own kind; a PNG-like binary passe
   expect(
     scanFile(png, await stageFile({ path: png, homeDir: home }, stage)),
   ).toEqual([]);
+});
+
+test("a named pipe with no writer is refused at once, without waiting for one, and a normal file still stages", async () => {
+  const pipe = join(home, "notes", "feed");
+  const made = Bun.spawnSync(["mkfifo", pipe]);
+  expect(made.exitCode).toBe(0);
+  // Opening a pipe for reading would wait for a writer; nothing ever
+  // writes here, so this finishes only because the open doesn't wait.
+  expect(await refusal(pipe)).toBe(`${pipe} isn't a regular file.`);
+  expect(await readdir(stage)).toEqual([]);
+  const plan = join(home, "notes", "plan.md");
+  await writeFile(plan, "# Plan\n");
+  const file = await stageFile({ path: plan, homeDir: home }, stage);
+  expect(await readFile(file.staged, "utf8")).toBe("# Plan\n");
+}, 5000);
+
+test("the file checked by its real path must be the one that is open: a folder swapped in between is refused and nothing is staged", async () => {
+  const notes = join(home, "notes");
+  await writeFile(join(notes, "plan.md"), "mine\n");
+  const other = join(home, "other");
+  await mkdir(other);
+  await writeFile(join(other, "plan.md"), "another\n");
+  const path = join(notes, "plan.md");
+  const error = await stageFile(
+    {
+      path,
+      homeDir: home,
+      afterOpen: async () => {
+        await rename(notes, join(home, "away"));
+        await rename(other, notes);
+      },
+    },
+    stage,
+  ).then(
+    () => null,
+    (caught: unknown) => caught,
+  );
+  expect(error).toBeInstanceOf(CopyInError);
+  expect((error as CopyInError).message).toBe(
+    `${path} changed while World read it; try again.`,
+  );
+  expect(await readdir(stage)).toEqual([]);
+});
+
+test("a RAR archive is refused like the other archives", async () => {
+  const rar = join(home, "notes", "config.rar");
+  await writeFile(
+    rar,
+    Buffer.concat([
+      Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00]),
+      Buffer.alloc(30, 4),
+    ]),
+  );
+  expect(
+    scanFile(rar, await stageFile({ path: rar, homeDir: home }, stage)),
+  ).toEqual([`${rar}: compressed archive World can't look inside`]);
 });

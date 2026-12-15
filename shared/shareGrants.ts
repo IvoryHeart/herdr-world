@@ -127,6 +127,134 @@ export const publishedShares = (value: unknown): PublishedShare[] | null =>
   Array.isArray(value) ? value.filter(isPublishedShare) : null;
 
 /**
+ * @internal
+ * How many revoked shares `world.snapshot` carries, the most recently
+ * changed first; older ones stay stored and `world.shares.revoked` reads them.
+ */
+export const RECENT_REVOKED_SHARES = 16;
+
+/** The most rows one `world.shares.revoked` answer carries. */
+export const REVOKED_SHARES_PAGE = 64;
+
+/**
+ * Splits shares into what a snapshot carries (every live share and the
+ * {@link RECENT_REVOKED_SHARES} most recently revoked, in their stored
+ * order) and the older revoked ones, most recent first.
+ */
+export function windowShares<
+  T extends { uid: string; state: ShareState; updatedAt: number },
+>(shares: readonly T[]): { shown: T[]; older: T[] } {
+  const revoked = shares
+    .filter(({ state }) => state === "revoked")
+    .sort(
+      (left, right) =>
+        right.updatedAt - left.updatedAt || left.uid.localeCompare(right.uid),
+    );
+  const older = revoked.slice(RECENT_REVOKED_SHARES);
+  const dropped = new Set(older);
+  return { shown: shares.filter((share) => !dropped.has(share)), older };
+}
+
+/** What `herdr-world ls` and Settings say of the revoked shares not shown. */
+export const olderRevokedLine = (count: number) =>
+  `${count} older revoked ${count === 1 ? "share is" : "shares are"} kept; world.shares.revoked lists them.`;
+
+/**
+ * Where a share stands, in the words every view and the CLI use (one
+ * derivation of the published facts, so the two never disagree).
+ */
+export function shareStatus(share: PublishedShare): string {
+  if (share.state === "revoked" || share.grant === "revoked") return "Revoked";
+  if (share.grant === "accepted")
+    return share.role === "owner" || share.scopes.includes("join")
+      ? "Accepted"
+      : `Accepted; ${share.person} has not let you open the container`;
+  return share.role === "owner"
+    ? `Waiting for ${share.person} to accept`
+    : "Waiting to be accepted";
+}
+
+/** What this World's person may do with a share now, from its published role and state. */
+export type ShareActions = {
+  /** Only the person who shared an active share changes or ends it. */
+  change: boolean;
+  /** The person invited gives their key, or leaves, while it is accepted. */
+  answer: boolean;
+  /** A share the sharer ended leaves its host here until it is removed. */
+  remove: boolean;
+  /** The invitation can be given again while it has not been accepted. */
+  showInvitation: boolean;
+};
+
+export function shareActions(share: PublishedShare): ShareActions {
+  const owner = share.role === "owner";
+  const active = share.state === "active";
+  return {
+    change: owner && active,
+    answer: !owner && active && share.grant === "accepted",
+    remove: !owner && !active && share.connection_id !== undefined,
+    showInvitation: owner && active && share.grant === "offered",
+  };
+}
+
+/**
+ * A container this World can invite a person to, as its service decided:
+ * the connection, its runtime generation and the engine's id of the
+ * container running now. Create names all three, and the service checks
+ * them again before it saves anything.
+ */
+export type ShareInviteTarget = {
+  connection_id: string;
+  generation: number;
+  container_id: string;
+  label: string;
+  /** The container's outbound network, which the invitation carries (D11). */
+  network: ShareNetwork;
+};
+
+/** Where invitations can go now, and why nowhere when there are none. */
+export type PublishedShareInvite = {
+  targets: ShareInviteTarget[];
+  why: string;
+};
+
+/** The published invite eligibility, or null when it isn't one. */
+export function parseShareInvite(value: unknown): PublishedShareInvite | null {
+  if (!value || typeof value !== "object") return null;
+  const targets: unknown = Reflect.get(value, "targets");
+  const why: unknown = Reflect.get(value, "why");
+  if (!Array.isArray(targets) || typeof why !== "string") return null;
+  const read: ShareInviteTarget[] = [];
+  for (const entry of targets) {
+    const row = entry && typeof entry === "object" ? entry : null;
+    const [connection, container, label, generation, said] = [
+      "connection_id",
+      "container_id",
+      "label",
+      "generation",
+      "network",
+    ].map((name) => (row ? Reflect.get(row, name) : undefined));
+    const network = parseShareNetwork(said);
+    if (
+      typeof connection !== "string" ||
+      typeof container !== "string" ||
+      typeof label !== "string" ||
+      !isCount(generation, 0) ||
+      !network
+    )
+      return null;
+    read.push({
+      connection_id: connection,
+      generation,
+      container_id: container,
+      label,
+      network,
+    });
+  }
+  return { targets: read, why };
+}
+
+/**
  * The outbound network an invitation says the container has, so the person
  * sees it before accepting; null for text that doesn't end in one. The
  * service checks the whole invitation (`server/src/share/peer/protocol.ts`).
@@ -155,6 +283,7 @@ export function publishedShareLine(share: PublishedShare): string {
         : "shared with";
   return [
     `${place}: ${words} ${who} (${share.scopes.join(", ")}); ${SHARE_NETWORK_WORDS[share.network].toLowerCase()}`,
+    shareStatus(share),
     ...(share.login_key ? [`login key ${share.login_key}`] : []),
     ...(share.host_key ? [`host key ${share.host_key}`] : []),
     ...(share.problem ? [share.problem] : []),

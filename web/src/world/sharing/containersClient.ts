@@ -2,10 +2,10 @@ import type { ContainerEngineId } from "../../../../shared/containerEngine";
 import type { ShareNetwork } from "../../../../shared/containerShare";
 import { bridge } from "../../api";
 import {
-  type ContainersList,
+  type ContainersWords,
   type CopyInItem,
   type CopyInReply,
-  parseContainersList,
+  parseContainersWords,
   parseCopyIn,
   parseStarted,
   type SharedContainer,
@@ -20,8 +20,13 @@ import {
   type UpdateRequest,
 } from "./updateReply";
 
-/** What a person chose for one share; the engine is World's own setting. */
+/**
+ * What a person chose for one share, and the engine the dialog showed when
+ * they confirmed it: sent as is, never resolved from World's current
+ * default, which another window may have changed since (R3-12).
+ */
 export type StartShare = {
+  engine: ContainerEngineId;
   shareId: string;
   logins: string[];
   limits: { memoryMb?: number; cpus?: number; pids?: number };
@@ -30,7 +35,8 @@ export type StartShare = {
 };
 
 export type ContainersClient = {
-  list(): Promise<ContainersList>;
+  /** Asks World to look at the engines now; answers its fixed words once the look is published. */
+  list(): Promise<ContainersWords>;
   start(share: StartShare): Promise<SharedContainer>;
   /** Builds the shared container's image on one engine; answers once it ended. */
   buildImage(engine: ContainerEngineId): Promise<ImageBuildOutcome>;
@@ -83,10 +89,11 @@ const on = (engine: ContainerEngineId) => ({ engine });
 export function containersClientOver(call: Call): ContainersClient {
   return {
     list: async () =>
-      parseContainersList(await call("world.containers.list", {})),
-    start: async ({ shareId, logins, limits, network }) =>
+      parseContainersWords(await call("world.containers.list", {})),
+    start: async ({ engine, shareId, logins, limits, network }) =>
       parseStarted(
         await call("world.containers.start", {
+          ...on(engine),
           share_id: shareId,
           access: "shared-account",
           logins,

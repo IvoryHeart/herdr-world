@@ -80,14 +80,17 @@ export type PeerOperations = {
   ) => Promise<unknown>;
   "share.state": (call: AdmittedCall) => Promise<unknown>;
   "share.leave": (call: AdmittedCall) => Promise<unknown>;
-  "asks.list": (call: AdmittedCall) => Promise<unknown>;
+  "asks.list": (
+    call: AdmittedCall,
+    params: { after?: string },
+  ) => Promise<unknown>;
   "asks.answer": (
     call: AdmittedCall,
-    params: { id: string; answer: string },
+    params: { id: string; terms: number; answer: string },
   ) => Promise<unknown>;
   "asks.dismiss": (
     call: AdmittedCall,
-    params: { id: string },
+    params: { id: string; terms: number },
   ) => Promise<unknown>;
 };
 
@@ -317,6 +320,14 @@ function untilEnded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+const termsField = (params: unknown): number => {
+  const value: unknown =
+    params && typeof params === "object" ? Reflect.get(params, "terms") : null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value))
+    throw new VerbRefusal("missing terms");
+  return value;
+};
+
 const textField = (params: unknown, name: string): string => {
   const value: unknown =
     params && typeof params === "object" ? Reflect.get(params, name) : null;
@@ -339,13 +350,24 @@ function dispatch(
         network: parseShareNetwork(of?.network),
       });
     }
+    case "asks.list": {
+      const after = asRecord(params)?.after;
+      return operations[call](
+        admitted,
+        typeof after === "string" ? { after } : {},
+      );
+    }
     case "asks.answer":
       return operations[call](admitted, {
         id: textField(params, "id"),
+        terms: termsField(params),
         answer: textField(params, "answer"),
       });
     case "asks.dismiss":
-      return operations[call](admitted, { id: textField(params, "id") });
+      return operations[call](admitted, {
+        id: textField(params, "id"),
+        terms: termsField(params),
+      });
     default:
       return operations[call](admitted);
   }

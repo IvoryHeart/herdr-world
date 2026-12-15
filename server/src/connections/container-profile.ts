@@ -51,7 +51,16 @@ export type ContainerCoreConnectionProfile = CoreProfileCommon & {
    * its container through its own share record.
    */
   share_uid?: string;
+  /**
+   * The engine's id of the container this host was added for (this World's
+   * own containers only). Commands reach that container by it, never by a
+   * name another container may have taken since. Absent in a profile saved
+   * before it was kept; World adds it when the container next starts.
+   */
+  container_id?: string;
 };
+
+const CONTAINER_ID = /^[0-9a-f]{12,64}$/;
 
 /**
  * The identity of a share another person made, or null for this World's own
@@ -97,7 +106,7 @@ export function validateContainerCoreProfile(
       "auto_connect",
     ],
     "connection profile",
-    ["share_access", "share_role", "share_uid"],
+    ["share_access", "share_role", "share_uid", "container_id"],
   );
   const id = validateConnectionId(value.id);
   if (id === STARTUP_DEFAULT_CONNECTION_ID)
@@ -127,6 +136,16 @@ export function validateContainerCoreProfile(
     throw new Error("share_uid belongs to a recipient's profile, and only it");
   if (typeof value.auto_connect !== "boolean")
     throw new Error("auto_connect must be a boolean");
+  const containerId = value.container_id;
+  if (
+    containerId !== undefined &&
+    (typeof containerId !== "string" ||
+      !CONTAINER_ID.test(containerId) ||
+      role === "recipient")
+  )
+    throw new Error(
+      "container_id must be an engine's id of this World's own container",
+    );
   return {
     id,
     label: validateLabel(value.label),
@@ -137,6 +156,7 @@ export function validateContainerCoreProfile(
     ...(access ? { share_access: access } : {}),
     ...(role ? { share_role: role } : {}),
     ...(uid !== undefined ? { share_uid: uid } : {}),
+    ...(typeof containerId === "string" ? { container_id: containerId } : {}),
     auto_connect: value.auto_connect,
   };
 }

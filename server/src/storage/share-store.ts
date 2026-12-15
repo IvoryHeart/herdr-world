@@ -103,7 +103,7 @@ export const isLiveGrant = (share: ShareRecord): boolean =>
   share.grant.state === "accepted" &&
   share.grant.generation === share.generation;
 
-/** @internal Schema 21's tables; exported for the upgrade tests. */
+/** @internal The share tables as schema 21 makes them; tests build older databases from it. */
 export const shareStoreMigration = `CREATE TABLE shares (
  uid TEXT PRIMARY KEY NOT NULL CHECK(length(uid)=28),
  role TEXT NOT NULL CHECK(role IN ('owner','recipient')),
@@ -131,7 +131,10 @@ CREATE TABLE grants (
 );
 CREATE UNIQUE INDEX grants_one_live ON grants(share_uid) WHERE state<>'revoked';`;
 
-/** @internal What joining the container needs of a grant (D14): two public keys and who the other person is. */
+/**
+ * @internal What joining the container needs of a grant (D14): two public
+ * keys and who the other person is (schema 22).
+ */
 export const grantKeysMigration = `ALTER TABLE grants ADD COLUMN member TEXT
  CHECK(member IS NULL OR json_valid(member));
 ALTER TABLE grants ADD COLUMN login_key TEXT

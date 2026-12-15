@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { SHARE_NETWORK_WORDS } from "../../../../shared/containerShare";
-import type { ShareScope } from "../../../../shared/shareGrants";
+import type {
+  ShareInviteTarget,
+  ShareScope,
+} from "../../../../shared/shareGrants";
 import { InvitationView } from "./InvitationView";
 import { NetworkNote } from "./NetworkField";
 import { ScopeFields } from "./ScopeFields";
@@ -8,12 +11,21 @@ import type { ShareGrantCommands } from "./shareGrantCommands";
 import { checkInvite, type InviteDraft } from "./shareGrantForm";
 import { DEFAULT_SCOPES } from "./shareScopeWords";
 import { ShareModal } from "./ShareModal";
-import type { InviteTarget } from "./sharesModel";
+
+const TARGET_CHANGED =
+  "That container stopped, was made again or reconnected since you chose it. Close this and invite again.";
+
+const sameTarget = (a: ShareInviteTarget, b: ShareInviteTarget) =>
+  a.connection_id === b.connection_id &&
+  a.generation === b.generation &&
+  a.container_id === b.container_id;
 
 /**
  * Invite a person to a running container: their Tailscale login and what
  * they may do, then the invitation to hand over. What is typed lives here
- * until it is sent; the share itself is World's.
+ * until it is sent; the share itself is World's. The containers are the
+ * targets World's service published; one chosen here is sent only while
+ * World still publishes it, the same connection, generation and container.
  */
 export function InviteDialog({
   targets,
@@ -21,13 +33,13 @@ export function InviteDialog({
   onCopy,
   onClose,
 }: {
-  targets: readonly InviteTarget[];
+  targets: readonly ShareInviteTarget[];
   commands: ShareGrantCommands;
   onCopy: (text: string) => void;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<InviteDraft>({
-    connectionId: targets[0]?.connectionId ?? "",
+    target: targets[0] ?? null,
     person: "",
     scopes: DEFAULT_SCOPES,
   });
@@ -39,20 +51,20 @@ export function InviteDialog({
   const problems = submitted && !check.ok ? check.problems : {};
   const set = (patch: Partial<InviteDraft>) =>
     setDraft((now) => ({ ...now, ...patch }));
-  const target = targets.find(
-    ({ connectionId }) => connectionId === draft.connectionId,
-  );
+  const target = draft.target;
 
   const submit = async () => {
     setSubmitted(true);
-    if (!check.ok || busy || !target) return;
+    if (!check.ok || busy) return;
+    if (!targets.some((each) => sameTarget(each, check.target)))
+      return setFailure(TARGET_CHANGED);
     setBusy(true);
     setFailure(null);
     const sent = await commands.invite(
-      check.connectionId,
+      check.target,
       check.person,
       check.scopes,
-      target.network,
+      check.target.network,
     );
     setBusy(false);
     if ("why" in sent) return setFailure(sent.why);
@@ -102,19 +114,28 @@ export function InviteDialog({
           <span>Container</span>
           <select
             aria-label="Container"
-            value={draft.connectionId}
+            value={draft.target?.connection_id ?? ""}
             disabled={busy}
-            onChange={(event) => set({ connectionId: event.target.value })}
+            onChange={(event) =>
+              set({
+                target:
+                  targets.find(
+                    (each) => each.connection_id === event.target.value,
+                  ) ?? null,
+              })
+            }
           >
             {targets.map((target) => (
-              <option key={target.connectionId} value={target.connectionId}>
+              <option key={target.connection_id} value={target.connection_id}>
                 {target.label}
               </option>
             ))}
           </select>
         </label>
       ) : (
-        <p className="share-note">Container: {targets[0]?.label}</p>
+        <p className="share-note">
+          Container: {draft.target?.label ?? targets[0]?.label}
+        </p>
       )}
       <label className="form-field" data-field="person">
         <span>Their Tailscale login</span>

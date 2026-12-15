@@ -1,20 +1,20 @@
 import { publishedStatus } from "../../../shared/agentStatus";
+import {
+  shareDriversOf,
+  sharedTerminalLine,
+} from "../../../shared/shareDrivers";
+import { shareTaskRows } from "../../../shared/shareTaskRows";
+import { shareTasksOf } from "../../../shared/shareTasks";
 import { cardKey, tabCardKey } from "../../../shared/terminalColor";
 import {
   AGENT_ORDER_SETTING_KEY,
   agentOrderOf,
   parseAgentOrderSetting,
 } from "../../../shared/worldAgentOrder";
-import { isTownMaster, profileOf } from "../../../shared/worldProfiles";
 import type { WorldLeafFacts } from "../../../shared/worldFacts";
-import type { WorldSnapshotResult } from "./snapshot";
 import { worldReception } from "../../../shared/worldFinished";
-import {
-  sharedTerminalLine,
-  shareDriversOf,
-} from "../../../shared/shareDrivers";
-import { shareTasksOf } from "../../../shared/shareTasks";
-import { shareTaskRows } from "../../../shared/shareTaskRows";
+import { isTownMaster, profileOf } from "../../../shared/worldProfiles";
+import type { WorldSnapshotResult } from "./snapshot";
 
 /**
  * `herdr-world ls`: each connection's rooms, tabs and panes; the hosts World
@@ -199,8 +199,13 @@ export function worldLs(snapshot: WorldSnapshotResult) {
             }
           : {}),
         ...(snapshot.shares?.length ? { shares: snapshot.shares } : {}),
-        ...(snapshot.share_containers?.containers.length
-          ? { share_containers: snapshot.share_containers.containers }
+        ...(snapshot.shares_older_revoked
+          ? { shares_older_revoked: snapshot.shares_older_revoked }
+          : {}),
+        ...(snapshot.share_containers &&
+        (snapshot.share_containers.containers.length ||
+          snapshot.share_containers.retained.length)
+          ? { share_containers: snapshot.share_containers }
           : {}),
         hosts: (snapshot.hosts ?? []).map((host) => ({
           ...host,

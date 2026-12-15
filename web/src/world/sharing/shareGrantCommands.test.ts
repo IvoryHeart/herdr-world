@@ -40,7 +40,13 @@ test("invite names the container, the login and the permissions, and answers wit
     invite: INVITE,
   });
   const sent = await commands.invite(
-    "box",
+    {
+      connection_id: "box",
+      generation: 2,
+      container_id: "c-1",
+      label: "box",
+      network: "internet",
+    },
     "dev-b@example.com",
     ["join"],
     "internet",
@@ -51,6 +57,8 @@ test("invite names the container, the login and the permissions, and answers wit
     expected: "",
     value: {
       connection_id: "box",
+      generation: 2,
+      container_id: "c-1",
       person: "dev-b@example.com",
       scopes: ["join"],
       network: "internet",

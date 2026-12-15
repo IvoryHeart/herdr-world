@@ -476,7 +476,7 @@ async function compose(
   );
   watch.now = watchWorld({
     scheduler: deps.scheduler,
-    now: () => clock.now(),
+    clock,
     watching: () => !stopping && clients.size > 0,
     hosts: connectionManager,
     core: () => coreRpc,

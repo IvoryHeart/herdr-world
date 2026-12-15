@@ -2,6 +2,7 @@ import { RUNTIME_GROUPING_SETTING_KEY } from "../../../shared/hostGrouping";
 import { CONTAINER_ENGINE_SETTING_KEY } from "../../../shared/containerEngine";
 import { AGENT_ORDER_SETTING_KEY } from "../../../shared/worldAgentOrder";
 import type { BridgeRpcContext } from "./context";
+import { SHARING_SETTING_KEY } from "../../../shared/sharingSetting";
 
 /** The longest a `?latePing` reply waits: past the page's reconnect grace. */
 const MAX_LATE_PING_MS = 30_000;
@@ -68,6 +69,11 @@ async function dispatchBridgeRpc(rpc: BridgeRpcContext): Promise<false | void> {
         params?.key === CONTAINER_ENGINE_SETTING_KEY
       )
         throw new Error("The container engine changes through world.command");
+      if (
+        method === "bridge.ui_settings.update" &&
+        params?.key === SHARING_SETTING_KEY
+      )
+        throw new Error("Sharing is turned on or off through world.command");
       const result = await rpc.services.uiSettings(method, params ?? {});
       // Every browser follows the change through the World publication.
       if (method === "bridge.ui_settings.update") rpc.services.publishWorld?.();

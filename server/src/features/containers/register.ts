@@ -1,7 +1,3 @@
-import {
-  CONTAINER_ENGINE_SETTING_KEY,
-  parseContainerEngine,
-} from "../../../../shared/containerEngine";
 import { shareContainerName } from "../../containers/share-container";
 import {
   createEgressSupervisor,
@@ -13,9 +9,10 @@ import { startLoginProcess } from "../../share/login/process";
 import { defineFeature, featureKey } from "../contract";
 import { ledgerImageBuildHistory } from "./build-image";
 import { ledgerCopyInHistory } from "./copy-in";
-import { ledgerShareUpdateHistory } from "./share-update";
 import { createContainers } from "./service";
+import { ledgerShareUpdateHistory } from "./share-update";
 import { containersVerbs } from "./verbs";
+import { sharingOn } from "../../../../shared/sharingSetting";
 
 export const containersKey =
   featureKey<ReturnType<typeof createContainers>>("containers");
@@ -51,10 +48,6 @@ export const feature = defineFeature({
         scheduler: kernel.scheduler,
         log: (message) => kernel.logger.warn(message),
       }),
-      chosenEngine: async () =>
-        parseContainerEngine(
-          (await kernel.settings.read()).ui[CONTAINER_ENGINE_SETTING_KEY],
-        ),
       hosts: kernel.profiles,
       sharedWith: (engine, name) =>
         kernel.storage.shares
@@ -81,6 +74,7 @@ export const feature = defineFeature({
       scheduler: kernel.scheduler,
       now: () => kernel.clock.now(),
       publish: () => kernel.sharing?.publish(),
+      enabled: async () => sharingOn((await kernel.settings.read()).ui),
       // A reason to keep looking at the engines: this World shares one.
       hasShares: () =>
         kernel.storage.shares

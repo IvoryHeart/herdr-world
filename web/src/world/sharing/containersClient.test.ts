@@ -13,9 +13,10 @@ function recorder(reply: unknown) {
   return { client, calls, waits };
 }
 
-test("start names World's chosen engine by leaving it out, and says the person acted", async () => {
+test("start names the engine the dialog showed, and says the person acted", async () => {
   const { client, calls } = recorder({ container: running });
   await client.start({
+    engine: "podman",
     shareId: "pair-box",
     logins: [KEY],
     limits: { memoryMb: 1024, cpus: 1.5 },
@@ -25,6 +26,7 @@ test("start names World's chosen engine by leaving it out, and says the person a
     [
       "world.containers.start",
       {
+        engine: "podman",
         share_id: "pair-box",
         access: "shared-account",
         logins: [KEY],
@@ -65,7 +67,9 @@ test("stop and remove address the container on its own engine; remove is confirm
 });
 
 test("list reads the reply; a service error passes through as it is", async () => {
-  expect((await recorder(wireListing()).client.list()).containers).toEqual([]);
+  expect((await recorder(wireListing()).client.list()).image.note).toBe(
+    "Building downloads a base image.",
+  );
   const failing = containersClientOver(async () => {
     throw new Error("Docker is not running.");
   });

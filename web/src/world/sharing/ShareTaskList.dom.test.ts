@@ -61,16 +61,19 @@ if (process.env.SHARE_TASKS_DOM !== "1") {
   ) {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
-    await act(async () => {
-      root.render(
-        h(ShareTaskListView, {
-          published: published([task("t-aaaa1111")]),
-          connectionId: "box",
-          pending: new Map(),
-          ...props,
-        }),
-      );
-    });
+    const draw = (patch: Partial<typeof props> = {}) =>
+      act(async () => {
+        root.render(
+          h(ShareTaskListView, {
+            published: published([task("t-aaaa1111")]),
+            connectionId: "box",
+            pending: new Map(),
+            ...props,
+            ...patch,
+          }),
+        );
+      });
+    await draw();
     const button = (label: string) =>
       [...document.body.querySelectorAll("button")].find(
         (b) =>
@@ -102,6 +105,8 @@ if (process.env.SHARE_TASKS_DOM !== "1") {
     };
     return {
       host,
+      /** World publishes again while what is open stays open. */
+      rerender: draw,
       button,
       click,
       choose,
@@ -208,6 +213,45 @@ if (process.env.SHARE_TASKS_DOM !== "1") {
         ?.click();
     });
     expect(calls.map((c) => c.verb)).toEqual(["remove"]);
+    view.close();
+  });
+
+  test("a Remove confirmed after the container restarted, or the task went, goes nowhere", async () => {
+    const { commands, calls } = fakeCommands();
+    const view = await show({ commands });
+    const confirm = () =>
+      act(async () => {
+        [
+          ...document.body.querySelectorAll<HTMLButtonElement>(
+            '[role="dialog"] button',
+          ),
+        ]
+          .find((b) => b.textContent === "Remove")
+          ?.click();
+      });
+    const restarted = published([task("t-aaaa1111")]);
+    restarted.hosts[0]!.generation = 5;
+    await view.click("Remove “Task t-aaaa1111”");
+    await view.rerender({ published: restarted });
+    await confirm();
+    expect(calls).toEqual([]);
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Nothing was removed",
+    );
+    // Chosen again on the restarted container, it goes there.
+    await view.click("Remove “Task t-aaaa1111”");
+    await confirm();
+    expect(calls.map(({ verb, args }) => [verb, args[0]])).toEqual([
+      ["remove", { connection_id: "box", generation: 5 }],
+    ]);
+    // A task that went since is not removed from either.
+    calls.length = 0;
+    await view.click("Remove “Task t-aaaa1111”");
+    const other = published([task("t-bbbb2222")]);
+    other.hosts[0]!.generation = 5;
+    await view.rerender({ published: other });
+    await confirm();
+    expect(calls).toEqual([]);
     view.close();
   });
 

@@ -1,6 +1,7 @@
 import type { ShareNetwork } from "../../../../shared/containerShare";
 import type {
   PublishedShare,
+  ShareInviteTarget,
   ShareScope,
 } from "../../../../shared/shareGrants";
 import { worldRuntimeStore } from "../runtimeStore";
@@ -71,13 +72,15 @@ export function shareGrantCommandsOver(
   return {
     /** Share one of this World's containers with a person. */
     invite: (
-      connectionId: string,
+      target: ShareInviteTarget,
       person: string,
       scopes: readonly ShareScope[],
       network: ShareNetwork,
     ) =>
       send(call, source, "create", { kind: "shares" }, "", {
-        connection_id: connectionId,
+        connection_id: target.connection_id,
+        generation: target.generation,
+        container_id: target.container_id,
         person,
         scopes,
         network,

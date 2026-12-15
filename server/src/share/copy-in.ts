@@ -24,17 +24,17 @@ import { CopyInError, failureOf } from "./copy-step";
 import { scanFile, stageFile } from "./file-source";
 import {
   COPY_IN_PATHS,
-  type CopyTarget,
   type PairBoxCopy as Copier,
+  type CopyTarget,
   pairBoxCopy,
 } from "./pair-box-copy";
-import { OPAQUE_KIND } from "./secret-scan";
 import {
   bundleTip,
   findingsSentence,
   inspectRepository,
   scanBranch,
 } from "./repository-source";
+import { OPAQUE_KIND } from "./secret-scan";
 
 export type CopyInPorts = {
   process: CopyProcess;
@@ -44,6 +44,8 @@ export type CopyInPorts = {
   tempRoot: string;
   /** A fresh unique name part for staged files. */
   newId: () => string;
+  /** @internal Tests run this between a chosen file's open and its path check. */
+  afterSourceOpen?: () => Promise<void>;
 };
 
 /**
@@ -114,7 +116,11 @@ async function copyFile(
   dir: string,
 ): Promise<string> {
   const file = await stageFile(
-    { path: item.path, homeDir: ports.homeDir },
+    {
+      path: item.path,
+      homeDir: ports.homeDir,
+      afterOpen: ports.afterSourceOpen,
+    },
     dir,
   );
   const dest = `${COPY_IN_PATHS.shared}/${file.name}`;

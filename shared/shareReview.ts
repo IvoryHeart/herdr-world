@@ -20,6 +20,8 @@ export const MAX_REVIEW_LINES = 1500;
 export const MAX_DIFF_LINE_CHARS = 300;
 /** Largest blob, on either side, whose diff is made. */
 export const MAX_DIFFED_BLOB_BYTES = 128 * 1024;
+/** Most paths changed only in between that a review names; the rest are counted. */
+export const MAX_INTERMEDIATE_PATHS = 100;
 
 type ReviewFlagKind = "executable" | "mode" | "symlink" | "submodule" | "auto";
 
@@ -44,13 +46,38 @@ export type ReviewEntry = {
   note: ReviewNote | null;
 };
 
+/** A path some incoming commit changes that the end result doesn't show as changed. */
+export type IntermediatePath = { path: string; flags: ReviewFlag[] };
+
 export type ChangeReview = {
-  /** The files in the order shown: flagged ones first, then by path. */
+  /**
+   * The files in the order shown: flagged ones first, then by path. The
+   * diffs are the net change from the receiving side's commit to the new
+   * one; the commits in between are not shown one by one.
+   */
   entries: ReviewEntry[];
   /** Every changed file, also those past `MAX_REVIEW_FILES`. */
   total: number;
+  /** How many incoming commits the net change spans. */
+  commits: number;
+  /**
+   * Paths an incoming commit changes that the end result doesn't (added
+   * then removed, or changed then changed back): their content still lands
+   * in the history and can be checked out later. Flagged ones first, at
+   * most `MAX_INTERMEDIATE_PATHS`.
+   */
+  intermediate: IntermediatePath[];
+  /** Every such path, also those past `MAX_INTERMEDIATE_PATHS`. */
+  intermediate_total: number;
   /** One plain sentence per kind of thing that deserves attention, empty when none. */
   attention: string[];
+  /**
+   * What the person confirms before the pull, one plain sentence each: the
+   * flagged files and what the review couldn't show. Empty when the review
+   * shows everything and nothing is flagged; otherwise the pull waits for an
+   * explicit acknowledgment, cleared by any new preview.
+   */
+  confirm: string[];
   /** Set when World couldn't show the diffs, and why. */
   unavailable?: string;
 };
@@ -160,7 +187,9 @@ export function reviewFlags(
 }
 
 /** One sentence per kind of thing that deserves attention, over every changed file. */
-export function reviewAttention(entries: readonly ReviewEntry[]): string[] {
+export function reviewAttention(
+  entries: readonly { flags: readonly ReviewFlag[] }[],
+): string[] {
   const count = (kind: ReviewFlagKind) =>
     entries.filter((entry) => entry.flags.some((flag) => flag.kind === kind))
       .length;
@@ -176,5 +205,38 @@ export function reviewAttention(entries: readonly ReviewEntry[]): string[] {
     count("auto"),
     "Files tools run or read by themselves (hooks, CI, package files, scripts, editor and agent settings)",
   );
+  return lines;
+}
+
+/**
+ * What a person confirms before a pull (review R2-A7, R2-D6): the flagged
+ * files, in the end result or only in between, and every limit of what the
+ * review showed. Empty when there is nothing to confirm.
+ */
+export function reviewConfirm(review: Omit<ChangeReview, "confirm">): string[] {
+  const lines: string[] = [];
+  if (review.unavailable)
+    lines.push("World couldn't show what this pull changes.");
+  const flagged = review.entries.filter((entry) => entry.flags.length).length;
+  if (flagged)
+    lines.push(
+      `${flagged} changed file${flagged === 1 ? " is" : "s are"} flagged above.`,
+    );
+  const between = review.intermediate.filter(
+    (each) => each.flags.length,
+  ).length;
+  if (between)
+    lines.push(
+      `${between} flagged file${between === 1 ? " is" : "s are"} changed only by commits in between, so the end result doesn't show ${between === 1 ? "it" : "them"}.`,
+    );
+  const unshown =
+    review.total -
+    review.entries.filter(
+      (entry) => entry.note === null || entry.note === undefined,
+    ).length;
+  if (!review.unavailable && unshown > 0)
+    lines.push(
+      `${unshown} changed file${unshown === 1 ? " has" : "s have"} no complete diff here (binary, too large, cut or past the limit).`,
+    );
   return lines;
 }

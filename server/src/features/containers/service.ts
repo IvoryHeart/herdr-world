@@ -13,7 +13,11 @@ import {
   type ShareNetwork,
 } from "../../../../shared/containerShare";
 import type { ShareAccess } from "../../../../shared/hostShare";
-import type { WorldShareContainers } from "../../../../shared/shareContainers";
+import {
+  boundShareContainers,
+  type WorldShareContainers,
+} from "../../../../shared/shareContainers";
+import { boundedEngineRun } from "../../containers/bounded-run";
 import type { KeptChoices } from "../../containers/container-check";
 import type { EngineRun } from "../../containers/engines";
 import {
@@ -28,10 +32,13 @@ import {
 } from "../../containers/inventory";
 import {
   type ContainerPlacement,
+  type ContainerRef,
   type ContainerStatus,
+  HostKeyKept,
   localPlacement,
   PAIR_BOX_IMAGE,
   PlacementError,
+  sameInstance,
 } from "../../containers/placement";
 import {
   describeHardening,
@@ -46,7 +53,6 @@ import {
 import { type Scheduler, systemClock } from "../../service/clock";
 import { type CopyProcess, spawnCopyProcess } from "../../share/copy-process";
 import { listSharedRunHarnesses } from "../../share/harness/registry";
-import { runProcessWithCodeTimeout } from "../../utils/process-utils";
 import type { FeatureRpcHandler } from "../contract";
 import { handleBuildImage, type ImageBuildHistory } from "./build-image";
 import { type CopyInHistory, chosenId, handleCopyIn } from "./copy-in";
@@ -60,14 +66,13 @@ import {
   SHARE_UPDATE_METHODS,
   type ShareUpdateHistory,
 } from "./share-update";
+import { SHARING_OFF } from "../../../../shared/sharingSetting";
 
 type Ports = {
   /** The image shared containers run; only the live tests name another. */
   image?: string;
   run?: EngineRun;
   homeDir?: string;
-  /** The engine chosen in World's settings (`ui.containerEngine`), or null. */
-  chosenEngine?: () => Promise<ContainerEngineId | null>;
   /**
    * World's connection catalogue: a started container's core is added as a
    * host and a destroyed one's removed. Absent only where no catalogue runs.
@@ -104,7 +109,24 @@ type Ports = {
     reconcile(containers: readonly ContainerStatus[]): void;
     stop(): Promise<void>;
   };
+
+  /**
+   * Whether the owner turned sharing on (settings.json `ui.sharing`); absent
+   * where a test composes the service on its own.
+   */
+  enabled?: () => Promise<boolean>;
 };
+
+/**
+ * What still works while sharing is off: stopping or removing what was
+ * shared, and cancelling a build. Everything else, a look at the engines
+ * included, is refused before any engine is called.
+ */
+const WHILE_OFF = new Set([
+  "world.containers.stop",
+  "world.containers.destroy",
+  "world.containers.build_cancel",
+]);
 
 /** The verbs after which the engines are read again, whatever the outcome. */
 const ACTIONS = new Set([
@@ -116,24 +138,41 @@ const ACTIONS = new Set([
   "world.containers.build_cancel",
 ]);
 
-type Listing = {
-  containers: ContainerStatus[];
-  unavailable: { engine: ContainerEngineId; reason: string }[];
-  images: { engine: ContainerEngineId; built: boolean | null }[];
-  building: ContainerEngineId | null;
-};
+/**
+ * The verbs that act on one container a person saw: each names its engine
+ * and the engine's full id of that container, so an old dialog never acts
+ * on a container made again under the name since (R2-B3).
+ */
+const ON_ONE = new Set([
+  "world.containers.start_again",
+  "world.containers.stop",
+  "world.containers.destroy",
+  "world.containers.copy_in",
+  ...SHARE_UPDATE_METHODS,
+]);
+const FULL_ID = /^[0-9a-f]{64}$/;
 
-/** What a read of the engines says that every view shows (shared/shareContainers.ts). */
-function publishedOf(listing: Listing): WorldShareContainers {
-  return {
-    containers: listing.containers.map(({ shareId, ...container }) => ({
-      ...container,
-      share_id: shareId,
-    })),
-    unavailable: listing.unavailable,
-    images: listing.images,
-    building: listing.building,
-  };
+/**
+ * Refuses a browser call that doesn't name exactly what the person saw: the
+ * engine for every verb that changes something (never World's current
+ * default, which another window may have changed: R3-12), and the full id
+ * for one that acts on a container.
+ */
+function requireTarget(method: string, params: Params): void {
+  if (
+    method === "world.containers.list" ||
+    method === "world.containers.build_cancel"
+  )
+    return;
+  if (!parseContainerEngine(params.engine))
+    throw new PlacementError("Name the engine: Docker or Podman.");
+  if (
+    ON_ONE.has(method) &&
+    (typeof params.id !== "string" || !FULL_ID.test(params.id))
+  )
+    throw new PlacementError(
+      "Name the container by the engine's full id; look at the list again.",
+    );
 }
 
 /** Verb parameters, already checked against the verb's schema at admission. */
@@ -242,9 +281,9 @@ export function shareSpec(
 
 /** The service behind the containers verbs: shared containers on this computer's engine (placement `local`). */
 export function createContainers(ports: Ports = {}) {
-  const run: EngineRun =
-    ports.run ??
-    ((argv, timeoutMs) => runProcessWithCodeTimeout(argv, timeoutMs));
+  // Engine output is read with a byte cap: an engine (or a container's
+  // labels) printing without end ends the call, not World's memory (R2-C12).
+  const run: EngineRun = ports.run ?? boundedEngineRun();
   const image = ports.image ?? PAIR_BOX_IMAGE;
   const context = { homeDir: ports.homeDir ?? homedir() };
   const placement = (engine: ContainerEngineId) =>
@@ -252,44 +291,54 @@ export function createContainers(ports: Ports = {}) {
 
   const tempRoot = ports.tempRoot ?? tmpdir();
   const inventory: ContainerInventory = createContainerInventory({
-    read: async () => {
-      const listing = await listAll();
-      ports.egress?.reconcile(listing.containers);
-      return publishedOf(listing);
-    },
+    read: readEngines,
     publish: () => ports.publish?.(),
     now: ports.now ?? (() => systemClock.now()),
     scheduler: ports.scheduler,
     hasShares: ports.hasShares,
+    enabled: ports.enabled,
   });
   const build = createImageBuild({
     process: ports.buildProcess ?? spawnBuildProcess,
     tempRoot,
     tag: image,
+    ...(ports.scheduler ? { scheduler: ports.scheduler } : {}),
   });
 
-  /** The engine a call names, else the one chosen in World's settings. */
-  async function engineFor(params: Params): Promise<ContainerEngineId> {
-    const named = params.engine;
-    if (named !== undefined) {
-      const engine = parseContainerEngine(named);
-      if (!engine)
-        throw new PlacementError("The engine must be Docker or Podman.");
-      return engine;
-    }
-    const chosen = (await ports.chosenEngine?.()) ?? null;
-    if (!chosen)
-      throw new PlacementError(
-        "Choose Docker or Podman in Settings before starting a shared container.",
-      );
-    return chosen;
+  /**
+   * One lifecycle operation at a time for each engine and container name,
+   * host reconciliation included: an old Start or Remove never interleaves
+   * with the next one of that share (R2-C2).
+   */
+  const lanes = new Map<string, Promise<unknown>>();
+  function serial<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const before = lanes.get(key) ?? Promise.resolve();
+    const done = before.then(work, work);
+    const settled = done.then(
+      () => {},
+      () => {},
+    );
+    lanes.set(key, settled);
+    void settled.then(() => {
+      if (lanes.get(key) === settled) lanes.delete(key);
+    });
+    return done;
   }
 
-  async function listAll(engine?: ContainerEngineId) {
+  /** The engine a call names; every change names it (R3-12). */
+  function engineFor(params: Params): ContainerEngineId {
+    const engine = parseContainerEngine(params.engine);
+    if (!engine) throw new PlacementError("Name the engine: Docker or Podman.");
+    return engine;
+  }
+
+  /** World's one read of every engine: what `share_containers` publishes. */
+  async function readEngines(): Promise<WorldShareContainers> {
     const containers: ContainerStatus[] = [];
+    const volumes: WorldShareContainers["retained"] = [];
     const images: { engine: ContainerEngineId; built: boolean | null }[] = [];
     const unavailable: { engine: ContainerEngineId; reason: string }[] = [];
-    for (const id of engine ? [engine] : CONTAINER_ENGINE_IDS) {
+    for (const id of CONTAINER_ENGINE_IDS) {
       const local = placement(id);
       const ready = await local.available();
       if (!ready.ok) {
@@ -297,22 +346,52 @@ export function createContainers(ports: Ports = {}) {
         continue;
       }
       try {
-        containers.push(...(await local.list()));
-        images.push({
-          engine: id,
-          built: await local.hasImage(image),
-        });
+        const listed = await local.list();
+        containers.push(...listed);
+        // A volume a container of World's mounts is in use; the rest are
+        // what removing a container kept.
+        const used = new Set(listed.map(({ shareId }) => shareId));
+        for (const volume of await local.volumes())
+          if (!used.has(volume.shareId))
+            volumes.push({
+              engine: id,
+              share_id: volume.shareId,
+              volume: volume.volume,
+              kind: volume.kind,
+            });
+        images.push({ engine: id, built: await local.hasImage(image) });
       } catch (error) {
         unavailable.push({ engine: id, reason: plain(error) });
       }
     }
-    // What the share dialog shows beside the containers: the protections
-    // every shared container gets, which harnesses can run in one, and
-    // whether the image is there or what building it downloads.
-    return {
-      containers,
+    // Every running container with internet access keeps World's relay;
+    // the whole list, not only the published rows (D11).
+    ports.egress?.reconcile(containers);
+    return boundShareContainers({
+      containers: containers.map(({ shareId, ...container }) => ({
+        ...container,
+        share_id: shareId,
+      })),
+      retained: volumes,
       unavailable,
       images,
+      building: build.running(),
+    });
+  }
+
+  /**
+   * What the Containers screens show beside the published inventory: the
+   * protections every shared container gets, which harnesses can run in
+   * one, and what building the image downloads. The rows themselves are
+   * World's published read, the same one every view and the CLI show.
+   */
+  function described() {
+    const published = inventory.published();
+    return {
+      containers: [],
+      unavailable: [],
+      images: [],
+      ...(published ? publishedRows(published) : {}),
       building: build.running(),
       build_note: describeImageBuild(),
       hardening: describeHardening(),
@@ -328,15 +407,17 @@ export function createContainers(ports: Ports = {}) {
     const ready = await local.available();
     if (!ready.ok) throw new PlacementError(ready.reason);
     const spec = shareSpec(params, engine, image);
-    const started = await local.start(spec);
-    return joined(local, started.name, engine, spec.users.access);
+    return serial(`${engine} ${spec.name}`, async () => {
+      const started = await local.start(spec);
+      return joined(local, started, engine, spec.users.access);
+    });
   }
 
   /** Starts a stopped share container again with the choices it was made with. */
   async function startAgain(
     name: string,
     engine: ContainerEngineId,
-    id?: string,
+    id: string,
   ) {
     const local = placement(engine);
     const ready = await local.available();
@@ -357,27 +438,37 @@ export function createContainers(ports: Ports = {}) {
         engine,
         image,
       );
-    const started = await local.startAgain(name, specFor, id);
-    // Only the shared account can run (`usersFor`), so that is its access.
-    return joined(local, started.name, engine, "shared-account");
+    return serial(`${engine} ${name}`, async () => {
+      const started = await local.startAgain(name, specFor, id);
+      // Only the shared account can run (`usersFor`), so that is its access.
+      return joined(local, started, engine, "shared-account");
+    });
   }
 
-  /** A container just started: running by the engine's own list, and a host of World. */
+  /**
+   * A container just started: running by the engine's own list, and a host
+   * of World. It is found by the id the engine answered with, never by its
+   * name, which a container made since could hold (R2-B3).
+   */
   async function joined(
     local: ContainerPlacement,
-    startedName: string,
+    started: ContainerRef,
     engine: ContainerEngineId,
     access: ShareAccess,
   ) {
+    const running = async () =>
+      (await local.list()).find(
+        ({ id, name, state }) =>
+          name === started.name &&
+          sameInstance(id, started.id) &&
+          state === "running",
+      );
     // `run --detach` answers with an id even when the container exits at
     // once; only the engine's own list says it is running.
-    // Docker lists short ids, so the container is found by its name.
-    const status = (await local.list()).find(
-      ({ name }) => name === startedName,
-    );
-    if (status?.state !== "running")
+    const status = await running();
+    if (!status)
       throw new PlacementError(
-        `The container stopped right after it started; ${CONTAINER_ENGINE_LABELS[engine]}'s log for ${startedName} says why.`,
+        `The container stopped right after it started; ${CONTAINER_ENGINE_LABELS[engine]}'s log for ${started.name} says why.`,
       );
     if (!ports.hosts) return { container: status };
     try {
@@ -386,43 +477,70 @@ export function createContainers(ports: Ports = {}) {
         engine,
         status.shareId,
         access,
+        { id: status.id, current: async () => Boolean(await running()) },
       );
       return { container: status, connection_id: connectionId };
-    } catch {
+    } catch (error) {
+      if (error instanceof PlacementError) throw error;
       throw new PlacementError(
-        `${startedName} is running, but World couldn't add it as a host; remove the container and start it again (its workspace is kept).`,
+        `${started.name} is running, but World couldn't add it as a host; remove the container and start it again (its workspace is kept).`,
       );
     }
   }
 
+  /** Removes the container the person saw, then its host; never another's (R2-B3, R2-C2). */
+  async function destroy(engine: ContainerEngineId, name: string, id?: string) {
+    const person = ports.sharedWith?.(engine, name) ?? null;
+    if (person)
+      throw new PlacementError(
+        `This container is shared with ${person}; revoke the share first.`,
+      );
+    const local = placement(engine);
+    await serial(`${engine} ${name}`, async () => {
+      let removed: ContainerRef;
+      try {
+        removed = await local.destroy(name, id);
+      } catch (error) {
+        // The container is gone even though its key stayed: its host goes
+        // too, and the key is said.
+        if (error instanceof HostKeyKept && ports.hosts)
+          await removeShareHost(ports.hosts, engine, name, error.removed.id);
+        throw error;
+      }
+      if (ports.hosts)
+        await removeShareHost(ports.hosts, engine, name, removed.id);
+    });
+  }
+
   async function handle(method: string, input: unknown): Promise<unknown> {
+    if (!WHILE_OFF.has(method) && ports.enabled && !(await ports.enabled()))
+      throw new PlacementError(SHARING_OFF);
     try {
       return await dispatch(method, input);
     } finally {
       // The engine is the source of record: what an action did, or failed to
-      // do, is read back and published for every view.
-      if (ACTIONS.has(method)) await inventory.refresh();
+      // do, is read back and published for every view. The reply doesn't
+      // wait for it: a slow engine elsewhere never holds an action's answer
+      // (R2-C12), and the read starts after the action, in line with every
+      // other read, so it never publishes an older one (R2-B2).
+      if (ACTIONS.has(method)) void inventory.refresh();
     }
   }
 
   async function dispatch(method: string, input: unknown): Promise<unknown> {
     const params = asParams(input);
     if (method === "world.containers.list") {
-      const all = params.engine === undefined;
-      const listing = await listAll(all ? undefined : await engineFor(params));
-      // A look at every engine is also World's own read of them.
-      if (all) {
-        ports.egress?.reconcile(listing.containers);
-        inventory.seen(publishedOf(listing));
-      }
-      return listing;
+      // A view asked to look: World reads the engines, in line with every
+      // other read, and answers once that read is published.
+      await inventory.look();
+      return described();
     }
     if (method === "world.containers.build_cancel") {
       if (!(await build.cancel()))
         throw new PlacementError("No image build is running.");
       return { ok: true };
     }
-    const engine = await engineFor(params);
+    const engine = engineFor(params);
     if (method === "world.containers.build_image")
       return handleBuildImage({
         engine,
@@ -455,24 +573,21 @@ export function createContainers(ports: Ports = {}) {
     const name = params.name;
     if (typeof name !== "string")
       throw new PlacementError("Name the container.");
-    if (method === "world.containers.start_again")
-      return startAgain(name, engine, chosenId(params));
-    const local = placement(engine);
     const id = chosenId(params);
-    if (method === "world.containers.stop") await local.stop(name, id);
-    else if (method === "world.containers.destroy") {
-      const person = ports.sharedWith?.(engine, name) ?? null;
-      if (person)
-        throw new PlacementError(
-          `This container is shared with ${person}; revoke the share first.`,
-        );
-      await local.destroy(name, id);
-      if (ports.hosts) await removeShareHost(ports.hosts, engine, name);
-    } else throw new PlacementError(`World has no containers verb ${method}.`);
+    if (method === "world.containers.start_again") {
+      if (!id) throw new PlacementError("Name the container by its id.");
+      return startAgain(name, engine, id);
+    }
+    if (method === "world.containers.stop")
+      await serial(`${engine} ${name}`, () => placement(engine).stop(name, id));
+    else if (method === "world.containers.destroy")
+      await destroy(engine, name, id);
+    else throw new PlacementError(`World has no containers verb ${method}.`);
     return { ok: true };
   }
 
   return {
+    /** World's own calls (sharing's containment); a browser's go through `rpc`. */
     handle,
     /** The engines' containers and the image build, as World publishes them. */
     inventory,
@@ -483,11 +598,21 @@ export function createContainers(ports: Ports = {}) {
     },
     rpc: (async ({ id, method, params, sendError, sendReply }) => {
       try {
+        requireTarget(method, asParams(params));
         sendReply({ id, result: await handle(method, params) }, method);
       } catch (error) {
         sendError(`${method}-error`, new Error(plain(error)));
       }
     }) satisfies FeatureRpcHandler,
+  };
+}
+
+/** The published rows in the shape the list reply has always had. */
+function publishedRows(published: WorldShareContainers) {
+  return {
+    containers: published.containers,
+    unavailable: published.unavailable,
+    images: published.images,
   };
 }
 

@@ -1,30 +1,30 @@
-import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
+import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
-  existsSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { openPrivateDurableStorage } from "../assistant/durable-storage";
-import { openTaskStorage } from "../assistant/task-storage";
-import { validateSavedTasks } from "../assistant/tasks";
-import { migrateWorldDatabase } from "./world-schema";
-import { dataPathCatalog, declareData, storageCatalog } from "./catalog";
-import { resolveDataPaths } from "../config/data-paths";
-import {
-  browserKeys,
-  memorySources,
-} from "../../../scripts/storage-catalog-sources";
 import {
   catalogNotes,
   updateCatalogNotes,
 } from "../../../scripts/storage-catalog";
+import {
+  browserKeys,
+  memorySources,
+} from "../../../scripts/storage-catalog-sources";
+import { openPrivateDurableStorage } from "../assistant/durable-storage";
+import { openTaskStorage } from "../assistant/task-storage";
+import { validateSavedTasks } from "../assistant/tasks";
+import { resolveDataPaths } from "../config/data-paths";
+import { dataPathCatalog, declareData, storageCatalog } from "./catalog";
+import { migrateWorldDatabase } from "./world-schema";
 
 const catalogRule =
   "Follow AGENTS.md's Storage catalog rule: list added or altered data in server/src/storage/catalog.ts with its owner, identity and limit; prefer an existing store; new tables or data files need the owner's approval in the mandate; never automatically trim user data.";
@@ -162,6 +162,42 @@ test("catalog metadata is complete, unique and refers to existing owning code", 
   }
   const notes = readFileSync(catalogNotes, "utf8");
   expect(notes, catalogRule).toBe(updateCatalogNotes(notes));
+});
+
+test("a shared container's two volumes are separate declarations, each with its files, limits and disposal", () => {
+  const volume = (name: string) =>
+    storageCatalog.filter(
+      (entry) =>
+        entry.store === "container volume" && entry.locations.includes(name),
+    );
+  const [workspace, key] = [
+    volume("herdr-world-share-<share-id>"),
+    volume("herdr-world-share-<share-id>.key"),
+  ];
+  expect(workspace).toHaveLength(1);
+  expect(key).toHaveLength(1);
+  expect(workspace[0]).not.toBe(key[0]);
+  // The workspace: the two files World writes, their locks and limits, and
+  // that disposal is the person's, with the command World lists.
+  for (const words of [
+    "tasks.json (at most 512 KiB)",
+    "drivers.json (at most 256 KiB)",
+    "<name>.lock",
+    "exclusive flock",
+    "never trims or deletes it",
+    "docker volume rm herdr-world-share-<share-id>",
+  ])
+    expect(`${workspace[0]?.meaning} ${workspace[0]?.limit}`).toContain(words);
+  expect(workspace[0]?.meaning).toContain("never holds the SSH host key");
+  // The key: what removes it, what keeps it, and what a partial removal does.
+  for (const words of [
+    "Start removes a key left",
+    "a stop keeps it",
+    "partial removal",
+    "docker volume rm herdr-world-share-<share-id>.key",
+    "failed or restarted World",
+  ])
+    expect(key[0]?.limit).toContain(words);
 });
 
 test("declareData is an inert feature declaration seam", () => {

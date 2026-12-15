@@ -45,6 +45,21 @@ function toolsFor(target: CopyTarget, ports: CopyInPorts) {
   };
 }
 
+/**
+ * A push preview: a refused one carries only its item, status and reason
+ * (review R3-4), never what it would change, so nothing the scan refused,
+ * not even a line or a path, reaches the reply or a view.
+ */
+function withChange(
+  item: PushItem,
+  verdict: { status: PushPreview["status"]; reason?: string },
+  change: PushPreview["change"],
+  expected: PushPreview["expected"],
+): PushPreview {
+  if (verdict.status === "refused") return { item, ...verdict };
+  return { item, ...verdict, change, expected };
+}
+
 /** What would change if `item` were pushed into the target container. */
 export function previewPush(
   item: PushItem,
@@ -56,20 +71,20 @@ export function previewPush(
     try {
       if (item.kind === "repository") {
         const plan = await planRepositoryPush(item, ports, update);
-        return {
+        return withChange(
           item,
-          ...repositoryPushVerdict(plan),
-          change: plan.change,
-          expected: plan.expected,
-        };
+          repositoryPushVerdict(plan),
+          plan.change,
+          plan.expected,
+        );
       }
       const plan = await planFilePush(item, ports, update, dir);
-      return {
+      return withChange(
         item,
-        ...filePushVerdict(plan),
-        change: plan.change,
-        expected: plan.expected,
-      };
+        filePushVerdict(plan),
+        plan.change,
+        plan.expected,
+      );
     } catch (error) {
       return { item, ...failureOf(error, "World couldn't look at this item.") };
     }
@@ -100,7 +115,7 @@ export function applyPush(
           destination: plan.dest,
         };
       }
-      const { plan, pushed } = await applyFilePush(
+      const { plan, pushed, note } = await applyFilePush(
         request.item,
         request.expected,
         ports,
@@ -109,6 +124,7 @@ export function applyPush(
       return {
         item,
         status: pushed ? "done" : "unchanged",
+        ...(note ? { note } : {}),
         change: plan.change,
         destination: plan.dest,
       };

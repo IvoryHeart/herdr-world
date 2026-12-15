@@ -678,8 +678,8 @@ function NeedsYouAgentView({
   onReviewed,
   gate,
 }: NeedsYouAgentProps & { gate: ShareDriveGate | null }) {
-  // A shared container's agent takes answers only from its driver.
-  const notDriving = gate !== null && !gate.typing;
+  // A shared container's agent takes answers only as World's service allows.
+  const notDriving = gate !== null && !gate.approve.allowed;
   // Read again when the stop moves on, so the report and the mark agree.
   const read = useConversationRead(leaf, true, stop);
   const conversation = read.conversation;
@@ -706,7 +706,7 @@ function NeedsYouAgentView({
   };
   const answer = async (key: string, text?: string) => {
     const client = owner();
-    if (!prompt || !client || answering) return;
+    if (!prompt || !client || answering || notDriving) return;
     setAnswering(true);
     setNotice("");
     try {
@@ -830,7 +830,7 @@ function NeedsYouAgentView({
         }
         agent={name}
         answering={answering || notDriving}
-        notice={(notDriving ? gate.reason : "") || notice}
+        notice={(notDriving ? gate.approve.reason : "") || notice}
         onAnswer={(key, text) => void answer(key, text)}
         onOpenTerminal={onOpenTerminal}
         onTrust={(choice) => void trust(choice)}

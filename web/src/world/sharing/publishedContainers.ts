@@ -2,7 +2,11 @@ import type {
   PublishedContainer,
   WorldShareContainers,
 } from "../../../../shared/shareContainers";
-import type { ContainersList, SharedContainer } from "./containersReply";
+import type {
+  ContainersList,
+  ContainersWords,
+  SharedContainer,
+} from "./containersReply";
 
 const sharedContainer = (container: PublishedContainer): SharedContainer => ({
   engine: container.engine,
@@ -17,25 +21,29 @@ const sharedContainer = (container: PublishedContainer): SharedContainer => ({
 });
 
 /**
- * What the Containers screens show: the containers, the engines that didn't
- * answer and the image build come from what World published (one value for
- * every browser and the CLI); the protections, harnesses and what a build
- * downloads are the service's static words from its last reply. Before World
- * has published an inventory, the reply's own are shown.
+ * What the Containers screens show: the containers, kept volumes, the
+ * engines that didn't answer and the image build come only from what World
+ * published (one value for every browser and the CLI); the protections,
+ * harnesses and what a build downloads are the service's fixed words. Until
+ * World has published an inventory there is nothing to show, never a reply
+ * of the window's own (R2-B2).
  */
 export function inventoryList(
-  reply: ContainersList,
+  words: ContainersWords | null,
   published: WorldShareContainers | undefined,
-): ContainersList {
-  if (!published) return reply;
+): ContainersList | null {
+  if (!words || !published) return null;
   return {
-    ...reply,
+    hardening: words.hardening,
+    harnesses: words.harnesses,
     containers: published.containers.map(sharedContainer),
     unavailable: published.unavailable,
+    retained: published.retained,
+    omitted: published.omitted,
     image: {
       engines: published.images,
       building: published.building,
-      note: reply.image.note,
+      note: words.image.note,
     },
   };
 }

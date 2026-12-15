@@ -27,6 +27,8 @@ export type ShareTaskRow = {
   running: { by: string; help: boolean; mine: boolean } | null;
   branch: string;
   revision: number;
+  /** Its branch and worktree are still being made: nobody can act on it yet. */
+  creating: boolean;
 };
 
 /** The rows of one task, for one viewer. */
@@ -49,6 +51,7 @@ function shareTaskRow(task: ShareTask, me: Person): ShareTaskRow {
       : null,
     branch: task.branch,
     revision: task.revision,
+    creating: task.creating !== undefined,
   };
 }
 
@@ -60,6 +63,7 @@ export const shareTaskRows = (list: ShareTasksAt, me: Person): ShareTaskRow[] =>
 export function shareTaskLine(row: ShareTaskRow): string {
   return [
     `${row.title} — ${row.owner}${row.mine ? " (you)" : ""}`,
+    ...(row.creating ? ["being created"] : []),
     ...(row.offeredTo
       ? [`offered to ${row.offeredTo}${row.offeredToMe ? " (you)" : ""}`]
       : []),

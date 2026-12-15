@@ -1,41 +1,42 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
-import { parseWorldShareContainers } from "../../../shared/shareContainers";
-import { publishedShares } from "../../../shared/shareGrants";
-import { parseWorldShareTasks } from "../../../shared/shareTasks";
+
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
+import { parseHostGrouping } from "../../../shared/hostGrouping";
+import { parseWorldHarnesses } from "../../../shared/hostHarnesses";
+import { parseRelations } from "../../../shared/relations";
+import { parseWorldShareContainers } from "../../../shared/shareContainers";
+import { parseShareInvite, publishedShares } from "../../../shared/shareGrants";
+import { parseWorldShareTasks } from "../../../shared/shareTasks";
+import { parseTownSections } from "../../../shared/townSections";
+import {
+  keepAppearance,
+  parseWorldAppearance,
+} from "../../../shared/worldAppearance";
 import {
   WORLD_ACTIONS,
   WORLD_OBJECT_KINDS,
   type WorldAction,
   type WorldHostAuthority,
 } from "../../../shared/worldFacts";
-import { parseWorldPullRequests } from "../../../shared/worldPullRequests";
-import { parseWorldHarnesses } from "../../../shared/hostHarnesses";
-import { parseTownSections } from "../../../shared/townSections";
+import { parseWorldGroups } from "../../../shared/worldGroups";
+import { parseWorldInterest } from "../../../shared/worldInterest";
+import { parseWorldPins } from "../../../shared/worldPins";
 import { parseWorldProfiles } from "../../../shared/worldProfiles";
+import { parseWorldPullRequests } from "../../../shared/worldPullRequests";
 import type { ConnectionLifecycleState } from "../api";
 import type { Pane, PaneLayout, Tab, Workspace } from "../types";
-import { parseHostGrouping } from "../../../shared/hostGrouping";
-import { parseWorldPins } from "../../../shared/worldPins";
-import {
-  keepAppearance,
-  parseWorldAppearance,
-} from "../../../shared/worldAppearance";
-import { parseRelations } from "../../../shared/relations";
-import { parseWorldInterest } from "../../../shared/worldInterest";
-import { parseWorldGroups } from "../../../shared/worldGroups";
-import { parseWorldNeedsYou } from "./worldNeedsYou";
-import { parseWorldFinished } from "./worldFinished";
-import { parseWorldCommands, parseWorldUiSettings } from "./worldReplica";
 import type {
   WorldRuntimeConnection,
+  WorldRuntimeCoverage,
   WorldRuntimeNavigation,
   WorldRuntimeState,
-  WorldRuntimeCoverage,
   WorldRuntimeStatusCounts,
   WorldRuntimeWatchAdmission,
   WorldRuntimeWorkspaceCoverage,
 } from "./runtimeStore";
+import { parseWorldFinished } from "./worldFinished";
+import { parseWorldNeedsYou } from "./worldNeedsYou";
+import { parseWorldCommands, parseWorldUiSettings } from "./worldReplica";
 
 const MAX_WORKSPACE_COVERAGE = 512;
 
@@ -379,6 +380,7 @@ export function parseWorldSnapshotResult(
   const harnesses = parseWorldHarnesses(item.harnesses);
   const shareTasks = parseWorldShareTasks(item.share_tasks);
   const shares = publishedShares(item.shares);
+  const shareInvite = parseShareInvite(item.share_invite);
   const shareContainers = parseWorldShareContainers(item.share_containers);
   const sections = parseTownSections(item.sections);
   return {
@@ -412,6 +414,12 @@ export function parseWorldSnapshotResult(
     ...(shareTasks ? { shareTasks } : {}),
     shareDrivers: item.share_drivers,
     ...(shares ? { shares } : {}),
+    ...(typeof item.shares_older_revoked === "number" &&
+    Number.isSafeInteger(item.shares_older_revoked) &&
+    item.shares_older_revoked > 0
+      ? { sharesOlderRevoked: item.shares_older_revoked }
+      : {}),
+    ...(shareInvite ? { shareInvite } : {}),
     ...(shareContainers ? { shareContainers } : {}),
     ...(sections ? { sections } : {}),
     commands: parseWorldCommands(item.commands),
@@ -446,6 +454,7 @@ export function keepPublished(
       | "shareTasks"
       | "shareDrivers"
       | "shares"
+      | "shareInvite"
       | "shareContainers"
       | "sections",
   >(
@@ -466,6 +475,7 @@ export function keepPublished(
     shareTasks: keep("shareTasks"),
     shareDrivers: keep("shareDrivers"),
     shares: keep("shares"),
+    shareInvite: keep("shareInvite"),
     shareContainers: keep("shareContainers"),
     sections: keep("sections"),
     appearance: keepAppearance(before.appearance, next.appearance),
@@ -489,5 +499,7 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.shareTasks === before.shareTasks &&
   next.shareDrivers === before.shareDrivers &&
   next.shares === before.shares &&
+  next.sharesOlderRevoked === before.sharesOlderRevoked &&
+  next.shareInvite === before.shareInvite &&
   next.shareContainers === before.shareContainers &&
   next.sections === before.sections;

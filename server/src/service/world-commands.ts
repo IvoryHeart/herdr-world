@@ -1,106 +1,105 @@
-import { containerKey } from "./world-ask-peers";
-import type { InventorySlot } from "../containers/inventory";
-import type { SharingSlot } from "../share/grants/compose";
-import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
-import { HostReachPublication } from "../host-access/reach";
-import type { PublishedHostReach } from "../../../shared/hostGrouping";
-import type { PullRequestWatch } from "../world/pull-request-watch";
-import type { HarnessWatch } from "../world/harness-watch";
-import type { MemoryWatch } from "../world/memory-watch";
-import { composeShareDrivers } from "../share/drivers/compose";
-import type { ShareSource } from "../share/source";
-import { composeShareTasks } from "../share/tasks/compose";
-import {
-  observatoryCountsKey,
-  observatorySectionCounts,
-} from "../world/observatory-sections";
-import type { UsageLimit } from "../../../shared/usage";
-import { createWorldAgentCommands } from "./world-agent-commands";
-import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
-import type { GuiSettingsStore } from "../config/gui-settings";
-import type { ConnectionManager } from "../connections/manager";
-import type { LegacyConnectionRuntime } from "../connections/runtime";
-import { CoreOperationRefused, renameCoreRoom } from "../herdr-core/operations";
-import type { CoreRpcServices } from "../rpc/core";
-import type { ObservedSnapshots } from "../rpc/context";
-import {
-  commandSettled,
-  WorldCommandRefused,
-  WorldCommands,
-  type PublishedCommand,
-  type AppearanceField,
-  type WorldCommandEntity,
-  type WorldCommandInput,
-} from "../world/commands";
-import type {
-  CliActor,
-  LedgerChange,
-  LedgerStore,
-} from "../world/world-ledger";
-import type { AgentsPort } from "../storage/agent-store";
-import {
-  needsYou,
-  type NeedsYouAsk,
-  type NeedsYouConnection,
-} from "../../../shared/needsYou";
-import {
-  waitingSinceOf,
-  worldFinished,
-  type FinishSeen,
-} from "../../../shared/worldFinished";
-import type { DeskRecord } from "../../../shared/deskState";
-import { askSessionFingerprint } from "../world/world-cli-actor";
-import { createWorldRenames } from "./world-rename";
-import { createWorldInterest } from "./world-interest";
-import { createWorldPins } from "./world-pins";
-import { createWorldColours } from "./world-colours";
-import { createWorldMoves, type WorldMovePorts } from "./world-moves";
-import { createWorldOrder } from "./world-order";
-import { createCommandHistory, recordOf } from "./world-command-history";
 import { randomUUID } from "node:crypto";
-import type { BoardStorePort } from "../world/board-store";
-import { observationWrites } from "../world/observation-writes";
-import type { createAgentRecords } from "../world/agent-records";
-import {
-  createSettingCommands,
-  settingCommandSummary,
-  settingValue,
-  type SettingCommandInput,
-  type SettingCommandRecord,
-} from "../world/setting-commands";
+import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
+import type { DeskRecord } from "../../../shared/deskState";
+import type { PublishedHostReach } from "../../../shared/hostGrouping";
 import {
   endpointAnchors,
+  type GroupingProfile,
   publishedHostGrouping,
   RUNTIME_GROUPING_SETTING_KEY,
-  type GroupingProfile,
 } from "../../../shared/hostGrouping";
 import {
-  publishedPins,
-  type PinsConnection,
-  type SavedPins,
-  type WorldPins,
-} from "../../../shared/worldPins";
-import { tabCardKey, hostColorKey } from "../../../shared/terminalColor";
+  type NeedsYouAsk,
+  type NeedsYouConnection,
+  needsYou,
+} from "../../../shared/needsYou";
+import { hostColorKey, tabCardKey } from "../../../shared/terminalColor";
 import {
   placeSectionsOf,
   type TownSectionCounts,
   universitySections,
 } from "../../../shared/townSections";
+import type { UsageLimit } from "../../../shared/usage";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import {
-  publishedProfiles,
+  type FinishSeen,
+  waitingSinceOf,
+  worldFinished,
+} from "../../../shared/worldFinished";
+import { publishedGroups } from "../../../shared/worldGroups";
+import { publishedInterest } from "../../../shared/worldInterest";
+import {
+  type PinsConnection,
+  publishedPins,
+  type SavedPins,
+  type WorldPins,
+} from "../../../shared/worldPins";
+import {
   type ProfileInputs,
+  publishedProfiles,
 } from "../../../shared/worldProfiles";
 import type { ProfilesDocument } from "../agent/profile-store";
+import type { GuiSettingsStore } from "../config/gui-settings";
+import type { ConnectionManager } from "../connections/manager";
+import type { LegacyConnectionRuntime } from "../connections/runtime";
+import type { InventorySlot } from "../containers/inventory";
+import { CoreOperationRefused, renameCoreRoom } from "../herdr-core/operations";
+import { HostReachPublication } from "../host-access/reach";
+import type { ObservedSnapshots } from "../rpc/context";
+import type { CoreRpcServices } from "../rpc/core";
+import { composeShareDrivers } from "../share/drivers/compose";
+import type { SharingSlot } from "../share/grants/compose";
+import type { ShareSource } from "../share/source";
+import { composeShareTasks } from "../share/tasks/compose";
+import type { AgentsPort } from "../storage/agent-store";
+import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
+import type { createAgentRecords } from "../world/agent-records";
+import type { BoardStorePort } from "../world/board-store";
+import {
+  type AppearanceField,
+  commandSettled,
+  type PublishedCommand,
+  type WorldCommandEntity,
+  type WorldCommandInput,
+  WorldCommandRefused,
+  WorldCommands,
+} from "../world/commands";
+import { groupSnapshotObservations } from "../world/group-observations";
+import type { HarnessWatch } from "../world/harness-watch";
+import type { MemoryWatch } from "../world/memory-watch";
+import { observationWrites } from "../world/observation-writes";
+import {
+  observatoryCountsKey,
+  observatorySectionCounts,
+} from "../world/observatory-sections";
+import type { PullRequestWatch } from "../world/pull-request-watch";
+import { publishedRelations } from "../world/relations";
+import {
+  createSettingCommands,
+  type SettingCommandInput,
+  type SettingCommandRecord,
+  settingCommandSummary,
+  settingValue,
+} from "../world/setting-commands";
+import { askSessionFingerprint } from "../world/world-cli-actor";
+import type {
+  CliActor,
+  LedgerChange,
+  LedgerStore,
+} from "../world/world-ledger";
+import { createWorldAgentCommands } from "./world-agent-commands";
 import {
   appearanceInputs,
   boardAppearanceOf,
   boardRelationsOf,
 } from "./world-appearance";
-import { publishedRelations } from "../world/relations";
-import { publishedInterest } from "../../../shared/worldInterest";
-import { publishedGroups } from "../../../shared/worldGroups";
-import { groupSnapshotObservations } from "../world/group-observations";
+import { createWorldColours } from "./world-colours";
+import { createCommandHistory, recordOf } from "./world-command-history";
+import { createWorldInterest } from "./world-interest";
+import { createWorldMoves, type WorldMovePorts } from "./world-moves";
+import { createWorldOrder } from "./world-order";
+import { createWorldPins } from "./world-pins";
+import { createWorldRenames } from "./world-rename";
 
 const RECONNECTED = "The host reconnected; look again and retry.";
 /** How World's history names a rename Herdr's agent auto-rename asked for. */
@@ -266,7 +265,6 @@ export function composeWorldPublication(
   const sharing: SharingSlot & InventorySlot = {
     service: null,
     containers: null,
-    containerKey,
     person: async () => (await shareTasks?.person()) ?? null,
   };
   // Who drives a share's terminals: published as `share_drivers`.
@@ -467,7 +465,18 @@ export function composeWorldPublication(
           ? { share_containers: sharing.containers.published() }
           : {}),
         // Each share with another person (shared/shareGrants.ts).
-        ...(sharing.service ? { shares: sharing.service.published() } : {}),
+        ...(sharing.service
+          ? {
+              shares: sharing.service.published(),
+              // Where an invitation can go now (shared/shareGrants.ts).
+              share_invite: sharing.service.eligibility(connections),
+            }
+          : {}),
+        // How many older revoked shares stay stored outside the snapshot;
+        // `world.shares.revoked` reads them.
+        ...(sharing.service?.olderRevokedCount()
+          ? { shares_older_revoked: sharing.service.olderRevokedCount() }
+          : {}),
         // Each host's Apartments counts, beside the whole town's.
         ...(apartments && perHost && grouping!.hosts.length > 1
           ? { apartments: { ...apartments, hosts: perHost.counts } }

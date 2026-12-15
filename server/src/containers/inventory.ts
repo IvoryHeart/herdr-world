@@ -10,10 +10,13 @@
  * scheduler, one read per interval, only while there is a reason to look:
  * this World has a shared container or an active share, an image is being
  * built, or a view asked a short while ago. A person who never shares has
- * none of these, so no engine is ever called for them.
+ * none of these, so no engine is ever called for them; and while sharing is
+ * off (settings.json `ui.sharing`) the watch is never armed and stops at its
+ * next turn.
  */
-import type { Scheduler } from "../service/clock";
+
 import type { WorldShareContainers } from "../../../shared/shareContainers";
+import type { Scheduler } from "../service/clock";
 
 /**
  * How often the watch reads the engines while there is a reason.
@@ -25,6 +28,12 @@ export const INVENTORY_INTERVAL_MS = 30_000;
  * @internal Tests drive the watch by it.
  */
 export const INVENTORY_LOOK_MS = 120_000;
+/**
+ * The longest one read of every engine may take before World gives up on
+ * it and keeps the last value; each engine call has its own shorter limit.
+ * @internal Tests drive the deadline by it.
+ */
+export const INVENTORY_DEADLINE_MS = 90_000;
 
 export type InventoryPorts = {
   /** Reads every engine now; the engine's answer, never a guess. */
@@ -36,6 +45,8 @@ export type InventoryPorts = {
   scheduler?: Scheduler;
   /** Whether this World has anything shared, apart from what the last read showed. */
   hasShares?(): boolean;
+  /** Whether the owner turned sharing on; absent, it is. */
+  enabled?(): Promise<boolean>;
 };
 
 export type ContainerInventory = ReturnType<typeof createContainerInventory>;
@@ -77,25 +88,67 @@ export function createContainerInventory(ports: InventoryPorts) {
     );
   }
 
+  /** Runs `then` while sharing is on: at once when nothing can turn it off. */
+  const whenOn = (then: () => void): Promise<void> | undefined => {
+    if (!ports.enabled) {
+      then();
+      return;
+    }
+    return ports.enabled().then((on) => {
+      if (on) then();
+    });
+  };
+
   function arm() {
     if (stopped || timer || !ports.scheduler || !reason()) return;
     timer = ports.scheduler.schedule(() => {
       timer = null;
-      void refresh().finally(arm);
+      void whenOn(() => void refresh().finally(armIfOn));
     }, INVENTORY_INTERVAL_MS);
     // A pending watch alone never keeps the service alive.
     (timer as { unref?(): void }).unref?.();
   }
 
+  /** One read, given up at the deadline (the scheduler's), never adopted after. */
+  function bounded(): Promise<WorldShareContainers> {
+    const read = ports.read();
+    const { scheduler } = ports;
+    if (!scheduler) return read;
+    return new Promise((resolve, reject) => {
+      const timer = scheduler.schedule(
+        () => reject(new Error("the engines didn't answer in time")),
+        INVENTORY_DEADLINE_MS,
+      );
+      (timer as { unref?(): void }).unref?.();
+      read.then(
+        (value) => {
+          timer.cancel();
+          resolve(value);
+        },
+        (error: unknown) => {
+          timer.cancel();
+          reject(error);
+        },
+      );
+    });
+  }
+
+  /** Arms the watch only while sharing is on. */
+  function armIfOn() {
+    return whenOn(arm);
+  }
+
   /**
-   * Reads the engines now and publishes a change. One read runs at a time; a
-   * call made while one runs gets a read that starts after it, so what an
-   * action just did is never missed.
+   * Reads the engines now and publishes a change. Every read, whoever asked
+   * (an action, a view, the watch), goes through here: one runs at a time,
+   * and a call made while one runs gets a read that starts after it. So
+   * reads are adopted in the order they started, an action's read-back
+   * always started after the action, and an older read never overwrites a
+   * newer one (R2-B2).
    */
   function refresh(): Promise<void> {
     if (!running) {
-      running = ports
-        .read()
+      running = bounded()
         .then(adopt, () => {
           // A read that fails keeps the last value; the next one tries again.
         })
@@ -117,18 +170,24 @@ export function createContainerInventory(ports: InventoryPorts) {
     /** After an action: read now. The watch continues while there is a reason. */
     async refresh() {
       await refresh();
-      arm();
+      await armIfOn();
     },
-    /** A view read the engines itself (`list`): store that read and keep looking a while. */
-    seen(read: WorldShareContainers) {
+    /**
+     * A view asked to look (`list`): read now, in line, and keep looking a
+     * while. A look while sharing is off reads nothing and arms nothing.
+     */
+    async look() {
+      if (ports.enabled && !(await ports.enabled())) return;
       lookUntil = ports.now() + INVENTORY_LOOK_MS;
-      adopt(read);
+      await refresh();
       arm();
     },
-    /** Start watching if this World already has something shared. */
+    /** Start watching if sharing is on and this World already has something shared. */
     start() {
-      if (ports.hasShares?.() && !value) void refresh().finally(arm);
-      else arm();
+      return whenOn(() => {
+        if (ports.hasShares?.() && !value) void refresh().finally(arm);
+        else arm();
+      });
     },
     stop() {
       stopped = true;

@@ -14,6 +14,8 @@ import { declare, policies, result } from "./declaration";
 const exactly = (fields: Parameters<typeof Type.Object>[0]) =>
   Type.Object(fields, { additionalProperties: false });
 const askId = Type.String({ minLength: 1, maxLength: 200 });
+/** The sharer's revision of the share a question was listed under. */
+const terms = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
 
 const LIVE_GRANT = "verified identity and a live grant at this generation";
 
@@ -71,7 +73,12 @@ export const peerVerbs = [
   declare(
     "peer",
     "asks.list",
-    exactly({}),
+    exactly({
+      /** Where the page starts: the time and id of the last one read. */
+      after: Type.Optional(
+        Type.String({ pattern: "^\\d{1,15}:[a-z0-9][a-z0-9_-]{0,63}$" }),
+      ),
+    }),
     result,
     "read",
     policies({ remote_world: "allow" }),
@@ -83,6 +90,7 @@ export const peerVerbs = [
     "asks.answer",
     exactly({
       id: askId,
+      terms,
       answer: Type.String({
         minLength: 1,
         maxLength: PEER_LIMITS.answerCharacters,
@@ -97,7 +105,7 @@ export const peerVerbs = [
   declare(
     "peer",
     "asks.dismiss",
-    exactly({ id: askId }),
+    exactly({ id: askId, terms }),
     result,
     "reconcilable",
     policies({ remote_person: "allow" }),

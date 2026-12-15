@@ -4,14 +4,16 @@ import {
   mkdtemp,
   readdir,
   realpath,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyIn, type CopyInPorts } from "./copy-in";
-import { QUIET_WRITE } from "./git-history";
+import { copyInSummary } from "../features/containers/copy-in";
+import { type CopyInPorts, copyIn } from "./copy-in";
 import type { CopyProcessOptions } from "./copy-process";
+import { QUIET_WRITE } from "./git-history";
 import { fakeCopyProcess, insideCommand } from "./testing/copy-process";
 
 const COMMIT = "c".repeat(40);
@@ -42,9 +44,12 @@ type Rule = (
  * A git that knows one repository with a clean `main`, and a container
  * where nothing exists yet; `rule` answers first when it returns a reply.
  */
-function world(rule: Rule = () => undefined) {
+function world(rule: Rule = () => undefined, message = "Add the service") {
   const top = join(home, "src", "checkout-api");
   const content = new TextEncoder().encode("export const ok = 1;\n");
+  const commit = new TextEncoder().encode(
+    `tree ${"e".repeat(40)}\nauthor Dev <dev@example.test> 0 +0000\ncommitter Dev <dev@example.test> 0 +0000\n\n${message}\n`,
+  );
   return fakeCopyProcess(async (argv, options) => {
     const own = rule(argv, options);
     if (own) return own;
@@ -53,6 +58,19 @@ function world(rule: Rule = () => undefined) {
       if (argv.includes("--verify")) return { stdout: `${COMMIT}\n` };
       if (argv.includes("ls-tree"))
         return { stdout: `100644 blob ${BLOB} ${content.length}\tsrc/ok.ts\0` };
+      if (
+        argv.includes("cat-file") &&
+        options.stdin &&
+        "text" in options.stdin &&
+        options.stdin.text === `${COMMIT}\n`
+      )
+        return {
+          stdout: Buffer.concat([
+            new TextEncoder().encode(`${COMMIT} commit ${commit.length}\n`),
+            commit,
+            new Uint8Array([10]),
+          ]),
+        };
       if (argv.includes("cat-file"))
         return {
           stdout: Buffer.concat([
@@ -168,6 +186,103 @@ test("a secret refuses only its own item, by path and kind, and the next item st
     (call) => insideCommand(call.argv)[0] === "dd",
   );
   expect(sends).toHaveLength(1);
+  expect(await readdir(temp)).toEqual([]);
+});
+
+/** The commands sent into the container that write there. */
+const containerWrites = (calls: { argv: string[] }[]) =>
+  calls
+    .map((call) => insideCommand(call.argv))
+    .filter((command) =>
+      ["dd", "mkdir", "ln", "mv", "git"].includes(command[0] ?? ""),
+    );
+
+test("a secret only in the tip commit's message refuses the repository before anything is written in the container, and neither the reason nor the history holds it", async () => {
+  const fake = world(undefined, `Deploy with ${token}`);
+  const [result] = await copyIn(
+    [
+      {
+        kind: "repository",
+        path: join(home, "src", "checkout-api"),
+        branch: "main",
+      },
+    ],
+    target,
+    ports(fake.process),
+  );
+  expect(result).toMatchObject({
+    status: "refused",
+    reason: `World found what looks like a secret, so this wasn't copied: commit ${COMMIT.slice(0, 12)}: Slack token.`,
+  });
+  expect(containerWrites(fake.calls)).toEqual([]);
+  expect(fake.calls.some((call) => call.argv.includes("bundle"))).toBe(false);
+  if (!result) throw new Error("no result");
+  const history = copyInSummary(result, "herdr-world-share-demo");
+  expect(`${result.reason} ${history}`).not.toContain(token);
+  expect(await readdir(temp)).toEqual([]);
+});
+
+test("an archive format World can't look inside is refused before it is sent; an ordinary binary is scanned as bytes and copied", async () => {
+  const rar = join(home, "config.rar");
+  await writeFile(
+    rar,
+    Buffer.concat([
+      Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00]),
+      Buffer.alloc(40, 9),
+    ]),
+  );
+  const tool = join(home, "tool.bin");
+  await writeFile(
+    tool,
+    Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.alloc(40, 3)]),
+  );
+  const fake = world();
+  const [archive, binary] = await copyIn(
+    [
+      { kind: "file", path: rar },
+      { kind: "file", path: tool },
+    ],
+    target,
+    ports(fake.process),
+  );
+  expect(archive).toMatchObject({
+    status: "refused",
+    reason: `World can't look inside compressed archives to check them for secrets, so this wasn't copied: ${rar}: compressed archive World can't look inside.`,
+  });
+  expect(binary).toMatchObject({
+    status: "copied",
+    destination: "/workspace/shared/tool.bin",
+  });
+  const sends = fake.calls.filter(
+    (call) => insideCommand(call.argv)[0] === "dd",
+  );
+  expect(sends).toHaveLength(1);
+});
+
+test("a folder on the way swapped between the file's open and its check refuses the file before anything is staged or sent", async () => {
+  const notes = join(home, "notes");
+  await mkdir(notes);
+  await writeFile(join(notes, "plan.md"), "# Plan\n");
+  const other = join(home, "other");
+  await mkdir(other);
+  await writeFile(join(other, "plan.md"), "# Another plan\n");
+  const fake = world();
+  const [result] = await copyIn(
+    [{ kind: "file", path: join(notes, "plan.md") }],
+    target,
+    {
+      ...ports(fake.process),
+      afterSourceOpen: async () => {
+        await rename(notes, join(home, "notes-away"));
+        await rename(other, notes);
+      },
+    },
+  );
+  expect(result).toMatchObject({
+    status: "refused",
+    reason: `${join(notes, "plan.md")} changed while World read it; try again.`,
+  });
+  expect(containerWrites(fake.calls)).toEqual([]);
   expect(await readdir(temp)).toEqual([]);
 });
 

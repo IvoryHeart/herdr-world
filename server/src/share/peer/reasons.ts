@@ -15,6 +15,8 @@ const REASONS = {
   network_changed:
     "The container's network changed since your invitation; ask for a new invitation.",
   question_closed: "This question is already closed or not shared with you.",
+  terms_changed:
+    "What they share with you changed since this question was shown; look at it again.",
   not_plain_text: "Their World takes an answer in plain text only.",
   too_many_logins:
     "Too many logins to this container are open; close one first.",

@@ -72,7 +72,7 @@ export function AcceptDialog({
           aria-label="Invitation"
           aria-invalid={problems.invite ? true : undefined}
           value={draft.invite}
-          placeholder="hw1.…"
+          placeholder="Paste the invitation"
           disabled={busy}
           autoComplete="off"
           spellCheck={false}

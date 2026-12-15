@@ -1,6 +1,10 @@
 import { Type } from "typebox";
 import { CONTAINER_ENGINE_IDS } from "../../../../shared/containerEngine";
-import { declare, object, policies, result } from "../../verbs/declaration";
+import {
+  CONTAINER_LIMIT_BOUNDS,
+  SHARE_ID,
+  SHARE_NETWORKS,
+} from "../../../../shared/containerShare";
 import { COPY_IN_ITEMS } from "../../share/copy-in-items";
 import {
   PULL_EXPECTED,
@@ -8,16 +12,13 @@ import {
   PUSH_EXPECTED,
   PUSH_ITEM,
 } from "../../share/share-update-items";
-import {
-  CONTAINER_LIMIT_BOUNDS,
-  SHARE_ID,
-  SHARE_NETWORKS,
-} from "../../../../shared/containerShare";
+import { declare, object, policies, result } from "../../verbs/declaration";
 
-/** Optional: without it the engine chosen in World's settings is used. */
-const engine = Type.Optional(
-  Type.Union(CONTAINER_ENGINE_IDS.map((id) => Type.Literal(id))),
-);
+/**
+ * The engine the person saw. Every change names it: World never resolves its
+ * current default for a call, which another window may have changed (R3-12).
+ */
+const engine = Type.Union(CONTAINER_ENGINE_IDS.map((id) => Type.Literal(id)));
 const bounded = (kind: keyof typeof CONTAINER_LIMIT_BOUNDS) =>
   Type.Optional(
     (kind === "cpus" ? Type.Number : Type.Integer)({
@@ -27,11 +28,10 @@ const bounded = (kind: keyof typeof CONTAINER_LIMIT_BOUNDS) =>
   );
 const name = Type.String({ minLength: 1, maxLength: 63 });
 /**
- * The engine's id of the container the person saw. Optional for a caller
- * that only has the name (the CLI); the browser always sends it, and a
- * container re-made under the name since is refused.
+ * The engine's full id of the container the person saw, as World publishes
+ * it; a container made again under the name since is refused (R2-B3).
  */
-const id = Type.Optional(Type.String({ pattern: "^[0-9a-f]{12,64}$" }));
+const id = Type.String({ pattern: "^[0-9a-f]{64}$" });
 
 /** The person acted in the browser (`--user-action`); removal also needs `--yes`. */
 const USER_ACTION = { field: "user_action", flag: "--user-action" } as const;
@@ -63,7 +63,7 @@ const verb = (
 // Shared containers on this computer's own engine; browser only. Starting
 // and stopping need the person's own action; removing also needs a yes.
 export const containersVerbs = [
-  verb("world.containers.list", { engine }, []),
+  verb("world.containers.list", { engine: Type.Optional(engine) }, []),
   verb(
     "world.containers.start",
     {

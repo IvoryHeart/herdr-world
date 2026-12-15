@@ -24,18 +24,20 @@ export function ImageBuild({
   /** The image's state may have changed; read the list again. */
   onChanged: () => void;
 }) {
-  const [mine, setMine] = useState(false);
+  // Only whether this window is waiting for its own Build answer: what is
+  // being built is World's published state, the same in every window (R2-D9).
+  const [asking, setAsking] = useState(false);
   const [outcome, setOutcome] = useState<ImageBuildOutcome | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const building = mine ? engine : image.building;
+  const building = image.building;
   const missing = image.engines.some(
     (each) => each.engine === engine && each.built === false,
   );
   if (!building && !missing && !outcome && !failure) return null;
 
   const build = async () => {
-    if (!engine) return;
-    setMine(true);
+    if (!engine || asking) return;
+    setAsking(true);
     setOutcome(null);
     setFailure(null);
     try {
@@ -43,7 +45,7 @@ export function ImageBuild({
     } catch (cause) {
       setFailure(failureText(cause, "World could not build the image."));
     } finally {
-      setMine(false);
+      setAsking(false);
       onChanged();
     }
   };
@@ -71,7 +73,12 @@ export function ImageBuild({
         <p>
           {CONTAINER_ENGINE_LABELS[engine]} doesn't have the shared container
           image yet. {image.note}{" "}
-          <button type="button" className="ghost" onClick={() => void build()}>
+          <button
+            type="button"
+            className="ghost"
+            disabled={asking}
+            onClick={() => void build()}
+          >
             Build image
           </button>
         </p>

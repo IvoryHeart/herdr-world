@@ -66,6 +66,26 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 - **WHEN** Dev A opens the share action on their host atlas
 - **THEN** World offers to share chosen items from atlas into a new shared container, and never offers atlas's runtime or connection itself
 
+### Requirement: Sharing is off until the owner turns it on
+
+World SHALL keep sharing off until the owner turns it on through a World command; the switch SHALL be one World setting published in `world.snapshot`. While it is off, no view SHALL look at a container engine, and the service SHALL refuse to invite a person, accept an invitation, or start, build or copy into a shared container, before calling any engine; stopping or removing a container and ending a share SHALL still work.
+
+#### Scenario: Someone who never shares opens Integrations
+
+- **WHEN** a person who never turned sharing on opens Integrations, on All or on Containers
+- **THEN** World lists no engine and arms no watch, and neither Invite a person nor Accept an invitation is offered
+- **AND** Containers says sharing is off, what turning it on does, and offers to turn it on
+
+#### Scenario: Sharing is turned on
+
+- **WHEN** the owner turns sharing on in one browser
+- **THEN** World records the change in history and publishes it, every browser and the CLI show it, and the Containers tab lists the engines once
+
+#### Scenario: No engine is ready
+
+- **WHEN** sharing is on and neither Docker nor Podman is ready
+- **THEN** the Containers tab says so once, with a way to look again, and still offers Accept an invitation
+
 ### Requirement: Placement, engine and access mode are chosen by the user
 
 pair-box SHALL be started through a placement (version 1: the sharer's own machine) and a container engine the user chose (Docker or Podman). The sharer SHALL choose an access mode per share: `shared-account` or `per-person`. The share dialog SHALL state what each mode means for a run's model access, and an unavailable placement or engine SHALL be listed with its reason.
@@ -84,6 +104,25 @@ pair-box SHALL be started through a placement (version 1: the sharer's own machi
 
 - **WHEN** neither Docker nor Podman is found
 - **THEN** the share action is unavailable with "No container engine found" and the choices to install one
+
+#### Scenario: The engine changes while Start is confirmed
+
+- **WHEN** a person confirms Start in a dialog that shows Docker, and another window makes Podman World's engine before the command arrives
+- **THEN** the container is started on Docker or refused, never on Podman, and an action on a container names its engine and the engine's full container id, so it never reaches another engine or a container made again under the same name
+
+### Requirement: The container inventory is one published value
+
+World SHALL publish the shared containers it last read from the engines as one value in `world.snapshot`, from one queue of reads with a deadline, so that no older read is published after a newer one; it SHALL carry at most 200 containers in a fixed order with the count of the rest, and the kept volumes of removed containers with the command that removes each. Every browser window and `herdr-world ls` SHALL show only that value.
+
+#### Scenario: A stale read
+
+- **WHEN** a view's list read is slow and a Stop finishes and its read-back is published first
+- **THEN** the slow read is never published over it, and every window and the CLI show the container stopped
+
+#### Scenario: More than 200 containers
+
+- **WHEN** the engines report 201 shared containers
+- **THEN** every view and the CLI show the same first 200 and say that one more is not shown
 
 ### Requirement: Copy in once, push updates by hand from either side
 
@@ -149,6 +188,70 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 
 - **WHEN** Dev A pulls pair-box's `main` into their own `checkout-api` work tree
 - **THEN** World shows the change first, then saves the branch only as `share/<share-id>/main`, never touching Dev A's checked-out branch, working folder, index or other branches and running no hook; the pulled commits sit on Dev A's own history (their parent is the commit that was copied in), so they merge and push normally, and a repository that does not hold that commit is refused; a `share/<share-id>/main` that already holds commits pair-box lacks is refused, never overwritten, and a pulled file is written only as a new file
+
+#### Scenario: A secret outside the files
+
+- **WHEN** a commit that would travel (the copied tip, or any new commit of a push) holds a recognized key or token in its message or other text, or a path that would travel is named like a secret file or holds a token in its own name, also only in an intermediate commit, as a pure rename or as a second name for content pair-box already has
+- **THEN** World refuses the item before anything is written in pair-box, naming the commit or path and the kind of secret, never the secret; a path whose own name holds the secret is named by a stand-in
+- **AND** a scan that cannot read everything that would travel fails the item rather than passing it
+
+#### Scenario: Archive formats World can't look inside
+
+- **WHEN** a chosen file or a file on a branch is in an archive or container format World doesn't unpack (zip and the formats built on it, gzip, bzip2, xz, lzma, 7-Zip, zstd, RAR, cabinet, lz4, lzip, Unix compress, xar, squashfs, a Debian package)
+- **THEN** World refuses it before it is sent, saying it can't look inside
+- **AND** any other file, text or binary, is read as raw bytes and passes when nothing matches; World doesn't decompress streams inside media formats
+
+#### Scenario: A file changes under the copy
+
+- **WHEN** a folder on the way to a chosen file is swapped between World opening the file and checking its path, or the chosen file is a named pipe with no writer
+- **THEN** World refuses the item before anything is staged or sent, and never waits for a writer
+
+#### Scenario: A refused push preview
+
+- **WHEN** a push preview is refused by the secret scan
+- **THEN** the reply carries only the item, the status and the reason: no diff, line, path list or size, and the dialog shows none, also after an earlier valid preview of the same item
+
+#### Scenario: Two pushes of one shared file at once
+
+- **WHEN** Dev A and Dev B push different versions of the same shared file, both previewed from the same version
+- **THEN** at most one replaces it; the other is refused with "pull first" and its version stays where it came from
+- **AND** when someone edits the shared file in pair-box during the replace, outside World, the version replaced is kept next to it and the result says where
+
+#### Scenario: A shared folder swapped for a link
+
+- **WHEN** pair-box's shared folder is replaced by a link to another folder while World reads or replaces a shared file
+- **THEN** World reads nothing from and writes nothing into the folder the link leads to, and refuses
+
+#### Scenario: A branch switched at the moment of a push
+
+- **WHEN** the folder that has the pushed branch checked out switches to another branch at the same commit, or a folder checks out a branch that no folder had, after World's last look and before it moves the branch
+- **THEN** World refuses and no branch or file in pair-box moves
+
+#### Scenario: A pull's history doesn't follow the copied commit
+
+- **WHEN** the branch Dev A pulls has more than one starting commit (unrelated history merged in), claims a starting commit that isn't on Dev A's own history (no branch, remote branch or tag of the repository holds it), or brings commits that don't descend from Dev A's share ref
+- **THEN** World refuses the preview and the pull, checked from the incoming objects themselves in a quarantine, before any ref or object changes in Dev A's repository; a valid descendant of the copied commit still imports
+
+#### Scenario: The share ref moves during a pull
+
+- **WHEN** Dev A's `share/<share-id>/main` moves (to an intermediate commit, or comes into being) after the preview, or a worktree checks it out, while the bundle is on its way
+- **THEN** World refuses at the final write, which sets the ref only from the previewed value (absence included), and leaves the ref as it was moved
+
+#### Scenario: How much of a pull was reviewed
+
+- **WHEN** a pull's commits add and then remove a file tools run by themselves, or the review couldn't show every file's whole diff, or a file is flagged
+- **THEN** the preview says its diffs are the net change over the commits, lists each path only commits in between change with its flags, and says what it couldn't show
+- **AND** the pull waits for an explicit acknowledgment of those lines, and a new preview asks again
+
+#### Scenario: Pulling a file into a folder
+
+- **WHEN** World writes a pulled file into the chosen folder and something else takes the file's name meanwhile, the write fails, or this system can't create a file relative to the pinned folder
+- **THEN** World leaves whatever has the name exactly as it is, removes only its own unfinished file, doesn't claim another file as the pull's, and on such a system refuses the pull rather than writing by path
+
+#### Scenario: A large text file's preview
+
+- **WHEN** a pushed or pulled text file has very many short lines
+- **THEN** the preview counts a one-sided change exactly in one pass and shows its first lines, and a two-sided change too large to compare says only the sizes, never a guessed count
 
 #### Scenario: Dev B pushes an updated task
 
@@ -296,12 +399,50 @@ When a person who could open pair-box loses `join` or leaves, World SHALL end th
 
 ### Requirement: An answer belongs to the grant it was asked under
 
-Dev B's World SHALL bind a listed question to the share's revision, drop a reply read under an older one, and refuse an answer or dismissal from a view that shows an older one.
+Dev B's World SHALL bind a listed question to the share's revision, drop a reply read under an older one, and refuse an answer or dismissal from a view that shows an older one. Dev A's World SHALL list questions with its own revision of the share (its terms) and SHALL refuse an answer or dismissal that names other terms, checking again at the write that closes the question.
 
 #### Scenario: The share changes while a question is open
 
 - **WHEN** Dev A changes the share after Dev B's view showed a question
 - **THEN** the old view's answer is refused, and the question is listed again if the new grant allows it
+
+#### Scenario: Dev A changes another scope before Dev B's World looks again
+
+- **WHEN** Dev A changes a scope and keeps `ask`, and Dev B answers or dismisses from the view before their World reads the share again
+- **THEN** Dev A's World refuses it under the old terms and the question stays open; listed again, it closes
+
+### Requirement: A shared question stays with its container instance
+
+Dev A's World SHALL show and close, for the other person, only questions asked in the container instance the share's container runs as now. Its list SHALL come in pages that each fit the reply limit.
+
+#### Scenario: A new container under the same name
+
+- **WHEN** a question was left open in a container that was removed, and a new container under that name is shared
+- **THEN** the new grant neither lists the old question nor closes it by its id; reconnecting the original container shows it again
+
+#### Scenario: Many long questions
+
+- **WHEN** sixty questions with long multilingual text are open
+- **THEN** each page fits the reply limit and every question is reached
+
+#### Scenario: A list that arrives late
+
+- **WHEN** a list read before a newer one arrives after it
+- **THEN** the newer list stays shown
+
+### Requirement: An invitation names a container World would share now
+
+World SHALL publish where an invitation can go: each container it would share now, with its connection, runtime generation and the engine's id of the running container. A share SHALL be created only for a target World still publishes, checked again after its listener is up and right before saving. A share's status SHALL read the same in every view and the CLI.
+
+#### Scenario: The container changes while the dialog is open
+
+- **WHEN** Dev A opens Invite, and the container is stopped, made again or reconnected in another window before Dev A sends it
+- **THEN** no share or invitation is made, and the dialog says the container changed
+
+#### Scenario: A share accepted without join
+
+- **WHEN** Dev B accepted a share without `join`
+- **THEN** Settings and `herdr-world ls` both say Dev A has not let Dev B open the container
 
 ### Requirement: The driver lock coordinates Worlds
 
@@ -409,6 +550,12 @@ World SHALL publish, with the share, why its peer endpoint can't open or the sha
 ### Requirement: Shares change only through World commands
 
 Every create, accept, change of scopes, login key, leave and revoke SHALL be a World command checked against the value its view showed, recorded in history before anything changes, and published in `world.snapshot` without any computer, address or port.
+`world.snapshot` SHALL carry every live share and the 16 most recently revoked; older revoked shares SHALL stay stored, be counted in the snapshot and be read through `world.shares.revoked`.
+
+#### Scenario: Many revoked shares
+
+- **WHEN** a World has revoked more shares than the snapshot carries
+- **THEN** every view and the CLI show the same recent ones and the count of the older ones, and every older one is still stored and listed by `world.shares.revoked`
 
 #### Scenario: Scopes narrowed
 

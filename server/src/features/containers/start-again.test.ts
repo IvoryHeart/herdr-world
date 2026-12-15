@@ -37,19 +37,21 @@ async function stoppedShare(
       ? { networkFor: () => options.shareSays?.() ?? null }
       : {}),
   });
-  await containers.handle("world.containers.start", {
+  const { container } = (await containers.handle("world.containers.start", {
     ...share,
     ...(options.network ? { network: options.network } : {}),
-  });
+  })) as { container: { id: string } };
   await containers.handle("world.containers.stop", {
     engine: "docker",
     name: NAME,
+    id: container.id,
   });
   docker.calls.length = 0;
   const again = () =>
     containers.handle("world.containers.start_again", {
       engine: "docker",
       name: NAME,
+      id: container.id,
     });
   /** What World asked the engine to change. */
   const changes = () =>
@@ -191,6 +193,7 @@ test("a running container and one that isn't World's are refused", async () => {
     containers.handle("world.containers.start_again", {
       engine: "docker",
       name: "unrelated",
+      id: "f".repeat(64),
     }),
   ).rejects.toThrow("isn't one of World's");
   expect(changes()).toHaveLength(1);
@@ -259,7 +262,12 @@ test.each([
     expect(networkOf(made ?? []).length > 0).toBe(now === "internet");
     expect(made).toContain("--network=none");
     // The host key's volume stays: the person it is shared with keeps their pin.
-    expect(docker.calls.some(([, verb]) => verb === "volume")).toBe(false);
+    expect(
+      docker.calls.filter(
+        ([, verb, what]) =>
+          verb === "volume" && what !== "ls" && what !== "inspect",
+      ),
+    ).toEqual([]);
     expect(docker.world.volumes.has(`${NAME}.key`)).toBe(true);
   },
 );
@@ -282,4 +290,60 @@ test("sharing the same name with the other network is refused, naming the networ
   expect(refused).toContain("its network setting differs");
   // Only the new container's `run`, which its name refused: nothing started or removed.
   expect(changes().map(([, verb]) => verb)).toEqual(["run"]);
+});
+
+test.each([
+  ["no size", undefined],
+  ["unlimited", "0B"],
+  ["no limit at all", "-1"],
+  ["a much larger limit", "2GB"],
+  ["a slightly larger limit", "25MB"],
+  ["a size in no unit World knows", "20 parsecs"],
+  ["a word", "big"],
+])(
+  "a stopped Podman container whose log limit is %s is not started",
+  async (_what, size) => {
+    const podman = fakeDocker({ engine: "podman" });
+    const containers = createContainers({
+      run: podman.run,
+      homeDir: "/home/example",
+    });
+    const { container } = (await containers.handle("world.containers.start", {
+      ...share,
+      engine: "podman",
+    })) as { container: { id: string } };
+    const target = { engine: "podman", name: NAME, id: container.id };
+    await containers.handle("world.containers.stop", target);
+    podman.change(NAME, (made) => {
+      made.HostConfig.LogConfig = {
+        Type: "k8s-file",
+        ...(size === undefined ? {} : { Size: size }),
+      };
+    });
+    podman.calls.length = 0;
+    await expect(
+      containers.handle("world.containers.start_again", target),
+    ).rejects.toThrow("its log limit differs");
+    expect(podman.calls.some(([, verb]) => verb === "start")).toBe(false);
+  },
+);
+
+test("a stopped Podman container with its usual log limit, in any way Podman prints it, starts again", async () => {
+  for (const size of ["20MB", "19.07MiB", "20m", "20000000"]) {
+    const podman = fakeDocker({ engine: "podman" });
+    podman.world.podmanLogSize = size;
+    const containers = createContainers({
+      run: podman.run,
+      homeDir: "/home/example",
+    });
+    const { container } = (await containers.handle("world.containers.start", {
+      ...share,
+      engine: "podman",
+    })) as { container: { id: string } };
+    const target = { engine: "podman", name: NAME, id: container.id };
+    await containers.handle("world.containers.stop", target);
+    expect(
+      await containers.handle("world.containers.start_again", target),
+    ).toMatchObject({ container: { name: NAME, state: "running" } });
+  }
 });

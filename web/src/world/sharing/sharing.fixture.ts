@@ -1,3 +1,7 @@
+import type {
+  RetainedVolume,
+  WorldShareContainers,
+} from "../../../../shared/shareContainers";
 import type { ContainersClient } from "./containersClient";
 import type {
   ContainersList,
@@ -45,6 +49,8 @@ export const listing = (
   },
   containers,
   unavailable: [{ engine: "podman", reason: "Podman is not installed." }],
+  retained: [],
+  omitted: { containers: 0, retained: 0 },
   hardening: ["The container runs as an ordinary user, never as root."],
   harnesses: [
     { id: "claude", support: { state: "supported" } },
@@ -59,16 +65,57 @@ export const listing = (
   ],
 });
 
-/** The same list as the service sends it. */
-export const wireListing = (containers: SharedContainer[] = []) => {
-  const { image, ...rest } = listing(containers);
-  return {
-    ...rest,
-    images: image.engines,
-    building: image.building,
-    build_note: image.note,
-  };
+/** The fixed words as the service sends them in its `list` reply. */
+export const wireListing = () => {
+  const { hardening, harnesses, image } = listing();
+  return { hardening, harnesses, build_note: image.note };
 };
+
+/** The inventory World publishes, as `listing` shows it. */
+export function publishedInventory(
+  containers: SharedContainer[] = [],
+  more: {
+    retained?: RetainedVolume[];
+    building?: WorldShareContainers["building"];
+  } = {},
+): WorldShareContainers {
+  const shown = listing(containers);
+  return {
+    containers: containers.map(({ shareId, ...container }) => ({
+      ...container,
+      share_id: shareId,
+    })),
+    retained: more.retained ?? [],
+    omitted: shown.omitted,
+    unavailable: shown.unavailable,
+    images: shown.image.engines,
+    building: more.building ?? null,
+  };
+}
+
+/**
+ * World's replica as the Containers panel reads it: what the service
+ * published, changed by `publish` the way a new revision arrives.
+ */
+export function fakeWorld(initial: WorldShareContainers | undefined) {
+  let state: { shareContainers?: WorldShareContainers } = initial
+    ? { shareContainers: initial }
+    : {};
+  const listeners = new Set<() => void>();
+  return {
+    source: {
+      get: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    },
+    publish(next: WorldShareContainers) {
+      state = { shareContainers: next };
+      for (const listener of listeners) listener();
+    },
+  };
+}
 
 /** What the service answers when every item was copied. */
 export const copiedAll = (

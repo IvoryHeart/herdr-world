@@ -35,9 +35,12 @@ test("the scripts are fixed text that names only World's own paths", () => {
     expect(script).toContain("/workspace/state/share");
     expect(script).toContain("flock");
   }
-  // A write compares under the exclusive lock, then renames a temporary file.
+  // A write compares under the exclusive lock, then renames a temporary file
+  // only once it holds exactly the framed bytes.
   expect(shareTasksFile.script.write).toContain("flock -x");
-  expect(shareTasksFile.script.write).toMatch(/cat > "\$t"\nmv -f "\$t"/);
+  expect(shareTasksFile.script.write).toMatch(
+    /head -c "\$bytes" > "\$t"\n[^\n]+\n\[ "\$got" = "\$want" \][^\n]+\nmv -f "\$t"/,
+  );
   expect(shareTasksFile.script.read).toContain("flock -s");
 });
 

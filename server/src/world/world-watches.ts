@@ -12,6 +12,7 @@ import { PullRequestWatch, roomPullRequestReader } from "./pull-request-watch";
 import { type ShareCoreServices, shareHosts } from "../share/hosts";
 import { shareSource } from "../share/source";
 import type { ShareWorldId } from "../share/world-id";
+import type { Clock } from "../service/clock";
 
 type HostWatchDeps<Runtime extends { operations: unknown }> = Parameters<
   typeof watchPublishedHosts<Runtime>
@@ -38,7 +39,8 @@ export function watchWorld<
 >(
   deps: Omit<HostWatchDeps<Runtime>, "hosts" | "announce"> & {
     scheduler: Scheduler;
-    now(): number;
+    /** Wall time for timestamps; elapsed (monotonic) time for leases. */
+    clock: Pick<Clock, "now" | "monotonic">;
     watching(): boolean;
     hosts: HostWatchDeps<Runtime>["hosts"] &
       RoomHosts<CoreLease>["tui"] &
@@ -70,6 +72,7 @@ export function watchWorld<
       | undefined;
   },
 ) {
+  const now = () => deps.clock.now();
   const hosts = watchPublishedHosts<Runtime>({
     ...deps,
     announce: (revision) =>
@@ -80,14 +83,14 @@ export function watchWorld<
   });
   const pullRequests = new PullRequestWatch({
     scheduler: deps.scheduler,
-    now: deps.now,
+    now,
     watching: deps.watching,
     read: roomPullRequestReader({ tui: deps.hosts, core: deps.core }),
     publish: deps.publish,
   });
   const harnesses = new HarnessWatch({
     scheduler: deps.scheduler,
-    now: deps.now,
+    now,
     watching: deps.watching,
     read: hostHarnessReader({
       ...(deps.world ? { world: deps.world } : {}),
@@ -105,7 +108,7 @@ export function watchWorld<
   });
   const library = new MemoryWatch({
     scheduler: deps.scheduler,
-    now: deps.now,
+    now,
     watching: deps.watching,
     async list(target) {
       const memory = deps.features?.()?.get(memoryKey);
@@ -121,7 +124,8 @@ export function watchWorld<
     ? shareSource(
         {
           scheduler: deps.scheduler,
-          now: deps.now,
+          now,
+          elapsed: () => deps.clock.monotonic(),
           watching: deps.watching,
           publish: deps.publish,
         },

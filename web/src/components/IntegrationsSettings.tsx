@@ -27,6 +27,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { bridge } from "../api";
@@ -68,6 +69,7 @@ import type { AgentMatches } from "./AgentIntegrationsSettings";
 import { ConnectionManagerDialog } from "./ConnectionSwitcher";
 import { HarnessTokenField } from "./HarnessTokenField";
 import "./IntegrationsSettings.css";
+import { sharingControl } from "../world/sharingSetting";
 
 /** Shared containers load with their panel, not with World's startup. */
 const SharedContainersPanel = lazy(() =>
@@ -76,7 +78,34 @@ const SharedContainersPanel = lazy(() =>
   })),
 );
 
+/**
+ * Integrations → Containers below the engines: while sharing is off (World's
+ * published setting), one line that says what turning it on does, and no
+ * look at the engines; once on, the shared containers panel.
+ */
 function SharedContainers() {
+  const sharing = useSyncExternalStore(
+    sharingControl.subscribe,
+    sharingControl.get,
+    sharingControl.get,
+  );
+  if (sharing !== "on")
+    return (
+      <section className="shared-containers" aria-label="Sharing">
+        <p className="integrations-empty">
+          Sharing is off. Turn it on to run a container your teammates log in
+          to, or to accept an invitation to theirs. World then looks for Docker
+          or Podman on this computer.
+        </p>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() => sharingControl.set("on")}
+        >
+          Turn on sharing
+        </button>
+      </section>
+    );
   return (
     <Suspense fallback={null}>
       <SharedContainersPanel />
@@ -245,7 +274,14 @@ function IntegrationRow({
 const PANELS: Partial<
   Record<
     IntegrationKind,
-    { help?: string; empty?: string; always?: true; custom?: true }
+    {
+      help?: string;
+      empty?: string;
+      always?: true;
+      /** Its tab is always there, but All lists it only with rows. */
+      tabOnly?: true;
+      custom?: true;
+    }
   >
 > = {
   runtime: {
@@ -260,11 +296,12 @@ const PANELS: Partial<
   // Agents keep their per-host install flow (the host picked in Connection).
   harness: { always: true, custom: true },
   ide: { help: "Editors World opens files and folders in." },
+  // Sharing is off until turned on, so All says nothing of engines that
+  // aren't there; the tab says it once (SharedContainers).
   container: {
     always: true,
+    tabOnly: true,
     help: "Docker or Podman runs the containers you share sessions in.",
-    empty:
-      "No container engine found. Install Docker or Podman to share sessions.",
   },
 };
 
@@ -348,7 +385,11 @@ export function IntegrationsSettings({
   const [hostsOpen, setHostsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [agentMatches, setAgentMatches] = useState<AgentMatches | null>(null);
-  const [tab, setTab] = useState<Tab>(() => kindOf(focus) ?? lastTab ?? "all");
+  // `vault` opens the Vault itself (a share's missing-token help links there).
+  const [tab, setTab] = useState<Tab>(
+    () =>
+      kindOf(focus) ?? (focus === "vault" ? "vault" : null) ?? lastTab ?? "all",
+  );
   const root = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
 
@@ -357,7 +398,8 @@ export function IntegrationsSettings({
   }, []);
 
   useEffect(() => {
-    if (!focus || focused.current || !snapshot) return;
+    // `vault` names a tab, not a row.
+    if (!focus || focus === "vault" || focused.current || !snapshot) return;
     focused.current = true;
     root.current
       ?.querySelector<HTMLElement>(`[data-integration="${CSS.escape(focus)}"]`)
@@ -719,7 +761,6 @@ export function IntegrationsSettings({
       ) : (
         <p className="integrations-empty">{PANELS[kind]?.empty}</p>
       )}
-      {kind === "container" && !terms.length ? <SharedContainers /> : null}
     </section>
   );
 
@@ -742,7 +783,8 @@ export function IntegrationsSettings({
     const groups = kinds.filter(
       (kind) =>
         !PANELS[kind]?.custom &&
-        (ofKind(kind).length > 0 || (!terms.length && PANELS[kind]?.always)),
+        (ofKind(kind).length > 0 ||
+          (!terms.length && PANELS[kind]?.always && !PANELS[kind]?.tabOnly)),
     );
     const split = agentsKind ? kinds.indexOf(agentsKind) : kinds.length;
     if (agentsKind && agentsListed) agentsShown = "group";
@@ -783,10 +825,12 @@ export function IntegrationsSettings({
         {PANELS[active]?.empty ?? `No ${kindLabel.toLowerCase()} yet.`}
       </p>
     );
+    // The engines found, if any, then the one sharing panel; it says
+    // itself what an empty engine list means.
     if (active === "container" && !terms.length)
       before = (
         <>
-          {before}
+          {listed.length ? before : null}
           <SharedContainers />
         </>
       );

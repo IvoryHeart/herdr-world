@@ -117,7 +117,10 @@
   core's per-launch file, with a fixed `HOME` and `PATH`; a profile, a resume
   or a launch with no prompt is refused; `launchCore` takes it as
   `program` (`server/src/herdr-core/launch-file.ts` `CoreLaunchProgram`),
-  never `coreShellArgv`; `server/src/herdr-core/launch-failure.ts` words a
+  never `coreShellArgv`; a launch file it could not hand over whose kill core
+  did not confirm throws `CoreLaunchFileUncertain`, and `launchCore` answers
+  `uncertain` with `held_terminal`, which keeps the task's claim on that
+  terminal (tests `launch-file.test.ts`); `server/src/herdr-core/launch-failure.ts` words a
   failed `terminal.run`)
 - `server/src/share/broker/`, `containers/pair-box/model-relay.mjs.txt` (share-world
   D5: a shared run's model calls are made by the World that starts it, so its

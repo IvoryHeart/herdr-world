@@ -1,27 +1,19 @@
-import type { PublishedShare } from "../../../../shared/shareGrants";
-import { clock as fixtureTime } from "../testing/installTestClock";
-import { presentTestFrame } from "../testing/testClock";
-import { createRoot } from "react-dom/client";
 import { useState } from "react";
-import { bridge } from "../../api";
-import type { Pane } from "../../types";
+import { createRoot } from "react-dom/client";
 import { agentStatus } from "../../../../shared/agentStatus";
 import type { HostGrouping } from "../../../../shared/hostGrouping";
+import type { PublishedShare } from "../../../../shared/shareGrants";
+import { bridge } from "../../api";
 import { AgentChat } from "../../components/AgentChat";
 import { activateTerminalComposerDraftScope } from "../../terminalComposer";
+import type { Pane } from "../../types";
 import { CoreTerminalWatch } from "../CoreTerminalWatch";
 import { type WorldRuntimeState, worldRuntimeStore } from "../runtimeStore";
+import { clock as fixtureTime } from "../testing/installTestClock";
+import { presentTestFrame } from "../testing/testClock";
 import { ShareDriveGuard } from "./ShareDriveGuard";
 import { SharedContainersPanel } from "./SharedContainersPanel";
 import { ShareTaskListView } from "./ShareTaskList";
-import {
-  groupedBox,
-  INVITE,
-  offered,
-  KEY_PRINT,
-  received,
-  revoked,
-} from "./shareGrant.fixture";
 import {
   drivenBy,
   driversOf,
@@ -30,8 +22,22 @@ import {
   runningIn,
   tasksOf,
 } from "./shareDrive.fixture";
-import { fakeClient, listing, running } from "./sharing.fixture";
+import {
+  boxInvite,
+  groupedBox,
+  INVITE,
+  KEY_PRINT,
+  offered,
+  received,
+  revoked,
+} from "./shareGrant.fixture";
 import { task } from "./shareTask.fixture";
+import {
+  fakeClient,
+  listing,
+  publishedInventory,
+  running,
+} from "./sharing.fixture";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../../styles/vendor.css";
@@ -120,7 +126,13 @@ const type = async (label: string, value: string) => {
 };
 
 async function panel() {
-  publish({ shares: SHARES, hostGrouping: HOSTS });
+  publish({
+    shares: SHARES,
+    hostGrouping: HOSTS,
+    shareInvite: boxInvite,
+    // The containers as World published them; the panel shows only these.
+    shareContainers: publishedInventory([running, demoBox]),
+  });
   // World answers a share command with the invitation, or refuses it.
   Object.assign(bridge, {
     call: async (method: string) =>
@@ -155,6 +167,7 @@ async function panel() {
     await type("Their Tailscale login", "dev-b@example.com");
     await click("Invite");
   }
+  if (open === "focus") await focusJourney();
   if (open === "revoke") {
     const radios = document.querySelectorAll<HTMLInputElement>(
       '[name="share-ending"]',
@@ -162,6 +175,58 @@ async function panel() {
     radios[1]?.click();
     await presentTestFrame(fixtureTime);
   }
+}
+
+/**
+ * Focus in a share dialog opened from the keyboard: a field the person moves
+ * to at once keeps focus through the dialog's own focus retries, and Escape,
+ * Cancel and a successful Accept each give focus back to the opener.
+ */
+async function focusJourney() {
+  const opener = () =>
+    [...document.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Accept an invitation…",
+    ) ?? null;
+  const dialog = () =>
+    document.querySelector<HTMLElement>('[role="dialog"].share-dialog');
+  const openByKeyboard = async () => {
+    opener()?.focus();
+    opener()?.click();
+    // React renders the dialog in a microtask; no timer or frame has run.
+    await Promise.resolve();
+    const field = document.querySelector<HTMLInputElement>(
+      '[aria-label="Expected from"]',
+    );
+    check(!!field, "the dialog opened before any retry");
+    // The person moves to the second field before any retry has run.
+    field?.focus();
+    await fixtureTime.advance(500);
+    check(
+      document.activeElement?.getAttribute("aria-label") === "Expected from",
+      `the field chosen early keeps focus (focus is on ${document.activeElement?.outerHTML.slice(0, 80)})`,
+    );
+  };
+  const returned = async (how: string) => {
+    await presentTestFrame(fixtureTime);
+    check(!dialog(), `${how} closes the dialog`);
+    check(
+      !!opener() && document.activeElement === opener(),
+      `${how} returns focus to the opener`,
+    );
+  };
+  await openByKeyboard();
+  window.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  );
+  await returned("Escape");
+  await openByKeyboard();
+  await click("Cancel");
+  await returned("Cancel");
+  await openByKeyboard();
+  await type("Invitation", INVITE);
+  await type("Expected from", "dev-a@example.com");
+  await click("Accept");
+  await returned("A successful Accept");
 }
 
 async function tasks() {

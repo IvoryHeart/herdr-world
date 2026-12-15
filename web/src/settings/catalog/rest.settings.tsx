@@ -15,6 +15,7 @@ import {
   FileClock,
   FolderGit2,
   History,
+  KeyRound,
   Keyboard,
   MessageSquare,
   MessagesSquare,
@@ -226,6 +227,18 @@ defineSettings("integrations", [
     icon: <Plug size={15} />,
     scope: "world",
     page: integrationsPage,
+  },
+  {
+    kind: "panel",
+    id: "integrations.vault",
+    category: "integrations",
+    title: "Vault",
+    description:
+      "Tokens World keeps for integrations and for the agent runs you start in shared containers",
+    words: ["vault", "tokens", "secrets", "token", "shared run"],
+    icon: <KeyRound size={15} />,
+    scope: "world",
+    page: { ...integrationsPage, focus: "vault" },
   },
   {
     kind: "panel",

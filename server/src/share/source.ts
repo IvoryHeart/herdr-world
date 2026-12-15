@@ -23,11 +23,19 @@ export type ShareSource = {
 
 /** The watches of every shared container's files, over its own host. */
 export function shareSource(
-  ports: Pick<ShareWatchPorts, "scheduler" | "now" | "watching" | "publish">,
+  ports: Pick<
+    ShareWatchPorts,
+    "scheduler" | "now" | "elapsed" | "watching" | "publish"
+  >,
   hosts: ShareHosts,
   identity: ShareWorldId,
 ): ShareSource {
-  const shared = { ...ports, shared: hosts.shared, host: hosts.host };
+  const shared = {
+    ...ports,
+    shared: hosts.shared,
+    host: hosts.host,
+    generation: hosts.generation,
+  };
   const watch = new ShareTaskWatch(shared);
   return {
     watch,

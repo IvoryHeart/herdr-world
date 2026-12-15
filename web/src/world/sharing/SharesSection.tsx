@@ -1,11 +1,12 @@
 import { useState, useSyncExternalStore } from "react";
-import type { HostGrouping } from "../../../../shared/hostGrouping";
-import type { PublishedShare } from "../../../../shared/shareGrants";
+import {
+  olderRevokedLine,
+  type PublishedShare,
+  type PublishedShareInvite,
+} from "../../../../shared/shareGrants";
 import { copyTextWithFeedback } from "../../copyText";
-import { useHostGrouping } from "../useHostGroups";
 import { worldRuntimeStore } from "../runtimeStore";
 import { AcceptDialog } from "./AcceptDialog";
-import type { SharedContainer } from "./containersReply";
 import { InvitationDialog } from "./InvitationDialog";
 import { InviteDialog } from "./InviteDialog";
 import { LeaveDialog } from "./LeaveDialog";
@@ -20,31 +21,39 @@ import {
   shareKey,
 } from "./shareGrantCommands";
 import { usePendingShares } from "./shareGrantPending";
-import { inviteTargets, shareRows } from "./sharesModel";
+import { shareRows } from "./sharesModel";
 import "./SharePeople.css";
 
 const publishedShares = () => worldRuntimeStore.get().shares;
+const publishedOlder = () => worldRuntimeStore.get().sharesOlderRevoked ?? 0;
+const publishedInvite = () => worldRuntimeStore.get().shareInvite;
 
 /**
  * Integrations → Containers, below the containers: the shares with other
  * people. Reads what World published and sends changes as commands; the
  * list changes only when World publishes the result.
  */
-export function SharesSection({
-  containers,
-}: {
-  containers: readonly SharedContainer[];
-}) {
+export function SharesSection() {
   const shares = useSyncExternalStore(
     worldRuntimeStore.subscribe,
     publishedShares,
     publishedShares,
   );
+  const older = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    publishedOlder,
+    publishedOlder,
+  );
+  const invite = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    publishedInvite,
+    publishedInvite,
+  );
   return (
     <SharesSectionView
-      containers={containers}
+      invite={invite}
       shares={shares}
-      grouping={useHostGrouping()}
+      older={older}
       commands={shareGrantCommands}
       pending={usePendingShares()}
       onCopy={(text) => void copyTextWithFeedback(text)}
@@ -66,16 +75,18 @@ type Open =
  * @internal Tests render it with their own commands.
  */
 export function SharesSectionView({
-  containers,
+  invite,
   shares,
-  grouping,
+  older = 0,
   commands,
   pending,
   onCopy,
 }: {
-  containers: readonly SharedContainer[];
+  /** Where an invitation can go now, as World's service published it. */
+  invite: PublishedShareInvite | undefined;
   shares: readonly PublishedShare[] | undefined;
-  grouping: Pick<HostGrouping, "hosts"> | undefined;
+  /** Older revoked shares World keeps but doesn't publish (R2-B8). */
+  older?: number;
   commands: ShareGrantCommands;
   pending: ReadonlyMap<string, string>;
   onCopy: (text: string) => void;
@@ -83,7 +94,9 @@ export function SharesSectionView({
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const rows = shareRows(shares);
-  const { targets, why } = inviteTargets(containers, grouping, shares);
+  const targets = invite?.targets ?? [];
+  const why =
+    invite?.why ?? "World has not said where an invitation can go yet.";
   const newPending = pending.get(shareKey(null));
   return (
     <section className="shares" aria-label="Shares with people">
@@ -137,6 +150,9 @@ export function SharesSectionView({
           with you.
         </p>
       )}
+      {older ? (
+        <p className="integrations-help">{olderRevokedLine(older)}</p>
+      ) : null}
       {open?.dialog === "invite" ? (
         <InviteDialog
           targets={targets}

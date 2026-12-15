@@ -15,6 +15,8 @@ const create = {
   expected: "",
   value: {
     connection_id: "share-docker-demo",
+    generation: 1,
+    container_id: "c-1",
     person: " Dev-B@example.test ",
     scopes: ["ask"],
     network: "none",

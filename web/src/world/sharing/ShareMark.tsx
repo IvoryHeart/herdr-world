@@ -3,7 +3,7 @@ import {
   shareDetail,
   shareMarkText,
 } from "../../../../shared/hostShare";
-import "./ShareDialog.css";
+import "./ShareMark.css";
 
 /**
  * The small mark every host list shows beside a shared container's host:

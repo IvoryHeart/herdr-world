@@ -1,14 +1,12 @@
 import { expect, test } from "bun:test";
-import { inviteTargets, shareRows } from "./sharesModel";
+import { shareRows } from "./sharesModel";
 import {
   accepted,
   ended,
-  groupedBox,
   offered,
   received,
   revoked,
 } from "./shareGrant.fixture";
-import { running, stopped } from "./sharing.fixture";
 
 test("a share says who shares what with whom, where it stands, and what is allowed", () => {
   const [row] = shareRows([offered]);
@@ -69,24 +67,4 @@ test("shares that ended sort after the live ones", () => {
     revoked.uid,
   ]);
   expect(shareRows(undefined)).toEqual([]);
-});
-
-test("only a running, connected, unshared container can be invited to", () => {
-  expect(inviteTargets([running], groupedBox, [])).toEqual({
-    targets: [{ connectionId: "box", label: "pair-box", network: "none" }],
-    why: "",
-  });
-  expect(inviteTargets([running], groupedBox, [offered]).why).toContain(
-    "already shared",
-  );
-  expect(inviteTargets([running], undefined, []).why).toContain(
-    "not connected",
-  );
-  expect(inviteTargets([stopped], groupedBox, []).why).toBe(
-    "Start a shared container first.",
-  );
-  // A revoked share frees the container again.
-  expect(inviteTargets([running], groupedBox, [revoked]).targets).toHaveLength(
-    1,
-  );
 });

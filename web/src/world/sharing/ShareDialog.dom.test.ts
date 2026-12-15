@@ -44,18 +44,21 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
     const { client, calls } = fakeClient();
-    await act(async () => {
-      root.render(
-        h(ShareDialog, {
-          engine: options.engine === undefined ? "docker" : options.engine,
-          info: listing(),
-          client: options.client ?? client,
-          onChooseEngine: options.onChooseEngine ?? (() => {}),
-          onStarted: options.onStarted ?? (() => {}),
-          onClose: () => {},
-        }),
-      );
-    });
+    /** Shows the dialog with World's engine setting as it is now. */
+    const render = (engine: "docker" | "podman" | null) =>
+      act(async () => {
+        root.render(
+          h(ShareDialog, {
+            engine,
+            info: listing(),
+            client: options.client ?? client,
+            onChooseEngine: options.onChooseEngine ?? (() => {}),
+            onStarted: options.onStarted ?? (() => {}),
+            onClose: () => {},
+          }),
+        );
+      });
+    await render(options.engine === undefined ? "docker" : options.engine);
     const q = <T extends Element>(selector: string) =>
       host.querySelector<T>(selector) as T;
     const type = async (element: HTMLElement, value: string) => {
@@ -80,6 +83,7 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
       q,
       type,
       submit,
+      render,
       close: () => {
         act(() => root.unmount());
         host.remove();
@@ -183,6 +187,7 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
       {
         verb: "start",
         arg: {
+          engine: "docker",
           shareId: "pair-box",
           logins: [KEY],
           limits: {},
@@ -252,6 +257,7 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
       {
         verb: "start",
         arg: {
+          engine: "docker",
           shareId: "pair-box",
           logins: [KEY],
           limits: { pids: 128 },
@@ -261,6 +267,46 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
     ]);
     expect(started).toEqual([running]);
     view.close();
+  });
+
+  test("Start sends the engine the dialog showed when it was confirmed, even if World's default changes after", async () => {
+    const answer = Promise.withResolvers<typeof running>();
+    const sent: unknown[] = [];
+    const { client } = fakeClient({
+      start: (share) => {
+        sent.push(share);
+        return answer.promise;
+      },
+    });
+    const view = await open({ client });
+    await view.type(view.q("input[aria-label='Share name']"), "pair-box");
+    await view.type(view.q("textarea"), `${KEY}\n`);
+    await view.submit();
+    // Another window makes Podman the default while Start is on its way.
+    await view.render("podman");
+    await act(async () => answer.resolve(running));
+    expect(sent).toEqual([
+      expect.objectContaining({ engine: "docker", shareId: "pair-box" }),
+    ]);
+    view.close();
+    // A change that arrived before the confirmation is shown, and that is
+    // what is sent.
+    const shown: unknown[] = [];
+    const again = await open({
+      client: fakeClient({
+        start: async (share) => {
+          shown.push(share);
+          return running;
+        },
+      }).client,
+    });
+    await again.render("podman");
+    expect(again.host.textContent).toContain("Podman");
+    await again.type(again.q("input[aria-label='Share name']"), "pair-box");
+    await again.type(again.q("textarea"), `${KEY}\n`);
+    await again.submit();
+    expect(shown).toEqual([expect.objectContaining({ engine: "podman" })]);
+    again.close();
   });
 
   test("the service's sentence is shown as it is, and the person can try again", async () => {

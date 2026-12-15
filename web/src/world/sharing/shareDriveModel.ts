@@ -2,15 +2,15 @@
  * Who drives one shared container's terminal, as a view shows it (openspec
  * share-world, D9; task 5.1): read only from World's published
  * `share_drivers`, `share_tasks` and this World's published person, never
- * derived from anything else. What a person may do comes from the same rules
- * the service applies (shared/shareDriverRules.ts); a view offers exactly
- * those, and the service checks them again.
+ * derived from anything else. What a person may do, the driver changes and
+ * each kind of input alike, is the service's own published decision
+ * (`share_drivers` actions); a view only shows it, and the service checks it
+ * again at dispatch.
  */
 
-import {
-  allowedShareDriverActions,
-  type ShareDriverOffer,
-  sharedOccupant,
+import type {
+  ShareDriverOffer,
+  SharedInputDecisions,
 } from "../../../../shared/shareDriverRules";
 import {
   type PublishedSharedTerminal,
@@ -22,7 +22,6 @@ import {
 import { shareTaskPeople } from "../../../../shared/shareTaskRows";
 import {
   type Person,
-  samePerson,
   shareTasksOf,
   type WorldShareTasks,
 } from "../../../../shared/shareTasks";
@@ -32,8 +31,8 @@ import type { ShareReplica } from "./shareReplica";
 /** The terminal a view shows, as World's snapshot names it. */
 export type ShareDriveTarget = {
   connectionId: string;
-  /** The core terminal's address. */
-  terminal: string;
+  /** The core terminal's address; null until the view knows it (opening). */
+  terminal: string | null;
   /** Whether the view shows an agent there (not a plain shell). */
   agent: boolean;
 };
@@ -52,10 +51,12 @@ export type ShareDrive = {
   revision: number;
   /** Who drives and what is agreed, in words. */
   status: string[];
-  /** This person drives it now: only then may a view send input. */
+  /** Raw keys may go now (the service's decision for `keys`). */
   typing: boolean;
-  /** Why a view may not send input, in words; empty while `typing`. */
+  /** Why keys may not go, in words; empty while `typing`. */
   reason: string;
+  /** The service's decision for each kind of input: null when it may go. */
+  input: SharedInputDecisions;
   /** The changes this person may make now. */
   offers: ShareDriverOffer[];
   /** The people an agent's owner can agree to: those the share names. */
@@ -71,7 +72,13 @@ type PublishedShareDriving = {
 };
 
 const NOT_READ = "World has not read who drives this shared container yet.";
-const NOBODY = "Nobody is driving this terminal.";
+const NOT_LIVE = "World doesn't show this terminal running in the container.";
+
+const refuseAll = (reason: string): SharedInputDecisions => ({
+  prompt: reason,
+  approve: reason,
+  keys: reason,
+});
 
 const unavailable = (at: ShareDriveAt, reason: string): ShareDrive => ({
   at,
@@ -79,6 +86,7 @@ const unavailable = (at: ShareDriveAt, reason: string): ShareDrive => ({
   status: [],
   typing: false,
   reason,
+  input: refuseAll(reason),
   offers: [],
   people: [],
 });
@@ -99,8 +107,10 @@ export function shareDriveOf(
   const at: ShareDriveAt = {
     connection_id: list.connection_id,
     generation: list.generation,
-    terminal: target.terminal,
+    terminal: target.terminal ?? "",
   };
+  if (target.terminal === null)
+    return unavailable(at, "The terminal is still opening.");
   const host = shareDriversOf(published.drivers, target.connectionId);
   if (!host) return unavailable(at, NOT_READ);
   if (host.state !== "ready" || host.generation !== at.generation)
@@ -108,30 +118,27 @@ export function shareDriveOf(
       at,
       host.reason ?? "World can't read who drives this container just now.",
     );
+  const terminal = target.terminal;
   const entry: PublishedSharedTerminal = host.terminals.find(
-    (each) => each.terminal === target.terminal,
-  ) ?? { terminal: target.terminal, revision: 0 };
-  const { offers, whyNot } = allowedShareDriverActions(
-    entry,
-    me,
-    sharedOccupant(list.tasks, target.terminal, target.agent),
-  );
-  const typing =
-    entry.driver !== undefined &&
-    !entry.driver.lapsed &&
-    samePerson(entry.driver.by, me);
-  const drive = offers.some((offer) => offer.kind === "take");
+    (each) => each.terminal === terminal,
+  ) ?? { terminal, revision: 0 };
+  const actions = host.actions.find((each) => each.terminal === terminal);
+  const input = actions?.input ?? refuseAll(NOT_LIVE);
+  const offers = actions?.offers ?? [];
+  // The keys' own refusal unless the service says why it can't be taken.
+  const keys = input.keys;
   return {
     at,
     revision: entry.revision,
     status: sharedTerminalDriving(entry, me),
-    typing,
-    reason: typing
-      ? ""
-      : (whyNot ??
-        (drive
-          ? "You are not driving this terminal. Drive it to type here."
-          : NOBODY)),
+    typing: keys === null,
+    reason:
+      keys === null
+        ? ""
+        : offers.some((offer) => offer.kind === "take")
+          ? keys
+          : (actions?.why_not ?? keys),
+    input,
     offers,
     people: recipientsOf(
       shareTaskPeople(list, me),
