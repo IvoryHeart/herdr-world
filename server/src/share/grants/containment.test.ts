@@ -9,7 +9,7 @@ import { WorldLedger } from "../../world/world-ledger";
 import { acceptedPair, stopPairs } from "../login/testing/pair";
 import { memoryShares } from "../peer/testing/shares";
 import {
-  DEV_A_ADDRESS,
+  DEV_A_WORLD,
   SHARED,
   SHARED_INSTANCE,
   SHARED_TARGET,
@@ -94,7 +94,6 @@ test("a stop that fails stays on the share, is tried again, and no one else is l
       field: "create",
       connectionId: SHARED.id,
       ...SHARED_TARGET,
-      person: "dev-c@example.test",
       network: "none",
       scopes: ["ask"],
     });
@@ -126,10 +125,10 @@ test("a container already removed outside World has nothing left to end", async 
 });
 
 /** Dev A's World stopped and started again over the same share store. */
-async function restarted({ a, tailnet }: Pair) {
+async function restarted({ a, network }: Pair) {
   await a.sharing.stop();
   const ledger = new WorldLedger("/synthetic/ledger.json", { persist: false });
-  const again = shareWorld(tailnet, DEV_A_ADDRESS, {
+  const again = shareWorld(network, DEV_A_WORLD, {
     ledger: () => ledger,
     publish: () => {},
     shares: memoryShares(...a.shares.list()),
@@ -190,7 +189,6 @@ test("a removal that failed is retried after a restart as a removal, and only of
       field: "create",
       connectionId: SHARED.id,
       ...SHARED_TARGET,
-      person: "dev-c@example.test",
       network: "none",
       scopes: ["join"],
     }),

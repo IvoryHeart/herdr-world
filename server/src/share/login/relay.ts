@@ -8,19 +8,15 @@
  */
 import { createServer, type Socket } from "node:net";
 import type { Scheduler } from "../../service/ports";
-import {
-  type ByteEnd,
-  carryLogin,
-  type PeerStream,
-  type PeerWire,
-} from "./stream";
+import type { DirectStream } from "../net/direct-net";
+import { type ByteEnd, carryLogin, type LoginStream } from "./stream";
 
 /** Logins this World has open at once in one share. */
 const CONNECTIONS = 8;
 
 /** Reaches the sharer's World for one login, or rejects with the reason. */
 export type DialLogin = (
-  start: (wire: PeerWire) => PeerStream,
+  carry: (stream: DirectStream) => LoginStream,
 ) => Promise<void>;
 
 /** A local connection as a stream's end: read and written as it is taken. */
@@ -64,8 +60,8 @@ export function openLoginRelay(ports: {
     // Its close follows and ends the stream.
     socket.on("error", () => {});
     ports
-      .dial((wire) =>
-        carryLogin({ wire, end: socketEnd(socket), scheduler, now }),
+      .dial((stream) =>
+        carryLogin({ stream, end: socketEnd(socket), scheduler, now }),
       )
       .catch((error) => {
         socket.destroy();

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { DirectStream } from "../net/direct-net";
 import { fakeScheduler } from "../testing/container";
 import { type ByteEnd, carryLogin, STREAM_LIMITS } from "./stream";
 
@@ -13,15 +14,20 @@ const settle = () =>
     channel.port2.postMessage(null);
   });
 
-/** One side of a login whose end and connection the test plays. */
+/** One side of a login whose end and direct stream the test plays. */
 function side() {
   const gone = Promise.withResolvers<void>();
   const clock = { now: 0 };
   const scheduler = fakeScheduler();
   const reads: PromiseWithResolvers<Uint8Array | null>[] = [];
   const writes: { bytes: Uint8Array; taken: () => void }[] = [];
-  const wire: (Uint8Array | string)[] = [];
-  const ended: boolean[] = [];
+  /** What the stream was asked: reads (with their limit) and writes. */
+  const pulls: {
+    limit: number;
+    give: PromiseWithResolvers<Uint8Array | null>;
+  }[] = [];
+  const pushes: { bytes: Uint8Array; sent: () => void }[] = [];
+  const done = { finished: false, aborted: false };
   const end: ByteEnd = {
     read() {
       const next = Promise.withResolvers<Uint8Array | null>();
@@ -33,119 +39,120 @@ function side() {
     stop: () => gone.resolve(),
     gone: gone.promise,
   };
-  const stream = carryLogin({
-    wire: {
-      bytes: (frame) => void wire.push(frame),
-      words: (text) => void wire.push(text),
-      end: (now) => void ended.push(now),
+  const stream: DirectStream = {
+    read(limit) {
+      const give = Promise.withResolvers<Uint8Array | null>();
+      pulls.push({ limit, give });
+      return give.promise;
     },
-    end,
-    scheduler,
-    now: () => clock.now,
-  });
+    write: (bytes) => new Promise((sent) => void pushes.push({ bytes, sent })),
+    finish: async () => {
+      done.finished = true;
+    },
+    abort: () => {
+      done.aborted = true;
+      for (const { give } of pulls) give.reject(new Error("reset"));
+    },
+  };
+  const login = carryLogin({ stream, end, scheduler, now: () => clock.now });
+  /** This side's end says something. */
   const say = async (bytes: Uint8Array | null) => {
     reads.at(-1)?.resolve(bytes);
     await settle();
   };
-  const sent = () =>
-    wire.reduce(
-      (sum, each) => sum + (typeof each === "string" ? 0 : each.length),
-      0,
-    );
-  return { stream, say, sent, reads, writes, wire, ended, clock, scheduler };
+  /** The other side's bytes arrive on the stream. */
+  const hear = async (bytes: Uint8Array | null) => {
+    pulls.at(-1)?.give.resolve(bytes);
+    await settle();
+  };
+  return {
+    login,
+    say,
+    hear,
+    reads,
+    writes,
+    pulls,
+    pushes,
+    done,
+    clock,
+    scheduler,
+  };
 }
 const bytes = (length: number) => new Uint8Array(length);
-const cost = (length: number) => length + STREAM_LIMITS.frameCost;
 
-test("bytes go out in bounded frames, and no more than a window of them before room is given back", async () => {
+test("bytes go out in bounded chunks, each only once the stream took the last", async () => {
   const one = side();
-  await one.say(bytes(3 * STREAM_LIMITS.window));
-  expect(one.sent()).toBeLessThanOrEqual(STREAM_LIMITS.window);
-  const frames = one.wire.length;
-  expect(one.wire[0]).toHaveLength(STREAM_LIMITS.frame);
-  // Nothing more is read from this side's end while it waits.
+  await one.say(bytes(3 * STREAM_LIMITS.chunk));
+  expect(one.pushes.map(({ bytes }) => bytes.length)).toEqual([
+    STREAM_LIMITS.chunk,
+  ]);
+  // Nothing more is read from this side's end while the stream holds it back.
   expect(one.reads).toHaveLength(1);
-  one.stream.received(String(cost(STREAM_LIMITS.frame)));
+  one.pushes[0]?.sent();
   await settle();
-  expect(one.wire).toHaveLength(frames + 1);
-  expect(one.ended).toEqual([]);
+  expect(one.pushes).toHaveLength(2);
+  expect(one.done).toEqual({ finished: false, aborted: false });
 });
 
-test("room is given back only once this side's end took the bytes, in order", async () => {
+test("the stream is read a chunk at a time, and again only once this side's end took it", async () => {
   const one = side();
-  one.stream.received(bytes(10));
-  one.stream.received(bytes(20));
-  await settle();
-  expect(one.writes.map((write) => write.bytes.length)).toEqual([10]);
-  expect(one.wire).toEqual([]);
+  expect(one.pulls.map(({ limit }) => limit)).toEqual([STREAM_LIMITS.chunk]);
+  await one.hear(bytes(10));
+  expect(one.writes.map(({ bytes }) => bytes.length)).toEqual([10]);
+  expect(one.pulls).toHaveLength(1);
   one.writes[0]?.taken();
   await settle();
-  expect(one.wire).toEqual([String(cost(10))]);
-  expect(one.writes.map((write) => write.bytes.length)).toEqual([10, 20]);
-});
-
-test("a side that breaks the rules is cut at once", async () => {
-  const frames = Math.ceil(STREAM_LIMITS.window / cost(1)) + 1;
-  const broken: Record<string, (one: ReturnType<typeof side>) => void> = {
-    "past the window": ({ stream }) => {
-      for (let n = 0; n <= STREAM_LIMITS.window / STREAM_LIMITS.frame; n++)
-        stream.received(bytes(STREAM_LIMITS.frame));
-    },
-    "many tiny frames": ({ stream }) => {
-      for (let n = 0; n < frames; n++) stream.received(bytes(1));
-    },
-    "an empty frame": ({ stream }) => stream.received(bytes(0)),
-    "more room than was used": ({ stream }) => stream.received("1"),
-    "words that aren't a number": ({ stream }) => stream.received("-5"),
-    "no room at all": ({ stream }) => stream.received("0"),
-  };
-  for (const [why, breakRules] of Object.entries(broken)) {
-    const one = side();
-    breakRules(one);
-    expect([why, one.ended]).toEqual([why, [true]]);
-    await one.stream.ended;
-    expect(one.scheduler.delays()).toEqual([]);
-  }
+  expect(one.pulls).toHaveLength(2);
 });
 
 test("a login that doesn't start, or goes quiet, ends; one that talks goes on", async () => {
   const silent = side();
   await silent.say(bytes(5));
+  silent.pushes[0]?.sent();
+  await settle();
   // Only one side ever spoke.
   await silent.scheduler.fire();
-  expect(silent.ended).toEqual([true]);
+  expect(silent.done.aborted).toBe(true);
+  await silent.login.ended;
 
   const busy = side();
   await busy.say(bytes(5));
-  busy.stream.received(bytes(5));
+  busy.pushes[0]?.sent();
+  await busy.hear(bytes(5));
+  busy.writes[0]?.taken();
   busy.clock.now = STREAM_LIMITS.idleMs - 1;
   await busy.scheduler.fire();
-  expect(busy.ended).toEqual([]);
+  expect(busy.done.aborted).toBe(false);
   expect(busy.scheduler.delays()).toEqual([1]);
   busy.clock.now = STREAM_LIMITS.idleMs;
   await busy.scheduler.fire();
-  expect(busy.ended).toEqual([true]);
+  expect(busy.done.aborted).toBe(true);
 });
 
-test("this side's end closing sends what it said last; the other's last bytes still arrive", async () => {
+test("this side's end closing finishes the stream after what it said last; the other side finishing ends it", async () => {
   const over = side();
   await over.say(bytes(3));
+  over.pushes[0]?.sent();
+  await settle();
   await over.say(null);
-  expect([over.sent(), over.ended]).toEqual([3, [false]]);
+  expect(over.done).toEqual({ finished: true, aborted: false });
+  await over.login.ended;
+  // The other side may never answer: it is cut a moment later.
+  await over.scheduler.fire();
+  expect(over.done.aborted).toBe(true);
 
   const left = side();
-  left.stream.received(bytes(4));
-  left.stream.closed();
-  await settle();
-  expect(left.ended).toEqual([]);
+  await left.hear(bytes(4));
   left.writes[0]?.taken();
-  await left.stream.ended;
-  expect(left.ended).toEqual([true]);
+  await settle();
+  await left.hear(null);
+  expect(left.done.aborted).toBe(true);
+  await left.login.ended;
+});
 
-  // An end that never takes them is not waited for.
-  const stuck = side();
-  stuck.stream.received(bytes(4));
-  stuck.stream.closed();
-  await stuck.scheduler.fire();
-  await stuck.stream.ended;
+test("a stream reset ends this side's end at once", async () => {
+  const one = side();
+  one.pulls[0]?.give.reject(new Error("reset"));
+  await one.login.ended;
+  expect(one.done.aborted).toBe(true);
 });

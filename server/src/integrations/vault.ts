@@ -22,9 +22,13 @@ import { isCanonicalHarness } from "./harness-tokens";
  * keychain prompt has nobody to answer it.
  */
 
-/** `jira.token`, or a registered harness's token for shared runs and its kind. */
+/**
+ * `jira.token`, this World's key for direct connections to the people it
+ * shares with, or a registered harness's token for shared runs and its kind.
+ */
 export type VaultSecretName =
   | "jira.token"
+  | "share.direct_key"
   | `harness.${string}.token`
   | `harness.${string}.token.kind`;
 
@@ -34,13 +38,17 @@ const HARNESS_SECRET = /^harness\.([a-z0-9-]+)\.token(\.kind)?$/u;
 
 /**
  * Every secret World may keep, with the integration that uses it: Jira's
- * token, and for each harness in the registry (by its canonical id, never an
+ * token, the secret key of this World's direct connections (share-world,
+ * D14), and for each harness in the registry (by its canonical id, never an
  * alias) its token for shared runs plus that token's kind (not a secret, so
  * status hides it). Anything else is unknown and dropped.
  */
 function vaultSecretInfo(name: string): SecretInfo | undefined {
   if (name === "jira.token")
     return { label: "Jira API token", usedBy: "source:jira" };
+  // Made by World, never typed in; the status lists only what a person set.
+  if (name === "share.direct_key")
+    return { label: "Direct connection key", usedBy: "Sharing", hidden: true };
   const match = HARNESS_SECRET.exec(name);
   const id = match?.[1];
   if (!match || !isCanonicalHarness(id)) return undefined;

@@ -7,6 +7,7 @@
  */
 import { SHARE_NETWORK_WORDS } from "../../../../shared/containerShare";
 import {
+  otherWorldName,
   type PublishedShare,
   shareActions,
   shareStatus,
@@ -30,18 +31,26 @@ export type ShareRow = {
   mayAnswer: boolean;
   /** A share the sharer ended leaves its host here until it is removed. */
   mayRemove: boolean;
-  /** The invitation can be given again while it has not been accepted. */
-  mayShowInvitation: boolean;
+  /** The person invited gives up waiting to be let in. */
+  mayWithdraw: boolean;
+  /** A new invitation link while nobody was let in. */
+  mayInviteAgain: boolean;
+  /** Allow or deny the World that opened the invitation. */
+  mayAnswerJoin: boolean;
 };
 
+/**
+ * The other World as the views name it: its person's name and fingerprint,
+ * or the fingerprint alone; the same words shareStatus uses.
+ */
 /** A share as a row for this World's own part in it. */
 function shareRowOf(share: PublishedShare): ShareRow {
   const owner = share.role === "owner";
   const active = share.state === "active";
   const may = shareActions(share);
   const headline = owner
-    ? `You ${active ? "share" : "shared"} ${share.share_id} with ${share.person}`
-    : `${share.person} ${active ? "shares" : "shared"} ${share.share_id} with you`;
+    ? `You ${active ? "share" : "shared"} ${share.share_id} with ${otherWorldName(share)}`
+    : `${otherWorldName(share)} ${active ? "shares" : "shared"} ${share.share_id} with you`;
   return {
     share,
     headline,
@@ -51,7 +60,9 @@ function shareRowOf(share: PublishedShare): ShareRow {
     mayChange: may.change,
     mayAnswer: may.answer,
     mayRemove: may.remove,
-    mayShowInvitation: may.showInvitation,
+    mayWithdraw: may.withdraw,
+    mayInviteAgain: may.inviteAgain,
+    mayAnswerJoin: may.allow && may.deny,
   };
 }
 

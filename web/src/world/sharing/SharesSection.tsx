@@ -9,6 +9,7 @@ import { worldRuntimeStore } from "../runtimeStore";
 import { AcceptDialog } from "./AcceptDialog";
 import { InvitationDialog } from "./InvitationDialog";
 import { InviteDialog } from "./InviteDialog";
+import { takeJoinLink } from "./joinLink";
 import { LeaveDialog } from "./LeaveDialog";
 import { NetworkDialog } from "./NetworkDialog";
 import { RevokeDialog } from "./RevokeDialog";
@@ -48,8 +49,11 @@ export function SharesSection() {
     publishedInvite,
     publishedInvite,
   );
+  // The invitation link that opened World, once.
+  const [joining] = useState(takeJoinLink);
   return (
     <SharesSectionView
+      {...(joining ? { joining } : {})}
       invite={invite}
       shares={shares}
       older={older}
@@ -61,7 +65,8 @@ export function SharesSection() {
 }
 
 type Open =
-  | { dialog: "invite" | "accept" }
+  | { dialog: "invite" }
+  | { dialog: "accept"; link?: string }
   | {
       dialog: "invitation" | "scopes" | "network" | "revoke" | "leave";
       share: PublishedShare;
@@ -79,6 +84,7 @@ export function SharesSectionView({
   older = 0,
   commands,
   pending,
+  joining,
   onCopy,
 }: {
   /** Where an invitation can go now, as World's service published it. */
@@ -88,9 +94,20 @@ export function SharesSectionView({
   older?: number;
   commands: ShareGrantCommands;
   pending: ReadonlyMap<string, string>;
+  /** An invitation link that opened World: Join opens with it. */
+  joining?: string;
   onCopy: (text: string) => void;
 }) {
-  const [open, setOpen] = useState<Open>(null);
+  const [open, setOpen] = useState<Open>(
+    joining ? { dialog: "accept", link: joining } : null,
+  );
+  const [failure, setFailure] = useState<string | null>(null);
+  /** Allow or Deny, at the revision shown; a refusal is said here. */
+  const answer = async (share: PublishedShare, allow: boolean) => {
+    setFailure(null);
+    const sent = await commands.answer(share, allow);
+    if ("why" in sent) setFailure(sent.why);
+  };
   const close = () => setOpen(null);
   const rows = shareRows(shares);
   const targets = invite?.targets ?? [];
@@ -115,11 +132,16 @@ export function SharesSectionView({
             className="ghost"
             onClick={() => setOpen({ dialog: "accept" })}
           >
-            Accept an invitation…
+            Join with a link…
           </button>
         </span>
       </div>
       {!targets.length ? <p className="integrations-help">{why}</p> : null}
+      {failure ? (
+        <p className="modal-error" role="alert">
+          {failure}
+        </p>
+      ) : null}
       {newPending ? (
         <p className="integrations-help" role="status">
           {newPending}
@@ -135,6 +157,8 @@ export function SharesSectionView({
               onInvitation={() =>
                 setOpen({ dialog: "invitation", share: row.share })
               }
+              onAllow={() => void answer(row.share, true)}
+              onDeny={() => void answer(row.share, false)}
               onScopes={() => setOpen({ dialog: "scopes", share: row.share })}
               onNetwork={() => setOpen({ dialog: "network", share: row.share })}
               onRevoke={() => setOpen({ dialog: "revoke", share: row.share })}
@@ -160,7 +184,11 @@ export function SharesSectionView({
         />
       ) : null}
       {open?.dialog === "accept" ? (
-        <AcceptDialog commands={commands} onClose={close} />
+        <AcceptDialog
+          commands={commands}
+          {...(open.link ? { initial: open.link } : {})}
+          onClose={close}
+        />
       ) : null}
       {open?.dialog === "invitation" ? (
         <InvitationDialog

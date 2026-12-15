@@ -1,13 +1,14 @@
 import { useState } from "react";
 import {
-  parseScopes,
+  otherWorldName,
   type PublishedShare,
+  parseScopes,
   type ShareScope,
 } from "../../../../shared/shareGrants";
 import { ScopeFields } from "./ScopeFields";
-import type { ShareGrantCommands } from "./shareGrantCommands";
 import { ShareModal } from "./ShareModal";
 import { ShareOutcome } from "./ShareOutcome";
+import type { ShareGrantCommands } from "./shareGrantCommands";
 import { useShareChange } from "./useShareChange";
 
 /** Change what the other person may do in a share. */
@@ -38,7 +39,7 @@ export function ScopesDialog({
     );
   return (
     <ShareModal
-      title={`What ${share.person} may do`}
+      title={`What ${otherWorldName(share)} may do`}
       failure={failure}
       onSubmit={submit}
       onClose={onClose}

@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { resolveDataPaths } from "../../config/data-paths";
 import type { ServerConfig } from "../../config/server-config";
 import { readWorldCliToken } from "../../config/session-secret";
+import type { LocalProbes } from "../../features/integrations/service";
 import { herdrAdapter, systemClock, systemScheduler } from "../ports";
 import { openStorage } from "../storage";
 import { createWorldService, type WorldServiceDeps } from "../world-service";
-import type { LocalProbes } from "../../features/integrations/service";
 
 /** Loopback on any free port, password login, and no Herdr behind the sockets. */
 export function testServerConfig(
@@ -48,22 +48,12 @@ export function testServicePaths(
  * `environment` holds per-file overrides, resolved as the entry point does.
  */
 /** How many times a test service asked its quiet probes. */
-export const quietProbeCalls = { engines: 0, identity: 0 };
+export const quietProbeCalls = { engines: 0 };
 
 const QUIET_PROBES: LocalProbes = {
   engineRun: async () => {
     quietProbeCalls.engines += 1;
     throw Object.assign(new Error("not installed"), { code: "ENOENT" });
-  },
-  identity: {
-    status: async () => {
-      quietProbeCalls.identity += 1;
-      return {
-        state: "missing",
-        detail: "Tailscale isn't installed on this computer.",
-        version: null,
-      };
-    },
   },
 };
 
@@ -85,8 +75,8 @@ export async function startTestService(
       throw new Error("a test service never installs an update");
     },
     ...deps,
-    // A test service never runs this computer's engines or Tailscale: the
-    // Integrations list sees neither installed.
+    // A test service never runs this computer's engines: the Integrations
+    // list sees none installed.
     adapters: { herdr: herdrAdapter, probes: QUIET_PROBES, ...deps.adapters },
   });
   const { port, connected } = service.start();

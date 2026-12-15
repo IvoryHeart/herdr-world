@@ -1,9 +1,9 @@
 /**
- * Two people's Worlds on one fake tailnet (openspec share-world, D14): real
- * share commands, admission and stores on both sides, with Tailscale, the
- * container engine and the profile service faked. The listener is faked too,
- * unless a test asks for `loopback`: then the real one runs on ports the
- * system chooses, and the fake tailnet only says whose each address is.
+ * Two people's Worlds on one in-memory direct network (openspec share-world,
+ * D14): real share commands, endpoints, admission, streams and stores on
+ * both sides, with the network, the container engine and the profile service
+ * faked. Each World has its own fixed secret key, so its endpoint id is
+ * known in advance; `sent` lists each call that crossed, by its path.
  */
 
 import { mkdtempSync } from "node:fs";
@@ -25,18 +25,23 @@ import {
 } from "../../../containers/share-keys";
 import { shareHostProfile } from "../../../features/containers/share-host";
 import type { SharesPort } from "../../../storage/share-store";
-import type { IdentityAdapter, PeerIdentity } from "../../identity/identity";
-import { connectLogin } from "../../login/connect";
 import type { StartLogin } from "../../login/process";
-import { bunPeerServe, type PeerServe } from "../../peer/listener";
-import { PEER_LIMITS } from "../../peer/protocol";
+import type {
+  DirectConnection,
+  DirectNet,
+  DirectStream,
+} from "../../net/direct-net";
+import { fakeDirectNet, fakeEndpointId } from "../../net/testing/fake-net";
 import { memoryShares } from "../../peer/testing/shares";
+import { readFrame, writeFrame } from "../../peer/wire";
 import { fakeScheduler } from "../../testing/container";
 import { HOST_KEY } from "../../testing/keys";
 import { createSharing, type SharingPorts } from "../compose";
 
-export const DEV_A_ADDRESS = "198.51.100.1";
-export const DEV_B_ADDRESS = "198.51.100.2";
+export const DEV_A_WORLD = "dev-a";
+export const DEV_B_WORLD = "dev-b";
+/** A third World, which was never invited. */
+export const DEV_C_WORLD = "dev-c";
 /** The engine's id of the container World's host was added for. */
 export const SHARED_INSTANCE = "a".repeat(64);
 export const SHARED = shareHostProfile(
@@ -51,137 +56,157 @@ export const SHARED_TARGET = {
   containerId: SHARED_INSTANCE,
 } as const;
 export const PEOPLE: Record<string, Person> = {
-  [DEV_A_ADDRESS]: { world: "worlddeva", name: "Dev A" },
-  [DEV_B_ADDRESS]: { world: "worlddevb", name: "Dev B" },
+  [DEV_A_WORLD]: { world: "worlddeva", name: "Dev A" },
+  [DEV_B_WORLD]: { world: "worlddevb", name: "Dev B" },
+  [DEV_C_WORLD]: { world: "worlddevc", name: "Dev C" },
 };
 
-type Network = Pick<SharingPorts, "serve" | "send" | "connectLogin">;
+/** Each World's fixed secret key, and so its endpoint id. */
+export const keyOf = (name: string) =>
+  new TextEncoder().encode(name.padEnd(32, "-").slice(0, 32));
+export const endpointOf = (name: string) => fakeEndpointId(keyOf(name));
 
-/** Who owns each address, and what listens there. */
-export function fakeTailnet(options: { loopback?: boolean } = {}) {
-  const nodes = new Map<string, PeerIdentity>([
-    [DEV_A_ADDRESS, { login: "dev-a@example.test", node: "nDevA1" }],
-    [DEV_B_ADDRESS, { login: "dev-b@example.test", node: "nDevB1" }],
-  ]);
-  const listening = new Map<string, Parameters<PeerServe>[0]["handle"]>();
-  /** The real loopback port behind each address and port. */
-  const real = new Map<string, number>();
-  /** Computers whose Tailscale is stopped. */
-  const down = new Set<string>();
-  const STOPPED = { ok: false, why: "Tailscale isn't running." } as const;
-  /** Each call that crossed, as the other side received it. */
-  const sent: { from: string; to: string; path: string; status: number }[] = [];
+/** The path a stream's first frame names, if it is a call's request. */
+function pathOf(bytes: Uint8Array): string | null {
+  try {
+    const said = JSON.parse(new TextDecoder().decode(bytes.subarray(4)));
+    return typeof said?.path === "string" ? said.path : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One in-memory network for any number of Worlds. */
+export function fakeNetwork() {
+  const fake = fakeDirectNet();
+  const names = new Map(
+    [DEV_A_WORLD, DEV_B_WORLD, DEV_C_WORLD].map((name) => [
+      endpointOf(name),
+      name,
+    ]),
+  );
+  /** Each call that crossed: which World called which, and its path. */
+  const sent: { from: string; to: string; path: string }[] = [];
   /** Replies held back until released: the next call whose path includes the key. */
   const held = new Map<string, Promise<void>>();
-  /** Holds the next reply to a call whose path includes `part`; returns its release. */
   const hold = (part: string) => {
-    let release = () => {};
-    held.set(
-      part,
-      new Promise<void>((resolve) => {
-        release = resolve;
-      }),
-    );
-    return () => release();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    held.set(part, promise);
+    return () => resolve();
   };
-
-  const faked = (address: string): Network => ({
-    serve: ({ hostname, port, handle }) => {
-      const given = port || 4100;
-      listening.set(`${hostname}:${given}`, handle);
+  const tapStream = (
+    stream: DirectStream,
+    from: string,
+    to: string,
+  ): DirectStream => {
+    let path: string | null = null;
+    let waited = false;
+    return {
+      ...stream,
+      async write(bytes) {
+        if (path === null) {
+          path = pathOf(bytes) ?? "";
+          sent.push({ from, to, path });
+        }
+        await stream.write(bytes);
+      },
+      async read(limit) {
+        if (!waited && path)
+          for (const [part, until] of held)
+            if (path.includes(part)) {
+              held.delete(part);
+              waited = true;
+              await until;
+            }
+        waited = true;
+        return stream.read(limit);
+      },
+    };
+  };
+  const tapped = (name: string): DirectNet => ({
+    async bind(secretKey, listening) {
+      const endpoint = await fake.net.bind(secretKey, listening);
       return {
-        port: given,
-        stop: async () => void listening.delete(`${hostname}:${given}`),
+        ...endpoint,
+        id: endpoint.id,
+        incoming: () => endpoint.incoming(),
+        listen: (on) => endpoint.listen(on),
+        close: () => endpoint.close(),
+        async dial(to): Promise<DirectConnection> {
+          const connection = await endpoint.dial(to);
+          return {
+            ...connection,
+            remote: connection.remote,
+            accept: () => connection.accept(),
+            close: () => connection.close(),
+            open: async () =>
+              tapStream(await connection.open(), name, names.get(to) ?? to),
+          };
+        },
       };
     },
-    send: async ({ address: to, port, path, body }) => {
-      const handle = listening.get(`${to}:${port}`);
-      if (!handle) throw new Error("ECONNREFUSED");
-      const reply = await handle(
-        new Request(`http://${to}:${port}${path}`, { method: "POST", body }),
-        address,
-        () => false,
-      );
-      if (!reply) throw new Error("that call answered nothing");
-      sent.push({ from: address, to, path, status: reply.status });
-      const text = await reply.text();
-      for (const [part, until] of held)
-        if (path.includes(part)) {
-          held.delete(part);
-          await until;
-        }
-      return { status: reply.status, text };
-    },
-    connectLogin: () => Promise.reject(new Error("no login on this tailnet")),
   });
-
-  /** Real connections; who dials is told by the port dialled through. */
-  const loopback = (
-    address: string,
-    scheduler: SharingPorts["scheduler"],
-  ): Network => {
-    const { serve, send } = faked(address);
-    const realPort = (to: string, port: number) => {
-      const found = real.get(`${to}:${port}`);
-      if (found === undefined) throw new Error("ECONNREFUSED");
-      return found;
-    };
-    const dial = connectLogin(scheduler, PEER_LIMITS.timeoutMs);
+  /** Worlds whose network is down, by name. */
+  const down = {
+    add: (name: string) => void fake.down.add(endpointOf(name)),
+    delete: (name: string) => void fake.down.delete(endpointOf(name)),
+    clear: () => fake.down.clear(),
+  };
+  /** Whether the World's endpoint takes connections now. */
+  const listening = (name: string) => fake.isListening(endpointOf(name));
+  const bound = (name: string) => fake.isBound(endpointOf(name));
+  const at = (name: string): NetworkPlace => {
+    const failing = { net: null as string | null };
     return {
-      send,
-      serve({ hostname, port, handle }) {
-        const fake = serve({ hostname, port, handle });
-        const name = `${hostname}:${fake.port}`;
-        // Only the other computer dials in these tests.
-        const [caller = null] = [...nodes.keys()].filter(
-          (each) => each !== address,
-        );
-        const server = bunPeerServe({
-          hostname: "127.0.0.1",
-          port: 0,
-          handle: (request, _loopback, upgrade) =>
-            handle(request, caller, upgrade),
-        });
-        real.set(name, server.port);
-        return {
-          port: fake.port,
-          async stop() {
-            real.delete(name);
-            await Promise.all([fake.stop(), server.stop()]);
-          },
-        };
-      },
-      connectLogin: async ({ address: to, port, path }, start) =>
-        dial({ address: "127.0.0.1", port: realPort(to, port), path }, start),
+      failing,
+      net: async () =>
+        failing.net
+          ? { ok: false, why: failing.net }
+          : { ok: true, value: tapped(name) },
+      key: async () => ({ ok: true, value: keyOf(name) }),
     };
   };
+  return { at, sent, hold, down, listening, bound, dials: fake.dials };
+}
 
-  const at = (address: string, scheduler = fakeScheduler()) => {
-    const identity: IdentityAdapter = {
-      async self() {
-        const node = nodes.get(address);
-        return node && !down.has(address)
-          ? { ok: true, value: { node: node.node, addresses: [address] } }
-          : STOPPED;
-      },
-      async whois(of) {
-        const node = nodes.get(of);
-        return node && !down.has(address) ? { ok: true, value: node } : STOPPED;
-      },
-      async locate(node) {
-        const found = [...nodes].find(([, each]) => each.node === node);
-        return found && !down.has(address)
-          ? { ok: true, value: { ...found[1], address: found[0] } }
-          : STOPPED;
-      },
-      status: async () => ({ state: "ready", detail: "", version: null }),
+export type FakeNetwork = ReturnType<typeof fakeNetwork>;
+
+/** Where one World reaches the network: its library and its key. */
+export type NetworkPlace = Pick<SharingPorts, "net" | "key"> & {
+  /** Set to make loading the network fail with that reason. */
+  failing: { net: string | null };
+};
+/** Any network Worlds meet on: the in-memory one, or a real one in a live test. */
+export type ShareNetwork = { at(name: string): NetworkPlace };
+
+/**
+ * One call made from a World's own key, whatever that World's sharing
+ * believes: the reply's status and body as the other World sent them.
+ */
+export async function callAs(
+  network: FakeNetwork,
+  from: string,
+  to: string,
+  path: string,
+  body: unknown = {},
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const net = await network.at(from).net();
+  if (!net.ok) throw new Error(net.why);
+  const endpoint = await net.value.bind(keyOf(from), false);
+  try {
+    const connection = await endpoint.dial(endpointOf(to));
+    const stream = await connection.open();
+    await writeFrame(stream, { path, body });
+    await stream.finish();
+    const reply = (await readFrame(stream, 1024 * 1024)) as {
+      status: number;
+      body: Record<string, unknown>;
     };
-    return {
-      identity,
-      ...(options.loopback ? loopback(address, scheduler) : faked(address)),
-    };
-  };
-  return { at, nodes, listening, real, down, sent, hold };
+    connection.close();
+    return reply;
+  } finally {
+    await endpoint.close();
+  }
 }
 
 /** The shared container's two key files, as its image keeps them. */
@@ -252,10 +277,10 @@ function fakeProfiles(initial: ContainerCoreConnectionProfile[]) {
   };
 }
 
-/** One person's World on the tailnet; Dev A's holds the shared container. */
+/** One person's World on the network; Dev A's holds the shared container. */
 export function shareWorld(
-  tailnet: ReturnType<typeof fakeTailnet>,
-  address: string,
+  network: ShareNetwork,
+  name: string,
   ports: Pick<SharingPorts, "ledger" | "publish" | "enabled"> & {
     questions?: Partial<SharingPorts["questions"]>;
     instance?: SharingPorts["instance"];
@@ -284,14 +309,16 @@ export function shareWorld(
   let runsChanged = 0;
   const clock = { now: 0 };
   const letters = { changed: 0 };
-  const person = { current: PEOPLE[address] ?? null };
+  const person = { current: PEOPLE[name] ?? null };
   const keys = fakeShareKeys();
-  const hosts = fakeProfiles(address === DEV_A_ADDRESS ? [SHARED] : []);
+  const hosts = fakeProfiles(name === DEV_A_WORLD ? [SHARED] : []);
+  const place = network.at(name);
   const sharing = createSharing({
     startLogin: () => {
       throw new Error("no login starts in this test");
     },
-    ...tailnet.at(address, scheduler),
+    net: place.net,
+    key: place.key,
     ...ports,
     shares,
     scheduler,
@@ -327,11 +354,15 @@ export function shareWorld(
     log: (message) => logs.push(message),
   });
   // World publishes its connection to the container: invitations can go there.
-  if (address === DEV_A_ADDRESS)
+  if (name === DEV_A_WORLD)
     sharing.eligibility([
       { connection_id: SHARED.id, generation: SHARED_TARGET.generation },
     ]);
   return {
+    /** This World's endpoint id. */
+    endpoint: endpointOf(name),
+    /** Set to make loading the network fail with that reason. */
+    failing: place.failing,
     /** How often shared runs were told to look again. */
     runsChanged: () => runsChanged,
     sharing,

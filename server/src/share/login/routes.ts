@@ -3,9 +3,9 @@
  * share-world, D14): what `ssh` needs to reach one. Each share that may be
  * opened has a relay on loopback (`relay.ts`) and a known-hosts file of its
  * own, in a private folder, holding only the host key pinned for it. The
- * stored share is read again and the sharer's computer verified again before
- * every login, and a share that may not be opened is refused with the one
- * plain reason its host then shows.
+ * stored share is read again before every login, which goes only to the
+ * World the share is pinned to (its connection proves it), and a share that
+ * may not be opened is refused with the one plain reason its host then shows.
  */
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,11 +19,8 @@ import {
 import type { RouteSshOptions } from "../../herdr-core/ssh-forward";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
-import type { IdentityAdapter } from "../identity/identity";
 import { type WorldKeys, worldLoginOptions } from "../keys/world-keys";
-import { findPeer } from "../peer/client";
-import { LOGIN_CALL, peerPath } from "../peer/protocol";
-import { type ConnectLogin, LoginRefused } from "./connect";
+import { type ConnectLogin, LoginRefused } from "./dial";
 import { type LoginRelay, openLoginRelay } from "./relay";
 
 /** A share this World may open now. */
@@ -39,7 +36,8 @@ const refuse = (why: string): never => {
 export function openableShare(share: ShareRecord | null): Openable {
   if (share?.role !== "recipient")
     return refuse("This World no longer has that share.");
-  const { person, scopes, loginKey, hostKey, node } = share.grant;
+  const { scopes, loginKey, hostKey, node } = share.grant;
+  const person = share.grant.member?.name ?? "The person who shared it";
   if (share.state !== "active" || share.grant.state !== "accepted")
     return refuse(`${person} no longer shares this container with you.`);
   if (!scopes.includes("join"))
@@ -59,7 +57,6 @@ type OpenRoute = { relay: LoginRelay; options: RouteSshOptions };
 
 export function createSharedRoutes(ports: {
   shares: Pick<SharesPort, "get">;
-  identity: Pick<IdentityAdapter, "locate">;
   connect: ConnectLogin;
   /** World's own SSH key and agent: the only login `ssh` offers. */
   keys: WorldKeys;
@@ -84,28 +81,23 @@ export function createSharedRoutes(ports: {
     ports.changed();
   };
 
-  /** Where the sharer's World is now, for a share that may be opened now. */
-  const locate = async (uid: string) => {
-    const { person, node } = openableShare(ports.shares.get(uid)).grant;
-    const found = await findPeer(ports.identity, { person, node });
-    if (!found.ok) return refuse(found.why);
-    // The share may have ended while Tailscale was asked.
-    const { port } = openableShare(ports.shares.get(uid));
-    return { ...found.value, port, path: peerPath(uid, LOGIN_CALL) };
-  };
-
   async function openRoute(share: Openable): Promise<OpenRoute> {
     const { uid, shareId } = share;
-    const { hostKey, person } = share.grant;
+    const { hostKey } = share.grant;
+    const person = share.grant.member?.name ?? "the sharer";
     const folder = folders.get(uid) ?? ports.makeFolder(uid);
     folders.set(uid, folder);
     const knownHosts = join(folder, KNOWN_HOSTS_FILE);
     writeFileSync(knownHosts, knownHostLine(shareId, hostKey), { mode: 0o600 });
     const relay = await openLoginRelay({
-      async dial(start) {
+      async dial(carry) {
         try {
-          await ports.connect(await locate(uid), start);
-          noteRefusal(uid, null);
+          // Read again for every login: the share may have ended meanwhile.
+          const { node } = openableShare(ports.shares.get(uid)).grant;
+          await ports.connect({ uid, endpoint: node }, (stream) => {
+            noteRefusal(uid, null);
+            return carry(stream);
+          });
         } catch (error) {
           if (error instanceof LoginRefused) noteRefusal(uid, error.message);
           throw error;
@@ -142,8 +134,6 @@ export function createSharedRoutes(ports: {
       // A restarted World has a new key; the sharer is given it first.
       await ports.freshKey(uid);
       const share = openableShare(ports.shares.get(uid));
-      // Said here as well as at each login, where `ssh` would hide the reason.
-      await locate(uid);
       let route = open.get(uid);
       if (!route) {
         route = openRoute(share);

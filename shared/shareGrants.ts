@@ -2,8 +2,9 @@
  * A share between two people's Worlds and what the other person may do in it
  * (openspec share-world, D14 and D15): the words both the service and every
  * view use. World publishes `shares` in `world.snapshot`; it names the other
- * person, their scopes and the fingerprints of the two public keys a login to
- * the container uses, never a computer, address, port or private key.
+ * World by a short fingerprint of its endpoint id, their scopes and the
+ * fingerprints of the two public keys a login to the container uses, never
+ * an invitation link, secret, address or private key.
  */
 import type { ContainerEngineId } from "./containerEngine";
 import {
@@ -53,7 +54,11 @@ export type PublishedShare = {
   generation: number;
   /** The value a command carries back as shown. */
   revision: number;
-  /** The other person, and what the grant says. */
+  /**
+   * The other World, as the fingerprint of its endpoint id
+   * ({@link endpointFingerprint}); `invitation` while the sharer's grant is
+   * only offered.
+   */
   person: string;
   scopes: ShareScope[];
   grant: GrantState;
@@ -67,7 +72,38 @@ export type PublishedShare = {
   host_key?: string;
   /** Why the other World can't be reached or can't reach this one now, in plain words. */
   problem?: string;
+  /**
+   * On the sharer's side: a World that opened the invitation and waits to be
+   * allowed in. Absent while nobody did, and once allowed or denied.
+   */
+  pending?: PendingJoin;
+  /** On the sharer's side: when the unused invitation stops working. */
+  invite_expires_at?: number;
 };
+
+/** Who opened an invitation, as the sharer's World verified and shows them. */
+type PendingJoin = {
+  /** The other World's person, in its own words. */
+  member: Person;
+  /** The fingerprint of its endpoint id, which the connection verified. */
+  endpoint: string;
+  /** The fingerprint of its login key; absent when it sent none. */
+  login_key?: string;
+  asked_at: number;
+};
+
+/** What a published share's `person` says while nobody was let in yet. */
+export const INVITATION_PERSON = "invitation";
+
+/** An iroh endpoint id: an ed25519 public key in 64 lowercase hex digits. */
+export const ENDPOINT_ID = /^[0-9a-f]{64}$/;
+
+/**
+ * The short form of an endpoint id that two people can compare aloud: its
+ * first 16 hex digits, in groups of four.
+ */
+export const endpointFingerprint = (endpoint: string): string =>
+  (endpoint.slice(0, 16).match(/.{1,4}/g) ?? []).join("-");
 
 /** The most characters of a published `problem`. */
 export const SHARE_PROBLEM_LIMIT = 200;
@@ -79,8 +115,11 @@ export const REVOKE_NOTE =
 const LOGIN =
   /^[^\s@\u0000-\u001f\u007f-\u009f]{1,128}@[a-z0-9][a-z0-9.-]{0,125}$/u;
 
-/** A person's Tailscale login, as compared and stored; null when it is not one. */
-export function parseLogin(value: unknown): string | null {
+/**
+ * The login a share made before direct connections named its person by, as
+ * stored then; null when it is not one. Such a share is only ever revoked.
+ */
+export function parseLegacyLogin(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const login = value.trim().toLowerCase();
   return LOGIN.test(login) ? login : null;
@@ -159,6 +198,14 @@ export function windowShares<
 export const olderRevokedLine = (count: number) =>
   `${count} older revoked ${count === 1 ? "share is" : "shares are"} kept; world.shares.revoked lists them.`;
 
+/** Who the other World is, as a line names it: its name and fingerprint. */
+export const otherWorldName = (share: PublishedShare): string =>
+  share.member
+    ? `${share.member.name} (World ${share.person})`
+    : share.person === INVITATION_PERSON
+      ? "the person you invite"
+      : `World ${share.person}`;
+
 /**
  * Where a share stands, in the words every view and the CLI use (one
  * derivation of the published facts, so the two never disagree).
@@ -168,10 +215,14 @@ export function shareStatus(share: PublishedShare): string {
   if (share.grant === "accepted")
     return share.role === "owner" || share.scopes.includes("join")
       ? "Accepted"
-      : `Accepted; ${share.person} has not let you open the container`;
-  return share.role === "owner"
-    ? `Waiting for ${share.person} to accept`
-    : "Waiting to be accepted";
+      : `Accepted; ${otherWorldName(share)} has not let you open the container`;
+  if (share.role === "recipient")
+    return `Waiting for ${otherWorldName(share)} to allow`;
+  if (share.pending)
+    return `${share.pending.member.name} (World ${share.pending.endpoint}) wants to join container ${share.share_id}`;
+  return share.invite_expires_at === undefined
+    ? "No open invitation; invite again"
+    : "Invitation sent; waiting for them to open it";
 }
 
 /** What this World's person may do with a share now, from its published role and state. */
@@ -180,20 +231,29 @@ export type ShareActions = {
   change: boolean;
   /** The person invited gives their key, or leaves, while it is accepted. */
   answer: boolean;
+  /** The person invited gives up waiting to be allowed in. */
+  withdraw: boolean;
   /** A share the sharer ended leaves its host here until it is removed. */
   remove: boolean;
-  /** The invitation can be given again while it has not been accepted. */
-  showInvitation: boolean;
+  /** A new invitation link, which replaces the old, while nobody was let in. */
+  inviteAgain: boolean;
+  /** The sharer lets the World that opened the invitation in, or not. */
+  allow: boolean;
+  deny: boolean;
 };
 
 export function shareActions(share: PublishedShare): ShareActions {
   const owner = share.role === "owner";
   const active = share.state === "active";
+  const offered = owner && active && share.grant === "offered";
   return {
     change: owner && active,
     answer: !owner && active && share.grant === "accepted",
+    withdraw: !owner && active && share.grant === "offered",
     remove: !owner && !active && share.connection_id !== undefined,
-    showInvitation: owner && active && share.grant === "offered",
+    inviteAgain: offered,
+    allow: offered && share.pending !== undefined,
+    deny: offered && share.pending !== undefined,
   };
 }
 
@@ -254,27 +314,57 @@ export function parseShareInvite(value: unknown): PublishedShareInvite | null {
   return { targets: read, why };
 }
 
+/** The scheme a link to join a share starts with; World registers it as an app. */
+const INVITE_SCHEME = "web+herdrworld:";
+/** Where in the scheme a join goes. */
+const JOIN = `${INVITE_SCHEME}join/`;
+/** The invitation's own version: hw2 is the direct-connection one. */
+const INVITE_PREFIX = "hw2";
+/** 32 random bytes in base32 (RFC 4648, lower case, no padding). */
+const INVITE_SECRET = /^[a-z2-7]{52}$/;
+
 /**
- * The outbound network an invitation says the container has, so the person
- * sees it before accepting; null for text that doesn't end in one. The
- * service checks the whole invitation (`server/src/share/peer/protocol.ts`).
+ * What a link to join names: the share, the sharer's World, a one-time
+ * secret and the container's outbound network, which the person sees before
+ * joining. The link is the only thing that carries the secret.
  */
-export function invitationNetwork(text: string): ShareNetwork | null {
-  const parts = text.trim().split(".");
-  const last = parts.at(-1);
-  return parts[0] === "hw1" && parts.length === 5
-    ? parseShareNetwork(last)
+export type Invite = {
+  uid: string;
+  endpoint: string;
+  secret: string;
+  network: ShareNetwork;
+};
+
+export const formatInvite = ({ uid, endpoint, secret, network }: Invite) =>
+  `${JOIN}${[INVITE_PREFIX, uid, endpoint, secret, network].join(".")}`;
+
+/**
+ * An invitation as the person opened or pasted it: the whole link, or only
+ * its `hw2.` part; null for anything else.
+ */
+export function parseInvite(text: unknown): Invite | null {
+  if (typeof text !== "string" || text.length > 300) return null;
+  let said = text.trim();
+  if (said.toLowerCase().startsWith(JOIN)) said = said.slice(JOIN.length);
+  const [prefix, uid = "", endpoint = "", secret = "", word = "", ...rest] =
+    said.split(".");
+  const network = parseShareNetwork(word);
+  return prefix === INVITE_PREFIX &&
+    rest.length === 0 &&
+    SHARE_UID.test(uid) &&
+    ENDPOINT_ID.test(endpoint) &&
+    INVITE_SECRET.test(secret) &&
+    network
+    ? { uid, endpoint, secret, network }
     : null;
 }
 
 /** One share in a line, for `herdr-world ls`. */
 export function publishedShareLine(share: PublishedShare): string {
   const place = `Shared container ${share.share_id}`;
-  const who = share.member
-    ? `${share.member.name} <${share.person}>`
-    : share.person;
+  const who = otherWorldName(share);
   if (share.state === "revoked")
-    return `${place}: revoked (${share.role === "owner" ? "was shared with" : "was shared by"} ${who})`;
+    return `${place}: revoked (${share.role === "owner" ? "was shared with" : "was shared by"} ${who})${share.problem ? `; ${share.problem}` : ""}`;
   const words =
     share.role === "recipient"
       ? "shared by"
@@ -284,6 +374,9 @@ export function publishedShareLine(share: PublishedShare): string {
   return [
     `${place}: ${words} ${who} (${share.scopes.join(", ")}); ${SHARE_NETWORK_WORDS[share.network].toLowerCase()}`,
     shareStatus(share),
+    ...(share.pending?.login_key
+      ? [`their login key ${share.pending.login_key}`]
+      : []),
     ...(share.login_key ? [`login key ${share.login_key}`] : []),
     ...(share.host_key ? [`host key ${share.host_key}`] : []),
     ...(share.problem ? [share.problem] : []),

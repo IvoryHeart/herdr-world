@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { me, other } from "./shareDrive.fixture";
-import { recipientsOf, shareMembers } from "./shareMembers";
 import { accepted, offered, received, revoked } from "./shareGrant.fixture";
+import { recipientsOf, shareMembers } from "./shareMembers";
 
 const here = { connection_id: "box", member: other };
 
@@ -10,9 +10,8 @@ test("a live share names its member; an offered, revoked or unnamed one does not
   expect(shareMembers([{ ...accepted, ...here }], "box")).toEqual([other]);
   for (const share of [offered, revoked])
     expect(shareMembers([{ ...share, ...here }], "box")).toEqual([]);
-  expect(shareMembers([{ ...accepted, connection_id: "box" }], "box")).toEqual(
-    [],
-  );
+  const unnamed = { ...accepted, member: undefined, connection_id: "box" };
+  expect(shareMembers([unnamed], "box")).toEqual([]);
 });
 
 test("two containers of one name keep their own people", () => {

@@ -14,7 +14,7 @@ Sharing World as it is would be unsafe. An island is a machine plus your account
 - **Letters between Worlds.** Agents on the shared island ask and guide each other through the Post office, extending today's peer asks beyond loopback; only the question and the answer cross, labelled untrusted.
 - **Watching and driving, under grants.** A share grant names the person, the items and the scopes (`ask`, `join`, `drive:prompt`, `drive:approve`); only `join` opens the container, and driving needs it too. Driving also needs the driver lock and is allowed only on the container's own terminals.
 - **View-only summaries of your own islands.** Optionally, a World publishes a read-only summary of chosen rooms (houses, agent states, pull requests) to a teammate: no socket, no terminals, no files.
-- **Reachable over the internet through Tailscale.** The container opens no port and is no tailnet node: the other person reaches it through the sharer's World, on its own Tailscale address (design D14). Identity comes from Tailscale `WhoIs` plus World's own grant. Never Tailscale Serve or Funnel.
+- **Reachable over the internet through a direct connection.** The container opens no port: the other person reaches it through the sharer's World over a direct, end-to-end encrypted QUIC connection (iroh), found by the sharer's endpoint id alone (design D14). The sharer sends one invitation link; the teammate opens it, and the sharer clicks Allow. Identity is the endpoint id the connection's handshake verified, plus World's own grant. Neither person needs Tailscale or any other account.
 - **Revoke ends it.** One action ends a grant; the recipient's island greys, and the container is archived or destroyed as the owner chose. Copied data already pulled by the recipient cannot be recalled, and the share dialog says so.
 
 ## Capabilities
@@ -27,7 +27,7 @@ Sharing World as it is would be unsafe. An island is a machine plus your account
 
 - `runtime-federation`: a host that is a shared container, reached by two Worlds; its profile carries the share it belongs to; a fingerprint both Worlds agree on.
 - `herdr-core-runtime`: two Worlds observing one core session; per-run environment for headless runs; the socket-privacy rule for a shared container.
-- `bridge-access`: a cross-World peer endpoint beyond loopback, admitted by Tailscale identity and a grant; actors for a remote World and a remote person.
+- `bridge-access`: a cross-World peer endpoint beyond loopback, admitted by the caller's verified endpoint id and a grant; actors for a remote World and a remote person.
 - `ask-answer-delivery`: letters from another person's World, labelled untrusted, never typed into a shell.
 - `world-harness-integration`: per-run credentials for headless runs on every supported harness, marked supported, planned or not supported with the reason.
 - `world-model` sources: the shared container's runtime and tasks file as sources of record.
@@ -41,8 +41,8 @@ Sharing World as it is would be unsafe. An island is a machine plus your account
 - herdr-core: `server/src/herdr-core/endpoint.ts` (owner and 0700 checks), `transport.ts` (SSH forward), `run-params.ts` (`env`), `operations.ts` (`terminal.run`), `harness.ts` (`HEADLESS`).
 - Peer asks: `server/src/world/ask-peers.ts`, `server/src/shipyard/instances.ts` (loopback-only today).
 - Verbs and commands: `server/src/verbs/` (actors, policies, registry), `server/src/rpc/`, `server/src/world/commands.ts`.
-- Vault: `server/src/integrations/vault.ts` (closed `VAULT_SECRETS`).
+- Vault: `server/src/integrations/vault.ts` (closed secret names; `share.direct_key` holds the World's endpoint key).
 - Ledger and storage: `server/src/world/world-ledger.ts` (`CliActor` names a pane, not a person), `server/src/storage/catalog.ts`.
-- New: a container runner (engine adapter, hardening profile without a network), a copy-in scanner for secrets, and the Tailscale identity adapter.
+- New: a container runner (engine adapter, hardening profile without a network), a copy-in scanner for secrets, and the direct-connection route over iroh (`server/src/share/net/`), whose native library World loads at run time and never bundles.
 - Depends on `world-view` (the 3D World view, not yet on `main`) for the island art; Town shows the shared host as a building until then. Builds on `towns-per-host` for per-host sections.
 - Security-sensitive throughout: listener binding, authentication, terminal operations and credentials.

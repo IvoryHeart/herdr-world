@@ -1,4 +1,5 @@
 import { Users } from "lucide-react";
+import { otherWorldName } from "../../../../shared/shareGrants";
 import type { ShareRow } from "./sharesModel";
 
 /**
@@ -9,6 +10,8 @@ export function ShareItem({
   row,
   pending,
   onInvitation,
+  onAllow,
+  onDeny,
   onScopes,
   onNetwork,
   onRevoke,
@@ -18,6 +21,8 @@ export function ShareItem({
   /** Words for a change in flight on this share, or undefined. */
   pending: string | undefined;
   onInvitation: () => void;
+  onAllow: () => void;
+  onDeny: () => void;
   onScopes: () => void;
   onNetwork: () => void;
   onRevoke: () => void;
@@ -45,7 +50,12 @@ export function ShareItem({
         </p>
         {share.role === "recipient" && share.state === "active" ? (
           <p className="integration-row-detail">
-            Only {share.person} can change this share.
+            Only {otherWorldName(share)} can change this share.
+          </p>
+        ) : null}
+        {row.mayAnswerJoin && share.pending?.login_key ? (
+          <p className="integration-row-detail share-key">
+            Their login key {share.pending.login_key}
           </p>
         ) : null}
         {share.login_key ? (
@@ -66,14 +76,29 @@ export function ShareItem({
       </div>
       {row.mayChange ? (
         <span className="integration-row-actions">
-          {row.mayShowInvitation ? (
+          {row.mayAnswerJoin ? (
+            <>
+              <button type="button" disabled={busy} onClick={onAllow}>
+                Allow
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                disabled={busy}
+                onClick={onDeny}
+              >
+                Deny
+              </button>
+            </>
+          ) : null}
+          {row.mayInviteAgain ? (
             <button
               type="button"
               className="ghost"
               disabled={busy}
               onClick={onInvitation}
             >
-              Show invitation
+              Invite again…
             </button>
           ) : null}
           <button
@@ -111,6 +136,18 @@ export function ShareItem({
             onClick={onLeave}
           >
             Leave…
+          </button>
+        </span>
+      ) : null}
+      {row.mayWithdraw ? (
+        <span className="integration-row-actions">
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={onLeave}
+          >
+            Stop waiting…
           </button>
         </span>
       ) : null}

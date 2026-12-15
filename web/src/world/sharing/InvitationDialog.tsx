@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { PublishedShare } from "../../../../shared/shareGrants";
 import { InvitationView } from "./InvitationView";
-import type { ShareGrantCommands } from "./shareGrantCommands";
 import { ShareModal } from "./ShareModal";
-import { failureText } from "./useSharedContainers";
+import type { ShareGrantCommands } from "./shareGrantCommands";
 
-/** The invitation of a share still only offered, to give to the person again. */
+/**
+ * A new invitation link for a share nobody was let in to yet. It replaces
+ * the old one, which stops working, and is shown once.
+ */
 export function InvitationDialog({
   share,
   commands,
@@ -19,40 +21,52 @@ export function InvitationDialog({
 }) {
   const [invitation, setInvitation] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  useEffect(() => {
-    let current = true;
-    commands.invitation(share.uid).then(
-      (text) => current && setInvitation(text),
-      (cause: unknown) =>
-        current &&
-        setFailure(failureText(cause, "World could not show the invitation.")),
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    setFailure(null);
+    const sent = await commands.inviteAgain(share);
+    setBusy(false);
+    if ("why" in sent) return setFailure(sent.why);
+    if (sent.reply.invite) return setInvitation(sent.reply.invite);
+    setFailure("World made a new invitation but gave no link; try again.");
+  };
+  if (invitation !== null)
+    return (
+      <ShareModal
+        title="Your new invitation"
+        onClose={onClose}
+        actions={
+          <button type="button" onClick={onClose}>
+            Done
+          </button>
+        }
+      >
+        <InvitationView invitation={invitation} onCopy={onCopy} />
+      </ShareModal>
     );
-    return () => {
-      current = false;
-    };
-  }, [commands, share.uid]);
   return (
     <ShareModal
-      title="Your invitation"
+      title="Invite again"
       failure={failure}
+      onSubmit={() => void submit()}
       onClose={onClose}
       actions={
-        <button type="button" onClick={onClose}>
-          Done
-        </button>
+        <>
+          <button type="button" className="ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" disabled={busy}>
+            Make a new link
+          </button>
+        </>
       }
     >
-      {invitation !== null ? (
-        <InvitationView
-          invitation={invitation}
-          person={share.person}
-          onCopy={onCopy}
-        />
-      ) : failure ? null : (
-        <p className="share-note" role="status">
-          Reading the invitation…
-        </p>
-      )}
+      <p className="share-note">
+        World makes a new link for {share.share_id}. The link you sent before
+        stops working, and anyone waiting with it is not let in.
+      </p>
     </ShareModal>
   );
 }

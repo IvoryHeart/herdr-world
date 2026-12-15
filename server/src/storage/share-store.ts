@@ -1,15 +1,17 @@
 /**
  * World's shares and grants (openspec share-world, D15): two tables in
  * `world.sqlite`. A share is one container shared between two people's
- * Worlds, under one id both hold; its grant names the other person and what
+ * Worlds, under one id both hold; its grant names the other World and what
  * they may do. They change together, in one compare-and-set write.
  *
  * Neither table holds a token, private key, address or host name: the other
- * person's computer is kept only as Tailscale's own node id, and its address
- * is asked for on every call. The two public keys of the container's login
- * are kept, each in both Worlds: the container's host key, which the person
- * it was shared with pins, and their own login key, which the sharer's World
- * lets in. A revoked share keeps its row; nothing is trimmed.
+ * World is kept only as its endpoint id, the public key its connections are
+ * verified against (D14). An unused invitation is kept as the SHA-256 of its
+ * secret and when it stops working, never the secret or the link. The two
+ * public keys of the container's login are kept, each in both Worlds: the
+ * container's host key, which the person it was shared with pins, and their
+ * own login key, which the sharer's World lets in. A revoked share keeps its
+ * row; nothing is trimmed.
  */
 import type { Database } from "bun:sqlite";
 import {
@@ -28,11 +30,12 @@ import {
   type ShareRole,
 } from "../../../shared/hostShare";
 import {
+  ENDPOINT_ID,
   GRANT_STATES,
   type GrantState,
   isCount,
   isShareUid,
-  parseLogin,
+  parseLegacyLogin,
   parseScopes,
   SHARE_STATES,
   type ShareScope,
@@ -46,18 +49,46 @@ import { type StorageRequest, StorageWriteRejected } from "./world-protocol";
 /** @internal The most shares that may be active at once; revoked ones don't count. */
 export const MAX_ACTIVE_SHARES = 32;
 
-/** Tailscale's stable node id: an opaque word, never an address or name. */
-export const NODE_ID = /^[A-Za-z0-9]{1,64}$/;
+/** @internal The person of a grant nobody was let in to yet: `invite:` and 26 random characters. */
+export const INVITE_PERSON = /^invite:[a-z2-7]{26}$/;
 
-/** What the other person may do, and the computer it is bound to. */
+/** A SHA-256 digest in hex, as an invitation's secret is kept. */
+const DIGEST = /^[0-9a-f]{64}$/;
+
+/** An unused invitation, as the sharer's World keeps it: never its secret. */
+export type InviteRecord = {
+  /** SHA-256 of the secret, in hex. */
+  hash: string;
+  expiresAt: number;
+};
+
+/**
+ * The World that opened an invitation and waits for the sharer to allow it:
+ * what its connection verified and what it said of itself.
+ */
+type PendingRecord = {
+  endpoint: string;
+  member: Person;
+  loginKey: string | null;
+  askedAt: number;
+  /** The sharer said no, or it gave up; it is told so when it next asks. */
+  refused: boolean;
+};
+
+/** What the other person may do, and the World it is bound to. */
 type ShareGrant = {
-  /** The other person's Tailscale login, lower case. */
+  /**
+   * Who the grant is for. On the sharer's side `invite:<random>` while it is
+   * only offered, then the other World's endpoint id once allowed; on the
+   * recipient's, the sharer's endpoint id. A share made under the earlier
+   * Tailscale route keeps the login it named, and is only ever revoked.
+   */
   person: string;
   scopes: ShareScope[];
   /** Live only while this equals the share's own generation. */
   generation: number;
   state: GrantState;
-  /** The other World's node id; null until the person accepts. */
+  /** The other World's endpoint id, pinned; null until the sharer allows it. */
   node: string | null;
   /** The other World's person, as tasks and drivers name them; null until told. */
   member: Person | null;
@@ -65,6 +96,10 @@ type ShareGrant = {
   loginKey: string | null;
   /** The container's public host key; null until the sharer's World read it. */
   hostKey: string | null;
+  /** The sharer's unused invitation; null once used, denied or replaced. */
+  invite: InviteRecord | null;
+  /** The World waiting to be allowed in; only the sharer's side has one. */
+  pending: PendingRecord | null;
 };
 
 /**
@@ -97,6 +132,40 @@ function parseContainment(value: unknown): ContainmentDue | null {
   return Object.keys(value).length === 2 ? { how, instance } : null;
 }
 
+/** A pending join that is exactly one, or null. */
+function parsePending(value: unknown): PendingRecord | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const of = (name: string): unknown => Reflect.get(value, name);
+  const endpoint = of("endpoint");
+  const member = parsePerson(of("member"));
+  const key = of("loginKey");
+  const loginKey = key === null ? null : parseLoginKey(key);
+  const askedAt = of("askedAt");
+  const refused = of("refused");
+  return typeof endpoint === "string" &&
+    ENDPOINT_ID.test(endpoint) &&
+    member &&
+    (key === null || loginKey) &&
+    isCount(askedAt, 0) &&
+    typeof refused === "boolean" &&
+    Object.keys(value).length === 5
+    ? { endpoint, member, loginKey, askedAt, refused }
+    : null;
+}
+
+/** Who a grant names, as stored: see `ShareGrant.person`. */
+const parsePersonField = (value: unknown, revoked: boolean): string | null =>
+  typeof value === "string" &&
+  (INVITE_PERSON.test(value) || ENDPOINT_ID.test(value))
+    ? value
+    : revoked
+      ? parseLegacyLogin(value)
+      : null;
+
+/** Whether a grant was made under the Tailscale route, before schema 25. */
+export const isLegacyGrant = (grant: Pick<ShareGrant, "person">): boolean =>
+  !INVITE_PERSON.test(grant.person) && !ENDPOINT_ID.test(grant.person);
+
 /** A share as a change writes it; the store adds revision and times. */
 export type ShareChange = {
   uid: string;
@@ -112,8 +181,6 @@ export type ShareChange = {
   /** Starts at 1 and only rises; revoking raises it. */
   generation: number;
   state: ShareState;
-  /** The port of the sharer's peer listener. */
-  port: number;
   grant: ShareGrant;
   /** What World still owes the container; only an own share has any. */
   containment?: ContainmentDue | null;
@@ -205,6 +272,68 @@ export function shareContainmentUpgrade(db: Database) {
     db.exec(shareContainmentMigration);
 }
 
+/**
+ * Schema 25 (after containment's 24): the share tables for direct
+ * connections (D14). The peer port goes; a grant is keyed by its share alone,
+ * since its person becomes the other World's endpoint id once allowed; it
+ * gains an unused invitation's digest and expiry, and the World waiting to
+ * be allowed in. Every share made under the Tailscale route is revoked here,
+ * one generation on, with its login key forgotten; its rows stay. An own
+ * container someone may have logged in to owes a stop, as any revoke would.
+ */
+export const shareDirectMigration = `DROP INDEX IF EXISTS shares_active_container;
+DROP INDEX IF EXISTS grants_one_live;
+ALTER TABLE grants RENAME TO grants_v24;
+ALTER TABLE shares RENAME TO shares_v24;
+CREATE TABLE shares (
+ uid TEXT PRIMARY KEY NOT NULL CHECK(length(uid)=28),
+ role TEXT NOT NULL CHECK(role IN ('owner','recipient')),
+ engine TEXT NOT NULL,
+ share_id TEXT NOT NULL CHECK(length(share_id) BETWEEN 1 AND 40),
+ access TEXT NOT NULL,
+ generation INTEGER NOT NULL CHECK(generation>=1),
+ state TEXT NOT NULL CHECK(state IN ('active','revoked')),
+ revision INTEGER NOT NULL CHECK(revision>=1),
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL,
+ network TEXT NOT NULL DEFAULT 'none' CHECK(network IN ('none','internet')),
+ containment TEXT CHECK(containment IS NULL OR json_valid(containment))
+);
+CREATE UNIQUE INDEX shares_active_container ON shares(engine,share_id)
+ WHERE role='owner' AND state='active';
+CREATE TABLE grants (
+ share_uid TEXT PRIMARY KEY NOT NULL REFERENCES shares(uid),
+ person TEXT NOT NULL CHECK(length(person) BETWEEN 1 AND 256),
+ scopes TEXT NOT NULL CHECK(json_valid(scopes)),
+ generation INTEGER NOT NULL CHECK(generation>=1),
+ state TEXT NOT NULL CHECK(state IN ('offered','accepted','revoked')),
+ node TEXT,
+ member TEXT CHECK(member IS NULL OR json_valid(member)),
+ login_key TEXT CHECK(login_key IS NULL OR length(login_key)<=512),
+ host_key TEXT CHECK(host_key IS NULL OR length(host_key)<=512),
+ invite_hash TEXT CHECK(invite_hash IS NULL OR length(invite_hash)=64),
+ invite_expires_at INTEGER,
+ pending TEXT CHECK(pending IS NULL OR (json_valid(pending) AND length(pending)<=2048)),
+ CHECK(state<>'accepted' OR node IS NOT NULL),
+ CHECK((invite_hash IS NULL)=(invite_expires_at IS NULL))
+);
+INSERT INTO shares(uid,role,engine,share_id,access,generation,state,revision,created_at,updated_at,network,containment)
+ SELECT s.uid,s.role,s.engine,s.share_id,s.access,
+  CASE WHEN s.state='active' THEN s.generation+1 ELSE s.generation END,
+  'revoked',
+  CASE WHEN s.state='active' THEN s.revision+1 ELSE s.revision END,
+  s.created_at,s.updated_at,s.network,
+  CASE WHEN s.state='active' AND s.role='owner' AND s.containment IS NULL AND EXISTS(
+   SELECT 1 FROM grants_v24 g WHERE g.share_uid=s.uid AND g.login_key IS NOT NULL
+    AND EXISTS(SELECT 1 FROM json_each(g.scopes) WHERE value='join'))
+  THEN '{"how":"stop","instance":null}' ELSE s.containment END
+ FROM shares_v24 s;
+INSERT OR IGNORE INTO grants(share_uid,person,scopes,generation,state,node,member,login_key,host_key)
+ SELECT share_uid,person,scopes,generation,'revoked',NULL,member,NULL,host_key
+ FROM grants_v24 ORDER BY state<>'revoked' DESC;
+DROP TABLE grants_v24;
+DROP TABLE shares_v24;`;
+
 /** Schema 22; a database that already has the key columns came from this change's earlier numbering, as above. */
 export function grantKeysUpgrade(db: Database) {
   if (hasColumn(db, "grants", "member")) migrateFactoryReviewer(db);
@@ -231,6 +360,19 @@ const optional = <T>(
 ): T | null =>
   value === null || value === undefined ? null : need(parse(value), why);
 
+/** An unused invitation that is exactly one, or null. */
+function parseInviteRecord(value: unknown): InviteRecord | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const hash = Reflect.get(value, "hash");
+  const expiresAt = Reflect.get(value, "expiresAt");
+  return typeof hash === "string" &&
+    DIGEST.test(hash) &&
+    isCount(expiresAt, 0) &&
+    Object.keys(value).length === 2
+    ? { hash, expiresAt }
+    : null;
+}
+
 /** @internal Validates a whole change; the worker trusts nothing it is sent. */
 export function parseShareChange(value: unknown): ShareChange {
   const share = object(value, "not an object");
@@ -239,14 +381,16 @@ export function parseShareChange(value: unknown): ShareChange {
   const granted = (name: string): unknown => Reflect.get(grant, name);
   const uid = of("uid");
   const shareId = of("shareId");
-  const port = count(of("port"), 1, "port");
   const node = granted("node");
   if (!isShareUid(uid)) return invalid("uid");
   if (typeof shareId !== "string" || !SHARE_ID.test(shareId))
     return invalid("share id");
-  if (port > 65_535) return invalid("port");
-  if (node !== null && !(typeof node === "string" && NODE_ID.test(node)))
+  if (node !== null && !(typeof node === "string" && ENDPOINT_ID.test(node)))
     return invalid("node");
+  const state = need(
+    SHARE_STATES.find((each) => each === of("state")),
+    "state",
+  );
   const change: ShareChange = {
     uid,
     role: need(parseShareRole(of("role")), "role"),
@@ -255,13 +399,12 @@ export function parseShareChange(value: unknown): ShareChange {
     access: need(parseShareAccess(of("access")), "access"),
     network: need(parseShareNetwork(of("network")), "network"),
     generation: count(of("generation"), 1, "generation"),
-    state: need(
-      SHARE_STATES.find((each) => each === of("state")),
-      "state",
-    ),
-    port,
+    state,
     grant: {
-      person: need(parseLogin(granted("person")), "person"),
+      person: need(
+        parsePersonField(granted("person"), state === "revoked"),
+        "person",
+      ),
       scopes: need(parseScopes(granted("scopes")), "scopes"),
       generation: count(granted("generation"), 1, "grant generation"),
       state: need(
@@ -272,6 +415,8 @@ export function parseShareChange(value: unknown): ShareChange {
       member: optional(granted("member"), parsePerson, "member"),
       loginKey: optional(granted("loginKey"), parseLoginKey, "login key"),
       hostKey: optional(granted("hostKey"), parseHostKey, "host key"),
+      invite: optional(granted("invite"), parseInviteRecord, "invitation"),
+      pending: optional(granted("pending"), parsePending, "pending"),
     },
   };
   const containment = optional(
@@ -284,7 +429,14 @@ export function parseShareChange(value: unknown): ShareChange {
     invalid("only an own container is contained");
   if (change.grant.generation > change.generation) invalid("grant generation");
   if (change.grant.state === "accepted" && node === null)
-    invalid("an accepted grant names its computer");
+    invalid("an accepted grant names its World");
+  const { person, invite, pending } = change.grant;
+  if (ENDPOINT_ID.test(person) && node !== person)
+    invalid("a grant names the World it is pinned to");
+  if (INVITE_PERSON.test(person) && (node !== null || change.role !== "owner"))
+    invalid("only an offer of this World's own is an invitation");
+  if ((invite || pending) && !INVITE_PERSON.test(person))
+    invalid("only an offer has an invitation or a World waiting");
   if ((change.state === "revoked") !== (change.grant.state === "revoked"))
     invalid("a share and its grant are revoked together");
   return change;
@@ -299,7 +451,6 @@ type Row = {
   network: string;
   generation: number;
   state: string;
-  port: number;
   revision: number;
   created_at: number;
   updated_at: number;
@@ -311,6 +462,9 @@ type Row = {
   member: string | null;
   login_key: string | null;
   host_key: string | null;
+  invite_hash: string | null;
+  invite_expires_at: number | null;
+  pending: string | null;
   containment: string | null;
 };
 
@@ -324,7 +478,6 @@ const decode = (row: Row): ShareRecord => ({
     network: row.network,
     generation: row.generation,
     state: row.state,
-    port: row.port,
     grant: {
       person: row.person,
       scopes: JSON.parse(row.scopes),
@@ -334,6 +487,11 @@ const decode = (row: Row): ShareRecord => ({
       member: row.member === null ? null : JSON.parse(row.member),
       loginKey: row.login_key,
       hostKey: row.host_key,
+      invite:
+        row.invite_hash === null || row.invite_expires_at === null
+          ? null
+          : { hash: row.invite_hash, expiresAt: row.invite_expires_at },
+      pending: row.pending === null ? null : JSON.parse(row.pending),
     },
     containment: row.containment === null ? null : JSON.parse(row.containment),
   }),
@@ -343,7 +501,8 @@ const decode = (row: Row): ShareRecord => ({
 });
 
 const SELECT = `SELECT s.*, g.person, g.scopes, g.generation AS grant_generation,
- g.state AS grant_state, g.node, g.member, g.login_key, g.host_key FROM shares s JOIN grants g ON g.share_uid=s.uid`;
+ g.state AS grant_state, g.node, g.member, g.login_key, g.host_key,
+ g.invite_hash, g.invite_expires_at, g.pending FROM shares s JOIN grants g ON g.share_uid=s.uid`;
 
 /** Every share with its grant, oldest first. */
 export function readShares(db: Database): ShareRecord[] {
@@ -365,7 +524,6 @@ const withoutContainment = ({
   access,
   generation,
   state,
-  port,
   network,
   grant,
 }: ShareChange) =>
@@ -377,7 +535,6 @@ const withoutContainment = ({
     access,
     generation,
     state,
-    port,
     network,
     grant,
   ]);
@@ -396,10 +553,17 @@ function checkStep(previous: ShareRecord, next: ShareChange) {
   }
   for (const key of ["role", "engine", "shareId", "access"] as const)
     if (previous[key] !== next[key]) invalid(`${key} never changes`);
-  if (previous.grant.person !== next.grant.person)
+  // An invitation becomes the World that was allowed in, once.
+  if (
+    previous.grant.person !== next.grant.person &&
+    !(
+      INVITE_PERSON.test(previous.grant.person) &&
+      next.grant.state === "accepted"
+    )
+  )
     invalid("the person never changes");
   if (previous.grant.node && previous.grant.node !== next.grant.node)
-    invalid("the accepted computer never changes");
+    invalid("the pinned World never changes");
   if (
     previous.grant.member &&
     previous.grant.member.world !== next.grant.member?.world
@@ -447,9 +611,9 @@ export function writeShare(
       updatedAt: at,
     };
     db.query(
-      `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at,network,containment)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET
-       generation=excluded.generation, state=excluded.state, port=excluded.port,
+      `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,revision,created_at,updated_at,network,containment)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET
+       generation=excluded.generation, state=excluded.state,
        revision=excluded.revision, updated_at=excluded.updated_at, network=excluded.network,
        containment=excluded.containment`,
     ).run(
@@ -460,7 +624,6 @@ export function writeShare(
       saved.access,
       saved.generation,
       saved.state,
-      saved.port,
       saved.revision,
       saved.createdAt,
       saved.updatedAt,
@@ -468,11 +631,13 @@ export function writeShare(
       saved.containment ? JSON.stringify(saved.containment) : null,
     );
     db.query(
-      `INSERT INTO grants(share_uid,person,scopes,generation,state,node,member,login_key,host_key)
-       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(share_uid,person) DO UPDATE SET
-       scopes=excluded.scopes, generation=excluded.generation,
+      `INSERT INTO grants(share_uid,person,scopes,generation,state,node,member,login_key,host_key,invite_hash,invite_expires_at,pending)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(share_uid) DO UPDATE SET
+       person=excluded.person, scopes=excluded.scopes, generation=excluded.generation,
        state=excluded.state, node=excluded.node, member=excluded.member,
-       login_key=excluded.login_key, host_key=excluded.host_key`,
+       login_key=excluded.login_key, host_key=excluded.host_key,
+       invite_hash=excluded.invite_hash, invite_expires_at=excluded.invite_expires_at,
+       pending=excluded.pending`,
     ).run(
       saved.uid,
       saved.grant.person,
@@ -483,6 +648,9 @@ export function writeShare(
       saved.grant.member && JSON.stringify(saved.grant.member),
       saved.grant.loginKey,
       saved.grant.hostKey,
+      saved.grant.invite?.hash ?? null,
+      saved.grant.invite?.expiresAt ?? null,
+      saved.grant.pending && JSON.stringify(saved.grant.pending),
     );
     return saved;
   })();

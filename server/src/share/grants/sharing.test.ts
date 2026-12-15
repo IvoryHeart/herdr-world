@@ -1,21 +1,31 @@
 import { expect, test } from "bun:test";
+import {
+  endpointFingerprint,
+  parseInvite,
+} from "../../../../shared/shareGrants";
 import type { LedgerAsk } from "../../world/world-ledger";
 import { WorldLedger } from "../../world/world-ledger";
-import { parseInvite } from "../peer/protocol";
+import { inviteDigest } from "../peer/handler";
+import { INVITE_LIFETIME_MS } from "../peer/protocol";
 import { containerInstanceKey } from "../peer/questions";
+import { LOGIN_KEY } from "../testing/keys";
 import type { ShareCommand } from "./command";
 import { newShareUid } from "./compose";
 import {
-  DEV_A_ADDRESS,
-  DEV_B_ADDRESS,
-  fakeTailnet,
+  callAs,
+  DEV_A_WORLD,
+  DEV_B_WORLD,
+  DEV_C_WORLD,
+  endpointOf,
+  fakeNetwork,
   SHARED,
   SHARED_INSTANCE,
   SHARED_TARGET,
   shareWorld,
 } from "./testing/worlds";
 
-const DEV_B = "dev-b@example.test";
+const DEV_B = `Dev B (World ${endpointFingerprint(endpointOf(DEV_B_WORLD))})`;
+const DEV_A_FP = endpointFingerprint(endpointOf(DEV_A_WORLD));
 const ASK: LedgerAsk = {
   id: "q-1",
   at: 1,
@@ -33,9 +43,9 @@ const ASK: LedgerAsk = {
 };
 
 function twoWorlds() {
-  const tailnet = fakeTailnet();
+  const network = fakeNetwork();
   const closed: string[] = [];
-  const world = (address: string) => {
+  const world = (name: string) => {
     const ledger = new WorldLedger("/synthetic/ledger.json", {
       persist: false,
     });
@@ -43,7 +53,7 @@ function twoWorlds() {
     return {
       ledger,
       count,
-      ...shareWorld(tailnet, address, {
+      ...shareWorld(network, name, {
         ledger: () => ledger,
         publish: () => void (count.published += 1),
         questions: {
@@ -57,10 +67,10 @@ function twoWorlds() {
     };
   };
   return {
-    tailnet,
+    network,
     closed,
-    a: world(DEV_A_ADDRESS),
-    b: world(DEV_B_ADDRESS),
+    a: world(DEV_A_WORLD),
+    b: world(DEV_B_WORLD),
   };
 }
 type Pair = ReturnType<typeof twoWorlds>;
@@ -72,7 +82,6 @@ const create = (
   field: "create",
   connectionId: SHARED.id,
   ...SHARED_TARGET,
-  person: DEV_B,
   scopes: ["ask"],
   network: "none",
   ...patch,
@@ -89,58 +98,116 @@ const revoke = (
   confirmed: false,
   ...patch,
 });
+/** The sharer's answer to whoever waits, from the revision it shows. */
+const answer = (
+  { a }: Pair,
+  field: "allow" | "deny" | "invite_again",
+): ShareCommand => ({
+  id: `c-${field}`,
+  field,
+  uid: a.shares.list()[0]!.uid,
+  revision: a.shares.list()[0]!.revision,
+});
 
 async function offered(pair = twoWorlds()) {
   const made = await pair.a.sharing.commands.submit(create());
   const invite = parseInvite(made.invite ?? "")!;
-  const accept = (person = "dev-a@example.test") =>
-    pair.b.sharing.commands.submit({
+  const accept = (
+    of: { sharing: Pair["b"]["sharing"] } = pair.b,
+    link = invite,
+  ) =>
+    of.sharing.commands.submit({
       id: "c-accept",
       field: "accept",
-      invite,
-      person,
-      loginKey: null,
+      invite: link,
     });
   return { ...pair, made, invite, accept };
 }
-async function accepted() {
+/** Dev B opened the link and waits; Dev B's World is running. */
+async function joined() {
   const pair = await offered();
-  // Dev B's World is running: from here it asks every minute.
   await pair.b.sharing.start();
   expect(await pair.accept()).toMatchObject({ state: "stored" });
   return pair;
 }
-/** One call made by Dev B's computer, whatever Dev B's World believes. */
+/** Dev A let Dev B in, and Dev B's World has heard so. */
+async function accepted() {
+  const pair = await joined();
+  expect(
+    await pair.a.sharing.commands.submit(answer(pair, "allow")),
+  ).toMatchObject({
+    state: "stored",
+  });
+  await pair.b.scheduler.fire();
+  expect(pair.b.shares.list()[0]?.grant.state).toBe("accepted");
+  return pair;
+}
+/** One call made with a World's own key, whatever its sharing believes. */
 const call = (
   pair: Awaited<ReturnType<typeof offered>>,
   name: string,
-  body = {},
+  body: unknown = {},
+  from = DEV_B_WORLD,
 ) =>
-  pair.tailnet.at(DEV_B_ADDRESS).send({
-    address: DEV_A_ADDRESS,
-    port: pair.invite.port,
-    path: `/peer/v1/${pair.invite.uid}/${name}`,
-    body: JSON.stringify(body),
-  });
+  callAs(
+    pair.network,
+    from,
+    DEV_A_WORLD,
+    `/peer/v1/${pair.invite.uid}/${name}`,
+    body,
+  );
 
-test("a share is offered, accepted and published the same in both Worlds, each change recorded", async () => {
+test("a share is offered by a link, joined, allowed and published the same in both Worlds, each change recorded", async () => {
   const pair = await offered();
-  const { a, b, tailnet, invite } = pair;
-  expect(a.sharing.published()).toMatchObject([
-    { role: "owner", grant: "offered", person: DEV_B, scopes: ["ask"] },
-  ]);
-  // The invitation again, while it is still an offer.
-  expect(await a.sharing.invite(invite.uid)).toBe(pair.made.invite!);
+  const { a, b, network, invite } = pair;
+  expect(pair.made.invite).toStartWith("web+herdrworld:join/hw2.");
+  expect(invite.endpoint).toBe(a.endpoint);
+  const [offer] = a.sharing.published();
+  expect(offer).toMatchObject({
+    role: "owner",
+    grant: "offered",
+    person: "invitation",
+    scopes: ["ask"],
+    invite_expires_at: INVITE_LIFETIME_MS,
+  });
+  // The link and its secret are never published, nor kept.
+  const kept = JSON.stringify([a.sharing.published(), a.shares.list()]);
+  expect(kept).not.toContain(invite.secret);
+  expect(a.shares.list()[0]?.grant.invite?.hash).toBe(
+    inviteDigest(invite.secret),
+  );
   // An offer alone opens nothing.
   expect((await call(pair, "asks.list")).status).toBe(403);
+  await b.sharing.start();
   expect(await pair.accept()).toMatchObject({
     state: "stored",
     uid: invite.uid,
   });
-  await expect(a.sharing.invite(invite.uid)).rejects.toThrow("no open");
+  // Dev B waits; Dev A's World shows who asks, and nothing is open yet.
+  expect(b.sharing.published()[0]).toMatchObject({
+    role: "recipient",
+    grant: "offered",
+    person: DEV_A_FP,
+    member: { name: "Dev A" },
+  });
+  expect(a.sharing.published()[0]).toMatchObject({
+    grant: "offered",
+    pending: {
+      member: { name: "Dev B" },
+      endpoint: endpointFingerprint(b.endpoint),
+      login_key: expect.stringContaining("SHA256:"),
+    },
+  });
+  expect(a.sharing.published()[0]?.invite_expires_at).toBeUndefined();
+  expect((await call(pair, "asks.list")).status).toBe(403);
+  expect((await call(pair, "share.state")).status).toBe(200);
+  expect(await a.sharing.commands.submit(answer(pair, "allow"))).toMatchObject({
+    state: "stored",
+  });
+  await b.scheduler.fire();
   for (const [world, role, person] of [
-    [a, "owner", DEV_B],
-    [b, "recipient", "dev-a@example.test"],
+    [a, "owner", endpointFingerprint(b.endpoint)],
+    [b, "recipient", DEV_A_FP],
   ] as const) {
     const [share] = world.sharing.published();
     expect(share).toMatchObject({
@@ -151,18 +218,32 @@ test("a share is offered, accepted and published the same in both Worlds, each c
       generation: 1,
       share_id: "demo",
     });
-    // Nothing published names a computer, address or port.
-    expect(JSON.stringify(share)).not.toMatch(/nDev|198\.51|4100/);
+    expect(share?.pending).toBeUndefined();
+    // Nothing published names a whole endpoint id or the secret.
+    expect(JSON.stringify(share)).not.toContain(a.endpoint);
+    expect(JSON.stringify(share)).not.toContain(b.endpoint);
     expect(world.count.published).toBeGreaterThan(0);
   }
-  expect(
-    a.ledger.get().changes.map(({ actor, summary }) => [actor.label, summary]),
-  ).toEqual([
-    ["World", `Offered container demo with ${DEV_B} (ask; no network)`],
-    [DEV_B, "Accepted container demo (ask) as Dev B"],
+  expect(a.shares.list()[0]?.grant).toMatchObject({
+    person: b.endpoint,
+    node: b.endpoint,
+    loginKey: LOGIN_KEY,
+    invite: null,
+    pending: null,
+  });
+  expect(a.ledger.get().changes.map(({ command }) => command)).toEqual([
+    "share.create",
+    "share.join",
+    "share.allow",
   ]);
+  expect(a.ledger.get().changes.at(-1)?.summary).toStartWith(
+    `Let ${DEV_B} into container demo (ask)`,
+  );
   // Only the sharer listens.
-  expect([...tailnet.listening.keys()]).toEqual([`${DEV_A_ADDRESS}:4100`]);
+  expect([
+    network.listening(DEV_A_WORLD),
+    network.listening(DEV_B_WORLD),
+  ]).toEqual([true, false]);
   expect(
     (
       await call(pair, "asks.answer", {
@@ -172,54 +253,122 @@ test("a share is offered, accepted and published the same in both Worlds, each c
       })
     ).status,
   ).toBe(200);
-  expect(pair.closed).toEqual([`q-1 by ${DEV_B}`]);
+  expect(pair.closed).toEqual([`q-1 by ${b.endpoint}`]);
+  // Another World with the same calls gets nothing.
+  expect((await call(pair, "asks.list", {}, DEV_C_WORLD)).status).toBe(403);
+  await b.sharing.stop();
 });
 
-test("create is refused, and nothing stored, without a container, Tailscale or a free container", async () => {
-  const { a, tailnet } = twoWorlds();
+test("an invitation is used once: a second World, a wrong secret or an old link opens nothing", async () => {
+  const pair = await offered();
+  const { a, invite } = pair;
+  const c = shareWorld(pair.network, DEV_C_WORLD, {
+    ledger: () => new WorldLedger("/synthetic/c.json", { persist: false }),
+    publish: () => {},
+  });
+  // A wrong secret is refused like anything else, and uses nothing up.
+  const wrong = { ...invite, secret: "a".repeat(52) };
+  expect(await pair.accept(c, wrong)).toMatchObject({ state: "refused" });
+  expect(a.shares.list()[0]?.grant.pending).toBeNull();
+  expect(await pair.accept()).toMatchObject({ state: "stored" });
+  // The link is spent: the next World is told so.
+  expect(await pair.accept(c)).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("new one"),
+  });
+  expect(c.shares.list()).toEqual([]);
+  expect(a.shares.list()[0]?.grant.pending?.endpoint).toBe(pair.b.endpoint);
+  // A new link replaces the old, and lets nobody in by itself.
+  const again = await a.sharing.commands.submit(answer(pair, "invite_again"));
+  expect(again).toMatchObject({ state: "stored" });
+  expect(again.invite).not.toBe(pair.made.invite);
+  expect(a.shares.list()[0]?.grant.pending).toBeNull();
+  expect(await pair.accept(c, invite)).toMatchObject({ state: "refused" });
+  // A day later the new one has run out too.
+  a.clock.now += INVITE_LIFETIME_MS;
+  expect(await pair.accept(c, parseInvite(again.invite ?? "")!)).toMatchObject({
+    state: "refused",
+  });
+});
+
+test("deny ends the invitation, and the World that waited is told and lets go", async () => {
+  const pair = await joined();
+  const { a, b } = pair;
+  expect(await a.sharing.commands.submit(answer(pair, "deny"))).toMatchObject({
+    state: "stored",
+  });
+  expect(a.sharing.published()[0]).toMatchObject({ grant: "offered" });
+  expect(a.sharing.published()[0]?.pending).toBeUndefined();
+  expect(a.sharing.published()[0]?.invite_expires_at).toBeUndefined();
+  expect(await a.sharing.commands.submit(answer(pair, "allow"))).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("Nobody is waiting"),
+  });
+  expect((await call(pair, "share.state")).status).toBe(410);
+  await b.scheduler.fire();
+  expect(b.sharing.published()[0]).toMatchObject({ state: "revoked" });
+  expect(a.ledger.get().changes.at(-1)?.command).toBe("share.deny");
+  await b.sharing.stop();
+});
+
+test("a World waiting to be let in runs out after a day", async () => {
+  const pair = await joined();
+  const { a } = pair;
+  a.clock.now += INVITE_LIFETIME_MS;
+  expect(a.sharing.published()[0]?.pending).toBeUndefined();
+  expect(await a.sharing.commands.submit(answer(pair, "allow"))).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("ran out"),
+  });
+  expect((await call(pair, "share.state")).status).toBe(410);
+  await pair.b.sharing.stop();
+});
+
+test("create is refused, and nothing stored, without a container, a direct connection or a free container", async () => {
+  const { a } = twoWorlds();
   const submit = a.sharing.commands.submit;
   expect(await submit(create({ connectionId: "studio" }))).toMatchObject({
     state: "refused",
     detail: expect.stringContaining("isn't a shared container"),
   });
-  tailnet.down.add(DEV_A_ADDRESS);
+  a.failing.net = "Direct connections aren't available on this computer.";
   expect(await submit(create())).toMatchObject({
     state: "refused",
-    detail: "Tailscale isn't running.",
+    detail: "Direct connections aren't available on this computer.",
   });
   expect(a.shares.list()).toEqual([]);
   expect(a.ledger.get().changes).toEqual([]);
-  tailnet.down.clear();
+  a.failing.net = null;
   expect((await submit(create())).state).toBe("stored");
-  expect(await submit(create({ person: "dev-c@example.test" }))).toMatchObject({
+  expect(await submit(create())).toMatchObject({
     state: "refused",
-    detail: expect.stringContaining(`already shared with ${DEV_B}`),
+    detail: expect.stringContaining("already shared with the person invited"),
   });
 });
 
-test("while sharing is off no invitation is made or accepted, and nothing is stored or sent", async () => {
-  const tailnet = fakeTailnet();
+test("while sharing is off no invitation is made, joined or allowed, and nothing is stored or sent", async () => {
+  const network = fakeNetwork();
   const sharing = { on: false };
-  const world = (address: string) => {
+  const world = (name: string) => {
     const ledger = new WorldLedger("/synthetic/ledger.json", {
       persist: false,
     });
     return {
       ledger,
-      ...shareWorld(tailnet, address, {
+      ...shareWorld(network, name, {
         ledger: () => ledger,
         publish: () => {},
         enabled: async () => sharing.on,
       }),
     };
   };
-  const a = world(DEV_A_ADDRESS);
-  const b = world(DEV_B_ADDRESS);
+  const a = world(DEV_A_WORLD);
+  const b = world(DEV_B_WORLD);
   expect(await a.sharing.commands.submit(create())).toMatchObject({
     state: "refused",
     detail: expect.stringContaining("Sharing is off"),
   });
-  expect(tailnet.listening.size).toBe(0);
+  expect(network.bound(DEV_A_WORLD)).toBe(false);
   sharing.on = true;
   const made = await a.sharing.commands.submit(create());
   expect(made.state).toBe("stored");
@@ -229,43 +378,29 @@ test("while sharing is off no invitation is made or accepted, and nothing is sto
       id: "c-accept",
       field: "accept",
       invite: parseInvite(made.invite ?? "")!,
-      person: "dev-a@example.test",
-      loginKey: null,
     }),
   ).toMatchObject({
     state: "refused",
     detail: expect.stringContaining("Sharing is off"),
   });
   expect(b.shares.list()).toEqual([]);
-  expect(tailnet.sent).toEqual([]);
+  expect(network.sent).toEqual([]);
   expect(a.ledger.get().changes).toHaveLength(1);
 });
 
 test("a command World can't record changes nothing", async () => {
-  const { a, tailnet } = twoWorlds();
+  const { a, network } = twoWorlds();
   a.ledger.close();
   await expect(a.sharing.commands.submit(create())).rejects.toThrow();
   expect(a.shares.list()).toEqual([]);
   await a.sharing.stop();
-  expect(tailnet.listening.size).toBe(0);
+  expect(network.bound(DEV_A_WORLD)).toBe(false);
 });
 
-test("accepting checks the person named, and only the invited person's World can", async () => {
+test("a World never joins its own invitation", async () => {
   const pair = await offered();
-  // Not the person Dev B was told: nothing is sent.
-  expect(await pair.accept("dev-c@example.test")).toMatchObject({
-    state: "refused",
-    detail: expect.stringContaining("doesn't belong to dev-c@example.test"),
-  });
-  expect(pair.tailnet.sent).toEqual([]);
-  // Someone else who holds the invitation.
-  pair.tailnet.nodes.set(DEV_B_ADDRESS, {
-    login: "dev-c@example.test",
-    node: "nDevC1",
-  });
-  expect((await pair.accept()).state).toBe("refused");
-  expect(pair.b.shares.list()).toEqual([]);
-  expect(pair.a.shares.list()[0]!.grant.state).toBe("offered");
+  expect(await pair.accept(pair.a)).toMatchObject({ state: "refused" });
+  expect(pair.a.shares.list()[0]?.grant.pending).toBeNull();
 });
 
 test("scopes change from the value shown, at once here and within a minute there", async () => {
@@ -285,9 +420,9 @@ test("scopes change from the value shown, at once here and within a minute there
   // The person it was shared with can't widen or change it.
   expect(await b.sharing.commands.submit(change(1))).toMatchObject({
     state: "refused",
-    detail: expect.stringContaining("Only dev-a@example.test"),
+    detail: expect.stringContaining("Only Dev A"),
   });
-  expect((await a.sharing.commands.submit(change(2))).state).toBe("stored");
+  expect((await a.sharing.commands.submit(change(3))).state).toBe("stored");
   expect((await call(pair, "asks.list")).status).toBe(403);
   expect((await call(pair, "share.state")).status).toBe(200);
   await b.scheduler.fire();
@@ -317,8 +452,6 @@ test("the network is offered as the container has it, carried in the invitation 
       id: "c-accept",
       field: "accept",
       invite,
-      person: "dev-a@example.test",
-      loginKey: null,
     }),
   ).toMatchObject({ state: "stored" });
   for (const world of [pair.a, pair.b])
@@ -345,14 +478,14 @@ test("a network change counts like a scope: from the value shown, recorded, the 
   });
   expect(await b.sharing.commands.submit(change(1, "internet"))).toMatchObject({
     state: "refused",
-    detail: expect.stringContaining("Only dev-a@example.test"),
+    detail: expect.stringContaining("Only Dev A"),
   });
-  expect(await a.sharing.commands.submit(change(2, "none"))).toMatchObject({
+  expect(await a.sharing.commands.submit(change(3, "none"))).toMatchObject({
     state: "refused",
     detail: expect.stringContaining("already has no network"),
   });
   a.engine.length = 0;
-  expect(await a.sharing.commands.submit(change(2, "internet"))).toMatchObject({
+  expect(await a.sharing.commands.submit(change(3, "internet"))).toMatchObject({
     state: "stored",
     detail: expect.stringContaining("start it again"),
   });
@@ -369,12 +502,12 @@ test("a network change counts like a scope: from the value shown, recorded, the 
   expect(b.sharing.published()[0]?.network).toBe("internet");
   expect(b.ledger.get().changes.at(-1)).toMatchObject({
     command: "share.network",
-    actor: { label: "dev-a@example.test" },
+    actor: { label: `Dev A (World ${DEV_A_FP})` },
   });
   await b.sharing.stop();
 });
 
-test("an invitation whose network changed before it was accepted is refused: the person accepts only what they saw", async () => {
+test("an invitation whose network changed before it was opened is refused: the person joins only what they saw", async () => {
   const pair = await offered();
   const { a, invite } = pair;
   expect(invite.network).toBe("none");
@@ -392,21 +525,13 @@ test("an invitation whose network changed before it was accepted is refused: the
     state: "refused",
     detail: expect.stringContaining("changed since your invitation"),
   });
-  // The new invitation says so, and is accepted.
-  const again = parseInvite(await a.sharing.invite(share.uid))!;
+  // The refused join used nothing up; a new link says the new network.
+  const made = await a.sharing.commands.submit(answer(pair, "invite_again"));
+  const again = parseInvite(made.invite ?? "")!;
   expect(again.network).toBe("internet");
-  expect(
-    await pair.b.sharing.commands.submit({
-      id: "c-accept-2",
-      field: "accept",
-      invite: again,
-      person: "dev-a@example.test",
-      loginKey: null,
-    }),
-  ).toMatchObject({ state: "stored" });
-  // Neither World took the first one up.
+  expect(await pair.accept(pair.b, again)).toMatchObject({ state: "stored" });
   expect(pair.b.sharing.published()[0]?.network).toBe("internet");
-  expect(a.shares.list()[0]?.grant.state).toBe("accepted");
+  expect(a.shares.list()[0]?.grant.pending?.endpoint).toBe(pair.b.endpoint);
 });
 
 test("revoke refuses the other World before the container is stopped, and both Worlds say revoked", async () => {
@@ -432,15 +557,15 @@ test("revoke refuses the other World before the container is stopped, and both W
     generation: 2,
   });
   expect(b.ledger.get().changes.at(-1)).toMatchObject({
-    actor: { label: "dev-a@example.test" },
+    actor: { label: `Dev A (World ${DEV_A_FP})` },
     summary: "Revoked container demo",
   });
   // Then nothing listens at all.
   await a.sharing.start();
-  expect(pair.tailnet.listening.size).toBe(1);
+  expect(pair.network.listening(DEV_A_WORLD)).toBe(true);
   a.clock.now += 5 * 60_000;
   await a.scheduler.fire();
-  expect(pair.tailnet.listening.size).toBe(0);
+  expect(pair.network.bound(DEV_A_WORLD)).toBe(false);
   expect(await a.sharing.commands.submit(revoke(pair))).toMatchObject({
     state: "refused",
     detail: "This share is already revoked.",
@@ -448,24 +573,21 @@ test("revoke refuses the other World before the container is stopped, and both W
   expect(a.shares.get(invite.uid)?.generation).toBe(2);
 });
 
-test("a World that can't be reached or verified changes nothing at the other", async () => {
+test("a World that can't be reached changes nothing at the other", async () => {
   const pair = await accepted();
-  const { a, b, tailnet } = pair;
-  tailnet.down.add(DEV_B_ADDRESS);
+  const { a, b, network } = pair;
+  const before = b.shares.list()[0]?.revision;
+  network.down.add(DEV_B_WORLD);
   await b.scheduler.fire();
-  tailnet.down.clear();
+  network.down.clear();
   await a.sharing.stop();
-  await b.scheduler.fire();
-  // Another person's computer now answers for that node.
-  tailnet.nodes.set(DEV_A_ADDRESS, {
-    login: "dev-c@example.test",
-    node: "nDevA1",
-  });
   await b.scheduler.fire();
   expect(b.sharing.published()[0]).toMatchObject({
     state: "active",
-    revision: 1,
+    revision: before,
+    problem: "Their World couldn't be reached.",
   });
+  await b.sharing.stop();
 });
 
 test("removing the container needs a confirmation, and an engine that fails leaves it revoked", async () => {
@@ -494,10 +616,11 @@ test("a revoked share never comes back: a new one has its own id and needs a new
   const again = await a.sharing.commands.submit(create());
   expect(again.state).toBe("stored");
   expect(again.uid).not.toBe(old);
-  // The new share's live grant is not the old one's.
+  // The new share's grant is not the old one's.
   expect((await call(pair, "asks.list")).status).toBe(410);
   pair.invite.uid = again.uid!;
   expect((await call(pair, "asks.list")).status).toBe(403);
+  expect(a.shares.get(again.uid!)?.grant.node).toBeNull();
   await b.sharing.stop();
 });
 
@@ -534,7 +657,7 @@ test("an invitation goes only to the container World offered, as it runs and is 
   const nothing = () => {
     expect(a.shares.list()).toEqual([]);
     expect(a.ledger.get().changes.map(({ summary }) => summary)).not.toContain(
-      `Offered container demo with ${DEV_B} (ask)`,
+      "Offered container demo (ask; no network)",
     );
   };
   // Stopped in another window before the dialog was sent.

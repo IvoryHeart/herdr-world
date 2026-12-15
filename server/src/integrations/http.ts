@@ -5,17 +5,12 @@ import { worldIntegrationStatus } from "../cli/integration";
 import { integrationPaths, WORLD_HARNESSES } from "../cli/integration-paths";
 import type { ConnectionProfileService } from "../connections/profile-service";
 import { type EngineRun, probeContainerEngines } from "../containers/engines";
-import type { IdentityAdapter } from "../share/identity/identity";
-import { createSourcesHttpHandler, readBody } from "../sources/http";
 import { listSharedRunHarnesses } from "../share/harness/registry";
+import { createSourcesHttpHandler, readBody } from "../sources/http";
 import type { SourcesService } from "../sources/service";
+import { admitVerb, checkVerbResult, VerbRefusal } from "../verbs/admission";
+import { registeredVerb } from "../verbs/registry";
 import type { OfficeObservabilityService } from "../world/observability";
-import {
-  type HarnessInput,
-  type IntegrationsInputs,
-  integrationsSnapshot,
-  type RuntimeInput,
-} from "./registry";
 import {
   HarnessTokenError,
   harnessTokenRows,
@@ -24,13 +19,17 @@ import {
   setHarnessToken,
 } from "./harness-tokens";
 import {
+  type HarnessInput,
+  type IntegrationsInputs,
+  integrationsSnapshot,
+  type RuntimeInput,
+} from "./registry";
+import {
   fileVault,
   type Vault,
   VaultFullError,
   VaultUnreadableError,
 } from "./vault";
-import { admitVerb, checkVerbResult, VerbRefusal } from "../verbs/admission";
-import { registeredVerb } from "../verbs/registry";
 
 const WORLD_HARNESS_TOKEN_PATH = `${WORLD_INTEGRATIONS_PATH}/harness-token`;
 
@@ -51,11 +50,9 @@ export function serviceIntegrationsInputs(args: {
   vault: Pick<Vault, "get" | "status">;
   /** Runs an engine probe's fixed argv; absent, no engines are listed. */
   engineRun?: EngineRun;
-  /** Names the other person in a share; absent, it is not listed. */
-  identity?: Pick<IdentityAdapter, "status">;
   now: () => number;
 }): IntegrationsInputs {
-  const { engineRun, identity } = args;
+  const { engineRun } = args;
   return {
     ...(engineRun
       ? {
@@ -64,9 +61,6 @@ export function serviceIntegrationsInputs(args: {
             args.now,
           ),
         }
-      : {}),
-    ...(identity
-      ? { identity: cachedProbes(() => identity.status(), args.now) }
       : {}),
     ...(args.profiles.hosts
       ? { hosts: () => args.profiles.hosts!.integrations() }
@@ -131,7 +125,7 @@ export function serviceIntegrationsInputs(args: {
 const PROBE_TTL_MS = 30_000;
 
 /**
- * Engine and Tailscale probes run processes, so Integrations reuses one
+ * Engine probes run processes, so Integrations reuses one
  * result for `PROBE_TTL_MS` and shares a probe already under way. This is
  * only for the list: nobody is admitted on a kept answer.
  */
@@ -257,7 +251,6 @@ export function withIntegrations(
     vaultPath: string;
     /** Runs container engine probes; absent, no engines are listed. */
     engineRun?: EngineRun;
-    identity?: Pick<IdentityAdapter, "status">;
     now: () => number;
     vault?: Vault;
   },

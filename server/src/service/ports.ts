@@ -1,15 +1,15 @@
+import { productionAdapters } from "../adapters/registry";
 import type { DataPaths } from "../config/data-paths";
 import type { ServerConfig } from "../config/server-config";
-import type { OpenStorage } from "./storage";
-import type { Clock, Scheduler } from "./clock";
-import { productionAdapters } from "../adapters/registry";
-import { discoverHost, type DiscoverHost } from "../connections/host-discovery";
+import { type DiscoverHost, discoverHost } from "../connections/host-discovery";
 import { testConnectionSockets } from "../connections/profile-probe";
 import type {
   createLegacyConnectionRuntime,
   LegacyConnectionRuntime,
 } from "../connections/runtime";
 import type { LocalProbes } from "../features/integrations/service";
+import type { Clock, Scheduler } from "./clock";
+import type { OpenStorage } from "./storage";
 
 export {
   type Clock,
@@ -31,7 +31,7 @@ export type HerdrAdapter = {
 /** Adapters by kind, registered once by the composition root. */
 export type WorldAdapters = {
   herdr: HerdrAdapter;
-  /** Integrations' local probes; absent, the real engines and Tailscale. */
+  /** Integrations' local probes; absent, the real engines. */
   probes?: LocalProbes;
 };
 

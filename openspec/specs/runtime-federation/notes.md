@@ -114,14 +114,19 @@
   command, engine or login (R3-11). Raise the
   `pair-box.recipe` label with `PAIR_BOX_RECIPE` in
   `server/src/containers/placement.ts` when World needs the new image)
-- `server/src/share/identity/identity.ts`, `server/src/share/identity/tailscale.ts`
-  (share-world D14: who owns a tailnet address, from `tailscale whois --json`
-  and `status --json`; anything missing, signed out or unexpected verifies
-  nobody; listed by `server/src/integrations/registry.ts`).
+- `server/src/share/net/` (share-world D14: direct connections between
+  Worlds over iroh, which replaced the Tailscale identity adapter and peer
+  listener on 2026-12-16. `direct-net.ts` is the port (bind, accept with the
+  verified remote endpoint id, dial, streams) and `testing/fake-net.ts` its
+  in-memory fake; `iroh.ts` builds it from the bindings that `library.ts`
+  loads at run time, never bundled; `key.ts` keeps this World's key in the
+  Vault as `share.direct_key`; `endpoint.ts` decides when the endpoint
+  listens (an own share active, or five minutes after the last revoke) or is
+  only bound for a dial, with its connection and handshake limits).
 - `server/src/share/peer/` (share-world D14: the other person's World.
-  `listener.ts` listens apart from the browser's origin, only on this
-  computer's Tailscale address and only while a share is active; `handler.ts`
-  admits by path, headers, rate, identity and grant before it reads a body;
+  `wire.ts` frames one call (a request and a reply, each a length and JSON) on
+  a bidirectional stream; `handler.ts` admits by path, rate, the caller's
+  verified endpoint id and grant before it looks at a body;
   `questions.ts` shows and closes only the shared container's questions;
   `sessions.ts` is what a revoke cuts; `admission-limits.ts` counts calls, those
   still being identified apart from those admitted; `reasons.ts` is the fixed list
@@ -132,8 +137,11 @@
 - `server/src/share/grants/`, `server/src/features/sharing/` (share-world D15:
   `world.command` on `shares` (`create`, `accept`) and `share` (`scopes`,
   `network` (D11: the container's outbound network, carried in the
-  invitation, which `accept` checks; a change stops the container),
-  `revoke`, and the recipient's `login_key` and `leave` in `received.ts`),
+  invitation, which the join checks; a change stops the container),
+  `invite_again`, `allow`, `deny`, `revoke`, and the recipient's `login_key`
+  and `leave` in `received.ts`); `invitation.ts` makes and reads the one-time
+  `hw2.…` link, whose secret only `create` and `invite_again` answer with;
+  `incoming.ts` records a join as pending until Allow or Deny,
   recorded in history before anything changes and published as `shares`;
   `watch.ts` is how a recipient learns of a change, each minute;
   `shared-hosts.ts` adds the recipient's host once the share has `join`, and
@@ -142,11 +150,10 @@
   `invite-targets.ts` is where an invitation can go now (the connection, its
   runtime generation and the engine's id of the running container), published
   as `share_invite`; `create` names that target and `commands.ts` checks it
-  again after the listener is up and right before saving;
+  again after the direct endpoint is up and right before saving;
   `letters.ts` reads the sharer's questions page by page under the sharer's
   terms (its revision of the share), and a list read earlier never replaces
   a newer one;
-  `world.shares.invite` gives the invitation again while it is only offered;
   the snapshot carries live shares and the 16 most recently revoked
   (`windowShares`, `shared/shareGrants.ts`) with the count of the rest, which
   `world.shares.revoked` reads a page at a time;
@@ -156,9 +163,10 @@
   `shareStatus` in `shared/shareGrants.ts`, which Settings uses too).
 - `server/src/share/login/` (share-world D14, task 3.1: the recipient's way
   into the container with the scope `join`. `stream.ts` carries one login's
-  bytes with a window each way; `logins.ts` and `process.ts` are the sharer's
-  side; `relay.ts`, `routes.ts`, `connect.ts` and `frames.ts` the
-  recipient's. `two-worlds.test.ts` runs both Worlds over loopback;
+  bytes on a QUIC stream, its flow control slowing the side that sends;
+  `logins.ts` and `process.ts` are the sharer's side; `relay.ts`, `routes.ts`
+  and `dial.ts` (the dial to the pinned endpoint id) the recipient's.
+  `two-worlds.test.ts` runs both Worlds over the fake network;
   `bun run test --live server/src/share/login/two-worlds.live.test.ts` uses
   this computer's own `ssh` and `sshd -i` with throwaway keys).
 - `server/src/containers/public-keys.ts`, `server/src/containers/share-keys.ts`

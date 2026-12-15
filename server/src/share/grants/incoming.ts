@@ -1,10 +1,13 @@
 /**
  * What the sharer's World does when the other person's World, already
- * admitted (`share/peer/handler.ts`), accepts a share, asks how it stands or
- * leaves it (openspec share-world, D14 and D15). What it says of itself is
- * the other person's word: their name and key are checked here, and neither
- * can stand for this World or change whose World was accepted.
+ * admitted (`share/peer/handler.ts`), joins with an invitation, says its name
+ * and key again, asks how it stands or leaves (openspec share-world, D14 and
+ * D15). What it says of itself is the other person's word: their name and
+ * key are checked here, and neither can stand for this World or change
+ * which World was let in; who it is, is the connection's verified id.
  */
+
+import { endpointFingerprint } from "../../../../shared/shareGrants";
 import {
   type Person,
   parsePerson,
@@ -16,6 +19,9 @@ import type { ShareLogins } from "../login/logins";
 import {
   type AcceptParams,
   type AdmittedCall,
+  type JoinParams,
+  NotAdmitted,
+  opensInvitation,
   type PeerOperations,
   PeerRefusal,
 } from "../peer/handler";
@@ -26,6 +32,7 @@ import { boxOf, changeOf, revokedChange, shareTerms } from "./share-record";
 export type IncomingSharePorts = {
   shares: Pick<SharesPort, "put">;
   history: ShareHistory;
+  now(): number;
   logins: Pick<ShareLogins, "shutOut">;
   containment: Pick<Containment, "due" | "owe" | "end">;
   /** This World's person; null where shares have no tasks. */
@@ -37,7 +44,10 @@ export type IncomingSharePorts = {
 
 export function createIncomingShareCalls(
   ports: IncomingSharePorts,
-): Pick<PeerOperations, "share.accept" | "share.state" | "share.leave"> {
+): Pick<
+  PeerOperations,
+  "share.join" | "share.accept" | "share.state" | "share.leave"
+> {
   /** Who accepts, as they say; never this World, nor another than before. */
   function memberOf(share: ShareRecord, said: unknown, me: Person | null) {
     const member = parsePerson(said);
@@ -55,6 +65,10 @@ export function createIncomingShareCalls(
     return key;
   }
 
+  /** The caller as history names them: their name, if known, and World. */
+  const callerOf = (call: AdmittedCall, member?: Person | null) =>
+    `${member ? `${member.name} ` : ""}(World ${endpointFingerprint(call.caller.endpoint)})`.trim();
+
   /**
    * The terms as they stand, with the container's host key read once, when
    * the person may first join: from then on both Worlds keep the same one.
@@ -62,7 +76,11 @@ export function createIncomingShareCalls(
   async function terms(call: AdmittedCall) {
     const me = await ports.person();
     let share = call.current();
-    if (share.grant.scopes.includes("join") && !share.grant.hostKey) {
+    if (
+      share.grant.state === "accepted" &&
+      share.grant.scopes.includes("join") &&
+      !share.grant.hostKey
+    ) {
       const hostKey = await ports.hostKey(share);
       share = call.current();
       if (hostKey && !share.grant.hostKey) {
@@ -78,49 +96,85 @@ export function createIncomingShareCalls(
 
   return {
     /**
-     * Binds the offer to the computer it is accepted from, once. Accepting
-     * again from there changes only the person's name and login key.
+     * Opens the invitation: its secret must be the one kept for it, unused
+     * and not out of date. The World that opened it waits, recorded in the
+     * same write that uses the secret up, until the sharer allows it.
      */
-    async "share.accept"(call: AdmittedCall, said: AcceptParams) {
+    async "share.join"(call: AdmittedCall, said: JoinParams) {
       const offered = call.current();
+      const now = ports.now();
+      // The same answer as anyone refused before: the link proves nothing else.
+      if (!opensInvitation(offered, said.secret, now)) throw new NotAdmitted();
       const me = await ports.person();
       const member = memberOf(offered, said.member, me);
-      const loginKey = keyOf(offered, said.loginKey);
-      const first = offered.grant.state !== "accepted";
-      // Accepted only with the network the person was shown (D11).
-      if (first && said.network !== null && said.network !== offered.network)
+      const loginKey =
+        said.loginKey === null ? null : keyOf(offered, said.loginKey);
+      if (said.network !== null && said.network !== offered.network)
         throw new PeerRefusal("network_changed");
+      const who = callerOf(call, member);
+      const settle = await ports.history.begin({
+        by: who,
+        command: "share.join",
+        summary: `${who} is opening the invitation to ${boxOf(offered)}`,
+      });
+      let saved: ShareRecord;
+      try {
+        // Read again: the offer may have changed while that was recorded.
+        const before = call.current();
+        if (!opensInvitation(before, said.secret, now)) throw new NotAdmitted();
+        saved = await ports.shares.put(before.revision, {
+          ...changeOf(before),
+          grant: {
+            ...before.grant,
+            invite: null,
+            pending: {
+              endpoint: call.caller.endpoint,
+              member,
+              loginKey,
+              askedAt: now,
+              refused: false,
+            },
+          },
+        });
+      } catch (error) {
+        await settle(`${who} did not join ${boxOf(offered)}`);
+        throw error;
+      }
+      await settle(
+        `${who} asks to join ${boxOf(offered)}${loginKey ? ` with the login key ${keyFingerprint(loginKey)}` : ""}`,
+      );
+      ports.publish();
+      return shareTerms(saved, me);
+    },
+    /**
+     * The World let in says its name or login key again; another World never
+     * takes the share over, and the connection already proved which it is.
+     */
+    async "share.accept"(call: AdmittedCall, said: AcceptParams) {
+      const accepted = call.current();
+      const me = await ports.person();
+      const member = memberOf(accepted, said.member, me);
+      const loginKey = keyOf(accepted, said.loginKey);
       if (
-        !first &&
-        loginKey === offered.grant.loginKey &&
-        member.name === offered.grant.member?.name
+        loginKey === accepted.grant.loginKey &&
+        member.name === accepted.grant.member?.name
       )
         return terms(call);
       const what = [
-        first
-          ? `${boxOf(offered)} (${offered.grant.scopes.join(", ")})`
-          : `${boxOf(offered)} again`,
-        `as ${member.name}`,
+        `${boxOf(accepted)} again as ${member.name}`,
         ...(loginKey ? [`with the login key ${keyFingerprint(loginKey)}`] : []),
       ].join(" ");
       const settle = await ports.history.begin({
-        by: call.person.login,
+        by: callerOf(call, member),
         command: "share.accept",
         summary: `Accepting ${what}`,
       });
       let before: ShareRecord;
       try {
-        // Read again: the offer may have changed while that was recorded.
         before = call.current();
         await ports.shares.put(before.revision, {
           ...changeOf(before),
-          grant: {
-            ...before.grant,
-            state: "accepted",
-            node: call.person.node,
-            member,
-            loginKey,
-          },
+          grant: { ...before.grant, member, loginKey },
         });
       } catch (error) {
         await settle(`Did not accept ${what}`);
@@ -136,9 +190,39 @@ export function createIncomingShareCalls(
     "share.state": terms,
     /** The person gives the share up; a container they could open is stopped. */
     async "share.leave"(call: AdmittedCall) {
-      const what = boxOf(call.current());
+      const first = call.current();
+      const what = boxOf(first);
+      const by = callerOf(
+        call,
+        first.grant.member ?? first.grant.pending?.member,
+      );
+      if (first.grant.state === "offered") {
+        // A World that waited gives up: the invitation it used stays used.
+        const settle = await ports.history.begin({
+          by,
+          command: "share.leave",
+          summary: `Not waiting any more to join ${what}`,
+        });
+        try {
+          const before = call.current();
+          if (before.grant.pending)
+            await ports.shares.put(before.revision, {
+              ...changeOf(before),
+              grant: {
+                ...before.grant,
+                pending: { ...before.grant.pending, refused: true },
+              },
+            });
+        } catch (error) {
+          await settle(`Did not stop waiting to join ${what}`);
+          throw error;
+        }
+        await settle(`Stopped waiting to join ${what}`);
+        ports.publish();
+        return {};
+      }
       const settle = await ports.history.begin({
-        by: call.person.login,
+        by,
         command: "share.leave",
         summary: `Leaving ${what}`,
       });

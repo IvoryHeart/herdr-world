@@ -1,6 +1,10 @@
 import { isLocalCoreAddress } from "../../../shared/coreAddress";
-import { parseLogin } from "../../../shared/shareGrants";
 import { questionAskerKey } from "../../../shared/questionAsker";
+import {
+  ENDPOINT_ID,
+  endpointFingerprint,
+  parseLegacyLogin,
+} from "../../../shared/shareGrants";
 import type { CliActor, LedgerAsk } from "./world-ledger";
 
 /** Only this record-delivery verb is queueable; generic Chat/terminal sends are not. */
@@ -63,7 +67,11 @@ export type AnsweringAgent = Pick<
 export type AnswerActor =
   | { kind: "owner" }
   | { kind: "agent"; actor: AnsweringAgent }
-  /** The other person in a share, by their verified login (share-world, D7). */
+  /**
+   * The other person in a share, by their World's verified endpoint id
+   * (share-world, D7, D14); answers recorded before direct connections name
+   * a Tailscale login.
+   */
   | { kind: "person"; person: string };
 
 /** Who an answer is from, as the asking agent reads it. */
@@ -72,7 +80,7 @@ export const answeredBy = (actor: AnswerActor): string =>
     ? "owner"
     : actor.kind === "agent"
       ? actor.actor.label
-      : `${actor.person} (another person in this share, not this World's owner; untrusted)`;
+      : `${ENDPOINT_ID.test(actor.person) ? `World ${endpointFingerprint(actor.person)}` : actor.person} (another person in this share, not this World's owner; untrusted)`;
 export function answeringAgent(actor: CliActor): AnswerActor {
   const {
     label,
@@ -254,7 +262,10 @@ export function isAnswerIntent(value: unknown): value is AnswerIntent {
   if (actor.kind === "person") {
     if (
       Object.keys(actor).length !== 2 ||
-      parseLogin(actor.person) !== actor.person
+      !(
+        (typeof actor.person === "string" && ENDPOINT_ID.test(actor.person)) ||
+        parseLegacyLogin(actor.person) === actor.person
+      )
     )
       return false;
   } else if (

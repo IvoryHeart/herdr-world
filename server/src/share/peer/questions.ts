@@ -10,12 +10,13 @@
  * listed with: the sharer's revision of the share, checked again at the
  * ledger write. The list comes in pages that fit the reply limit.
  */
+
+import { createHash } from "node:crypto";
+import type { ContainerEngineId } from "../../../../shared/containerEngine";
 import type { ShareRecord } from "../../storage/share-store";
 import { SHARED_ASKS, sharedAsk } from "../../world/shared-ask";
 import type { LedgerAsk } from "../../world/world-ledger";
 import { type AdmittedCall, PeerRefusal } from "./handler";
-import { createHash } from "node:crypto";
-import type { ContainerEngineId } from "../../../../shared/containerEngine";
 import { LETTER_TEXT, PEER_LIMITS } from "./protocol";
 
 /**
@@ -137,7 +138,7 @@ export function sharedQuestions(ports: {
     await ports.close(
       id,
       close,
-      call.person.login,
+      call.caller.endpoint,
       () => void underTerms(call, terms, key),
     );
     return {};

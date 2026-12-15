@@ -1,11 +1,12 @@
 import { useState } from "react";
 import {
+  otherWorldName,
   type PublishedShare,
   REVOKE_NOTE,
 } from "../../../../shared/shareGrants";
-import type { ShareGrantCommands } from "./shareGrantCommands";
 import { ShareModal } from "./ShareModal";
 import { ShareOutcome } from "./ShareOutcome";
+import type { ShareGrantCommands } from "./shareGrantCommands";
 import { useShareChange } from "./useShareChange";
 
 type Ending = "archive" | "destroy";
@@ -64,8 +65,8 @@ export function RevokeDialog({
       }
     >
       <p className="share-note">
-        {share.person} is refused at once. Then the container ends, which also
-        ends any login already open in it.
+        {otherWorldName(share)} is refused at once. Then the container ends,
+        which also ends any login already open in it.
       </p>
       <fieldset className="form-field share-ending" data-field="ending">
         <legend>The container</legend>

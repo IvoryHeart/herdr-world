@@ -23,6 +23,7 @@ import {
   tasksOf,
 } from "./shareDrive.fixture";
 import {
+  asking,
   boxInvite,
   groupedBox,
   INVITE,
@@ -68,7 +69,7 @@ const demoBox = {
   shareId: "demo-box",
 };
 const SHARES: PublishedShare[] = [
-  { ...offered, share_id: "demo-box" },
+  { ...asking, share_id: "demo-box" },
   {
     ...received,
     share_id: "studio-box",
@@ -108,7 +109,7 @@ const click = async (label: string) => {
 };
 
 const REFUSAL =
-  "Tailscale is signed out on this computer. Sign in to Tailscale, then try again.";
+  "World's direct connection is not ready yet. Try again in a moment.";
 
 /** Types into a field the way a person does, so React's own handlers see it. */
 const type = async (label: string, value: string) => {
@@ -133,14 +134,12 @@ async function panel() {
     // The containers as World published them; the panel shows only these.
     shareContainers: publishedInventory([running, demoBox]),
   });
-  // World answers a share command with the invitation, or refuses it.
+  // World answers a share command, with the one-time link, or refuses it.
   Object.assign(bridge, {
-    call: async (method: string) =>
-      method === "world.shares.invite"
-        ? { invite: INVITE }
-        : open === "refused"
-          ? { id: "c", state: "refused", detail: REFUSAL }
-          : { id: "c", state: "stored", uid: offered.uid, invite: INVITE },
+    call: async () =>
+      open === "refused"
+        ? { id: "c", state: "refused", detail: REFUSAL }
+        : { id: "c", state: "stored", uid: offered.uid, invite: INVITE },
   });
   const { client } = fakeClient({
     list: async () => listing([running, demoBox]),
@@ -156,17 +155,17 @@ async function panel() {
   );
   const labels: Record<string, string> = {
     invite: "Invite a person…",
-    accept: "Accept an invitation…",
-    show: "Show invitation",
+    accept: "Join with a link…",
+    show: "Invite again…",
     scopes: "Permissions…",
     revoke: "Revoke…",
   };
   if (open && labels[open]) await click(labels[open]);
   if (open === "invited" || open === "refused") {
     await click("Invite a person…");
-    await type("Their Tailscale login", "dev-b@example.com");
     await click("Invite");
   }
+  if (open === "show") await click("Make a new link");
   if (open === "focus") await focusJourney();
   if (open === "revoke") {
     const radios = document.querySelectorAll<HTMLInputElement>(
@@ -178,14 +177,14 @@ async function panel() {
 }
 
 /**
- * Focus in a share dialog opened from the keyboard: a field the person moves
- * to at once keeps focus through the dialog's own focus retries, and Escape,
- * Cancel and a successful Accept each give focus back to the opener.
+ * Focus in a share dialog opened from the keyboard: a control the person
+ * moves to at once keeps focus through the dialog's own focus retries, and
+ * Escape, Cancel and a successful Join each give focus back to the opener.
  */
 async function focusJourney() {
   const opener = () =>
     [...document.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Accept an invitation…",
+      (button) => button.textContent?.trim() === "Join with a link…",
     ) ?? null;
   const dialog = () =>
     document.querySelector<HTMLElement>('[role="dialog"].share-dialog');
@@ -194,16 +193,16 @@ async function focusJourney() {
     opener()?.click();
     // React renders the dialog in a microtask; no timer or frame has run.
     await Promise.resolve();
-    const field = document.querySelector<HTMLInputElement>(
-      '[aria-label="Expected from"]',
+    const moved = [...(dialog()?.querySelectorAll("button") ?? [])].find(
+      (button) => button.textContent?.trim() === "Cancel",
     );
-    check(!!field, "the dialog opened before any retry");
-    // The person moves to the second field before any retry has run.
-    field?.focus();
+    check(!!moved, "the dialog opened before any retry");
+    // The person moves past the link field before any retry has run.
+    moved?.focus();
     await fixtureTime.advance(500);
     check(
-      document.activeElement?.getAttribute("aria-label") === "Expected from",
-      `the field chosen early keeps focus (focus is on ${document.activeElement?.outerHTML.slice(0, 80)})`,
+      !!moved && document.activeElement === moved,
+      `the control chosen early keeps focus (focus is on ${document.activeElement?.outerHTML.slice(0, 80)})`,
     );
   };
   const returned = async (how: string) => {
@@ -223,10 +222,9 @@ async function focusJourney() {
   await click("Cancel");
   await returned("Cancel");
   await openByKeyboard();
-  await type("Invitation", INVITE);
-  await type("Expected from", "dev-a@example.com");
-  await click("Accept");
-  await returned("A successful Accept");
+  await type("Invitation link", INVITE);
+  await click("Join");
+  await returned("A successful Join");
 }
 
 async function tasks() {

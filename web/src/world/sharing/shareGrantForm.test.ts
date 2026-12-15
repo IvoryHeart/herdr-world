@@ -1,11 +1,6 @@
 import { expect, test } from "bun:test";
-import { LOGIN_KEY } from "./shareGrant.fixture";
-import {
-  checkAccept,
-  checkInvite,
-  checkLoginKey,
-  toggled,
-} from "./shareGrantForm";
+import { INVITE, SHARER_ENDPOINT } from "./shareGrant.fixture";
+import { checkAccept, checkInvite, toggled } from "./shareGrantForm";
 
 const box = {
   connection_id: "box",
@@ -14,54 +9,35 @@ const box = {
   label: "pair-box",
   network: "none" as const,
 };
-const good = {
-  target: box,
-  person: " Dev-B@Example.com ",
-  scopes: ["ask"] as const,
-};
+const good = { target: box, scopes: ["ask"] as const };
 
-test("an invitation names a container, a login and permissions, in World's order", () => {
-  expect(checkInvite(good)).toEqual({
-    ok: true,
-    target: box,
-    person: "dev-b@example.com",
-    scopes: ["ask"],
-  });
+test("an invitation names a container and permissions, in World's order, and no person", () => {
+  expect(checkInvite(good)).toEqual({ ok: true, target: box, scopes: ["ask"] });
 });
 
 test("each wrong field of an invitation is named, in plain words", () => {
-  const check = checkInvite({ target: null, person: "dev-b", scopes: [] });
+  const check = checkInvite({ target: null, scopes: [] });
   if (check.ok) throw new Error("expected problems");
-  expect(check.problems.container).toBe("Choose a container.");
-  expect(check.problems.person).toContain("name@example.com");
-  expect(check.problems.scopes).toBe("Choose at least one permission.");
-  expect(checkInvite({ ...good, person: "a b@example.com" }).ok).toBe(false);
+  expect(check.problems).toEqual({
+    container: "Choose a container.",
+    scopes: "Choose at least one permission.",
+  });
 });
 
-test("accepting needs the whole invitation and who it is from", () => {
-  expect(
-    checkAccept({
-      invite: "  hw1.x  ",
-      person: "Dev-A@example.com",
-      loginKey: " ",
-    }),
-  ).toEqual({
+test("joining takes the whole link, or its bare hw2 text, and reads what it names", () => {
+  const check = checkAccept({ invite: `  ${INVITE}  ` });
+  expect(check).toMatchObject({
     ok: true,
-    invite: "hw1.x",
-    person: "dev-a@example.com",
-    loginKey: null,
+    invite: INVITE,
+    read: { endpoint: SHARER_ENDPOINT, network: "none" },
   });
-  const none = checkAccept({ invite: " ", person: "", loginKey: "" });
-  if (none.ok) throw new Error("expected problems");
-  expect(none.problems.invite).toContain("whole invitation");
-  expect(none.problems.person).toContain("Tailscale login");
-  expect(
-    checkAccept({
-      invite: "x".repeat(201),
-      person: "a@example.com",
-      loginKey: "",
-    }).ok,
-  ).toBe(false);
+  const bare = INVITE.slice(INVITE.indexOf("hw2."));
+  expect(checkAccept({ invite: bare }).ok).toBe(true);
+  for (const invite of [" ", "hw1.x", `${INVITE}.extra`, "x".repeat(301)]) {
+    const none = checkAccept({ invite });
+    if (none.ok) throw new Error(`expected problems for ${invite}`);
+    expect(none.problems.invite).toContain("whole invitation link");
+  }
 });
 
 test("toggling a permission adds or removes only that one", () => {
@@ -78,22 +54,4 @@ test("permissions to drive need the one that opens the container, and go with it
   expect(
     toggled(["ask", "join", "drive:prompt", "drive:approve"], "join"),
   ).toEqual(["ask"]);
-});
-
-test("a login key is one whole public line; a private key is refused in words", () => {
-  const draft = { invite: "hw1.x", person: "dev-a@example.com" };
-  expect(checkAccept({ ...draft, loginKey: ` ${LOGIN_KEY}\n` })).toMatchObject({
-    ok: true,
-    loginKey: LOGIN_KEY,
-  });
-  for (const loginKey of [
-    "ssh-ed25519",
-    `${LOGIN_KEY}\n${LOGIN_KEY}`,
-    "-----BEGIN SOMETHING-----",
-  ]) {
-    const check = checkAccept({ ...draft, loginKey });
-    if (check.ok) throw new Error("expected problems");
-    expect(check.problems.loginKey).toContain("Never paste a private key");
-  }
-  expect(checkLoginKey("").ok).toBe(false);
 });

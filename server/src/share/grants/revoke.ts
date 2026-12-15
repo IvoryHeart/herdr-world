@@ -8,16 +8,16 @@
 import { REVOKE_NOTE } from "../../../../shared/shareGrants";
 import type { ShareChange, ShareRecord } from "../../storage/share-store";
 import type { ShareLogins } from "../login/logins";
-import type { PeerListener } from "../peer/listener";
+import type { ShareEndpoint } from "../net/endpoint";
 import type { PeerSessions } from "../peer/sessions";
 import type { ShareCommand } from "./command";
 import type { ShareOutcome } from "./commands";
 import { type Containment, owing } from "./containment";
 import type { ShareHistory } from "./history";
-import { boxOf, NOT_STORED, revokedChange } from "./share-record";
+import { boxOf, NOT_STORED, revokedChange, whoOf } from "./share-record";
 
 export type RevokePorts = {
-  listener: Pick<PeerListener, "reconcile">;
+  endpoint: Pick<ShareEndpoint, "reconcile">;
   sessions: Pick<PeerSessions, "end">;
   logins: Pick<ShareLogins, "end" | "shutOut">;
   history: ShareHistory;
@@ -64,7 +64,7 @@ export function createRevoke(
       return refusedBecause(
         "Removing the container needs your confirmation; stopping it keeps it.",
       );
-    const who = `${boxOf(share)} with ${share.grant.person}`;
+    const who = `${boxOf(share)} with ${whoOf(share)}`;
     const settle = await ports.history.begin({
       by: "World",
       command: "share.revoke",
@@ -88,10 +88,10 @@ export function createRevoke(
     ports.sessions.end(share.uid);
     ports.logins.end(share.uid);
     ports.publish();
-    await ports.listener
+    await ports.endpoint
       .reconcile()
       .catch((error) =>
-        ports.log(`The peer listener was not settled: ${String(error)}`),
+        ports.log(`The direct endpoint was not settled: ${String(error)}`),
       );
     const ending = await endContainer(share, saved, command.container);
     await settle(`Revoked ${who}; ${ending}`);

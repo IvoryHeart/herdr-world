@@ -1,49 +1,33 @@
 /**
  * One login's bytes between two Worlds (openspec share-world, D14): the same
- * code at both ends, between a connection to the other World (`PeerWire`) and
- * this side's end of the login (`ByteEnd`: the container's sshd, or the
- * person's own `ssh`). World never looks inside the bytes; OpenSSH protects
- * them from one end to the other.
+ * code at both ends, between a direct stream to the other World and this
+ * side's end of the login (`ByteEnd`: the container's sshd, or the person's
+ * own `ssh`). World never looks inside the bytes; OpenSSH protects them from
+ * one end to the other, inside the connection QUIC already encrypts.
  *
- * Neither side can fill the other's memory. Bytes travel in frames, and a
- * side may have at most one window of them on the way: the other gives the
- * room back in words once its own end took them. Each frame also costs a
- * fixed amount, so many tiny ones are bounded too. A side that sends past the
- * window, or gives back more than it was sent, has broken the rules and the
- * stream ends. A stream that does not start on both sides soon, or that
- * carries nothing for a while, ends too.
+ * Neither side can fill the other's memory. QUIC's flow control does what
+ * the WebSocket window did before: World reads at most one chunk from the
+ * stream, and the next only once its own end took the last, so what the
+ * other side sends beyond that waits in the stream's own bounded receive
+ * window, and the other side's writes wait with it. The same holds the
+ * other way: a write here resolves only as the other side takes the bytes.
+ * A stream that does not start on both sides soon, or that carries nothing
+ * for a while, ends.
  */
 import type { Scheduler } from "../../service/ports";
+import type { DirectStream } from "../net/direct-net";
 
+/** @internal */
 export const STREAM_LIMITS = {
-  /** The most one side has on the way, in bytes and frame costs. */
-  window: 256 * 1024,
-  /** The longest frame. */
-  frame: 32 * 1024,
-  /** What a frame costs beside its bytes. */
-  frameCost: 64,
+  /** The most read from the stream, or written to it, at a time. */
+  chunk: 32 * 1024,
   /** Both sides must have said something by then. */
   startMs: 15_000,
   /** OpenSSH asks for a sign of life every 10 seconds (`ssh-command.ts`). */
   idleMs: 90_000,
-  /** How long the last bytes may take to reach this side's end. */
+  /** How long the last bytes may take to reach the other side's end. */
   lingerMs: 2_000,
 } as const;
-
-/** The connection to the other World, as one stream uses it. */
-export type PeerWire = {
-  bytes(frame: Uint8Array): void;
-  words(text: string): void;
-  /** Ends it: after what was sent, or, `now`, at once. */
-  end(now: boolean): void;
-};
-
-/** What the connection tells the stream. */
-export type PeerStream = {
-  received(message: string | Uint8Array): void;
-  /** The connection is gone. */
-  closed(): void;
-};
 
 /** This side's end of the login. */
 export type ByteEnd = {
@@ -57,12 +41,8 @@ export type ByteEnd = {
   gone: Promise<void>;
 };
 
-const cost = (frame: Uint8Array) => frame.length + STREAM_LIMITS.frameCost;
-/** Room given back: a whole number of at most seven digits. */
-const ROOM = /^[1-9]\d{0,6}$/;
-
-export type LoginStream = PeerStream & {
-  /** Ends the stream, its connection and this side's end at once. */
+export type LoginStream = {
+  /** Ends the stream and this side's end at once. */
   stop(): void;
   /** Resolves once this side's end is gone. */
   ended: Promise<void>;
@@ -70,21 +50,16 @@ export type LoginStream = PeerStream & {
 
 /** Carries one login until either side ends it; see the module note. */
 export function carryLogin(ports: {
-  wire: PeerWire;
+  stream: DirectStream;
   end: ByteEnd;
   scheduler: Scheduler;
   now(): number;
 }): LoginStream {
-  const { wire, end, scheduler, now } = ports;
+  const { stream, end, scheduler, now } = ports;
   let over = false;
-  /** Sent and not yet given back; received and not yet taken. */
-  let sent = 0;
-  let held = 0;
   let spoke = false;
   let heard = false;
   let lastAt = now();
-  let taken: Promise<void> = Promise.resolve();
-  let room = Promise.withResolvers<void>();
   const timers = new Set<{ cancel(): void }>();
 
   const after = (delayMs: number, run: () => void) => {
@@ -94,15 +69,13 @@ export function carryLogin(ports: {
     }, delayMs);
     timers.add(timer);
   };
-  const finish = (immediately: boolean) => {
+  const stop = () => {
     if (over) return;
     over = true;
     for (const timer of timers) timer.cancel();
-    room.resolve();
     end.stop();
-    wire.end(immediately);
+    stream.abort();
   };
-  const stop = () => finish(true);
   const watchIdle = (delayMs: number) =>
     after(delayMs, () => {
       const quiet = now() - lastAt;
@@ -115,56 +88,40 @@ export function carryLogin(ports: {
   });
   watchIdle(STREAM_LIMITS.idleMs);
 
-  async function sendFrame(frame: Uint8Array) {
-    while (!over && sent + cost(frame) > STREAM_LIMITS.window) {
-      room = Promise.withResolvers();
-      await room.promise;
-    }
-    if (over) return;
-    sent += cost(frame);
-    spoke = true;
-    lastAt = now();
-    wire.bytes(frame);
-  }
   async function send() {
     for (;;) {
       const bytes = await end.read();
-      if (bytes === null || over) return;
-      for (let at = 0; at < bytes.length; at += STREAM_LIMITS.frame)
-        await sendFrame(bytes.subarray(at, at + STREAM_LIMITS.frame));
-    }
-  }
-  // Its own end is over: what it said last still reaches the other side.
-  void send().then(() => finish(false), stop);
-
-  return {
-    received(message) {
       if (over) return;
-      if (typeof message === "string") {
-        const given = ROOM.test(message) ? Number(message) : 0;
-        if (given === 0 || given > sent) return stop();
-        sent -= given;
-        room.resolve();
+      if (bytes === null) {
+        // Its own end is over: what it said last still reaches the other side.
+        await stream.finish();
+        end.stop();
+        after(STREAM_LIMITS.lingerMs, stop);
         return;
       }
-      held += cost(message);
-      if (message.length === 0 || held > STREAM_LIMITS.window) return stop();
+      for (let at = 0; at < bytes.length; at += STREAM_LIMITS.chunk) {
+        await stream.write(bytes.subarray(at, at + STREAM_LIMITS.chunk));
+        if (over) return;
+        spoke = true;
+        lastAt = now();
+      }
+    }
+  }
+  async function receive() {
+    for (;;) {
+      const bytes = await stream.read(STREAM_LIMITS.chunk);
+      if (over) return;
+      // The other side finished, and its last bytes, such as a command's
+      // exit status, were already taken.
+      if (bytes === null) return stop();
+      if (bytes.length === 0) continue;
       heard = true;
       lastAt = now();
-      taken = taken
-        .then(() => (over ? undefined : end.write(message)))
-        .then(() => {
-          held -= cost(message);
-          if (!over) wire.words(String(cost(message)));
-        }, stop);
-    },
-    closed() {
-      if (over) return;
-      // The last bytes, such as a command's exit status, still count.
-      after(STREAM_LIMITS.lingerMs, stop);
-      void taken.then(stop);
-    },
-    stop,
-    ended: end.gone,
-  };
+      await end.write(bytes);
+    }
+  }
+  void send().catch(stop);
+  void receive().catch(stop);
+
+  return { stop, ended: end.gone };
 }

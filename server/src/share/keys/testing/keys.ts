@@ -26,3 +26,11 @@ export function fakeWorldKeys(key: string = LOGIN_KEY): WorldKeys & {
   };
   return keys;
 }
+
+/** A World that can make no login key here, as on Windows: it joins without one. */
+export function noWorldKeys(): WorldKeys {
+  const refuse = async (): Promise<never> => {
+    throw new Error("World makes no login key on this computer.");
+  };
+  return { publicKey: refuse, agentSocket: refuse, stop: async () => {} };
+}

@@ -15,12 +15,13 @@ import {
   useState,
 } from "react";
 import type { AccentColor } from "../appearance";
+import { OPEN_HELP_EVENT } from "../help/helpEvents";
 import {
   type OpenIntegrationsDetail,
   WORLD_INTEGRATIONS_EVENT,
 } from "../integrations";
 import { detectShortcutPlatform } from "../shortcutBindings";
-import { OPEN_HELP_EVENT } from "../help/helpEvents";
+import { hasJoinLink } from "../world/sharing/joinLink";
 import type { ConfigurationProps } from "./configurationProps";
 import { publishSettingsHost, SETTINGS_OPEN_EVENT } from "./host";
 import { takeSettingsLink } from "./links";
@@ -64,7 +65,11 @@ export function useSettingsHome({
   // Settings open, at an entry or category when a link or Cmd+K named one.
   const [settingsAt, setSettingsAt] = useState<SettingsAt | null>(() => {
     const link = takeSettingsLink();
-    return link ? { target: link } : null;
+    if (link) return { target: link };
+    // An invitation link opened World: Integrations → Containers, to join.
+    return hasJoinLink()
+      ? { target: "integrations.all", focus: "container:join" }
+      : null;
   });
   const [dialog, setDialog] = useState<SettingsDialog | null>(null);
   const settingsOpen = useRef(false);

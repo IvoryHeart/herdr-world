@@ -13,28 +13,31 @@ import {
 } from "../../../../shared/containerShare";
 import type { ShareScope } from "../../../../shared/shareGrants";
 import { SHARING_OFF } from "../../../../shared/sharingSetting";
+import { keyFingerprint } from "../../containers/public-keys";
 import type {
   ShareChange,
   ShareRecord,
   SharesPort,
 } from "../../storage/share-store";
-import type { PeerListener } from "../peer/listener";
-import { formatInvite } from "../peer/protocol";
+import type { ShareEndpoint } from "../net/endpoint";
+import { INVITE_LIFETIME_MS } from "../peer/protocol";
 import type { PeerSessions } from "../peer/sessions";
 import type { ShareCommand } from "./command";
 import { mayHaveStarted, owing } from "./containment";
 import type { ShareHistory } from "./history";
+import { newInvitation, newInvitePerson } from "./invitation";
 import { createReceivedShares, type ReceivedSharePorts } from "./received";
 import { createRevoke, type RevokePorts } from "./revoke";
-import { boxOf, changeOf, NOT_STORED } from "./share-record";
+import { boxOf, changeOf, NOT_STORED, whoOf } from "./share-record";
 
 /** A shared container of this World's own, by its connection. */
 export type OwnContainer = Pick<ShareChange, "engine" | "shareId" | "access">;
 
 export type ShareCommandPorts = {
   shares: SharesPort;
-  listener: Pick<PeerListener, "ensure" | "reconcile">;
+  endpoint: Pick<ShareEndpoint, "open" | "reconcile">;
   sessions: Pick<PeerSessions, "end">;
+  now(): number;
   history: ShareHistory;
   /** A fresh share identity. */
   newUid(): string;
@@ -70,7 +73,10 @@ export type ShareCommandResult = {
   state: "stored" | "refused" | "failed";
   detail?: string;
   uid?: string;
-  /** What the sharer gives the other person; it opens nothing by itself. */
+  /**
+   * The one-time link the sharer gives the other person themselves; only
+   * this answer carries it, and World never shows it again.
+   */
   invite?: string;
 };
 
@@ -102,7 +108,7 @@ export function createShareCommands(ports: ShareCommandPorts) {
     const share = ports.shares.get(uid);
     if (!share) return GONE;
     if (share.role !== "owner")
-      return `Only ${share.grant.person}, who shared it, can change this.`;
+      return `Only ${whoOf(share)}, who shared it, can change this.`;
     if (share.revision !== revision) return CHANGED;
     if (share.state !== "active") return "This share is already revoked.";
     return share;
@@ -126,7 +132,7 @@ export function createShareCommands(ports: ShareCommandPorts) {
             share.shareId === container.shareId,
         );
       if (held)
-        return `This container is already shared with ${held.grant.person}; revoke that first.`;
+        return `This container is already shared with ${whoOf(held)}; revoke that first.`;
       if (ports.containment.holds(container))
         return "What someone you shared this container with started may still run in it; stop the container first.";
       const read = ports.networkOf(container);
@@ -146,14 +152,13 @@ export function createShareCommands(ports: ShareCommandPorts) {
     if (before) return refused(before);
     // Checked just now: the container has what the view showed.
     const network = command.network;
-    const open = await ports.listener.ensure();
+    const open = await ports.endpoint.open();
     if (!open.ok) return refused(open.why);
-    const { node, port } = open.value;
-    const what = `${boxOf(container)} with ${command.person} (${command.scopes.join(", ")}; ${SHARE_NETWORK_WORDS[network].toLowerCase()})`;
-    const afterListener = why();
-    if (afterListener) {
-      await ports.listener.reconcile();
-      return refused(afterListener);
+    const what = `${boxOf(container)} (${command.scopes.join(", ")}; ${SHARE_NETWORK_WORDS[network].toLowerCase()})`;
+    const afterOpening = why();
+    if (afterOpening) {
+      await ports.endpoint.reconcile();
+      return refused(afterOpening);
     }
     const settle = await ports.history.begin({
       by: "World",
@@ -164,6 +169,10 @@ export function createShareCommands(ports: ShareCommandPorts) {
     // The container may have stopped, been made again or reconnected meanwhile.
     const beforeSaving = why();
     const uid = ports.newUid();
+    const invitation = newInvitation(
+      { uid, endpoint: open.value.endpoint, network },
+      ports.now(),
+    );
     const saved = beforeSaving
       ? null
       : await store(0, {
@@ -173,9 +182,8 @@ export function createShareCommands(ports: ShareCommandPorts) {
           network,
           generation: 1,
           state: "active",
-          port,
           grant: {
-            person: command.person,
+            person: newInvitePerson(),
             scopes: command.scopes,
             generation: 1,
             state: "offered",
@@ -183,19 +191,116 @@ export function createShareCommands(ports: ShareCommandPorts) {
             member: null,
             loginKey: null,
             hostKey: null,
+            invite: invitation.record,
+            pending: null,
           },
         });
-    // Closes the listener again when nothing was stored to need it.
-    await ports.listener.reconcile();
+    // Closes the endpoint again when nothing was stored to need it.
+    await ports.endpoint.reconcile();
     await settle(saved ? `Offered ${what}` : `Did not share ${what}`);
     if (beforeSaving) return refused(beforeSaving);
     if (!saved) return { state: "failed", detail: NOT_STORED };
     ports.publish();
-    return {
-      state: "stored",
-      uid,
-      invite: formatInvite({ uid, node, port, network }),
-    };
+    return { state: "stored", uid, invite: invitation.link };
+  }
+
+  /** This World's own offer nobody was let in to yet, at the revision shown. */
+  const offered = (uid: string, revision: number): ShareRecord | string => {
+    const share = shown(uid, revision);
+    if (typeof share === "string") return share;
+    return share.grant.state === "offered"
+      ? share
+      : `${whoOf(share)} was already let in; revoke the share to end it.`;
+  };
+
+  /**
+   * A new link for an offer, which replaces the old one; a World still
+   * waiting with the old one is not let in.
+   */
+  async function inviteAgain(
+    command: Extract<ShareCommand, { field: "invite_again" }>,
+  ): Promise<ShareOutcome> {
+    const share = offered(command.uid, command.revision);
+    if (typeof share === "string") return refused(share);
+    const open = await ports.endpoint.open();
+    if (!open.ok) return refused(open.why);
+    const invitation = newInvitation(
+      { uid: share.uid, endpoint: open.value.endpoint, network: share.network },
+      ports.now(),
+    );
+    const what = `a new invitation to ${boxOf(share)}`;
+    const settle = await ports.history.begin({
+      by: "World",
+      command: "share.invite_again",
+      summary: `Making ${what}`,
+    });
+    const saved = await store(share.revision, {
+      ...changeOf(share),
+      grant: { ...share.grant, invite: invitation.record, pending: null },
+    });
+    await settle(saved ? `Made ${what}` : `Did not make ${what}`);
+    if (!saved) return { state: "failed", detail: NOT_STORED };
+    // A World that waited with the old one learns it wasn't let in.
+    ports.sessions.end(share.uid);
+    ports.publish();
+    return { state: "stored", uid: share.uid, invite: invitation.link };
+  }
+
+  /**
+   * The sharer's answer to the World that opened the invitation: allowing
+   * pins its endpoint id and takes its person and login key; denying ends
+   * the invitation, so a new one is needed. Either is told when it next asks.
+   */
+  async function answer(
+    command: Extract<ShareCommand, { field: "allow" | "deny" }>,
+  ): Promise<ShareOutcome> {
+    const share = offered(command.uid, command.revision);
+    if (typeof share === "string") return refused(share);
+    const { pending } = share.grant;
+    const now = ports.now();
+    if (!pending || pending.refused)
+      return refused("Nobody is waiting to join this share now.");
+    if (pending.askedAt + INVITE_LIFETIME_MS <= now)
+      return refused(
+        "Their request to join ran out after a day; invite them again.",
+      );
+    const allow = command.field === "allow";
+    const who = whoOf({
+      grant: { ...share.grant, node: pending.endpoint, member: pending.member },
+    });
+    const what = `${who} into ${boxOf(share)} (${share.grant.scopes.join(", ")})`;
+    const settle = await ports.history.begin({
+      by: "World",
+      command: `share.${command.field}`,
+      summary: `${allow ? "Letting" : "Not letting"} ${what}`,
+    });
+    const saved = await store(share.revision, {
+      ...changeOf(share),
+      grant: allow
+        ? {
+            ...share.grant,
+            person: pending.endpoint,
+            node: pending.endpoint,
+            state: "accepted",
+            member: pending.member,
+            loginKey: pending.loginKey,
+            invite: null,
+            pending: null,
+          }
+        : {
+            ...share.grant,
+            invite: null,
+            pending: { ...pending, refused: true },
+          },
+    });
+    await settle(
+      saved
+        ? `${allow ? "Let" : "Did not let"} ${what}${pending.loginKey ? ` with the login key ${keyFingerprint(pending.loginKey)}` : ""}`
+        : `Did not answer ${who}`,
+    );
+    if (!saved) return { state: "failed", detail: NOT_STORED };
+    ports.publish();
+    return { state: "stored", uid: share.uid };
   }
 
   async function changeScopes(
@@ -203,7 +308,7 @@ export function createShareCommands(ports: ShareCommandPorts) {
   ): Promise<ShareOutcome> {
     const share = shown(command.uid, command.revision);
     if (typeof share === "string") return refused(share);
-    const change = `what ${share.grant.person} may do in ${boxOf(share)}: ${share.grant.scopes.join(", ")} → ${command.scopes.join(", ")}`;
+    const change = `what ${whoOf(share)} may do in ${boxOf(share)}: ${share.grant.scopes.join(", ")} → ${command.scopes.join(", ")}`;
     const losesJoin =
       share.grant.scopes.includes("join") && !command.scopes.includes("join");
     // Nobody is let in again while what was started there may still run.
@@ -266,7 +371,7 @@ export function createShareCommands(ports: ShareCommandPorts) {
     );
     if (share.network === command.network)
       return refused(`This share already has ${after}.`);
-    const change = `the network of ${boxOf(share)} shared with ${share.grant.person}: ${before} → ${after}`;
+    const change = `the network of ${boxOf(share)} shared with ${whoOf(share)}: ${before} → ${after}`;
     const settle = await ports.history.begin({
       by: "World",
       command: "share.network",
@@ -327,7 +432,10 @@ export function createShareCommands(ports: ShareCommandPorts) {
     async submit(command: ShareCommand): Promise<ShareCommandResult> {
       const { id } = command;
       if (
-        (command.field === "create" || command.field === "accept") &&
+        (command.field === "create" ||
+          command.field === "accept" ||
+          command.field === "invite_again" ||
+          command.field === "allow") &&
         ports.enabled &&
         !(await ports.enabled())
       )
@@ -347,6 +455,11 @@ export function createShareCommands(ports: ShareCommandPorts) {
           return { id, ...(await changeNetwork(command)) };
         case "revoke":
           return { id, ...(await revoke(command)) };
+        case "invite_again":
+          return { id, ...(await inviteAgain(command)) };
+        case "allow":
+        case "deny":
+          return { id, ...(await answer(command)) };
       }
     },
   };

@@ -26,9 +26,9 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 
 #### Scenario: The invited person sees the network before accepting
 
-- **WHEN** Dev B pastes Dev A's invitation
-- **THEN** the dialog shows the container's network as the invitation carries it, with what it means, before Dev B presses Accept
-- **AND** Dev A's World accepts only with that network: if Dev A changed it meanwhile, the acceptance is refused and Dev B is told to ask for a new invitation, and neither World records the share as accepted
+- **WHEN** Dev B opens or pastes Dev A's invitation link
+- **THEN** the dialog shows the container's network as the link carries it, with what it means, before Dev B presses Accept
+- **AND** Dev A's World takes the join only with that network: if Dev A changed it meanwhile, the join is refused and Dev B is told to ask for a new invitation, and neither World records the share
 
 #### Scenario: Changing the network needs a new start
 
@@ -493,7 +493,7 @@ Dev A's World SHALL show and close, for the other person, only questions asked i
 
 ### Requirement: An invitation names a container World would share now
 
-World SHALL publish where an invitation can go: each container it would share now, with its connection, runtime generation and the engine's id of the running container. A share SHALL be created only for a target World still publishes, checked again after its listener is up and right before saving. A share's status SHALL read the same in every view and the CLI.
+World SHALL publish where an invitation can go: each container it would share now, with its connection, runtime generation and the engine's id of the running container. A share SHALL be created only for a target World still publishes, checked again after its direct endpoint is up and right before saving. A share's status SHALL read the same in every view and the CLI.
 
 #### Scenario: The container changes while the dialog is open
 
@@ -529,32 +529,46 @@ Pair-box SHALL keep one driver per terminal, changed only with the revision the 
 - **WHEN** Dev A types, answers a question or sends a message into a shared terminal they have not taken
 - **THEN** World sends nothing and says to take the terminal first, or names who drives it
 
-### Requirement: A grant is accepted by one person on one computer
+### Requirement: An invitation is a one-time link
 
-A grant SHALL be live only while the invited person has accepted it, the share is active and both carry the same generation. An invitation SHALL hold no secret and grant nothing by itself: the sharer's World SHALL admit only the login it names, and SHALL bind the grant to the computer it was accepted from.
+Creating a share, or inviting again, SHALL answer once with an invitation link naming the share, the sharer's endpoint id, a one-time secret and the container's network. World SHALL send the link nowhere, and SHALL NOT publish it, record it in history or log it. The sharer's World SHALL keep only the secret's digest and an expiry 24 hours on, and a new invitation SHALL replace the last one.
 
-#### Scenario: Dev B accepts
+#### Scenario: The link stays with the sharer
 
-- **WHEN** Dev A shares the container `demo` with Dev B and Dev B accepts the invitation in their own World, naming Dev A
-- **THEN** both Worlds publish the share with one id, the same scopes and their own role, and each history records it
+- **WHEN** Dev A creates a share and copies its link
+- **THEN** no `world.snapshot`, history entry or log of either World holds the link or its secret
 
-#### Scenario: Someone else holds the invitation
+### Requirement: A grant is let in by the sharer
 
-- **WHEN** a person other than Dev B, or Dev B on another computer after accepting, uses the invitation
-- **THEN** Dev A's World refuses and the share stays as it was
+The first World that presents an invitation's secret SHALL bind it: it waits, with its verified endpoint id, its person and its login key, until the sharer allows or denies it through a World command, and its request SHALL lapse after 24 hours. A grant SHALL be live only once the sharer allowed it, while the share is active and both carry the same generation, and only for the endpoint id that was allowed.
+
+#### Scenario: Dev B joins and Dev A allows
+
+- **WHEN** Dev A shares the container `demo`, sends Dev B the link, Dev B opens it in their own World, and Dev A presses Allow
+- **THEN** Dev A's views first show that Dev B (with their World's fingerprint) wants to join, then both Worlds publish the share with one id, the same scopes and their own role, and each history records the join and the Allow
+
+#### Scenario: Dev A denies
+
+- **WHEN** Dev A presses Deny
+- **THEN** the invitation stops working, Dev B's World is told it wasn't let in when it next asks, and Dev A needs a new invitation to share again
+
+#### Scenario: Someone else holds the link
+
+- **WHEN** another World presents the link after Dev B's World joined with it, presents a wrong or expired secret, or calls about the share after Dev B's World was allowed
+- **THEN** Dev A's World gives it the one refusal and the share stays as it was
 
 ### Requirement: Each World says who its person is
 
-Accepting a share SHALL carry each World's person, as tasks and drivers name them, to the other World, which SHALL publish it with the share. A World SHALL refuse a person that names itself, and SHALL NOT let the accepted World's identity change.
+Joining a share SHALL carry each World's person, as tasks and drivers name them, to the other World, which SHALL publish it with the share. A World SHALL refuse a person that names itself, and SHALL NOT let the accepted World's identity change.
 
 #### Scenario: Dev B's World claims to be Dev A's
 
-- **WHEN** Dev B's World accepts naming Dev A's World as its own
+- **WHEN** Dev B's World joins naming Dev A's World as its own
 - **THEN** Dev A's World refuses and the share stays as it was
 
 ### Requirement: The person with join opens pair-box through the sharer's World
 
-Dev A's World SHALL carry a login to pair-box only for a live grant with `join`, to one fixed command made from its own stored share. OpenSSH SHALL authenticate end to end: Dev B's World by its own public login key, given with the accept and again whenever it changes, and pair-box by the host key Dev B's World pinned from Dev A's. World SHALL send no private key or token. Both keys SHALL be published as fingerprints.
+Dev A's World SHALL carry a login to pair-box only for a live grant with `join`, to one fixed command made from its own stored share. OpenSSH SHALL authenticate end to end: Dev B's World by its own public login key, given when joining and again whenever it changes, pair-box by the host key Dev B's World pinned from Dev A's. World SHALL send no private key or token. Both keys SHALL be published as fingerprints.
 
 #### Scenario: Dev B opens pair-box
 
@@ -569,7 +583,7 @@ Dev A's World SHALL carry a login to pair-box only for a live grant with `join`,
 #### Scenario: A new container has a new host key
 
 - **WHEN** Dev A removes a shared container and shares again under the same name
-- **THEN** the new container has another host key, and Dev B logs in to it only after accepting a new invitation
+- **THEN** the new container has another host key, and Dev B logs in to it only after joining with a new invitation
 
 #### Scenario: Another container answers
 
@@ -578,7 +592,7 @@ Dev A's World SHALL carry a login to pair-box only for a live grant with `join`,
 
 #### Scenario: The share ends while a login is open
 
-- **WHEN** Dev A revokes, lowers a scope or stops World, Dev B leaves, or Dev A's Tailscale stops
+- **WHEN** Dev A revokes, lowers a scope or stops World, Dev B leaves, or Dev A's World stops taking direct connections
 - **THEN** the login ends at once at both ends and its process on Dev A's computer is killed
 
 #### Scenario: The grant changes while a login connects
@@ -607,7 +621,7 @@ Each World SHALL log in to share containers with its own ed25519 key, made when 
 
 ### Requirement: Logins are bounded
 
-Logins at once in a share, the time to start one, the time it may stay quiet and the bytes either World keeps for it SHALL be bounded, and a side that reads slowly SHALL slow the other down.
+Logins at once in a share, the time to start one, the time it may stay quiet and the bytes either World keeps for it SHALL be bounded, and a side that reads slowly SHALL slow the other down through the stream's own flow control.
 
 #### Scenario: Dev B's computer stops reading
 
@@ -625,16 +639,21 @@ The invited person SHALL be able to leave a share. Their World SHALL let go firs
 
 ### Requirement: A share that can't be reached says why
 
-World SHALL publish, with the share, why its peer endpoint can't open or the sharer's World can't be reached, in plain words without an address or port.
+World SHALL publish, with the share, why its direct endpoint can't open or the sharer's World can't be reached, in plain words without an address or port.
 
-#### Scenario: Dev A signs out of Tailscale
+#### Scenario: Direct connections aren't available
 
-- **WHEN** Dev A's World can no longer listen for an active share
+- **WHEN** Dev A's World can no longer take direct connections for an active share, as when its library is missing or it can't go online
 - **THEN** every view of Dev A's World shows the reason on the share until it can
+
+#### Scenario: A share made with Tailscale
+
+- **WHEN** World upgrades over shares made under the earlier Tailscale route
+- **THEN** each is revoked and kept, says "Made with Tailscale: share again." in every view and the CLI, and a container someone may have logged in to is stopped
 
 ### Requirement: Shares change only through World commands
 
-Every create, accept, change of scopes, login key, leave and revoke SHALL be a World command checked against the value its view showed, recorded in history before anything changes, and published in `world.snapshot` without any computer, address or port.
+Every create, new invitation, accept, allow, deny, change of scopes or network, login key, leave and revoke SHALL be a World command checked against the value its view showed, recorded in history before anything changes, and published in `world.snapshot` without any computer, address or port.
 `world.snapshot` SHALL carry every live share and the 16 most recently revoked; older revoked shares SHALL stay stored, be counted in the snapshot and be read through `world.shares.revoked`.
 
 #### Scenario: Many revoked shares

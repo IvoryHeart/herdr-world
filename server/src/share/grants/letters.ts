@@ -15,10 +15,10 @@ import type { Scheduler } from "../../service/ports";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
 import type { PeerAsk } from "../../world/ask-peers";
 import { type OutsideAsks, SHARED_ASKS } from "../../world/shared-ask";
-import type { IdentityAdapter } from "../identity/identity";
-import { callPeer, type PeerReply, type PeerSend } from "../peer/client";
-import { CONTROL } from "../peer/questions";
+import { callPeer, type PeerCallPorts, type PeerReply } from "../peer/client";
 import { LETTER_TEXT, PEER_LIMITS } from "../peer/protocol";
+import { CONTROL } from "../peer/questions";
+import { whoOf } from "./share-record";
 
 /** @internal */
 export const LETTER_LIMITS = {
@@ -113,15 +113,15 @@ type Letters = {
   asks: PeerAsk[];
 };
 
-export function createShareLetters(ports: {
-  shares: Pick<SharesPort, "get" | "list">;
-  identity: Pick<IdentityAdapter, "locate">;
-  send: PeerSend;
-  scheduler: Scheduler;
-  now(): number;
-  /** The questions listed changed. */
-  changed(): void;
-}) {
+export function createShareLetters(
+  ports: PeerCallPorts & {
+    shares: Pick<SharesPort, "get" | "list">;
+    scheduler: Scheduler;
+    now(): number;
+    /** The questions listed changed. */
+    changed(): void;
+  },
+) {
   const held = new Map<string, Letters>();
   let shown = "[]";
   let stopped = false;
@@ -156,11 +156,10 @@ export function createShareLetters(ports: {
     name: "asks.list" | "asks.answer" | "asks.dismiss",
     params: object,
   ): Promise<PeerReply> => {
-    const { uid, port } = share;
-    const { person, node } = share.grant;
-    return node
-      ? callPeer(ports, { uid, person, node, port }, name, params)
-      : { kind: "unreachable", why: "This share has no computer yet." };
+    const { node } = share.grant;
+    return node && share.grant.state === "accepted"
+      ? callPeer(ports, { uid: share.uid, endpoint: node }, name, params)
+      : { kind: "unreachable", why: "They haven't let you in yet." };
   };
 
   /**
@@ -216,7 +215,7 @@ export function createShareLetters(ports: {
       const { terms } = reply;
       if (last && last.revision === share.revision && last.terms > terms)
         return;
-      const who = share.grant.member?.name ?? share.grant.person;
+      const who = share.grant.member?.name ?? whoOf(share);
       const home = {
         name: `${oneLine(who, LETTER_LIMITS.name)}'s World (outside, untrusted)`,
         url: null,
