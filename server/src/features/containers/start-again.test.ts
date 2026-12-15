@@ -21,13 +21,26 @@ const share = {
   memory_mb: 1024,
 };
 
-async function stoppedShare() {
+async function stoppedShare(
+  options: {
+    /** How the container was started. */
+    network?: "none" | "internet";
+    /** What its active share says now; none names it without one. */
+    shareSays?: () => "none" | "internet" | null;
+  } = {},
+) {
   const docker = fakeDocker();
   const containers = createContainers({
     run: docker.run,
     homeDir: "/home/example",
+    ...(options.shareSays
+      ? { networkFor: () => options.shareSays?.() ?? null }
+      : {}),
   });
-  await containers.handle("world.containers.start", share);
+  await containers.handle("world.containers.start", {
+    ...share,
+    ...(options.network ? { network: options.network } : {}),
+  });
   await containers.handle("world.containers.stop", {
     engine: "docker",
     name: NAME,
@@ -212,4 +225,61 @@ test("a person's login key, which the stopped container forgot, is put back by t
   await again();
   await login();
   expect([...keys]).toEqual([line]);
+});
+
+/** The run command's network settings: its label and the proxy it names. */
+const networkOf = (argv: readonly string[]) =>
+  argv.filter(
+    (arg) => arg.includes("herdr-world.network") || /_PROXY=/i.test(arg),
+  );
+
+test("a container started with internet access starts again with it, as itself", async () => {
+  const { again, changes } = await stoppedShare({ network: "internet" });
+  await again();
+  expect(changes()).toEqual([["docker", "start", "1".repeat(64)]]);
+});
+
+test.each([
+  ["internet", "none"],
+  ["none", "internet"],
+] as const)(
+  "started with %s, a share that now says %s makes it again with that: never reused, workspace and host key kept",
+  async (started, now) => {
+    const { docker, again, changes } = await stoppedShare({
+      network: started,
+      shareSays: () => now,
+    });
+    expect(await again()).toMatchObject({
+      container: { name: NAME, state: "running" },
+    });
+    const [removed, made, ...rest] = changes();
+    expect(removed).toEqual(["docker", "rm", "1".repeat(64)]);
+    expect(made?.[1]).toBe("run");
+    expect(rest).toEqual([]);
+    expect(networkOf(made ?? []).length > 0).toBe(now === "internet");
+    expect(made).toContain("--network=none");
+    // The host key's volume stays: the person it is shared with keeps their pin.
+    expect(docker.calls.some(([, verb]) => verb === "volume")).toBe(false);
+    expect(docker.world.volumes.has(`${NAME}.key`)).toBe(true);
+  },
+);
+
+test("a container whose network and anything else differ is refused, not made again", async () => {
+  const { docker, again, changes } = await stoppedShare({
+    network: "internet",
+    shareSays: () => "none",
+  });
+  docker.change(NAME, host({ Memory: 0 }));
+  await expect(again()).rejects.toThrow("World doesn't start it");
+  expect(changes()).toEqual([]);
+});
+
+test("sharing the same name with the other network is refused, naming the network", async () => {
+  const { containers, changes } = await stoppedShare({ network: "internet" });
+  const refused = await containers
+    .handle("world.containers.start", share)
+    .catch((error: Error) => error.message);
+  expect(refused).toContain("its network setting differs");
+  // Only the new container's `run`, which its name refused: nothing started or removed.
+  expect(changes().map(([, verb]) => verb)).toEqual(["run"]);
 });

@@ -6,6 +6,11 @@
  * the container uses, never a computer, address, port or private key.
  */
 import type { ContainerEngineId } from "./containerEngine";
+import {
+  parseShareNetwork,
+  SHARE_NETWORK_WORDS,
+  type ShareNetwork,
+} from "./containerShare";
 import type { ShareAccess, ShareRole } from "./hostShare";
 import type { Person } from "./shareTasks";
 
@@ -42,6 +47,8 @@ export type PublishedShare = {
   engine: ContainerEngineId;
   share_id: string;
   access: ShareAccess;
+  /** The container's outbound network, as the other person accepted it or was last told. */
+  network: ShareNetwork;
   state: ShareState;
   generation: number;
   /** The value a command carries back as shown. */
@@ -119,6 +126,19 @@ const isPublishedShare = (value: unknown): value is PublishedShare =>
 export const publishedShares = (value: unknown): PublishedShare[] | null =>
   Array.isArray(value) ? value.filter(isPublishedShare) : null;
 
+/**
+ * The outbound network an invitation says the container has, so the person
+ * sees it before accepting; null for text that doesn't end in one. The
+ * service checks the whole invitation (`server/src/share/peer/protocol.ts`).
+ */
+export function invitationNetwork(text: string): ShareNetwork | null {
+  const parts = text.trim().split(".");
+  const last = parts.at(-1);
+  return parts[0] === "hw1" && parts.length === 5
+    ? parseShareNetwork(last)
+    : null;
+}
+
 /** One share in a line, for `herdr-world ls`. */
 export function publishedShareLine(share: PublishedShare): string {
   const place = `Shared container ${share.share_id}`;
@@ -134,7 +154,7 @@ export function publishedShareLine(share: PublishedShare): string {
         ? "offered to"
         : "shared with";
   return [
-    `${place}: ${words} ${who} (${share.scopes.join(", ")})`,
+    `${place}: ${words} ${who} (${share.scopes.join(", ")}); ${SHARE_NETWORK_WORDS[share.network].toLowerCase()}`,
     ...(share.login_key ? [`login key ${share.login_key}`] : []),
     ...(share.host_key ? [`host key ${share.host_key}`] : []),
     ...(share.problem ? [share.problem] : []),

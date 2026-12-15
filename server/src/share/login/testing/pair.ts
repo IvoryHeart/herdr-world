@@ -73,6 +73,7 @@ export async function acceptedPair({
     connectionId: SHARED.id,
     person: DEV_B,
     scopes,
+    network: "none",
   });
   const invite = parseInvite(offer.invite ?? "");
   if (!invite) throw new Error("no invitation");

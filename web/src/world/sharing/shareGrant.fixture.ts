@@ -3,7 +3,7 @@ import type { PublishedShare } from "../../../../shared/shareGrants";
 import { running } from "./sharing.fixture";
 
 /** An invitation as the service words it: synthetic. */
-export const INVITE = `hw1.s-${"a".repeat(26)}.n${"b".repeat(8)}.4242`;
+export const INVITE = `hw1.s-${"a".repeat(26)}.n${"b".repeat(8)}.4242.none`;
 
 /** A public login key line and its fingerprint: synthetic, no one's key. */
 export const LOGIN_KEY = `ssh-ed25519 ${"A".repeat(68)}`;
@@ -16,6 +16,7 @@ export const offered: PublishedShare = {
   engine: "docker",
   share_id: running.shareId,
   access: "shared-account",
+  network: "none",
   state: "active",
   generation: 1,
   revision: 3,

@@ -8,6 +8,10 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
+import {
+  parseShareNetwork,
+  type ShareNetwork,
+} from "../../../../shared/containerShare";
 import { type ImageState, readImageState } from "./imageBuildReply";
 import { fields, list, ReplyError, text } from "./replyReading";
 
@@ -20,6 +24,8 @@ export type SharedContainer = {
   name: string;
   shareId: string;
   access: string | null;
+  /** Its outbound network, as World read it from the engine (D11). */
+  network: ShareNetwork;
   image: string;
   state: ContainerState;
   /** The engine's own status text, for example "Up 2 hours". */
@@ -55,6 +61,12 @@ function state(value: unknown): ContainerState {
   throw new ReplyError();
 }
 
+function networkOf(value: unknown): ShareNetwork {
+  const network = value === undefined ? "none" : parseShareNetwork(value);
+  if (!network) throw new ReplyError();
+  return network;
+}
+
 function supportState(value: unknown): HarnessSupportState {
   if (value === "supported" || value === "planned" || value === "not_supported")
     return value;
@@ -69,6 +81,7 @@ function readContainer(value: unknown): SharedContainer {
     name: text(row.name),
     shareId: text(row.shareId),
     access: row.access === null ? null : text(row.access),
+    network: networkOf(row.network),
     image: text(row.image),
     state: state(row.state),
     status: text(row.status),

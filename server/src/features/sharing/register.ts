@@ -52,6 +52,12 @@ export const feature = defineFeature({
             connectLogin: connectLogin(kernel.scheduler, PEER_LIMITS.timeoutMs),
             makeFolder: world.routes.makeFolder,
             containers: containers.handle,
+            networkOf: (engine, shareId) =>
+              containers.inventory
+                .published()
+                ?.containers.find(
+                  (each) => each.engine === engine && each.share_id === shareId,
+                )?.network ?? null,
             questions: {
               open: () => ledger().openAsks().asks,
               close: world.closeQuestion,

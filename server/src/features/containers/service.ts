@@ -7,7 +7,11 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
-import { CONTAINER_LIMIT_BOUNDS } from "../../../../shared/containerShare";
+import {
+  CONTAINER_LIMIT_BOUNDS,
+  parseShareNetwork,
+  type ShareNetwork,
+} from "../../../../shared/containerShare";
 import type { ShareAccess } from "../../../../shared/hostShare";
 import type { WorldShareContainers } from "../../../../shared/shareContainers";
 import type { KeptChoices } from "../../containers/container-check";
@@ -90,6 +94,16 @@ type Ports = {
   publish?: () => void;
   /** Whether this World has an active shared container of its own, a reason to keep looking. */
   hasShares?: () => boolean;
+  /**
+   * The network the active share of a container records, or null when none
+   * names it: what a start again gives it (D11).
+   */
+  networkFor?(engine: ContainerEngineId, shareId: string): ShareNetwork | null;
+  /** Keeps World's egress relay open for each running container with internet access. */
+  egress?: {
+    reconcile(containers: readonly ContainerStatus[]): void;
+    stop(): Promise<void>;
+  };
 };
 
 /** The verbs after which the engines are read again, whatever the outcome. */
@@ -193,8 +207,13 @@ export function shareSpec(
       "The share id must be lowercase letters, digits and dashes.",
     );
   const users = usersFor(params.access);
+  const network =
+    params.network === undefined ? "none" : parseShareNetwork(params.network);
+  if (!network)
+    throw new PlacementError("The network must be none or internet.");
   const volume = shareContainerName(shareId);
   return {
+    network,
     engine,
     name: volume,
     image,
@@ -233,7 +252,11 @@ export function createContainers(ports: Ports = {}) {
 
   const tempRoot = ports.tempRoot ?? tmpdir();
   const inventory: ContainerInventory = createContainerInventory({
-    read: async () => publishedOf(await listAll()),
+    read: async () => {
+      const listing = await listAll();
+      ports.egress?.reconcile(listing.containers);
+      return publishedOf(listing);
+    },
     publish: () => ports.publish?.(),
     now: ports.now ?? (() => systemClock.now()),
     scheduler: ports.scheduler,
@@ -327,6 +350,9 @@ export function createContainers(ports: Ports = {}) {
           memory_mb: kept.memoryMb,
           cpus: kept.cpus,
           pids: kept.pids,
+          // The share's network wins: a container started with another is
+          // made again with it, never reused (D11).
+          network: ports.networkFor?.(engine, kept.shareId) ?? kept.network,
         },
         engine,
         image,
@@ -385,7 +411,10 @@ export function createContainers(ports: Ports = {}) {
       const all = params.engine === undefined;
       const listing = await listAll(all ? undefined : await engineFor(params));
       // A look at every engine is also World's own read of them.
-      if (all) inventory.seen(publishedOf(listing));
+      if (all) {
+        ports.egress?.reconcile(listing.containers);
+        inventory.seen(publishedOf(listing));
+      }
       return listing;
     }
     if (method === "world.containers.build_cancel") {
@@ -450,7 +479,7 @@ export function createContainers(ports: Ports = {}) {
     /** Ends a running image build and the watch; no other call outlives its own timeout. */
     stop: async () => {
       inventory.stop();
-      await build.cancel();
+      await Promise.all([build.cancel(), ports.egress?.stop()]);
     },
     rpc: (async ({ id, method, params, sendError, sendReply }) => {
       try {

@@ -19,6 +19,7 @@ test("start names World's chosen engine by leaving it out, and says the person a
     shareId: "pair-box",
     logins: [KEY],
     limits: { memoryMb: 1024, cpus: 1.5 },
+    network: "internet",
   });
   expect(calls).toEqual([
     [
@@ -27,6 +28,7 @@ test("start names World's chosen engine by leaving it out, and says the person a
         share_id: "pair-box",
         access: "shared-account",
         logins: [KEY],
+        network: "internet",
         memory_mb: 1024,
         cpus: 1.5,
         user_action: true,

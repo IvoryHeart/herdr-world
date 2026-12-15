@@ -65,6 +65,10 @@ if (
         sent.push({ verb: "leave", args });
         return answer("leave");
       },
+      network: async (...args) => {
+        sent.push({ verb: "network", args });
+        return answer("network");
+      },
       scopes: async (...args) => {
         sent.push({ verb: "scopes", args });
         return answer("scopes");
@@ -128,6 +132,8 @@ if (
     ].map((box) => box.checked);
     expect(ticked).toEqual([true, false, false, false]);
     expect(dialogText()).toContain("without opening the container");
+    // The container's network, which the invitation carries, is said first.
+    expect(dialogText()).toContain("Network: No network");
     const drive = document.body.querySelector<HTMLInputElement>(
       '[data-scope="drive:prompt"] input',
     );
@@ -142,7 +148,12 @@ if (
     expect(sent).toEqual([
       {
         verb: "invite",
-        args: ["box", "dev-b@example.com", ["ask", "join", "drive:prompt"]],
+        args: [
+          "box",
+          "dev-b@example.com",
+          ["ask", "join", "drive:prompt"],
+          "none",
+        ],
       },
     ]);
     expect(tools.field("Invitation")?.value).toBe(INVITE);
@@ -197,6 +208,52 @@ if (
       { verb: "accept", args: [INVITE, "dev-a@example.com", null] },
     ]);
     expect(view.dialog()).toBeNull();
+    view.close();
+  });
+
+  test("the network an invitation carries is shown before accepting", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands });
+    await tools.click("Accept an invitation…");
+    expect(dialogText()).not.toContain("The container's network");
+    await tools.type(
+      tools.field("Invitation"),
+      INVITE.replace(/none$/, "internet"),
+    );
+    expect(dialogText()).toContain("The container's network: Internet access");
+    expect(dialogText()).toContain("only through World");
+    expect(dialogText()).toContain("its tailnet");
+    await tools.type(tools.field("Invitation"), INVITE);
+    expect(dialogText()).toContain("The container's network: No network");
+    expect(dialogText()).toContain("ask the person who shares it to copy in");
+    expect(sent).toEqual([]);
+    view.close();
+  });
+
+  test("the sharer changes the network from the value shown, told first that the container stops; the other person can't", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands, shares: [accepted, received] });
+    const rows = [...view.host.querySelectorAll("li.share-item")];
+    expect(
+      rows.map(
+        (row) => row.querySelector('[data-field="network"]')?.textContent,
+      ),
+    ).toEqual(["No network", "No network"]);
+    expect(rows[1]?.textContent).not.toContain("Network…");
+    await tools.click("Network…");
+    expect(tools.button("Change to no network")?.hasAttribute("disabled")).toBe(
+      true,
+    );
+    expect(dialogText()).not.toContain("This stops the container");
+    await tools.tick(
+      document.body.querySelector(
+        'input[name="share-network"][value="internet"]',
+      ),
+    );
+    expect(dialogText()).toContain("This stops the container");
+    expect(dialogText()).toContain("public addresses");
+    await tools.click("Change to internet access");
+    expect(sent).toEqual([{ verb: "network", args: [accepted, "internet"] }]);
     view.close();
   });
 

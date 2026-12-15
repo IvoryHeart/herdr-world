@@ -9,6 +9,7 @@ import {
   loginKeyLines,
   MAX_SHARE_LOGINS,
   SHARE_ID,
+  type ShareNetwork,
 } from "../../../../shared/containerShare";
 import type { StartShare } from "./containersClient";
 
@@ -18,6 +19,8 @@ export type ShareDraft = {
   memoryMb: string;
   cpus: string;
   pids: string;
+  /** No network unless the person chooses internet access (D11). */
+  network: ShareNetwork;
 };
 
 export const EMPTY_DRAFT: ShareDraft = {
@@ -26,6 +29,7 @@ export const EMPTY_DRAFT: ShareDraft = {
   memoryMb: "",
   cpus: "",
   pids: "",
+  network: "none",
 };
 
 export type LimitKey = keyof typeof CONTAINER_LIMIT_BOUNDS;
@@ -97,5 +101,8 @@ export function checkShare(draft: ShareDraft, started: boolean): ShareCheck {
     logins.length === 0
   )
     return { ok: false, problems };
-  return { ok: true, share: { shareId, logins, limits } };
+  return {
+    ok: true,
+    share: { shareId, logins, limits, network: draft.network },
+  };
 }

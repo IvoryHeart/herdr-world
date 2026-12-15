@@ -1,3 +1,4 @@
+import type { ShareNetwork } from "../../../../shared/containerShare";
 import type {
   PublishedShare,
   ShareScope,
@@ -25,7 +26,8 @@ type ShareChangeField =
   | "scopes"
   | "revoke"
   | "login_key"
-  | "leave";
+  | "leave"
+  | "network";
 
 /** The words shown while a change waits for World's publication. */
 const PENDING_WORDS: Record<ShareChangeField, string> = {
@@ -35,6 +37,7 @@ const PENDING_WORDS: Record<ShareChangeField, string> = {
   revoke: "Revoking…",
   login_key: "Sending your login key…",
   leave: "Taking it out of your World…",
+  network: "Changing the network…",
 };
 
 /** The share a command changes, at the revision the view showed. */
@@ -71,11 +74,13 @@ export function shareGrantCommandsOver(
       connectionId: string,
       person: string,
       scopes: readonly ShareScope[],
+      network: ShareNetwork,
     ) =>
       send(call, source, "create", { kind: "shares" }, "", {
         connection_id: connectionId,
         person,
         scopes,
+        network,
       }),
     /** Take up an invitation from the person it is expected from. */
     accept: (invite: string, person: string, loginKey: string | null) =>
@@ -103,6 +108,16 @@ export function shareGrantCommandsOver(
         { kind: "share", uid: share.uid },
         String(share.revision),
         "",
+      ),
+    /** Change the container's outbound network; World stops it for a new start. */
+    network: (share: Shown, network: ShareNetwork) =>
+      send(
+        call,
+        source,
+        "network",
+        { kind: "share", uid: share.uid },
+        String(share.revision),
+        network,
       ),
     /** Change what the other person may do. */
     scopes: (share: Shown, scopes: readonly ShareScope[]) =>

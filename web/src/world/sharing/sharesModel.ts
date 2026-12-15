@@ -4,6 +4,10 @@
  * anything else. What a person may do to a share follows from its published
  * role and state, the same ones the service checks again on every command.
  */
+import {
+  SHARE_NETWORK_WORDS,
+  type ShareNetwork,
+} from "../../../../shared/containerShare";
 import type { HostGrouping } from "../../../../shared/hostGrouping";
 import type { PublishedShare } from "../../../../shared/shareGrants";
 import type { SharedContainer } from "./containersReply";
@@ -18,6 +22,8 @@ export type ShareRow = {
   status: string;
   /** What the person invited may do, by name. */
   permissions: string;
+  /** The container's outbound network, by name. */
+  network: string;
   /** Only the person who shared an active share changes or ends it. */
   mayChange: boolean;
   /** The person invited gives their key, or leaves, while it is active. */
@@ -52,6 +58,7 @@ function shareRowOf(share: PublishedShare): ShareRow {
     headline,
     status: statusOf(share),
     permissions: `${owner ? "They" : "You"} may: ${share.scopes.map(scopeLabel).join(", ")}`,
+    network: SHARE_NETWORK_WORDS[share.network],
     mayChange: owner && active,
     mayAnswer: !owner && active && share.grant === "accepted",
     mayRemove: !owner && !active && share.connection_id !== undefined,
@@ -69,7 +76,12 @@ export const shareRows = (shares: readonly PublishedShare[] | undefined) =>
     .map(shareRowOf);
 
 /** A container this World can invite a person to. */
-export type InviteTarget = { connectionId: string; label: string };
+export type InviteTarget = {
+  connectionId: string;
+  label: string;
+  /** Its outbound network, which the invitation carries. */
+  network: ShareNetwork;
+};
 
 /**
  * The containers an invitation can name: running ones World started, that
@@ -102,7 +114,13 @@ export function inviteTargets(
       ({ runtime }) => runtime === "herdr-core",
     );
     return member
-      ? [{ connectionId: member.connection_id, label: container.shareId }]
+      ? [
+          {
+            connectionId: member.connection_id,
+            label: container.shareId,
+            network: container.network,
+          },
+        ]
       : [];
   });
   if (targets.length) return { targets, why: "" };

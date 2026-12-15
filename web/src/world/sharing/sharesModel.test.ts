@@ -73,7 +73,7 @@ test("shares that ended sort after the live ones", () => {
 
 test("only a running, connected, unshared container can be invited to", () => {
   expect(inviteTargets([running], groupedBox, [])).toEqual({
-    targets: [{ connectionId: "box", label: "pair-box" }],
+    targets: [{ connectionId: "box", label: "pair-box", network: "none" }],
     why: "",
   });
   expect(inviteTargets([running], groupedBox, [offered]).why).toContain(

@@ -83,6 +83,7 @@ test("a stop that fails stays on the share, is tried again, and no one else is l
       field: "create",
       connectionId: SHARED.id,
       person: "dev-c@example.test",
+      network: "none",
       scopes: ["ask"],
     });
   expect(await again()).toMatchObject({

@@ -26,7 +26,11 @@ import { migrateLegacyCompletionReviews } from "./legacy-review-migration";
 import { placeEntitiesMigration } from "./place-store";
 import { migrateFactoryReviewer } from "./reviewer-profile-upgrade";
 import { runtimeStatusMigration } from "./runtime-status";
-import { grantKeysUpgrade, shareStoreUpgrade } from "./share-store";
+import {
+  grantKeysUpgrade,
+  shareNetworkMigration,
+  shareStoreUpgrade,
+} from "./share-store";
 import { terminalMarksMigration } from "./terminal-marks";
 import { worldBindingsMigration } from "./world-bindings";
 import {
@@ -127,6 +131,7 @@ export const worldMigrations = [
   migrateFactoryReviewer,
   shareStoreUpgrade,
   grantKeysUpgrade,
+  shareNetworkMigration,
 ] as const;
 
 /** A consistent private rollback copy before any noninitial migration. */

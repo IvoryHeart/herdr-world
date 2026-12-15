@@ -39,7 +39,12 @@ test("invite names the container, the login and the permissions, and answers wit
     uid: offered.uid,
     invite: INVITE,
   });
-  const sent = await commands.invite("box", "dev-b@example.com", ["join"]);
+  const sent = await commands.invite(
+    "box",
+    "dev-b@example.com",
+    ["join"],
+    "internet",
+  );
   expect(calls[0]?.params).toMatchObject({
     entity: { kind: "shares" },
     field: "create",
@@ -48,6 +53,7 @@ test("invite names the container, the login and the permissions, and answers wit
       connection_id: "box",
       person: "dev-b@example.com",
       scopes: ["join"],
+      network: "internet",
     },
   });
   expect("reply" in sent && sent.reply.invite).toBe(INVITE);

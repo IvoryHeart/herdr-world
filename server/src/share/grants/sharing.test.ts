@@ -65,6 +65,7 @@ const create = (
   connectionId: SHARED.id,
   person: DEV_B,
   scopes: ["ask"],
+  network: "none",
   ...patch,
 });
 const revoke = (
@@ -148,7 +149,7 @@ test("a share is offered, accepted and published the same in both Worlds, each c
   expect(
     a.ledger.get().changes.map(({ actor, summary }) => [actor.label, summary]),
   ).toEqual([
-    ["World", `Offered container demo with ${DEV_B} (ask)`],
+    ["World", `Offered container demo with ${DEV_B} (ask; no network)`],
     [DEV_B, "Accepted container demo (ask) as Dev B"],
   ]);
   // Only the sharer listens.
@@ -236,6 +237,117 @@ test("scopes change from the value shown, at once here and within a minute there
     state: "active",
   });
   await b.sharing.stop();
+});
+
+test("the network is offered as the container has it, carried in the invitation and published in both Worlds", async () => {
+  const pair = twoWorlds();
+  // The view showed no network, but the container has internet access.
+  pair.a.container.network = "internet";
+  expect(await pair.a.sharing.commands.submit(create())).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("internet access, not what was shown"),
+  });
+  expect(pair.a.shares.list()).toEqual([]);
+  const made = await pair.a.sharing.commands.submit(
+    create({ network: "internet" }),
+  );
+  const invite = parseInvite(made.invite ?? "")!;
+  expect(invite.network).toBe("internet");
+  expect(
+    await pair.b.sharing.commands.submit({
+      id: "c-accept",
+      field: "accept",
+      invite,
+      person: "dev-a@example.test",
+      loginKey: null,
+    }),
+  ).toMatchObject({ state: "stored" });
+  for (const world of [pair.a, pair.b])
+    expect(world.sharing.published()[0]?.network).toBe("internet");
+});
+
+test("a network change counts like a scope: from the value shown, recorded, the container stopped, and the other World follows", async () => {
+  const pair = await accepted();
+  const { a, b, invite } = pair;
+  const change = (
+    revision: number,
+    network: "none" | "internet",
+  ): ShareCommand => ({
+    id: "c-network",
+    field: "network",
+    uid: invite.uid,
+    revision,
+    network,
+  });
+  expect(a.sharing.published()[0]?.network).toBe("none");
+  expect(await a.sharing.commands.submit(change(1, "internet"))).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("changed since you looked"),
+  });
+  expect(await b.sharing.commands.submit(change(1, "internet"))).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("Only dev-a@example.test"),
+  });
+  expect(await a.sharing.commands.submit(change(2, "none"))).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("already has no network"),
+  });
+  a.engine.length = 0;
+  expect(await a.sharing.commands.submit(change(2, "internet"))).toMatchObject({
+    state: "stored",
+    detail: expect.stringContaining("start it again"),
+  });
+  // A new start is needed: the container was stopped.
+  expect(a.engine).toEqual([
+    "world.containers.stop docker herdr-world-share-demo active",
+  ]);
+  expect(a.sharing.published()[0]?.network).toBe("internet");
+  expect(a.ledger.get().changes.at(-1)).toMatchObject({
+    command: "share.network",
+    summary: expect.stringContaining("no network → internet access"),
+  });
+  await b.scheduler.fire();
+  expect(b.sharing.published()[0]?.network).toBe("internet");
+  expect(b.ledger.get().changes.at(-1)).toMatchObject({
+    command: "share.network",
+    actor: { label: "dev-a@example.test" },
+  });
+  await b.sharing.stop();
+});
+
+test("an invitation whose network changed before it was accepted is refused: the person accepts only what they saw", async () => {
+  const pair = await offered();
+  const { a, invite } = pair;
+  expect(invite.network).toBe("none");
+  const share = a.shares.list()[0]!;
+  expect(
+    await a.sharing.commands.submit({
+      id: "c-network",
+      field: "network",
+      uid: share.uid,
+      revision: share.revision,
+      network: "internet",
+    }),
+  ).toMatchObject({ state: "stored" });
+  expect(await pair.accept()).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("changed since your invitation"),
+  });
+  // The new invitation says so, and is accepted.
+  const again = parseInvite(await a.sharing.invite(share.uid))!;
+  expect(again.network).toBe("internet");
+  expect(
+    await pair.b.sharing.commands.submit({
+      id: "c-accept-2",
+      field: "accept",
+      invite: again,
+      person: "dev-a@example.test",
+      loginKey: null,
+    }),
+  ).toMatchObject({ state: "stored" });
+  // Neither World took the first one up.
+  expect(pair.b.sharing.published()[0]?.network).toBe("internet");
+  expect(a.shares.list()[0]?.grant.state).toBe("accepted");
 });
 
 test("revoke refuses the other World before the container is stopped, and both Worlds say revoked", async () => {

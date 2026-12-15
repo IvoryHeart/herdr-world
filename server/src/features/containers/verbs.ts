@@ -11,6 +11,7 @@ import {
 import {
   CONTAINER_LIMIT_BOUNDS,
   SHARE_ID,
+  SHARE_NETWORKS,
 } from "../../../../shared/containerShare";
 
 /** Optional: without it the engine chosen in World's settings is used. */
@@ -79,6 +80,10 @@ export const containersVerbs = [
       memory_mb: bounded("memoryMb"),
       cpus: bounded("cpus"),
       pids: bounded("pids"),
+      // Outbound network; without it, none (D11).
+      network: Type.Optional(
+        Type.Union(SHARE_NETWORKS.map((network) => Type.Literal(network))),
+      ),
     },
     [USER_ACTION],
   ),

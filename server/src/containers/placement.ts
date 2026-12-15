@@ -11,10 +11,12 @@
  * caller can never aim these verbs at a container World didn't start.
  */
 import type { ContainerEngineId } from "../../../shared/containerEngine";
+import type { ShareNetwork } from "../../../shared/containerShare";
 import {
   differenceFrom,
   type KeptChoices,
   keptChoices,
+  NETWORK_DIFFERENCE,
 } from "./container-check";
 import { asRecord, callEngine, type EngineCallOutcome } from "./engine-call";
 import {
@@ -24,6 +26,7 @@ import {
 } from "./engines";
 import {
   buildRunCommand,
+  NETWORK_LABEL,
   type RunSpecContext,
   RunSpecError,
   type ShareRunSpec,
@@ -108,6 +111,8 @@ type ContainerRef = {
 export type ContainerStatus = ContainerRef & {
   shareId: string;
   access: string | null;
+  /** Its outbound network, by its label (D11). */
+  network: ShareNetwork;
   image: string;
   state: "running" | "stopped" | "other";
   /** The engine's own status text, for example "Up 2 hours". */
@@ -131,7 +136,10 @@ export interface ContainerPlacement {
   /**
    * Starts a stopped share container again, unchanged. `specFor` says what
    * World would start now for the choices it was made with; one that differs
-   * from that in any option is refused.
+   * from that in any option is refused, but for its network setting alone:
+   * a container whose share's network changed is made again from its own
+   * record with only that changed, keeping its workspace and SSH host key,
+   * so it never runs on with the old one (D11).
    */
   startAgain(
     name: string,
@@ -263,6 +271,7 @@ export function parseContainerList(
       name,
       shareId,
       access: labels[ACCESS_LABEL] ?? null,
+      network: labels[NETWORK_LABEL] === "internet" ? "internet" : "none",
       image: typeof row.Image === "string" ? row.Image : "",
       state:
         state === "running"
@@ -376,24 +385,57 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
     return { id, record };
   }
 
+  /**
+   * Makes a stopped container again with another network setting: removed
+   * by its id, then run anew. Both volumes stay, the host key's too: this is
+   * the same share's container, and its key never left root's own volume.
+   */
+  async function remake(id: string, spec: ShareRunSpec): Promise<ContainerRef> {
+    const argv = commandFor(spec);
+    const removed = await callEngine(
+      run,
+      [engine.id, "rm", id],
+      CALL_TIMEOUT_MS,
+    );
+    if (removed.kind !== "ok")
+      throw refusal(engine, removed, "remove the stopped container");
+    const outcome = await callEngine(run, argv, START_TIMEOUT_MS);
+    const made =
+      outcome.kind === "ok"
+        ? (outcome.stdout.trim().split(/\s+/).pop()?.toLowerCase() ?? "")
+        : "";
+    if (!ID_OUT.test(made))
+      throw new PlacementError(
+        `World removed the stopped ${spec.name} to start it with its new network setting, but ${engine.label} didn't start the new one. Share it again; its workspace is kept.`,
+      );
+    return { engine: engine.id, id: made, name: spec.name };
+  }
+
   /** Starts a stopped container if its record is what `specFor` asks for. */
   async function startKept(
     target: ContainerStatus,
     specFor: (kept: KeptChoices) => ShareRunSpec,
     advice: string,
+    renewNetwork = false,
   ): Promise<ContainerRef> {
     const { id, record } = await recordOf(target);
-    const difference = () => {
+    const kept = keptChoices(record);
+    const difference = (spec: () => ShareRunSpec) => {
       try {
-        const argv = commandFor(specFor(keptChoices(record)));
-        return differenceFrom(engine.id, argv, record);
+        return differenceFrom(engine.id, commandFor(spec()), record);
       } catch (error) {
         // Choices no share could have been started with.
         if (error instanceof PlacementError) return "its setup";
         throw error;
       }
     };
-    const what = difference();
+    const what = difference(() => specFor(kept));
+    if (
+      what === NETWORK_DIFFERENCE &&
+      renewNetwork &&
+      difference(() => ({ ...specFor(kept), network: kept.network })) === null
+    )
+      return remake(id, specFor(kept));
     if (what)
       throw new PlacementError(
         `${target.name} is stopped, and ${what} differs from what World would start now, so World doesn't start it. ${advice}`,
@@ -495,6 +537,7 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         target,
         specFor,
         "Remove it and share again; its workspace is kept.",
+        true,
       );
     },
     async stop(name, id) {

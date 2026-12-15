@@ -6,6 +6,10 @@
  * observation and is published at once. A command World can't record or
  * store changes nothing.
  */
+import {
+  SHARE_NETWORK_WORDS,
+  type ShareNetwork,
+} from "../../../../shared/containerShare";
 import type {
   ShareChange,
   ShareRecord,
@@ -34,6 +38,8 @@ export type ShareCommandPorts = {
   newUid(): string;
   /** The container this World started on that connection, or null. */
   container(connectionId: string): OwnContainer | null;
+  /** Its outbound network, as World last read it from the engine; null before any read. */
+  networkOf(container: OwnContainer): ShareNetwork | null;
   publish(): void;
   log(message: string): void;
 } & RevokePorts &
@@ -109,10 +115,19 @@ export function createShareCommands(ports: ShareCommandPorts) {
       return refused(
         "What someone you shared this container with started may still run in it; stop the container first.",
       );
+    const network = ports.networkOf(container);
+    if (!network)
+      return refused(
+        "World hasn't read this container from its engine yet; look again in a moment.",
+      );
+    if (network !== command.network)
+      return refused(
+        `This container has ${SHARE_NETWORK_WORDS[network].toLowerCase()}, not what was shown; look again.`,
+      );
     const open = await ports.listener.ensure();
     if (!open.ok) return refused(open.why);
     const { node, port } = open.value;
-    const what = `${boxOf(container)} with ${command.person} (${command.scopes.join(", ")})`;
+    const what = `${boxOf(container)} with ${command.person} (${command.scopes.join(", ")}; ${SHARE_NETWORK_WORDS[network].toLowerCase()})`;
     const settle = await ports.history.begin({
       by: "World",
       command: "share.create",
@@ -124,6 +139,7 @@ export function createShareCommands(ports: ShareCommandPorts) {
       uid,
       role: "owner",
       ...container,
+      network,
       generation: 1,
       state: "active",
       port,
@@ -143,7 +159,11 @@ export function createShareCommands(ports: ShareCommandPorts) {
     await settle(saved ? `Offered ${what}` : `Did not share ${what}`);
     if (!saved) return { state: "failed", detail: NOT_STORED };
     ports.publish();
-    return { state: "stored", uid, invite: formatInvite({ uid, node, port }) };
+    return {
+      state: "stored",
+      uid,
+      invite: formatInvite({ uid, node, port, network }),
+    };
   }
 
   async function changeScopes(
@@ -171,6 +191,47 @@ export function createShareCommands(ports: ShareCommandPorts) {
     const detail = await afterScopes(share, command.scopes);
     await settle(`Changed ${change}${detail ? `; ${detail}` : ""}`);
     return { state: "stored", uid: share.uid, ...(detail ? { detail } : {}) };
+  }
+
+  /**
+   * Another outbound network for the container (D11). It counts like a
+   * change of scopes, and needs a new start: the container is stopped, and
+   * starts again with the new setting (a start again makes it anew with
+   * only that changed), so it never runs on with the old one.
+   */
+  async function changeNetwork(
+    command: Extract<ShareCommand, { field: "network" }>,
+  ): Promise<ShareOutcome> {
+    const share = shown(command.uid, command.revision);
+    if (typeof share === "string") return refused(share);
+    const [before, after] = [share.network, command.network].map((each) =>
+      SHARE_NETWORK_WORDS[each].toLowerCase(),
+    );
+    if (share.network === command.network)
+      return refused(`This share already has ${after}.`);
+    const change = `the network of ${boxOf(share)} shared with ${share.grant.person}: ${before} → ${after}`;
+    const settle = await ports.history.begin({
+      by: "World",
+      command: "share.network",
+      summary: `Changing ${change}`,
+    });
+    const saved = await store(share.revision, {
+      ...changeOf(share),
+      network: command.network,
+    });
+    if (!saved) {
+      await settle(`Did not change ${change}`);
+      return { state: "failed", detail: NOT_STORED };
+    }
+    // What was admitted with the old setting ends with it.
+    ports.sessions.end(share.uid);
+    ports.logins.end(share.uid);
+    ports.publish();
+    const detail = (await ports.containment.end(saved))
+      ? `The container was stopped; start it again in Integrations, Containers, and it starts with ${after}.`
+      : `${ports.containment.problem(share.uid)} It starts with ${after} once it is started again.`;
+    await settle(`Changed ${change}; ${detail}`);
+    return { state: "stored", uid: share.uid, detail };
   }
 
   /**
@@ -212,6 +273,8 @@ export function createShareCommands(ports: ShareCommandPorts) {
           return { id, ...(await received.leave(command)) };
         case "scopes":
           return { id, ...(await changeScopes(command)) };
+        case "network":
+          return { id, ...(await changeNetwork(command)) };
         case "revoke":
           return { id, ...(await revoke(command)) };
       }

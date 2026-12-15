@@ -5,6 +5,7 @@
  * that can't be reached or verified leaves the share as it was, and the
  * share says so (`problem`).
  */
+import { SHARE_NETWORK_WORDS } from "../../../../shared/containerShare";
 import { type Person, samePerson } from "../../../../shared/shareTasks";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
@@ -92,8 +93,22 @@ export function watchAcceptedShares(ports: AcceptedSharesPorts) {
       revokedChange(share),
     );
 
-  /** Takes up the scopes, name and host key the terms hold, if any is new. */
-  async function follow(share: ShareRecord, terms: ShareTerms) {
+  /** Takes up the scopes, network, name and host key the terms hold, if any is new. */
+  async function follow(stored: ShareRecord, terms: ShareTerms) {
+    let share = stored;
+    if (terms.network !== share.network) {
+      const words = `the network of ${boxOf(share)}: ${SHARE_NETWORK_WORDS[share.network].toLowerCase()} → ${SHARE_NETWORK_WORDS[terms.network].toLowerCase()}`;
+      await change(
+        share,
+        "share.network",
+        { going: `Changing ${words}`, done: `Changed ${words}` },
+        { ...changeOf(share), network: terms.network },
+      );
+      // The rest is taken up from the share as now stored.
+      const now = ports.shares.get(share.uid);
+      if (!now || now.revision === share.revision) return;
+      share = now;
+    }
     const { grant } = share;
     const before = grant.scopes.join(", ");
     const after = terms.scopes.join(", ");

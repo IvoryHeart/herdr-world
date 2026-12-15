@@ -91,7 +91,12 @@ async function commit(cwd: string, file: string, text: string) {
   await git(cwd, "commit", "--quiet", "-m", file);
 }
 
-const share = { shareId: "demo", logins: [LOGIN_KEY], limits: {} };
+const share = {
+  shareId: "demo",
+  logins: [LOGIN_KEY],
+  limits: {},
+  network: "none" as const,
+};
 
 test("list, start, stop and remove are understood, an unavailable engine included", async () => {
   const { client, docker } = browser();

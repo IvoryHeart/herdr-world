@@ -16,7 +16,11 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../shared/containerEngine";
-import { SHARE_ID } from "../../../shared/containerShare";
+import {
+  parseShareNetwork,
+  SHARE_ID,
+  type ShareNetwork,
+} from "../../../shared/containerShare";
 import {
   parseShareAccess,
   parseShareRole,
@@ -70,6 +74,11 @@ export type ShareChange = {
   engine: ContainerEngineId;
   shareId: string;
   access: ShareAccess;
+  /**
+   * The container's outbound network, as the other person accepted it or
+   * was last told (D11); changed only by the sharer's `network` command.
+   */
+  network: ShareNetwork;
   /** Starts at 1 and only rises; revoking raises it. */
   generation: number;
   state: ShareState;
@@ -84,12 +93,17 @@ export type ShareRecord = ShareChange & {
   updatedAt: number;
 };
 
+/** Schema 23: each share records its container's outbound network (D11); every earlier one had none. */
+export const shareNetworkMigration = `ALTER TABLE shares ADD COLUMN network TEXT NOT NULL DEFAULT 'none'
+ CHECK(network IN ('none','internet'));`;
+
 /** Whether the grant allows anything now. */
 export const isLiveGrant = (share: ShareRecord): boolean =>
   share.state === "active" &&
   share.grant.state === "accepted" &&
   share.grant.generation === share.generation;
 
+/** @internal Schema 21's tables; exported for the upgrade tests. */
 export const shareStoreMigration = `CREATE TABLE shares (
  uid TEXT PRIMARY KEY NOT NULL CHECK(length(uid)=28),
  role TEXT NOT NULL CHECK(role IN ('owner','recipient')),
@@ -117,7 +131,7 @@ CREATE TABLE grants (
 );
 CREATE UNIQUE INDEX grants_one_live ON grants(share_uid) WHERE state<>'revoked';`;
 
-/** What joining the container needs of a grant (D14): two public keys and who the other person is. */
+/** @internal What joining the container needs of a grant (D14): two public keys and who the other person is. */
 export const grantKeysMigration = `ALTER TABLE grants ADD COLUMN member TEXT
  CHECK(member IS NULL OR json_valid(member));
 ALTER TABLE grants ADD COLUMN login_key TEXT
@@ -192,6 +206,7 @@ export function parseShareChange(value: unknown): ShareChange {
     engine: need(parseContainerEngine(of("engine")), "engine"),
     shareId,
     access: need(parseShareAccess(of("access")), "access"),
+    network: need(parseShareNetwork(of("network")), "network"),
     generation: count(of("generation"), 1, "generation"),
     state: need(
       SHARE_STATES.find((each) => each === of("state")),
@@ -226,6 +241,7 @@ type Row = {
   engine: string;
   share_id: string;
   access: string;
+  network: string;
   generation: number;
   state: string;
   port: number;
@@ -249,6 +265,7 @@ const decode = (row: Row): ShareRecord => ({
     engine: row.engine,
     shareId: row.share_id,
     access: row.access,
+    network: row.network,
     generation: row.generation,
     state: row.state,
     port: row.port,
@@ -338,9 +355,10 @@ export function writeShare(
       updatedAt: at,
     };
     db.query(
-      `INSERT INTO shares VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET
+      `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at,network)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET
        generation=excluded.generation, state=excluded.state, port=excluded.port,
-       revision=excluded.revision, updated_at=excluded.updated_at`,
+       revision=excluded.revision, updated_at=excluded.updated_at, network=excluded.network`,
     ).run(
       saved.uid,
       saved.role,
@@ -353,6 +371,7 @@ export function writeShare(
       saved.revision,
       saved.createdAt,
       saved.updatedAt,
+      saved.network,
     );
     db.query(
       `INSERT INTO grants(share_uid,person,scopes,generation,state,node,member,login_key,host_key)

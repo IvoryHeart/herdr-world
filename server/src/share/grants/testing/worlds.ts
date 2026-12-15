@@ -159,6 +159,8 @@ export function fakeShareKeys() {
   const box = {
     running: true,
     hostKey: HOST_KEY,
+    /** Its outbound network, as the engine's label says (D11). */
+    network: "none" as "none" | "internet",
     /** `authorized_keys`, whose first line the container started with. */
     logins: ["ssh-ed25519 AAAA started-with"],
     /** The exact commands asked for. */
@@ -253,6 +255,7 @@ export function shareWorld(
     profiles: hosts.catalogue,
     person: async () => person.current,
     engineRun: keys.run,
+    networkOf: () => keys.box.network,
     makeFolder: () => mkdtempSync(join(tmpdir(), "hw-share-route-")),
     async containers(method, { engine: id, name }) {
       engine.push(

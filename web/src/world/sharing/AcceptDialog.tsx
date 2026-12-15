@@ -1,5 +1,8 @@
 import { useState } from "react";
+import { SHARE_NETWORK_WORDS } from "../../../../shared/containerShare";
+import { invitationNetwork } from "../../../../shared/shareGrants";
 import { LoginKeyField } from "./LoginKeyField";
+import { NetworkNote } from "./NetworkField";
 import type { ShareGrantCommands } from "./shareGrantCommands";
 import { type AcceptDraft, checkAccept } from "./shareGrantForm";
 import { ShareModal } from "./ShareModal";
@@ -25,6 +28,7 @@ export function AcceptDialog({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const check = checkAccept(draft);
+  const network = invitationNetwork(draft.invite);
   const problems = submitted && !check.ok ? check.problems : {};
 
   const submit = async () => {
@@ -82,6 +86,12 @@ export function AcceptDialog({
           </small>
         ) : null}
       </label>
+      {network ? (
+        <div className="form-field" data-field="network">
+          <span>The container's network: {SHARE_NETWORK_WORDS[network]}</span>
+          <NetworkNote network={network} />
+        </div>
+      ) : null}
       <label className="form-field" data-field="person">
         <span>Expected from (their Tailscale login)</span>
         <input

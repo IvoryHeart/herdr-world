@@ -12,6 +12,10 @@
  * made with, on the computer it is bound to, is told that it was revoked, or
  * gets a code from `reasons.ts` for why a call they may make went nowhere.
  */
+import {
+  parseShareNetwork,
+  type ShareNetwork,
+} from "../../../../shared/containerShare";
 import { asRecord } from "../../containers/engine-call";
 import { readJsonBody } from "../../http/json-body";
 import {
@@ -58,7 +62,12 @@ export type AdmittedCall = {
 };
 
 /** What the person who accepts says of themselves; not yet checked further. */
-export type AcceptParams = { member: unknown; loginKey: string | null };
+export type AcceptParams = {
+  member: unknown;
+  loginKey: string | null;
+  /** The network the person's invitation showed them; null from an older World. */
+  network: ShareNetwork | null;
+};
 
 /** Turns the request into a stream; false when its connection can't. */
 export type PeerUpgrade = (open: ReadyLogin["start"]) => boolean;
@@ -327,6 +336,7 @@ function dispatch(
       return operations[call](admitted, {
         member: of?.member,
         loginKey: typeof of?.login_key === "string" ? of.login_key : null,
+        network: parseShareNetwork(of?.network),
       });
     }
     case "asks.answer":

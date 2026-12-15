@@ -6,12 +6,18 @@
  * - `shares` / `accept`: take up an invitation from a person, with or
  *   without one's own public SSH login key;
  * - `share` / `scopes`: change what the other person may do;
+ * - `share` / `network`: change the container's outbound network, which
+ *   stops it so it starts again with the new one;
  * - `share` / `revoke`: end it, and stop or remove the container;
  * - `share` / `login_key`: the recipient gives or replaces their login key;
  * - `share` / `leave`: the recipient gives the share up.
  */
 import { type TProperties, Type } from "typebox";
 import { Value } from "typebox/value";
+import {
+  SHARE_NETWORKS,
+  type ShareNetwork,
+} from "../../../../shared/containerShare";
 import {
   DRIVE_NEEDS_JOIN,
   drivesUnopened,
@@ -38,6 +44,7 @@ const allShares = exactly({ kind: Type.Literal("shares") });
 const oneShare = exactly({ kind: Type.Literal("share"), uid: id });
 /** The share's revision, as the view showed it. */
 const shown = Type.String({ pattern: "^[1-9][0-9]{0,14}$" });
+const network = Type.Union(SHARE_NETWORKS.map((each) => Type.Literal(each)));
 
 /** The share commands' shapes, part of `world.command`'s declared input. */
 export const shareCommandInputs = [
@@ -50,6 +57,8 @@ export const shareCommandInputs = [
       connection_id: Type.String({ minLength: 1, maxLength: 256 }),
       person: login,
       scopes,
+      /** The container's network as the view showed it. */
+      network,
     }),
   }),
   exactly({
@@ -94,6 +103,13 @@ export const shareCommandInputs = [
     expected: shown,
     value: Type.Literal(""),
   }),
+  exactly({
+    id,
+    entity: oneShare,
+    field: Type.Literal("network"),
+    expected: shown,
+    value: network,
+  }),
 ] as const;
 
 export type ShareCommand =
@@ -103,6 +119,7 @@ export type ShareCommand =
       connectionId: string;
       person: string;
       scopes: ShareScope[];
+      network: ShareNetwork;
     }
   | {
       id: string;
@@ -119,6 +136,13 @@ export type ShareCommand =
       loginKey: string;
     }
   | { id: string; field: "leave"; uid: string; revision: number }
+  | {
+      id: string;
+      field: "network";
+      uid: string;
+      revision: number;
+      network: ShareNetwork;
+    }
   | {
       id: string;
       field: "scopes";
@@ -168,7 +192,7 @@ function namesShares(params: unknown): boolean {
 /** A share command, or null when the command is about something else. */
 export function parseShareCommand(params: unknown): ShareCommand | null {
   if (!namesShares(params)) return null;
-  const [create, accept, scopeChange, revoke, giveKey, leave] =
+  const [create, accept, scopeChange, revoke, giveKey, leave, networkChange] =
     shareCommandInputs;
   if (Value.Check(create, params))
     return {
@@ -177,6 +201,7 @@ export function parseShareCommand(params: unknown): ShareCommand | null {
       connectionId: params.value.connection_id,
       person: person(params.value.person),
       scopes: scopesOf(params.value.scopes),
+      network: params.value.network,
     };
   if (Value.Check(accept, params))
     return {
@@ -215,6 +240,14 @@ export function parseShareCommand(params: unknown): ShareCommand | null {
       uid: params.entity.uid,
       revision: Number(params.expected),
       loginKey: publicKey(params.value),
+    };
+  if (Value.Check(networkChange, params) && isShareUid(params.entity.uid))
+    return {
+      id: params.id,
+      field: "network",
+      uid: params.entity.uid,
+      revision: Number(params.expected),
+      network: params.value,
     };
   if (Value.Check(leave, params) && isShareUid(params.entity.uid))
     return {

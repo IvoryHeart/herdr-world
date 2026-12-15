@@ -88,6 +88,7 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
           name: container.name,
           share_id: "demo",
           access: "shared-account",
+          network: "none" as const,
           image: "localhost/herdr-world-pair-box:dev",
           state: container.state,
           status: container.state === "running" ? "Up" : "Exited",

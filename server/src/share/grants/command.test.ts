@@ -17,9 +17,15 @@ const create = {
     connection_id: "share-docker-demo",
     person: " Dev-B@example.test ",
     scopes: ["ask"],
+    network: "none",
   },
 };
-const invite = formatInvite({ uid: SHARE_UID, node: "nDevA1", port: 4100 });
+const invite = formatInvite({
+  uid: SHARE_UID,
+  node: "nDevA1",
+  port: 4100,
+  network: "none",
+});
 const accept = {
   id: "c2",
   entity: shares,

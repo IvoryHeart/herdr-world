@@ -66,6 +66,7 @@ async function letters(asks: LedgerAsk[], scopes: ShareScope[] = ["ask"]) {
     connectionId: SHARED.id,
     person: DEV_B,
     scopes,
+    network: "none",
   });
   const invite = parseInvite(made.invite ?? "");
   if (!invite) throw new Error("no invitation");
@@ -201,8 +202,19 @@ describe("a question whose share changed since it was shown", () => {
     const reading = b.scheduler.fire();
     // Stored while Dev A's World still answers under the revision before.
     const { role, state, engine, shareId, access, generation, port } = share;
+    const { network } = share;
     await b.shares.put(share.revision, {
-      ...{ uid, role, state, engine, shareId, access, generation, port },
+      ...{
+        uid,
+        role,
+        state,
+        engine,
+        shareId,
+        access,
+        network,
+        generation,
+        port,
+      },
       grant: { ...share.grant, scopes: ["ask", "join"] },
     });
     expect(b.sharing.letters.list()).toEqual([]);

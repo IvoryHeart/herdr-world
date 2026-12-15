@@ -1,6 +1,7 @@
 import { Container, Play, Square, Trash2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
+import { SHARE_NETWORK_WORDS } from "../../../../shared/containerShare";
 import { ConfirmDialog } from "../../components/ModalDialogs";
 import { containerEngineControl } from "../containerEngine";
 import {
@@ -55,7 +56,8 @@ function ContainerRow({
         </span>
         <p className="integration-row-detail">
           {STATE_LABELS[container.state]} ·{" "}
-          {CONTAINER_ENGINE_LABELS[container.engine]}
+          {CONTAINER_ENGINE_LABELS[container.engine]} ·{" "}
+          {SHARE_NETWORK_WORDS[container.network]}
           {container.status ? ` · ${container.status}` : ""}
         </p>
       </div>

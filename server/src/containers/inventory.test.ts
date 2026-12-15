@@ -21,6 +21,7 @@ const one: WorldShareContainers = {
       name: "herdr-world-share-demo",
       share_id: "demo",
       access: "shared-account",
+      network: "none",
       image: "localhost/herdr-world-pair-box:dev",
       state: "running",
       status: "Up 1 minute",

@@ -45,6 +45,7 @@ const offered = (n = 1): ShareChange => ({
   engine: "docker",
   shareId: `demo-${n}`,
   access: "shared-account",
+  network: "none",
   generation: 1,
   state: "active",
   port: 4100,

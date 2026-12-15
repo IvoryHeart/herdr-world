@@ -136,7 +136,7 @@ test("every people button's request is admitted and parsed", async () => {
   const reply = (sent: Awaited<ReturnType<typeof commands.invite>>) =>
     "reply" in sent ? sent.reply.state : sent.why;
   expect(
-    reply(await commands.invite("box", "dev-b@example.com", ["ask"])),
+    reply(await commands.invite("box", "dev-b@example.com", ["ask"], "none")),
   ).toBe("stored");
   expect(
     reply(await commands.accept(INVITE, "dev-a@example.com", LOGIN_KEY)),

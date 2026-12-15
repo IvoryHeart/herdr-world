@@ -6,6 +6,7 @@
  * Each also needs a live grant, and the scope its handler names.
  */
 import { Type } from "typebox";
+import { SHARE_NETWORKS } from "../../../shared/containerShare";
 import { PEER_LIMITS } from "../share/peer/protocol";
 import { declare, policies, result } from "./declaration";
 
@@ -26,6 +27,10 @@ export const peerVerbs = [
         name: Type.String({ minLength: 1, maxLength: 256 }),
       }),
       login_key: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
+      // The network the invitation showed the person: accepted only as that.
+      network: Type.Optional(
+        Type.Union(SHARE_NETWORKS.map((network) => Type.Literal(network))),
+      ),
     }),
     result,
     "reconcilable",
