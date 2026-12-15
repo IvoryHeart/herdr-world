@@ -14,7 +14,13 @@ import { worldLocalStorage } from "./browserStorage";
 import { activeTerminalInput } from "./activeTerminalInput";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { requestFilePreview } from "./components/fileExplorerResources";
-import { connectionSnapshot, store, useStoreSelector } from "./store";
+import {
+  connectionSnapshot,
+  shallowEqual,
+  store,
+  useStoreSelector,
+} from "./store";
+import { useAppShellTopology } from "./appShellTopology";
 import type { FileExplorerEntry } from "./types";
 import {
   type InspectorView,
@@ -77,10 +83,24 @@ export function useAppInspectorActions(ctx: AppInspectorActionsScope) {
   const annotationStorageKey = annotationScope
     ? annotationDraftStorageKey(annotationScope)
     : null;
-  const annotationSnapshot = useStoreSelector((snapshot) =>
-    annotationScope
-      ? connectionSnapshot(snapshot, annotationScope.connectionId)
-      : snapshot,
+  const annotationNavigation = useStoreSelector((state) => {
+    const snapshot = annotationScope
+      ? connectionSnapshot(state, annotationScope.connectionId)
+      : state;
+    return {
+      activeConnectionId: snapshot.activeConnectionId,
+      serverRuntimeGeneration: snapshot.serverRuntimeGeneration,
+      navigationMode: snapshot.navigationMode,
+      browserNavigation: snapshot.browserNavigation,
+      status: snapshot.status,
+      terminalAttachEpoch: snapshot.terminalAttachEpoch,
+      connections: snapshot.connections,
+    };
+  }, shallowEqual);
+  const annotationTopology = useAppShellTopology(annotationNavigation);
+  const annotationSnapshot = useMemo(
+    () => ({ ...annotationNavigation, ...annotationTopology }),
+    [annotationNavigation, annotationTopology],
   );
   const annotationClient = useMemo(() => {
     void annotationSnapshot.status;

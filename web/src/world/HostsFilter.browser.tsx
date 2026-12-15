@@ -808,7 +808,7 @@ async function operationalScenario(unmount: () => void) {
       );
     }
     await frame();
-    const observeWorkspace = () =>
+    const observeWorkspace = async () => {
       flushSync(() => {
         observedPendingWorkspace = true;
         const state = store.get();
@@ -825,6 +825,10 @@ async function operationalScenario(unmount: () => void) {
           },
         });
       });
+      // App observes topology through World, so the delayed room must arrive
+      // in the fixture's publication as well as its legacy operational state.
+      await withTestClock(clock, worldRuntimeStore.refresh());
+    };
     if (operation === "pending-inspector-unmount") unmount();
     else if (operation === "pending-inspector-scope")
       flushSync(() => {
@@ -835,7 +839,8 @@ async function operationalScenario(unmount: () => void) {
           connectionGeneration: state.connectionGeneration + 1,
         });
       });
-    else if (operation === "pending-inspector-delayed") observeWorkspace();
+    else if (operation === "pending-inspector-delayed")
+      await observeWorkspace();
     // Test time passes until the admission settles, or the limit does.
     let settled: boolean | null = null;
     void pending.then((value) => {
@@ -867,7 +872,7 @@ async function operationalScenario(unmount: () => void) {
         "observed pending workspace did not open Files",
       );
     } else {
-      if (operation === "pending-inspector-timeout") observeWorkspace();
+      if (operation === "pending-inspector-timeout") await observeWorkspace();
       await frame();
       check(
         !dispatches.some(
