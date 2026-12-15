@@ -421,6 +421,37 @@ test("a share container's scripts run inside it through its engine, never on thi
   ]);
 });
 
+test("a host added for one container reaches that container by its id, never another under the name (R2-C2)", async () => {
+  const id = "c".repeat(64);
+  const calls: (readonly string[])[] = [];
+  const host = coreHostForProfile(profile({ container_id: id }), {
+    containerProcess: async (argv) => {
+      calls.push(argv);
+      return { code: 0, stdout: new TextEncoder().encode(""), stderr: "" };
+    },
+  });
+  await host.run("true", 1000);
+  expect(await host.openArgv!(["true"])).toEqual([
+    "docker",
+    "exec",
+    "-i",
+    "-u",
+    "box",
+    id,
+    "true",
+  ]);
+  expect(calls).toEqual([
+    ["docker", "exec", "-u", "box", id, "sh", "-c", "true"],
+  ]);
+  // Its core's login goes to the same container.
+  expect(
+    containerSshOptions(
+      profile({ container_id: id }),
+      "/run/synthetic/kh",
+    ).find((option) => option.startsWith("ProxyCommand=")),
+  ).toContain(` ${id} `);
+});
+
 test("a share container that prints past the cap fails the script plainly", async () => {
   const host = coreHostForProfile(profile(), {
     containerProcess: async (argv, options) => {

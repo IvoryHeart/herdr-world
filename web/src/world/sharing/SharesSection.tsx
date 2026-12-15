@@ -1,9 +1,12 @@
 import { useState, useSyncExternalStore } from "react";
 import type { HostGrouping } from "../../../../shared/hostGrouping";
-import type { PublishedShare } from "../../../../shared/shareGrants";
+import {
+  olderRevokedLine,
+  type PublishedShare,
+} from "../../../../shared/shareGrants";
 import { copyTextWithFeedback } from "../../copyText";
-import { useHostGrouping } from "../useHostGroups";
 import { worldRuntimeStore } from "../runtimeStore";
+import { useHostGrouping } from "../useHostGroups";
 import { AcceptDialog } from "./AcceptDialog";
 import type { SharedContainer } from "./containersReply";
 import { InvitationDialog } from "./InvitationDialog";
@@ -23,6 +26,7 @@ import { inviteTargets, shareRows } from "./sharesModel";
 import "./SharePeople.css";
 
 const publishedShares = () => worldRuntimeStore.get().shares;
+const publishedOlder = () => worldRuntimeStore.get().sharesOlderRevoked ?? 0;
 
 /**
  * Integrations → Containers, below the containers: the shares with other
@@ -39,10 +43,16 @@ export function SharesSection({
     publishedShares,
     publishedShares,
   );
+  const older = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    publishedOlder,
+    publishedOlder,
+  );
   return (
     <SharesSectionView
       containers={containers}
       shares={shares}
+      older={older}
       grouping={useHostGrouping()}
       commands={shareGrantCommands}
       pending={usePendingShares()}
@@ -67,6 +77,7 @@ type Open =
 export function SharesSectionView({
   containers,
   shares,
+  older = 0,
   grouping,
   commands,
   pending,
@@ -74,6 +85,8 @@ export function SharesSectionView({
 }: {
   containers: readonly SharedContainer[];
   shares: readonly PublishedShare[] | undefined;
+  /** Older revoked shares World keeps but doesn't publish (R2-B8). */
+  older?: number;
   grouping: Pick<HostGrouping, "hosts"> | undefined;
   commands: ShareGrantCommands;
   pending: ReadonlyMap<string, string>;
@@ -135,6 +148,9 @@ export function SharesSectionView({
           with you.
         </p>
       )}
+      {older ? (
+        <p className="integrations-help">{olderRevokedLine(older)}</p>
+      ) : null}
       {open?.dialog === "invite" ? (
         <InviteDialog
           targets={targets}

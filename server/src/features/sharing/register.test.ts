@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { createLegacyRoutingLogger } from "../../connections/protocol";
 import { createRpcDispatcher } from "../../service/rpc-dispatch";
 import type { ShareCommand } from "../../share/grants/command";
+import { SHARE_UID } from "../../share/peer/testing/shares";
 import { admitVerb } from "../../verbs/admission";
 import { ACTORS } from "../../verbs/types";
-import { SHARE_UID } from "../../share/peer/testing/shares";
 import { sharingVerbs } from "./verbs";
 
 test("only the browser may ask for an invitation again, by a share's own id", () => {

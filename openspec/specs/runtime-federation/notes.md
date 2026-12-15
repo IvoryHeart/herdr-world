@@ -70,7 +70,11 @@
   `web/src/world/sharing/useSharedContainers.ts` (share-world D2 and D11: the
   engines' shared containers and the image build, read after each action and on
   a bounded watch, published as `share_containers`; every Settings window, the
-  CLI's `ls` and the cross-view test read only that).
+  CLI's `ls` and the cross-view test read only that. One read queue with a
+  90 s deadline orders a view's look, an action's read-back and the watch;
+  at most 200 rows with the count of the rest, and each kept volume with its
+  removal command, `web/src/world/sharing/publishedContainers.ts` and
+  `SharedContainersPanel.tsx`).
 - `server/src/share/repository-review.ts`, `shared/shareReview.ts`,
   `web/src/world/sharing/UpdateReviewView.tsx` (share-world D3a: a pull
   preview's per-file sanitized diffs from quarantined objects, and the flags
@@ -112,6 +116,9 @@
   removes it when they leave or remove the share;
   `drive-limits.ts` keeps driving within the grant;
   `world.shares.invite` gives the invitation again while it is only offered;
+  the snapshot carries live shares and the 16 most recently revoked
+  (`windowShares`, `shared/shareGrants.ts`) with the count of the rest, which
+  `world.shares.revoked` reads a page at a time;
   the browser's side is **Shares with people** under Integrations → Containers
   (`web/src/world/sharing/SharesSection.tsx`, in the world-surfaces notes), and
   `herdr-world ls` prints each share).
@@ -127,13 +134,20 @@
   login key put in or taken out through the engine)
 - `server/src/features/containers/share-host.ts`,
   `server/src/features/containers/share-host.test.ts` (`containers.start`
-  adds the share's core profile through the profile service's own create;
-  `containers.destroy` removes it; `containers.stop` keeps it offline)
+  adds the share's core profile through the profile service's own create,
+  with the `container_id` of the container it was added for, which
+  `server/src/herdr-core/host.ts`, `container-transport.ts`,
+  `server/src/share/login/logins.ts` and containment use to reach that
+  container only; `containers.destroy` removes it only for that container;
+  `containers.stop` keeps it offline. `server/src/features/containers/service.ts`
+  refuses an action without its engine and full container id and runs one
+  share's lifecycle one step at a time)
 - `server/src/containers/container-check.ts`,
   `server/src/features/containers/start-again.test.ts`
   (`world.containers.start_again`, browser with `user_action`: Start on a
   stopped container; its `container inspect` record must agree with the `run`
-  command World would give now, option for option; no restart policy)
+  command World would give now, option for option, Podman's log size read in
+  bytes; no restart policy)
 - `server/src/containers/image-recipe.ts`, `server/src/containers/image-build.ts`,
   `server/src/containers/image-build.test.ts`,
   `server/src/features/containers/build-image.ts`

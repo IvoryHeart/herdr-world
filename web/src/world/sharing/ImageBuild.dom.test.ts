@@ -27,20 +27,24 @@ if (
     const root = createRoot(host);
     const { client, calls } = fakeClient(overrides);
     let changed = 0;
-    await act(async () => {
-      root.render(
-        h(ImageBuild, {
-          engine: "docker",
-          image,
-          client,
-          onChanged: () => {
-            changed += 1;
-          },
-        }),
-      );
-    });
+    /** Shows the image state as World publishes it now. */
+    const publish = (shown: ImageState) =>
+      act(async () => {
+        root.render(
+          h(ImageBuild, {
+            engine: "docker",
+            image: shown,
+            client,
+            onChanged: () => {
+              changed += 1;
+            },
+          }),
+        );
+      });
+    await publish(image);
     return {
       host,
+      publish,
       calls,
       changed: () => changed,
       click: (label: string) =>
@@ -80,6 +84,11 @@ if (
     expect(asked).toEqual([]);
     await view.click("Build image");
     expect(asked).toEqual(["docker"]);
+    // Pressed once: no second build is asked while its answer is due.
+    await view.click("Build image");
+    expect(asked).toEqual(["docker"]);
+    // What is being built is World's published state, as every window shows.
+    await view.publish(state({ building: "docker" }));
     expect(view.host.textContent).not.toContain("Build image");
     await view.click("Cancel build");
     expect(view.calls).toEqual([{ verb: "cancelBuild" }]);

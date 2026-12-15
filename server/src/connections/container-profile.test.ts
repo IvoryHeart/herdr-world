@@ -2,15 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ContainerCoreConnectionProfile } from "./container-profile";
 import { createHostDiscoverer } from "./host-discovery";
 import {
+  type HostProfile,
   hostForProfile,
   hostId,
-  type HostProfile,
   migrateHosts,
   validateHostProfile,
 } from "./hosts";
-import type { ContainerCoreConnectionProfile } from "./container-profile";
 import {
   CONNECTION_PROFILE_FILE_VERSION,
   ConnectionProfileStore,
@@ -131,6 +131,27 @@ describe("a shared container's core profile", () => {
       [{ ...recipient, share_uid: "demo" }, "not a share's identity"],
     ] as const)
       expect(() => validateConnectionProfile(share(patch))).toThrow(why);
+  });
+
+  test("an owner's profile keeps the engine's id of its container; a recipient's or a malformed one is refused", () => {
+    const id = "f".repeat(64);
+    expect(validateConnectionProfile(share({ container_id: id }))).toEqual({
+      ...stored,
+      container_id: id,
+    });
+    for (const patch of [
+      { container_id: "F".repeat(64) },
+      { container_id: "abc" },
+      { container_id: 12 },
+      {
+        container_id: id,
+        share_role: "recipient",
+        share_uid: "s-0123456789abcdefghijklmnop",
+      },
+    ])
+      expect(() => validateConnectionProfile(share(patch))).toThrow(
+        "container_id",
+      );
   });
 
   test("a recipient's host is never the owner's container of the same name", () => {

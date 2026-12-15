@@ -21,6 +21,8 @@
  * World read. The write is World's observation, published at once.
  */
 
+import { fields } from "../../../../shared/shareFields";
+import { shareRepositoryName } from "../../../../shared/shareRepository";
 import { applyShareTaskAction } from "../../../../shared/shareTaskRules";
 import {
   type Person,
@@ -34,7 +36,6 @@ import {
   shareTaskTitle,
   shareTaskWorktree,
 } from "../../../../shared/shareTasks";
-import { fields } from "../../../../shared/shareFields";
 import {
   admitShareTarget,
   makeShareChange,
@@ -42,7 +43,6 @@ import {
   type ShareChangeOutcome,
   type ShareChangePorts,
 } from "../change";
-import { shareRepositoryName } from "../../../../shared/shareRepository";
 import { recordShareChange } from "../history";
 import type { ShareFileChange, ShareHost } from "../state-file";
 import { parseShareTarget, type ShareTarget } from "../target";
@@ -349,6 +349,11 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
       if (typeof host === "string")
         return { id: command.id, state: "refused", detail: host };
       const me = await ports.person();
+      // Once more just before anything reaches the container: one replaced
+      // while World read the person is another generation (R2-C2).
+      const still = admitShareTarget(ports, command.entity);
+      if (typeof still === "string")
+        return { id: command.id, state: "refused", detail: still };
       return command.field === "create"
         ? create(command, me, host)
         : edit(command, me, host);

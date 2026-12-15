@@ -12,8 +12,9 @@
  * built, or a view asked a short while ago. A person who never shares has
  * none of these, so no engine is ever called for them.
  */
-import type { Scheduler } from "../service/clock";
+
 import type { WorldShareContainers } from "../../../shared/shareContainers";
+import type { Scheduler } from "../service/clock";
 
 /**
  * How often the watch reads the engines while there is a reason.
@@ -25,6 +26,12 @@ export const INVENTORY_INTERVAL_MS = 30_000;
  * @internal Tests drive the watch by it.
  */
 export const INVENTORY_LOOK_MS = 120_000;
+/**
+ * The longest one read of every engine may take before World gives up on
+ * it and keeps the last value; each engine call has its own shorter limit.
+ * @internal Tests drive the deadline by it.
+ */
+export const INVENTORY_DEADLINE_MS = 90_000;
 
 export type InventoryPorts = {
   /** Reads every engine now; the engine's answer, never a guess. */
@@ -87,15 +94,41 @@ export function createContainerInventory(ports: InventoryPorts) {
     (timer as { unref?(): void }).unref?.();
   }
 
+  /** One read, given up at the deadline (the scheduler's), never adopted after. */
+  function bounded(): Promise<WorldShareContainers> {
+    const read = ports.read();
+    const { scheduler } = ports;
+    if (!scheduler) return read;
+    return new Promise((resolve, reject) => {
+      const timer = scheduler.schedule(
+        () => reject(new Error("the engines didn't answer in time")),
+        INVENTORY_DEADLINE_MS,
+      );
+      (timer as { unref?(): void }).unref?.();
+      read.then(
+        (value) => {
+          timer.cancel();
+          resolve(value);
+        },
+        (error: unknown) => {
+          timer.cancel();
+          reject(error);
+        },
+      );
+    });
+  }
+
   /**
-   * Reads the engines now and publishes a change. One read runs at a time; a
-   * call made while one runs gets a read that starts after it, so what an
-   * action just did is never missed.
+   * Reads the engines now and publishes a change. Every read, whoever asked
+   * (an action, a view, the watch), goes through here: one runs at a time,
+   * and a call made while one runs gets a read that starts after it. So
+   * reads are adopted in the order they started, an action's read-back
+   * always started after the action, and an older read never overwrites a
+   * newer one (R2-B2).
    */
   function refresh(): Promise<void> {
     if (!running) {
-      running = ports
-        .read()
+      running = bounded()
         .then(adopt, () => {
           // A read that fails keeps the last value; the next one tries again.
         })
@@ -119,10 +152,10 @@ export function createContainerInventory(ports: InventoryPorts) {
       await refresh();
       arm();
     },
-    /** A view read the engines itself (`list`): store that read and keep looking a while. */
-    seen(read: WorldShareContainers) {
+    /** A view asked to look (`list`): read now, in line, and keep looking a while. */
+    async look() {
       lookUntil = ports.now() + INVENTORY_LOOK_MS;
-      adopt(read);
+      await refresh();
       arm();
     },
     /** Start watching if this World already has something shared. */

@@ -6,7 +6,7 @@
 import { afterEach, expect, test } from "bun:test";
 import type { ShareScope } from "../../../../shared/shareGrants";
 import { acceptedPair, stopPairs } from "../login/testing/pair";
-import { SHARED } from "./testing/worlds";
+import { SHARED, SHARED_INSTANCE } from "./testing/worlds";
 
 afterEach(stopPairs);
 
@@ -110,4 +110,31 @@ test("a container already removed outside World has nothing left to end", async 
   a.faults.gone = true;
   await a.scheduler.fire();
   expect(a.sharing.published()[0]).not.toHaveProperty("problem");
+});
+
+test("a stop retried after the container was made again leaves the new one running", async () => {
+  const pair = await acceptedPair({ scopes: ["join"] });
+  const { a } = pair;
+  a.faults.engine = true;
+  await revoke(pair);
+  expect(a.sharing.published()[0]).toHaveProperty("problem");
+  // The person's container is removed and the share made again: World's
+  // host now names the new container.
+  const replacement = "b".repeat(64);
+  a.instance.id = replacement;
+  const [host] = a.profiles;
+  if (host?.type === "container") host.container_id = replacement;
+  a.faults.engine = false;
+  await a.scheduler.fire();
+  // The retry named the container the person could use, found it gone, and
+  // ended nothing else.
+  expect(a.ended).toEqual([]);
+  expect(a.sharing.published()[0]).not.toHaveProperty("problem");
+  expect(a.sharing.uncontained(SHARED.id)).toBe(false);
+});
+
+test("a stop names the very container the person could use", async () => {
+  const pair = await acceptedPair({ scopes: ["join"] });
+  await revoke(pair);
+  expect(pair.a.ended).toEqual([SHARED_INSTANCE]);
 });

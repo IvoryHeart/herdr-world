@@ -84,7 +84,9 @@ const admission: Admission = {
 
 test("previews need the person's action; applying also needs a yes and the preview's values", () => {
   const item = { kind: "file", path: "/home/example/plan.md" };
+  // The engine and the full id of the container the person saw (R2-B3).
   const name = "herdr-world-share-demo";
+  const target = { engine: "docker", id: "a".repeat(64) };
   for (const method of [
     "world.containers.push_preview",
     "world.containers.pull_preview",
@@ -94,25 +96,34 @@ test("previews need the person's action; applying also needs a yes and the previ
     expect(verb.policy.assistant).toBe("deny");
   }
   const preview = verbNamed("world.containers.push_preview");
-  expect(() => admitVerb(preview, { name, item }, admission)).toThrow(
-    "--user-action",
-  );
-  admitVerb(preview, { name, item, user_action: true }, admission);
+  expect(() =>
+    admitVerb(preview, { ...target, name, item }, admission),
+  ).toThrow("--user-action");
+  admitVerb(preview, { ...target, name, item, user_action: true }, admission);
   const push = verbNamed("world.containers.push");
   const expected = {
     container_sha256: "0".repeat(64),
     local_sha256: "1".repeat(64),
   };
   expect(() =>
-    admitVerb(push, { name, item, expected, user_action: true }, admission),
+    admitVerb(
+      push,
+      { ...target, name, item, expected, user_action: true },
+      admission,
+    ),
   ).toThrow("--yes");
   admitVerb(
     push,
-    { name, item, expected, user_action: true, confirmed: true },
+    { ...target, name, item, expected, user_action: true, confirmed: true },
     admission,
   );
   expect(
-    Value.Check(push.input, { name, item, expected: { sha256: "x" } }),
+    Value.Check(push.input, {
+      ...target,
+      name,
+      item,
+      expected: { sha256: "x" },
+    }),
   ).toBe(false);
   const pull = verbNamed("world.containers.pull");
   const pullItem = {
@@ -123,6 +134,7 @@ test("previews need the person's action; applying also needs a yes and the previ
   };
   expect(
     Value.Check(pull.input, {
+      ...target,
       name,
       item: pullItem,
       expected: { old_commit: null, new_commit: COMMIT },
@@ -130,6 +142,7 @@ test("previews need the person's action; applying also needs a yes and the previ
   ).toBe(true);
   expect(
     Value.Check(pull.input, {
+      ...target,
       name,
       item: pullItem,
       expected: { old_commit: null, new_commit: "HEAD" },

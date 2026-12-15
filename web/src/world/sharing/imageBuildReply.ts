@@ -3,10 +3,7 @@
  * engine has it, what building it downloads, and how a build ended
  * (server/src/features/containers/build-image.ts).
  */
-import {
-  type ContainerEngineId,
-  parseContainerEngine,
-} from "../../../../shared/containerEngine";
+import type { ContainerEngineId } from "../../../../shared/containerEngine";
 import { fields, list, ReplyError, text } from "./replyReading";
 
 export type ImageState = {
@@ -25,28 +22,6 @@ export type ImageBuildOutcome = {
   output: string[];
   historyRecorded: boolean;
 };
-
-function engine(value: unknown): ContainerEngineId {
-  const id = parseContainerEngine(value);
-  if (!id) throw new ReplyError();
-  return id;
-}
-
-/** The image part of the `world.containers.list` reply. */
-export function readImageState(body: {
-  readonly [key: string]: unknown;
-}): ImageState {
-  return {
-    engines: list(body.images, (item) => {
-      const row = fields(item);
-      if (row.built !== null && typeof row.built !== "boolean")
-        throw new ReplyError();
-      return { engine: engine(row.engine), built: row.built };
-    }),
-    building: body.building === null ? null : engine(body.building),
-    note: text(body.build_note),
-  };
-}
 
 /** The reply of `world.containers.build_image`. */
 export function parseImageBuild(reply: unknown): ImageBuildOutcome {

@@ -1,11 +1,11 @@
 import { runBounded } from "../../containers/bounded-run";
+import { createSharing, type Sharing } from "../../share/grants/compose";
+import { tailscaleIdentity } from "../../share/identity/tailscale";
 import { connectLogin } from "../../share/login/connect";
 import { startLoginProcess } from "../../share/login/process";
-import { PEER_LIMITS } from "../../share/peer/protocol";
-import { tailscaleIdentity } from "../../share/identity/tailscale";
-import { createSharing, type Sharing } from "../../share/grants/compose";
 import { sendToPeer } from "../../share/peer/client";
 import { bunPeerServe } from "../../share/peer/listener";
+import { PEER_LIMITS } from "../../share/peer/protocol";
 import { containersKey } from "../containers/register";
 import { defineFeature, type FeatureRpcHandler, featureKey } from "../contract";
 import { sharingVerbs } from "./verbs";
@@ -18,6 +18,24 @@ const inviteRpc =
       const uid: unknown = Reflect.get(Object(params), "uid");
       sendReply(
         { id, result: { invite: await sharing.invite(String(uid)) } },
+        method,
+      );
+    } catch (error) {
+      sendError(`${method}-error`, error);
+    }
+  };
+
+const revokedRpc =
+  (sharing: Sharing | null): FeatureRpcHandler =>
+  async ({ id, method, params, sendError, sendReply }) => {
+    try {
+      if (!sharing) throw new Error("Sharing needs World's storage.");
+      const offset: unknown = Reflect.get(Object(params), "offset");
+      sendReply(
+        {
+          id,
+          result: sharing.olderRevoked(typeof offset === "number" ? offset : 0),
+        },
         method,
       );
     } catch (error) {
@@ -69,7 +87,10 @@ export const feature = defineFeature({
     }
     return {
       api: sharing,
-      rpc: { "world.shares.invite": inviteRpc(sharing) },
+      rpc: {
+        "world.shares.invite": inviteRpc(sharing),
+        "world.shares.revoked": revokedRpc(sharing),
+      },
       listening: () => void sharing?.start(),
       stop: { quiesce: () => sharing?.stop() },
     };

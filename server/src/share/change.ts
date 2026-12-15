@@ -76,8 +76,13 @@ export async function makeShareChange<F>(
   });
   let outcome: ShareChangeOutcome;
   try {
-    const update = await change.write();
-    if (update.status === "written") {
+    // The container may have been made again while the change was recorded:
+    // its write never reaches the new one (R2-C2).
+    const now = admitShareTarget(ports, at);
+    const update = typeof now === "string" ? now : await change.write();
+    if (typeof update === "string")
+      outcome = { state: "refused", detail: update };
+    else if (update.status === "written") {
       change.remember(update.version);
       outcome = { state: "stored" };
     } else

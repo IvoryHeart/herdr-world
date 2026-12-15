@@ -1,9 +1,13 @@
 import { type HostShare, shareMarkText } from "../../../shared/hostShare";
 import {
-  type PublishedContainer,
+  omittedLine,
+  retainedLine,
   shareContainerLine,
+  type WorldShareContainers,
 } from "../../../shared/shareContainers";
+import type { ShareDriversAt } from "../../../shared/shareDrivers";
 import {
+  olderRevokedLine,
   type PublishedShare,
   publishedShareLine,
 } from "../../../shared/shareGrants";
@@ -12,7 +16,6 @@ import {
   shareTaskLine,
   shareTasksNotice,
 } from "../../../shared/shareTaskRows";
-import type { ShareDriversAt } from "../../../shared/shareDrivers";
 import type { ShareTasksAt } from "../../../shared/shareTasks";
 
 type LsRuntime = {
@@ -61,8 +64,10 @@ export type LsResult = {
   }[];
   /** Each share with another person, as World published it. */
   shares?: PublishedShare[];
+  /** How many older revoked shares World keeps outside `shares`. */
+  shares_older_revoked?: number;
   /** The shared containers on this computer's engines, as World published them. */
-  share_containers?: PublishedContainer[];
+  share_containers?: WorldShareContainers;
   hosts: {
     label: string;
     state: string;
@@ -82,7 +87,8 @@ export function lsHuman({
   buildings,
   groups,
   shares = [],
-  share_containers = [],
+  shares_older_revoked = 0,
+  share_containers,
   hosts,
 }: LsResult) {
   const runtimeLines = (runtime: LsRuntime) => [
@@ -148,16 +154,28 @@ export function lsHuman({
         host.runtimes.every((runtime) => !grouped.has(runtime.connection_id)),
       )
       .map(hostBlock),
-    ...(share_containers.length
+    ...(share_containers
       ? [
           "Shared containers",
-          ...share_containers.map(
+          ...share_containers.containers.map(
             (container) => `  ${shareContainerLine(container)}`,
+          ),
+          ...share_containers.retained.map(
+            (volume) => `  ${retainedLine(volume)}`,
+          ),
+          ...[omittedLine(share_containers)].flatMap((line) =>
+            line ? [`  ${line}`] : [],
           ),
         ]
       : []),
-    ...(shares.length
-      ? ["Shares", ...shares.map((share) => `  ${publishedShareLine(share)}`)]
+    ...(shares.length || shares_older_revoked
+      ? [
+          "Shares",
+          ...shares.map((share) => `  ${publishedShareLine(share)}`),
+          ...(shares_older_revoked
+            ? [`  ${olderRevokedLine(shares_older_revoked)}`]
+            : []),
+        ]
       : []),
   ].join("\n");
 }

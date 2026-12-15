@@ -5,7 +5,12 @@ import type { EngineRun } from "../../containers/engines";
 import { PAIR_BOX_IMAGE } from "../../containers/placement";
 import { inspectedImage } from "../../containers/testing/docker";
 import { createContainers } from "./service";
-import { type ShareHostCatalogue, shareHostProfile } from "./share-host";
+import {
+  addShareHost,
+  removeShareHost,
+  type ShareHostCatalogue,
+  shareHostProfile,
+} from "./share-host";
 
 const LOGIN =
   "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExample01 pat@example";
@@ -104,6 +109,8 @@ test("a started container's core is added as a host with its engine, share id an
       share_id: "demo",
       // The access mode it started with, as its `herdr-world.access` label.
       share_access: "shared-account",
+      // The container it was added for: every command names it.
+      container_id: "d".repeat(64),
       auto_connect: true,
       core_session: "default",
       core_state_dir: "/workspace/state/herdr-core/default",
@@ -123,6 +130,7 @@ test("a stop keeps the host (it goes offline); a start with a host already there
   await containers.handle("world.containers.stop", {
     engine: "docker",
     name: NAME,
+    id: "d".repeat(64),
   });
   expect(profiles.map(({ id }) => id)).toEqual(["share-docker-demo"]);
   await containers.handle("world.containers.start", start);
@@ -149,6 +157,7 @@ test("a destroy removes only that container's host", async () => {
   await containers.handle("world.containers.destroy", {
     engine: "docker",
     name: NAME,
+    id: "d".repeat(64),
   });
   expect(calls).toEqual([
     "create share-docker-demo",
@@ -189,4 +198,113 @@ test("a refused start adds no host", async () => {
     containers.handle("world.containers.start", start),
   ).rejects.toThrow();
   expect(calls).toEqual([]);
+});
+
+/** A Docker whose container under NAME the test replaces at a chosen moment. */
+function replaceable() {
+  const listed = { id: "d".repeat(64) };
+  const hooks: { onRm?: () => void; onPs?: (count: number) => void } = {};
+  let ps = 0;
+  const base = engine();
+  const run: EngineRun = async (argv, timeoutMs) => {
+    if (argv[1] === "rm") hooks.onRm?.();
+    if (argv[1] === "ps") {
+      ps += 1;
+      hooks.onPs?.(ps);
+      return {
+        code: 0,
+        stdout: JSON.stringify({
+          ID: listed.id,
+          Names: NAME,
+          Labels: "herdr-world.share=demo,herdr-world.access=shared-account",
+          Image: PAIR_BOX_IMAGE,
+          State: "running",
+          Status: "Up",
+        }),
+        stderr: "",
+      };
+    }
+    return base(argv, timeoutMs);
+  };
+  return { run, listed, hooks };
+}
+
+test("an old Start whose container was made again before its host was added neither attaches nor replaces the new one's host", async () => {
+  const { hosts, profiles, calls } = catalogue();
+  // The replacement is World's host already.
+  profiles.push({
+    ...shareHostProfile("docker", "demo", "shared-account", "e".repeat(64)),
+    core_session: "default",
+    core_state_dir: "/workspace/state/herdr-core/default",
+    read_only: false,
+  });
+  const docker = replaceable();
+  // The read-back lists the old start's container; by the check just before
+  // the catalogue changes, it has been made again.
+  docker.hooks.onPs = (count) => {
+    if (count === 2) docker.listed.id = "e".repeat(64);
+  };
+  const containers = createContainers({
+    run: docker.run,
+    homeDir: "/home/example",
+    hosts,
+  });
+  await expect(
+    containers.handle("world.containers.start", start),
+  ).rejects.toThrow("removed and made again while it started");
+  expect(calls).toEqual([]);
+  expect(
+    profiles.map((profile) =>
+      profile.type === "container" ? profile.container_id : null,
+    ),
+  ).toEqual(["e".repeat(64)]);
+});
+
+test("an old Remove that resumes after the container was made again leaves the new one's host", async () => {
+  const { hosts, profiles, calls } = catalogue();
+  const docker = replaceable();
+  const containers = createContainers({
+    run: docker.run,
+    homeDir: "/home/example",
+    hosts,
+  });
+  await containers.handle("world.containers.start", start);
+  // Between the engine's removal and the profile cleanup, the share is made
+  // again and its host added for the new container.
+  docker.hooks.onRm = () => {
+    const [host] = profiles;
+    if (host?.type === "container") host.container_id = "e".repeat(64);
+  };
+  await containers.handle("world.containers.destroy", {
+    engine: "docker",
+    name: NAME,
+    id: "d".repeat(64),
+  });
+  expect(calls).toEqual(["create share-docker-demo"]);
+  expect(profiles.map(({ id }) => id)).toEqual(["share-docker-demo"]);
+});
+
+test("the host of the started container is kept, a stale one replaced, and removal names its own container only", async () => {
+  const { hosts, profiles, calls } = catalogue();
+  const id = "d".repeat(64);
+  const current = { id, current: async () => true };
+  // A profile saved before the id was kept is replaced by one that has it.
+  profiles.push({
+    ...shareHostProfile("docker", "demo", "shared-account"),
+    core_session: "default",
+    core_state_dir: "/workspace/state/herdr-core/default",
+    read_only: false,
+  });
+  await addShareHost(hosts, "docker", "demo", "shared-account", current);
+  // The same container started again: its host is connected.
+  await addShareHost(hosts, "docker", "demo", "shared-account", current);
+  expect(calls).toEqual([
+    "remove share-docker-demo",
+    "create share-docker-demo",
+    "connect share-docker-demo",
+  ]);
+  await removeShareHost(hosts, "docker", NAME, "e".repeat(64));
+  expect(profiles).toHaveLength(1);
+  await removeShareHost(hosts, "docker", NAME, id);
+  expect(profiles).toHaveLength(0);
 });

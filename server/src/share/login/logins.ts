@@ -9,12 +9,13 @@
  * login key, the listener closing or World stopping ends them all at once
  * and kills their processes; a container that stops ends its own.
  */
+
+import { shareLoginArgv } from "../../containers/share-container";
 import {
   addShareLogin,
   type KeyRun,
   removeShareLogin,
 } from "../../containers/share-keys";
-import { shareLoginArgv } from "../../containers/share-container";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord } from "../../storage/share-store";
 import { type AdmittedCall, PeerRefusal } from "../peer/handler";
@@ -45,6 +46,11 @@ export function createShareLogins(ports: {
   scheduler: Scheduler;
   now(): number;
   log(message: string): void;
+  /**
+   * The engine's id of the share's container World's host names, if it knows
+   * it: a login opens that container and never one made since (R2-C2).
+   */
+  instance?(share: ShareRecord): string | undefined;
 }) {
   const sessions = createPeerSessions();
   const open = new Map<string, number>();
@@ -72,8 +78,11 @@ export function createShareLogins(ports: {
   ): PeerStream {
     try {
       // Read once more: the grant may have ended since the call was admitted.
-      const { uid, engine, shareId } = call.current();
-      const end = ports.start(shareLoginArgv(engine, shareId));
+      const share = call.current();
+      const { uid, engine, shareId } = share;
+      const end = ports.start(
+        shareLoginArgv(engine, shareId, ports.instance?.(share)),
+      );
       const session = sessions.open(uid);
       const { scheduler, now } = ports;
       const stream = carryLogin({ wire, end, scheduler, now });

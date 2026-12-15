@@ -38,7 +38,14 @@ import { createSharing, type SharingPorts } from "../compose";
 
 export const DEV_A_ADDRESS = "198.51.100.1";
 export const DEV_B_ADDRESS = "198.51.100.2";
-export const SHARED = shareHostProfile("docker", "demo", "shared-account");
+/** The engine's id of the container World's host was added for. */
+export const SHARED_INSTANCE = "a".repeat(64);
+export const SHARED = shareHostProfile(
+  "docker",
+  "demo",
+  "shared-account",
+  SHARED_INSTANCE,
+);
 export const PEOPLE: Record<string, Person> = {
   [DEV_A_ADDRESS]: { world: "worlddeva", name: "Dev A" },
   [DEV_B_ADDRESS]: { world: "worlddevb", name: "Dev B" },
@@ -234,7 +241,11 @@ export function shareWorld(
   const logs: string[] = [];
   /** What the engine was asked, with whether the share was already revoked. */
   const engine: string[] = [];
+  /** The containers the engine really stopped or removed, by the id named. */
+  const ended: string[] = [];
   const faults = { engine: false, gone: false };
+  /** The container the engine has under the share's name now. */
+  const instance = { id: SHARED_INSTANCE };
   const clock = { now: 0 };
   const letters = { changed: 0 };
   const person = { current: PEOPLE[address] ?? null };
@@ -254,12 +265,17 @@ export function shareWorld(
     person: async () => person.current,
     engineRun: keys.run,
     makeFolder: () => mkdtempSync(join(tmpdir(), "hw-share-route-")),
-    async containers(method, { engine: id, name }) {
+    async containers(method, { engine: id, name, id: chosen }) {
       engine.push(
         `${method} ${id} ${name} ${shares.list().map(({ state }) => state)}`,
       );
       if (faults.gone) throw new ContainerGone();
       if (faults.engine) throw new Error("synthetic engine failure");
+      // As the real service: a container made again under the name is
+      // another, and the one named is gone (`requireSameContainer`).
+      if (chosen && chosen !== instance.id)
+        throw new ContainerGone("made again since");
+      ended.push(chosen ?? name);
       return { ok: true };
     },
     questions: {
@@ -279,6 +295,8 @@ export function shareWorld(
     scheduler,
     logs,
     engine,
+    ended,
+    instance,
     faults,
     clock,
     person,
