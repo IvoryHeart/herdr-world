@@ -6,7 +6,7 @@
  * value; a reply of another shape is refused with a plain sentence.
  */
 
-import { ReplyError, fields, text } from "./replyReading";
+import { fields, ReplyError, text } from "./replyReading";
 
 export type ShareReply = {
   state: "stored" | "refused" | "failed";
@@ -16,7 +16,7 @@ export type ShareReply = {
   taskId?: string;
   /** The share a command made or changed. */
   uid?: string;
-  /** What the sharer gives the other person; it opens nothing by itself. */
+  /** The one-time invitation link; only this reply carries it. */
   invite?: string;
 };
 

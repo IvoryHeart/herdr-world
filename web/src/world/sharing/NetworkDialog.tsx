@@ -4,6 +4,7 @@ import {
   type ShareNetwork,
 } from "../../../../shared/containerShare";
 import type { PublishedShare } from "../../../../shared/shareGrants";
+import { otherWorldName } from "../../../../shared/shareGrants";
 import { NetworkField } from "./NetworkField";
 import { ShareModal } from "./ShareModal";
 import { ShareOutcome } from "./ShareOutcome";
@@ -59,9 +60,9 @@ export function NetworkDialog({
       {changed ? (
         <p className="share-warning" role="alert">
           This stops the container: it can't change its network while it runs.
-          Anything running there stops, for {share.person} too; start it again
-          in Containers and it starts with the new setting. Their World shows
-          the change.
+          Anything running there stops, for {otherWorldName(share)} too; start
+          it again in Containers and it starts with the new setting. Their World
+          shows the change.
         </p>
       ) : null}
     </ShareModal>

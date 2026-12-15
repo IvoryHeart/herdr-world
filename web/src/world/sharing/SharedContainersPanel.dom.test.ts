@@ -412,7 +412,7 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
     view.close();
   });
 
-  test("with no engine ready, one line says so and how to look again; Accept stays", async () => {
+  test("with no engine ready, one line says so and how to look again; Join stays", async () => {
     const { client } = fakeClient();
     // World published that neither engine answered.
     const view = await show(
@@ -432,7 +432,7 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
     expect(text).not.toContain("Nothing is shared yet");
     expect(view.button("Share…")?.disabled).toBe(true);
     expect(view.button("look again")).toBeDefined();
-    expect(view.button("Accept an invitation")).toBeDefined();
+    expect(view.button("Join with a link")).toBeDefined();
     view.close();
   });
 

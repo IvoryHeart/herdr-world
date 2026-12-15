@@ -14,19 +14,26 @@ if (
   const { REVOKE_NOTE } = await import("../../../../shared/shareGrants");
   const {
     accepted,
+    asking,
     boxInvite,
     ended,
     INVITE,
+    joining,
     KEY_PRINT,
     LOGIN_KEY,
     offered,
+    PERSON_PRINT,
     received,
     revoked,
+    SHARER_PRINT,
   } = await import("./shareGrant.fixture");
   type Commands = Parameters<typeof SharesSectionView>[0]["commands"];
 
   const tools = pageTools(act);
   type Sent = { verb: string; args: unknown[] };
+
+  /** A second link, as invite again answers. */
+  const AGAIN = INVITE.replace(/\.a{52}\./, `.${"b".repeat(52)}.`);
 
   /** Commands that record what the section sent; `answers` refuses one, `details` adds words to one. */
   function fakeCommands(
@@ -78,9 +85,13 @@ if (
           detail: `Revoked; the container was stopped and its workspace kept. ${REVOKE_NOTE}`,
         });
       },
-      invitation: async (uid) => {
-        sent.push({ verb: "invitation", args: [uid] });
-        return INVITE;
+      inviteAgain: async (...args) => {
+        sent.push({ verb: "inviteAgain", args });
+        return answer("inviteAgain", { invite: AGAIN });
+      },
+      answer: async (...args) => {
+        sent.push({ verb: "answer", args });
+        return answer("answer");
       },
     };
     return { commands, sent };
@@ -122,7 +133,7 @@ if (
   const dialogText = () =>
     document.body.querySelector('[role="dialog"]')?.textContent ?? "";
 
-  test("inviting names the login, starts with the safe permissions, and shows the invitation once to copy", async () => {
+  test("inviting asks for no person, starts with the safe permissions, and shows the one-time link once to copy", async () => {
     const { commands, sent } = fakeCommands();
     const view = await show({ commands });
     await tools.click("Invite a person…");
@@ -139,27 +150,22 @@ if (
       '[data-scope="drive:prompt"] input',
     );
     expect(drive?.disabled).toBe(true);
-    await tools.click("Invite");
-    expect(dialogText()).toContain("name@example.com");
-    expect(sent).toEqual([]);
-    await tools.type(tools.field("Their Tailscale login"), "Dev-B@example.com");
+    expect(dialogText()).not.toMatch(/tailscale|login/i);
+    expect(dialogText()).toContain("you choose Allow");
     await tools.tick(document.body.querySelector('[data-scope="join"] input'));
     await tools.tick(drive);
     await tools.click("Invite");
     expect(sent).toEqual([
       {
         verb: "invite",
-        args: [
-          boxInvite.targets[0],
-          "dev-b@example.com",
-          ["ask", "join", "drive:prompt"],
-          "none",
-        ],
+        args: [boxInvite.targets[0], ["ask", "join", "drive:prompt"], "none"],
       },
     ]);
-    expect(tools.field("Invitation")?.value).toBe(INVITE);
-    expect(dialogText()).toContain("This is not a secret");
-    expect(dialogText()).toContain("yourself");
+    expect(tools.field("Invitation link")?.value).toBe(INVITE);
+    expect(dialogText()).toContain("World shows it only now");
+    expect(dialogText()).toContain("you still choose Allow");
+    expect(dialogText()).toContain("n0's free public relay");
+    expect(dialogText()).toContain("end-to-end encrypted");
     await tools.click("Copy");
     expect(view.copied).toEqual([INVITE]);
     await tools.click("Done");
@@ -167,21 +173,21 @@ if (
     view.close();
   });
 
-  test("a refused invitation shows the service's sentence, such as Tailscale being signed out, and keeps what was typed", async () => {
-    const why =
-      "Tailscale is signed out on this computer; sign in and try again.";
+  test("a refused invitation shows the service's sentence and keeps what was chosen", async () => {
+    const why = "World's direct connection is not ready; try again shortly.";
     const { commands } = fakeCommands({ invite: why });
     const view = await show({ commands });
     await tools.click("Invite a person…");
-    await tools.type(tools.field("Their Tailscale login"), "dev-b@example.com");
+    await tools.tick(document.body.querySelector('[data-scope="join"] input'));
     await tools.click("Invite");
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       why,
     );
-    expect(tools.field("Their Tailscale login")?.value).toBe(
-      "dev-b@example.com",
-    );
-    expect(tools.field("Invitation")).toBeNull();
+    expect(
+      document.body.querySelector<HTMLInputElement>('[data-scope="join"] input')
+        ?.checked,
+    ).toBe(true);
+    expect(tools.field("Invitation link")).toBeNull();
     view.close();
   });
 
@@ -189,7 +195,6 @@ if (
     const { commands, sent } = fakeCommands();
     const view = await show({ commands });
     await tools.click("Invite a person…");
-    await tools.type(tools.field("Their Tailscale login"), "dev-b@example.com");
     // Another window stopped the box, then World reconnected a new one.
     await view.publish({
       invite: { targets: [], why: "Start a shared container first." },
@@ -222,40 +227,49 @@ if (
     view.close();
   });
 
-  test("accepting sends the pasted invitation and who it is from, and asks for both", async () => {
+  test("joining sends only the pasted link, shows whose World it is, and says the sharer still allows it", async () => {
     const { commands, sent } = fakeCommands();
     const view = await show({ commands });
-    await tools.click("Accept an invitation…");
-    // Plain words, not the invitation's own format.
-    expect(tools.field("Invitation")?.getAttribute("placeholder")).toBe(
-      "Paste the invitation",
+    await tools.click("Join with a link…");
+    expect(tools.field("Invitation link")?.getAttribute("placeholder")).toBe(
+      "Paste the link they sent you",
     );
-    await tools.click("Accept");
-    expect(dialogText()).toContain("Paste the whole invitation");
+    expect(dialogText()).not.toMatch(/tailscale|login key|expected from/i);
+    expect(dialogText()).toContain("still has to allow it");
+    await tools.click("Join");
+    expect(dialogText()).toContain("whole invitation link");
     expect(sent).toEqual([]);
-    await tools.type(tools.field("Invitation"), ` ${INVITE} `);
-    await tools.type(tools.field("Expected from"), "Dev-A@example.com");
-    await tools.click("Accept");
-    expect(sent).toEqual([
-      { verb: "accept", args: [INVITE, "dev-a@example.com", null] },
-    ]);
+    await tools.type(tools.field("Invitation link"), ` ${INVITE} `);
+    expect(dialogText()).toContain(`From World ${SHARER_PRINT}`);
+    await tools.click("Join");
+    expect(sent).toEqual([{ verb: "accept", args: [INVITE] }]);
     expect(view.dialog()).toBeNull();
     view.close();
   });
 
-  test("the network an invitation carries is shown before accepting", async () => {
+  test("a link that opened World opens Join filled in, and sends nothing until Join", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands, joining: INVITE });
+    expect(tools.field("Invitation link")?.value).toBe(INVITE);
+    expect(dialogText()).toContain(`From World ${SHARER_PRINT}`);
+    expect(sent).toEqual([]);
+    await tools.click("Join");
+    expect(sent).toEqual([{ verb: "accept", args: [INVITE] }]);
+    view.close();
+  });
+
+  test("the network a link carries is shown before joining", async () => {
     const { commands, sent } = fakeCommands();
     const view = await show({ commands });
-    await tools.click("Accept an invitation…");
+    await tools.click("Join with a link…");
     expect(dialogText()).not.toContain("The container's network");
     await tools.type(
-      tools.field("Invitation"),
+      tools.field("Invitation link"),
       INVITE.replace(/none$/, "internet"),
     );
     expect(dialogText()).toContain("The container's network: Internet access");
     expect(dialogText()).toContain("only through World");
-    expect(dialogText()).toContain("its tailnet");
-    await tools.type(tools.field("Invitation"), INVITE);
+    await tools.type(tools.field("Invitation link"), INVITE);
     expect(dialogText()).toContain("The container's network: No network");
     expect(dialogText()).toContain("ask the person who shares it to copy in");
     expect(sent).toEqual([]);
@@ -289,14 +303,13 @@ if (
     view.close();
   });
 
-  test("a refused acceptance keeps the dialog open with the other World's sentence", async () => {
-    const why = "That invitation is for someone else.";
+  test("a refused join keeps the dialog open with the other World's sentence", async () => {
+    const why = "That invitation was already used or has expired.";
     const { commands } = fakeCommands({ accept: why });
     const view = await show({ commands });
-    await tools.click("Accept an invitation…");
-    await tools.type(tools.field("Invitation"), INVITE);
-    await tools.type(tools.field("Expected from"), "dev-a@example.com");
-    await tools.click("Accept");
+    await tools.click("Join with a link…");
+    await tools.type(tools.field("Invitation link"), INVITE);
+    await tools.click("Join");
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       why,
     );
@@ -316,15 +329,15 @@ if (
       "revoked",
     ]);
     expect(rows[0]?.textContent).toContain(
-      "You share pair-box with dev-b@example.com",
+      "You share pair-box with the person you invite",
     );
     expect(rows[0]?.textContent).toContain(
-      "Waiting for dev-b@example.com to accept",
+      "Invitation sent; waiting for them to open it",
     );
     expect(rows[0]?.textContent).toContain("They may: Answer questions");
     expect(rows[0]?.textContent).toContain("Revoke…");
     expect(rows[1]?.textContent).toContain(
-      "Only dev-a@example.com can change this share.",
+      `Only Dev A (World ${SHARER_PRINT}) can change this share.`,
     );
     expect(rows[1]?.textContent).toContain("You may: Answer questions");
     expect(rows[1]?.textContent).not.toContain("Revoke…");
@@ -406,7 +419,9 @@ if (
     const view = await show({ commands, shares: [ended] });
     expect(tools.button("Leave…")).toBeUndefined();
     await tools.click("Remove…");
-    expect(dialogText()).toContain("dev-a@example.com no longer shares");
+    expect(dialogText()).toContain(
+      `Dev A (World ${SHARER_PRINT}) no longer shares`,
+    );
     expect(dialogText()).not.toContain("told");
     await tools.click("Remove");
     expect(sent).toEqual([{ verb: "leave", args: [ended] }]);
@@ -437,12 +452,63 @@ if (
     view.close();
   });
 
-  test("Show invitation reads the invitation again for a share not yet accepted", async () => {
+  test("Invite again makes a new link at the revision shown and shows it once", async () => {
     const { commands, sent } = fakeCommands();
     const view = await show({ commands, shares: [offered] });
-    await tools.click("Show invitation");
-    expect(tools.field("Invitation")?.value).toBe(INVITE);
-    expect(sent).toEqual([{ verb: "invitation", args: [offered.uid] }]);
+    expect(tools.button("Show invitation")).toBeUndefined();
+    await tools.click("Invite again…");
+    expect(dialogText()).toContain("stops working");
+    expect(sent).toEqual([]);
+    await tools.click("Make a new link");
+    expect(sent).toEqual([{ verb: "inviteAgain", args: [offered] }]);
+    expect(tools.field("Invitation link")?.value).toBe(AGAIN);
+    await tools.click("Copy");
+    expect(view.copied).toEqual([AGAIN]);
+    await tools.click("Done");
+    expect(view.dialog()).toBeNull();
+    view.close();
+    const done = await show({ commands, shares: [accepted] });
+    expect(tools.button("Invite again…")).toBeUndefined();
+    done.close();
+  });
+
+  test("a World that opened the link waits for Allow or Deny, sent at the revision shown", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands, shares: [asking] });
+    const row = view.host.querySelector("li.share-item")?.textContent ?? "";
+    expect(row).toContain(
+      `Dev B (World ${PERSON_PRINT}) wants to join container pair-box`,
+    );
+    await tools.click("Allow");
+    await tools.click("Deny");
+    expect(sent).toEqual([
+      { verb: "answer", args: [asking, true] },
+      { verb: "answer", args: [asking, false] },
+    ]);
+    view.close();
+    const quiet = await show({ commands, shares: [offered] });
+    expect(tools.button("Allow")).toBeUndefined();
+    quiet.close();
+  });
+
+  test("a refused Allow shows the service's sentence", async () => {
+    const why = "This share changed since you looked; look again.";
+    const { commands } = fakeCommands({ answer: why });
+    const view = await show({ commands, shares: [asking] });
+    await tools.click("Allow");
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toBe(why);
+    view.close();
+  });
+
+  test("the person who joined waits for the sharer, and may stop waiting with leave", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands, shares: [joining] });
+    const row = view.host.querySelector("li.share-item")?.textContent ?? "";
+    expect(row).toContain(`Waiting for Dev A (World ${SHARER_PRINT}) to allow`);
+    expect(tools.button("Add login key…")).toBeUndefined();
+    await tools.click("Stop waiting…");
+    await tools.click("Stop waiting");
+    expect(sent).toEqual([{ verb: "leave", args: [joining] }]);
     view.close();
   });
 

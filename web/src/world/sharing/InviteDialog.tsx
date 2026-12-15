@@ -7,10 +7,10 @@ import type {
 import { InvitationView } from "./InvitationView";
 import { NetworkNote } from "./NetworkField";
 import { ScopeFields } from "./ScopeFields";
+import { ShareModal } from "./ShareModal";
 import type { ShareGrantCommands } from "./shareGrantCommands";
 import { checkInvite, type InviteDraft } from "./shareGrantForm";
 import { DEFAULT_SCOPES } from "./shareScopeWords";
-import { ShareModal } from "./ShareModal";
 
 const TARGET_CHANGED =
   "That container stopped, was made again or reconnected since you chose it. Close this and invite again.";
@@ -21,8 +21,8 @@ const sameTarget = (a: ShareInviteTarget, b: ShareInviteTarget) =>
   a.container_id === b.container_id;
 
 /**
- * Invite a person to a running container: their Tailscale login and what
- * they may do, then the invitation to hand over. What is typed lives here
+ * Invite a person to a running container: what they may do, then the
+ * one-time link to hand over. What is typed lives here
  * until it is sent; the share itself is World's. The containers are the
  * targets World's service published; one chosen here is sent only while
  * World still publishes it, the same connection, generation and container.
@@ -40,7 +40,6 @@ export function InviteDialog({
 }) {
   const [draft, setDraft] = useState<InviteDraft>({
     target: targets[0] ?? null,
-    person: "",
     scopes: DEFAULT_SCOPES,
   });
   const [submitted, setSubmitted] = useState(false);
@@ -62,7 +61,6 @@ export function InviteDialog({
     setFailure(null);
     const sent = await commands.invite(
       check.target,
-      check.person,
       check.scopes,
       check.target.network,
     );
@@ -70,7 +68,7 @@ export function InviteDialog({
     if ("why" in sent) return setFailure(sent.why);
     if (sent.reply.invite) return setInvitation(sent.reply.invite);
     setFailure(
-      "World shared the container but gave no invitation. Use Show invitation in the list.",
+      "World shared the container but gave no link. Use Invite again in the list.",
     );
   };
 
@@ -85,11 +83,7 @@ export function InviteDialog({
           </button>
         }
       >
-        <InvitationView
-          invitation={invitation}
-          person={draft.person.trim()}
-          onCopy={onCopy}
-        />
+        <InvitationView invitation={invitation} onCopy={onCopy} />
       </ShareModal>
     );
   return (
@@ -137,25 +131,6 @@ export function InviteDialog({
           Container: {draft.target?.label ?? targets[0]?.label}
         </p>
       )}
-      <label className="form-field" data-field="person">
-        <span>Their Tailscale login</span>
-        <input
-          type="text"
-          aria-label="Their Tailscale login"
-          aria-invalid={problems.person ? true : undefined}
-          value={draft.person}
-          placeholder="name@example.com"
-          disabled={busy}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => set({ person: event.target.value })}
-        />
-        {problems.person ? (
-          <small className="modal-error" role="alert">
-            {problems.person}
-          </small>
-        ) : null}
-      </label>
       <ScopeFields
         scopes={draft.scopes}
         {...(problems.scopes ? { problem: problems.scopes } : {})}
@@ -167,13 +142,13 @@ export function InviteDialog({
           <span>Network: {SHARE_NETWORK_WORDS[target.network]}</span>
           <NetworkNote network={target.network} />
           <small className="share-note">
-            The invitation says so, and they see it before they accept.
+            The invitation says so, and they see it before they join.
           </small>
         </div>
       ) : null}
       <p className="share-note">
-        Needs Tailscale installed and signed in on this computer. World shows
-        you the invitation next; you give it to them yourself.
+        World shows you a one-time link next; you send it to them yourself. When
+        they open it, you choose Allow before they get in.
       </p>
     </ShareModal>
   );

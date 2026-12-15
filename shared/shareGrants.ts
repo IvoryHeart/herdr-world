@@ -199,7 +199,7 @@ export const olderRevokedLine = (count: number) =>
   `${count} older revoked ${count === 1 ? "share is" : "shares are"} kept; world.shares.revoked lists them.`;
 
 /** Who the other World is, as a line names it: its name and fingerprint. */
-const otherWorld = (share: PublishedShare) =>
+export const otherWorldName = (share: PublishedShare): string =>
   share.member
     ? `${share.member.name} (World ${share.person})`
     : share.person === INVITATION_PERSON
@@ -215,9 +215,9 @@ export function shareStatus(share: PublishedShare): string {
   if (share.grant === "accepted")
     return share.role === "owner" || share.scopes.includes("join")
       ? "Accepted"
-      : `Accepted; ${otherWorld(share)} has not let you open the container`;
+      : `Accepted; ${otherWorldName(share)} has not let you open the container`;
   if (share.role === "recipient")
-    return `Waiting for ${otherWorld(share)} to allow`;
+    return `Waiting for ${otherWorldName(share)} to allow`;
   if (share.pending)
     return `${share.pending.member.name} (World ${share.pending.endpoint}) wants to join container ${share.share_id}`;
   return share.invite_expires_at === undefined
@@ -362,7 +362,7 @@ export function parseInvite(text: unknown): Invite | null {
 /** One share in a line, for `herdr-world ls`. */
 export function publishedShareLine(share: PublishedShare): string {
   const place = `Shared container ${share.share_id}`;
-  const who = otherWorld(share);
+  const who = otherWorldName(share);
   if (share.state === "revoked")
     return `${place}: revoked (${share.role === "owner" ? "was shared with" : "was shared by"} ${who})${share.problem ? `; ${share.problem}` : ""}`;
   const words =

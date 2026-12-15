@@ -1,12 +1,14 @@
 import type { PublishedShare } from "../../../../shared/shareGrants";
-import type { ShareGrantCommands } from "./shareGrantCommands";
+import { otherWorldName } from "../../../../shared/shareGrants";
 import { ShareModal } from "./ShareModal";
 import { ShareOutcome } from "./ShareOutcome";
+import type { ShareGrantCommands } from "./shareGrantCommands";
 import { useShareChange } from "./useShareChange";
 
 /**
- * Leave a share someone else made, or take the host of one they ended out of
- * this World; the service says what it could not tell them.
+ * Leave a share someone else made, stop waiting to be let in to one, or
+ * take the host of one they ended out of this World; the service says what
+ * it could not tell them.
  */
 export function LeaveDialog({
   share,
@@ -19,7 +21,8 @@ export function LeaveDialog({
 }) {
   const { busy, failure, outcome, send } = useShareChange(onClose);
   const ended = share.state === "revoked";
-  const verb = ended ? "Remove" : "Leave";
+  const waiting = !ended && share.grant === "offered";
+  const verb = ended ? "Remove" : waiting ? "Stop waiting" : "Leave";
   if (outcome !== null)
     return (
       <ShareOutcome
@@ -30,7 +33,7 @@ export function LeaveDialog({
     );
   return (
     <ShareModal
-      title={`${verb} ${share.share_id}`}
+      title={`${verb}${waiting ? " to join" : ""} ${share.share_id}`}
       failure={failure}
       onSubmit={() => void send(() => commands.leave(share))}
       onClose={onClose}
@@ -46,9 +49,11 @@ export function LeaveDialog({
       }
     >
       <p className="share-note">
-        {ended
-          ? `${share.person} no longer shares this container with you. This only takes it out of your World's hosts; files you pulled from it stay yours.`
-          : `The container leaves your World and your open logins end.${share.scopes.includes("join") ? " Their World then stops the container, so anything running in it ends too." : ""} To come back you need a new invitation from ${share.person}.`}
+        {waiting
+          ? `Your World stops asking ${otherWorldName(share)} to let you in. To join later you need a new invitation link from them.`
+          : ended
+            ? `${otherWorldName(share)} no longer shares this container with you. This only takes it out of your World's hosts; files you pulled from it stay yours.`
+            : `The container leaves your World and your open logins end.${share.scopes.includes("join") ? " Their World then stops the container, so anything running in it ends too." : ""} To come back you need a new invitation from ${otherWorldName(share)}.`}
       </p>
     </ShareModal>
   );

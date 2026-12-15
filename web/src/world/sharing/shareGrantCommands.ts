@@ -5,7 +5,6 @@ import type {
   ShareScope,
 } from "../../../../shared/shareGrants";
 import { worldRuntimeStore } from "../runtimeStore";
-import { fields, text } from "./replyReading";
 import {
   bridgeShareCall,
   type ShareCall,
@@ -28,7 +27,10 @@ type ShareChangeField =
   | "revoke"
   | "login_key"
   | "leave"
-  | "network";
+  | "network"
+  | "invite_again"
+  | "allow"
+  | "deny";
 
 /** The words shown while a change waits for World's publication. */
 const PENDING_WORDS: Record<ShareChangeField, string> = {
@@ -39,6 +41,9 @@ const PENDING_WORDS: Record<ShareChangeField, string> = {
   login_key: "Sending your login key…",
   leave: "Taking it out of your World…",
   network: "Changing the network…",
+  invite_again: "Making a new invitation…",
+  allow: "Letting them in…",
+  deny: "Saying no…",
 };
 
 /** The share a command changes, at the revision the view showed. */
@@ -70,10 +75,9 @@ export function shareGrantCommandsOver(
   source: PublishedShares = worldRuntimeStore,
 ) {
   return {
-    /** Share one of this World's containers with a person. */
+    /** Share one of this World's containers; the reply carries the link once. */
     invite: (
       target: ShareInviteTarget,
-      person: string,
       scopes: readonly ShareScope[],
       network: ShareNetwork,
     ) =>
@@ -81,17 +85,32 @@ export function shareGrantCommandsOver(
         connection_id: target.connection_id,
         generation: target.generation,
         container_id: target.container_id,
-        person,
         scopes,
         network,
       }),
-    /** Take up an invitation from the person it is expected from. */
-    accept: (invite: string, person: string, loginKey: string | null) =>
-      send(call, source, "accept", { kind: "shares" }, "", {
-        invite,
-        person,
-        ...(loginKey ? { login_key: loginKey } : {}),
-      }),
+    /** Open an invitation link: join, and wait for the sharer to allow it. */
+    accept: (invite: string) =>
+      send(call, source, "accept", { kind: "shares" }, "", { invite }),
+    /** A new link for an offer, which replaces the old; the reply carries it once. */
+    inviteAgain: (share: Shown) =>
+      send(
+        call,
+        source,
+        "invite_again",
+        { kind: "share", uid: share.uid },
+        String(share.revision),
+        "",
+      ),
+    /** Let in the World that opened the invitation, or not. */
+    answer: (share: Shown, allow: boolean) =>
+      send(
+        call,
+        source,
+        allow ? "allow" : "deny",
+        { kind: "share", uid: share.uid },
+        String(share.revision),
+        "",
+      ),
     /** Give, or replace, the public key this person logs in with. */
     giveKey: (share: Shown, loginKey: string) =>
       send(
@@ -144,9 +163,6 @@ export function shareGrantCommandsOver(
           ? { container: "destroy", confirmed: true }
           : { container: "archive" },
       ),
-    /** The invitation of a share still only offered, to give again. */
-    invitation: async (uid: string): Promise<string> =>
-      text(fields(await call("world.shares.invite", { uid })).invite),
   };
 }
 

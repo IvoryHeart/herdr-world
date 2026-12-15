@@ -9,6 +9,12 @@
   "orientation": "any",
   "background_color": "#11111b",
   "theme_color": "#11111b",
+  "protocol_handlers": [
+    {
+      "protocol": "web+herdrworld",
+      "url": "/?join=%s"
+    }
+  ],
   "icons": [
     {
       "src": "/herdr-world-logo.svg",
