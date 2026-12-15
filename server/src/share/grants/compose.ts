@@ -254,16 +254,16 @@ export function createSharing(ports: SharingPorts) {
 
   return {
     /** Every share as `world.snapshot` carries it. */
-    published: () =>
-      shares
+    published: () => {
+      const connectionOf = connections.connections();
+      return shares
         .list()
         .map((share) =>
-          publishedShare(
-            share,
-            problem(share),
-            connections.connectionOf(share),
-          ),
-        ),
+          publishedShare(share, problem(share), connectionOf(share)),
+        );
+    },
+    /** Whether the share a connection's container is in still stands (R3-15). */
+    standing: connections.standing,
     /**
      * Whether a container may still run what somebody shut out started, as
      * stopping it failed: no run may use a person's account there.
@@ -317,7 +317,7 @@ export type Sharing = ReturnType<typeof createSharing>;
 export type SharingSlot = {
   service: Pick<
     Sharing,
-    "published" | "uncontained" | "commands" | "driving"
+    "published" | "standing" | "uncontained" | "commands" | "driving"
   > | null;
   containerKey: SharingPorts["questions"]["containerKey"];
   person: SharingPorts["person"];

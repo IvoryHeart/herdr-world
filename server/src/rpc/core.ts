@@ -334,7 +334,8 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
               at,
               host,
               token: core.sharedRunToken,
-              published: () => rpc.services.sharing?.service?.published() ?? [],
+              standing: (id) =>
+                rpc.services.sharing?.service?.standing(id) ?? (() => true),
               uncontained: (id) =>
                 rpc.services.sharing?.service?.uncontained(id) ?? false,
               claim: taskRun,

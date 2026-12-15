@@ -4,7 +4,6 @@
  * anything starts. Without a broker the run is refused and its claim given
  * back; the person's token is never handed to the container instead.
  */
-import type { PublishedShare } from "../../../../shared/shareGrants";
 import type { ConnectionManager } from "../../connections/manager";
 import type { CoreHost } from "../../herdr-core/host";
 import type { CoreConnectionRuntime } from "../../herdr-core/runtime";
@@ -27,20 +26,6 @@ export function runTerminalState(
   };
 }
 
-/**
- * Whether the share a container was in when a run started still stands. A
- * container shared with nobody has none to lose.
- * @internal exported for its test
- */
-export function shareStanding(
-  published: () => readonly PublishedShare[],
-  connectionId: string,
-): () => boolean {
-  const active = () => published().filter(({ state }) => state === "active");
-  const share = active().find((each) => each.connection_id === connectionId);
-  return () => !share || active().some(({ uid }) => uid === share.uid);
-}
-
 export async function openSharedRun(
   plan: SharedRunPlan,
   ports: {
@@ -48,7 +33,8 @@ export async function openSharedRun(
     at: ShareTarget;
     host: CoreHost | null;
     token(harness: string): SharedRunToken | undefined;
-    published: () => readonly PublishedShare[];
+    /** Whether the share the container is in now still stands, for later. */
+    standing(connectionId: string): () => boolean;
     /** Whether somebody shut out may still have programs running there. */
     uncontained(connectionId: string): boolean;
     claim: ShareTaskRunClaim | null;
@@ -58,7 +44,7 @@ export async function openSharedRun(
   try {
     if (!brokers || !host?.runArgv)
       throw new SharedRunRefused("World cannot reach the shared container.");
-    const standing = shareStanding(ports.published, at.connection_id);
+    const standing = ports.standing(at.connection_id);
     const contained = () => !ports.uncontained(at.connection_id);
     if (!contained())
       throw new SharedRunRefused(

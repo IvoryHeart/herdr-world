@@ -377,8 +377,14 @@ export function writeShare(
 
 /** Committed reads and compare-and-set writes of World's shares. */
 export type SharesPort = {
+  /** Every share, revoked ones included: one copy of the whole history. */
   list(): readonly ShareRecord[];
   get(uid: string): ShareRecord | null;
+  /**
+   * The active share this World made of its own container, or null: by an
+   * index, so it never reads the retained history (R3-15).
+   */
+  activeOwned(engine: ContainerEngineId, shareId: string): ShareRecord | null;
   /** Rejects when the stored revision is not `expected`. */
   put(expected: number, change: ShareChange): Promise<ShareRecord>;
   close(): void;
@@ -390,10 +396,25 @@ export function createSharesPort(
   request: <T>(operation: StorageRequest) => Promise<T>,
 ): SharesPort {
   const cache = new Map(initial.map((share) => [share.uid, share]));
+  /** Each active own share's uid, by its container. */
+  const owned = new Map<string, string>();
+  const containerKey = (engine: string, shareId: string) =>
+    `${engine}\u0000${shareId}`;
+  const index = (share: ShareRecord) => {
+    const key = containerKey(share.engine, share.shareId);
+    if (share.role === "owner" && share.state === "active")
+      owned.set(key, share.uid);
+    else if (owned.get(key) === share.uid) owned.delete(key);
+  };
+  for (const share of cache.values()) index(share);
   let closed = false;
   return {
     list: () => [...cache.values()].map((share) => structuredClone(share)),
     get: (uid) => structuredClone(cache.get(uid) ?? null),
+    activeOwned(engine, shareId) {
+      const uid = owned.get(containerKey(engine, shareId));
+      return uid ? structuredClone(cache.get(uid) ?? null) : null;
+    },
     async put(expected, share) {
       if (closed) throw new StorageWriteRejected("World storage is closed");
       const saved = await request<ShareRecord>({
@@ -401,8 +422,10 @@ export function createSharesPort(
         expected,
         share,
       });
-      if ((cache.get(saved.uid)?.revision ?? 0) < saved.revision)
+      if ((cache.get(saved.uid)?.revision ?? 0) < saved.revision) {
         cache.set(saved.uid, saved);
+        index(saved);
+      }
       return structuredClone(saved);
     },
     close: () => {

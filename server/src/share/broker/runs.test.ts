@@ -1,14 +1,19 @@
 /** When a run's way to its model opens, and everything that ends it (openspec share-world, D5). */
 import { expect, test } from "bun:test";
-import type { PublishedShare } from "../../../../shared/shareGrants";
 import type { CoreHost } from "../../herdr-core/host";
+import { createShareConnections } from "../grants/share-connections";
 import { claudeSharedRun } from "../harness/claude";
 import type { SharedRunToken } from "../harness/types";
+import {
+  acceptedShare,
+  memoryShares,
+  revokeShare,
+} from "../peer/testing/shares";
 import { type SharedRunPlan, SharedRunRefused } from "../run-env";
 import { sharedRunProgram } from "../shared-run-program";
 import { fakeScheduler } from "../testing/container";
 import { KIND } from "./frames";
-import { openSharedRun, shareStanding } from "./launch";
+import { openSharedRun } from "./launch";
 import { createRunBrokers, RUNS_PER_CONTAINER } from "./runs";
 import { handRelay, READY } from "./testing/relay";
 
@@ -211,7 +216,7 @@ test("a launch without a broker or a way in is refused, and its task is given ba
       ...ports,
       at: AT,
       token: tokenOf,
-      published: () => [],
+      standing: () => () => true,
       uncontained: () => false,
       claim: {
         cwd: "/workspace",
@@ -238,7 +243,7 @@ test("no run starts, and none goes on, where somebody shut out may still have pr
       } as unknown as CoreHost,
       at: AT,
       token: tokenOf,
-      published: () => [],
+      standing: () => () => true,
       uncontained: (id) => loose && id === AT.connection_id,
       claim: null,
     });
@@ -252,19 +257,66 @@ test("no run starts, and none goes on, where somebody shut out may still have pr
   await brokers.stop();
 });
 
-test("a share stands until it is revoked; a container shared with nobody has none to lose", () => {
-  const share = { uid: "s-1", state: "active", connection_id: "box" };
-  let published = [share] as unknown as PublishedShare[];
-  const standing = shareStanding(() => published, "box");
-  const alone = shareStanding(() => published, "other");
-  expect(standing()).toBe(true);
-  // Revoked, and the container shared again with somebody else.
-  published = [
-    { uid: "s-1", state: "revoked" },
-    { ...share, uid: "s-2" },
-  ] as unknown as PublishedShare[];
-  expect(standing()).toBe(false);
-  expect(alone()).toBe(true);
+test("a run's admission and every later check read its own share alone, never the retained history (R3-15)", async () => {
+  const own = { ...acceptedShare({}), role: "owner" as const };
+  const history = Array.from({ length: 50 }, (_, at) => ({
+    ...own,
+    uid: `s-${String(at).padStart(26, "h")}`,
+    state: "revoked" as const,
+    grant: { ...own.grant, state: "revoked" as const },
+  }));
+  const shares = memoryShares(own, ...history);
+  const count = { list: 0, get: 0, owned: 0 };
+  const counted = {
+    get: (uid: string) => (count.get++, shares.get(uid)),
+    activeOwned: (engine: never, shareId: string) => (
+      count.owned++, shares.activeOwned(engine, shareId)
+    ),
+    list: () => (count.list++, shares.list()),
+  };
+  const connections = createShareConnections({
+    shares: counted,
+    coreList: () => [
+      {
+        id: AT.connection_id,
+        label: "box",
+        type: "container",
+        runtime: "herdr-core",
+        container_engine: own.engine,
+        share_id: own.shareId,
+        auto_connect: true,
+        core_session: "default",
+        core_state_dir: "/workspace/state/herdr-core/default",
+        read_only: false,
+      } as never,
+    ],
+  });
+  const { brokers, relays } = world();
+  const run = await openSharedRun(plan, {
+    brokers,
+    host: {
+      windows: false,
+      run: async () => ({ code: 0, stdout: "" }),
+      runArgv: async (argv: readonly string[]) => [...argv],
+    } as unknown as CoreHost,
+    at: AT,
+    token: tokenOf,
+    standing: connections.standing,
+    uncontained: () => false,
+    claim: null,
+  });
+  await run.started("t1");
+  brokers.changed();
+  brokers.changed();
+  // One read of its own share per check: at the start and at each event.
+  expect(count).toEqual({ list: 0, get: 3, owned: 1 });
+  expect(relays[0]!.stopped()).toBe(false);
+  // Revoked: the next check ends the run's access.
+  await revokeShare(shares, own.uid);
+  brokers.changed();
+  expect(relays[0]!.stopped()).toBe(true);
+  expect(count.list).toBe(0);
+  await brokers.stop();
 });
 
 test("a relay started for a run that is then refused is stopped, and World's stop settles (R2-C10)", async () => {
