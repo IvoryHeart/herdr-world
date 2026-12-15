@@ -36,7 +36,8 @@ import {
 } from "../../../shared/shareGrants";
 import { type Person, parsePerson } from "../../../shared/shareTasks";
 import { parseHostKey, parseLoginKey } from "../containers/public-keys";
-import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
+import { migrateFactoryReviewer } from "./reviewer-profile-upgrade";
+import { type StorageRequest, StorageWriteRejected } from "./world-protocol";
 
 /** @internal The most shares that may be active at once; revoked ones don't count. */
 export const MAX_ACTIVE_SHARES = 32;
@@ -123,6 +124,31 @@ ALTER TABLE grants ADD COLUMN login_key TEXT
  CHECK(login_key IS NULL OR length(login_key)<=512);
 ALTER TABLE grants ADD COLUMN host_key TEXT
  CHECK(host_key IS NULL OR length(host_key)<=512);`;
+
+const hasTable = (db: Database, name: string) =>
+  db
+    .query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
+    .get(name) !== null;
+const hasColumn = (db: Database, table: string, name: string) =>
+  db
+    .query("SELECT 1 FROM pragma_table_info(?) WHERE name=?")
+    .get(table, name) !== null;
+
+/**
+ * Schema 21. Before main took schema 20, this change's own databases had the
+ * share tables at 20 and its key columns at 21. A database already holding
+ * them skips this step and gets main's schema 20 step, which it never ran.
+ */
+export function shareStoreUpgrade(db: Database) {
+  if (hasTable(db, "shares")) migrateFactoryReviewer(db);
+  else db.exec(shareStoreMigration);
+}
+
+/** Schema 22; a database that already has the key columns came from this change's earlier numbering, as above. */
+export function grantKeysUpgrade(db: Database) {
+  if (hasColumn(db, "grants", "member")) migrateFactoryReviewer(db);
+  else db.exec(grantKeysMigration);
+}
 
 const invalid = (why: string): never => {
   throw new Error(`invalid share: ${why}`);

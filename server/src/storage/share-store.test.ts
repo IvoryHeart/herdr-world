@@ -7,13 +7,15 @@ import { HOST_KEY, LOGIN_KEY, OTHER_HOST_KEY } from "../share/testing/keys";
 import {
   createSharesPort,
   grantKeysMigration,
+  grantKeysUpgrade,
   isLiveGrant,
   MAX_ACTIVE_SHARES,
   parseShareChange,
   readShares,
   SHARE_CONFLICT,
-  shareStoreMigration,
   type ShareChange,
+  shareStoreMigration,
+  shareStoreUpgrade,
   writeShare,
 } from "./share-store";
 import { migrateWorldDatabase, worldMigrations } from "./world-schema";
@@ -208,7 +210,7 @@ describe("shares and grants", () => {
   });
 
   test("the schema upgrade keeps existing data and adds empty tables", () => {
-    const { db, path } = database(worldMigrations.indexOf(shareStoreMigration));
+    const { db, path } = database(worldMigrations.indexOf(shareStoreUpgrade));
     db.query(
       "INSERT INTO core_topology VALUES('c0ffee0000000001',1,'{}')",
     ).run();
@@ -220,7 +222,7 @@ describe("shares and grants", () => {
   });
 
   test("a share made before keys were kept is read without them", () => {
-    const { db, path } = database(worldMigrations.indexOf(grantKeysMigration));
+    const { db, path } = database(worldMigrations.indexOf(grantKeysUpgrade));
     db.query(
       `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at)
        VALUES(?,'owner','docker','demo-1','shared-account',1,'active',4100,1,1,1)`,
@@ -233,6 +235,36 @@ describe("shares and grants", () => {
       { ...offered(1), revision: 1, createdAt: 1, updatedAt: 1 },
     ]);
   });
+});
+
+test("a database this change made under its earlier numbering upgrades", () => {
+  // Before main took schema 20: the share tables were 20, the key columns 21.
+  for (const steps of [
+    [shareStoreMigration],
+    [shareStoreMigration, grantKeysMigration],
+  ]) {
+    const { db, path } = database(
+      worldMigrations.indexOf(shareStoreUpgrade) - 1,
+    );
+    for (const step of steps) db.exec(step);
+    db.exec(
+      `PRAGMA user_version=${worldMigrations.indexOf(shareStoreUpgrade) - 1 + steps.length}`,
+    );
+    db.query(
+      `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at)
+       VALUES(?,'owner','docker','demo-1','shared-account',1,'active',4100,1,1,1)`,
+    ).run(uid(1));
+    db.query(
+      `INSERT INTO grants(share_uid,person,scopes,generation,state,node)
+       VALUES(?,'dev-b@example.test','["ask"]',1,'offered',NULL)`,
+    ).run(uid(1));
+    migrateWorldDatabase(db, path, worldMigrations, 5);
+    expect(
+      (db.query("PRAGMA user_version").get() as { user_version: number })
+        .user_version,
+    ).toBe(worldMigrations.length);
+    expect(readShares(db).map((share) => share.uid)).toEqual([uid(1)]);
+  }
 });
 
 test("the port serves committed shares, copies them out and refuses once closed", async () => {
