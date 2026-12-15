@@ -85,8 +85,6 @@ export function checkShare(draft: ShareDraft, started: boolean): ShareCheck {
     problems.keys = `Line ${bad + 1} is not an OpenSSH public key (ed25519 or ECDSA).`;
   else if (logins.length > MAX_SHARE_LOGINS)
     problems.keys = `A share takes at most ${MAX_SHARE_LOGINS} keys.`;
-  else if (started && logins.length === 0)
-    problems.keys = "Add at least one public key.";
   const limits: StartShare["limits"] = {};
   for (const field of LIMIT_FIELDS) {
     const checked = checkLimit(draft[field.draft], field.key, field.integer);
@@ -97,8 +95,7 @@ export function checkShare(draft: ShareDraft, started: boolean): ShareCheck {
     problems.shareId ||
     problems.keys ||
     Object.keys(problems.limits).length ||
-    !shareId ||
-    logins.length === 0
+    !shareId
   )
     return { ok: false, problems };
   return {

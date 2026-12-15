@@ -12,7 +12,6 @@ export function ShareItem({
   onScopes,
   onNetwork,
   onRevoke,
-  onLoginKey,
   onLeave,
 }: {
   row: ShareRow;
@@ -22,7 +21,6 @@ export function ShareItem({
   onScopes: () => void;
   onNetwork: () => void;
   onRevoke: () => void;
-  onLoginKey: () => void;
   onLeave: () => void;
 }) {
   const busy = pending !== undefined;
@@ -106,14 +104,6 @@ export function ShareItem({
       ) : null}
       {row.mayAnswer ? (
         <span className="integration-row-actions">
-          <button
-            type="button"
-            className="ghost"
-            disabled={busy}
-            onClick={onLoginKey}
-          >
-            {share.login_key ? "Change key…" : "Add login key…"}
-          </button>
           <button
             type="button"
             className="ghost"

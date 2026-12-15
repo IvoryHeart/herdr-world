@@ -242,7 +242,8 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
     await view.submit();
     expect(view.calls).toEqual([]);
     expect(view.host.textContent).toContain("Name the share.");
-    expect(view.host.textContent).toContain("Add at least one public key.");
+    // The keys are extras now: World logs in with its own.
+    expect(view.host.textContent).not.toContain("public key");
     view.close();
   });
 
