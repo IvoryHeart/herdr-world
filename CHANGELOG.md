@@ -7,6 +7,53 @@ are optional because the merged PR history records their source. New entries arr
 fragments under [changes/](changes/README.md) and are added here when a stable release is
 prepared.
 
+## [0.4.0](https://github.com/IvoryHeart/herdr-world/compare/v0.3.8-rc.1...v0.4.0) (2026-12-07)
+
+### Added
+
+- University: hire saved agents and manage skills and MCP servers.
+- Follow GitHub issues from selected repositories.
+- Join our Discord from the Menu.
+- `herdr-world ask ls` lists retained questions; `herdr-world open` opens World views.
+
+### Changed
+
+- Apartments, Library, Observatory, Warehouse and Shipyard open inside Town.
+- Apartments, Library, Observatory and University show one host at a time.
+- Town buildings appear on phones as on desktop.
+- Up close, agents have faces and outfits.
+- Every view lists the same installed harnesses.
+- Resume agents brings away agents back after a runtime restart.
+- Warehouse filters pull requests by status and repository; Shipyard opens project piers.
+- Library keeps work made by agents after they stop.
+- Move agents between Herdr TUI and herdr-core from Town or Board.
+- Core rooms and tabs share their layout with the Herdr app.
+- /, Ctrl+F and Cmd+K open one finder in every view.
+- Desk's lane search is now Filter.
+- Chat opens faster and reads Grok, Antigravity, Pi and Muse conversations, including on herdr-core.
+- Chat shows artifact links and image previews, with optional Vim editing and a submit key per agent.
+- Default agent tabs use session names.
+- Library, file moves and Chat no longer need Python 3 or scripts on other hosts.
+- World loads faster.
+
+### Fixed
+
+- Search opens terminals without switching views.
+- Open and switch herdr-core terminals in Spaces.
+- The Spaces sidebar opens in Zen on desktop and phones.
+- Narrow agent windows offer a view menu.
+- Chat follows new messages near the bottom and stays responsive.
+- Chat file links open in Files, even without a worktree.
+- herdr-core agents keep finished and waiting states when World restarts.
+- Code can restart a stopped IDE server.
+- Sounds off silences every notification.
+- Homebrew upgrades keep World running.
+- Security updates for shipped dependencies (ws, minimatch, cross-spawn).
+
+### Removed
+
+- Separate view search boxes.
+
 ## [0.3.8-rc.1](https://github.com/IvoryHeart/herdr-world/compare/v0.3.7...v0.3.8-rc.1) (2026-11-26)
 
 
