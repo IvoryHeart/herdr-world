@@ -11,7 +11,12 @@ Each person's harness tokens SHALL be in the Vault under a per-harness name, lis
 
 ### Requirement: Share records
 
-World SHALL store its shares and grants (share identity, role, the other person's Tailscale login and node id, scopes, access mode, engine, generation, state, peer port, the other person as their World names them, and the two public keys of a login) in two tables of its own store, listed in the storage catalog. Both SHALL be changed together and only from the revision the change was made from. They SHALL hold no token, private key, address or host name.
+World SHALL store its shares and grants (identity, role, the other World's allowed endpoint id, scopes, access mode, generation, state, an unused invitation's digest and expiry, the World waiting to be let in, the other person, a login's public keys) in two tables of its own store, listed in the storage catalog. Both SHALL change together, only from the revision the change was made from. They SHALL hold no token, private key, invitation secret, address or host name.
+
+#### Scenario: The key for direct connections
+
+- **WHEN** World first shares or joins a share
+- **THEN** it makes its key for direct connections and keeps it in its Vault, never in the share tables or `world.snapshot`
 
 #### Scenario: Nothing is trimmed
 
@@ -25,8 +30,13 @@ World SHALL store its shares and grants (share identity, role, the other person'
 
 #### Scenario: A revoked share
 
-- **WHEN** a change would make a revoked share active again, name another person or computer, or lower its generation, or a change would replace a pinned host key or the accepted World
+- **WHEN** a change would make a revoked share active again, name another person or World than the one allowed, or lower its generation, or a change would replace a pinned host key or the accepted World
 - **THEN** World refuses it
+
+#### Scenario: Shares made with Tailscale on upgrade
+
+- **WHEN** World's store is upgraded to schema 25 over shares made under the earlier Tailscale route
+- **THEN** each is revoked one generation on with its login key forgotten, every row is kept, and an own container someone may have logged in to owes a stop
 
 ### Requirement: A shared container's kept workspace
 

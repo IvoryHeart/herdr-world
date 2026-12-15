@@ -55,7 +55,7 @@ They stay on the qualified terminal relay and are outside this design.
 | Source | Facts it owns | How World learns them | Changes go back through |
 |---|---|---|---|
 | Instance registry (`<data>/instances/*.json`) | Other local World instances, peer asks | Leases renewed every 15 s; peer asks every 5 s (`shipyard/instances.ts`, `world/ask-peers.ts`) | Each instance writes only its own entry |
-| The World of a person who shares a container with you (share-world D14) | Whether the share and its scopes still stand, who that person is, the container's host key (pinned once) and the questions open in it | Asked over Tailscale: the share every minute (`share/grants/watch.ts`), questions every 15 s with the scope `ask`, in memory only (`share/grants/letters.ts`) | Accept, login key, leave, and an answer or dismissal, each a peer call that World checks |
+| The World of a person who shares a container with you (share-world D14) | Whether the share and its scopes still stand, who that person is, the container's host key (pinned once) and the questions open in it | Asked over a direct connection to the endpoint id the share is pinned to (`share/net/`): the share every minute and once ten seconds after joining (`share/grants/watch.ts`), questions every 15 s with the scope `ask`, in memory only (`share/grants/letters.ts`) | Join (with the one-time invitation), login key, leave, and an answer or dismissal, each a peer call that World checks |
 | World and Herdr releases | Newer versions | On check (`http/update.ts`, `herdr/release.ts`) | Install routes (security-sensitive, unchanged) |
 
 ## 5. Integrations
@@ -65,7 +65,7 @@ They stay on the qualified terminal relay and are outside this design.
 | Integration registry | Row state per runtime, harness, source, metric and vault | Aggregated on request (`integrations/registry.ts`) | Each row acts through its owner, never the registry |
 | Jira | Assigned tickets | 60 s (`sources/jira.ts`) | Settings route; token in the Vault |
 | Vault (`source-secrets*.json`) | Secrets | On use (`integrations/vault.ts`) | Vault writes only; status is all a view sees |
-| Tailscale (the person's own `tailscale` command) | Which login and computer own a tailnet address, and this computer's own tailnet address | Asked for every call between two Worlds, never kept (`share/identity/tailscale.ts`); its row in Integrations is reused for 30 s | Read only; World never changes a Tailscale setting or handles its keys |
+| Direct connections (iroh, with n0's discovery and public relay) | Which World holds the key of an endpoint id, proved by each connection's handshake | Read from every connection between two Worlds, never kept beyond the pinned endpoint id (`share/net/`); a relay sees only which endpoint ids talk, never what they say | This World's own key, kept in the Vault as `share.direct_key`; World changes nothing elsewhere |
 | Weather | Weather | 15 min (`weather/provider.ts`) | Read only |
 
 ## 6. World's own stores
