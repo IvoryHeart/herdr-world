@@ -576,7 +576,8 @@ describe("world.core.* answers only the core connection it names", () => {
         "started",
       ]);
       expect((runsOf.seen[1] as unknown[])[1]).toBe(
-        (result.reply?.result as { terminal_id?: string }).terminal_id,
+        (result.reply?.result as { terminal_id?: string } | undefined)
+          ?.terminal_id,
       );
       expect(relays[0]!.stopped()).toBe(true);
     });
