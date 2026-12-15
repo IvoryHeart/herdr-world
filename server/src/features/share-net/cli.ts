@@ -57,13 +57,14 @@ function parseArgs(args: string[]) {
 /** `--local`: the library over this computer's data folder, no service. */
 async function local(args: string[], context: CliContext) {
   if (!args.includes("--local")) return undefined;
-  const { action, json } = (() => {
-    const parsed = parseArgs(args);
-    return { action: parsed.command, json: parsed.json };
-  })();
-  const { runtimeDataRoot } = await import("../../cli/service-context");
+  const { command: action, json } = parseArgs(args);
+  const { readServiceSetup, runtimeDataRoot } = await import(
+    "../../cli/service-context"
+  );
   const net = await import("../../share/net/library");
-  const root = runtimeDataRoot(context.runtime);
+  // The data folder the installed service uses, as `herdr-world url` finds it.
+  const setup = readServiceSetup(context.runtime);
+  const root = setup.dataRoot ?? runtimeDataRoot(context.runtime, setup.env);
   const env = context.runtime.env;
   const library = net.systemDirectNetLibrary(root, env);
   const status = () =>
@@ -79,7 +80,9 @@ async function local(args: string[], context: CliContext) {
   let code = EXIT_OK;
   if (action === "share-net install") {
     const result = await library.install();
-    if (!result.ok) code = EXIT_FAILURE;
+    // A computer with no build has nothing to install: not a failure.
+    if (!result.ok && library.status().state !== "unsupported")
+      code = EXIT_FAILURE;
   }
   const published = status();
   context.log(json ? JSON.stringify(published) : directNetLine(published));

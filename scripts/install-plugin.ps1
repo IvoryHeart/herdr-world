@@ -132,3 +132,24 @@ try {
     [Console]::Error.WriteLine("Herdr World plugin: could not remove the temporary folder $staging yet; a later install removes it.")
   }
 }
+
+# The direct-connection library (share-world D18): World downloads the pinned
+# iroh release, checks its digests and keeps it in its data folder. Set
+# HERDR_WORLD_NO_DIRECT_CONNECTIONS=1 to skip it; Settings can install it
+# later. A release without the command or a failed download never fails the
+# plugin install.
+if (!$environment['HERDR_WORLD_NO_DIRECT_CONNECTIONS']) {
+  $installed = Join-Path $serverDir 'herdr-world.exe'
+  try {
+    $shareNetHelp = (& $installed share-net --help 2>$null | Out-String)
+    if ($LASTEXITCODE -eq 0 -and $shareNetHelp -match '--local') {
+      & $installed share-net install --local
+      if ($LASTEXITCODE -ne 0) {
+        [Console]::Error.WriteLine('Direct connections were not installed; World offers Install in Settings > Integrations > Containers.')
+      }
+    }
+  } catch {
+    [Console]::Error.WriteLine('Direct connections were not installed; World offers Install in Settings > Integrations > Containers.')
+  }
+}
+exit 0
