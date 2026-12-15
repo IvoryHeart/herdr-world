@@ -4,6 +4,7 @@ import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
 import {
   type RetainedVolume,
   retainedDisposal,
+  SHARE_CONTAINER_STATE_LABELS,
 } from "../../../../shared/shareContainers";
 import { ConfirmDialog } from "../../components/ModalDialogs";
 import { containerEngineControl } from "../containerEngine";
@@ -24,12 +25,6 @@ import {
   type InventorySource,
   useSharedContainers,
 } from "./useSharedContainers";
-
-const STATE_LABELS: Record<SharedContainer["state"], string> = {
-  running: "Running",
-  stopped: "Stopped",
-  other: "Not running",
-};
 
 function ContainerRow({
   container,
@@ -58,7 +53,7 @@ function ContainerRow({
           <strong>{container.shareId}</strong>
         </span>
         <p className="integration-row-detail">
-          {STATE_LABELS[container.state]} ·{" "}
+          {SHARE_CONTAINER_STATE_LABELS[container.state]} ·{" "}
           {CONTAINER_ENGINE_LABELS[container.engine]}
           {container.status ? ` · ${container.status}` : ""}
         </p>
@@ -322,7 +317,7 @@ export function SharedContainersPanel({
           onClose={() => setUpdating(null)}
         />
       ) : null}
-      {list ? <SharesSection containers={list.containers} /> : null}
+      {list ? <SharesSection /> : null}
       {sharing && list ? (
         <ShareDialog
           engine={engine}

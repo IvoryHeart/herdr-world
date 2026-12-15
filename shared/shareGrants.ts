@@ -152,6 +152,95 @@ export function windowShares<
 export const olderRevokedLine = (count: number) =>
   `${count} older revoked ${count === 1 ? "share is" : "shares are"} kept; world.shares.revoked lists them.`;
 
+/**
+ * Where a share stands, in the words every view and the CLI use (one
+ * derivation of the published facts, so the two never disagree).
+ */
+export function shareStatus(share: PublishedShare): string {
+  if (share.state === "revoked" || share.grant === "revoked") return "Revoked";
+  if (share.grant === "accepted")
+    return share.role === "owner" || share.scopes.includes("join")
+      ? "Accepted"
+      : `Accepted; ${share.person} has not let you open the container`;
+  return share.role === "owner"
+    ? `Waiting for ${share.person} to accept`
+    : "Waiting to be accepted";
+}
+
+/** What this World's person may do with a share now, from its published role and state. */
+export type ShareActions = {
+  /** Only the person who shared an active share changes or ends it. */
+  change: boolean;
+  /** The person invited gives their key, or leaves, while it is accepted. */
+  answer: boolean;
+  /** A share the sharer ended leaves its host here until it is removed. */
+  remove: boolean;
+  /** The invitation can be given again while it has not been accepted. */
+  showInvitation: boolean;
+};
+
+export function shareActions(share: PublishedShare): ShareActions {
+  const owner = share.role === "owner";
+  const active = share.state === "active";
+  return {
+    change: owner && active,
+    answer: !owner && active && share.grant === "accepted",
+    remove: !owner && !active && share.connection_id !== undefined,
+    showInvitation: owner && active && share.grant === "offered",
+  };
+}
+
+/**
+ * A container this World can invite a person to, as its service decided:
+ * the connection, its runtime generation and the engine's id of the
+ * container running now. Create names all three, and the service checks
+ * them again before it saves anything.
+ */
+export type ShareInviteTarget = {
+  connection_id: string;
+  generation: number;
+  container_id: string;
+  label: string;
+};
+
+/** Where invitations can go now, and why nowhere when there are none. */
+export type PublishedShareInvite = {
+  targets: ShareInviteTarget[];
+  why: string;
+};
+
+/** The published invite eligibility, or null when it isn't one. */
+export function parseShareInvite(value: unknown): PublishedShareInvite | null {
+  if (!value || typeof value !== "object") return null;
+  const targets: unknown = Reflect.get(value, "targets");
+  const why: unknown = Reflect.get(value, "why");
+  if (!Array.isArray(targets) || typeof why !== "string") return null;
+  const read: ShareInviteTarget[] = [];
+  for (const entry of targets) {
+    const row = entry && typeof entry === "object" ? entry : null;
+    const [connection, container, label, generation] = [
+      "connection_id",
+      "container_id",
+      "label",
+      "generation",
+    ].map((name) => (row ? Reflect.get(row, name) : undefined));
+    if (
+      typeof connection !== "string" ||
+      typeof container !== "string" ||
+      typeof label !== "string" ||
+      !isCount(generation, 0)
+    )
+      return null;
+    read.push({
+      connection_id: connection,
+      generation,
+      container_id: container,
+      label,
+    });
+  }
+  return { targets: read, why };
+}
+
 /** One share in a line, for `herdr-world ls`. */
 export function publishedShareLine(share: PublishedShare): string {
   const place = `Shared container ${share.share_id}`;
@@ -168,6 +257,7 @@ export function publishedShareLine(share: PublishedShare): string {
         : "shared with";
   return [
     `${place}: ${words} ${who} (${share.scopes.join(", ")})`,
+    shareStatus(share),
     ...(share.login_key ? [`login key ${share.login_key}`] : []),
     ...(share.host_key ? [`host key ${share.host_key}`] : []),
     ...(share.problem ? [share.problem] : []),

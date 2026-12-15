@@ -166,6 +166,8 @@ export function createWorldCliService(deps: {
   // This query includes attention evidence as well as domain mutations.
   let queryRevision = ledger().get().revision;
   let outside: OutsideAsks | null = null;
+  /** Where a question was asked, beyond its runtimes: a shared container's instance. */
+  let provenance: ((asker: CliActor) => string[]) | null = null;
   const openAsks = () => {
     const local = ledger().openAsks();
     const peers = [
@@ -266,7 +268,10 @@ export function createWorldCliService(deps: {
         }
       : undefined,
     captureRecipient: deps.attention ? recipients.capture : undefined,
-    askRuntimes: deps.askRuntimes,
+    askRuntimes: (asker) => [
+      ...(deps.askRuntimes?.(asker) ?? []),
+      ...(provenance?.(asker) ?? []),
+    ],
     acknowledgeAnswer: async (id, occurrence, attempt, actor, recheck) => {
       const entry = (await deps.attention?.().forRecord(id))?.find(
         (entry) => entry.kind === ANSWER_DELIVERY_VERB.name,
@@ -646,6 +651,13 @@ export function createWorldCliService(deps: {
     /** Lists another source of questions beside this World's own. */
     showOutsideAsks(source: OutsideAsks) {
       outside = source;
+    },
+    /**
+     * Adds the keys of where a new question was asked: the shared container
+     * instance it came from, so only a grant on that same instance shows it.
+     */
+    recordAskProvenance(source: (asker: CliActor) => string[]) {
+      provenance = source;
     },
     /** Sibling questions changed: pages fetch the open questions again. */
     peersChanged: () => publishLedger(ledger().get().revision, true, false),

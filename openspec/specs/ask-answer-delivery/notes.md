@@ -56,7 +56,14 @@
 - `server/src/share/grants/letters.ts` (share-world 4.3: questions from a
   container another person shares, listed beside this World's own as
   "outside, untrusted" and closed in the sharer's World), its type
-  `OutsideAsks` in `server/src/world/shared-ask.ts`
+  `OutsideAsks` in `server/src/world/shared-ask.ts`; the sharer's side is
+  `server/src/share/peer/questions.ts`: a question is shown only to a grant
+  on the container instance it was asked in (`containerInstanceKey`, recorded
+  among its runtimes when it is asked, through `recordAskProvenance` in
+  `server/src/world/world-cli-service.ts` and `provenance` in
+  `server/src/share/grants/compose.ts`), listed in pages packed to the reply
+  limit, and closed only under the terms (the sharer's revision) it was
+  listed with, checked again at the ledger write
 - `web/src/world/NeedsYouItem.tsx`
 - `server/src/service/world-ask-peers.test.ts`
 - `server/src/world/ask-peers.test.ts`

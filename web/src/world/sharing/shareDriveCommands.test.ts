@@ -11,6 +11,7 @@ const drive: ShareDrive = {
   status: [],
   typing: false,
   reason: "",
+  input: { prompt: null, approve: null, keys: null },
   offers: [],
   people: [],
 };

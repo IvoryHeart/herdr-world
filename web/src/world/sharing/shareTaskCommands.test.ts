@@ -17,6 +17,7 @@ const row = {
   running: null,
   branch: "share/t-aaaa1111",
   revision: 3,
+  creating: false,
 };
 
 /** A replica stand-in: the published value changes when a test says World published. */

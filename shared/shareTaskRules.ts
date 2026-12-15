@@ -24,11 +24,16 @@ export type ShareTaskAction =
   | { kind: "help" }
   | { kind: "remove" }
   /** Claim the task's one run before it starts (`help`: as a helper). */
-  | { kind: "claim_run"; help: boolean; at: number }
+  | { kind: "claim_run"; help: boolean; at: number; claim: string }
   /** Name the terminal the claimed run started in. */
-  | { kind: "bind_run"; startedAt: number; terminal: string }
+  | {
+      kind: "bind_run";
+      startedAt: number;
+      claim: string | undefined;
+      terminal: string;
+    }
   /** The run is over: its terminal ended, or its start failed. */
-  | { kind: "end_run"; startedAt: number };
+  | { kind: "end_run"; startedAt: number; claim: string | undefined };
 
 /** The task after the change (null: removed), or why it is refused. */
 export type ShareTaskOutcome = { task: ShareTask | null } | { refused: string };
@@ -40,6 +45,13 @@ export type ShareTaskOutcome = { task: ShareTask | null } | { refused: string };
 export const RUN_GOING = "The current run must finish or be stopped first.";
 
 const refuse = (refused: string): ShareTaskOutcome => ({ refused });
+
+/**
+ * The refusal every change to a task still being created meets.
+ * @internal exported for its tests
+ */
+export const STILL_CREATING =
+  "This task is still being created; look again in a moment.";
 
 const next = (
   task: ShareTask,
@@ -54,6 +66,19 @@ function withoutOffer(task: ShareTask): ShareTask {
   delete next.offer;
   return next;
 }
+
+/**
+ * Whether a bind or end names the very claim the task holds, by its
+ * claimant: a later claim at the same time, or by someone else, is never it.
+ */
+const sameClaim = (
+  run: NonNullable<ShareTask["run"]>,
+  me: Person,
+  action: { startedAt: number; claim: string | undefined },
+) =>
+  samePerson(run.by, me) &&
+  run.startedAt === action.startedAt &&
+  run.claim === action.claim;
 
 /** The task without its run. */
 function withoutRun(task: ShareTask): ShareTask {
@@ -73,6 +98,9 @@ export function applyShareTaskAction(
 ): ShareTaskOutcome {
   const owner = samePerson(task.owner, me);
   const helper = task.helpers.some((person) => samePerson(person, me));
+  // Until its branch and worktree are made, a task is its owner's World's
+  // attempt: nobody hands it over, helps or runs on it.
+  if (task.creating) return refuse(STILL_CREATING);
   switch (action.kind) {
     case "offer":
       if (!owner) return refuse("Only the task's owner can hand it over.");
@@ -114,11 +142,21 @@ export function applyShareTaskAction(
         );
       if (owner)
         return next(task, {
-          run: { by: me, help: false, startedAt: action.at },
+          run: {
+            by: me,
+            help: false,
+            startedAt: action.at,
+            claim: action.claim,
+          },
         });
       if (helper && action.help)
         return next(task, {
-          run: { by: me, help: true, startedAt: action.at },
+          run: {
+            by: me,
+            help: true,
+            startedAt: action.at,
+            claim: action.claim,
+          },
         });
       return refuse(
         helper
@@ -126,11 +164,11 @@ export function applyShareTaskAction(
           : "Only the task's owner starts runs on it, or a helper who chose to help.",
       );
     case "bind_run":
-      if (!task.run || task.run.startedAt !== action.startedAt)
+      if (!task.run || !sameClaim(task.run, me, action))
         return refuse("That run is no longer this task's run.");
       return next(task, { run: { ...task.run, terminal: action.terminal } });
     case "end_run":
-      if (!task.run || task.run.startedAt !== action.startedAt)
+      if (!task.run || !sameClaim(task.run, me, action))
         return refuse("That run is no longer this task's run.");
       return next(withoutRun(task), {});
   }

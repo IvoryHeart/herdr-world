@@ -7,8 +7,14 @@ import {
   toggled,
 } from "./shareGrantForm";
 
+const box = {
+  connection_id: "box",
+  generation: 1,
+  container_id: "c-1",
+  label: "pair-box",
+};
 const good = {
-  connectionId: "box",
+  target: box,
   person: " Dev-B@Example.com ",
   scopes: ["ask"] as const,
 };
@@ -16,14 +22,14 @@ const good = {
 test("an invitation names a container, a login and permissions, in World's order", () => {
   expect(checkInvite(good)).toEqual({
     ok: true,
-    connectionId: "box",
+    target: box,
     person: "dev-b@example.com",
     scopes: ["ask"],
   });
 });
 
 test("each wrong field of an invitation is named, in plain words", () => {
-  const check = checkInvite({ connectionId: "", person: "dev-b", scopes: [] });
+  const check = checkInvite({ target: null, person: "dev-b", scopes: [] });
   if (check.ok) throw new Error("expected problems");
   expect(check.problems.container).toBe("Choose a container.");
   expect(check.problems.person).toContain("name@example.com");

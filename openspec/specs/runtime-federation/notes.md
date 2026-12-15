@@ -115,13 +115,21 @@
   `shared-hosts.ts` adds the recipient's host once the share has `join`, and
   removes it when they leave or remove the share;
   `drive-limits.ts` keeps driving within the grant;
+  `invite-targets.ts` is where an invitation can go now (the connection, its
+  runtime generation and the engine's id of the running container), published
+  as `share_invite`; `create` names that target and `commands.ts` checks it
+  again after the listener is up and right before saving;
+  `letters.ts` reads the sharer's questions page by page under the sharer's
+  terms (its revision of the share), and a list read earlier never replaces
+  a newer one;
   `world.shares.invite` gives the invitation again while it is only offered;
   the snapshot carries live shares and the 16 most recently revoked
   (`windowShares`, `shared/shareGrants.ts`) with the count of the rest, which
   `world.shares.revoked` reads a page at a time;
   the browser's side is **Shares with people** under Integrations → Containers
   (`web/src/world/sharing/SharesSection.tsx`, in the world-surfaces notes), and
-  `herdr-world ls` prints each share).
+  `herdr-world ls` prints each share, its status in the words of
+  `shareStatus` in `shared/shareGrants.ts`, which Settings uses too).
 - `server/src/share/login/` (share-world D14, task 3.1: the recipient's way
   into the container with the scope `join`. `stream.ts` carries one login's
   bytes with a window each way; `logins.ts` and `process.ts` are the sharer's

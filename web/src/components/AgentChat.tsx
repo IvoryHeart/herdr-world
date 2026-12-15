@@ -565,6 +565,9 @@ function AgentChatView({
   // person saw; without its recipient nothing can be addressed.
   // A shared container's agent takes keys only from its driver.
   const notDriving = gate !== null && !gate.typing;
+  // Each kind of input as World's service decided it for this person.
+  const mayAnswer = gate === null || gate.approve.allowed;
+  const mayPrompt = gate === null || gate.prompt.allowed;
   const canStop = stopOffered && (!coreAgent || coreInput) && !notDriving;
   const [stopNote, setStopNote] = useState("");
   const coreFingerprint = conversation?.session_fingerprint ?? "";
@@ -868,7 +871,7 @@ function AgentChatView({
                 prompt={showAsk ? prompt : null}
                 tooSmall={tooSmall}
                 agent={conversation?.agent ?? "The agent"}
-                answering={answering || notDriving}
+                answering={answering || !mayAnswer}
                 // Why a person who isn't driving can't answer is the driving
                 // bar's to say; a second copy here read as an error.
                 notice={
@@ -876,7 +879,7 @@ function AgentChatView({
                   (askNotice?.scope === answerScope ? askNotice.text : "")
                 }
                 onAnswer={(key, text) => void answer(key, text)}
-                pressing={keys.pressing || notDriving}
+                pressing={keys.pressing || !mayAnswer}
                 onPress={(key) => keys.pressMenu(prompt!.fingerprint, key)}
                 onType={(text) => keys.pressMenu(prompt!.fingerprint, "", text)}
                 onOpenTerminal={onOpenTerminal}
@@ -944,7 +947,7 @@ function AgentChatView({
         </div>
       ) : null}
       {gate?.bar}
-      {canSend && !notDriving ? (
+      {canSend && mayPrompt ? (
         <ChatComposer
           active={active}
           focusIntent={

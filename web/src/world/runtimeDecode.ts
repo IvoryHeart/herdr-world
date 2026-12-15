@@ -5,7 +5,7 @@ import { parseHostGrouping } from "../../../shared/hostGrouping";
 import { parseWorldHarnesses } from "../../../shared/hostHarnesses";
 import { parseRelations } from "../../../shared/relations";
 import { parseWorldShareContainers } from "../../../shared/shareContainers";
-import { publishedShares } from "../../../shared/shareGrants";
+import { parseShareInvite, publishedShares } from "../../../shared/shareGrants";
 import { parseWorldShareTasks } from "../../../shared/shareTasks";
 import { parseTownSections } from "../../../shared/townSections";
 import {
@@ -380,6 +380,7 @@ export function parseWorldSnapshotResult(
   const harnesses = parseWorldHarnesses(item.harnesses);
   const shareTasks = parseWorldShareTasks(item.share_tasks);
   const shares = publishedShares(item.shares);
+  const shareInvite = parseShareInvite(item.share_invite);
   const shareContainers = parseWorldShareContainers(item.share_containers);
   const sections = parseTownSections(item.sections);
   return {
@@ -418,6 +419,7 @@ export function parseWorldSnapshotResult(
     item.shares_older_revoked > 0
       ? { sharesOlderRevoked: item.shares_older_revoked }
       : {}),
+    ...(shareInvite ? { shareInvite } : {}),
     ...(shareContainers ? { shareContainers } : {}),
     ...(sections ? { sections } : {}),
     commands: parseWorldCommands(item.commands),
@@ -452,6 +454,7 @@ export function keepPublished(
       | "shareTasks"
       | "shareDrivers"
       | "shares"
+      | "shareInvite"
       | "shareContainers"
       | "sections",
   >(
@@ -472,6 +475,7 @@ export function keepPublished(
     shareTasks: keep("shareTasks"),
     shareDrivers: keep("shareDrivers"),
     shares: keep("shares"),
+    shareInvite: keep("shareInvite"),
     shareContainers: keep("shareContainers"),
     sections: keep("sections"),
     appearance: keepAppearance(before.appearance, next.appearance),
@@ -496,5 +500,6 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.shareDrivers === before.shareDrivers &&
   next.shares === before.shares &&
   next.sharesOlderRevoked === before.sharesOlderRevoked &&
+  next.shareInvite === before.shareInvite &&
   next.shareContainers === before.shareContainers &&
   next.sections === before.sections;

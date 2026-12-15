@@ -93,7 +93,6 @@ import {
   boardAppearanceOf,
   boardRelationsOf,
 } from "./world-appearance";
-import { containerKey } from "./world-ask-peers";
 import { createWorldColours } from "./world-colours";
 import { createCommandHistory, recordOf } from "./world-command-history";
 import { createWorldInterest } from "./world-interest";
@@ -266,7 +265,6 @@ export function composeWorldPublication(
   const sharing: SharingSlot & InventorySlot = {
     service: null,
     containers: null,
-    containerKey,
     person: async () => (await shareTasks?.person()) ?? null,
   };
   // Who drives a share's terminals: published as `share_drivers`.
@@ -467,7 +465,13 @@ export function composeWorldPublication(
           ? { share_containers: sharing.containers.published() }
           : {}),
         // Each share with another person (shared/shareGrants.ts).
-        ...(sharing.service ? { shares: sharing.service.published() } : {}),
+        ...(sharing.service
+          ? {
+              shares: sharing.service.published(),
+              // Where an invitation can go now (shared/shareGrants.ts).
+              share_invite: sharing.service.eligibility(connections),
+            }
+          : {}),
         // How many older revoked shares stay stored outside the snapshot;
         // `world.shares.revoked` reads them.
         ...(sharing.service?.olderRevokedCount()

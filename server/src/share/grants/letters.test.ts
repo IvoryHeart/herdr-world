@@ -1,6 +1,5 @@
 /** Dev A's questions in Dev B's Post office, over the fake tailnet. */
 import { afterEach, describe, expect, test } from "bun:test";
-import { connectionRecoveryFingerprint } from "../../connections/profiles";
 import { admitVerb } from "../../verbs/admission";
 import { registeredVerb } from "../../verbs/registry";
 import { createWorldCliService } from "../../world/world-cli-service";
@@ -12,9 +11,12 @@ import {
   DEV_B_ADDRESS,
   fakeTailnet,
   SHARED,
+  SHARED_INSTANCE,
+  SHARED_TARGET,
   shareWorld,
 } from "./testing/worlds";
 import type { ShareScope } from "../../../../shared/shareGrants";
+import { containerInstanceKey } from "../peer/questions";
 
 const DEV_B = "dev-b@example.test";
 const stops: (() => Promise<void>)[] = [];
@@ -29,7 +31,13 @@ const ask = (patch: Partial<LedgerAsk> = {}): LedgerAsk => ({
   question: "Which branch?",
   options: ["main", "next"],
   owner_only: false,
-  runtimes: [connectionRecoveryFingerprint(SHARED)],
+  runtimes: [
+    containerInstanceKey({
+      engine: "docker",
+      shareId: SHARED.share_id,
+      id: SHARED_INSTANCE,
+    }),
+  ],
   ...patch,
 });
 
@@ -64,6 +72,7 @@ async function letters(asks: LedgerAsk[], scopes: ShareScope[] = ["ask"]) {
     id: "c-create",
     field: "create",
     connectionId: SHARED.id,
+    ...SHARED_TARGET,
     person: DEV_B,
     scopes,
   });
@@ -96,9 +105,9 @@ async function letters(asks: LedgerAsk[], scopes: ShareScope[] = ["ask"]) {
   });
   office.showOutsideAsks(b.sharing.letters);
   const { uid } = invite;
-  /** A question's id in Dev B's World, under the share as it is there now. */
+  /** A question's id in Dev B's World, under the share as both have it now. */
   const idOf = (ask: string) =>
-    `share~${uid}~${b.shares.get(uid)?.revision}~${ask}`;
+    `share~${uid}~${b.shares.get(uid)?.revision}~${a.shares.get(uid)?.revision}~${ask}`;
   return { a, b, tailnet, closed, office, uid, idOf };
 }
 
@@ -210,6 +219,82 @@ describe("a question whose share changed since it was shown", () => {
     const now = b.shares.get(uid)?.revision;
     for (const { id } of b.sharing.letters.list())
       expect(id).toContain(`~${now}~`);
+  });
+});
+
+describe("Reception's actions and late replies", () => {
+  test("an answer or dismissal from before the sharer's change leaves the question open there", async () => {
+    const made = await letters([ask()]);
+    const { a, b, office, closed, uid, idOf } = made;
+    const shown = idOf("q-1");
+    // Dev A changes another scope and keeps ask; Dev B's World hasn't looked since.
+    await a.sharing.commands.submit({
+      id: "c-scopes",
+      field: "scopes",
+      uid,
+      revision: a.shares.get(uid)?.revision ?? 0,
+      scopes: ["ask", "join"],
+    });
+    await expect(
+      office.rpc("world.ask.answer", { id: shown, answer: "main" }),
+    ).rejects.toThrow("changed since this question was shown");
+    await expect(
+      office.rpc("world.ask.dismiss", { id: shown }),
+    ).rejects.toThrow("changed since this question was shown");
+    expect(closed).toEqual([]);
+    // The fresh reference, read after the change, closes it.
+    await b.scheduler.fire();
+    await b.scheduler.fire();
+    const fresh = idOf("q-1");
+    expect(fresh).not.toBe(shown);
+    expect(b.sharing.letters.list().map(({ id }) => id)).toEqual([fresh]);
+    await office.rpc("world.ask.answer", { id: fresh, answer: "main" });
+    expect(closed).toEqual([`q-1 {"answer":"main"} by ${DEV_B}`]);
+  });
+
+  test("a list that was read before a newer one never replaces it", async () => {
+    const made = await letters([ask(), ask({ id: "q-2" })]);
+    const { a, b, tailnet, uid, idOf } = made;
+    const release = tailnet.hold("asks.list");
+    // The older read: Dev A's World answers it now, the reply comes late.
+    const older = b.scheduler.fire();
+    await a.sharing.commands.submit({
+      id: "c-scopes",
+      field: "scopes",
+      uid,
+      revision: a.shares.get(uid)?.revision ?? 0,
+      scopes: ["ask", "join"],
+    });
+    // A newer read under the new terms, after a refused dismissal from the old view.
+    const stale = `share~${uid}~${b.shares.get(uid)?.revision}~1~q-2`;
+    await expect(b.sharing.letters.dismiss(stale)).rejects.toThrow(
+      "changed since this question was shown",
+    );
+    const newer = b.sharing.letters.list().map(({ id }) => id);
+    expect(newer).toEqual([idOf("q-1"), idOf("q-2")]);
+    release();
+    await older;
+    expect(b.sharing.letters.list().map(({ id }) => id)).toEqual(newer);
+  });
+
+  test("sixty long multilingual questions all arrive, in replies within the limit", async () => {
+    const asks = Array.from({ length: 60 }, (_, n) =>
+      ask({
+        id: `q-${n}`,
+        at: n,
+        question: "質問".repeat(2_000),
+        options: Array.from({ length: 12 }, () => "選択".repeat(200)),
+      }),
+    );
+    const { b, tailnet } = await letters(asks);
+    const listed = b.sharing.letters.list();
+    expect(listed.map(({ id }) => id.split("~").at(-1))).toEqual(
+      asks.map(({ id }) => id),
+    );
+    expect(listed[0]?.question).toBe("質問".repeat(2_000));
+    const pages = tailnet.sent.filter(({ path }) => path.endsWith("asks.list"));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.every(({ status }) => status === 200)).toBe(true);
   });
 });
 

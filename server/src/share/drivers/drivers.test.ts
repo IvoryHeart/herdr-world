@@ -3,7 +3,13 @@ import { shareDriversOf } from "../../../../shared/shareDrivers";
 import type { SharedInputKind } from "../../../../shared/shareDriverRules";
 import { SHARE_FILE_WATCH_MS } from "../state-watch";
 import { SHARE_RUN_GRACE_MS } from "../tasks/watch";
-import { BOX, DEV_A, DEV_B, twoWorlds } from "../testing/worlds";
+import {
+  BOX,
+  DEV_A,
+  DEV_B,
+  type TestClock,
+  twoWorlds,
+} from "../testing/worlds";
 import { parseShareDriverCommand, type ShareDriverCommand } from "./commands";
 import { shareDriversFile } from "./file";
 import { SharedInputGate } from "./gate";
@@ -52,7 +58,7 @@ const entries = async (box: Worlds["box"]) =>
   (await shareDriversFile.read(box)).file.terminals;
 
 /** Both Worlds have read both files; Dev A's agent runs in `AGENT`. */
-async function started(clockB?: { now: number }) {
+async function started(clockB?: TestClock) {
   const worlds = twoWorlds(["t-aaaa1111"], clockB);
   const { a, b } = worlds;
   await a.commands.submit({
@@ -69,10 +75,14 @@ async function started(clockB?: { now: number }) {
   return worlds;
 }
 
-/** Both clocks move on by one watch interval. */
+/** Both computers' clocks, wall and elapsed, move on by one watch interval. */
 const later = (worlds: Worlds, ms = SHARE_FILE_WATCH_MS) => {
   worlds.a.clock.now += ms;
-  if (worlds.b.clock !== worlds.a.clock) worlds.b.clock.now += ms;
+  worlds.a.clock.elapsed += ms;
+  if (worlds.b.clock !== worlds.a.clock) {
+    worlds.b.clock.now += ms;
+    worlds.b.clock.elapsed += ms;
+  }
 };
 
 const refusal = (
@@ -214,7 +224,7 @@ test("a driver renews while it watches, so its lock never lapses", async () => {
 test.each([0, -86_400_000, 86_400_000])(
   "a vanished World stops first and lapses later, its clock %i ms off",
   async (skew) => {
-    const worlds = await started({ now: 1_000_000_000 + skew });
+    const worlds = await started({ now: 1_000_000_000 + skew, elapsed: 7 });
     const { a, b } = worlds;
     await a.driving.commands.submit(take(SHELL));
     await b.observe(PANES);
@@ -270,13 +280,14 @@ test("a renewal that lands between the check and the write keeps the terminal", 
 });
 
 test("a clock set back never lengthens a lock or shortens a wait", async () => {
-  const worlds = await started({ now: 500_000 });
+  const worlds = await started({ now: 500_000, elapsed: 500_000 });
   const { a, b } = worlds;
   await a.driving.commands.submit(take(SHELL));
   await b.observe(PANES);
   a.clock.now -= 5_000;
   expect(refusal(a, SHELL)).not.toBeNull();
   b.clock.now += SHARE_FILE_WATCH_MS;
+  b.clock.elapsed += SHARE_FILE_WATCH_MS;
   await b.observe(PANES);
   b.clock.now -= 400_000;
   expect(await b.driving.commands.submit(take(SHELL, 1))).toMatchObject({
@@ -478,4 +489,167 @@ test("commands are parsed strictly; another kind is left alone", () => {
     { ...agree(AGENT), value: { scopes: ["drive:prompt"] } },
   ])
     expect(() => parseShareDriverCommand(bad)).toThrow("not valid");
+});
+
+test("another World's wall clock running ahead never lapses a lock early (R2-C4)", async () => {
+  const worlds = await started({ now: 1_000, elapsed: 1_000 });
+  const { a, b } = worlds;
+  await a.driving.commands.submit(take(SHELL));
+  await b.observe(PANES);
+  // Only Dev B's wall clock steps on: its elapsed time stays below the hold.
+  b.clock.now += 10 * DRIVE_LAPSE_MS;
+  const at = await b.observe(PANES);
+  expect(at.terminals[0]?.driver?.lapsed).toBe(false);
+  expect(await b.driving.commands.submit(take(SHELL, 1))).toMatchObject({
+    state: "refused",
+    detail: "Dev A is driving this terminal; one driver at a time.",
+  });
+  expect(refusal(a, SHELL)).toBeNull();
+  // Elapsed time moves on for both, and Dev A's World renews nothing.
+  for (let waited = 0; waited <= DRIVE_LAPSE_MS; ) {
+    later(worlds);
+    waited += SHARE_FILE_WATCH_MS;
+    await b.observe(PANES);
+    const took = await b.driving.commands.submit(take(SHELL, 1));
+    if (took.state === "stored") {
+      expect(waited).toBeGreaterThanOrEqual(DRIVE_LAPSE_MS);
+      expect(refusal(a, SHELL)).not.toBeNull();
+      expect(refusal(b, SHELL)).toBeNull();
+      return;
+    }
+    expect(refusal(a, SHELL) === null && refusal(b, SHELL) === null).toBe(
+      false,
+    );
+  }
+  throw new Error("Dev B never took the lapsed terminal");
+});
+
+test.each([
+  ["a wall clock set forward", 5_000, 0],
+  ["a suspend", DRIVE_HOLD_MS, 0],
+  ["a wall clock set back", -5_000, 0],
+])(
+  "%s drops this World's own hold until a fresh take (R2-C4)",
+  async (_, wall, elapsed) => {
+    const worlds = await started();
+    const { a, box } = worlds;
+    await a.driving.commands.submit(take(SHELL));
+    expect(refusal(a, SHELL)).toBeNull();
+    a.clock.now += wall;
+    a.clock.elapsed += elapsed;
+    expect(refusal(a, SHELL)).not.toBeNull();
+    // Setting the clock right again doesn't bring the hold back.
+    a.clock.now -= wall;
+    a.clock.elapsed -= elapsed;
+    expect(refusal(a, SHELL)).not.toBeNull();
+    // The next read releases the lock it no longer holds; a take is fresh.
+    later(worlds, SHARE_FILE_WATCH_MS);
+    await a.observe(PANES);
+    expect(await entries(box)).toEqual([]);
+    const [entry] = await entries(box);
+    await a.driving.commands.submit(take(SHELL, entry?.revision ?? 0));
+    expect(refusal(a, SHELL)).toBeNull();
+  },
+);
+
+test("a delayed observation of an older generation writes nothing (R3-7)", async () => {
+  const worlds = await started();
+  const { a, box } = worlds;
+  await a.driving.commands.submit(take(SHELL));
+  later(worlds);
+  // Hold Dev A's next read of the drivers file on generation 3.
+  const run = box.run;
+  let resume = () => {};
+  const held = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  let holding = true;
+  let reached = () => {};
+  const blocked = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  box.run = async (script, ...rest) => {
+    if (holding && script === shareDriversFile.script.read) {
+      holding = false;
+      reached();
+      await held;
+    }
+    return run(script, ...rest);
+  };
+  a.drivers.reconcile();
+  const old = a.scheduler.fire();
+  await blocked;
+  // The container reconnects, and Dev A takes the shell on generation 4.
+  a.reconnect();
+  await a.observe(PANES);
+  const now = { ...BOX, generation: BOX.generation + 1 };
+  const [entry] = await entries(box);
+  expect(
+    await a.driving.commands.submit({
+      ...take(SHELL, entry?.revision ?? 0),
+      entity: { kind: "share_driver", ...now, terminal: SHELL },
+    }),
+  ).toMatchObject({ state: "stored" });
+  const lease = a.drivers.holds.lease(now, SHELL);
+  const writes = box.writes;
+  resume();
+  await old;
+  expect(box.writes).toBe(writes);
+  const [after] = (await shareDriversFile.read(box)).file.terminals;
+  expect(after?.driver?.lease).toBe(lease ?? "missing");
+  await a.observe(PANES);
+  expect(
+    a.gate.refusal({ ...now, terminal: SHELL, kind: "typed", agent: false }),
+  ).toBeNull();
+});
+
+test("a connection published only from cache is never read (R3-7)", async () => {
+  const worlds = twoWorlds();
+  const { a, box } = worlds;
+  let calls = 0;
+  const { run, runInput } = box;
+  box.run = (...args) => {
+    calls += 1;
+    return run(...args);
+  };
+  box.runInput = (...args) => {
+    calls += 1;
+    return runInput(...args);
+  };
+  const stale = [
+    { ...BOX, stale: true, snapshot: { panes: [{ terminal_id: SHELL }] } },
+  ];
+  a.watch.published(stale, DEV_A);
+  const at = a.drivers.published(stale).hosts[0];
+  a.watch.reconcile();
+  a.drivers.reconcile();
+  await a.scheduler.fire();
+  expect(calls).toBe(0);
+  expect(at?.state).toBe("reading");
+});
+
+test("a World that slept while another took over never drives again when its wall clock is set back (R2-C4)", async () => {
+  const worlds = await started({ now: 1_000, elapsed: 1_000 });
+  const { a, b } = worlds;
+  await a.driving.commands.submit(take(SHELL));
+  await b.observe(PANES);
+  // Dev A's computer sleeps seven intervals: its wall clock runs, elapsed
+  // stands; Dev B first reads the lock one interval in.
+  const doze = 7 * SHARE_FILE_WATCH_MS;
+  a.clock.now += doze;
+  for (let interval = 0; interval < 7; interval += 1) {
+    b.clock.now += SHARE_FILE_WATCH_MS;
+    b.clock.elapsed += SHARE_FILE_WATCH_MS;
+    await b.observe(PANES);
+  }
+  const [entry] = await entries(worlds.box);
+  expect(
+    await b.driving.commands.submit(take(SHELL, entry?.revision ?? 0)),
+  ).toMatchObject({ state: "stored" });
+  // Dev A wakes: its first look finds the hold out of range and forgets it.
+  expect(refusal(a, SHELL)).not.toBeNull();
+  // Its wall clock is then set back by as long as it slept.
+  a.clock.now -= doze;
+  expect(refusal(a, SHELL)).not.toBeNull();
+  expect(refusal(b, SHELL)).toBeNull();
 });

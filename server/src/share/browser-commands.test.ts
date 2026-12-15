@@ -113,6 +113,7 @@ test("every driving button's request is admitted and parsed", async () => {
     status: [],
     typing: false,
     reason: "",
+    input: { prompt: null, approve: null, keys: null },
     offers: [],
     people: [],
   };
@@ -136,7 +137,18 @@ test("every people button's request is admitted and parsed", async () => {
   const reply = (sent: Awaited<ReturnType<typeof commands.invite>>) =>
     "reply" in sent ? sent.reply.state : sent.why;
   expect(
-    reply(await commands.invite("box", "dev-b@example.com", ["ask"])),
+    reply(
+      await commands.invite(
+        {
+          connection_id: "box",
+          generation: 1,
+          container_id: "c-1",
+          label: "box",
+        },
+        "dev-b@example.com",
+        ["ask"],
+      ),
+    ),
   ).toBe("stored");
   expect(
     reply(await commands.accept(INVITE, "dev-a@example.com", LOGIN_KEY)),

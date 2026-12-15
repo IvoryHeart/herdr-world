@@ -26,7 +26,7 @@ import type { PeerSend } from "../peer/client";
 import { createPeerHandler } from "../peer/handler";
 import { createPeerListener, type PeerServe } from "../peer/listener";
 import { formatInvite } from "../peer/protocol";
-import { sharedQuestions } from "../peer/questions";
+import { containerInstanceKey, sharedQuestions } from "../peer/questions";
 import { createPeerSessions } from "../peer/sessions";
 import { createShareCommands, type OwnContainer } from "./commands";
 import { type ContainedInstance, createContainment } from "./containment";
@@ -34,6 +34,7 @@ import { createDriveLimits } from "./drive-limits";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
 import { createShareLetters } from "./letters";
+import { sameInviteTarget, shareInviteTargets } from "./invite-targets";
 import { createShareConnections } from "./share-connections";
 import { publishedShare } from "./share-record";
 import { createSharedHosts } from "./shared-hosts";
@@ -64,7 +65,12 @@ export type SharingPorts = {
     method: "world.containers.stop" | "world.containers.destroy",
     params: { engine: string; name: string; id?: string },
   ): Promise<unknown>;
-  questions: Parameters<typeof sharedQuestions>[0];
+  questions: Omit<Parameters<typeof sharedQuestions>[0], "instanceKey">;
+  /**
+   * The engine's immutable id of the container running now for a share
+   * name, from World's published inventory; null when none is known.
+   */
+  instance(container: Pick<ShareRecord, "engine" | "shareId">): string | null;
   publish(): void;
   /** The questions other people's Worlds list changed. */
   lettersChanged(): void;
@@ -195,7 +201,26 @@ export function createSharing(ports: SharingPorts) {
         }
       : null;
   };
-  const questions = sharedQuestions(ports.questions);
+  /** The connections World published last: what the invite targets name. */
+  let published: Parameters<typeof shareInviteTargets>[0]["connections"] = [];
+  /** Where an invitation can go now, as the service decides it. */
+  const eligibility = () =>
+    shareInviteTargets({
+      own: ports.profiles.coreList().flatMap(({ id }) => {
+        const container = ownContainer(id);
+        return container ? [{ connectionId: id, container }] : [];
+      }),
+      instance: ports.instance,
+      connections: published,
+      shares: shares.list(),
+      holds: containment.holds,
+    });
+  /** The key of the instance a share's container runs as now, or null. */
+  const instanceKey = (box: Pick<ShareRecord, "engine" | "shareId">) => {
+    const id = ports.instance(box);
+    return id ? containerInstanceKey({ ...box, id }) : null;
+  };
+  const questions = sharedQuestions({ ...ports.questions, instanceKey });
   const handle = createPeerHandler({
     now: ports.now,
     scheduler: ports.scheduler,
@@ -238,6 +263,7 @@ export function createSharing(ports: SharingPorts) {
     history,
     newUid: newShareUid,
     container: ownContainer,
+    eligible: (target) => sameInviteTarget(target, eligibility()),
     containment,
     publish,
     log,
@@ -302,6 +328,20 @@ export function createSharing(ports: SharingPorts) {
       return container !== null && containment.holds(container);
     },
     commands,
+    /**
+     * Where an invitation can go now, given the connections World publishes
+     * (`share_invite`); create checks its target against this again.
+     */
+    eligibility(connections: typeof published) {
+      published = connections;
+      return eligibility();
+    },
+    /** Where a new question was asked: its container's instance, for its grant. */
+    provenance(connectionId: string | undefined): string[] {
+      const box = connectionId ? ownContainer(connectionId) : null;
+      const key = box && instanceKey(box);
+      return key ? [key] : [];
+    },
     /** Questions asked in containers other people share with this World. */
     letters: letters.asks,
     /** The ways into containers other people share, for World's transports. */
@@ -346,8 +386,12 @@ export type Sharing = ReturnType<typeof createSharing>;
 export type SharingSlot = {
   service: Pick<
     Sharing,
-    "published" | "olderRevokedCount" | "uncontained" | "commands" | "driving"
+    | "published"
+    | "olderRevokedCount"
+    | "uncontained"
+    | "commands"
+    | "driving"
+    | "eligibility"
   > | null;
-  containerKey: SharingPorts["questions"]["containerKey"];
   person: SharingPorts["person"];
 };

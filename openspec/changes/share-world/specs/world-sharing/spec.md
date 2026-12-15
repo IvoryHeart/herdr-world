@@ -294,12 +294,50 @@ When a person who could open pair-box loses `join` or leaves, World SHALL end th
 
 ### Requirement: An answer belongs to the grant it was asked under
 
-Dev B's World SHALL bind a listed question to the share's revision, drop a reply read under an older one, and refuse an answer or dismissal from a view that shows an older one.
+Dev B's World SHALL bind a listed question to the share's revision, drop a reply read under an older one, and refuse an answer or dismissal from a view that shows an older one. Dev A's World SHALL list questions with its own revision of the share (its terms) and SHALL refuse an answer or dismissal that names other terms, checking again at the write that closes the question.
 
 #### Scenario: The share changes while a question is open
 
 - **WHEN** Dev A changes the share after Dev B's view showed a question
 - **THEN** the old view's answer is refused, and the question is listed again if the new grant allows it
+
+#### Scenario: Dev A changes another scope before Dev B's World looks again
+
+- **WHEN** Dev A changes a scope and keeps `ask`, and Dev B answers or dismisses from the view before their World reads the share again
+- **THEN** Dev A's World refuses it under the old terms and the question stays open; listed again, it closes
+
+### Requirement: A shared question stays with its container instance
+
+Dev A's World SHALL show and close, for the other person, only questions asked in the container instance the share's container runs as now. Its list SHALL come in pages that each fit the reply limit.
+
+#### Scenario: A new container under the same name
+
+- **WHEN** a question was left open in a container that was removed, and a new container under that name is shared
+- **THEN** the new grant neither lists the old question nor closes it by its id; reconnecting the original container shows it again
+
+#### Scenario: Many long questions
+
+- **WHEN** sixty questions with long multilingual text are open
+- **THEN** each page fits the reply limit and every question is reached
+
+#### Scenario: A list that arrives late
+
+- **WHEN** a list read before a newer one arrives after it
+- **THEN** the newer list stays shown
+
+### Requirement: An invitation names a container World would share now
+
+World SHALL publish where an invitation can go: each container it would share now, with its connection, runtime generation and the engine's id of the running container. A share SHALL be created only for a target World still publishes, checked again after its listener is up and right before saving. A share's status SHALL read the same in every view and the CLI.
+
+#### Scenario: The container changes while the dialog is open
+
+- **WHEN** Dev A opens Invite, and the container is stopped, made again or reconnected in another window before Dev A sends it
+- **THEN** no share or invitation is made, and the dialog says the container changed
+
+#### Scenario: A share accepted without join
+
+- **WHEN** Dev B accepted a share without `join`
+- **THEN** Settings and `herdr-world ls` both say Dev A has not let Dev B open the container
 
 ### Requirement: The driver lock coordinates Worlds
 

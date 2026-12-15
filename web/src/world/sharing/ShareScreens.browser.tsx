@@ -23,6 +23,7 @@ import {
   tasksOf,
 } from "./shareDrive.fixture";
 import {
+  boxInvite,
   groupedBox,
   INVITE,
   KEY_PRINT,
@@ -128,6 +129,7 @@ async function panel() {
   publish({
     shares: SHARES,
     hostGrouping: HOSTS,
+    shareInvite: boxInvite,
     // The containers as World published them; the panel shows only these.
     shareContainers: publishedInventory([running, demoBox]),
   });

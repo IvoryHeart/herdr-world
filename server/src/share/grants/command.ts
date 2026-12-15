@@ -48,6 +48,12 @@ export const shareCommandInputs = [
     expected: Type.Literal(""),
     value: exactly({
       connection_id: Type.String({ minLength: 1, maxLength: 256 }),
+      /** The runtime generation and container the view's target named. */
+      generation: Type.Integer({
+        minimum: 0,
+        maximum: Number.MAX_SAFE_INTEGER,
+      }),
+      container_id: Type.String({ minLength: 1, maxLength: 128 }),
       person: login,
       scopes,
     }),
@@ -101,6 +107,8 @@ export type ShareCommand =
       id: string;
       field: "create";
       connectionId: string;
+      generation: number;
+      containerId: string;
       person: string;
       scopes: ShareScope[];
     }
@@ -175,6 +183,8 @@ export function parseShareCommand(params: unknown): ShareCommand | null {
       id: params.id,
       field: "create",
       connectionId: params.value.connection_id,
+      generation: params.value.generation,
+      containerId: params.value.container_id,
       person: person(params.value.person),
       scopes: scopesOf(params.value.scopes),
     };

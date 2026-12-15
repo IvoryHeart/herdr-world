@@ -41,7 +41,9 @@ import {
   olderRevokedLine,
   publishedShareLine,
   RECENT_REVOKED_SHARES,
+  shareStatus,
 } from "../../../shared/shareGrants";
+import { shareRows } from "../../../web/src/world/sharing/sharesModel";
 import { shareTaskLine } from "../../../shared/shareTaskRows";
 import type { Person } from "../../../shared/shareTasks";
 import { cardKey } from "../../../shared/terminalColor";
@@ -1882,7 +1884,7 @@ test("grouping: a shared container's share is published once and every view and 
 /** Dev A's and Dev B's Worlds on one shared container, with a browser each. */
 async function twoSharingWorlds() {
   const box = fakeContainer({ repositories: ["checkout-api"] });
-  const clock = { now: 50_000 };
+  const clock = { now: 50_000, elapsed: 50_000 };
   const shareWorld = (world: string) => {
     const scheduler = fakeScheduler();
     const hosts = {
@@ -1897,6 +1899,7 @@ async function twoSharingWorlds() {
           {
             scheduler,
             now: () => clock.now,
+            elapsed: () => clock.elapsed,
             watching: () => true,
             publish,
           },
@@ -1933,6 +1936,7 @@ async function twoSharingWorlds() {
     ] as const) {
       await replica.refresh();
       clock.now += SHARE_FILE_WATCH_MS;
+      clock.elapsed += SHARE_FILE_WATCH_MS;
       await side.scheduler.fire();
       await replica.refresh();
     }
@@ -2182,9 +2186,22 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
       expect(listed.shares ?? []).toEqual(first);
       for (const share of first!)
         expect(await at.cli(["ls"])).toContain(publishedShareLine(share));
+      // The browser row and the CLI say where each share stands in one way.
+      const lines = (await at.cli(["ls"])).toLowerCase();
+      for (const row of shareRows(first))
+        expect(lines).toContain(row.status.toLowerCase());
+      expect(shareRows(first).map(({ status }) => status)).toEqual(
+        first!.map(shareStatus),
+      );
       return first!;
     };
-    return { at, seen, ...own };
+    /** Where an invitation can go, as every browser has it from World. */
+    const invite = async () => {
+      const [first] = browsers;
+      await first!.refresh();
+      return first!.get().shareInvite!;
+    };
+    return { at, seen, invite, ...own };
   };
   const a = person(sharedContainer, DEV_A_ADDRESS);
   const b = person(twoMachines, DEV_B_ADDRESS);
@@ -2192,18 +2209,25 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
     side.at.world.sharing.service!.commands.submit(parseShareCommand(command)!);
   expect([await a.seen(), await b.seen()]).toEqual([[], []]);
 
+  // World's service says where an invitation can go; the view sends that target.
+  const [target] = (await a.invite()).targets;
+  expect(target).toMatchObject({ connection_id: shareCore.id });
   const made = await submit(a, {
     id: "s-1",
     entity: { kind: "shares" },
     field: "create",
     expected: "",
     value: {
-      connection_id: shareCore.id,
+      connection_id: target!.connection_id,
+      generation: target!.generation,
+      container_id: target!.container_id,
       person: "dev-b@example.test",
       scopes: ["ask", "join"],
     },
   });
   expect(await a.seen()).toMatchObject([{ role: "owner", grant: "offered" }]);
+  // Once shared, the same container is offered to nobody else, in every view.
+  expect(await a.invite()).toMatchObject({ targets: [] });
   expect(
     await submit(b, {
       id: "s-2",
@@ -2249,7 +2273,12 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
   await b.sharing.start();
   const [narrowed] = await a.seen();
   expect(narrowed!.scopes).toEqual(["ask"]);
-  expect((await b.seen())[0]!.scopes).toEqual(["ask"]);
+  const [unopened] = await b.seen();
+  expect(unopened!.scopes).toEqual(["ask"]);
+  // Accepted without join: the browser and the CLI both say so.
+  expect(shareStatus(unopened!)).toBe(
+    "Accepted; dev-a@example.test has not let you open the container",
+  );
   await submit(a, {
     id: "s-4",
     entity: { kind: "share", uid: atA!.uid },
