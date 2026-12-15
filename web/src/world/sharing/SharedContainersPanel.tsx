@@ -195,7 +195,7 @@ export function SharedContainersPanel({
         </p>
       ) : null}
       {error ? (
-        <p className="modal-error shared-containers-retry" role="alert">
+        <p className="modal-error" role="alert">
           {error}{" "}
           <button
             type="button"

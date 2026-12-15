@@ -1,0 +1,31 @@
+/* The share mark and its navigator layout: loaded with every host list at
+   startup, apart from the share dialogs' rules, which load with their lazy
+   panel (ShareDialog.css). */
+
+/* The mark beside a shared container's host in every host list. */
+.world-share-mark {
+  font-size: 11px;
+  opacity: 0.75;
+  margin-left: 6px;
+}
+
+/* In the navigator the host's name wraps and the mark takes its own line, so
+   the share's name is never cut short. */
+.world-navigator-host:has(.world-share-mark) {
+  flex-wrap: wrap;
+}
+
+.world-navigator-host:has(.world-share-mark) > svg {
+  flex: none;
+}
+
+.world-navigator-host:has(.world-share-mark) > .ws-label {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.world-navigator-host > .world-share-mark {
+  flex-basis: 100%;
+  order: 1;
+  margin-left: 44px;
+}
