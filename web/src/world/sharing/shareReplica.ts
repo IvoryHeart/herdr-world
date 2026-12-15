@@ -14,6 +14,8 @@ export type ShareReplica = {
   shareDrivers?: unknown;
   /** Each share with another person (shared/shareGrants.ts). */
   shares?: PublishedShare[];
+  /** How many older revoked shares World keeps outside `shares`. */
+  sharesOlderRevoked?: number;
   /** The shared containers on this computer's engines and the image build (shared/shareContainers.ts). */
   shareContainers?: WorldShareContainers;
 };

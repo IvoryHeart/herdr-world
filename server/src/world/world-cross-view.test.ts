@@ -37,7 +37,11 @@ import {
   shareDriversOf,
   sharedTerminalLine,
 } from "../../../shared/shareDrivers";
-import { publishedShareLine } from "../../../shared/shareGrants";
+import {
+  olderRevokedLine,
+  publishedShareLine,
+  RECENT_REVOKED_SHARES,
+} from "../../../shared/shareGrants";
 import { shareTaskLine } from "../../../shared/shareTaskRows";
 import type { Person } from "../../../shared/shareTasks";
 import { cardKey } from "../../../shared/terminalColor";
@@ -176,6 +180,7 @@ import {
   fakeTailnet,
   shareWorld,
 } from "../share/grants/testing/worlds";
+import { acceptedShare } from "../share/peer/testing/shares";
 import { type ShareSource, shareSource } from "../share/source";
 import { SHARE_FILE_WATCH_MS } from "../share/state-watch";
 import { fakeContainer, fakeScheduler } from "../share/testing/container";
@@ -2263,6 +2268,59 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
     "share.revoke",
   ]);
   await b.sharing.stop();
+});
+
+/**
+ * R2-B8: revoked shares stay stored for good, but `world.snapshot` carries
+ * only the live ones and the most recently revoked; every browser and the CLI
+ * show that same window and the count of the older ones, which
+ * `world.shares.revoked` still reads from storage.
+ */
+test("shares: past the recent window, older revoked shares leave the snapshot but stay stored and readable", async () => {
+  const at = service(sharedContainer);
+  const own = shareWorld(fakeTailnet(), DEV_A_ADDRESS, {
+    ledger: () => at.ledger,
+    publish: () => at.world.publishWorld(),
+  });
+  at.world.sharing.service = own.sharing;
+  const uid = (n: number) => `s-${String(n).padStart(26, "0")}`;
+  const stored = RECENT_REVOKED_SHARES + 5;
+  for (let n = 1; n <= stored; n += 1) {
+    own.clock.now = n;
+    await own.shares.put(0, {
+      ...acceptedShare(),
+      uid: uid(n),
+      shareId: `old-${n}`,
+      generation: 2,
+      state: "revoked",
+      grant: { ...acceptedShare().grant, state: "revoked" },
+    });
+  }
+  const windows = [browser(at.reply), browser(at.reply)];
+  const shown = await Promise.all(
+    windows.map(async (replica) => {
+      await replica.refresh();
+      return replica.get();
+    }),
+  );
+  expect(shown[1]!.shares).toEqual(shown[0]!.shares);
+  expect(shown[0]!.shares).toHaveLength(RECENT_REVOKED_SHARES);
+  for (const replica of shown) expect(replica.sharesOlderRevoked).toBe(5);
+  const listed = JSON.parse(await at.cli(["ls", "--json"])).result;
+  expect(listed.shares).toEqual(shown[0]!.shares);
+  expect(listed.shares_older_revoked).toBe(5);
+  expect(await at.cli(["ls"])).toContain(olderRevokedLine(5));
+  // Nothing left storage, and the older ones are one read away.
+  expect(own.shares.list()).toHaveLength(stored);
+  const older = own.sharing.olderRevoked(0);
+  expect(older.total).toBe(5);
+  expect(older).not.toHaveProperty("next");
+  const everyUid = [
+    ...shown[0]!.shares!.map((share) => share.uid),
+    ...older.shares.map((share) => share.uid),
+  ];
+  expect(new Set(everyUid).size).toBe(stored);
+  expect(older.shares.every((share) => share.state === "revoked")).toBe(true);
 });
 
 /**

@@ -320,6 +320,7 @@
   "rpc:world.profiles.get": "allow deny deny deny deny deny deny deny",
   "rpc:world.profiles.save": "allow deny deny deny deny deny deny deny",
   "rpc:world.shares.invite": "allow deny deny deny deny deny deny deny",
+  "rpc:world.shares.revoked": "allow deny deny deny deny deny deny deny",
   "rpc:world.snapshot": "allow deny deny deny deny deny deny deny",
   "rpc:world.town_master.set": "allow deny deny deny deny deny deny deny",
   "rpc:world.usage.analytics": "allow deny deny deny deny deny deny deny",

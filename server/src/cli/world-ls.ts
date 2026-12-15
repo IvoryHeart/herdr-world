@@ -7,6 +7,7 @@ import {
 } from "../../../shared/shareContainers";
 import type { ShareDriversAt } from "../../../shared/shareDrivers";
 import {
+  olderRevokedLine,
   type PublishedShare,
   publishedShareLine,
 } from "../../../shared/shareGrants";
@@ -63,6 +64,8 @@ export type LsResult = {
   }[];
   /** Each share with another person, as World published it. */
   shares?: PublishedShare[];
+  /** How many older revoked shares World keeps outside `shares`. */
+  shares_older_revoked?: number;
   /** The shared containers on this computer's engines, as World published them. */
   share_containers?: WorldShareContainers;
   hosts: {
@@ -84,6 +87,7 @@ export function lsHuman({
   buildings,
   groups,
   shares = [],
+  shares_older_revoked = 0,
   share_containers,
   hosts,
 }: LsResult) {
@@ -164,8 +168,14 @@ export function lsHuman({
           ),
         ]
       : []),
-    ...(shares.length
-      ? ["Shares", ...shares.map((share) => `  ${publishedShareLine(share)}`)]
+    ...(shares.length || shares_older_revoked
+      ? [
+          "Shares",
+          ...shares.map((share) => `  ${publishedShareLine(share)}`),
+          ...(shares_older_revoked
+            ? [`  ${olderRevokedLine(shares_older_revoked)}`]
+            : []),
+        ]
       : []),
   ].join("\n");
 }

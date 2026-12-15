@@ -64,6 +64,25 @@ pair-box SHALL be started through a placement (version 1: the sharer's own machi
 - **WHEN** neither Docker nor Podman is found
 - **THEN** the share action is unavailable with "No container engine found" and the choices to install one
 
+#### Scenario: The engine changes while Start is confirmed
+
+- **WHEN** a person confirms Start in a dialog that shows Docker, and another window makes Podman World's engine before the command arrives
+- **THEN** the container is started on Docker or refused, never on Podman, and an action on a container names its engine and the engine's full container id, so it never reaches another engine or a container made again under the same name
+
+### Requirement: The container inventory is one published value
+
+World SHALL publish the shared containers it last read from the engines as one value in `world.snapshot`, from one queue of reads with a deadline, so that no older read is published after a newer one; it SHALL carry at most 200 containers in a fixed order with the count of the rest, and the kept volumes of removed containers with the command that removes each. Every browser window and `herdr-world ls` SHALL show only that value.
+
+#### Scenario: A stale read
+
+- **WHEN** a view's list read is slow and a Stop finishes and its read-back is published first
+- **THEN** the slow read is never published over it, and every window and the CLI show the container stopped
+
+#### Scenario: More than 200 containers
+
+- **WHEN** the engines report 201 shared containers
+- **THEN** every view and the CLI show the same first 200 and say that one more is not shown
+
 ### Requirement: Copy in once, push updates by hand from either side
 
 At the share, World SHALL copy in only the chosen items: a git clone of a chosen repository and branch (committed work unless the sharer also picks uncommitted work), chosen Board cards into pair-box's tasks file, chosen memory and skill entries, and chosen files. Each item SHALL pass a secret scan before it enters. After the share, nothing SHALL sync by itself; either person MAY push a newer version of a shared item into pair-box, or pull one into their own World, after seeing the change.
@@ -388,6 +407,12 @@ World SHALL publish, with the share, why its peer endpoint can't open or the sha
 ### Requirement: Shares change only through World commands
 
 Every create, accept, change of scopes, login key, leave and revoke SHALL be a World command checked against the value its view showed, recorded in history before anything changes, and published in `world.snapshot` without any computer, address or port.
+`world.snapshot` SHALL carry every live share and the 16 most recently revoked; older revoked shares SHALL stay stored, be counted in the snapshot and be read through `world.shares.revoked`.
+
+#### Scenario: Many revoked shares
+
+- **WHEN** a World has revoked more shares than the snapshot carries
+- **THEN** every view and the CLI show the same recent ones and the count of the older ones, and every older one is still stored and listed by `world.shares.revoked`
 
 #### Scenario: Scopes narrowed
 

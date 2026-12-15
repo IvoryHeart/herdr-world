@@ -35,4 +35,9 @@ A shared container's workspace volume (the engine's named volume `herdr-world-sh
 #### Scenario: Removing a container
 
 - **WHEN** a person removes a shared container
-- **THEN** its volume, with the tasks and drivers files and every copied item, stays, and the catalog says the person deletes it with the container engine; World has no control that deletes it
+- **THEN** its volume, with the tasks and drivers files and every copied item, stays, and the catalog says the person deletes it with the container engine; World has no control that deletes it, and World's published inventory lists the kept volume with the command that removes it
+
+#### Scenario: The host key's own volume
+
+- **WHEN** a shared container is removed and the engine keeps its host-key volume `herdr-world-share-<share-id>.key`
+- **THEN** the catalog declares that volume separately from the workspace, World says the key is kept, drops the share's host, lists the volume with its removal command, and the next Start removes it before making a new container

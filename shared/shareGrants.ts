@@ -119,6 +119,39 @@ const isPublishedShare = (value: unknown): value is PublishedShare =>
 export const publishedShares = (value: unknown): PublishedShare[] | null =>
   Array.isArray(value) ? value.filter(isPublishedShare) : null;
 
+/**
+ * @internal
+ * How many revoked shares `world.snapshot` carries, the most recently
+ * changed first; older ones stay stored and `world.shares.revoked` reads them.
+ */
+export const RECENT_REVOKED_SHARES = 16;
+
+/** The most rows one `world.shares.revoked` answer carries. */
+export const REVOKED_SHARES_PAGE = 64;
+
+/**
+ * Splits shares into what a snapshot carries (every live share and the
+ * {@link RECENT_REVOKED_SHARES} most recently revoked, in their stored
+ * order) and the older revoked ones, most recent first.
+ */
+export function windowShares<
+  T extends { uid: string; state: ShareState; updatedAt: number },
+>(shares: readonly T[]): { shown: T[]; older: T[] } {
+  const revoked = shares
+    .filter(({ state }) => state === "revoked")
+    .sort(
+      (left, right) =>
+        right.updatedAt - left.updatedAt || left.uid.localeCompare(right.uid),
+    );
+  const older = revoked.slice(RECENT_REVOKED_SHARES);
+  const dropped = new Set(older);
+  return { shown: shares.filter((share) => !dropped.has(share)), older };
+}
+
+/** What `herdr-world ls` and Settings say of the revoked shares not shown. */
+export const olderRevokedLine = (count: number) =>
+  `${count} older revoked ${count === 1 ? "share is" : "shares are"} kept; world.shares.revoked lists them.`;
+
 /** One share in a line, for `herdr-world ls`. */
 export function publishedShareLine(share: PublishedShare): string {
   const place = `Shared container ${share.share_id}`;

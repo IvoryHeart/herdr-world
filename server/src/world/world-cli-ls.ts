@@ -199,6 +199,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
             }
           : {}),
         ...(snapshot.shares?.length ? { shares: snapshot.shares } : {}),
+        ...(snapshot.shares_older_revoked
+          ? { shares_older_revoked: snapshot.shares_older_revoked }
+          : {}),
         ...(snapshot.share_containers &&
         (snapshot.share_containers.containers.length ||
           snapshot.share_containers.retained.length)

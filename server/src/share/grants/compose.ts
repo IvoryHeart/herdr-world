@@ -3,7 +3,11 @@
  * listener the other person's World reaches, the commands that change a
  * share, the minute's check of accepted ones and what World publishes.
  */
-import { SHARE_UID } from "../../../../shared/shareGrants";
+import {
+  REVOKED_SHARES_PAGE,
+  SHARE_UID,
+  windowShares,
+} from "../../../../shared/shareGrants";
 import type { Person } from "../../../../shared/shareTasks";
 import { parseHostKey } from "../../containers/public-keys";
 import { shareContainerName } from "../../containers/share-container";
@@ -266,18 +270,29 @@ export function createSharing(ports: SharingPorts) {
         ? listener.problem()
         : (watch.problem(uid) ?? routes.problem(uid)));
 
+  const present = (share: ShareRecord) =>
+    publishedShare(share, problem(share), connections.connectionOf(share));
+
   return {
-    /** Every share as `world.snapshot` carries it. */
-    published: () =>
-      shares
-        .list()
-        .map((share) =>
-          publishedShare(
-            share,
-            problem(share),
-            connections.connectionOf(share),
-          ),
-        ),
+    /**
+     * The shares `world.snapshot` carries: every live one and the most
+     * recently revoked (R2-B8).
+     */
+    published: () => windowShares(shares.list()).shown.map(present),
+    /** How many older revoked shares are stored and not in the snapshot. */
+    olderRevokedCount: () => windowShares(shares.list()).older.length,
+    /** One page of the older revoked shares, most recent first. */
+    olderRevoked(offset: number) {
+      const { older } = windowShares(shares.list());
+      const page = older.slice(offset, offset + REVOKED_SHARES_PAGE);
+      return {
+        shares: page.map(present),
+        total: older.length,
+        ...(offset + page.length < older.length
+          ? { next: offset + page.length }
+          : {}),
+      };
+    },
     /**
      * Whether a container may still run what somebody shut out started, as
      * stopping it failed: no run may use a person's account there.
@@ -331,7 +346,7 @@ export type Sharing = ReturnType<typeof createSharing>;
 export type SharingSlot = {
   service: Pick<
     Sharing,
-    "published" | "uncontained" | "commands" | "driving"
+    "published" | "olderRevokedCount" | "uncontained" | "commands" | "driving"
   > | null;
   containerKey: SharingPorts["questions"]["containerKey"];
   person: SharingPorts["person"];
