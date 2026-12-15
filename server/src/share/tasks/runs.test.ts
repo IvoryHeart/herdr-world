@@ -5,9 +5,10 @@ import {
   serializeShareTasksFile,
 } from "../../../../shared/shareTasks";
 import { SharedRunRefused } from "../run-env";
+import { gateReads } from "../testing/container";
+import { BOX, DEV_A, DEV_B, twoWorlds } from "../testing/worlds";
 import { shareTasksFile } from "./file";
 import { claimShareTaskRun, settleShareTaskRun } from "./runs";
-import { BOX, DEV_A, DEV_B, twoWorlds } from "../testing/worlds";
 
 /** Dev A's task t-aaaa1111, with Dev B as a helper. */
 async function sharedTask() {
@@ -144,4 +145,40 @@ test("an uncertain start keeps its claim for the watch to settle", async () => {
   await settleShareTaskRun(claim, { status: "uncertain", message: "maybe" });
   expect(await runOf(box)).toMatchObject({ by: DEV_A });
   await settleShareTaskRun(null, { status: "failed" });
+});
+
+test("two claims that read the same digest: one is written, the other meets a conflict, reads again and is refused", async () => {
+  // share-world R2-E3: both production callers hold the same version before
+  // either writes, so only the writer's digest check can keep one run.
+  const { a, b, box } = await sharedTask();
+  const log = gateReads(box, shareTasksFile);
+  const outcomes = await Promise.allSettled([
+    a.runs.claim(BOX, "t-aaaa1111", false),
+    b.runs.claim(BOX, "t-aaaa1111", true),
+  ]);
+  const [first, second] = log;
+  expect(first).toMatchObject({ kind: "read" });
+  expect(second).toEqual(first!);
+  const writes = log.filter((each) => each.kind === "write");
+  expect(writes.map((each) => each.expected)).toEqual([
+    (first as { digest: string }).digest,
+    (first as { digest: string }).digest,
+  ]);
+  expect(writes.map((each) => each.answer).sort()).toEqual([
+    "conflict",
+    "written",
+  ]);
+  // The loser read the file again after its conflict.
+  expect(log.slice(log.indexOf(writes[1]!) + 1)).toContainEqual(
+    expect.objectContaining({ kind: "read" }),
+  );
+  const won = outcomes.findIndex((each) => each.status === "fulfilled");
+  const lost = outcomes[1 - won];
+  expect(lost).toMatchObject({
+    status: "rejected",
+    reason: expect.objectContaining({
+      message: expect.stringContaining("one run at a time"),
+    }),
+  });
+  expect((await runOf(box))?.by).toEqual(won === 0 ? DEV_A : DEV_B);
 });

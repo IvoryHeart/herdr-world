@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { shareDriversOf } from "../../../../shared/shareDrivers";
 import type { SharedInputKind } from "../../../../shared/shareDriverRules";
+import { shareDriversOf } from "../../../../shared/shareDrivers";
 import { SHARE_FILE_WATCH_MS } from "../state-watch";
 import { SHARE_RUN_GRACE_MS } from "../tasks/watch";
+import { gateReads } from "../testing/container";
 import { BOX, DEV_A, DEV_B, twoWorlds } from "../testing/worlds";
 import { parseShareDriverCommand, type ShareDriverCommand } from "./commands";
 import { shareDriversFile } from "./file";
@@ -478,4 +479,38 @@ test("commands are parsed strictly; another kind is left alone", () => {
     { ...agree(AGENT), value: { scopes: ["drive:prompt"] } },
   ])
     expect(() => parseShareDriverCommand(bad)).toThrow("not valid");
+});
+
+test("two takes that read the same digest: one is written, the other meets a conflict, reads again and is refused", async () => {
+  // share-world R2-E3: both Worlds hold the same drivers file before either
+  // writes, so only the writer's digest check keeps one driver.
+  const worlds = await started();
+  const { a, b, box } = worlds;
+  const log = gateReads(box, shareDriversFile);
+  const [fromA, fromB] = await Promise.all([
+    a.driving.commands.submit(take(SHELL)),
+    b.driving.commands.submit(take(SHELL)),
+  ]);
+  const [first, second] = log;
+  expect(first).toMatchObject({ kind: "read" });
+  expect(second).toEqual(first!);
+  const writes = log.filter((each) => each.kind === "write");
+  expect(writes.map((each) => each.expected)).toEqual([
+    (first as { digest: string }).digest,
+    (first as { digest: string }).digest,
+  ]);
+  expect(writes.map((each) => each.answer).sort()).toEqual([
+    "conflict",
+    "written",
+  ]);
+  expect(log.slice(log.indexOf(writes[1]!) + 1)).toContainEqual(
+    expect.objectContaining({ kind: "read" }),
+  );
+  const states = [fromA.state, fromB.state];
+  expect(states.sort()).toEqual(["refused", "stored"]);
+  const winner = fromA.state === "stored" ? a : b;
+  const loser = winner === a ? b : a;
+  expect((await entries(box))[0]?.driver?.by).toEqual(winner.me);
+  expect(refusal(winner, SHELL)).toBeNull();
+  expect(refusal(loser, SHELL)).not.toBeNull();
 });
