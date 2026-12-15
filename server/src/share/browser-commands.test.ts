@@ -144,9 +144,11 @@ test("every people button's request is admitted and parsed", async () => {
           generation: 1,
           container_id: "c-1",
           label: "box",
+          network: "none",
         },
         "dev-b@example.com",
         ["ask"],
+        "none",
       ),
     ),
   ).toBe("stored");

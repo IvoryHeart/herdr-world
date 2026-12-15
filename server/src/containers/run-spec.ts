@@ -13,10 +13,11 @@
 import { posix } from "node:path";
 import type { ContainerEngineId } from "../../../shared/containerEngine";
 import {
+  EGRESS_PROXY_PORT,
   LOGIN_KEY,
   MAX_SHARE_LOGINS,
   NO_DISK_LIMIT_NOTE,
-  NO_NETWORK_NOTE,
+  type ShareNetwork,
 } from "../../../shared/containerShare";
 import { looksLikeSecret } from "../share/secret-scan";
 
@@ -84,7 +85,34 @@ export type ShareRunSpec = {
   tmpfsMb?: number;
   /** Podman only: map the caller's user into the container. */
   podmanKeepId?: boolean;
+  /**
+   * Outbound network (D11). The engine's network is `none` either way:
+   * internet access is World's egress relay on the container's loopback,
+   * which the proxy settings here name, and the label records the choice.
+   */
+  network?: ShareNetwork;
 };
+
+/** The label a container with internet access carries; absent means none. */
+export const NETWORK_LABEL = "herdr-world.network";
+
+/**
+ * Where programs inside find World's egress relay: the variables most tools
+ * read (curl and git read the lower-case ones, npm and bun either). The
+ * container's own loopback stays direct.
+ */
+function egressProxyEnv(): string[] {
+  const proxy = `http://127.0.0.1:${EGRESS_PROXY_PORT}`;
+  const direct = "localhost,127.0.0.1,::1";
+  return [
+    `HTTPS_PROXY=${proxy}`,
+    `https_proxy=${proxy}`,
+    `HTTP_PROXY=${proxy}`,
+    `http_proxy=${proxy}`,
+    `NO_PROXY=${direct}`,
+    `no_proxy=${direct}`,
+  ];
+}
 
 export type RunSpecContext = {
   /** The host home folder, used only to refuse its sensitive folders. */
@@ -393,6 +421,10 @@ export function buildRunCommand(
   }
   const access = accessLabelsAndEnv(spec.users);
   labels.push(...access.labels);
+  const network = spec.network ?? "none";
+  if (network !== "none" && network !== "internet")
+    refuse("The network must be none or internet.");
+  if (network === "internet") labels.push(`${NETWORK_LABEL}=internet`);
 
   const mounts = [
     ...spec.mounts.map((mount) => mountArg(mount, ctx)),
@@ -421,7 +453,8 @@ export function buildRunCommand(
     `--memory-swap=${spec.limits.memoryMb}m`,
     `--cpus=${spec.limits.cpus}`,
     "--ipc=private",
-    // World reaches it only through the engine; nothing else needs a network.
+    // World reaches it only through the engine; nothing else needs a
+    // network. Internet access, when chosen, is World's relay (D11).
     "--network=none",
     ...LOG_LIMIT[spec.engine],
   ];
@@ -431,6 +464,9 @@ export function buildRunCommand(
   argv.push(
     ...access.env,
     ...loginsEnv(spec.logins),
+    ...(network === "internet"
+      ? egressProxyEnv().map((line) => `--env=${line}`)
+      : []),
     ...env,
     ...mounts,
     spec.image,
@@ -450,7 +486,7 @@ export function describeHardening(): string[] {
     "Memory, processor time, the number of processes and the container's log are capped.",
     NO_DISK_LIMIT_NOTE,
     "Only the volumes and folders you allow are visible; your home folder's keys and agent settings never are.",
-    NO_NETWORK_NOTE,
+    "It has no network of its own. With Internet access chosen, World alone carries its programs' web connections to public addresses, and refuses this computer, its local network, its tailnet and every other private address.",
     "It opens no network port: World reaches its login through the container engine, with the keys you listed.",
     "The token a run uses never enters it: World makes that run's model calls from the computer of the person who started it.",
     "No password, key or token is written into the container's definition.",

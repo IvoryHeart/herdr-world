@@ -14,6 +14,7 @@ const sharedContainer = (container: PublishedContainer): SharedContainer => ({
   name: container.name,
   shareId: container.share_id,
   access: container.access,
+  network: container.network,
   image: container.image,
   state: container.state,
   status: container.status,

@@ -95,6 +95,7 @@ test("a stop that fails stays on the share, is tried again, and no one else is l
       connectionId: SHARED.id,
       ...SHARED_TARGET,
       person: "dev-c@example.test",
+      network: "none",
       scopes: ["ask"],
     });
   expect(await again()).toMatchObject({
@@ -190,6 +191,7 @@ test("a removal that failed is retried after a restart as a removal, and only of
       connectionId: SHARED.id,
       ...SHARED_TARGET,
       person: "dev-c@example.test",
+      network: "none",
       scopes: ["join"],
     }),
   ).toMatchObject({ state: "refused" });

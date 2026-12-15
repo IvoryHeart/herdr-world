@@ -60,6 +60,11 @@ export type SharingPorts = {
   connectLogin: ConnectLogin;
   /** A new private folder for one share's known-hosts file. */
   makeFolder(uid: string): string;
+  /** A container's outbound network as World last read it from the engine; null before any read. */
+  networkOf(
+    engine: OwnContainer["engine"],
+    shareId: string,
+  ): import("../../../../shared/containerShare").ShareNetwork | null;
   /** The containers feature's own verbs, by name. */
   containers(
     method: "world.containers.stop" | "world.containers.destroy",
@@ -219,6 +224,7 @@ export function createSharing(ports: SharingPorts) {
         return container ? [{ connectionId: id, container }] : [];
       }),
       instance: ports.instance,
+      network: ({ engine, shareId }) => ports.networkOf(engine, shareId),
       connections: published,
       shares: shares.list(),
       holds: containment.holds,
@@ -271,6 +277,7 @@ export function createSharing(ports: SharingPorts) {
     history,
     newUid: newShareUid,
     container: ownContainer,
+    networkOf: ({ engine, shareId }) => ports.networkOf(engine, shareId),
     eligible: (target) => sameInviteTarget(target, eligibility()),
     containment,
     publish,
@@ -374,7 +381,7 @@ export function createSharing(ports: SharingPorts) {
         throw new Error("That share has no open invitation.");
       const open = await listener.ensure();
       if (!open.ok) throw new Error(open.why);
-      return formatInvite({ uid, ...open.value });
+      return formatInvite({ uid, ...open.value, network: offer.network });
     },
     /** Resolves once both have looked for the first time. */
     async start() {

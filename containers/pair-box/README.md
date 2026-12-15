@@ -57,6 +57,11 @@ The build needs network access (apt, npm, releases.herdr.dev).
   runs, through the engine or a login, goes through it; it drops every Linux
   privilege, sets no-new-privileges and refuses to start the command when it
   is root or still holds one.
+- `egress-relay.mjs.txt`: a share's opt-in internet access (design D11). It is
+  not in the image: World passes it to the image's own node through `exec`
+  (`node --input-type=module -e …`), and it listens on the container's
+  loopback at 3128 as the HTTP proxy the container's `HTTPS_PROXY` names. World
+  decides and makes every connection; the container keeps `--network=none`.
 
 ## Run
 

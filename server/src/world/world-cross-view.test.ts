@@ -2209,6 +2209,8 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
   const submit = (side: typeof a, command: object) =>
     side.at.world.sharing.service!.commands.submit(parseShareCommand(command)!);
   expect([await a.seen(), await b.seen()]).toEqual([[], []]);
+  // Dev A started the container with internet access (D11).
+  a.container.network = "internet";
 
   // World's service says where an invitation can go; the view sends that target.
   const [target] = (await a.invite()).targets;
@@ -2224,6 +2226,7 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
       container_id: target!.container_id,
       person: "dev-b@example.test",
       scopes: ["ask", "join"],
+      network: "internet",
     },
   });
   expect(await a.seen()).toMatchObject([{ role: "owner", grant: "offered" }]);
@@ -2251,8 +2254,12 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
     "scopes",
     "grant",
     "login_key",
+    "network",
   ] as const)
     expect(atB![key]).toEqual(atA![key]);
+  // The invitation said so, and both Worlds publish it.
+  expect(made.invite).toEndWith(".internet");
+  expect(atA!.network).toBe("internet");
   expect(atA!.login_key).toContain("SHA256:");
   // Each World names its own connection to the one container.
   expect(atA!.connection_id).toBe(shareCore.id);
@@ -2267,15 +2274,25 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
   await submit(a, {
     id: "s-3",
     entity: { kind: "share", uid: atA!.uid },
-    field: "scopes",
+    field: "network",
     expected: String(atA!.revision),
+    value: "none",
+  });
+  const [lowered] = await a.seen();
+  await submit(a, {
+    id: "s-3b",
+    entity: { kind: "share", uid: atA!.uid },
+    field: "scopes",
+    expected: String(lowered!.revision),
     value: ["ask"],
   });
   await b.sharing.start();
   const [narrowed] = await a.seen();
   expect(narrowed!.scopes).toEqual(["ask"]);
+  expect(narrowed!.network).toBe("none");
   const [unopened] = await b.seen();
   expect(unopened!.scopes).toEqual(["ask"]);
+  expect(unopened!.network).toBe("none");
   // Accepted without join: the browser and the CLI both say so.
   expect(shareStatus(unopened!)).toBe(
     "Accepted; dev-a@example.test has not let you open the container",
@@ -2294,9 +2311,14 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
   expect(a.at.ledger.get().changes.map(({ command }) => command)).toEqual([
     "share.create",
     "share.accept",
+    "share.network",
     "share.scopes",
     "share.revoke",
   ]);
+  // Dev B's World records the changes it learned, the network among them.
+  expect(b.at.ledger.get().changes.map(({ command }) => command)).toContain(
+    "share.network",
+  );
   await b.sharing.stop();
 });
 
@@ -2411,6 +2433,7 @@ test("share containers: every browser, a second Settings window and the CLI show
     share_id: "demo",
     access: "shared-account",
     logins: [LOGIN_KEY],
+    network: "internet",
   })) as { container: { id: string; name: string } };
   const target = {
     engine: "docker",
@@ -2419,7 +2442,12 @@ test("share containers: every browser, a second Settings window and the CLI show
   };
   await containers.handle("world.containers.list", {});
   expect((await seen())?.containers).toMatchObject([
-    { id: started.container.id, share_id: "demo", state: "running" },
+    {
+      id: started.container.id,
+      share_id: "demo",
+      state: "running",
+      network: "internet",
+    },
   ]);
   // The person stops the container in one window: the engine says so, World
   // reads it back, and the other window and the CLI show it at once.

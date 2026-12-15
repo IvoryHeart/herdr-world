@@ -1,4 +1,11 @@
 import { shareContainerName } from "../../containers/share-container";
+import {
+  createEgressSupervisor,
+  ownAddresses,
+  resolveAll,
+  tcpConnect,
+} from "../../share/egress/supervisor";
+import { startLoginProcess } from "../../share/login/process";
 import { defineFeature, featureKey } from "../contract";
 import { ledgerImageBuildHistory } from "./build-image";
 import { ledgerCopyInHistory } from "./copy-in";
@@ -15,7 +22,32 @@ export const feature = defineFeature({
   requires: [],
   verbs: containersVerbs,
   create(kernel) {
+    /** The active share this World made of a container, if any. */
+    const ownShare = (engine: string, shareId: string) =>
+      kernel.storage.shares
+        ?.list()
+        .find(
+          (share) =>
+            share.role === "owner" &&
+            share.state === "active" &&
+            share.engine === engine &&
+            share.shareId === shareId,
+        ) ?? null;
     const containers = createContainers({
+      // The share's network decides a start again; none names it: the container's own.
+      networkFor: (engine, shareId) =>
+        ownShare(engine, shareId)?.network ?? null,
+      // World's side of each running container's internet access (D11).
+      egress: createEgressSupervisor({
+        start: startLoginProcess,
+        resolve: resolveAll,
+        ownAddresses,
+        connect: tcpConnect,
+        allowed: (engine, shareId) =>
+          (ownShare(engine, shareId)?.network ?? "internet") === "internet",
+        scheduler: kernel.scheduler,
+        log: (message) => kernel.logger.warn(message),
+      }),
       hosts: kernel.profiles,
       sharedWith: (engine, name) =>
         kernel.storage.shares

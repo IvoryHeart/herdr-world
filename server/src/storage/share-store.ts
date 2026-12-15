@@ -16,7 +16,11 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../shared/containerEngine";
-import { SHARE_ID } from "../../../shared/containerShare";
+import {
+  parseShareNetwork,
+  SHARE_ID,
+  type ShareNetwork,
+} from "../../../shared/containerShare";
 import {
   parseShareAccess,
   parseShareRole,
@@ -100,6 +104,11 @@ export type ShareChange = {
   engine: ContainerEngineId;
   shareId: string;
   access: ShareAccess;
+  /**
+   * The container's outbound network, as the other person accepted it or
+   * was last told (D11); changed only by the sharer's `network` command.
+   */
+  network: ShareNetwork;
   /** Starts at 1 and only rises; revoking raises it. */
   generation: number;
   state: ShareState;
@@ -115,6 +124,10 @@ export type ShareRecord = ShareChange & {
   createdAt: number;
   updatedAt: number;
 };
+
+/** Schema 23: each share records its container's outbound network (D11); every earlier one had none. */
+export const shareNetworkMigration = `ALTER TABLE shares ADD COLUMN network TEXT NOT NULL DEFAULT 'none'
+ CHECK(network IN ('none','internet'));`;
 
 /** Whether the grant allows anything now. */
 export const isLiveGrant = (share: ShareRecord): boolean =>
@@ -240,6 +253,7 @@ export function parseShareChange(value: unknown): ShareChange {
     engine: need(parseContainerEngine(of("engine")), "engine"),
     shareId,
     access: need(parseShareAccess(of("access")), "access"),
+    network: need(parseShareNetwork(of("network")), "network"),
     generation: count(of("generation"), 1, "generation"),
     state: need(
       SHARE_STATES.find((each) => each === of("state")),
@@ -282,6 +296,7 @@ type Row = {
   engine: string;
   share_id: string;
   access: string;
+  network: string;
   generation: number;
   state: string;
   port: number;
@@ -306,6 +321,7 @@ const decode = (row: Row): ShareRecord => ({
     engine: row.engine,
     shareId: row.share_id,
     access: row.access,
+    network: row.network,
     generation: row.generation,
     state: row.state,
     port: row.port,
@@ -350,6 +366,7 @@ const withoutContainment = ({
   generation,
   state,
   port,
+  network,
   grant,
 }: ShareChange) =>
   JSON.stringify([
@@ -361,6 +378,7 @@ const withoutContainment = ({
     generation,
     state,
     port,
+    network,
     grant,
   ]);
 
@@ -429,10 +447,10 @@ export function writeShare(
       updatedAt: at,
     };
     db.query(
-      `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at,containment)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET
+      `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at,network,containment)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET
        generation=excluded.generation, state=excluded.state, port=excluded.port,
-       revision=excluded.revision, updated_at=excluded.updated_at,
+       revision=excluded.revision, updated_at=excluded.updated_at, network=excluded.network,
        containment=excluded.containment`,
     ).run(
       saved.uid,
@@ -446,6 +464,7 @@ export function writeShare(
       saved.revision,
       saved.createdAt,
       saved.updatedAt,
+      saved.network,
       saved.containment ? JSON.stringify(saved.containment) : null,
     );
     db.query(

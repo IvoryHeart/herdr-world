@@ -87,6 +87,9 @@ export function createIncomingShareCalls(
       const member = memberOf(offered, said.member, me);
       const loginKey = keyOf(offered, said.loginKey);
       const first = offered.grant.state !== "accepted";
+      // Accepted only with the network the person was shown (D11).
+      if (first && said.network !== null && said.network !== offered.network)
+        throw new PeerRefusal("network_changed");
       if (
         !first &&
         loginKey === offered.grant.loginKey &&

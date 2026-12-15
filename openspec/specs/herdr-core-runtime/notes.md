@@ -137,6 +137,17 @@
   frame. `bun run test --live
   server/src/share/broker/broker.live.test.ts` runs the image's real agent
   against a stand-in provider on Docker)
+- `server/src/share/egress/`, `containers/pair-box/egress-relay.mjs.txt` (share-world
+  D11: a share's opt-in internet access. The container keeps
+  `--network=none`; `run-spec.ts` adds the `herdr-world.network=internet`
+  label and the proxy variables, `supervisor.ts` keeps one relay per running
+  container with that label through `docker|podman exec -i -u box … node -e`,
+  following the inventory's reads, `egress.ts` carries each connection under
+  a window and `policy.ts` lets only public addresses through, checked after
+  World resolves the name. `start_again` makes a container anew when only its
+  network differs from its share's (`placement.ts`, `container-check.ts`).
+  `bun run test --live server/src/share/egress/egress.live.test.ts` checks it
+  on Docker with the image as built)
 - `server/src/herdr-core/host-runtime.ts`
 - `server/src/herdr-core/host-runtime.test.ts`
 - `server/src/herdr-core/town-move.ts`
@@ -173,6 +184,11 @@
   release-walk core download and receipt version)
 - `scripts/check-homebrew-runtime.rb` (Homebrew install acceptance fixture)
 - `server/src/herdr-core/`
+- `server/src/rpc/core.ts` (share-world: the shared-container launch, qualified by connection and generation, with the task claim and the run broker)
+- `server/src/share/shared-run-program.ts`
+- `server/src/share/broker/` (per-run model relay)
+- `server/src/share/tasks/runs.ts`
+- `server/src/rpc/core.test.ts`
 
 **Pitfalls:**
 

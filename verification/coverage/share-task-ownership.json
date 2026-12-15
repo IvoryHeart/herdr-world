@@ -1,0 +1,82 @@
+{
+  "id": "share-task-ownership",
+  "area": "Share task ownership, handover and task-bound runs in a shared container",
+  "owner": "server/src/share/tasks/runs.ts",
+  "requirement": "openspec/changes/share-world/specs/world-sharing/spec.md",
+  "properties": "One owner, changed only when the person it was offered to accepts and never while a run is recorded or live; two accounts never run a task at once and every live terminal belongs to the claim the file records; a run is the owner's own or a helper's recorded as help; a dispatched launch is released only on evidence (its launcher's confirmation that no terminal was created or that its terminal was stopped, or a snapshot showing its bound terminal ended), never on a grace period alone; a bind or release lands only on its own claim; every write is compare-and-swap on the tasks file's digest",
+  "existingTests": [
+    "quint/share-task-ownership.test.ts",
+    "quint/share-verification.test.ts",
+    "server/src/share/tasks/runs.test.ts",
+    "server/src/share/tasks/watch.test.ts",
+    "server/src/share/tasks/file.test.ts",
+    "server/src/share/tasks/commands.test.ts",
+    "server/src/rpc/core.test.ts",
+    "server/src/herdr-core/operations.test.ts"
+  ],
+  "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/1836",
+  "status": "pending",
+  "technique": "design-model-with-production-replay",
+  "assessment": "Bounded model of one task, two Worlds reading and compare-and-swap writing one tasks file, and one launch attempt per person whose terminal, outcome and cleanup arrive separately or never, under a core snapshot that lags. Fifteen named scenarios pass; three seeds of 2,000 simulated runs of up to 30 steps check the safety invariant. Two model controls (no compare-and-swap; release of an unbound claim without evidence) give counterexamples. All fifteen scenarios replay through two Worlds' real task commands, run claims, launch settlement and watches on a fake container answering the real tasks-file scripts, asserting each step's answer and the owner, offer, helpers and run tracked from the scenario. Three production mutants (accept during a run, a second run, an accept answered stored without changing the owner) are rejected at their named steps.",
+  "remaining": "Independent review. Sampling, not exhaustive. Fixture limits: the container is a fake that answers the real scripts with the same compare-and-swap rule; the real write script runs against a scratch folder in server/src/share/tasks/file.test.ts, with a stand-in for flock on hosts without util-linux; inside the pair-box image only a manual Docker check exercises it. Launch outcomes are driven through settleShareTaskRun and the claim, not through a live herdr-core; server/src/rpc/core.test.ts covers lost prompt and cleanup against the fake core. Pending engine evidence: Docker and Podman runs of the image's scripts in CI. The R2-C6 claim-id fence (bind and release matched by claim, not timestamp) is checked by runs.test.ts.",
+  "requiredChecks": ["bun run check", "bun run verification:gate"],
+  "partialEvidence": {
+    "models": ["quint/share-task-ownership.qnt"],
+    "contracts": ["verification/contracts/share-task-ownership.md"],
+    "tests": [
+      "quint/share-task-ownership.test.ts",
+      "quint/share-verification.test.ts",
+      "server/src/share/tasks/runs.test.ts",
+      "server/src/share/tasks/watch.test.ts",
+      "server/src/share/tasks/file.test.ts",
+      "server/src/rpc/core.test.ts"
+    ],
+    "checks": ["bun run verification:gate"],
+    "review": "New design contract pending PR review."
+  },
+  "supplementalContracts": [
+    {
+      "requirement": "openspec/changes/share-world/specs/world-sharing/spec.md",
+      "contract": "verification/contracts/share-task-ownership.md",
+      "owners": [
+        "shared/shareTaskRules.ts",
+        "shared/shareTasks.ts",
+        "server/src/share/state-file.ts",
+        "server/src/share/tasks/file.ts",
+        "server/src/share/tasks/commands.ts",
+        "server/src/share/tasks/runs.ts",
+        "server/src/share/tasks/watch.ts",
+        "server/src/share/first-seen.ts",
+        "server/src/rpc/core.ts",
+        "server/src/herdr-core/launch-file.ts",
+        "server/src/herdr-core/operations.ts",
+        "quint/share-task-ownership.ts",
+        "quint/share-verification.ts",
+        "server/src/share/testing/container.ts",
+        "server/src/share/testing/worlds.ts"
+      ],
+      "tests": [
+        "quint/share-task-ownership.test.ts",
+        "quint/share-verification.test.ts",
+        "server/src/share/tasks/runs.test.ts",
+        "server/src/share/tasks/watch.test.ts",
+        "server/src/share/tasks/file.test.ts",
+        "server/src/share/tasks/commands.test.ts",
+        "server/src/rpc/core.test.ts",
+        "server/src/herdr-core/operations.test.ts"
+      ]
+    },
+    {
+      "requirement": "openspec/changes/share-world/specs/herdr-core-runtime/spec.md",
+      "contract": "verification/contracts/share-task-ownership.md",
+      "owners": [
+        "server/src/rpc/core.ts",
+        "server/src/herdr-core/launch-file.ts"
+      ],
+      "tests": [
+        "server/src/rpc/core.test.ts",
+        "server/src/herdr-core/operations.test.ts"
+      ]
+    }
+  ]
+}

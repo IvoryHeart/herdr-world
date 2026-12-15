@@ -11,9 +11,40 @@ export const CONTAINER_LIMIT_BOUNDS = {
   pids: { min: 64, max: 2_048, default: 512 },
 } as const;
 
+/**
+ * A shared container's outbound network, chosen when it starts and recorded
+ * with its share (design D11): none by default, or the internet through
+ * World, never this computer, its local network or its tailnet.
+ */
+export const SHARE_NETWORKS = ["none", "internet"] as const;
+export type ShareNetwork = (typeof SHARE_NETWORKS)[number];
+
+export const parseShareNetwork = (value: unknown): ShareNetwork | null =>
+  SHARE_NETWORKS.find((network) => network === value) ?? null;
+
+/** What each network setting is called, wherever it is shown. */
+export const SHARE_NETWORK_WORDS: Record<ShareNetwork, string> = {
+  none: "No network",
+  internet: "Internet access",
+};
+
+/**
+ * The container's own loopback port its programs reach the internet through
+ * when the share has internet access: World's egress relay listens there.
+ */
+export const EGRESS_PROXY_PORT = 3128;
+
 /** What having no network means inside, said where a person starts a container (design D11). */
-export const NO_NETWORK_NOTE =
-  "Programs in the container have no network: not the internet, this computer or its local network. Installing packages and using a git remote don't work there; only a run's model calls go out, and World makes them.";
+const NO_NETWORK_NOTE =
+  "Programs in the container have no network: not the internet, this computer or its local network. Installing packages and using a git remote don't work there; ask the person who shares it to copy in what you need. Only a run's model calls go out, and World makes them.";
+
+/** What internet access means inside, said before it is chosen and before a share is accepted (design D11). */
+const INTERNET_NOTE =
+  "Programs in the container reach the internet only through World on the sharer's computer, as web connections (HTTPS, HTTP and git over HTTPS) to public addresses. World refuses this computer, its local network, its tailnet and every other private address, and the container still opens no port. Their traffic leaves from the sharer's internet address, and what they download is not scanned. git over SSH and programs that ignore the HTTPS_PROXY setting don't work.";
+
+/** The note for a network setting. */
+export const networkNote = (network: ShareNetwork): string =>
+  network === "internet" ? INTERNET_NOTE : NO_NETWORK_NOTE;
 
 /** What no engine setting caps: the workspace volume, where copied projects live. */
 export const NO_DISK_LIMIT_NOTE =

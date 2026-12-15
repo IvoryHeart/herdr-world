@@ -174,3 +174,51 @@ export function fakeScheduler() {
     },
   };
 }
+
+/** One read or compare-and-swap write a gated host saw. */
+export type GatedAccess =
+  | { kind: "read"; digest: string }
+  | { kind: "write"; expected: string; answer: string };
+
+/**
+ * Hold the first `callers` reads of `file` on `host` until all of them have
+ * read, so each caller has the same digest before any writes; then record
+ * every read's digest and every write's expected digest and answer, of that
+ * file only. Works on the fake container and on a real script host alike.
+ */
+export function gateReads<H extends ShareHost>(
+  host: H,
+  file: { script: { read: string; write: string } },
+  callers = 2,
+) {
+  const log: GatedAccess[] = [];
+  const read = host.run.bind(host);
+  const write = host.runInput.bind(host);
+  let waiting = callers;
+  let open: () => void = () => {};
+  const allRead = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  host.run = async (script, timeoutMs) => {
+    const answer = await read(script, timeoutMs);
+    if (script !== file.script.read) return answer;
+    log.push({ kind: "read", digest: answer.stdout.split("\n")[0]! });
+    if (waiting > 0) {
+      waiting -= 1;
+      if (waiting === 0) open();
+      await allRead;
+    }
+    return answer;
+  };
+  host.runInput = async (script, input, timeoutMs) => {
+    const answer = await write(script, input, timeoutMs);
+    if (script !== file.script.write) return answer;
+    log.push({
+      kind: "write",
+      expected: input.slice(0, input.indexOf("\n")),
+      answer: answer.stdout.split("\n")[0]!,
+    });
+    return answer;
+  };
+  return log;
+}

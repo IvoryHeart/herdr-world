@@ -10,6 +10,7 @@ import type {
   PublishedShareInvite,
   ShareInviteTarget,
 } from "../../../../shared/shareGrants";
+import type { ShareNetwork } from "../../../../shared/containerShare";
 import type { ShareRecord } from "../../storage/share-store";
 import type { PublishedConnection } from "../state-watch";
 import type { OwnContainer } from "./commands";
@@ -29,6 +30,8 @@ export function shareInviteTargets(input: {
   own: readonly { connectionId: string; container: OwnContainer }[];
   /** The engine's id of the container running now, or null. */
   instance(container: OwnContainer): string | null;
+  /** Its outbound network as World last read it, or null before a read (D11). */
+  network(container: OwnContainer): ShareNetwork | null;
   /** The connections World publishes now. */
   connections: readonly Pick<
     PublishedConnection,
@@ -40,7 +43,8 @@ export function shareInviteTargets(input: {
 }): PublishedShareInvite {
   const running = input.own.flatMap(({ connectionId, container }) => {
     const id = input.instance(container);
-    return id ? [{ connectionId, container, id }] : [];
+    const network = input.network(container);
+    return id && network ? [{ connectionId, container, id, network }] : [];
   });
   const shared = ({ engine, shareId }: OwnContainer) =>
     input.shares.some(
@@ -52,7 +56,7 @@ export function shareInviteTargets(input: {
     );
   const free = running.filter(({ container }) => !shared(container));
   const targets: ShareInviteTarget[] = free.flatMap(
-    ({ connectionId, container, id }) => {
+    ({ connectionId, container, id, network }) => {
       if (input.holds(container)) return [];
       const connection = input.connections.find(
         (each) => each.connection_id === connectionId && !each.stale,
@@ -64,6 +68,7 @@ export function shareInviteTargets(input: {
               generation: connection.generation,
               container_id: id,
               label: container.shareId,
+              network,
             },
           ]
         : [];

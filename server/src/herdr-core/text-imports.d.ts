@@ -19,3 +19,7 @@ declare module "*/Containerfile" {
   const text: string;
   export default text;
 }
+declare module "*/egress-relay.mjs.txt" {
+  const text: string;
+  export default text;
+}

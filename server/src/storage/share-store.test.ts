@@ -15,6 +15,7 @@ import {
   SHARE_CONFLICT,
   type ShareChange,
   shareContainmentUpgrade,
+  shareNetworkMigration,
   shareStoreMigration,
   shareStoreUpgrade,
   writeShare,
@@ -46,6 +47,7 @@ const offered = (n = 1): ShareChange => ({
   engine: "docker",
   shareId: `demo-${n}`,
   access: "shared-account",
+  network: "none",
   generation: 1,
   state: "active",
   port: 4100,
@@ -238,12 +240,13 @@ describe("shares and grants", () => {
   });
 });
 
-test("main's schema 20 upgrades: share tables at 21, key columns at 22, and every existing row kept", () => {
+test("main's schema 20 upgrades: share tables at 21, key columns at 22, the network column at 23, and every existing row kept", () => {
   // Main's last step is the factory Reviewer at 20; this change follows it.
   expect(worldMigrations.indexOf(shareStoreUpgrade) + 1).toBe(21);
   expect(worldMigrations.indexOf(grantKeysUpgrade) + 1).toBe(22);
-  // Then the shared network's 23 (merged separately) and containment, last.
-  expect(worldMigrations.at(-1)).toBe(shareContainmentUpgrade);
+  expect(worldMigrations.indexOf(shareNetworkMigration) + 1).toBe(23);
+  expect(worldMigrations.indexOf(shareContainmentUpgrade) + 1).toBe(24);
+  expect(worldMigrations.length).toBe(24);
   const { db, path } = database(worldMigrations.indexOf(shareStoreUpgrade));
   const version = () =>
     (db.query("PRAGMA user_version").get() as { user_version: number })
@@ -273,7 +276,7 @@ test("main's schema 20 upgrades: share tables at 21, key columns at 22, and ever
     before.map((table) => [table, count(table)] as const),
   );
   migrateWorldDatabase(db, path, worldMigrations, 5);
-  expect(version()).toBe(worldMigrations.length);
+  expect(version()).toBe(24);
   // Nothing of main's went: every table is there with every row.
   expect(tables()).toEqual([...before, "grants", "shares"].sort());
   for (const [table, rows] of Object.entries(kept))
@@ -296,6 +299,7 @@ test("main's schema 20 upgrades: share tables at 21, key columns at 22, and ever
     "host_key",
   ]);
   expect(columns("shares")).toContain("port");
+  expect(columns("shares")).toContain("network");
   // The new tables take a share with its keys and give it back.
   writeShare(db, 0, accepted(1), 7);
   expect(readShares(db)).toEqual([

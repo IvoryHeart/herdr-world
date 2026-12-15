@@ -10,7 +10,9 @@
  * differently; each such field says so.
  */
 import type { ContainerEngineId } from "../../../shared/containerEngine";
+import type { ShareNetwork } from "../../../shared/containerShare";
 import { asRecord } from "./engine-call";
+import { NETWORK_LABEL } from "./run-spec";
 
 type Fields = Record<string, unknown>;
 
@@ -33,6 +35,8 @@ export const runOptions = (argv: readonly string[], name: string) =>
 export type KeptChoices = {
   shareId: string;
   access: string;
+  /** Its outbound network, by its label: internet, or none without one. */
+  network: ShareNetwork;
   logins: string[];
   memoryMb: number;
   cpus: number;
@@ -53,6 +57,7 @@ export function keptChoices(record: Fields): KeptChoices {
   return {
     shareId: String(labels["herdr-world.share"] ?? ""),
     access: String(labels["herdr-world.access"] ?? ""),
+    network: labels[NETWORK_LABEL] === "internet" ? "internet" : "none",
     logins: keys?.slice(LOGINS.length).split("\n") ?? [],
     memoryMb: Number(host.Memory) / MB,
     cpus: Number(host.NanoCpus) / 1e9,
@@ -203,6 +208,9 @@ const isEmpty = (value: unknown) =>
 const hidden = (host: Fields, field: string) =>
   !Array.isArray(host[field]) || host[field].length > 0;
 
+/** What `differenceFrom` says when only the outbound network setting differs. */
+export const NETWORK_DIFFERENCE = "its network setting";
+
 /**
  * The first thing that differs between a container and the `run` command
  * World would give, in words that finish "… differs", or null when every
@@ -215,8 +223,9 @@ export function differenceFrom(
 ): string | null {
   const config = fieldsOf(record.Config);
   const host = fieldsOf(record.HostConfig);
+  const labels = fieldsOf(config.Labels);
   const one = (name: string) => runOptions(argv, name)[0] ?? "";
-  const worldLabels = Object.entries(fieldsOf(config.Labels))
+  const worldLabels = Object.entries(labels)
     .filter(([key]) => key.startsWith("herdr-world."))
     .map(([key, value]) => `${key}=${value}`);
   const megabytes = (name: string) => Number.parseInt(one(name), 10) * MB;
@@ -228,6 +237,15 @@ export function differenceFrom(
   const checks: [what: string, same: boolean][] = [
     // First: a container from an older World still has an open network.
     ["its network", host.NetworkMode === one("network")],
+    // Before the other labels: internet access is never reused as none, or
+    // the reverse (D11).
+    [
+      NETWORK_DIFFERENCE,
+      (labels[NETWORK_LABEL] ?? "") ===
+        (runOptions(argv, "label")
+          .find((label) => label.startsWith(`${NETWORK_LABEL}=`))
+          ?.slice(NETWORK_LABEL.length + 1) ?? ""),
+    ],
     ["its name", String(record.Name).replace(/^\//, "") === one("name")],
     ["its labels", sameSet(worldLabels, runOptions(argv, "label"))],
     ["its image", config.Image === argv.at(-1)],

@@ -1,13 +1,8 @@
 ## ADDED Requirements
 
-### Requirement: The shared host in Town and the World view
+### Requirement: A shared host is marked as shared in every view
 
-A shared host SHALL appear in both Worlds as its own building in Town and its own island in the World view, marked as shared, with the other person's name, the access mode, each agent's and task's owner and the current driver. A ferry, not a bridge, SHALL reach it in the World view. Starting, offline and revoked states SHALL look different. Every mark SHALL come from the published snapshot.
-
-#### Scenario: Dev B's view
-
-- **WHEN** Dev B opens the World view after accepting the share
-- **THEN** pair-box is an island reached by a ferry, its characters are tagged Dev A or Dev B, and the same marks appear in Town and in `herdr-world ls`
+A shared host SHALL appear in Town as its own building marked as shared, with its access mode, and every other view and `herdr-world ls` SHALL show the same mark. Every mark SHALL come from the published snapshot.
 
 #### Scenario: The owner's own shared container
 
@@ -19,3 +14,12 @@ A shared host SHALL appear in both Worlds as its own building in Town and its ow
 
 - **WHEN** a published share names a role or access mode World does not know
 - **THEN** the replica drops that share and keeps the host, and no view shows a mark for it
+
+### Requirement: The shared host's island, people and states
+
+A shared host SHALL appear in both Worlds as its own island in the World view, reached by a ferry, not a bridge, with the other person's name, each agent's and task's owner and the current driver, in Town as well. Starting, offline and revoked states SHALL look different. Every mark SHALL come from the published snapshot.
+
+#### Scenario: Dev B's view
+
+- **WHEN** Dev B opens the World view after accepting the share
+- **THEN** pair-box is an island reached by a ferry, its characters are tagged Dev A or Dev B, and the same marks appear in Town and in `herdr-world ls`

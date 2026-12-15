@@ -6,6 +6,10 @@
  * Only a public key is ever sent; the private one stays where the person's
  * own SSH keeps it, and World neither asks for it nor reads it.
  */
+import {
+  SHARE_NETWORK_WORDS,
+  type ShareNetwork,
+} from "../../../../shared/containerShare";
 import { type Person, samePerson } from "../../../../shared/shareTasks";
 import { keyFingerprint } from "../../containers/public-keys";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
@@ -62,6 +66,8 @@ export function createReceivedShares(
   async function acceptAt(
     to: PeerTarget,
     loginKey: string | null,
+    /** What the invitation showed; a key given later asks for none. */
+    network: ShareNetwork | null = null,
   ): Promise<ShareTerms | ShareOutcome> {
     let me: Person | null;
     try {
@@ -72,6 +78,7 @@ export function createReceivedShares(
     if (!me) return refused("This World has no name to accept a share with.");
     const reply = await callPeer(ports, to, "share.accept", {
       member: me,
+      ...(network ? { network } : {}),
       ...(loginKey ? { login_key: loginKey } : {}),
     });
     if (reply.kind === "revoked") return refused("This share was revoked.");
@@ -105,14 +112,26 @@ export function createReceivedShares(
       );
       return outcome;
     };
-    const terms = await acceptAt({ uid, person, node, port }, loginKey);
+    const terms = await acceptAt(
+      { uid, person, node, port },
+      loginKey,
+      invite.network,
+    );
     if ("state" in terms) return fail(terms);
+    // The person accepts the network the invitation showed them, or nothing.
+    if (terms.network !== invite.network)
+      return fail(
+        refused(
+          `The container now has ${SHARE_NETWORK_WORDS[terms.network].toLowerCase()}, not what the invitation said; ask ${person} for a new invitation.`,
+        ),
+      );
     const saved = await store(0, {
       uid,
       role: "recipient",
       engine: terms.engine,
       shareId: terms.share_id,
       access: terms.access,
+      network: terms.network,
       generation: terms.generation,
       state: "active",
       port,

@@ -24,6 +24,7 @@ export const running: SharedContainer = {
   name: "herdr-world-share-pair-box",
   shareId: "pair-box",
   access: "shared-account",
+  network: "none",
   image: "registry.example/pair-box:1",
   state: "running",
   status: "Up 2 hours",

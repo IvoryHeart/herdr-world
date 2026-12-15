@@ -29,6 +29,7 @@ import { runtimeStatusMigration } from "./runtime-status";
 import {
   grantKeysUpgrade,
   shareContainmentUpgrade,
+  shareNetworkMigration,
   shareStoreUpgrade,
 } from "./share-store";
 import { terminalMarksMigration } from "./terminal-marks";
@@ -131,7 +132,7 @@ export const worldMigrations = [
   migrateFactoryReviewer,
   shareStoreUpgrade,
   grantKeysUpgrade,
-  // Schema 23 is the shared network's step, merged separately before this one.
+  shareNetworkMigration,
   shareContainmentUpgrade,
 ] as const;
 

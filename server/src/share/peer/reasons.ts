@@ -12,6 +12,8 @@ const REASONS = {
   other_world:
     "Another World already accepted this share; ask for a new invitation.",
   bad_key: "Their World couldn't read your login key.",
+  network_changed:
+    "The container's network changed since your invitation; ask for a new invitation.",
   question_closed: "This question is already closed or not shared with you.",
   terms_changed:
     "What they share with you changed since this question was shown; look at it again.",

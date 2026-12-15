@@ -6,7 +6,11 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
-import { SHARE_ID } from "../../../../shared/containerShare";
+import {
+  parseShareNetwork,
+  SHARE_ID,
+  type ShareNetwork,
+} from "../../../../shared/containerShare";
 import {
   parseShareAccess,
   type ShareAccess,
@@ -36,6 +40,7 @@ export const changeOf = (share: ShareRecord): ShareChange => ({
   engine: share.engine,
   shareId: share.shareId,
   access: share.access,
+  network: share.network,
   generation: share.generation,
   state: share.state,
   port: share.port,
@@ -64,6 +69,7 @@ export const publishedShare = (
   engine: share.engine,
   share_id: share.shareId,
   access: share.access,
+  network: share.network,
   state: share.state,
   generation: share.generation,
   revision: share.revision,
@@ -86,6 +92,8 @@ export type ShareTerms = {
   engine: ContainerEngineId;
   share_id: string;
   access: ShareAccess;
+  /** The container's outbound network now (D11). */
+  network: ShareNetwork;
   generation: number;
   scopes: ShareScope[];
   /** The sharer as tasks and drivers name them; absent while unknown. */
@@ -101,6 +109,7 @@ export const shareTerms = (
   engine: share.engine,
   share_id: share.shareId,
   access: share.access,
+  network: share.network,
   generation: share.generation,
   scopes: share.grant.scopes,
   ...(me ? { member: me } : {}),
@@ -115,6 +124,9 @@ export function parseShareTerms(value: unknown): ShareTerms | null {
   const engine = parseContainerEngine(terms?.engine);
   const access = parseShareAccess(terms?.access);
   const scopes = parseScopes(terms?.scopes);
+  // A World from before the setting only ever had none.
+  const network =
+    terms?.network === undefined ? "none" : parseShareNetwork(terms.network);
   const { share_id: shareId, generation, member, host_key: key } = terms ?? {};
   const who = member === undefined ? undefined : parsePerson(member);
   const hostKey = key === undefined ? undefined : parseHostKey(key);
@@ -122,6 +134,7 @@ export function parseShareTerms(value: unknown): ShareTerms | null {
     hostKey !== null &&
     engine &&
     access &&
+    network &&
     scopes &&
     typeof shareId === "string" &&
     SHARE_ID.test(shareId) &&
@@ -130,6 +143,7 @@ export function parseShareTerms(value: unknown): ShareTerms | null {
         engine,
         share_id: shareId,
         access,
+        network,
         generation,
         scopes,
         ...(who ? { member: who } : {}),

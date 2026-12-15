@@ -6,6 +6,11 @@
  * the container uses, never a computer, address, port or private key.
  */
 import type { ContainerEngineId } from "./containerEngine";
+import {
+  parseShareNetwork,
+  SHARE_NETWORK_WORDS,
+  type ShareNetwork,
+} from "./containerShare";
 import type { ShareAccess, ShareRole } from "./hostShare";
 import type { Person } from "./shareTasks";
 
@@ -42,6 +47,8 @@ export type PublishedShare = {
   engine: ContainerEngineId;
   share_id: string;
   access: ShareAccess;
+  /** The container's outbound network, as the other person accepted it or was last told. */
+  network: ShareNetwork;
   state: ShareState;
   generation: number;
   /** The value a command carries back as shown. */
@@ -201,6 +208,8 @@ export type ShareInviteTarget = {
   generation: number;
   container_id: string;
   label: string;
+  /** The container's outbound network, which the invitation carries (D11). */
+  network: ShareNetwork;
 };
 
 /** Where invitations can go now, and why nowhere when there are none. */
@@ -218,17 +227,20 @@ export function parseShareInvite(value: unknown): PublishedShareInvite | null {
   const read: ShareInviteTarget[] = [];
   for (const entry of targets) {
     const row = entry && typeof entry === "object" ? entry : null;
-    const [connection, container, label, generation] = [
+    const [connection, container, label, generation, said] = [
       "connection_id",
       "container_id",
       "label",
       "generation",
+      "network",
     ].map((name) => (row ? Reflect.get(row, name) : undefined));
+    const network = parseShareNetwork(said);
     if (
       typeof connection !== "string" ||
       typeof container !== "string" ||
       typeof label !== "string" ||
-      !isCount(generation, 0)
+      !isCount(generation, 0) ||
+      !network
     )
       return null;
     read.push({
@@ -236,9 +248,23 @@ export function parseShareInvite(value: unknown): PublishedShareInvite | null {
       generation,
       container_id: container,
       label,
+      network,
     });
   }
   return { targets: read, why };
+}
+
+/**
+ * The outbound network an invitation says the container has, so the person
+ * sees it before accepting; null for text that doesn't end in one. The
+ * service checks the whole invitation (`server/src/share/peer/protocol.ts`).
+ */
+export function invitationNetwork(text: string): ShareNetwork | null {
+  const parts = text.trim().split(".");
+  const last = parts.at(-1);
+  return parts[0] === "hw1" && parts.length === 5
+    ? parseShareNetwork(last)
+    : null;
 }
 
 /** One share in a line, for `herdr-world ls`. */
@@ -256,7 +282,7 @@ export function publishedShareLine(share: PublishedShare): string {
         ? "offered to"
         : "shared with";
   return [
-    `${place}: ${words} ${who} (${share.scopes.join(", ")})`,
+    `${place}: ${words} ${who} (${share.scopes.join(", ")}); ${SHARE_NETWORK_WORDS[share.network].toLowerCase()}`,
     shareStatus(share),
     ...(share.login_key ? [`login key ${share.login_key}`] : []),
     ...(share.host_key ? [`host key ${share.host_key}`] : []),

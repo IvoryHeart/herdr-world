@@ -23,7 +23,6 @@ const spec = (logins: string[]): ShareRunSpec => ({
       writable: true,
     },
   ],
-  network: { mode: "none" },
   users: { access: "shared-account", user: "box" },
   limits: { memoryMb: 2048, cpus: 2, pids: 512 },
   logins,

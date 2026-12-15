@@ -9,12 +9,13 @@ import type {
   createLegacyConnectionRuntime,
   LegacyConnectionRuntime,
 } from "../connections/runtime";
+import type { LocalProbes } from "../features/integrations/service";
 
 export {
-  systemClock,
-  systemScheduler,
   type Clock,
   type Scheduler,
+  systemClock,
+  systemScheduler,
 } from "./clock";
 
 export type HerdrRuntimeOptions = Parameters<
@@ -28,7 +29,11 @@ export type HerdrAdapter = {
 };
 
 /** Adapters by kind, registered once by the composition root. */
-export type WorldAdapters = { herdr: HerdrAdapter };
+export type WorldAdapters = {
+  herdr: HerdrAdapter;
+  /** Integrations' local probes; absent, the real engines and Tailscale. */
+  probes?: LocalProbes;
+};
 
 /** The registry's Herdr adapter; its runtimes check both sockets once started. */
 export const herdrAdapter: HerdrAdapter = {

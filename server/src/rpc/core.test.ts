@@ -534,6 +534,53 @@ describe("world.core.* answers only the core connection it names", () => {
       });
     });
 
+    test("a launch whose run may not have started keeps the task's claim, bound to its terminal", async () => {
+      // share-world R2-E1, as runs start since R2-A1: the terminal was
+      // created and handing the run to its relay failed. Nobody knows the
+      // run didn't start, so the claim stays: giving it back would let
+      // another run start in the same worktree beside it. It is bound to
+      // that terminal, so the watch gives it back only once that very
+      // terminal ends.
+      const w = await world({ terminalPut: true });
+      const relays: ReturnType<typeof handRelay>[] = [];
+      const runBrokers = createRunBrokers({
+        start() {
+          const relay = handRelay();
+          relays.push(relay);
+          relay.ready();
+          const write = relay.end.write.bind(relay.end);
+          // The relay goes away as World hands it the run.
+          relay.end.write = async (bytes) => {
+            if (bytes[4] === KIND.start) {
+              relay.end.stop();
+              throw new Error("the relay went away");
+            }
+            await write(bytes);
+          };
+          return relay.end;
+        },
+        send: async () => Response.json({}),
+        scheduler: fakeScheduler(),
+        terminal: (at, terminal) =>
+          runTerminalState(w.core.manager)(at, terminal),
+      });
+      brokers.push(runBrokers);
+      const runsOf = taskRuns();
+      const result = await launchOnTask(w, runsOf.shareTasks, {}, runBrokers);
+      expect(runs(w)).toHaveLength(1);
+      expect(JSON.stringify(result)).toContain(
+        "World couldn't start the run in its terminal.",
+      );
+      expect(runsOf.seen.map((each) => (each as unknown[])[0])).toEqual([
+        "claim",
+        "started",
+      ]);
+      expect((runsOf.seen[1] as unknown[])[1]).toBe(
+        (result.reply?.result as { terminal_id?: string }).terminal_id,
+      );
+      expect(relays[0]!.stopped()).toBe(true);
+    });
+
     test("a refused claim starts nothing and says why", async () => {
       const w = await world({ terminalPut: true });
       const runsOf = taskRuns("Dev A is running this task; one run at a time.");

@@ -102,6 +102,7 @@ const share = {
   shareId: "demo",
   logins: [LOGIN_KEY],
   limits: {},
+  network: "none" as const,
 };
 
 test("list, start, stop and remove are understood, an unavailable engine included", async () => {

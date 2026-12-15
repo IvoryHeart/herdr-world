@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { SHARE_NETWORK_WORDS } from "../../../../shared/containerShare";
 import type {
   ShareInviteTarget,
   ShareScope,
 } from "../../../../shared/shareGrants";
 import { InvitationView } from "./InvitationView";
+import { NetworkNote } from "./NetworkField";
 import { ScopeFields } from "./ScopeFields";
 import type { ShareGrantCommands } from "./shareGrantCommands";
 import { checkInvite, type InviteDraft } from "./shareGrantForm";
@@ -49,6 +51,7 @@ export function InviteDialog({
   const problems = submitted && !check.ok ? check.problems : {};
   const set = (patch: Partial<InviteDraft>) =>
     setDraft((now) => ({ ...now, ...patch }));
+  const target = draft.target;
 
   const submit = async () => {
     setSubmitted(true);
@@ -61,6 +64,7 @@ export function InviteDialog({
       check.target,
       check.person,
       check.scopes,
+      check.target.network,
     );
     setBusy(false);
     if ("why" in sent) return setFailure(sent.why);
@@ -158,6 +162,15 @@ export function InviteDialog({
         disabled={busy}
         onChange={(scopes: ShareScope[]) => set({ scopes })}
       />
+      {target ? (
+        <div className="form-field" data-field="network">
+          <span>Network: {SHARE_NETWORK_WORDS[target.network]}</span>
+          <NetworkNote network={target.network} />
+          <small className="share-note">
+            The invitation says so, and they see it before they accept.
+          </small>
+        </div>
+      ) : null}
       <p className="share-note">
         Needs Tailscale installed and signed in on this computer. World shows
         you the invitation next; you give it to them yourself.

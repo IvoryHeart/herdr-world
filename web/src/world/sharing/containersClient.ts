@@ -1,4 +1,5 @@
 import type { ContainerEngineId } from "../../../../shared/containerEngine";
+import type { ShareNetwork } from "../../../../shared/containerShare";
 import { bridge } from "../../api";
 import {
   type ContainersWords,
@@ -29,6 +30,8 @@ export type StartShare = {
   shareId: string;
   logins: string[];
   limits: { memoryMb?: number; cpus?: number; pids?: number };
+  /** Outbound network; none unless the person chose internet access. */
+  network: ShareNetwork;
 };
 
 export type ContainersClient = {
@@ -87,13 +90,14 @@ export function containersClientOver(call: Call): ContainersClient {
   return {
     list: async () =>
       parseContainersWords(await call("world.containers.list", {})),
-    start: async ({ engine, shareId, logins, limits }) =>
+    start: async ({ engine, shareId, logins, limits, network }) =>
       parseStarted(
         await call("world.containers.start", {
           ...on(engine),
           share_id: shareId,
           access: "shared-account",
           logins,
+          network,
           ...(limits.memoryMb === undefined
             ? {}
             : { memory_mb: limits.memoryMb }),

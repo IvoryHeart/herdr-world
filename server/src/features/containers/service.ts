@@ -7,7 +7,11 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
-import { CONTAINER_LIMIT_BOUNDS } from "../../../../shared/containerShare";
+import {
+  CONTAINER_LIMIT_BOUNDS,
+  parseShareNetwork,
+  type ShareNetwork,
+} from "../../../../shared/containerShare";
 import type { ShareAccess } from "../../../../shared/hostShare";
 import {
   boundShareContainers,
@@ -95,6 +99,17 @@ type Ports = {
   publish?: () => void;
   /** Whether this World has an active shared container of its own, a reason to keep looking. */
   hasShares?: () => boolean;
+  /**
+   * The network the active share of a container records, or null when none
+   * names it: what a start again gives it (D11).
+   */
+  networkFor?(engine: ContainerEngineId, shareId: string): ShareNetwork | null;
+  /** Keeps World's egress relay open for each running container with internet access. */
+  egress?: {
+    reconcile(containers: readonly ContainerStatus[]): void;
+    stop(): Promise<void>;
+  };
+
   /**
    * Whether the owner turned sharing on (settings.json `ui.sharing`); absent
    * where a test composes the service on its own.
@@ -231,8 +246,13 @@ export function shareSpec(
       "The share id must be lowercase letters, digits and dashes.",
     );
   const users = usersFor(params.access);
+  const network =
+    params.network === undefined ? "none" : parseShareNetwork(params.network);
+  if (!network)
+    throw new PlacementError("The network must be none or internet.");
   const volume = shareContainerName(shareId);
   return {
+    network,
     engine,
     name: volume,
     image,
@@ -344,6 +364,9 @@ export function createContainers(ports: Ports = {}) {
         unavailable.push({ engine: id, reason: plain(error) });
       }
     }
+    // Every running container with internet access keeps World's relay;
+    // the whole list, not only the published rows (D11).
+    ports.egress?.reconcile(containers);
     return boundShareContainers({
       containers: containers.map(({ shareId, ...container }) => ({
         ...container,
@@ -408,6 +431,9 @@ export function createContainers(ports: Ports = {}) {
           memory_mb: kept.memoryMb,
           cpus: kept.cpus,
           pids: kept.pids,
+          // The share's network wins: a container started with another is
+          // made again with it, never reused (D11).
+          network: ports.networkFor?.(engine, kept.shareId) ?? kept.network,
         },
         engine,
         image,
@@ -568,7 +594,7 @@ export function createContainers(ports: Ports = {}) {
     /** Ends a running image build and the watch; no other call outlives its own timeout. */
     stop: async () => {
       inventory.stop();
-      await build.cancel();
+      await Promise.all([build.cancel(), ports.egress?.stop()]);
     },
     rpc: (async ({ id, method, params, sendError, sendReply }) => {
       try {

@@ -88,9 +88,11 @@ test("a run is cleared when its terminal ends, not before", async () => {
   expect(b.look().hosts[0]?.tasks[0]?.run).toBeUndefined();
 });
 
-test("a claim that never got a terminal is cleared after the grace period", async () => {
+test("a claim that never got a terminal outlives the grace period until its launcher gives it back", async () => {
+  // share-world R2-C6: no terminal in the snapshot is no evidence that the
+  // dispatched launch started nothing; only its launcher's answer is.
   const { a, box, clock } = await withTask();
-  await a.runs.claim(BOX, "t-aaaa1111", false);
+  const claim = await a.runs.claim(BOX, "t-aaaa1111", false);
   a.look([]);
   a.watch.reconcile();
   clock.now += SHARE_RUN_GRACE_MS - 1;
@@ -99,6 +101,8 @@ test("a claim that never got a terminal is cleared after the grace period", asyn
   clock.now += SHARE_FILE_WATCH_MS;
   a.look([]);
   await a.scheduler.fire();
+  expect((await shareTasksFile.read(box)).file.tasks[0]?.run).toBeDefined();
+  await claim.failed("core refused the start");
   expect((await shareTasksFile.read(box)).file.tasks[0]?.run).toBeUndefined();
 });
 
@@ -135,10 +139,12 @@ for (const [name, ahead] of [
   test(`a World whose clock runs ${name} gives a run the same grace, from when it first saw it`, async () => {
     const clockB = { now: 100_000_000 + ahead, elapsed: 0 };
     const { a, b, box } = await withTask(clockB);
-    await a.runs.claim(BOX, "t-aaaa1111", false);
+    const claim = await a.runs.claim(BOX, "t-aaaa1111", false);
+    await claim.started("share-box:7");
+    // The run's terminal has ended, as Dev B's World sees core.
     b.look([]);
     await b.scheduler.fire();
-    // Dev B's World has only just seen the claim: it stays.
+    // Dev B's World has only just seen the run: it stays.
     expect(await runOf(box)).toBeDefined();
     clockB.now += SHARE_RUN_GRACE_MS - 1;
     await b.scheduler.fire();
@@ -150,7 +156,8 @@ for (const [name, ahead] of [
 
 test("a clock set back starts the grace again, and reads go on", async () => {
   const { a, box, clock } = await withTask();
-  await a.runs.claim(BOX, "t-aaaa1111", false);
+  const claim = await a.runs.claim(BOX, "t-aaaa1111", false);
+  await claim.started("share-box:7");
   a.look([]);
   a.watch.reconcile();
   clock.now += SHARE_RUN_GRACE_MS - 1;
@@ -218,4 +225,51 @@ test("a terminal whose write got no answer is written again, and a plain shell i
   clock.now += SHARE_RUN_GRACE_MS;
   await b.scheduler.fire();
   expect(await runOf(box)).toBeUndefined();
+});
+
+test("a dispatched claim whose terminal shows only after the grace keeps the claim, and no second run starts", async () => {
+  // share-world R2-E1: the launch was dispatched but neither World's snapshot
+  // shows its terminal yet. Past the grace, that is no evidence it never
+  // started: the claim stays until its launcher settles it.
+  const { a, b, box, clock } = await withTask();
+  await b.commands.submit({
+    id: "h1",
+    entity: { kind: "share_task", ...BOX, task_id: "t-aaaa1111" },
+    field: "help",
+    expected: "2",
+    value: "",
+  });
+  await a.runs.claim(BOX, "t-aaaa1111", false);
+  for (const world of [a, b]) {
+    world.look([]);
+    world.watch.reconcile();
+    await world.scheduler.fire();
+  }
+  clock.now += SHARE_RUN_GRACE_MS + SHARE_FILE_WATCH_MS;
+  for (const world of [a, b]) {
+    world.look([]);
+    world.watch.reconcile();
+    await world.scheduler.fire();
+  }
+  expect((await shareTasksFile.read(box)).file.tasks[0]?.run?.by).toEqual(
+    DEV_A,
+  );
+  await expect(b.runs.claim(BOX, "t-aaaa1111", true)).rejects.toThrow(
+    "one run at a time",
+  );
+  // The terminal shows at last, in the task's worktree: still Dev A's run.
+  const late = [
+    {
+      terminal_id: "share-box:9",
+      agent: "claude",
+      cwd: "/workspace/tasks/t-aaaa1111",
+    },
+  ];
+  clock.now += SHARE_FILE_WATCH_MS;
+  b.look(late);
+  b.watch.reconcile();
+  await b.scheduler.fire();
+  expect((await shareTasksFile.read(box)).file.tasks[0]?.run?.by).toEqual(
+    DEV_A,
+  );
 });

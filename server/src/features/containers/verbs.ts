@@ -3,6 +3,7 @@ import { CONTAINER_ENGINE_IDS } from "../../../../shared/containerEngine";
 import {
   CONTAINER_LIMIT_BOUNDS,
   SHARE_ID,
+  SHARE_NETWORKS,
 } from "../../../../shared/containerShare";
 import { COPY_IN_ITEMS } from "../../share/copy-in-items";
 import {
@@ -79,6 +80,10 @@ export const containersVerbs = [
       memory_mb: bounded("memoryMb"),
       cpus: bounded("cpus"),
       pids: bounded("pids"),
+      // Outbound network; without it, none (D11).
+      network: Type.Optional(
+        Type.Union(SHARE_NETWORKS.map((network) => Type.Literal(network))),
+      ),
     },
     [USER_ACTION],
   ),
