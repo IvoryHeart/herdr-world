@@ -84,7 +84,7 @@ Current limits describe existing behavior, including existing expiry; this step 
 | world.sqlite: board_spawns | Retained parent/child spawn captures | groups | key (position) | source | RELATION_LIMITS | server/src/storage/world-board.ts |
 | world.sqlite: board_groups | Teams and groups | groups | key (group id) | source | RELATION_LIMITS | server/src/storage/world-board.ts |
 | world.sqlite: board_group_changes | Recent group edits and attribution | groups | key (position) | source | 128 | server/src/storage/world-board.ts |
-| world.sqlite: agent_profiles | Agent launch profiles; body names skills and mcp_servers (names only, never a server definition) | profiles | id | source | 64; 32 names per list | server/src/storage/world-profiles.ts |
+| world.sqlite: agent_profiles | Agent launch profiles; body names skills and mcp_servers (names only, never a server definition); upgrades refresh only the matching former factory Reviewer | profiles | id | source | 64; 32 names per list | server/src/storage/world-profiles.ts |
 | world.sqlite: profile_chimes, profile_store_meta | Chime preferences and profile/master revisions | profiles | singleton | source | 1 each | server/src/storage/world-profiles.ts |
 | world.sqlite: profile_legacy_assignments | Pending old terminal/profile assignments | profiles | position | source | none — user decides | server/src/storage/world-profiles.ts |
 | world.sqlite: profile_imported_connections | Completed runtime assignment imports | profiles | connection_id | source | none — user decides | server/src/storage/world-profiles.ts |
