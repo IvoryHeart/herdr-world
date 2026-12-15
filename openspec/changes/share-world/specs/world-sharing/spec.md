@@ -380,6 +380,11 @@ Dev A's World SHALL carry a login to pair-box only for a live grant with `join`,
 - **WHEN** Dev A revokes, lowers a scope or stops World, Dev B leaves, or Dev A's Tailscale stops
 - **THEN** the login ends at once at both ends and its process on Dev A's computer is killed
 
+#### Scenario: The grant changes while a login connects
+
+- **WHEN** Dev A's World admitted a login and, before its connection is ready, the share is revoked, `join` is taken away, Dev B's login key changes or anything else of the grant is stored again
+- **THEN** no login process starts, the connection closes and its place among the share's logins is free again
+
 ### Requirement: Logins are bounded
 
 Logins at once in a share, the time to start one, the time it may stay quiet and the bytes either World keeps for it SHALL be bounded, and a side that reads slowly SHALL slow the other down.
