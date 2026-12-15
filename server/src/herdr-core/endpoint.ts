@@ -142,6 +142,11 @@ export function remoteCoreEndpointResult(code: number, stdout: string): string {
     );
   if (code === 5)
     throw new CoreUnavailableError("herdr-core is not running on the host");
+  // ssh's own failure, before anything ran on the host.
+  if (code === 255)
+    throw new CoreUnavailableError(
+      "SSH couldn't log in to the host: none of the keys SSH can use here is accepted there, or the host can't be reached",
+    );
   if (code !== 0)
     throw new CoreUnavailableError(
       `reading the remote core.lock failed (${code})`,

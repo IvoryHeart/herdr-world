@@ -151,6 +151,9 @@ describe("remote endpoint over SSH", () => {
   });
 
   test("a host's socket path that ssh would expand is refused", () => {
+    expect(() => remoteCoreEndpointResult(255, "")).toThrow(
+      "SSH couldn't log in to the host",
+    );
     expect(remoteCoreEndpointResult(0, "/run/core/c.sock")).toBe(
       "/run/core/c.sock",
     );

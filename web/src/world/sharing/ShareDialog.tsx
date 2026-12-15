@@ -120,6 +120,9 @@ export function ShareDialog({
             placeholder="ssh-ed25519 AAAA… name@example"
             onChange={(event) => set({ keys: event.target.value })}
           />
+          <small className="share-note">
+            Include one of your own: this World logs in with your SSH keys too.
+          </small>
           {problems.keys ? (
             <small className="modal-error" role="alert">
               {problems.keys}
