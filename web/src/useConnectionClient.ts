@@ -73,6 +73,21 @@ export function connectionClientScopeGeneration(client: ConnectionClientScope) {
   return client.serverRuntimeGeneration ?? client.generation;
 }
 
+/**
+ * A key for UI that must stay mounted while its connection reconnects, such
+ * as Settings: it changes with the connection, not with each runtime
+ * generation, so an offline runtime's retries don't close an open window.
+ */
+export function connectionClientIdentityKey(
+  client: ConnectionClientScope,
+  ...parts: unknown[]
+): string {
+  return JSON.stringify([
+    resourcePresentationScope(client).connectionId,
+    ...parts,
+  ]);
+}
+
 export function connectionClientScopeKey(
   client: ConnectionClientScope,
   ...parts: unknown[]
