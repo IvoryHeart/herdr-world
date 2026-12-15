@@ -172,17 +172,20 @@ Follow the repository's AGENTS.md.
 ## Task
 {{task}}`;
 
+// Preserve the original factory harness identity for the saved Reviewer upgrade.
+export const ORIGINAL_REVIEWER_HARNESS = "codex";
+
 export const STARTER_PROFILES: AgentProfile[] = [
   {
     id: "reviewer",
     name: "Reviewer",
     starter: true,
-    harness: "codex",
+    harness: ORIGINAL_REVIEWER_HARNESS,
     model: "",
     effort: "high",
     permission: "on-request",
     role: "You review pull requests for correctness first, then simplicity. Report findings as P1 to P3 with a failing scenario for each. You never push to the branch you review.",
-    skills: ["code-review"],
+    skills: [],
     mcp_servers: [],
     tools: ["Read", "Grep", "Glob", "Bash"],
     brief: BRIEF,

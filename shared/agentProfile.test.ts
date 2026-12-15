@@ -53,13 +53,13 @@ describe("Profile mapping per harness", () => {
       "-c",
       'model_reasoning_effort="high"',
       "-c",
-      "skills.config=[<every other skill, turned off>]",
-      "-c",
       `developer_instructions=${JSON.stringify(reviewer.role)}`,
     ]);
     // On a host, every other skill is turned off by name.
     expect(
-      launchPlan(reviewer, "reviewer", { codex_other_skills: ["beta"] }).args,
+      launchPlan({ ...reviewer, skills: ["review"] }, "reviewer", {
+        codex_other_skills: ["beta"],
+      }).args,
     ).toContain('skills.config=[{name="beta",enabled=false}]');
     expect(launchPlan({ ...reviewer, tools: ["Edit"] }, "r").args).toContain(
       "workspace-write",
