@@ -218,6 +218,10 @@ export async function runConstrainedVerification(
           `--working-directory=${root}`,
           `--setenv=PATH=${process.env.PATH ?? ""}`,
           ...verificationIdentityEnvironment(),
+          // Under its CPU quota the constrained run keeps one TLC worker and
+          // one check at a time per model, as before local sizing.
+          "--setenv=HERDR_VERIFICATION_TLC_WORKERS=1",
+          "--setenv=HERDR_VERIFICATION_CONTROL_WORKERS=1",
           `--setenv=RESOURCE_EXIT_FILE=${exitFile}`,
           ...(system
             ? [`--uid=${process.getuid!()}`, `--gid=${process.getgid!()}`]
