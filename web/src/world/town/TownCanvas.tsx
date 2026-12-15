@@ -230,8 +230,7 @@ export function TownCanvas({
   roomPins?: RoomPins;
 }) {
   const shellRef = useRef<HTMLDivElement | null>(null);
-  // Every wheel over Town, its cards and controls too (spatial/wheel.ts).
-  const wheel = useSpatialWheelRoot();
+  const wheel = useSpatialWheelRoot(); // every wheel over Town (spatial/wheel.ts)
   const traceRef = useRef(trace);
   traceRef.current = trace;
   if (DEVTOOLS && window.__HERDR_TOWN_RENDERER__)
@@ -244,6 +243,7 @@ export function TownCanvas({
   const busFramed = useRef<(() => void) | null>(null);
   const [failure, setFailure] = useState(false);
   const [ready, setReady] = useState(false);
+  const [contextGeneration, setContextGeneration] = useState(0); // #1815
   const capture = useDrawReadiness("town", shellRef, () =>
     rendererRef.current?.invalidate("capture"),
   );
@@ -561,6 +561,7 @@ export function TownCanvas({
           pending || captureHolding.current ? "materialize/reflow" : undefined,
         ),
       (reason) => capture.current?.invalidate(reason),
+      () => !disposed && setContextGeneration((n) => n + 1),
     )
       .then(async (renderer) => {
         holdPixiSystemTicker();
@@ -610,7 +611,7 @@ export function TownCanvas({
       rendererRef.current?.destroy();
       rendererRef.current = null;
     };
-  }, [view, diff, capture, fitShape]);
+  }, [view, diff, capture, fitShape, contextGeneration]);
 
   // Before the new layout's DOM paints, each building's layer starts where
   // the renderer still draws its building (townBuildingLayers.ts).

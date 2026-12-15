@@ -1,3 +1,4 @@
+import { migrateFactoryReviewer } from "./reviewer-profile-upgrade";
 import { terminalMarksMigration } from "./terminal-marks";
 import type { Database } from "bun:sqlite";
 import {
@@ -122,6 +123,7 @@ export const worldMigrations = [
   placeEntitiesMigration,
   // Apartments reads agent records; the residents tables retire (task 7.5).
   moveResidentsToAgents,
+  migrateFactoryReviewer,
 ] as const;
 
 /** A consistent private rollback copy before any noninitial migration. */
