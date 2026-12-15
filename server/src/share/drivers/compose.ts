@@ -16,8 +16,13 @@ import {
   type ShareDriverCommand,
   type ShareDriverResult,
 } from "./commands";
-import { type SharedInputGate, shareInputCheck } from "./gate";
+import {
+  type SharedInputCheck,
+  type SharedInputGate,
+  shareInputCheck,
+} from "./gate";
 import type { ShareDriverWatch } from "./watch";
+import { withShareActions } from "./actions";
 
 /** See the module note. */
 export function composeShareDrivers(
@@ -34,13 +39,15 @@ export function composeShareDrivers(
   const { watch } = ports;
   const limits = () => ports.limits?.() ?? null;
   const check = shareInputCheck(ports);
-  ports.gate?.open((input) => {
+  /** The one dispatch check: the gate's, then the grant's. */
+  const decide: SharedInputCheck = (input) => {
     const refusal = check(input);
     if (refusal) return refusal;
     // The grant may have been lowered since this World took the terminal.
-    const hold = watch.holds.current(input, input.terminal, ports.now());
+    const hold = watch.holds.current(input, input.terminal, watch.instant());
     return limits()?.scopes(input.connection_id, hold?.scopes ?? []) ?? null;
-  });
+  };
+  ports.gate?.open(decide);
   const commands = createShareDriverCommands({
     ...ports,
     newLease: () => randomName(16),
@@ -56,8 +63,19 @@ export function composeShareDrivers(
       },
     },
     /** Who drives in every shared container. */
-    published: (connections: Parameters<ShareDriverWatch["published"]>[0]) =>
-      watch.published(connections),
+    published: (connections: Parameters<ShareDriverWatch["published"]>[0]) => {
+      const { hosts } = watch.published(connections);
+      return {
+        hosts: hosts.map((host) =>
+          withShareActions(host, {
+            watch,
+            me: ports.me,
+            decide,
+            grant: (id, scopes) => limits()?.scopes(id, scopes) ?? null,
+          }),
+        ),
+      };
+    },
   };
 }
 

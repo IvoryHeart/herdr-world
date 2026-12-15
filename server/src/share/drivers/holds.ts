@@ -8,6 +8,14 @@
  * measured on one World's own clock, and so a World cut off from the
  * container stops before anyone else can start. The difference also covers
  * input the core still holds when the lock runs out (15 s at most).
+ *
+ * Both are elapsed (monotonic) time, never wall time alone: a wall clock set
+ * forward or back can't stretch a hold or shorten another World's wait. A
+ * hold also needs its wall age in range and close to its elapsed age, so a
+ * wall jump or a suspend (wall moves on, elapsed does not) drops it for good:
+ * only a fresh take confirms one again. This assumes a wall clock is not set
+ * back while its computer sleeps, before World checks its lock on waking.
+ * Wall time stays for display and audit.
  */
 
 import type {
@@ -25,6 +33,20 @@ import { type ShareTarget, targetKey } from "../target";
 export const DRIVE_HOLD_MS = 60_000;
 /** How long one beat must stand, as this World sees it, to have lapsed. */
 export const DRIVE_LAPSE_MS = 120_000;
+/**
+ * How far a hold's wall and elapsed ages may differ before it is treated as
+ * a jump or a suspend.
+ * @internal exported for its tests and the model's replay
+ */
+export const DRIVE_CLOCK_SLIP_MS = 2_000;
+
+/** One moment on this World's two clocks. */
+export type DriveInstant = {
+  /** Wall time, for display, audit and the wall-age check. */
+  now: number;
+  /** Elapsed (monotonic) milliseconds from an arbitrary origin. */
+  elapsed: number;
+};
 
 export type DriveHold = {
   lease: string;
@@ -32,11 +54,29 @@ export type DriveHold = {
   /** Whose agent it was taken for; absent for a plain shell. */
   agent?: ShareAgentRun;
   /** When the last confirmed write began; null while the take is sent. */
-  confirmedAt: number | null;
+  confirmedAt: DriveInstant | null;
 };
 
 const holdKey = (target: ShareTarget, terminal: string) =>
   targetKey(target) + factKey(terminal);
+
+/**
+ * Whether a hold confirmed at `from` still lets input go at `to`: elapsed
+ * and wall ages both in [0, DRIVE_HOLD_MS) and within DRIVE_CLOCK_SLIP_MS of
+ * each other. A clock set back can't say how long it has been: not held.
+ * @internal exported for its tests and the model's replay
+ */
+export function holdValid(from: DriveInstant, to: DriveInstant): boolean {
+  const elapsed = to.elapsed - from.elapsed;
+  const wall = to.now - from.now;
+  return (
+    elapsed >= 0 &&
+    elapsed < DRIVE_HOLD_MS &&
+    wall >= 0 &&
+    wall < DRIVE_HOLD_MS &&
+    Math.abs(wall - elapsed) <= DRIVE_CLOCK_SLIP_MS
+  );
+}
 
 /** See the module note. */
 export class DriveHolds {
@@ -59,7 +99,12 @@ export class DriveHolds {
   }
 
   /** The container confirmed this lease in a write that began at `at`. */
-  confirm(target: ShareTarget, terminal: string, lease: string, at: number) {
+  confirm(
+    target: ShareTarget,
+    terminal: string,
+    lease: string,
+    at: DriveInstant,
+  ) {
     const hold = this.holds.get(holdKey(target, terminal));
     if (hold?.lease === lease) hold.confirmedAt = at;
   }
@@ -78,17 +123,24 @@ export class DriveHolds {
     return this.holds.get(holdKey(target, terminal))?.confirmedAt === null;
   }
 
-  /** The lock this World may send input under now, or null. */
+  /**
+   * The lock this World may send input under now, or null. The first check
+   * that finds a confirmed hold out of range on either clock (it ran out, the
+   * wall clock jumped, or the computer slept) forgets it: a wall clock set
+   * back later can't revive it, and only a fresh take brings it back. Its
+   * entry is then released on the next read, as any lock not held.
+   */
   current(
     target: ShareTarget,
     terminal: string,
-    now: number,
+    at: DriveInstant,
   ): DriveHold | null {
-    const hold = this.holds.get(holdKey(target, terminal));
+    const key = holdKey(target, terminal);
+    const hold = this.holds.get(key);
     if (!hold || hold.confirmedAt === null) return null;
-    const age = now - hold.confirmedAt;
-    // A clock set back can't say how long it has been: not held.
-    return age >= 0 && age < DRIVE_HOLD_MS ? hold : null;
+    if (holdValid(hold.confirmedAt, at)) return hold;
+    this.holds.delete(key);
+    return null;
   }
 
   /** The target's confirmed leases: what a read starting now must show. */

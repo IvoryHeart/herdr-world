@@ -14,7 +14,7 @@ import type { ShareRecord } from "../../storage/share-store";
 import type { PublishedConnection } from "../state-watch";
 import type { OwnContainer } from "./commands";
 
-export const INVITE_WHY = {
+const INVITE_WHY = {
   none: "Start a shared container first.",
   shared:
     "Every running container is already shared; revoke a share to invite someone else.",

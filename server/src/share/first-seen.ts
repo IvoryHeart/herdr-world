@@ -6,8 +6,10 @@
  * injected clock, when it first saw a fact, and a later read that still shows
  * the same fact proves it stood that long.
  *
- * The clock is wall time on purpose: it runs on while a computer sleeps. A
- * clock set back starts the wait again, so a wait only ever gets longer.
+ * The caller picks the clock. Drivers pass elapsed (monotonic) time, so a
+ * wall clock set forward never shortens a wait and a suspend only lengthens
+ * it; tasks pass wall time, which runs on while a computer sleeps. A clock
+ * set back starts the wait again, so a wait only ever gets longer.
  */
 export class FirstSeen {
   private readonly at = new Map<string, number>();

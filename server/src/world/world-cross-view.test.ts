@@ -1872,7 +1872,7 @@ test("grouping: a shared container's share is published once and every view and 
 /** Dev A's and Dev B's Worlds on one shared container, with a browser each. */
 async function twoSharingWorlds() {
   const box = fakeContainer({ repositories: ["checkout-api"] });
-  const clock = { now: 50_000 };
+  const clock = { now: 50_000, elapsed: 50_000 };
   const shareWorld = (world: string) => {
     const scheduler = fakeScheduler();
     const hosts = {
@@ -1887,6 +1887,7 @@ async function twoSharingWorlds() {
           {
             scheduler,
             now: () => clock.now,
+            elapsed: () => clock.elapsed,
             watching: () => true,
             publish,
           },
@@ -1923,6 +1924,7 @@ async function twoSharingWorlds() {
     ] as const) {
       await replica.refresh();
       clock.now += SHARE_FILE_WATCH_MS;
+      clock.elapsed += SHARE_FILE_WATCH_MS;
       await side.scheduler.fire();
       await replica.refresh();
     }

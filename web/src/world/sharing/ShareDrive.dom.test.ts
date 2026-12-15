@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 
 if (process.env.SHARE_DRIVE_DOM !== "1") {
   test("share driving controls in an isolated React DOM", async () => {
@@ -25,14 +25,62 @@ if (process.env.SHARE_DRIVE_DOM !== "1") {
     expect(code).toBe(0);
   }, 30000);
 } else {
+  /** A stand-in xterm: records its handlers so a test can type into it. */
+  class FakeTerminal {
+    static last: FakeTerminal | null = null;
+    options: Record<string, unknown>;
+    cols = 80;
+    rows = 24;
+    data: ((data: string) => void) | null = null;
+    keys: ((event: KeyboardEvent) => boolean) | null = null;
+    constructor(options: Record<string, unknown>) {
+      this.options = { ...options };
+      FakeTerminal.last = this;
+    }
+    loadAddon() {}
+    open() {}
+    focus() {}
+    write() {}
+    dispose() {}
+    onData(handler: (data: string) => void) {
+      this.data = handler;
+      return { dispose: () => undefined };
+    }
+    onBinary() {
+      return { dispose: () => undefined };
+    }
+    attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) {
+      this.keys = handler;
+    }
+    /** A key as xterm reports it: dropped while input is disabled. */
+    type(text: string) {
+      this.keys?.({ type: "keydown", key: text } as KeyboardEvent);
+      if (!this.options.disableStdin) this.data?.(text);
+    }
+  }
+  // happy-dom has no ResizeObserver; the float shell only resizes with it.
+  Object.assign(globalThis, {
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+  });
+  mock.module("@xterm/xterm", () => ({ Terminal: FakeTerminal }));
+  mock.module("@xterm/addon-fit", () => ({
+    FitAddon: class {
+      fit() {}
+      proposeDimensions() {
+        return { cols: 80, rows: 24 };
+      }
+    },
+  }));
   const { act, createElement: h } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { ShareDriveBarView } = await import("./ShareDriveBar");
   const { ShareDriveGuard } = await import("./ShareDriveGuard");
   const { shareDriveOf } = await import("./shareDriveModel");
-  const { drivenBy, driversOf, me, other, runningIn, tasksOf } = await import(
-    "./shareDrive.fixture"
-  );
+  const { drivenBy, driversOf, me, other, runningIn, served, tasksOf } =
+    await import("./shareDrive.fixture");
   type ShareReplica = import("./shareReplica").ShareReplica;
   type Commands = Parameters<typeof ShareDriveBarView>[0]["commands"];
   type Gate = Parameters<Parameters<typeof ShareDriveGuard>[0]["children"]>[0];
@@ -45,7 +93,10 @@ if (process.env.SHARE_DRIVE_DOM !== "1") {
     target = shell,
     tasks = tasksOf(),
   ) => {
-    const drive = shareDriveOf({ tasks, drivers }, target);
+    const drive = shareDriveOf(
+      { tasks, drivers: served(drivers, tasks, target) },
+      target,
+    );
     if (!drive) throw new Error("not a shared container");
     return drive;
   };
@@ -100,7 +151,7 @@ if (process.env.SHARE_DRIVE_DOM !== "1") {
     const { commands, calls } = fakeCommands();
     const view = await show(driveFor(driversOf()), commands);
     expect(view.host.textContent).toContain("Nobody is driving.");
-    expect(view.host.textContent).toContain("Drive it to type here");
+    expect(view.host.textContent).toContain("Take this terminal to drive it");
     expect(view.button("Release")).toBeUndefined();
     await view.click("Drive");
     expect(calls).toEqual([
@@ -259,7 +310,10 @@ if (process.env.SHARE_DRIVE_DOM !== "1") {
 
   test("a shared container's terminal cannot be typed into while its controls load, then follows the driver", async () => {
     const view = await guarded(
-      { shareTasks: tasksOf(), shareDrivers: driversOf() },
+      {
+        shareTasks: tasksOf(),
+        shareDrivers: served(driversOf(), tasksOf(), shell),
+      },
       importLoaded,
     );
     const first = view.seen[0];
@@ -268,10 +322,13 @@ if (process.env.SHARE_DRIVE_DOM !== "1") {
     expect(first !== "null" && first?.reason).toContain("Checking who drives");
     const last = view.seen[view.seen.length - 1];
     expect(last !== "null" && last?.typing).toBe(false);
-    expect(view.host.textContent).toContain("Drive it to type here");
+    expect(view.host.textContent).toContain("Take this terminal to drive it");
     view.close();
     const driving = await guarded(
-      { shareTasks: tasksOf(), shareDrivers: driversOf([drivenBy(me)]) },
+      {
+        shareTasks: tasksOf(),
+        shareDrivers: served(driversOf([drivenBy(me)]), tasksOf(), shell),
+      },
       importLoaded,
     );
     const done = driving.seen[driving.seen.length - 1];
@@ -287,6 +344,106 @@ if (process.env.SHARE_DRIVE_DOM !== "1") {
     const last = view.seen[view.seen.length - 1];
     expect(last !== "null" && last?.typing).toBe(false);
     expect(last !== "null" && last?.reason).toContain("Reload the page");
+    view.close();
+  });
+
+  /** The bridge's float verbs, answered by the test; what was sent. */
+  async function fakeFloatBridge() {
+    const { bridge } = await import("../../api");
+    const sent: { method: string; params: unknown }[] = [];
+    let opened: (value: unknown) => void = () => undefined;
+    const patched = bridge as unknown as Record<string, unknown>;
+    patched.call = (method: string, params: unknown) => {
+      sent.push({ method, params });
+      if (method === "world.float.open")
+        return new Promise((resolve) => {
+          opened = resolve;
+        });
+      return Promise.resolve(null);
+    };
+    patched.onStatus = () => () => undefined;
+    patched.onControl = () => () => undefined;
+    return {
+      sent,
+      inputs: () => sent.filter(({ method }) => method === "world.float.input"),
+      open: (address: string) =>
+        opened({ stream: "stream-1", address, created: false }),
+    };
+  }
+
+  /** The room's float shell on the shared container `box`, over `replica`. */
+  async function floatShell(replica: ShareReplica) {
+    const { FloatShellOverlay } = await import(
+      "../../components/FloatShellOverlay"
+    );
+    const { openRoomShell } = await import("../floatShell");
+    const bridge = await fakeFloatBridge();
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const source = { get: () => replica, subscribe: () => () => undefined };
+    await act(async () => {
+      await openRoomShell({
+        runtime: "herdr-core",
+        connectionId: "box",
+        generation: 4,
+        pane: { terminal_id: "t1" },
+        workspaceId: "room-1",
+        label: "Builder",
+      } as unknown as Parameters<typeof openRoomShell>[0]);
+      root.render(
+        h(FloatShellOverlay, {
+          terminalTheme: {},
+          terminalFontScale: 1,
+          driveSource: source,
+        }),
+      );
+    });
+    const term = FakeTerminal.last;
+    if (!term) throw new Error("no terminal");
+    return {
+      host,
+      term,
+      bridge,
+      close: () => {
+        act(() => root.unmount());
+        host.remove();
+      },
+    };
+  }
+
+  test("a shared float shell sends nothing until World says this person may type, from the first key after Open (R2-D5)", async () => {
+    const replica = {
+      shareTasks: tasksOf(),
+      shareDrivers: served(driversOf([drivenBy(other)]), tasksOf(), shell),
+    };
+    const view = await floatShell(replica);
+    // Closed from the first render, before Open has answered.
+    expect(view.term.options.disableStdin).toBe(true);
+    await act(async () => {
+      view.bridge.open("term-1");
+      // The first key, as Open resolves and before any effect ran.
+      view.term.data?.("x");
+    });
+    view.term.type("y");
+    await act(async () => undefined);
+    expect(view.bridge.inputs()).toEqual([]);
+    expect(view.term.options.disableStdin).toBe(true);
+    expect(view.host.textContent).toContain(
+      "Not sent: Dev B is driving this terminal; one driver at a time.",
+    );
+    view.close();
+  });
+
+  test("a float shell this person drives takes their keys (R2-D5)", async () => {
+    const replica = {
+      shareTasks: tasksOf(),
+      shareDrivers: served(driversOf([drivenBy(me)]), tasksOf(), shell),
+    };
+    const view = await floatShell(replica);
+    await act(async () => view.bridge.open("term-1"));
+    await act(async () => view.term.type("y"));
+    expect(view.term.options.disableStdin).toBe(false);
+    expect(view.bridge.inputs()).toHaveLength(1);
     view.close();
   });
 }

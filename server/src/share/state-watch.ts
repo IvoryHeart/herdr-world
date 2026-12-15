@@ -6,6 +6,12 @@
  * connected, at most two at a time; a snapshot never waits for a read. A
  * failed read keeps the last version, marked unavailable (stale and
  * non-actionable); a command's own write is its observation (`remember`).
+ *
+ * A connection published only from cache (`stale`) is never read: its
+ * topology may belong to an instance that is gone. Every host call a read
+ * makes, its compare-and-swap retry included, first checks that the
+ * connection's ready generation is still the one the read began on, so an
+ * observation that outlived a reconnect writes nothing.
  */
 
 import type { Scheduler } from "../service/clock";
@@ -30,7 +36,15 @@ export type PublishedConnection = {
 
 export type ShareWatchPorts = {
   scheduler: Scheduler;
+  /** Wall time: what views show, and when a file was read. */
   now(): number;
+  /** Elapsed (monotonic) time: how long a lease or a beat has stood. */
+  elapsed(): number;
+  /**
+   * The connection's ready generation now, or null when it has none; absent
+   * in tests that never reconnect.
+   */
+  generation?(connectionId: string): number | null;
   /** True while at least one browser is connected. */
   watching(): boolean;
   /** Whether a connection is a shared container. */
@@ -52,11 +66,16 @@ type ShareFileState = {
   reason?: string;
 };
 
+/** One moment on this World's two clocks. */
+type WatchInstant = { now: number; elapsed: number };
+
 /** One container's file as published, or not read yet (`version` null). */
 export type ShareFileAt<F> = {
   target: ShareTarget;
   version: ShareFileVersion<F> | null;
   read: ShareFileState;
+  /** When the version shown was read, on both clocks; null before any. */
+  observed: WatchInstant | null;
 };
 
 type Entry<F> = {
@@ -64,6 +83,7 @@ type Entry<F> = {
   version: ShareFileVersion<F> | null;
   readAt: number;
   observedAt: number | null;
+  observedElapsed: number | null;
   unavailable: string | null;
   shown: string | null;
 };
@@ -104,9 +124,19 @@ function liveTerminals(connection: PublishedConnection): LiveTerminals | null {
   );
 }
 
+/** A read's host call was refused: the connection is no longer that generation. */
+class ObsoleteRead extends Error {
+  constructor() {
+    super("The shared container reconnected while World read it.");
+    this.name = "ObsoleteRead";
+  }
+}
+
 /** See the module note. */
 export class ShareFileWatch<F> {
   private targets = new Map<string, ShareTarget>();
+  /** Published only from cache: never read until live again. */
+  private stale = new Set<string>();
   private lives = new Map<string, LiveTerminals>();
   private readonly entries = new Map<string, Entry<F>>();
   private timer: { cancel(): void } | undefined;
@@ -125,18 +155,24 @@ export class ShareFileWatch<F> {
    */
   observe(connections: readonly PublishedConnection[]): ShareFileAt<F>[] {
     const targets = new Map<string, ShareTarget>();
+    const stale = new Set<string>();
     this.lives = new Map();
     let fresh = false;
     for (const connection of connections) {
       const id = connection.connection_id;
       if (!connection.snapshot || !this.ports.shared(id)) continue;
       targets.set(id, { connection_id: id, generation: connection.generation });
+      if (connection.stale) {
+        stale.add(id);
+        continue;
+      }
       const live = liveTerminals(connection);
       if (live) this.lives.set(id, live);
       if (this.entries.get(id)?.generation !== connection.generation)
         fresh = true;
     }
     this.targets = targets;
+    this.stale = stale;
     for (const id of this.entries.keys())
       if (!targets.has(id)) this.entries.delete(id);
     if (fresh) this.soon();
@@ -170,6 +206,7 @@ export class ShareFileWatch<F> {
       version,
       readAt: at,
       observedAt: at,
+      observedElapsed: this.ports.elapsed(),
       unavailable: null,
       shown: this.file.shown(target, version),
     });
@@ -200,10 +237,15 @@ export class ShareFileWatch<F> {
         target,
         version: null,
         read: { state: "reading", as_of: null },
+        observed: null,
       };
     return {
       target,
       version: entry.version,
+      observed:
+        entry.observedAt !== null && entry.observedElapsed !== null
+          ? { now: entry.observedAt, elapsed: entry.observedElapsed }
+          : null,
       read: {
         state: entry.unavailable ? "unavailable" : "ready",
         as_of: entry.observedAt,
@@ -213,6 +255,7 @@ export class ShareFileWatch<F> {
   }
 
   private isDue(target: ShareTarget, now: number) {
+    if (this.stale.has(target.connection_id)) return false;
     const entry = this.entries.get(target.connection_id);
     if (!entry || entry.generation !== target.generation) return true;
     return this.ports.watching() && untilNextRead(entry, now) === 0;
@@ -222,6 +265,7 @@ export class ShareFileWatch<F> {
     const now = this.ports.now();
     let delay: number | null = null;
     for (const target of this.targets.values()) {
+      if (this.stale.has(target.connection_id)) continue;
       const entry = this.entries.get(target.connection_id);
       if (!entry || this.isDue(target, now)) return 0;
       const wait = untilNextRead(entry, now);
@@ -277,17 +321,51 @@ export class ShareFileWatch<F> {
     }
   }
 
+  /** Whether the target is still the connection's ready, live generation. */
+  private isCurrent(target: ShareTarget): boolean {
+    const id = target.connection_id;
+    return (
+      !this.stale.has(id) &&
+      this.targets.get(id)?.generation === target.generation &&
+      (this.ports.generation?.(id) ?? target.generation) === target.generation
+    );
+  }
+
+  /**
+   * The target's host, bound to its generation: every call first checks the
+   * generation is still current, and an obsolete one is never dispatched.
+   */
+  private fenced(target: ShareTarget): ShareHost | null {
+    if (!this.isCurrent(target)) return null;
+    const host = this.ports.host(target.connection_id);
+    if (!host) return null;
+    const check = () => {
+      if (!this.isCurrent(target)) throw new ObsoleteRead();
+    };
+    return {
+      run: (...args) => {
+        check();
+        return host.run(...args);
+      },
+      runInput: (...args) => {
+        check();
+        return host.runInput(...args);
+      },
+    };
+  }
+
   /** Read one target; true when what views see of it changed. */
   private async read(target: ShareTarget): Promise<boolean> {
     const before = this.entries.get(target.connection_id);
     const previous = before?.generation === target.generation ? before : null;
-    const host = this.ports.host(target.connection_id);
+    const host = this.fenced(target);
     let version = previous?.version ?? null;
     let unavailable: string | null = null;
     try {
       if (!host) throw new Error("World cannot reach the shared container.");
       version = await this.file.read(target, host);
     } catch (error) {
+      if (error instanceof ObsoleteRead) return false;
       unavailable = `World could not read ${this.file.what}: ${
         error instanceof Error ? error.message : String(error)
       }`.slice(0, REASON_LIMIT);
@@ -306,6 +384,9 @@ export class ShareFileWatch<F> {
       readAt: at,
       // A failed read keeps the last version and the time it was read.
       observedAt: unavailable ? (previous?.observedAt ?? null) : at,
+      observedElapsed: unavailable
+        ? (previous?.observedElapsed ?? null)
+        : this.ports.elapsed(),
       unavailable,
       shown,
     });
