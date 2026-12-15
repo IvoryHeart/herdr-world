@@ -220,7 +220,12 @@ test("a person's login key, which the stopped container forgot, is put back by t
     log: () => {},
   });
   const login = async () =>
-    (await logins.prepare({ person: DEV_B, current: () => share })).cancel();
+    (
+      await logins.prepare({
+        caller: { endpoint: DEV_B },
+        current: () => share,
+      })
+    ).cancel();
   const line = `${LOGIN_KEY} herdr-world-${SHARE_UID}`;
   await login();
   expect([...keys]).toEqual([line]);

@@ -1,4 +1,3 @@
-import { revokedChange } from "../../grants/share-record";
 import {
   createSharesPort,
   parseShareChange,
@@ -6,10 +5,13 @@ import {
   type ShareRecord,
   type SharesPort,
 } from "../../../storage/share-store";
+import { revokedChange } from "../../grants/share-record";
 
 export const SHARE_UID = "s-0123456789abcdefghijklmnop";
-export const DEV_A = { login: "dev-a@example.test", node: "nDevA1" } as const;
-export const DEV_B = { login: "dev-b@example.test", node: "nDevB1" } as const;
+/** The endpoint ids of Dev A's and Dev B's Worlds, and of a stranger's. */
+export const DEV_A = "a".repeat(64);
+export const DEV_B = "b".repeat(64);
+export const DEV_C = "c".repeat(64);
 
 /** Dev A's active share of the container `demo`, accepted by Dev B. */
 export const acceptedShare = (
@@ -23,16 +25,17 @@ export const acceptedShare = (
   network: "none",
   generation: 1,
   state: "active",
-  port: 4100,
   grant: {
-    person: DEV_B.login,
+    person: DEV_B,
     scopes: ["ask"],
     generation: 1,
     state: "accepted",
-    node: DEV_B.node,
+    node: DEV_B,
     member: null,
     loginKey: null,
     hostKey: null,
+    invite: null,
+    pending: null,
     ...grant,
   },
 });

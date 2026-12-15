@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
+import type { ShareRecord } from "../../storage/share-store";
 import type { LedgerAsk } from "../../world/world-ledger";
 import { PeerRefusal } from "./handler";
-import { containerInstanceKey, sharedQuestions } from "./questions";
-import { acceptedShare, DEV_B } from "./testing/shares";
-import type { ShareRecord } from "../../storage/share-store";
 import { PEER_LIMITS } from "./protocol";
+import { containerInstanceKey, sharedQuestions } from "./questions";
+import { acceptedShare, DEV_B, DEV_C } from "./testing/shares";
 
 const instance = (engine: "docker" | "podman", id: string) =>
   containerInstanceKey({ engine, shareId: "demo", id });
@@ -46,7 +46,7 @@ function questions(asks: LedgerAsk[]) {
     change: (patch: Partial<ShareRecord> = {}) => {
       share = { ...share, ...patch, revision: share.revision + 1 };
     },
-    call: { person: DEV_B, current: () => share },
+    call: { caller: { endpoint: DEV_B }, current: () => share },
     shared: sharedQuestions({
       open: () => asks,
       instanceKey: ({ engine, shareId }) =>
@@ -95,8 +95,8 @@ test("an answer or dismissal is the person's own, for a shown question only", as
   });
   await shared.dismiss(call, { id: "q-shared", terms: 1 });
   expect(closed).toEqual([
-    ["q-shared", { answer: "Use main\nplease" }, DEV_B.login],
-    ["q-shared", "dismiss", DEV_B.login],
+    ["q-shared", { answer: "Use main\nplease" }, DEV_B],
+    ["q-shared", "dismiss", DEV_B],
   ]);
   for (const id of ["q-kept", "q-other", "q-mine", "q-old", "q-none"]) {
     await expect(
@@ -123,7 +123,7 @@ test("a question stays with the container instance it was asked in", async () =>
   // The container and its workspace are retired; a new one under the same
   // name is shared with someone who may only answer questions.
   box.id = "c-2";
-  change({ grant: { ...acceptedShare().grant, person: "dev-c@example.test" } });
+  change({ grant: { ...acceptedShare().grant, person: DEV_C, node: DEV_C } });
   expect((await shared.list(call)).asks).toEqual([]);
   await expect(
     shared.answer(call, { id: "q-shared", terms: 2, answer: "x" }),
@@ -175,7 +175,7 @@ test("a close names the terms it was listed under, and they hold up to the write
     terms: again.terms,
     answer: "x",
   });
-  expect(closed).toEqual([["q-shared", { answer: "x" }, DEV_B.login]]);
+  expect(closed).toEqual([["q-shared", { answer: "x" }, DEV_B]]);
 });
 
 test("the list comes in pages that each fit the reply limit, and every question is reached", async () => {
