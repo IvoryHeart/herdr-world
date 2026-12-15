@@ -42,7 +42,7 @@ export const PAIR_BOX = {
   /** The account both people share: herdr-core, terminals and logins. */
   account: "box",
   /**
-   * The accounts a person's own paid run goes on under (D16): the sharer's
+   * The accounts a person's own paid run goes on under (D17): the sharer's
    * through the engine, the other person's through their own login. Neither
    * is box, so the other person's programs can't reach the run's relay.
    */
@@ -150,6 +150,7 @@ export function shareRootArgv(
   shareId: string,
   command: readonly string[],
   stdin = false,
+  containerId?: string,
 ): string[] {
   return [
     engine,
@@ -160,7 +161,7 @@ export function shareRootArgv(
     "/",
     "-u",
     "0",
-    shareContainerName(shareId),
+    containerId ?? shareContainerName(shareId),
     PAIR_BOX.login,
     ...command,
   ];
@@ -170,8 +171,9 @@ export function shareRootArgv(
 export function shareLoginArgv(
   engine: ContainerEngineId,
   shareId: string,
+  containerId?: string,
 ): string[] {
-  return shareRootArgv(engine, shareId, PAIR_BOX.sshdInetd, true);
+  return shareRootArgv(engine, shareId, PAIR_BOX.sshdInetd, true, containerId);
 }
 
 /** The engine command that prints the container's SSH host public key. */

@@ -5,6 +5,7 @@ import {
   RUN_GOING,
   type ShareTaskAction,
   type ShareTaskOutcome,
+  STILL_CREATING,
 } from "./shareTaskRules";
 import type { Person, ShareTask } from "./shareTasks";
 
@@ -44,7 +45,14 @@ test("a handover sets the owner only when the offered person accepts", () => {
   expect(offered.revision).toBe(1);
   // Not yet accepted: Dev A stays the owner and Dev B starts nothing.
   expect(
-    refusal(apply(offered, devB, { kind: "claim_run", help: false, at: 6 })),
+    refusal(
+      apply(offered, devB, {
+        kind: "claim_run",
+        help: false,
+        at: 6,
+        claim: "c",
+      }),
+    ),
   ).toContain("Only the task's owner");
   expect(refusal(apply(offered, devC, { kind: "accept" }))).toBe(
     "This task was not offered to you.",
@@ -60,12 +68,14 @@ test("accepting is refused while a run is going", () => {
     apply(
       changed(apply(base, devA, { kind: "offer", to: devB, at: 5 })),
       devA,
-      { kind: "claim_run", help: false, at: 6 },
+      { kind: "claim_run", help: false, at: 6, claim: "c" },
     ),
   );
   expect(refusal(apply(running, devB, { kind: "accept" }))).toBe(RUN_GOING);
   expect(refusal(apply(running, devA, { kind: "remove" }))).toBe(RUN_GOING);
-  const over = changed(apply(running, devA, { kind: "end_run", startedAt: 6 }));
+  const over = changed(
+    apply(running, devA, { kind: "end_run", startedAt: 6, claim: "c" }),
+  );
   expect(changed(apply(over, devB, { kind: "accept" })).owner).toEqual(devB);
 });
 
@@ -106,17 +116,25 @@ test("help is recorded as help, and a helper runs only by choosing to help", () 
     "already help",
   );
   expect(
-    refusal(apply(helped, devB, { kind: "claim_run", help: false, at: 7 })),
+    refusal(
+      apply(helped, devB, {
+        kind: "claim_run",
+        help: false,
+        at: 7,
+        claim: "c",
+      }),
+    ),
   ).toBe("Choose to help to start a run on this task.");
   const run = changed(
-    apply(helped, devB, { kind: "claim_run", help: true, at: 7 }),
+    apply(helped, devB, { kind: "claim_run", help: true, at: 7, claim: "c" }),
   );
-  expect(run.run).toEqual({ by: devB, help: true, startedAt: 7 });
+  expect(run.run).toEqual({ by: devB, help: true, startedAt: 7, claim: "c" });
   expect(run.owner).toEqual(devA);
   // An owner's own run is never help, even when asked as help.
   expect(
-    changed(apply(base, devA, { kind: "claim_run", help: true, at: 7 })).run
-      ?.help,
+    changed(
+      apply(base, devA, { kind: "claim_run", help: true, at: 7, claim: "c" }),
+    ).run?.help,
   ).toBe(false);
   // Accepting drops the new owner from the helpers.
   const handed = changed(
@@ -128,25 +146,62 @@ test("help is recorded as help, and a helper runs only by choosing to help", () 
 test("one run at a time; a run is bound to its terminal and ended by its claim", () => {
   const helped = changed(apply(base, devB, { kind: "help" }));
   const run = changed(
-    apply(helped, devA, { kind: "claim_run", help: false, at: 7 }),
+    apply(helped, devA, { kind: "claim_run", help: false, at: 7, claim: "c" }),
   );
   expect(
-    refusal(apply(run, devB, { kind: "claim_run", help: true, at: 8 })),
+    refusal(
+      apply(run, devB, { kind: "claim_run", help: true, at: 8, claim: "c" }),
+    ),
   ).toBe("Dev A is running this task; one run at a time.");
   expect(
     refusal(
-      apply(run, devA, { kind: "bind_run", startedAt: 1, terminal: "x" }),
+      apply(run, devA, {
+        kind: "bind_run",
+        startedAt: 1,
+        claim: "c",
+        terminal: "x",
+      }),
     ),
   ).toContain("no longer");
   const bound = changed(
-    apply(run, devA, { kind: "bind_run", startedAt: 7, terminal: "c:1" }),
+    apply(run, devA, {
+      kind: "bind_run",
+      startedAt: 7,
+      claim: "c",
+      terminal: "c:1",
+    }),
   );
   expect(bound.run?.terminal).toBe("c:1");
   expect(
-    refusal(apply(bound, devA, { kind: "end_run", startedAt: 1 })),
+    refusal(apply(bound, devA, { kind: "end_run", startedAt: 1, claim: "c" })),
   ).toContain("no longer");
   expect(
-    "run" in changed(apply(bound, devA, { kind: "end_run", startedAt: 7 })),
+    "run" in
+      changed(
+        apply(bound, devA, { kind: "end_run", startedAt: 7, claim: "c" }),
+      ),
+  ).toBe(false);
+});
+
+test("a bind or end names its very claim and claimant, not only the time", () => {
+  const helped = changed(apply(base, devB, { kind: "help" }));
+  const run = changed(
+    apply(helped, devB, { kind: "claim_run", help: true, at: 7, claim: "new" }),
+  );
+  const late = { startedAt: 7, claim: "old" } as const;
+  expect(
+    refusal(apply(run, devB, { kind: "bind_run", ...late, terminal: "c:1" })),
+  ).toContain("no longer");
+  expect(refusal(apply(run, devB, { kind: "end_run", ...late }))).toContain(
+    "no longer",
+  );
+  // The same claim id from another person is not theirs to settle.
+  const theirs = { startedAt: 7, claim: "new" } as const;
+  expect(refusal(apply(run, devA, { kind: "end_run", ...theirs }))).toContain(
+    "no longer",
+  );
+  expect(
+    "run" in changed(apply(run, devB, { kind: "end_run", ...theirs })),
   ).toBe(false);
 });
 
@@ -200,4 +255,16 @@ test("a going run takes away remove and accept, and a helper or full task takes 
     })),
   };
   expect(allowedShareTaskActions(full, devC)).toEqual([]);
+});
+
+test("a task still being created takes no change, and offers none", () => {
+  const making = { ...base, creating: { repository: "checkout-api" } };
+  for (const action of [
+    { kind: "help" },
+    { kind: "remove" },
+    { kind: "claim_run", help: false, at: 1, claim: "c" },
+  ] as const)
+    expect(refusal(apply(making, devA, action))).toBe(STILL_CREATING);
+  expect(allowedShareTaskActions(making, devA)).toEqual([]);
+  expect(allowedShareTaskActions(making, devB)).toEqual([]);
 });

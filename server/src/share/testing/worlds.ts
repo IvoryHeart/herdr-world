@@ -7,8 +7,8 @@
 import type { Person } from "../../../../shared/shareTasks";
 import { WorldLedger } from "../../world/world-ledger";
 import { composeShareDrivers } from "../drivers/compose";
-import type { DriveLimits } from "../grants/drive-limits";
 import { SharedInputGate } from "../drivers/gate";
+import type { DriveLimits } from "../grants/drive-limits";
 import { shareSource } from "../source";
 import { createShareTaskCommands } from "../tasks/commands";
 import { createShareTaskRuns } from "../tasks/runs";
@@ -18,11 +18,17 @@ export const DEV_A: Person = { world: "a1b2c3d4e5f60718", name: "Dev A" };
 export const DEV_B: Person = { world: "b1b2c3d4e5f60718", name: "Dev B" };
 export const BOX = { connection_id: "share-box", generation: 3 };
 
+/**
+ * One computer's two clocks: wall time, and elapsed (monotonic) time, which
+ * a test moves on its own to model a wall jump or a suspend.
+ */
+export type TestClock = { now: number; elapsed: number };
+
 /** One World on the shared container. */
 export function shareWorld(
   box: FakeContainer,
   me: Person,
-  clock: { now: number },
+  clock: TestClock,
   ids: string[] = [],
   limits: DriveLimits | null = null,
 ) {
@@ -34,22 +40,35 @@ export function shareWorld(
   const logs: string[] = [];
   let generation = BOX.generation;
   let watching = true;
+  /** The container the connection reaches now; `replace` makes it another. */
+  let current = box;
+  /** A test holds World here, after admission, while it reads the person. */
+  const hold: { person: Promise<void> | null } = { person: null };
   const hosts = {
     shared: (id: string) => id === BOX.connection_id,
     generation: (id: string) => (id === BOX.connection_id ? generation : null),
-    host: (id: string) => (id === BOX.connection_id ? box : null),
+    host: (id: string) => (id === BOX.connection_id ? current : null),
   };
   const publish = () => {
     published += 1;
   };
   const { watch, drivers } = shareSource(
-    { scheduler, now: () => clock.now, watching: () => watching, publish },
+    {
+      scheduler,
+      now: () => clock.now,
+      elapsed: () => clock.elapsed,
+      watching: () => watching,
+      publish,
+    },
     hosts,
     { world: me.world, keep: async () => {} },
   );
   const ports = {
     now: () => clock.now,
-    person: async () => me,
+    person: async () => {
+      await hold.person;
+      return me;
+    },
     generation: hosts.generation,
     host: hosts.host,
     watch,
@@ -96,9 +115,18 @@ export function shareWorld(
     reconnect: () => {
       generation += 1;
     },
+    hold,
+    /** The container is removed and made again: another one, a new generation. */
+    replace: (next: FakeContainer) => {
+      current = next;
+      generation += 1;
+    },
     /** World's published list of the box, with the terminals it shows live. */
     look: (panes: Panes = []) => watch.published(connections(panes), me),
     driving,
+    /** `share_drivers` as World publishes it, with this World's actions. */
+    driversShown: (panes: Panes = []) =>
+      driving.published(connections(panes)).hosts[0]!,
     drivers,
     gate,
     /** Whether a browser is connected to this World. */
@@ -127,9 +155,9 @@ export function shareWorld(
  * Dev A's and Dev B's Worlds on one container holding `checkout-api`, on one
  * clock unless Dev B's computer has its own (`clockB`).
  */
-export function twoWorlds(ids: string[] = [], clockB?: { now: number }) {
+export function twoWorlds(ids: string[] = [], clockB?: TestClock) {
   const box = fakeContainer({ repositories: ["checkout-api"] });
-  const clock = { now: 1_000 };
+  const clock = { now: 1_000, elapsed: 1_000 };
   return {
     box,
     clock,

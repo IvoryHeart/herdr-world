@@ -38,6 +38,11 @@ import {
   type WorldCommand,
   type WorldCommandEntity,
 } from "./worldReplica";
+import {
+  parseSharing,
+  SHARING_SETTING_KEY,
+} from "../../../shared/sharingSetting";
+import { provideSharingControl } from "./sharingSetting";
 
 /** A room on its own connection and the generation it was observed in. */
 export type WorldCommandRoom = {
@@ -520,8 +525,14 @@ export function installRuntimeGroupingControl() {
   });
 }
 
+/** Give Settings share-world's two settings: the engine and the sharing switch. */
+export function installShareSettingControls() {
+  installContainerEngineControl();
+  installSharingControl();
+}
+
 /** Give the Settings control World's published engine and its command. */
-export function installContainerEngineControl() {
+function installContainerEngineControl() {
   const published = () =>
     parseContainerEngine(
       worldRuntimeStore.get().uiSettings?.ui[CONTAINER_ENGINE_SETTING_KEY],
@@ -536,6 +547,26 @@ export function installContainerEngineControl() {
       void setSettingThroughWorld(
         CONTAINER_ENGINE_SETTING_KEY,
         "Container engine",
+        published(),
+        value,
+      ),
+  });
+}
+
+/** Give Settings and Integrations World's published sharing switch and its command. */
+function installSharingControl() {
+  const published = () =>
+    parseSharing(worldRuntimeStore.get().uiSettings?.ui[SHARING_SETTING_KEY]);
+  provideSharingControl({
+    get: () => published() ?? "off",
+    subscribe: (listener) => {
+      const off = worldRuntimeStore.subscribe(listener);
+      return () => void off();
+    },
+    set: (value) =>
+      void setSettingThroughWorld(
+        SHARING_SETTING_KEY,
+        "Sharing",
         published(),
         value,
       ),

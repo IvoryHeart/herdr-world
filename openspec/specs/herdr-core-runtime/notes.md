@@ -114,11 +114,14 @@
   launch on a shared container spends this World's account, so it runs only
   as the adapter's headless command at the image's root-owned path
   (`pairBoxExecutable`), started by the run's relay under the starter's own
-  account with its prompt on stdin (D16); its terminal in core runs only
+  account with its prompt on stdin (D17); its terminal in core runs only
   `sharedRunView`, the image's `run-view.mjs`; a profile, a resume or a
   launch with no prompt is refused; `launchCore` takes the view as
   `program` (`server/src/herdr-core/launch-file.ts` `CoreLaunchProgram`),
-  never `coreShellArgv`; `server/src/herdr-core/launch-failure.ts` words a
+  never `coreShellArgv`; a launch file it could not hand over whose kill core
+  did not confirm throws `CoreLaunchFileUncertain`, and `launchCore` answers
+  `uncertain` with `held_terminal`, which keeps the task's claim on that
+  terminal (tests `launch-file.test.ts`); `server/src/herdr-core/launch-failure.ts` words a
   failed `terminal.run`)
 - `server/src/share/broker/`, `containers/pair-box/model-relay.mjs.txt` (share-world
   D5: a shared run's model calls are made by the World that starts it, so its
@@ -129,7 +132,7 @@
   from the adapter's `model` (`server/src/share/harness/claude.ts`);
   `frames.ts` is the form both ends speak; `redact.ts` keeps the credential
   out of answers. The relay runs in the container over
-  `CoreHost.runArgv`, as `sharer` or `guest`, never `box` (D16), admits only
+  `CoreHost.runArgv`, as `sharer` or `guest`, never `box` (D17), admits only
   its own account's connections and starts the run from World's `start`
   frame. `bun run test --live
   server/src/share/broker/broker.live.test.ts` runs the image's real agent

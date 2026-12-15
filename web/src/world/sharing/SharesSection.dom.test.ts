@@ -14,8 +14,8 @@ if (
   const { REVOKE_NOTE } = await import("../../../../shared/shareGrants");
   const {
     accepted,
+    boxInvite,
     ended,
-    groupedBox,
     INVITE,
     KEY_PRINT,
     LOGIN_KEY,
@@ -23,7 +23,6 @@ if (
     received,
     revoked,
   } = await import("./shareGrant.fixture");
-  const { running } = await import("./sharing.fixture");
   type Commands = Parameters<typeof SharesSectionView>[0]["commands"];
 
   const tools = pageTools(act);
@@ -91,21 +90,23 @@ if (
     const copied: string[] = [];
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
-    await act(async () => {
+    const render = (next: Partial<typeof props> = {}) =>
       root.render(
         h(SharesSectionView, {
-          containers: [running],
+          invite: boxInvite,
           shares: [],
-          grouping: groupedBox,
           pending: new Map(),
           onCopy: (text: string) => copied.push(text),
           ...props,
+          ...next,
         }),
       );
-    });
+    await act(async () => render());
     return {
       host,
       copied,
+      /** World publishes again with these. */
+      publish: (next: Partial<typeof props>) => act(async () => render(next)),
       dialog: () => document.body.querySelector('[role="dialog"]'),
       close: () => {
         act(() => root.unmount());
@@ -142,7 +143,11 @@ if (
     expect(sent).toEqual([
       {
         verb: "invite",
-        args: ["box", "dev-b@example.com", ["ask", "join", "drive:prompt"]],
+        args: [
+          boxInvite.targets[0],
+          "dev-b@example.com",
+          ["ask", "join", "drive:prompt"],
+        ],
       },
     ]);
     expect(tools.field("Invitation")?.value).toBe(INVITE);
@@ -173,9 +178,36 @@ if (
     view.close();
   });
 
+  test("an open invitation can't be sent to a container World no longer offers", async () => {
+    const { commands, sent } = fakeCommands();
+    const view = await show({ commands });
+    await tools.click("Invite a person…");
+    await tools.type(tools.field("Their Tailscale login"), "dev-b@example.com");
+    // Another window stopped the box, then World reconnected a new one.
+    await view.publish({
+      invite: { targets: [], why: "Start a shared container first." },
+    });
+    await tools.click("Invite");
+    expect(sent).toEqual([]);
+    expect(
+      document.body.querySelector('[role="alert"]')?.textContent,
+    ).toContain("since you chose it");
+    const [box] = boxInvite.targets;
+    if (!box) throw new Error("no target");
+    await view.publish({
+      invite: { targets: [{ ...box, generation: 2 }], why: "" },
+    });
+    await tools.click("Invite");
+    expect(sent).toEqual([]);
+    view.close();
+  });
+
   test("with no running container connected, Invite says why and is off", async () => {
     const { commands } = fakeCommands();
-    const view = await show({ commands, containers: [], grouping: undefined });
+    const view = await show({
+      commands,
+      invite: { targets: [], why: "Start a shared container first." },
+    });
     expect(tools.button("Invite a person…")?.hasAttribute("disabled")).toBe(
       true,
     );
@@ -187,6 +219,10 @@ if (
     const { commands, sent } = fakeCommands();
     const view = await show({ commands });
     await tools.click("Accept an invitation…");
+    // Plain words, not the invitation's own format.
+    expect(tools.field("Invitation")?.getAttribute("placeholder")).toBe(
+      "Paste the invitation",
+    );
     await tools.click("Accept");
     expect(dialogText()).toContain("Paste the whole invitation");
     expect(sent).toEqual([]);
@@ -270,7 +306,7 @@ if (
     });
     const row = keyed.host.querySelector("li.share-item")?.textContent;
     expect(row).toContain(`Login key ${KEY_PRINT}`);
-    expect(row).toContain(`Container key ${KEY_PRINT}`);
+    expect(row).toContain(`Container fingerprint ${KEY_PRINT}`);
     expect(row).toContain("Their World can't be reached now.");
     expect(row).toContain("Change key…");
     keyed.close();

@@ -4,8 +4,9 @@
  *
  * - `share_tasks` / `create`: a new task from a title, a body and a
  *   repository copied in at `/workspace/<repository>`; this World's person
- *   owns it, and World makes its branch `share/<task>` and worktree
- *   `/workspace/tasks/<task>` first.
+ *   owns it, and World records the attempt, then makes its branch
+ *   `share/<task>` and worktree `/workspace/tasks/<task>`, then marks it
+ *   made (`attempts.ts`).
  * - `share_task` / `offer` (the owner hands it to a person), `accept` (only
  *   the person it was offered to, never while a run is going), `decline`,
  *   `withdraw`, `help` (this World's person joins as a helper) and `remove`
@@ -21,6 +22,8 @@
  * World read. The write is World's observation, published at once.
  */
 
+import { fields } from "../../../../shared/shareFields";
+import { shareRepositoryName } from "../../../../shared/shareRepository";
 import { applyShareTaskAction } from "../../../../shared/shareTaskRules";
 import {
   type Person,
@@ -34,7 +37,6 @@ import {
   shareTaskTitle,
   shareTaskWorktree,
 } from "../../../../shared/shareTasks";
-import { fields } from "../../../../shared/shareFields";
 import {
   admitShareTarget,
   makeShareChange,
@@ -42,13 +44,13 @@ import {
   type ShareChangeOutcome,
   type ShareChangePorts,
 } from "../change";
-import { shareRepositoryName } from "../../../../shared/shareRepository";
 import { recordShareChange } from "../history";
 import type { ShareFileChange, ShareHost } from "../state-file";
 import { parseShareTarget, type ShareTarget } from "../target";
 import { shareTasksFile } from "./file";
 import type { ShareTaskWatch } from "./watch";
-import { addShareWorktree, removeShareWorktree } from "./worktree";
+import { addShareWorktree } from "./worktree";
+import { createTaskAttempts, type TaskAttempts } from "./attempts";
 
 type ListEntity = ShareTarget & { kind: "share_tasks" };
 type TaskEntity = ShareTarget & { kind: "share_task"; task_id: string };
@@ -148,14 +150,14 @@ export function parseShareTaskCommand(
 export type ShareTaskPorts = ShareChangePorts & {
   /** A fresh task id (`t-` and eight lowercase letters or digits). */
   newTaskId(): string;
+  /** The task attempts a read also settles; made here when absent. */
+  attempts?: TaskAttempts;
   /** The task lists World holds; a write is remembered as its observation. */
   watch: Pick<ShareTaskWatch, "current" | "remember" | "bindLater">;
 };
 
 const CHANGED = "This task changed since you looked; look again.";
 const GONE = "That task no longer exists.";
-const KEPT_CHANGING =
-  "The share's task list kept changing; look again and retry.";
 
 type ShareTasksChange = ShareFileChange<ShareTasksFile, string>;
 
@@ -215,6 +217,7 @@ const SUMMARIES: Record<
 
 /** The share task commands over their ports; see the module note. */
 export function createShareTaskCommands(ports: ShareTaskPorts) {
+  const attempts = ports.attempts ?? createTaskAttempts(ports);
   async function create(
     command: Extract<ShareTaskCommand, { field: "create" }>,
     me: Person,
@@ -240,57 +243,28 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
       ...entry,
       summary: `${me.name} is creating “${title}”`,
     });
-    let result: ShareTaskResult;
-    let made = false;
-    let keepWorktree = false;
-    try {
-      await addShareWorktree(host, repository, id);
-      made = true;
-      const update = await shareTasksFile.update(
-        host,
-        addTask({
-          id,
-          title,
-          body,
-          owner: me,
-          helpers: [],
-          branch: shareTaskBranch(id),
-          worktree: shareTaskWorktree(id),
-          revision: 0,
-        }),
-      );
-      if (update.status === "written") {
-        ports.watch.remember(at, update.version);
-        result = { id: command.id, state: "stored", task_id: id };
-      } else
-        result = {
-          id: command.id,
-          state: "refused",
-          detail: update.status === "refused" ? update.detail : KEPT_CHANGING,
-        };
-    } catch (error) {
-      result = { id: command.id, state: "failed", detail: plainError(error) };
-      // A write that did not answer plainly may have landed: read again.
-      if (made) {
-        const after = await shareTasksFile.read(host).catch(() => null);
-        if (after?.file.tasks.some((task) => task.id === id)) {
-          ports.watch.remember(at, after);
-          result = { id: command.id, state: "stored", task_id: id };
-        } else if (!after) {
-          keepWorktree = true;
-          ports.log(
-            "A share task's worktree was kept: the tasks file could not be read to see whether the task was recorded.",
-          );
-        }
-      }
-    }
-    // Only a task that is surely not in the file gives its worktree back.
-    if (made && !keepWorktree && result.state !== "stored")
-      await removeShareWorktree(host, repository, id).catch((error) =>
-        ports.log(
-          `A share task's worktree was not taken back: ${plainError(error)}`,
-        ),
-      );
+    const outcome = await attempts.make(
+      at,
+      host,
+      me,
+      {
+        id,
+        title,
+        body,
+        owner: me,
+        helpers: [],
+        branch: shareTaskBranch(id),
+        worktree: shareTaskWorktree(id),
+        revision: 0,
+        creating: { repository },
+      },
+      addTask,
+      () => addShareWorktree(host, repository, id),
+    );
+    const result: ShareTaskResult =
+      outcome.state === "stored"
+        ? { id: command.id, state: "stored", task_id: id }
+        : { id: command.id, ...outcome };
     await recordShareChange(ports.ledger(), {
       ...entry,
       id: changeId,
@@ -349,6 +323,11 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
       if (typeof host === "string")
         return { id: command.id, state: "refused", detail: host };
       const me = await ports.person();
+      // Once more just before anything reaches the container: one replaced
+      // while World read the person is another generation (R2-C2).
+      const still = admitShareTarget(ports, command.entity);
+      if (typeof still === "string")
+        return { id: command.id, state: "refused", detail: still };
       return command.field === "create"
         ? create(command, me, host)
         : edit(command, me, host);

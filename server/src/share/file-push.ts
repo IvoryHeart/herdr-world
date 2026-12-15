@@ -1,15 +1,19 @@
 /**
  * Pushing a newer version of a copied file into the share container
  * (openspec share-world, D3 and decision 2, task 2.4a). The file on this
- * computer is checked, read once and scanned exactly as copy-in does; the
- * container's file at `/workspace/shared/<name>` is replaced only if its
- * content still has the hash read for the preview, checked again right
- * before the staged copy is renamed over it.
+ * computer is checked, read once and scanned exactly as copy-in does, before
+ * anything about its content is worked out: a file the scan refuses has no
+ * diff, so a preview never shows a line that holds a secret. The container's
+ * file at `/workspace/shared/<name>` is replaced only if its content still
+ * has the hash read for the preview, compared and renamed over in one step
+ * under the lock every World push takes (`pair-box-update.ts`), so of two
+ * pushes from the same version one goes through and the other is refused,
+ * its version still on its own computer.
  */
 import type { CopyInPorts } from "./copy-in";
 import { findingsReason, refuseFindings, withStaged } from "./copy-in";
 import { refuse } from "./copy-step";
-import { scanFile, sha256Of, type StagedFile, stageFile } from "./file-source";
+import { type StagedFile, scanFile, sha256Of, stageFile } from "./file-source";
 import { COPY_IN_PATHS, type PairBoxCopy } from "./pair-box-copy";
 import type { PairBoxUpdate } from "./pair-box-update";
 import type {
@@ -25,7 +29,9 @@ type FileItem = Extract<PushItem, { kind: "file" }>;
 type FilePushPlan = {
   file: StagedFile;
   dest: string;
-  change: FileChange;
+  /** What would change; absent when the scan found anything. */
+  change?: FileChange;
+  differs: boolean;
   expected: FilePushExpected;
   findings: string[];
 };
@@ -33,10 +39,9 @@ type FilePushPlan = {
 /** The shared file's content hash now; refuses when it is gone. */
 async function containerHash(
   update: PairBoxUpdate,
-  dest: string,
   name: string,
 ): Promise<{ sha256: string; bytes: Uint8Array }> {
-  const current = await update.readFile(dest);
+  const current = await update.readFile(COPY_IN_PATHS.shared, name);
   if (!current)
     refuse(
       `No file named ${name} is in the container's shared folder; copy it in first.`,
@@ -52,25 +57,36 @@ export async function planFilePush(
   dir: string,
 ): Promise<FilePushPlan> {
   const file = await stageFile(
-    { path: item.path, homeDir: ports.homeDir },
+    {
+      path: item.path,
+      homeDir: ports.homeDir,
+      afterOpen: ports.afterSourceOpen,
+    },
     dir,
   );
   const dest = `${COPY_IN_PATHS.shared}/${file.name}`;
-  const current = await containerHash(update, dest, file.name);
+  // Scanned before anything is compared, so a refusal carries no content.
+  const findings = scanFile(item.path, file);
+  const current = await containerHash(update, file.name);
   const local = sha256Of(file.bytes);
   const differs = local !== current.sha256;
   return {
     file,
     dest,
-    change: {
-      kind: "file",
-      size_before: current.bytes.byteLength,
-      size_after: file.bytes.byteLength,
-      differs,
-      text: differs ? textChange(current.bytes, file.bytes) : null,
-    },
+    differs,
+    ...(findings.length
+      ? {}
+      : {
+          change: {
+            kind: "file",
+            size_before: current.bytes.byteLength,
+            size_after: file.bytes.byteLength,
+            differs,
+            text: differs ? textChange(current.bytes, file.bytes) : null,
+          },
+        }),
     expected: { container_sha256: current.sha256, local_sha256: local },
-    findings: scanFile(item.path, file),
+    findings,
   };
 }
 
@@ -78,35 +94,51 @@ export async function planFilePush(
 export function filePushVerdict(plan: FilePushPlan) {
   const reason = findingsReason(plan.findings, "pushed");
   if (reason) return { status: "refused", reason } as const;
-  return plan.change.differs
+  return plan.differs
     ? ({ status: "ready" } as const)
     : ({ status: "unchanged" } as const);
 }
 
 /**
  * Apply a previewed file push: refuse when either side changed since the
- * preview, then stream the staged copy in and rename it over the shared
- * file. Returns whether anything was replaced.
+ * preview, then stream the staged copy in and, in one step in the
+ * container, check the shared file is still the previewed version and
+ * rename the copy over it. Returns whether anything was replaced, and a
+ * note when someone changed the replaced version during the replace.
  */
 export async function applyFilePush(
   item: FileItem,
   expected: FilePushExpected,
   ports: CopyInPorts,
   tools: { update: PairBoxUpdate; copier: PairBoxCopy; dir: string },
-): Promise<{ plan: FilePushPlan; pushed: boolean }> {
+): Promise<{ plan: FilePushPlan; pushed: boolean; note?: string }> {
   const plan = await planFilePush(item, ports, tools.update, tools.dir);
-  const { file, dest } = plan;
+  const { file } = plan;
+  refuseFindings(plan.findings, "pushed");
   const moved = `The shared copy of ${file.name} changed since you saw it; pull first.`;
   if (plan.expected.container_sha256 !== expected.container_sha256)
     refuse(moved);
   if (plan.expected.local_sha256 !== expected.local_sha256)
     refuse(`${item.path} changed since you saw it; preview again.`);
-  if (!plan.change.differs) return { plan, pushed: false };
-  refuseFindings(plan.findings, "pushed");
-  await withStaged(tools.copier, file.staged, async (remote) => {
-    const now = await containerHash(tools.update, dest, file.name);
-    if (now.sha256 !== expected.container_sha256) refuse(moved);
-    await tools.update.replaceFile(remote, dest);
-  });
-  return { plan, pushed: true };
+  if (!plan.differs) return { plan, pushed: false };
+  const keep = `${file.name}.replaced-${ports.newId()}`;
+  const outcome = await withStaged(tools.copier, file.staged, (remote) =>
+    tools.update.replaceFile({
+      staged: remote,
+      dir: COPY_IN_PATHS.shared,
+      name: file.name,
+      expected: expected.container_sha256,
+      keep,
+    }),
+  );
+  if (outcome === "conflict") refuse(moved);
+  return {
+    plan,
+    pushed: true,
+    ...(outcome === "kept"
+      ? {
+          note: `Someone changed ${file.name} in the container while World replaced it; that version is kept as ${COPY_IN_PATHS.shared}/${keep}.`,
+        }
+      : {}),
+  };
 }

@@ -56,11 +56,33 @@ export class PlacementError extends Error {
   }
 }
 
-/** The engine answered, and has no container of World's under that name. */
+/**
+ * The engine answered, and has no container of World's under that name, or
+ * (`STALE_CONTAINER`) not the one chosen: either way the container meant is
+ * no longer there, which is all containment needs to know.
+ */
 export class ContainerGone extends PlacementError {
-  constructor() {
-    super("That container isn't one of World's shared containers.");
+  constructor(
+    message = "That container isn't one of World's shared containers.",
+  ) {
+    super(message);
     this.name = "ContainerGone";
+  }
+}
+
+/**
+ * The container is removed but the engine kept its SSH host key. The removed
+ * container is named, so World still reconciles its host (`removed`).
+ */
+export class HostKeyKept extends PlacementError {
+  constructor(
+    readonly removed: ContainerRef & { shareId: string },
+    engineLabel: string,
+  ) {
+    super(
+      `${removed.name} is removed, but ${engineLabel} kept its SSH host key; remove the volume ${shareHostKeyVolume(removed.shareId)} before sharing it again.`,
+    );
+    this.name = "HostKeyKept";
   }
 }
 
@@ -79,14 +101,6 @@ class PlacementUncertain extends PlacementError {
 const STALE_CONTAINER =
   "That container was removed and made again since you looked, so World did nothing. Look at the list and choose it again.";
 
-/** The container a call named by its id is gone; another has its name now. */
-export class ContainerReplaced extends PlacementError {
-  constructor() {
-    super(STALE_CONTAINER);
-    this.name = "ContainerReplaced";
-  }
-}
-
 /**
  * Throws when `chosen` (the engine id the person saw) isn't the container
  * the engine lists now under its name. Docker lists short ids and Podman
@@ -97,21 +111,25 @@ export function requireSameContainer(
   chosen: string | undefined,
 ): void {
   if (chosen === undefined) return;
-  const [short, long] =
-    chosen.length <= current.id.length
-      ? [chosen, current.id]
-      : [current.id, chosen];
-  if (short.length < 12 || !long.startsWith(short))
-    throw new ContainerReplaced();
+  if (!sameInstance(current.id, chosen))
+    throw new ContainerGone(STALE_CONTAINER);
 }
 
 /** A container the engine knows, by its own id and name. */
-type ContainerRef = {
+export type ContainerRef = {
   engine: ContainerEngineId;
   /** The engine's own id for the container. */
   id: string;
   name: string;
+  /** The share it belongs to, when the engine listed it. */
+  shareId?: string;
 };
+
+/** Whether `a` and `b` name the same container: one id may be the other's prefix. */
+export function sameInstance(a: string, b: string): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.length >= 12 && long.startsWith(short);
+}
 
 export type ContainerStatus = ContainerRef & {
   shareId: string;
@@ -152,10 +170,44 @@ export interface ContainerPlacement {
    * name now is refused, and the engine is always called with the id.
    */
   stop(name: string, id?: string): Promise<void>;
-  /** Remove the container (by `id`, as `stop`) and its SSH host key. Its workspace volume is kept. */
-  destroy(name: string, id?: string): Promise<void>;
+  /**
+   * Remove the container (by `id`, as `stop`) and its SSH host key; answers
+   * the container removed. Its workspace volume is kept. A key the engine
+   * keeps is `HostKeyKept`, which still names the removed container.
+   */
+  destroy(name: string, id?: string): Promise<ContainerRef>;
   /** Every container World started on this engine, running or not. */
   list(): Promise<ContainerStatus[]>;
+  /** The named volumes World's shares made on this engine (workspaces and host keys). */
+  volumes(): Promise<ShareVolume[]>;
+}
+
+/** One volume a share made: its workspace, or the volume of its SSH host key. */
+type ShareVolume = {
+  volume: string;
+  shareId: string;
+  kind: "workspace" | "host-key";
+};
+
+/** A share's volume names: `herdr-world-share-<id>` and `….key` (share-container.ts). */
+const SHARE_VOLUME = /^herdr-world-share-([a-z0-9][a-z0-9-]{0,39})(\.key)?$/;
+
+/** @internal Parses `volume ls --format json` for Docker (a line each) and Podman (an array). */
+export function parseShareVolumes(stdout: string): ShareVolume[] | null {
+  const entries = entriesOf(stdout);
+  if (!entries) return null;
+  const out: ShareVolume[] = [];
+  for (const entry of entries) {
+    const name = asRecord(entry)?.Name;
+    const match = typeof name === "string" ? SHARE_VOLUME.exec(name) : null;
+    if (match?.[1])
+      out.push({
+        volume: match[0],
+        shareId: match[1],
+        kind: match[2] ? "host-key" : "workspace",
+      });
+  }
+  return out;
 }
 
 /** How an engine call ended when it didn't succeed. */
@@ -310,6 +362,8 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         engine.id,
         "ps",
         "-a",
+        // Full ids: the one a person saw is the one an action names.
+        "--no-trunc",
         "--filter",
         `label=${SHARE_LABEL}`,
         "--format",
@@ -508,14 +562,42 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
     async stop(name, id) {
       await act("stop", name, "stop the container", id);
     },
+    async volumes() {
+      const outcome = await callEngine(
+        run,
+        [
+          engine.id,
+          "volume",
+          "ls",
+          "--filter",
+          "name=herdr-world-share-",
+          "--format",
+          "json",
+        ],
+        CALL_TIMEOUT_MS,
+      );
+      if (outcome.kind !== "ok")
+        throw refusal(engine, outcome, "list its volumes");
+      const parsed = parseShareVolumes(outcome.stdout);
+      if (!parsed)
+        throw new PlacementError(
+          `World couldn't read ${engine.label}'s volume list.`,
+        );
+      return parsed;
+    },
     async destroy(name, id) {
-      const removed = await act("rm", name, "remove the container", id);
+      const target = await act("rm", name, "remove the container", id);
+      const removed = {
+        engine: engine.id,
+        id: target.id,
+        name: target.name,
+        shareId: target.shareId,
+      };
       // Its host key goes with it, so one that may have leaked is never used
       // again. The workspace volume is kept.
-      if (await dropHostKey(removed.shareId))
-        throw new PlacementError(
-          `${name} is removed, but ${engine.label} kept its SSH host key; remove the volume ${shareHostKeyVolume(removed.shareId)} before sharing it again.`,
-        );
+      if (await dropHostKey(target.shareId))
+        throw new HostKeyKept(removed, engine.label);
+      return removed;
     },
     list,
   };

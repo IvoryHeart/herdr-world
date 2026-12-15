@@ -1,6 +1,7 @@
 /**
  * World commands for World's own settings (openspec world-one-object, step
- * 2, and Spaces' manual agent order, step 9.2): an explicit change of "Group
+ * 2, and Spaces' manual agent order, step 9.2; share-world's container
+ * engine and sharing switch): an explicit change of "Group
  * runtimes" or of the agent order names the setting, the value the caller
  * saw and the value asked for. Settings are World's own store, so the
  * commit is the observation: the command is recorded in the World ledger's
@@ -30,6 +31,11 @@ import {
   AGENT_ORDER_SETTING_KEY,
   parseAgentOrderSetting,
 } from "../../../shared/worldAgentOrder";
+import {
+  parseSharing,
+  SHARING_SETTING_KEY,
+  type SharingState,
+} from "../../../shared/sharingSetting";
 
 type SettingCommandOf<Key extends string, Value> = {
   id: string;
@@ -43,7 +49,8 @@ type SettingCommandOf<Key extends string, Value> = {
 export type SettingCommandInput =
   | SettingCommandOf<typeof RUNTIME_GROUPING_SETTING_KEY, RuntimeGrouping>
   | SettingCommandOf<typeof AGENT_ORDER_SETTING_KEY, string[]>
-  | SettingCommandOf<typeof CONTAINER_ENGINE_SETTING_KEY, ContainerEngineId>;
+  | SettingCommandOf<typeof CONTAINER_ENGINE_SETTING_KEY, ContainerEngineId>
+  | SettingCommandOf<typeof SHARING_SETTING_KEY, SharingState>;
 
 /** Each setting a command may change, with its value's parser. */
 const SETTINGS: Record<
@@ -53,6 +60,7 @@ const SETTINGS: Record<
   [RUNTIME_GROUPING_SETTING_KEY]: parseRuntimeGrouping,
   [AGENT_ORDER_SETTING_KEY]: parseAgentOrderSetting,
   [CONTAINER_ENGINE_SETTING_KEY]: parseContainerEngine,
+  [SHARING_SETTING_KEY]: parseSharing,
 };
 
 const ORDER_CHANGED = "The agent order changed since you looked; look again.";
@@ -142,6 +150,8 @@ function changeOf(record: SettingCommandRecord) {
   }
   if (record.entity.key === CONTAINER_ENGINE_SETTING_KEY)
     return `Container engine ${engineNamed(record.before)} → ${engineNamed(record.value)}`;
+  if (record.entity.key === SHARING_SETTING_KEY)
+    return `Sharing ${parseSharing(record.before) ?? "off"} → ${record.value}`;
   return `Group runtimes ${named(record.before)} → ${NAMES[record.value as RuntimeGrouping]}`;
 }
 

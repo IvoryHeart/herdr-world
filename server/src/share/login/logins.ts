@@ -54,6 +54,11 @@ export function createShareLogins(ports: {
    */
   held(share: ShareRecord): boolean;
   log(message: string): void;
+  /**
+   * The engine's id of the share's container World's host names, if it knows
+   * it: a login opens that container and never one made since (R2-C2).
+   */
+  instance?(share: ShareRecord): string | undefined;
 }) {
   const sessions = createPeerSessions();
   const open = new Map<string, number>();
@@ -112,7 +117,9 @@ export function createShareLogins(ports: {
       if (!stillAdmits(share, admitted))
         throw new Error("its grant changed before it started");
       const { uid, engine, shareId } = share;
-      const end = ports.start(shareLoginArgv(engine, shareId));
+      const end = ports.start(
+        shareLoginArgv(engine, shareId, ports.instance?.(share)),
+      );
       const session = sessions.open(uid);
       const { scheduler, now } = ports;
       const stream = carryLogin({ wire, end, scheduler, now });

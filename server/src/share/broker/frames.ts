@@ -1,6 +1,6 @@
 /**
  * The frames a run's model calls travel in between World and the relay in
- * the container (openspec share-world, D5 and D16;
+ * the container (openspec share-world, D5 and D17;
  * `containers/pair-box/model-relay.mjs.txt` is the other side): payload
  * length (4 bytes), kind (1), request id (4), payload. Id 0 is the run
  * itself: World sends `start` (its description), `body` (its prompt) and

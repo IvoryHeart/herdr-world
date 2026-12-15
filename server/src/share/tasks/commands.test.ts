@@ -1,8 +1,14 @@
 import { expect, test } from "bun:test";
-import { shareTasksFile } from "./file";
-import { parseShareTaskCommand, type ShareTaskCommand } from "./commands";
 import { SHARE_FILE_WATCH_MS } from "../state-watch";
+import { fakeContainer } from "../testing/container";
 import { BOX, DEV_A, DEV_B, twoWorlds } from "../testing/worlds";
+import { parseShareTaskCommand, type ShareTaskCommand } from "./commands";
+import { shareTasksFile } from "./file";
+import { createTaskAttempts } from "./attempts";
+import {
+  SHARE_WORKTREE_ADD_SCRIPT,
+  SHARE_WORKTREE_CHECK_SCRIPT,
+} from "./worktree";
 
 let next = 0;
 const id = () => `cmd-${(next += 1)}`;
@@ -64,8 +70,10 @@ test("create makes the task's branch and worktree, and this World owns it", asyn
     helpers: [],
     revision: 0,
   });
-  // The write is World's observation, published at once.
-  expect(a.look().hosts[0]).toMatchObject({ state: "ready", revision: 1 });
+  // The writes (the attempt, then the task made) are World's observation,
+  // published at once.
+  expect(a.look().hosts[0]).toMatchObject({ state: "ready", revision: 2 });
+  expect(task?.creating).toBeUndefined();
   expect(a.published()).toBe(1);
   // History names the person and the World, recorded once and settled.
   const [change] = a.ledger.get().changes;
@@ -103,18 +111,125 @@ test("a write that landed but did not answer keeps the worktree of the task it r
   );
 });
 
-test("a write that did not answer and a file that can't be read again keep the worktree", async () => {
+test("a write that did not answer and a file that can't be read again make no worktree yet", async () => {
   const { a, box } = twoWorlds(["t-aaaa1111"]);
   box.loseWriteAnswer = true;
-  // The write lands, then the container stops answering reads.
+  // The attempt is written, then the container stops answering.
   box.beforeWrite = () => {
     box.failWith = 75;
   };
   const result = await a.commands.submit(create());
   expect(result.state).toBe("failed");
   expect(result.detail).toContain("did not confirm the write");
+  expect(result.detail).toContain("settles this attempt");
+  expect(box.worktrees.size).toBe(0);
+  // Once it answers again, a read takes the attempt back: git made nothing.
+  box.failWith = null;
+  box.loseWriteAnswer = false;
+  const after = await restarted().settleRead(
+    BOX,
+    box,
+    DEV_A,
+    await shareTasksFile.read(box),
+  );
+  expect(after.file.tasks).toEqual([]);
+});
+
+/** This World's attempts as a World that just started again holds them. */
+const restarted = (logs: string[] = []) =>
+  createTaskAttempts({
+    watch: { remember() {} },
+    log: (message) => void logs.push(message),
+  });
+
+test("git's lost reply: the attempt finds the branch and worktree and stores one task", async () => {
+  const { a, box } = twoWorlds(["t-aaaa1111", "t-bbbb2222"]);
+  box.loseWorktreeAnswer = true;
+  const result = await a.commands.submit(create());
+  expect(result).toMatchObject({ state: "stored", task_id: "t-aaaa1111" });
+  const tasks = await tasksOf(box);
+  expect(tasks).toHaveLength(1);
+  expect(tasks[0]?.creating).toBeUndefined();
+  expect([...box.worktrees.keys()]).toEqual(["t-aaaa1111"]);
+});
+
+test("restarting before the task is recorded made: the next read finishes that one task", async () => {
+  const { a, box } = twoWorlds(["t-aaaa1111", "t-bbbb2222"]);
+  const real = box.runInput;
+  box.runInput = async (script, input, timeout) => {
+    const reply = await real(script, input, timeout);
+    // git made it and answered, then World stopped before its next write.
+    if (script === SHARE_WORKTREE_ADD_SCRIPT) box.failWith = 75;
+    return reply;
+  };
+  const result = await a.commands.submit(create());
+  expect(result.state).toBe("failed");
+  expect((await ((box.failWith = null), tasksOf(box)))[0]).toMatchObject({
+    id: "t-aaaa1111",
+    creating: { repository: "checkout-api" },
+  });
+  // Another World never settles this World's attempt.
+  const read = await shareTasksFile.read(box);
+  await restarted().settleRead(BOX, box, DEV_B, read);
+  expect((await tasksOf(box))[0]?.creating).toBeDefined();
+  // Started again, this World's first read completes the one task.
+  const after = await restarted().settleRead(BOX, box, DEV_A, read);
+  expect(after.file.tasks).toHaveLength(1);
+  expect(after.file.tasks[0]).toMatchObject({ id: "t-aaaa1111", owner: DEV_A });
+  expect(after.file.tasks[0]?.creating).toBeUndefined();
   expect(box.worktrees.has("t-aaaa1111")).toBe(true);
-  expect(a.logs.join("\n")).toContain("worktree was kept");
+});
+
+test("a take-back git refuses keeps the attempt to try again; only its own branch goes", async () => {
+  const { a, box } = twoWorlds(["t-aaaa1111", "t-bbbb2222"]);
+  expect((await a.commands.submit(create())).state).toBe("stored");
+  const real = box.runInput;
+  box.runInput = async (script, input, timeout) => {
+    if (script !== SHARE_WORKTREE_ADD_SCRIPT)
+      return real(script, input, timeout);
+    // git left the branch without its worktree, and its answer was lost.
+    box.partial.add("t-bbbb2222");
+    return { code: 255, stdout: "" };
+  };
+  box.failRemove = true;
+  const result = await a.commands.submit(create());
+  expect(result.state).toBe("failed");
+  expect(result.detail).toContain("settles this attempt");
+  expect(a.logs.join("\n")).toContain("did not take back");
+  expect((await tasksOf(box)).map((task) => task.id)).toEqual([
+    "t-aaaa1111",
+    "t-bbbb2222",
+  ]);
+  // The next read tries again and takes back only that attempt.
+  box.failRemove = false;
+  const logs: string[] = [];
+  const after = await restarted(logs).settleRead(
+    BOX,
+    box,
+    DEV_A,
+    await shareTasksFile.read(box),
+  );
+  expect(after.file.tasks.map((task) => task.id)).toEqual(["t-aaaa1111"]);
+  expect(box.partial.size).toBe(0);
+  expect([...box.worktrees.keys()]).toEqual(["t-aaaa1111"]);
+  expect(logs).toEqual([]);
+});
+
+test("a task still being created is changed by nobody", async () => {
+  const { a, b, box } = twoWorlds(["t-aaaa1111"]);
+  box.loseWorktreeAnswer = true;
+  box.failRemove = true;
+  box.runInput = (
+    (real) => async (script, input, timeout) =>
+      script === SHARE_WORKTREE_CHECK_SCRIPT
+        ? { code: 255, stdout: "" }
+        : real(script, input, timeout)
+  )(box.runInput);
+  expect((await a.commands.submit(create())).state).toBe("failed");
+  await looksAgain(b);
+  const help = await b.commands.submit(on("help", 0));
+  expect(help).toMatchObject({ state: "refused" });
+  expect(help.detail).toContain("still being created");
 });
 
 test("handover: offer, then only the offered World accepts", async () => {
@@ -248,4 +363,49 @@ test("a world.command for a share's tasks parses; anything else is refused or no
     },
   ])
     expect(() => parseShareTaskCommand(bad)).toThrow("not valid");
+});
+
+test("a container made again after a command was admitted gets none of its writes, nor does the old one", async () => {
+  const { a, box } = twoWorlds(["t-aaaa1111", "t-bbbb2222"]);
+  await a.commands.submit(create());
+  const writes = box.writes;
+  for (const command of [create(), offer(0)]) {
+    const gate = Promise.withResolvers<void>();
+    a.hold.person = gate.promise;
+    const pending = a.commands.submit(command);
+    // Admitted on the old generation; the box is replaced before dispatch.
+    const replacement = fakeContainer({ repositories: ["checkout-api"] });
+    a.replace(replacement);
+    gate.resolve();
+    expect(await pending).toMatchObject({
+      state: "refused",
+      detail: "This shared container reconnected since; look again.",
+    });
+    expect(replacement.writes).toBe(0);
+    expect(replacement.worktrees.size).toBe(0);
+    expect(replacement.text).toBeNull();
+    a.hold.person = null;
+  }
+  expect(box.writes).toBe(writes);
+  expect(box.worktrees.size).toBe(1);
+});
+
+test("the watch's own read settles this World's attempt and publishes the task", async () => {
+  const { a, box } = twoWorlds(["t-aaaa1111"]);
+  const real = box.runInput;
+  box.runInput = async (script, input, timeout) => {
+    const reply = await real(script, input, timeout);
+    if (script === SHARE_WORKTREE_ADD_SCRIPT) box.failWith = 75;
+    return reply;
+  };
+  expect((await a.commands.submit(create())).state).toBe("failed");
+  box.failWith = null;
+  const attempts = restarted();
+  a.watch.settleAttemptsWith((target, host, read) =>
+    attempts.settleRead(target, host, DEV_A, read),
+  );
+  await looksAgain(a);
+  const [task] = a.look().hosts[0]?.tasks ?? [];
+  expect(task).toMatchObject({ id: "t-aaaa1111", owner: DEV_A });
+  expect(task?.creating).toBeUndefined();
 });

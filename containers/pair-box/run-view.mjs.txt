@@ -1,7 +1,7 @@
 #!/usr/local/bin/node
 /**
  * run-view <socket>: what a run's terminal in herdr-core shows (openspec
- * share-world, D16). The run itself goes on under the account of the person
+ * share-world, D17). The run itself goes on under the account of the person
  * who started it (`model-relay.mjs`); this program, as `box`, only copies
  * its output here, from the start, and ends with the run's own exit status.
  * It sends nothing: a view can't steer the run.

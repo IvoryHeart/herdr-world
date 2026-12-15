@@ -47,7 +47,7 @@ if privileged; then
   exec setpriv --ambient-caps=-all --inh-caps=-all "$0" plain
 fi
 # Group box is everyone's: a person's run writes the shared workspace as its
-# own account (D16), and each side must be able to change what the other
+# own account (D17), and each side must be able to change what the other
 # wrote. The home and state folders stay box's alone.
 umask 007
 chmod 0770 /workspace 2>/dev/null || true

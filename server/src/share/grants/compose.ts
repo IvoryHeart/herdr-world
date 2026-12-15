@@ -3,12 +3,17 @@
  * listener the other person's World reaches, the commands that change a
  * share, the minute's check of accepted ones and what World publishes.
  */
-import { SHARE_UID } from "../../../../shared/shareGrants";
+import {
+  REVOKED_SHARES_PAGE,
+  SHARE_UID,
+  windowShares,
+} from "../../../../shared/shareGrants";
 import type { Person } from "../../../../shared/shareTasks";
 import { parseHostKey } from "../../containers/public-keys";
 import { shareContainerName } from "../../containers/share-container";
 import { type KeyRun, readShareHostKey } from "../../containers/share-keys";
 import type { ShareHostCatalogue } from "../../features/containers/share-host";
+import { findShareHost } from "../../features/containers/share-host";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
 import type { LedgerStore } from "../../world/world-ledger";
@@ -21,13 +26,14 @@ import type { PeerSend } from "../peer/client";
 import { createPeerHandler } from "../peer/handler";
 import { createPeerListener, type PeerServe } from "../peer/listener";
 import { formatInvite } from "../peer/protocol";
-import { sharedQuestions } from "../peer/questions";
+import { containerInstanceKey, sharedQuestions } from "../peer/questions";
 import { createPeerSessions } from "../peer/sessions";
 import { createShareCommands, type OwnContainer } from "./commands";
-import { containerInstance, createContainment } from "./containment";
+import { type ContainedInstance, createContainment } from "./containment";
 import { createDriveLimits } from "./drive-limits";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
+import { sameInviteTarget, shareInviteTargets } from "./invite-targets";
 import { createShareLetters } from "./letters";
 import { createShareConnections } from "./share-connections";
 import { publishedShare } from "./share-record";
@@ -61,11 +67,18 @@ export type SharingPorts = {
   ): Promise<unknown>;
   /** What World owes a container changed: shared runs look again at once. */
   runsChanged?(): void;
-  questions: Parameters<typeof sharedQuestions>[0];
+  questions: Omit<Parameters<typeof sharedQuestions>[0], "instanceKey">;
+  /**
+   * The engine's immutable id of the container running now for a share
+   * name, from World's published inventory; null when none is known.
+   */
+  instance(container: Pick<ShareRecord, "engine" | "shareId">): string | null;
   publish(): void;
   /** The questions other people's Worlds list changed. */
   lettersChanged(): void;
   log(message: string): void;
+  /** Whether the owner turned sharing on; see `ShareCommandPorts`. */
+  enabled?(): Promise<boolean>;
 };
 
 /**
@@ -88,7 +101,18 @@ export function newShareUid(): string {
 export function createSharing(ports: SharingPorts) {
   const { shares, identity, send, publish, log } = ports;
   const sessions = createPeerSessions();
+  /** The instance World's host of the share was added for (`share-host.ts`). */
+  const instance = ({
+    engine,
+    shareId,
+  }: Pick<ShareRecord, "engine" | "shareId">) =>
+    findShareHost(
+      ports.profiles,
+      (profile) =>
+        profile.container_engine === engine && profile.share_id === shareId,
+    )?.container_id;
   const logins = createShareLogins({
+    instance,
     start: ports.startLogin,
     run: ports.engineRun,
     scheduler: ports.scheduler,
@@ -149,7 +173,7 @@ export function createSharing(ports: SharingPorts) {
   });
   const ending =
     (method: "world.containers.stop" | "world.containers.destroy") =>
-    async ({ engine, shareId }: OwnContainer, id: string | null) => {
+    async ({ engine, shareId, id }: ContainedInstance) => {
       await ports.containers(method, {
         engine,
         name: shareContainerName(shareId),
@@ -163,7 +187,7 @@ export function createSharing(ports: SharingPorts) {
       stop: ending("world.containers.stop"),
       destroy: ending("world.containers.destroy"),
     },
-    instance: (container) => containerInstance(ports.engineRun, container),
+    instance,
     scheduler: ports.scheduler,
     publish,
     runsChanged: () => ports.runsChanged?.(),
@@ -185,7 +209,26 @@ export function createSharing(ports: SharingPorts) {
         }
       : null;
   };
-  const questions = sharedQuestions(ports.questions);
+  /** The connections World published last: what the invite targets name. */
+  let published: Parameters<typeof shareInviteTargets>[0]["connections"] = [];
+  /** Where an invitation can go now, as the service decides it. */
+  const eligibility = () =>
+    shareInviteTargets({
+      own: ports.profiles.coreList().flatMap(({ id }) => {
+        const container = ownContainer(id);
+        return container ? [{ connectionId: id, container }] : [];
+      }),
+      instance: ports.instance,
+      connections: published,
+      shares: shares.list(),
+      holds: containment.holds,
+    });
+  /** The key of the instance a share's container runs as now, or null. */
+  const instanceKey = (box: Pick<ShareRecord, "engine" | "shareId">) => {
+    const id = ports.instance(box);
+    return id ? containerInstanceKey({ ...box, id }) : null;
+  };
+  const questions = sharedQuestions({ ...ports.questions, instanceKey });
   const handle = createPeerHandler({
     now: ports.now,
     scheduler: ports.scheduler,
@@ -228,9 +271,11 @@ export function createSharing(ports: SharingPorts) {
     history,
     newUid: newShareUid,
     container: ownContainer,
+    eligible: (target) => sameInviteTarget(target, eligibility()),
     containment,
     publish,
     log,
+    enabled: ports.enabled,
   });
   const watch = watchAcceptedShares({
     shares,
@@ -260,18 +305,37 @@ export function createSharing(ports: SharingPorts) {
         ? listener.problem()
         : (watch.problem(uid) ?? routes.problem(uid)));
 
+  const present = (share: ShareRecord) =>
+    publishedShare(share, problem(share), connections.connectionOf(share));
+
   return {
-    /** Every share as `world.snapshot` carries it. */
+    /**
+     * The shares `world.snapshot` carries: every live one and the most
+     * recently revoked (R2-B8). Each finds its connection in one lookup
+     * built for this publication (R3-15).
+     */
     published: () => {
       const connectionOf = connections.connections();
-      return shares
-        .list()
-        .map((share) =>
-          publishedShare(share, problem(share), connectionOf(share)),
-        );
+      return windowShares(shares.list()).shown.map((share) =>
+        publishedShare(share, problem(share), connectionOf(share)),
+      );
     },
     /** Whether the share a connection's container is in still stands (R3-15). */
     standing: connections.standing,
+    /** How many older revoked shares are stored and not in the snapshot. */
+    olderRevokedCount: () => windowShares(shares.list()).older.length,
+    /** One page of the older revoked shares, most recent first. */
+    olderRevoked(offset: number) {
+      const { older } = windowShares(shares.list());
+      const page = older.slice(offset, offset + REVOKED_SHARES_PAGE);
+      return {
+        shares: page.map(present),
+        total: older.length,
+        ...(offset + page.length < older.length
+          ? { next: offset + page.length }
+          : {}),
+      };
+    },
     /**
      * Whether a container may still run what somebody shut out started, as
      * stopping it failed: no run may use a person's account there.
@@ -281,6 +345,20 @@ export function createSharing(ports: SharingPorts) {
       return container !== null && containment.holds(container);
     },
     commands,
+    /**
+     * Where an invitation can go now, given the connections World publishes
+     * (`share_invite`); create checks its target against this again.
+     */
+    eligibility(connections: typeof published) {
+      published = connections;
+      return eligibility();
+    },
+    /** Where a new question was asked: its container's instance, for its grant. */
+    provenance(connectionId: string | undefined): string[] {
+      const box = connectionId ? ownContainer(connectionId) : null;
+      const key = box && instanceKey(box);
+      return key ? [key] : [];
+    },
     /** Questions asked in containers other people share with this World. */
     letters: letters.asks,
     /** The ways into containers other people share, for World's transports. */
@@ -327,8 +405,13 @@ export type Sharing = ReturnType<typeof createSharing>;
 export type SharingSlot = {
   service: Pick<
     Sharing,
-    "published" | "standing" | "uncontained" | "commands" | "driving"
+    | "published"
+    | "standing"
+    | "olderRevokedCount"
+    | "uncontained"
+    | "commands"
+    | "driving"
+    | "eligibility"
   > | null;
-  containerKey: SharingPorts["questions"]["containerKey"];
   person: SharingPorts["person"];
 };

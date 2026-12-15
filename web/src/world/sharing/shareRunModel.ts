@@ -24,7 +24,12 @@ const PROMPT_LONGEST = 16_000;
 
 const refused = (task: ShareTask, me: Person, help: boolean) =>
   "refused" in
-  applyShareTaskAction(task, me, { kind: "claim_run", help, at: 0 });
+  applyShareTaskAction(task, me, {
+    kind: "claim_run",
+    help,
+    at: 0,
+    claim: "probe000",
+  });
 
 /** Whether `me` may start a run on the task now, and how. */
 function wayToRun(task: ShareTask, me: Person): RunWay | null {

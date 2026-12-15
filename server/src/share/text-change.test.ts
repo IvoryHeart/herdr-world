@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { textChange } from "./text-change";
+import { MAX_COMPARED_LINES, textChange } from "./text-change";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -43,4 +43,46 @@ test("a large rewrite is still a correct summary without matching every pair", (
     bytes(`same\n${after}\nend\n`),
   );
   expect(change).toMatchObject({ added: 1500, removed: 1500, truncated: true });
+});
+
+test("a dense one-sided file is counted in one pass, with only the lines shown kept", () => {
+  // Millions of very short lines, well below the transfer limit.
+  const lines = 4_000_000;
+  const dense = bytes("a\n".repeat(lines));
+  const added = textChange(bytes(""), dense);
+  expect(added).toEqual({
+    added: lines,
+    removed: 0,
+    lines: Array.from({ length: 40 }, () => "+ a"),
+    truncated: true,
+  });
+  const removed = textChange(dense, bytes(""));
+  expect(removed).toMatchObject({ added: 0, removed: lines, truncated: true });
+  expect(removed?.lines).toHaveLength(40);
+});
+
+test("two dense sides past the comparing limit give an explicit size-only result, not a guess", () => {
+  const before = bytes("a\n".repeat(MAX_COMPARED_LINES + 1));
+  const after = bytes("b\n".repeat(3_000_000));
+  expect(textChange(before, after)).toEqual({
+    added: 0,
+    removed: 0,
+    lines: [],
+    truncated: false,
+    too_large: true,
+  });
+  // At the limit, both sides are still compared and counted exactly.
+  const at = Array.from({ length: MAX_COMPARED_LINES }, (_, i) => `${i}`);
+  const changed = [...at];
+  changed[10] = "changed";
+  const exact = textChange(
+    bytes(`${at.join("\n")}\n`),
+    bytes(`${changed.join("\n")}\n`),
+  );
+  expect(exact).toEqual({
+    added: 1,
+    removed: 1,
+    lines: ["- 10", "+ changed"],
+    truncated: false,
+  });
 });

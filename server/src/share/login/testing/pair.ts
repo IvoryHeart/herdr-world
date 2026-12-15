@@ -12,6 +12,7 @@ import {
   DEV_B_ADDRESS,
   fakeTailnet,
   SHARED,
+  SHARED_TARGET,
   shareWorld,
 } from "../../grants/testing/worlds";
 import { parseInvite } from "../../peer/protocol";
@@ -71,6 +72,7 @@ export async function acceptedPair({
     id: "c-create",
     field: "create",
     connectionId: SHARED.id,
+    ...SHARED_TARGET,
     person: DEV_B,
     scopes,
   });

@@ -8,6 +8,7 @@
  */
 
 import type { ShareScope } from "../../../../shared/shareGrants";
+import { SHARING_OFF } from "../../../../shared/sharingSetting";
 import type {
   ShareChange,
   ShareRecord,
@@ -35,8 +36,20 @@ export type ShareCommandPorts = {
   newUid(): string;
   /** The container this World started on that connection, or null. */
   container(connectionId: string): OwnContainer | null;
+  /** Whether the service would still invite to this target (`invite-targets.ts`). */
+  eligible(target: {
+    connection_id: string;
+    generation: number;
+    container_id: string;
+  }): boolean;
   publish(): void;
   log(message: string): void;
+  /**
+   * Whether the owner turned sharing on (settings.json `ui.sharing`); absent
+   * where a test composes sharing on its own. While it is off, no invitation
+   * is made or accepted; a share already made can still be changed or ended.
+   */
+  enabled?(): Promise<boolean>;
 } & RevokePorts &
   ReceivedSharePorts;
 
@@ -60,6 +73,8 @@ export type ShareOutcome = Omit<ShareCommandResult, "id">;
 
 const CHANGED = "This share changed since you looked; look again.";
 const GONE = "That share no longer exists.";
+const TARGET_CHANGED =
+  "That container stopped, was made again or reconnected since you looked; choose it again.";
 
 export function createShareCommands(ports: ShareCommandPorts) {
   const refused = (detail: string): ShareOutcome => ({
@@ -93,55 +108,73 @@ export function createShareCommands(ports: ShareCommandPorts) {
     const container = ports.container(command.connectionId);
     if (!container)
       return refused("That isn't a shared container this World started.");
-    const held = ports.shares
-      .list()
-      .find(
-        (share) =>
-          share.role === "owner" &&
-          share.state === "active" &&
-          share.engine === container.engine &&
-          share.shareId === container.shareId,
-      );
-    if (held)
-      return refused(
-        `This container is already shared with ${held.grant.person}; revoke that first.`,
-      );
-    if (ports.containment.holds(container))
-      return refused(
-        "What someone you shared this container with started may still run in it; stop the container first.",
-      );
+    /** Why this container can't be shared now, or null; asked again before saving. */
+    const why = (): string | null => {
+      const held = ports.shares
+        .list()
+        .find(
+          (share) =>
+            share.role === "owner" &&
+            share.state === "active" &&
+            share.engine === container.engine &&
+            share.shareId === container.shareId,
+        );
+      if (held)
+        return `This container is already shared with ${held.grant.person}; revoke that first.`;
+      if (ports.containment.holds(container))
+        return "What someone you shared this container with started may still run in it; stop the container first.";
+      return ports.eligible({
+        connection_id: command.connectionId,
+        generation: command.generation,
+        container_id: command.containerId,
+      })
+        ? null
+        : TARGET_CHANGED;
+    };
+    const before = why();
+    if (before) return refused(before);
     const open = await ports.listener.ensure();
     if (!open.ok) return refused(open.why);
     const { node, port } = open.value;
     const what = `${boxOf(container)} with ${command.person} (${command.scopes.join(", ")})`;
+    const afterListener = why();
+    if (afterListener) {
+      await ports.listener.reconcile();
+      return refused(afterListener);
+    }
     const settle = await ports.history.begin({
       by: "World",
       command: "share.create",
       summary: `Sharing ${what}`,
       connectionId: command.connectionId,
     });
+    // The container may have stopped, been made again or reconnected meanwhile.
+    const beforeSaving = why();
     const uid = ports.newUid();
-    const saved = await store(0, {
-      uid,
-      role: "owner",
-      ...container,
-      generation: 1,
-      state: "active",
-      port,
-      grant: {
-        person: command.person,
-        scopes: command.scopes,
-        generation: 1,
-        state: "offered",
-        node: null,
-        member: null,
-        loginKey: null,
-        hostKey: null,
-      },
-    });
+    const saved = beforeSaving
+      ? null
+      : await store(0, {
+          uid,
+          role: "owner",
+          ...container,
+          generation: 1,
+          state: "active",
+          port,
+          grant: {
+            person: command.person,
+            scopes: command.scopes,
+            generation: 1,
+            state: "offered",
+            node: null,
+            member: null,
+            loginKey: null,
+            hostKey: null,
+          },
+        });
     // Closes the listener again when nothing was stored to need it.
     await ports.listener.reconcile();
     await settle(saved ? `Offered ${what}` : `Did not share ${what}`);
+    if (beforeSaving) return refused(beforeSaving);
     if (!saved) return { state: "failed", detail: NOT_STORED };
     ports.publish();
     return { state: "stored", uid, invite: formatInvite({ uid, node, port }) };
@@ -167,7 +200,7 @@ export function createShareCommands(ports: ShareCommandPorts) {
     // What losing join owes the container is stored with the change itself.
     const due =
       losesJoin && mayHaveStarted(share)
-        ? await ports.containment.due(share, "stop")
+        ? ports.containment.due(share, "stop")
         : null;
     const settle = await ports.history.begin({
       by: "World",
@@ -228,6 +261,12 @@ export function createShareCommands(ports: ShareCommandPorts) {
   return {
     async submit(command: ShareCommand): Promise<ShareCommandResult> {
       const { id } = command;
+      if (
+        (command.field === "create" || command.field === "accept") &&
+        ports.enabled &&
+        !(await ports.enabled())
+      )
+        return { id, ...refused(SHARING_OFF) };
       switch (command.field) {
         case "create":
           return { id, ...(await create(command)) };

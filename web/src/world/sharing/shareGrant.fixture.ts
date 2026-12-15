@@ -1,5 +1,8 @@
 import type { HostGrouping } from "../../../../shared/hostGrouping";
-import type { PublishedShare } from "../../../../shared/shareGrants";
+import type {
+  PublishedShare,
+  PublishedShareInvite,
+} from "../../../../shared/shareGrants";
 import { running } from "./sharing.fixture";
 
 /** An invitation as the service words it: synthetic. */
@@ -52,6 +55,19 @@ export const ended: PublishedShare = {
 };
 
 /** The grouping World publishes once the running container is connected. */
+/** The service's decision: the running box can be invited to. */
+export const boxInvite: PublishedShareInvite = {
+  targets: [
+    {
+      connection_id: "box",
+      generation: 1,
+      container_id: "c-1",
+      label: running.shareId,
+    },
+  ],
+  why: "",
+};
+
 export const groupedBox: Pick<HostGrouping, "hosts"> = {
   hosts: [
     {

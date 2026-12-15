@@ -464,7 +464,7 @@ liveTest(
       expect(asked.target).toBe("/v1/messages?beta=true");
       expect(asked.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
       expect(asked.body).toContain("Say hello");
-      // The run is the sharer's own account's, not box's (D16).
+      // The run is the sharer's own account's, not box's (D17).
       expect(await pidsOf(10002, "/usr/local/bin/claude")).not.toEqual([]);
       expect(await pidsOf(10001, "/usr/local/bin/claude")).toEqual([]);
       // Only its own account can read where it is and what stands for the token.

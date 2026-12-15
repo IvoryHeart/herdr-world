@@ -71,7 +71,7 @@ export function createRevoke(
       summary: `Revoking ${who}`,
     });
     // What it owes the container is stored with the revoke itself.
-    const due = await ports.containment.due(
+    const due = ports.containment.due(
       share,
       command.container === "destroy" ? "destroy" : "stop",
     );

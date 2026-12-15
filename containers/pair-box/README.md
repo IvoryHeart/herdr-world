@@ -17,7 +17,7 @@ one herdr-core session that two Worlds reach over SSH. Tag:
 - Users `sharer` (10002) and `guest` (10003), both in group `box`, for paid
   runs only: each person's runs go on under their own account, so the other
   person's programs can't reach the run's relay or read its placeholder
-  (design D16). `sharer` has no login; `guest` logs in with the same keys as
+  (design D17). `sharer` has no login; `guest` logs in with the same keys as
   `box`.
 
 ## Build

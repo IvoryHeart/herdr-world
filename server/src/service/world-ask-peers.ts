@@ -1,4 +1,3 @@
-import type { ContainerEngineId } from "../../../shared/containerEngine";
 import { instanceDisplayName } from "../../../shared/instanceName";
 import type { ManagedConnectionProfile } from "../connections/profile-service";
 import { connectionRecoveryFingerprint } from "../connections/profiles";
@@ -119,18 +118,3 @@ export function createWorldAskPeers(deps: {
         : Promise.reject(new Error("not started")),
   };
 }
-
-/** The runtime key a question asked in one of this World's shared containers carries. */
-export const containerKey = (container: {
-  engine: ContainerEngineId;
-  shareId: string;
-}): string =>
-  connectionRecoveryFingerprint({
-    id: container.shareId,
-    label: container.shareId,
-    type: "container",
-    runtime: "herdr-core",
-    container_engine: container.engine,
-    share_id: container.shareId,
-    auto_connect: false,
-  });

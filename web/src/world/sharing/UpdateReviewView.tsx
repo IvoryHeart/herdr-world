@@ -37,9 +37,43 @@ function Entry({ entry }: { entry: ReviewEntry }) {
   );
 }
 
+/** Paths only commits in between change: listed, flagged ones with their flags. */
+function Between({ review }: { review: ChangeReview }) {
+  if (review.intermediate_total === 0) return null;
+  return (
+    <div className="update-review-between">
+      <p className="share-note">
+        {review.intermediate_total} other file
+        {review.intermediate_total === 1 ? " is" : "s are"} changed by commits
+        in between and not in the end result; their content still comes with the
+        history:
+      </p>
+      <ul aria-label="Changed only in between">
+        {review.intermediate.map((each, at) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: sanitized names may repeat
+          <li key={at} data-flagged={each.flags.length ? "true" : undefined}>
+            {each.path}
+            {each.flags.length
+              ? ` (${each.flags.map((flag) => flag.label).join("; ")})`
+              : ""}
+          </li>
+        ))}
+      </ul>
+      {review.intermediate_total > review.intermediate.length ? (
+        <p className="share-note">
+          Showing the first {review.intermediate.length} of{" "}
+          {review.intermediate_total}.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * What a pull would bring, file by file, as the service made it from the
  * container's commits in a quarantine: flagged files first, then the diffs.
+ * The diffs are the net change; what only commits in between touch is
+ * listed after them.
  */
 export function UpdateReviewView({ review }: { review: ChangeReview }) {
   return (
@@ -56,6 +90,11 @@ export function UpdateReviewView({ review }: { review: ChangeReview }) {
       ) : null}
       {review.unavailable ? (
         <p className="share-note">{review.unavailable}</p>
+      ) : review.commits > 1 ? (
+        <p className="share-note" data-coverage="net">
+          These diffs are the net change over {review.commits} commits; the
+          commits in between are not shown one by one.
+        </p>
       ) : null}
       <ul className="update-review-files">
         {review.entries.map((entry, at) => (
@@ -70,6 +109,7 @@ export function UpdateReviewView({ review }: { review: ChangeReview }) {
           Showing the first {review.entries.length} of {review.total} files.
         </p>
       ) : null}
+      <Between review={review} />
     </div>
   );
 }

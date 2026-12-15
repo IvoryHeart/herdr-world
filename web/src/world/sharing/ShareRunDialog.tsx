@@ -25,18 +25,31 @@ export type RunPorts = {
  * description to begin with) and the room. The run starts headless with this
  * World's own token; whatever the service refuses is shown in its words,
  * with the way to fix a missing token.
+ *
+ * The run goes only to what the person reviewed: the container and its
+ * generation when the dialog opened, and the room they chose. A restarted
+ * container, a task that went or a room that went asks for a fresh choice
+ * (the prompt is kept). While the start is on its way the dialog does not
+ * close, so its outcome, uncertain included, is always seen.
  */
 export function ShareRunDialog({
   task,
   way,
   target,
+  current = target,
+  taskListed = true,
   rooms,
   ports,
   onClose,
 }: {
   task: { id: string; title: string; prompt: string };
   way: RunWay;
+  /** The container and generation the dialog was opened on. */
   target: ShareTasksTarget;
+  /** The container and generation World publishes now. */
+  current?: ShareTasksTarget;
+  /** Whether World still lists the task. */
+  taskListed?: boolean;
   rooms: readonly RunRoom[];
   ports: RunPorts;
   onClose: () => void;
@@ -44,25 +57,37 @@ export function ShareRunDialog({
   const harnesses = useRunHarnesses(ports.client);
   const [chosen, setChosen] = useState("");
   const [prompt, setPrompt] = useState(task.prompt);
-  const [chosenRoom, setRoom] = useState("");
+  const [room, setRoom] = useState(() => rooms[0]?.id ?? "");
+  const [reviewed, setReviewed] = useState(target);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [started, setStarted] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const supported = harnesses.state === "ready" ? harnesses.supported : [];
-  const room = rooms.some(({ id }) => id === chosenRoom)
-    ? chosenRoom
-    : (rooms[0]?.id ?? "");
+  const roomGone = room !== "" && !rooms.some(({ id }) => id === room);
+  const roomChosen = room !== "" && !roomGone;
+  const restarted =
+    reviewed.connection_id !== current.connection_id ||
+    reviewed.generation !== current.generation;
   const kind = supported.includes(chosen) ? chosen : (supported[0] ?? "");
   const token = useHarnessToken(kind, ports.readToken);
   const title = way === "help" ? "Help with this" : "Start agent";
-  const ready = kind !== "" && room !== "" && prompt.trim() !== "";
+  const ready =
+    kind !== "" &&
+    roomChosen &&
+    !restarted &&
+    taskListed &&
+    prompt.trim() !== "";
+  // Nothing closes the dialog while World has not answered.
+  const dismiss = () => {
+    if (!busy) onClose();
+  };
 
   const submit = async () => {
     if (!ready || busy || token.set === false) return;
     setBusy(true);
     setFailure(null);
-    const sent = await ports.commands.start(target, task, {
+    const sent = await ports.commands.start(reviewed, task, {
       workspaceId: room,
       kind,
       label: runLabel(task.title),
@@ -92,7 +117,7 @@ export function ShareRunDialog({
     return (
       <ShareModal
         title={title}
-        onClose={onClose}
+        onClose={dismiss}
         actions={
           <button type="button" onClick={onClose}>
             Done
@@ -110,10 +135,15 @@ export function ShareRunDialog({
       title={title}
       failure={failure}
       onSubmit={() => void submit()}
-      onClose={onClose}
+      onClose={dismiss}
       actions={
         <>
-          <button type="button" className="ghost" onClick={onClose}>
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={dismiss}
+          >
             Cancel
           </button>
           <button
@@ -128,8 +158,34 @@ export function ShareRunDialog({
       <p className="share-note">
         {way === "help"
           ? `You help with “${task.title}”: the run is recorded as help, on your own token.`
-          : `Runs on “${task.title}” in its own branch and worktree, headless, on your own token.`}
+          : `Runs on “${task.title}” on its own copy of the project (its own branch), so it changes no one else's files. It works in the background, on your own token.`}
       </p>
+      <p className="share-warning" role="note">
+        Everyone in this share logs in as the same account, so they can watch
+        this run and use it while it goes on.
+      </p>
+      {busy ? (
+        <p className="share-note" role="status">
+          Starting… This stays open until World answers.
+        </p>
+      ) : null}
+      {!taskListed ? (
+        <p className="modal-error" role="alert">
+          This task is no longer listed, so nothing will start on it.
+        </p>
+      ) : restarted ? (
+        <p className="share-warning" role="alert" data-field="target">
+          The container restarted since you opened this. Your prompt is kept;
+          start on the container as it is now?{" "}
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => setReviewed(current)}
+          >
+            Use the restarted container
+          </button>
+        </p>
+      ) : null}
       <HarnessChoice
         harnesses={harnesses}
         supported={supported}
@@ -141,25 +197,30 @@ export function ShareRunDialog({
         <p className="share-warning" role="alert" data-field="token">
           You have no {harnessName(kind)} token in your Vault, and a shared
           container runs only on the token of the person who starts the run. Add
-          it in Integrations, Vault, then start again.{" "}
+          it in the Vault, then start again.{" "}
           <button
             type="button"
             className="ghost"
-            onClick={() => openSettings("integrations.all")}
+            onClick={() => openSettings("integrations.vault")}
           >
-            Open Integrations
+            Open Vault
           </button>
         </p>
       ) : null}
-      {rooms.length > 1 ? (
+      {rooms.length > 1 || (rooms.length > 0 && !roomChosen) ? (
         <label className="form-field" data-field="room">
           <span>Room</span>
           <select
             aria-label="Room"
-            value={room}
+            value={roomChosen ? room : ""}
             disabled={busy}
             onChange={(event) => setRoom(event.target.value)}
           >
+            {roomChosen ? null : (
+              <option value="" disabled>
+                Choose a room
+              </option>
+            )}
             {rooms.map((each) => (
               <option key={each.id} value={each.id}>
                 {each.name}
@@ -167,6 +228,11 @@ export function ShareRunDialog({
             ))}
           </select>
         </label>
+      ) : null}
+      {roomGone && rooms.length ? (
+        <p className="modal-error" role="alert">
+          The room you chose is gone. Choose another.
+        </p>
       ) : null}
       {rooms.length === 0 ? (
         <p className="modal-error" role="alert">

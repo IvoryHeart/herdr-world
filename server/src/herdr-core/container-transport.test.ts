@@ -12,6 +12,7 @@ import type { ContainerCoreConnectionProfile } from "../connections/container-pr
 import * as sshConfig from "../connections/ssh-profile-runtime";
 import { SHARE_OUTPUT_LIMIT_BYTES } from "../containers/bounded-run";
 import type { EngineRun } from "../containers/engines";
+import { PAIR_BOX } from "../containers/share-container";
 import type { CopyProcessOptions } from "../share/copy-process";
 import * as copyProcess from "../share/copy-process";
 import { SSH_NONINTERACTIVE_ARGS } from "../terminal/ssh-command";
@@ -423,6 +424,38 @@ test("a share container's scripts run inside it through its engine, never on thi
   ]);
 });
 
+test("a host added for one container reaches that container by its id, never another under the name (R2-C2)", async () => {
+  const id = "c".repeat(64);
+  const calls: (readonly string[])[] = [];
+  const host = coreHostForProfile(profile({ container_id: id }), {
+    containerProcess: async (argv) => {
+      calls.push(argv);
+      return { code: 0, stdout: new TextEncoder().encode(""), stderr: "" };
+    },
+  });
+  await host.run("true", 1000);
+  expect(await host.openArgv!(["true"])).toEqual([
+    "docker",
+    "exec",
+    "-i",
+    "-u",
+    "box",
+    id,
+    PAIR_BOX.exec,
+    "true",
+  ]);
+  expect(calls).toEqual([
+    ["docker", "exec", "-u", "box", id, PAIR_BOX.exec, "sh", "-c", "true"],
+  ]);
+  // Its core's login goes to the same container.
+  expect(
+    containerSshOptions(
+      profile({ container_id: id }),
+      "/run/synthetic/kh",
+    ).find((option) => option.startsWith("ProxyCommand=")),
+  ).toContain(` ${id} `);
+});
+
 test("a share container that prints past the cap fails the script plainly", async () => {
   const host = coreHostForProfile(profile(), {
     containerProcess: async (argv, options) => {
@@ -581,7 +614,7 @@ test("a command is held open in a shared container over this World's own way in"
   );
   expect(argv).not.toContain("docker");
   expect(argv.at(-2)).toBe("box@herdr-world-share-demo");
-  // A paid run goes on under the person's own account, never box (D16).
+  // A paid run goes on under the person's own account, never box (D17).
   expect(await coreHostForProfile(profile()).runArgv!(command)).toEqual([
     "docker",
     "exec",

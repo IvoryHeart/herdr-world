@@ -139,6 +139,16 @@ test("the published value is taken whole or not at all", () => {
         state: "ready" as const,
         as_of: 5,
         terminals: [{ ...entry, driver: { ...facts, lapsed: false } }],
+        actions: [
+          {
+            terminal: "term-1",
+            offers: [
+              { kind: "take" as const, scopes: ["drive:prompt" as const] },
+            ],
+            why_not: null,
+            input: { prompt: null, approve: "Approvals only.", keys: null },
+          },
+        ],
       },
     ],
   };
@@ -150,6 +160,8 @@ test("the published value is taken whole or not at all", () => {
     { hosts: [{ ...host, state: "odd" }] },
     { hosts: [{ ...host, terminals: [entry] }] },
     { hosts: [{ ...host, connection_id: 4 }] },
+    { hosts: [{ ...host, actions: undefined }] },
+    { hosts: [{ ...host, actions: [{ terminal: "term-1", offers: [] }] }] },
   ])
     expect(parseWorldShareDrivers(bad)).toBeNull();
 });

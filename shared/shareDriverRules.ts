@@ -272,10 +272,13 @@ export function allowedShareDriverActions(
   entry: PublishedSharedTerminal,
   me: Person,
   occupant: SharedOccupant,
+  /** Why the share's grant doesn't cover taking these scopes, or null. */
+  grant: (scopes: readonly DriveScope[]) => string | null = () => null,
 ): ShareDriverOffers {
   const probe = entryToProbe(entry);
   const accepts = (action: ShareDriverAction) =>
-    !("refused" in applyShareDriverAction(probe, me, action, 1));
+    !("refused" in applyShareDriverAction(probe, me, action, 1)) &&
+    (action.kind !== "take" || grant(action.scopes) === null);
   const lapsed = entry.driver?.lapsed ?? false;
   const attempt = (scopes: readonly DriveScope[]): ShareDriverAction => ({
     kind: "take",
@@ -302,7 +305,10 @@ export function allowedShareDriverActions(
         attempt(widest ?? []),
         1,
       );
-      whyNot = "refused" in outcome ? outcome.refused : null;
+      whyNot =
+        "refused" in outcome
+          ? outcome.refused
+          : (TAKE_CHOICES.map(grant).find((why) => why !== null) ?? null);
     }
   }
   if (
@@ -317,3 +323,34 @@ export function allowedShareDriverActions(
   if (accepts({ kind: "withdraw" })) offers.push({ kind: "withdraw" });
   return { offers, whyNot };
 }
+
+/**
+ * Whether each kind of input may go into one terminal now, for this World's
+ * person: null when it may, else the service's own sentence why not. `prompt`
+ * is a message (or typing into a plain shell), `approve` an answer to the
+ * agent's question, `keys` raw keys, which can do either.
+ */
+export type SharedInputDecisions = {
+  prompt: string | null;
+  approve: string | null;
+  keys: string | null;
+};
+
+/** The kind of input each published decision is about. */
+export const SHARED_INPUT_ACTIONS: Record<
+  keyof SharedInputDecisions,
+  SharedInputKind
+> = { prompt: "message", approve: "answer", keys: "typed" };
+
+/**
+ * What World publishes of one terminal for this World's person: the driver
+ * changes it may make, why it may not take the terminal, and which input it
+ * may send now. The service derives it from the same checks it applies at
+ * dispatch; a view only shows it.
+ */
+export type SharedTerminalActions = {
+  terminal: string;
+  offers: ShareDriverOffer[];
+  why_not: string | null;
+  input: SharedInputDecisions;
+};

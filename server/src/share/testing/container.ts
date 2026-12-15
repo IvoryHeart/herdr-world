@@ -15,6 +15,7 @@ import type { ShareHost } from "../state-file";
 import { shareTasksFile } from "../tasks/file";
 import {
   SHARE_WORKTREE_ADD_SCRIPT,
+  SHARE_WORKTREE_CHECK_SCRIPT,
   SHARE_WORKTREE_REMOVE_SCRIPT,
 } from "../tasks/worktree";
 
@@ -50,6 +51,12 @@ export type FakeContainer = ShareHost & {
   failWrite: number | null;
   /** A write is made but its answer is lost while set. */
   loseWriteAnswer: boolean;
+  /** git makes the next worktree, but its answer is lost. */
+  loseWorktreeAnswer: boolean;
+  /** Task ids whose branch git left without its worktree. */
+  partial: Set<string>;
+  /** Taking a worktree back fails while set. */
+  failRemove: boolean;
 };
 
 export function fakeContainer(
@@ -66,6 +73,9 @@ export function fakeContainer(
     failWith: null,
     failWrite: null,
     loseWriteAnswer: false,
+    loseWorktreeAnswer: false,
+    partial: new Set(),
+    failRemove: false,
     async run(script) {
       const file = FILES.find((each) => script === each.form.script.read);
       if (!file) throw new Error("unknown script");
@@ -86,6 +96,10 @@ export function fakeContainer(
         if (box.failWrite !== null) return { code: box.failWrite, stdout: "" };
         const newline = input.indexOf("\n");
         const expected = input.slice(0, newline);
+        const framed = input.indexOf("\n", newline + 1);
+        const [bytes = "", want = ""] = input
+          .slice(newline + 1, framed)
+          .split(" ");
         const hook = box.beforeWrite;
         box.beforeWrite = null;
         hook?.();
@@ -96,7 +110,10 @@ export function fakeContainer(
         const before = box[file.key];
         const current = before === null ? "absent" : digest(before);
         if (current !== expected) return { code: 0, stdout: "conflict\n" };
-        const text = input.slice(newline + 1);
+        const body = Buffer.from(input.slice(framed + 1));
+        const text = body.subarray(0, Number(bytes)).toString();
+        if (framed < 0 || digest(text) !== want)
+          return { code: 0, stdout: "incomplete\n" };
         box[file.key] = text;
         box.writes += 1;
         if (box.loseWriteAnswer) return { code: 0, stdout: "" };
@@ -109,10 +126,25 @@ export function fakeContainer(
         if (box.worktrees.has(id))
           return { code: 0, stdout: "failed\nfatal: already exists\n" };
         box.worktrees.set(id, { branch: `share/${id}`, repository });
+        if (box.loseWorktreeAnswer) {
+          box.loseWorktreeAnswer = false;
+          return { code: 255, stdout: "" };
+        }
         return { code: 0, stdout: "created\n" };
       }
+      if (script === SHARE_WORKTREE_CHECK_SCRIPT)
+        return {
+          code: 0,
+          stdout: box.worktrees.has(id)
+            ? "complete\n"
+            : box.partial.has(id)
+              ? "partial\n"
+              : "absent\n",
+        };
       if (script === SHARE_WORKTREE_REMOVE_SCRIPT) {
+        if (box.failRemove) return { code: 0, stdout: "failed\n" };
         box.worktrees.delete(id);
+        box.partial.delete(id);
         return { code: 0, stdout: "removed\n" };
       }
       throw new Error("unknown script");

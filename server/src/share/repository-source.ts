@@ -4,8 +4,9 @@
  * tracked files for secrets, and pack the branch into a `git bundle`, so the
  * container can clone it with no network and no credentials.
  *
- * The scan reads the branch's tip as committed (not the working folder), and
- * the copy-in sends only that tip commit (`bundleTip`), never older history,
+ * The scan reads the branch's tip as committed (not the working folder):
+ * the commit's own text and every file's path and content. The copy-in sends
+ * only that tip commit (`bundleTip`), never older history,
  * so the scan covers everything that enters the container; it is bounded by
  * file count and size. Binary files are scanned as bytes, a symlink's target
  * as text, and a submodule has no object in the bundle. Every git call is a fixed argv through the injected process.
@@ -25,12 +26,21 @@ import {
   localGit,
   QUIET_WRITE,
 } from "./git-history";
-import { contentKindsIn, secretFileKind } from "./secret-scan";
+import {
+  contentKindsIn,
+  pathFindings,
+  secretKindsIn,
+  shownPath,
+} from "./secret-scan";
 
 /** Most blobs the scan reads; a larger set is refused. */
 export const MAX_SCAN_FILES = 20_000;
 /** Most bytes of blobs the scan reads; a larger set is refused. */
 export const MAX_SCAN_BYTES = 64 * 1024 * 1024;
+/** Most commits whose own text (author, committer, message) the scan reads. */
+const MAX_SCAN_COMMITS = 10_000;
+/** Most bytes of commit text the scan reads; more is refused. */
+const MAX_SCAN_COMMIT_BYTES = 16 * 1024 * 1024;
 /** Largest bundle World streams into or out of a container in one copy. */
 export const MAX_BUNDLE_BYTES = 512 * 1024 * 1024;
 /** Most findings a refusal lists; the rest are counted. */
@@ -188,37 +198,88 @@ export async function scanBlobs(
   blobs: readonly ScannedBlob[],
 ): Promise<string[]> {
   const findings: string[] = [];
-  for (const blob of blobs) {
-    const kind = secretFileKind(blob.path);
-    if (kind) findings.push(`${blob.path}: ${kind}`);
-  }
+  for (const blob of blobs) findings.push(...pathFindings(blob.path));
   const oids = [...new Set(blobs.map((blob) => blob.oid))];
   if (oids.length === 0) return findings;
   const total = blobs.reduce((sum, blob) => sum + blob.size, 0);
+  const contents = await readObjects(process, top, oids, total, "files");
+  for (const blob of blobs) {
+    const bytes = contents.get(blob.oid);
+    if (!bytes)
+      throw new CopyInError(
+        "failed",
+        `Git couldn't read ${shownPath(blob.path)}.`,
+      );
+    for (const kind of contentKindsIn(bytes))
+      findings.push(`${shownPath(blob.path)}: ${kind}`);
+  }
+  return findings;
+}
+
+/** The objects `oids` of the repository at `top`, read in one bounded `cat-file --batch`. */
+async function readObjects(
+  process: CopyProcess,
+  top: string,
+  oids: readonly string[],
+  maxBytes: number,
+  what: string,
+): Promise<Map<string, Uint8Array>> {
   const batch = await runStep(
     process,
     git(top, "cat-file", "--batch"),
     {
       timeoutMs: GIT_TIMEOUT_MS,
       stdin: { text: `${oids.join("\n")}\n` },
-      maxOutputBytes: total + oids.length * 128 + 1024,
+      maxOutputBytes: maxBytes + oids.length * 128 + 1024,
     },
-    { tool: "Git", doing: "read the branch's files" },
+    { tool: "Git", doing: `read the branch's ${what}` },
   );
-  const contents = parseBatch(batch.stdout);
-  for (const blob of blobs) {
-    const bytes = contents.get(blob.oid);
+  return parseBatch(batch.stdout);
+}
+
+/**
+ * The secrets in the text of the commits that travel (author, committer,
+ * message and every other header), each as "commit <id>: kind". A commit
+ * travels with its files, and its message is as easy a place to paste a
+ * token as a file. Refuses more than `MAX_SCAN_COMMITS` commits, and
+ * fails past `MAX_SCAN_COMMIT_BYTES` of their text or when any can't be read:
+ * a scan that couldn't read everything never lets the branch through.
+ */
+export async function scanCommits(
+  process: CopyProcess,
+  top: string,
+  commits: readonly string[],
+): Promise<string[]> {
+  if (commits.length === 0) return [];
+  if (commits.length > MAX_SCAN_COMMITS)
+    refuse(
+      `More than ${MAX_SCAN_COMMITS} commits would travel; World scans at most that many.`,
+    );
+  const texts = await readObjects(
+    process,
+    top,
+    commits,
+    MAX_SCAN_COMMIT_BYTES,
+    "commits",
+  );
+  const findings: string[] = [];
+  for (const commit of commits) {
+    const bytes = texts.get(commit);
     if (!bytes)
-      throw new CopyInError("failed", `Git couldn't read ${blob.path}.`);
-    for (const kind of contentKindsIn(bytes))
-      findings.push(`${blob.path}: ${kind}`);
+      throw new CopyInError(
+        "failed",
+        `Git couldn't read commit ${commit.slice(0, 12)}.`,
+      );
+    for (const kind of secretKindsIn(Buffer.from(bytes).toString("latin1")))
+      findings.push(`commit ${commit.slice(0, 12)}: ${kind}`);
   }
   return findings;
 }
 
 /**
- * The secrets in the branch's tracked files at `commit`, each as
- * "path: kind". Refuses a branch past the scan's file or size bounds.
+ * The secrets in what a copy-in sends: the commit's own text, then the
+ * branch's tracked files at `commit` by path and content, each as
+ * "commit <id>: kind" or "path: kind". Refuses a branch past the scan's file or size bounds.
  */
 export async function scanBranch(
   process: CopyProcess,
@@ -240,7 +301,10 @@ export async function scanBranch(
     refuse(
       `${source.name}'s files on "${source.branch}" are larger than ${MAX_SCAN_BYTES / 1024 / 1024} MB in all; World scans at most that much before copying.`,
     );
-  return scanBlobs(process, source.top, files);
+  return [
+    ...(await scanCommits(process, source.top, [source.commit])),
+    ...(await scanBlobs(process, source.top, files)),
+  ];
 }
 
 /**

@@ -8,11 +8,15 @@
  *
  * Both scripts are fixed text: nothing a person typed is ever part of a
  * shell string. A write passes the digest World read and the new file on
- * standard input. Under an exclusive `flock` the script compares that digest
- * with the file's current one and, only if they match, writes a temporary
- * file and renames it over the old one: compare-and-swap, so two Worlds never
- * overwrite each other. A read takes the shared lock, so it never sees half
- * a write.
+ * standard input, framed by its length and its own digest. Under an
+ * exclusive `flock` the script compares the digest World read with the
+ * file's current one and, only if they match, writes a private temporary
+ * file, checks that it holds exactly the framed bytes, and only then renames
+ * it over the old one: compare-and-swap, so two Worlds never overwrite each
+ * other, and a stream cut short never replaces the file (it is reported
+ * `incomplete` and its temporary removed). World then checks the digest the
+ * script reports is the one of the file it sent. A read takes the shared
+ * lock, so it never sees half a write.
  *
  * A change re-reads the file, applies itself to what it just read, and is
  * written only if the file is still that version. When another World wrote
@@ -22,6 +26,7 @@
 
 import { ShareFileError } from "../../../shared/shareFields";
 import type { CoreHost } from "../herdr-core/host";
+import { createHash } from "node:crypto";
 
 /** The folder the share's files live in, on the container's state volume. */
 const SHARE_STATE_DIR = "/workspace/state/share";
@@ -37,6 +42,9 @@ export type ShareFileVersion<F> = { digest: string | null; file: F };
 type ShareFileWrite =
   | { status: "written"; digest: string }
   | { status: "conflict" };
+
+const sha256 = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
 
 /** A change: the next file and what to report, or why it is refused. */
 export type ShareFileChange<F, T> = (
@@ -73,7 +81,9 @@ const ATTEMPTS = 3;
  * Read: prints `absent`, or the file's SHA-256 on the first line and then at
  * most one byte more than the limit (so a longer file is refused, never cut).
  * Write: standard input is the digest World read (or `absent`) on one line,
- * then the new file; prints `conflict`, or `written` and the new digest.
+ * `<bytes> <sha256>` of the new file on the next, then the new file; prints
+ * `conflict`, `incomplete` (the file did not arrive whole: nothing changed),
+ * or `written` and the new digest.
  */
 function scripts(name: string, limit: number) {
   const prelude = (lock: "-s" | "-x") => [
@@ -94,14 +104,24 @@ function scripts(name: string, limit: number) {
     write: [
       `mkdir -p '${SHARE_STATE_DIR}'`,
       ...prelude("-x"),
+      't=""',
+      // A refused or cut-short write leaves no temporary behind.
+      `trap '[ -z "$t" ] || rm -f "$t"' EXIT`,
       "IFS= read -r expected",
+      "IFS= read -r frame || { echo incomplete; exit 0; }",
+      "bytes=${frame%% *}; want=${frame#* }",
+      'case "$bytes" in ""|*[!0-9]*) echo incomplete; exit 0;; esac',
+      `[ "\${#bytes}" -le 9 ] && [ "$bytes" -le ${limit} ] || { echo incomplete; exit 0; }`,
       `if [ -f "$d/${name}.json" ]; then`,
       `  current=$(sha256sum "$d/${name}.json" | cut -d' ' -f1)`,
       `else current=${ABSENT}; fi`,
       '[ "$current" = "$expected" ] || { echo conflict; exit 0; }',
       `t="$d/.${name}.json.$$"`,
-      'cat > "$t"',
+      'head -c "$bytes" > "$t"',
+      `got=$(sha256sum "$t" | cut -d' ' -f1)`,
+      '[ "$got" = "$want" ] || { echo incomplete; exit 0; }',
       `mv -f "$t" "$d/${name}.json"`,
+      't=""',
       "echo written",
       `sha256sum "$d/${name}.json" | cut -d' ' -f1`,
     ].join("\n"),
@@ -139,15 +159,22 @@ export function shareStateFile<F extends { revision: number }>(
   ): Promise<ShareFileWrite> {
     const text = form.serialize(file);
     form.parse(text);
+    const want = sha256(text);
+    const bytes = Buffer.byteLength(text);
     const { code, stdout } = await host.runInput(
       script.write,
-      `${expected ?? ABSENT}\n${text}`,
+      `${expected ?? ABSENT}\n${bytes} ${want}\n${text}`,
       TIMEOUT_MS,
     );
     if (code !== 0) throw busy(code);
     const [status, digest] = stdout.trim().split("\n");
     if (status === "conflict") return { status: "conflict" };
-    if (status === "written" && digest && DIGEST.test(digest))
+    if (status === "incomplete")
+      throw new ShareFileError(
+        `${what} did not arrive whole, so nothing was changed; try again.`,
+      );
+    // Only the digest of the very file World sent confirms its write.
+    if (status === "written" && digest === want)
       return { status: "written", digest };
     throw new ShareFileError(
       `${what} did not confirm the write; look again before retrying.`,

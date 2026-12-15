@@ -89,6 +89,10 @@ export type FeatureKernel = Readonly<
       lettersChanged(): void;
       /** Shared runs look again at whether they may go on. */
       runsChanged(): void;
+      /** Records where each new question was asked (a shared container's instance). */
+      askProvenance(
+        keys: (asker: import("../world/world-ledger").CliActor) => string[],
+      ): void;
     };
   }
 >;
@@ -144,6 +148,7 @@ export function featureKernel(
       showLetters: (asks) => rpc.worldCli.showOutsideAsks(asks),
       lettersChanged: () => rpc.worldCli.peersChanged(),
       runsChanged: () => rpc.coreControl?.runBrokers?.changed(),
+      askProvenance: (keys) => rpc.worldCli.recordAskProvenance(keys),
     },
   });
 }

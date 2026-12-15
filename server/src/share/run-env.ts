@@ -44,7 +44,7 @@ export type SharedRunPlan = {
   adapter: SharedRunHarness;
   /** The harness, as a person knows it. */
   name: string;
-  /** The adapter's headless command, which the relay starts (D5, D16). */
+  /** The adapter's headless command, which the relay starts (D5, D17). */
   program: SharedRunCommand;
 };
 

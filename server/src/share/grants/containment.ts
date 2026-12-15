@@ -17,9 +17,7 @@
  * left alone), and only then clears it.
  */
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
-import { ContainerGone, ContainerReplaced } from "../../containers/placement";
-import { shareContainerName } from "../../containers/share-container";
-import type { KeyRun } from "../../containers/share-keys";
+import { ContainerGone } from "../../containers/placement";
 import type { Scheduler } from "../../service/ports";
 import type {
   ContainmentDue,
@@ -32,53 +30,30 @@ import { changeOf } from "./share-record";
 
 /** @internal How long until a stop that failed is tried again. */
 export const CONTAIN_AGAIN_MS = 60_000;
-/** How long the engine may take to say which container has the name. */
-const INSTANCE_MS = 10_000;
+
+/**
+ * The container to end: the share's, and, when World knows it, the engine's
+ * id of the very instance the person could use. A container made again
+ * under the name since is another, and is never ended in its place (R2-C2).
+ */
+export type ContainedInstance = OwnContainer & { id?: string };
 
 export type ContainmentPorts = {
-  /** Stops it, by `id` when known; its workspace is kept. */
-  stop(container: OwnContainer, id: string | null): Promise<void>;
-  /** Removes it (by `id`, as above) and its host; the workspace volume is kept. */
-  destroy(container: OwnContainer, id: string | null): Promise<void>;
+  /** Stops it; its workspace is kept. */
+  stop(container: ContainedInstance): Promise<void>;
+  /** Removes it and its host; the workspace volume is kept. */
+  destroy(container: ContainedInstance): Promise<void>;
 };
 
 /** Whether this person could have started anything in the container. */
 export const mayHaveStarted = ({ grant }: ShareRecord): boolean =>
   grant.scopes.includes("join") && grant.loginKey !== null;
 
-/**
- * The engine's id of the container that has a share's name now; null when
- * there is none, undefined when the engine couldn't say.
- */
-export async function containerInstance(
-  run: KeyRun,
-  { engine, shareId }: OwnContainer,
-): Promise<string | null | undefined> {
-  try {
-    const found = await run(
-      [
-        engine,
-        "container",
-        "inspect",
-        "--format",
-        "{{.Id}}",
-        shareContainerName(shareId),
-      ],
-      { timeoutMs: INSTANCE_MS },
-    );
-    const id = found.stdout.trim().toLowerCase();
-    if (found.code === 0 && /^[0-9a-f]{12,64}$/.test(id)) return id;
-    return /no such (container|object)/i.test(found.stderr) ? null : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export function createContainment(ports: {
   shares: SharesPort;
   containers: ContainmentPorts;
-  /** Which container has the name now (`containerInstance`). */
-  instance(container: OwnContainer): Promise<string | null | undefined>;
+  /** The engine's id of the share's container World runs now, if it knows it. */
+  instance(share: ShareRecord): string | undefined;
   scheduler: Scheduler;
   publish(): void;
   /** What is owed changed: runs look at whether they may go on, at once. */
@@ -135,18 +110,16 @@ export function createContainment(ports: {
       if (!share || !due) return clear(uid);
       const { engine, shareId, access } = share;
       try {
-        await ports.containers[due.how](
-          { engine, shareId, access },
-          due.instance,
-        );
+        await ports.containers[due.how]({
+          engine,
+          shareId,
+          access,
+          ...(due.instance ? { id: due.instance } : {}),
+        });
       } catch (error) {
         // Removed outside World, or another container has the name now:
         // nothing of the one owed runs any more, and the new one is left be.
-        if (
-          !(
-            error instanceof ContainerGone || error instanceof ContainerReplaced
-          )
-        ) {
+        if (!(error instanceof ContainerGone)) {
           failed.add(uid);
           ports.log(`A shared container was not ended: ${String(error)}`);
           return false;
@@ -175,15 +148,11 @@ export function createContainment(ports: {
      * What a grant change that shuts the person out owes their container,
      * to store with that change; null when nothing they started can run.
      */
-    async due(
-      share: ShareRecord,
-      how: ContainmentDue["how"],
-    ): Promise<ContainmentDue | null> {
+    due(share: ShareRecord, how: ContainmentDue["how"]): ContainmentDue | null {
       if (share.role !== "owner") return null;
-      const instance = await ports.instance(share);
-      // The engine says no container has the name: nothing of theirs runs.
-      if (instance === null) return null;
-      return { how, instance: instance ?? null };
+      // The very instance the person could use; by its name when World
+      // doesn't know it, so a stop still happens.
+      return { how, instance: ports.instance(share) ?? null };
     },
     /**
      * Right after the change that owes it was stored, before anything else:

@@ -339,7 +339,7 @@ describe("world.core.* answers only the core connection it names", () => {
         env: Record<string, string>;
       };
       // The terminal runs the image's viewer as box, with the image's own
-      // environment: no placeholder, no address, no prompt (D16).
+      // environment: no placeholder, no address, no prompt (D17).
       expect(params.argv).toEqual([
         ...PAIR_BOX.runView,
         READY.view,

@@ -145,7 +145,7 @@ export function createIncomingShareCalls(
         leaving = call.current();
         // What it owes the container is stored with the leave itself.
         const due = mayHaveStarted(leaving)
-          ? await ports.containment.due(leaving, "stop")
+          ? ports.containment.due(leaving, "stop")
           : null;
         left = await ports.shares.put(
           leaving.revision,

@@ -27,24 +27,24 @@ import {
   coreSessionPlace,
   recipientShare,
 } from "../connections/container-profile";
+import { boundedEngineRun, runBounded } from "../containers/bounded-run";
 import type { EngineRun } from "../containers/engines";
+import { parseHostKey } from "../containers/public-keys";
 import {
   PAIR_BOX,
   shareContainerName,
   shareLoginArgv,
 } from "../containers/share-container";
-import { parseHostKey } from "../containers/public-keys";
 import { readShareHostKey } from "../containers/share-keys";
 import type { SshTunnelConfig, SshTunnelError } from "../terminal/ssh-tunnel";
-import { boundedEngineRun, runBounded } from "../containers/bounded-run";
 import { CoreUnavailableError } from "./errors";
 import type { CoreTransport } from "./runtime";
 import {
   KNOWN_HOSTS_FILE,
   knownHostLine,
   plainWord,
-  type SharedRoutes,
   SharedRouteSlot,
+  type SharedRoutes,
   shareRouteOptions,
   withoutForwards,
 } from "./share-route";
@@ -88,7 +88,11 @@ export function containerSshOptions(
   profile: ContainerCoreConnectionProfile,
   knownHostsFile: string,
 ): readonly string[] {
-  const proxy = shareLoginArgv(profile.container_engine, profile.share_id)
+  const proxy = shareLoginArgv(
+    profile.container_engine,
+    profile.share_id,
+    profile.container_id,
+  )
     .map(plainWord)
     .join(" ");
   return shareRouteOptions(

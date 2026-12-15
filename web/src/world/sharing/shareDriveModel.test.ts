@@ -1,18 +1,34 @@
 import { expect, test } from "bun:test";
 import {
-  driversOf,
   drivenBy,
+  driversOf,
   me,
   other,
   runningIn,
+  served,
   tasksOf,
 } from "./shareDrive.fixture";
 import { accepted } from "./shareGrant.fixture";
-import { shareDriveFromReplica, shareDriveOf } from "./shareDriveModel";
+import {
+  shareDriveFromReplica,
+  shareDriveOf as viewOf,
+} from "./shareDriveModel";
+
+/** The view of what a service, deciding as World's does, published. */
+const shareDriveOf: typeof viewOf = (published, target) =>
+  viewOf(
+    {
+      ...published,
+      drivers: served(published.drivers, published.tasks, target),
+    },
+    target,
+  );
 
 const shell = { connectionId: "box", terminal: "term-1", agent: false };
 const agent = { ...shell, agent: true };
 const at = { connection_id: "box", generation: 4, terminal: "term-1" };
+const TAKE_FIRST =
+  "Take this terminal to drive it first: only a shared terminal's driver can type into it.";
 
 test("a host that is not a shared container has no driving at all", () => {
   expect(
@@ -35,7 +51,8 @@ test("a free plain shell is offered Drive, in words, and cannot be typed into ye
     revision: 0,
     status: [],
     typing: false,
-    reason: "You are not driving this terminal. Drive it to type here.",
+    reason: TAKE_FIRST,
+    input: { prompt: TAKE_FIRST, approve: TAKE_FIRST, keys: TAKE_FIRST },
     offers: [{ kind: "take", scopes: ["drive:prompt", "drive:approve"] }],
     people: [],
   });
@@ -171,4 +188,49 @@ test("the share's member can be agreed to before any task names them", () => {
     agent,
   );
   expect(drive?.people).toEqual([other]);
+});
+
+test("the view shows the service's decision for each kind of input, not its own (R3-9)", () => {
+  const drivers = driversOf([drivenBy(me)]);
+  drivers.hosts[0] = {
+    ...drivers.hosts[0]!,
+    actions: [
+      {
+        terminal: "term-1",
+        offers: [{ kind: "release" }],
+        why_not: null,
+        input: {
+          prompt: null,
+          approve:
+            "You drive this agent for prompts only; its questions wait for its owner.",
+          keys: "You drive this agent for prompts only; its questions wait for its owner.",
+        },
+      },
+    ],
+  };
+  const drive = viewOf({ tasks: tasksOf(), drivers }, agent);
+  expect(drive?.typing).toBe(false);
+  expect(drive?.input.prompt).toBeNull();
+  expect(drive?.reason).toContain("prompts only");
+  // A terminal the service published nothing for takes no input at all.
+  const none = viewOf(
+    { tasks: tasksOf(), drivers: driversOf([drivenBy(me)]) },
+    shell,
+  );
+  expect(none?.typing).toBe(false);
+  expect(none?.input).toEqual({
+    prompt: expect.any(String),
+    approve: expect.any(String),
+    keys: expect.any(String),
+  });
+  expect(none?.offers).toEqual([]);
+});
+
+test("a terminal whose address is not known yet takes no input (R2-D5)", () => {
+  const drive = viewOf(
+    { tasks: tasksOf(), drivers: driversOf([drivenBy(me)]) },
+    { ...shell, terminal: null },
+  );
+  expect(drive?.typing).toBe(false);
+  expect(drive?.offers).toEqual([]);
 });

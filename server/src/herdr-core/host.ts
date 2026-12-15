@@ -61,7 +61,7 @@ export type CoreHost = {
   /**
    * Set only for a share container: as `openArgv`, but under this World's
    * person's own run account (`sharer` through the engine, `guest` through
-   * their login), never the shared `box` (share-world D16). A paid run's
+   * their login), never the shared `box` (share-world D17). A paid run's
    * relay, and the run, go on there alone.
    */
   runArgv?(command: readonly string[]): Promise<string[]>;
@@ -117,7 +117,13 @@ export function coreHostForProfile(
   } = {},
 ): CoreHost {
   if (profile.type === "container") {
-    const { container_engine: engine, share_id: shareId } = profile;
+    // The engine's id of the container the host was added for: a container
+    // made again under the name since is never reached through this host.
+    const {
+      container_engine: engine,
+      share_id: shareId,
+      container_id: containerId,
+    } = profile;
     const destination = containerSshDestination(profile);
     const uid = recipientShare(profile);
     const scriptArgv = async (script: string, stdin: boolean) =>
@@ -128,7 +134,13 @@ export function coreHostForProfile(
             (await sharedRoutes.open(uid)).command,
             "core-host",
           )
-        : shareExecArgv(engine, shareId, ["sh", "-c", script], stdin);
+        : shareExecArgv(
+            engine,
+            shareId,
+            ["sh", "-c", script],
+            stdin,
+            containerId,
+          );
     const runScript = async (script: string, options: BoundedRunOptions) =>
       runBounded(
         await scriptArgv(script, options.input !== undefined),
@@ -146,7 +158,7 @@ export function coreHostForProfile(
               command.map(shQuote).join(" "),
               (await sharedRoutes.open(uid)).command,
             )
-          : shareExecArgv(engine, shareId, command, true),
+          : shareExecArgv(engine, shareId, command, true, containerId),
       runArgv: async (command) =>
         uid
           ? sshBridgeCommandArgv(
@@ -159,7 +171,7 @@ export function coreHostForProfile(
               shareId,
               command,
               true,
-              undefined,
+              containerId,
               PAIR_BOX.runAccounts.owner,
             ),
       run: (script, timeoutMs) => runScript(script, { timeoutMs }),

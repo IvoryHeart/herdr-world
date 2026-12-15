@@ -131,6 +131,7 @@ export const worldMigrations = [
   migrateFactoryReviewer,
   shareStoreUpgrade,
   grantKeysUpgrade,
+  // Schema 23 is the shared network's step, merged separately before this one.
   shareContainmentUpgrade,
 ] as const;
 

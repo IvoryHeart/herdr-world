@@ -29,14 +29,22 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { provideContainerEngineControl } = await import("../containerEngine");
   const { SharedContainersPanel } = await import("./SharedContainersPanel");
-  const { fakeClient, KEY, listing, running, stopped } = await import(
-    "./sharing.fixture"
-  );
+  const {
+    fakeClient,
+    fakeWorld,
+    KEY,
+    listing,
+    publishedInventory,
+    running,
+    stopped,
+  } = await import("./sharing.fixture");
   type Client = ReturnType<typeof fakeClient>["client"];
 
   async function show(
     client: Client,
-    source?: Parameters<typeof SharedContainersPanel>[0]["source"],
+    source: Parameters<typeof SharedContainersPanel>[0]["source"] = fakeWorld(
+      publishedInventory([running]),
+    ).source,
   ) {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
@@ -63,10 +71,11 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
   }
 
   test("lists each shared container with its state; Stop only on a running one", async () => {
-    const { client } = fakeClient({
-      list: async () => listing([running, stopped]),
-    });
-    const view = await show(client);
+    const { client } = fakeClient();
+    const view = await show(
+      client,
+      fakeWorld(publishedInventory([running, stopped])).source,
+    );
     const rows = view.host.querySelectorAll("li");
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain("Running");
@@ -78,52 +87,20 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
   });
 
   test("a second Settings window shows what World published at once, from one inventory and not a list of its own", async () => {
-    const published = (
-      containers: { name: string; id: string; state: "running" | "stopped" }[],
-    ) => ({
-      shareContainers: {
-        containers: containers.map((container) => ({
-          engine: "docker" as const,
-          id: container.id,
-          name: container.name,
-          share_id: "demo",
-          access: "shared-account",
-          image: "localhost/herdr-world-pair-box:dev",
-          state: container.state,
-          status: container.state === "running" ? "Up" : "Exited",
-        })),
-        unavailable: [],
-        images: [{ engine: "docker" as const, built: true }],
-        building: null,
-      },
-    });
-    let state = published([
-      { name: "herdr-world-share-demo", id: "a".repeat(12), state: "running" },
-    ]);
-    const listeners = new Set<() => void>();
-    const source = {
-      get: () => state,
-      subscribe: (listener: () => void) => {
-        listeners.add(listener);
-        return () => void listeners.delete(listener);
-      },
-    };
-    // The verb's own reply lists nothing: the windows show the published one.
-    const { client, calls } = fakeClient({
-      list: async () => listing([]),
-    });
-    const first = await show(client, source);
-    const second = await show(client, source);
+    const at = (state: "running" | "stopped") =>
+      publishedInventory([
+        { ...running, id: "a".repeat(64), state, status: state },
+      ]);
+    const world = fakeWorld(at("running"));
+    // The verb's own reply carries no rows: the windows show the published one.
+    const { client, calls } = fakeClient();
+    const first = await show(client, world.source);
+    const second = await show(client, world.source);
     expect(first.host.querySelectorAll("li")).toHaveLength(1);
     expect(second.host.querySelectorAll("li")).toHaveLength(1);
     // World publishes the stop another window did: both change, with no call.
-    state = published([
-      { name: "herdr-world-share-demo", id: "a".repeat(12), state: "stopped" },
-    ]);
     const before = calls.length;
-    await act(async () => {
-      for (const listener of listeners) listener();
-    });
+    await act(async () => world.publish(at("stopped")));
     for (const view of [first, second]) {
       expect(view.host.querySelector("li")?.textContent).toContain("Stopped");
       expect(view.host.querySelector("li")?.textContent).not.toContain("Stop ");
@@ -131,6 +108,95 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
     expect(calls.length).toBe(before);
     first.close();
     second.close();
+  });
+
+  test("before World publishes an inventory both windows show it pending, never rows of a reply of their own", async () => {
+    // A reply carrying rows (an older service, or a stale read) is ignored.
+    const conflicting = {
+      ...listing([{ ...running, state: "running" as const }]),
+    };
+    const { client } = fakeClient({ list: async () => conflicting });
+    const world = fakeWorld(undefined);
+    const first = await show(client, world.source);
+    const second = await show(client, world.source);
+    for (const view of [first, second]) {
+      expect(view.host.querySelectorAll("li")).toHaveLength(0);
+      expect(view.host.textContent).toContain(
+        "Looking at the container engines",
+      );
+      expect(view.button("Share…")?.disabled).toBe(true);
+    }
+    await act(async () => world.publish(publishedInventory([stopped])));
+    for (const view of [first, second]) {
+      const rows = view.host.querySelectorAll("li");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.dataset.share).toBe(stopped.shareId);
+      expect(rows[0]?.textContent).toContain("Stopped");
+    }
+    first.close();
+    second.close();
+  });
+
+  test("a build another window started reaches every window from World's publication", async () => {
+    const world = fakeWorld(publishedInventory([running]));
+    const { client } = fakeClient();
+    const first = await show(client, world.source);
+    const second = await show(client, world.source);
+    for (const view of [first, second])
+      expect(view.host.textContent).not.toContain("Building the shared");
+    await act(async () =>
+      world.publish(publishedInventory([running], { building: "docker" })),
+    );
+    for (const view of [first, second])
+      expect(view.host.textContent).toContain(
+        "Building the shared container image with Docker",
+      );
+    await act(async () => world.publish(publishedInventory([running])));
+    for (const view of [first, second])
+      expect(view.host.textContent).not.toContain("Building the shared");
+    first.close();
+    second.close();
+  });
+
+  test("a removed container's kept files stay listed with the command that removes them", async () => {
+    const world = fakeWorld(publishedInventory([running]));
+    const { client } = fakeClient({
+      remove: async () => {
+        world.publish(
+          publishedInventory([], {
+            retained: [
+              {
+                engine: "docker",
+                share_id: running.shareId,
+                volume: running.name,
+                kind: "workspace",
+              },
+            ],
+          }),
+        );
+      },
+    });
+    const view = await show(client, world.source);
+    await view.click("Remove");
+    expect(
+      document.body.querySelector('[role="dialog"]')?.textContent,
+    ).toContain("stays listed below with the command that removes it");
+    await act(async () => {
+      [
+        ...document.body.querySelectorAll<HTMLButtonElement>(
+          '[role="dialog"] button',
+        ),
+      ]
+        .find((b) => b.textContent === "Remove")
+        ?.click();
+    });
+    const kept = view.host.querySelector(
+      `[aria-label="Kept container files"] li[data-volume="${running.name}"]`,
+    );
+    expect(kept?.textContent).toContain("Workspace files kept");
+    expect(kept?.textContent).toContain(`docker volume rm ${running.name}`);
+    expect(view.host.textContent).not.toContain("Nothing is shared yet");
+    view.close();
   });
 
   test("Stop sends the container's name and the list is read again", async () => {
@@ -143,10 +209,11 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
   });
 
   test("Start is offered on a stopped container only and starts that one again", async () => {
-    const { client, calls } = fakeClient({
-      list: async () => listing([running, stopped]),
-    });
-    const view = await show(client);
+    const { client, calls } = fakeClient();
+    const view = await show(
+      client,
+      fakeWorld(publishedInventory([running, stopped])).source,
+    );
     const starts = [...view.host.querySelectorAll("li button")].filter(
       (button) => button.textContent?.trim() === "Start",
     );
@@ -155,7 +222,9 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
     await act(async () => {
       starts[0]?.dispatchEvent(new Event("click", { bubbles: true }));
     });
-    expect(calls).toEqual([{ verb: "startAgain", arg: stopped.name }]);
+    expect(calls.filter(({ verb }) => verb !== "list")).toEqual([
+      { verb: "startAgain", arg: stopped.name },
+    ]);
     view.close();
   });
 
@@ -222,10 +291,11 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
   });
 
   test("Copy in… is offered on a running container only and opens the dialog for it", async () => {
-    const { client } = fakeClient({
-      list: async () => listing([running, stopped]),
-    });
-    const view = await show(client);
+    const { client } = fakeClient();
+    const view = await show(
+      client,
+      fakeWorld(publishedInventory([running, stopped])).source,
+    );
     const rows = view.host.querySelectorAll("li");
     expect(rows[0]?.textContent).toContain("Copy in…");
     expect(rows[1]?.textContent).not.toContain("Copy in…");
@@ -242,10 +312,11 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
   });
 
   test("Push… and Pull… are offered on a running container only and open the dialog for each direction", async () => {
-    const { client } = fakeClient({
-      list: async () => listing([running, stopped]),
-    });
-    const view = await show(client);
+    const { client } = fakeClient();
+    const view = await show(
+      client,
+      fakeWorld(publishedInventory([running, stopped])).source,
+    );
     const rows = view.host.querySelectorAll("li");
     for (const label of ["Push…", "Pull…"]) {
       expect(rows[0]?.textContent).toContain(label);
@@ -267,17 +338,14 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
   });
 
   test("a started share offers Copy items in now, which opens the dialog for it", async () => {
-    let listed = [running];
-    const { client } = fakeClient({
-      list: async () => listing(listed),
-      start: async () => running,
-    });
+    const world = fakeWorld(publishedInventory([running]));
+    const { client } = fakeClient({ start: async () => running });
     provideContainerEngineControl({
       subscribe: () => () => {},
       get: () => "docker",
       set: () => {},
     });
-    const view = await show(client);
+    const view = await show(client, world.source);
     await view.click("Share…");
     const q = <T extends Element>(selector: string) =>
       document.body.querySelector<T>(selector);
@@ -300,14 +368,87 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
     });
     expect(view.host.textContent).toContain("pair-box is running.");
     // Never said of one that World no longer lists as running.
-    listed = [{ ...running, state: "stopped" }];
     await view.click("Stop");
+    await act(async () =>
+      world.publish(publishedInventory([{ ...running, state: "stopped" }])),
+    );
     expect(view.host.textContent).not.toContain("is running.");
-    listed = [running];
     await view.click("Start");
+    await act(async () => world.publish(publishedInventory([running])));
     await view.click("Copy items in now");
     expect(q('[aria-label="Copy into a container"]')).not.toBeNull();
     expect(view.host.textContent).not.toContain("Copy items in now");
     view.close();
+  });
+
+  test("shows progress while the first look runs; a failed look offers Try again, which recovers", async () => {
+    let fail = true;
+    let answer: (() => void) | null = null;
+    const { client, calls } = fakeClient({
+      list: async () => {
+        calls.push({ verb: "list" });
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        if (fail) throw new Error("World could not reach the engines.");
+        return listing([running]);
+      },
+    });
+    const view = await show(client);
+    expect(view.host.querySelector('[role="status"]')?.textContent).toContain(
+      "Looking at the container engines",
+    );
+    await act(async () => answer?.());
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain(
+      "World could not reach the engines.",
+    );
+    expect(view.host.textContent).not.toContain("Looking for Docker");
+    fail = false;
+    await view.click("Try again");
+    await act(async () => answer?.());
+    expect(calls.filter(({ verb }) => verb === "list")).toHaveLength(2);
+    expect(view.host.querySelector('[role="alert"]')).toBeNull();
+    expect(view.host.querySelectorAll("li[data-share]")).toHaveLength(1);
+    view.close();
+  });
+
+  test("with no engine ready, one line says so and how to look again; Accept stays", async () => {
+    const { client } = fakeClient();
+    // World published that neither engine answered.
+    const view = await show(
+      client,
+      fakeWorld({
+        ...publishedInventory([]),
+        images: [],
+        unavailable: [
+          { engine: "docker", reason: "Docker is not installed." },
+          { engine: "podman", reason: "Podman is not installed." },
+        ],
+      }).source,
+    );
+    const text = view.host.textContent ?? "";
+    expect(text).toContain("Neither Docker nor Podman is ready");
+    expect(text).not.toContain("Docker is not installed.");
+    expect(text).not.toContain("Nothing is shared yet");
+    expect(view.button("Share…")?.disabled).toBe(true);
+    expect(view.button("look again")).toBeDefined();
+    expect(view.button("Accept an invitation")).toBeDefined();
+    view.close();
+  });
+
+  test("the server renderer renders the real panel's first state", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const { client } = fakeClient();
+    const html = renderToString(
+      h(SharedContainersPanel, {
+        client,
+        source: {
+          subscribe: () => () => {},
+          get: () => ({}),
+        },
+      }),
+    );
+    expect(html).toContain("Shared containers");
+    expect(html).toContain("Looking at the container engines");
   });
 }

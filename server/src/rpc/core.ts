@@ -365,7 +365,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                   .trim()
                   .slice(0, 64),
             // The terminal shows the run, which the relay starts under the
-            // starter's own account once the terminal is there (D16).
+            // starter's own account once the terminal is there (D17).
             ...(sharedRun && access
               ? {
                   text: "",

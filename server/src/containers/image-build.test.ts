@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  BUILD_DRAIN_MS,
+  BUILD_GRACE_MS,
   type BuildProcess,
   createImageBuild,
   spawnBuildProcess,
@@ -135,4 +137,138 @@ test("one build at a time; cancelling ends the real process and frees the place"
   expect(build.running()).toBeNull();
   expect(await build.cancel()).toBe(false);
   expect(await readdir(root)).toEqual([]);
+});
+
+/** A scheduler the test fires by hand, as World's own runs the build's bounds. */
+function handScheduler() {
+  const due: { delay: number; run(): void }[] = [];
+  return {
+    delays: () => due.map(({ delay }) => delay),
+    schedule(run: () => void, delay: number) {
+      const timer = { delay, run };
+      due.push(timer);
+      return {
+        cancel: () => {
+          const at = due.indexOf(timer);
+          if (at >= 0) due.splice(at, 1);
+        },
+      };
+    },
+    /** Runs the timer of `delay` that is due now. */
+    fire(delay: number) {
+      const at = due.findIndex((timer) => timer.delay === delay);
+      const [timer] = at >= 0 ? due.splice(at, 1) : [];
+      if (!timer) throw new Error(`no timer of ${delay}ms`);
+      timer.run();
+    },
+  };
+}
+
+test("a builder that ignores SIGTERM is killed after the grace, and the slot and folder are freed", async () => {
+  const scheduler = handScheduler();
+  const began = Promise.withResolvers<void>();
+  const build = createImageBuild({
+    process: (_argv, options) =>
+      spawnBuildProcess(
+        [
+          "/bin/sh",
+          "-c",
+          "trap '' TERM; echo started; while :; do sleep 1; done",
+        ],
+        {
+          ...options,
+          printed(text) {
+            options.printed(text);
+            began.resolve();
+          },
+        },
+      ),
+    tempRoot: root,
+    tag: TAG,
+    scheduler,
+  });
+  const first = build.start("docker");
+  await began.promise;
+  const cancelled = build.cancel();
+  // SIGTERM is ignored; only the grace's kill ends it.
+  expect(scheduler.delays()).toContain(BUILD_GRACE_MS);
+  scheduler.fire(BUILD_GRACE_MS);
+  expect(await cancelled).toBe(true);
+  expect(await first).toEqual({ status: "cancelled", output: [] });
+  expect(build.running()).toBeNull();
+  expect(await readdir(root)).toEqual([]);
+  // Nothing of it is left waiting on the scheduler.
+  expect(scheduler.delays()).toEqual([]);
+});
+
+test("a child that keeps the build's output open doesn't hold cancellation or shutdown past the drain", async () => {
+  const scheduler = handScheduler();
+  const began = Promise.withResolvers<string>();
+  const build = createImageBuild({
+    // The builder leaves a child holding its output, then ignores SIGTERM.
+    process: (_argv, options) =>
+      spawnBuildProcess(
+        [
+          "/bin/sh",
+          "-c",
+          "trap '' TERM; (trap '' TERM; exec sleep 300) & echo \"child $!\"; while :; do sleep 1; done",
+        ],
+        {
+          ...options,
+          printed(text) {
+            options.printed(text);
+            const pid = /child (\d+)/.exec(text)?.[1];
+            if (pid) began.resolve(pid);
+          },
+        },
+      ),
+    tempRoot: root,
+    tag: TAG,
+    scheduler,
+  });
+  const first = build.start("podman");
+  const child = Number(await began.promise);
+  try {
+    const cancelled = build.cancel();
+    scheduler.fire(BUILD_GRACE_MS);
+    // Killed, but its child still holds the output: World stops waiting.
+    if (scheduler.delays().includes(BUILD_DRAIN_MS))
+      scheduler.fire(BUILD_DRAIN_MS);
+    expect(await cancelled).toBe(true);
+    expect(await first).toEqual({ status: "cancelled", output: [] });
+    expect(build.running()).toBeNull();
+    expect(await readdir(root)).toEqual([]);
+  } finally {
+    process.kill(child, "SIGKILL");
+  }
+});
+
+test("a build past its time limit is asked to end, then killed, and said to have taken too long", async () => {
+  const scheduler = handScheduler();
+  const asked: string[] = [];
+  const began = Promise.withResolvers<void>();
+  const build = createImageBuild({
+    process: (_argv, { signal, force }) =>
+      new Promise((resolve) => {
+        began.resolve();
+        signal.addEventListener("abort", () => asked.push("term"));
+        force?.addEventListener("abort", () => {
+          asked.push("kill");
+          resolve({ code: null, timedOut: false });
+        });
+      }),
+    tempRoot: root,
+    tag: TAG,
+    scheduler,
+  });
+  const ended = build.start("docker");
+  await began.promise;
+  scheduler.fire(30 * 60_000);
+  scheduler.fire(BUILD_GRACE_MS);
+  expect(await ended).toMatchObject({
+    status: "failed",
+    reason: expect.stringContaining("30 minutes"),
+  });
+  expect(asked).toEqual(["term", "kill"]);
+  expect(build.running()).toBeNull();
 });

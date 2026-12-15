@@ -34,7 +34,7 @@ RUN HC_INSTALL_DIR=/usr/local/bin sh -c \
  && rm -f /tmp/herdr-core-install.sh \
  && herdr-core --version
 
-# The accounts (openspec share-world, D16). `box`, uid/gid 10001, is the one
+# The accounts (openspec share-world, D17). `box`, uid/gid 10001, is the one
 # both people share: herdr-core, every terminal and both people's logins to
 # the core run as box, with home and state on the workspace volume (the root
 # filesystem is read-only at run time). A paid run never does: it runs under

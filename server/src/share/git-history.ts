@@ -190,16 +190,6 @@ export async function changedPaths(
   return pathList(textOf(result));
 }
 
-/** The branch `HEAD` is on (`refs/heads/…`), or null when it is detached. */
-export async function headRef(run: GitRunner): Promise<string | null> {
-  const result = await run(
-    ["symbolic-ref", "--quiet", "HEAD"],
-    "read the checked-out branch",
-    { allowExit: [1] },
-  );
-  return result.code === 0 ? textOf(result).trim() : null;
-}
-
 /** Whether a bundle's heads, as `git bundle list-heads` prints them, name `commit` at `ref`. */
 export function bundleNames(
   result: CopyProcessResult,

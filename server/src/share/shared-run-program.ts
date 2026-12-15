@@ -1,6 +1,6 @@
 /**
  * What a run in a shared container starts (openspec share-world, D5, D8 and
- * D16). The run itself is the harness adapter's headless command at the
+ * D17). The run itself is the harness adapter's headless command at the
  * image's own root-owned path, with a fixed minimal environment, never
  * through an account's shell, its rc files, its PATH or `~/.local/bin`,
  * which the other person writes. The relay starts it under the starter's own
@@ -22,7 +22,7 @@ export type SharedRunCommand = {
 /**
  * Git commands a run makes in the shared workspace run none of its hooks
  * and no file-system monitor: the other person writes `.git` there, and a
- * run's identity is its starter's (D16). Command-line configuration wins
+ * run's identity is its starter's (D17). Command-line configuration wins
  * over every repository's own.
  */
 const GIT_GUARD = {

@@ -44,6 +44,8 @@ export type TextSummary = {
   /** The first changed lines, each starting with "+ " or "- ". */
   lines: string[];
   truncated: boolean;
+  /** Both sides have too many lines to compare; nothing is counted or shown. */
+  tooLarge: boolean;
 };
 
 export type UpdateChange =
@@ -150,11 +152,14 @@ function readTextSummary(value: unknown): TextSummary | null {
   if (value === null) return null;
   const row = fields(value);
   if (typeof row.truncated !== "boolean") throw new ReplyError();
+  if (row.too_large !== undefined && row.too_large !== true)
+    throw new ReplyError();
   return {
     added: count(row.added),
     removed: count(row.removed),
     lines: list(row.lines, text),
     truncated: row.truncated,
+    tooLarge: row.too_large === true,
   };
 }
 
@@ -177,11 +182,7 @@ function readReviewEntry(value: unknown): ReviewEntry {
     change: row.change,
     old_mode: modeOf(row.old_mode),
     new_mode: modeOf(row.new_mode),
-    flags: list(row.flags, (item): ReviewFlag => {
-      const flag = fields(item);
-      if (!REVIEW_KINDS.includes(text(flag.kind))) throw new ReplyError();
-      return { kind: flag.kind as ReviewFlag["kind"], label: text(flag.label) };
-    }),
+    flags: list(row.flags, readFlag),
     binary: row.binary,
     added: row.added === null ? null : count(row.added),
     removed: row.removed === null ? null : count(row.removed),
@@ -190,12 +191,25 @@ function readReviewEntry(value: unknown): ReviewEntry {
   };
 }
 
+function readFlag(item: unknown): ReviewFlag {
+  const flag = fields(item);
+  if (!REVIEW_KINDS.includes(text(flag.kind))) throw new ReplyError();
+  return { kind: flag.kind as ReviewFlag["kind"], label: text(flag.label) };
+}
+
 function readReview(value: unknown): ChangeReview {
   const row = fields(value);
   return {
     entries: list(row.entries, readReviewEntry),
     total: count(row.total),
+    commits: count(row.commits),
+    intermediate: list(row.intermediate, (item) => {
+      const each = fields(item);
+      return { path: text(each.path), flags: list(each.flags, readFlag) };
+    }),
+    intermediate_total: count(row.intermediate_total),
     attention: list(row.attention, text),
+    confirm: list(row.confirm, text),
     ...(row.unavailable === undefined
       ? {}
       : { unavailable: text(row.unavailable) }),

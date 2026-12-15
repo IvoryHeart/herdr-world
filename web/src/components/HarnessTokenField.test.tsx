@@ -71,8 +71,17 @@ if (process.env.HERDR_WORLD_HARNESS_TOKEN_DOM_TEST !== "1") {
     expect(badge().textContent).toBe("Not set");
     expect(input().value).toBe("");
     expect(button("Clear").disabled).toBe(true);
+    // The same words as Share's access warning: the token is never read in
+    // the container, and a run's model access is shared while it goes on.
+    const { SHARED_RUN_TOKEN_NOTE } = await import(
+      "../../../shared/harnessToken"
+    );
+    expect(container.textContent).toContain(SHARED_RUN_TOKEN_NOTE);
     expect(container.textContent).toContain(
-      "Used only for runs you start in a shared container; never shared with your teammate.",
+      "everyone in the shared account can use that run's model access",
+    );
+    expect(container.textContent).not.toContain(
+      "never shared with your teammate",
     );
 
     await React.act(async () => {
@@ -95,7 +104,16 @@ if (process.env.HERDR_WORLD_HARNESS_TOKEN_DOM_TEST !== "1") {
     expect(container.textContent).not.toContain("test-token-not-real");
     expect(window.localStorage.length).toBe(0);
 
+    // The first Clear only asks; Keep it sends nothing.
+    const asked = calls.length;
     await React.act(async () => button("Clear").click());
+    expect(calls.length).toBe(asked);
+    expect(container.textContent).toContain("Delete the saved token?");
+    await React.act(async () => button("Keep it").click());
+    expect(calls.length).toBe(asked);
+    expect(badge().textContent).toBe("Set");
+    await React.act(async () => button("Clear").click());
+    await React.act(async () => button("Delete token").click());
     expect(calls.at(-1)).toEqual({
       method: "PUT",
       body: JSON.stringify({ token: null }),

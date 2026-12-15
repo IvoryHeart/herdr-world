@@ -91,7 +91,7 @@ export type BrokerPorts = {
   newPlaceholder(): string;
 };
 
-/** The run World starts through the relay, once the broker is there (D16). */
+/** The run World starts through the relay, once the broker is there (D17). */
 type RunStart = {
   argv: readonly string[];
   env: Record<string, string>;

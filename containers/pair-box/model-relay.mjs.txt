@@ -1,7 +1,7 @@
 #!/usr/local/bin/node
 /**
  * One run in a shared container and its way to its model (openspec
- * share-world, D5 and D16). World starts this program under the account of
+ * share-world, D5 and D17). World starts this program under the account of
  * the person who starts the run (`sharer` through the engine, `guest`
  * through that person's own login), never as `box`, the account both people
  * share. It:

@@ -27,11 +27,13 @@ if (
     options: { token?: boolean; supported?: boolean } = {},
   ) {
     const starts: { task: string; request: unknown }[] = [];
+    const targets: unknown[] = [];
     const opened: string[] = [];
     const ports: Ports = {
       commands: {
-        start: async (_target, row, request) => {
+        start: async (target, row, request) => {
           starts.push({ task: row.id, request });
+          targets.push(target);
           return outcome;
         },
       },
@@ -43,7 +45,7 @@ if (
       }).client,
       readToken: async () => ({ set: options.token ?? true }),
     };
-    return { ports, starts, opened };
+    return { ports, starts, targets, opened };
   }
 
   async function show(
@@ -53,27 +55,34 @@ if (
   ) {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
-    await act(async () => {
-      root.render(
-        h(ShareTaskListView, {
-          published: list,
-          connectionId: "box",
-          pending: new Map(),
-          commands: {
-            create: async () => null,
-            offer: async () => null,
-            change: async () => null,
-          },
-          runs: {
-            ports,
-            rooms: options.rooms ?? rooms,
-            terminals: options.terminals ?? new Map(),
-          },
-        }),
-      );
-    });
+    const draw = (
+      shown: View["published"],
+      shownRooms: typeof rooms = options.rooms ?? rooms,
+    ) =>
+      act(async () => {
+        root.render(
+          h(ShareTaskListView, {
+            published: shown,
+            connectionId: "box",
+            pending: new Map(),
+            commands: {
+              create: async () => null,
+              offer: async () => null,
+              change: async () => null,
+            },
+            runs: {
+              ports,
+              rooms: shownRooms,
+              terminals: options.terminals ?? new Map(),
+            },
+          }),
+        );
+      });
+    await draw(list);
     return {
       host,
+      /** World publishes again while the dialog stays open. */
+      rerender: draw,
       close: () => {
         act(() => root.unmount());
         host.remove();
@@ -187,7 +196,15 @@ if (
     expect(warning?.textContent).toContain(
       "no Claude Code token in your Vault",
     );
-    expect(warning?.textContent).toContain("Open Integrations");
+    // Its action opens the Vault itself, not Integrations' first tab.
+    const asked: (string | undefined)[] = [];
+    const { SETTINGS_OPEN_EVENT } = await import("../../settings/host");
+    const listen = (event: Event) =>
+      asked.push((event as CustomEvent<string | undefined>).detail);
+    window.addEventListener(SETTINGS_OPEN_EVENT, listen);
+    await tools.click("Open Vault");
+    window.removeEventListener(SETTINGS_OPEN_EVENT, listen);
+    expect(asked).toEqual(["integrations.vault"]);
     expect(tools.button("Start agent")?.hasAttribute("disabled")).toBe(true);
     expect(starts).toEqual([]);
     view.close();
@@ -208,6 +225,76 @@ if (
     expect(dialogText()).toContain("no room yet");
     expect(tools.button("Start agent")?.hasAttribute("disabled")).toBe(true);
     second.close();
+  });
+
+  test("while the start is on its way the dialog cannot be dismissed, and an uncertain reply stays to be read", async () => {
+    let answer: (() => void) | null = null;
+    const { ports } = fakePorts();
+    ports.commands.start = async () => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return { outcome: { status: "uncertain" } };
+    };
+    const view = await show(ports, published([mine]));
+    await tools.click("Start agent on “Fix the form”");
+    await tools.click("Start agent");
+    expect(dialogText()).toContain("This stays open until World answers.");
+    // Escape, the backdrop, Cancel and the close button all wait.
+    await act(async () => {
+      window.dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await act(async () => {
+      document.body
+        .querySelector(".modal-backdrop")
+        ?.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true }));
+    });
+    expect(tools.button("Cancel")?.hasAttribute("disabled")).toBe(true);
+    await tools.click("Close");
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+    await act(async () => answer?.());
+    expect(dialogText()).toContain("Look at the task before starting another.");
+    view.close();
+  });
+
+  test("a run goes only to the room and container generation reviewed; a change asks again and keeps the prompt", async () => {
+    const { ports, starts, targets } = fakePorts();
+    const two = [
+      { id: "room-1", name: "main" },
+      { id: "room-2", name: "review" },
+    ];
+    const view = await show(ports, published([mine]), { rooms: two });
+    await tools.click("Start agent on “Fix the form”");
+    const room = () =>
+      document.body.querySelector<HTMLSelectElement>('[aria-label="Room"]');
+    await tools.choose(room(), "room-2");
+    await tools.type(tools.field("Prompt"), "Keep this prompt.");
+    // Room B goes in another window: nothing falls back to room A.
+    await view.rerender(published([mine]), [two[0]!]);
+    expect(dialogText()).toContain("The room you chose is gone");
+    expect(tools.button("Start agent")?.hasAttribute("disabled")).toBe(true);
+    expect(room()?.value).toBe("");
+    expect(tools.field("Prompt")?.value).toBe("Keep this prompt.");
+    await tools.choose(room(), "room-1");
+    // The container restarts: the run waits for a fresh confirmation.
+    const restarted = published([mine]);
+    restarted.hosts[0]!.generation = 5;
+    await view.rerender(restarted, [two[0]!]);
+    expect(dialogText()).toContain("The container restarted");
+    expect(tools.button("Start agent")?.hasAttribute("disabled")).toBe(true);
+    await tools.click("Start agent");
+    expect(starts).toEqual([]);
+    await tools.click("Use the restarted container");
+    expect(tools.field("Prompt")?.value).toBe("Keep this prompt.");
+    await tools.click("Start agent");
+    expect(targets).toEqual([{ connection_id: "box", generation: 5 }]);
+    expect(starts[0]?.request).toMatchObject({
+      workspaceId: "room-1",
+      prompt: "Keep this prompt.",
+    });
+    view.close();
   });
 
   test("an empty prompt cannot be sent", async () => {

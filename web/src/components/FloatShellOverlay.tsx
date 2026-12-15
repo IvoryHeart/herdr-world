@@ -25,6 +25,7 @@ import {
   type ShareDriveGate,
 } from "../world/sharing/ShareDriveGuard";
 import { FloatShellInput } from "./floatShellInput";
+import type { PublishedShares } from "../world/sharing/sharePending";
 
 const RESIZE_DEBOUNCE_MS = 150;
 const TRANSPORT_LOST = "World's connection was lost; open the shell again";
@@ -65,12 +66,15 @@ export function FloatShellOverlay({
   terminalFontFamily = TERMINAL_FONT_FAMILY,
   terminalFontScale,
   authority = floatShellAuthority,
+  driveSource,
 }: {
   terminalTheme: ITheme;
   terminalFontFamily?: string;
   terminalFontScale: number;
   /** Where Open again takes its authority; tests replace it. */
   authority?: FloatShellAuthority;
+  /** Where a shared container's driving is published; tests replace it. */
+  driveSource?: PublishedShares;
 }) {
   const target = useFloatShellTarget();
   if (!target) return null;
@@ -83,6 +87,7 @@ export function FloatShellOverlay({
       terminalTheme={terminalTheme}
       terminalFontFamily={terminalFontFamily}
       terminalFontScale={terminalFontScale}
+      driveSource={driveSource}
     />
   );
 }
@@ -93,6 +98,7 @@ type FloatShellWindowProps = {
   terminalTheme: ITheme;
   terminalFontFamily: string;
   terminalFontScale: number;
+  driveSource?: PublishedShares | undefined;
 };
 
 /**
@@ -104,15 +110,13 @@ function FloatShellWindow(props: FloatShellWindowProps) {
   const [address, setAddress] = useState<string | null>(null);
   return (
     <ShareDriveGuard
-      target={
-        address
-          ? {
-              connectionId: props.target.connectionId,
-              terminal: address,
-              agent: false,
-            }
-          : null
-      }
+      target={{
+        connectionId: props.target.connectionId,
+        // Unknown until Open answers: a shared shell stays closed till then.
+        terminal: address,
+        agent: false,
+      }}
+      {...(props.driveSource ? { source: props.driveSource } : {})}
     >
       {(gate) => (
         <FloatShellView {...props} gate={gate} onOpened={setAddress} />
@@ -144,6 +148,12 @@ function FloatShellView({
   const generationRef = useRef(target.generation);
   const [phase, setPhase] = useState<Phase>({ kind: "opening" });
   const [attempt, setAttempt] = useState(0);
+  // A shared container's shell takes keys only from its driver, from the
+  // very first key: the gate is read at the key, never after an effect.
+  const notDriving = gate !== null && !gate.typing;
+  const gateRef = useRef(gate);
+  gateRef.current = gate;
+  const [refused, setRefused] = useState("");
 
   useEffect(() => {
     if (termRef.current) termRef.current.options.theme = terminalTheme;
@@ -164,6 +174,7 @@ function FloatShellView({
       allowProposedApi: true,
       macOptionIsMeta: true,
       scrollback: 5000,
+      disableStdin: gateRef.current !== null && !gateRef.current.typing,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -191,12 +202,19 @@ function FloatShellView({
         }),
     );
     const encoder = new TextEncoder();
+    /** Whether keys may go now; says why not when they may not. */
+    const mayType = () => {
+      const held = gateRef.current;
+      if (held === null || held.typing) return true;
+      setRefused(`Not sent: ${held.reason}`);
+      return false;
+    };
     const onData = term.onData((data) => {
-      if (!stream) return;
+      if (!stream || !mayType()) return;
       void input.push(encoder.encode(data));
     });
     const onBinary = term.onBinary((data) => {
-      if (!stream) return;
+      if (!stream || !mayType()) return;
       void input.push(Uint8Array.from(data, (c) => c.charCodeAt(0) & 0xff));
     });
     // The toggle that opened it hides it again, as in Herdr Float.
@@ -206,6 +224,8 @@ function FloatShellView({
         hideFloatShell();
         return false;
       }
+      // A key refused in a shared shell says so, even with input disabled.
+      if (event.type === "keydown") mayType();
       return true;
     });
 
@@ -317,10 +337,9 @@ function FloatShellView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
 
-  // A shared container's shell takes keys only from its driver.
-  const notDriving = gate !== null && !gate.typing;
   useEffect(() => {
     if (termRef.current) termRef.current.options.disableStdin = notDriving;
+    if (!notDriving) setRefused("");
   }, [notDriving, attempt]);
 
   /** Open again: the connection's current authority, never a retired one. */
@@ -437,6 +456,11 @@ function FloatShellView({
           </p>
         ) : null}
         {gate?.bar}
+        {refused && notDriving ? (
+          <p className="float-shell-reason" role="status">
+            {refused}
+          </p>
+        ) : null}
         <div ref={containerRef} className="float-shell-screen" />
       </section>
     </div>

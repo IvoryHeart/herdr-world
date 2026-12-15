@@ -13,6 +13,7 @@ import { WORLD_COMMAND_LIMITS } from "../world/commands";
 import { SHARE_TASK_LIMITS } from "../../../shared/shareTasks";
 import { shareCommandInputs } from "../share/grants/command";
 import type { Recovery } from "./types";
+import { SHARING_SETTING_KEY } from "../../../shared/sharingSetting";
 
 /** An encoded order is World's longest command text. */
 const WORLD_COMMAND_TEXT = WORLD_COMMAND_LIMITS.order;
@@ -808,6 +809,22 @@ export const rpcVerbs = [
           Type.Null(),
         ]),
         value: Type.Union([Type.Literal("docker"), Type.Literal("podman")]),
+      }),
+      // A World setting: whether this World shares containers with people
+      // (share-world D16); off until the owner turns it on.
+      object({
+        id: text,
+        entity: object({
+          kind: Type.Literal("setting"),
+          key: Type.Literal(SHARING_SETTING_KEY),
+        }),
+        field: Type.Literal("value"),
+        expected: Type.Union([
+          Type.Literal("off"),
+          Type.Literal("on"),
+          Type.Null(),
+        ]),
+        value: Type.Union([Type.Literal("off"), Type.Literal("on")]),
       }),
       // Teach a skill at another harness (agent-university D12).
       object({

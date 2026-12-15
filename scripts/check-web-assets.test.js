@@ -11,6 +11,8 @@ import {
   groupedGrammarLeaks,
   initialAssetFiles,
   JS_REGEX_ENGINE_MARKER,
+  linkedStylesheets,
+  startupStyleLeaks,
   jsRegexEngineFiles,
   STARTUP_SOURCES,
   startupAssetFiles,
@@ -415,4 +417,51 @@ test("precompressed variants are reported beside the raw budget, not in it", asy
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+describe("share dialog styles load with their panel, not at startup", () => {
+  // A built page made from the real stylesheets: the mark's own sheet is
+  // what every host list imports at startup; the dialogs' sheet is the
+  // lazy panel's.
+  const source = (path) =>
+    readFileSync(
+      new URL(`../web/src/world/sharing/${path}`, import.meta.url),
+      "utf8",
+    );
+
+  test("CSS linked from index.html has the mark and not the dialogs; the lazy CSS has the dialogs", () => {
+    const root = mkdtempSync(join(tmpdir(), "share-css-"));
+    try {
+      mkdirSync(join(root, "assets"));
+      writeFileSync(join(root, "assets/index-a1.css"), source("ShareMark.css"));
+      writeFileSync(
+        join(root, "assets/panel-b2.css"),
+        source("ShareDialog.css"),
+      );
+      writeFileSync(
+        join(root, "index.html"),
+        '<!doctype html><link rel="modulepreload" href="/assets/index-a1.js"><link rel="stylesheet" crossorigin href="/assets/index-a1.css">',
+      );
+      const linked = linkedStylesheets(
+        readFileSync(join(root, "index.html"), "utf8"),
+      );
+      expect(linked).toEqual(["assets/index-a1.css"]);
+      const startup = linked.map((name) => ({
+        name,
+        content: readFileSync(join(root, name), "utf8"),
+      }));
+      expect(startup[0].content).toContain(".world-share-mark");
+      expect(startup[0].content).not.toContain(".share-dialog");
+      expect(startupStyleLeaks(startup)).toEqual([]);
+      const lazy = readFileSync(join(root, "assets/panel-b2.css"), "utf8");
+      expect(lazy).toContain(".share-dialog");
+      expect(lazy).not.toContain(".world-share-mark");
+      // Were the dialogs' rules linked at startup, the check fails.
+      expect(
+        startupStyleLeaks([{ name: "assets/panel-b2.css", content: lazy }]),
+      ).toEqual(["assets/panel-b2.css carries .share-dialog"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

@@ -14,6 +14,7 @@ import {
   readShares,
   SHARE_CONFLICT,
   type ShareChange,
+  shareContainmentUpgrade,
   shareStoreMigration,
   shareStoreUpgrade,
   writeShare,
@@ -235,6 +236,71 @@ describe("shares and grants", () => {
       { ...offered(1), revision: 1, createdAt: 1, updatedAt: 1 },
     ]);
   });
+});
+
+test("main's schema 20 upgrades: share tables at 21, key columns at 22, and every existing row kept", () => {
+  // Main's last step is the factory Reviewer at 20; this change follows it.
+  expect(worldMigrations.indexOf(shareStoreUpgrade) + 1).toBe(21);
+  expect(worldMigrations.indexOf(grantKeysUpgrade) + 1).toBe(22);
+  // Then the shared network's 23 (merged separately) and containment, last.
+  expect(worldMigrations.at(-1)).toBe(shareContainmentUpgrade);
+  const { db, path } = database(worldMigrations.indexOf(shareStoreUpgrade));
+  const version = () =>
+    (db.query("PRAGMA user_version").get() as { user_version: number })
+      .user_version;
+  expect(version()).toBe(20);
+  const tables = () =>
+    (
+      db
+        .query(
+          "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name",
+        )
+        .all() as { name: string }[]
+    ).map(({ name }) => name);
+  const before = tables();
+  expect(before).not.toContain("shares");
+  expect(before).not.toContain("grants");
+  // Rows of main's own tables, each of a different owner.
+  db.query("INSERT INTO core_topology VALUES('c0ffee0000000001',1,'{}')").run();
+  db.query(
+    `INSERT INTO ledger_changes VALUES('change-1',1,'{"command":"room.rename"}')`,
+  ).run();
+  db.query("INSERT INTO world_ids VALUES('agent-1')").run();
+  db.query("INSERT INTO entities VALUES('agent-1','agent',1,NULL)").run();
+  const count = (table: string) =>
+    (db.query(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+  const kept = Object.fromEntries(
+    before.map((table) => [table, count(table)] as const),
+  );
+  migrateWorldDatabase(db, path, worldMigrations, 5);
+  expect(version()).toBe(worldMigrations.length);
+  // Nothing of main's went: every table is there with every row.
+  expect(tables()).toEqual([...before, "grants", "shares"].sort());
+  for (const [table, rows] of Object.entries(kept))
+    expect(count(table)).toBe(rows);
+  const columns = (table: string) =>
+    (
+      db.query("SELECT name FROM pragma_table_info(?)").all(table) as {
+        name: string;
+      }[]
+    ).map(({ name }) => name);
+  expect(columns("grants")).toEqual([
+    "share_uid",
+    "person",
+    "scopes",
+    "generation",
+    "state",
+    "node",
+    "member",
+    "login_key",
+    "host_key",
+  ]);
+  expect(columns("shares")).toContain("port");
+  // The new tables take a share with its keys and give it back.
+  writeShare(db, 0, accepted(1), 7);
+  expect(readShares(db)).toEqual([
+    { ...accepted(1), revision: 1, createdAt: 7, updatedAt: 7 },
+  ]);
 });
 
 test("a database this change made under its earlier numbering upgrades", () => {

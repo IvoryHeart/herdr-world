@@ -534,7 +534,7 @@ describe("the run's allowance (R2-A1)", () => {
   });
 });
 
-describe("the run itself (D16)", () => {
+describe("the run itself (D17)", () => {
   test("the run starts once through the relay, and its exit is heard", async () => {
     const world = await started();
     expect(world.broker.view).toBe("/tmp/pair-box-view-AbC123/view.sock");
