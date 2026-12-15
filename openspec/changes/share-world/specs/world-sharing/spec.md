@@ -520,11 +520,11 @@ Accepting a share SHALL carry each World's person, as tasks and drivers name the
 
 ### Requirement: The person with join opens pair-box through the sharer's World
 
-Dev A's World SHALL carry a login to pair-box only for a live grant with `join`, to one fixed command made from its own stored share. OpenSSH SHALL authenticate end to end: Dev B by the public login key given with the accept, pair-box by the host key Dev B's World pinned from Dev A's. World SHALL send no private key or token. Both keys SHALL be published as fingerprints.
+Dev A's World SHALL carry a login to pair-box only for a live grant with `join`, to one fixed command made from its own stored share. OpenSSH SHALL authenticate end to end: Dev B's World by its own public login key, given with the accept and again whenever it changes, and pair-box by the host key Dev B's World pinned from Dev A's. World SHALL send no private key or token. Both keys SHALL be published as fingerprints.
 
 #### Scenario: Dev B opens pair-box
 
-- **WHEN** Dev B holds `join` and gave a login key
+- **WHEN** Dev B holds `join`
 - **THEN** pair-box is a host in Dev B's World with its share mark, reached through Dev A's World and never through Dev B's own container engine
 
 #### Scenario: Nobody inside holds the login server's keys
@@ -551,6 +551,25 @@ Dev A's World SHALL carry a login to pair-box only for a live grant with `join`,
 
 - **WHEN** Dev A's World admitted a login and, before its connection is ready, the share is revoked, `join` is taken away, Dev B's login key changes or anything else of the grant is stored again
 - **THEN** no login process starts, the connection closes and its place among the share's logins is free again
+
+### Requirement: Each World logs in with its own key
+
+Each World SHALL log in to share containers with its own ed25519 key, made when one is first needed, held only in World's own agent and never written to disk, so a World that starts again has a new key. Every `ssh` World runs to a share container SHALL offer that key alone: the person's SSH agent and key files SHALL NOT be used for it. Nobody SHALL need to paste a key; keys a sharer lists when sharing are optional extras.
+
+#### Scenario: Dev B's World starts again
+
+- **WHEN** Dev B's World, started again with a new key, opens pair-box
+- **THEN** it first gives Dev A's World its new key with the share's `login_key` command, recorded in history, and logs in with that key alone
+
+#### Scenario: Dev A's World logs in to its own container
+
+- **WHEN** Dev A's World connects to the container it shares, at any start of World or of the container
+- **THEN** it puts its current key into the container's login keys through the engine, in place of the key an earlier start made, and logs in with that key alone; the container's definition does not change, so Start again still finds it as it was made
+
+#### Scenario: Nothing of the person's is offered
+
+- **WHEN** the person's own SSH agent holds keys, or their `~/.ssh` has key files or a config
+- **THEN** none of them is read or offered to a share container: World's route names World's own agent and key alone
 
 ### Requirement: Logins are bounded
 

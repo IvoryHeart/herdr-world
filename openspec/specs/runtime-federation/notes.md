@@ -151,7 +151,9 @@
   this computer's own `ssh` and `sshd -i` with throwaway keys).
 - `server/src/containers/public-keys.ts`, `server/src/containers/share-keys.ts`
   (a login's two public keys: parsed, fingerprinted, the host key read and a
-  login key put in or taken out through the engine)
+  login key put in or taken out through the engine; `setWorldLogin` puts the
+  sharer's own World key into its container by engine id, in place of an
+  earlier start's)
 - `server/src/features/containers/share-host.ts`,
   `server/src/features/containers/share-host.test.ts` (`containers.start`
   adds the share's core profile through the profile service's own create,

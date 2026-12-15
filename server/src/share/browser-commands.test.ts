@@ -156,7 +156,6 @@ test("every people button's request is admitted and parsed", async () => {
     reply(await commands.accept(INVITE, "dev-a@example.com", LOGIN_KEY)),
   ).toBe("stored");
   expect(reply(await commands.scopes(share, ["join"]))).toBe("stored");
-  expect(reply(await commands.giveKey(share, LOGIN_KEY))).toBe("stored");
   expect(reply(await commands.leave(share))).toBe("stored");
   expect(reply(await commands.revoke(share, { container: "archive" }))).toBe(
     "stored",
@@ -169,7 +168,6 @@ test("every people button's request is admitted and parsed", async () => {
     "shares create",
     "shares accept",
     "shares scopes",
-    "shares login_key",
     "shares leave",
     "shares revoke",
     "shares revoke",

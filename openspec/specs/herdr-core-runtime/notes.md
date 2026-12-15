@@ -73,8 +73,17 @@
   never add a forward (design D11); golden argv for the read and the
   forward in the test)
 - `server/src/herdr-core/share-route.ts` (share-world D14: the SSH options
-  every login to a share container carries, and the slot the sharing feature
-  fills with the way into a container another person shares)
+  every login to a share container carries, World's own agent and key alone
+  among them, and the slot the sharing feature fills with the way into a
+  container another person shares)
+- `server/src/share/keys/` (share-world D11 and D14: `world-keys.ts`, World's
+  own ed25519 login key, made on first need and held only in World's process,
+  and `worldLoginOptions`, the `IdentityAgent`, `IdentityFile` and
+  `IdentitiesOnly` options; `agent.ts`, the SSH agent World answers itself on
+  a socket in a private runtime folder; `fresh-key.ts`, the recipient giving
+  a restarted World's new key with `login_key` before a login. Created in
+  `server/src/rpc/core.ts` `composeCore`, stopped with core; the container
+  transport puts the sharer's key in its own container before every connect)
 - `server/src/herdr-core/host.ts` (`coreHostForProfile`: a share container's
   scripts run inside it through its engine, never on this computer, with
   their output capped; its probes run a plain `/bin/sh` with the image's

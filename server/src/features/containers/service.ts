@@ -211,13 +211,11 @@ function usersFor(access: unknown): ShareRunSpec["users"] {
   throw new PlacementError("The access must be shared-account or per-person.");
 }
 
+/** The keys a person chose to let in as well; World's own goes in by itself. */
 function loginsOf(value: unknown): string[] {
-  if (
-    !Array.isArray(value) ||
-    value.length === 0 ||
-    !value.every((key) => typeof key === "string")
-  )
-    throw new PlacementError("List the SSH public keys that may log in.");
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every((key) => typeof key === "string"))
+    throw new PlacementError("List SSH public keys one per line.");
   return value;
 }
 

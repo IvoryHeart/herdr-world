@@ -100,7 +100,6 @@ describe("what never opens it", () => {
   test("every refusal is plain in Dev B's World, and starts nothing in Dev A's", async () => {
     const cases: [string, PairOptions, (pair: AcceptedPair) => unknown][] = [
       ["hasn't let you open", { scopes: ["ask"] }, () => {}],
-      ["Add your public SSH key", { loginKey: null }, () => {}],
       [
         "Tailscale isn't running",
         {},
@@ -122,6 +121,21 @@ describe("what never opens it", () => {
       await expect(pair.port()).rejects.toThrow(why);
       expect(pair.started).toEqual([]);
     }
+  });
+
+  test("a share without this World's key is given it before the first login, in history", async () => {
+    const pair = await acceptedPair({ loginKey: null });
+    expect(pair.shareOf(pair.b).grant.loginKey).toBeNull();
+    const client = await pair.dial();
+    await client.echo("hello");
+    expect(pair.shareOf(pair.a).grant.loginKey).toBe(LOGIN_KEY);
+    expect(pair.shareOf(pair.b).grant.loginKey).toBe(LOGIN_KEY);
+    expect(
+      pair.b.ledger
+        .get()
+        .changes.map(({ summary }) => summary)
+        .join("\n"),
+    ).toContain("Gave dev-a");
   });
 
   test("Dev A's World refuses by itself, whatever Dev B's World believes", async () => {
@@ -252,7 +266,7 @@ describe("what ends a login at once", () => {
     expect(a.container.logins.join()).not.toContain(uid);
   });
 
-  test("a new login key, which then is the only one that opens it", async () => {
+  test("a key other than this World's own is replaced before the next login, which then is the only one", async () => {
     const pair = await open();
     const { a, b, uid } = pair;
     const given = await b.sharing.commands.submit({
@@ -264,10 +278,13 @@ describe("what ends a login at once", () => {
     });
     expect(given.state).toBe("stored");
     await over(pair);
+    expect(pair.shareOf(a).grant.loginKey).toBe(OTHER_LOGIN_KEY);
+    // A restarted World's key: World gives its own again before it logs in.
     const client = await pair.dial();
     await client.echo("again");
+    expect(pair.shareOf(a).grant.loginKey).toBe(LOGIN_KEY);
     expect(a.container.logins.filter((line) => line.includes(uid))).toEqual([
-      `${OTHER_LOGIN_KEY} ${shareLoginWord(uid)}`,
+      `${LOGIN_KEY} ${shareLoginWord(uid)}`,
     ]);
   });
 

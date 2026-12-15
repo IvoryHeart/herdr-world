@@ -61,6 +61,7 @@ import {
 } from "../share/broker/runs";
 import { SharedInputGate } from "../share/drivers/gate";
 import type { SharedRunToken } from "../share/harness/types";
+import { createWorldKeys, type WorldKeys } from "../share/keys/world-keys";
 import { startLoginProcess } from "../share/login/process";
 import {
   type SharedRunPlan,
@@ -115,6 +116,8 @@ export type CoreRpcServices = {
     slot: SharedRouteSlot;
     /** A new private folder for one share's known-hosts file. */
     makeFolder(uid: string): string;
+    /** World's own SSH key and agent: every share container's login. */
+    keys: WorldKeys;
   };
 };
 
@@ -153,6 +156,8 @@ export function composeCore(
     args;
   const sharedInput = new SharedInputGate();
   const sharedRoutes = new SharedRouteSlot();
+  // Made only when a share container is first reached; ended with World.
+  const worldKeys = createWorldKeys();
   const runBrokers = createRunBrokers({
     start: startLoginProcess,
     send: args.sendModelCall ?? sendModelCall,
@@ -167,6 +172,7 @@ export function composeCore(
     },
     sharedInput: sharedInput.refusal,
     sharedRoutes,
+    worldKeys,
     topology: () => topology,
   });
   const host = (connectionId: string) => {
@@ -182,7 +188,11 @@ export function composeCore(
     host,
     runBrokers,
     sharedInput,
-    sharedRoutes: { slot: sharedRoutes, makeFolder: sharedRouteFolder },
+    sharedRoutes: {
+      slot: sharedRoutes,
+      makeFolder: sharedRouteFolder,
+      keys: worldKeys,
+    },
     sharedHost: (connectionId) =>
       args
         .profiles()
@@ -207,6 +217,7 @@ export function composeCore(
   const stop = async () => {
     await runBrokers.stop();
     await core.stop();
+    await worldKeys.stop();
   };
   return { core: { ...core, stop }, rpc };
 }

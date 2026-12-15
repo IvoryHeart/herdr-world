@@ -73,10 +73,13 @@ export const containersVerbs = [
         Type.Literal("shared-account"),
         Type.Literal("per-person"),
       ]),
-      logins: Type.Array(Type.String({ minLength: 1, maxLength: 800 }), {
-        minItems: 1,
-        maxItems: 8,
-      }),
+      // Extra keys only; World's own login key goes in by itself.
+      logins: Type.Optional(
+        Type.Array(Type.String({ minLength: 1, maxLength: 800 }), {
+          minItems: 0,
+          maxItems: 8,
+        }),
+      ),
       memory_mb: bounded("memoryMb"),
       cpus: bounded("cpus"),
       pids: bounded("pids"),

@@ -70,6 +70,7 @@ export const feature = defineFeature({
             startLogin: startLoginProcess,
             connectLogin: connectLogin(kernel.scheduler, PEER_LIMITS.timeoutMs),
             makeFolder: world.routes.makeFolder,
+            keys: world.routes.keys,
             containers: containers.handle,
             networkOf: (engine, shareId) =>
               containers.inventory

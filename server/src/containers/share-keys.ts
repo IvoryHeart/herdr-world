@@ -60,6 +60,21 @@ export const REMOVE_LOGIN_SCRIPT = [
   'mv -f "$f.next" "$f"',
 ].join("\n");
 
+/** @internal The last word of the line the sharer's own World key has in its container. */
+export const WORLD_LOGIN_WORD = "herdr-world-own";
+
+/**
+ * @internal Puts the line on standard input in place of World's own key
+ * line: the key an earlier start of World made, whose private half is gone,
+ * leaves as the new one comes in.
+ */
+export const SET_WORLD_LOGIN_SCRIPT = [
+  ...CHANGE_KEYS,
+  `{ grep -v -e " ${WORLD_LOGIN_WORD}$" "$f" || [ "$?" = 1 ]; printf "%s\\n" "$line"; } >"$f.next"`,
+  'chmod 0644 "$f.next"',
+  'mv -f "$f.next" "$f"',
+].join("\n");
+
 /** @internal The last word of the line a share's login key has in the container. */
 export function shareLoginWord(uid: string): string {
   if (!isShareUid(uid)) throw new Error("invalid share identity");
@@ -74,7 +89,7 @@ export type KeyRun = (
 
 const changeKeys = async (
   run: KeyRun,
-  { engine, shareId }: KeyTarget,
+  { engine, shareId, containerId }: KeyTarget & { containerId?: string },
   script: string,
   line: string,
 ): Promise<boolean> => {
@@ -85,6 +100,7 @@ const changeKeys = async (
       shareId,
       pairBoxPlainArgv(["/bin/sh", "-c", script]),
       true,
+      containerId,
     ),
     TIMEOUT_MS,
   );
@@ -107,3 +123,16 @@ export const removeShareLogin = (
   uid: string,
 ): Promise<boolean> =>
   changeKeys(run, at, REMOVE_LOGIN_SCRIPT, shareLoginWord(uid));
+
+/**
+ * Lets this World's own key into its own running container, that very one
+ * by its engine id, in place of the key an earlier start of World made;
+ * false when it couldn't. Never part of the container's definition: the key
+ * changes at every start of World, and Start again compares the definition.
+ */
+export const setWorldLogin = (
+  run: KeyRun,
+  at: KeyTarget & { containerId?: string },
+  key: string,
+): Promise<boolean> =>
+  changeKeys(run, at, SET_WORLD_LOGIN_SCRIPT, `${key} ${WORLD_LOGIN_WORD}`);

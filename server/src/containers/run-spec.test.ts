@@ -335,15 +335,23 @@ describe("logins", () => {
     expect(argv.some((arg) => /^(--publish|-p)/.test(arg))).toBe(false);
   });
 
+  test("with no extra keys there is no variable: World's own key goes in later", () => {
+    for (const logins of [[], undefined]) {
+      const { argv } = buildRunCommand(spec({ logins }), ctx);
+      expect(argv.some((arg) => arg.includes("HERDR_SHARE_LOGINS"))).toBe(
+        false,
+      );
+    }
+  });
+
   test("anything but public key lines is refused", () => {
-    refused({ logins: [] }, /from 1 to 8 login keys/);
     refused({ logins: ["ssh-rsa AAAAB3Nza short"] }, /public key line/);
     refused({ logins: [`${key}\nssh-ed25519 AAAA`] }, /public key line/);
     refused(
       { logins: ["-----BEGIN OPENSSH PRIVATE KEY-----"] },
       /public key line/,
     );
-    refused({ logins: Array(9).fill(key) }, /from 1 to 8 login keys/);
+    refused({ logins: Array(9).fill(key) }, /at most 8 extra login keys/);
   });
 });
 

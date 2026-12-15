@@ -10,9 +10,10 @@
  *   known-hosts file inside the connection's own private runtime directory,
  *   so checking stays strict and the person's `~/.ssh/known_hosts` is never
  *   read or written;
- * - the login is the image's `box` account with the person's own SSH agent
- *   (`SSH_AUTH_SOCK`) or OpenSSH's default key files; World stores no key
- *   and no SSH option;
+ * - the login is the image's `box` account with World's own key in World's
+ *   own agent (`share/keys/world-keys.ts`), which World writes into the
+ *   container's login keys before every connect; the person's agent and key
+ *   files are never offered, and World stores no key and no SSH option;
  * - the person's own SSH config is never read (`-F /dev/null`) and every
  *   forward the container could ask for is off on the client, because the
  *   container may rewrite its own sshd config (design D11): agent and X11
@@ -35,7 +36,12 @@ import {
   shareContainerName,
   shareLoginArgv,
 } from "../containers/share-container";
-import { readShareHostKey } from "../containers/share-keys";
+import {
+  type KeyRun,
+  readShareHostKey,
+  setWorldLogin,
+} from "../containers/share-keys";
+import { type WorldKeys, worldLoginOptions } from "../share/keys/world-keys";
 import type { SshTunnelConfig, SshTunnelError } from "../terminal/ssh-tunnel";
 import { CoreUnavailableError } from "./errors";
 import type { CoreTransport } from "./runtime";
@@ -68,6 +74,10 @@ export type ContainerCoreTransportDependencies = ForwardedCoreDependencies & {
   ) => SshTunnelConfig;
   run?: EngineRun;
   writeKnownHosts?: (path: string, text: string) => void;
+  /** World's own SSH key and agent, the only login a share container gets. */
+  keys?: WorldKeys;
+  /** Runs one engine command with standard input (World's key goes in so). */
+  keyRun?: KeyRun;
 };
 
 /** The login every share container takes: its `box` account at its own name. */
@@ -87,6 +97,7 @@ export function containerSshDestination(
 export function containerSshOptions(
   profile: ContainerCoreConnectionProfile,
   knownHostsFile: string,
+  login: readonly string[],
 ): readonly string[] {
   const proxy = shareLoginArgv(
     profile.container_engine,
@@ -99,6 +110,7 @@ export function containerSshOptions(
     profile.share_id,
     [`ProxyCommand=${proxy}`],
     knownHostsFile,
+    login,
   ).tunnel;
 }
 
@@ -188,7 +200,31 @@ export function containerCoreTransport(
           knownHosts,
           pinnedHostKeyLine(profile, await readHostKey(profile, run)),
         );
-        const tunnel = containerSshOptions(profile, knownHosts);
+        const keys = dependencies.keys;
+        if (!keys)
+          throw new CoreUnavailableError(
+            "World has no SSH key of its own here",
+          );
+        // Every connect: a restarted World has a new key, and a restarted
+        // container has forgotten the last one.
+        const admitted = await setWorldLogin(
+          dependencies.keyRun ?? runBounded,
+          {
+            engine: profile.container_engine,
+            shareId: profile.share_id,
+            containerId: profile.container_id,
+          },
+          await keys.publicKey(),
+        );
+        if (!admitted)
+          throw new CoreUnavailableError(
+            `World couldn't let its own key into ${shareContainerName(profile.share_id)}`,
+          );
+        const tunnel = containerSshOptions(
+          profile,
+          knownHosts,
+          await worldLoginOptions(keys, directory),
+        );
         return { tunnel, command: withoutForwards(tunnel) };
       },
     },

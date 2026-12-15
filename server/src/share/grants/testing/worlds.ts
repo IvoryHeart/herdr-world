@@ -9,6 +9,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeWorldKeys } from "../../keys/testing/keys";
 import type { Person } from "../../../../../shared/shareTasks";
 import {
   type ContainerCoreConnectionProfile,
@@ -261,6 +262,8 @@ export function shareWorld(
     startLogin?: StartLogin;
     /** The store a World restarting over it reads; a new one otherwise. */
     shares?: SharesPort;
+    /** World's own SSH key; a stand-in that reaches no agent otherwise. */
+    keys?: SharingPorts["keys"];
   },
 ) {
   const scheduler = fakeScheduler();
@@ -299,6 +302,7 @@ export function shareWorld(
     engineRun: keys.run,
     networkOf: () => keys.box.network,
     makeFolder: () => mkdtempSync(join(tmpdir(), "hw-share-route-")),
+    keys: ports.keys ?? fakeWorldKeys(),
     async containers(method, { engine: id, name, id: chosen }) {
       engine.push(
         `${method} ${id} ${name} ${shares.list().map(({ state }) => state)}`,
