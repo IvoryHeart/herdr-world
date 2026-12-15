@@ -192,8 +192,9 @@
   `withGroupWork` in `shared/groupViews.ts`, and by Town through `useRelations`
   and `web/src/world/town/townTeams.ts`)
 - `server/src/world/setting-commands.ts` ("Group runtimes", Spaces' manual
-  agent order and the share-world container engine (`shared/containerEngine.ts`,
-  Settings → "Container engine") as `world.command`s:
+  agent order, the share-world container engine (`shared/containerEngine.ts`,
+  Settings → "Container engine") and sharing switch (`shared/sharingSetting.ts`,
+  Settings → "Share containers with people") as `world.command`s:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves
   accepted is settled by the next command or start, as uncertain when the value held
