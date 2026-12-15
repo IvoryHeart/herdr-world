@@ -89,6 +89,18 @@
   private name is ever removed; no descriptor-relative create, no pull).
 - `server/src/share/` (share-world: everything a shared container adds on the
   service, the parts below; `testing/` holds its fakes)
+- `server/src/share/net/pins.ts`, `library.ts`, `tarball.ts`, `commands.ts`,
+  `slot.ts`, `shared/shareNet.ts`, `server/src/features/share-net/`,
+  `web/src/world/sharing/DirectConnections.tsx` (share-world D18: iroh's
+  native library, never bundled; loaded from `HERDR_WORLD_IROH_LIB` or
+  `<data>/lib/iroh-1.2.0/` only when its SHA-256 is the pin's; installed from
+  the pinned npm tarball by the recorded `world.command` `share_net`
+  `install`, refused while sharing is off; published as `share_net`; shown in
+  Settings → Integrations → Containers, "Direct connections", with Install
+  and the manual path; `herdr-world share-net status|install [--local]`; the
+  installers download it unless `--no-direct-connections`;
+  `iroh-type-only.test.ts` keeps production imports type-only. The feature
+  API `shareNetKey` gives the library to the direct route.)
 - `server/src/containers/` (share-world D11, D13: the container engines, the
   run command, the placement and the image build)
 - `containers/pair-box/` (the recipe of the shared container's image:
