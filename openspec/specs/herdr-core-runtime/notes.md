@@ -170,6 +170,11 @@
   release-walk core download and receipt version)
 - `scripts/check-homebrew-runtime.rb` (Homebrew install acceptance fixture)
 - `server/src/herdr-core/`
+- `server/src/rpc/core.ts` (share-world: the shared-container launch, qualified by connection and generation, with the task claim and the run broker)
+- `server/src/share/shared-run-program.ts`
+- `server/src/share/broker/` (per-run model relay)
+- `server/src/share/tasks/runs.ts`
+- `server/src/rpc/core.test.ts`
 
 **Pitfalls:**
 

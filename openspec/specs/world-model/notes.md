@@ -389,6 +389,11 @@
   order, agent order with undo, profiles, reads never write, published facts)
 - `quint/world-write-path.qnt`, `quint/world-write-path.ts` (maintained write-path model
   and its replay adapter; `verification/contracts/world-write-path.md`)
+- `server/src/containers/inventory.ts` (share-world: the container inventory World observes, published in `world.snapshot` by `server/src/features/containers/service.ts`, decoded by `web/src/world/runtimeDecode.ts` and read by Settings and `herdr-world ls`)
+- `server/src/features/containers/service.ts`
+- `shared/shareContainers.ts` (the inventory's shape and bounds)
+- `web/src/world/runtimeDecode.ts`
+- `server/src/containers/inventory.test.ts`
 
 **Pitfalls:**
 

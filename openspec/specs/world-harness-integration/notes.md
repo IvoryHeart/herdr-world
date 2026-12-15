@@ -30,6 +30,10 @@
 - Tests: `server/src/agent/harness-host.test.ts` with `harness-host.fixture.ts` (`shHost`: a scratch host with standard tools and no Bun or Node, read as a Herdr TUI host's commands or through core's file API; unreadable files and folders), `server/src/agent/profile-attach.test.ts` (an unreadable `.claude.json` starts with a note), `server/src/rpc/launcher-attach.test.ts`, `server/src/rpc/core.test.ts` (reads through the fake core's `file.read`/`machine.exec`; a refused or missing file API starts with a note; New agent never reads) and `server/src/world/harness-watch.test.ts` (own connection and generation; a TUI host through same-host core; `integration.list`; `fresh()`), `server/src/agent/harness-registry.test.ts` (registry flags, made-up harnesses, Herdr's merge) and `server/src/rpc/launcher-probe.test.ts` (the launcher reads World's published list)
 - `server/src/agent/profile-attach.ts` (a profile's skills and servers as launch options, refusals with next steps)
 - `server/src/world/harness-watch.ts` (`harnesses` in `world.snapshot`), `server/src/world/skill-teach.ts` (`skill.teach`, the University's Copy to…, into the registry's `skills.folder`)
+- `server/src/share/harness/claude.ts` (share-world D12: Claude's shared-run adapter, its program, relay environment and saved-login files; other harnesses are marked not supported with the reason in `server/src/share/harness/registry.ts`)
+- `server/src/share/harness/types.ts`
+- `server/src/share/harness/claude.test.ts`
+- `server/src/share/harness/registry.test.ts`
 
 **Per-launch skills and MCP servers (agent-university D6):** each supported
 cell was checked on 2026-12-03 in isolation, with a scratch home, fake servers
