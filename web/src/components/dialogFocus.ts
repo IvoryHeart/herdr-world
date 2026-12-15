@@ -14,6 +14,27 @@ export function focusIfUnchanged(
   return true;
 }
 
+/**
+ * The share dialogs open, oldest first (useModalDialog). Settings leaves
+ * Escape to the topmost one while any is open.
+ */
+const openModals: HTMLElement[] = [];
+
+export function openModal(element: HTMLElement) {
+  openModals.push(element);
+  return () => {
+    const index = openModals.lastIndexOf(element);
+    if (index >= 0) openModals.splice(index, 1);
+  };
+}
+
+/** Whether a modal opened over the page, so its Escape is its own. */
+export const modalOpen = () => openModals.length > 0;
+
+/** Whether `element` is the topmost modal open. */
+export const isTopModal = (element: HTMLElement | null) =>
+  !!element && openModals[openModals.length - 1] === element;
+
 export function focusDialogElement(
   element: HTMLElement | null,
   options: { select?: boolean } = {},
@@ -21,8 +42,17 @@ export function focusDialogElement(
   const timers: number[] = [];
   const frames: number[] = [];
 
+  // The retries only win against a late mount or a focus thief: once the
+  // person has moved into the dialog themselves, nothing takes focus back.
+  const container = element?.closest<HTMLElement>('[role="dialog"]') ?? element;
+  let settled = false;
   const focus = () => {
-    if (!element?.isConnected) return;
+    if (!element?.isConnected || settled) return;
+    const active = element.ownerDocument.activeElement;
+    if (active !== element && active && container?.contains(active)) {
+      settled = true;
+      return;
+    }
     element.focus({ preventScroll: true });
     if (options.select && element instanceof HTMLInputElement) {
       element.select();

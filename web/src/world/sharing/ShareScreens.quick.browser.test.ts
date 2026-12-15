@@ -40,6 +40,7 @@ const SCENES = [
   "panel&open=show",
   "panel&open=scopes",
   "panel&open=revoke",
+  "panel&open=focus",
   "tasks",
   "tasks&open=start",
   "tasks&open=help",
