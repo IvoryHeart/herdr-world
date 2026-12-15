@@ -5,9 +5,10 @@ Herdr World shows your Herdr panes as Town desks and Board cards. These
 commands let you arrange them, ask the owner questions and report results.
 World installs this guide automatically; remove it with
 herdr-world integration uninstall <harness>. It does not start World or Herdr.
-Run them inside your Herdr pane: World reads HERDR_PANE_ID and checks that
-you really run in that pane. Without a pane, or in a pane World cannot
-check, your changes are marked unverified. Board changes have history and
+Run them inside your Herdr pane or herdr-core terminal: World reads
+HERDR_PANE_ID, or finds the core terminal your process runs in, and checks
+that you really run there. Without either, or where World cannot check,
+your changes are marked unverified. Board changes have history and
 conditional undo for card/layout actions. Registry element writes use revisions
 and have no CLI history/undo. Groups keep the latest 128 changes with the sender claim
 and its reported/inferred basis (unknown when absent), including deletion;
@@ -22,6 +23,14 @@ this recent attribution is not a complete audit and has no CLI undo.
 - Report a finished or blocked task: herdr-world result --task TASK-42
   "What changed and what was verified" --status done --pr 12. Use blocked
   or failed honestly. Results are durable reports; result ls lists them.
+- Show the owner a file (a screenshot, report or export): herdr-world share
+  shot.png --caption "Before vs after". It appears in your conversation in
+  World's Chat, pictures inline. World keeps a temporary copy, so the owner
+  can open it even where the file's own path doesn't reach (on a phone, say);
+  a path in your reply opens only where the owner can reach that file. Your
+  harness's own send-file tool reaches only its own client. Only an agent in
+  a Herdr pane or herdr-core terminal on the computer World runs on can
+  share; World refuses others. share ls lists what you shared and whether it expired.
 - Say what you are doing now: herdr-world task-summary "Checking the login fix".
   This sets an expiring label for your exact current Herdr agent session,
   shown on your desk/card. Keep it under 80 characters and omit secrets.
@@ -168,6 +177,13 @@ Targets are on your own host; add --connection ID for another one.
          help), ignoring case and surrounding spaces, cannot be whole questions.
   result --task ID "SUMMARY" [--pr N] [--status done|blocked|failed]
   result ls [--task ID]
+  share FILE... [--caption TEXT]
+         copies up to 10 named files into World's upload store (same size
+         limit and expiry as answer attachments) and shows them in your Chat.
+         Regular files only: no folders, no symbolic links. Only an agent in
+         a Herdr pane or herdr-core terminal on World's own computer can
+         share; others are refused.
+  share ls  the files you shared, newest first, shared or expired
   task-summary "TEXT" [--pane ID] [--ttl-ms MS] [--session NAME]
          short, expiring current-task label for the exact Herdr agent session
   spawned-by PARENT_PANE   stamp your pane as spawned by PARENT_PANE

@@ -1,6 +1,13 @@
 import { clock as appClock } from "../clock";
 import "./AgentChat.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Copy, RefreshCw, SquareTerminal } from "lucide-react";
 import { watchConversation } from "../conversationWatch";
 import { type ChatFocusIntent, useChatFocusIntent } from "../chatFocus";
@@ -54,6 +61,7 @@ import type {
 import "./chat/blocks/now.css";
 import { ChatStatusBadge } from "./chat/blocks/status-badge";
 import { ChatMadeSummary, chatMadeCards, useChatMade } from "./chat/ChatMade";
+import { useChatShareCards, useChatShares } from "./chat/ChatShares";
 import { useCurrentUsageStop } from "../world/town/townOutOfFuel";
 import { useOutOfFuelTrialPane } from "../world/town/townOutOfFuelTrial";
 import { usageStopText } from "../../../shared/usageStop";
@@ -603,6 +611,10 @@ export function AgentChat({
     pane.pane_id,
     conversation,
   );
+  // Files it shared with the owner (#1837), as World published them.
+  const { cards: shareCards, viewer: shareViewer } = useChatShareCards(
+    useChatShares(connectionClient.connectionId, pane.pane_id),
+  );
   // A new turn clears the last stop note.
   useEffect(() => {
     if (liveStatus !== "working") setStopNote("");
@@ -719,7 +731,8 @@ export function AgentChat({
           </div>
         )}
       />
-      <ChatMadeSummary artefacts={made} />
+      <ChatMadeSummary artefacts={made.artefacts} />
+      {shareViewer}
       <ChatDeliveryNotes
         deliveries={deliveries}
         fingerprint={conversation?.session_fingerprint}
@@ -750,14 +763,25 @@ export function AgentChat({
         </p>
       ) : null}
       {unavailable ? (
-        <ChatUnavailable
-          unavailable={unavailable}
-          paneId={pane.pane_id}
-          client={connectionClient}
-          load={load}
-          loading={loading}
-          onOpenTerminal={onOpenTerminal}
-        />
+        <>
+          <ChatUnavailable
+            unavailable={unavailable}
+            paneId={pane.pane_id}
+            client={connectionClient}
+            load={load}
+            loading={loading}
+            onOpenTerminal={onOpenTerminal}
+          />
+          {/* Files the agent shared are World's record, not the transcript's:
+              they show even when its conversation can't be read (#1837). */}
+          {shareCards.length ? (
+            <div className="agent-chat-shares-aside">
+              {shareCards.map((card) => (
+                <Fragment key={card.key}>{card.node}</Fragment>
+              ))}
+            </div>
+          ) : null}
+        </>
       ) : (
         <div className="agent-chat-list">
           {/* A question card stands in for the empty conversation. */}
@@ -810,6 +834,7 @@ export function AgentChat({
                   ]
                 : []),
               ...chatMadeCards(made),
+              ...shareCards,
               ...placedSends(
                 [...pending, ...commands],
                 recipientLabel ??

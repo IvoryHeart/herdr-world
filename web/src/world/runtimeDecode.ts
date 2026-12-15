@@ -1,4 +1,5 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
+import { parseWorldShares } from "../../../shared/worldShares";
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
   WORLD_ACTIONS,
@@ -28,11 +29,13 @@ import type {
   WorldRuntimeConnection,
   WorldRuntimeNavigation,
   WorldRuntimeState,
+  WorldRuntimeWatchAdmission,
+} from "./runtimeStore";
+import type {
   WorldRuntimeCoverage,
   WorldRuntimeStatusCounts,
-  WorldRuntimeWatchAdmission,
   WorldRuntimeWorkspaceCoverage,
-} from "./runtimeStore";
+} from "./runtimeCoverage";
 
 const MAX_WORKSPACE_COVERAGE = 512;
 
@@ -375,6 +378,7 @@ export function parseWorldSnapshotResult(
   const apartments = parseWorldApartmentCounts(item.apartments);
   const harnesses = parseWorldHarnesses(item.harnesses);
   const sections = parseTownSections(item.sections);
+  const shares = parseWorldShares(item.shares);
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
@@ -404,6 +408,7 @@ export function parseWorldSnapshotResult(
     ...(apartments ? { apartments } : {}),
     ...(harnesses ? { harnesses } : {}),
     ...(sections ? { sections } : {}),
+    ...(shares ? { shares } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }
@@ -433,7 +438,8 @@ export function keepPublished(
       | "pullRequests"
       | "apartments"
       | "harnesses"
-      | "sections",
+      | "sections"
+      | "shares",
   >(
     key: K,
   ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
@@ -450,6 +456,7 @@ export function keepPublished(
     apartments: keep("apartments"),
     harnesses: keep("harnesses"),
     sections: keep("sections"),
+    shares: keep("shares"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
 }
@@ -468,4 +475,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.pullRequests === before.pullRequests &&
   next.apartments === before.apartments &&
   next.harnesses === before.harnesses &&
+  next.shares === before.shares &&
   next.sections === before.sections;

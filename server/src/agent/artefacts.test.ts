@@ -304,3 +304,94 @@ test("Claude Code: each tool_use resolves against its own record's cwd", () => {
     { type: "file", path: "/work/second/findings.ipynb" },
   ]);
 });
+
+test("a harness's own send-file call names each file it sent, whatever its kind, with its caption (#1837)", () => {
+  const found = sessionArtefacts(
+    trajectory([
+      call("1", "Write", { file_path: "/work/repo/out/compare.png" }),
+      call(
+        "2",
+        "SendUserFile",
+        {
+          files: ["/work/repo/out/compare.png", "out/export.bin"],
+          caption: "  Before vs after  ",
+          status: "normal",
+        },
+        "2026-11-23T10:05:00.000Z",
+      ),
+      // A malformed call names nothing.
+      call("3", "SendUserFile", { files: "not-a-list" }),
+    ]),
+    "/work/repo",
+  );
+  expect(
+    found.map((entry) => [
+      entry.title,
+      entry.kind,
+      entry.evidence,
+      entry.caption,
+      entry.made_at,
+    ]),
+  ).toEqual([
+    // A file of no artefact kind still counts once it was sent.
+    [
+      "export.bin",
+      "file",
+      "native_send",
+      "Before vs after",
+      "2026-11-23T10:05:00.000Z",
+    ],
+    [
+      "compare.png",
+      "image",
+      "native_send",
+      "Before vs after",
+      "2026-11-23T10:05:00.000Z",
+    ],
+  ]);
+  // A later write keeps the send: it is still the file the agent sent.
+  const rewritten = sessionArtefacts(
+    trajectory([
+      call("1", "SendUserFile", {
+        files: ["/work/repo/report.md"],
+        caption: "Survey",
+      }),
+      call("2", "Write", { file_path: "/work/repo/report.md" }),
+    ]),
+  );
+  expect(rewritten[0]).toMatchObject({
+    evidence: "native_send",
+    caption: "Survey",
+  });
+  // The wire check keeps the evidence and caption, and refuses a long caption.
+  const wire = {
+    ...ownedArtefacts([{ ...rewritten[0]!, exists: true }], "local", () => ({
+      connection_id: "local",
+      pane_id: "p1",
+      agent: "claude",
+      workspace_id: null,
+      session: null,
+    }))[0]!,
+  };
+  expect(parseAgentArtefact(wire)).toMatchObject({
+    evidence: "native_send",
+    caption: "Survey",
+  });
+  expect(parseAgentArtefact({ ...wire, caption: "x".repeat(501) })).toBeNull();
+});
+
+test("a send-file call's file name stays exactly as sent: its spaces and a `..` after a folder (#1837)", () => {
+  const found = sessionArtefacts(
+    trajectory([
+      call("1", "SendUserFile", {
+        files: ["/work/repo/out/ report.md ", "linked/../notes.txt"],
+      }),
+    ]),
+    "/work/repo",
+  );
+  expect(
+    found
+      .map((entry) => (entry.where.type === "file" ? entry.where.path : ""))
+      .sort(),
+  ).toEqual(["/work/repo/linked/../notes.txt", "/work/repo/out/ report.md "]);
+});

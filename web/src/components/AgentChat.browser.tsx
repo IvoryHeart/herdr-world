@@ -22,6 +22,7 @@ import { useConnectionClient } from "../useConnectionClient";
 import { activateTerminalComposerDraftScope } from "../terminalComposer";
 import type { ConversationStep } from "./chat/blocks/steps";
 import { EMPTY_WORLD_SOURCES, worldSourcesStore } from "../world/worldSources";
+import { worldRuntimeStore } from "../world/runtimeStore";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/vendor.css";
@@ -1112,6 +1113,93 @@ async function run() {
       buttons.includes("Copy command") && buttons.includes("Refresh"),
       "A missing integration must offer to copy its command and refresh",
     );
+
+    // Files the seated agent shared are World's record (#1837): they show
+    // while its conversation can't be read, and once in it when it can.
+    {
+      const published = worldRuntimeStore.get;
+      const before = published();
+      const sharedAt = Date.parse("2026-10-22T09:00:03Z");
+      // One state object: a store snapshot is stable between changes.
+      const seated = {
+        ...before,
+        connections: [
+          {
+            connectionId: "test",
+            label: "test",
+            source: "saved-profile",
+            isDefault: true,
+            state: "ready",
+            generation: 1,
+            snapshotGeneration: 1,
+            stale: false,
+            actionable: true,
+            snapshot: {
+              workspaces: [],
+              tabs: [],
+              panes: [{ ...pane("idle"), agent_id: "agent-p" }],
+              agents: [],
+            },
+          },
+        ],
+        shares: [
+          {
+            id: "share-0a0b0c",
+            agent_id: "agent-p",
+            name: "survey.csv",
+            size: 12,
+            type: "text/csv; charset=utf-8",
+            kind: "file",
+            caption: "Survey results",
+            by: "agent",
+            shared_at: sharedAt,
+            expires_at: sharedAt + 24 * 60 * 60 * 1000,
+            state: "shared",
+          },
+        ],
+      } as ReturnType<typeof published>;
+      worldRuntimeStore.get = () => seated;
+      try {
+        // The named transcript is gone: World can't read the conversation.
+        reply = {
+          ...conversation([]),
+          status: "unavailable",
+          session_fingerprint: null,
+          unavailable: {
+            reason: "file_missing",
+            detail: "The conversation file is missing.",
+          },
+        } as Conversation;
+        push();
+        await settleUntil(
+          () => !!container.querySelector(".agent-chat-shares-aside"),
+        );
+        const aside = container.querySelector(".agent-chat-shares-aside");
+        check(
+          !!container.querySelector(".agent-chat-unavailable") &&
+            aside?.textContent?.includes("survey.csv") === true &&
+            aside.textContent.includes("Survey results"),
+          "A share must show, with its caption, while the conversation can't be read",
+        );
+        reply = conversation([message("u5", "user", "Share the survey")]);
+        push();
+        await settleUntil(
+          () =>
+            !container.querySelector(".agent-chat-unavailable") &&
+            !!container.querySelector(
+              '.agent-chat-list [data-share-ids="share-0a0b0c"]',
+            ),
+        );
+        check(
+          container.querySelectorAll('[data-share-ids="share-0a0b0c"]')
+            .length === 1 &&
+            !container.querySelector(".agent-chat-shares-aside"),
+          "Once the conversation loads, a share must show in it exactly once",
+        );
+      } finally {
+        worldRuntimeStore.get = published;
+      }
+    }
 
     // Steps: History's tool rows carry the step model's evidence, matched by
     // the harness's call ID: a plain label, a test badge and its time, and
