@@ -269,7 +269,7 @@ changes are additive.
 | Q18 Watchlists | `runtime-leases`, `browser-refresh` | unchanged | M2: the watchlist becomes a replaceable query; a service restart is an incarnation reset |
 | Q20 Shared entity identity | `browser-preparation`, `space-admission` | adds a regression: identity reuse never aliases hosts or generations | M2 keys plus `space-admission` |
 | Q32 File search and drafts | `browser-preparation`, `runtime-leases` | unchanged | M2 |
-| Q04 Herdr subscriptions | `runtime-leases`, `runtime-drain` | adds direct tests for today's baseline: pre-ACK reads; every ACK reconciles; topology-dirtied reads fail closed and follow-ups reach a clean read; activity-only reads publish and re-read; `events_lost` and re-ACK invalidate without retiring runtime ownership; closure only logs/retries (#1774); failing subscriptions leave a ready host readable/actionable; payloads never applied | unchanged |
+| Q04 Herdr subscriptions | `runtime-leases`, `runtime-drain` | adds direct tests for today's baseline: pre-ACK reads; every ACK reconciles; topology-dirtied reads fail closed and follow-ups reach a clean read; activity-only reads publish and re-read; `events_lost` and re-ACK invalidate without retiring runtime ownership; closure removes cached authority until ACK and an admitted re-list (#1774), with rejected closure, failed retry, in-flight read/publication and Town/Desk/CLI consumers; initial pre-ACK failures retain fallback reads; payloads never applied | unchanged |
 | Q10, Q11 Aggregate observation and scheduling | direct scheduler tests | adds direct tests: token stability and the confirmation rule | adds P2's delivery-path equivalence |
 | Q24 Desk receipts and marks | direct tests | unchanged | unchanged, unless durable marks are specified |
 
