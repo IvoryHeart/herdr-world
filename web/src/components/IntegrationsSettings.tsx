@@ -385,7 +385,11 @@ export function IntegrationsSettings({
   const [hostsOpen, setHostsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [agentMatches, setAgentMatches] = useState<AgentMatches | null>(null);
-  const [tab, setTab] = useState<Tab>(() => kindOf(focus) ?? lastTab ?? "all");
+  // `vault` opens the Vault itself (a share's missing-token help links there).
+  const [tab, setTab] = useState<Tab>(
+    () =>
+      kindOf(focus) ?? (focus === "vault" ? "vault" : null) ?? lastTab ?? "all",
+  );
   const root = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
 
@@ -394,7 +398,8 @@ export function IntegrationsSettings({
   }, []);
 
   useEffect(() => {
-    if (!focus || focused.current || !snapshot) return;
+    // `vault` names a tab, not a row.
+    if (!focus || focus === "vault" || focused.current || !snapshot) return;
     focused.current = true;
     root.current
       ?.querySelector<HTMLElement>(`[data-integration="${CSS.escape(focus)}"]`)

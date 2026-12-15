@@ -79,4 +79,44 @@ if (process.env.HERDR_VAULT_DOM !== "1") {
       globalThis.fetch = originalFetch;
     }
   });
+
+  test("opened at the Vault (a share's missing-token help links there), the Vault tab is the one shown", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async () =>
+        Response.json({
+          observedAt: 1,
+          integrations: [],
+          vault: {
+            backend: "file",
+            label: "Vault",
+            detail: "No tokens",
+            secrets: [],
+            harnessTokens: [],
+          },
+        }),
+      { preconnect: originalFetch.preconnect },
+    );
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(IntegrationsSettings, {
+            agents: () => null,
+            focus: "vault",
+          }),
+        ),
+      );
+      expect(
+        host
+          .querySelector('[role="tab"][aria-selected="true"]')
+          ?.getAttribute("data-kind"),
+      ).toBe("vault");
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      globalThis.fetch = originalFetch;
+    }
+  });
 }

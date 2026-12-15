@@ -368,7 +368,10 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
     expect(focusOf("integrations.agents")).toBe("harness:");
     expect(ids("upgrade herdr")[0]).toBe("system.runtime");
     expect(ids("connection details")).toContain("system.runtime");
-    expect(ids("vault")[0]).toBe("integrations.all");
+    // The Vault has its own entry, opening Integrations at the Vault tab.
+    expect(focusOf("integrations.vault")).toBe("vault");
+    expect(ids("vault")[0]).toBe("integrations.vault");
+    expect(ids("vault")).toContain("integrations.all");
   });
 
   test("a page opens inside Settings, and Back returns to its row", async () => {
