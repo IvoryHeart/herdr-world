@@ -77,6 +77,12 @@ const SharedContainersPanel = lazy(() =>
     default: module.SharedContainersPanel,
   })),
 );
+/** Direct connections load with the panel, in its chunk (share-world D18). */
+const DirectConnections = lazy(() =>
+  import("../world/sharing/SharedContainersPanel").then((module) => ({
+    default: module.DirectConnections,
+  })),
+);
 
 /**
  * Integrations → Containers below the engines: while sharing is off (World's
@@ -109,6 +115,7 @@ function SharedContainers() {
   return (
     <Suspense fallback={null}>
       <SharedContainersPanel />
+      <DirectConnections />
     </Suspense>
   );
 }
