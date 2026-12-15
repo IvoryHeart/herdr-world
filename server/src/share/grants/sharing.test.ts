@@ -116,7 +116,11 @@ async function offered(pair = twoWorlds()) {
     of: { sharing: Pair["b"]["sharing"] } = pair.b,
     link = invite,
   ) =>
-    of.sharing.commands.submit({ id: "c-accept", field: "accept", invite: link });
+    of.sharing.commands.submit({
+      id: "c-accept",
+      field: "accept",
+      invite: link,
+    });
   return { ...pair, made, invite, accept };
 }
 /** Dev B opened the link and waits; Dev B's World is running. */
@@ -129,7 +133,9 @@ async function joined() {
 /** Dev A let Dev B in, and Dev B's World has heard so. */
 async function accepted() {
   const pair = await joined();
-  expect(await pair.a.sharing.commands.submit(answer(pair, "allow"))).toMatchObject({
+  expect(
+    await pair.a.sharing.commands.submit(answer(pair, "allow")),
+  ).toMatchObject({
     state: "stored",
   });
   await pair.b.scheduler.fire();
@@ -173,7 +179,10 @@ test("a share is offered by a link, joined, allowed and published the same in bo
   // An offer alone opens nothing.
   expect((await call(pair, "asks.list")).status).toBe(403);
   await b.sharing.start();
-  expect(await pair.accept()).toMatchObject({ state: "stored", uid: invite.uid });
+  expect(await pair.accept()).toMatchObject({
+    state: "stored",
+    uid: invite.uid,
+  });
   // Dev B waits; Dev A's World shows who asks, and nothing is open yet.
   expect(b.sharing.published()[0]).toMatchObject({
     role: "recipient",
@@ -222,17 +231,19 @@ test("a share is offered by a link, joined, allowed and published the same in bo
     invite: null,
     pending: null,
   });
-  expect(
-    a.ledger.get().changes.map(({ command }) => command),
-  ).toEqual(["share.create", "share.join", "share.allow"]);
+  expect(a.ledger.get().changes.map(({ command }) => command)).toEqual([
+    "share.create",
+    "share.join",
+    "share.allow",
+  ]);
   expect(a.ledger.get().changes.at(-1)?.summary).toStartWith(
     `Let ${DEV_B} into container demo (ask)`,
   );
   // Only the sharer listens.
-  expect([network.listening(DEV_A_WORLD), network.listening(DEV_B_WORLD)]).toEqual([
-    true,
-    false,
-  ]);
+  expect([
+    network.listening(DEV_A_WORLD),
+    network.listening(DEV_B_WORLD),
+  ]).toEqual([true, false]);
   expect(
     (
       await call(pair, "asks.answer", {
@@ -275,9 +286,9 @@ test("an invitation is used once: a second World, a wrong secret or an old link 
   expect(await pair.accept(c, invite)).toMatchObject({ state: "refused" });
   // A day later the new one has run out too.
   a.clock.now += INVITE_LIFETIME_MS;
-  expect(
-    await pair.accept(c, parseInvite(again.invite ?? "")!),
-  ).toMatchObject({ state: "refused" });
+  expect(await pair.accept(c, parseInvite(again.invite ?? "")!)).toMatchObject({
+    state: "refused",
+  });
 });
 
 test("deny ends the invitation, and the World that waited is told and lets go", async () => {

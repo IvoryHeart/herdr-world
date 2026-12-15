@@ -22,8 +22,10 @@ function side() {
   const reads: PromiseWithResolvers<Uint8Array | null>[] = [];
   const writes: { bytes: Uint8Array; taken: () => void }[] = [];
   /** What the stream was asked: reads (with their limit) and writes. */
-  const pulls: { limit: number; give: PromiseWithResolvers<Uint8Array | null> }[] =
-    [];
+  const pulls: {
+    limit: number;
+    give: PromiseWithResolvers<Uint8Array | null>;
+  }[] = [];
   const pushes: { bytes: Uint8Array; sent: () => void }[] = [];
   const done = { finished: false, aborted: false };
   const end: ByteEnd = {
@@ -43,8 +45,7 @@ function side() {
       pulls.push({ limit, give });
       return give.promise;
     },
-    write: (bytes) =>
-      new Promise((sent) => void pushes.push({ bytes, sent })),
+    write: (bytes) => new Promise((sent) => void pushes.push({ bytes, sent })),
     finish: async () => {
       done.finished = true;
     },

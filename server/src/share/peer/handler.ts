@@ -57,7 +57,7 @@ class GrantEnded extends Error {}
 export class NotAdmitted extends Error {}
 
 /** Who is calling: the verified endpoint id of their World. */
-export type PeerCaller = { endpoint: string };
+type PeerCaller = { endpoint: string };
 
 /** An admitted call, as the code that answers it sees it. */
 export type AdmittedCall = {
@@ -155,7 +155,7 @@ export function opensInvitation(
 }
 
 /** Whether this World waits to be allowed in, and may still. */
-export const waitsToJoin = (
+const waitsToJoin = (
   share: ShareRecord,
   endpoint: string,
   now: number,
@@ -326,8 +326,6 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
 
   return { respond, serve };
 }
-
-export type PeerHandler = ReturnType<typeof createPeerHandler>;
 
 /** The work's outcome, or its end as soon as the session is cut. */
 function untilEnded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {

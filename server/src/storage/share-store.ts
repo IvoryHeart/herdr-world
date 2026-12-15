@@ -49,7 +49,7 @@ import { type StorageRequest, StorageWriteRejected } from "./world-protocol";
 /** @internal The most shares that may be active at once; revoked ones don't count. */
 export const MAX_ACTIVE_SHARES = 32;
 
-/** The person of a grant nobody was let in to yet: `invite:` and 26 random characters. */
+/** @internal The person of a grant nobody was let in to yet: `invite:` and 26 random characters. */
 export const INVITE_PERSON = /^invite:[a-z2-7]{26}$/;
 
 /** A SHA-256 digest in hex, as an invitation's secret is kept. */
@@ -66,7 +66,7 @@ export type InviteRecord = {
  * The World that opened an invitation and waits for the sharer to allow it:
  * what its connection verified and what it said of itself.
  */
-export type PendingRecord = {
+type PendingRecord = {
   endpoint: string;
   member: Person;
   loginKey: string | null;
@@ -133,7 +133,7 @@ function parseContainment(value: unknown): ContainmentDue | null {
 }
 
 /** A pending join that is exactly one, or null. */
-export function parsePending(value: unknown): PendingRecord | null {
+function parsePending(value: unknown): PendingRecord | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const of = (name: string): unknown => Reflect.get(value, name);
   const endpoint = of("endpoint");

@@ -17,6 +17,7 @@
 import type { Scheduler } from "../../service/ports";
 import type { DirectStream } from "../net/direct-net";
 
+/** @internal */
 export const STREAM_LIMITS = {
   /** The most read from the stream, or written to it, at a time. */
   chunk: 32 * 1024,

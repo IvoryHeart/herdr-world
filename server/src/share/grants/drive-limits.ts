@@ -19,6 +19,7 @@ import { samePerson } from "../../../../shared/shareTasks";
 import { isLiveGrant, type ShareRecord } from "../../storage/share-store";
 import type { ShareDriverCommand } from "../drivers/commands";
 import type { ShareConnections } from "./share-connections";
+import { whoOf } from "./share-record";
 
 export type DriveLimits = {
   /** Why the grant doesn't allow a driver command, or null. */
@@ -41,7 +42,7 @@ export function createDriveLimits({
       if (share?.role !== "recipient") return null;
       const missing = beyond(share, scopes);
       return missing.length
-        ? `${share.grant.person} hasn't let you drive here for ${driveScopeWords(missing)}.`
+        ? `${whoOf(share)} hasn't let you drive here for ${driveScopeWords(missing)}.`
         : null;
     },
     command({ entity, ...command }) {
@@ -50,7 +51,8 @@ export function createDriveLimits({
       if (command.field !== "agree") return null;
       const share = shareAt(entity.connection_id);
       if (share?.role !== "owner") return null;
-      const { person, member } = share.grant;
+      const { member } = share.grant;
+      const person = whoOf(share);
       if (!member || !samePerson(member, command.value.to))
         return `This container is shared with ${person} only; you can agree to nobody else driving here.`;
       const missing = beyond(share, command.value.scopes);

@@ -11,6 +11,7 @@ import type { ContainerCoreConnectionProfile } from "../../connections/container
 import type { ShareHostCatalogue } from "../../features/containers/share-host";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
 import type { SharedRouteService } from "../login/routes";
+import { whoOf } from "./share-record";
 
 /** A host's name has at most 80 characters (`profile-fields.ts`); this much is a person's. */
 const NAME_LENGTH = 28;
@@ -29,7 +30,7 @@ function shortName(name: string): string {
 export function sharedHostProfile(
   share: ShareRecord,
 ): ContainerCoreConnectionProfile {
-  const who = share.grant.member?.name ?? share.grant.person;
+  const who = share.grant.member?.name ?? whoOf(share);
   return {
     id: `shared-${share.uid}`,
     label: `${share.shareId}, shared by ${shortName(who)}`,

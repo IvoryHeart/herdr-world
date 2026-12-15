@@ -13,7 +13,7 @@ import { INVITE_LIFETIME_MS } from "../peer/protocol";
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 
-/** RFC 4648 base32, lower case, without padding. */
+/** @internal RFC 4648 base32, lower case, without padding. */
 export function base32(bytes: Uint8Array): string {
   let bits = 0;
   let value = 0;

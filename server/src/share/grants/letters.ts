@@ -18,6 +18,7 @@ import { type OutsideAsks, SHARED_ASKS } from "../../world/shared-ask";
 import { callPeer, type PeerCallPorts, type PeerReply } from "../peer/client";
 import { LETTER_TEXT, PEER_LIMITS } from "../peer/protocol";
 import { CONTROL } from "../peer/questions";
+import { whoOf } from "./share-record";
 
 /** @internal */
 export const LETTER_LIMITS = {
@@ -214,7 +215,7 @@ export function createShareLetters(
       const { terms } = reply;
       if (last && last.revision === share.revision && last.terms > terms)
         return;
-      const who = share.grant.member?.name ?? share.grant.person;
+      const who = share.grant.member?.name ?? whoOf(share);
       const home = {
         name: `${oneLine(who, LETTER_LIMITS.name)}'s World (outside, untrusted)`,
         url: null,

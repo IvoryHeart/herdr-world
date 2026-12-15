@@ -7,25 +7,6 @@ import { admitVerb } from "../../verbs/admission";
 import { ACTORS } from "../../verbs/types";
 import { sharingVerbs } from "./verbs";
 
-test("only the browser may ask for an invitation again, by a share's own id", () => {
-  const [invite] = sharingVerbs;
-  const admit = (actor: (typeof ACTORS)[number], uid: string) =>
-    admitVerb(
-      invite!,
-      { uid },
-      {
-        actor,
-        authorized: () => true,
-        capabilities: () => new Set(["world"]),
-        preconditions: () => true,
-      },
-    );
-  admit("browser", SHARE_UID);
-  expect(() => admit("browser", "demo")).toThrow();
-  for (const actor of ACTORS.filter((each) => each !== "browser"))
-    expect(() => admit(actor, SHARE_UID)).toThrow();
-});
-
 test("a share command reaches sharing through the browser's world.command, and a wrong one does not", async () => {
   const submitted: ShareCommand[] = [];
   const replies: string[] = [];

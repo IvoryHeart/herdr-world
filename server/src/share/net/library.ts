@@ -8,7 +8,7 @@ import type * as Iroh from "@number0/iroh";
 
 export type IrohBindings = typeof Iroh;
 
-export type DirectNetStatus = {
+type DirectNetStatus = {
   state: "unsupported" | "missing" | "installing" | "ready" | "failed";
   /** One plain sentence. */
   detail: string;

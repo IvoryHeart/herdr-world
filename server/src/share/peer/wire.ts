@@ -10,7 +10,7 @@ import type { DirectStream } from "../net/direct-net";
 const HEAD = 4;
 
 /** A frame was longer than allowed, or cut off, or not JSON. */
-export class FrameError extends Error {}
+class FrameError extends Error {}
 
 /** Reads exactly `size` bytes; null when the stream ended first. */
 async function readExactly(
@@ -47,6 +47,7 @@ export async function readFrame(
 }
 
 /** One frame of JSON. */
+/** @internal */
 export function frame(value: unknown): Uint8Array {
   const body = new TextEncoder().encode(JSON.stringify(value));
   const out = new Uint8Array(HEAD + body.length);

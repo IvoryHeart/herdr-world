@@ -1,3 +1,4 @@
+import { sharingOn } from "../../../../shared/sharingSetting";
 import { shareContainerName } from "../../containers/share-container";
 import {
   createEgressSupervisor,
@@ -5,6 +6,7 @@ import {
   resolveAll,
   tcpConnect,
 } from "../../share/egress/supervisor";
+import { whoOf } from "../../share/grants/share-record";
 import { startLoginProcess } from "../../share/login/process";
 import { defineFeature, featureKey } from "../contract";
 import { ledgerImageBuildHistory } from "./build-image";
@@ -12,7 +14,6 @@ import { ledgerCopyInHistory } from "./copy-in";
 import { createContainers } from "./service";
 import { ledgerShareUpdateHistory } from "./share-update";
 import { containersVerbs } from "./verbs";
-import { sharingOn } from "../../../../shared/sharingSetting";
 
 export const containersKey =
   featureKey<ReturnType<typeof createContainers>>("containers");
@@ -49,16 +50,18 @@ export const feature = defineFeature({
         log: (message) => kernel.logger.warn(message),
       }),
       hosts: kernel.profiles,
-      sharedWith: (engine, name) =>
-        kernel.storage.shares
+      sharedWith: (engine, name) => {
+        const share = kernel.storage.shares
           ?.list()
           .find(
-            (share) =>
-              share.role === "owner" &&
-              share.state === "active" &&
-              share.engine === engine &&
-              shareContainerName(share.shareId) === name,
-          )?.grant.person ?? null,
+            (each) =>
+              each.role === "owner" &&
+              each.state === "active" &&
+              each.engine === engine &&
+              shareContainerName(each.shareId) === name,
+          );
+        return share ? whoOf(share) : null;
+      },
       copyHistory: ledgerCopyInHistory(
         () => kernel.storage.ledger(),
         () => kernel.clock.now(),

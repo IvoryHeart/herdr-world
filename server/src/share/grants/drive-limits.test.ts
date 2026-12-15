@@ -74,7 +74,7 @@ test("the sharer's World lets nobody agree to more than the share allows, nor to
       agree(DEV_B, "drive:prompt", "drive:approve"),
       "doesn't include driving for approvals",
     ],
-    [agree(DEV_C, "drive:prompt"), "shared with dev-b@example.test only"],
+    [agree(DEV_C, "drive:prompt"), "shared with Dev B (World "],
   ] as const)
     expect(await narrow.submit(command)).toMatchObject({
       state: "refused",
@@ -95,7 +95,9 @@ test("the person's own World takes a terminal only within the share, and stops t
   const none = world("recipient", ["join"]);
   expect(await none.submit(take("drive:prompt"))).toMatchObject({
     state: "refused",
-    detail: "dev-b@example.test hasn't let you drive here for prompts.",
+    detail: expect.stringMatching(
+      /^Dev A \(World [0-9a-f]{4}(-[0-9a-f]{4}){3}\) hasn't let you drive here for prompts\.$/,
+    ),
   });
   expect(none.box.drivers).toBeNull();
 

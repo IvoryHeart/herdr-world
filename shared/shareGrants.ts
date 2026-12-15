@@ -82,7 +82,7 @@ export type PublishedShare = {
 };
 
 /** Who opened an invitation, as the sharer's World verified and shows them. */
-export type PendingJoin = {
+type PendingJoin = {
   /** The other World's person, in its own words. */
   member: Person;
   /** The fingerprint of its endpoint id, which the connection verified. */
@@ -315,7 +315,7 @@ export function parseShareInvite(value: unknown): PublishedShareInvite | null {
 }
 
 /** The scheme a link to join a share starts with; World registers it as an app. */
-export const INVITE_SCHEME = "web+herdrworld:";
+const INVITE_SCHEME = "web+herdrworld:";
 /** Where in the scheme a join goes. */
 const JOIN = `${INVITE_SCHEME}join/`;
 /** The invitation's own version: hw2 is the direct-connection one. */

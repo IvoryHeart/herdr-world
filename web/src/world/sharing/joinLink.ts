@@ -43,7 +43,7 @@ export function takeJoinLink(): string | null {
   return link;
 }
 
-/** Tests: read the address as a page loaded at `href` would. */
+/** @internal Tests: read the address as a page loaded at `href` would. */
 export function __loadJoinLinkForTests(href: string) {
   read = true;
   pending = null;

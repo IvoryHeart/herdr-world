@@ -72,7 +72,7 @@ export const revokedChange = (share: ShareRecord): ShareChange => ({
 });
 
 /** Why a share made under the Tailscale route was revoked when World upgraded. */
-export const LEGACY_SHARE = "Made with Tailscale: share again.";
+const LEGACY_SHARE = "Made with Tailscale: share again.";
 
 /** Who a published share names: the other World's fingerprint, or the invitation. */
 const personOf = ({ grant }: ShareRecord): string =>

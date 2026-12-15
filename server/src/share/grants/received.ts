@@ -129,7 +129,7 @@ export function createReceivedShares(
     };
     const me = await myself();
     if ("state" in me) return fail(me);
-    let loginKey: string | null = null;
+    let loginKey: string | null;
     try {
       loginKey = (await ports.keys?.publicKey()) ?? null;
     } catch (error) {
