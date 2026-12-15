@@ -2200,6 +2200,15 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
     const invite = async () => {
       const [first] = browsers;
       await first!.refresh();
+      // Every browser and the CLI have the same targets from World.
+      for (const other of browsers) {
+        await other.refresh();
+        expect(other.get().shareInvite).toEqual(first!.get().shareInvite);
+      }
+      // The browsers show the targets World's own reply carries. The CLI
+      // makes no invitations, so `ls` doesn't print them.
+      const published = (await at.reply()) as WorldSnapshotResult;
+      expect(published.share_invite).toEqual(first!.get().shareInvite);
       return first!.get().shareInvite!;
     };
     return { at, seen, invite, ...own };

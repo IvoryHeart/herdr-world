@@ -274,7 +274,7 @@ Facts both Worlds must agree on (rooms, tasks and their owners, the driver lock,
 
 ### Requirement: Runs use the starter's own account, and only the owner starts runs
 
-Every run in pair-box SHALL use the token of the person whose World started it. That World SHALL keep the token in its Vault and make the run's model calls itself; the token SHALL never enter the container. A run SHALL go on under its starter's own account in the container, never the account both people share, and its relay SHALL admit only that account's programs, so that the other person's programs cause no model call. Both people SHALL keep using the container while it runs. Each task SHALL have one owner; only the owner's World SHALL start runs on it, except a helper who chose to help, whose runs use the helper's token and are recorded as help. Two accounts SHALL NOT run one task at the same time. No World SHALL start a run with another person's token.
+A run in pair-box SHALL use the token of the person whose World started it, kept in that person's Vault; that World SHALL make the run's model calls, and the token SHALL never enter the container. A run SHALL go on under its starter's own account, never the shared one, and its relay SHALL admit only that account's programs. Both people SHALL keep using the container meanwhile. Only a task's owner, or a helper who chose to help with their own token, SHALL start runs on it, one account at a time.
 
 #### Scenario: The token is not in the container
 
