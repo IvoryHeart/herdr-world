@@ -57,6 +57,16 @@ fails when a static import elsewhere keeps a lazy import in the eager chunk,
 when PDF.js reaches the initial load, or when the shipped PDF.js compiles code
 at run time.
 
+Ranger keeps Pi SDK 1.7.0 pinned. Bun applies
+`patches/@earendil-works%2Fpi-coding-agent@1.7.0.patch` to use extensionless
+highlight.js imports for its 21 eager languages; the SDK's lazy loading,
+provider catalogue and runtime are unchanged. The standalone catalogue regression
+uses the release compile flags and real SDK with synthetic credentials. Fresh
+installer and npm package smoke checks also sign in, verify the served version
+and call `bridge.assistant.get` against the packaged executable. They inspect
+both process streams through shutdown for these deprecations, without filtering
+other warnings. Historical upgrade baselines retain their existing smoke checks.
+
 From an installed, clean checkout:
 
 ```bash
