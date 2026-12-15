@@ -80,7 +80,7 @@ import {
 } from "../../../shared/shareDrivers";
 import type { Person } from "../../../shared/shareTasks";
 import { LOGIN_KEY } from "../share/testing/keys";
-import { publishedShareLine } from "../../../shared/shareGrants";
+import { publishedShareLine, shareStatus } from "../../../shared/shareGrants";
 import { parseShareCommand } from "../share/grants/command";
 import {
   DEV_A_ADDRESS,
@@ -199,6 +199,7 @@ import {
   withTownWaiting,
 } from "../../../web/src/world/town/townWaiting";
 import { boardFacts } from "../../../web/src/world/board/boardTownFacts";
+import { shareRows } from "../../../web/src/world/sharing/sharesModel";
 
 // One World, every view (openspec world-one-object, task 2.2). The service
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
@@ -2171,9 +2172,22 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
       expect(listed.shares ?? []).toEqual(first);
       for (const share of first!)
         expect(await at.cli(["ls"])).toContain(publishedShareLine(share));
+      // The browser row and the CLI say where each share stands in one way.
+      const lines = (await at.cli(["ls"])).toLowerCase();
+      for (const row of shareRows(first))
+        expect(lines).toContain(row.status.toLowerCase());
+      expect(shareRows(first).map(({ status }) => status)).toEqual(
+        first!.map(shareStatus),
+      );
       return first!;
     };
-    return { at, seen, ...own };
+    /** Where an invitation can go, as every browser has it from World. */
+    const invite = async () => {
+      const [first] = browsers;
+      await first!.refresh();
+      return first!.get().shareInvite!;
+    };
+    return { at, seen, invite, ...own };
   };
   const a = person(sharedContainer, DEV_A_ADDRESS);
   const b = person(twoMachines, DEV_B_ADDRESS);
@@ -2181,18 +2195,25 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
     side.at.world.sharing.service!.commands.submit(parseShareCommand(command)!);
   expect([await a.seen(), await b.seen()]).toEqual([[], []]);
 
+  // World's service says where an invitation can go; the view sends that target.
+  const [target] = (await a.invite()).targets;
+  expect(target).toMatchObject({ connection_id: shareCore.id });
   const made = await submit(a, {
     id: "s-1",
     entity: { kind: "shares" },
     field: "create",
     expected: "",
     value: {
-      connection_id: shareCore.id,
+      connection_id: target!.connection_id,
+      generation: target!.generation,
+      container_id: target!.container_id,
       person: "dev-b@example.test",
       scopes: ["ask", "join"],
     },
   });
   expect(await a.seen()).toMatchObject([{ role: "owner", grant: "offered" }]);
+  // Once shared, the same container is offered to nobody else, in every view.
+  expect(await a.invite()).toMatchObject({ targets: [] });
   expect(
     await submit(b, {
       id: "s-2",
@@ -2238,7 +2259,12 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
   await b.sharing.start();
   const [narrowed] = await a.seen();
   expect(narrowed!.scopes).toEqual(["ask"]);
-  expect((await b.seen())[0]!.scopes).toEqual(["ask"]);
+  const [unopened] = await b.seen();
+  expect(unopened!.scopes).toEqual(["ask"]);
+  // Accepted without join: the browser and the CLI both say so.
+  expect(shareStatus(unopened!)).toBe(
+    "Accepted; dev-a@example.test has not let you open the container",
+  );
   await submit(a, {
     id: "s-4",
     entity: { kind: "share", uid: atA!.uid },

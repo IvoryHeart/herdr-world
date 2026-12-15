@@ -36,6 +36,8 @@ import { createSharing, type SharingPorts } from "../compose";
 export const DEV_A_ADDRESS = "198.51.100.1";
 export const DEV_B_ADDRESS = "198.51.100.2";
 export const SHARED = shareHostProfile("docker", "demo", "shared-account");
+/** The target an invitation to Dev A's running container names. */
+export const SHARED_TARGET = { generation: 1, containerId: "c-1" } as const;
 export const PEOPLE: Record<string, Person> = {
   [DEV_A_ADDRESS]: { world: "worlddeva", name: "Dev A" },
   [DEV_B_ADDRESS]: { world: "worlddevb", name: "Dev B" },
@@ -289,6 +291,11 @@ export function shareWorld(
     instance: ports.instance ?? (() => container.id),
     log: (message) => logs.push(message),
   });
+  // World publishes its connection to the container: invitations can go there.
+  if (address === DEV_A_ADDRESS)
+    sharing.eligibility([
+      { connection_id: SHARED.id, generation: SHARED_TARGET.generation },
+    ]);
   return {
     sharing,
     shares,

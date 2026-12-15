@@ -11,6 +11,7 @@ import {
   DEV_B_ADDRESS,
   fakeTailnet,
   SHARED,
+  SHARED_TARGET,
   shareWorld,
 } from "./testing/worlds";
 import type { ShareScope } from "../../../../shared/shareGrants";
@@ -70,6 +71,7 @@ async function letters(asks: LedgerAsk[], scopes: ShareScope[] = ["ask"]) {
     id: "c-create",
     field: "create",
     connectionId: SHARED.id,
+    ...SHARED_TARGET,
     person: DEV_B,
     scopes,
   });

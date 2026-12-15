@@ -10,6 +10,7 @@ import {
   isDriving,
   parseLogin,
   parseScopes,
+  type ShareInviteTarget,
   type ShareScope,
 } from "../../../../shared/shareGrants";
 
@@ -17,7 +18,8 @@ const LOGIN_PROBLEM =
   "Use their Tailscale login, like name@example.com (the address they sign in to Tailscale with).";
 
 export type InviteDraft = {
-  connectionId: string;
+  /** The target as the service published it when chosen; null for none. */
+  target: ShareInviteTarget | null;
   person: string;
   scopes: readonly ShareScope[];
 };
@@ -26,20 +28,23 @@ export type InviteProblems = Partial<
 >;
 
 /** The invitation to send, or what is wrong with each field. */
-export function checkInvite(
-  draft: InviteDraft,
-):
-  | { ok: true; connectionId: string; person: string; scopes: ShareScope[] }
+export function checkInvite(draft: InviteDraft):
+  | {
+      ok: true;
+      target: ShareInviteTarget;
+      person: string;
+      scopes: ShareScope[];
+    }
   | { ok: false; problems: InviteProblems } {
   const person = parseLogin(draft.person);
   const scopes = parseScopes(draft.scopes);
   const unopened = scopes !== null && drivesUnopened(scopes);
-  if (draft.connectionId && person && scopes && !unopened)
-    return { ok: true, connectionId: draft.connectionId, person, scopes };
+  if (draft.target && person && scopes && !unopened)
+    return { ok: true, target: draft.target, person, scopes };
   return {
     ok: false,
     problems: {
-      ...(draft.connectionId ? {} : { container: "Choose a container." }),
+      ...(draft.target ? {} : { container: "Choose a container." }),
       ...(person ? {} : { person: LOGIN_PROBLEM }),
       ...(scopes ? {} : { scopes: "Choose at least one permission." }),
       ...(unopened ? { scopes: DRIVE_NEEDS_JOIN } : {}),

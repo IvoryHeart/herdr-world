@@ -15,6 +15,7 @@ import { ShareDriveGuard } from "./ShareDriveGuard";
 import { SharedContainersPanel } from "./SharedContainersPanel";
 import { ShareTaskListView } from "./ShareTaskList";
 import {
+  boxInvite,
   groupedBox,
   INVITE,
   offered,
@@ -120,7 +121,7 @@ const type = async (label: string, value: string) => {
 };
 
 async function panel() {
-  publish({ shares: SHARES, hostGrouping: HOSTS });
+  publish({ shares: SHARES, hostGrouping: HOSTS, shareInvite: boxInvite });
   // World answers a share command with the invitation, or refuses it.
   Object.assign(bridge, {
     call: async (method: string) =>

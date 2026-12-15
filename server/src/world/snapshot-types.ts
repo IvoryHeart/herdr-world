@@ -247,6 +247,8 @@ export type WorldSnapshotResult = {
   share_drivers?: WorldShareDrivers;
   /** Each share with another person (shared/shareGrants.ts). */
   shares?: PublishedShare[];
+  /** Where an invitation can go now, as the service decides it. */
+  share_invite?: import("../../../shared/shareGrants").PublishedShareInvite;
   /** The shared containers on this computer's engines and the image build (shared/shareContainers.ts). */
   share_containers?: WorldShareContainers;
 };

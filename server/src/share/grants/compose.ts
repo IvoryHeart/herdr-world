@@ -29,6 +29,7 @@ import { createDriveLimits } from "./drive-limits";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
 import { createShareLetters } from "./letters";
+import { sameInviteTarget, shareInviteTargets } from "./invite-targets";
 import { createShareConnections } from "./share-connections";
 import { publishedShare } from "./share-record";
 import { createSharedHosts } from "./shared-hosts";
@@ -182,6 +183,20 @@ export function createSharing(ports: SharingPorts) {
         }
       : null;
   };
+  /** The connections World published last: what the invite targets name. */
+  let published: Parameters<typeof shareInviteTargets>[0]["connections"] = [];
+  /** Where an invitation can go now, as the service decides it. */
+  const eligibility = () =>
+    shareInviteTargets({
+      own: ports.profiles.coreList().flatMap(({ id }) => {
+        const container = ownContainer(id);
+        return container ? [{ connectionId: id, container }] : [];
+      }),
+      instance: ports.instance,
+      connections: published,
+      shares: shares.list(),
+      holds: containment.holds,
+    });
   /** The key of the instance a share's container runs as now, or null. */
   const instanceKey = (box: Pick<ShareRecord, "engine" | "shareId">) => {
     const id = ports.instance(box);
@@ -230,6 +245,7 @@ export function createSharing(ports: SharingPorts) {
     history,
     newUid: newShareUid,
     container: ownContainer,
+    eligible: (target) => sameInviteTarget(target, eligibility()),
     containment,
     publish,
     log,
@@ -283,6 +299,14 @@ export function createSharing(ports: SharingPorts) {
       return container !== null && containment.holds(container);
     },
     commands,
+    /**
+     * Where an invitation can go now, given the connections World publishes
+     * (`share_invite`); create checks its target against this again.
+     */
+    eligibility(connections: typeof published) {
+      published = connections;
+      return eligibility();
+    },
     /** Where a new question was asked: its container's instance, for its grant. */
     provenance(connectionId: string | undefined): string[] {
       const box = connectionId ? ownContainer(connectionId) : null;
@@ -333,7 +357,7 @@ export type Sharing = ReturnType<typeof createSharing>;
 export type SharingSlot = {
   service: Pick<
     Sharing,
-    "published" | "uncontained" | "commands" | "driving"
+    "published" | "uncontained" | "commands" | "driving" | "eligibility"
   > | null;
   person: SharingPorts["person"];
 };

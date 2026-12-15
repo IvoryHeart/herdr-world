@@ -124,13 +124,17 @@ export function parseWorldShareContainers(
   return { containers, unavailable, images, building };
 }
 
-const STATE_WORDS: Record<PublishedContainerState, string> = {
-  running: "running",
-  stopped: "stopped",
-  other: "not running",
+/** A container's state as every view and the CLI name it. */
+export const SHARE_CONTAINER_STATE_LABELS: Record<
+  PublishedContainerState,
+  string
+> = {
+  running: "Running",
+  stopped: "Stopped",
+  other: "Not running",
 };
 
 /** One shared container in a line, for `herdr-world ls`. */
 export function shareContainerLine(container: PublishedContainer): string {
-  return `${container.share_id}: ${STATE_WORDS[container.state]} on ${CONTAINER_ENGINE_LABELS[container.engine]}${container.status ? ` (${container.status})` : ""}`;
+  return `${container.share_id}: ${SHARE_CONTAINER_STATE_LABELS[container.state].toLowerCase()} on ${CONTAINER_ENGINE_LABELS[container.engine]}${container.status ? ` (${container.status})` : ""}`;
 }

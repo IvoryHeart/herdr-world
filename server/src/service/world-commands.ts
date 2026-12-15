@@ -465,7 +465,13 @@ export function composeWorldPublication(
           ? { share_containers: sharing.containers.published() }
           : {}),
         // Each share with another person (shared/shareGrants.ts).
-        ...(sharing.service ? { shares: sharing.service.published() } : {}),
+        ...(sharing.service
+          ? {
+              shares: sharing.service.published(),
+              // Where an invitation can go now (shared/shareGrants.ts).
+              share_invite: sharing.service.eligibility(connections),
+            }
+          : {}),
         // Each host's Apartments counts, beside the whole town's.
         ...(apartments && perHost && grouping!.hosts.length > 1
           ? { apartments: { ...apartments, hosts: perHost.counts } }

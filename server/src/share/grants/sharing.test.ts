@@ -9,6 +9,7 @@ import {
   DEV_B_ADDRESS,
   fakeTailnet,
   SHARED,
+  SHARED_TARGET,
   shareWorld,
 } from "./testing/worlds";
 import { containerInstanceKey } from "../peer/questions";
@@ -69,6 +70,7 @@ const create = (
   id: "c-create",
   field: "create",
   connectionId: SHARED.id,
+  ...SHARED_TARGET,
   person: DEV_B,
   scopes: ["ask"],
   ...patch,
@@ -363,4 +365,65 @@ test("a question asked in the shared container records the instance running now"
   a.instance.id = "c-1";
   expect(a.sharing.provenance("studio")).toEqual([]);
   expect(a.sharing.provenance(undefined)).toEqual([]);
+});
+
+test("an invitation goes only to the container World offered, as it runs and is connected now", async () => {
+  const pair = twoWorlds();
+  const { a } = pair;
+  const nothing = () => {
+    expect(a.shares.list()).toEqual([]);
+    expect(a.ledger.get().changes.map(({ summary }) => summary)).not.toContain(
+      `Offered container demo with ${DEV_B} (ask)`,
+    );
+  };
+  // Stopped in another window before the dialog was sent.
+  a.instance.id = null;
+  expect(
+    a.sharing.eligibility([{ connection_id: SHARED.id, generation: 1 }]),
+  ).toEqual({ targets: [], why: "Start a shared container first." });
+  expect(await a.sharing.commands.submit(create())).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("since you looked"),
+  });
+  nothing();
+  // Made again under the same name: another container, another id.
+  a.instance.id = "c-2";
+  expect(await a.sharing.commands.submit(create())).toMatchObject({
+    state: "refused",
+  });
+  // Reconnected: World publishes another generation.
+  a.instance.id = "c-1";
+  a.sharing.eligibility([{ connection_id: SHARED.id, generation: 2 }]);
+  expect(await a.sharing.commands.submit(create())).toMatchObject({
+    state: "refused",
+  });
+  nothing();
+  // Stopped while World was opening its listener: nothing is saved either.
+  a.sharing.eligibility([{ connection_id: SHARED.id, generation: 1 }]);
+  const sending = a.sharing.commands.submit(create());
+  a.instance.id = null;
+  const outcome = await sending;
+  expect(outcome).toMatchObject({ state: "refused" });
+  expect(outcome.invite).toBeUndefined();
+  nothing();
+  // The target World offers now is accepted.
+  a.instance.id = "c-1";
+  expect(
+    a.sharing.eligibility([{ connection_id: SHARED.id, generation: 1 }])
+      .targets,
+  ).toEqual([
+    {
+      connection_id: SHARED.id,
+      generation: 1,
+      container_id: "c-1",
+      label: "demo",
+    },
+  ]);
+  expect(await a.sharing.commands.submit(create())).toMatchObject({
+    state: "stored",
+  });
+  // Shared now: no further target, and why.
+  expect(
+    a.sharing.eligibility([{ connection_id: SHARED.id, generation: 1 }]).why,
+  ).toContain("already shared");
 });
