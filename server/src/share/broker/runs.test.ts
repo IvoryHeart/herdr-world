@@ -80,6 +80,8 @@ test("a run gets an address inside the container and a placeholder, never the to
       "/usr/local/bin/node",
       "/usr/local/lib/pair-box/run-view.mjs",
       READY.view,
+      // The run's own command, so World knows the agent there; no prompt.
+      ...sharedRunProgram(claudeSharedRun, "Say hello").argv,
     ],
     env: { HOME: "/workspace/home", PATH: "/usr/local/bin:/usr/bin:/bin" },
   });

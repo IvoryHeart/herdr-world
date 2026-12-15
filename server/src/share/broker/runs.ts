@@ -167,7 +167,7 @@ export function createRunBrokers(ports: {
           kind: broker.kind,
         });
         return {
-          terminal: sharedRunView(broker.view),
+          terminal: sharedRunView(broker.view, request.program.argv),
           async started(terminal, cwd) {
             run.terminal = terminal;
             look(run, false);

@@ -340,7 +340,11 @@ describe("world.core.* answers only the core connection it names", () => {
       };
       // The terminal runs the image's viewer as box, with the image's own
       // environment: no placeholder, no address, no prompt (D16).
-      expect(params.argv).toEqual([...PAIR_BOX.runView, READY.view]);
+      expect(params.argv).toEqual([
+        ...PAIR_BOX.runView,
+        READY.view,
+        ...sharedRunProgram(claudeSharedRun, "Fix the failing test").argv,
+      ]);
       expect(params.env).toEqual({
         HOME: "/workspace/home",
         PATH: "/usr/local/bin:/usr/bin:/bin",

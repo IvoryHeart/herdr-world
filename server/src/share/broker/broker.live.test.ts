@@ -116,8 +116,10 @@ const pidsOf = async (uid: number, word: string) =>
     .split("\n")
     .map((line) => line.trim().split(/\s+/))
     .filter(
+      // The program itself, run directly or by its interpreter; a viewer
+      // whose command line only names it later is not it.
       ([owner, , ...args]) =>
-        owner === String(uid) && args.join(" ").includes(word),
+        owner === String(uid) && args.slice(0, 2).includes(word),
     )
     .map(([, pid]) => pid!);
 /** Whether a program of that name is running in the container. */
@@ -303,12 +305,7 @@ liveTest(
       (await asBox("echo more >>/workspace/by-sharer && echo ok")).stdout,
     ).toBe("ok");
     expect(
-      (
-        await as(
-          "guest",
-          `ls ${PAIR_BOX.home}/ || ls /workspace/state`,
-        )
-      ).code,
+      (await as("guest", `ls ${PAIR_BOX.home}/ || ls /workspace/state`)).code,
     ).not.toBe(0);
 
     // A stop keeps the key; removing the container ends it for good.
@@ -628,7 +625,7 @@ liveTest(
     expect(argvs.join()).toContain("guest@");
     expect(argvs.join()).not.toContain(TOKEN);
     // What the run's terminal would show, as box: the run's own output.
-    const view = run.terminal.argv.at(-1)!;
+    const view = run.terminal.argv[PAIR_BOX.runView.length]!;
     const watching = inside([...PAIR_BOX.runView, view]);
     await run.started("t1");
     const shown = await watching;

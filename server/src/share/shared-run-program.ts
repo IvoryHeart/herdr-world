@@ -46,11 +46,21 @@ export function sharedRunProgram(
   };
 }
 
-/** The run's terminal: the image's viewer of the run's output, and nothing else. */
-export function sharedRunView(view: string): CoreLaunchProgram {
+/**
+ * The run's terminal: the image's viewer of the run's output, and nothing
+ * else. After the view it names the run's own command (`run`, which holds
+ * no prompt and no access), which the viewer ignores: World reads a
+ * terminal's command line to know which agent runs there and that it runs
+ * headless (`harnessInvocation`), so the run's desk shows that agent at
+ * work, as when the run was the terminal's own program.
+ */
+export function sharedRunView(
+  view: string,
+  run: readonly string[],
+): CoreLaunchProgram {
   if (!PAIR_BOX.runViewPath.test(view)) throw new Error("not a run's view");
   return {
-    argv: [...PAIR_BOX.runView, view],
+    argv: [...PAIR_BOX.runView, view, ...run],
     env: { HOME: PAIR_BOX.home, PATH: PAIR_BOX.path },
   };
 }
