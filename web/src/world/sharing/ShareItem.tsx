@@ -10,6 +10,7 @@ export function ShareItem({
   pending,
   onInvitation,
   onScopes,
+  onNetwork,
   onRevoke,
   onLoginKey,
   onLeave,
@@ -19,6 +20,7 @@ export function ShareItem({
   pending: string | undefined;
   onInvitation: () => void;
   onScopes: () => void;
+  onNetwork: () => void;
   onRevoke: () => void;
   onLoginKey: () => void;
   onLeave: () => void;
@@ -39,7 +41,8 @@ export function ShareItem({
           <strong>{row.headline}</strong>
         </span>
         <p className="integration-row-detail">
-          {row.status} · {row.permissions}
+          {row.status} · {row.permissions} ·{" "}
+          <span data-field="network">{row.network}</span>
           {pending ? ` · ${pending}` : ""}
         </p>
         {share.role === "recipient" && share.state === "active" ? (
@@ -82,6 +85,14 @@ export function ShareItem({
             onClick={onScopes}
           >
             Permissions…
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={onNetwork}
+          >
+            Network…
           </button>
           <button
             type="button"

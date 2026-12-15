@@ -20,6 +20,7 @@ export const acceptedShare = (
   engine: "docker",
   shareId: "demo",
   access: "shared-account",
+  network: "none",
   generation: 1,
   state: "active",
   port: 4100,

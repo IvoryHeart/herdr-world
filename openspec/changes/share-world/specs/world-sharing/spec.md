@@ -10,11 +10,32 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 - **THEN** World starts pair-box with its own herdr-core session and copies in only the items Dev A chose
 - **AND** neither Dev A's other hosts nor any of their rooms, terminals, files or secrets are copied or mounted into pair-box or opened to Dev B's World by World
 
-#### Scenario: Programs inside have no network
+#### Scenario: Programs inside have no network by default
 
-- **WHEN** a program in a shared container connects to the internet, to the sharer's computer or to its local network
-- **THEN** the connection fails, because the container has no network, and no setting gives it one
-- **AND** the share dialog says so before the container starts, and that installing packages and using a git remote do not work there
+- **WHEN** Dev A shares a container without choosing a network, and a program in it connects to the internet, to the sharer's computer or to its local network
+- **THEN** the connection fails, because the container has no network
+- **AND** the share dialog says so before the container starts, that installing packages and using a git remote do not work there, and that the person invited asks the sharer to copy in what they need
+
+#### Scenario: Internet access is chosen per share
+
+- **WHEN** Dev A chooses "Internet access" in Share… and a program in the container makes an HTTPS or HTTP request through the proxy its environment names
+- **THEN** the engine's network of the container is still none and it publishes no port; Dev A's World resolves the name, refuses it unless every address it has is public and none is Dev A's computer's own, and connects to the address it checked
+- **AND** a connection to Dev A's computer, its local network, its tailnet, the engine's bridge or host name, or any other private, link-local, shared, multicast or reserved address is refused with 403, and nothing is dialled
+- **AND** the dialog says before the container starts that traffic leaves from the sharer's internet address, is not scanned, and that git over SSH and programs that ignore the proxy setting do not work
+- **AND** the setting is recorded with the share, published in `world.snapshot` for every view and `herdr-world ls`, and each running container's relay ends as soon as its share says no network
+
+#### Scenario: The invited person sees the network before accepting
+
+- **WHEN** Dev B pastes Dev A's invitation
+- **THEN** the dialog shows the container's network as the invitation carries it, with what it means, before Dev B presses Accept
+- **AND** Dev A's World accepts only with that network: if Dev A changed it meanwhile, the acceptance is refused and Dev B is told to ask for a new invitation, and neither World records the share as accepted
+
+#### Scenario: Changing the network needs a new start
+
+- **WHEN** Dev A changes an active share's network from the value their view shows
+- **THEN** World records the change in history, ends the logins and calls admitted under the old setting, and stops the container
+- **AND** when Dev A starts it again, World makes it anew from its own record with only the network changed, keeping its workspace and SSH host key, so a container started with internet access is never started again as one with none, or the reverse
+- **AND** Dev B's World takes up the new setting at its next check and records it in its own history
 
 #### Scenario: A container with the earlier open network
 

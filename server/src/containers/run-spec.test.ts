@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  NO_DISK_LIMIT_NOTE,
-  NO_NETWORK_NOTE,
-} from "../../../shared/containerShare";
+import { NO_DISK_LIMIT_NOTE } from "../../../shared/containerShare";
 import {
   buildRunCommand,
   describeHardening,
@@ -188,17 +185,49 @@ describe("hardening invariants", () => {
   );
 
   test.each(["docker", "podman"] as const)(
-    "%s: there is no network, and no spec can ask for one or for a privilege",
+    "%s: no spec can ask for an engine network",
     (engine) => {
       const asked = {
         network: { mode: "open", networkName: "herdr-world-share-demo-net" },
-        capAdd: ["SYS_ADMIN"],
-      } as Partial<ShareRunSpec>;
-      const { argv } = buildRunCommand(spec({ engine, ...asked }), ctx);
+      } as unknown as Partial<ShareRunSpec>;
+      expect(() => buildRunCommand(spec({ engine, ...asked }), ctx)).toThrow(
+        "The network must be none or internet.",
+      );
+    },
+  );
+
+  test.each([
+    ["docker", "none"],
+    ["podman", "none"],
+    ["docker", "internet"],
+    ["podman", "internet"],
+  ] as const)(
+    "%s with %s: the engine's network is none, no port is published and no privilege can be asked for",
+    (engine, network) => {
+      const asked = { capAdd: ["SYS_ADMIN"] } as Partial<ShareRunSpec>;
+      const { argv } = buildRunCommand(
+        spec({ engine, network, ...asked }),
+        ctx,
+      );
       const about = (name: string) =>
         argv.filter((arg) => arg.startsWith(`--${name}`));
       expect(about("network")).toEqual(["--network=none"]);
       expect(about("publish")).toEqual([]);
+      expect(about("add-host")).toEqual([]);
+      // Internet access is World's relay on the loopback, named by the
+      // proxy settings and recorded by a label; nothing else changes.
+      const proxy = about("env").filter((arg) => /_PROXY=/i.test(arg));
+      const label = about("label").filter((arg) =>
+        arg.includes("herdr-world.network"),
+      );
+      if (network === "internet") {
+        expect(proxy).toContain("--env=HTTPS_PROXY=http://127.0.0.1:3128");
+        expect(proxy).toContain("--env=no_proxy=localhost,127.0.0.1,::1");
+        expect(label).toEqual(["--label=herdr-world.network=internet"]);
+      } else {
+        expect(proxy).toEqual([]);
+        expect(label).toEqual([]);
+      }
       // Only what the login server needs to become the ordinary user.
       expect(about("cap-add")).toEqual([
         "--cap-add=SETUID",
@@ -218,9 +247,10 @@ describe("hardening invariants", () => {
     for (const line of lines) expect(line).toMatch(/\.$/);
   });
 
-  test("describeHardening says there is no network, and what that costs", () => {
+  test("describeHardening says there is no network of its own, and what that costs", () => {
     const lines = describeHardening();
-    expect(lines).toContain(NO_NETWORK_NOTE);
+    expect(lines.join(" ")).toContain("no network of its own");
+    expect(lines.join(" ")).toContain("its tailnet");
     expect(lines).toContain(NO_DISK_LIMIT_NOTE);
     expect(lines.join(" ")).not.toMatch(/open for now|outbound/i);
   });

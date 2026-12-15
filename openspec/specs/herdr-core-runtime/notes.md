@@ -134,6 +134,17 @@
   `CoreHost.openArgv`. `bun run test --live
   server/src/share/broker/broker.live.test.ts` runs the image's real agent
   against a stand-in provider on Docker)
+- `server/src/share/egress/`, `containers/pair-box/egress-relay.mjs.txt` (share-world
+  D11: a share's opt-in internet access. The container keeps
+  `--network=none`; `run-spec.ts` adds the `herdr-world.network=internet`
+  label and the proxy variables, `supervisor.ts` keeps one relay per running
+  container with that label through `docker|podman exec -i -u box … node -e`,
+  following the inventory's reads, `egress.ts` carries each connection under
+  a window and `policy.ts` lets only public addresses through, checked after
+  World resolves the name. `start_again` makes a container anew when only its
+  network differs from its share's (`placement.ts`, `container-check.ts`).
+  `bun run test --live server/src/share/egress/egress.live.test.ts` checks it
+  on Docker with the image as built)
 - `server/src/herdr-core/host-runtime.ts`
 - `server/src/herdr-core/host-runtime.test.ts`
 - `server/src/herdr-core/town-move.ts`

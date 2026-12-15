@@ -20,6 +20,7 @@ test("start names the engine the dialog showed, and says the person acted", asyn
     shareId: "pair-box",
     logins: [KEY],
     limits: { memoryMb: 1024, cpus: 1.5 },
+    network: "internet",
   });
   expect(calls).toEqual([
     [
@@ -29,6 +30,7 @@ test("start names the engine the dialog showed, and says the person acted", asyn
         share_id: "pair-box",
         access: "shared-account",
         logins: [KEY],
+        network: "internet",
         memory_mb: 1024,
         cpus: 1.5,
         user_action: true,

@@ -12,6 +12,7 @@ const box = {
   generation: 1,
   container_id: "c-1",
   label: "pair-box",
+  network: "none" as const,
 };
 const good = {
   target: box,

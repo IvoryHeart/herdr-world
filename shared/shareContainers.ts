@@ -10,6 +10,11 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "./containerEngine";
+import {
+  parseShareNetwork,
+  SHARE_NETWORK_WORDS,
+  type ShareNetwork,
+} from "./containerShare";
 
 /**
  * Most containers, and most retained volumes, one publication lists. Past
@@ -29,6 +34,8 @@ export type PublishedContainer = {
   name: string;
   share_id: string;
   access: string | null;
+  /** Its outbound network, by its label (design D11). */
+  network: ShareNetwork;
   image: string;
   state: PublishedContainerState;
   /** The engine's own status text, for example "Up 2 hours". */
@@ -82,6 +89,9 @@ function readContainer(value: unknown): PublishedContainer | null {
     row?.status,
   ].map(text);
   const access = row?.access === null ? null : text(row?.access);
+  // Published before the setting existed: none was the only network.
+  const network =
+    row?.network === undefined ? "none" : parseShareNetwork(row.network);
   if (
     !engine ||
     id === null ||
@@ -89,6 +99,7 @@ function readContainer(value: unknown): PublishedContainer | null {
     shareId === null ||
     image === null ||
     status === null ||
+    network === null ||
     (row?.access !== null && access === null) ||
     (state !== "running" && state !== "stopped" && state !== "other")
   )
@@ -99,6 +110,7 @@ function readContainer(value: unknown): PublishedContainer | null {
     name,
     share_id: shareId,
     access,
+    network,
     image,
     state,
     status,
@@ -233,7 +245,7 @@ export const SHARE_CONTAINER_STATE_LABELS: Record<
 
 /** One shared container in a line, for `herdr-world ls`. */
 export function shareContainerLine(container: PublishedContainer): string {
-  return `${container.share_id}: ${SHARE_CONTAINER_STATE_LABELS[container.state].toLowerCase()} on ${CONTAINER_ENGINE_LABELS[container.engine]}${container.status ? ` (${container.status})` : ""}`;
+  return `${container.share_id}: ${SHARE_CONTAINER_STATE_LABELS[container.state].toLowerCase()} on ${CONTAINER_ENGINE_LABELS[container.engine]}${container.status ? ` (${container.status})` : ""}; ${SHARE_NETWORK_WORDS[container.network].toLowerCase()}`;
 }
 
 /** What the CLI says past the published rows, or null when every row is listed. */

@@ -5,6 +5,7 @@
  * one derivation the CLI uses too (shared/shareGrants.ts), over its
  * published role and state, which the service checks again on every command.
  */
+import { SHARE_NETWORK_WORDS } from "../../../../shared/containerShare";
 import {
   type PublishedShare,
   shareActions,
@@ -21,6 +22,8 @@ export type ShareRow = {
   status: string;
   /** What the person invited may do, by name. */
   permissions: string;
+  /** The container's outbound network, by name. */
+  network: string;
   /** Only the person who shared an active share changes or ends it. */
   mayChange: boolean;
   /** The person invited gives their key, or leaves, while it is active. */
@@ -44,6 +47,7 @@ function shareRowOf(share: PublishedShare): ShareRow {
     headline,
     status: shareStatus(share),
     permissions: `${owner ? "They" : "You"} may: ${share.scopes.map(scopeLabel).join(", ")}`,
+    network: SHARE_NETWORK_WORDS[share.network],
     mayChange: may.change,
     mayAnswer: may.answer,
     mayRemove: may.remove,

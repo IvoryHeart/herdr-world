@@ -24,6 +24,7 @@ test("a valid draft becomes the start request, limits only when typed", () => {
       shareId: "pair-box",
       logins: [KEY],
       limits: { memoryMb: 1024, cpus: 0.5 },
+      network: "none",
     },
   });
 });

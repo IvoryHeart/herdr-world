@@ -136,13 +136,65 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
     view.close();
   });
 
-  test("that programs inside have no network, and what that costs, is said before it starts", async () => {
+  test("that programs inside have no network by default, and what that costs, is said before it starts", async () => {
     const view = await open();
-    const note = view.q('[data-field="reach"]');
+    const radios = [
+      ...view.host.querySelectorAll<HTMLInputElement>(
+        'input[name="share-network"]',
+      ),
+    ];
+    expect(radios.map(({ value, checked }) => [value, checked])).toEqual([
+      ["none", true],
+      ["internet", false],
+    ]);
+    expect(view.q('[data-field="network"]').textContent).toContain(
+      "No network (default)",
+    );
+    const note = view.q('[data-network-note="none"]');
     expect(note.textContent).toContain("have no network");
     expect(note.textContent).toContain("Installing packages");
-    expect(note.textContent).toContain("has no size limit");
+    expect(note.textContent).toContain("ask the person who shares it");
+    expect(view.q('[data-field="reach"]').textContent).toContain(
+      "has no size limit",
+    );
     expect(note.closest("details")).toBeNull();
+    view.close();
+  });
+
+  test("internet access is chosen in the dialog, says what it reaches and what stays shut, and is sent with the start", async () => {
+    const view = await open();
+    await act(async () => {
+      view
+        .q<HTMLInputElement>('input[name="share-network"][value="internet"]')
+        .click();
+    });
+    const note = view.q('[data-network-note="internet"]');
+    expect(note.className).toBe("share-warning");
+    for (const words of [
+      "only through World",
+      "public addresses",
+      "its local network, its tailnet",
+      "opens no port",
+      "sharer's internet address",
+      "git over SSH",
+    ])
+      expect(note.textContent).toContain(words);
+    expect(view.host.querySelector('[data-network-note="none"]')).toBeNull();
+    await view.type(view.q("input[aria-label='Share name']"), "pair-box");
+    await view.type(view.q("textarea"), `${KEY}\n`);
+    await view.submit();
+    expect(view.calls).toEqual([
+      {
+        verb: "start",
+        arg: {
+          engine: "docker",
+          shareId: "pair-box",
+          logins: [KEY],
+          limits: {},
+          network: "internet",
+        },
+      },
+    ]);
     view.close();
   });
 
@@ -209,6 +261,7 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
           shareId: "pair-box",
           logins: [KEY],
           limits: { pids: 128 },
+          network: "none",
         },
       },
     ]);

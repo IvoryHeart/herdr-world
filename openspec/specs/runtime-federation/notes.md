@@ -115,6 +115,8 @@
   beside the delivery of an answer already recorded.
 - `server/src/share/grants/`, `server/src/features/sharing/` (share-world D15:
   `world.command` on `shares` (`create`, `accept`) and `share` (`scopes`,
+  `network` (D11: the container's outbound network, carried in the
+  invitation, which `accept` checks; a change stops the container),
   `revoke`, and the recipient's `login_key` and `leave` in `received.ts`),
   recorded in history before anything changes and published as `shares`;
   `watch.ts` is how a recipient learns of a change, each minute;

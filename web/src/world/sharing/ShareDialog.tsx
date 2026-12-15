@@ -3,6 +3,7 @@ import type { ContainerEngineId } from "../../../../shared/containerEngine";
 import { CloseButton } from "../../components/CloseButton";
 import type { ContainersClient } from "./containersClient";
 import type { ContainersList, SharedContainer } from "./containersReply";
+import { NetworkField } from "./NetworkField";
 import {
   AccessField,
   EngineField,
@@ -135,6 +136,11 @@ export function ShareDialog({
           draft={draft}
           problems={problems}
           onChange={(key, value) => set({ [key]: value })}
+        />
+        <NetworkField
+          network={draft.network}
+          disabled={busy}
+          onChange={(network) => set({ network })}
         />
         <HarnessSupport harnesses={info.harnesses} />
         <ReachNote />

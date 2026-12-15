@@ -6,6 +6,10 @@
  * `share.login` alone is a GET that becomes a WebSocket, whose messages are
  * one login's bytes (`../login/stream.ts`).
  */
+import {
+  parseShareNetwork,
+  type ShareNetwork,
+} from "../../../../shared/containerShare";
 import { isShareUid, SHARE_UID } from "../../../../shared/shareGrants";
 import { NODE_ID } from "../../storage/share-store";
 
@@ -68,27 +72,38 @@ export function parsePeerPath(
   return isShareUid(uid) && call && rest.length === 0 ? { uid, call } : null;
 }
 
-/** What an invitation names: the share and the sharer's computer. Not a secret. */
-export type Invite = { uid: string; node: string; port: number };
+/**
+ * What an invitation names: the share, the sharer's computer and the
+ * container's outbound network, which the person sees before they accept
+ * and which accepting checks still holds (D11). Not a secret.
+ */
+export type Invite = {
+  uid: string;
+  node: string;
+  port: number;
+  network: ShareNetwork;
+};
 
 const INVITE_PREFIX = "hw1";
 
-export const formatInvite = ({ uid, node, port }: Invite): string =>
-  [INVITE_PREFIX, uid, node, port].join(".");
+export const formatInvite = ({ uid, node, port, network }: Invite): string =>
+  [INVITE_PREFIX, uid, node, port, network].join(".");
 
 /** An invitation as the person pasted it, or null. */
 export function parseInvite(text: unknown): Invite | null {
   if (typeof text !== "string" || text.length > 200) return null;
-  const [prefix, uid = "", node = "", digits = "", ...rest] = text
+  const [prefix, uid = "", node = "", digits = "", said = "", ...rest] = text
     .trim()
     .split(".");
   const port = /^[1-9]\d{0,4}$/.test(digits) ? Number(digits) : 0;
+  const network = parseShareNetwork(said);
   return prefix === INVITE_PREFIX &&
     rest.length === 0 &&
     SHARE_UID.test(uid) &&
     NODE_ID.test(node) &&
+    network &&
     port >= 1 &&
     port <= 65_535
-    ? { uid, node, port }
+    ? { uid, node, port, network }
     : null;
 }

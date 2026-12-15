@@ -44,6 +44,11 @@ The build needs network access (apt, npm, releases.herdr.dev).
 - `model-relay.mjs.txt`: carries one run's model calls from the container's
   loopback to World, which makes them. World embeds it as text, so it is named
   as text here; the image has it as `/usr/local/lib/pair-box/model-relay.mjs`.
+- `egress-relay.mjs.txt`: a share's opt-in internet access (design D11). It is
+  not in the image: World passes it to the image's own node through `exec`
+  (`node --input-type=module -e …`), and it listens on the container's
+  loopback at 3128 as the HTTP proxy the container's `HTTPS_PROXY` names. World
+  decides and makes every connection; the container keeps `--network=none`.
 
 ## Run
 
