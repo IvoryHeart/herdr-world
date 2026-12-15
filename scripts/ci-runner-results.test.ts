@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  aggregateRunnerEvidence,
   aggregateRunnerResults,
   type RunnerResults,
 } from "./ci-runner-results";
@@ -73,7 +77,6 @@ test("partial reruns retain successful legs and use the newest whole receipt per
 test("missing, duplicate, foreign or malformed runner evidence cannot pass", () => {
   const results = passing();
   for (const invalid of [
-    results.slice(1),
     [...results, results[0]!],
     [{ ...results[0]!, shard: 5 }, ...results.slice(1)],
   ])
@@ -106,4 +109,58 @@ test("missing, duplicate, foreign or malformed runner evidence cannot pass", () 
       true,
     ),
   ).toThrow();
+});
+
+test("a shard without a receipt fails the lanes it owns, and the shards that ran keep their failures", () => {
+  const ran = passing().filter((row) => row.shard !== 1);
+  // Shard 1 owns unit and web; static and security ran elsewhere.
+  expect(aggregateRunnerResults(ran, true)).toEqual({
+    unit: "failure",
+    static: "success",
+    security: "success",
+    web: "failure",
+  });
+  ran[2]!.security = "failure";
+  expect(aggregateRunnerResults(ran, true).security).toBe("failure");
+  expect(aggregateRunnerResults([], false)).toEqual({
+    unit: "failure",
+    static: "failure",
+    security: "failure",
+    web: "skipped",
+  });
+});
+
+test("a cancelled run with no receipts folder or no selection fails, never throws", () => {
+  const root = mkdtempSync(join(tmpdir(), "runner-evidence-"));
+  try {
+    const all = { web: [], world: [] };
+    const fails = {
+      unit: "failure",
+      static: "failure",
+      security: "failure",
+      web: "failure",
+    };
+    expect(
+      aggregateRunnerEvidence(join(root, "absent"), JSON.stringify(all)),
+    ).toEqual({ ...fails, web: "skipped" });
+    for (const selection of [undefined, "", "{", "null", "{}"])
+      expect(aggregateRunnerEvidence(root, selection)).toEqual(fails);
+    // Receipts downloaded into per-artifact folders are all read.
+    for (const row of passing(false)) {
+      const folder = join(root, `unit-evidence-${row.shard}`);
+      mkdirSync(folder);
+      writeFileSync(
+        join(folder, `runner-${row.shard}.json`),
+        JSON.stringify(row),
+      );
+    }
+    expect(aggregateRunnerEvidence(root, JSON.stringify(all))).toEqual({
+      unit: "success",
+      static: "success",
+      security: "success",
+      web: "skipped",
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
