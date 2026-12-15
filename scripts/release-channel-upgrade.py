@@ -104,6 +104,62 @@ def channel_handler(registry, *args, **kwargs):
     return Handler(*args, **kwargs)
 
 
+def homebrew_upgrade(version, baseline, root, config, port, env, linux, tap):
+    base = f'http://127.0.0.1:{port}'
+    home = Path.home()
+    definition = (home / '.config/systemd/user/herdr-world.service' if linux
+                  else home / 'Library/LaunchAgents/dev.herdr-world.plist')
+    marker, settings = prepare_state(root / 'homebrew', config, port)
+    # The release's own formula plus the previous release's formula,
+    # on the same tap, exercises brew upgrade (not reinstall).
+    package = 'herdr-world-rc' if '-rc.' in version else 'herdr-world'
+    run(['brew', 'uninstall', '--force', f'{tap}/{package}'], env)
+    tap_root = Path(run(['brew', '--repository', tap], env).stdout.strip())
+    formula = tap_root / 'Formula' / (package + '.rb')
+    candidate = formula.read_text()
+    # Use the previous formula and launcher from the published stable
+    # tap, changing only its class/name when rehearsing the RC channel.
+    previous_tap = root / 'previous-tap'
+    run(['gh', 'repo', 'clone', 'IvoryHeart/homebrew-tap', previous_tap, '--', '--quiet'], env)
+    commits = run(['git', '-C', previous_tap, 'log', '--format=%H', '--max-count=100', '--all', '--', 'Formula/herdr-world.rb'], env).stdout.splitlines()
+    old = None
+    for commit in commits:
+        contents = run(['git', '-C', previous_tap, 'show', commit + ':Formula/herdr-world.rb'], env).stdout
+        if f'version "{baseline.removeprefix("v")}"' in contents:
+            old = contents
+            break
+    assert old, 'frozen previous formula not found in bounded published tap history'
+    if package == 'herdr-world-rc':
+        old = old.replace('class HerdrWorld <', 'class HerdrWorldRc <').replace('conflicts_with "herdr-world-rc"', 'conflicts_with "herdr-world"')
+    world = Path(run(['brew', '--prefix'], env).stdout.strip()) / 'opt' / package / 'bin/herdr-world'
+    completed = False
+    try:
+        formula.write_text(old)
+        run(['brew', 'install', '--formula', f'{tap}/{package}'], env, timeout=600)
+        # Previous binary writes the old version-pinned definition. This
+        # explicitly proves migration of the 0.3.7 escape as well as opt.
+        run([world, 'service', 'install'], env)
+        health(base, baseline.removeprefix('v'))
+        formula.write_text(candidate)
+        run(['brew', 'upgrade', '--formula', f'{tap}/{package}'], env, timeout=600)
+        health(base, version)
+        assert '/Cellar/' not in definition.read_text(), 'service pins a versioned Homebrew keg'
+        run(['brew', 'cleanup', f'{tap}/{package}'], env, timeout=180)
+        # Restart after the old keg is gone, proving the persisted path.
+        run([world, 'service', 'restart'], env)
+        health(base, version)
+        assert marker.read_text() == 'preserve user data' and json.loads(settings.read_text())['custom']['channelUpgrade'], 'Homebrew upgrade lost data'
+        completed = True
+    finally:
+        try:
+            if completed:
+                uninstall(world, env, linux)
+            else:
+                run([world, 'service', 'uninstall'], env, check=False)
+        finally:
+            formula.write_text(candidate)
+
+
 def main(version, baseline):
     assert '--disposable-host' in sys.argv, 'requires a disposable native runner'
     home = Path.home()
@@ -165,45 +221,7 @@ def main(version, baseline):
             health(base, version)
             enabled(world, definition, env, linux)
             uninstall(world, env, linux)
-            marker, settings = prepare_state(root / 'homebrew', config, port)
-            # The release's own formula plus the previous release's formula,
-            # on the same temporary tap, exercises brew upgrade (not reinstall).
-            run(['brew', 'uninstall', '--force', f'{tap}/{package}'], env)
-            tap_root = Path(run(['brew', '--repository', tap], env).stdout.strip())
-            formula = tap_root / 'Formula' / (package + '.rb')
-            candidate = formula.read_text()
-            # Use the previous formula and launcher from the published stable
-            # tap, changing only its class/name when rehearsing the RC channel.
-            previous_tap = root / 'previous-tap'
-            run(['gh', 'repo', 'clone', 'IvoryHeart/homebrew-tap', previous_tap, '--', '--quiet'], env)
-            commits = run(['git', '-C', previous_tap, 'log', '--format=%H', '--max-count=100', '--all', '--', 'Formula/herdr-world.rb'], env).stdout.splitlines()
-            old = None
-            for commit in commits:
-                contents = run(['git', '-C', previous_tap, 'show', commit + ':Formula/herdr-world.rb'], env).stdout
-                if f'version "{baseline.removeprefix("v")}"' in contents:
-                    old = contents
-                    break
-            assert old, 'frozen previous formula not found in bounded published tap history'
-            if package == 'herdr-world-rc':
-                old = old.replace('class HerdrWorld <', 'class HerdrWorldRc <').replace('conflicts_with "herdr-world-rc"', 'conflicts_with "herdr-world"')
-            formula.write_text(old)
-            run(['brew', 'install', '--formula', f'{tap}/{package}'], env, timeout=600)
-            world = Path(run(['brew', '--prefix'], env).stdout.strip()) / 'opt' / package / 'bin/herdr-world'
-            installed = world
-            # Previous binary writes the old version-pinned definition. This
-            # explicitly proves migration of the 0.3.7 escape as well as opt.
-            run([world, 'service', 'install'], env)
-            health(base, baseline.removeprefix('v'))
-            formula.write_text(candidate)
-            run(['brew', 'upgrade', '--formula', f'{tap}/{package}'], env, timeout=600)
-            health(base, version)
-            assert '/Cellar/' not in definition.read_text(), 'service pins a versioned Homebrew keg'
-            run(['brew', 'cleanup', f'{tap}/{package}'], env, timeout=180)
-            # Restart after the old keg is gone, proving the persisted path.
-            run([world, 'service', 'restart'], env)
-            health(base, version)
-            assert marker.read_text() == 'preserve user data' and json.loads(settings.read_text())['custom']['channelUpgrade'], 'Homebrew upgrade lost data'
-            uninstall(world, env, linux)
+            homebrew_upgrade(version, baseline, root, config, port, env, linux, tap)
             packages = npm_packages(source, root, version, target, env)
             # Only npm registry transport changes: install the untouched launcher
             # alone, so its payload stays nested exactly as on a published install.

@@ -340,7 +340,26 @@ For 0.2.0 and newer releases, install the same version through Homebrew on macOS
 or Linux, or npm on any supported desktop platform:
 
 ```bash
-brew install IvoryHeart/tap/herdr-world && herdr-world service install --automatic
+brew trust --formula IvoryHeart/tap/herdr-world IvoryHeart/tap/herdr-world-rc
+brew install IvoryHeart/tap/herdr-world
+```
+
+Homebrew formula definitions execute Ruby with your user privileges. Run the trust
+step only if you accept both IvoryHeart formulas, including their future updates.
+Homebrew loads the RC formula for stable's conflict check; it does not install RC.
+This grants formula trust rather than whole-tap trust. See
+[Homebrew's trust policy](https://docs.brew.sh/Tap-Trust). Run `brew update` if
+`brew trust` is unavailable. Choose standalone or npm if you decline this trust.
+
+Finish Homebrew setup in the same terminal:
+
+```bash
+herdr-world service install --automatic
+```
+
+For npm instead:
+
+```bash
 npm install --global --foreground-scripts @ivoryheart/herdr-world
 ```
 
@@ -355,8 +374,10 @@ replaced. `HERDR_WORLD_SKIP_HERDR=1` skips this. This applies to Apple Silicon,
 Intel and Linux. No Intel source build is needed. Add `~/.local/bin` to `PATH`
 for direct `hc` use. The Homebrew service command runs outside the formula's
 sandbox. A plain `brew install` prints that setup command in its caveats; do
-not add `brew services` alongside World's service. `brew upgrade herdr-world`
-hands off an existing running service without this wrapper. npm starts World
+not add `brew services` alongside World's service. After the formula trust step,
+`brew update && brew upgrade IvoryHeart/tap/herdr-world` hands off an existing
+running service without this wrapper, preserving settings and data. Stop a
+manually started World process before upgrading, then start it again. npm starts World
 on Linux/macOS but leaves external runtime setup to you (see
 [Herdr installation and upgrades](#herdr-installation-and-upgrades)). Windows
 and local npm dependency installs keep explicit startup. npm's
@@ -368,8 +389,9 @@ For a release candidate, request its exact version. The standalone installer
 accepts `HERDR_WORLD_VERSION=X.Y.Z-rc.N`, npm accepts
 `@ivoryheart/herdr-world@X.Y.Z-rc.N`, and Homebrew uses
 `IvoryHeart/tap/herdr-world-rc` after the reviewed RC Formula PR merges.
-Homebrew's RC and stable Formulae conflict, so uninstall the stable Formula before
-installing the RC. Candidates do not replace the stable GitHub Latest release or
+Use the same two-formula trust step for RC installs and upgrades. Homebrew's RC
+and stable Formulae conflict, so uninstall the stable Formula before installing
+the RC (or RC before returning to stable). Candidates do not replace the stable GitHub Latest release or
 npm `latest` tag.
 
 This foundation starts with fresh World state. It uses

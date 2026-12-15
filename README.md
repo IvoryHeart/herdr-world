@@ -43,7 +43,7 @@ Connection and retry never install or start herdr-core.
    | Channel | Install |
    | --- | --- |
    | Standalone, Linux/macOS | Run the command below; add `~/.local/bin` to `PATH`. |
-   | Homebrew, Linux/macOS | `brew install IvoryHeart/tap/herdr-world && herdr-world service install --automatic` |
+   | Homebrew, Linux/macOS | Follow the formula trust step below, then `brew install IvoryHeart/tap/herdr-world && herdr-world service install --automatic`. |
    | npm, including Windows | `npm install --global --foreground-scripts @ivoryheart/herdr-world` (Node.js 22.14.0+). |
    | Windows archive | Extract the matching x64 or ARM64 [release](https://github.com/IvoryHeart/herdr-world/releases/latest); run `herdr-world.exe`. |
 
@@ -51,6 +51,28 @@ Connection and retry never install or start herdr-core.
    curl -fsSL \
      https://github.com/IvoryHeart/herdr-world/releases/latest/download/install-herdr-world.sh \
      | HERDR_WORLD_VERSION= sh
+   ```
+
+   Homebrew users: formula definitions run Ruby code with your user privileges.
+   If you trust IvoryHeart's stable and RC formulas, grant those two formulas
+   permission before installing (Apple Silicon, Intel and Linux):
+
+   <!-- homebrew-install -->
+   ```bash
+   brew trust --formula IvoryHeart/tap/herdr-world IvoryHeart/tap/herdr-world-rc
+   brew install IvoryHeart/tap/herdr-world
+   ```
+
+   Homebrew loads the RC formula to check its conflict with stable; this does not
+   install the RC. Trust covers future updates of these two formulas, without
+   trusting the whole tap. See [Homebrew's trust policy](https://docs.brew.sh/Tap-Trust).
+   If you do not accept that trust, choose another install channel above. If
+   `brew trust` is unavailable, run `brew update` first.
+
+   Finish Homebrew setup in the same terminal:
+
+   ```bash
+   herdr-world service install --automatic
    ```
 
 2. Get a runtime ready:
@@ -78,7 +100,8 @@ Connection and retry never install or start herdr-core.
    and start it. Tap its desk for Chat or Terminal. With core, the launcher
    says **Starts in herdr-core**.
 
-Rerun the standalone installer, use `brew upgrade herdr-world`, or run
+Rerun the standalone installer, use
+`brew update && brew upgrade IvoryHeart/tap/herdr-world` after the trust step, or run
 `npm install --global --foreground-scripts @ivoryheart/herdr-world@latest` to
 update. A running managed service from that installation switches to the new
 version automatically, preserving config and data. Bare Homebrew installation
