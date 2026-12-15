@@ -47,9 +47,15 @@ export const parseShareRole = (value: unknown): ShareRole | null =>
 export const shareMarkText = (share: HostShare): string =>
   `Shared · ${SHARE_ACCESS_LABELS[share.access]}`;
 
+/** Who shares with whom, in the owner's own words and the invitee's. */
+const SHARE_ROLE_TEXT: Record<ShareRole, string> = {
+  owner: "you share it with people you invited",
+  recipient: "someone shares it with you",
+};
+
 /** The mark's tooltip and accessible detail, with the mode's meaning. */
 export const shareDetail = (share: HostShare): string =>
-  `Shared container ${share.shareId}: you are the ${share.role}. ${SHARE_ACCESS_NOTES[share.access]}`;
+  `Shared container ${share.shareId}: ${SHARE_ROLE_TEXT[share.role]}. ${SHARE_ACCESS_NOTES[share.access]}`;
 
 /** A published share; null when any field is missing or not one of its values. */
 export function parseHostShare(value: unknown): HostShare | null {

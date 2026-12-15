@@ -187,6 +187,10 @@ if (
     const { commands, sent } = fakeCommands();
     const view = await show({ commands });
     await tools.click("Accept an invitation…");
+    // Plain words, not the invitation's own format.
+    expect(tools.field("Invitation")?.getAttribute("placeholder")).toBe(
+      "Paste the invitation",
+    );
     await tools.click("Accept");
     expect(dialogText()).toContain("Paste the whole invitation");
     expect(sent).toEqual([]);
@@ -270,7 +274,7 @@ if (
     });
     const row = keyed.host.querySelector("li.share-item")?.textContent;
     expect(row).toContain(`Login key ${KEY_PRINT}`);
-    expect(row).toContain(`Container key ${KEY_PRINT}`);
+    expect(row).toContain(`Container fingerprint ${KEY_PRINT}`);
     expect(row).toContain("Their World can't be reached now.");
     expect(row).toContain("Change key…");
     keyed.close();

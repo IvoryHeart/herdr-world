@@ -4,6 +4,7 @@ import {
   HARNESS_TOKEN_KINDS,
   type HarnessTokenKind,
   parseHarnessTokenKind,
+  SHARED_RUN_TOKEN_NOTE,
 } from "../../../shared/harnessToken";
 import {
   fetchHarnessToken,
@@ -19,7 +20,8 @@ const errorText = (cause: unknown, fallback: string) =>
 /**
  * A person's harness token for shared runs. Write-only: the input is never
  * pre-filled, the value lives in the input only until the save is sent, and
- * the service answers only whether one is set and of what kind.
+ * the service answers only whether one is set and of what kind. Clear
+ * deletes it only after a second, explicit choice.
  */
 export function HarnessTokenField({
   harness,
@@ -32,6 +34,8 @@ export function HarnessTokenField({
   const [kind, setKind] = useState<HarnessTokenKind>("oauth");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  // Clear removes the stored token: it asks once before it does.
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -53,7 +57,8 @@ export function HarnessTokenField({
       setMessage("Enter a token to save.");
       return;
     }
-    if (element) element.value = "";
+    if (element && !clear) element.value = "";
+    setConfirmingClear(false);
     setBusy(true);
     setMessage("");
     try {
@@ -84,8 +89,8 @@ export function HarnessTokenField({
         {status?.set && status.kind
           ? ` (${HARNESS_TOKEN_KIND_LABELS[status.kind]})`
           : ""}
-        . Used only for runs you start in a shared container; never shared with
-        your teammate.
+        . Used only for runs you start in a shared container.{" "}
+        {SHARED_RUN_TOKEN_NOTE}
       </p>
       <label className="form-field">
         <span>Token</span>
@@ -120,17 +125,43 @@ export function HarnessTokenField({
         <span role="status" aria-live="polite">
           {message}
         </span>
-        <button
-          type="button"
-          className="ghost"
-          disabled={busy || !status?.set}
-          onClick={() => void submit(true)}
-        >
-          Clear
-        </button>
-        <button type="submit" disabled={busy}>
-          Save
-        </button>
+        {confirmingClear ? (
+          <>
+            <span className="integration-field-help" role="alert">
+              Delete the saved token? Runs you start stop working until you add
+              one again.
+            </span>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setConfirmingClear(false)}
+            >
+              Keep it
+            </button>
+            <button
+              type="button"
+              className="danger"
+              disabled={busy}
+              onClick={() => void submit(true)}
+            >
+              Delete token
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy || !status?.set}
+              onClick={() => setConfirmingClear(true)}
+            >
+              Clear
+            </button>
+            <button type="submit" disabled={busy}>
+              Save
+            </button>
+          </>
+        )}
       </div>
     </form>
   );

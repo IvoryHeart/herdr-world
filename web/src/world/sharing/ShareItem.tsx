@@ -54,7 +54,7 @@ export function ShareItem({
         ) : null}
         {share.host_key ? (
           <p className="integration-row-detail share-key">
-            Container key {share.host_key}
+            Container fingerprint {share.host_key}
           </p>
         ) : null}
         {share.problem ? (
