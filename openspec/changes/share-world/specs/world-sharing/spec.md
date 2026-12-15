@@ -310,6 +310,11 @@ Every run in pair-box SHALL use the token of the person whose World started it. 
 - **WHEN** Dev A's World started a run but every write naming its terminal met another World's change
 - **THEN** no World clears the run while its agent is live, and Dev A's World names the terminal on its next read
 
+#### Scenario: A started run whose terminal has not shown yet
+
+- **WHEN** Dev A's World has dispatched a run on task 2 and, past the grace period, neither World's view of pair-box's core shows its terminal
+- **THEN** both Worlds keep Dev A's claim and refuse a second run; only Dev A's World gives it back, on evidence that nothing started, and a terminal that shows late is still Dev A's run
+
 #### Scenario: A stale handover
 
 - **WHEN** Dev B accepts from a view that showed task 2 before it changed

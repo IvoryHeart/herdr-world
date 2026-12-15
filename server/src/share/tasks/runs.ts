@@ -7,7 +7,8 @@
  * compare-and-swap before anything starts, starts it in the task's worktree,
  * then names its terminal; a start that fails gives the claim back. A
  * terminal that could not be written is left to the watch, which writes it
- * on its next read. The run is cleared when its terminal ends (`watch.ts`). The token rule is
+ * on its next read. The run is cleared when its terminal ends (`watch.ts`);
+ * a claim is given back only on evidence that nothing started. The token rule is
  * unchanged: the run uses this World's own token (`../run-env.ts`).
  */
 
@@ -230,7 +231,8 @@ export async function settleShareTaskRun(
   // A terminal that may still live keeps the claim, bound to it, until the
   // watch sees it end: nobody else starts in that worktree meanwhile.
   if (outcome.held_terminal) return claim.started(outcome.held_terminal);
-  // An uncertain start keeps its claim; the watch clears it if no terminal shows.
+  // An uncertain start keeps its claim unbound: no snapshot is evidence that
+  // nothing started, so only a later settle of this claim gives it back.
   if (outcome.status === "failed")
     return claim.failed(outcome.message ?? "the start failed");
 }
