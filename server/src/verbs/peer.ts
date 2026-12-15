@@ -17,19 +17,24 @@ const askId = Type.String({ minLength: 1, maxLength: 200 });
 /** The sharer's revision of the share a question was listed under. */
 const terms = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
 
-const LIVE_GRANT = "verified identity and a live grant at this generation";
+const LIVE_GRANT =
+  "the verified endpoint id the share is pinned to, and a live grant at this generation";
+/** Who a World says its person is; checked further by the call. */
+const member = exactly({
+  world: Type.String({ minLength: 8, maxLength: 64 }),
+  name: Type.String({ minLength: 1, maxLength: 256 }),
+});
 
 export const peerVerbs = [
   declare(
     "peer",
-    "share.accept",
+    "share.join",
     exactly({
-      member: exactly({
-        world: Type.String({ minLength: 8, maxLength: 64 }),
-        name: Type.String({ minLength: 1, maxLength: 256 }),
-      }),
+      /** The invitation's one-time secret: 32 bytes in base32. */
+      secret: Type.String({ pattern: "^[a-z2-7]{52}$" }),
+      member,
       login_key: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
-      // The network the invitation showed the person: accepted only as that.
+      // The network the invitation showed the person: joined only as that.
       network: Type.Optional(
         Type.Union(SHARE_NETWORKS.map((network) => Type.Literal(network))),
       ),
@@ -38,7 +43,22 @@ export const peerVerbs = [
     "reconcilable",
     policies({ remote_person: "allow" }),
     [],
-    ["verified identity matches the person the share was offered to"],
+    [
+      "an unused invitation of this share, not out of date, whose secret it holds",
+    ],
+  ),
+  declare(
+    "peer",
+    "share.accept",
+    exactly({
+      member,
+      login_key: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
+    }),
+    result,
+    "reconcilable",
+    policies({ remote_person: "allow" }),
+    [],
+    [LIVE_GRANT],
   ),
   declare(
     "peer",
@@ -48,7 +68,7 @@ export const peerVerbs = [
     "read",
     policies({ remote_world: "allow" }),
     [],
-    [LIVE_GRANT],
+    [`${LIVE_GRANT}, or the World waiting to be allowed in`],
   ),
   declare(
     "peer",

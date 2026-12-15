@@ -1,30 +1,14 @@
+import { sharingOn } from "../../../../shared/sharingSetting";
 import { runBounded } from "../../containers/bounded-run";
+import { fileVault } from "../../integrations/vault";
 import { createSharing, type Sharing } from "../../share/grants/compose";
-import { tailscaleIdentity } from "../../share/identity/tailscale";
-import { connectLogin } from "../../share/login/connect";
 import { startLoginProcess } from "../../share/login/process";
-import { sendToPeer } from "../../share/peer/client";
-import { bunPeerServe } from "../../share/peer/listener";
-import { PEER_LIMITS } from "../../share/peer/protocol";
+import { irohNet } from "../../share/net/iroh";
+import { directKey } from "../../share/net/key";
+import { systemDirectNetLibrary } from "../../share/net/library";
 import { containersKey } from "../containers/register";
 import { defineFeature, type FeatureRpcHandler, featureKey } from "../contract";
 import { sharingVerbs } from "./verbs";
-import { sharingOn } from "../../../../shared/sharingSetting";
-
-const inviteRpc =
-  (sharing: Sharing | null): FeatureRpcHandler =>
-  async ({ id, method, params, sendError, sendReply }) => {
-    try {
-      if (!sharing) throw new Error("Sharing needs World's storage.");
-      const uid: unknown = Reflect.get(Object(params), "uid");
-      sendReply(
-        { id, result: { invite: await sharing.invite(String(uid)) } },
-        method,
-      );
-    } catch (error) {
-      sendError(`${method}-error`, error);
-    }
-  };
 
 const revokedRpc =
   (sharing: Sharing | null): FeatureRpcHandler =>
@@ -54,13 +38,19 @@ export const feature = defineFeature({
     const { shares, ledger } = kernel.storage;
     const containers = get(containersKey);
     const world = kernel.sharing;
+    // The direct-connection library is loaded only when a share needs it.
+    const library = systemDirectNetLibrary(kernel.paths.root, process.env);
     const sharing =
       shares && world?.routes
         ? createSharing({
             shares,
-            identity: tailscaleIdentity(),
-            serve: bunPeerServe,
-            send: sendToPeer,
+            async net() {
+              const loaded = await library.load();
+              return loaded.ok
+                ? { ok: true, value: irohNet(loaded.value, kernel.scheduler) }
+                : loaded;
+            },
+            key: directKey(fileVault(kernel.paths.sourceSecrets)),
             scheduler: kernel.scheduler,
             now: () => kernel.clock.now(),
             ledger,
@@ -68,7 +58,6 @@ export const feature = defineFeature({
             person: world.slot.person,
             engineRun: runBounded,
             startLogin: startLoginProcess,
-            connectLogin: connectLogin(kernel.scheduler, PEER_LIMITS.timeoutMs),
             makeFolder: world.routes.makeFolder,
             containers: containers.handle,
             networkOf: (engine, shareId) =>
@@ -106,7 +95,6 @@ export const feature = defineFeature({
     return {
       api: sharing,
       rpc: {
-        "world.shares.invite": inviteRpc(sharing),
         "world.shares.revoked": revokedRpc(sharing),
       },
       listening: () => void sharing?.start(),

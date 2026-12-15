@@ -1,7 +1,7 @@
 /**
  * Why a sharer's World refuses the person it already verified (openspec
  * share-world, D14). Only a code from this fixed list crosses, and only to
- * the invited person on their own computer; everyone else gets one answer
+ * the World a share is pinned to; everyone else gets one answer
  * without a code. The person's World says it in the words here, which are its
  * own: nothing the other World writes is ever shown.
  */
@@ -28,9 +28,6 @@ const REASONS = {
 } as const;
 
 export type PeerReason = keyof typeof REASONS;
-
-/** The header a refused login carries its code in; it has no body to read. */
-export const REASON_HEADER = "x-share-reason";
 
 const isReason = (value: unknown): value is PeerReason =>
   typeof value === "string" && Object.hasOwn(REASONS, value);

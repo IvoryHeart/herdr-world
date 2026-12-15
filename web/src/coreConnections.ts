@@ -240,7 +240,7 @@ export function coreConnectionStatus(
     const logout = observed.stops_at_logout ? " · stops at logout" : "";
     return `Connected · ${version} · ${count(observed.counts.live)}${logout}`;
   }
-  // Why is said under it: the sharer, a key or Tailscale, never a core to start.
+  // Why is said under it: the sharer, a key or the direct connection, never a core to start.
   if (
     connection.type === "container" &&
     connection.share_role === "recipient" &&

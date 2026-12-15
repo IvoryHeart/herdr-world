@@ -1,10 +1,11 @@
 /**
- * How often and how many at once another computer may call (openspec
- * share-world, D14), counted per address before World asks who it is. Calls
- * still being identified have places of their own, so callers nobody has
- * identified can't use up those of a person whose grant was verified. The
- * table of addresses is bounded: addresses back at a full allowance are
- * forgotten first, and while none is, a new address is refused.
+ * How often and how many at once another World may call (openspec
+ * share-world, D14), counted per calling World by its verified endpoint id.
+ * Calls whose grant is not checked yet have places of their own, so callers
+ * nobody let in can't use up those of a World whose grant was verified.
+ * Endpoint ids cost nothing to make, so the totals bound what any number of
+ * them can hold. The table of callers is bounded: callers back at a full
+ * allowance are forgotten first, and while none is, a new caller is refused.
  */
 import { PEER_LIMITS } from "./protocol";
 
@@ -30,30 +31,30 @@ export function createAdmissionLimits(now: () => number) {
     bucket.at += gained * PEER_LIMITS.refillMs;
   };
   const forgetRested = (at: number) => {
-    for (const [address, bucket] of buckets) {
+    for (const [caller, bucket] of buckets) {
       refill(bucket, at);
       if (bucket.open === 0 && bucket.tokens === PEER_LIMITS.burst)
-        buckets.delete(address);
+        buckets.delete(caller);
     }
   };
 
   return {
     /** Takes a place for one call to be identified in, or null when it is too many. */
-    enter(address: string): Place | null {
+    enter(caller: string): Place | null {
       const at = now();
-      let bucket = buckets.get(address);
+      let bucket = buckets.get(caller);
       if (!bucket) {
-        if (buckets.size >= PEER_LIMITS.addresses) forgetRested(at);
-        if (buckets.size >= PEER_LIMITS.addresses) return null;
+        if (buckets.size >= PEER_LIMITS.callers) forgetRested(at);
+        if (buckets.size >= PEER_LIMITS.callers) return null;
         bucket = { tokens: PEER_LIMITS.burst, at, open: 0 };
-        buckets.set(address, bucket);
+        buckets.set(caller, bucket);
       }
       refill(bucket, at);
       if (bucket.tokens <= 0) return null;
       bucket.tokens -= 1;
       if (
         identifying >= PEER_LIMITS.identifying ||
-        bucket.open >= PEER_LIMITS.inFlightPerAddress
+        bucket.open >= PEER_LIMITS.inFlightPerCaller
       )
         return null;
       const held = bucket;

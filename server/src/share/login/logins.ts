@@ -18,10 +18,11 @@ import {
 } from "../../containers/share-keys";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord } from "../../storage/share-store";
+import type { DirectStream } from "../net/direct-net";
 import { type AdmittedCall, PeerRefusal } from "../peer/handler";
 import { createPeerSessions } from "../peer/sessions";
 import type { StartLogin } from "./process";
-import { carryLogin, type PeerStream, type PeerWire } from "./stream";
+import { carryLogin } from "./stream";
 
 /**
  * @internal
@@ -30,18 +31,15 @@ import { carryLogin, type PeerStream, type PeerWire } from "./stream";
  */
 export const LOGINS_PER_SHARE = 8;
 
-/** A login that may start once the connection is there. */
+/** A login that may start once its admission was answered. */
 export type ReadyLogin = {
-  start(wire: PeerWire): PeerStream;
+  start(stream: DirectStream): void;
   /** It won't start after all. */
   cancel(): void;
 };
 
 /** The share's revision and login key a login was admitted under. */
 type Admitted = { revision: number; key: string };
-
-/** Nothing listens to a login that didn't start. */
-const NO_STREAM: PeerStream = { received() {}, closed() {} };
 
 export function createShareLogins(ports: {
   start: StartLogin;
@@ -63,8 +61,8 @@ export function createShareLogins(ports: {
   const sessions = createPeerSessions();
   const open = new Map<string, number>();
   /**
-   * Logins admitted and waiting for their connection (the HTTP upgrade
-   * becoming a WebSocket), by share: ending a share's logins ends these too.
+   * Logins admitted and waiting for their reply to be sent, by share:
+   * ending a share's logins ends these too.
    */
   const waiting = new Map<string, Set<() => void>>();
   const unwait = (uid: string, cancel: () => void) => {
@@ -107,9 +105,9 @@ export function createShareLogins(ports: {
   function start(
     call: AdmittedCall,
     admitted: Admitted,
-    wire: PeerWire,
+    stream: DirectStream,
     release: () => void,
-  ): PeerStream {
+  ): void {
     try {
       // Read once more, right before the engine is asked: the grant may have
       // changed or ended since the call was admitted.
@@ -122,20 +120,18 @@ export function createShareLogins(ports: {
       );
       const session = sessions.open(uid);
       const { scheduler, now } = ports;
-      const stream = carryLogin({ wire, end, scheduler, now });
-      session.signal.addEventListener("abort", stream.stop, { once: true });
-      const ended = stream.ended.finally(() => {
+      const login = carryLogin({ stream, end, scheduler, now });
+      session.signal.addEventListener("abort", login.stop, { once: true });
+      const ended = login.ended.finally(() => {
         session.close();
         release();
         ending.delete(ended);
       });
       ending.add(ended);
-      return stream;
     } catch (error) {
       ports.log(`A login to a shared container didn't start: ${String(error)}`);
       release();
-      wire.end(true);
-      return NO_STREAM;
+      stream.abort();
     }
   }
 
@@ -171,14 +167,11 @@ export function createShareLogins(ports: {
       if (!set) waiting.set(share.uid, (set = new Set()));
       set.add(cancel);
       return {
-        start(wire) {
-          // Ended while its connection was being made: nothing starts.
-          if (over) {
-            wire.end(true);
-            return NO_STREAM;
-          }
+        start(stream) {
+          // Ended while its reply was being sent: nothing starts.
+          if (over) return stream.abort();
           unwait(share.uid, cancel);
-          return start(call, admitted, wire, release);
+          start(call, admitted, stream, release);
         },
         cancel,
       };

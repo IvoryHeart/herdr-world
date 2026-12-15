@@ -1,23 +1,27 @@
 /**
- * Dev B opens Dev A's container from their own World, over the real peer
- * listener, WebSocket, relay and child processes (`testing/pair.ts`). A
+ * Dev B opens Dev A's container from their own World, over the real
+ * endpoint, handler, streams, relay and child processes (`testing/pair.ts`,
+ * on the in-memory direct network). A
  * program that echoes stands in for `sshd -i`; `two-worlds.live.test.ts`
  * runs the real one.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { shareLoginArgv } from "../../containers/share-container";
 import { shareLoginWord } from "../../containers/share-keys";
+import { endpointFingerprint } from "../../../../shared/shareGrants";
 import {
-  DEV_A_ADDRESS,
-  DEV_B_ADDRESS,
+  callAs,
+  DEV_A_WORLD,
+  DEV_B_WORLD,
+  DEV_C_WORLD,
   SHARED_INSTANCE,
 } from "../grants/testing/worlds";
+import { peerPath } from "../peer/protocol";
 import { HOST_KEY, LOGIN_KEY, OTHER_LOGIN_KEY } from "../testing/keys";
 import { LOGINS_PER_SHARE } from "./logins";
 import {
   type AcceptedPair,
   acceptedPair,
-  DEV_B,
   type PairOptions,
   stopPairs,
 } from "./testing/pair";
@@ -101,20 +105,6 @@ describe("what never opens it", () => {
     const cases: [string, PairOptions, (pair: AcceptedPair) => unknown][] = [
       ["hasn't let you open", { scopes: ["ask"] }, () => {}],
       ["Add your public SSH key", { loginKey: null }, () => {}],
-      [
-        "Tailscale isn't running",
-        {},
-        ({ tailnet }) => tailnet.down.add(DEV_B_ADDRESS),
-      ],
-      [
-        "doesn't belong to",
-        {},
-        ({ tailnet }) =>
-          tailnet.nodes.set(DEV_A_ADDRESS, {
-            login: "dev-c@example.test",
-            node: "nDevA1",
-          }),
-      ],
     ];
     for (const [why, options, change] of cases) {
       const pair = await acceptedPair(options);
@@ -124,15 +114,25 @@ describe("what never opens it", () => {
     }
   });
 
+  test("a World not pinned to the share is refused, and starts nothing", async () => {
+    const pair = await acceptedPair();
+    const path = peerPath(pair.uid, "share.login");
+    expect(
+      (await callAs(pair.network, DEV_C_WORLD, DEV_A_WORLD, path)).status,
+    ).toBe(403);
+    expect(pair.started).toEqual([]);
+  });
+
+  test("an unreachable sharer closes the login, and nothing starts", async () => {
+    const pair = await acceptedPair();
+    pair.network.down.add(DEV_B_WORLD);
+    const client = await pair.dial();
+    await client.closed;
+    expect(pair.started).toEqual([]);
+  });
+
   test("Dev A's World refuses by itself, whatever Dev B's World believes", async () => {
     const cases: Record<string, (pair: AcceptedPair) => unknown> = {
-      "another person's computer": ({ tailnet }) =>
-        tailnet.nodes.set(DEV_B_ADDRESS, {
-          login: "dev-c@example.test",
-          node: "nDevB1",
-        }),
-      "the person's other computer": ({ tailnet }) =>
-        tailnet.nodes.set(DEV_B_ADDRESS, { login: DEV_B, node: "nDevB2" }),
       "a container that isn't running": ({ a }) => {
         a.container.running = false;
       },
@@ -271,18 +271,11 @@ describe("what ends a login at once", () => {
     ]);
   });
 
-  test("Dev A's Tailscale stopping, or their World", async () => {
-    const signedOut = await open();
-    signedOut.tailnet.down.add(DEV_A_ADDRESS);
-    await signedOut.a.scheduler.fire();
-    await over(signedOut);
-    expect(signedOut.a.sharing.published()[0]?.problem).toBe(
-      "Tailscale isn't running.",
-    );
+  test("Dev A's World stopping, which closes its endpoint", async () => {
     const stopping = await open();
     await stopping.a.sharing.stop();
     await over(stopping);
-    expect(stopping.tailnet.real.size).toBe(0);
+    expect(stopping.network.bound(DEV_A_WORLD)).toBe(false);
   });
 
   test("Dev B leaving, which takes the host away and refuses the next call", async () => {
@@ -307,7 +300,9 @@ describe("what ends a login at once", () => {
       "world.containers.stop docker herdr-world-share-demo revoked",
     ]);
     expect(a.ledger.get().changes.at(-1)).toMatchObject({
-      actor: { label: DEV_B },
+      actor: {
+        label: `Dev B (World ${endpointFingerprint(b.endpoint)})`,
+      },
       summary: expect.stringContaining("Left container demo"),
     });
   });

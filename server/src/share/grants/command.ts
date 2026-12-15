@@ -2,9 +2,11 @@
  * The share commands as `world.command` carries them (openspec share-world,
  * D15). Each names what it changes and what the view showed:
  *
- * - `shares` / `create`: share one of this World's containers with a person;
- * - `shares` / `accept`: take up an invitation from a person, with or
- *   without one's own public SSH login key;
+ * - `shares` / `create`: share one of this World's containers; the answer
+ *   carries the one-time invitation link, which nothing publishes;
+ * - `shares` / `accept`: open an invitation link: join, and wait to be allowed;
+ * - `share` / `invite_again`: a new link, which replaces the old;
+ * - `share` / `allow`, `deny`: let in the World that opened the link, or not;
  * - `share` / `scopes`: change what the other person may do;
  * - `share` / `network`: change the container's outbound network, which
  *   stops it so it starts again with the new one;
@@ -21,19 +23,18 @@ import {
 import {
   DRIVE_NEEDS_JOIN,
   drivesUnopened,
+  type Invite,
   isShareUid,
-  parseLogin,
+  parseInvite,
   parseScopes,
   SHARE_SCOPES,
   type ShareScope,
 } from "../../../../shared/shareGrants";
 import { parseLoginKey } from "../../containers/public-keys";
-import { type Invite, parseInvite } from "../peer/protocol";
 
 const exactly = <Fields extends TProperties>(fields: Fields) =>
   Type.Object(fields, { additionalProperties: false });
 const id = Type.String({ minLength: 1, maxLength: 64 });
-const login = Type.String({ minLength: 3, maxLength: 256 });
 /** One OpenSSH public key line. */
 const loginKey = Type.String({ minLength: 1, maxLength: 1_024 });
 const scopes = Type.Array(
@@ -61,7 +62,6 @@ export const shareCommandInputs = [
         maximum: Number.MAX_SAFE_INTEGER,
       }),
       container_id: Type.String({ minLength: 1, maxLength: 128 }),
-      person: login,
       scopes,
       /** The container's network as the view showed it. */
       network,
@@ -73,9 +73,8 @@ export const shareCommandInputs = [
     field: Type.Literal("accept"),
     expected: Type.Literal(""),
     value: exactly({
-      invite: Type.String({ minLength: 1, maxLength: 200 }),
-      person: login,
-      login_key: Type.Optional(loginKey),
+      /** The link, or its `hw2.` part as pasted. */
+      invite: Type.String({ minLength: 1, maxLength: 300 }),
     }),
   }),
   exactly({
@@ -116,7 +115,24 @@ export const shareCommandInputs = [
     expected: shown,
     value: network,
   }),
+  ...(["invite_again", "allow", "deny"] as const).map((field) =>
+    exactly({
+      id,
+      entity: oneShare,
+      field: Type.Literal(field),
+      expected: shown,
+      value: Type.Literal(""),
+    }),
+  ),
 ] as const;
+
+/** A command on one share that carries nothing but what the view showed. */
+type ShareAnswer<Field extends string> = {
+  id: string;
+  field: Field;
+  uid: string;
+  revision: number;
+};
 
 export type ShareCommand =
   | {
@@ -125,17 +141,13 @@ export type ShareCommand =
       connectionId: string;
       generation: number;
       containerId: string;
-      person: string;
       scopes: ShareScope[];
       network: ShareNetwork;
     }
-  | {
-      id: string;
-      field: "accept";
-      invite: Invite;
-      person: string;
-      loginKey: string | null;
-    }
+  | { id: string; field: "accept"; invite: Invite }
+  | ShareAnswer<"invite_again">
+  | ShareAnswer<"allow">
+  | ShareAnswer<"deny">
   | {
       id: string;
       field: "login_key";
@@ -170,9 +182,6 @@ export type ShareCommand =
 const invalid = (why: string): never => {
   throw new Error(why);
 };
-const person = (value: string) =>
-  parseLogin(value) ??
-  invalid("Name the person by their Tailscale login, like name@example.com.");
 const scopesOf = (value: unknown): ShareScope[] => {
   const scopes = parseScopes(value) ?? invalid("Choose each permission once.");
   return drivesUnopened(scopes) ? invalid(DRIVE_NEEDS_JOIN) : scopes;
@@ -200,8 +209,16 @@ function namesShares(params: unknown): boolean {
 /** A share command, or null when the command is about something else. */
 export function parseShareCommand(params: unknown): ShareCommand | null {
   if (!namesShares(params)) return null;
-  const [create, accept, scopeChange, revoke, giveKey, leave, networkChange] =
-    shareCommandInputs;
+  const [
+    create,
+    accept,
+    scopeChange,
+    revoke,
+    giveKey,
+    leave,
+    networkChange,
+    ...answers
+  ] = shareCommandInputs;
   if (Value.Check(create, params))
     return {
       id: params.id,
@@ -209,7 +226,6 @@ export function parseShareCommand(params: unknown): ShareCommand | null {
       connectionId: params.value.connection_id,
       generation: params.value.generation,
       containerId: params.value.container_id,
-      person: person(params.value.person),
       scopes: scopesOf(params.value.scopes),
       network: params.value.network,
     };
@@ -219,13 +235,16 @@ export function parseShareCommand(params: unknown): ShareCommand | null {
       field: "accept",
       invite:
         parseInvite(params.value.invite) ??
-        invalid("That isn't a share invitation; copy the whole of it."),
-      person: person(params.value.person),
-      loginKey:
-        params.value.login_key === undefined
-          ? null
-          : publicKey(params.value.login_key),
+        invalid("That isn't a share invitation; copy the whole link."),
     };
+  for (const answer of answers)
+    if (Value.Check(answer, params) && isShareUid(params.entity.uid))
+      return {
+        id: params.id,
+        field: params.field,
+        uid: params.entity.uid,
+        revision: Number(params.expected),
+      } as ShareAnswer<typeof params.field> as ShareCommand;
   if (Value.Check(scopeChange, params) && isShareUid(params.entity.uid))
     return {
       id: params.id,

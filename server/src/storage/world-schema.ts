@@ -29,6 +29,7 @@ import { runtimeStatusMigration } from "./runtime-status";
 import {
   grantKeysUpgrade,
   shareContainmentUpgrade,
+  shareDirectMigration,
   shareNetworkMigration,
   shareStoreUpgrade,
 } from "./share-store";
@@ -134,6 +135,7 @@ export const worldMigrations = [
   grantKeysUpgrade,
   shareNetworkMigration,
   shareContainmentUpgrade,
+  shareDirectMigration,
 ] as const;
 
 /** A consistent private rollback copy before any noninitial migration. */

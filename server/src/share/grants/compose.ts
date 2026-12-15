@@ -1,7 +1,7 @@
 /**
  * This World's side of every share (openspec share-world, D14 and D15): the
- * listener the other person's World reaches, the commands that change a
- * share, the minute's check of accepted ones and what World publishes.
+ * direct endpoint the other person's World reaches, the commands that change
+ * a share, the minute's check of joined ones and what World publishes.
  */
 import {
   REVOKED_SHARES_PAGE,
@@ -17,15 +17,14 @@ import { findShareHost } from "../../features/containers/share-host";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
 import type { LedgerStore } from "../../world/world-ledger";
-import type { IdentityAdapter } from "../identity/identity";
-import type { ConnectLogin } from "../login/connect";
+import { connectLogin } from "../login/dial";
 import { createShareLogins } from "../login/logins";
 import type { StartLogin } from "../login/process";
 import { createSharedRoutes } from "../login/routes";
-import type { PeerSend } from "../peer/client";
+import type { DirectNet } from "../net/direct-net";
+import { createShareEndpoint } from "../net/endpoint";
+import type { PeerCallPorts } from "../peer/client";
 import { createPeerHandler } from "../peer/handler";
-import { createPeerListener, type PeerServe } from "../peer/listener";
-import { formatInvite } from "../peer/protocol";
 import { containerInstanceKey, sharedQuestions } from "../peer/questions";
 import { createPeerSessions } from "../peer/sessions";
 import { createShareCommands, type OwnContainer } from "./commands";
@@ -35,16 +34,22 @@ import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
 import { sameInviteTarget, shareInviteTargets } from "./invite-targets";
 import { createShareLetters } from "./letters";
+import type { LoginKeys } from "./received";
 import { createShareConnections } from "./share-connections";
 import { publishedShare } from "./share-record";
 import { createSharedHosts } from "./shared-hosts";
 import { watchAcceptedShares } from "./watch";
 
+type Verified<T> = { ok: true; value: T } | { ok: false; why: string };
+
 export type SharingPorts = {
   shares: SharesPort;
-  identity: IdentityAdapter;
-  serve: PeerServe;
-  send: PeerSend;
+  /** The direct network, once its library loaded (`../net/iroh.ts`). */
+  net(): Promise<Verified<DirectNet>>;
+  /** This World's secret key for it, kept in the Vault (`../net/key.ts`). */
+  key(): Promise<Verified<Uint8Array>>;
+  /** This World's own login key, sent when it joins a share. */
+  keys?: LoginKeys;
   scheduler: Scheduler;
   now(): number;
   ledger(): LedgerStore;
@@ -56,8 +61,6 @@ export type SharingPorts = {
   engineRun: KeyRun;
   /** Starts one login's process in this World's own container. */
   startLogin: StartLogin;
-  /** Dials one login at the sharer's World. */
-  connectLogin: ConnectLogin;
   /** A new private folder for one share's known-hosts file. */
   makeFolder(uid: string): string;
   /** A container's outbound network as World last read it from the engine; null before any read. */
@@ -92,6 +95,8 @@ export type SharingPorts = {
  * go on showing the share.
  */
 const REVOKE_NOTICE_MS = 5 * 60_000;
+/** How often World looks whether an invitation or a waiting World ran out. */
+const EXPIRY_CHECK_MS = 60_000;
 
 /** 26 characters of 32, so 130 random bits. */
 const UID_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
@@ -104,7 +109,7 @@ export function newShareUid(): string {
 }
 
 export function createSharing(ports: SharingPorts) {
-  const { shares, identity, send, publish, log } = ports;
+  const { shares, publish, log } = ports;
   const sessions = createPeerSessions();
   /** The instance World's host of the share was added for (`share-host.ts`). */
   const instance = ({
@@ -125,10 +130,40 @@ export function createSharing(ports: SharingPorts) {
     held: (share) => containment.holds(share),
     log,
   });
+  const owned = () =>
+    shares
+      .list()
+      .filter(({ role, state }) => role === "owner" && state === "active");
+  const endpoint = createShareEndpoint({
+    net: ports.net,
+    key: ports.key,
+    scheduler: ports.scheduler,
+    serve: (stream, caller) => handler.serve(stream, caller),
+    closed() {
+      sessions.endAll();
+      logins.endAll();
+    },
+    changed: publish,
+    wanted: () =>
+      owned().length > 0 ||
+      shares
+        .list()
+        .some(
+          ({ role, state, grant, updatedAt }) =>
+            role === "owner" &&
+            state === "revoked" &&
+            grant.node !== null &&
+            ports.now() - updatedAt < REVOKE_NOTICE_MS,
+        ),
+    log,
+  });
+  const calls: PeerCallPorts = {
+    dial: endpoint.dial,
+    scheduler: ports.scheduler,
+  };
   const routes = createSharedRoutes({
     shares,
-    identity,
-    connect: ports.connectLogin,
+    connect: connectLogin(calls),
     makeFolder: ports.makeFolder,
     scheduler: ports.scheduler,
     now: ports.now,
@@ -147,35 +182,6 @@ export function createSharing(ports: SharingPorts) {
   });
   const { person } = ports;
   const history = shareHistory(ports);
-  const owned = () =>
-    shares
-      .list()
-      .filter(({ role, state }) => role === "owner" && state === "active");
-  const listener = createPeerListener({
-    identity,
-    serve: ports.serve,
-    scheduler: ports.scheduler,
-    handle: (request, address, upgrade) => handle(request, address, upgrade),
-    closed() {
-      sessions.endAll();
-      logins.endAll();
-    },
-    changed: publish,
-    wanted: () =>
-      (
-        owned()[0] ??
-        shares
-          .list()
-          .find(
-            ({ role, state, grant, updatedAt }) =>
-              role === "owner" &&
-              state === "revoked" &&
-              grant.node !== null &&
-              ports.now() - updatedAt < REVOKE_NOTICE_MS,
-          )
-      )?.port ?? null,
-    log,
-  });
   const ending =
     (method: "world.containers.stop" | "world.containers.destroy") =>
     async ({ engine, shareId, id }: ContainedInstance) => {
@@ -235,11 +241,9 @@ export function createSharing(ports: SharingPorts) {
     return id ? containerInstanceKey({ ...box, id }) : null;
   };
   const questions = sharedQuestions({ ...ports.questions, instanceKey });
-  const handle = createPeerHandler({
+  const handler = createPeerHandler({
     now: ports.now,
-    scheduler: ports.scheduler,
-    identity,
-    self: listener.node,
+    self: endpoint.id,
     shares,
     sessions,
     logins,
@@ -247,6 +251,7 @@ export function createSharing(ports: SharingPorts) {
       ...createIncomingShareCalls({
         shares,
         history,
+        now: ports.now,
         logins,
         containment,
         person,
@@ -265,11 +270,22 @@ export function createSharing(ports: SharingPorts) {
     },
     log,
   });
-  const commands = createShareCommands({
+  const watch = watchAcceptedShares({
+    ...calls,
     shares,
-    identity,
-    send,
-    listener,
+    history,
+    hosts,
+    person,
+    publish,
+    log,
+  });
+  const commands = createShareCommands({
+    ...calls,
+    shares,
+    endpoint,
+    now: ports.now,
+    keys: ports.keys,
+    checkSoon: watch.checkSoon,
     sessions,
     logins,
     hosts,
@@ -284,22 +300,9 @@ export function createSharing(ports: SharingPorts) {
     log,
     enabled: ports.enabled,
   });
-  const watch = watchAcceptedShares({
-    shares,
-    identity,
-    send,
-    history,
-    scheduler: ports.scheduler,
-    hosts,
-    person,
-    publish,
-    log,
-  });
   const letters = createShareLetters({
+    ...calls,
     shares,
-    identity,
-    send,
-    scheduler: ports.scheduler,
     now: ports.now,
     changed: ports.lettersChanged,
   });
@@ -309,11 +312,39 @@ export function createSharing(ports: SharingPorts) {
     (state !== "active"
       ? null
       : role === "owner"
-        ? listener.problem()
+        ? endpoint.problem()
         : (watch.problem(uid) ?? routes.problem(uid)));
 
   const present = (share: ShareRecord) =>
-    publishedShare(share, problem(share), connections.connectionOf(share));
+    publishedShare(
+      share,
+      problem(share),
+      connections.connectionOf(share),
+      ports.now(),
+    );
+  /** What of the shares runs out with time: published again when it did. */
+  const expiring = () =>
+    JSON.stringify(
+      owned().map((share) => {
+        const shown = present(share);
+        return [
+          shown.invite_expires_at ?? null,
+          shown.pending?.asked_at ?? null,
+        ];
+      }),
+    );
+  let expiryTimer: { cancel(): void } | null = null;
+  let expiryShown = "";
+  let stopped = false;
+  const watchExpiry = () => {
+    if (stopped) return;
+    const now = expiring();
+    if (now !== expiryShown) {
+      if (expiryShown) publish();
+      expiryShown = now;
+    }
+    expiryTimer = ports.scheduler.schedule(watchExpiry, EXPIRY_CHECK_MS);
+  };
 
   return {
     /**
@@ -324,7 +355,7 @@ export function createSharing(ports: SharingPorts) {
     published: () => {
       const connectionOf = connections.connections();
       return windowShares(shares.list()).shown.map((share) =>
-        publishedShare(share, problem(share), connectionOf(share)),
+        publishedShare(share, problem(share), connectionOf(share), ports.now()),
       );
     },
     /** Whether the share a connection's container is in still stands (R3-15). */
@@ -374,29 +405,23 @@ export function createSharing(ports: SharingPorts) {
     driving: createDriveLimits(connections),
     /** Resolves once the hosts of accepted shares are in line with them. */
     hostsSettled: hosts.settled,
-    /** The invitation of an offer again; it names no secret. */
-    async invite(uid: string): Promise<string> {
-      const offer = owned().find((share) => share.uid === uid);
-      if (offer?.grant.state !== "offered")
-        throw new Error("That share has no open invitation.");
-      const open = await listener.ensure();
-      if (!open.ok) throw new Error(open.why);
-      return formatInvite({ uid, ...open.value, network: offer.network });
-    },
     /** Resolves once both have looked for the first time. */
     async start() {
       // What World owed a container when it last stopped, before anything else.
       await containment.resume();
       hosts.settle();
-      await Promise.all([listener.start(), watch.start(), letters.start()]);
+      watchExpiry();
+      await Promise.all([endpoint.start(), watch.start(), letters.start()]);
     },
     async stop() {
+      stopped = true;
+      expiryTimer?.cancel();
       watch.stop();
       letters.stop();
       containment.stop();
       sessions.endAll();
       logins.endAll();
-      await Promise.all([listener.stop(), routes.closeAll()]);
+      await Promise.all([endpoint.stop(), routes.closeAll()]);
       // No login's process outlives World.
       await logins.settled();
     },
