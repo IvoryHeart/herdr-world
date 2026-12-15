@@ -1,31 +1,119 @@
 /**
  * The container side of a push or pull update (openspec share-world, D3 and
  * D4, task 2.4a): every command runs inside the share's container as `box`
- * through `<engine> exec`, as a fixed argv. A shared file is read without
- * following a link and replaced by renaming a staged copy over it; a shared
- * repository's branch only ever moves forward (`merge --ff-only` where it is
- * checked out, or
- * `update-ref` with the value World read), and a branch leaves the container
- * as a `git bundle` streamed out to a local file, size-bounded.
+ * through `<engine> exec`, as a fixed argv. A few steps are fixed `sh`
+ * scripts whose every value is a positional argument, never script text:
+ *
+ * - A shared file is read and replaced only inside the shared folder itself:
+ *   the script enters it (`cd -P`), checks it is the folder by that name and
+ *   not a link to another, and then names the file relative to it, so a
+ *   folder swapped on the way is never read from or written into. The read
+ *   never follows a link and never waits on a named pipe.
+ * - A replace compares the shared file's content hash with the previewed one
+ *   and renames the staged copy over it in one step under a lock every World
+ *   push takes, so of two pushes from the same version one wins and the
+ *   other is refused. The replaced version stays linked under a second name
+ *   until it is checked unchanged; if someone outside World edited it in the
+ *   meantime, it is kept there for them.
+ * - A shared repository's branch only ever moves forward: `merge --ff-only`
+ *   in the folder that has it checked out, run only if that folder's HEAD is
+ *   still that branch at the previewed commit, or `update-ref` with the value
+ *   World read, run only if no folder has the branch checked out.
+ *
+ * A branch leaves the container as a `git bundle` streamed out to a local
+ * file, size-bounded.
  */
 import {
   checkoutFolder,
   uncommittedCount,
   uncommittedWords,
 } from "./container-checkout";
+import type { CopyProcess } from "./copy-process";
+import { CopyInError, refuse, textOf } from "./copy-step";
 import { MAX_COPY_FILE_BYTES } from "./file-source";
 import {
   containerGit,
   GIT_BUNDLE_TIMEOUT_MS,
   type GitRunner,
+  git,
   QUIET_WRITE,
 } from "./git-history";
-import type { CopyProcess } from "./copy-process";
-import { refuse, textOf } from "./copy-step";
 import { COPY_IN_PATHS, type CopyTarget, pairBoxExec } from "./pair-box-copy";
 import { MAX_BUNDLE_BYTES } from "./repository-source";
 
 const TRANSFER_TIMEOUT_MS = 300_000;
+
+/** @internal The lock every World push of a shared file takes, outside the folder the person sees. */
+export const SHARED_FILES_LOCK = "/workspace/state/herdr-shared-files.lock";
+
+/**
+ * Enter folder `$1` and make sure it is that folder itself, not a link to
+ * another; every name after this is relative to it. Exit 3 otherwise.
+ */
+const ENTER =
+  'cd -P -- "$1" 2>/dev/null || exit 3; [ "$(pwd -P)" = "$1" ] || exit 3;';
+
+/**
+ * @internal Read file `$2` in folder `$1`, at most `$3` bytes: exit 4 when
+ * nothing has the name, 5 when it is not a regular file (a link included),
+ * 6 when it is larger. The read never follows a link (`nofollow`) and never
+ * waits for a writer (`nonblock`).
+ */
+export const READ_SCRIPT = `${ENTER}
+if [ -L "$2" ]; then exit 5; fi
+[ -e "$2" ] || exit 4
+[ -f "$2" ] || exit 5
+size=$(stat -c %s -- "$2") || exit 5
+[ "$size" -le "$3" ] || exit 6
+exec dd if="$2" iflag=nofollow,nonblock bs=1M status=none`;
+
+/**
+ * @internal Replace file `$2` in folder `$1` with the staged file `$3`, only
+ * if its content's SHA-256 is still `$4`, under the lock file `$6`. The
+ * replaced version is linked as `$5` first and removed once it is seen
+ * unchanged: exit 0. Exit 7 when the file is not the previewed version (or
+ * not a regular file), 8 when the rename failed, 9 when the lock wasn't
+ * taken in time, and 10 when the replaced version changed during the
+ * replace, so it is kept as `$5`.
+ */
+export const REPLACE_SCRIPT = `${ENTER}
+exec 9>>"$6" || exit 9
+flock -w 30 9 || exit 9
+if [ -L "$2" ] || [ ! -f "$2" ]; then exit 7; fi
+sum=$(dd if="$2" iflag=nofollow,nonblock status=none | sha256sum) || exit 7
+[ "\${sum%% *}" = "$4" ] || exit 7
+ln -T -- "$2" "$5" || exit 8
+mv -T -f -- "$3" "$2" || { rm -f -- "$5"; exit 8; }
+sum=$(dd if="$5" iflag=nofollow,nonblock status=none | sha256sum)
+if [ "\${sum%% *}" = "$4" ]; then rm -f -- "$5"; exit 0; fi
+exit 10`;
+
+/**
+ * @internal In repository folder `$1`, run the rest of the arguments only if
+ * its HEAD is still branch `$2` at commit `$3` (exit 90 otherwise): the
+ * check and the fast-forward are one step, so a folder switched to another
+ * branch at the same commit is refused, not moved.
+ */
+export const IF_CHECKED_OUT_SCRIPT = `cd -- "$1" || exit 3
+[ "$(git --no-replace-objects symbolic-ref -q HEAD)" = "$2" ] || exit 90
+[ "$(git --no-replace-objects rev-parse -q --verify HEAD)" = "$3" ] || exit 90
+shift 3
+exec "$@"`;
+
+/**
+ * @internal In repository `$1`, run the rest of the arguments only if no
+ * worktree has branch `$2` checked out (exit 90 otherwise); a worktree
+ * whose folder is gone (`prunable`) holds no files and doesn't count.
+ */
+export const IF_NOT_CHECKED_OUT_SCRIPT = `cd -- "$1" || exit 3
+if git --no-replace-objects worktree list --porcelain | awk -v want="branch $2" '
+  BEGIN { RS = ""; FS = "\\n" }
+  { hit = 0; gone = 0
+    for (i = 1; i <= NF; i++) { if ($i == want) hit = 1; if ($i ~ /^prunable/) gone = 1 }
+    if (hit && !gone) found = 1 }
+  END { exit found ? 0 : 1 }'; then exit 90; fi
+shift 2
+exec "$@"`;
 
 /** A shared file's bytes as read from the container. */
 export type SharedFile = { bytes: Uint8Array };
@@ -100,6 +188,9 @@ export function pairBoxUpdate(
     }
   }
 
+  const notAFolder = (dir: string) =>
+    `${dir} in the container isn't a plain folder (a link, or gone); World reads and writes shared files only there.`;
+
   return {
     /** Git in a copied repository, after checking it is one. */
     async repository(dest: string, name: string): Promise<GitRunner> {
@@ -116,30 +207,67 @@ export function pairBoxUpdate(
     },
 
     /**
-     * A shared file's bytes, or null when it isn't there. Refuses a link, a
-     * folder or anything else that isn't a regular file, and one past the
-     * size limit; the read itself never follows a link (`iflag=nofollow`).
+     * The bytes of file `name` in folder `dir`, or null when it isn't there.
+     * Refuses a link, a folder or anything else that isn't a regular file,
+     * one past the size limit, and a `dir` that isn't itself a folder.
      */
-    async readFile(path: string): Promise<SharedFile | null> {
-      const info = await statOf(path);
-      if (!info) return null;
-      if (info.type !== "regular file" && info.type !== "regular empty file")
+    async readFile(dir: string, name: string): Promise<SharedFile | null> {
+      const path = `${dir}/${name}`;
+      const read = await step(
+        ["sh", "-c", READ_SCRIPT, "sh", dir, name, `${MAX_COPY_FILE_BYTES}`],
+        "read the shared file",
+        { maxOutputBytes: MAX_COPY_FILE_BYTES, allowExit: [3, 4, 5, 6] },
+      );
+      if (read.code === 3) refuse(notAFolder(dir));
+      if (read.code === 4) return null;
+      if (read.code === 5)
         refuse(`${path} isn't a regular file in the container.`);
-      if (!Number.isSafeInteger(info.size) || info.size > MAX_COPY_FILE_BYTES)
+      if (read.code === 6)
         refuse(
           `${path} is larger than ${MAX_COPY_FILE_BYTES / 1024 / 1024} MB; World moves files up to that size.`,
         );
-      const read = await step(
-        ["dd", `if=${path}`, "iflag=nofollow", "bs=1M", "status=none"],
-        "read the shared file",
-        { maxOutputBytes: MAX_COPY_FILE_BYTES },
-      );
       return { bytes: read.stdout };
     },
 
-    /** Rename a staged file over `dest`; a link at `dest` is replaced, never followed. */
-    async replaceFile(staged: string, dest: string): Promise<void> {
-      await step(["mv", "-T", "-f", "--", staged, dest], "replace the file");
+    /**
+     * Rename the staged file over file `name` in folder `dir`, only if its
+     * content still has the SHA-256 `expected`: "replaced", "conflict" when
+     * it has another, or "kept" when someone changed the replaced version
+     * during the replace and it is kept as `keep` in `dir`.
+     */
+    async replaceFile(input: {
+      staged: string;
+      dir: string;
+      name: string;
+      expected: string;
+      keep: string;
+    }): Promise<"replaced" | "conflict" | "kept"> {
+      const result = await step(
+        [
+          "sh",
+          "-c",
+          REPLACE_SCRIPT,
+          "sh",
+          input.dir,
+          input.name,
+          input.staged,
+          input.expected,
+          input.keep,
+          SHARED_FILES_LOCK,
+        ],
+        "replace the file",
+        { allowExit: [3, 7, 8, 9, 10] },
+      );
+      if (result.code === 3) refuse(notAFolder(input.dir));
+      if (result.code === 7) return "conflict";
+      if (result.code === 9)
+        refuse("Another push of a shared file is still going on; try again.");
+      if (result.code === 8)
+        throw new CopyInError(
+          "failed",
+          `${exec.tool} couldn't replace the file.`,
+        );
+      return result.code === 10 ? "kept" : "replaced";
     },
 
     checkout,
@@ -155,6 +283,7 @@ export function pairBoxUpdate(
      */
     async fastForward(
       run: GitRunner,
+      repository: string,
       bundle: string,
       change: { branch: string; from: string; to: string },
     ): Promise<void> {
@@ -176,37 +305,64 @@ export function pairBoxUpdate(
       );
       const folder = await checkout(run, change.branch);
       if (folder) {
-        const merged = await folder.run(
+        const merged = await step(
           [
-            ...QUIET_WRITE,
-            "merge",
-            "--ff-only",
-            "--no-overwrite-ignore",
-            "--quiet",
-            change.to,
+            "sh",
+            "-c",
+            IF_CHECKED_OUT_SCRIPT,
+            "sh",
+            folder.path,
+            ref,
+            change.from,
+            ...git(
+              folder.path,
+              ...QUIET_WRITE,
+              "merge",
+              "--ff-only",
+              "--no-overwrite-ignore",
+              "--quiet",
+              change.to,
+            ),
           ],
           "move the branch in the container",
-          { allowExit: [1, 128] },
+          { allowExit: [1, 3, 90, 128] },
         );
+        if (merged.code === 90)
+          refuse(
+            `${folder.path} in the container moved off "${change.branch}" at the previewed commit while World pushed; nothing moved. Preview again.`,
+          );
         if (merged.code !== 0)
           refuse(
             `The shared copy of "${change.branch}" changed, or ${folder.path} has files that the push would overwrite; pull first.`,
           );
         return;
       }
-      const swapped = await run(
+      const swapped = await step(
         [
-          ...QUIET_WRITE,
-          "update-ref",
-          "-m",
-          "World push",
+          "sh",
+          "-c",
+          IF_NOT_CHECKED_OUT_SCRIPT,
+          "sh",
+          repository,
           ref,
-          change.to,
-          change.from,
+          ...git(
+            repository,
+            ...QUIET_WRITE,
+            "update-ref",
+            "-m",
+            "World push",
+            ref,
+            change.to,
+            change.from,
+          ),
         ],
         "move the branch in the container",
-        { allowExit: [1, 128] },
+        { allowExit: [1, 3, 90, 128] },
       );
+      if (swapped.code === 90)
+        refuse(
+          `A folder in the container checked out "${change.branch}" while World pushed; nothing moved. Preview again.`,
+        );
       if (swapped.code !== 0)
         refuse(`The shared copy of "${change.branch}" changed; pull first.`);
     },

@@ -5,6 +5,13 @@ const short = (commit: string | null) => commit?.slice(0, 12) ?? "nothing yet";
 const bytes = (size: number) => `${size} byte${size === 1 ? "" : "s"}`;
 
 function TextLines({ summary }: { summary: TextSummary }) {
+  if (summary.tooLarge)
+    return (
+      <p className="share-note">
+        Both versions have too many lines to compare here; only the sizes are
+        shown.
+      </p>
+    );
   return (
     <>
       <p className="share-note">

@@ -205,6 +205,24 @@ function batch(objects: [oid: string, bytes: Uint8Array][]): Uint8Array {
 
 const text = (value: string) => new TextEncoder().encode(value);
 
+/** The commit object `COMMIT` with `message`, as `cat-file --batch` prints it. */
+function commitObject(message = "Add the service") {
+  const body = text(
+    `tree ${"e".repeat(40)}\nauthor Dev <dev@example.test> 0 +0000\ncommitter Dev <dev@example.test> 0 +0000\n\n${message}\n`,
+  );
+  return Buffer.concat([
+    text(`${COMMIT} commit ${body.length}\n`),
+    body,
+    new Uint8Array([10]),
+  ]);
+}
+
+/** Whether a call reads the commit itself, as the scan does first. */
+const readsCommit = (options: CopyProcessOptions) =>
+  options.stdin !== undefined &&
+  "text" in options.stdin &&
+  options.stdin.text === `${COMMIT}\n`;
+
 test("the scan reads the branch's tracked files at the commit, binaries and symlink targets too, skips only submodules, and names path and kind", async () => {
   const files: [string, string, Uint8Array][] = [
     ["100644", blob(1), text("export const ok = 1;\n")],
@@ -225,6 +243,8 @@ test("the scan reads the branch's tracked files at the commit, binaries and syml
           ["160000", blob(6), 0, "vendor/lib"],
         ]),
       };
+    if (argv.includes("cat-file") && readsCommit(options))
+      return { stdout: commitObject() };
     if (argv.includes("cat-file")) {
       expect(options.stdin).toEqual({
         text: `${blob(1)}\n${blob(2)}\n${blob(3)}\n${blob(4)}\n${blob(5)}\n`,
@@ -255,6 +275,7 @@ test("the scan reads the branch's tracked files at the commit, binaries and syml
       COMMIT,
     ],
     ["git", "--no-replace-objects", "-C", TOP, "cat-file", "--batch"],
+    ["git", "--no-replace-objects", "-C", TOP, "cat-file", "--batch"],
   ]);
 });
 
@@ -264,24 +285,86 @@ test("an archive the scan can't look inside is a finding of its own kind, so it 
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]),
     new Uint8Array(40).fill(7),
   ]);
+  // A RAR archive (with a synthetic, compressed-looking body), and an
+  // ordinary binary of no archive format: the first is refused before
+  // anything travels, the second is read as bytes and passes.
+  const rar = Buffer.concat([
+    new Uint8Array([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00]),
+    new Uint8Array(40).fill(9),
+  ]);
+  const elf = Buffer.concat([
+    new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]),
+    new Uint8Array(40).fill(3),
+  ]);
   const files: [string, Uint8Array][] = [
     [blob(1), zip],
     [blob(2), png],
+    [blob(3), rar],
+    [blob(4), elf],
   ];
-  const fake = fakeCopyProcess((argv) => {
+  const fake = fakeCopyProcess((argv, options) => {
     if (argv.includes("ls-tree"))
       return {
         stdout: tree([
           ["100644", blob(1), zip.length, "fixtures/data.zip"],
           ["100644", blob(2), png.length, "assets/logo.png"],
+          ["100644", blob(3), rar.length, "fixtures/config.rar"],
+          ["100755", blob(4), elf.length, "bin/tool"],
         ]),
       };
+    if (argv.includes("cat-file") && readsCommit(options))
+      return { stdout: commitObject() };
     if (argv.includes("cat-file")) return { stdout: batch(files) };
     return { code: 2 };
   });
   expect(await scanBranch(fake.process, source)).toEqual([
     "fixtures/data.zip: compressed archive World can't look inside",
+    "fixtures/config.rar: compressed archive World can't look inside",
   ]);
+});
+
+test("a secret in the commit's own text (its message) is found, by commit and kind, though every file is clean", async () => {
+  const clean = text("export const ok = 1;\n");
+  const fake = fakeCopyProcess((argv, options) => {
+    if (argv.includes("ls-tree"))
+      return { stdout: tree([["100644", blob(1), clean.length, "src/ok.ts"]]) };
+    if (argv.includes("cat-file") && readsCommit(options))
+      return { stdout: commitObject(`Deploy with ${token}`) };
+    if (argv.includes("cat-file")) return { stdout: batch([[blob(1), clean]]) };
+    return { code: 2 };
+  });
+  const findings = await scanBranch(fake.process, source);
+  expect(findings).toEqual([`commit ${COMMIT.slice(0, 12)}: GitHub token`]);
+  expect(findings.join(" ")).not.toContain(token);
+});
+
+test("a commit the scan can't read fails the copy rather than passing it unread", async () => {
+  const fake = fakeCopyProcess((argv) => {
+    if (argv.includes("ls-tree")) return { stdout: "" };
+    if (argv.includes("cat-file")) return { stdout: `${COMMIT} missing\n` };
+    return { code: 2 };
+  });
+  expect(await refusal(scanBranch(fake.process, source))).toMatchObject({
+    status: "failed",
+  });
+});
+
+test("a path whose own name holds a secret is found, and never shown", async () => {
+  const clean = text("x\n");
+  const named = `notes/${token}.txt`;
+  const fake = fakeCopyProcess((argv, options) => {
+    if (argv.includes("ls-tree"))
+      return { stdout: tree([["100644", blob(1), clean.length, named]]) };
+    if (argv.includes("cat-file") && readsCommit(options))
+      return { stdout: commitObject() };
+    if (argv.includes("cat-file")) return { stdout: batch([[blob(1), clean]]) };
+    return { code: 2 };
+  });
+  const findings = await scanBranch(fake.process, source);
+  expect(findings).toEqual([
+    "a path whose name looks like a secret: GitHub token in its name",
+  ]);
+  expect(findings.join(" ")).not.toContain(token);
 });
 
 test("a branch past the scan's file count or size is refused, and nothing is read", async () => {

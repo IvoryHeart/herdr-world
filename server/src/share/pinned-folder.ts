@@ -5,24 +5,34 @@
  * replaced meanwhile (renamed away, a link put in its place), a create by
  * path would land in whatever now has that name. Here the folder is opened
  * once, right after the check, and compared by device and inode with what
- * the check saw. The new file is then created relative to that descriptor
- * (`openat` with exclusive create and no link followed), so it can only land
- * in the folder that was checked. Before and after the create the path is
- * compared with the pinned folder again; if it no longer names the same
- * folder, or the new file is not where the path says, the file is removed
- * through the descriptor and the pull is refused. The new file gets the mode
- * a plain create would (0666 less the umask); on Apple's arm64 `openat`'s mode
- * can't be passed through FFI, so it is set on the descriptor right after the
- * create, and the file is briefly created with an unset mode inside a folder
- * the person chose.
+ * the check saw. Everything after that is relative to the descriptor:
  *
- * `openat` and `unlinkat` come from the C library through `bun:ffi`, as the
- * workspace's exclusive rename does. Where they aren't available (Windows,
- * or a library that can't be opened) the create is by path with the same
- * before-and-after checks; the window that leaves is the time between the
- * last check and the create, and a file that lands elsewhere in it is only
- * detected, not removed.
+ * - The bytes are written to a private name of World's own in the pinned
+ *   folder (`openat` with exclusive create and no link followed), so a
+ *   half-written file never has the person's name.
+ * - The finished file is published under the person's name with `linkat`,
+ *   which never replaces anything: a name taken meanwhile, by a sync client
+ *   or anyone, refuses the pull and is left exactly as it is.
+ * - World only ever removes its own private name, never the person's name:
+ *   a file that replaced World's right after publication is not World's to
+ *   remove, and is not reported as the pull's output.
+ *
+ * Before the write the path is compared with the pinned folder again; a
+ * folder that no longer has its path gets nothing. After publication the
+ * path and the new file are compared once more, to say truthfully where the
+ * file is. The new file gets the mode a plain create would (0666 less the
+ * umask); on Apple's arm64 `openat`'s mode can't be passed through FFI, so it
+ * is set on the descriptor right after the create.
+ *
+ * `openat`, `linkat` and `unlinkat` come from the C library through
+ * `bun:ffi`, as the workspace's exclusive rename does. Where they aren't
+ * available (Windows, or a library that can't be opened) there is no safe
+ * way to create a file only in the pinned folder, so the pull is refused
+ * (`ENOTSUP`) rather than made by path (review R2-C8).
  */
+
+import { dlopen, FFIType, type Pointer, ptr, read } from "bun:ffi";
+import { randomUUID } from "node:crypto";
 import {
   closeSync,
   constants,
@@ -30,18 +40,26 @@ import {
   fstatSync,
   lstatSync,
   openSync,
-  unlinkSync,
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
-import { dlopen, FFIType, type Pointer, ptr, read } from "bun:ffi";
 import { getSystemErrorName } from "node:util";
 
 /** What the pinned folder's path names now. */
 type FolderState = "same" | "changed";
 
-type Libc = {
+/**
+ * Where a new file ended up: "same" (where the path says), "changed" (not
+ * written: the folder no longer had its path), "moved" (written into the
+ * pinned folder, whose path changed meanwhile) or "replaced" (written, but
+ * its name already leads to another file World doesn't claim).
+ */
+export type CreateOutcome = "same" | "changed" | "moved" | "replaced";
+
+/** @internal The C library calls a pinned folder uses. */
+export type Libc = {
   openat(dirfd: number, name: string, flags: number, mode: number): number;
+  linkat(dirfd: number, from: string, todirfd: number, to: string): number;
   unlinkat(dirfd: number, name: string): number;
   errno(): number;
 };
@@ -50,6 +68,10 @@ let libc: Libc | null | undefined;
 
 const OPENAT = {
   args: [FFIType.i32, FFIType.ptr, FFIType.i32, FFIType.u32],
+  returns: FFIType.i32,
+} as const;
+const LINKAT = {
+  args: [FFIType.i32, FFIType.ptr, FFIType.i32, FFIType.ptr, FFIType.i32],
   returns: FFIType.i32,
 } as const;
 const UNLINKAT = {
@@ -66,12 +88,21 @@ function loadLibc(): Libc | null {
     if (process.platform === "darwin") {
       const { symbols } = dlopen("/usr/lib/libSystem.B.dylib", {
         openat: OPENAT,
+        linkat: LINKAT,
         unlinkat: UNLINKAT,
         __error: NO_ARGS,
       });
       libc = {
         openat: (dirfd, name, flags, mode) =>
           symbols.openat(dirfd, ptr(Buffer.from(`${name}\0`)), flags, mode),
+        linkat: (dirfd, from, todirfd, to) =>
+          symbols.linkat(
+            dirfd,
+            ptr(Buffer.from(`${from}\0`)),
+            todirfd,
+            ptr(Buffer.from(`${to}\0`)),
+            0,
+          ),
         unlinkat: (dirfd, name) =>
           symbols.unlinkat(dirfd, ptr(Buffer.from(`${name}\0`)), 0),
         errno: () => read.i32(symbols.__error() as Pointer),
@@ -79,6 +110,7 @@ function loadLibc(): Libc | null {
     } else if (process.platform === "linux") {
       const definitions = {
         openat: OPENAT,
+        linkat: LINKAT,
         unlinkat: UNLINKAT,
         __errno_location: NO_ARGS,
       } as const;
@@ -95,6 +127,14 @@ function loadLibc(): Libc | null {
       libc = {
         openat: (dirfd, name, flags, mode) =>
           symbols.openat(dirfd, ptr(Buffer.from(`${name}\0`)), flags, mode),
+        linkat: (dirfd, from, todirfd, to) =>
+          symbols.linkat(
+            dirfd,
+            ptr(Buffer.from(`${from}\0`)),
+            todirfd,
+            ptr(Buffer.from(`${to}\0`)),
+            0,
+          ),
         unlinkat: (dirfd, name) =>
           symbols.unlinkat(dirfd, ptr(Buffer.from(`${name}\0`)), 0),
         errno: () => read.i32(symbols.__errno_location() as Pointer),
@@ -117,14 +157,26 @@ export type PinnedFolder = {
   /** Whether the folder's path still names the pinned folder (same device and inode, no link). */
   state(): FolderState;
   /**
-   * Create `name` in the pinned folder with `bytes`, only if nothing is
-   * there (EEXIST otherwise). Returns "same" when the folder's path still
-   * names the pinned folder and the file is where the path says; otherwise
-   * the file is removed and "changed" is returned.
+   * Create `name` in the pinned folder with `bytes`, only if nothing has
+   * that name (EEXIST otherwise, and nothing there changes). ENOTSUP when
+   * this system can't create relative to the folder. See `CreateOutcome`.
    */
-  createNew(name: string, bytes: Uint8Array): FolderState;
+  createNew(name: string, bytes: Uint8Array): CreateOutcome;
   close(): void;
 };
+
+/** @internal Test seams: no C library, a failing write, or a step right before or after publication. */
+export type PinOptions = {
+  native?: Libc | null;
+  write?: (fd: number, bytes: Uint8Array) => void;
+  beforePublish?: () => void;
+  afterPublish?: () => void;
+};
+
+function writeAll(fd: number, bytes: Uint8Array) {
+  let at = 0;
+  while (at < bytes.length) at += writeSync(fd, bytes, at, bytes.length - at);
+}
 
 /**
  * Pin `folder`, which a check just saw as a real folder with this device and
@@ -134,6 +186,7 @@ export type PinnedFolder = {
 export function pinFolder(
   folder: string,
   seen: { dev: bigint; ino: bigint },
+  options: PinOptions = {},
 ): PinnedFolder | null {
   const dirfd = openSync(
     folder,
@@ -157,7 +210,8 @@ export function pinFolder(
       return "changed";
     }
   };
-  const lib = loadLibc();
+  const lib = options.native === undefined ? loadLibc() : options.native;
+  const write = options.write ?? writeAll;
   const flags =
     constants.O_WRONLY |
     constants.O_CREAT |
@@ -166,53 +220,52 @@ export function pinFolder(
   return {
     state: pathState,
     createNew(name, bytes) {
+      if (!lib)
+        throw Object.assign(
+          new Error("ENOTSUP: no descriptor-relative create"),
+          {
+            code: "ENOTSUP",
+          },
+        );
       if (pathState() === "changed") return "changed";
+      // World's own name for the bytes until they are whole; only this name
+      // is ever removed.
+      const own = `.${name}.herdr-pull-${randomUUID()}`;
       const mode = 0o666 & ~process.umask();
-      let fd: number;
-      if (lib) {
-        fd = lib.openat(dirfd, name, flags, mode);
-        if (fd < 0) throw failure(lib.errno(), `cannot create ${name}`);
+      const fd = lib.openat(dirfd, own, flags, mode);
+      if (fd < 0) throw failure(lib.errno(), `cannot create ${name}`);
+      let made: { dev: bigint; ino: bigint };
+      try {
         // `openat`'s mode is a variadic argument, which FFI can't pass on
         // Apple's arm64 ABI, so the mode is set on the descriptor now. A
         // file made here is the person's own, as a plain create would make it.
         fchmodSync(fd, mode);
-      } else {
-        fd = openSync(join(folder, name), flags, mode);
-      }
-      let landedOk = false;
-      let ours = false;
-      try {
-        let at = 0;
-        while (at < bytes.length)
-          at += writeSync(fd, bytes, at, bytes.length - at);
-        const made = fstatSync(fd, { bigint });
-        // The folder's path must still name the pinned folder, and the path
-        // of the new file must lead to this very file.
-        let there = false;
-        try {
-          const info = lstatSync(join(folder, name), { bigint });
-          there = info.dev === made.dev && info.ino === made.ino;
-        } catch {
-          there = false;
-        }
-        ours = there;
-        landedOk = pathState() === "same" && there;
-      } finally {
+        write(fd, bytes);
+        made = fstatSync(fd, { bigint });
+      } catch (error) {
         closeSync(fd);
-        if (!landedOk) {
-          // Through the descriptor, the file is removed from the folder it
-          // was really created in; the by-path fallback removes what the
-          // path names only when it is the file just made.
-          if (lib) lib.unlinkat(dirfd, name);
-          else if (ours)
-            try {
-              unlinkSync(join(folder, name));
-            } catch {
-              // Nothing more World can safely remove.
-            }
-        }
+        lib.unlinkat(dirfd, own);
+        throw error;
       }
-      return landedOk ? "same" : "changed";
+      closeSync(fd);
+      try {
+        options.beforePublish?.();
+        // Never replaces: a name taken meanwhile fails with EEXIST.
+        if (lib.linkat(dirfd, own, dirfd, name) !== 0)
+          throw failure(lib.errno(), `cannot create ${name}`);
+      } finally {
+        lib.unlinkat(dirfd, own);
+      }
+      options.afterPublish?.();
+      let there: boolean;
+      try {
+        const info = lstatSync(join(folder, name), { bigint });
+        there = info.dev === made.dev && info.ino === made.ino;
+      } catch {
+        there = false;
+      }
+      if (pathState() === "changed") return "moved";
+      return there ? "same" : "replaced";
     },
     close() {
       closeSync(dirfd);

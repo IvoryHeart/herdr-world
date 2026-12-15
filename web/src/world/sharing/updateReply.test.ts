@@ -66,7 +66,13 @@ test("a file preview reads sizes, a missing local file as null and its line summ
     sizeBefore: null,
     sizeAfter: 12,
     differs: true,
-    text: { added: 1, removed: 0, lines: ["+ hello"], truncated: false },
+    text: {
+      added: 1,
+      removed: 0,
+      lines: ["+ hello"],
+      truncated: false,
+      tooLarge: false,
+    },
   });
   expect(preview.request.item).toEqual({
     kind: "file",
@@ -184,7 +190,21 @@ test("a pull preview keeps each file's diff, flags and notes", () => {
       },
     ],
     total: 2,
+    commits: 3,
+    intermediate: [
+      {
+        path: ".vscode/tasks.json",
+        flags: [
+          {
+            kind: "auto",
+            label: "editor or container settings the tool applies by itself",
+          },
+        ],
+      },
+    ],
+    intermediate_total: 1,
     attention: ["Executable (new, or made executable): 1 file."],
+    confirm: ["1 changed file is flagged above."],
   };
   const preview = parseUpdatePreview(
     {

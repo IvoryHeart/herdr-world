@@ -7,12 +7,12 @@
  */
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { open, realpath, writeFile } from "node:fs/promises";
+import { lstat, open, realpath, writeFile } from "node:fs/promises";
 import { basename, join, normalize } from "node:path";
 import { exposesHomeSecrets } from "../containers/run-spec";
 import { isFullPath, isPlainName } from "./copy-in-items";
 import { CopyInError, errorCode, refuse } from "./copy-step";
-import { contentKindsIn, secretFileKind } from "./secret-scan";
+import { contentKindsIn, pathFindings, shownPath } from "./secret-scan";
 
 /** @internal Largest file one copy-in item may carry. */
 export const MAX_COPY_FILE_BYTES = 16 * 1024 * 1024;
@@ -26,10 +26,17 @@ export type StagedFile = {
   bytes: Uint8Array;
 };
 
-/** Open the file itself, never through a link at its last part. */
+/**
+ * Open the file itself, never through a link at its last part, and without
+ * waiting: a named pipe with no writer opens at once (and is then refused as
+ * not a regular file) instead of holding the copy until someone writes.
+ */
 async function openNoFollow(path: string) {
   try {
-    return await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    return await open(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
   } catch (error) {
     const code = errorCode(error);
     if (code === "ELOOP")
@@ -41,6 +48,30 @@ async function openNoFollow(path: string) {
   }
 }
 
+const changed = (path: string) =>
+  `${path} changed while World read it; try again.`;
+
+async function realpathOrNull(path: string): Promise<string | null> {
+  try {
+    return await realpath(path);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether `path` (not following a link there) is the file with this device and inode. */
+async function sameFile(
+  path: string,
+  open: { dev: number; ino: number },
+): Promise<boolean> {
+  try {
+    const info = await lstat(path);
+    return info.isFile() && info.dev === open.dev && info.ino === open.ino;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Check and stage one file: a full path, outside the home folder's hidden
  * folders (also after following any folder link on the way), a regular file
@@ -48,7 +79,12 @@ async function openNoFollow(path: string) {
  * plain name.
  */
 export async function stageFile(
-  input: { path: string; homeDir: string },
+  input: {
+    path: string;
+    homeDir: string;
+    /** @internal Tests run this between the open and the path check. */
+    afterOpen?: () => Promise<void>;
+  },
   dir: string,
 ): Promise<StagedFile> {
   const { path } = input;
@@ -64,14 +100,20 @@ export async function stageFile(
   const handle = await openNoFollow(path);
   try {
     const info = await handle.stat();
+    await input.afterOpen?.();
     if (!info.isFile()) refuse(`${path} isn't a regular file.`);
     if (info.size > MAX_COPY_FILE_BYTES)
       refuse(
         `${path} is larger than ${MAX_COPY_FILE_BYTES / 1024 / 1024} MB; World copies files up to that size.`,
       );
     // A folder link on the way could lead into a hidden folder; the real
-    // path is checked too.
-    if (exposesHomeSecrets(await realpath(path), home)) refuse(hidden);
+    // path is checked too, and it must name the very file that is open: a
+    // folder on the way swapped between the open and this check would make
+    // the check look at one file while the bytes come from another.
+    const real = await realpathOrNull(path);
+    if (real === null) refuse(changed(path));
+    if (exposesHomeSecrets(real, home)) refuse(hidden);
+    if (!(await sameFile(real, info))) refuse(changed(path));
     // One byte past its size shows a file that grew while it was read.
     const buffer = Buffer.alloc(info.size + 1);
     let length = 0;
@@ -84,8 +126,7 @@ export async function stageFile(
       );
       if (bytesRead === 0) break;
       length += bytesRead;
-      if (length > info.size)
-        refuse(`${path} changed while World read it; try again.`);
+      if (length > info.size) refuse(changed(path));
     }
     const bytes = buffer.subarray(0, length);
     const staged = join(dir, name);
@@ -98,11 +139,10 @@ export async function stageFile(
 
 /** The secrets in a staged file, each as "path: kind". Binary files are scanned too. */
 export function scanFile(path: string, file: StagedFile): string[] {
-  const findings: string[] = [];
-  const kind = secretFileKind(path);
-  if (kind) findings.push(`${path}: ${kind}`);
+  const findings = pathFindings(path);
+  const shown = shownPath(path);
   for (const found of contentKindsIn(file.bytes))
-    findings.push(`${path}: ${found}`);
+    findings.push(`${shown}: ${found}`);
   return findings;
 }
 

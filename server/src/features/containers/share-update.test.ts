@@ -6,6 +6,7 @@ import { Value } from "typebox/value";
 import type { EngineRun } from "../../containers/engines";
 import { PAIR_BOX_IMAGE } from "../../containers/placement";
 import { sha256Of } from "../../share/file-source";
+import { READ_SCRIPT } from "../../share/pair-box-update";
 import { fakeCopyProcess } from "../../share/testing/copy-process";
 import { admitVerb } from "../../verbs/admission";
 import type { Admission } from "../../verbs/types";
@@ -54,10 +55,8 @@ function engine(rows: string[]): EngineRun {
 function service(rows: string[]) {
   const copy = fakeCopyProcess((argv) => {
     const at = argv.indexOf("box");
-    const [program, first] = at >= 0 ? argv.slice(at + 2) : [];
-    if (program === "stat") return { stdout: "regular file:4\n" };
-    if (program === "dd" && first?.startsWith("if="))
-      return { stdout: "old\n" };
+    const [program, , script] = at >= 0 ? argv.slice(at + 2) : [];
+    if (program === "sh" && script === READ_SCRIPT) return { stdout: "old\n" };
     return {};
   });
   const history: string[] = [];

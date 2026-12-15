@@ -3,13 +3,86 @@
  * both sides of a copy-in, push and pull (openspec share-world, tasks 2.4 and
  * 2.4a). Every `<engine> exec ... <command>` the share code builds runs
  * as the same command on this computer with `/workspace` pointing into the
- * folder; `dd`, `stat`, `ln -T` and `mv -T` (GNU options this platform may
- * lack) are done here, everything else is the real program. Anything that is not
- * an engine call runs unchanged.
+ * folder; `dd`, `stat`, `ln -T`, `mv -T` and the shared-file read and
+ * replace scripts (GNU options and `flock`, which this platform may lack)
+ * are done here the way the scripts do them, everything else (the other
+ * scripts included) is the real program. Anything that is not an engine
+ * call runs unchanged.
  */
-import { link, lstat, rename, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import {
+  link,
+  lstat,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { type CopyProcess, spawnCopyProcess } from "../copy-process";
+import { READ_SCRIPT, REPLACE_SCRIPT } from "../pair-box-update";
+
+/** The locks the replace script takes, by lock file, as `flock` would. */
+const locks = new Map<string, Promise<unknown>>();
+
+async function underLock<T>(file: string, work: () => Promise<T>): Promise<T> {
+  const before = locks.get(file) ?? Promise.resolve();
+  const turn = before.then(work, work);
+  locks.set(
+    file,
+    turn.catch(() => {}),
+  );
+  return turn;
+}
+
+const sha256 = (bytes: Uint8Array) =>
+  createHash("sha256").update(bytes).digest("hex");
+
+/** What is at `path` without following a link, or null. */
+const lstatOrNull = (path: string) => lstat(path).catch(() => null);
+
+/** `READ_SCRIPT` with its arguments `dir name max`. */
+async function readScript([dir = "", name = "", max = "0"]: string[]) {
+  if ((await realpath(dir).catch(() => null)) !== dir) return { code: 3 };
+  const info = await lstatOrNull(join(dir, name));
+  if (!info) return { code: 4 };
+  if (!info.isFile()) return { code: 5 };
+  if (info.size > Number(max)) return { code: 6 };
+  return { code: 0, bytes: await readFile(join(dir, name)) };
+}
+
+/** `REPLACE_SCRIPT` with its arguments `dir name staged expected keep lock`. */
+async function replaceScript([
+  dir = "",
+  name = "",
+  staged = "",
+  expected = "",
+  keep = "",
+  lockFile = "",
+]: string[]) {
+  if ((await realpath(dir).catch(() => null)) !== dir) return { code: 3 };
+  return underLock(lockFile, async () => {
+    const path = join(dir, name);
+    const info = await lstatOrNull(path);
+    if (!info?.isFile()) return { code: 7 };
+    if (sha256(await readFile(path)) !== expected) return { code: 7 };
+    const kept = join(dir, keep);
+    await link(path, kept);
+    try {
+      await rename(staged, path);
+    } catch {
+      await rm(kept, { force: true });
+      return { code: 8 };
+    }
+    if (sha256(await readFile(kept)) === expected) {
+      await rm(kept, { force: true });
+      return { code: 0 };
+    }
+    return { code: 10 };
+  });
+}
 
 const WORKSPACE = "/workspace";
 
@@ -28,6 +101,16 @@ export function directoryContainer(root: string, engine: string): CopyProcess {
     if (argv[0] !== engine) return spawnCopyProcess(argv, options);
     const at = argv.indexOf("box");
     const command = argv.slice(at + 2).map(inside);
+    if (command[0] === "sh" && command[2] === READ_SCRIPT) {
+      const read = await readScript(command.slice(4));
+      return {
+        code: read.code,
+        stdout: read.bytes ?? new Uint8Array(),
+        stderr: "",
+      };
+    }
+    if (command[0] === "sh" && command[2] === REPLACE_SCRIPT)
+      return done((await replaceScript(command.slice(4))).code);
     if (command[0] === "stat") {
       const info = await stat(command.at(-1) ?? "").catch(() => null);
       if (!info) return done(1);

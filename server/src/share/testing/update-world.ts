@@ -6,9 +6,28 @@
  * `fakeCopyProcess`, so golden argv and refusals are checked without git or
  * an engine.
  */
-import { writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 import type { CopyProcessOptions } from "../copy-process";
+import {
+  IF_CHECKED_OUT_SCRIPT,
+  IF_NOT_CHECKED_OUT_SCRIPT,
+  READ_SCRIPT,
+  REPLACE_SCRIPT,
+} from "../pair-box-update";
 import { fakeCopyProcess, insideCommand } from "./copy-process";
+
+const SCRIPTS = new Map([
+  [READ_SCRIPT, "<read>"],
+  [REPLACE_SCRIPT, "<replace>"],
+  [IF_CHECKED_OUT_SCRIPT, "<if-checked-out>"],
+  [IF_NOT_CHECKED_OUT_SCRIPT, "<if-not-checked-out>"],
+]);
+
+/** A container command as one line, each of World's fixed scripts by a short name. */
+export function commandLine(command: readonly string[]): string {
+  return command.map((word) => SCRIPTS.get(word) ?? word).join(" ");
+}
 
 export const OLD = "a".repeat(40);
 export const NEW = "b".repeat(40);
@@ -43,6 +62,14 @@ export type UpdateState = {
   bundleHead: string;
   /** What `git diff --unified=3` prints for one file in the preview's quarantine. */
   reviewDiff: string;
+  /** The message of the new commit (`NEW`). */
+  commitMessage: string;
+  /** What `git log --raw -z` prints for the new commits; the net change's when unset. */
+  logRaw?: string;
+  /** The last file streamed into the container's staging folder. */
+  staged?: string;
+  /** The roots of the container's branch: the commit it was copied in at. */
+  containerRoots: string[];
 };
 
 /** A fresh state: the container one push behind, a clean blob, a shared text file. */
@@ -61,6 +88,8 @@ export function initialState(top: string): UpdateState {
     bundleHead: NEW,
     reviewDiff:
       "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new\n",
+    commitMessage: "Make it ok",
+    containerRoots: [OLD],
   };
 }
 
@@ -73,7 +102,27 @@ export function updateWorld(
   ) => Reply | undefined = () => undefined,
 ) {
   const encode = (text: string) => new TextEncoder().encode(text);
-  const local = async (argv: string[]): Promise<Reply> => {
+  const commitText = () =>
+    `tree ${TREE}\nparent ${OLD}\nauthor Dev <dev@example.test> 0 +0000\ncommitter Dev <dev@example.test> 0 +0000\n\n${state.commitMessage}\n`;
+  /** One object's bytes as `cat-file --batch` prints them, by its id. */
+  const object = (oid: string): Uint8Array => {
+    const [type, content] =
+      oid === BLOB
+        ? (["blob", encode(state.newBlob)] as const)
+        : oid === TREE
+          ? (["tree", new Uint8Array()] as const)
+          : (["commit", encode(commitText())] as const);
+    return Buffer.concat([
+      encode(`${oid} ${type} ${content.length}\n`),
+      content,
+      new Uint8Array([10]),
+    ]);
+  };
+  const net = `:100644 100755 ${"1".repeat(40)} ${"2".repeat(40)} M\0src/a.ts\0:000000 100644 ${"0".repeat(40)} ${"3".repeat(40)} A\0.github/workflows/ci.yml\0`;
+  const local = async (
+    argv: string[],
+    options: CopyProcessOptions,
+  ): Promise<Reply> => {
     if (argv.includes("--show-prefix"))
       return { stdout: `true\n\n${state.top}\n` };
     if (argv.includes("--verify")) {
@@ -93,10 +142,20 @@ export function updateWorld(
     if (argv.includes("--count")) return { stdout: "2\n" };
     if (argv.includes("--git-path"))
       return { stdout: `${state.top}/.git/objects\n` };
-    if (argv.includes("--raw"))
+    if (argv.includes("log") && argv.includes("--raw"))
+      return { stdout: state.logRaw ?? net };
+    if (argv.includes("--raw")) return { stdout: net };
+    if (argv.includes("for-each-ref")) return { stdout: "refs/heads/main\n" };
+    if (argv.includes("worktree"))
       return {
-        stdout: `:100644 100755 ${"1".repeat(40)} ${"2".repeat(40)} M\0src/a.ts\0:000000 100644 ${"0".repeat(40)} ${"3".repeat(40)} A\0.github/workflows/ci.yml\0`,
+        stdout: `worktree ${state.top}\0HEAD ${state.localMain}\0branch ${state.localHead}\0\0`,
       };
+    if (argv.includes("update-ref")) {
+      const [to = "", old = ""] = argv.slice(-2);
+      if ((state.localShareRef ?? "") !== old) return { code: 1 };
+      state.localShareRef = to;
+      return {};
+    }
     if (argv.includes("--numstat"))
       return {
         stdout: "1\t1\tsrc/a.ts\0" + "3\t0\t.github/workflows/ci.yml\0",
@@ -107,16 +166,18 @@ export function updateWorld(
       return { stdout: `${NEW}\n${TREE} \n${BLOB} src/a.ts\n` };
     if (argv.includes("--batch-check"))
       return {
-        stdout: `${BLOB} blob ${encode(state.newBlob).length}\n${TREE} tree 30\n`,
+        stdout: `${NEW} commit ${encode(commitText()).length}\n${BLOB} blob ${encode(state.newBlob).length}\n${TREE} tree 30\n`,
       };
     if (argv.includes("--batch")) {
-      const content = encode(state.newBlob);
+      const asked =
+        options.stdin && "text" in options.stdin ? options.stdin.text : "";
       return {
-        stdout: Buffer.concat([
-          encode(`${BLOB} blob ${content.length}\n`),
-          content,
-          new Uint8Array([10]),
-        ]),
+        stdout: Buffer.concat(
+          asked
+            .split("\n")
+            .filter(Boolean)
+            .map((oid) => object(oid)),
+        ),
       };
     }
     if (argv.includes("create")) {
@@ -127,8 +188,30 @@ export function updateWorld(
       return { stdout: `${state.bundleHead} refs/heads/main\n` };
     return {};
   };
-  const inside = (command: string[]): Reply => {
+  const sha256 = (text: string) =>
+    createHash("sha256").update(text).digest("hex");
+  const inside = async (
+    command: string[],
+    options: CopyProcessOptions,
+  ): Promise<Reply> => {
     const [program] = command;
+    if (program === "sh" && command[2] === READ_SCRIPT) {
+      if (state.sharedFile === null) return { code: 4 };
+      if (state.sharedType !== "regular file") return { code: 5 };
+      return { stdout: state.sharedFile };
+    }
+    if (program === "sh" && command[2] === REPLACE_SCRIPT) {
+      const expected = command[7];
+      if (state.sharedFile === null || sha256(state.sharedFile) !== expected)
+        return { code: 7 };
+      state.sharedFile = state.staged ?? "";
+      return {};
+    }
+    if (program === "dd" && command[1]?.startsWith("of=")) {
+      if (options.stdin && "file" in options.stdin)
+        state.staged = await readFile(options.stdin.file, "utf8");
+      return {};
+    }
     if (program === "test") return { code: state.containerRepository ? 0 : 1 };
     if (program === "stat") {
       if (command.at(-1)?.endsWith(".bundle"))
@@ -139,8 +222,6 @@ export function updateWorld(
             stdout: `${state.sharedType}:${encode(state.sharedFile).length}\n`,
           };
     }
-    if (program === "dd" && command[1]?.startsWith("if="))
-      return { stdout: state.sharedFile ?? "" };
     if (program === "cat") return { stdout: "bundle" };
     if (program === "git") {
       if (command.includes("worktree"))
@@ -155,6 +236,10 @@ export function updateWorld(
       if (command.includes("--is-ancestor"))
         return { code: state.ancestor ? 0 : 1 };
       if (command.includes("--count")) return { stdout: "2\n" };
+      if (command.includes("--max-parents=0"))
+        return {
+          stdout: state.containerRoots.map((root) => `${root}\n`).join(""),
+        };
       if (command.includes("diff")) return { stdout: "src/a.ts\0" };
     }
     return {};
@@ -162,7 +247,7 @@ export function updateWorld(
   return fakeCopyProcess(async (argv, options) => {
     const own = rule(argv, options);
     if (own) return own;
-    if (argv[0] === "git") return local(argv);
-    return inside(insideCommand(argv));
+    if (argv[0] === "git") return local(argv, options);
+    return inside(insideCommand(argv), options);
   });
 }
