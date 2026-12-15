@@ -309,10 +309,14 @@ liveTest(
     ).not.toBe(0);
 
     // A stop keeps the key; removing the container ends it for good.
-    const call = (method: string) =>
+    // Every action but Start names the very container, by the engine's id.
+    const call = async (method: string) =>
       containers.handle(`world.containers.${method}`, {
         engine: "docker",
         name,
+        id: (
+          await Bun.$`docker container inspect --format ${"{{.Id}}"} ${name}`.text()
+        ).trim(),
       });
     const read = async () => {
       const key = await readShareHostKey(
