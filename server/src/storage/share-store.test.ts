@@ -15,6 +15,7 @@ import {
   SHARE_CONFLICT,
   type ShareChange,
   shareContainmentUpgrade,
+  shareDirectMigration,
   shareNetworkMigration,
   shareStoreMigration,
   shareStoreUpgrade,
@@ -41,6 +42,11 @@ function database(migrations: number = worldMigrations.length) {
 
 const MEMBER = { world: "worlddevb", name: "Dev B" };
 const uid = (n: number) => `s-${String(n).padStart(26, "0")}`;
+/** Synthetic endpoint ids: 64 hex digits. */
+const DEV_B_ENDPOINT = "b".repeat(64);
+const DEV_C_ENDPOINT = "c".repeat(64);
+const INVITE = `invite:${"a".repeat(26)}`;
+const DIGEST = "d".repeat(64);
 const offered = (n = 1): ShareChange => ({
   uid: uid(n),
   role: "owner",
@@ -50,9 +56,8 @@ const offered = (n = 1): ShareChange => ({
   network: "none",
   generation: 1,
   state: "active",
-  port: 4100,
   grant: {
-    person: "dev-b@example.test",
+    person: INVITE,
     scopes: ["ask"],
     generation: 1,
     state: "offered",
@@ -60,17 +65,36 @@ const offered = (n = 1): ShareChange => ({
     member: null,
     loginKey: null,
     hostKey: null,
+    invite: { hash: DIGEST, expiresAt: 86_400_000 },
+    pending: null,
+  },
+});
+/** Dev B's World opened the link and waits to be let in. */
+const waiting = (n = 1): ShareChange => ({
+  ...offered(n),
+  grant: {
+    ...offered(n).grant,
+    invite: null,
+    pending: {
+      endpoint: DEV_B_ENDPOINT,
+      member: MEMBER,
+      loginKey: LOGIN_KEY,
+      askedAt: 5,
+      refused: false,
+    },
   },
 });
 const accepted = (n = 1): ShareChange => ({
   ...offered(n),
   grant: {
     ...offered(n).grant,
+    person: DEV_B_ENDPOINT,
     state: "accepted",
-    node: "nB1",
+    node: DEV_B_ENDPOINT,
     member: MEMBER,
     loginKey: LOGIN_KEY,
     hostKey: HOST_KEY,
+    invite: null,
   },
 });
 const revoked = (n = 1): ShareChange => ({
@@ -81,19 +105,53 @@ const revoked = (n = 1): ShareChange => ({
 });
 
 describe("shares and grants", () => {
-  test("a share round trips through offer, accept and revoke, and stays after it", () => {
+  test("a share round trips through offer, a World waiting, allow and revoke, and stays after it", () => {
     const { db } = database();
     expect(readShares(db)).toEqual([]);
     const first = writeShare(db, 0, offered(), 10);
     expect(first).toMatchObject({ revision: 1, createdAt: 10, updatedAt: 10 });
     expect(isLiveGrant(first)).toBe(false);
-    const second = writeShare(db, 1, accepted(), 20);
+    expect(readShares(db)[0]?.grant.invite).toEqual(offered().grant.invite);
+    const pending = writeShare(db, 1, waiting(), 15);
+    expect(isLiveGrant(pending)).toBe(false);
+    expect(readShares(db)[0]?.grant.pending).toEqual(waiting().grant.pending);
+    const second = writeShare(db, 2, accepted(), 20);
     expect(isLiveGrant(second)).toBe(true);
-    const third = writeShare(db, 2, revoked(), 30);
+    const third = writeShare(db, 3, revoked(), 30);
     expect(isLiveGrant(third)).toBe(false);
     expect(readShares(db)).toEqual([
-      { ...revoked(), revision: 3, createdAt: 10, updatedAt: 30 },
+      { ...revoked(), revision: 4, createdAt: 10, updatedAt: 30 },
     ]);
+  });
+
+  test("an invitation becomes only the World that was allowed in, once", () => {
+    const { db } = database();
+    writeShare(db, 0, waiting(), 1);
+    // Still an offer, but naming a World: refused.
+    expect(() =>
+      writeShare(
+        db,
+        1,
+        {
+          ...waiting(),
+          grant: { ...waiting().grant, person: DEV_B_ENDPOINT },
+        },
+        2,
+      ),
+    ).toThrow();
+    writeShare(db, 1, accepted(), 3);
+    const grant = accepted().grant;
+    expect(() =>
+      writeShare(
+        db,
+        2,
+        {
+          ...accepted(),
+          grant: { ...grant, person: DEV_C_ENDPOINT, node: DEV_C_ENDPOINT },
+        },
+        4,
+      ),
+    ).toThrow("never changes");
   });
 
   test("a grant of an older generation is not live", () => {
@@ -126,12 +184,15 @@ describe("shares and grants", () => {
       [{ ...accepted(), role: "recipient" }, "role never changes"],
       [{ ...accepted(), access: "per-person" }, "access never changes"],
       [
-        { ...accepted(), grant: { ...grant, person: "dev-c@example.test" } },
+        {
+          ...accepted(),
+          grant: { ...grant, person: DEV_C_ENDPOINT, node: DEV_C_ENDPOINT },
+        },
         "person never changes",
       ],
       [
-        { ...accepted(), grant: { ...grant, node: "nOther" } },
-        "computer never changes",
+        { ...accepted(), grant: { ...grant, node: DEV_C_ENDPOINT } },
+        "pinned to",
       ],
       [
         { ...accepted(), grant: { ...grant, state: "offered" } },
@@ -186,15 +247,47 @@ describe("shares and grants", () => {
       null,
       [],
       { ...offered(), uid: "demo" },
-      { ...offered(), port: 0 },
-      { ...offered(), port: 70_000 },
       { ...offered(), generation: 1.5 },
       { ...offered(), shareId: "../up" },
       { ...offered(), grant: { ...offered().grant, person: "tagged-devices" } },
+      // A Tailscale-era login is kept only on a revoked share.
+      {
+        ...offered(),
+        grant: { ...offered().grant, person: "dev-b@example.test" },
+      },
+      { ...offered(), grant: { ...offered().grant, person: "invite:short" } },
+      { ...offered(), role: "recipient" },
+      {
+        ...offered(),
+        grant: { ...offered().grant, invite: { hash: "x", expiresAt: 1 } },
+      },
+      {
+        ...waiting(),
+        grant: {
+          ...waiting().grant,
+          pending: { ...waiting().grant.pending, endpoint: "nDevB1" },
+        },
+      },
+      {
+        ...waiting(),
+        grant: {
+          ...waiting().grant,
+          pending: { ...waiting().grant.pending, extra: true },
+        },
+      },
+      {
+        ...accepted(),
+        grant: { ...accepted().grant, invite: offered().grant.invite },
+      },
+      {
+        ...accepted(),
+        grant: { ...accepted().grant, pending: waiting().grant.pending },
+      },
       { ...offered(), grant: { ...offered().grant, scopes: ["ask", "root"] } },
       { ...offered(), grant: { ...offered().grant, scopes: [] } },
       { ...offered(), grant: { ...offered().grant, generation: 2 } },
       { ...offered(), grant: { ...offered().grant, node: "198.51.100.4" } },
+      { ...offered(), grant: { ...offered().grant, node: DEV_B_ENDPOINT } },
       { ...accepted(), grant: { ...accepted().grant, node: null } },
       { ...accepted(), state: "revoked" },
       ...[
@@ -224,7 +317,7 @@ describe("shares and grants", () => {
     });
   });
 
-  test("a share made before keys were kept is read without them", () => {
+  test("a share made before keys were kept is read without them, revoked as every Tailscale-era share", () => {
     const { db, path } = database(worldMigrations.indexOf(grantKeysUpgrade));
     db.query(
       `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at)
@@ -235,7 +328,20 @@ describe("shares and grants", () => {
     ).run(uid(1));
     migrateWorldDatabase(db, path, worldMigrations, 5);
     expect(readShares(db)).toEqual([
-      { ...offered(1), revision: 1, createdAt: 1, updatedAt: 1 },
+      {
+        ...offered(1),
+        generation: 2,
+        state: "revoked",
+        grant: {
+          ...offered(1).grant,
+          person: "dev-b@example.test",
+          state: "revoked",
+          invite: null,
+        },
+        revision: 2,
+        createdAt: 1,
+        updatedAt: 1,
+      },
     ]);
   });
 });
@@ -246,7 +352,8 @@ test("main's schema 20 upgrades: share tables at 21, key columns at 22, the netw
   expect(worldMigrations.indexOf(grantKeysUpgrade) + 1).toBe(22);
   expect(worldMigrations.indexOf(shareNetworkMigration) + 1).toBe(23);
   expect(worldMigrations.indexOf(shareContainmentUpgrade) + 1).toBe(24);
-  expect(worldMigrations.length).toBe(24);
+  expect(worldMigrations.indexOf(shareDirectMigration) + 1).toBe(25);
+  expect(worldMigrations.length).toBe(25);
   const { db, path } = database(worldMigrations.indexOf(shareStoreUpgrade));
   const version = () =>
     (db.query("PRAGMA user_version").get() as { user_version: number })
@@ -276,7 +383,7 @@ test("main's schema 20 upgrades: share tables at 21, key columns at 22, the netw
     before.map((table) => [table, count(table)] as const),
   );
   migrateWorldDatabase(db, path, worldMigrations, 5);
-  expect(version()).toBe(24);
+  expect(version()).toBe(25);
   // Nothing of main's went: every table is there with every row.
   expect(tables()).toEqual([...before, "grants", "shares"].sort());
   for (const [table, rows] of Object.entries(kept))
@@ -297,8 +404,11 @@ test("main's schema 20 upgrades: share tables at 21, key columns at 22, the netw
     "member",
     "login_key",
     "host_key",
+    "invite_hash",
+    "invite_expires_at",
+    "pending",
   ]);
-  expect(columns("shares")).toContain("port");
+  expect(columns("shares")).not.toContain("port");
   expect(columns("shares")).toContain("network");
   // The new tables take a share with its keys and give it back.
   writeShare(db, 0, accepted(1), 7);
@@ -378,7 +488,12 @@ test("what a revoke owes the container is kept across a restart, and cleared onc
   });
   // A revoked share changes once more only to clear what it owed.
   expect(() =>
-    writeShare(again, 2, { ...owed, port: 4101, containment: null }, 30),
+    writeShare(
+      again,
+      2,
+      { ...owed, network: "internet", containment: null },
+      30,
+    ),
   ).toThrow("a revoked share never changes");
   writeShare(again, 2, { ...owed, containment: null }, 30);
   expect(readShares(again)[0]).not.toHaveProperty("containment");
@@ -390,4 +505,111 @@ test("what a revoke owes the container is kept across a restart, and cleared onc
   expect(() =>
     parseShareChange({ ...owed, containment: { how: "kill", instance: null } }),
   ).toThrow();
+});
+
+test("schema 25 revokes every Tailscale-era share and keeps its row; an own container someone could log in to owes a stop", () => {
+  const { db, path } = database(worldMigrations.indexOf(shareDirectMigration));
+  const share = db.query(
+    `INSERT INTO shares(uid,role,engine,share_id,access,generation,state,port,revision,created_at,updated_at)
+     VALUES(?,?,'docker',?,'shared-account',?,?,4100,?,1,1)`,
+  );
+  const grant = db.query(
+    `INSERT INTO grants(share_uid,person,scopes,generation,state,node,member,login_key,host_key)
+     VALUES(?,?,?,?,?,?,?,?,?)`,
+  );
+  const member = JSON.stringify(MEMBER);
+  // An own share someone logged in to, with join.
+  share.run(uid(1), "owner", "demo-1", 1, "active", 3);
+  grant.run(
+    uid(1),
+    "dev-b@example.test",
+    '["ask","join"]',
+    1,
+    "accepted",
+    "nDevB1",
+    member,
+    LOGIN_KEY,
+    HOST_KEY,
+  );
+  // An own share only offered.
+  share.run(uid(2), "owner", "demo-2", 1, "active", 1);
+  grant.run(
+    uid(2),
+    "dev-b@example.test",
+    '["ask"]',
+    1,
+    "offered",
+    null,
+    null,
+    null,
+    null,
+  );
+  // One received from someone else.
+  share.run(uid(3), "recipient", "demo-3", 1, "active", 2);
+  grant.run(
+    uid(3),
+    "dev-a@example.test",
+    '["join"]',
+    1,
+    "accepted",
+    "nDevA1",
+    member,
+    LOGIN_KEY,
+    HOST_KEY,
+  );
+  // One already revoked.
+  share.run(uid(4), "owner", "demo-4", 2, "revoked", 4);
+  grant.run(
+    uid(4),
+    "dev-b@example.test",
+    '["ask"]',
+    1,
+    "revoked",
+    null,
+    null,
+    null,
+    null,
+  );
+  migrateWorldDatabase(db, path, worldMigrations, 5);
+  const shares = readShares(db);
+  expect(
+    shares.map((each) => [
+      each.uid,
+      each.state,
+      each.generation,
+      each.revision,
+    ]),
+  ).toEqual([
+    [uid(1), "revoked", 2, 4],
+    [uid(2), "revoked", 2, 2],
+    [uid(3), "revoked", 2, 3],
+    [uid(4), "revoked", 2, 4],
+  ]);
+  for (const each of shares) {
+    expect(each.grant).toMatchObject({
+      state: "revoked",
+      node: null,
+      loginKey: null,
+      invite: null,
+      pending: null,
+    });
+    // The login it named stays, so the person can tell which share it was.
+    expect(each.grant.person).toEndWith("@example.test");
+  }
+  expect(shares[0]?.containment).toEqual({ how: "stop", instance: null });
+  for (const each of shares.slice(1)) expect(each.containment).toBeUndefined();
+  // A revoked Tailscale-era share is cleared of what it owed, and nothing more.
+  writeShare(db, 4, { ...shares[0]!, containment: null }, 9);
+  expect(() =>
+    writeShare(
+      db,
+      5,
+      { ...shares[0]!, state: "active", generation: 3, containment: null },
+      10,
+    ),
+  ).toThrow();
+  // Its container may be shared again, the new way.
+  expect(
+    writeShare(db, 0, { ...offered(5), shareId: "demo-1" }, 11).revision,
+  ).toBe(1);
 });

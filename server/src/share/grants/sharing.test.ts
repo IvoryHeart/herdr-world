@@ -112,7 +112,10 @@ const answer = (
 async function offered(pair = twoWorlds()) {
   const made = await pair.a.sharing.commands.submit(create());
   const invite = parseInvite(made.invite ?? "")!;
-  const accept = (of = pair.b, link = invite) =>
+  const accept = (
+    of: { sharing: Pair["b"]["sharing"] } = pair.b,
+    link = invite,
+  ) =>
     of.sharing.commands.submit({ id: "c-accept", field: "accept", invite: link });
   return { ...pair, made, invite, accept };
 }
