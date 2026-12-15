@@ -47,13 +47,17 @@ export const withoutForwards = (options: readonly string[]): string[] => [
  * `StrictHostKeyChecking=yes`, `BatchMode=yes` and `PermitLocalCommand=no`
  * come from the non-interactive policy every World SSH command carries.
  * `PermitRemoteOpen` is not set: it needs OpenSSH 8.2 or later, and with no
- * config read there is no remote forward for it to restrict.
+ * config read there is no remote forward for it to restrict. The login is
+ * World's own key in World's own agent and nothing else (`login`): the
+ * person's agent and key files are never offered to a share container.
  */
 export function shareRouteOptions(
   shareId: string,
   /** How the bytes reach the container's sshd, as `Option=value`. */
   way: readonly string[],
   knownHostsFile: string,
+  /** World's own agent and key, alone (`worldLoginOptions`). */
+  login: readonly string[],
 ): RouteSshOptions {
   const tunnel = [
     "-F",
@@ -67,6 +71,7 @@ export function shareRouteOptions(
       "GlobalKnownHostsFile=/dev/null",
       "CheckHostIP=no",
       "UpdateHostKeys=no",
+      ...login,
     ].flatMap((option) => ["-o", option]),
   ];
   return { tunnel, command: withoutForwards(tunnel) };

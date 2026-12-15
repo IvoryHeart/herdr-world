@@ -55,7 +55,7 @@ export function checkInvite(draft: InviteDraft):
 const LOGIN_KEY_PROBLEM =
   "Paste one whole public key line, like ssh-ed25519 AAAA…. Never paste a private key.";
 
-/** One public login key line to send, or what is wrong with it. */
+/** @internal One public login key line to send, or what is wrong with it. */
 export function checkLoginKey(
   draft: string,
 ): { ok: true; loginKey: string } | { ok: false; problem: string } {

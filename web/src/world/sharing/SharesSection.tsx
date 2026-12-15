@@ -10,7 +10,6 @@ import { AcceptDialog } from "./AcceptDialog";
 import { InvitationDialog } from "./InvitationDialog";
 import { InviteDialog } from "./InviteDialog";
 import { LeaveDialog } from "./LeaveDialog";
-import { LoginKeyDialog } from "./LoginKeyDialog";
 import { NetworkDialog } from "./NetworkDialog";
 import { RevokeDialog } from "./RevokeDialog";
 import { ScopesDialog } from "./ScopesDialog";
@@ -64,7 +63,7 @@ export function SharesSection() {
 type Open =
   | { dialog: "invite" | "accept" }
   | {
-      dialog: "invitation" | "scopes" | "network" | "revoke" | "key" | "leave";
+      dialog: "invitation" | "scopes" | "network" | "revoke" | "leave";
       share: PublishedShare;
     }
   | null;
@@ -139,7 +138,6 @@ export function SharesSectionView({
               onScopes={() => setOpen({ dialog: "scopes", share: row.share })}
               onNetwork={() => setOpen({ dialog: "network", share: row.share })}
               onRevoke={() => setOpen({ dialog: "revoke", share: row.share })}
-              onLoginKey={() => setOpen({ dialog: "key", share: row.share })}
               onLeave={() => setOpen({ dialog: "leave", share: row.share })}
             />
           ))}
@@ -180,13 +178,6 @@ export function SharesSectionView({
       ) : null}
       {open?.dialog === "revoke" ? (
         <RevokeDialog share={open.share} commands={commands} onClose={close} />
-      ) : null}
-      {open?.dialog === "key" ? (
-        <LoginKeyDialog
-          share={open.share}
-          commands={commands}
-          onClose={close}
-        />
       ) : null}
       {open?.dialog === "leave" ? (
         <LeaveDialog share={open.share} commands={commands} onClose={close} />

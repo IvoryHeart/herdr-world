@@ -26,7 +26,6 @@ type ShareChangeField =
   | "accept"
   | "scopes"
   | "revoke"
-  | "login_key"
   | "leave"
   | "network";
 
@@ -36,7 +35,6 @@ const PENDING_WORDS: Record<ShareChangeField, string> = {
   accept: "Accepting…",
   scopes: "Saving permissions…",
   revoke: "Revoking…",
-  login_key: "Sending your login key…",
   leave: "Taking it out of your World…",
   network: "Changing the network…",
 };
@@ -92,16 +90,6 @@ export function shareGrantCommandsOver(
         person,
         ...(loginKey ? { login_key: loginKey } : {}),
       }),
-    /** Give, or replace, the public key this person logs in with. */
-    giveKey: (share: Shown, loginKey: string) =>
-      send(
-        call,
-        source,
-        "login_key",
-        { kind: "share", uid: share.uid },
-        String(share.revision),
-        loginKey,
-      ),
     /** End this World's part in a share someone else made, or remove one they ended. */
     leave: (share: Shown) =>
       send(

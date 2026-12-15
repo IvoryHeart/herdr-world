@@ -20,6 +20,7 @@ import type { RouteSshOptions } from "../../herdr-core/ssh-forward";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
 import type { IdentityAdapter } from "../identity/identity";
+import { type WorldKeys, worldLoginOptions } from "../keys/world-keys";
 import { findPeer } from "../peer/client";
 import { LOGIN_CALL, peerPath } from "../peer/protocol";
 import { type ConnectLogin, LoginRefused } from "./connect";
@@ -45,7 +46,7 @@ export function openableShare(share: ShareRecord | null): Openable {
     return refuse(`${person} hasn't let you open this container.`);
   if (!loginKey)
     return refuse(
-      "Add your public SSH key to this share to open its container.",
+      `${person}'s World has no login key of this World's for this container yet.`,
     );
   if (!hostKey || !node)
     return refuse(
@@ -60,6 +61,10 @@ export function createSharedRoutes(ports: {
   shares: Pick<SharesPort, "get">;
   identity: Pick<IdentityAdapter, "locate">;
   connect: ConnectLogin;
+  /** World's own SSH key and agent: the only login `ssh` offers. */
+  keys: WorldKeys;
+  /** Gives the sharer this World's current login key where they have another. */
+  freshKey(uid: string): Promise<void>;
   /** A new private folder for one share's known-hosts file. */
   makeFolder(uid: string): string;
   scheduler: Scheduler;
@@ -117,6 +122,7 @@ export function createSharedRoutes(ports: {
         shareId,
         ["ProxyCommand=none", "HostName=127.0.0.1", `Port=${relay.port}`],
         knownHosts,
+        await worldLoginOptions(ports.keys, folder),
       ),
     };
   }
@@ -133,6 +139,8 @@ export function createSharedRoutes(ports: {
 
   const routes: SharedRoutes = {
     async open(uid) {
+      // A restarted World has a new key; the sharer is given it first.
+      await ports.freshKey(uid);
       const share = openableShare(ports.shares.get(uid));
       // Said here as well as at each login, where `ssh` would hide the reason.
       await locate(uid);

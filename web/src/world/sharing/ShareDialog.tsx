@@ -84,9 +84,9 @@ export function ShareDialog({
           <CloseButton onClick={onClose} />
         </div>
         <p className="share-note">
-          Starts a locked-down container on this computer that your teammates
-          log in to with the keys you list. Removing it later keeps its
-          workspace.
+          Starts a locked-down container on this computer. World logs in to it
+          with its own key, made for you; nobody pastes a key. Removing it later
+          keeps its workspace.
         </p>
         <EngineField
           engine={engine}
@@ -113,9 +113,9 @@ export function ShareDialog({
         </label>
         <AccessField />
         <label className="form-field" data-field="keys">
-          <span>SSH public keys, one per line</span>
+          <span>Also let these keys in (optional), one per line</span>
           <textarea
-            aria-label="SSH public keys"
+            aria-label="Also let these keys in"
             aria-invalid={problems.keys ? true : undefined}
             rows={4}
             value={draft.keys}
@@ -123,9 +123,6 @@ export function ShareDialog({
             placeholder="ssh-ed25519 AAAA… name@example"
             onChange={(event) => set({ keys: event.target.value })}
           />
-          <small className="share-note">
-            Include one of your own: this World logs in with your SSH keys too.
-          </small>
           {problems.keys ? (
             <small className="modal-error" role="alert">
               {problems.keys}

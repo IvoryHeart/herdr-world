@@ -25,6 +25,7 @@ import {
   createCoreConnectionRuntime,
 } from "./runtime";
 import { connectUnixStream, type CoreStreamConnector } from "./stream";
+import type { WorldKeys } from "../share/keys/world-keys";
 import type { SharedRoutes } from "./share-route";
 import { coreTransportForProfile } from "./transport";
 
@@ -103,6 +104,8 @@ export function createCoreConnections(args: {
   sharedInput?: SharedInputCheck;
   /** The ways into containers other people share (share-world D14). */
   sharedRoutes?: SharedRoutes;
+  /** World's own SSH key and agent, for its own share containers (D11). */
+  worldKeys?: WorldKeys;
   /** Sends a watched terminal's push line to its page; false if it cannot. */
   sendToPage?(page: CorePage, line: string): boolean;
 }): CoreConnections {
@@ -196,6 +199,7 @@ export function createCoreConnections(args: {
         connectionId: profile.id,
         onTunnelExit,
         ...(args.sharedRoutes ? { routes: args.sharedRoutes } : {}),
+        ...(args.worldKeys ? { keys: args.worldKeys } : {}),
       }));
   /** The connections that are shared containers: their input is checked. */
   const containers = new Set<string>();

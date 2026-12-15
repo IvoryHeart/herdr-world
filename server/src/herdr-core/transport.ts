@@ -4,6 +4,7 @@ import type { CoreTransport } from "./runtime";
 import { windowsLocalCoreTransport, windowsSshCoreTransport } from "./windows";
 import type { SshTunnelConfig, SshTunnelError } from "../terminal/ssh-tunnel";
 import { containerCoreTransport } from "./container-transport";
+import type { WorldKeys } from "../share/keys/world-keys";
 import type { SharedRoutes } from "./share-route";
 import {
   type ForwardedCoreDependencies,
@@ -69,14 +70,15 @@ export function coreTransportForProfile(
     platform?: NodeJS.Platform;
     /** The ways into containers other people share with this World. */
     routes?: SharedRoutes;
+    /** World's own SSH key and agent, for its own share containers. */
+    keys?: WorldKeys;
   },
 ): CoreTransport {
   if (profile.type === "container")
-    return containerCoreTransport(
-      profile,
-      options,
-      options.routes ? { routes: options.routes } : {},
-    );
+    return containerCoreTransport(profile, options, {
+      ...(options.routes ? { routes: options.routes } : {}),
+      ...(options.keys ? { keys: options.keys } : {}),
+    });
   if (profile.type === "ssh" && profile.remote_platform === "windows")
     return windowsSshCoreTransport(profile);
   if (profile.type === "ssh") return sshCoreTransport(profile, options);

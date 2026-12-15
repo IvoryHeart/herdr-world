@@ -80,7 +80,10 @@ test("start input rejects unknown engines, bad share ids and limits outside the 
   expect(check({ cpus: 64 })).toBe(false);
   expect(check({ pids: 5 })).toBe(false);
   expect(check({ memory_mb: 1024.5 })).toBe(false);
-  expect(check({ logins: [] })).toBe(false);
+  // Extra keys only: none at all is a share World alone logs in to.
+  expect(check({ logins: [] })).toBe(true);
+  expect(check({ logins: undefined })).toBe(true);
+  expect(check({ logins: Array(9).fill(LOGIN) })).toBe(false);
   // The engine the person saw is always named (R3-12).
   expect(check({ engine: undefined })).toBe(false);
   expect(check({ access: "root" })).toBe(false);

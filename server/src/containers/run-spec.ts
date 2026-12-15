@@ -77,7 +77,11 @@ export type ShareRunSpec = {
    * (a harness's saved-login file): nothing written there is kept.
    */
   maskFiles?: string[];
-  /** Public SSH keys of the people who may log in (1 to 8). */
+  /**
+   * Public SSH keys a person chose to let in as well (0 to 8). World's own
+   * keys are never here: each changes at every start of World and is added
+   * to the running container instead (`share-keys.ts`).
+   */
   logins?: string[];
   /** Non-root numeric user the container runs as. Default 10001:10001. */
   runAs?: { uid: number; gid: number };
@@ -305,9 +309,9 @@ function checkEnv(env: Record<string, string>): string[] {
 
 /** The login keys as one variable `pair-box-login` writes to its key file. */
 function loginsEnv(logins: string[] | undefined): string[] {
-  if (logins === undefined) return [];
-  if (logins.length < 1 || logins.length > MAX_SHARE_LOGINS)
-    refuse(`A share needs from 1 to ${MAX_SHARE_LOGINS} login keys.`);
+  if (logins === undefined || logins.length === 0) return [];
+  if (logins.length > MAX_SHARE_LOGINS)
+    refuse(`A share takes at most ${MAX_SHARE_LOGINS} extra login keys.`);
   for (const key of logins)
     if (typeof key !== "string" || !LOGIN_KEY.test(key))
       refuse(
@@ -487,7 +491,7 @@ export function describeHardening(): string[] {
     NO_DISK_LIMIT_NOTE,
     "Only the volumes and folders you allow are visible; your home folder's keys and agent settings never are.",
     "It has no network of its own. With Internet access chosen, World alone carries its programs' web connections to public addresses, and refuses this computer, its local network, its tailnet and every other private address.",
-    "It opens no network port: World reaches its login through the container engine, with the keys you listed.",
+    "It opens no network port: World reaches its login through the container engine, with World's own key and any you added.",
     "The token a run uses never enters it: World makes that run's model calls from the computer of the person who started it.",
     "No password, key or token is written into the container's definition.",
     "The container is archived when the share ends, never removed automatically.",

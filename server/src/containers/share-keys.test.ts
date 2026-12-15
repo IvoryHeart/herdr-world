@@ -10,13 +10,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOST_KEY, LOGIN_KEY, OTHER_LOGIN_KEY } from "../share/testing/keys";
 import { keyFingerprint, parseHostKey, parseLoginKey } from "./public-keys";
-import { PAIR_BOX } from "./share-container";
+import { PAIR_BOX, pairBoxPlainArgv } from "./share-container";
 import {
   ADD_LOGIN_SCRIPT,
   addShareLogin,
   REMOVE_LOGIN_SCRIPT,
   removeShareLogin,
+  SET_WORLD_LOGIN_SCRIPT,
+  setWorldLogin,
   shareLoginWord,
+  WORLD_LOGIN_WORD,
 } from "./share-keys";
 
 const UID = "s-0123456789abcdefghijklmnop";
@@ -145,6 +148,57 @@ describe("a login key in the container", () => {
     });
     const another = `${LOGIN_KEY} ${shareLoginWord(UID.replace("p", "q"))}\n`;
     expect(change(REMOVE_LOGIN_SCRIPT, word, another).keys).toBe(another);
+  });
+
+  test("World's own key replaces the one an earlier start of World made, and nothing else", () => {
+    const earlier = `${OTHER_LOGIN_KEY} ${WORLD_LOGIN_WORD}`;
+    const now = `${LOGIN_KEY} ${WORLD_LOGIN_WORD}`;
+    expect(change(SET_WORLD_LOGIN_SCRIPT, now, `${own}${line}\n`)).toEqual({
+      ok: true,
+      keys: `${own}${line}\n${now}\n`,
+      mode: 0o644,
+    });
+    expect(
+      change(SET_WORLD_LOGIN_SCRIPT, now, `${own}${earlier}\n${line}\n`).keys,
+    ).toBe(`${own}${line}\n${now}\n`);
+    expect(change(SET_WORLD_LOGIN_SCRIPT, now, `${now}\n`).keys).toBe(
+      `${now}\n`,
+    );
+    expect(change(SET_WORLD_LOGIN_SCRIPT, now, null).ok).toBe(false);
+  });
+
+  test("World's own key goes into that very container by its id", async () => {
+    const calls: { argv: readonly string[]; input?: string }[] = [];
+    expect(
+      await setWorldLogin(
+        async (argv, options) => {
+          calls.push({
+            argv,
+            ...(options.input ? { input: options.input } : {}),
+          });
+          return { code: 0, stdout: "", stderr: "" };
+        },
+        { engine: "podman", shareId: "demo", containerId: "c0ffee" },
+        LOGIN_KEY,
+      ),
+    ).toBe(true);
+    expect(calls).toEqual([
+      {
+        argv: [
+          "podman",
+          "exec",
+          "-i",
+          "-w",
+          "/",
+          "-u",
+          "0",
+          "c0ffee",
+          PAIR_BOX.login,
+          ...pairBoxPlainArgv(["/bin/sh", "-c", SET_WORLD_LOGIN_SCRIPT]),
+        ],
+        input: `${LOGIN_KEY} ${WORLD_LOGIN_WORD}\n`,
+      },
+    ]);
   });
 
   test("without the container's key file, or without a key, nothing is written", () => {

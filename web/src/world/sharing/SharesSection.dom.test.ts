@@ -18,7 +18,6 @@ if (
     ended,
     INVITE,
     KEY_PRINT,
-    LOGIN_KEY,
     offered,
     received,
     revoked,
@@ -55,10 +54,6 @@ if (
       accept: async (...args) => {
         sent.push({ verb: "accept", args });
         return answer("accept");
-      },
-      giveKey: async (...args) => {
-        sent.push({ verb: "giveKey", args });
-        return answer("giveKey");
       },
       leave: async (...args) => {
         sent.push({ verb: "leave", args });
@@ -333,19 +328,8 @@ if (
     view.close();
   });
 
-  test("the person invited gives a key, and sees both fingerprints and any problem", async () => {
-    const { commands, sent } = fakeCommands();
-    const view = await show({ commands, shares: [received] });
-    await tools.click("Add login key…");
-    await tools.click("Send key");
-    expect(dialogText()).toContain("Never paste a private key");
-    expect(sent).toEqual([]);
-    await tools.type(tools.field("Your public SSH key"), LOGIN_KEY);
-    await tools.click("Send key");
-    expect(sent).toEqual([{ verb: "giveKey", args: [received, LOGIN_KEY] }]);
-    expect(view.dialog()).toBeNull();
-    view.close();
-
+  test("the person invited pastes no key, and sees both fingerprints and any problem", async () => {
+    const { commands } = fakeCommands();
     const keyed = await show({
       commands,
       shares: [
@@ -361,7 +345,8 @@ if (
     expect(row).toContain(`Login key ${KEY_PRINT}`);
     expect(row).toContain(`Container fingerprint ${KEY_PRINT}`);
     expect(row).toContain("Their World can't be reached now.");
-    expect(row).toContain("Change key…");
+    // World gives its own key by itself; there is nothing to paste.
+    expect(row).not.toContain("key…");
     keyed.close();
   });
 

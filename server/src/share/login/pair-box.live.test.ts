@@ -1,24 +1,30 @@
 /**
  * An invited person's login to a real pair-box container, through both
- * Worlds, with this computer's own `ssh` and throwaway keys in a scratch
- * folder (openspec share-world, task 3.1): a key added to the running
- * container opens it, and a revoke ends the login inside it even
- * before the container stops. Opt in with HERDR_WORLD_LIVE_DOCKER=1 and
+ * Worlds, with this computer's own `ssh` and each World's own key in its own
+ * agent (openspec share-world, task 3.1, D11 and D14): a key added to the
+ * running container opens it, and a revoke ends the login inside it even
+ * before the container stops. No agent or key of the person's is used:
+ * `SSH_AUTH_SOCK` points nowhere and `HOME` is a scratch folder. Opt in with HERDR_WORLD_LIVE_DOCKER=1 and
  * `bun run test --live server/src/share/login/pair-box.live.test.ts`; see
  * `../copy-in.live.test.ts` for the image and DOCKER_HOST.
  */
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { runBounded } from "../../containers/bounded-run";
 import { PAIR_BOX, shareLoginArgv } from "../../containers/share-container";
 import {
   addShareLogin,
   readShareHostKey,
   removeShareLogin,
+  setWorldLogin,
+  WORLD_LOGIN_WORD,
 } from "../../containers/share-keys";
 import { createContainers } from "../../features/containers/service";
+import { containerSshOptions } from "../../herdr-core/container-transport";
+import { KNOWN_HOSTS_FILE, knownHostLine } from "../../herdr-core/share-route";
+import { createWorldKeys, worldLoginOptions } from "../keys/world-keys";
 import { acceptedPair, stopPairs } from "./testing/pair";
 
 const liveTest = process.env.HERDR_WORLD_LIVE_DOCKER === "1" ? test : test.skip;
@@ -27,7 +33,7 @@ liveTest(
   "an added key opens the real container through both Worlds; a revoke ends that login inside it",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "hw-box-"));
-    const shareId = `login-${crypto.randomUUID().slice(0, 8)}`;
+    const shareId = `share-keys-${crypto.randomUUID().slice(0, 8)}`;
     const name = `herdr-world-share-${shareId}`;
     const at = { engine: "docker", shareId } as const;
     const containers = createContainers({
@@ -36,18 +42,21 @@ liveTest(
         ? { image: process.env.HERDR_WORLD_LIVE_IMAGE }
         : {}),
     });
-    const key = async (file: string) => {
-      await Bun.$`ssh-keygen -q -t ed25519 -N "" -C "" -f ${join(root, file)}`.quiet();
-      return (await readFile(join(root, `${file}.pub`), "utf8")).trim();
+    // Each World's own key, held in its own process.
+    const sharerKeys = createWorldKeys();
+    const invitedKeys = createWorldKeys();
+    const invited = await invitedKeys.publicKey();
+    // The person's agent is never reached: this one points nowhere.
+    // The engine stays reachable for the sharer's own route.
+    const engine = dirname(Bun.which("docker") ?? "/usr/bin/docker");
+    const env = {
+      PATH: `/usr/bin:/bin:${engine}`,
+      HOME: root,
+      SSH_AUTH_SOCK: join(root, "no-agent"),
+      ...(process.env.DOCKER_HOST
+        ? { DOCKER_HOST: process.env.DOCKER_HOST }
+        : {}),
     };
-    const [started, invited] = [await key("starter"), await key("invited")];
-    const socket = join(root, "agent");
-    const agent = Bun.spawn(["ssh-agent", "-D", "-a", socket], {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    const env = { PATH: "/usr/bin:/bin", HOME: root, SSH_AUTH_SOCK: socket };
     /** One command in the container, as the invited person's World runs it. */
     const ssh = (options: readonly string[], command: string) =>
       Bun.spawn(["ssh", ...options, "box@container.invalid", command], {
@@ -62,14 +71,12 @@ liveTest(
         .split("\n")
         .filter((line) => line.includes(word)).length;
     try {
-      // It prints where it listens once it does.
-      await agent.stdout.getReader().read();
-      await Bun.$`ssh-add -q ${join(root, "invited")}`.env(env).quiet();
+      // No extra key: World's own goes in by itself.
       await containers.handle("world.containers.start", {
         share_id: shareId,
         engine: "docker",
         access: "shared-account",
-        logins: [started],
+        logins: [],
       });
       const host = await readShareHostKey(
         (argv, timeoutMs) => runBounded(argv, { timeoutMs }),
@@ -81,6 +88,7 @@ liveTest(
         login: shareLoginArgv("docker", shareId),
         hostKey: host.stdout.trim(),
         loginKey: invited,
+        keys: invitedKeys,
       });
       const { command } = await pair.b.sharing.routes.open(pair.uid);
       const once = async (text: string) => {
@@ -125,8 +133,49 @@ liveTest(
       expect(await removeShareLogin(runBounded, at, uid)).toBe(true);
       const keys =
         await Bun.$`docker exec ${name} cat ${PAIR_BOX.loginKeys}`.text();
-      expect(keys).toContain(started);
       expect(keys).not.toContain(invited);
+
+      // The sharer's World logs in to its own container with its own key,
+      // which goes in by itself and replaces the key of an earlier start.
+      const own = join(root, "own");
+      await mkdir(own, { mode: 0o700 });
+      const kh = join(own, KNOWN_HOSTS_FILE);
+      await Bun.write(kh, knownHostLine(shareId, host.stdout.trim()));
+      const options = containerSshOptions(
+        {
+          id: "share-docker-live",
+          label: "live",
+          type: "container",
+          runtime: "herdr-core",
+          container_engine: "docker",
+          share_id: shareId,
+          auto_connect: false,
+        },
+        kh,
+        await worldLoginOptions(sharerKeys, own),
+      );
+      const sharer = async () => {
+        const child = ssh(options, "id -un");
+        const stdout = await new Response(child.stdout).text();
+        return { stdout, code: await child.exited };
+      };
+      expect((await sharer()).code).toBe(255);
+      expect(
+        await setWorldLogin(
+          runBounded,
+          at,
+          await createWorldKeys().publicKey(),
+        ),
+      ).toBe(true);
+      expect(
+        await setWorldLogin(runBounded, at, await sharerKeys.publicKey()),
+      ).toBe(true);
+      expect(await sharer()).toEqual({ stdout: "box\n", code: 0 });
+      const lines =
+        await Bun.$`docker exec ${name} cat ${PAIR_BOX.loginKeys}`.text();
+      expect(
+        lines.split("\n").filter((line) => line.endsWith(WORLD_LOGIN_WORD)),
+      ).toEqual([`${await sharerKeys.publicKey()} ${WORLD_LOGIN_WORD}`]);
 
       await containers.handle("world.containers.stop", {
         engine: "docker",
@@ -137,8 +186,7 @@ liveTest(
       );
     } finally {
       await stopPairs();
-      agent.kill();
-      await agent.exited;
+      await Promise.all([sharerKeys.stop(), invitedKeys.stop()]);
       await Bun.$`docker rm -f ${name}`.quiet().nothrow();
       await Bun.$`docker volume rm ${name} ${name}.key`.quiet().nothrow();
       await rm(root, { recursive: true, force: true });

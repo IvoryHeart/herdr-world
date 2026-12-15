@@ -15,6 +15,7 @@ import {
   SHARED_TARGET,
   shareWorld,
 } from "../../grants/testing/worlds";
+import type { WorldKeys } from "../../keys/world-keys";
 import { parseInvite } from "../../peer/protocol";
 import { HOST_KEY, LOGIN_KEY } from "../../testing/keys";
 import { type StartLogin, startLoginProcess } from "../process";
@@ -34,6 +35,8 @@ export type PairOptions = {
   /** What stands in for the container's `sshd -i`: by default, an echo. */
   login?: readonly string[];
   hostKey?: string;
+  /** Dev B's World's own SSH key; a stand-in by default. */
+  keys?: WorldKeys;
 };
 
 /** Two Worlds with one accepted share, and every login process started. */
@@ -42,6 +45,7 @@ export async function acceptedPair({
   loginKey = LOGIN_KEY,
   login = ["/bin/cat"],
   hostKey = HOST_KEY,
+  keys,
 }: PairOptions = {}) {
   const tailnet = fakeTailnet({ loopback: true });
   const started: { argv: string[]; gone: Promise<void> }[] = [];
@@ -53,7 +57,7 @@ export async function acceptedPair({
     begun = Promise.withResolvers();
     return end;
   };
-  const world = (address: string) => {
+  const world = (address: string, own?: WorldKeys) => {
     const ledger = new WorldLedger("/synthetic/ledger.json", {
       persist: false,
     });
@@ -61,12 +65,13 @@ export async function acceptedPair({
       ledger: () => ledger,
       publish: () => {},
       startLogin,
+      ...(own ? { keys: own } : {}),
     });
     stops.push(() => made.sharing.stop());
     return { ledger, ...made };
   };
   const a = world(DEV_A_ADDRESS);
-  const b = world(DEV_B_ADDRESS);
+  const b = world(DEV_B_ADDRESS, keys);
   a.container.hostKey = hostKey;
   const offer = await a.sharing.commands.submit({
     id: "c-create",

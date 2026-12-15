@@ -12,9 +12,12 @@ import type { ContainerCoreConnectionProfile } from "../connections/container-pr
 import * as sshConfig from "../connections/ssh-profile-runtime";
 import { SHARE_OUTPUT_LIMIT_BYTES } from "../containers/bounded-run";
 import type { EngineRun } from "../containers/engines";
-import { PAIR_BOX } from "../containers/share-container";
+import { PAIR_BOX, pairBoxPlainArgv } from "../containers/share-container";
+import { SET_WORLD_LOGIN_SCRIPT } from "../containers/share-keys";
 import type { CopyProcessOptions } from "../share/copy-process";
 import * as copyProcess from "../share/copy-process";
+import { fakeLoginOptions, fakeWorldKeys } from "../share/keys/testing/keys";
+import { LOGIN_KEY } from "../share/testing/keys";
 import { SSH_NONINTERACTIVE_ARGS } from "../terminal/ssh-command";
 import * as tunnels from "../terminal/ssh-tunnel";
 import {
@@ -31,6 +34,10 @@ import {
   resolveCoreExecutable,
 } from "./host";
 import { SharedRouteSlot, shareRouteOptions } from "./share-route";
+
+/** World's own login, as the route options carry it. */
+const LOGIN = fakeLoginOptions("/run/synthetic");
+
 import { coreTransportForProfile } from "./transport";
 
 const HOST_KEY =
@@ -66,7 +73,13 @@ function harness(engine: EngineRun) {
   const reads: string[][] = [];
   const tunnelConfigs: tunnels.SshTunnelConfig[] = [];
   const spawned: string[][] = [];
+  const keyCalls: { argv: string[]; input: string | undefined }[] = [];
   const dependencies: ContainerCoreTransportDependencies = {
+    keys: fakeWorldKeys(),
+    keyRun: async (argv, options) => {
+      keyCalls.push({ argv: [...argv], input: options.input });
+      return { code: 0, stdout: "", stderr: "" };
+    },
     createConfig: (destination) => ({
       socketPath: join(directory, "control.sock"),
       clientSocketPath: join(directory, "render.sock"),
@@ -107,6 +120,7 @@ function harness(engine: EngineRun) {
     reads,
     tunnelConfigs,
     spawned,
+    keyCalls,
     dependencies,
   };
 }
@@ -175,7 +189,29 @@ test("the route is derived from engine and share id alone: golden host-key, read
       "CheckHostIP=no",
       "-o",
       "UpdateHostKeys=no",
+      ...fakeLoginOptions(route.directory).flatMap((option) => ["-o", option]),
     ];
+    // World's own key, and only it, goes into that container first.
+    expect(route.keyCalls).toEqual([
+      {
+        argv: [
+          "docker",
+          "exec",
+          "-i",
+          "-w",
+          "/",
+          "-u",
+          "0",
+          "herdr-world-share-demo",
+          "/usr/local/sbin/pair-box-login",
+          ...pairBoxPlainArgv(["/bin/sh", "-c", SET_WORLD_LOGIN_SCRIPT]),
+        ],
+        input: `${LOGIN_KEY} herdr-world-own\n`,
+      },
+    ]);
+    expect(readFileSync(join(route.directory, "world_key.pub"), "utf8")).toBe(
+      `${LOGIN_KEY}\n`,
+    );
     expect(route.engineCalls).toEqual([
       [
         "docker",
@@ -243,6 +279,7 @@ test("a Podman share logs in through Podman", () => {
   const options = containerSshOptions(
     profile({ container_engine: "podman", share_id: "team-7" }),
     "/tmp/herdr-world-ssh-abc123/known_hosts",
+    LOGIN,
   );
   expect(options[7]).toBe(
     "ProxyCommand=podman exec -i -w / -u 0 herdr-world-share-team-7 /usr/local/sbin/pair-box-login /usr/sbin/sshd -i -e -f /etc/herdr-share/sshd_config",
@@ -255,14 +292,41 @@ test("nothing from a profile reaches the route unchecked", () => {
     containerSshOptions(
       profile({ share_id: "demo -oProxyCommand=sh" }),
       "/tmp/k",
+      LOGIN,
     ),
   ).toThrow("invalid share id");
   expect(() =>
-    containerSshOptions(profile(), "/tmp/a dir/known_hosts"),
+    containerSshOptions(profile(), "/tmp/a dir/known_hosts", LOGIN),
   ).toThrow("plain words");
-  expect(() => containerSshOptions(profile(), "/tmp/%d/known_hosts")).toThrow(
-    "plain words",
+  expect(() =>
+    containerSshOptions(profile(), "/tmp/%d/known_hosts", LOGIN),
+  ).toThrow("plain words");
+});
+
+test("a container that won't take World's own key is not logged in to", async () => {
+  const route = harness(runningEngine);
+  const transport = containerCoreTransport(
+    profile(),
+    { connectionId: "share-docker-demo" },
+    {
+      ...route.dependencies,
+      keyRun: async () => ({ code: 1, stdout: "", stderr: "" }),
+    },
   );
+  await expect(transport.open(new AbortController().signal)).rejects.toThrow(
+    "couldn't let its own key into herdr-world-share-demo",
+  );
+  expect([route.reads, route.spawned]).toEqual([[], []]);
+  await transport.close();
+  const keyless = containerCoreTransport(
+    profile(),
+    { connectionId: "share-docker-demo" },
+    { ...harness(runningEngine).dependencies, keys: undefined },
+  );
+  await expect(keyless.open(new AbortController().signal)).rejects.toThrow(
+    "no SSH key of its own",
+  );
+  await keyless.close();
 });
 
 test("only one ed25519 key line is pinned", () => {
@@ -352,13 +416,17 @@ test("profile selection routes a share container's core through its engine", asy
     const transport = coreTransportForProfile(profile(), {
       connectionId: "share-docker-demo",
       platform: "linux",
+      keys: fakeWorldKeys(),
     });
     expect(await transport.open(new AbortController().signal)).toBe(
       config.socketPath,
     );
     const calls = runSpy.mock.calls.map(([argv]) => argv);
+    // The host key, then World's own key into the container, then the lock.
     expect(calls[0]![0]).toBe("docker");
-    expect(calls[1]).toContain("box@herdr-world-share-demo");
+    expect(calls[1]).toContain(SET_WORLD_LOGIN_SCRIPT);
+    expect(calls[2]).toContain("box@herdr-world-share-demo");
+    expect(calls[2]).toContain("IdentityAgent=/run/synthetic/world-agent.sock");
     await transport.close();
   } finally {
     configSpy.mockRestore();
@@ -452,6 +520,7 @@ test("a host added for one container reaches that container by its id, never ano
     containerSshOptions(
       profile({ container_id: id }),
       "/run/synthetic/kh",
+      LOGIN,
     ).find((option) => option.startsWith("ProxyCommand=")),
   ).toContain(` ${id} `);
 });
@@ -533,6 +602,7 @@ test("another person's container is opened over the route sharing gives, and onl
         "demo",
         ["ProxyCommand=none", "HostName=127.0.0.1", "Port=4102"],
         "/run/synthetic/known_hosts",
+        LOGIN,
       );
     },
   });
@@ -593,6 +663,7 @@ test("a command is held open in a shared container over this World's own way in"
         "demo",
         ["ProxyCommand=none", "HostName=127.0.0.1", "Port=4102"],
         "/run/synthetic/known_hosts",
+        LOGIN,
       ),
   });
   const argv = await coreHostForProfile(recipient, { sharedRoutes }).openArgv!(

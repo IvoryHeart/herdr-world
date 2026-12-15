@@ -11,9 +11,15 @@ test("a blank form is not a problem until the person tries to start", () => {
   expect(started.ok === false && started.problems.shareId).toBe(
     "Name the share.",
   );
-  expect(started.ok === false && started.problems.keys).toContain(
-    "at least one",
-  );
+  // The keys are extras: World logs in with its own.
+  expect(started.ok === false && started.problems.keys).toBeUndefined();
+});
+
+test("a share with no extra keys starts with none", () => {
+  expect(checkShare({ ...valid, keys: "" }, true)).toEqual({
+    ok: true,
+    share: { shareId: "pair-box", logins: [], limits: {}, network: "none" },
+  });
 });
 
 test("a valid draft becomes the start request, limits only when typed", () => {

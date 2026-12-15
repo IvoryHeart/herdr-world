@@ -18,6 +18,8 @@ import type { Scheduler } from "../../service/ports";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
 import type { LedgerStore } from "../../world/world-ledger";
 import type { IdentityAdapter } from "../identity/identity";
+import { freshLoginKeys } from "../keys/fresh-key";
+import type { WorldKeys } from "../keys/world-keys";
 import type { ConnectLogin } from "../login/connect";
 import { createShareLogins } from "../login/logins";
 import type { StartLogin } from "../login/process";
@@ -60,6 +62,8 @@ export type SharingPorts = {
   connectLogin: ConnectLogin;
   /** A new private folder for one share's known-hosts file. */
   makeFolder(uid: string): string;
+  /** World's own SSH key and agent: every share container's login. */
+  keys: WorldKeys;
   /** A container's outbound network as World last read it from the engine; null before any read. */
   networkOf(
     engine: OwnContainer["engine"],
@@ -129,6 +133,8 @@ export function createSharing(ports: SharingPorts) {
     shares,
     identity,
     connect: ports.connectLogin,
+    keys: ports.keys,
+    freshKey: (uid) => freshKey(uid),
     makeFolder: ports.makeFolder,
     scheduler: ports.scheduler,
     now: ports.now,
@@ -283,6 +289,11 @@ export function createSharing(ports: SharingPorts) {
     publish,
     log,
     enabled: ports.enabled,
+  });
+  const freshKey = freshLoginKeys({
+    shares,
+    keys: ports.keys,
+    give: async (command) => commands.submit(command),
   });
   const watch = watchAcceptedShares({
     shares,
