@@ -6,6 +6,7 @@ import path from "node:path";
 import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { shHost } from "../agent/harness-host.fixture";
+import { seededProfiles } from "../agent/profile-store";
 import type { CoreHost } from "../herdr-core/host";
 import {
   CORE_LAUNCH_FILE_ARG,
@@ -21,11 +22,10 @@ import { claudeSharedRun } from "../share/harness/claude";
 import { SharedRunRefused } from "../share/run-env";
 import { sharedRunProgram } from "../share/shared-run-program";
 import { fakeScheduler } from "../share/testing/container";
-import { BoardStore, emptyBoardDocument } from "../world/board-store";
-import { createMoveSettle } from "../world/move-settle";
-import { seededProfiles } from "../agent/profile-store";
 import { readProfiles, writeProfiles } from "../storage/world-profiles";
 import { migrateWorldDatabase, worldMigrations } from "../storage/world-schema";
+import { BoardStore, emptyBoardDocument } from "../world/board-store";
+import { createMoveSettle } from "../world/move-settle";
 import type { BridgeRpcContext } from "./context";
 import { handleCoreRpc } from "./core";
 
@@ -471,6 +471,21 @@ describe("world.core.* answers only the core connection it names", () => {
         cwd: "/workspace/tasks/t-aaaa1111",
         env: { CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER },
       });
+    });
+
+    test("a launch that loses its prompt and its cleanup keeps the task's claim while its terminal may run", async () => {
+      // share-world R2-E1: the terminal was created, handing it the prompt
+      // failed and its kill was not confirmed. Nobody knows it stopped, so
+      // the claim must stay: giving it back would let another run start in
+      // the same worktree beside it.
+      const w = await world({ terminalPut: "refuse", killRefuse: true });
+      const runsOf = taskRuns();
+      await launchOnTask(w, runsOf.shareTasks, {}, broker(w).runBrokers);
+      expect(runs(w)).toHaveLength(1);
+      expect(w.fake.calls.map((c) => c.method)).toContain("terminal.kill");
+      expect(runsOf.seen.map((each) => (each as unknown[])[0])).toEqual([
+        "claim",
+      ]);
     });
 
     test("a refused claim starts nothing and says why", async () => {

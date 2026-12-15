@@ -7,8 +7,8 @@
 import type { Person } from "../../../../shared/shareTasks";
 import { WorldLedger } from "../../world/world-ledger";
 import { composeShareDrivers } from "../drivers/compose";
-import type { DriveLimits } from "../grants/drive-limits";
 import { SharedInputGate } from "../drivers/gate";
+import type { DriveLimits } from "../grants/drive-limits";
 import { shareSource } from "../source";
 import { createShareTaskCommands } from "../tasks/commands";
 import { createShareTaskRuns } from "../tasks/runs";
@@ -18,11 +18,18 @@ export const DEV_A: Person = { world: "a1b2c3d4e5f60718", name: "Dev A" };
 export const DEV_B: Person = { world: "b1b2c3d4e5f60718", name: "Dev B" };
 export const BOX = { connection_id: "share-box", generation: 3 };
 
+/**
+ * A World's clocks: wall time (`now`) and elapsed time (`elapsed`, which
+ * only moves forward and stands still while its computer sleeps). A test that
+ * sets no elapsed time runs both on `now`.
+ */
+export type WorldClock = { now: number; elapsed?: number };
+
 /** One World on the shared container. */
 export function shareWorld(
   box: FakeContainer,
   me: Person,
-  clock: { now: number },
+  clock: WorldClock,
   ids: string[] = [],
   limits: DriveLimits | null = null,
 ) {
@@ -49,6 +56,7 @@ export function shareWorld(
   );
   const ports = {
     now: () => clock.now,
+    elapsed: () => clock.elapsed ?? clock.now,
     person: async () => me,
     generation: hosts.generation,
     host: hosts.host,
@@ -127,9 +135,9 @@ export function shareWorld(
  * Dev A's and Dev B's Worlds on one container holding `checkout-api`, on one
  * clock unless Dev B's computer has its own (`clockB`).
  */
-export function twoWorlds(ids: string[] = [], clockB?: { now: number }) {
+export function twoWorlds(ids: string[] = [], clockB?: WorldClock) {
   const box = fakeContainer({ repositories: ["checkout-api"] });
-  const clock = { now: 1_000 };
+  const clock: WorldClock = { now: 1_000 };
   return {
     box,
     clock,

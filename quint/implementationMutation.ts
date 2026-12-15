@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { Model } from "./traces";
 import { removeRuntimeStartGuard } from "./runtime-start-control";
+import type { Model } from "./traces";
 
 export type ImplementationFault =
   | "binding-duplicate"
@@ -51,7 +51,9 @@ export type ImplementationFault =
   | "identity-end"
   | "identity-conflict"
   | "share-one-run"
+  | "share-false-accept"
   | "share-agent-agreement"
+  | "share-input-refused"
   | "ide-queue"
   | "ide-start-epoch";
 export async function mutateImplementation(
@@ -93,8 +95,12 @@ export async function mutateImplementation(
     "ide-lifecycle": ["ide-queue", "ide-start-epoch"],
     "world-write-path": ["primary", "write-cas", "write-settle-publish"],
     "agent-identity": ["primary", "identity-end", "identity-conflict"],
-    "share-task-ownership": ["primary", "share-one-run"],
-    "share-driver-lock": ["primary", "share-agent-agreement"],
+    "share-task-ownership": ["primary", "share-one-run", "share-false-accept"],
+    "share-driver-lock": [
+      "primary",
+      "share-agent-agreement",
+      "share-input-refused",
+    ],
     "effect-recovery": [
       "primary",
       "effect-authorization",
@@ -182,7 +188,9 @@ export async function mutateImplementation(
                           ? "server/src/world/commands.ts"
                           : name === "agent-identity" && fault === "primary"
                             ? "server/src/world/agent-records.ts"
-                            : owners[name];
+                            : fault === "share-input-refused"
+                              ? "server/src/share/drivers/gate.ts"
+                              : owners[name];
   const original = await readFile(resolve(root, owner), "utf8");
   let contents: string;
   if (name === "claude-tap-lock") {
@@ -352,6 +360,11 @@ export async function mutateImplementation(
         "      if (task.run)\n        return refuse(\n          `${task.run.by.name} is running",
         "      if (false)\n        return refuse(\n          `${task.run.by.name} is running",
       ],
+      // Accept answers stored but changes neither owner nor offer.
+      "share-false-accept": [
+        "      return next(withoutOffer(task), {\n        owner: me,",
+        "      return next(task, {\n        owner: task.owner,",
+      ],
     };
     const [guard, replacement] = guards[fault]!;
     assert.equal(original.split(guard).length, 2, `${fault} target changed`);
@@ -367,6 +380,11 @@ export async function mutateImplementation(
       "share-agent-agreement": [
         "  if (samePerson(run.owner, me)) return null;",
         "  return null;",
+      ],
+      // The input check refuses everything, the driver's own input too.
+      "share-input-refused": [
+        "    return driveRefusal(entry ?? {}, ports.me(), hold.scopes, occupant);",
+        '    return "refused";',
       ],
     };
     const [guard, replacement] = guards[fault]!;
