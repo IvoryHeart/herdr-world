@@ -1,9 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { constants } from "node:fs";
 import { lstat, mkdtemp, open, rm } from "node:fs/promises";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, join } from "node:path";
 import { imageMimeForPath, isHtmlPath } from "../../../../shared/filePreview";
 import type { WorldShareKind } from "../../../../shared/worldShares";
+import {
+  closeFd,
+  fileIdentity,
+  LinkFreeOpenError,
+  openWithoutLinks,
+  plainPath,
+  readFd,
+  statFd,
+} from "./opened";
 import {
   openPrivateUploadRoot,
   sanitizeTerminalUploadName,
@@ -14,7 +22,9 @@ import {
  * attachments use (http/terminal-upload.ts): each copy in its own
  * `upload-*` folder, so the store's retention sweep removes it with the
  * rest. Only the file the agent named is read, opened without following a
- * link, and only a regular file within the size limit is copied.
+ * link in any part of its path, and only a regular file within the size
+ * limit is copied. Serving reopens the copy the same way and checks it is
+ * the very file copied.
  */
 
 /** Why a file cannot be shared, in words for the agent. */
@@ -25,6 +35,8 @@ export type ShareStore = {
   maxBytes: number;
   retentionMs: number;
   now(): number;
+  /** @internal Test seam: awaited after each folder, and the file, opens. */
+  paused?(opened: string): Promise<void>;
 };
 
 export type StoredCopy = {
@@ -34,6 +46,8 @@ export type StoredCopy = {
   type: string;
   kind: WorldShareKind;
   stored: string;
+  /** The copy's device and inode: only this file is ever served. */
+  stored_id: string;
   source: string;
 };
 
@@ -73,47 +87,52 @@ const sizeWords = (bytes: number) =>
 
 /**
  * Copies one named file into the store. `path` must be absolute (the CLI
- * resolves it in the agent's own folder). The last part must not be a
- * symbolic link: its target was not named, so it is never followed.
+ * resolves it in the agent's own folder). No part of it may be a symbolic
+ * link: a link's target was not named, so it is never followed.
  */
 export async function copySharedFile(
   path: string,
   store: ShareStore,
 ): Promise<StoredCopy> {
-  if (!isAbsolute(path) || path.includes("\0") || path.length > 4096)
+  if (!plainPath(path))
     throw new ShareRefusal(`${path}: not an absolute file path`);
   let source;
   try {
-    source = await open(
-      path,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
+    source = await openWithoutLinks(path, store.paused);
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const { code, part } =
+      error instanceof LinkFreeOpenError
+        ? error
+        : { code: "error", part: "file" };
     throw new ShareRefusal(
-      code === "ENOENT" || code === "ENOTDIR"
-        ? `${path}: no such file`
-        : code === "ELOOP" || code === "EMLINK"
-          ? `${path}: is a symbolic link; share the file it points to by its own path`
-          : code === "EACCES" || code === "EPERM"
-            ? `${path}: World cannot read it`
-            : code === "EISDIR"
-              ? `${path}: is a folder; share the files in it one by one`
-              : `${path}: cannot be opened (${code ?? "error"})`,
+      part === "folder" && (code === "ENOTDIR" || code === "ELOOP")
+        ? `${path}: a folder in this path is a symbolic link or not a folder; name the file by its real path`
+        : code === "ENOENT" || code === "ENOTDIR"
+          ? `${path}: no such file`
+          : code === "ELOOP" || code === "EMLINK"
+            ? `${path}: is a symbolic link or inside one; share the file by its real path`
+            : code === "EACCES" || code === "EPERM"
+              ? `${path}: World cannot read it`
+              : code === "EISDIR"
+                ? `${path}: is a folder; share the files in it one by one`
+                : code === "ENOSYS"
+                  ? `${path}: World cannot open files safely on this system`
+                  : `${path}: cannot be opened (${code})`,
     );
   }
   let directory: string | undefined;
   try {
-    const info = await source.stat();
+    await store.paused?.(path);
+    const info = await statFd(source);
     if (info.isDirectory())
       throw new ShareRefusal(
         `${path}: is a folder; share the files in it one by one`,
       );
     if (!info.isFile())
       throw new ShareRefusal(`${path}: is not a regular file`);
-    if (info.size > store.maxBytes)
+    if (info.size > BigInt(store.maxBytes))
       throw new ShareRefusal(
-        `${path}: too large (${sizeWords(info.size)}; the limit is ${sizeWords(store.maxBytes)})`,
+        `${path}: too large (${sizeWords(Number(info.size))}; the limit is ${sizeWords(store.maxBytes)})`,
       );
     const root = await openPrivateUploadRoot(
       store.root,
@@ -125,10 +144,11 @@ export async function copySharedFile(
     const stored = join(directory, name);
     const copy = await open(stored, "wx", 0o600);
     let size = 0;
+    let identity;
     try {
       const buffer = Buffer.allocUnsafe(1024 * 1024);
       for (;;) {
-        const { bytesRead } = await source.read(buffer, 0, buffer.length, null);
+        const bytesRead = await readFd(source, buffer);
         if (!bytesRead) break;
         size += bytesRead;
         // The file may grow while it is copied.
@@ -138,6 +158,7 @@ export async function copySharedFile(
           );
         await copy.write(buffer, 0, bytesRead);
       }
+      identity = fileIdentity(await copy.stat({ bigint: true }));
     } finally {
       await copy.close();
     }
@@ -147,29 +168,29 @@ export async function copySharedFile(
       size,
       ...shareType(name),
       stored,
+      stored_id: identity,
       source: path,
     };
     directory = undefined;
     return result;
   } finally {
-    await source.close();
+    await closeFd(source);
     if (directory) await rm(directory, { recursive: true, force: true });
   }
 }
 
 /**
- * The copy, if it is still World's own file in the store: a path the
- * record names inside the store, not a link, a regular file.
+ * The store's own retention sweep (openPrivateUploadRoot) on World's
+ * schedule, whether or not any runtime uploads: an expired share's copy
+ * leaves even when nothing else is uploaded. A store not made yet stays so.
  */
-export async function storedCopy(stored: string, root: string) {
-  if (!stored.startsWith(`${root}/upload-`) || stored.includes("/../"))
-    return null;
+export async function sweepUploads(store: ShareStore) {
   try {
-    const info = await lstat(stored);
-    return info.isFile() && !info.isSymbolicLink() ? info : null;
+    await lstat(store.root);
   } catch {
-    return null;
+    return;
   }
+  await openPrivateUploadRoot(store.root, store.retentionMs, store.now());
 }
 
 /** Removes copies whose records failed to save. */

@@ -1,4 +1,5 @@
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseCommandArgs, UsageError } from "../../cli/command";
 import {
   SHARE_CAPTION_LIMIT,
@@ -20,7 +21,9 @@ shows it: pictures inline, HTML and PDF in a viewer, anything else as a
 download. The copy expires; the file itself is never changed or removed.
 
 Only the files you name are copied: no folders and no symbolic links (name
-the file a link points to). World must see this command run in an agent's
+the file a link points to). A linked folder in the path is resolved here,
+where you run the command; World then opens the path without following any
+link. World must see this command run in an agent's
 terminal on the computer World runs on; an agent on another computer cannot
 share files yet. To share a file named "ls", write ./ls.
 
@@ -28,6 +31,20 @@ share files yet. To share a file named "ls", write ./ls.
   share ls        the files you shared, newest first, and whether each expired
 
 A refusal exits 3; a malformed command exits 2.`;
+
+/**
+ * The absolute path the agent names: its folder's real path (a temporary
+ * folder is often reached through a link) and the file's own name, which
+ * stays as written, so a file that is itself a link is still refused.
+ */
+function namedPath(path: string) {
+  const absolute = resolve(path);
+  try {
+    return join(realpathSync(dirname(absolute)), basename(absolute));
+  } catch {
+    return absolute;
+  }
+}
 
 function parseShareArgs(args: string[]) {
   if (args[0] === "ls") {
@@ -54,7 +71,7 @@ function parseShareArgs(args: string[]) {
     command: "share",
     // Resolved here, in the agent's own folder: World reads only these paths.
     params: {
-      paths: positionals.map((path) => resolve(path)),
+      paths: positionals.map(namedPath),
       ...(caption !== undefined ? { caption } : {}),
     },
     json: values.json as boolean,

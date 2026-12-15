@@ -17,7 +17,8 @@ and is not available in World, and SHALL offer **Share to Chat**.
 World SHALL copy a natively sent file only when the owner chooses Share to
 Chat, only on the agent's own connection and current runtime generation on
 World's own computer, and only for a path the host's Library recorded for that
-call. It SHALL NOT copy it on its own.
+call, with the caption and time the card showed. A later send or change of the
+file SHALL NOT stand in for the one shown. It SHALL NOT copy it on its own.
 
 #### Scenario: The owner shares a native send
 
@@ -28,3 +29,8 @@ call. It SHALL NOT copy it on its own.
 
 - **WHEN** a Share to Chat request names a path or pane the Library has no native send for
 - **THEN** World refuses and copies nothing
+
+#### Scenario: The agent sent the file again
+
+- **WHEN** the Library's record of that file now has another caption or time than the card the owner chose
+- **THEN** World refuses as stale and copies nothing

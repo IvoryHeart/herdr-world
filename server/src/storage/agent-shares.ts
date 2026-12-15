@@ -13,15 +13,18 @@ import { declareData } from "./catalog";
  * server/src/features/shares/store.ts) and the file it was copied from;
  * views get the published form (shared/worldShares.ts) without either path.
  *
- * Past AGENT_SHARE_LIMIT records for one agent the oldest go first. Only
- * the record goes: its copy leaves the upload store at `expires_at` anyway,
- * and the file at its source is never touched.
+ * An agent keeps at most AGENT_SHARE_LIMIT records. Past it only expired
+ * records go, oldest first (their copies have left the upload store); a
+ * share that would need a live record to go is refused instead. The file at
+ * its source is never touched.
  */
-export type AgentShare = Omit<WorldShare, "agent_id"> & {
+export type AgentShare = Omit<WorldShare, "agent_id" | "state"> & {
   connection_id: string;
   terminal_id: string;
   /** The copy in World's upload store. */
   stored: string;
+  /** The copy's device, inode and change time when World made it. */
+  stored_id: string;
   /** The absolute path the file was copied from. */
   source: string;
 };
@@ -31,6 +34,8 @@ const SHARE_RECORD_BYTES = 4096;
 
 const runtimeId = (value: unknown) =>
   typeof value === "string" && value.length > 0 && value.length <= 512;
+const fileId = (value: unknown) =>
+  typeof value === "string" && /^\d{1,24}:\d{1,24}:\d{1,30}$/.test(value);
 const path = (value: unknown) =>
   typeof value === "string" &&
   value.startsWith("/") &&
@@ -44,13 +49,16 @@ const path = (value: unknown) =>
 export function agentShare(body: unknown): AgentShare {
   const value = body as Record<string, unknown> | null;
   const published = parseWorldShare(
-    value && typeof value === "object" ? { ...value, agent_id: "a" } : null,
+    value && typeof value === "object"
+      ? { ...value, agent_id: "a", state: "shared" }
+      : null,
   );
   if (
     !published ||
     !runtimeId(value!.connection_id) ||
     !runtimeId(value!.terminal_id) ||
     !path(value!.stored) ||
+    !fileId(value!.stored_id) ||
     !path(value!.source)
   )
     throw new Error("expected a shared file");
@@ -70,6 +78,7 @@ export function agentShare(body: unknown): AgentShare {
     connection_id: value!.connection_id as string,
     terminal_id: value!.terminal_id as string,
     stored: value!.stored as string,
+    stored_id: value!.stored_id as string,
     source: value!.source as string,
   };
 }
@@ -86,16 +95,29 @@ export const agentShareField = declareData({
   syncScope: ["world"],
 });
 
-/** New shares from one terminal, saved on the agent seated there. */
+/**
+ * New shares from one terminal, saved on `agent`: only while it is still
+ * the one live agent seated there, so a seat replaced while the files were
+ * copied saves nothing.
+ */
 export type AgentShareOperation = {
   type: "shares";
   connection_id: string;
   terminal_id: string;
+  agent: string;
   shares: AgentShare[];
 };
 
-/** One agent's records after a write, newest first; `agent` null when unseated. */
-export type AgentSharesWrite = { agent: string | null; shares: AgentShare[] };
+/**
+ * One agent's records after a write, newest first. `agent` is null when
+ * that agent is no longer seated there; `full` when the agent already has
+ * AGENT_SHARE_LIMIT records that have not expired. Neither saves anything.
+ */
+export type AgentSharesWrite = {
+  agent: string | null;
+  shares: AgentShare[];
+  full?: true;
+};
 
 function agentSharesOf(db: Database, agent: string): AgentShare[] {
   return (
@@ -136,8 +158,14 @@ export function writeAgentShares(
     .all(operation.connection_id, operation.terminal_id) as {
     agent: string;
   }[];
-  if (agents.length !== 1) return { agent: null, shares: [] };
-  const agent = agents[0]!.agent;
+  if (agents.length !== 1 || agents[0]!.agent !== operation.agent)
+    return { agent: null, shares: [] };
+  const agent = operation.agent;
+  const live = agentSharesOf(db, agent).filter(
+    (share) => share.expires_at > at,
+  ).length;
+  if (live + operation.shares.length > AGENT_SHARE_LIMIT)
+    return { agent, shares: [], full: true };
   for (const share of operation.shares) {
     const value = agentShare(share);
     if (
@@ -153,13 +181,14 @@ export function writeAgentShares(
       `INSERT INTO facts(entity_id,field,item,value,revision,updated_at) VALUES(?,'share',?,?,1,?)`,
     ).run(agent, value.id, body, at);
   }
-  // Past the limit, the oldest records go first.
+  // Past the limit, the oldest expired records go; a live one never does.
   db.query(
     `DELETE FROM facts WHERE entity_id=? AND field='share' AND item IN (
        SELECT item FROM facts WHERE entity_id=? AND field='share'
-       ORDER BY json_extract(value,'$.shared_at') DESC, item DESC
-       LIMIT -1 OFFSET ?)`,
-  ).run(agent, agent, AGENT_SHARE_LIMIT);
+         AND json_extract(value,'$.expires_at')<=?
+       ORDER BY json_extract(value,'$.shared_at') ASC, item ASC
+       LIMIT max(0, (SELECT count(*) FROM facts WHERE entity_id=? AND field='share') - ?))`,
+  ).run(agent, agent, at, agent, AGENT_SHARE_LIMIT);
   return { agent, shares: agentSharesOf(db, agent) };
 }
 

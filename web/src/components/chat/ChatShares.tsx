@@ -1,4 +1,12 @@
-import { Download, FileText, Globe, Paperclip, X } from "lucide-react";
+import {
+  Download,
+  FileText,
+  Globe,
+  ImageOff,
+  Paperclip,
+  RotateCw,
+  X,
+} from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -12,7 +20,6 @@ import {
   worldShareUrl,
   type WorldShare,
 } from "../../../../shared/worldShares";
-import { clock } from "../../clock";
 import { agentAt, agentShares } from "../../world/agentShares";
 import { worldRuntimeStore } from "../../world/runtimeStore";
 import "./chatShares.css";
@@ -35,9 +42,14 @@ export function useChatShares(
   return useMemo(() => agentShares(shares, agent), [agent, shares]);
 }
 
-type Viewing = { share: WorldShare } | null;
+type Viewing = { id: string } | null;
 
-/** The full-size picture, page or PDF over the conversation; Escape closes. */
+const EXPIRED = "Expired: the agent can share it again";
+
+/**
+ * The full-size picture, page or PDF over the conversation; Escape closes.
+ * It follows World's record: once the copy expires it shows that instead.
+ */
 function ShareViewer({
   share,
   onClose,
@@ -58,6 +70,7 @@ function ShareViewer({
     return () => window.removeEventListener("keydown", keydown, true);
   }, [onClose]);
   const url = worldShareUrl(share.id);
+  const expired = share.state === "expired";
   return (
     <div
       className="chat-share-viewer"
@@ -72,13 +85,15 @@ function ShareViewer({
         <span className="chat-share-viewer-name" title={share.name}>
           {share.name}
         </span>
-        <a
-          className="chat-share-action"
-          href={worldShareUrl(share.id, true)}
-          download={share.name}
-        >
-          <Download size={14} aria-hidden="true" /> Download
-        </a>
+        {expired ? null : (
+          <a
+            className="chat-share-action"
+            href={worldShareUrl(share.id, true)}
+            download={share.name}
+          >
+            <Download size={14} aria-hidden="true" /> Download
+          </a>
+        )}
         <button
           ref={close}
           type="button"
@@ -89,8 +104,10 @@ function ShareViewer({
           <X size={16} aria-hidden="true" />
         </button>
       </div>
-      <div className="chat-share-viewer-body">
-        {share.kind === "image" ? (
+      <div className="chat-share-viewer-body" data-share-state={share.state}>
+        {expired ? (
+          <p className="chat-share-viewer-note">{EXPIRED}</p>
+        ) : share.kind === "image" ? (
           <img src={url} alt={share.name} />
         ) : share.kind === "html" ? (
           // Served sandboxed too (features/shares): no script, no request out.
@@ -106,25 +123,57 @@ function ShareViewer({
 
 function ShareFile({
   share,
-  expired,
   onOpen,
 }: {
   share: WorldShare;
-  expired: boolean;
   onOpen(share: WorldShare): void;
 }) {
+  // A picture that does not load is not an expired one: its copy may still
+  // download, and Retry asks again.
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const meta = `${shareSizeText(share.size)} · ${share.type.split(";")[0]}`;
-  if (expired || failed)
+  const download = (label: string | null) => (
+    <a
+      className="chat-share-action"
+      href={worldShareUrl(share.id, true)}
+      download={share.name}
+      aria-label={`Download ${share.name}`}
+    >
+      <Download size={14} aria-hidden="true" />
+      {label}
+    </a>
+  );
+  if (share.state === "expired")
     return (
       <div className="chat-share-file is-expired" data-share-state="expired">
         <Paperclip size={14} aria-hidden="true" />
         <span className="chat-share-name" title={share.name}>
           {share.name}
         </span>
-        <span className="chat-share-meta">
-          Expired: the agent can share it again
+        <span className="chat-share-meta">{EXPIRED}</span>
+      </div>
+    );
+  if (share.kind === "image" && failed)
+    return (
+      <div className="chat-share-file" data-share-state="unavailable">
+        <ImageOff size={16} aria-hidden="true" />
+        <span className="chat-share-name" title={share.name}>
+          {share.name}
         </span>
+        <span className="chat-share-meta">Preview unavailable</span>
+        <button
+          type="button"
+          className="chat-share-action"
+          aria-label={`Retry the preview of ${share.name}`}
+          onClick={() => {
+            setFailed(false);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          <RotateCw size={14} aria-hidden="true" />
+        </button>
+        {download(null)}
       </div>
     );
   if (share.kind === "image")
@@ -136,6 +185,7 @@ function ShareFile({
           aria-label={`Open ${share.name} full size`}
         >
           <img
+            key={attempt}
             src={worldShareUrl(share.id)}
             alt={share.name}
             loading="lazy"
@@ -167,15 +217,7 @@ function ShareFile({
           Open
         </button>
       ) : null}
-      <a
-        className="chat-share-action"
-        href={worldShareUrl(share.id, true)}
-        download={share.name}
-        aria-label={`Download ${share.name}`}
-      >
-        <Download size={14} aria-hidden="true" />
-        {share.kind === "file" ? " Download" : null}
-      </a>
+      {download(share.kind === "file" ? " Download" : null)}
     </div>
   );
 }
@@ -189,7 +231,6 @@ function ShareGroup({
   onOpen(share: WorldShare): void;
 }) {
   const first = shares[0]!;
-  const now = clock.now();
   return (
     <div
       className="chat-share"
@@ -203,12 +244,7 @@ function ShareGroup({
         <p className="chat-share-caption">{first.caption}</p>
       ) : null}
       {shares.map((share) => (
-        <ShareFile
-          key={share.id}
-          share={share}
-          expired={now >= share.expires_at}
-          onOpen={onOpen}
-        />
+        <ShareFile key={share.id} share={share} onOpen={onOpen} />
       ))}
     </div>
   );
@@ -232,15 +268,18 @@ export function useChatShareCards(shares: readonly WorldShare[]) {
       key: `share:${group[0]!.id}`,
       at: new Date(group[0]!.shared_at).toISOString(),
       node: (
-        <ShareGroup shares={group} onOpen={(share) => setViewing({ share })} />
+        <ShareGroup
+          shares={group}
+          onOpen={(share) => setViewing({ id: share.id })}
+        />
       ),
     }));
   }, [shares]);
-  // A share that left the publication closes its viewer.
-  const open =
-    viewing && shares.some((share) => share.id === viewing.share.id)
-      ? viewing.share
-      : null;
+  // The viewer shows World's current record: a share that left the
+  // publication closes it, one that expired says so.
+  const open = viewing
+    ? (shares.find((share) => share.id === viewing.id) ?? null)
+    : null;
   // Above every view's stacking context, on desktop and phone alike.
   const viewer = open
     ? createPortal(

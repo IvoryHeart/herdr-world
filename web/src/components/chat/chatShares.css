@@ -157,3 +157,11 @@
   border-radius: 6px;
   background: #fff;
 }
+
+.chat-share-viewer-note {
+  margin: 0;
+  padding: 16px;
+  border-radius: 6px;
+  background: var(--panel, #1b1b1f);
+  color: var(--text, inherit);
+}

@@ -28,7 +28,8 @@ this recent attribution is not a complete audit and has no CLI undo.
   shot.png --caption "Before vs after". It appears in your conversation in
   World's Chat, pictures inline; a path in your reply is only text the owner
   may not be able to open. Your harness's own send-file tool reaches only its
-  own client. share ls lists what you shared and whether it expired.
+  own client. Only an agent on the computer World runs on can share; World
+  refuses others. share ls lists what you shared and whether it expired.
 - Say what you are doing now: herdr-world task-summary "Checking the login fix".
   This sets an expiring label for your exact current Herdr agent session,
   shown on your desk/card. Keep it under 80 characters and omit secrets.

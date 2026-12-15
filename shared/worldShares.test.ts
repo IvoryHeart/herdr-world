@@ -17,6 +17,7 @@ const share: WorldShare = {
   by: "agent",
   shared_at: 1,
   expires_at: 2,
+  state: "shared",
 };
 
 test("the replica keeps only well-formed shares, and never a path", () => {
@@ -28,9 +29,15 @@ test("the replica keeps only well-formed shares, and never a path", () => {
       { ...share, kind: "script" },
       { ...share, by: "someone" },
       { ...share, caption: "" },
+      // World says whether the copy is still served; a view never guesses.
+      { ...share, state: undefined },
+      { ...share, state: "gone" },
       { ...share, stored: "/tmp/x", source: "/work/x" },
     ]),
   ).toEqual([share, share]);
+  expect(parseWorldShares([{ ...share, state: "expired" }])).toEqual([
+    { ...share, state: "expired" },
+  ]);
 });
 
 test("links stay on World's origin and sizes read plainly", () => {

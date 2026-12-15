@@ -28,16 +28,24 @@ export type WorldShare = {
   shared_at: number;
   /** When the copy leaves World's upload store; the file at its source stays. */
   expires_at: number;
+  /**
+   * Whether World still serves the copy, by World's clock: World publishes
+   * the change when the copy expires, so no view reads its own clock.
+   */
+  state: WorldShareState;
 };
+
+type WorldShareState = "shared" | "expired";
 
 /** Files one `share` names. */
 export const SHARE_FILES_LIMIT = 10;
 /** Characters in one caption. */
 export const SHARE_CAPTION_LIMIT = 500;
-/** Records kept per agent; past it the oldest go first (their copies expire anyway). */
+/**
+ * Records kept, and published, per agent: past it the oldest expired ones
+ * go, and a share that would need a live one to go is refused.
+ */
 export const AGENT_SHARE_LIMIT = 50;
-/** Records World publishes, newest first, across live agents. */
-export const PUBLISHED_SHARE_LIMIT = 200;
 
 /** Where World serves a shared file (behind its login). */
 export const WORLD_SHARE_PATH = "/api/world/shares/";
@@ -72,7 +80,8 @@ export function parseWorldShare(value: unknown): WorldShare | null {
     !(item.caption === null || text(item.caption, SHARE_CAPTION_LIMIT)) ||
     (item.by !== "agent" && item.by !== "owner") ||
     !count(item.shared_at) ||
-    !count(item.expires_at)
+    !count(item.expires_at) ||
+    (item.state !== "shared" && item.state !== "expired")
   )
     return null;
   return {
@@ -86,6 +95,7 @@ export function parseWorldShare(value: unknown): WorldShare | null {
     by: item.by,
     shared_at: item.shared_at as number,
     expires_at: item.expires_at as number,
+    state: item.state,
   };
 }
 

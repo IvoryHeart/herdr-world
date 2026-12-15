@@ -157,7 +157,11 @@ import { WorldFinishes, type TurnStore } from "./world-finishes";
 import { WorldDeskRegistry } from "./desk-state";
 import { handleDeskRpc } from "../features/desk/rpc";
 import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
-import type { WorldShare } from "../../../shared/worldShares";
+import {
+  AGENT_SHARE_LIMIT,
+  SHARE_FILES_LIMIT,
+  type WorldShare,
+} from "../../../shared/worldShares";
 import { agentAt, agentShares } from "../../../web/src/world/agentShares";
 import { feature as sharesFeature } from "../features/shares/register";
 import { cli as sharesCli } from "../features/shares/cli";
@@ -5174,7 +5178,7 @@ test("one agent: Town, Desk, Board and the CLI show the same record per agent ID
 // Shared files (#1837): an agent's share is saved on its World agent and
 // published once as `shares`; Chat in every browser (the Inspector in Town,
 // Desk and Board) and the CLI's `share ls` read the same records.
-test("shares: one share shows alike in every browser's Chat and the CLI, under the agent that shared it", async () => {
+test("shares: each agent's shares show alike in every browser's Chat and the CLI; a busy agent never pushes out a quiet one's", async () => {
   const database = join(root, "world.sqlite");
   const store = agentStore(database);
   const files = mkdtempSync(join(tmpdir(), "world-shares-"));
@@ -5195,34 +5199,62 @@ test("shares: one share shows alike in every browser's Chat and the CLI, under t
       seat: { connection_id: string; terminal_id: string } | null;
     }[];
   };
-  // The agent on this computer's Herdr TUI shares a picture.
+  // The agents on this computer's Herdr TUI and local herdr-core share.
   const agent = reply.agents!.find((one) => one.seat?.connection_id === "tui")!;
+  const quiet = reply.agents!.find(
+    (one) => one.seat?.connection_id === "core",
+  )!;
+  const lease = (runtime: object) => ({
+    generation: 1,
+    isCurrent: () => true,
+    runtime,
+  });
   const local = {
     has: (id: string) => id === "tui",
-    readyRuntimeLease: () => ({
-      generation: 1,
-      isCurrent: () => true,
-      runtime: { sshHost: () => undefined },
-    }),
+    readyRuntimeLease: () => lease({ sshHost: () => undefined }),
   };
+  const core = {
+    has: (id: string) => id === "core",
+    readyRuntimeLease: () => lease({ local: true }),
+  };
+  let moment = 1_000;
   const sharesApi = (late.api = sharesFeature.create(
     testFeatureKernel({
       storage: { agents: store.port } as unknown as FeatureKernel["storage"],
       connections: () => local as never,
-      core: () => ({ has: () => false }) as never,
+      core: () => core as never,
       config: { host: "127.0.0.1", port: 8787 } as FeatureKernel["config"],
+      // Each read a millisecond later: every share has its own time.
+      clock: { now: () => (moment += 1), monotonic: () => moment },
     }),
     (() => ({ list: async () => ({ artefacts: [] }) })) as never,
   ).api);
-  const actor = {
+  const actorOf = (seat: { connection_id: string; terminal_id: string }) => ({
     label: "claude",
     verified: true,
-    connection_id: "tui",
-    terminal_id: agent.seat!.terminal_id,
-  };
+    connection_id: seat.connection_id,
+    connection_generation: 1,
+    terminal_id: seat.terminal_id,
+  });
+  const actor = actorOf(agent.seat!);
+  const quietActor = actorOf(quiet.seat!);
   const shot = join(files, "shot.png");
   writeFileSync(shot, "png");
+  // The quiet agent shares once, first; the busy one then fills its limit.
+  const quietShare = (await sharesApi.share(quietActor, [shot], null))
+    .shares[0]!;
   const { shares } = await sharesApi.share(actor, [shot], "Before vs after");
+  const busy = Array.from({ length: AGENT_SHARE_LIMIT - 1 }, (_, i) => {
+    const path = join(files, `busy-${i}.txt`);
+    writeFileSync(path, String(i));
+    return path;
+  });
+  for (let i = 0; i < busy.length; i += SHARE_FILES_LIMIT)
+    await sharesApi.share(actor, busy.slice(i, i + SHARE_FILES_LIMIT), null);
+  // At its limit of live records, the busy agent is refused, plainly.
+  await expect(sharesApi.share(actor, [shot], null)).rejects.toThrow(
+    `already has ${AGENT_SHARE_LIMIT} shared files`,
+  );
   const replicas = [browser(world.reply), browser(world.reply)];
   for (const replica of replicas) await replica.refresh();
   // Each browser's Chat for each agent on the TUI: only the sharer's.
@@ -5242,20 +5274,46 @@ test("shares: one share shows alike in every browser's Chat and the CLI, under t
         ]),
     );
   });
-  expect(chats[0]![agent.agent_id]).toEqual(["shot.png image Before vs after"]);
+  expect(chats[0]![agent.agent_id]).toHaveLength(AGENT_SHARE_LIMIT);
+  expect(chats[0]![agent.agent_id]!.at(-1)).toBe(
+    "shot.png image Before vs after",
+  );
   expect(chats[1]).toEqual(chats[0]);
+  // The quiet agent's one share is still in its Chat in every browser.
+  const quietChat = replicas.map((replica) => {
+    const state = replica.get();
+    const pane = state.connections
+      .find((one) => one.connectionId === "core")
+      ?.snapshot?.panes.find((one) => one.agent_id === quiet.agent_id);
+    return agentShares(state.shares, agentAt(state, "core", pane?.pane_id)).map(
+      (share) => share.id,
+    );
+  });
+  expect(quietChat).toEqual([[quietShare.id], [quietShare.id]]);
   // No published record carries a path.
   expect(JSON.stringify(replicas[0]!.get().shares)).not.toContain(files);
-  // The CLI's share ls lists the same record for the same agent.
-  const listed = (await sharesCli[0]!.handlers["share ls"]!({
-    params: {},
-    actor,
-    get: (() => sharesApi) as never,
-    recheck: () => {},
-  })) as { shares: { id: string; agent_id: string; state: string }[] };
-  expect(listed.shares.map((one) => [one.id, one.agent_id, one.state])).toEqual(
-    [[shares[0]!.id, agent.agent_id, "shared"]],
-  );
+  // The CLI's share ls lists the same records for each agent as Chat.
+  const ls = async (who: typeof actor) =>
+    (
+      (await sharesCli[0]!.handlers["share ls"]!({
+        params: {},
+        actor: who,
+        get: (() => sharesApi) as never,
+        recheck: () => {},
+      })) as { shares: { id: string; agent_id: string; state: string }[] }
+    ).shares;
+  const chatIds = (id: string) =>
+    agentShares(replicas[0]!.get().shares, id).map((share) => share.id);
+  const busyListed = await ls(actor);
+  expect(busyListed.map((one) => one.id)).toEqual(chatIds(agent.agent_id));
+  expect(busyListed.at(-1)).toMatchObject({
+    id: shares[0]!.id,
+    agent_id: agent.agent_id,
+    state: "shared",
+  });
+  expect((await ls(quietActor)).map((one) => [one.id, one.state])).toEqual([
+    [quietShare.id, "shared"],
+  ]);
   expect(world.writes).toEqual([]);
   store.close();
   rmSync(files, { recursive: true, force: true });

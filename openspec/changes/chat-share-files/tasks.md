@@ -11,3 +11,12 @@
 - [x] 2.1 Chat shows share cards from the published replica: inline picture, full-size viewer, PDF/HTML viewer, download and expired cards.
 - [x] 2.2 Browser acceptance at 1280px and 390px (`web/src/components/chat/ChatShares.quick.browser.test.ts`).
 - [x] 2.3 A native send card offers Share to Chat.
+
+## 3. Review fixes
+
+- [x] 3.1 Admit a share for the exact generation and seated agent before opening files; recheck before saving; save only on that agent (`server/src/features/shares/register.test.ts`, `server/src/storage/agent-shares.test.ts`).
+- [x] 3.2 Open sources and copies without following a link in any part of the path; serve only the identified copy from its opened descriptor (`server/src/features/shares/store.test.ts`, `server/src/features/shares/register.test.ts`).
+- [x] 3.3 Sweep the upload store on World's own schedule and publish expiry as `state` (`server/src/features/shares/register.test.ts`, `web/src/components/chat/ChatShares.quick.browser.test.ts`).
+- [x] 3.4 Seal shared pages without outside requests; check the PDF viewer reads the document (`web/src/components/chat/ChatShares.quick.browser.test.ts`).
+- [x] 3.5 Publish per agent without a global cap; refuse at 50 live records (`server/src/world/world-cross-view.test.ts`, `server/src/storage/agent-shares.test.ts`).
+- [x] 3.6 Share to Chat refuses a send other than the one the card showed (`server/src/features/shares/register.test.ts`).

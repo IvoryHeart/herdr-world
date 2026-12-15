@@ -953,7 +953,8 @@ export function createAgentsPort(
         agent: null,
         shares: [],
       };
-      if (result.agent) shares.set(result.agent, result.shares);
+      // A refused write (seat replaced, or at the limit) changed nothing.
+      if (result.agent && !result.full) shares.set(result.agent, result.shares);
       return structuredClone(result);
     },
     close: () => {

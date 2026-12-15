@@ -79,8 +79,7 @@ import {
   type createShipyardHttp,
 } from "../shipyard/http";
 import type { ShipyardService } from "../shipyard/service";
-import { serveShare } from "../features/shares/serve";
-import type { SharesService } from "../features/shares/register";
+import { serveShare, type ShareCopies } from "../features/shares/serve";
 
 /** Why World closed a browser's IDE socket; the server may run on. */
 const IDE_SOCKET_CLOSED = "World disconnected from the IDE server";
@@ -111,7 +110,7 @@ export type ListenerDeps = {
   officeObservability: ReturnType<typeof createOfficeObservabilityHttpHandler>;
   sources: ReturnType<typeof createSourcesHttpHandler>;
   /** Files agents shared, under `/api/world/shares/` (features/shares). */
-  shares?: Pick<SharesService, "copy">;
+  shares?: ShareCopies;
   /** Installed web IDEs proxied under `/ide/<instance>/` (Code view). */
   ide?: IdeService;
   weatherCli?: Parameters<typeof handleWeatherCliEndpoint>[2]["handle"];

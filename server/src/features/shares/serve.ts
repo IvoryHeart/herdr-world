@@ -3,8 +3,65 @@ import {
   downloadContentDisposition,
   inlineContentDisposition,
 } from "../../workspace/file-paths";
-import { HTML_PREVIEW_CSP } from "../../workspace/html-preview";
-import type { SharesService } from "./register";
+import type { WorldShare } from "../../../../shared/worldShares";
+import { closeFd, readFd } from "./opened";
+
+/** What the route asks of the shares feature (register.ts `copy`). */
+export type ShareCopies = {
+  copy(id: string): Promise<
+    | {
+        share: Pick<WorldShare, "name" | "type" | "kind">;
+        size: number;
+        fd: number;
+      }
+    | "missing"
+    | "expired"
+    | "gone"
+  >;
+};
+
+/**
+ * A shared page: no script, an origin of its own, and nothing fetched from
+ * anywhere: only its own inline styles and embedded (data:) pictures, fonts
+ * and media. Stricter than Files' preview, which may load HTTPS styles.
+ */
+const SHARED_HTML_CSP =
+  "sandbox; default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'";
+/** A shared picture or download: the same, as an SVG may carry markup. */
+const SHARED_FILE_CSP =
+  "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+
+/**
+ * The opened copy's bytes, read from its descriptor, which closes at the
+ * end, on an error, or when the client goes away.
+ */
+function streamOf(fd: number, size: number) {
+  let left = size;
+  let open = true;
+  const close = async () => {
+    if (!open) return;
+    open = false;
+    await closeFd(fd);
+  };
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const buffer = new Uint8Array(Math.min(left, 256 * 1024));
+        const read = buffer.length ? await readFd(fd, buffer) : 0;
+        left -= read;
+        if (read) controller.enqueue(buffer.subarray(0, read));
+        if (!read || left <= 0) {
+          await close();
+          controller.close();
+        }
+      } catch (error) {
+        await close();
+        controller.error(error);
+      }
+    },
+    cancel: close,
+  });
+}
 
 const plain = (status: number, text: string) =>
   new Response(text, {
@@ -22,12 +79,13 @@ const plain = (status: number, text: string) =>
  * or null for another path. IDs are plain hex, so a request that needs
  * decoding is not one. A plain file, or `?download=1`, downloads; others open
  * inline. An agent's page or picture never runs on World's origin: no script,
- * no request out, an origin of its own (as Files' previews). Chrome shows no
- * PDF in a sandbox, so a PDF has none. The service, not the feature, serves
- * it: the storage worker loads every feature's registration.
+ * no request out, an origin of its own. Chrome shows no PDF in a sandbox, so
+ * a PDF has none. The bytes come from the copy the feature opened and
+ * checked, never from a second lookup of its path. The service, not the
+ * feature, serves it: the storage worker loads every feature's registration.
  */
 export async function serveShare(
-  shares: Pick<SharesService, "copy">,
+  shares: ShareCopies,
   req: Request,
   pathname: string,
 ): Promise<Response | null> {
@@ -41,7 +99,12 @@ export async function serveShare(
       410,
       "This shared file has expired. The agent can share it again.",
     );
-  const { share, size } = copy;
+  if (copy === "gone")
+    return plain(
+      410,
+      "This shared file's copy is no longer in World. The agent can share it again.",
+    );
+  const { share, size, fd } = copy;
   const download =
     new URL(req.url).searchParams.get("download") === "1" ||
     share.kind === "file";
@@ -56,11 +119,12 @@ export async function serveShare(
     "referrer-policy": "no-referrer",
   };
   if (share.kind === "html")
-    headers["content-security-policy"] = HTML_PREVIEW_CSP;
+    headers["content-security-policy"] = SHARED_HTML_CSP;
   else if (share.kind !== "pdf")
-    headers["content-security-policy"] =
-      "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
-  return new Response(req.method === "HEAD" ? null : Bun.file(share.stored), {
-    headers,
-  });
+    headers["content-security-policy"] = SHARED_FILE_CSP;
+  if (req.method === "HEAD") {
+    await closeFd(fd);
+    return new Response(null, { headers });
+  }
+  return new Response(streamOf(fd, size), { headers });
 }

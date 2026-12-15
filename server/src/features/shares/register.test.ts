@@ -1,16 +1,31 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ShelvedArtefact } from "../../../../shared/agentArtefacts";
-import type { AgentShare } from "../../storage/agent-shares";
+import type {
+  AgentShare,
+  AgentShareOperation,
+} from "../../storage/agent-shares";
 import { serveShare } from "./serve";
 import type { AgentsPort } from "../../storage/agent-store";
 import { testFeatureKernel } from "../../testing/features";
 import type { CliActor } from "../../world/world-ledger";
 import type { FeatureKernel, FeatureRpcHandler } from "../contract";
-import { feature, type SharesService } from "./register";
-import { ShareRefusal } from "./store";
+import { createShares, type SharesService } from "./register";
+import { ShareRefusal, type ShareStore } from "./store";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -19,16 +34,46 @@ afterEach(() => {
 });
 
 const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
 
-/** One local and one remote Herdr connection, with one agent seated in each. */
-function world(sent: ShelvedArtefact[] = []) {
-  const work = mkdtempSync(join(tmpdir(), "shares-"));
+/** The test's own upload store: World's copies, apart from any other run. */
+const uploadsOf = (store: ShareStore) =>
+  existsSync(store.root)
+    ? readdirSync(store.root).filter((name) => name.startsWith("upload-"))
+    : [];
+
+/**
+ * One local and one remote Herdr connection and one local core, with one
+ * agent seated in each; a private upload store and a manual scheduler.
+ */
+function world(
+  sent: ShelvedArtefact[] = [],
+  options: {
+    saved?: Map<string, AgentShare[]>;
+    store?: ShareStore;
+    /** The fixture clock's start; the store's own time by default. */
+    startAt?: number;
+    onLibraryRead?: () => void;
+  } = {},
+) {
+  const work = realpathSync(mkdtempSync(join(tmpdir(), "shares-")));
   roots.push(work);
-  let now = 1_000_000;
-  const saved = new Map<string, AgentShare[]>();
+  const root = join(work, "uploads");
+  mkdirSync(root, { mode: 0o700 });
+  // The fixture clock starts at the store's own time, so the store's
+  // retention sweep (by folder age) and the clock agree.
+  let now = options.startAt ?? Math.ceil(statSync(root).mtimeMs);
+  const store: ShareStore = options.store ?? {
+    root,
+    maxBytes: 1024 * 1024,
+    retentionMs: DAY,
+    now: () => now,
+  };
+  const saved = options.saved ?? new Map<string, AgentShare[]>();
   const seats: Record<string, string> = {
     "local:t1": "a-1",
     "remote:t1": "a-2",
+    "core:c1": "a-3",
   };
   const agents = {
     list: () =>
@@ -37,37 +82,59 @@ function world(sent: ShelvedArtefact[] = []) {
         return { id, seat: { connection_id, terminal_id } };
       }),
     savedShares: () => saved,
-    saveShares: async (operation: {
-      connection_id: string;
-      terminal_id: string;
-      shares: AgentShare[];
-    }) => {
+    saveShares: async (operation: AgentShareOperation) => {
       const agent =
         seats[`${operation.connection_id}:${operation.terminal_id}`] ?? null;
-      if (!agent) return { agent: null, shares: [] };
+      if (agent !== operation.agent) return { agent: null, shares: [] };
       saved.set(agent, [...operation.shares, ...(saved.get(agent) ?? [])]);
       return { agent, shares: saved.get(agent)! };
     },
   } as unknown as AgentsPort;
-  const lease = (sshHost?: string) => ({
-    generation: 3,
-    isCurrent: () => true,
-    runtime: { sshHost: () => sshHost },
+  const leases: Record<string, { generation: number; current: boolean }> = {
+    local: { generation: 3, current: true },
+    remote: { generation: 3, current: true },
+    core: { generation: 1, current: true },
+  };
+  const lease = (id: string, runtime: object) => ({
+    generation: leases[id]!.generation,
+    isCurrent: () => leases[id]!.current,
+    runtime,
   });
   const connections = {
     has: (id: string) => id === "local" || id === "remote",
     readyRuntimeLease: (id: string) =>
       id === "local"
-        ? lease()
+        ? lease(id, { sshHost: () => undefined })
         : id === "remote"
-          ? lease("host.example.invalid")
+          ? lease(id, { sshHost: () => "host.example.invalid" })
           : null,
+  };
+  const core = {
+    has: (id: string) => id === "core",
+    readyRuntimeLease: (id: string) =>
+      id === "core" ? lease(id, { local: true }) : null,
+  };
+  // Wakes run when the test says, at the fixture clock's time.
+  const wakes: { at: number; run: () => void; cancelled: boolean }[] = [];
+  let scheduled = Promise.withResolvers<void>();
+  const scheduler = {
+    schedule(run: () => void, delayMs: number) {
+      const wake = { at: now + delayMs, run, cancelled: false };
+      wakes.push(wake);
+      scheduled.resolve();
+      return {
+        cancel: () => {
+          wake.cancelled = true;
+        },
+      };
+    },
   };
   const kernel = testFeatureKernel({
     clock: { now: () => now, monotonic: () => now },
+    scheduler,
     storage: { agents } as unknown as FeatureKernel["storage"],
     connections: () => connections as never,
-    core: () => ({ has: () => false }) as never,
+    core: () => core as never,
     config: { host: "127.0.0.1", port: 8787 } as FeatureKernel["config"],
     observations: {
       worldSnapshots: {
@@ -75,6 +142,10 @@ function world(sent: ShelvedArtefact[] = []) {
           connections: [
             {
               connection_id: "local",
+              // The host as last observed, at generation 3.
+              generation: 3,
+              stale: false,
+              actionable: true,
               snapshot: { panes: [{ pane_id: "p1", terminal_id: "t1" }] },
             },
           ],
@@ -83,26 +154,57 @@ function world(sent: ShelvedArtefact[] = []) {
     } as unknown as FeatureKernel["observations"],
   });
   const shelf = {
-    list: async () => ({ artefacts: sent }),
+    list: async () => {
+      options.onLibraryRead?.();
+      return { artefacts: sent };
+    },
   };
-  const instance = feature.create(kernel, (() => shelf) as never);
+  const instance = createShares(kernel, (() => shelf) as never, store);
   const changes: number[] = [];
-  instance.api.onChange(() => changes.push(now));
+  let changed = Promise.withResolvers<void>();
+  instance.api.onChange(() => {
+    changes.push(now);
+    changed.resolve();
+  });
   return {
     work,
+    store,
+    saved,
+    seats,
+    leases,
+    instance,
     api: instance.api as SharesService,
     rpc: instance.rpc,
     changes,
     later: (ms: number) => {
       now += ms;
     },
+    time: () => now,
+    /** The next time World schedules its store wake. */
+    nextSchedule: () => {
+      scheduled = Promise.withResolvers<void>();
+      return scheduled.promise;
+    },
+    /** Runs the wakes now due; resolves on the publication they make. */
+    wake: () => {
+      changed = Promise.withResolvers<void>();
+      const next = changed.promise;
+      for (const one of wakes.splice(0))
+        if (!one.cancelled && one.at <= now) one.run();
+        else wakes.push(one);
+      return next;
+    },
   };
 }
 
-const agentActor = (connection_id = "local"): CliActor => ({
+const agentActor = (
+  connection_id = "local",
+  connection_generation = 3,
+): CliActor => ({
   label: "claude in w1:p1",
   verified: true,
   connection_id,
+  connection_generation,
   pane_id: "p1",
   terminal_id: "t1",
 });
@@ -117,7 +219,7 @@ const refusalOf = async (promise: Promise<unknown>) => {
   throw new Error("expected a refusal");
 };
 
-const fetchShare = (api: SharesService, id: string, query = "") =>
+const fetchShare = (api: Pick<SharesService, "copy">, id: string, query = "") =>
   serveShare(
     api,
     new Request(`http://world.example.invalid/api/world/shares/${id}${query}`),
@@ -163,6 +265,7 @@ test("an agent's share is copied, published on its agent and served inline with 
   expect(api.list(agentActor())).toEqual([
     expect.objectContaining({ id: share!.id, state: "shared", source: shot }),
   ]);
+  expect(api.published()[0]!.state).toBe("shared");
 });
 
 test("pages are sandboxed, PDFs inline, other files downloads, and a copy past its expiry says so", async () => {
@@ -177,19 +280,30 @@ test("pages are sandboxed, PDFs inline, other files downloads, and a copy past i
     shares.map((share) => fetchShare(api, share.id)),
   );
   expect(page!.headers.get("content-security-policy")).toContain("sandbox");
-  expect(page!.headers.get("content-security-policy")).toContain(
-    "default-src 'none'",
+  // A shared page loads nothing from anywhere: no HTTPS styles either.
+  expect(page!.headers.get("content-security-policy")).toBe(
+    "sandbox; default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'",
   );
+  expect(await page!.text()).toBe("page.html");
+  expect(await pdf!.text()).toBe("report.pdf");
+  expect(await csv!.text()).toBe("data.csv");
   expect(pdf!.headers.get("content-type")).toBe("application/pdf");
   expect(pdf!.headers.get("content-disposition")).toStartWith("inline");
   expect(csv!.headers.get("content-disposition")).toStartWith("attachment");
   const asked = await fetchShare(api, shares[1]!.id, "?download=1");
   expect(asked.headers.get("content-disposition")).toStartWith("attachment");
+  // A body nobody reads closes its copy when it is cancelled.
+  await asked.body!.cancel();
   later(DAY);
   const expired = await fetchShare(api, shares[0]!.id);
   expect(expired.status).toBe(410);
   expect(await expired.text()).toContain("expired");
   expect(api.list(agentActor())[0]!.state).toBe("expired");
+  expect(api.published().map((one) => one.state)).toEqual([
+    "expired",
+    "expired",
+    "expired",
+  ]);
   // An unknown or malformed ID is not found; another path is not this route.
   expect((await fetchShare(api, "share-00000000000000000000")).status).toBe(
     404,
@@ -261,7 +375,7 @@ test("Share to Chat copies only a file the agent's send-file call named, on this
     gone_maker: null,
     gone_room: null,
   } satisfies ShelvedArtefact;
-  const { api, rpc } = world([sent]);
+  const { api, rpc, store } = world([sent]);
   const adopt = async (params: Record<string, unknown>) => {
     let reply: unknown;
     let error: string | undefined;
@@ -283,6 +397,8 @@ test("Share to Chat copies only a file the agent's send-file call named, on this
     connection_generation: 3,
     pane_id: "p1",
     path: report,
+    caption: "The survey",
+    made_at: null,
   };
   const other = join(work, "other.md");
   writeFileSync(other, "x");
@@ -295,10 +411,192 @@ test("Share to Chat copies only a file the agent's send-file call named, on this
   expect((await adopt({ ...base, connection_generation: 2 })).error).toContain(
     "changed",
   );
+  // A card showing an earlier send of the file (another caption or time)
+  // is refused, never served the later one.
+  expect((await adopt({ ...base, caption: "An older note" })).error).toContain(
+    "again since Chat showed it",
+  );
+  expect(
+    (await adopt({ ...base, made_at: "2026-01-01T00:00:00Z" })).error,
+  ).toContain("again since Chat showed it");
+  expect(uploadsOf(store)).toEqual([]);
   const { reply } = await adopt(base);
   expect(reply).toMatchObject({
     agent_id: "a-1",
     shares: [{ name: "report.md", by: "owner", caption: "The survey" }],
   });
   expect(api.published()).toHaveLength(1);
+});
+
+test("a stale CLI generation is refused before any file is opened", async () => {
+  const { work, store, api, changes } = world();
+  const shot = join(work, "shot.png");
+  writeFileSync(shot, "png");
+  const opened: string[] = [];
+  store.paused = async (path) => {
+    opened.push(path);
+  };
+  expect(
+    await refusalOf(api.share(agentActor("local", 2), [shot], null)),
+  ).toContain("changed");
+  expect(await refusalOf(api.share(agentActor("core", 2), [shot], null))).toBe(
+    "That agent's host or terminal changed while World checked it; nothing was shared. Try again",
+  );
+  // An actor without its generation is not a verified one.
+  const unbound: CliActor = agentActor();
+  delete unbound.connection_generation;
+  expect(await refusalOf(api.share(unbound, [shot], null))).toContain(
+    "could not verify",
+  );
+  expect(() => api.list(agentActor("local", 2))).toThrow("changed");
+  expect(opened).toEqual([]);
+  expect(api.published()).toEqual([]);
+  expect(changes).toEqual([]);
+});
+
+test("a seat replaced during a paused copy is refused: no record and no staged copy", async () => {
+  const { work, store, api, seats, changes } = world();
+  const shot = join(work, "shot.png");
+  writeFileSync(shot, "png");
+  store.paused = async (path) => {
+    // Another agent takes the terminal while World copies the file.
+    if (path === shot) seats["local:t1"] = "a-9";
+  };
+  expect(await refusalOf(api.share(agentActor(), [shot], null))).toContain(
+    "changed",
+  );
+  expect(api.published()).toEqual([]);
+  expect(uploadsOf(store)).toEqual([]);
+  expect(changes).toEqual([]);
+  // The new agent's own share is its own.
+  store.paused = undefined;
+  expect((await api.share(agentActor(), [shot], null)).agent_id).toBe("a-9");
+});
+
+test("Share to Chat for a connection retired during the Library read is refused: no record and no staged copy", async () => {
+  const report = "/synthetic/work/report.md";
+  const sent = {
+    id: "artefact-1",
+    title: "report.md",
+    kind: "report",
+    where: { type: "file", path: report },
+    made_at: null,
+    evidence: "native_send",
+    exists: true,
+    made_by: {
+      connection_id: "local",
+      pane_id: "p1",
+      agent: "claude",
+      workspace_id: null,
+      session: null,
+    },
+    gone_maker: null,
+    gone_room: null,
+  } satisfies ShelvedArtefact;
+  const leases: { local?: { generation: number } } = {};
+  const fixture = world([sent], {
+    onLibraryRead: () => {
+      // The host reconnects while World reads that agent's Library.
+      leases.local!.generation = 4;
+    },
+  });
+  leases.local = fixture.leases.local;
+  let error: string | undefined;
+  await fixture.rpc["world.shares.adopt"]!({
+    id: "1",
+    method: "world.shares.adopt",
+    params: {
+      connection_id: "local",
+      connection_generation: 3,
+      pane_id: "p1",
+      path: report,
+      caption: null,
+      made_at: null,
+    },
+    sendReply: () => {},
+    sendError: (_context: string, failure: unknown) => {
+      error = (failure as Error).message;
+    },
+  } as unknown as Parameters<FeatureRpcHandler>[0]);
+  expect(error).toContain("changed");
+  expect(fixture.api.published()).toEqual([]);
+  expect(uploadsOf(fixture.store)).toEqual([]);
+});
+
+test("the route serves only the copy it opened: a linked folder or a replaced file never", async () => {
+  const { work, api, store } = world();
+  const shot = join(work, "shot.png");
+  writeFileSync(shot, "first picture");
+  const [share] = (await api.share(agentActor(), [shot], null)).shares;
+  const [folder] = uploadsOf(store);
+  const stored = join(store.root, folder!, "shot.png");
+  // The file replaced after World admitted and opened it: the response
+  // still carries the bytes World opened.
+  const admitted: Pick<SharesService, "copy"> = {
+    copy: async (id) => {
+      const copy = await api.copy(id);
+      writeFileSync(`${stored}.new`, "replaced bytes");
+      renameSync(`${stored}.new`, stored);
+      return copy;
+    },
+  };
+  const first = await fetchShare(admitted, share!.id);
+  expect(first.status).toBe(200);
+  expect(await first.text()).toBe("first picture");
+  // Now the file at that place is another one: never served.
+  const replaced = await fetchShare(api, share!.id);
+  expect(replaced.status).toBe(410);
+  expect(await replaced.text()).not.toContain("replaced bytes");
+  // The staged folder swapped for a link to a folder of the same layout.
+  const elsewhere = join(work, "elsewhere");
+  mkdirSync(elsewhere);
+  writeFileSync(join(elsewhere, "shot.png"), "linked bytes");
+  rmSync(join(store.root, folder!), { recursive: true });
+  symlinkSync(elsewhere, join(store.root, folder!));
+  const linked = await fetchShare(api, share!.id);
+  expect(linked.status).toBe(410);
+  expect(await linked.text()).not.toContain("linked bytes");
+  // A HEAD answers without a body and closes the copy it opened.
+  const head = await serveShare(
+    api,
+    new Request(`http://world.example.invalid/api/world/shares/${share!.id}`, {
+      method: "HEAD",
+    }),
+    `/api/world/shares/${share!.id}`,
+  );
+  expect(head!.status).toBe(410);
+});
+
+test("a core-only World clears an expired copy with no upload or share, and again after a restart", async () => {
+  const fixture = world();
+  const { work, store, api, saved, instance } = fixture;
+  const coreActor = { ...agentActor("core", 1), terminal_id: "c1" };
+  const shot = join(work, "shot.png");
+  writeFileSync(shot, "picture");
+  const scheduled = fixture.nextSchedule();
+  instance.listening!(8787);
+  await scheduled;
+  const [first] = (await api.share(coreActor, [shot], null)).shares;
+  expect(uploadsOf(store)).toHaveLength(1);
+  // Past the retention, World's own wake clears the copy and publishes
+  // the expiry; no upload or share happened meanwhile.
+  fixture.later(DAY + HOUR);
+  await fixture.wake();
+  expect(uploadsOf(store)).toEqual([]);
+  expect(readFileSync(shot, "utf8")).toBe("picture");
+  expect(api.published()[0]).toMatchObject({ id: first!.id, state: "expired" });
+  expect((await fetchShare(api, first!.id)).status).toBe(410);
+  // Shared again, then World stops and starts with no runtime connected.
+  const [second] = (await api.share(coreActor, [shot], null)).shares;
+  expect(uploadsOf(store)).toHaveLength(1);
+  instance.stop!.quiesce!();
+  fixture.later(DAY + HOUR);
+  const restarted = world([], { saved, store, startAt: fixture.time() });
+  const published = Promise.withResolvers<void>();
+  restarted.api.onChange(() => published.resolve());
+  restarted.instance.listening!(8787);
+  await published.promise;
+  expect(uploadsOf(store)).toEqual([]);
+  expect(readFileSync(shot, "utf8")).toBe("picture");
+  expect((await fetchShare(restarted.api, second!.id)).status).toBe(410);
 });

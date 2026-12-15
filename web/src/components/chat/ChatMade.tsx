@@ -105,6 +105,9 @@ function NativeSendCard({ artefact }: { artefact: ShelvedArtefact }) {
         connection_generation: host.connection_generation,
         pane_id: artefact.made_by.pane_id,
         path,
+        // The send this card shows: a later one never stands in for it.
+        caption: artefact.caption ?? null,
+        made_at: artefact.made_at,
       });
       setState({ kind: "shared" });
     } catch (error) {
