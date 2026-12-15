@@ -5,12 +5,16 @@ import type { CoreHost } from "../../herdr-core/host";
 import { claudeSharedRun } from "../harness/claude";
 import type { SharedRunToken } from "../harness/types";
 import { type SharedRunPlan, SharedRunRefused } from "../run-env";
+import { sharedRunProgram } from "../shared-run-program";
 import { fakeScheduler } from "../testing/container";
+import { KIND } from "./frames";
 import { openSharedRun, shareStanding } from "./launch";
 import { createRunBrokers, RUNS_PER_CONTAINER } from "./runs";
-import { handRelay } from "./testing/relay";
+import { handRelay, READY } from "./testing/relay";
 
 const TOKEN = "synthetic-token-not-real-0123456789";
+/** How often World looks at its runs (`runs.ts`). */
+const CHECK_MS = 30_000;
 const AT = { connection_id: "box", generation: 1 };
 const tokenOf = (): SharedRunToken => ({ kind: "oauth", value: TOKEN });
 
@@ -43,23 +47,67 @@ function world() {
       name: "Claude Code",
       token: tokenOf,
       allowed: () => state.allowed,
-      commandArgv: async (argv) => ["into-the-container", ...argv],
+      runArgv: async (argv) => ["into-the-container", ...argv],
+      program: sharedRunProgram(claudeSharedRun, "Say hello"),
     });
   return { relays, argvs, scheduler, state, brokers, open };
 }
 
+/** What World told a relay to start: the run's description and its prompt. */
+function startOf(relay: ReturnType<typeof handRelay>) {
+  const own = relay.answers.filter(({ id }) => id === 0);
+  const start = own.find(({ kind }) => kind === KIND.start);
+  return {
+    run: start ? JSON.parse(start.payload.toString()) : null,
+    stdin: Buffer.concat(
+      own.filter(({ kind }) => kind === KIND.body).map((f) => f.payload),
+    ).toString(),
+    whole: own.at(-1)?.kind === KIND.end,
+  };
+}
+
 test("a run gets an address inside the container and a placeholder, never the token", async () => {
-  const { open, argvs, brokers } = world();
+  const { open, argvs, brokers, relays } = world();
   const [one, two] = [await open(), await open()];
-  expect(one.env).toEqual({
+  // Its terminal only shows it; nothing of its access is there.
+  expect(one.terminal).toEqual({
+    argv: [
+      "/usr/local/bin/node",
+      "/usr/local/lib/pair-box/run-view.mjs",
+      READY.view,
+    ],
+    env: { HOME: "/workspace/home", PATH: "/usr/local/bin:/usr/bin:/bin" },
+  });
+  expect(startOf(relays[0]!).run).toBeNull();
+  await one.started("t1", "/workspace/repo");
+  await two.started("t2");
+  const [first, second] = [startOf(relays[0]!), startOf(relays[1]!)];
+  expect(first.whole).toBe(true);
+  expect(first.stdin).toBe("Say hello");
+  expect(first.run.cwd).toBe("/workspace/repo");
+  expect(second.run.cwd).toBeUndefined();
+  expect(first.run.argv).toEqual([
+    "/usr/local/bin/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+  ]);
+  expect(first.run.env).toMatchObject({
     ANTHROPIC_BASE_URL: "http://127.0.0.1:8080",
     CLAUDE_CODE_OAUTH_TOKEN: expect.stringMatching(/^world-run-[0-9a-f]{64}$/),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    PATH: "/usr/local/bin:/usr/bin:/bin",
+    GIT_CONFIG_KEY_0: "core.hooksPath",
   });
-  expect(two.env.CLAUDE_CODE_OAUTH_TOKEN).not.toBe(
-    one.env.CLAUDE_CODE_OAUTH_TOKEN,
+  expect(second.run.env.CLAUDE_CODE_OAUTH_TOKEN).not.toBe(
+    first.run.env.CLAUDE_CODE_OAUTH_TOKEN,
   );
-  expect(JSON.stringify([one.env, argvs])).not.toContain(TOKEN);
+  // A run starts once.
+  expect(one.started("t1")).rejects.toThrow(SharedRunRefused);
+  expect(
+    JSON.stringify([one.terminal, argvs, relays.map(startOf)]),
+  ).not.toContain(TOKEN);
   expect(argvs[0]).toEqual([
     "into-the-container",
     "/usr/bin/env",
@@ -85,14 +133,14 @@ test("its terminal's end, the connection's, the share's and World's each end it"
     },
     (w) => {
       w.state.allowed = false;
-      return w.scheduler.fire();
+      return w.scheduler.fire(CHECK_MS);
     },
     (w) => w.brokers.stop(),
     (w) => w.relays[0]!.end.stop(),
   ];
   for (const end of endings) {
     const w = world();
-    (await w.open()).started("t1");
+    await (await w.open()).started("t1");
     w.brokers.changed();
     expect(w.relays[0]!.stopped()).toBe(false);
     await end(w);
@@ -106,12 +154,12 @@ test("its terminal's end, the connection's, the share's and World's each end it"
 test("a terminal the core hasn't reported yet is waited for, once", async () => {
   const w = world();
   w.state.terminal = "over";
-  (await w.open()).started("t1");
+  await (await w.open()).started("t1");
   w.brokers.changed();
   expect(w.relays[0]!.stopped()).toBe(false);
-  await w.scheduler.fire();
+  await w.scheduler.fire(CHECK_MS);
   expect(w.relays[0]!.stopped()).toBe(false);
-  await w.scheduler.fire();
+  await w.scheduler.fire(CHECK_MS);
   expect(w.relays[0]!.stopped()).toBe(true);
 });
 
@@ -140,18 +188,22 @@ test("without the relay the run is refused in one sentence that tells nothing it
   expect(w.open()).rejects.toThrow(SharedRunRefused);
 });
 
-const plan = { adapter: claudeSharedRun, name: "Claude Code" } as SharedRunPlan;
+const plan = {
+  adapter: claudeSharedRun,
+  name: "Claude Code",
+  program: sharedRunProgram(claudeSharedRun, "Say hello"),
+} as SharedRunPlan;
 
 test("a launch without a broker or a way in is refused, and its task is given back", async () => {
   const { brokers } = world();
   const host = { windows: false, run: async () => ({ code: 0, stdout: "" }) };
   for (const ports of [
-    { brokers: undefined, host: { ...host, openArgv: async () => [] } },
+    { brokers: undefined, host: { ...host, runArgv: async () => [] } },
     { brokers, host },
     { brokers, host: null },
     {
       brokers,
-      host: { ...host, openArgv: () => Promise.reject(new Error(TOKEN)) },
+      host: { ...host, runArgv: () => Promise.reject(new Error(TOKEN)) },
     },
   ] as { brokers: typeof brokers | undefined; host: CoreHost | null }[]) {
     const back: string[] = [];
@@ -182,7 +234,7 @@ test("no run starts, and none goes on, where somebody shut out may still have pr
       host: {
         windows: false,
         run: async () => ({ code: 0, stdout: "" }),
-        openArgv: async (argv: readonly string[]) => [...argv],
+        runArgv: async (argv: readonly string[]) => [...argv],
       } as unknown as CoreHost,
       at: AT,
       token: tokenOf,
@@ -193,7 +245,7 @@ test("no run starts, and none goes on, where somebody shut out may still have pr
   expect(open()).rejects.toThrow("stop the container first");
   expect(relays).toEqual([]);
   loose = false;
-  (await open()).started("t1");
+  await (await open()).started("t1");
   loose = true;
   brokers.changed();
   expect(relays[0]!.stopped()).toBe(true);

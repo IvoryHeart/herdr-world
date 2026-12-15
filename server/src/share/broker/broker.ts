@@ -12,6 +12,7 @@
  * may happen are bounded here. The broker ends with its run, and with it the
  * placeholder is worth nothing.
  */
+import { PAIR_BOX } from "../../containers/share-container";
 import type { Scheduler } from "../../service/clock";
 import type { ModelAccess, SharedRunToken } from "../harness/types";
 import type { ByteEnd } from "../login/stream";
@@ -81,6 +82,15 @@ export type BrokerPorts = {
   newPlaceholder(): string;
 };
 
+/** The run World starts through the relay, once the broker is there (D16). */
+type RunStart = {
+  argv: readonly string[];
+  env: Record<string, string>;
+  cwd?: string;
+  /** Its standard input: the prompt. */
+  stdin: string;
+};
+
 type Call = {
   abort: AbortController;
   asked: NonNullable<ReturnType<typeof parseAskedCall>>;
@@ -99,11 +109,33 @@ export type RunBroker = {
   address: string;
   placeholder: string;
   kind: SharedRunToken["kind"];
+  /** The relay's read-only view of the run, which its terminal shows. */
+  view: string;
+  /** Starts the run under the relay's account; once. */
+  start(run: RunStart): Promise<void>;
+  /** The run's exit status, once the relay says it ended. */
+  exited: Promise<number>;
   /** Ends the run's access at once; more than once is fine. */
   end(): void;
   /** Resolves once it ended, whoever ended it. */
   ended: Promise<void>;
 };
+
+/** What the relay says once it listens: its port and its view's socket. */
+function readyOf(payload: Buffer): { port: number; view: string } | null {
+  try {
+    const { port, view } = JSON.parse(payload.toString()) ?? {};
+    return Number.isInteger(port) &&
+      port > 0 &&
+      port < 65_536 &&
+      typeof view === "string" &&
+      PAIR_BOX.runViewPath.test(view)
+      ? { port, view }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 const refusalBody = (message: string) =>
   JSON.stringify({ type: "error", error: { type: "world_refused", message } });
@@ -121,11 +153,14 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
   const placeholder = ports.newPlaceholder();
   const calls = new Map<number, Call>();
   const over = Promise.withResolvers<void>();
-  const ready = Promise.withResolvers<number>();
+  const ready = Promise.withResolvers<{ port: number; view: string }>();
+  const exit = Promise.withResolvers<number>();
   let ended = false;
   let made = 0;
   let held = 0;
   let listening = false;
+  let started = false;
+
   /** Frames leave in order, each once the one before it was taken. */
   let writing: Promise<void> = Promise.resolve();
 
@@ -136,6 +171,7 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
     for (const id of [...calls.keys()]) forget(id)?.abort.abort();
     relay.stop();
     ready.reject(new Error("the container's model relay didn't start"));
+    exit.resolve(-1);
     over.resolve();
   };
   const starting = scheduler.schedule(end, BROKER_LIMITS.readyMs);
@@ -280,11 +316,16 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
 
   function take({ kind: frame, id, payload }: BrokerFrame) {
     if (!listening) {
-      if (frame !== KIND.ready || payload.length !== 2) return end();
+      const said = frame === KIND.ready ? readyOf(payload) : null;
+      if (!said) return end();
       listening = true;
       starting.cancel();
-      return ready.resolve(payload.readUInt16BE());
+      return ready.resolve(said);
     }
+    if (id === 0)
+      return frame === KIND.exit && payload.length === 4
+        ? exit.resolve(payload.readInt32BE(0))
+        : end();
     if (frame === KIND.head) return open(id, payload);
     if (frame === KIND.body) return more(id, payload);
     if (frame === KIND.end) return whole(id);
@@ -304,11 +345,28 @@ export async function startRunBroker(ports: BrokerPorts): Promise<RunBroker> {
   }
   void listen().then(end, end);
 
-  const port = await ready.promise;
+  const { port, view } = await ready.promise;
   return {
     address: `http://127.0.0.1:${port}`,
     placeholder,
     kind,
+    view,
+    async start(run) {
+      if (started || ended) throw new Error("the run was started already");
+      started = true;
+      const description = Buffer.from(
+        JSON.stringify({
+          argv: run.argv,
+          env: run.env,
+          ...(run.cwd ? { cwd: run.cwd } : {}),
+        }),
+      );
+      await write(KIND.start, 0, description);
+      await body(0, Buffer.from(run.stdin));
+      await write(KIND.end, 0);
+      if (ended) throw new Error("the run's access ended");
+    },
+    exited: exit.promise,
     end,
     ended: over.promise,
   };

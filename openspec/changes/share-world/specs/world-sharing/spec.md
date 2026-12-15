@@ -150,12 +150,22 @@ Facts both Worlds must agree on (rooms, tasks and their owners, the driver lock,
 
 ### Requirement: Runs use the starter's own account, and only the owner starts runs
 
-Every run in pair-box SHALL use the token of the person whose World started it. That World SHALL keep the token in its Vault and make the run's model calls itself; the token SHALL never enter the container. Each task SHALL have one owner; only the owner's World SHALL start runs on it, except a helper who chose to help, whose runs use the helper's token and are recorded as help. Two accounts SHALL NOT run one task at the same time. No World SHALL start a run with another person's token.
+Every run in pair-box SHALL use the token of the person whose World started it. That World SHALL keep the token in its Vault and make the run's model calls itself; the token SHALL never enter the container. A run SHALL go on under its starter's own account in the container, never the account both people share, and its relay SHALL admit only that account's programs, so that the other person's programs cause no model call. Both people SHALL keep using the container while it runs. Each task SHALL have one owner; only the owner's World SHALL start runs on it, except a helper who chose to help, whose runs use the helper's token and are recorded as help. Two accounts SHALL NOT run one task at the same time. No World SHALL start a run with another person's token.
 
 #### Scenario: The token is not in the container
 
-- **WHEN** a run is going and another program of the container's account searches its processes, memory, files and core's records
-- **THEN** it finds at most the run's placeholder, which only that run's World accepts, only for the model calls the harness adapter lists, up to a fixed number, and only until the run, the share or the login ends
+- **WHEN** a run is going and a program of the shared account, or of the other person's run account, searches its processes, memory, files and core's records
+- **THEN** it finds neither the token nor the run's placeholder; a program of the starter's own account finds at most the placeholder, which only that run's World accepts, only for the model calls the harness adapter lists, within the run's limits, and only until the run, the share or the login ends
+
+#### Scenario: The other person's programs reach no relay
+
+- **WHEN** Dev B is joined while Dev A's run is going, and a program Dev B starts in the container connects to the run's relay with the run's placeholder
+- **THEN** the relay closes the connection before reading it, World's provider receives no call from it, and Dev B's terminals, messages and own runs go on meanwhile
+
+#### Scenario: Every ordinary command holds no privilege
+
+- **WHEN** World runs a command in the container through the engine or a login, as the shared account or a run account
+- **THEN** it first gives up every Linux privilege and sets no-new-privileges, and refuses to start the command when it is root or still holds one; only the login server runs as root
 
 #### Scenario: No way to the model
 

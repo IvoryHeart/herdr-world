@@ -54,7 +54,7 @@ function engine(rows: string[]): EngineRun {
 function service(rows: string[]) {
   const copy = fakeCopyProcess((argv) => {
     const at = argv.indexOf("box");
-    const [program, first] = at >= 0 ? argv.slice(at + 2) : [];
+    const [program, first] = at >= 0 ? argv.slice(at + 3) : [];
     if (program === "stat") return { stdout: "regular file:4\n" };
     if (program === "dd" && first?.startsWith("if="))
       return { stdout: "old\n" };

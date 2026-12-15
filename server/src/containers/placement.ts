@@ -38,7 +38,7 @@ const IMAGE_MISSING =
  * @internal The `pair-box.recipe` label of the image this World can run: an
  * image built from an older recipe has another login and is refused.
  */
-export const PAIR_BOX_RECIPE = "2";
+export const PAIR_BOX_RECIPE = "3";
 const IMAGE_OLD =
   "The shared container image was built by an older World; press Build image under Integrations, Containers.";
 const SHARE_LABEL = "herdr-world.share";

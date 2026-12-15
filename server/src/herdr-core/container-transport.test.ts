@@ -394,6 +394,7 @@ test("a share container's scripts run inside it through its engine, never on thi
         "-u",
         "box",
         "herdr-world-share-demo",
+        "/usr/local/bin/pair-box-exec",
         "sh",
         "-c",
         "printf ok",
@@ -408,6 +409,7 @@ test("a share container's scripts run inside it through its engine, never on thi
         "-u",
         "box",
         "herdr-world-share-demo",
+        "/usr/local/bin/pair-box-exec",
         "sh",
         "-c",
         "cat > f",
@@ -542,6 +544,7 @@ test("a command is held open in a shared container over this World's own way in"
     "-u",
     "box",
     "herdr-world-share-demo",
+    "/usr/local/bin/pair-box-exec",
     ...command,
   ]);
   const uid = "s-0123456789abcdefghijklmnop";
@@ -577,6 +580,24 @@ test("a command is held open in a shared container over this World's own way in"
     "'/usr/bin/env' '-i' 'HOME=/workspace/home' 'it'\\''s one'",
   );
   expect(argv).not.toContain("docker");
+  expect(argv.at(-2)).toBe("box@herdr-world-share-demo");
+  // A paid run goes on under the person's own account, never box (D16).
+  expect(await coreHostForProfile(profile()).runArgv!(command)).toEqual([
+    "docker",
+    "exec",
+    "-i",
+    "-u",
+    "sharer",
+    "herdr-world-share-demo",
+    "/usr/local/bin/pair-box-exec",
+    ...command,
+  ]);
+  const run = await coreHostForProfile(recipient, { sharedRoutes }).runArgv!(
+    command,
+  );
+  expect(run.at(-2)).toBe("guest@herdr-world-share-demo");
+  expect(run.at(-1)).toBe(argv.at(-1));
+  expect(run).toContain("HostKeyAlias=herdr-world-share-demo");
   // Not a shared container: nothing is ever held open.
   expect(
     coreHostForProfile({

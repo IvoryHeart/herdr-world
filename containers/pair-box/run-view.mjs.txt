@@ -1,0 +1,42 @@
+#!/usr/local/bin/node
+/**
+ * run-view <socket>: what a run's terminal in herdr-core shows (openspec
+ * share-world, D16). The run itself goes on under the account of the person
+ * who started it (`model-relay.mjs`); this program, as `box`, only copies
+ * its output here, from the start, and ends with the run's own exit status.
+ * It sends nothing: a view can't steer the run.
+ *
+ * View frames: kind (1), payload length (4), payload. Kind 1 is output, 2 is
+ * the run's exit status (4 bytes, signed).
+ */
+import { Buffer } from "node:buffer";
+import { connect } from "node:net";
+import process from "node:process";
+
+const path = process.argv[2] ?? "";
+if (!/^\/tmp\/pair-box-view-[A-Za-z0-9]{6}\/view\.sock$/.test(path)) {
+  process.stderr.write("run-view: not a run's view\n");
+  process.exit(2);
+}
+
+let code = 1;
+let unread = Buffer.alloc(0);
+const socket = connect(path);
+socket.on("data", (bytes) => {
+  unread = unread.length ? Buffer.concat([unread, bytes]) : bytes;
+  while (unread.length >= 5) {
+    const size = 5 + unread.readUInt32BE(1);
+    if (unread.length < size) return;
+    const payload = unread.subarray(5, size);
+    if (unread[0] === 1) process.stdout.write(payload);
+    else if (unread[0] === 2 && payload.length === 4)
+      code = payload.readInt32BE(0);
+    unread = unread.subarray(size);
+  }
+});
+socket.on("error", () => process.exit(1));
+socket.on("close", () => {
+  // Everything written reaches the terminal before this ends.
+  if (process.stdout.writableLength === 0) process.exit(code);
+  else process.stdout.once("drain", () => process.exit(code));
+});

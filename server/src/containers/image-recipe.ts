@@ -16,9 +16,13 @@ import containerfile from "../../../containers/pair-box/Containerfile" with {
 import entrypoint from "../../../containers/pair-box/entrypoint.sh" with {
   type: "text",
 };
+import exec from "../../../containers/pair-box/exec.sh" with { type: "text" };
 import login from "../../../containers/pair-box/login.sh" with { type: "text" };
 // Named as text: a bundler that looks only at `.mjs` would read it as code.
 import modelRelay from "../../../containers/pair-box/model-relay.mjs.txt" with {
+  type: "text",
+};
+import runView from "../../../containers/pair-box/run-view.mjs.txt" with {
   type: "text",
 };
 import sshdConfig from "../../../containers/pair-box/sshd_config" with {
@@ -38,8 +42,10 @@ const CONTAINERFILE = "containers/pair-box/Containerfile";
 export const RECIPE_FILES: Readonly<Record<string, string>> = {
   [CONTAINERFILE]: containerfile,
   "containers/pair-box/entrypoint.sh": entrypoint,
+  "containers/pair-box/exec.sh": exec,
   "containers/pair-box/login.sh": login,
   "containers/pair-box/model-relay.mjs.txt": modelRelay,
+  "containers/pair-box/run-view.mjs.txt": runView,
   "containers/pair-box/sshd_config": sshdConfig,
   "scripts/herdr-core-install.sh": coreInstall,
 };

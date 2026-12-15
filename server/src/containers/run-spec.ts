@@ -442,6 +442,7 @@ export function buildRunCommand(
 export function describeHardening(): string[] {
   return [
     "Everything people and agents run in the container runs as an ordinary user without any Linux privilege.",
+    "A paid run goes on under the account of the person who started it, so the other person's programs can't use its model access.",
     "Only the login server World starts for each connection runs as the container's own root, with three privileges, to become that ordinary user and to keep the container's SSH host key from everyone who logs in.",
     "Programs inside cannot gain new privileges.",
     "The container's own files are read-only; only the workspace volume and small temporary folders can be written.",

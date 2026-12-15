@@ -7,8 +7,23 @@ import { fakeCopyProcess } from "./testing/copy-process";
 const target = { engine: "docker", shareId: "demo" } as const;
 /** Where a repository is made before it gets its name. */
 const MADE = "/workspace/.herdr-copy-in/id1.repo";
-const exec = ["docker", "exec", "-u", "box", "herdr-world-share-demo"];
-const execIn = ["docker", "exec", "-i", "-u", "box", "herdr-world-share-demo"];
+const exec = [
+  "docker",
+  "exec",
+  "-u",
+  "box",
+  "herdr-world-share-demo",
+  "/usr/local/bin/pair-box-exec",
+];
+const execIn = [
+  "docker",
+  "exec",
+  "-i",
+  "-u",
+  "box",
+  "herdr-world-share-demo",
+  "/usr/local/bin/pair-box-exec",
+];
 
 test("every container step is a fixed argv as box, bytes arriving on dd's stdin", async () => {
   const fake = fakeCopyProcess();

@@ -1,12 +1,22 @@
 /**
  * The frames a run's model calls travel in between World and the relay in
- * the container (openspec share-world, D5; `containers/pair-box/model-relay.mjs.txt`
- * is the other side): payload length (4 bytes), kind (1), request id (4),
- * payload. Everybody who may log in to the container is the relay's own
- * account, so what comes from there is read as anything could be in it: the
- * first wrong frame throws, and no more than one whole frame is ever kept.
+ * the container (openspec share-world, D5 and D16;
+ * `containers/pair-box/model-relay.mjs.txt` is the other side): payload
+ * length (4 bytes), kind (1), request id (4), payload. Id 0 is the run
+ * itself: World sends `start` (its description), `body` (its prompt) and
+ * `end`; the relay sends `exit` once it ended. What comes from the container
+ * is read as anything could be in it: the first wrong frame throws, and no
+ * more than one whole frame is ever kept.
  */
-export const KIND = { ready: 1, head: 2, body: 3, end: 4, abort: 5 } as const;
+export const KIND = {
+  ready: 1,
+  head: 2,
+  body: 3,
+  end: 4,
+  abort: 5,
+  start: 6,
+  exit: 7,
+} as const;
 export type FrameKind = (typeof KIND)[keyof typeof KIND];
 
 const HEAD_BYTES = 9;

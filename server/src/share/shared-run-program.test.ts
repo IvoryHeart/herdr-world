@@ -1,45 +1,47 @@
 import { expect, test } from "bun:test";
 import { PAIR_BOX } from "../containers/share-container";
-import {
-  CORE_LAUNCH_FILE_ARG,
-  coreLaunchFileArgv,
-} from "../herdr-core/launch-file";
 import { claudeSharedRun } from "./harness/claude";
 import { listSharedRunHarnesses } from "./harness/registry";
-import { SHARED_RUN_PROMPT_FILE, sharedRunProgram } from "./shared-run-program";
+import { sharedRunProgram, sharedRunView } from "./shared-run-program";
 
-test("a shared run starts the image's own program directly, reading its prompt from core's file", () => {
+test("a shared run starts the image's own program directly, its prompt only on standard input", () => {
   const prompt = "fix it; rm -rf / && echo '--dangerously-skip-permissions'";
   const program = sharedRunProgram(claudeSharedRun, prompt);
-  // Golden: the launch-file wait, a plain sh that redirects stdin, then the
-  // adapter's headless argv at the fixed path. No account shell (`-ic`,
-  // `$SHELL`), no bare program name, no PATH lookup.
+  // Golden: the adapter's headless argv at the fixed path. No shell, no
+  // account shell (`-ic`, `$SHELL`), no bare program name, no PATH lookup.
   expect(program.argv).toEqual([
-    ...coreLaunchFileArgv([]),
-    "/bin/sh",
-    "-c",
-    'f=$1; shift; exec "$@" <"$f"',
-    "world-run",
-    CORE_LAUNCH_FILE_ARG,
     "/usr/local/bin/claude",
     "-p",
     "--output-format",
     "stream-json",
     "--verbose",
   ]);
-  expect(program.argv.join(" ")).not.toContain("SHELL");
-  expect(program.argv).not.toContain("-ic");
-  // The prompt is the file only, never an argument.
   expect(program.argv.join("\n")).not.toContain("rm -rf");
-  expect(program.file).toEqual({
-    name: SHARED_RUN_PROMPT_FILE,
-    content: prompt,
-  });
-  // A fixed, minimal environment of the image's own folders.
+  expect(program.stdin).toBe(prompt);
+  // A fixed, minimal environment; git runs no hook or monitor the other
+  // person may have written into the shared workspace.
   expect(program.env).toEqual({
-    HOME: PAIR_BOX.home,
     PATH: "/usr/local/bin:/usr/bin:/bin",
+    GIT_CONFIG_COUNT: "2",
+    GIT_CONFIG_KEY_0: "core.hooksPath",
+    GIT_CONFIG_VALUE_0: "/dev/null",
+    GIT_CONFIG_KEY_1: "core.fsmonitor",
+    GIT_CONFIG_VALUE_1: "false",
   });
+});
+
+test("the run's terminal runs only the image's viewer of the relay's own view", () => {
+  const view = "/tmp/pair-box-view-AbC123/view.sock";
+  expect(sharedRunView(view)).toEqual({
+    argv: [...PAIR_BOX.runView, view],
+    env: { HOME: PAIR_BOX.home, PATH: PAIR_BOX.path },
+  });
+  for (const other of [
+    "/tmp/pair-box-view-AbC123/../x.sock",
+    "/workspace/view.sock",
+    "/tmp/pair-box-view-AbC123/view.sock; id",
+  ])
+    expect(() => sharedRunView(other)).toThrow();
 });
 
 test("every shared-run adapter names an absolute program outside the account's home", () => {

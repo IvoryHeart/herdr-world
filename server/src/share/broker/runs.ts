@@ -8,10 +8,12 @@
  */
 import { randomBytes } from "node:crypto";
 import { PAIR_BOX, pairBoxPlainArgv } from "../../containers/share-container";
+import type { CoreLaunchProgram } from "../../herdr-core/launch-file";
 import type { Scheduler } from "../../service/clock";
 import type { SharedRunHarness, SharedRunToken } from "../harness/types";
 import type { StartLogin } from "../login/process";
 import { SharedRunRefused } from "../run-env";
+import { type SharedRunCommand, sharedRunView } from "../shared-run-program";
 import type { ShareTarget } from "../target";
 import { type RunBroker, type SendModelCall, startRunBroker } from "./broker";
 
@@ -42,10 +44,14 @@ type Open = {
 };
 
 export type OpenRun = {
-  /** What the harness's run gets in its environment. */
-  env: Record<string, string>;
-  /** The run started in this terminal: the broker lives as long as it. */
-  started(terminal: string): void;
+  /** What the run's terminal in herdr-core runs: the run's viewer. */
+  terminal: CoreLaunchProgram;
+  /**
+   * The run's terminal is there: the relay starts the run itself, in
+   * `cwd`, and the broker lives as long as the terminal. Rejects (and ends
+   * the access) when the run could not be started.
+   */
+  started(terminal: string, cwd?: string): Promise<void>;
   /** Nothing started, or nobody knows what did. */
   end(): void;
 };
@@ -102,8 +108,13 @@ export function createRunBrokers(ports: {
       token(): SharedRunToken | undefined;
       /** Whether the share the container is in still stands. */
       allowed(): boolean;
-      /** This World's own way to run one command in the container. */
-      commandArgv(argv: readonly string[]): Promise<string[]>;
+      /**
+       * This World's own way to run one command in the container, under its
+       * person's own run account, never the shared one (D16).
+       */
+      runArgv(argv: readonly string[]): Promise<string[]>;
+      /** What the relay starts once the run's terminal is there. */
+      program: SharedRunCommand;
     }): Promise<OpenRun> {
       const { at, adapter } = request;
       const going = [...open].filter(
@@ -124,7 +135,7 @@ export function createRunBrokers(ports: {
       open.add(run);
       try {
         if (stopped) throw new Error("World is stopping");
-        const argv = await request.commandArgv(
+        const argv = await request.runArgv(
           pairBoxPlainArgv(PAIR_BOX.modelRelay),
         );
         if (stopped) throw new Error("World is stopping");
@@ -143,16 +154,31 @@ export function createRunBrokers(ports: {
         run.broker = broker;
         if (run.over) broker.end();
         void broker.ended.then(() => close(run));
+        const env = adapter.runEnv({
+          address: broker.address,
+          placeholder: broker.placeholder,
+          kind: broker.kind,
+        });
         return {
-          env: adapter.runEnv({
-            address: broker.address,
-            placeholder: broker.placeholder,
-            kind: broker.kind,
-          }),
-          started(terminal) {
+          terminal: sharedRunView(broker.view),
+          async started(terminal, cwd) {
             run.terminal = terminal;
             look(run, false);
-            if (!run.over) checkLater();
+            if (run.over) throw new SharedRunRefused("The run's access ended.");
+            checkLater();
+            try {
+              await broker.start({
+                argv: request.program.argv,
+                env: { ...request.program.env, ...env },
+                ...(cwd ? { cwd } : {}),
+                stdin: request.program.stdin,
+              });
+            } catch {
+              close(run);
+              throw new SharedRunRefused(
+                `World couldn't start ${request.name} in this container.`,
+              );
+            }
           },
           end: () => close(run),
         };

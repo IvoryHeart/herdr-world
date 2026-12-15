@@ -56,7 +56,7 @@ export async function openSharedRun(
 ): Promise<OpenRun> {
   const { at, brokers, host } = ports;
   try {
-    if (!brokers || !host?.openArgv)
+    if (!brokers || !host?.runArgv)
       throw new SharedRunRefused("World cannot reach the shared container.");
     const standing = shareStanding(ports.published, at.connection_id);
     const contained = () => !ports.uncontained(at.connection_id);
@@ -70,7 +70,8 @@ export async function openSharedRun(
       name: plan.name,
       token: () => ports.token(plan.adapter.id),
       allowed: () => standing() && contained(),
-      commandArgv: (argv) => host.openArgv!(argv),
+      runArgv: (argv) => host.runArgv!(argv),
+      program: plan.program,
     });
   } catch (error) {
     const refused =

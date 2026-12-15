@@ -39,7 +39,19 @@ export const RECIPIENT_UNREACHABLE =
  * root-owned in-memory `/run`, so `box` can change none of them (D11).
  */
 export const PAIR_BOX = {
+  /** The account both people share: herdr-core, terminals and logins. */
   account: "box",
+  /**
+   * The accounts a person's own paid run goes on under (D16): the sharer's
+   * through the engine, the other person's through their own login. Neither
+   * is box, so the other person's programs can't reach the run's relay.
+   */
+  runAccounts: { owner: "sharer", recipient: "guest" },
+  /**
+   * Every ordinary command goes through it: it drops and checks every Linux
+   * privilege before it becomes the command (R3-11).
+   */
+  exec: "/usr/local/bin/pair-box-exec",
   home: "/workspace/home",
   coreSession: "default",
   coreStateDir: "/workspace/state/herdr-core/default",
@@ -66,6 +78,10 @@ export const PAIR_BOX = {
     "/usr/local/bin/node",
     "/usr/local/lib/pair-box/model-relay.mjs",
   ],
+  /** What a run's terminal in herdr-core shows: the run's output. */
+  runView: ["/usr/local/bin/node", "/usr/local/lib/pair-box/run-view.mjs"],
+  /** Where a run's view socket is: the relay makes it, World checks it. */
+  runViewPath: /^\/tmp\/pair-box-view-[A-Za-z0-9]{6}\/view\.sock$/,
   /**
    * A search path of the image's root-owned folders only. The account's own
    * folders (`~/.local/bin`) are never on it: the other person writes them.
@@ -89,10 +105,17 @@ export function pairBoxPlainArgv(argv: readonly string[]): string[] {
   ];
 }
 
+/** The accounts an ordinary command may run as; never root. */
+export type PairBoxAccount =
+  | typeof PAIR_BOX.account
+  | (typeof PAIR_BOX.runAccounts)[keyof typeof PAIR_BOX.runAccounts];
+
 /**
- * One command inside a running share container, as its `box` account: a
- * fixed argv, each element its own, with the container name derived from a
- * checked share id. `stdin` keeps standard input open (`exec -i`).
+ * One command inside a running share container, as its `box` account (or
+ * the sharer's run account): a fixed argv, each element its own, with the
+ * container name derived from a checked share id, through the image's
+ * `pair-box-exec`, which refuses to start it while it would hold a Linux
+ * privilege. `stdin` keeps standard input open (`exec -i`).
  */
 export function shareExecArgv(
   engine: ContainerEngineId,
@@ -100,16 +123,18 @@ export function shareExecArgv(
   command: readonly string[],
   stdin = false,
   containerId?: string,
+  account: PairBoxAccount = PAIR_BOX.account,
 ): string[] {
   return [
     engine,
     "exec",
     ...(stdin ? ["-i"] : []),
     "-u",
-    PAIR_BOX.account,
+    account,
     // The engine's id, when the person chose that very container: a name
     // re-made since would not be reached.
     containerId ?? shareContainerName(shareId),
+    PAIR_BOX.exec,
     ...command,
   ];
 }

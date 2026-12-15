@@ -24,7 +24,11 @@ import {
 import { ConnectionProfileStore } from "../../connections/profiles";
 import { runBounded } from "../../containers/bounded-run";
 import { PAIR_BOX_IMAGE } from "../../containers/placement";
-import { PAIR_BOX, shareLoginArgv } from "../../containers/share-container";
+import {
+  PAIR_BOX,
+  shareExecArgv,
+  shareLoginArgv,
+} from "../../containers/share-container";
 import { readShareHostKey } from "../../containers/share-keys";
 import { createContainers } from "../../features/containers/service";
 import { containerCoreTransport } from "../../herdr-core/container-transport";
@@ -43,6 +47,8 @@ import { silentLogger } from "../../utils/logger";
 import { claudeSharedRun } from "../harness/claude";
 import { startLoginProcess } from "../login/process";
 import { acceptedPair, stopPairs } from "../login/testing/pair";
+import { sharedRunProgram } from "../shared-run-program";
+import { brokerFrameReader, KIND } from "./frames";
 import { createRunBrokers } from "./runs";
 import { fakeProvider } from "./testing/provider";
 
@@ -61,23 +67,29 @@ let agent: Bun.Subprocess<"ignore", "pipe", "ignore"> | undefined;
 let agentEnv: string[] = [];
 const withAgent = (argv: readonly string[]) => [...agentEnv, ...argv];
 
-/** One command in the container as its account, as either person could run it. */
-const inside = async (command: string[], input = "") => {
+/**
+ * One command in the container as one of its accounts: `box`, as either
+ * person's terminals and logins run, or a person's own run account.
+ */
+const inside = async (command: string[], input = "", account = "box") => {
   const result = await runBounded(
-    ["docker", "exec", "-i", "-u", "box", name, ...command],
+    ["docker", "exec", "-i", "-u", account, name, ...command],
     { timeoutMs: 120_000, input },
   );
   return { ...result, stdout: result.stdout.trim() };
 };
 const asBox = (script: string) => inside(["sh", "-c", `${script} 2>&1`]);
-/** Where each word is in the container: processes, memory and files. */
-async function scan(words: string[]) {
+const as = (account: string, script: string) =>
+  inside(["sh", "-c", `${script} 2>&1`], "", account);
+/** Where each word is in the container, as an account sees it: processes, memory and files. */
+async function scan(words: string[], account = "box") {
   const source = await readFile(join(import.meta.dir, "testing/scan.mjs"));
   await inside(["sh", "-c", "cat >/tmp/scan.mjs"], source.toString());
   const backwards = words.map((word) => [...word].reverse().join(""));
   const { stdout, code } = await inside(
     ["node", "/tmp/scan.mjs"],
     backwards.join("\n"),
+    account,
   );
   if (code !== 0) throw new Error("the scan failed");
   return JSON.parse(stdout) as {
@@ -86,6 +98,28 @@ async function scan(words: string[]) {
     found: string[][];
   };
 }
+/** Whether a `/proc/<pid>/status` shows that uid and no Linux privilege at all. */
+function unprivileged(status: string, uid: string): boolean {
+  const field = (name: string) =>
+    new RegExp(`^${name}:\\s+(.*)$`, "m").exec(status)?.[1];
+  return (
+    ["CapInh", "CapPrm", "CapEff", "CapAmb"].every(
+      (set) => field(set) === "0000000000000000",
+    ) &&
+    field("NoNewPrivs") === "1" &&
+    field("Uid") === Array(4).fill(uid).join("\t")
+  );
+}
+/** The engine's ids of the container's processes whose command holds `word`, run by that uid. */
+const pidsOf = async (uid: number, word: string) =>
+  (await Bun.$`docker top ${name} -eo uid,pid,args`.text())
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .filter(
+      ([owner, , ...args]) =>
+        owner === String(uid) && args.join(" ").includes(word),
+    )
+    .map(([, pid]) => pid!);
 /** Whether a program of that name is running in the container. */
 const running = async (word: string) =>
   (await Bun.$`docker top ${name} -eo pid,args`.text()).includes(word);
@@ -221,6 +255,61 @@ liveTest(
       expect(line(set)).toEqual(["0000000000000000", "0000000000000000"]);
     expect(line("NoNewPrivs")).toEqual(["1", "1"]);
     expect(line("Uid")).toEqual(Array(2).fill("10001\t10001\t10001\t10001"));
+
+    // Every ordinary command World runs goes through the image's privilege
+    // check, as box or as a person's run account; it refuses root (R3-11).
+    for (const [account, uid] of [
+      ["box", "10001"],
+      ["sharer", "10002"],
+      ["guest", "10003"],
+    ] as const) {
+      const checked = await runBounded(
+        shareExecArgv(
+          "docker",
+          shareId,
+          ["cat", "/proc/self/status"],
+          false,
+          undefined,
+          account,
+        ),
+        { timeoutMs: 30_000 },
+      );
+      expect([account, unprivileged(checked.stdout, uid)]).toEqual([
+        account,
+        true,
+      ]);
+    }
+    for (const refused of [
+      ["-u", "0", name, PAIR_BOX.exec, "id"],
+      ["-u", "box", name, PAIR_BOX.exec, "--login"],
+    ]) {
+      const result = await runBounded(["docker", "exec", ...refused], {
+        timeoutMs: 30_000,
+      });
+      expect(result.code).toBe(126);
+      expect(result.stdout).not.toContain("uid=");
+    }
+    // Both people's run accounts share the workspace through group box.
+    expect(
+      (
+        await inside(
+          [PAIR_BOX.exec, "sh", "-c", "touch /workspace/by-sharer && echo ok"],
+          "",
+          "sharer",
+        )
+      ).stdout,
+    ).toBe("ok");
+    expect(
+      (await asBox("echo more >>/workspace/by-sharer && echo ok")).stdout,
+    ).toBe("ok");
+    expect(
+      (
+        await as(
+          "guest",
+          `ls ${PAIR_BOX.home}/ || ls /workspace/state`,
+        )
+      ).code,
+    ).not.toBe(0);
 
     // A stop keeps the key; removing the container ends it for good.
     const call = (method: string) =>
@@ -378,57 +467,78 @@ liveTest(
       expect(asked.target).toBe("/v1/messages?beta=true");
       expect(asked.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
       expect(asked.body).toContain("Say hello");
-      const environment = await asBox(
+      // The run is the sharer's own account's, not box's (D16).
+      expect(await pidsOf(10002, "/usr/local/bin/claude")).not.toEqual([]);
+      expect(await pidsOf(10001, "/usr/local/bin/claude")).toEqual([]);
+      // Only its own account can read where it is and what stands for the token.
+      const environment = await as(
+        "sharer",
         "cat /proc/[0-9]*/environ | tr '\\0' '\\n' | grep -E '^(ANTHROPIC|CLAUDE_CODE_OAUTH)' | sort -u",
       );
       const placeholder = /world-run-[0-9a-f]{64}/.exec(environment.stdout)![0];
-      const seen = await scan([TOKEN, placeholder]);
-      expect(seen.processes).toBeGreaterThan(4);
-      expect(seen.files).toBeGreaterThan(10);
-      expect(seen.found[0]).toEqual([]);
+      const address = /ANTHROPIC_BASE_URL=(\S+)/.exec(environment.stdout)![1]!;
+      const own = await scan([TOKEN, placeholder], "sharer");
+      expect(own.found[0]).toEqual([]);
       // The scan does find what is there.
-      expect(seen.found[1]).toContain("environment");
-      expect(seen.found[1]).toContain("memory");
+      expect(own.found[1]).toContain("environment");
+      for (const other of ["box", "guest"]) {
+        const seen = await scan([TOKEN, placeholder], other);
+        expect(seen.processes).toBeGreaterThan(2);
+        expect(seen.files).toBeGreaterThan(10);
+        expect(seen.found).toEqual([[], []]);
+      }
       expect(JSON.stringify(answers)).not.toContain(TOKEN);
       expect(JSON.stringify(answers)).not.toContain(placeholder);
 
-      // Another program of the account: the relay answers only to the run.
-      const address = /ANTHROPIC_BASE_URL=(\S+)/.exec(environment.stdout)![1];
-      const ask = (path: string, token: string) =>
-        asBox(
-          `curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' -H 'authorization: Bearer ${token}' ${address}${path}`,
+      // The other person's programs, even with the placeholder in hand, are
+      // cut before the relay reads a byte: zero provider calls. The run's own
+      // account gets an answer from the relay (a wrong placeholder: 401).
+      const ask = (account: string, path: string, token: string) =>
+        as(
+          account,
+          `curl -s -o /dev/null -w '%{http_code}' -X POST -d '{"model":"claude-x"}' -H 'authorization: Bearer ${token}' ${address}${path}`,
         ).then(({ stdout }) => stdout);
-      expect(await ask("/v1/messages", "someone-else")).toBe("401");
-      expect(await ask("/v1/files", placeholder)).toBe("403");
+      expect(await ask("box", "/v1/messages", placeholder)).toBe("000");
+      expect(await ask("guest", "/v1/messages", placeholder)).toBe("000");
+      expect(await ask("sharer", "/v1/messages", "someone-else")).toBe("401");
+      expect(await ask("sharer", "/v1/files", placeholder)).toBe("403");
       expect(provider.seen).toHaveLength(1);
+
+      // The relay itself holds no privilege either (R3-11).
+      expect(await pidsOf(10002, PAIR_BOX.modelRelay[1])).toHaveLength(1);
+      const relay = /^\/proc\/(\d+)\//m.exec(
+        (
+          await as(
+            "sharer",
+            `grep -lz '^${PAIR_BOX.modelRelay[1]}$' /proc/[0-9]*/cmdline`,
+          )
+        ).stdout,
+      )![1]!;
+      const status = (await as("sharer", `cat /proc/${relay}/status`)).stdout;
+      expect(unprivileged(status, "10002")).toBe(true);
 
       const over = Promise.withResolvers<void>();
       const unwatch = lease.runtime.watch(() => {
         if (lease.runtime.core.mirror.terminal(terminal)?.state !== "live")
           over.resolve();
       });
-      const relay = /^\/proc\/(\d+)\//m.exec(
-        (
-          await asBox(
-            `grep -lz '^${PAIR_BOX.modelRelay[1]}$' /proc/[0-9]*/cmdline`,
-          )
-        ).stdout,
-      )![1];
       looked.resolve();
+      // The run's terminal shows it to the end, then ends with it.
       await over.promise;
       unwatch();
       // The run's end alone ends its relay: this waits until it is gone.
-      await inside(["tail", `--pid=${relay}`, "-f", "/dev/null"]);
-      const after = await scan([TOKEN]);
-      expect(after.found).toEqual([[]]);
+      await inside(["tail", `--pid=${relay}`, "-f", "/dev/null"], "", "sharer");
       expect(await running("model-relay")).toBe(false);
-      // Its transcript holds the stand-in's words: the run read its answer.
-      const transcript = await asBox(
-        `grep -rl '${provider.state.text}' ${PAIR_BOX.home}/.claude/projects`,
-      );
-      expect(transcript.stdout).toContain(".jsonl");
+      expect((await scan([TOKEN, placeholder], "sharer")).found).toEqual([
+        [],
+        [],
+      ]);
+      // Its private folders went with it.
+      expect(
+        (await asBox("ls -d /tmp/pair-box-run-* /tmp/pair-box-view-*")).code,
+      ).not.toBe(0);
       // The placeholder died with it.
-      expect(await ask("/v1/messages", placeholder)).toBe("000");
+      expect(await ask("sharer", "/v1/messages", placeholder)).toBe("000");
     } finally {
       provider.state.hold = async () => {};
       await core.stop();
@@ -467,14 +577,38 @@ liveTest(
       } as Parameters<typeof coreHostForProfile>[0],
       { sharedRoutes: pair.b.sharing.routes },
     );
+    // A login runs its command only through the privilege check (R3-11),
+    // as box for what both people share and as guest for its own runs.
+    const viaLogin = async (argv: string[]) =>
+      runBounded(withAgent(argv), { timeoutMs: 30_000 });
+    const boxLogin = await viaLogin(
+      await box.openArgv!(["cat", "/proc/self/status"]),
+    );
+    expect(unprivileged(boxLogin.stdout, "10001")).toBe(true);
+    const guestLogin = await viaLogin(
+      await box.runArgv!(["cat", "/proc/self/status"]),
+    );
+    expect(unprivileged(guestLogin.stdout, "10003")).toBe(true);
+
     let gone: Promise<void> | undefined;
     const argvs: string[] = [];
+    /** What World told the relay to start the run with. */
+    let started: { env: Record<string, string> } | undefined;
     const brokers = createRunBrokers({
       start(argv) {
         argvs.push(argv.join(" "));
         const relay = startLoginProcess(withAgent(argv));
         gone = relay.gone;
-        return relay;
+        const frames = brokerFrameReader();
+        return {
+          ...relay,
+          write(bytes) {
+            for (const frame of frames(bytes))
+              if (frame.kind === KIND.start)
+                started = JSON.parse(frame.payload.toString());
+            return relay.write(bytes);
+          },
+        };
       },
       send: provider.send,
       scheduler: systemScheduler,
@@ -487,27 +621,38 @@ liveTest(
       name: "Claude Code",
       token: () => ({ kind: "api_key", value: TOKEN }),
       allowed: () => true,
-      commandArgv: (argv) => box.openArgv!(argv),
+      runArgv: (argv) => box.runArgv!(argv),
+      program: sharedRunProgram(claudeSharedRun, "Say hello"),
     });
-    run.started("t1");
     expect(argvs.join()).toStartWith("ssh ");
+    expect(argvs.join()).toContain("guest@");
     expect(argvs.join()).not.toContain(TOKEN);
-    const claude = await inside(
-      [
-        "env",
-        "-i",
-        `HOME=${PAIR_BOX.home}`,
-        `PATH=${PAIR_BOX.path}`,
-        ...Object.entries(run.env).map(([key, value]) => `${key}=${value}`),
-        ...["claude", "-p", "--output-format", "stream-json", "--verbose"],
-      ],
-      "Say hello",
-    );
-    expect(claude.code).toBe(0);
-    expect(claude.stdout).toContain(provider.state.text);
-    expect(claude.stdout).not.toContain(TOKEN);
+    // What the run's terminal would show, as box: the run's own output.
+    const view = run.terminal.argv.at(-1)!;
+    const watching = inside([...PAIR_BOX.runView, view]);
+    await run.started("t1");
+    const shown = await watching;
+    expect(shown.code).toBe(0);
+    expect(shown.stdout).toContain(provider.state.text);
+    expect(shown.stdout).not.toContain(TOKEN);
     expect(provider.seen[0]?.headers.get("x-api-key")).toBe(TOKEN);
-    expect((await scan([TOKEN])).found).toEqual([[]]);
+    expect(provider.seen[0]?.body).toContain("Say hello");
+    const placeholder = started!.env.ANTHROPIC_API_KEY!;
+    const address = started!.env.ANTHROPIC_BASE_URL!;
+    expect(placeholder).toStartWith("world-run-");
+    for (const account of ["box", "sharer", "guest"])
+      expect((await scan([TOKEN], account)).found).toEqual([[]]);
+    // While the relay still stands, the sharer's own programs and box get
+    // nothing from it; the guest account it runs as still reaches it.
+    const ask = (account: string) =>
+      as(
+        account,
+        `curl -s -o /dev/null -w '%{http_code}' -X POST -d '{"model":"claude-x"}' -H 'x-api-key: ${placeholder}' ${address}/v1/files`,
+      ).then(({ stdout }) => stdout);
+    expect(await ask("box")).toBe("000");
+    expect(await ask("sharer")).toBe("000");
+    expect(await ask("guest")).toBe("403");
+    expect(provider.seen).toHaveLength(1);
 
     const share = pair.shareOf(pair.a);
     await pair.a.sharing.commands.submit({
@@ -521,10 +666,7 @@ liveTest(
     await gone;
     await brokers.stop();
     const calls = provider.seen.length;
-    const late = await asBox(
-      `curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' -H 'x-api-key: ${Object.values(run.env).find((each) => each.startsWith("world-run-"))}' ${Object.values(run.env)[0]}/v1/messages`,
-    );
-    expect(late.stdout).toBe("000");
+    expect(await ask("guest")).toBe("000");
     expect(provider.seen).toHaveLength(calls);
   },
   120_000,

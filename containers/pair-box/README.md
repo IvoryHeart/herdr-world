@@ -14,6 +14,11 @@ one herdr-core session that two Worlds reach over SSH. Tag:
 - User `box` (uid/gid 10001) for the `shared-account` mode. Home is
   `/workspace/home` and `XDG_STATE_HOME` is `/workspace/state`, both on the
   workspace volume; the core socket directory is mode 0700, owned by `box`.
+- Users `sharer` (10002) and `guest` (10003), both in group `box`, for paid
+  runs only: each person's runs go on under their own account, so the other
+  person's programs can't reach the run's relay or read its placeholder
+  (design D16). `sharer` has no login; `guest` logs in with the same keys as
+  `box`.
 
 ## Build
 
@@ -41,9 +46,17 @@ The build needs network access (apt, npm, releases.herdr.dev).
   root, and only when World starts it. It makes the SSH host key and the login
   key file where they are missing, then becomes the command World gave.
 - `sshd_config`: the settings of the sshd World starts for one connection.
-- `model-relay.mjs.txt`: carries one run's model calls from the container's
-  loopback to World, which makes them. World embeds it as text, so it is named
-  as text here; the image has it as `/usr/local/lib/pair-box/model-relay.mjs`.
+- `model-relay.mjs.txt`: one run under its starter's account. It starts the
+  run World describes, admits only its own account's connections on the
+  container's loopback and carries the run's model calls to World, which makes
+  them. World embeds it as text, so it is named as text here; the image has it
+  as `/usr/local/lib/pair-box/model-relay.mjs`.
+- `run-view.mjs.txt`: what a run's terminal in herdr-core runs as `box`: the
+  run's output, read only.
+- `exec.sh` (`/usr/local/bin/pair-box-exec`): every ordinary command World
+  runs, through the engine or a login, goes through it; it drops every Linux
+  privilege, sets no-new-privileges and refuses to start the command when it
+  is root or still holds one.
 
 ## Run
 
@@ -67,7 +80,7 @@ listener and no port: World starts `pair-box-login sshd -i` through the engine's
   can't read the private key or change any of them. A new container has a new
   host key.
 - Keys only: no passwords, no root login, no terminal, agent or X11 forwarding,
-  `AllowUsers box`.
+  `AllowUsers box guest`; every login command goes through `pair-box-exec`.
 - No secret is baked in or passed in. A run gets a placeholder and the relay's
   address; the model credential stays with World (design D5).
 - The engine keeps at most 20 MB of the container's log (run spec). The
@@ -96,5 +109,10 @@ against Docker Desktop on macOS, never in CI:
   `claude -p` through the model relay to a stand-in provider on the same
   computer, with a made-up token that no program of `box` could find
   (`server/src/share/broker/broker.live.test.ts`). No real provider was called.
+
+- 2026-12-16, recipe 3: paid runs under `sharer` and `guest`; with the run
+  going, `box` and the other run account find neither the token nor the
+  placeholder and cause no provider call; `pair-box-exec` for `box`, `sharer`,
+  `guest`, a login and the relay, and its refusal of root (Docker 29.9).
 
 Not checked: Podman, Docker on Linux, and `per-person` mode.

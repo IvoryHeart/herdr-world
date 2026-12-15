@@ -8,10 +8,9 @@
  */
 
 import { harnessEntry, harnessId } from "../../../shared/harnessRegistry";
-import type { CoreLaunchProgram } from "../herdr-core/launch-file";
 import { listSharedRunHarnesses } from "./harness/registry";
 import type { SharedRunHarness, SharedRunToken } from "./harness/types";
-import { sharedRunProgram } from "./shared-run-program";
+import { type SharedRunCommand, sharedRunProgram } from "./shared-run-program";
 
 /** A refusal with one plain sentence for the person. */
 export class SharedRunRefused extends Error {
@@ -45,8 +44,8 @@ export type SharedRunPlan = {
   adapter: SharedRunHarness;
   /** The harness, as a person knows it. */
   name: string;
-  /** The adapter's headless command, started directly (D5). */
-  program: CoreLaunchProgram;
+  /** The adapter's headless command, which the relay starts (D5, D16). */
+  program: SharedRunCommand;
 };
 
 /** The harness's shared-run adapter, or a refusal with its reason. */

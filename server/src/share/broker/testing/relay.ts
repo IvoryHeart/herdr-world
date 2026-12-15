@@ -22,9 +22,29 @@ const PROGRAM = readFileSync(
   "utf8",
 );
 
-/** The image's own relay, on this computer's loopback. */
+/**
+ * The image's own relay, on this computer's loopback. Only Linux says which
+ * account a loopback socket belongs to (`/proc/net/tcp`); elsewhere the
+ * check reads every socket as the relay's own, and the live container tests
+ * show the real one shutting the other account out.
+ */
 export const realRelay = (): ByteEnd =>
-  startLoginProcess([process.execPath, "-e", PROGRAM]);
+  startLoginProcess([
+    process.execPath,
+    "-e",
+    process.platform === "linux"
+      ? PROGRAM
+      : PROGRAM.replace(
+          "function accountOf(socket) {",
+          "function accountOf(socket) {\n  if (socket) return me;",
+        ),
+  ]);
+
+/** What a relay says once it listens: its port and its view's socket. */
+export const READY = {
+  port: 8080,
+  view: "/tmp/pair-box-view-AbC123/view.sock",
+};
 
 export function handRelay() {
   const toWorld: Uint8Array[] = [];
@@ -73,7 +93,7 @@ export function handRelay() {
     say,
     answers,
     stopped: () => stopped,
-    ready: () => say(KIND.ready, 0, Uint8Array.of(0x1f, 0x90)),
+    ready: () => say(KIND.ready, 0, JSON.stringify(READY)),
     ask: (
       id: number,
       call: { method?: string; target?: string; headers?: string[][] },

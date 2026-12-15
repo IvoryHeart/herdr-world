@@ -12,7 +12,11 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitEmptyPasswords no
 PermitRootLogin no
-AllowUsers box
+# box: the core and everything both people share; guest: the other person's
+# own paid runs (D16). The sharer's runs come through the engine as sharer.
+AllowUsers box guest
+# Every command a login runs drops and checks its privileges first (D11).
+ForceCommand /usr/local/bin/pair-box-exec --login
 # World needs no terminal of its own here; giving one would need a privilege.
 PermitTTY no
 AllowAgentForwarding no

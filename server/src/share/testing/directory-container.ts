@@ -27,7 +27,8 @@ export function directoryContainer(root: string, engine: string): CopyProcess {
   return async (argv, options) => {
     if (argv[0] !== engine) return spawnCopyProcess(argv, options);
     const at = argv.indexOf("box");
-    const command = argv.slice(at + 2).map(inside);
+    // After the container, the image's privilege check, then the command.
+    const command = argv.slice(at + 3).map(inside);
     if (command[0] === "stat") {
       const info = await stat(command.at(-1) ?? "").catch(() => null);
       if (!info) return done(1);

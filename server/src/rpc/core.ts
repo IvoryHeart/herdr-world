@@ -318,11 +318,6 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             },
             { token: core.sharedRunToken },
           );
-          // The prompt reaches the run as a file core keeps beside it.
-          if (sharedRun && !lease.runtime.offers("terminal.put"))
-            throw new SharedRunRefused(
-              "This shared container's herdr-core can't take a run's prompt; rebuild the pair-box image.",
-            );
           const at = {
             connection_id: connectionId,
             generation: lease.generation,
@@ -355,6 +350,8 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
           host && files ? coreHarnessRunner(files, host.windows) : null;
         let launchFile: string | undefined;
         let note: string | undefined;
+        /** The folder the run's terminal starts in: the run starts there too. */
+        let runCwd: string | undefined;
         const launched = await launchCore(
           lease,
           {
@@ -366,11 +363,16 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
               : String(p.label ?? "Shell")
                   .trim()
                   .slice(0, 64),
-            ...(sharedRun
+            // The terminal shows the run, which the relay starts under the
+            // starter's own account once the terminal is there (D16).
+            ...(sharedRun && access
               ? {
                   text: "",
-                  program: sharedRun.program,
-                  secretEnv: access?.env ?? {},
+                  program: access.terminal,
+                  prepare: async (cwd: string | undefined) => {
+                    runCwd = cwd;
+                    return {};
+                  },
                 }
               : {
                   ...(launch?.args ? { args: launch.args } : {}),
@@ -420,7 +422,10 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
           throw error;
         });
         // An uncertain start keeps no access: nobody knows its terminal.
-        if ("terminal_id" in launched) access?.started(launched.terminal_id);
+        if ("terminal_id" in launched)
+          await access?.started(launched.terminal_id, runCwd).catch(() => {
+            note = "World couldn't start the run in its terminal.";
+          });
         else access?.end();
         await settleShareTaskRun(taskRun, launched);
         // What the start left out (the host's harness files could not be read).
