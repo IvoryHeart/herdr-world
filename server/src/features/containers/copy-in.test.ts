@@ -71,6 +71,7 @@ test("copy-in needs the person's action in the browser and a valid item list", (
   const params = {
     engine: "docker",
     name: "herdr-world-share-demo",
+    id: "a".repeat(64),
     items: [{ kind: "file", path: "/home/example/plan.md" }],
   };
   expect(verb.policy.browser).toBe("acknowledge");

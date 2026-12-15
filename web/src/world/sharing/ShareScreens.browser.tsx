@@ -1,27 +1,19 @@
-import type { PublishedShare } from "../../../../shared/shareGrants";
-import { clock as fixtureTime } from "../testing/installTestClock";
-import { presentTestFrame } from "../testing/testClock";
-import { createRoot } from "react-dom/client";
 import { useState } from "react";
-import { bridge } from "../../api";
-import type { Pane } from "../../types";
+import { createRoot } from "react-dom/client";
 import { agentStatus } from "../../../../shared/agentStatus";
 import type { HostGrouping } from "../../../../shared/hostGrouping";
+import type { PublishedShare } from "../../../../shared/shareGrants";
+import { bridge } from "../../api";
 import { AgentChat } from "../../components/AgentChat";
 import { activateTerminalComposerDraftScope } from "../../terminalComposer";
+import type { Pane } from "../../types";
 import { CoreTerminalWatch } from "../CoreTerminalWatch";
 import { type WorldRuntimeState, worldRuntimeStore } from "../runtimeStore";
+import { clock as fixtureTime } from "../testing/installTestClock";
+import { presentTestFrame } from "../testing/testClock";
 import { ShareDriveGuard } from "./ShareDriveGuard";
 import { SharedContainersPanel } from "./SharedContainersPanel";
 import { ShareTaskListView } from "./ShareTaskList";
-import {
-  groupedBox,
-  INVITE,
-  offered,
-  KEY_PRINT,
-  received,
-  revoked,
-} from "./shareGrant.fixture";
 import {
   drivenBy,
   driversOf,
@@ -30,8 +22,21 @@ import {
   runningIn,
   tasksOf,
 } from "./shareDrive.fixture";
-import { fakeClient, listing, running } from "./sharing.fixture";
+import {
+  groupedBox,
+  INVITE,
+  KEY_PRINT,
+  offered,
+  received,
+  revoked,
+} from "./shareGrant.fixture";
 import { task } from "./shareTask.fixture";
+import {
+  fakeClient,
+  listing,
+  publishedInventory,
+  running,
+} from "./sharing.fixture";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../../styles/vendor.css";
@@ -120,7 +125,12 @@ const type = async (label: string, value: string) => {
 };
 
 async function panel() {
-  publish({ shares: SHARES, hostGrouping: HOSTS });
+  publish({
+    shares: SHARES,
+    hostGrouping: HOSTS,
+    // The containers as World published them; the panel shows only these.
+    shareContainers: publishedInventory([running, demoBox]),
+  });
   // World answers a share command with the invitation, or refuses it.
   Object.assign(bridge, {
     call: async (method: string) =>

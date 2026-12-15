@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Value } from "typebox/value";
 import type { EngineRun } from "../../containers/engines";
 import { PAIR_BOX_IMAGE } from "../../containers/placement";
-import { inspectedImage } from "../../containers/testing/docker";
+import { fakeDocker, inspectedImage } from "../../containers/testing/docker";
 import { admitVerb, VerbRefusal } from "../../verbs/admission";
 import { ACTORS, type Admission } from "../../verbs/types";
 import { createContainers, shareSpec } from "./service";
@@ -38,11 +38,11 @@ test("list is allowed for the browser; start and stop need the person's action, 
     ["world.containers.start", startParams],
     [
       "world.containers.stop",
-      { engine: "docker", name: "herdr-world-share-demo" },
+      { engine: "docker", name: "herdr-world-share-demo", id: "c".repeat(64) },
     ],
     [
       "world.containers.destroy",
-      { engine: "podman", name: "herdr-world-share-demo" },
+      { engine: "podman", name: "herdr-world-share-demo", id: "c".repeat(64) },
     ],
   ] as const) {
     expect(verb(name).policy.browser).toBe("acknowledge");
@@ -81,7 +81,8 @@ test("start input rejects unknown engines, bad share ids and limits outside the 
   expect(check({ pids: 5 })).toBe(false);
   expect(check({ memory_mb: 1024.5 })).toBe(false);
   expect(check({ logins: [] })).toBe(false);
-  expect(check({ engine: undefined })).toBe(true);
+  // The engine the person saw is always named (R3-12).
+  expect(check({ engine: undefined })).toBe(false);
   expect(check({ access: "root" })).toBe(false);
 });
 
@@ -114,41 +115,202 @@ test("per-person access is refused until its broker exists", () => {
   ).toThrow("Per-person access isn't available yet");
 });
 
-test("without a named engine the one chosen in World's settings is used, and none chosen is refused", async () => {
+test("a browser call that doesn't name the engine and the full id it saw is refused before anything runs", async () => {
+  const id = "a".repeat(64);
+  const named = { engine: "docker", name: "herdr-world-share-demo", id };
+  for (const method of [
+    "world.containers.start_again",
+    "world.containers.stop",
+    "world.containers.destroy",
+  ]) {
+    const full = { ...named, ...acted, confirmed: true };
+    admitVerb(verb(method), full, admission("browser"));
+    for (const missing of ["engine", "id"]) {
+      const rest: Record<string, unknown> = { ...full };
+      delete rest[missing];
+      expect(() => admitVerb(verb(method), rest, admission("browser"))).toThrow(
+        VerbRefusal,
+      );
+    }
+    // A short id is not the one World published.
+    expect(() =>
+      admitVerb(
+        verb(method),
+        { ...full, id: id.slice(0, 12) },
+        admission("browser"),
+      ),
+    ).toThrow(VerbRefusal);
+  }
+  for (const method of [
+    "world.containers.copy_in",
+    "world.containers.push_preview",
+    "world.containers.pull_preview",
+  ])
+    expect(Value.Check(verb(method).input, { engine: "docker" })).toBe(false);
+  const unnamed: Record<string, unknown> = { ...startParams };
+  delete unnamed.engine;
+  expect(() =>
+    admitVerb(
+      verb("world.containers.start"),
+      { ...unnamed, ...acted },
+      admission("browser"),
+    ),
+  ).toThrow(VerbRefusal);
+  // The service's own browser handler refuses the same, and calls no engine.
   const seen: string[][] = [];
-  const run: EngineRun = async (argv) => {
-    seen.push(argv);
-    return { code: 1, stdout: "", stderr: "Cannot connect" };
-  };
-  const unnamed = {
-    share_id: startParams.share_id,
-    access: startParams.access,
-    logins: startParams.logins,
-  };
-  const chosen = createContainers({
-    run,
+  const containers = createContainers({
     homeDir: "/home/example",
-    chosenEngine: async () => "podman",
+    run: async (argv) => {
+      seen.push(argv);
+      return { code: 0, stdout: "", stderr: "" };
+    },
+  });
+  const replies: unknown[] = [];
+  for (const [method, params] of [
+    ["world.containers.stop", { engine: "docker", name: named.name }],
+    ["world.containers.destroy", { name: named.name, id }],
+    ["world.containers.start", unnamed],
+  ] as const)
+    await containers.rpc({
+      id: 1,
+      method,
+      params,
+      sendReply: (reply: unknown) => replies.push(reply),
+      sendError: (_code: string, error: Error) => replies.push(error.message),
+    } as unknown as Parameters<typeof containers.rpc>[0]);
+  expect(replies).toEqual([
+    "Name the container by the engine's full id; look at the list again.",
+    "Name the engine: Docker or Podman.",
+    "Name the engine: Docker or Podman.",
+  ]);
+  expect(seen).toEqual([]);
+});
+
+test("Start uses the engine the dialog showed, whatever World's default is now; one that isn't available starts nothing", async () => {
+  const docker = fakeDocker();
+  const seen: string[][] = [];
+  const containers = createContainers({
+    homeDir: "/home/example",
+    run: async (argv, timeoutMs) => {
+      seen.push(argv);
+      // Podman isn't installed here: its own sentence, nothing started.
+      return docker.run(argv, timeoutMs);
+    },
   });
   await expect(
-    chosen.handle("world.containers.start", unnamed),
+    containers.handle("world.containers.start", {
+      ...startParams,
+      engine: "podman",
+    }),
   ).rejects.toThrow("Podman");
-  // The start itself went to the chosen engine only; the read-back that
-  // follows every action (the published inventory) lists both engines.
-  const starting = seen.slice(
-    0,
-    seen.findIndex((argv) => argv[0] === "docker"),
-  );
-  expect(starting.length).toBeGreaterThan(0);
-  expect(starting.every((argv) => argv[0] === "podman")).toBe(true);
-  const unset = createContainers({
+  const changes = (verb: string) =>
+    ["run", "start", "rm", "stop", "create"].includes(verb);
+  expect(seen.some((argv) => changes(argv[1] ?? ""))).toBe(false);
+  expect(
+    seen
+      .filter((argv) => argv[0] === "docker")
+      .every((argv) =>
+        ["info", "ps", "volume", "image"].includes(argv[1] ?? ""),
+      ),
+  ).toBe(true);
+  // Docker named, Docker used: the default never enters into it.
+  expect(
+    await containers.handle("world.containers.start", startParams),
+  ).toMatchObject({ container: { engine: "docker", state: "running" } });
+  expect(
+    seen.filter((argv) => argv[1] === "run").map((argv) => argv[0]),
+  ).toEqual(["docker"]);
+});
+
+/** Docker as `fakeDocker`; Podman answers only when the test opens its gate. */
+function slowPodman() {
+  const docker = fakeDocker();
+  let open = Promise.withResolvers<void>();
+  const published: string[] = [];
+  const run: EngineRun = async (argv, timeoutMs) => {
+    if (argv[0] !== "podman") return docker.run(argv, timeoutMs);
+    await open.promise;
+    return { code: 1, stdout: "", stderr: "Cannot connect to Podman" };
+  };
+  return {
+    docker,
     run,
+    published,
+    release() {
+      open.resolve();
+    },
+    close() {
+      open = Promise.withResolvers<void>();
+    },
+  };
+}
+
+test("Stop answers at once while another engine is slow, and World publishes it stopped after", async () => {
+  const engines = slowPodman();
+  engines.release();
+  const containers = createContainers({
     homeDir: "/home/example",
-    chosenEngine: async () => null,
+    run: engines.run,
   });
-  await expect(unset.handle("world.containers.start", unnamed)).rejects.toThrow(
-    "Choose Docker or Podman in Settings",
+  const { container } = (await containers.handle(
+    "world.containers.start",
+    startParams,
+  )) as { container: { id: string; name: string } };
+  await containers.handle("world.containers.list", {});
+  expect(containers.inventory.published()?.containers[0]?.state).toBe(
+    "running",
   );
+  engines.close();
+  // Podman now hangs: the Stop reply doesn't wait for its probe.
+  await containers.handle("world.containers.stop", {
+    engine: "docker",
+    name: container.name,
+    id: container.id,
+  });
+  expect(engines.docker.calls.some(([, v]) => v === "stop")).toBe(true);
+  expect(containers.inventory.published()?.containers[0]?.state).toBe(
+    "running",
+  );
+  engines.release();
+  await containers.handle("world.containers.list", {});
+  expect(containers.inventory.published()?.containers[0]?.state).toBe(
+    "stopped",
+  );
+});
+
+test("a list that read running and stalled never brings back running after Stop published stopped", async () => {
+  const engines = slowPodman();
+  engines.release();
+  const states: string[] = [];
+  let containers: ReturnType<typeof createContainers> | null = null;
+  containers = createContainers({
+    homeDir: "/home/example",
+    run: engines.run,
+    publish: () =>
+      states.push(
+        containers?.inventory.published()?.containers[0]?.state ?? "",
+      ),
+  });
+  const { container } = (await containers.handle(
+    "world.containers.start",
+    startParams,
+  )) as { container: { id: string; name: string } };
+  await containers.handle("world.containers.list", {});
+  engines.close();
+  // The old list reads Docker (running) and stalls at Podman's probe.
+  const oldList = containers.handle("world.containers.list", {});
+  await Promise.resolve();
+  await containers.handle("world.containers.stop", {
+    engine: "docker",
+    name: container.name,
+    id: container.id,
+  });
+  engines.release();
+  await oldList;
+  await containers.handle("world.containers.list", {});
+  expect(states.at(-1)).toBe("stopped");
+  // Once stopped was published, running never came back.
+  expect(states.slice(states.indexOf("stopped"))).not.toContain("running");
 });
 
 test("the handlers drive the placement through the injected engine run", async () => {
@@ -205,11 +367,10 @@ test("the handlers drive the placement through the injected engine run", async (
   await expect(
     failing.handle("world.containers.start", startParams),
   ).rejects.toThrow(/Docker/);
-  expect(
-    await failing.handle("world.containers.list", { engine: "docker" }),
-  ).toMatchObject({
+  await failing.handle("world.containers.list", {});
+  expect(failing.inventory.published()).toMatchObject({
     containers: [],
-    unavailable: [{ engine: "docker" }],
+    unavailable: [{ engine: "docker" }, { engine: "podman" }],
   });
 });
 

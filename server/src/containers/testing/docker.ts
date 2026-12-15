@@ -1,7 +1,7 @@
 /**
  * A fake Docker for container tests (openspec share-world, D11): it keeps
  * the containers World runs and answers `info`, `image inspect`, `ps`, `run`,
- * `container inspect`, `start`, `stop`, `rm` and `volume rm` the way Docker's command line
+ * `container inspect`, `start`, `stop`, `rm`, `volume ls` and `volume rm` the way Docker's command line
  * prints them. `inspect` is worked out from the `run` argv, so a test can
  * change one thing (`change`) and see it noticed.
  */
@@ -42,8 +42,15 @@ function mountOf(option: string): Record<string, unknown> {
   };
 }
 
-/** What `docker container inspect` prints for a container made by `argv`. */
-export function inspectedFrom(argv: readonly string[], id: string): Inspected {
+/**
+ * What `docker container inspect` prints for a container made by `argv`.
+ * Podman prints its log limit as a size in words ("20MB") instead.
+ */
+export function inspectedFrom(
+  argv: readonly string[],
+  id: string,
+  podmanLogSize?: string,
+): Inspected {
   const one = (name: string) => runOptions(argv, name)[0] ?? "";
   const network = one("network");
   return {
@@ -61,10 +68,13 @@ export function inspectedFrom(argv: readonly string[], id: string): Inspected {
     },
     HostConfig: {
       Binds: null,
-      LogConfig: {
-        Type: one("log-driver"),
-        Config: pairs(runOptions(argv, "log-opt")),
-      },
+      LogConfig:
+        podmanLogSize === undefined
+          ? {
+              Type: one("log-driver"),
+              Config: pairs(runOptions(argv, "log-opt")),
+            }
+          : { Type: one("log-driver"), Size: podmanLogSize },
       NetworkMode: network,
       PortBindings: {},
       RestartPolicy: { Name: "no", MaximumRetryCount: 0 },
@@ -106,9 +116,15 @@ export const inspectedImage = (recipe = PAIR_BOX_RECIPE) =>
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
 const no = (stderr: string, code = 1) => ({ code, stdout: "", stderr });
 
-export function fakeDocker() {
+/** `engine: "podman"` answers Podman's commands the same way, with its log size in words. */
+export function fakeDocker({
+  engine = "docker",
+}: {
+  engine?: "docker" | "podman";
+} = {}) {
   const containers = new Map<string, Inspected>();
   const calls: string[][] = [];
+  let instances = 0;
   const world = {
     /** Whether the pair-box image is there. */
     image: true,
@@ -118,6 +134,8 @@ export function fakeDocker() {
     volumes: new Set<string>(),
     /** Whether the daemon answers. */
     up: true,
+    /** The log size Podman's inspect prints for a container it made. */
+    podmanLogSize: "20MB",
   };
   const at = (key = "") =>
     [...containers.values()].find(
@@ -131,7 +149,7 @@ export function fakeDocker() {
   };
   const run: EngineRun = async (argv) => {
     calls.push(argv);
-    if (argv[0] !== "docker")
+    if (argv[0] !== engine)
       throw Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" });
     if (!world.up) return no("Cannot connect to the Docker daemon");
     const [, verb, second] = argv;
@@ -148,7 +166,7 @@ export function fakeDocker() {
         [...containers.values()]
           .map(({ Id, Name, Config, State }) =>
             JSON.stringify({
-              ID: Id.slice(0, 12),
+              ID: argv.includes("--no-trunc") ? Id : Id.slice(0, 12),
               Names: Name.slice(1),
               Image: Config.Image,
               Labels: Object.entries(Config.Labels ?? {})
@@ -161,8 +179,14 @@ export function fakeDocker() {
           .join("\n"),
       );
     if (verb === "run") {
-      const id = `${containers.size + 1}`.repeat(64);
-      const made = inspectedFrom(argv, id);
+      // Never an id an earlier container had: one made again is another.
+      instances += 1;
+      const id = `${instances}`.repeat(64).slice(0, 64);
+      const made = inspectedFrom(
+        argv,
+        id,
+        engine === "podman" ? world.podmanLogSize : undefined,
+      );
       if (at(made.Name.slice(1)))
         return no(
           `Conflict. The container name "${made.Name}" is already in use`,
@@ -176,6 +200,10 @@ export function fakeDocker() {
       const found = at(argv.at(-1));
       return found ? ok(JSON.stringify([found])) : no("No such container");
     }
+    if (verb === "volume" && second === "ls")
+      return ok(
+        [...world.volumes].map((Name) => JSON.stringify({ Name })).join("\n"),
+      );
     if (verb === "volume" && second === "rm") {
       const name = argv.at(-1) ?? "";
       if (!world.volumes.has(name)) return no(`no such volume: ${name}`);

@@ -2,12 +2,15 @@ import { expect, test } from "bun:test";
 import type { WorldShareContainers } from "../../../shared/shareContainers";
 import {
   createContainerInventory,
+  INVENTORY_DEADLINE_MS,
   INVENTORY_INTERVAL_MS,
   INVENTORY_LOOK_MS,
 } from "./inventory";
 
 const empty: WorldShareContainers = {
   containers: [],
+  retained: [],
+  omitted: { containers: 0, retained: 0 },
   unavailable: [],
   images: [{ engine: "docker", built: true }],
   building: null,
@@ -115,10 +118,13 @@ test("while a container exists the watch reads once per interval and publishes c
 
 test("a view's look keeps the watch going for a while, then it ends with nothing to look at", async () => {
   const world = inventory([empty]);
-  world.value.seen(empty);
+  // The look is a read in line with every other, answered once it is in.
+  await world.value.look();
+  expect(world.reads()).toBe(1);
+  expect(world.value.published()).toEqual(empty);
   expect(world.time.pending()).toBe(1);
   await world.time.advance(INVENTORY_INTERVAL_MS);
-  expect(world.reads()).toBe(1);
+  expect(world.reads()).toBe(2);
   await world.time.advance(INVENTORY_LOOK_MS);
   expect(world.time.pending()).toBe(0);
   const reads = world.reads();
@@ -178,4 +184,60 @@ test("a failed read keeps the last value and publishes nothing", async () => {
   fail = true;
   await value.refresh();
   expect(value.published()).toEqual(one);
+});
+
+test("a view's look, an action's read and the watch are adopted in the order they started, so World never publishes backwards", async () => {
+  const time = manual();
+  const gates: ((value: WorldShareContainers) => void)[] = [];
+  const value = createContainerInventory({
+    read: () => new Promise((resolve) => gates.push(resolve)),
+    publish: () => {},
+    now: time.now,
+  });
+  const stopped = {
+    ...one,
+    containers: one.containers.map((row) => ({
+      ...row,
+      state: "stopped" as const,
+    })),
+  };
+  // A view's look reads "running" and stalls; Stop's read-back is asked meanwhile.
+  const looking = value.look();
+  const stopRead = value.refresh();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(gates).toHaveLength(1);
+  gates[0]!(one);
+  await looking;
+  await new Promise((resolve) => setImmediate(resolve));
+  // Stop's read starts only after the look's ended, and it is the one kept.
+  expect(gates).toHaveLength(2);
+  gates[1]!(stopped);
+  await stopRead;
+  expect(value.published()).toEqual(stopped);
+});
+
+test("a read that outlasts the deadline is given up and never adopted later", async () => {
+  const time = manual();
+  const gates: ((value: WorldShareContainers) => void)[] = [];
+  const value = createContainerInventory({
+    read: () => new Promise((resolve) => gates.push(resolve)),
+    publish: () => {},
+    now: time.now,
+    scheduler: time.scheduler,
+  });
+  const slow = value.refresh();
+  await new Promise((resolve) => setImmediate(resolve));
+  await time.advance(INVENTORY_DEADLINE_MS);
+  await slow;
+  expect(value.published()).toBeNull();
+  // The next read goes ahead; the late answer of the first changes nothing.
+  const next = value.refresh();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(gates).toHaveLength(2);
+  gates[1]!(empty);
+  await next;
+  gates[0]!(one);
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(value.published()).toEqual(empty);
+  value.stop();
 });

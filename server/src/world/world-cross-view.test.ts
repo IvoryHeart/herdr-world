@@ -1,86 +1,174 @@
-import { readRuntimeSnapshot } from "../adapters/runtime-ports";
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  shareContainerLine,
-  type WorldShareContainers,
-} from "../../../shared/shareContainers";
-import { createContainerInventory } from "../containers/inventory";
-import { harnessSupports } from "../../../shared/hostHarnesses";
-import {
-  harnessSessionFixtures,
-  type HarnessSessionFixture,
-} from "../agent/testing/harness-session-fixtures";
-import { herdrRuntimeFixture } from "../adapters/testing/runtime";
-import { CODEX_SEVERAL_THREADS } from "../agent/process-transcript";
-import { runWorldCommand } from "../cli/world";
-import type { CliContext } from "../cli/command";
-import { createGuiSettingsStore } from "../config/gui-settings";
-import { createAgentsPort, type AgentsPort } from "../storage/agent-store";
-import { openWorldWriter } from "../storage/world-writer";
-import { composeAgentRecords } from "../service/world-agents";
-import { readPlaces } from "../storage/place-store";
-import { Database } from "bun:sqlite";
-import { composeWorldPublication } from "../service/world-commands";
-import { BoardStore } from "./board-store";
-import { savedBoardRows } from "../service/world-appearance";
-import { parseObservationBase } from "./observation-v1";
-import { WorldSnapshotService, type WorldSnapshotResult } from "./snapshot";
-import type { UsageLimit, WorldUsageSnapshot } from "../../../shared/usage";
-import { AgentActivityCache } from "./agent-activity-cache";
-import {
-  readingPublishedConversations,
-  type PublishedConversations,
-} from "../agent/published-conversation";
-import { reportedSessionId } from "../agent/harness-session-id";
-import type { AgentSessionFileAccess } from "../agent/session-file-access";
-import {
-  createAgentSessionResolverContext,
-  resolveAgentSession,
-} from "../agent/session-resolver";
-import { PROCESS_UNKNOWN_FIELD } from "../agent/process-transcript";
-import { hostReader } from "./host-read";
-import { PullRequestWatch } from "./pull-request-watch";
-import { HarnessWatch } from "./harness-watch";
-import { MemoryWatch, type MemoryShelves } from "./memory-watch";
-import { createWorldCli } from "./world-cli";
-import { clearHistory, historyPage } from "./world-history";
-import { WorldLedger } from "./world-ledger";
-import { handleWorldCreate } from "../rpc/world-create";
-import { createRpcDispatcher } from "../service/rpc-dispatch";
-import { createLegacyRoutingLogger } from "../connections/protocol";
-import { worldAct } from "../../../shared/worldActions";
-import { createApartmentsPort } from "../storage/apartments-port";
-import { WorldApartments } from "./apartments";
-import { bindResumedAgent } from "./agent-resume";
-import type { ApartmentResident } from "../../../shared/apartments";
+import { publishedStatus } from "../../../shared/agentStatus";
 import {
   apartmentBlockName,
   apartmentCounts,
   type WorldApartmentCounts,
 } from "../../../shared/apartmentBlocks";
+import type { ApartmentResident } from "../../../shared/apartments";
+import { AVATAR_CHOICES } from "../../../shared/appearance";
+import {
+  CONTAINER_ENGINE_SETTING_KEY,
+  parseContainerEngine,
+} from "../../../shared/containerEngine";
+import type { DeskIdentity } from "../../../shared/deskState";
+import { withGroupWork } from "../../../shared/groupViews";
 import { harnessColour, harnessName } from "../../../shared/harnessLabels";
 import type {
   GroupingProfile,
   HostGrouping,
 } from "../../../shared/hostGrouping";
-import type { ConnectionSummary } from "../../../web/src/api";
-import { coreSessionPlace } from "../connections/container-profile";
-import { shareHostProfile } from "../features/containers/share-host";
-import { type ShareSource, shareSource } from "../share/source";
-import { SHARE_FILE_WATCH_MS } from "../share/state-watch";
-import { fakeContainer, fakeScheduler } from "../share/testing/container";
+import { harnessSupports } from "../../../shared/hostHarnesses";
+import type { HostShare } from "../../../shared/hostShare";
+import { interestKey } from "../../../shared/interest";
+import { SPAWN_TOKEN_SOURCE, terminalKey } from "../../../shared/relations";
+import {
+  omittedLine,
+  retainedLine,
+  shareContainerLine,
+} from "../../../shared/shareContainers";
 import {
   type DriveScope,
   parseWorldShareDrivers,
-  sharedTerminalLine,
   shareDriversOf,
+  sharedTerminalLine,
 } from "../../../shared/shareDrivers";
-import type { Person } from "../../../shared/shareTasks";
-import { LOGIN_KEY } from "../share/testing/keys";
 import { publishedShareLine } from "../../../shared/shareGrants";
+import { shareTaskLine } from "../../../shared/shareTaskRows";
+import type { Person } from "../../../shared/shareTasks";
+import { cardKey } from "../../../shared/terminalColor";
+import type { UsageLimit, WorldUsageSnapshot } from "../../../shared/usage";
+import { worldAct } from "../../../shared/worldActions";
+import {
+  agentOrderOf,
+  parseAgentOrderSetting,
+} from "../../../shared/worldAgentOrder";
+import { orderInsert } from "../../../shared/worldOrder";
+import {
+  isTownMaster,
+  type ProfileInputs,
+  profileOf,
+} from "../../../shared/worldProfiles";
+import { pullRequestsByRoom } from "../../../shared/worldPullRequests";
+import { openPullRequestsByRepo } from "../../../shared/worldSources";
+import { sortAgentPanes } from "../../../web/src/agentOrder";
+import type { ConnectionSummary } from "../../../web/src/api";
+import {
+  createChimeCenter,
+  senderOf,
+} from "../../../web/src/chimes/chimeCenter";
+import { paneJumpEntries } from "../../../web/src/paneJump";
+import { TaskCompletionTracker } from "../../../web/src/store/notifications";
+import type { Pane } from "../../../web/src/types";
+import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
+import { townLookOf } from "../../../web/src/world/agentProfiles";
+import {
+  groupBoardZones,
+  projectBoard,
+} from "../../../web/src/world/board/boardModel";
+import { boardFacts } from "../../../web/src/world/board/boardTownFacts";
+import { where } from "../../../web/src/world/deskAgentLabels";
+import { otherHostSummaries } from "../../../web/src/world/deskOtherHostsModel";
+import { deskPinsOf, leafPinnedBy } from "../../../web/src/world/deskPins";
+import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
+import { reviewPublishedFinish } from "../../../web/src/world/finishedReview";
+import { projectWorldOffice } from "../../../web/src/world/herdrOfficeProjection";
+import { navigatorHostGroups } from "../../../web/src/world/navigatorGroups";
+import { needsYouItems } from "../../../web/src/world/needsYou";
+import { EMPTY_OFFICE_OBSERVABILITY } from "../../../web/src/world/officeObservability";
+import { profileLinkFor } from "../../../web/src/world/profileLink";
+import {
+  publishedHost,
+  publishedPaneStatus,
+  publishedPanes,
+  publishedRoomName,
+  publishedTabName,
+  worldPaneName,
+} from "../../../web/src/world/publishedRows";
+import { relationsView } from "../../../web/src/world/relations";
+import { WorldRuntimeStore } from "../../../web/src/world/runtimeStore";
+import { shareTaskListOf } from "../../../web/src/world/sharing/shareTaskRowsModel";
+import {
+  resolveTerminalByKeys,
+  terminalColor,
+} from "../../../web/src/world/terminalColor";
+import { createTownLookResolver } from "../../../web/src/world/town/townAppearance";
+import { townAskers } from "../../../web/src/world/town/townAskers";
+import {
+  createTownBuildings,
+  townBuildingOf,
+} from "../../../web/src/world/town/townBuildings";
+import { townDeskColors } from "../../../web/src/world/town/townModel";
+import { townLookFor } from "../../../web/src/world/town/townSprites";
+import {
+  townCalls,
+  townSummary,
+} from "../../../web/src/world/town/townSummary";
+import {
+  townWaiting,
+  withTownWaiting,
+} from "../../../web/src/world/town/townWaiting";
+import {
+  TOWN_WAREHOUSE_NO_FILTER,
+  townWarehouse,
+  townWarehouseFloor,
+} from "../../../web/src/world/town/townWarehouseModel";
+import { projectWorldTree } from "../../../web/src/world/treeProjection";
+import {
+  createAgentInterestReader,
+  startAgentChimeInterest,
+} from "../../../web/src/world/useAgentInterest";
+import type { WorldAsk } from "../../../web/src/world/worldAsks";
+import { asksForWorld } from "../../../web/src/world/worldAskTargets";
+import { readWorldObject } from "../../../web/src/world/worldObject";
+import { pinnedRoomIds, pinnedTabIds } from "../../../web/src/world/worldPins";
+import { parseWorldSources } from "../../../web/src/world/worldSources";
+import {
+  buildingGroupOf,
+  hostGroupCount,
+  hostGroupOf,
+  hostGroupRows,
+  worldHosts,
+} from "../../../web/src/worldHosts";
+import { readRuntimeSnapshot } from "../adapters/runtime-ports";
+import { herdrRuntimeFixture } from "../adapters/testing/runtime";
+import { reportedSessionId } from "../agent/harness-session-id";
+import {
+  CODEX_SEVERAL_THREADS,
+  PROCESS_UNKNOWN_FIELD,
+} from "../agent/process-transcript";
+import {
+  type PublishedConversations,
+  readingPublishedConversations,
+} from "../agent/published-conversation";
+import type { AgentSessionFileAccess } from "../agent/session-file-access";
+import {
+  createAgentSessionResolverContext,
+  resolveAgentSession,
+} from "../agent/session-resolver";
+import {
+  type HarnessSessionFixture,
+  harnessSessionFixtures,
+} from "../agent/testing/harness-session-fixtures";
+import type { CliContext } from "../cli/command";
+import { runWorldCommand } from "../cli/world";
+import { createGuiSettingsStore } from "../config/gui-settings";
+import { coreSessionPlace } from "../connections/container-profile";
+import { createLegacyRoutingLogger } from "../connections/protocol";
+import { fakeDocker } from "../containers/testing/docker";
+import { createContainers } from "../features/containers/service";
+import { shareHostProfile } from "../features/containers/share-host";
+import { handleDeskRpc } from "../features/desk/rpc";
+import { claimLegacyTownMaster } from "../rpc/world";
+import { handleWorldCreate } from "../rpc/world-create";
+import { createRpcDispatcher } from "../service/rpc-dispatch";
+import { composeAgentRecords } from "../service/world-agents";
+import { savedBoardRows } from "../service/world-appearance";
+import { composeWorldPublication } from "../service/world-commands";
 import { parseShareCommand } from "../share/grants/command";
 import {
   DEV_A_ADDRESS,
@@ -88,117 +176,35 @@ import {
   fakeTailnet,
   shareWorld,
 } from "../share/grants/testing/worlds";
-import { shareTaskLine } from "../../../shared/shareTaskRows";
-import { shareTaskListOf } from "../../../web/src/world/sharing/shareTaskRowsModel";
-import {
-  hostGroupCount,
-  buildingGroupOf,
-  hostGroupOf,
-  hostGroupRows,
-  worldHosts,
-} from "../../../web/src/worldHosts";
-import {
-  groupBoardZones,
-  projectBoard,
-} from "../../../web/src/world/board/boardModel";
-import {
-  resolveTerminalByKeys,
-  terminalColor,
-} from "../../../web/src/world/terminalColor";
-import { townDeskColors } from "../../../web/src/world/town/townModel";
-import { createTownLookResolver } from "../../../web/src/world/town/townAppearance";
-import { townLookOf } from "../../../web/src/world/agentProfiles";
-import { townLookFor } from "../../../web/src/world/town/townSprites";
-import { AVATAR_CHOICES } from "../../../shared/appearance";
-import { SPAWN_TOKEN_SOURCE, terminalKey } from "../../../shared/relations";
-import { recordLaunchSpawn } from "./relations";
-import { orderInsert } from "../../../shared/worldOrder";
-import {
-  agentOrderOf,
-  parseAgentOrderSetting,
-} from "../../../shared/worldAgentOrder";
-import {
-  CONTAINER_ENGINE_SETTING_KEY,
-  parseContainerEngine,
-} from "../../../shared/containerEngine";
-import { parseSettingCommand } from "./setting-commands";
-import { sortAgentPanes } from "../../../web/src/agentOrder";
-import { otherHostSummaries } from "../../../web/src/world/deskOtherHostsModel";
-import { projectWorldOffice } from "../../../web/src/world/herdrOfficeProjection";
-import { navigatorHostGroups } from "../../../web/src/world/navigatorGroups";
-import type { HostShare } from "../../../shared/hostShare";
-import { WorldRuntimeStore } from "../../../web/src/world/runtimeStore";
-import {
-  createTownBuildings,
-  townBuildingOf,
-} from "../../../web/src/world/town/townBuildings";
-import { projectWorldTree } from "../../../web/src/world/treeProjection";
-import { where } from "../../../web/src/world/deskAgentLabels";
-import { readWorldObject } from "../../../web/src/world/worldObject";
-import {
-  publishedHost,
-  publishedPanes,
-  publishedPaneStatus,
-  publishedRoomName,
-  publishedTabName,
-  worldPaneName,
-} from "../../../web/src/world/publishedRows";
-import { publishedStatus } from "../../../shared/agentStatus";
-import { TaskCompletionTracker } from "../../../web/src/store/notifications";
-import { paneJumpEntries } from "../../../web/src/paneJump";
-import { needsYouItems } from "../../../web/src/world/needsYou";
-import { townAskers } from "../../../web/src/world/town/townAskers";
-import {
-  townCalls,
-  townSummary,
-} from "../../../web/src/world/town/townSummary";
-import { SourcesService } from "../sources/service";
-import { CheckoutResolver } from "../sources/links";
+import { type ShareSource, shareSource } from "../share/source";
+import { SHARE_FILE_WATCH_MS } from "../share/state-watch";
+import { fakeContainer, fakeScheduler } from "../share/testing/container";
+import { LOGIN_KEY } from "../share/testing/keys";
 import type { RunProcess } from "../sources/github";
-import { openPullRequestsByRepo } from "../../../shared/worldSources";
-import { parseWorldSources } from "../../../web/src/world/worldSources";
-import {
-  TOWN_WAREHOUSE_NO_FILTER,
-  townWarehouse,
-  townWarehouseFloor,
-} from "../../../web/src/world/town/townWarehouseModel";
-import { EMPTY_OFFICE_OBSERVABILITY } from "../../../web/src/world/officeObservability";
-import { asksForWorld } from "../../../web/src/world/worldAskTargets";
-import type { WorldAsk } from "../../../web/src/world/worldAsks";
-import type { LedgerAsk } from "./world-ledger";
-import type { Pane } from "../../../web/src/types";
-import { pinnedRoomIds, pinnedTabIds } from "../../../web/src/world/worldPins";
-import { deskPinsOf, leafPinnedBy } from "../../../web/src/world/deskPins";
-import { cardKey } from "../../../shared/terminalColor";
-import { relationsView } from "../../../web/src/world/relations";
-import { withGroupWork } from "../../../shared/groupViews";
-import {
-  type ProfileInputs,
-  isTownMaster,
-  profileOf,
-} from "../../../shared/worldProfiles";
-import { pullRequestsByRoom } from "../../../shared/worldPullRequests";
-import { senderOf } from "../../../web/src/chimes/chimeCenter";
-import { profileLinkFor } from "../../../web/src/world/profileLink";
-import { claimLegacyTownMaster } from "../rpc/world";
-import {
-  createAgentInterestReader,
-  startAgentChimeInterest,
-} from "../../../web/src/world/useAgentInterest";
-import { createChimeCenter } from "../../../web/src/chimes/chimeCenter";
-import { interestKey } from "../../../shared/interest";
-import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
-import { WorldFinishes, type TurnStore } from "./world-finishes";
+import { CheckoutResolver } from "../sources/links";
+import { SourcesService } from "../sources/service";
+import { type AgentsPort, createAgentsPort } from "../storage/agent-store";
+import { createApartmentsPort } from "../storage/apartments-port";
+import { readPlaces } from "../storage/place-store";
+import { openWorldWriter } from "../storage/world-writer";
+import { AgentActivityCache } from "./agent-activity-cache";
+import { bindResumedAgent } from "./agent-resume";
+import { WorldApartments } from "./apartments";
+import { BoardStore } from "./board-store";
 import { WorldDeskRegistry } from "./desk-state";
-import { handleDeskRpc } from "../features/desk/rpc";
-import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
-import { reviewPublishedFinish } from "../../../web/src/world/finishedReview";
-import type { DeskIdentity } from "../../../shared/deskState";
-import {
-  townWaiting,
-  withTownWaiting,
-} from "../../../web/src/world/town/townWaiting";
-import { boardFacts } from "../../../web/src/world/board/boardTownFacts";
+import { HarnessWatch } from "./harness-watch";
+import { hostReader } from "./host-read";
+import { type MemoryShelves, MemoryWatch } from "./memory-watch";
+import { parseObservationBase } from "./observation-v1";
+import { PullRequestWatch } from "./pull-request-watch";
+import { recordLaunchSpawn } from "./relations";
+import { parseSettingCommand } from "./setting-commands";
+import { type WorldSnapshotResult, WorldSnapshotService } from "./snapshot";
+import { createWorldCli } from "./world-cli";
+import { type TurnStore, WorldFinishes } from "./world-finishes";
+import { clearHistory, historyPage } from "./world-history";
+import type { LedgerAsk } from "./world-ledger";
+import { WorldLedger } from "./world-ledger";
 
 // One World, every view (openspec world-one-object, task 2.2). The service
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
@@ -2264,34 +2270,12 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
  * shared containers and the image build; World reads it after each action and
  * publishes it as `share_containers`. Every browser (a second Settings window
  * included) and `herdr-world ls` read only that, so they agree before and
- * after an action, and none keeps a list of its own.
+ * after an action, and none keeps a list of its own. The real handlers run,
+ * over a fake engine (R2-B2).
  */
-test("share containers: every browser, a second Settings window and the CLI show one inventory that follows each action", async () => {
-  const at = service(sharedContainer);
-  const running: WorldShareContainers["containers"][number] = {
-    engine: "docker",
-    id: "a".repeat(12),
-    name: "herdr-world-share-demo",
-    share_id: "demo",
-    access: "shared-account",
-    image: "localhost/herdr-world-pair-box:dev",
-    state: "running",
-    status: "Up 1 minute",
-  };
-  let engine: WorldShareContainers = {
-    containers: [running],
-    unavailable: [{ engine: "podman", reason: "Podman is not installed." }],
-    images: [{ engine: "docker", built: true }],
-    building: null,
-  };
-  const inventory = createContainerInventory({
-    read: async () => engine,
-    publish: () => at.world.publishWorld(),
-    now: () => 0,
-  });
-  at.world.sharing.containers = inventory;
+function shareContainersViews(at: ReturnType<typeof service>) {
   const windows = [browser(at.reply), browser(at.reply)];
-  const seen = async () => {
+  return async () => {
     const [first, second] = await Promise.all(
       windows.map(async (replica) => {
         await replica.refresh();
@@ -2300,39 +2284,130 @@ test("share containers: every browser, a second Settings window and the CLI show
     );
     expect(second).toEqual(first);
     const listed = JSON.parse(await at.cli(["ls", "--json"])).result;
-    expect(listed.share_containers ?? []).toEqual(first?.containers ?? []);
+    expect(listed.share_containers).toEqual(
+      first && (first.containers.length || first.retained.length)
+        ? first
+        : undefined,
+    );
     const human = await at.cli(["ls"]);
     for (const container of first?.containers ?? [])
       expect(human).toContain(shareContainerLine(container));
+    for (const volume of first?.retained ?? [])
+      expect(human).toContain(retainedLine(volume));
+    const more = first ? omittedLine(first) : null;
+    if (more) expect(human).toContain(more);
     return first;
   };
+}
+
+test("share containers: every browser, a second Settings window and the CLI show one inventory that follows each action", async () => {
+  const at = service(sharedContainer);
+  const docker = fakeDocker();
+  const containers = createContainers({
+    run: docker.run,
+    homeDir: "/home/example",
+    publish: () => at.world.publishWorld(),
+  });
+  at.world.sharing.containers = containers.inventory;
+  const seen = shareContainersViews(at);
   // Nothing is published until World has looked at the engines.
   expect(await seen()).toBeUndefined();
-  await inventory.refresh();
-  expect(await seen()).toEqual(engine);
+  await containers.handle("world.containers.list", {});
+  expect(await seen()).toMatchObject({
+    containers: [],
+    unavailable: [{ engine: "podman" }],
+    images: [{ engine: "docker", built: true }],
+  });
+  const started = (await containers.handle("world.containers.start", {
+    engine: "docker",
+    share_id: "demo",
+    access: "shared-account",
+    logins: [LOGIN_KEY],
+  })) as { container: { id: string; name: string } };
+  const target = {
+    engine: "docker",
+    name: started.container.name,
+    id: started.container.id,
+  };
+  await containers.handle("world.containers.list", {});
+  expect((await seen())?.containers).toMatchObject([
+    { id: started.container.id, share_id: "demo", state: "running" },
+  ]);
   // The person stops the container in one window: the engine says so, World
   // reads it back, and the other window and the CLI show it at once.
-  engine = {
-    ...engine,
-    containers: [{ ...running, state: "stopped", status: "Exited (0)" }],
-  };
-  await inventory.refresh();
+  await containers.handle("world.containers.stop", target);
+  await containers.handle("world.containers.list", {});
   expect((await seen())?.containers[0]?.state).toBe("stopped");
-  // Removed and made again under the same name: another id, so an old
-  // confirmation cannot name it.
-  engine = {
-    ...engine,
-    containers: [{ ...running, id: "b".repeat(12) }],
-    building: "docker",
-  };
-  await inventory.refresh();
+  // Removed: the container goes, and its kept workspace is listed with the
+  // way to remove it, the same in every view.
+  await containers.handle("world.containers.destroy", target);
+  await containers.handle("world.containers.list", {});
   expect(await seen()).toMatchObject({
-    containers: [{ id: "b".repeat(12), state: "running" }],
-    building: "docker",
+    containers: [],
+    retained: [{ share_id: "demo", volume: started.container.name }],
   });
-  engine = { ...engine, containers: [], building: null };
-  await inventory.refresh();
-  expect((await seen())?.containers).toEqual([]);
+  // Made again under the same name: another id, so an old confirmation
+  // cannot name it.
+  const again = (await containers.handle("world.containers.start", {
+    engine: "docker",
+    share_id: "demo",
+    access: "shared-account",
+    logins: [LOGIN_KEY],
+  })) as { container: { id: string } };
+  expect(again.container.id).not.toBe(started.container.id);
+  await expect(
+    containers.handle("world.containers.stop", target),
+  ).rejects.toThrow("removed and made again since you looked");
+  await containers.handle("world.containers.list", {});
+  expect((await seen())?.containers).toMatchObject([
+    { id: again.container.id, state: "running" },
+  ]);
+  await containers.stop();
+});
+
+test("share containers: up to 200 engine rows are all published; past that every view shows the same first 200 and says how many more", async () => {
+  for (const count of [200, 201]) {
+    const at = service(sharedContainer);
+    const rows = Array.from({ length: count }, (_, at) => {
+      const id = at.toString(16).padStart(64, "0");
+      return JSON.stringify({
+        ID: id,
+        Names: `herdr-world-share-box-${String(count - at).padStart(3, "0")}`,
+        Labels: `herdr-world.share=box-${at},herdr-world.access=shared-account`,
+        Image: "localhost/herdr-world-pair-box:dev",
+        State: "running",
+        Status: "Up",
+      });
+    });
+    const containers = createContainers({
+      homeDir: "/home/example",
+      publish: () => at.world.publishWorld(),
+      run: async (argv) => {
+        if (argv[0] !== "docker")
+          throw Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" });
+        const [, verb] = argv;
+        if (verb === "info")
+          return {
+            code: 0,
+            stdout: JSON.stringify({ SecurityOptions: [] }),
+            stderr: "",
+          };
+        if (verb === "ps")
+          return { code: 0, stdout: rows.join("\n"), stderr: "" };
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    });
+    at.world.sharing.containers = containers.inventory;
+    await containers.handle("world.containers.list", {});
+    const shown = await shareContainersViews(at)();
+    expect(shown?.containers).toHaveLength(200);
+    expect(shown?.omitted).toEqual({ containers: count - 200, retained: 0 });
+    // The same first rows in a fixed order, whatever order the engine used.
+    const names = shown?.containers.map(({ name }) => name) ?? [];
+    expect(names).toEqual([...names].sort());
+    expect(names[0]).toBe("herdr-world-share-box-001");
+    await containers.stop();
+  }
 });
 
 // Fact 2. agents (world-agent-identity task 6.1): one record per agent, in

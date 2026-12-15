@@ -106,6 +106,7 @@ test.each([
           engine,
           "ps",
           "-a",
+          "--no-trunc",
           "--filter",
           "label=herdr-world.share",
           "--format",

@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { shareTasksFile } from "./file";
-import { parseShareTaskCommand, type ShareTaskCommand } from "./commands";
 import { SHARE_FILE_WATCH_MS } from "../state-watch";
+import { fakeContainer } from "../testing/container";
 import { BOX, DEV_A, DEV_B, twoWorlds } from "../testing/worlds";
+import { parseShareTaskCommand, type ShareTaskCommand } from "./commands";
+import { shareTasksFile } from "./file";
 
 let next = 0;
 const id = () => `cmd-${(next += 1)}`;
@@ -248,4 +249,29 @@ test("a world.command for a share's tasks parses; anything else is refused or no
     },
   ])
     expect(() => parseShareTaskCommand(bad)).toThrow("not valid");
+});
+
+test("a container made again after a command was admitted gets none of its writes, nor does the old one", async () => {
+  const { a, box } = twoWorlds(["t-aaaa1111", "t-bbbb2222"]);
+  await a.commands.submit(create());
+  const writes = box.writes;
+  for (const command of [create(), offer(0)]) {
+    const gate = Promise.withResolvers<void>();
+    a.hold.person = gate.promise;
+    const pending = a.commands.submit(command);
+    // Admitted on the old generation; the box is replaced before dispatch.
+    const replacement = fakeContainer({ repositories: ["checkout-api"] });
+    a.replace(replacement);
+    gate.resolve();
+    expect(await pending).toMatchObject({
+      state: "refused",
+      detail: "This shared container reconnected since; look again.",
+    });
+    expect(replacement.writes).toBe(0);
+    expect(replacement.worktrees.size).toBe(0);
+    expect(replacement.text).toBeNull();
+    a.hold.person = null;
+  }
+  expect(box.writes).toBe(writes);
+  expect(box.worktrees.size).toBe(1);
 });

@@ -54,7 +54,6 @@ function browser() {
     run: docker.run,
     homeDir: join(root, "home"),
     tempRoot: join(root, "temp"),
-    chosenEngine: async () => "docker",
     copyProcess: directoryContainer(join(root, "box"), "docker"),
     buildProcess: (argv, options) => engineBuild.run(argv, options),
     buildHistory: { record },
@@ -74,7 +73,14 @@ function browser() {
     called.add(method);
     return JSON.parse(JSON.stringify(await service.handle(method, params)));
   });
-  return { docker, recording, engineBuild, client, called };
+  /** What World publishes after the browser asked it to look, as every view shows it. */
+  const look = async () => {
+    await client.list();
+    const published = service.inventory.published();
+    if (!published) throw new Error("World published no inventory");
+    return published;
+  };
+  return { docker, recording, engineBuild, client, called, look };
 }
 
 async function git(cwd: string, ...args: string[]) {
@@ -91,25 +97,43 @@ async function commit(cwd: string, file: string, text: string) {
   await git(cwd, "commit", "--quiet", "-m", file);
 }
 
-const share = { shareId: "demo", logins: [LOGIN_KEY], limits: {} };
+const share = {
+  engine: "docker" as const,
+  shareId: "demo",
+  logins: [LOGIN_KEY],
+  limits: {},
+};
 
 test("list, start, stop and remove are understood, an unavailable engine included", async () => {
-  const { client, docker } = browser();
-  const empty = await client.list();
+  const { client, docker, look } = browser();
+  const words = await client.list();
+  expect(words.hardening.length).toBeGreaterThan(0);
+  const empty = await look();
   expect(empty.containers).toEqual([]);
   expect(empty.unavailable.map(({ engine }) => engine)).toEqual(["podman"]);
   const started = await client.start(share);
   expect(started).toMatchObject({ shareId: "demo", state: "running" });
+  expect(started.id).toMatch(/^[0-9a-f]{64}$/);
   await client.stop(started);
-  expect((await client.list()).containers).toMatchObject([
-    { name: started.name, state: "stopped" },
+  expect((await look()).containers).toMatchObject([
+    { name: started.name, id: started.id, state: "stopped" },
   ]);
   expect(await client.startAgain(started)).toMatchObject({
     name: started.name,
     state: "running",
   });
   await client.remove(started);
-  expect((await client.list()).containers).toEqual([]);
+  const removed = await look();
+  expect(removed.containers).toEqual([]);
+  // Its workspace stays, listed with how to remove it.
+  expect(removed.retained).toEqual([
+    {
+      engine: "docker",
+      share_id: "demo",
+      volume: started.name,
+      kind: "workspace",
+    },
+  ]);
   // A refusal reaches the person in the service's words.
   await expect(client.stop(started)).rejects.toThrow("isn't one of World's");
   await expect(client.startAgain(started)).rejects.toThrow(
@@ -117,17 +141,17 @@ test("list, start, stop and remove are understood, an unavailable engine include
   );
   docker.world.image = false;
   await expect(client.start(share)).rejects.toThrow("isn't built yet");
-  expect((await client.list()).image).toMatchObject({
-    engines: [{ engine: "docker", built: false }],
+  expect((await client.list()).image.note).toContain("node:22");
+  expect(await look()).toMatchObject({
+    images: [{ engine: "docker", built: false }],
     building: null,
-    note: expect.stringContaining("node:22"),
   });
   docker.world.up = false;
-  expect((await client.list()).unavailable).toHaveLength(2);
+  expect((await look()).unavailable).toHaveLength(2);
 });
 
 test("an image build is understood however it ends, and while it runs", async () => {
-  const { client, engineBuild } = browser();
+  const { client, engineBuild, look } = browser();
   expect(await client.buildImage("docker")).toEqual({
     status: "built",
     output: [],
@@ -153,7 +177,7 @@ test("an image build is understood however it ends, and while it runs", async ()
   };
   const building = client.buildImage("docker");
   await began.promise;
-  expect((await client.list()).image.building).toBe("docker");
+  expect((await look()).building).toBe("docker");
   await expect(client.buildImage("docker")).rejects.toThrow("already building");
   await client.cancelBuild();
   expect(await building).toMatchObject({ status: "cancelled" });

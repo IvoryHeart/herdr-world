@@ -7,7 +7,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { shareLoginArgv } from "../../containers/share-container";
 import { shareLoginWord } from "../../containers/share-keys";
-import { DEV_A_ADDRESS, DEV_B_ADDRESS } from "../grants/testing/worlds";
+import {
+  DEV_A_ADDRESS,
+  DEV_B_ADDRESS,
+  SHARED_INSTANCE,
+} from "../grants/testing/worlds";
 import { HOST_KEY, LOGIN_KEY, OTHER_LOGIN_KEY } from "../testing/keys";
 import { LOGINS_PER_SHARE } from "./logins";
 import {
@@ -26,9 +30,10 @@ describe("a person with join opens the container from their own World", () => {
     const { a, b, uid, started } = pair;
     const client = await pair.dial();
     await client.echo("SSH-2.0-synthetic");
-    // Nothing of the request is in the command: it is the stored share's.
+    // Nothing of the request is in the command: it is the stored share's,
+    // aimed at the very container World's host names (R2-C2).
     expect(started.map(({ argv }) => argv)).toEqual([
-      shareLoginArgv("docker", "demo"),
+      shareLoginArgv("docker", "demo", SHARED_INSTANCE),
     ]);
     expect(a.container.logins.at(-1)).toBe(
       `${LOGIN_KEY} ${shareLoginWord(uid)}`,

@@ -1,13 +1,9 @@
-import {
-  CONTAINER_ENGINE_SETTING_KEY,
-  parseContainerEngine,
-} from "../../../../shared/containerEngine";
 import { shareContainerName } from "../../containers/share-container";
 import { defineFeature, featureKey } from "../contract";
 import { ledgerImageBuildHistory } from "./build-image";
 import { ledgerCopyInHistory } from "./copy-in";
-import { ledgerShareUpdateHistory } from "./share-update";
 import { createContainers } from "./service";
+import { ledgerShareUpdateHistory } from "./share-update";
 import { containersVerbs } from "./verbs";
 
 export const containersKey =
@@ -19,10 +15,6 @@ export const feature = defineFeature({
   verbs: containersVerbs,
   create(kernel) {
     const containers = createContainers({
-      chosenEngine: async () =>
-        parseContainerEngine(
-          (await kernel.settings.read()).ui[CONTAINER_ENGINE_SETTING_KEY],
-        ),
       hosts: kernel.profiles,
       sharedWith: (engine, name) =>
         kernel.storage.shares

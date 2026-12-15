@@ -1,19 +1,23 @@
 import { Container, Play, Square, Trash2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
+import {
+  type RetainedVolume,
+  retainedDisposal,
+} from "../../../../shared/shareContainers";
 import { ConfirmDialog } from "../../components/ModalDialogs";
 import { containerEngineControl } from "../containerEngine";
+import { CopyInDialog } from "./CopyInDialog";
 import {
   bridgeContainersClient,
   type ContainersClient,
 } from "./containersClient";
 import type { SharedContainer } from "./containersReply";
-import { CopyInDialog } from "./CopyInDialog";
 import { ImageBuild } from "./ImageBuild";
 import { ShareDialog } from "./ShareDialog";
 import { SharesSection } from "./SharesSection";
-import type { UpdateDirection } from "./updateReply";
 import { UpdateDialog } from "./UpdateDialog";
+import type { UpdateDirection } from "./updateReply";
 import "./ShareDialog.css";
 import {
   failureText,
@@ -120,6 +124,32 @@ function ContainerRow({
 }
 
 /**
+ * A volume no container uses now, and the one command that removes it.
+ * World never removes it by itself (R2-D3).
+ */
+function RetainedRow({ volume }: { volume: RetainedVolume }) {
+  return (
+    <li className="integration-row" data-volume={volume.volume}>
+      <span className="integration-icon" aria-hidden="true">
+        <Trash2 size={15} />
+      </span>
+      <div className="integration-row-copy">
+        <span className="integration-row-title">
+          <strong>{volume.share_id}</strong>
+        </span>
+        <p className="integration-row-detail">
+          {volume.kind === "workspace"
+            ? "Workspace files kept"
+            : "SSH host key kept"}{" "}
+          · {CONTAINER_ENGINE_LABELS[volume.engine]} · remove them with{" "}
+          <code>{retainedDisposal(volume)}</code>
+        </p>
+      </div>
+    </li>
+  );
+}
+
+/**
  * Integrations → Containers: the shared containers on this computer, each
  * with Stop, or Start when stopped, and Remove, and Share… to start one. The
  * list is the one World publishes in `world.snapshot` (shared/shareContainers.ts),
@@ -189,6 +219,11 @@ export function SharedContainersPanel({
           {error}
         </p>
       ) : null}
+      {!list && !error ? (
+        <p className="integrations-help" role="status">
+          Looking at the container engines…
+        </p>
+      ) : null}
       {list?.unavailable.map((problem) => (
         <p key={problem.engine} className="integrations-help">
           {CONTAINER_ENGINE_LABELS[problem.engine]}: {problem.reason}
@@ -202,7 +237,7 @@ export function SharedContainersPanel({
           onChanged={() => void refresh()}
         />
       ) : null}
-      {list && !list.containers.length ? (
+      {list && !list.containers.length && !list.retained.length ? (
         <p className="integrations-empty">
           Nothing is shared yet. Share… starts a container your teammates log in
           to.
@@ -230,6 +265,27 @@ export function SharedContainersPanel({
             />
           ))}
         </ul>
+      ) : null}
+      {list?.retained.length ? (
+        <>
+          <p className="integrations-help">
+            Removed containers' files World keeps until you remove them:
+          </p>
+          <ul className="integrations-list" aria-label="Kept container files">
+            {list.retained.map((volume) => (
+              <RetainedRow
+                key={`${volume.engine}:${volume.volume}`}
+                volume={volume}
+              />
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {list && (list.omitted.containers || list.omitted.retained) ? (
+        <p className="integrations-help">
+          {list.omitted.containers + list.omitted.retained} more are not listed
+          here; look in the engine itself.
+        </p>
       ) : null}
       {failure ? (
         <p className="modal-error" role="alert">
@@ -284,7 +340,7 @@ export function SharedContainersPanel({
       <ConfirmDialog
         open={!!removing}
         title="Remove shared container"
-        message={`Remove ${removing?.shareId ?? "this container"}? Its workspace volume is kept, so starting the same share name again finds the files.`}
+        message={`Remove ${removing?.shareId ?? "this container"}? Its workspace volume is kept, so starting the same share name again finds the files. It stays listed below with the command that removes it.`}
         confirmLabel="Remove"
         danger
         onClose={() => setRemoving(null)}

@@ -9,6 +9,7 @@ import { parseHostKey } from "../../containers/public-keys";
 import { shareContainerName } from "../../containers/share-container";
 import { type KeyRun, readShareHostKey } from "../../containers/share-keys";
 import type { ShareHostCatalogue } from "../../features/containers/share-host";
+import { findShareHost } from "../../features/containers/share-host";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
 import type { LedgerStore } from "../../world/world-ledger";
@@ -24,7 +25,7 @@ import { formatInvite } from "../peer/protocol";
 import { sharedQuestions } from "../peer/questions";
 import { createPeerSessions } from "../peer/sessions";
 import { createShareCommands, type OwnContainer } from "./commands";
-import { createContainment } from "./containment";
+import { type ContainedInstance, createContainment } from "./containment";
 import { createDriveLimits } from "./drive-limits";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
@@ -57,7 +58,7 @@ export type SharingPorts = {
   /** The containers feature's own verbs, by name. */
   containers(
     method: "world.containers.stop" | "world.containers.destroy",
-    params: { engine: string; name: string },
+    params: { engine: string; name: string; id?: string },
   ): Promise<unknown>;
   questions: Parameters<typeof sharedQuestions>[0];
   publish(): void;
@@ -86,7 +87,18 @@ export function newShareUid(): string {
 export function createSharing(ports: SharingPorts) {
   const { shares, identity, send, publish, log } = ports;
   const sessions = createPeerSessions();
+  /** The instance World's host of the share was added for (`share-host.ts`). */
+  const instance = ({
+    engine,
+    shareId,
+  }: Pick<ShareRecord, "engine" | "shareId">) =>
+    findShareHost(
+      ports.profiles,
+      (profile) =>
+        profile.container_engine === engine && profile.share_id === shareId,
+    )?.container_id;
   const logins = createShareLogins({
+    instance,
     start: ports.startLogin,
     run: ports.engineRun,
     scheduler: ports.scheduler,
@@ -146,10 +158,11 @@ export function createSharing(ports: SharingPorts) {
   });
   const ending =
     (method: "world.containers.stop" | "world.containers.destroy") =>
-    async ({ engine, shareId }: OwnContainer) => {
+    async ({ engine, shareId, id }: ContainedInstance) => {
       await ports.containers(method, {
         engine,
         name: shareContainerName(shareId),
+        ...(id ? { id } : {}),
       });
     };
   const containment = createContainment({
@@ -157,6 +170,7 @@ export function createSharing(ports: SharingPorts) {
       stop: ending("world.containers.stop"),
       destroy: ending("world.containers.destroy"),
     },
+    instance,
     scheduler: ports.scheduler,
     publish,
     log,

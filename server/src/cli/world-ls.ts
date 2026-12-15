@@ -1,8 +1,11 @@
 import { type HostShare, shareMarkText } from "../../../shared/hostShare";
 import {
-  type PublishedContainer,
+  omittedLine,
+  retainedLine,
   shareContainerLine,
+  type WorldShareContainers,
 } from "../../../shared/shareContainers";
+import type { ShareDriversAt } from "../../../shared/shareDrivers";
 import {
   type PublishedShare,
   publishedShareLine,
@@ -12,7 +15,6 @@ import {
   shareTaskLine,
   shareTasksNotice,
 } from "../../../shared/shareTaskRows";
-import type { ShareDriversAt } from "../../../shared/shareDrivers";
 import type { ShareTasksAt } from "../../../shared/shareTasks";
 
 type LsRuntime = {
@@ -62,7 +64,7 @@ export type LsResult = {
   /** Each share with another person, as World published it. */
   shares?: PublishedShare[];
   /** The shared containers on this computer's engines, as World published them. */
-  share_containers?: PublishedContainer[];
+  share_containers?: WorldShareContainers;
   hosts: {
     label: string;
     state: string;
@@ -82,7 +84,7 @@ export function lsHuman({
   buildings,
   groups,
   shares = [],
-  share_containers = [],
+  share_containers,
   hosts,
 }: LsResult) {
   const runtimeLines = (runtime: LsRuntime) => [
@@ -148,11 +150,17 @@ export function lsHuman({
         host.runtimes.every((runtime) => !grouped.has(runtime.connection_id)),
       )
       .map(hostBlock),
-    ...(share_containers.length
+    ...(share_containers
       ? [
           "Shared containers",
-          ...share_containers.map(
+          ...share_containers.containers.map(
             (container) => `  ${shareContainerLine(container)}`,
+          ),
+          ...share_containers.retained.map(
+            (volume) => `  ${retainedLine(volume)}`,
+          ),
+          ...[omittedLine(share_containers)].flatMap((line) =>
+            line ? [`  ${line}`] : [],
           ),
         ]
       : []),

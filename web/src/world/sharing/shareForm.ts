@@ -48,7 +48,7 @@ export type ShareProblems = {
 };
 
 export type ShareCheck =
-  | { ok: true; share: StartShare }
+  | { ok: true; share: Omit<StartShare, "engine"> }
   | { ok: false; problems: ShareProblems };
 
 function checkLimit(

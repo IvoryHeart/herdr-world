@@ -11,7 +11,12 @@ import {
   parseContainerEngine,
 } from "./containerEngine";
 
-/** Most containers one publication lists; the engine's own list is longer only past this. */
+/**
+ * Most containers, and most retained volumes, one publication lists. Past
+ * it the first ones in a fixed order (engine, name, id) are published and
+ * the rest counted in `omitted`, so Settings and the CLI show the same rows
+ * and say how many more there are (R2-B8).
+ */
 const MAX_PUBLISHED_CONTAINERS = 200;
 
 type PublishedContainerState = "running" | "stopped" | "other";
@@ -30,9 +35,26 @@ export type PublishedContainer = {
   status: string;
 };
 
+/**
+ * A volume a share made that no container of World's uses now: a removed
+ * container's workspace (kept on purpose, until the person removes it) or a
+ * host key the engine wouldn't remove. Its name is the whole of how to
+ * dispose of it: `<engine> volume rm <volume>` (`retainedDisposal`).
+ */
+export type RetainedVolume = {
+  engine: ContainerEngineId;
+  share_id: string;
+  volume: string;
+  kind: "workspace" | "host-key";
+};
+
 /** What the container engines hold of World's shared containers, and the image build. */
 export type WorldShareContainers = {
   containers: PublishedContainer[];
+  /** Volumes no container uses now; World never removes them by itself. */
+  retained: RetainedVolume[];
+  /** How many containers and retained volumes are past the published bound. */
+  omitted: { containers: number; retained: number };
   /** An engine that couldn't answer, and why, in one plain sentence. */
   unavailable: { engine: ContainerEngineId; reason: string }[];
   /** Whether each engine that answered has the shared container image; null when it didn't say. */
@@ -83,6 +105,60 @@ function readContainer(value: unknown): PublishedContainer | null {
   };
 }
 
+const byEngineThen = <T extends { engine: string }>(
+  rows: readonly T[],
+  key: (row: T) => string,
+): T[] =>
+  [...rows].sort(
+    (a, b) => a.engine.localeCompare(b.engine) || key(a).localeCompare(key(b)),
+  );
+
+/** The published inventory: rows in a fixed order, cut at the bound, the rest counted. */
+export function boundShareContainers(
+  value: Omit<WorldShareContainers, "omitted">,
+): WorldShareContainers {
+  const containers = byEngineThen(
+    value.containers,
+    ({ name, id }) => `${name} ${id}`,
+  );
+  const retained = byEngineThen(value.retained, ({ volume }) => volume);
+  return {
+    ...value,
+    containers: containers.slice(0, MAX_PUBLISHED_CONTAINERS),
+    retained: retained.slice(0, MAX_PUBLISHED_CONTAINERS),
+    omitted: {
+      containers: Math.max(0, containers.length - MAX_PUBLISHED_CONTAINERS),
+      retained: Math.max(0, retained.length - MAX_PUBLISHED_CONTAINERS),
+    },
+  };
+}
+
+/** How a person removes a retained volume themselves; World never does it unasked. */
+export function retainedDisposal(volume: RetainedVolume): string {
+  return `${volume.engine} volume rm ${volume.volume}`;
+}
+
+function readRetained(value: unknown): RetainedVolume | null {
+  const row = record(value);
+  const engine = parseContainerEngine(row?.engine);
+  const shareId = text(row?.share_id);
+  const volume = text(row?.volume);
+  const kind = row?.kind;
+  if (
+    !engine ||
+    shareId === null ||
+    volume === null ||
+    (kind !== "workspace" && kind !== "host-key")
+  )
+    return null;
+  return { engine, share_id: shareId, volume, kind };
+}
+
+const count = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0
+    ? value
+    : null;
+
 /** The inventory in a snapshot, or null when there is none or it isn't readable. */
 export function parseWorldShareContainers(
   value: unknown,
@@ -93,9 +169,23 @@ export function parseWorldShareContainers(
     !Array.isArray(body.containers) ||
     !Array.isArray(body.unavailable) ||
     !Array.isArray(body.images) ||
-    body.containers.length > MAX_PUBLISHED_CONTAINERS
+    !Array.isArray(body.retained) ||
+    body.containers.length > MAX_PUBLISHED_CONTAINERS ||
+    body.retained.length > MAX_PUBLISHED_CONTAINERS
   )
     return null;
+  const omitted = record(body.omitted);
+  const more = {
+    containers: count(omitted?.containers),
+    retained: count(omitted?.retained),
+  };
+  if (more.containers === null || more.retained === null) return null;
+  const retained: RetainedVolume[] = [];
+  for (const entry of body.retained) {
+    const read = readRetained(entry);
+    if (!read) return null;
+    retained.push(read);
+  }
   const containers: PublishedContainer[] = [];
   for (const entry of body.containers) {
     const read = readContainer(entry);
@@ -121,7 +211,14 @@ export function parseWorldShareContainers(
   const building =
     body.building === null ? null : parseContainerEngine(body.building);
   if (body.building !== null && !building) return null;
-  return { containers, unavailable, images, building };
+  return {
+    containers,
+    retained,
+    omitted: { containers: more.containers, retained: more.retained },
+    unavailable,
+    images,
+    building,
+  };
 }
 
 const STATE_WORDS: Record<PublishedContainerState, string> = {
@@ -133,4 +230,20 @@ const STATE_WORDS: Record<PublishedContainerState, string> = {
 /** One shared container in a line, for `herdr-world ls`. */
 export function shareContainerLine(container: PublishedContainer): string {
   return `${container.share_id}: ${STATE_WORDS[container.state]} on ${CONTAINER_ENGINE_LABELS[container.engine]}${container.status ? ` (${container.status})` : ""}`;
+}
+
+/** What the CLI says past the published rows, or null when every row is listed. */
+export function omittedLine(value: WorldShareContainers): string | null {
+  const { containers, retained } = value.omitted;
+  if (!containers && !retained) return null;
+  const parts = [
+    ...(containers ? [`${containers} more shared containers`] : []),
+    ...(retained ? [`${retained} more kept volumes`] : []),
+  ];
+  return `${parts.join(" and ")} not listed; look in the engine itself.`;
+}
+
+/** One retained volume in a line, for `herdr-world ls`. */
+export function retainedLine(volume: RetainedVolume): string {
+  return `${volume.share_id}: ${volume.kind === "workspace" ? "workspace kept" : "SSH host key kept"} on ${CONTAINER_ENGINE_LABELS[volume.engine]}; remove it with \`${retainedDisposal(volume)}\``;
 }

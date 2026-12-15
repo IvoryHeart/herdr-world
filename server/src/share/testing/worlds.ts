@@ -7,8 +7,8 @@
 import type { Person } from "../../../../shared/shareTasks";
 import { WorldLedger } from "../../world/world-ledger";
 import { composeShareDrivers } from "../drivers/compose";
-import type { DriveLimits } from "../grants/drive-limits";
 import { SharedInputGate } from "../drivers/gate";
+import type { DriveLimits } from "../grants/drive-limits";
 import { shareSource } from "../source";
 import { createShareTaskCommands } from "../tasks/commands";
 import { createShareTaskRuns } from "../tasks/runs";
@@ -34,10 +34,14 @@ export function shareWorld(
   const logs: string[] = [];
   let generation = BOX.generation;
   let watching = true;
+  /** The container the connection reaches now; `replace` makes it another. */
+  let current = box;
+  /** A test holds World here, after admission, while it reads the person. */
+  const hold: { person: Promise<void> | null } = { person: null };
   const hosts = {
     shared: (id: string) => id === BOX.connection_id,
     generation: (id: string) => (id === BOX.connection_id ? generation : null),
-    host: (id: string) => (id === BOX.connection_id ? box : null),
+    host: (id: string) => (id === BOX.connection_id ? current : null),
   };
   const publish = () => {
     published += 1;
@@ -49,7 +53,10 @@ export function shareWorld(
   );
   const ports = {
     now: () => clock.now,
-    person: async () => me,
+    person: async () => {
+      await hold.person;
+      return me;
+    },
     generation: hosts.generation,
     host: hosts.host,
     watch,
@@ -94,6 +101,12 @@ export function shareWorld(
     logs,
     published: () => published,
     reconnect: () => {
+      generation += 1;
+    },
+    hold,
+    /** The container is removed and made again: another one, a new generation. */
+    replace: (next: FakeContainer) => {
+      current = next;
       generation += 1;
     },
     /** World's published list of the box, with the terminals it shows live. */

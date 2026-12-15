@@ -18,7 +18,7 @@ import "./ShareDialog.css";
 /**
  * Share…: starts one shared container on this computer. Everything typed
  * lives in this component only; the engine is World's published setting,
- * shown here and changed in Settings.
+ * shown here and changed in Settings, and Start names the one shown.
  */
 export function ShareDialog({
   engine,
@@ -53,7 +53,9 @@ export function ShareDialog({
     setBusy(true);
     setFailure(null);
     try {
-      onStarted(await client.start(check.share));
+      // The engine this dialog shows, sent as is: World refuses it if it
+      // isn't available rather than using another (R3-12).
+      onStarted(await client.start({ ...check.share, engine }));
     } catch (cause) {
       setFailure(
         cause instanceof Error && cause.message
