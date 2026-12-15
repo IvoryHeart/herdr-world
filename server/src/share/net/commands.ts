@@ -28,7 +28,7 @@ export type ShareNetResult = {
   detail?: string;
 };
 
-/** How long one install may take, download and check included. */
+/** How long one install may take, download and check included. @internal */
 export const INSTALL_DEADLINE_MS = 5 * 60_000;
 
 const INVALID = "That direct-connection command is not valid.";

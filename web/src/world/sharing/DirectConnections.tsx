@@ -20,7 +20,7 @@ const STATE_LABELS: Record<PublishedDirectNet["state"], string> = {
  * Asks World to install the library: one `world.command`, recorded in
  * history. Answers why it didn't go through, or null once World took it.
  */
-export async function installDirectNet(call: ShareCall) {
+async function installDirectNet(call: ShareCall) {
   try {
     const reply = (await call("world.command", {
       id: newId(),
@@ -42,6 +42,7 @@ export async function installDirectNet(call: ShareCall) {
  * direct-connection library's status as World published it, Install while
  * it is missing or failed, and how to put the file in place by hand. The
  * status changes only when World publishes again.
+ * @internal Exported for its DOM test.
  */
 export function DirectConnectionsView({
   net,

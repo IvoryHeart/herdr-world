@@ -42,6 +42,7 @@ import {
 } from "./pins";
 import { readTarballMember, TARBALL_LIMITS } from "./tarball";
 
+/** @internal The direct route (share-direct) takes these from `load()`. */
 export type IrohBindings = typeof Iroh;
 
 export type DirectNetStatus = {
@@ -63,6 +64,7 @@ export type DirectNetLibrary = {
   ): Promise<{ ok: true } | { ok: false; why: string }>;
 };
 
+/** @internal */
 export type DirectNetPorts = {
   platform: string;
   arch: string;
@@ -172,6 +174,7 @@ function writePrivately(target: string, folder: string, bytes: Uint8Array) {
   }
 }
 
+/** @internal Production builds it through `systemDirectNetLibrary`. */
 export function createDirectNetLibrary(
   ports: DirectNetPorts,
 ): DirectNetLibrary {
@@ -310,7 +313,7 @@ export function createDirectNetLibrary(
 }
 
 /** `process.dlopen` as World uses it: the module's exports. */
-export function dlopenNative(path: string): unknown {
+function dlopenNative(path: string): unknown {
   const module = { exports: {} as unknown };
   process.dlopen(module, path);
   return module.exports;

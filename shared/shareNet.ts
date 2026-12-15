@@ -11,7 +11,7 @@
 /** The iroh release World pins; its files are in server/src/share/net/pins.ts. */
 export const DIRECT_NET_VERSION = "1.2.0";
 
-export const DIRECT_NET_STATES = [
+const DIRECT_NET_STATES = [
   "unsupported",
   "missing",
   "installing",
@@ -19,10 +19,10 @@ export const DIRECT_NET_STATES = [
   "failed",
 ] as const;
 
-export type DirectNetState = (typeof DIRECT_NET_STATES)[number];
+type DirectNetState = (typeof DIRECT_NET_STATES)[number];
 
 /** How to install the file by hand: the pinned tarball, its member and where it goes. */
-export type DirectNetManual = {
+type DirectNetManual = {
   /** The npm tarball, over HTTPS. */
   url: string;
   /** The one file inside the tarball's `package/` folder. */
