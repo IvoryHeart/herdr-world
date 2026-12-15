@@ -92,6 +92,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | @lobehub/icons-static-svg | 1.107.0 | MIT |
 | @marijn/find-cluster-break | 1.0.2 | MIT |
 | @napi-rs/canvas | 1.1.0 | MIT |
+| @number0/iroh | 1.2.0 | MIT OR Apache-2.0 |
 | @oxc-project/types | 0.160.0 | MIT |
 | @pierre/diffs | 1.7.2 | apache-2.0 |
 | @pierre/highlights | 0.6.0 | apache-2.0 |
