@@ -428,15 +428,31 @@ async function run() {
     ).length;
   const count = (method: string) =>
     calls.filter((call) => call.method === method).length;
-  const reads = () => count("agent_conversation.latest");
+  const latestReads = (menus: boolean) =>
+    calls.filter(
+      (call) =>
+        call.method === "agent_conversation.latest" &&
+        (call.params.menus === true) === menus,
+    ).length;
+  // Chat's reads of the conversation summary with the harness's menu; only
+  // its first load also asks for the summary alone (#1800).
+  const reads = () => latestReads(true);
+  const summaryReads = () => latestReads(false);
   try {
     render("idle", false);
     await advance();
-    check(reads() === 0, "A hidden Chat must not read the conversation");
+    check(
+      reads() === 0 && summaryReads() === 0,
+      "A hidden Chat must not read the conversation",
+    );
 
     render("idle");
     await advance();
     check(reads() === 1, "Opening Chat must read the conversation once");
+    check(
+      summaryReads() === 1,
+      "Opening Chat must also read the summary alone once, so the message box does not wait for the screen read",
+    );
     check(
       document.activeElement === container.querySelector("textarea"),
       "Opening Chat must focus its message input once the conversation loads",
@@ -516,6 +532,10 @@ async function run() {
     push();
     await advance();
     check(reads() === 2, "A pushed change must reread the conversation");
+    check(
+      summaryReads() === 1,
+      "Only opening Chat reads the summary without its menu",
+    );
     check(
       container.querySelectorAll(".agent-history-chat-message:not(.is-pending)")
         .length === 4,

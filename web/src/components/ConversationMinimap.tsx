@@ -33,6 +33,9 @@ function previewText(text: string, emptyText: string) {
   return text.trim().replace(/\s+/g, " ").slice(0, 160) || emptyText;
 }
 
+/** The track jumps, without a glide, when it moves this little. */
+const MIN_GLIDE_PX = 16;
+
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
@@ -341,9 +344,15 @@ export const ConversationMinimap = memo(function ConversationMinimap({
       0,
       max,
     );
+    // A move of a mark or two (a new message at the end) is not worth a
+    // glide: a smooth scroll redraws the page for several frames to move the
+    // track a few pixels.
+    const glide =
+      !prefersReducedMotion() &&
+      Math.abs(target - geometry.scroll) > MIN_GLIDE_PX;
     track.scrollTo({
       [horizontal ? "left" : "top"]: target,
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
+      behavior: glide ? "smooth" : "auto",
     });
   }, [count, horizontal]);
   const followVisibleRef = useRef(followVisible);

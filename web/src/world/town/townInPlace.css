@@ -50,6 +50,14 @@
   overflow: hidden;
 }
 
+/* The open building's outline (townInPlaceCloseOn.ts): invisible, where
+   its Close stands and what tests measure it against. */
+.town-in-place-building {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* The second level slides out from behind the building as it grows. */
 .town-in-place-grow {
   position: absolute;
@@ -238,8 +246,11 @@
 }
 
 /* Close (PlaceClose.tsx) leaves the place at once: the place
-   window's close button, at the top right of the expanded view on every
-   place, level with the path; the path keeps clear of it. */
+   window's close button, on the open building's top right on every place
+   (#1791). The controller (TownInPlaceLayer.tsx `placeClose`) moves it there
+   with `translate` every drawn frame, on the visible edge nearest that
+   corner when it is off screen and clear of the path and zoom controls;
+   until then it waits at the screen's top right, level with the path. */
 .town-in-place-chrome > .place-close {
   position: absolute;
   top: 18px;
@@ -247,12 +258,42 @@
   pointer-events: auto;
 }
 
+.town-in-place-chrome > .place-close[data-on-building] {
+  top: 0;
+  right: auto;
+  left: 0;
+}
+
 .town-in-place-path {
   max-width: calc(100% - 32px - var(--place-close-size));
 }
 
+/* While a building is open on a phone, the camera group tucks away: the
+   building needs the screen's whole width for its 44 px targets (#1594)
+   and may be taller than the screen, so no edge of it is clear. Only the
+   shell's More stays, in the top-right corner, where the camera frames
+   the building below it and its Close (townInPlaceCloseOn.ts, #1802);
+   Back and the Close leave the building, and a pinch still zooms. */
 @media (max-width: 640px) {
-  .town-in-place-chrome > .place-close {
+  /* The location path ends 6 px short of More. */
+  .town-in-place-path {
+    max-width: calc(100% - 88px);
+  }
+
+  .town-zoom[data-in-place] {
+    top: 12px;
+    right: 12px;
+    transform: none;
+  }
+
+  .town-zoom[data-in-place] > :not(.town-zoom-more),
+  .town-zoom[data-in-place]:not([data-more]) {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .town-in-place-chrome > .place-close:not([data-on-building]) {
     top: 12px;
   }
 }

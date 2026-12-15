@@ -15,6 +15,33 @@ from processes import Events, Telemetry
 
 
 class RecorderTests(unittest.TestCase):
+    def test_nonterminal_commands_pass_through_without_launch_telemetry(self):
+        # Harness discovery runs Codex's MCP listing while agents start. It
+        # must keep its pipes, status and argv and cannot satisfy a launch wait.
+        cases = [('codex', ['mcp', 'list', '--json'], 0),
+                 ('claude', ['mcp', 'list'], 19),
+                 ('codex', ['--unknown-option'], 23)]
+        with tempfile.TemporaryDirectory(prefix='walk-probe-') as directory:
+            root = Path(directory)
+            executable = root / 'vendor'
+            executable.write_text('#!' + sys.executable + '\n'
+                                  'import json, os, sys\n'
+                                  'print(json.dumps(sys.argv[1:]))\n'
+                                  'print("vendor stderr", file=sys.stderr)\n'
+                                  'sys.exit(int(os.environ["PROBE_EXIT"]))\n')
+            executable.chmod(0o755)
+            for kind, args, status in cases:
+                with self.subTest(kind=kind, args=args):
+                    result = subprocess.run([sys.executable, str(Path(__file__).with_name('observe.py')), kind, *args],
+                                            env={**os.environ, 'WALK_REAL_' + kind.upper(): str(executable),
+                                                 'PROBE_EXIT': str(status),
+                                                 # No collector exists: a probe must never try to connect.
+                                                 'WALK_TELEMETRY': str(root / 'absent.sock')},
+                                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertEqual(json.loads(result.stdout), args)
+                    self.assertEqual(result.stderr, 'vendor stderr\n')
+
     def test_signed_out_unknown_is_explicit_and_model_reply_requires_classified_status(self):
         pane = dict(terminal_id='walk-terminal', agent='claude', agent_status='unknown')
         connection = dict(connection_id='walk-connection', generation=1)

@@ -98,7 +98,7 @@ process.exit(Number(process.env.CLI_EXIT || 0));
   }
 });
 
-test("release PR checks target the same repository's open release branch", () => {
+test("release PR checks dispatch existing, dispatchable workflows on the same repository's open release branch", () => {
   const step = steps.find(
     (step: any) => step.name === "Dispatch checks for the release-please PR",
   );
@@ -131,20 +131,24 @@ if (args[0] === 'pr') {
     expect(run("").exitCode).toBe(0);
     expect(existsSync(join(root, "dispatches"))).toBe(false);
     expect(run("release-please--branches--main").exitCode).toBe(0);
-    expect(
-      readFileSync(join(root, "dispatches"), "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line)),
-    ).toEqual([
+    const dispatches: string[][] = readFileSync(
+      join(root, "dispatches"),
+      "utf8",
+    )
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    for (const [, , filename] of dispatches) {
+      const path = join(".github/workflows", filename!);
+      expect(existsSync(path), `${filename} must exist`).toBe(true);
+      const target = Bun.YAML.parse(readFileSync(path, "utf8")) as any;
+      expect(
+        target.on,
+        `${filename} must accept workflow_dispatch`,
+      ).toHaveProperty("workflow_dispatch");
+    }
+    expect(dispatches).toEqual([
       ["workflow", "run", "ci.yml", "--ref", "release-please--branches--main"],
-      [
-        "workflow",
-        "run",
-        "privacy.yml",
-        "--ref",
-        "release-please--branches--main",
-      ],
     ]);
     const query = JSON.parse(readFileSync(join(root, "query"), "utf8"));
     expect(query).toEqual([

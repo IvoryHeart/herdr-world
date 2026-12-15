@@ -154,17 +154,28 @@ async function run() {
         `A new message left Chat ${gap()}px above the newest line after a tool block left ${where}`,
       );
 
-      // Near the end, a new message always goes to the bottom: a finger's
-      // nudge of a few lines back is not reading back (#1719). Chat used to
-      // stop following 48px above the end and leave the message below.
-      for (const back of [80, Math.round(list.clientHeight * 0.4)]) {
+      // Any scroll up stops following, however little (#1810): a reader a
+      // few lines above the end keeps their place as new messages arrive
+      // and the window drops rows above them. The very bottom follows again.
+      for (const back of [30, 80]) {
         list.scrollTop = list.scrollHeight - list.clientHeight - back;
         await frame();
         await frame();
+        const last = messageRows().at(-1)!;
+        const lastTop = last.getBoundingClientRect().top;
         await appendKeepingRows(`${back}px above the end`);
         check(
+          Math.abs(last.getBoundingClientRect().top - lastTop) < 1 &&
+            list.querySelector(".agent-history-chat-jump") !== null,
+          `A new message moved a reader ${back}px above the end ${where} (${lastTop} → ${last.getBoundingClientRect().top})`,
+        );
+        list.scrollTop = list.scrollHeight;
+        await frame();
+        await frame();
+        await appendKeepingRows(`back at the end from ${back}px`);
+        check(
           newestShown(),
-          `A new message ${back}px above the end left Chat ${gap()}px above the newest line ${where}`,
+          `Back at the end, a new message left Chat ${gap()}px above the newest line ${where}`,
         );
       }
 
@@ -190,18 +201,14 @@ async function run() {
       );
       check(jump !== null, `Jump to latest should show while reading ${where}`);
 
-      // Scrolling back down near the end, short of the last line, follows
-      // again.
-      list.scrollTop =
-        list.scrollHeight -
-        list.clientHeight -
-        Math.round(list.clientHeight / 3);
+      // Scrolling back down to the very end follows again.
+      list.scrollTop = list.scrollHeight;
       await frame();
       await frame();
-      await appendKeepingRows("after scrolling back near the end");
+      await appendKeepingRows("after scrolling back to the end");
       check(
         newestShown(),
-        `A new message after scrolling back near the end left Chat ${gap()}px above the newest line ${where}`,
+        `A new message after scrolling back to the end left Chat ${gap()}px above the newest line ${where}`,
       );
 
       // Clearly reading back, a screen and a half above the end, the place

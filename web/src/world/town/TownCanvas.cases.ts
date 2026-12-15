@@ -13,6 +13,11 @@ export const townCanvasCases = {
     [390, 844, "recovery", 0],
     [1440, 900, "recovery", 0],
   ],
+  // Town's GPU context lost, restored or never restored (#1815).
+  context: [
+    [390, 844, "context", 0],
+    [1440, 900, "context", 0],
+  ],
   bus: [
     [1440, 900, "bus", 0],
     [390, 900, "bus", 0],

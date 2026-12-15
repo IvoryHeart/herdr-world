@@ -24,8 +24,10 @@ import tty
 def main():
     kind, *args = sys.argv[1:]
     real = os.environ['WALK_REAL_' + kind.upper()]
-    # Readiness probes stay the real executable's probes, without a PTY.
-    if args and args[0] in ('--version', '-V', '--help', 'auth', 'login'):
+    # Host discovery also runs commands such as `codex mcp list --json`
+    # through pipes. They must not emit a launch event that can win an agent's
+    # wait or acquire a PTY and change the command's output/exit status.
+    if not os.isatty(0) or (args and args[0] in ('--version', '-V', '--help', 'auth', 'login')):
         os.execv(real, [real, *args])
     channel = socket.socket(socket.AF_UNIX)
     channel.connect(os.environ['WALK_TELEMETRY'])

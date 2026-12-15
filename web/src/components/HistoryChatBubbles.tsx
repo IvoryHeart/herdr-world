@@ -6,7 +6,17 @@ import type { useChatSpeech } from "../useChatSpeech";
 import { historyEntryLabel, type HistoryEntry } from "./agentHistory";
 import { HISTORY_PREVIEW_CHARS } from "./AgentHistoryCard";
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { CheckCheck, Copy, RotateCw, Square, Volume2, X } from "lucide-react";
+import { flushSync } from "react-dom";
+import {
+  CheckCheck,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  RotateCw,
+  Square,
+  Volume2,
+  X,
+} from "lucide-react";
 import { copyTextWithFeedback } from "../copyText";
 import {
   attachedImagePieces,
@@ -188,6 +198,11 @@ export type BubbleProps = {
   highlighted: boolean;
   speech: ReturnType<typeof useChatSpeech>;
   onOpen: (entry: HistoryEntry) => void;
+  /**
+   * The reader opened or shortened a long message in place: the list stops
+   * following, so the message's top stays where it is.
+   */
+  onExpand?: () => void;
   imageUrl?: (path: string) => string;
   /** The images the message carried, loaded. */
   images?: readonly string[];
@@ -209,6 +224,7 @@ function sameBubbleBody(a: BubbleBodyProps, b: BubbleBodyProps): boolean {
   return (
     a.speech === b.speech &&
     a.onOpen === b.onOpen &&
+    a.onExpand === b.onExpand &&
     a.imageUrl === b.imageUrl &&
     a.images === b.images &&
     a.from === b.from &&
@@ -275,12 +291,15 @@ const BubbleBody = memo(function BubbleBody({
   decorationToken,
   speech,
   onOpen,
+  onExpand,
   from = null,
   fromKind = "agent",
   continued = false,
   imageUrl,
   images,
 }: BubbleBodyProps) {
+  // A long message shows its start; "Read more" opens the rest in place.
+  const [open, setOpen] = useState(false);
   // A compaction summary is long and written by Claude Code, not the user:
   // one line, with the summary a tap away.
   if (entry.compact_summary)
@@ -301,8 +320,28 @@ const BubbleBody = memo(function BubbleBody({
     entry.role === "user"
       ? unwrapPastedContent(entry.text)
       : { text: entry.text, pasted: false };
-  const preview = shown.text.slice(0, HISTORY_PREVIEW_CHARS);
-  const truncated = preview.length < shown.text.length;
+  const truncated = shown.text.length > HISTORY_PREVIEW_CHARS;
+  const preview =
+    truncated && !open
+      ? shown.text.slice(0, HISTORY_PREVIEW_CHARS)
+      : shown.text;
+  // Opening grows the message below its top, which stays put. Shortening a
+  // message whose top was scrolled away brings its top back to the list's
+  // top edge, so the reader is not left among the messages after it.
+  const toggle = () => {
+    onExpand?.();
+    if (!open) {
+      setOpen(true);
+      return;
+    }
+    flushSync(() => setOpen(false));
+    const root = rootRef.current;
+    const list = root?.closest<HTMLElement>(".agent-history-chat");
+    if (!root || !list) return;
+    const above =
+      list.getBoundingClientRect().top - root.getBoundingClientRect().top;
+    if (above > 0) list.scrollTop -= above;
+  };
   const label = historyEntryLabel(entry);
   const tone = entry.kind === "error" ? "is-error" : `is-${entry.role}`;
   const decoration = decorate?.({ type: "message", entry }, decorationToken);
@@ -390,10 +429,16 @@ const BubbleBody = memo(function BubbleBody({
         {truncated ? (
           <button
             type="button"
-            className="agent-history-chat-more"
-            onClick={() => onOpen(entry)}
+            className="agent-history-chat-expand"
+            aria-expanded={open}
+            onClick={toggle}
           >
-            View full message
+            {open ? (
+              <ChevronUp size={14} aria-hidden="true" />
+            ) : (
+              <ChevronDown size={14} aria-hidden="true" />
+            )}
+            {open ? "Show less" : "Read more"}
           </button>
         ) : null}
       </div>

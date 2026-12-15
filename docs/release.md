@@ -20,7 +20,8 @@ the pinned release-please CLI's `release-pr` command. Automation never creates t
    `feat:`/`fix:` mix. Minor and major bumps require an explicit `release_as`,
    such as `0.4.0`. For subsequent rehearsal releases, use `0.3.8-rc.2`, then
    `0.3.8` for the final release.
-   CI is automatically dispatched for the bot PR with the existing workflow token.
+   CI (`ci.yml`) is automatically dispatched for the bot PR with the existing
+   workflow token; it includes privacy validation and the required **Delivery checks**.
 2. **Create `vX.Y.Z` on that merge commit.** Only the owner creates tags, under
    the unchanged tag ruleset. Tag before the next release-please run; this is how
    PR-only release-please finds the previous release. After all channels publish,
@@ -122,6 +123,12 @@ A signed-out real Claude/Codex first screen and input prove launch without model
 credentials. Synthetic homes, named runtime sessions and private core state keep
 all activity separate from live runtimes. Harness pins and the Codex startup
 update opt-out live in `scripts/release-walk/`.
+
+The recorder observes terminal launches only. Nonterminal discovery commands,
+including `codex mcp list --json`, run unchanged through their original pipes
+and cannot satisfy the agent-launch wait. The complete-argument check still
+compares the launched Codex argv exactly, including permissions, sandbox,
+effort and the quoted multiline role.
 
 The Linux x64 v0.3.5 negative control keeps that release's connection-scoped
 `workspace.create` and `launcher.start` requests so it reaches the original shell

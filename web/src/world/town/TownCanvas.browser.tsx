@@ -13,6 +13,7 @@ import { prepareTownEdgeDrop } from "./townEdgeScroll.browser";
 import { checkTownEdgeArrows } from "./townEdgeArrows.browser";
 import { prepareTownRoomCard } from "./townRoomCard.browser";
 import { checkTownBuildingSigns } from "./townBuildingSigns.browser";
+import { checkTownContextLoss } from "./townContextLoss.browser";
 import { checkTownReceptionFilter } from "./townReceptionFilter.browser";
 import { checkTownReceptionMarquee } from "./townReceptionMarquee.browser";
 window.__HERDR_WORLD_RENDERER_DEBUG__ = true;
@@ -52,6 +53,7 @@ import { checkTownPlaces } from "./townPlaces.browser";
 import { checkTownInPlace } from "./townInPlace.browser";
 import { FeatureHosts } from "../../features/FeatureHosts";
 import { NeedsYouHost } from "../NeedsYouTab";
+import { WorldViewPicker } from "../WorldViewPicker";
 import { setApartmentsClient } from "../apartments/useApartments";
 import { setMemoryFixtureForTests } from "../memory/memoryFixture";
 import { fixtureApartmentsClient } from "../testing/apartmentsFixture";
@@ -267,7 +269,7 @@ function topology(seed: number): Topology {
             ? host === HOSTS[0]
               ? ["incremental-room"]
               : [`${host.id}-room`]
-            : scale === "recovery"
+            : scale === "recovery" || scale === "context"
               ? host.rooms.slice(0, 1)
               : scale === "navigation"
                 ? host === HOSTS[0]
@@ -297,7 +299,7 @@ function topology(seed: number): Topology {
               host === HOSTS[0] &&
               roomIndex === 0
             ? 26
-            : scale === "recovery"
+            : scale === "recovery" || scale === "context"
               ? 4
               : scale === "navigation" || scale === "plates"
                 ? 1
@@ -1527,6 +1529,25 @@ async function run() {
               onChat={() => {}}
               onOpenTerminal={() => {}}
             />
+            {/* World's floating views, as the shell mounts them, so an
+                open building's Close is shown clear of them (#1791). */}
+            {phone ? (
+              <WorldViewPicker
+                view="town"
+                mobile
+                onSelect={() => {}}
+                onExitZen={() => {}}
+              />
+            ) : (
+              <div className="zen-dock">
+                <WorldViewPicker
+                  view="town"
+                  mobile={false}
+                  onSelect={() => {}}
+                  onExitZen={() => {}}
+                />
+              </div>
+            )}
           </>
         ) : null}
         {launch && scale === "plates" ? (
@@ -1635,7 +1656,7 @@ async function run() {
       : { top: "56px", right: "16px", width: "380px", maxHeight: "80vh" }),
   });
   // This case never opens Summary; its empty phone stand-in must not mask Town.
-  if (scale === "recovery") panelBody.hidden = true;
+  if (scale === "recovery" || scale === "context") panelBody.hidden = true;
   document.body.append(panelBody);
   const panelEntries: WorldPanelEntry[] = [];
   const panels = {
@@ -1682,6 +1703,18 @@ async function run() {
       await waitFor(
         () => window.__HERDR_TOWN_RENDERER__?.activeApplications === 0,
         "recovery sign proof unmount left a live renderer",
+      );
+    }
+    return;
+  }
+  if (scale === "context") {
+    try {
+      await checkTownContextLoss(host, clock, check);
+    } finally {
+      root.unmount();
+      await waitFor(
+        () => window.__HERDR_TOWN_RENDERER__?.activeApplications === 0,
+        "context loss proof unmount left a live renderer",
       );
     }
     return;

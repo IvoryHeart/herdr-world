@@ -448,6 +448,12 @@ that root; stat metadata cannot redirect the read to a different transcript.
   scheduling; World keeps no second queue. Without a transcript receipt it
   remains **Sent, not seen in the transcript** when checking ends. Blocked
   sends remain refused with their reason and keep the draft.
+- Chat follows the newest line until you scroll up, by any amount. It then
+  stays where you put it while messages and streaming text arrive; scroll back
+  to the very bottom, or tap **Jump to latest**, to follow again.
+- A message too long to show whole ends in a full-width **Read more** row. It
+  opens the message where it is, without moving it; **Show less** shortens it
+  again.
 - While you read back, the existing floating **Jump to latest** shows **3 new**
   when three agent messages arrive. Your own messages, queued sends, tool
   activity and transcript notices do not count. Reaching the bottom clears it;

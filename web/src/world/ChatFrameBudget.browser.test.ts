@@ -36,7 +36,9 @@ import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
  * 20–24 page tiles per message, a 51–69 ms frame on two CPUs. The minimap
  * also read its track in an effect, which forced a layout whenever React ran
  * it before the browser had laid out the new message; it now reads after
- * layout.
+ * layout. Until #1795 the conversation painted into the page's own layer, so
+ * each new message re-rastered the full page width, 52–75 ms on two CPUs;
+ * the list and the rail now keep composited layers of their own.
  */
 
 const chrome =

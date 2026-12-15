@@ -21,6 +21,7 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimPath,
   townDimRects,
+  townInPlaceBuilding,
   townInPlaceCardLift,
   townInPlaceDimsUpper,
   townInPlaceFrame,
@@ -195,7 +196,13 @@ export class TownInPlaceController {
   chrome: HTMLElement | null = null;
   private readonly places = new Map<TownPlaceKey, TownInPlacePlace>();
   /** Screen pixels a phone's sheet covers at the bottom. */
-  private below = 0;
+  /** @internal */ below = 0;
+  /**
+   * Screen pixels kept clear above, right of and below the open building
+   * (`reserve`), and on a phone the room its Close needs above or beside it.
+   */
+  private keep = { top: 0, right: 0, bottom: 0 };
+  private room: { top: number; right: number } | null = null;
   /** The open level the camera last settled on. */
   private aimed = "";
   private frame: (() => void) | null = null;
@@ -205,9 +212,11 @@ export class TownInPlaceController {
   private cardLift = 0;
   private cardSize: ResizeObserver | null = null;
   private cardFrameRequest: number | null = null;
+  /** What puts the open building's Close on it, loaded when a place opens. */
+  declare private closeOn: Promise<typeof import("./townInPlaceCloseOn")>;
 
   constructor(
-    private readonly renderer: RefObject<TownRendererHandle | null>,
+    /** @internal */ readonly renderer: RefObject<TownRendererHandle | null>,
   ) {}
 
   /** Take requests from other views while Town shows; returns the undo. */
@@ -280,6 +289,34 @@ export class TownInPlaceController {
     this.moved();
   }
 
+  /**
+   * What the camera keeps clear around the open building (#1802): Town's
+   * zoom controls, a phone's floating controls and its Close. @internal
+   */
+  reserve(
+    keep: { top: number; right: number; bottom: number },
+    room: { top: number; right: number } | null = null,
+  ) {
+    const key = (value: object) => JSON.stringify(value);
+    if (key([keep, room]) === key([this.keep, this.room])) return;
+    this.keep = keep;
+    this.room = room;
+    this.moved();
+  }
+
+  /**
+   * On a phone, the Close's room is above the building when its top is
+   * framed, else beside it (a focused floor of a tower: #1802).
+   */
+  private kept(frame: TownBox, building: TownBox) {
+    const { room, keep } = this;
+    const bottom = Math.max(this.below, keep.bottom);
+    if (!room) return { ...keep, bottom };
+    return building.y0 >= frame.y0 - 0.5
+      ? { ...keep, top: keep.top + room.top, bottom }
+      : { ...keep, right: keep.right + room.right, bottom };
+  }
+
   /** After the open level changed: aim the motion and settle the camera. */
   private moved() {
     this.motion.to(this.state.open?.level ?? 0, clock.monotonic());
@@ -287,14 +324,17 @@ export class TownInPlaceController {
     this.step();
   }
 
-  /** The open place's latest description, and the part its level grew on. */
-  private shape() {
+  /**
+   * The open place's latest description, the part its level grew on and
+   * the level. @internal
+   */
+  shape() {
     const open = this.state.open;
     if (!open) return null;
     const { shape } = this.place(open.place.key) ?? open.place;
     const part =
       open.level === 2 && (shape.part || shape.focus) ? this.state.grown : null;
-    return { shape, part };
+    return { shape, part, level: open.level };
   }
 
   /**
@@ -311,7 +351,7 @@ export class TownInPlaceController {
       open.level,
       aimed.part,
     );
-    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}`;
+    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}:${JSON.stringify([this.keep, this.room])}`;
   }
 
   /**
@@ -328,11 +368,12 @@ export class TownInPlaceController {
     const aimed = this.shape();
     if (open && aimed) {
       const { shape } = aimed;
+      const frame = townInPlaceFrame(shape, open.level, aimed.part);
       camera.settleOn(
-        townInPlaceFrame(shape, open.level, aimed.part),
+        frame,
         shape.artPixel,
         devicePixelRatio || 1,
-        this.below,
+        this.kept(frame, townInPlaceBuilding(shape, open.level, aimed.part)),
       );
     } else camera.settleBack();
     renderer.invalidate("place");
@@ -438,12 +479,29 @@ export class TownInPlaceController {
   drew(camera: TownCamera) {
     this.settle();
     this.fitCardSoon();
+    this.placeClose(camera);
     if (!this.state.shown) return;
     const crisp =
       !camera.moving && townArtSharp((camera.z * (devicePixelRatio || 1)) / D);
     if (crisp === this.crisp) return;
     this.crisp = crisp;
     this.write();
+  }
+
+  /**
+   * The open building's Close on the building (#1791), every drawn frame,
+   * by townInPlaceCloseOn.ts, loaded the first time a place opens so Town's
+   * startup stays small. Until then, and for a hall, it keeps its place at
+   * the screen part's top right (townInPlace.css). Without a `drawn` camera
+   * the screen part rendered. It never reads the page's layout here, which
+   * can run inside a frame: a ResizeObserver measures (townInPlaceCloseOn).
+   * All but the load is in that module: this runs in Town's startup chunk.
+   */
+  placeClose(drawn?: TownCamera) {
+    if (this.state.open)
+      void (this.closeOn ??= import("./townInPlaceCloseOn")).then((on) =>
+        on.townInPlaceCloseOn(this, drawn),
+      );
   }
 }
 
@@ -798,7 +856,8 @@ function TownInPlaceCanvas({
 
 /**
  * The open place's screen part: the location path (Back, Town › place ›
- * steps and the place's slot), Close (PlaceClose) at its top right and, on
+ * steps and the place's slot), Close (PlaceClose) on the building's top
+ * right (the controller keeps it there, `placeClose`) and, on
  * a phone, the card as a bottom sheet with the place framed above it. Back, Escape and the path step out
  * one level at a time (layerStack.ts): the card, then the second level, then
  * the place; Close leaves the place at once. A press outside closes only the
@@ -835,6 +894,7 @@ export function TownInPlaceChrome({
         ? ref.current.clientHeight - sheet.current.offsetTop
         : 0,
     );
+    controller.placeClose();
   });
   // Each level starts at its first control, so Tab and Enter work at once.
   const level = open ? `${open.place.key}:${open.level}` : "";
@@ -850,7 +910,8 @@ export function TownInPlaceChrome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controller, level]);
   if (!open || !place) return null;
-  // Every building's one Close, at the top right of its expanded view.
+  // Every building's one Close, at the top right of its expanded view: the
+  // building's own, or a hall's.
   const close = (
     <PlaceClose name={place.name} onClose={() => controller.stepTo(0)} />
   );

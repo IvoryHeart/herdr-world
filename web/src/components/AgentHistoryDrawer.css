@@ -785,7 +785,8 @@
   }
 
   .agent-history-drawer.is-pane-chat .agent-history-chat-bubble {
-    padding: 6px 9px;
+    --bubble-pad-y: 6px;
+    --bubble-pad-x: 9px;
     font-size: 13px;
   }
 

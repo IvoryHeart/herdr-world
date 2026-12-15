@@ -66,13 +66,20 @@ function renderer() {
   });
   camera.jumpTo(layout.width * 8, layout.height * 8, camera.limits!.home);
   const settled: TownBox[] = [];
+  const kept: unknown[] = [];
   const settleOn = camera.settleOn.bind(camera);
-  camera.settleOn = (area, ...rest) => {
+  camera.settleOn = (area, artPixel, resolution, keep, ...rest) => {
     settled.push(area);
-    return settleOn(area, ...rest);
+    kept.push(keep);
+    return settleOn(area, artPixel, resolution, keep, ...rest);
   };
   const handle = { camera, invalidate: () => {} };
-  return { handle: handle as unknown as TownRendererHandle, camera, settled };
+  return {
+    handle: handle as unknown as TownRendererHandle,
+    camera,
+    settled,
+    kept,
+  };
 }
 
 test("a place requested before Town's renderer starts settles on its first frame", () => {
@@ -236,5 +243,33 @@ test("an open place whose part moves is framed again on the next frame, also fro
   expect(settled.at(-1)?.y1).toBe(208);
   controller.drew(camera);
   expect(settled).toHaveLength(2);
+  detach();
+});
+
+test("on a phone the camera keeps the Close's room above a building whose top it frames, else beside it (#1802, #1594)", () => {
+  const { handle, kept } = renderer();
+  const controller = new TownInPlaceController({ current: handle });
+  const detach = controller.attach();
+  // A tower whose second level focuses on a floor below its top.
+  const floor = { x0: box.x0, y0: box.y0 + 2 * T, x1: box.x1, y1: box.y1 };
+  controller.define({
+    ...place,
+    shape: { ...place.shape, focus: () => floor },
+  });
+  // A phone: More in the top-right corner, its floating controls below.
+  controller.reserve({ top: 70, right: 0, bottom: 76 }, { top: 56, right: 56 });
+  controller.enter("observatory", { from: "sign" });
+  // Its top is framed: the Close stands above it.
+  expect(kept.at(-1)).toEqual({ top: 126, right: 0, bottom: 76 });
+  controller.stepTo(2, "a");
+  // The focused floor leaves the tower's top off the frame: beside it.
+  expect(kept.at(-1)).toEqual({ top: 70, right: 56, bottom: 76 });
+  // A phone's sheet covers more than its floating controls.
+  controller.cover(300);
+  expect(kept.at(-1)).toEqual({ top: 70, right: 56, bottom: 300 });
+  // A desktop: the zoom controls and the Close beside the building.
+  controller.cover(0);
+  controller.reserve({ top: 0, right: 62, bottom: 0 });
+  expect(kept.at(-1)).toEqual({ top: 0, right: 62, bottom: 0 });
   detach();
 });

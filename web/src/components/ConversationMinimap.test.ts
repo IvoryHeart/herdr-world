@@ -23,6 +23,7 @@ if (process.env.ROAMGATE_CONVERSATION_MINIMAP_DOM_TEST !== "1") {
 
 async function registerDomTests() {
   const browser = new Window({ url: "http://localhost" });
+  let reducedMotion = true;
   const frames = new Map<number, FrameRequestCallback>();
   let frameId = 0;
   Object.defineProperties(browser, {
@@ -55,7 +56,7 @@ async function registerDomTests() {
       },
     },
     // Reduced motion keeps the track's follow scroll synchronous.
-    matchMedia: { value: () => ({ matches: true }) },
+    matchMedia: { value: () => ({ matches: reducedMotion }) },
   });
   for (const key of [
     "window",
@@ -305,6 +306,94 @@ async function registerDomTests() {
       );
       expect(trackLeft).toBe(10);
     } finally {
+      await act(async () => root.unmount());
+      container.remove();
+      scroller.remove();
+    }
+  });
+  test("the strip glides only for a long move: a few pixels jump at once", async () => {
+    // Without a glide limit, a new message at the end glided the strip 4px
+    // for several frames, each redrawing the page (Chat frame budget).
+    const entries = Array.from({ length: 20 }, (_, index) => ({
+      id: `entry-${index}`,
+      role: index % 2 ? ("assistant" as const) : ("user" as const),
+      label: index % 2 ? "Assistant" : "You",
+      text: `Message ${index}`,
+    }));
+    const scroller = document.createElement("div");
+    const items = document.createElement("div");
+    scroller.append(items);
+    entries.forEach((_, index) => {
+      const item = document.createElement("div");
+      item.dataset.sequence = String(index + 1);
+      items.append(item);
+    });
+    let scrollerTop = 0;
+    Object.defineProperties(scroller, {
+      scrollTop: { get: () => scrollerTop },
+      scrollHeight: { get: () => items.children.length * 50 },
+    });
+    scroller.getBoundingClientRect = () =>
+      new browser.DOMRect(0, 100, 400, 200) as DOMRect;
+    Array.from(items.children).forEach((child, position) => {
+      child.getBoundingClientRect = () =>
+        new browser.DOMRect(
+          0,
+          100 + position * 50 - scrollerTop,
+          400,
+          40,
+        ) as DOMRect;
+    });
+    const container = document.createElement("div");
+    document.body.append(container, scroller);
+    const root = createRoot(container);
+    reducedMotion = false;
+    await act(async () =>
+      root.render(
+        h(ConversationMinimap, {
+          entries,
+          scrollerRef: { current: scroller },
+          itemsRef: { current: items },
+          orientation: "horizontal",
+          label: "Jump to message",
+          onSelect: () => {},
+        }),
+      ),
+    );
+    const track = container.querySelector<HTMLDivElement>(
+      ".conversation-minimap-track",
+    )!;
+    // A 40px strip holding twenty 4px marks scrolls along its 80px.
+    let trackLeft = 0;
+    const moves: string[] = [];
+    Object.defineProperties(track, {
+      clientWidth: { get: () => 40 },
+      scrollWidth: { get: () => 80 },
+      scrollLeft: { get: () => trackLeft },
+    });
+    track.getBoundingClientRect = () =>
+      new browser.DOMRect(0, 400, 40, 28) as DOMRect;
+    track.scrollTo = ((options: ScrollToOptions) => {
+      moves.push(`${trackLeft}→${options.left} ${options.behavior}`);
+      trackLeft = options.left!;
+    }) as HTMLElement["scrollTo"];
+    const scrollTo = async (top: number) => {
+      scrollerTop = top;
+      await act(async () => {
+        scroller.dispatchEvent(new browser.Event("scroll") as unknown as Event);
+      });
+      await flushFrames();
+      await flushFrames();
+    };
+    try {
+      await flushFrames();
+      // Marks 13-16 are far outside the strip: it glides 36px.
+      await scrollTo(600);
+      // Marks 17-20 leave it by one mark, as a new message does: it jumps.
+      await scrollTo(800);
+      expect(moves).toEqual(["0→36 smooth", "36→40 auto"]);
+    } finally {
+      reducedMotion = true;
       await act(async () => root.unmount());
       container.remove();
       scroller.remove();

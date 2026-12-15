@@ -137,6 +137,31 @@ export function townInPlaceUpper(
 }
 
 /**
+ * The open building at `level` as it is drawn, in world pixels: its box, and
+ * at the second level the part it grew from with its growth, with the boards
+ * kept above it (`room.top`). Not the rest of what the camera frames: neither
+ * the room kept right of it for cards, nor a first level's or a focused
+ * floor's crop (the University's college with its docked card, #1802).
+ * Close stands at its top-right corner.
+ */
+export function townInPlaceBuilding(
+  shape: TownInPlaceShape,
+  level: TownInPlaceLevel,
+  target: string | null = null,
+): TownBox {
+  const upper = level === 2 ? townInPlaceUpper(shape, target) : null;
+  const base = (upper && shape.part?.(target)) || shape.box;
+  const top = shape.room?.top ?? 0;
+  if (!upper) return { ...base, y0: base.y0 - top };
+  return {
+    x0: Math.min(base.x0, upper.x0),
+    y0: Math.min(base.y0, upper.y0) - top,
+    x1: Math.max(base.x1, upper.x1),
+    y1: base.y1,
+  };
+}
+
+/**
  * What the camera frames at `level`: the building, and grown when at 2 (on
  * `target`: only the part it grows from and its growth, for a place with
  * parts, or only what it focuses on, for a place with a focus).

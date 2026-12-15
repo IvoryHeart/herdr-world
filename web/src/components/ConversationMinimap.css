@@ -10,6 +10,10 @@
   align-items: center;
   padding: 32px 5px;
   pointer-events: none;
+  /* A layer of its own for good (#1795), so a new message re-rasters only
+     the rail, not the conversation under it. Unlike the 120 ms layers of
+     #1746, it is never created or dropped while a message arrives. */
+  will-change: transform;
 }
 
 .conversation-minimap-frame {
