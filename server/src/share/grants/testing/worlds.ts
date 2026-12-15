@@ -154,11 +154,7 @@ export function fakeNetwork() {
   /** Whether the World's endpoint takes connections now. */
   const listening = (name: string) => fake.isListening(endpointOf(name));
   const bound = (name: string) => fake.isBound(endpointOf(name));
-  const at = (
-    name: string,
-  ): Pick<SharingPorts, "net" | "key"> & {
-    failing: { net: string | null };
-  } => {
+  const at = (name: string): NetworkPlace => {
     const failing = { net: null as string | null };
     return {
       failing,
@@ -173,6 +169,14 @@ export function fakeNetwork() {
 }
 
 export type FakeNetwork = ReturnType<typeof fakeNetwork>;
+
+/** Where one World reaches the network: its library and its key. */
+export type NetworkPlace = Pick<SharingPorts, "net" | "key"> & {
+  /** Set to make loading the network fail with that reason. */
+  failing: { net: string | null };
+};
+/** Any network Worlds meet on: the in-memory one, or a real one in a live test. */
+export type ShareNetwork = { at(name: string): NetworkPlace };
 
 /**
  * One call made from a World's own key, whatever that World's sharing
@@ -274,7 +278,7 @@ function fakeProfiles(initial: ContainerCoreConnectionProfile[]) {
 
 /** One person's World on the network; Dev A's holds the shared container. */
 export function shareWorld(
-  network: FakeNetwork,
+  network: ShareNetwork,
   name: string,
   ports: Pick<SharingPorts, "ledger" | "publish" | "enabled" | "keys"> & {
     questions?: Partial<SharingPorts["questions"]>;

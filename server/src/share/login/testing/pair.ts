@@ -14,6 +14,7 @@ import {
   fakeNetwork,
   SHARED,
   SHARED_TARGET,
+  type ShareNetwork,
   shareWorld,
 } from "../../grants/testing/worlds";
 import { HOST_KEY, LOGIN_KEY } from "../../testing/keys";
@@ -31,6 +32,8 @@ export type PairOptions = {
   /** What stands in for the container's `sshd -i`: by default, an echo. */
   login?: readonly string[];
   hostKey?: string;
+  /** The network both Worlds meet on; the in-memory one by default. */
+  via?: ShareNetwork;
 };
 
 /** Two Worlds with one accepted share, and every login process started. */
@@ -39,6 +42,7 @@ export async function acceptedPair({
   loginKey = LOGIN_KEY,
   login = ["/bin/cat"],
   hostKey = HOST_KEY,
+  via,
 }: PairOptions = {}) {
   const network = fakeNetwork();
   const started: { argv: string[]; gone: Promise<void> }[] = [];
@@ -54,13 +58,11 @@ export async function acceptedPair({
     const ledger = new WorldLedger("/synthetic/ledger.json", {
       persist: false,
     });
-    const made = shareWorld(network, name, {
+    const made = shareWorld(via ?? network, name, {
       ledger: () => ledger,
       publish: () => {},
       startLogin,
-      ...(key
-        ? { keys: { publicKey: async () => key } }
-        : { keys: undefined }),
+      ...(key ? { keys: { publicKey: async () => key } } : { keys: undefined }),
     });
     stops.push(() => made.sharing.stop());
     return { ledger, ...made };
