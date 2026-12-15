@@ -39,10 +39,16 @@ test("a tasks file round-trips through World's writer and parser", () => {
       task("t-abcd1234", {
         offer: { to: devB, at: 10 },
         helpers: [devB],
-        run: { by: devA, help: false, terminal: "c1:7", startedAt: 9 },
+        run: {
+          by: devA,
+          help: false,
+          terminal: "c1:7",
+          startedAt: 9,
+          claim: "abcd1234efgh5678",
+        },
         revision: 2,
       }),
-      task("t-wxyz5678"),
+      task("t-wxyz5678", { creating: { repository: "checkout-api" } }),
     ],
   };
   expect(parseShareTasksFile(serializeShareTasksFile(written))).toEqual(
@@ -76,6 +82,17 @@ test("a malformed tasks file is refused plainly, with the reason", () => {
     [
       file({ ...task(), run: { by: devA, help: "yes", startedAt: 1 } }),
       "no valid run",
+    ],
+    [
+      file({
+        ...task(),
+        run: { by: devA, help: false, startedAt: 1, claim: "x y" },
+      }),
+      "no valid run",
+    ],
+    [
+      file({ ...task(), creating: { repository: "../home" } }),
+      "no valid creation",
     ],
     [file({ ...task(), revision: -1 }), "no valid revision"],
     [file(task(), task()), "appears twice"],

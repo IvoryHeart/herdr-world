@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { SHARE_FILE_WATCH_MS } from "../state-watch";
 import { shareTasksFile } from "./file";
-import { BOX, DEV_A, twoWorlds } from "../testing/worlds";
+import { BOX, DEV_A, type TestClock, twoWorlds } from "../testing/worlds";
 import { SHARE_RUN_GRACE_MS } from "./watch";
 
-async function withTask(clockB?: { now: number }) {
+async function withTask(clockB?: TestClock) {
   const worlds = twoWorlds(["t-aaaa1111"], clockB);
   await worlds.a.commands.submit({
     id: "c1",
@@ -31,7 +31,8 @@ test("a new generation is read in the background; the snapshot never waits", asy
   await b.scheduler.fire();
   expect(b.published()).toBe(1);
   const ready = b.look().hosts[0]!;
-  expect(ready).toMatchObject({ state: "ready", revision: 1, as_of: 1_000 });
+  // Creating wrote the file twice: the attempt, then the task made.
+  expect(ready).toMatchObject({ state: "ready", revision: 2, as_of: 1_000 });
   expect(ready.tasks.map((task) => task.owner)).toEqual([DEV_A]);
   // Read again only after the interval, while a browser is connected.
   expect(b.scheduler.delays()).toEqual([SHARE_FILE_WATCH_MS]);
@@ -132,7 +133,7 @@ for (const [name, ahead] of [
   ["a day behind", -86_400_000],
 ] as const)
   test(`a World whose clock runs ${name} gives a run the same grace, from when it first saw it`, async () => {
-    const clockB = { now: 100_000_000 + ahead };
+    const clockB = { now: 100_000_000 + ahead, elapsed: 0 };
     const { a, b, box } = await withTask(clockB);
     await a.runs.claim(BOX, "t-aaaa1111", false);
     b.look([]);

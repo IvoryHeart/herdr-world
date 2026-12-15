@@ -16,6 +16,7 @@ import type { ShareSource } from "../source";
 import { sharePerson } from "../person";
 import { createShareTaskRuns } from "./runs";
 import type { ShareTaskWatch } from "./watch";
+import { createTaskAttempts } from "./attempts";
 
 /** What a share's tasks need from the composed service. */
 export type ShareTasksServicePorts = ShareSource & {
@@ -55,9 +56,15 @@ export function composeShareTasks(ports: ShareTasksServicePorts) {
     publish: () => ports.publish(),
     log: ports.log,
   };
+  const attempts = createTaskAttempts(common);
+  // Each read also settles this World's own task attempts left unsettled.
+  ports.watch.settleAttemptsWith(async (target, host, read) =>
+    attempts.settleRead(target, host, await person(), read),
+  );
   return {
     commands: createShareTaskCommands({
       ...common,
+      attempts,
       newTaskId: () => `t-${randomName(8)}`,
     }),
     runs: createShareTaskRuns(common),

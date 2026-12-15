@@ -30,7 +30,11 @@ import {
 import { CORE_SPAWNED_BY_LABEL } from "./labels";
 import { deliverLaunchBrief } from "./launch-brief";
 import { launchRunFailure } from "./launch-failure";
-import { type CoreLaunchProgram, coreLaunchFileArgv } from "./launch-file";
+import {
+  CoreLaunchFileUncertain,
+  type CoreLaunchProgram,
+  coreLaunchFileArgv,
+} from "./launch-file";
 import {
   CORE_TOPOLOGY_LIMITS,
   type CoreRoomCheckout,
@@ -195,6 +199,11 @@ export type CoreLaunchOutcome =
       status: "uncertain" | "failed";
       runtime: "herdr-core";
       message: string;
+      /**
+       * An uncertain start's terminal that may still run: core made it, but
+       * neither its start nor its end was confirmed.
+       */
+      held_terminal?: string;
     };
 
 export type CoreLaunchDeps = {
@@ -361,7 +370,10 @@ export async function launchCore(
       await lease.runtime.launchFile(fence, address, launchFile);
     } catch (error) {
       lease.runtime.layoutChanged();
-      return { status: "failed", runtime, message: (error as Error).message };
+      const { message } = error as Error;
+      return error instanceof CoreLaunchFileUncertain
+        ? { status: "uncertain", runtime, message, held_terminal: address }
+        : { status: "failed", runtime, message };
     }
   let place = corePlaceOfRecord(
     { address, cwd: record.cwd ?? cwd },
