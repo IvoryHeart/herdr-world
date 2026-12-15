@@ -16,7 +16,13 @@ import { memoryHosts, useMemoryStore } from "../../world/memory/memoryClient";
 import { openMemoryLibrary } from "../../world/memory/memoryEvents";
 import "./chatMade.css";
 
-const NONE: readonly ShelvedArtefact[] = [];
+/** What Chat's agent made, and the host generation the shelf was read at. */
+export type ChatMade = {
+  artefacts: readonly ShelvedArtefact[];
+  generation: number | null;
+};
+
+const NOTHING: ChatMade = { artefacts: [], generation: null };
 
 /**
  * What this Chat's agent made (#1327), from its host's Library shelf: the
@@ -28,7 +34,7 @@ export function useChatMade(
   connectionId: string,
   paneId: string | undefined,
   changed: unknown,
-): readonly ShelvedArtefact[] {
+): ChatMade {
   useMemoryStore();
   useArtefactShelves();
   const host = memoryHosts().find((one) => one.connection_id === connectionId);
@@ -39,13 +45,17 @@ export function useChatMade(
     if (host && paneId) void requestArtefactShelf(host);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostKey, paneId, changed]);
-  if (!host || !paneId) return NONE;
+  if (!host || !paneId) return NOTHING;
   const shelf = artefactShelfState(host)?.shelf;
-  if (!shelf) return NONE;
-  return shelf.artefacts.filter(
-    (artefact) =>
-      artefact.made_by.pane_id === paneId && artefact.gone_maker === null,
-  );
+  if (!shelf) return NOTHING;
+  return {
+    artefacts: shelf.artefacts.filter(
+      (artefact) =>
+        artefact.made_by.pane_id === paneId && artefact.gone_maker === null,
+    ),
+    // The shelf is this generation's: only it is ever asked about.
+    generation: host.connection_generation,
+  };
 }
 
 const openIn = (artefact: ShelvedArtefact, artefactId?: string) =>
@@ -84,30 +94,42 @@ export function ChatMadeSummary({
  * the owner Share to Chat, which copies it through World's share path once
  * World checks the call in the transcript. Nothing is copied unasked.
  */
-function NativeSendCard({ artefact }: { artefact: ShelvedArtefact }) {
+function NativeSendCard({
+  artefact,
+  generation,
+}: {
+  artefact: ShelvedArtefact;
+  generation: number | null;
+}) {
   const [state, setState] = useState<
     { kind: "idle" | "sharing" | "shared" } | { kind: "failed"; error: string }
   >({ kind: "idle" });
   const harness = harnessName(artefact.made_by.agent);
   const path = artefact.where.type === "file" ? artefact.where.path : null;
   const share = async () => {
-    const host = memoryHosts().find(
-      (one) => one.connection_id === artefact.made_by.connection_id,
-    );
-    if (!host || !path) {
-      setState({ kind: "failed", error: "World does not show this host now." });
+    const maker = artefact.made_by.session;
+    if (generation === null || !path || !maker) {
+      setState({
+        kind: "failed",
+        error:
+          generation === null || !path
+            ? "World does not show this host now."
+            : "World can't tell which agent sent this file; ask the agent to run herdr-world share.",
+      });
       return;
     }
     setState({ kind: "sharing" });
     try {
+      // The send this card shows, read at this generation and made by this
+      // agent: a later send, a reconnect or another agent never stands in.
       await bridge.call("world.shares.adopt", {
-        connection_id: host.connection_id,
-        connection_generation: host.connection_generation,
+        connection_id: artefact.made_by.connection_id,
+        connection_generation: generation,
         pane_id: artefact.made_by.pane_id,
         path,
-        // The send this card shows: a later one never stands in for it.
         caption: artefact.caption ?? null,
         made_at: artefact.made_at,
+        maker_session: maker,
       });
       setState({ kind: "shared" });
     } catch (error) {
@@ -153,7 +175,7 @@ function NativeSendCard({ artefact }: { artefact: ShelvedArtefact }) {
 }
 
 /** Each artefact as a small card at the time it was made, in its turn. */
-export function chatMadeCards(artefacts: readonly ShelvedArtefact[]) {
+export function chatMadeCards({ artefacts, generation }: ChatMade) {
   return artefacts.flatMap((artefact) =>
     artefact.made_at
       ? [
@@ -162,7 +184,7 @@ export function chatMadeCards(artefacts: readonly ShelvedArtefact[]) {
             at: artefact.made_at,
             node:
               artefact.evidence === "native_send" ? (
-                <NativeSendCard artefact={artefact} />
+                <NativeSendCard artefact={artefact} generation={generation} />
               ) : (
                 <div
                   className={`chat-made-card${artefact.exists === false ? " is-gone" : ""}`}

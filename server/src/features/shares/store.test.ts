@@ -21,6 +21,7 @@ import {
   removeCopies,
   shareType,
   ShareRefusal,
+  writeAll,
   type ShareStore,
 } from "./store";
 
@@ -223,4 +224,52 @@ test("World serves a share by its kind", () => {
     type: "application/octet-stream",
     kind: "file",
   });
+  // An extension that names an object's own property is just unknown.
+  for (const name of ["notes.constructor", "x.__proto__", "y.toString"])
+    expect(shareType(name)).toEqual({
+      type: "application/octet-stream",
+      kind: "file",
+    });
+});
+
+test("a file named like an object property is copied as an ordinary download", async () => {
+  const { work, store } = scratch();
+  const notes = join(work, "notes.constructor");
+  writeFileSync(notes, "notes");
+  expect(await copySharedFile(notes, store)).toMatchObject({
+    name: "notes.constructor",
+    size: 5,
+    type: "application/octet-stream",
+    kind: "file",
+  });
+});
+
+test("a short write is finished before the next read, and a stalled one refuses", async () => {
+  const written: number[] = [];
+  const short = {
+    async write(buffer: Uint8Array, offset: number, length: number) {
+      // A destination that takes at most three bytes at a time.
+      const taken = Math.min(3, length);
+      written.push(...buffer.subarray(offset, offset + taken));
+      return { bytesWritten: taken };
+    },
+  };
+  const bytes = new TextEncoder().encode("eight by");
+  await writeAll(short, bytes, bytes.length);
+  expect(new TextDecoder().decode(new Uint8Array(written))).toBe("eight by");
+  const stalled = {
+    write: async () => ({ bytesWritten: 0 }),
+  };
+  expect(await refusal(writeAll(stalled, bytes, bytes.length))).toContain(
+    "could not write",
+  );
+});
+
+test("a refusal is one line whatever the file's name holds", async () => {
+  const { work, store } = scratch();
+  const message = await refusal(
+    copySharedFile(join(work, "two\nlines.png"), store),
+  );
+  expect(message).not.toContain("\n");
+  expect(message).toContain("two\\nlines.png: no such file");
 });

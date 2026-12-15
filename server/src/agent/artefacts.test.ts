@@ -379,3 +379,19 @@ test("a harness's own send-file call names each file it sent, whatever its kind,
   });
   expect(parseAgentArtefact({ ...wire, caption: "x".repeat(501) })).toBeNull();
 });
+
+test("a send-file call's file name stays exactly as sent: its spaces and a `..` after a folder (#1837)", () => {
+  const found = sessionArtefacts(
+    trajectory([
+      call("1", "SendUserFile", {
+        files: ["/work/repo/out/ report.md ", "linked/../notes.txt"],
+      }),
+    ]),
+    "/work/repo",
+  );
+  expect(
+    found
+      .map((entry) => (entry.where.type === "file" ? entry.where.path : ""))
+      .sort(),
+  ).toEqual(["/work/repo/linked/../notes.txt", "/work/repo/out/ report.md "]);
+});

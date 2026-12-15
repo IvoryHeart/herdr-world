@@ -8,6 +8,8 @@ import {
   WORLD_SHARE_PATH,
   type WorldShare,
 } from "../../../../shared/worldShares";
+import { agentListRecord } from "../../../../shared/agentMetadata";
+import { taskSummarySessionFingerprint } from "../../../../shared/worldFacts";
 import type { AgentShare } from "../../storage/agent-shares";
 import type { CliActor } from "../../world/world-ledger";
 import { artefactsKey } from "../artefacts/register";
@@ -71,6 +73,30 @@ export type SharesService = {
 };
 
 export const sharesKey = featureKey<SharesService>("shares");
+
+/** A caption as the one line Chat and `share ls` show. */
+const oneLine = (caption: string | null) =>
+  caption?.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/gu, " ").trim() ||
+  null;
+
+/**
+ * The agent session Herdr reports on a pane or agent row, as the Library
+ * reads it to stamp a maker (`reportedSessionClaim`): all four parts.
+ */
+function reportedSession(row: Record<string, unknown>) {
+  const session = row.agent_session as Record<string, unknown> | undefined;
+  if (!session || typeof session !== "object") return null;
+  const parts = ["source", "agent", "kind", "value"] as const;
+  if (parts.some((key) => typeof session[key] !== "string" || !session[key]))
+    return null;
+  const [source, agent, kind, value] = parts.map((key) =>
+    String(session[key]),
+  ) as [string, string, string, string];
+  return { source, agent, kind, value };
+}
+
+/** A maker session as the Library stamps it: a sha256 fingerprint. */
+const SESSION = /^[a-f0-9]{64}$/u;
 
 const published = (
   agent: string,
@@ -239,24 +265,63 @@ export function createShares(
     localConnection(kernel, seat.connection_id, seat.generation) === true &&
     seated(seat.connection_id, seat.terminal_id) === seat.agent;
 
+  /**
+   * The terminal of a pane whose agent is the given maker session now, as
+   * World observes the host at exactly this generation; else null. The
+   * session is fingerprinted as the Library stamps a maker, so another
+   * agent in the same pane is never credited with this one's send.
+   */
+  const occupied = async (
+    connection_id: string,
+    generation: number,
+    pane_id: string,
+    session: string,
+  ) => {
+    const snapshot = await kernel.observations.worldSnapshots.snapshot();
+    const host = snapshot.connections.find(
+      (one) =>
+        one.connection_id === connection_id &&
+        one.generation === generation &&
+        one.snapshot_generation === generation &&
+        !one.stale &&
+        one.actionable,
+    );
+    const row = host?.snapshot?.panes.find((one) => one.pane_id === pane_id);
+    if (!row || typeof row.terminal_id !== "string") return null;
+    const current = reportedSession(row);
+    const listed = agentListRecord(host?.snapshot?.agents ?? [], row as never);
+    if (
+      !current ||
+      (listed?.agent_session !== undefined &&
+        JSON.stringify(reportedSession(listed)) !== JSON.stringify(current)) ||
+      taskSummarySessionFingerprint(current) !== session
+    )
+      return null;
+    return row.terminal_id;
+  };
+
   /** Copies, then saves on the admitted agent if its seat still holds. */
   async function save(
     seat: Seat,
     paths: readonly string[],
     caption: string | null,
     by: WorldShare["by"],
+    /** For Share to Chat: the maker is still the one in that pane. */
+    still: () => Promise<boolean> = async () => true,
   ): Promise<ShareResult> {
     if (!paths.length) throw new ShareRefusal("name at least one file");
     if (paths.length > SHARE_FILES_LIMIT)
       throw new ShareRefusal(
         `share at most ${SHARE_FILES_LIMIT} files at a time`,
       );
+    caption = oneLine(caption);
     const into = await storeOf();
     const copies: StoredCopy[] = [];
     let written;
     try {
       for (const path of paths) copies.push(await copySharedFile(path, into));
-      if (!holds(seat)) throw new ShareRefusal(MOVED);
+      if (!holds(seat) || !(await still()) || !holds(seat))
+        throw new ShareRefusal(MOVED);
       const at = into.now();
       const records: AgentShare[] = copies.map((copy) => ({
         id: copy.id,
@@ -426,6 +491,7 @@ export function createShares(
           const path = p.path;
           const caption = p.caption ?? null;
           const madeAt = p.made_at ?? null;
+          const maker = p.maker_session;
           if (
             typeof connection !== "string" ||
             !connection ||
@@ -441,6 +507,10 @@ export function createShares(
             throw new ShareRefusal(
               "A connection, its generation, the pane and the file are required",
             );
+          if (typeof maker !== "string" || !SESSION.test(maker))
+            throw new ShareRefusal(
+              "World can't tell which agent sent this file; ask the agent to run herdr-world share",
+            );
           const local = localConnection(kernel, connection, generation);
           if (local === null)
             throw new ShareRefusal(
@@ -453,6 +523,7 @@ export function createShares(
               artefact.evidence === "native_send" &&
               artefact.gone_maker === null &&
               artefact.made_by.pane_id === pane &&
+              artefact.made_by.session === maker &&
               artefact.where.type === "file" &&
               artefact.where.path === path,
           );
@@ -465,19 +536,11 @@ export function createShares(
             throw new ShareRefusal(
               "The agent sent or changed this file again since Chat showed it; share it from its newest card",
             );
-          const snapshot = await kernel.observations.worldSnapshots.snapshot();
-          const host = snapshot.connections.find(
-            (one) =>
-              one.connection_id === connection &&
-              one.generation === generation &&
-              !one.stale &&
-              one.actionable,
-          );
-          const row = host?.snapshot?.panes.find((one) => one.pane_id === pane);
-          const terminal =
-            typeof row?.terminal_id === "string" ? row.terminal_id : null;
+          const terminal = await occupied(connection, generation, pane, maker);
           if (!terminal)
-            throw new ShareRefusal("World does not show that agent now");
+            throw new ShareRefusal(
+              "The agent that sent this file is no longer in that pane; nothing was shared",
+            );
           sendReply(
             {
               id,
@@ -486,6 +549,9 @@ export function createShares(
                 [path],
                 caption,
                 "owner",
+                async () =>
+                  (await occupied(connection, generation, pane, maker)) ===
+                  terminal,
               ),
             },
             "world-shares",

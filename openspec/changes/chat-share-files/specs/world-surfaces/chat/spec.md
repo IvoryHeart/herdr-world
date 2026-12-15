@@ -55,6 +55,17 @@ changed or removed, also when its copy expires.
 - **WHEN** a folder in the path is replaced with a link after World opened it
 - **THEN** the copy holds the named file's bytes, not the link target's
 
+### Requirement: The CLI names the file the path reads
+
+The CLI SHALL resolve a relative path, and any linked folder or `..` in it, as
+the system reads that path, never by tidying its text. A refusal SHALL be one
+line, whatever the name holds.
+
+#### Scenario: A `..` after a linked folder
+
+- **WHEN** an agent shares `link/../report.txt` and `link` is a linked folder
+- **THEN** World copies the `report.txt` a program reading that path finds, in the link target's parent, never one beside `link`
+
 ### Requirement: Only the copy World made is served
 
 Only an explicitly shared copy SHALL be served, by its ID, on the World origin
@@ -118,12 +129,18 @@ HTML file with **Open**, showing it in a viewer on the World origin, and
 **Download**; any other file as a card with its name, size, type and
 **Download**. Files shared together SHALL be one card with their caption. The
 cards and the viewer SHALL fit a phone without sideways scrolling, with tap
-targets at least 36 pixels.
+targets at least 36 pixels. The cards SHALL show also when the agent's
+conversation can't be read, and once in it when it can.
 
 #### Scenario: A PDF on a phone
 
 - **WHEN** the owner opens a shared PDF from Chat on a phone
 - **THEN** it opens in the viewer at the phone's width, and Close returns to the conversation
+
+#### Scenario: A conversation World can't read
+
+- **WHEN** a seated agent shared a file and its transcript is missing or its harness isn't supported
+- **THEN** Chat shows the file and its caption beside the reason, and once the conversation loads, shows it there exactly once
 
 #### Scenario: A live picture that does not load
 

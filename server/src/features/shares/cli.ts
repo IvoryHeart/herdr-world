@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { parseCommandArgs, UsageError } from "../../cli/command";
 import {
   SHARE_CAPTION_LIMIT,
@@ -22,8 +22,8 @@ download. The copy expires; the file itself is never changed or removed.
 
 Only the files you name are copied: no folders and no symbolic links (name
 the file a link points to). A linked folder in the path is resolved here,
-where you run the command; World then opens the path without following any
-link. World must see this command run in an agent's
+where you run the command, as the system would read the path; World then
+opens the result without following any link. World must see this command run in an agent's
 terminal on the computer World runs on; an agent on another computer cannot
 share files yet. To share a file named "ls", write ./ls.
 
@@ -33,16 +33,27 @@ share files yet. To share a file named "ls", write ./ls.
 A refusal exits 3; a malformed command exits 2.`;
 
 /**
- * The absolute path the agent names: its folder's real path (a temporary
- * folder is often reached through a link) and the file's own name, which
- * stays as written, so a file that is itself a link is still refused.
+ * The absolute path the agent names: its folder as the system resolves it
+ * (a temporary folder is often reached through a link, and `link/..` is
+ * the link's parent, as any program reading the path would find) and the
+ * file's own name as written, so a file that is itself a link is still
+ * refused. Nothing is tidied by text first: that could name another file.
  */
-function namedPath(path: string) {
-  const absolute = resolve(path);
+function namedPath(path: string, cwd = process.cwd()) {
+  const written = path.startsWith("/") ? path : `${cwd}/${path}`;
+  const name = basename(written);
+  if (
+    written.endsWith("/") ||
+    name === "." ||
+    name === ".." ||
+    path.includes("\0")
+  )
+    throw new UsageError(`${JSON.stringify(path)}: name a file, not a folder`);
   try {
-    return join(realpathSync(dirname(absolute)), basename(absolute));
+    return join(realpathSync.native(dirname(written)), name);
   } catch {
-    return absolute;
+    // World refuses it, naming what was written.
+    return written;
   }
 }
 
@@ -71,7 +82,7 @@ function parseShareArgs(args: string[]) {
     command: "share",
     // Resolved here, in the agent's own folder: World reads only these paths.
     params: {
-      paths: positionals.map(namedPath),
+      paths: positionals.map((path) => namedPath(path)),
       ...(caption !== undefined ? { caption } : {}),
     },
     json: values.json as boolean,

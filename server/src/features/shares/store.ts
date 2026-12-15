@@ -54,14 +54,15 @@ export type StoredCopy = {
 /** A new share ID: unguessable, and the copy's address. */
 const newShareId = () => `share-${randomBytes(10).toString("hex")}`;
 
-const OTHER_TYPES: Readonly<Record<string, string>> = {
-  pdf: "application/pdf",
-  txt: "text/plain; charset=utf-8",
-  md: "text/markdown; charset=utf-8",
-  csv: "text/csv; charset=utf-8",
-  json: "application/json",
-  zip: "application/zip",
-};
+/** A Map, so a name like `notes.constructor` is just an unknown type. */
+const OTHER_TYPES: ReadonlyMap<string, string> = new Map([
+  ["pdf", "application/pdf"],
+  ["txt", "text/plain; charset=utf-8"],
+  ["md", "text/markdown; charset=utf-8"],
+  ["csv", "text/csv; charset=utf-8"],
+  ["json", "application/json"],
+  ["zip", "application/zip"],
+]);
 
 /** @internal What World serves a shared file as, from its name. */
 export function shareType(name: string): {
@@ -75,7 +76,7 @@ export function shareType(name: string): {
   const extension = name.toLowerCase().split(".").pop() ?? "";
   if (extension === "pdf") return { type: "application/pdf", kind: "pdf" };
   return {
-    type: OTHER_TYPES[extension] ?? "application/octet-stream",
+    type: OTHER_TYPES.get(extension) ?? "application/octet-stream",
     kind: "file",
   };
 }
@@ -84,6 +85,42 @@ const sizeWords = (bytes: number) =>
   bytes >= 1024 * 1024
     ? `${Math.round(bytes / (1024 * 1024))} MB`
     : `${bytes} bytes`;
+
+/** A name as one printable line: control characters are escaped. */
+const printable = (text: string) =>
+  text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu, (one) =>
+    one === "\n"
+      ? "\\n"
+      : one === "\t"
+        ? "\\t"
+        : `\\u${one.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+
+/** What `writeAll` writes to: a file handle's `write`, or a test's. */
+type Writable = {
+  write(
+    buffer: Uint8Array,
+    offset: number,
+    length: number,
+  ): Promise<{ bytesWritten: number }>;
+};
+
+/**
+ * @internal Writes the first `length` bytes of `buffer` in full: a write may
+ * take fewer bytes than asked, and the rest is written before the next read.
+ */
+export async function writeAll(
+  to: Writable,
+  buffer: Uint8Array,
+  length: number,
+) {
+  for (let offset = 0; offset < length; ) {
+    const { bytesWritten } = await to.write(buffer, offset, length - offset);
+    if (bytesWritten <= 0)
+      throw new ShareRefusal("World could not write its copy of the file");
+    offset += bytesWritten;
+  }
+}
 
 /**
  * Copies one named file into the store. `path` must be absolute (the CLI
@@ -94,8 +131,10 @@ export async function copySharedFile(
   path: string,
   store: ShareStore,
 ): Promise<StoredCopy> {
+  // A refusal is one line, whatever the name holds.
+  const shown = printable(path);
   if (!plainPath(path))
-    throw new ShareRefusal(`${path}: not an absolute file path`);
+    throw new ShareRefusal(`${shown}: not an absolute file path`);
   let source;
   try {
     source = await openWithoutLinks(path, store.paused);
@@ -106,18 +145,18 @@ export async function copySharedFile(
         : { code: "error", part: "file" };
     throw new ShareRefusal(
       part === "folder" && (code === "ENOTDIR" || code === "ELOOP")
-        ? `${path}: a folder in this path is a symbolic link or not a folder; name the file by its real path`
+        ? `${shown}: a folder in this path is a symbolic link or not a folder; name the file by its real path`
         : code === "ENOENT" || code === "ENOTDIR"
-          ? `${path}: no such file`
+          ? `${shown}: no such file`
           : code === "ELOOP" || code === "EMLINK"
-            ? `${path}: is a symbolic link or inside one; share the file by its real path`
+            ? `${shown}: is a symbolic link or inside one; share the file by its real path`
             : code === "EACCES" || code === "EPERM"
-              ? `${path}: World cannot read it`
+              ? `${shown}: World cannot read it`
               : code === "EISDIR"
-                ? `${path}: is a folder; share the files in it one by one`
+                ? `${shown}: is a folder; share the files in it one by one`
                 : code === "ENOSYS"
-                  ? `${path}: World cannot open files safely on this system`
-                  : `${path}: cannot be opened (${code})`,
+                  ? `${shown}: World cannot open files safely on this system`
+                  : `${shown}: cannot be opened (${code})`,
     );
   }
   let directory: string | undefined;
@@ -126,13 +165,13 @@ export async function copySharedFile(
     const info = await statFd(source);
     if (info.isDirectory())
       throw new ShareRefusal(
-        `${path}: is a folder; share the files in it one by one`,
+        `${shown}: is a folder; share the files in it one by one`,
       );
     if (!info.isFile())
-      throw new ShareRefusal(`${path}: is not a regular file`);
+      throw new ShareRefusal(`${shown}: is not a regular file`);
     if (info.size > BigInt(store.maxBytes))
       throw new ShareRefusal(
-        `${path}: too large (${sizeWords(Number(info.size))}; the limit is ${sizeWords(store.maxBytes)})`,
+        `${shown}: too large (${sizeWords(Number(info.size))}; the limit is ${sizeWords(store.maxBytes)})`,
       );
     const root = await openPrivateUploadRoot(
       store.root,
@@ -154,9 +193,9 @@ export async function copySharedFile(
         // The file may grow while it is copied.
         if (size > store.maxBytes)
           throw new ShareRefusal(
-            `${path}: too large (more than ${sizeWords(store.maxBytes)})`,
+            `${shown}: too large (more than ${sizeWords(store.maxBytes)})`,
           );
-        await copy.write(buffer, 0, bytesRead);
+        await writeAll(copy, buffer, bytesRead);
       }
       identity = fileIdentity(await copy.stat({ bigint: true }));
     } finally {

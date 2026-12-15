@@ -20,3 +20,6 @@
 - [x] 3.4 Seal shared pages without outside requests; check the PDF viewer reads the document (`web/src/components/chat/ChatShares.quick.browser.test.ts`).
 - [x] 3.5 Publish per agent without a global cap; refuse at 50 live records (`server/src/world/world-cross-view.test.ts`, `server/src/storage/agent-shares.test.ts`).
 - [x] 3.6 Share to Chat refuses a send other than the one the card showed (`server/src/features/shares/register.test.ts`).
+- [x] 3.7 Share to Chat binds the maker's session and the card's generation; another agent in the pane is refused before and during the copy (`server/src/features/shares/register.test.ts`).
+- [x] 3.8 The CLI resolves paths as the system reads them; native sends keep their exact path; copies finish short writes; unknown extensions download; refusals and captions are one line; `share ls` prints its own lines on a terminal (`server/src/features/shares/cli.test.ts`, `server/src/features/shares/store.test.ts`, `server/src/agent/artefacts.test.ts`).
+- [x] 3.9 Chat shows shares beside an unreadable conversation, once in it when it loads; the guide covers core terminals (`web/src/components/AgentChat.browser.tsx`, `server/src/cli/integration.test.ts`).

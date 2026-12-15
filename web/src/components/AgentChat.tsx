@@ -1,6 +1,13 @@
 import { clock as appClock } from "../clock";
 import "./AgentChat.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Copy, RefreshCw, SquareTerminal } from "lucide-react";
 import { watchConversation } from "../conversationWatch";
 import { type ChatFocusIntent, useChatFocusIntent } from "../chatFocus";
@@ -724,7 +731,7 @@ export function AgentChat({
           </div>
         )}
       />
-      <ChatMadeSummary artefacts={made} />
+      <ChatMadeSummary artefacts={made.artefacts} />
       {shareViewer}
       <ChatDeliveryNotes
         deliveries={deliveries}
@@ -756,14 +763,25 @@ export function AgentChat({
         </p>
       ) : null}
       {unavailable ? (
-        <ChatUnavailable
-          unavailable={unavailable}
-          paneId={pane.pane_id}
-          client={connectionClient}
-          load={load}
-          loading={loading}
-          onOpenTerminal={onOpenTerminal}
-        />
+        <>
+          <ChatUnavailable
+            unavailable={unavailable}
+            paneId={pane.pane_id}
+            client={connectionClient}
+            load={load}
+            loading={loading}
+            onOpenTerminal={onOpenTerminal}
+          />
+          {/* Files the agent shared are World's record, not the transcript's:
+              they show even when its conversation can't be read (#1837). */}
+          {shareCards.length ? (
+            <div className="agent-chat-shares-aside">
+              {shareCards.map((card) => (
+                <Fragment key={card.key}>{card.node}</Fragment>
+              ))}
+            </div>
+          ) : null}
+        </>
       ) : (
         <div className="agent-chat-list">
           {/* A question card stands in for the empty conversation. */}

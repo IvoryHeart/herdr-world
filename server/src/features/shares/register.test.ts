@@ -24,6 +24,7 @@ import type { AgentsPort } from "../../storage/agent-store";
 import { testFeatureKernel } from "../../testing/features";
 import type { CliActor } from "../../world/world-ledger";
 import type { FeatureKernel, FeatureRpcHandler } from "../contract";
+import { taskSummarySessionFingerprint } from "../../herdr/task-summary";
 import { createShares, type SharesService } from "./register";
 import { ShareRefusal, type ShareStore } from "./store";
 
@@ -34,6 +35,16 @@ afterEach(() => {
 });
 
 const DAY = 24 * 60 * 60 * 1000;
+
+/** The session of the agent that sent a file, as Herdr reports it. */
+const MAKER = {
+  source: "herdr",
+  agent: "claude",
+  kind: "session_id",
+  value: "synthetic-session-1",
+};
+/** Its fingerprint, as the Library stamps the maker of a send. */
+const MAKER_SESSION = taskSummarySessionFingerprint(MAKER);
 const HOUR = 60 * 60 * 1000;
 
 /** The test's own upload store: World's copies, apart from any other run. */
@@ -129,6 +140,25 @@ function world(
       };
     },
   };
+  // The host as last observed, at generation 3, with the agent in p1.
+  const host = {
+    connection_id: "local",
+    generation: 3,
+    snapshot_generation: 3,
+    stale: false,
+    actionable: true,
+    snapshot: {
+      panes: [
+        {
+          pane_id: "p1",
+          terminal_id: "t1",
+          agent: "claude",
+          agent_session: MAKER,
+        } as Record<string, unknown>,
+      ],
+      agents: [] as Record<string, unknown>[],
+    },
+  };
   const kernel = testFeatureKernel({
     clock: { now: () => now, monotonic: () => now },
     scheduler,
@@ -138,18 +168,7 @@ function world(
     config: { host: "127.0.0.1", port: 8787 } as FeatureKernel["config"],
     observations: {
       worldSnapshots: {
-        snapshot: async () => ({
-          connections: [
-            {
-              connection_id: "local",
-              // The host as last observed, at generation 3.
-              generation: 3,
-              stale: false,
-              actionable: true,
-              snapshot: { panes: [{ pane_id: "p1", terminal_id: "t1" }] },
-            },
-          ],
-        }),
+        snapshot: async () => ({ connections: [host] }),
       },
     } as unknown as FeatureKernel["observations"],
   });
@@ -172,6 +191,7 @@ function world(
     saved,
     seats,
     leases,
+    host,
     instance,
     api: instance.api as SharesService,
     rpc: instance.rpc,
@@ -370,7 +390,7 @@ test("Share to Chat copies only a file the agent's send-file call named, on this
       pane_id: "p1",
       agent: "claude",
       workspace_id: null,
-      session: null,
+      session: MAKER_SESSION,
     },
     gone_maker: null,
     gone_room: null,
@@ -399,6 +419,7 @@ test("Share to Chat copies only a file the agent's send-file call named, on this
     path: report,
     caption: "The survey",
     made_at: null,
+    maker_session: MAKER_SESSION,
   };
   const other = join(work, "other.md");
   writeFileSync(other, "x");
@@ -419,6 +440,13 @@ test("Share to Chat copies only a file the agent's send-file call named, on this
   expect(
     (await adopt({ ...base, made_at: "2026-01-01T00:00:00Z" })).error,
   ).toContain("again since Chat showed it");
+  // A card that names no maker, or another one, is never credited.
+  expect((await adopt({ ...base, maker_session: undefined })).error).toContain(
+    "can't tell which agent",
+  );
+  expect(
+    (await adopt({ ...base, maker_session: "f".repeat(64) })).error,
+  ).toContain("no send-file call");
   expect(uploadsOf(store)).toEqual([]);
   const { reply } = await adopt(base);
   expect(reply).toMatchObject({
@@ -488,7 +516,7 @@ test("Share to Chat for a connection retired during the Library read is refused:
       pane_id: "p1",
       agent: "claude",
       workspace_id: null,
-      session: null,
+      session: MAKER_SESSION,
     },
     gone_maker: null,
     gone_room: null,
@@ -512,6 +540,7 @@ test("Share to Chat for a connection retired during the Library read is refused:
       path: report,
       caption: null,
       made_at: null,
+      maker_session: MAKER_SESSION,
     },
     sendReply: () => {},
     sendError: (_context: string, failure: unknown) => {
@@ -599,4 +628,117 @@ test("a core-only World clears an expired copy with no upload or share, and agai
   expect(uploadsOf(store)).toEqual([]);
   expect(readFileSync(shot, "utf8")).toBe("picture");
   expect((await fetchShare(restarted.api, second!.id)).status).toBe(410);
+});
+
+/** Share to Chat on the fixture's one send, as the card asks for it. */
+async function adoptSent(fixture: ReturnType<typeof world>, path: string) {
+  let error: string | undefined;
+  let reply: unknown;
+  await fixture.rpc["world.shares.adopt"]!({
+    id: "1",
+    method: "world.shares.adopt",
+    params: {
+      connection_id: "local",
+      connection_generation: 3,
+      pane_id: "p1",
+      path,
+      caption: null,
+      made_at: null,
+      maker_session: MAKER_SESSION,
+    },
+    sendReply: (value: { result: unknown }) => {
+      reply = value.result;
+    },
+    sendError: (_context: string, failure: unknown) => {
+      error = (failure as Error).message;
+    },
+  } as unknown as Parameters<FeatureRpcHandler>[0]);
+  return { error, reply };
+}
+
+const sentFile = (path: string) =>
+  ({
+    id: "artefact-1",
+    title: "report.md",
+    kind: "report",
+    where: { type: "file", path },
+    made_at: null,
+    evidence: "native_send",
+    exists: true,
+    made_by: {
+      connection_id: "local",
+      pane_id: "p1",
+      agent: "claude",
+      workspace_id: null,
+      session: MAKER_SESSION,
+    },
+    gone_maker: null,
+    gone_room: null,
+  }) satisfies ShelvedArtefact;
+
+/** Another agent, in the same pane at the same generation. */
+const replaceMaker = (fixture: ReturnType<typeof world>) => {
+  fixture.host.snapshot.panes[0] = {
+    pane_id: "p1",
+    terminal_id: "t1",
+    agent: "codex",
+    agent_session: { ...MAKER, agent: "codex", value: "synthetic-session-2" },
+  };
+};
+
+test("Share to Chat never credits a send to the agent that replaced its maker in that pane", async () => {
+  const report = "/synthetic/work/report.md";
+  const holder: { fixture?: ReturnType<typeof world> } = {};
+  const fixture = world([sentFile(report)], {
+    // The maker leaves and another agent sits down while World reads the
+    // Library; the same terminal, World agent and generation remain.
+    onLibraryRead: () => replaceMaker(holder.fixture!),
+  });
+  holder.fixture = fixture;
+  expect((await adoptSent(fixture, report)).error).toContain(
+    "no longer in that pane",
+  );
+  expect(fixture.api.published()).toEqual([]);
+  expect(uploadsOf(fixture.store)).toEqual([]);
+});
+
+test("Share to Chat whose maker is replaced during the copy keeps nothing", async () => {
+  const work = mkdtempSync(join(tmpdir(), "shares-sent-"));
+  roots.push(work);
+  const report = join(work, "report.md");
+  writeFileSync(report, "# Report");
+  const fixture = world([sentFile(report)]);
+  fixture.store.paused = async (path) => {
+    if (path === report) replaceMaker(fixture);
+  };
+  expect((await adoptSent(fixture, report)).error).toContain("changed");
+  expect(fixture.api.published()).toEqual([]);
+  expect(uploadsOf(fixture.store)).toEqual([]);
+});
+
+test("Share to Chat on a stale or non-actionable observation of the host is refused", async () => {
+  const work = mkdtempSync(join(tmpdir(), "shares-sent-"));
+  roots.push(work);
+  const report = join(work, "report.md");
+  writeFileSync(report, "# Report");
+  const fixture = world([sentFile(report)]);
+  fixture.host.stale = true;
+  expect((await adoptSent(fixture, report)).error).toContain(
+    "no longer in that pane",
+  );
+  fixture.host.stale = false;
+  fixture.host.actionable = false;
+  expect((await adoptSent(fixture, report)).error).toContain(
+    "no longer in that pane",
+  );
+  fixture.host.actionable = true;
+  fixture.host.snapshot_generation = 2;
+  expect((await adoptSent(fixture, report)).error).toContain(
+    "no longer in that pane",
+  );
+  expect(uploadsOf(fixture.store)).toEqual([]);
+  fixture.host.snapshot_generation = 3;
+  expect((await adoptSent(fixture, report)).reply).toMatchObject({
+    agent_id: "a-1",
+  });
 });
