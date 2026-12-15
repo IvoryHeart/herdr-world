@@ -246,7 +246,7 @@ test("revoke refuses the other World before the container is stopped, and both W
   expect(result.detail).toContain("can't be recalled");
   // The share was already revoked when the engine was asked.
   expect(a.engine).toEqual([
-    "world.containers.stop docker herdr-world-share-demo revoked",
+    "world.containers.stop docker herdr-world-share-demo revoked 0123456789abcdef0123",
   ]);
   expect(a.sharing.published()[0]).toMatchObject({
     state: "revoked",

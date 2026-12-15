@@ -12,14 +12,14 @@ import {
 } from "../../../../shared/shareTasks";
 import { keyFingerprint, parseLoginKey } from "../../containers/public-keys";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
+import type { ShareLogins } from "../login/logins";
 import {
   type AcceptParams,
   type AdmittedCall,
   type PeerOperations,
   PeerRefusal,
 } from "../peer/handler";
-import type { ShareLogins } from "../login/logins";
-import { type Containment, mayHaveStarted } from "./containment";
+import { type Containment, mayHaveStarted, owing } from "./containment";
 import type { ShareHistory } from "./history";
 import { boxOf, changeOf, revokedChange, shareTerms } from "./share-record";
 
@@ -27,7 +27,7 @@ export type IncomingSharePorts = {
   shares: Pick<SharesPort, "put">;
   history: ShareHistory;
   logins: Pick<ShareLogins, "shutOut">;
-  containment: Pick<Containment, "end">;
+  containment: Pick<Containment, "due" | "owe" | "end">;
   /** This World's person; null where shares have no tasks. */
   person(): Promise<Person | null>;
   /** The running container's host key, or null when it can't be read now. */
@@ -139,17 +139,27 @@ export function createIncomingShareCalls(
         command: "share.leave",
         summary: `Leaving ${what}`,
       });
+      let leaving: ShareRecord;
       let left: ShareRecord;
       try {
-        left = call.current();
-        await ports.shares.put(left.revision, revokedChange(left));
+        leaving = call.current();
+        // What it owes the container is stored with the leave itself.
+        const due = mayHaveStarted(leaving)
+          ? await ports.containment.due(leaving, "stop")
+          : null;
+        left = await ports.shares.put(
+          leaving.revision,
+          owing(revokedChange(leaving), due),
+        );
       } catch (error) {
         await settle(`Did not leave ${what}`);
         throw error;
       }
+      ports.containment.owe(left);
       ports.publish();
-      await ports.logins.shutOut(left);
-      const ended = !mayHaveStarted(left)
+      // The key they logged in with, which the leave took off the share.
+      await ports.logins.shutOut(leaving);
+      const ended = !left.containment
         ? ""
         : (await ports.containment.end(left))
           ? "; the container was stopped, so nothing they started in it runs on"

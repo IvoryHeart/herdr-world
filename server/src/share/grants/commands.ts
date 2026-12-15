@@ -6,20 +6,21 @@
  * observation and is published at once. A command World can't record or
  * store changes nothing.
  */
+
+import type { ShareScope } from "../../../../shared/shareGrants";
 import type {
   ShareChange,
   ShareRecord,
   SharesPort,
 } from "../../storage/share-store";
-import type { ShareScope } from "../../../../shared/shareGrants";
 import type { PeerListener } from "../peer/listener";
 import { formatInvite } from "../peer/protocol";
 import type { PeerSessions } from "../peer/sessions";
 import type { ShareCommand } from "./command";
+import { mayHaveStarted, owing } from "./containment";
 import type { ShareHistory } from "./history";
-import { mayHaveStarted } from "./containment";
-import { createRevoke, type RevokePorts } from "./revoke";
 import { createReceivedShares, type ReceivedSharePorts } from "./received";
+import { createRevoke, type RevokePorts } from "./revoke";
 import { boxOf, changeOf, NOT_STORED } from "./share-record";
 
 /** A shared container of this World's own, by its connection. */
@@ -152,23 +153,48 @@ export function createShareCommands(ports: ShareCommandPorts) {
     const share = shown(command.uid, command.revision);
     if (typeof share === "string") return refused(share);
     const change = `what ${share.grant.person} may do in ${boxOf(share)}: ${share.grant.scopes.join(", ")} → ${command.scopes.join(", ")}`;
+    const losesJoin =
+      share.grant.scopes.includes("join") && !command.scopes.includes("join");
+    // Nobody is let in again while what was started there may still run.
+    if (
+      command.scopes.includes("join") &&
+      !share.grant.scopes.includes("join") &&
+      ports.containment.holds(share)
+    )
+      return refused(
+        "What was started in this container may still run; World is stopping it, and join can be given again once it has.",
+      );
+    // What losing join owes the container is stored with the change itself.
+    const due =
+      losesJoin && mayHaveStarted(share)
+        ? await ports.containment.due(share, "stop")
+        : null;
     const settle = await ports.history.begin({
       by: "World",
       command: "share.scopes",
       summary: `Changing ${change}`,
     });
-    const saved = await store(share.revision, {
-      ...changeOf(share),
-      grant: { ...share.grant, scopes: command.scopes },
-    });
+    const saved = await store(
+      share.revision,
+      owing(
+        {
+          ...changeOf(share),
+          grant: { ...share.grant, scopes: command.scopes },
+        },
+        due,
+      ),
+    );
     // What was admitted under the old scopes ends; the next call has the new.
-    if (saved) ports.sessions.end(share.uid);
+    if (saved) {
+      ports.containment.owe(saved);
+      ports.sessions.end(share.uid);
+    }
     if (!saved) {
       await settle(`Did not change ${change}`);
       return { state: "failed", detail: NOT_STORED };
     }
     ports.publish();
-    const detail = await afterScopes(share, command.scopes);
+    const detail = await afterScopes(share, saved, command.scopes);
     await settle(`Changed ${change}${detail ? `; ${detail}` : ""}`);
     return { state: "stored", uid: share.uid, ...(detail ? { detail } : {}) };
   }
@@ -180,6 +206,7 @@ export function createShareCommands(ports: ShareCommandPorts) {
    */
   async function afterScopes(
     before: ShareRecord,
+    saved: ShareRecord,
     scopes: readonly ShareScope[],
   ): Promise<string | null> {
     const had = before.grant.scopes;
@@ -189,8 +216,8 @@ export function createShareCommands(ports: ShareCommandPorts) {
       return null;
     }
     await ports.logins.shutOut(before);
-    if (!mayHaveStarted(before)) return null;
-    return (await ports.containment.end(before))
+    if (!saved.containment) return null;
+    return (await ports.containment.end(saved))
       ? "Their logins ended, and the container was stopped so nothing they started in it runs on. Start it again in Integrations, Containers."
       : `Their logins ended. ${ports.containment.problem(before.uid)}`;
   }

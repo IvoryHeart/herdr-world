@@ -299,7 +299,7 @@ describe("what ends a login at once", () => {
     expect(a.container.logins).toHaveLength(1);
     // Nothing Dev B started may run on beside Dev A's next run.
     expect(a.engine).toEqual([
-      "world.containers.stop docker herdr-world-share-demo revoked",
+      "world.containers.stop docker herdr-world-share-demo revoked 0123456789abcdef0123",
     ]);
     expect(a.ledger.get().changes.at(-1)).toMatchObject({
       actor: { label: DEV_B },

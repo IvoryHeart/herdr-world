@@ -253,6 +253,42 @@ describe("world.core.* answers only the core connection it names", () => {
       expect(relays[0]!.stopped()).toBe(false);
     });
 
+    test("while World owes the container a stop, no run starts there and a running one loses its way to its model (R2-A2)", async () => {
+      const w = await world({ terminalPut: true });
+      const { relays, runBrokers } = broker(w);
+      let owed = true;
+      const launch = () =>
+        launchClaude(
+          w,
+          {
+            runBrokers,
+            sharedHost: () => true,
+            sharedRunToken: token,
+          },
+          {
+            sharing: {
+              service: {
+                uncontained: (id: string) => owed && id === "box",
+                standing: () => () => true,
+              },
+            },
+          },
+        );
+      const refused = await launch();
+      expect(refused.error).toContain("stop the container first");
+      // No relay, so nothing in the container has a way to the model.
+      expect(relays).toEqual([]);
+      owed = false;
+      expect((await launch()).error).toBeUndefined();
+      expect(relays[0]!.stopped()).toBe(false);
+      // A revoke stores what it owes; World tells the runs at once.
+      owed = true;
+      runBrokers.changed();
+      expect(relays[0]!.stopped()).toBe(true);
+      expect((await launch()).error).toContain("stop the container first");
+      expect(relays).toHaveLength(1);
+    });
+
     test("without a way to its model the run is refused in one sentence, and its token is never passed instead", async () => {
       const refusals: [Record<string, unknown>, string][] = [
         [{}, "World cannot reach the shared container."],

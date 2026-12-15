@@ -1,11 +1,11 @@
 import { runBounded } from "../../containers/bounded-run";
+import { createSharing, type Sharing } from "../../share/grants/compose";
+import { tailscaleIdentity } from "../../share/identity/tailscale";
 import { connectLogin } from "../../share/login/connect";
 import { startLoginProcess } from "../../share/login/process";
-import { PEER_LIMITS } from "../../share/peer/protocol";
-import { tailscaleIdentity } from "../../share/identity/tailscale";
-import { createSharing, type Sharing } from "../../share/grants/compose";
 import { sendToPeer } from "../../share/peer/client";
 import { bunPeerServe } from "../../share/peer/listener";
+import { PEER_LIMITS } from "../../share/peer/protocol";
 import { containersKey } from "../containers/register";
 import { defineFeature, type FeatureRpcHandler, featureKey } from "../contract";
 import { sharingVerbs } from "./verbs";
@@ -59,6 +59,7 @@ export const feature = defineFeature({
             },
             publish: world.publish,
             lettersChanged: world.lettersChanged,
+            runsChanged: world.runsChanged,
             log: (message) => kernel.logger.warn(message),
           })
         : null;

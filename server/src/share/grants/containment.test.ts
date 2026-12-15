@@ -5,12 +5,17 @@
  */
 import { afterEach, expect, test } from "bun:test";
 import type { ShareScope } from "../../../../shared/shareGrants";
+import { WorldLedger } from "../../world/world-ledger";
 import { acceptedPair, stopPairs } from "../login/testing/pair";
-import { SHARED } from "./testing/worlds";
+import { memoryShares } from "../peer/testing/shares";
+import { DEV_A_ADDRESS, SHARED, shareWorld } from "./testing/worlds";
 
 afterEach(stopPairs);
 
 const STOP = "world.containers.stop docker herdr-world-share-demo";
+const REMOVE = "world.containers.destroy docker herdr-world-share-demo";
+/** The engine's id of the container the person was shut out of. */
+const ID = "0123456789abcdef0123";
 
 type Pair = Awaited<ReturnType<typeof acceptedPair>>;
 const scopesTo = ({ a, uid, shareOf }: Pair, scopes: ShareScope[]) =>
@@ -37,7 +42,7 @@ test("losing join stops the container; losing anything else doesn't", async () =
   expect(pair.a.engine).toEqual([]);
   const lowered = await scopesTo(pair, ["ask"]);
   expect(lowered.detail).toContain("the container was stopped");
-  expect(pair.a.engine).toEqual([`${STOP} active`]);
+  expect(pair.a.engine).toEqual([`${STOP} active ${ID}`]);
   expect(pair.a.sharing.published()[0]).not.toHaveProperty("problem");
 });
 
@@ -56,7 +61,7 @@ test("leaving ends what the person could have left running", async () => {
     revision: shareOf(b).revision,
   });
   expect(left.state).toBe("stored");
-  expect(a.engine).toEqual([`${STOP} revoked`]);
+  expect(a.engine).toEqual([`${STOP} revoked ${ID}`]);
   expect(a.ledger.get().changes.at(-1)?.summary).toContain(
     "nothing they started in it runs on",
   );
@@ -110,4 +115,123 @@ test("a container already removed outside World has nothing left to end", async 
   a.faults.gone = true;
   await a.scheduler.fire();
   expect(a.sharing.published()[0]).not.toHaveProperty("problem");
+});
+
+/** Dev A's World stopped and started again over the same share store. */
+async function restarted({ a, tailnet }: Pair) {
+  await a.sharing.stop();
+  const ledger = new WorldLedger("/synthetic/ledger.json", { persist: false });
+  const again = shareWorld(tailnet, DEV_A_ADDRESS, {
+    ledger: () => ledger,
+    publish: () => {},
+    shares: memoryShares(...a.shares.list()),
+  });
+  return again;
+}
+
+test("what a revoke owes is stored with it, holds before the stop answers, and a restart does it (R2-A2, R2-C1)", async () => {
+  const pair = await acceptedPair({ scopes: ["join"] });
+  const { a } = pair;
+  const stall = Promise.withResolvers<void>();
+  const asked = Promise.withResolvers<void>();
+  a.faults.stall = () => (asked.resolve(), stall.promise);
+  const revoking = revoke(pair);
+  // Stored with the revoke, naming that very container, before any stop answers.
+  await asked.promise;
+  expect(a.shares.get(pair.uid)).toMatchObject({
+    state: "revoked",
+    containment: { how: "stop", instance: ID },
+  });
+  expect(a.sharing.uncontained(SHARED.id)).toBe(true);
+  expect(a.runsChanged()).toBeGreaterThan(0);
+  // World stops before the engine answers; the next one picks it up.
+  const after = await restarted(pair);
+  expect(after.sharing.uncontained(SHARED.id)).toBe(true);
+  await after.sharing.start();
+  expect(after.engine).toEqual([`${STOP} revoked ${ID}`]);
+  expect(after.shares.get(pair.uid)?.containment).toBeFalsy();
+  expect(after.sharing.uncontained(SHARED.id)).toBe(false);
+  await after.sharing.stop();
+  stall.resolve();
+  await revoking;
+});
+
+test("a removal that failed is retried after a restart as a removal, and only of that container", async () => {
+  const pair = await acceptedPair({ scopes: ["join"] });
+  const { a } = pair;
+  a.faults.engine = true;
+  const ended = await a.sharing.commands.submit({
+    id: "c-revoke",
+    field: "revoke",
+    uid: pair.uid,
+    revision: pair.shareOf(a).revision,
+    container: "destroy",
+    confirmed: true,
+  });
+  expect(ended.detail).toContain("not complete");
+  expect(a.engine).toEqual([`${REMOVE} revoked ${ID}`]);
+  const after = await restarted(pair);
+  after.faults.engine = true;
+  await after.sharing.start();
+  // Still owed: a new share of it and its runs stay refused.
+  expect(after.sharing.uncontained(SHARED.id)).toBe(true);
+  expect(
+    await after.sharing.commands.submit({
+      id: "c-again",
+      field: "create",
+      connectionId: SHARED.id,
+      person: "dev-c@example.test",
+      scopes: ["join"],
+    }),
+  ).toMatchObject({ state: "refused" });
+  after.faults.engine = false;
+  await after.scheduler.fire();
+  expect(after.engine).toEqual([
+    `${REMOVE} revoked ${ID}`,
+    `${REMOVE} revoked ${ID}`,
+  ]);
+  expect(after.sharing.uncontained(SHARED.id)).toBe(false);
+  await after.sharing.stop();
+});
+
+test("a container made again under the name is left running; only the one owed was to end", async () => {
+  const pair = await acceptedPair({ scopes: ["join"] });
+  const { a } = pair;
+  a.faults.engine = true;
+  await revoke(pair);
+  const after = await restarted(pair);
+  // The engine refuses that id: another container has the name now.
+  after.faults.replaced = true;
+  await after.sharing.start();
+  expect(after.engine).toEqual([`${STOP} revoked ${ID}`]);
+  expect(after.shares.get(pair.uid)?.containment).toBeFalsy();
+  expect(after.sharing.uncontained(SHARED.id)).toBe(false);
+  await after.scheduler.fire();
+  expect(after.engine).toHaveLength(1);
+  await after.sharing.stop();
+});
+
+test("join can't be given back, and nobody logs in, while what was started may still run", async () => {
+  const pair = await acceptedPair({ scopes: ["ask", "join"] });
+  const { a } = pair;
+  a.faults.engine = true;
+  expect((await scopesTo(pair, ["ask"])).detail).toContain("may still run");
+  const starts = pair.started.length;
+  expect(await scopesTo(pair, ["ask", "join"])).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("join can be given again"),
+  });
+  expect(pair.shareOf(a).grant.scopes).toEqual(["ask"]);
+  expect(pair.started).toHaveLength(starts);
+  a.faults.engine = false;
+  await a.scheduler.fire();
+  expect((await scopesTo(pair, ["ask", "join"])).state).toBe("stored");
+});
+
+test("a container the engine has no record of owes nothing", async () => {
+  const pair = await acceptedPair({ scopes: ["join"] });
+  pair.a.container.instance = null;
+  expect((await revoke(pair)).state).toBe("stored");
+  expect(pair.a.engine).toEqual([]);
+  expect(pair.a.shares.get(pair.uid)).not.toHaveProperty("containment");
 });

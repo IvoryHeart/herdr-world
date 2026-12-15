@@ -18,7 +18,10 @@ import {
   connectionRecoveryFingerprint,
   type PublicCoreConnectionProfile,
 } from "../../../connections/profiles";
-import { ContainerGone } from "../../../containers/placement";
+import {
+  ContainerGone,
+  ContainerReplaced,
+} from "../../../containers/placement";
 import { shareHostKeyArgv } from "../../../containers/share-container";
 import {
   ADD_LOGIN_SCRIPT,
@@ -26,6 +29,7 @@ import {
   REMOVE_LOGIN_SCRIPT,
 } from "../../../containers/share-keys";
 import { shareHostProfile } from "../../../features/containers/share-host";
+import type { SharesPort } from "../../../storage/share-store";
 import type { IdentityAdapter, PeerIdentity } from "../../identity/identity";
 import { connectLogin } from "../../login/connect";
 import type { StartLogin } from "../../login/process";
@@ -161,6 +165,8 @@ export function fakeShareKeys() {
     hostKey: HOST_KEY,
     /** `authorized_keys`, whose first line the container started with. */
     logins: ["ssh-ed25519 AAAA started-with"],
+    /** The engine's id of the container under the share's name, or null. */
+    instance: "0123456789abcdef0123" as string | null,
     /** The exact commands asked for. */
     asked: [] as string[][],
   };
@@ -175,6 +181,10 @@ export function fakeShareKeys() {
     if (!box.running) return ok();
     if (argv.join(" ") === shareHostKeyArgv("docker", "demo").join(" "))
       return ok(`${box.hostKey} host\n`);
+    if (argv[1] === "container" && argv[2] === "inspect")
+      return box.instance
+        ? ok(`${box.instance}\n`)
+        : { stdout: "", stderr: "Error: No such container", code: 1 };
     if (argv.at(-1) === ADD_LOGIN_SCRIPT) {
       if (!box.logins.includes(line)) box.logins.push(line);
     } else if (argv.at(-1) === REMOVE_LOGIN_SCRIPT)
@@ -227,14 +237,24 @@ export function shareWorld(
   ports: Pick<SharingPorts, "ledger" | "publish"> & {
     questions?: Partial<SharingPorts["questions"]>;
     startLogin?: StartLogin;
+    /** The store a World restarting over it reads; a new one otherwise. */
+    shares?: SharesPort;
   },
 ) {
   const scheduler = fakeScheduler();
-  const shares = memoryShares();
+  const shares = ports.shares ?? memoryShares();
   const logs: string[] = [];
   /** What the engine was asked, with whether the share was already revoked. */
   const engine: string[] = [];
-  const faults = { engine: false, gone: false };
+  const faults = {
+    engine: false,
+    gone: false,
+    /** Another container has the name now. */
+    replaced: false,
+    /** Called at each stop or removal, which waits for what it returns. */
+    stall: null as (() => Promise<void>) | null,
+  };
+  let runsChanged = 0;
   const clock = { now: 0 };
   const letters = { changed: 0 };
   const person = { current: PEOPLE[address] ?? null };
@@ -254,11 +274,13 @@ export function shareWorld(
     person: async () => person.current,
     engineRun: keys.run,
     makeFolder: () => mkdtempSync(join(tmpdir(), "hw-share-route-")),
-    async containers(method, { engine: id, name }) {
+    async containers(method, { engine: id, name, id: instance }) {
       engine.push(
-        `${method} ${id} ${name} ${shares.list().map(({ state }) => state)}`,
+        `${method} ${id} ${name} ${shares.list().map(({ state }) => state)}${instance ? ` ${instance}` : ""}`,
       );
+      if (faults.stall) await faults.stall();
       if (faults.gone) throw new ContainerGone();
+      if (faults.replaced) throw new ContainerReplaced();
       if (faults.engine) throw new Error("synthetic engine failure");
       return { ok: true };
     },
@@ -271,9 +293,12 @@ export function shareWorld(
         ),
       ...ports.questions,
     },
+    runsChanged: () => void (runsChanged += 1),
     log: (message) => logs.push(message),
   });
   return {
+    /** How often shared runs were told to look again. */
+    runsChanged: () => runsChanged,
     sharing,
     shares,
     scheduler,

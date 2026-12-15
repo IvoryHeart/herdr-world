@@ -79,6 +79,14 @@ class PlacementUncertain extends PlacementError {
 const STALE_CONTAINER =
   "That container was removed and made again since you looked, so World did nothing. Look at the list and choose it again.";
 
+/** The container a call named by its id is gone; another has its name now. */
+export class ContainerReplaced extends PlacementError {
+  constructor() {
+    super(STALE_CONTAINER);
+    this.name = "ContainerReplaced";
+  }
+}
+
 /**
  * Throws when `chosen` (the engine id the person saw) isn't the container
  * the engine lists now under its name. Docker lists short ids and Podman
@@ -94,7 +102,7 @@ export function requireSameContainer(
       ? [chosen, current.id]
       : [current.id, chosen];
   if (short.length < 12 || !long.startsWith(short))
-    throw new PlacementError(STALE_CONTAINER);
+    throw new ContainerReplaced();
 }
 
 /** A container the engine knows, by its own id and name. */

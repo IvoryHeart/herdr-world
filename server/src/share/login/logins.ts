@@ -9,12 +9,13 @@
  * login key, the listener closing or World stopping ends them all at once
  * and kills their processes; a container that stops ends its own.
  */
+
+import { shareLoginArgv } from "../../containers/share-container";
 import {
   addShareLogin,
   type KeyRun,
   removeShareLogin,
 } from "../../containers/share-keys";
-import { shareLoginArgv } from "../../containers/share-container";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord } from "../../storage/share-store";
 import { type AdmittedCall, PeerRefusal } from "../peer/handler";
@@ -44,6 +45,11 @@ export function createShareLogins(ports: {
   run: KeyRun;
   scheduler: Scheduler;
   now(): number;
+  /**
+   * Whether World still owes the share's container a stop (containment):
+   * nobody logs in until it is done.
+   */
+  held(share: ShareRecord): boolean;
   log(message: string): void;
 }) {
   const sessions = createPeerSessions();
@@ -99,6 +105,7 @@ export function createShareLogins(ports: {
       const share = call.current();
       const { loginKey } = share.grant;
       if (!loginKey) throw new PeerRefusal("no_login_key");
+      if (ports.held(share)) throw new PeerRefusal("not_running");
       const release = takePlace(share.uid);
       let added = false;
       try {

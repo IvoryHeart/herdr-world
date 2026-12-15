@@ -24,7 +24,7 @@ import { formatInvite } from "../peer/protocol";
 import { sharedQuestions } from "../peer/questions";
 import { createPeerSessions } from "../peer/sessions";
 import { createShareCommands, type OwnContainer } from "./commands";
-import { createContainment } from "./containment";
+import { containerInstance, createContainment } from "./containment";
 import { createDriveLimits } from "./drive-limits";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
@@ -57,8 +57,10 @@ export type SharingPorts = {
   /** The containers feature's own verbs, by name. */
   containers(
     method: "world.containers.stop" | "world.containers.destroy",
-    params: { engine: string; name: string },
+    params: { engine: string; name: string; id?: string },
   ): Promise<unknown>;
+  /** What World owes a container changed: shared runs look again at once. */
+  runsChanged?(): void;
   questions: Parameters<typeof sharedQuestions>[0];
   publish(): void;
   /** The questions other people's Worlds list changed. */
@@ -91,6 +93,7 @@ export function createSharing(ports: SharingPorts) {
     run: ports.engineRun,
     scheduler: ports.scheduler,
     now: ports.now,
+    held: (share) => containment.holds(share),
     log,
   });
   const routes = createSharedRoutes({
@@ -146,19 +149,24 @@ export function createSharing(ports: SharingPorts) {
   });
   const ending =
     (method: "world.containers.stop" | "world.containers.destroy") =>
-    async ({ engine, shareId }: OwnContainer) => {
+    async ({ engine, shareId }: OwnContainer, id: string | null) => {
       await ports.containers(method, {
         engine,
         name: shareContainerName(shareId),
+        // That very container: another made since under its name is not it.
+        ...(id ? { id } : {}),
       });
     };
   const containment = createContainment({
+    shares,
     containers: {
       stop: ending("world.containers.stop"),
       destroy: ending("world.containers.destroy"),
     },
+    instance: (container) => containerInstance(ports.engineRun, container),
     scheduler: ports.scheduler,
     publish,
+    runsChanged: () => ports.runsChanged?.(),
     log,
   });
   /** The container of this World's own that a connection opens, or null. */
@@ -292,6 +300,8 @@ export function createSharing(ports: SharingPorts) {
     },
     /** Resolves once both have looked for the first time. */
     async start() {
+      // What World owed a container when it last stopped, before anything else.
+      await containment.resume();
       hosts.settle();
       await Promise.all([listener.start(), watch.start(), letters.start()]);
     },

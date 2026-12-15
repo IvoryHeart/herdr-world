@@ -287,6 +287,13 @@ When a person who could open pair-box loses `join` or leaves, World SHALL end th
 
 - **WHEN** the engine cannot stop pair-box after a revoke or a lost `join`
 - **THEN** the share says what Dev B started may still run, and World tries again until it is stopped
+- **AND** until then no run in pair-box makes a model call or starts, nobody logs in, `join` can't be given again and pair-box can't be shared again
+
+#### Scenario: World restarts before the stop is done
+
+- **WHEN** World stops after a revoke, a lost `join` or a leave and before the engine said pair-box stopped, or after it failed to
+- **THEN** the restarted World holds everything refused as above from its start, and stops again exactly what it owed: a stop as a stop, a removal as a removal
+- **AND** it acts only on the container that was running when the person was shut out; a container made again under its name meanwhile is left running, and World owes nothing more
 
 ### Requirement: An answer belongs to the grant it was asked under
 
