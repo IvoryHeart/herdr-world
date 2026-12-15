@@ -108,6 +108,11 @@ export type FakeCoreOptions = {
    * core's `io` refusal. Kept files are in `FakeCore.puts`.
    */
   terminalPut?: true | "refuse";
+  /**
+   * `terminal.kill` answers core's `io` refusal and the terminal runs on:
+   * a cleanup World cannot confirm.
+   */
+  killRefuse?: true;
 };
 
 /** What an observe-only core leaves out of `hello`. */
@@ -1318,6 +1323,8 @@ export class FakeCore {
         const record = this.terminals.get(address);
         if (!record)
           return error(-32000, `no terminal "${address}"`, "not_found");
+        if (this.options.killRefuse)
+          return error(-32000, "kill was not confirmed", "io");
         const removing = record.rm === true;
         this.finish(address, "killed");
         if (this.dropNextWriteReply) {

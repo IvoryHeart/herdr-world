@@ -10,6 +10,25 @@ import { runProcessWithCodeTimeout } from "../../utils/process-utils";
 import type { FeatureRpcHandler } from "../contract";
 import { handleWorldIntegrationRpc } from "./rpc";
 
+/**
+ * This computer's container engines and network identity, which the
+ * Integrations list probes with real processes; a test service gives quiet
+ * ones (`server/src/service/testing/services.ts`).
+ */
+export type LocalProbes = {
+  engineRun: NonNullable<Parameters<typeof withIntegrations>[1]["engineRun"]>;
+  identity: NonNullable<Parameters<typeof withIntegrations>[1]["identity"]>;
+};
+
+/** `createIntegrations` with these probes in place of the real ones. */
+export const integrationsWith = (
+  probes?: LocalProbes,
+): typeof createIntegrations =>
+  probes
+    ? (sources, owners, runtime) =>
+        createIntegrations(sources, { ...owners, ...probes }, runtime)
+    : createIntegrations;
+
 /** Keep installer dependencies outside the storage worker's feature discovery. */
 export function createIntegrations(
   sources: Parameters<typeof withIntegrations>[0],

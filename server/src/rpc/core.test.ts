@@ -473,6 +473,27 @@ describe("world.core.* answers only the core connection it names", () => {
       });
     });
 
+    test("a launch that loses its prompt and its cleanup keeps the task's claim while its terminal may run", async () => {
+      // share-world R2-E1: the terminal was created, handing it the prompt
+      // failed and its kill was not confirmed. Nobody knows it stopped, so
+      // the claim must stay: giving it back would let another run start in
+      // the same worktree beside it. It is bound to that terminal, so the
+      // watch gives it back only once it sees that very terminal end.
+      const w = await world({ terminalPut: "refuse", killRefuse: true });
+      const runsOf = taskRuns();
+      await launchOnTask(w, runsOf.shareTasks, {}, broker(w).runBrokers);
+      expect(runs(w)).toHaveLength(1);
+      expect(w.fake.calls.map((c) => c.method)).toContain("terminal.kill");
+      const killed = w.fake.calls.find((c) => c.method === "terminal.kill");
+      expect(runsOf.seen.map((each) => (each as unknown[])[0])).toEqual([
+        "claim",
+        "started",
+      ]);
+      expect(JSON.stringify(killed?.params)).toContain(
+        String((runsOf.seen[1] as unknown[])[1]),
+      );
+    });
+
     test("a refused claim starts nothing and says why", async () => {
       const w = await world({ terminalPut: true });
       const runsOf = taskRuns("Dev A is running this task; one run at a time.");

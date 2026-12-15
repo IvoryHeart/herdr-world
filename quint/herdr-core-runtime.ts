@@ -1,8 +1,9 @@
 export {
   coreFaults,
-  coreWitnesses,
   coreImplementationFaults,
+  coreWitnesses,
 } from "./herdr-core-cases";
+
 import assert from "node:assert/strict";
 import { observe } from "./observations";
 import * as productionSubjects from "./herdr-core-subjects";

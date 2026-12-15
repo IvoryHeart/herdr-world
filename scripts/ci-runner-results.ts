@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const lanes = ["unit", "static", "security", "web"] as const;
@@ -27,11 +33,9 @@ export function aggregateRunnerResults(rows: RunnerResults[], web: boolean) {
     if (!prior || prior.attempt < row.attempt) newest.set(row.shard, row);
   }
   rows = [...newest.values()];
-  assert.deepEqual(
-    rows.map((row) => row.shard).sort(),
-    [1, 2, 3, 4],
-    "Missing or duplicate runner results",
-  );
+  // A shard with no receipt (cancelled before it recorded) fails each lane it
+  // owns; the shards that did run keep their own verdicts.
+  const ran = new Set(rows.map((row) => row.shard));
   const owned = (lane: Lane, shard: number) =>
     lane === "unit" ||
     (lane === "static" && shard > 1) ||
@@ -47,9 +51,11 @@ export function aggregateRunnerResults(rows: RunnerResults[], web: boolean) {
         if (!owned(lane, row.shard))
           assert.equal(row[lane], "skipped", "Unexpected runner lane");
       }
-      const outcomes = rows
-        .filter((row) => owned(lane, row.shard))
-        .map((row) => row[lane]);
+      const outcomes = [1, 2, 3, 4]
+        .filter((shard) => owned(lane, shard))
+        .map((shard) =>
+          ran.has(shard) ? newest.get(shard)![lane] : "missing",
+        );
       return [
         lane,
         !outcomes.length
@@ -60,6 +66,40 @@ export function aggregateRunnerResults(rows: RunnerResults[], web: boolean) {
       ];
     }),
   ) as Record<Lane, string>;
+}
+
+/**
+ * @internal The runners' receipts in `directory`, aggregated only for a valid
+ * selection. A cancelled run may have neither: no selection fails every lane,
+ * and no downloaded receipts fail every lane a shard owns, never an ENOENT.
+ */
+export function aggregateRunnerEvidence(
+  directory: string,
+  selectionText: string | undefined,
+): Record<Lane, string> {
+  const failed = Object.fromEntries(
+    lanes.map((lane) => [lane, "failure"]),
+  ) as Record<Lane, string>;
+  let web: unknown;
+  try {
+    web = (JSON.parse(selectionText ?? "") as { web?: unknown } | null)?.web;
+  } catch {
+    web = undefined;
+  }
+  if (!Array.isArray(web)) {
+    console.error("No valid test selection: every runner lane fails.");
+    return failed;
+  }
+  const rows = existsSync(directory)
+    ? [...new Bun.Glob("**/runner-*.json").scanSync({ cwd: directory })].map(
+        (path) =>
+          JSON.parse(
+            readFileSync(join(directory, path), "utf8"),
+          ) as RunnerResults,
+      )
+    : [];
+  if (!rows.length) console.error("No runner receipts were downloaded.");
+  return aggregateRunnerResults(rows, web.length > 0);
 }
 
 if (import.meta.main) {
@@ -95,16 +135,10 @@ if (import.meta.main) {
       action === "aggregate" && argument,
       "Expected runner result action and directory",
     );
-    const rows = await Promise.all(
-      [...new Bun.Glob("**/runner-*.json").scanSync({ cwd: argument })].map(
-        async (path) =>
-          JSON.parse(
-            await Bun.file(join(argument, path)).text(),
-          ) as RunnerResults,
-      ),
+    const result = aggregateRunnerEvidence(
+      argument,
+      process.env.HERDR_CI_SELECTION,
     );
-    const selection = JSON.parse(process.env.HERDR_CI_SELECTION!);
-    const result = aggregateRunnerResults(rows, selection.web.length > 0);
     for (const [lane, outcome] of Object.entries(result)) {
       console.info(`${lane}: ${outcome}`);
       appendFileSync(process.env.GITHUB_OUTPUT!, `${lane}=${outcome}\n`);

@@ -4,18 +4,20 @@
  * container's tasks file (`../state-watch.ts`).
  *
  * A run is over when its terminal has ended (task 2.6): on each read World
- * clears a run whose terminal is no longer live in the container's core, as
- * the newest published, current snapshot of that connection shows it, and a
- * claim that never got a terminal. Both Worlds observe the same core, so
- * either may clear it; the write is compare-and-swap like any other. A run
- * is cleared only after this World itself has seen it for
- * `SHARE_RUN_GRACE_MS` on its own clock (task 3.4): the start another World
- * recorded is on that World's clock and is never compared.
+ * clears a bound run whose terminal is no longer live in the container's
+ * core, as the newest published, current snapshot of that connection shows
+ * it. Both Worlds observe the same core, so either may clear it; the write is
+ * compare-and-swap like any other. A run is cleared only after this World
+ * itself has seen it for `SHARE_RUN_GRACE_MS` on its own clock (task 3.4):
+ * the start another World recorded is on that World's clock and is never
+ * compared.
  *
- * A started run whose terminal could not be written down stays with the
- * World that started it (`bindLater`), which writes it on its next read. Until
- * then the claim names no terminal, so every World keeps it while an agent is
- * live in the task's own worktree.
+ * A claim that names no terminal is never cleared here, however long it
+ * waits: its launch was dispatched, and a snapshot that does not show its
+ * terminal yet is no evidence that none will start. Only its launcher gives
+ * it back, on evidence that nothing started (`runs.ts`), or binds the
+ * terminal it started; a started run whose terminal could not be written
+ * down stays with that World (`bindLater`), which writes it on its next read.
  */
 
 import {
@@ -42,8 +44,8 @@ import { type ShareTarget, targetKey } from "../target";
 import { shareTasksFile, type ShareTasksVersion } from "./file";
 
 /**
- * How long this World must have seen a run before it may call it over: a
- * start the core has not yet reported, or a claim whose start never answered.
+ * How long this World must have seen a bound run before it may call it over:
+ * its terminal may not be in the core's snapshot yet.
  * @internal exported for its tests
  */
 export const SHARE_RUN_GRACE_MS = 60_000;
@@ -63,13 +65,12 @@ const runKey = (target: ShareTarget, id: string, run: ShareTaskRun) =>
   targetKey(target) +
   factKey(id, run.by.world, run.startedAt, run.claim ?? "", run.terminal ?? "");
 
-/** Whether a run still goes on, as the container's core shows it. */
-const runLive = (live: LiveTerminals, task: ShareTask, run: ShareTaskRun) =>
-  run.terminal
-    ? live.has(run.terminal)
-    : [...live.values()].some(
-        (terminal) => terminal.agent && terminal.cwd === task.worktree,
-      );
+/**
+ * Whether the container's core shows a run over: only a bound run's
+ * terminal that is not live. A claim with no terminal is never over here.
+ */
+const runOver = (live: LiveTerminals, run: ShareTaskRun) =>
+  !!run.terminal && !live.has(run.terminal);
 
 /** The task after a change its rules allow, else unchanged. */
 function settled(task: ShareTask, action: ShareTaskAction): ShareTask {
@@ -225,7 +226,7 @@ export class ShareTaskWatch {
       const key = runKey(target, task.id, task.run);
       seen.add(key);
       const age = this.runsSeen.age(key, now);
-      if (live && age >= SHARE_RUN_GRACE_MS && !runLive(live, task, task.run))
+      if (live && age >= SHARE_RUN_GRACE_MS && runOver(live, task.run))
         over.add(key);
     }
     this.runsSeen.retain(targetKey(target), seen);

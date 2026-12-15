@@ -6,7 +6,13 @@ import {
 } from "../../../../shared/shareTasks";
 import { shareTasksFile } from "./file";
 import { ShareFileError } from "../../../../shared/shareFields";
-import { fakeContainer } from "../testing/container";
+import { fakeContainer, gateReads } from "../testing/container";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runProcessWithCodeTimeout } from "../../utils/process-utils";
+import { runProcessWithInputTimeout } from "../../workspace/process";
+import type { ShareHost } from "../state-file";
 
 const devA = { world: "a1b2c3d4e5f60718", name: "Dev A" };
 
@@ -162,4 +168,98 @@ test("a malformed, busy or unconfirmed file is refused plainly", async () => {
       ],
     }),
   ).rejects.toThrow("no valid title");
+});
+
+/**
+ * The real tasks-file scripts, run by `sh` against a scratch folder in place
+ * of the container's state folder. A host without util-linux `flock`
+ * (macOS) gets a stand-in that takes no lock, and this host runs one write
+ * script at a time in its place; with `flock` the scripts lock as in the
+ * container. Either way what the race checks is the writer's digest
+ * comparison. `control` removes that comparison from the write script.
+ */
+function scriptHost(control = false): ShareHost & { dispose(): void } {
+  const root = mkdtempSync(join(tmpdir(), "share-state-"));
+  const dir = join(root, "share");
+  const bin = join(root, "bin");
+  let path = "";
+  let queue: Promise<unknown> = Promise.resolve();
+  const locked = !Bun.which("flock");
+  if (locked) {
+    mkdirSync(bin);
+    writeFileSync(join(bin, "flock"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    path = `PATH='${bin}':"$PATH"\n`;
+  }
+  const local = (script: string) => {
+    let text = script.replaceAll("/workspace/state/share", dir);
+    if (control && script === shareTasksFile.script.write) {
+      const check =
+        '[ "$current" = "$expected" ] || { echo conflict; exit 0; }';
+      expect(text.split(check)).toHaveLength(2);
+      text = text.replace(check, ":");
+    }
+    return ["sh", "-c", path + text];
+  };
+  return {
+    run: (script, timeoutMs) =>
+      runProcessWithCodeTimeout(local(script), timeoutMs),
+    runInput: (script, input, timeoutMs) => {
+      const write = () =>
+        runProcessWithInputTimeout(local(script), input, timeoutMs);
+      if (!locked) return write();
+      const done = queue.then(write);
+      queue = done.catch(() => undefined);
+      return done;
+    },
+    dispose: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+/** Two updates that read the same version before either writes. */
+async function race(host: ShareHost) {
+  const log = gateReads(host, shareTasksFile);
+  const add = (id: string) =>
+    shareTasksFile.update(host, (file) => ({
+      file: withTask(file, id),
+      result: id,
+    }));
+  const outcomes = await Promise.all([add("t-aaaa1111"), add("t-bbbb2222")]);
+  const { file } = await shareTasksFile.read(host);
+  return { log, outcomes, ids: file.tasks.map((task) => task.id) };
+}
+
+test("the real write script: two writers with the same digest, one written and one conflict, and the winner's task kept", async () => {
+  const host = scriptHost();
+  try {
+    const { log, outcomes, ids } = await race(host);
+    const writes = log.filter((each) => each.kind === "write");
+    expect(writes.slice(0, 2).map((each) => each.expected)).toEqual([
+      "absent",
+      "absent",
+    ]);
+    expect(writes.map((each) => each.answer)).toEqual([
+      "written",
+      "conflict",
+      "written",
+    ]);
+    // The loser read again and applied its change to the winner's file.
+    expect(outcomes.map((each) => each.status)).toEqual(["written", "written"]);
+    expect(ids.sort()).toEqual(["t-aaaa1111", "t-bbbb2222"]);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("control: without the digest comparison the second writer overwrites the winner", async () => {
+  // The check above must fail against this writer: both land, one task is lost.
+  const host = scriptHost(true);
+  try {
+    const { log, ids } = await race(host);
+    expect(
+      log.filter((each) => each.kind === "write").map((each) => each.answer),
+    ).toEqual(["written", "written"]);
+    expect(ids).toHaveLength(1);
+  } finally {
+    host.dispose();
+  }
 });
