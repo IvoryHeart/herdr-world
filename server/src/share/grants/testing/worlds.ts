@@ -14,10 +14,7 @@ import {
   type ContainerCoreConnectionProfile,
   coreSessionPlace,
 } from "../../../connections/container-profile";
-import {
-  connectionRecoveryFingerprint,
-  type PublicCoreConnectionProfile,
-} from "../../../connections/profiles";
+import type { PublicCoreConnectionProfile } from "../../../connections/profiles";
 import { ContainerGone } from "../../../containers/placement";
 import { shareHostKeyArgv } from "../../../containers/share-container";
 import {
@@ -60,6 +57,19 @@ export function fakeTailnet(options: { loopback?: boolean } = {}) {
   const STOPPED = { ok: false, why: "Tailscale isn't running." } as const;
   /** Each call that crossed, as the other side received it. */
   const sent: { from: string; to: string; path: string; status: number }[] = [];
+  /** Replies held back until released: the next call whose path includes the key. */
+  const held = new Map<string, Promise<void>>();
+  /** Holds the next reply to a call whose path includes `part`; returns its release. */
+  const hold = (part: string) => {
+    let release = () => {};
+    held.set(
+      part,
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+    return () => release();
+  };
 
   const faked = (address: string): Network => ({
     serve: ({ hostname, port, handle }) => {
@@ -80,7 +90,13 @@ export function fakeTailnet(options: { loopback?: boolean } = {}) {
       );
       if (!reply) throw new Error("that call answered nothing");
       sent.push({ from: address, to, path, status: reply.status });
-      return { status: reply.status, text: await reply.text() };
+      const text = await reply.text();
+      for (const [part, until] of held)
+        if (path.includes(part)) {
+          held.delete(part);
+          await until;
+        }
+      return { status: reply.status, text };
     },
     connectLogin: () => Promise.reject(new Error("no login on this tailnet")),
   });
@@ -151,7 +167,7 @@ export function fakeTailnet(options: { loopback?: boolean } = {}) {
       ...(options.loopback ? loopback(address, scheduler) : faked(address)),
     };
   };
-  return { at, nodes, listening, real, down, sent };
+  return { at, nodes, listening, real, down, sent, hold };
 }
 
 /** The shared container's two key files, as its image keeps them. */
@@ -226,6 +242,7 @@ export function shareWorld(
   address: string,
   ports: Pick<SharingPorts, "ledger" | "publish"> & {
     questions?: Partial<SharingPorts["questions"]>;
+    instance?: SharingPorts["instance"];
     startLogin?: StartLogin;
   },
 ) {
@@ -237,6 +254,8 @@ export function shareWorld(
   const faults = { engine: false, gone: false };
   const clock = { now: 0 };
   const letters = { changed: 0 };
+  /** The engine's id of the shared container running now; null when none. */
+  const container = { id: "c-1" as string | null };
   const person = { current: PEOPLE[address] ?? null };
   const keys = fakeShareKeys();
   const hosts = fakeProfiles(address === DEV_A_ADDRESS ? [SHARED] : []);
@@ -265,12 +284,9 @@ export function shareWorld(
     questions: {
       open: () => [],
       close: async () => {},
-      containerKey: ({ engine: id, shareId }) =>
-        connectionRecoveryFingerprint(
-          shareHostProfile(id, shareId, "shared-account"),
-        ),
       ...ports.questions,
     },
+    instance: ports.instance ?? (() => container.id),
     log: (message) => logs.push(message),
   });
   return {
@@ -284,6 +300,7 @@ export function shareWorld(
     person,
     letters,
     container: keys.box,
+    instance: container,
     profiles: hosts.profiles,
     connects: hosts.connects,
   };

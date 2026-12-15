@@ -55,8 +55,16 @@ export const feature = defineFeature({
             questions: {
               open: () => ledger().openAsks().asks,
               close: world.closeQuestion,
-              containerKey: world.slot.containerKey,
             },
+            instance: ({ engine, shareId }) =>
+              world.slot.containers
+                ?.published()
+                ?.containers.find(
+                  (box) =>
+                    box.engine === engine &&
+                    box.share_id === shareId &&
+                    box.state === "running",
+                )?.id ?? null,
             publish: world.publish,
             lettersChanged: world.lettersChanged,
             log: (message) => kernel.logger.warn(message),
@@ -66,6 +74,7 @@ export const feature = defineFeature({
     if (sharing) {
       world?.routes?.slot.fill(sharing.routes);
       world?.showLetters(sharing.letters);
+      world?.askProvenance((asker) => sharing.provenance(asker.connection_id));
     }
     return {
       api: sharing,

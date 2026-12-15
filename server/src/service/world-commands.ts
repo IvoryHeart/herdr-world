@@ -1,4 +1,3 @@
-import { containerKey } from "./world-ask-peers";
 import type { InventorySlot } from "../containers/inventory";
 import type { SharingSlot } from "../share/grants/compose";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
@@ -266,7 +265,6 @@ export function composeWorldPublication(
   const sharing: SharingSlot & InventorySlot = {
     service: null,
     containers: null,
-    containerKey,
     person: async () => (await shareTasks?.person()) ?? null,
   };
   // Who drives a share's terminals: published as `share_drivers`.

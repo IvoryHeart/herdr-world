@@ -21,7 +21,7 @@ import type { PeerSend } from "../peer/client";
 import { createPeerHandler } from "../peer/handler";
 import { createPeerListener, type PeerServe } from "../peer/listener";
 import { formatInvite } from "../peer/protocol";
-import { sharedQuestions } from "../peer/questions";
+import { containerInstanceKey, sharedQuestions } from "../peer/questions";
 import { createPeerSessions } from "../peer/sessions";
 import { createShareCommands, type OwnContainer } from "./commands";
 import { createContainment } from "./containment";
@@ -59,7 +59,12 @@ export type SharingPorts = {
     method: "world.containers.stop" | "world.containers.destroy",
     params: { engine: string; name: string },
   ): Promise<unknown>;
-  questions: Parameters<typeof sharedQuestions>[0];
+  questions: Omit<Parameters<typeof sharedQuestions>[0], "instanceKey">;
+  /**
+   * The engine's immutable id of the container running now for a share
+   * name, from World's published inventory; null when none is known.
+   */
+  instance(container: Pick<ShareRecord, "engine" | "shareId">): string | null;
   publish(): void;
   /** The questions other people's Worlds list changed. */
   lettersChanged(): void;
@@ -177,7 +182,12 @@ export function createSharing(ports: SharingPorts) {
         }
       : null;
   };
-  const questions = sharedQuestions(ports.questions);
+  /** The key of the instance a share's container runs as now, or null. */
+  const instanceKey = (box: Pick<ShareRecord, "engine" | "shareId">) => {
+    const id = ports.instance(box);
+    return id ? containerInstanceKey({ ...box, id }) : null;
+  };
+  const questions = sharedQuestions({ ...ports.questions, instanceKey });
   const handle = createPeerHandler({
     now: ports.now,
     scheduler: ports.scheduler,
@@ -273,6 +283,12 @@ export function createSharing(ports: SharingPorts) {
       return container !== null && containment.holds(container);
     },
     commands,
+    /** Where a new question was asked: its container's instance, for its grant. */
+    provenance(connectionId: string | undefined): string[] {
+      const box = connectionId ? ownContainer(connectionId) : null;
+      const key = box && instanceKey(box);
+      return key ? [key] : [];
+    },
     /** Questions asked in containers other people share with this World. */
     letters: letters.asks,
     /** The ways into containers other people share, for World's transports. */
@@ -319,6 +335,5 @@ export type SharingSlot = {
     Sharing,
     "published" | "uncontained" | "commands" | "driving"
   > | null;
-  containerKey: SharingPorts["questions"]["containerKey"];
   person: SharingPorts["person"];
 };

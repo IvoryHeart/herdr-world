@@ -31,8 +31,8 @@ const BODIES: Record<PeerCall, object> = {
   "share.leave": {},
   "share.login": {},
   "asks.list": {},
-  "asks.answer": { id: "q-1", answer: "Yes" },
-  "asks.dismiss": { id: "q-1" },
+  "asks.answer": { id: "q-1", terms: 1, answer: "Yes" },
+  "asks.dismiss": { id: "q-1", terms: 1 },
 };
 
 /** A peer endpoint with a fake Tailscale and operations that record calls. */

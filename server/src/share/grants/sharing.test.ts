@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { parseInvite } from "../peer/protocol";
 import type { LedgerAsk } from "../../world/world-ledger";
 import { WorldLedger } from "../../world/world-ledger";
-import { connectionRecoveryFingerprint } from "../../connections/profiles";
 import type { ShareCommand } from "./command";
 import { newShareUid } from "./compose";
 import {
@@ -12,6 +11,7 @@ import {
   SHARED,
   shareWorld,
 } from "./testing/worlds";
+import { containerInstanceKey } from "../peer/questions";
 
 const DEV_B = "dev-b@example.test";
 const ASK: LedgerAsk = {
@@ -21,7 +21,13 @@ const ASK: LedgerAsk = {
   question: "Which branch?",
   options: [],
   owner_only: false,
-  runtimes: [connectionRecoveryFingerprint(SHARED)],
+  runtimes: [
+    containerInstanceKey({
+      engine: "docker",
+      shareId: SHARED.share_id,
+      id: "c-1",
+    }),
+  ],
 };
 
 function twoWorlds() {
@@ -154,7 +160,13 @@ test("a share is offered, accepted and published the same in both Worlds, each c
   // Only the sharer listens.
   expect([...tailnet.listening.keys()]).toEqual([`${DEV_A_ADDRESS}:4100`]);
   expect(
-    (await call(pair, "asks.answer", { id: "q-1", answer: "main" })).status,
+    (
+      await call(pair, "asks.answer", {
+        id: "q-1",
+        terms: pair.a.shares.list()[0]?.revision,
+        answer: "main",
+      })
+    ).status,
   ).toBe(200);
   expect(pair.closed).toEqual([`q-1 by ${DEV_B}`]);
 });
@@ -333,4 +345,22 @@ test("a revoked share never comes back: a new one has its own id and needs a new
 test("share ids are random and well formed", () => {
   const ids = new Set(Array.from({ length: 200 }, newShareUid));
   expect(ids.size).toBe(200);
+});
+
+test("a question asked in the shared container records the instance running now", () => {
+  const { a } = twoWorlds();
+  expect(a.sharing.provenance(SHARED.id)).toEqual([
+    containerInstanceKey({ engine: "docker", shareId: "demo", id: "c-1" }),
+  ]);
+  // Made again under the same name: another instance, another key.
+  a.instance.id = "c-2";
+  expect(a.sharing.provenance(SHARED.id)).toEqual([
+    containerInstanceKey({ engine: "docker", shareId: "demo", id: "c-2" }),
+  ]);
+  // No container known, or another connection: nothing to show it by.
+  a.instance.id = null;
+  expect(a.sharing.provenance(SHARED.id)).toEqual([]);
+  a.instance.id = "c-1";
+  expect(a.sharing.provenance("studio")).toEqual([]);
+  expect(a.sharing.provenance(undefined)).toEqual([]);
 });
