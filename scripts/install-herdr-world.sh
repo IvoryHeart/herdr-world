@@ -9,6 +9,19 @@ requested_version="${HERDR_WORLD_VERSION-}"
 # Set to 1 to skip Herdr setup/upgrades and its integration/plugin changes.
 skip_herdr="${HERDR_WORLD_SKIP_HERDR-}"
 # HERDR_WORLD_SKIP_INTEGRATIONS=1 independently keeps World's integrations manual.
+# Direct connections (sharing without Tailscale) need iroh's native library,
+# downloaded by default; `--no-direct-connections` or
+# HERDR_WORLD_NO_DIRECT_CONNECTIONS=1 skips it (Settings can install it later).
+skip_direct="${HERDR_WORLD_NO_DIRECT_CONNECTIONS-}"
+for argument in "$@"; do
+  case "$argument" in
+  --no-direct-connections) skip_direct=1 ;;
+  *)
+    printf 'Herdr World installer: unknown option: %s\n' "$argument" >&2
+    exit 2
+    ;;
+  esac
+done
 
 fail() {
   printf 'Herdr World installer: %s\n' "$*" >&2
@@ -221,6 +234,24 @@ case ":${PATH:-}:" in
   printf 'Add %s to PATH to run herdr-world directly.\n' "$install_dir"
   ;;
 esac
+
+# The direct-connection library: World downloads the pinned iroh release,
+# checks its digests and keeps it in its data folder (share-world D18). A
+# release without the command, a computer with no build and a failed
+# download all leave the install as it is.
+if [ "$skip_direct" = "1" ]; then
+  printf 'Skipped direct connections; install them later in Settings > Integrations > Containers.\n'
+else
+  share_net_help="$("$target" share-net --help 2>/dev/null)" || share_net_help=""
+  case "$share_net_help" in
+  *--local*)
+    printf 'Installing direct connections...\n'
+    if ! "$target" share-net install --local; then
+      printf 'Direct connections were not installed; World offers Install in Settings > Integrations > Containers, or run `%s share-net install --local`.\n' "$target" >&2
+    fi
+    ;;
+  esac
+fi
 
 # A replacement finishes through the newly installed release's update path.
 # Probe support because this script can also install older, pinned releases.

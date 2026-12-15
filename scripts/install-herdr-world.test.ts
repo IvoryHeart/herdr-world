@@ -74,6 +74,14 @@ if [ "$*" = "integration sync" ]; then
   echo "$* skip=\${HERDR_WORLD_SKIP_INTEGRATIONS:-}" >> "$WORLD_INTEGRATION_LOG"
   exit "\${INTEGRATION_STEP_CODE:-0}"
 fi
+if [ "$*" = "share-net --help" ]; then
+  if [ "${version}" != 0.2.7 ]; then echo 'share-net install --local'; fi
+  exit 0
+fi
+if [ "$*" = "share-net install --local" ]; then
+  [ -z "\${DIRECT_STEP_LOG:-}" ] || echo "$*" >> "$DIRECT_STEP_LOG"
+  exit "\${DIRECT_STEP_CODE:-0}"
+fi
 if [ "$*" = "update --help" ]; then
   if [ "${version}" = 0.2.7 ]; then echo 'update [--check]'; else echo 'update --finish-install'; fi
   exit 0
@@ -175,6 +183,7 @@ function runInstaller(
   fixture: ReturnType<typeof createInstallerFixture>,
   releaseBaseUrl = "http://127.0.0.1/releases",
   environment: Record<string, string | undefined> = {},
+  args: string[] = [],
 ) {
   const state = environment.HERDR_FIXTURE_STATE ?? "missing";
   if (state !== "missing" && state !== "running") {
@@ -185,7 +194,7 @@ function runInstaller(
       { mode: 0o755 },
     );
   }
-  return Bun.spawnSync(["sh", fixture.installerScript], {
+  return Bun.spawnSync(["sh", fixture.installerScript, ...args], {
     env: {
       ...process.env,
       HOME: fixture.root,
@@ -200,6 +209,8 @@ function runInstaller(
       HERDR_WORLD_VERSION: "",
       HERDR_WORLD_SKIP_HERDR: undefined,
       HERDR_WORLD_SKIP_INTEGRATIONS: undefined,
+      HERDR_WORLD_NO_DIRECT_CONNECTIONS: undefined,
+      DIRECT_STEP_LOG: join(fixture.root, "direct-step.log"),
       WORLD_INTEGRATION_LOG: fixture.integrationLog,
       HERDR_STEP_LOG: fixture.herdrStepLog,
       HERDR_CALL_LOG: fixture.calls,
@@ -252,6 +263,59 @@ describe("release installer", () => {
       "World integrations were not fully installed",
     );
     expect(existsSync(join(fixture.installDir, "herdr-world"))).toBe(true);
+  });
+
+  test("downloads the direct-connection library by default; --no-direct-connections skips it; a failure never fails the install", () => {
+    const directLog = (fixture: ReturnType<typeof createInstallerFixture>) => {
+      const path = join(fixture.root, "direct-step.log");
+      return existsSync(path) ? readFileSync(path, "utf8") : "";
+    };
+    const fresh = createInstallerFixture();
+    const installed = runInstaller(fresh, undefined, {
+      HERDR_WORLD_SKIP_HERDR: "1",
+    });
+    expect(installed.exitCode).toBe(0);
+    expect(directLog(fresh)).toBe("share-net install --local\n");
+
+    for (const [args, environment] of [
+      [["--no-direct-connections"], {}],
+      [[], { HERDR_WORLD_NO_DIRECT_CONNECTIONS: "1" }],
+    ] as const) {
+      const skipped = createInstallerFixture();
+      const result = runInstaller(
+        skipped,
+        undefined,
+        { HERDR_WORLD_SKIP_HERDR: "1", ...environment },
+        [...args],
+      );
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout.toString()).toContain("Skipped direct connections");
+      expect(directLog(skipped)).toBe("");
+    }
+
+    const failing = createInstallerFixture();
+    const failed = runInstaller(failing, undefined, {
+      HERDR_WORLD_SKIP_HERDR: "1",
+      DIRECT_STEP_CODE: "1",
+    });
+    expect(failed.exitCode).toBe(0);
+    expect(failed.stderr.toString()).toContain(
+      "Direct connections were not installed",
+    );
+    expect(existsSync(join(failing.installDir, "herdr-world"))).toBe(true);
+
+    // A release without the command is left as it is.
+    const older = createInstallerFixture(undefined, "0.2.7");
+    expect(
+      runInstaller(older, undefined, { HERDR_WORLD_SKIP_HERDR: "1" }).exitCode,
+    ).toBe(0);
+    expect(directLog(older)).toBe("");
+
+    const unknown = runInstaller(createInstallerFixture(), undefined, {}, [
+      "--surprise",
+    ]);
+    expect(unknown.exitCode).toBe(2);
+    expect(unknown.stderr.toString()).toContain("unknown option: --surprise");
   });
 
   test("throwaway HOME: installer discovers Claude/Codex/Pi, refreshes skills and update preserves uninstall", async () => {

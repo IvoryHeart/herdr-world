@@ -6,6 +6,7 @@ import { parseWorldHarnesses } from "../../../shared/hostHarnesses";
 import { parseRelations } from "../../../shared/relations";
 import { parseWorldShareContainers } from "../../../shared/shareContainers";
 import { parseShareInvite, publishedShares } from "../../../shared/shareGrants";
+import { parseDirectNet } from "../../../shared/shareNet";
 import { parseWorldShareTasks } from "../../../shared/shareTasks";
 import { parseTownSections } from "../../../shared/townSections";
 import {
@@ -382,6 +383,7 @@ export function parseWorldSnapshotResult(
   const shares = publishedShares(item.shares);
   const shareInvite = parseShareInvite(item.share_invite);
   const shareContainers = parseWorldShareContainers(item.share_containers);
+  const shareNet = parseDirectNet(item.share_net);
   const sections = parseTownSections(item.sections);
   return {
     ...(typeof item.service_incarnation === "string"
@@ -421,6 +423,7 @@ export function parseWorldSnapshotResult(
       : {}),
     ...(shareInvite ? { shareInvite } : {}),
     ...(shareContainers ? { shareContainers } : {}),
+    ...(shareNet ? { shareNet } : {}),
     ...(sections ? { sections } : {}),
     commands: parseWorldCommands(item.commands),
   };
@@ -456,6 +459,7 @@ export function keepPublished(
       | "shares"
       | "shareInvite"
       | "shareContainers"
+      | "shareNet"
       | "sections",
   >(
     key: K,
@@ -477,6 +481,7 @@ export function keepPublished(
     shares: keep("shares"),
     shareInvite: keep("shareInvite"),
     shareContainers: keep("shareContainers"),
+    shareNet: keep("shareNet"),
     sections: keep("sections"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
@@ -502,4 +507,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.sharesOlderRevoked === before.sharesOlderRevoked &&
   next.shareInvite === before.shareInvite &&
   next.shareContainers === before.shareContainers &&
+  next.shareNet === before.shareNet &&
   next.sections === before.sections;

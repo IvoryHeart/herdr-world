@@ -49,6 +49,7 @@ import type { ObservedSnapshots } from "../rpc/context";
 import type { CoreRpcServices } from "../rpc/core";
 import { composeShareDrivers } from "../share/drivers/compose";
 import type { SharingSlot } from "../share/grants/compose";
+import type { DirectNetSlot } from "../share/net/slot";
 import type { ShareSource } from "../share/source";
 import { composeShareTasks } from "../share/tasks/compose";
 import type { AgentsPort } from "../storage/agent-store";
@@ -262,9 +263,10 @@ export function composeWorldPublication(
         log: deps.log,
       })
     : null;
-  const sharing: SharingSlot & InventorySlot = {
+  const sharing: SharingSlot & InventorySlot & DirectNetSlot = {
     service: null,
     containers: null,
+    net: null,
     person: async () => (await shareTasks?.person()) ?? null,
   };
   // Who drives a share's terminals: published as `share_drivers`.
@@ -464,6 +466,8 @@ export function composeWorldPublication(
         ...(sharing.containers?.published()
           ? { share_containers: sharing.containers.published() }
           : {}),
+        // The direct-connection library's status (shared/shareNet.ts).
+        ...(sharing.net ? { share_net: sharing.net.published() } : {}),
         // Each share with another person (shared/shareGrants.ts).
         ...(sharing.service
           ? {

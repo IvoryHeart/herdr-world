@@ -377,3 +377,6 @@ export function SharedContainersPanel({
     </section>
   );
 }
+
+// Integrations loads the direct-connection card with this panel (D18).
+export { DirectConnections } from "./DirectConnections";

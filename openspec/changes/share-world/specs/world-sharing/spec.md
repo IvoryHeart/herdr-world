@@ -86,6 +86,40 @@ World SHALL keep sharing off until the owner turns it on through a World command
 - **WHEN** sharing is on and neither Docker nor Podman is ready
 - **THEN** the Containers tab says so once, with a way to look again, and still offers Accept an invitation
 
+### Requirement: The direct-connection library is installed separately and checked before it loads
+
+World SHALL NOT bundle iroh: production code SHALL only import its types. World SHALL load the native library only from `HERDR_WORLD_IROH_LIB` or, when that is unset, from `lib/iroh-<version>/` in its data folder, and only when the file's SHA-256 is the pinned one. World SHALL publish the library's status in `world.snapshot`.
+
+#### Scenario: A computer with a build
+
+- **WHEN** sharing is on and the library is not installed
+- **THEN** every browser and `herdr-world share-net status` show it as not installed, with Install and how to install it by hand
+- **AND** Install records the change in history, every view shows it installing, then ready, and the history entry says it was installed
+
+#### Scenario: A computer with no build
+
+- **WHEN** World runs on an Intel Mac or on Linux with musl
+- **THEN** every view says direct connections aren't available on this computer, and nothing offers an install
+
+#### Scenario: A file that isn't the pinned one
+
+- **WHEN** the file in the data folder, or the one `HERDR_WORLD_IROH_LIB` names, has another SHA-256, or a download is not the pinned tarball
+- **THEN** World does not load it or keep it, and every view says why
+
+### Requirement: Installing the direct-connection library is a recorded World command
+
+Installing the library SHALL be a World command, recorded in history and refused while sharing is off. An install SHALL download only the pinned tarball, over HTTPS, within byte limits; it SHALL check the tarball's sha512 and the file's SHA-256 before it keeps anything, and SHALL write the file privately before renaming it into place. The installers SHALL download it by default and SHALL skip it when asked; a failed download SHALL NOT fail the install.
+
+#### Scenario: Sharing is off
+
+- **WHEN** someone asks World to install the library while sharing is off
+- **THEN** World refuses, records nothing and downloads nothing
+
+#### Scenario: Installing World
+
+- **WHEN** a person runs the installer without `--no-direct-connections`
+- **THEN** it downloads the library into World's data folder after World is installed, and a failed download leaves World installed and says how to install it later
+
 ### Requirement: Placement, engine and access mode are chosen by the user
 
 pair-box SHALL be started through a placement (version 1: the sharer's own machine) and a container engine the user chose (Docker or Podman). The sharer SHALL choose an access mode per share: `shared-account` or `per-person`. The share dialog SHALL state what each mode means for a run's model access, and an unavailable placement or engine SHALL be listed with its reason.
