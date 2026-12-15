@@ -358,7 +358,7 @@ async function compose(
   function publishWorldInvalidation(
     connectionId: string,
     connectionGeneration: number,
-    kind?: "late" | "activity",
+    kind?: "late" | import("../connections/types").RuntimeEventInvalidation,
   ) {
     if (kind !== "late" && kind !== "activity") {
       worldUsage?.activity.invalidate(connectionId, clock.now());
