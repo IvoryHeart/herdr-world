@@ -1,7 +1,7 @@
 /**
  * What a share's grant lets its recipient drive (openspec share-world, D9 and
  * D15). Tasks and drivers name a person by their World and a grant by their
- * Tailscale login; the accept exchange ties the two, and this is where it
+ * World's endpoint id; the join and Allow tie the two, and this is where it
  * counts:
  *
  * - the sharer's World lets its person agree to the recipient driving their

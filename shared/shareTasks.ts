@@ -40,7 +40,7 @@ export const isShareWorld = (value: unknown): value is string =>
 /**
  * A person in a share: the World they use and the name it shows
  * (`server/src/share/person.ts`). Two people are the same person exactly
- * when their World is the same; a grant ties it to their Tailscale login.
+ * when their World is the same; a grant ties it to their World's endpoint id.
  */
 export type Person = { world: string; name: string };
 
