@@ -52,6 +52,7 @@ async function registerDomTests() {
   Object.defineProperty(browser, "innerHeight", { value: 844 });
   Object.defineProperty(browser, "innerWidth", { value: 390 });
   let scale = 1;
+  let geometryReads = 0;
   let composerHeight = 150;
   let pickerHeight = 0;
   let composerHidden = false;
@@ -158,6 +159,7 @@ async function registerDomTests() {
     getBoundingClientRect: {
       configurable: true,
       value() {
+        geometryReads++;
         return geometry(this);
       },
     },
@@ -363,6 +365,17 @@ async function registerDomTests() {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else Reflect.deleteProperty(globalThis, key);
     }
+  });
+
+  test("unrelated commits do not read layout, and drag start reads current geometry", async () => {
+    scale = 1;
+    await mount();
+    geometryReads = 0;
+    await render();
+    expect(geometryReads).toBe(0);
+    await pointer("pointerdown", 350, 500);
+    expect(geometryReads).toBeGreaterThan(0);
+    await pointer("pointercancel", 350, 500);
   });
 
   for (const zoom of [1, 1.25, 1.5]) {

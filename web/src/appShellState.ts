@@ -90,6 +90,7 @@ import {
   writeResourceFileSelection,
 } from "./workspaceResource";
 import type { AppProps } from "./appProps";
+import { useAppShellTopology } from "./appShellTopology";
 
 export type AppShellStateScope = AppProps;
 
@@ -191,7 +192,8 @@ export function useAppShellState(ctx: AppShellStateScope) {
   );
   useShortcutPreferences();
   const { snapshot: assistantSnapshot } = useAssistantState();
-  const s = useStoreSelector(
+  const [paneJumpOpen, setPaneJumpOpen] = useState(false);
+  const navigation = useStoreSelector(
     (state) => ({
       activeConnectionId: state.activeConnectionId,
       connections: state.connections,
@@ -201,21 +203,22 @@ export function useAppShellState(ctx: AppShellStateScope) {
       serverRuntimeGeneration: state.serverRuntimeGeneration,
       navigationMode: state.navigationMode,
       browserNavigation: state.browserNavigation,
-      lastRefresh: state.lastRefresh,
       layout: state.layout,
       notice: state.notice,
-      panes: state.panes,
       pendingFocusWorkspaceId: state.pendingFocusWorkspaceId,
       recentPaneIds: state.recentPaneIds,
       selectedPaneId: state.selectedPaneId,
       status: state.status,
-      tabs: state.tabs,
       updateInfo: state.updateInfo,
       dismissedUpdateVersion: state.dismissedUpdateVersion,
       updateInstalling: state.updateInstalling,
-      workspaces: state.workspaces,
     }),
     shallowEqual,
+  );
+  const topology = useAppShellTopology(navigation, paneJumpOpen);
+  const s = useMemo(
+    () => ({ ...navigation, ...topology }),
+    [navigation, topology],
   );
   const connectionClient = useConnectionClient();
   const { mobile, preferences: layoutPreferences } = useLayoutPreferences();
@@ -331,7 +334,6 @@ export function useAppShellState(ctx: AppShellStateScope) {
     useState<string | null>(null);
   const [terminalComposerHasDraft, setTerminalComposerHasDraft] =
     useState(false);
-  const [paneJumpOpen, setPaneJumpOpen] = useState(false);
   const [paneJumpIndex, setPaneJumpIndex] = useState(0);
   const [paneJumpSearch, setPaneJumpSearch] = useState<string | null>(null);
   // Pane search also lists agents on the other ready servers.
@@ -470,26 +472,28 @@ export function useAppShellState(ctx: AppShellStateScope) {
       ),
   );
   const visibleTerminalWorkspaceId = useVisibleTerminalWorkspaceId();
-  const { workspace: tabWorkspace, tabCount: focusedWorkspaceTabCount } =
-    useStoreSelector((state) => {
-      const snapshot =
-        hasWorkspaceSurface && workspaceSurfaceContext
-          ? connectionSnapshot(state, workspaceSurfaceContext.connectionId)
-          : state;
-      const workspace =
-        (visibleTerminalWorkspaceId &&
-          snapshot.workspaces.find(
-            (candidate) =>
-              candidate.workspace_id === visibleTerminalWorkspaceId,
-          )) ||
-        snapshot.workspaces.find((candidate) => candidate.focused);
-      return {
-        workspace,
-        tabCount: snapshot.tabs.filter(
-          (tab) => tab.workspace_id === workspace?.workspace_id,
-        ).length,
-      };
-    }, shallowEqual);
+  const tabNavigation = useStoreSelector((state) => {
+    const snapshot =
+      hasWorkspaceSurface && workspaceSurfaceContext
+        ? connectionSnapshot(state, workspaceSurfaceContext.connectionId)
+        : state;
+    return {
+      activeConnectionId: snapshot.activeConnectionId,
+      serverRuntimeGeneration: snapshot.serverRuntimeGeneration,
+      navigationMode: snapshot.navigationMode,
+      browserNavigation: snapshot.browserNavigation,
+    };
+  }, shallowEqual);
+  const tabTopology = useAppShellTopology(tabNavigation);
+  const tabWorkspace =
+    (visibleTerminalWorkspaceId &&
+      tabTopology.workspaces.find(
+        (candidate) => candidate.workspace_id === visibleTerminalWorkspaceId,
+      )) ||
+    tabTopology.workspaces.find((candidate) => candidate.focused);
+  const focusedWorkspaceTabCount = tabTopology.tabs.filter(
+    (tab) => tab.workspace_id === tabWorkspace?.workspace_id,
+  ).length;
   useEffect(() => {
     // Drop mobile-only controls when their context disappears so they cannot
     // stay active invisibly or resurface when the mobile layout returns.
@@ -808,6 +812,7 @@ export function useAppShellState(ctx: AppShellStateScope) {
     activeSpacesTabId,
     visibleSpacesTabWindows,
     tabWorkspace,
+    tabNavigation,
     focusedWorkspaceTabCount,
     activePaneId,
     activePane,
