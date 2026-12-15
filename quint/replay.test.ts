@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import {
-  WorldRuntimeStore,
   type WorldRuntimeState,
+  WorldRuntimeStore,
 } from "../web/src/world/runtimeStore";
 import {
-  ObservationMismatch,
   expectObservationMismatch,
+  ObservationMismatch,
   observe,
 } from "./observations";
 import { decodeItf, replayRefresh, type TraceState } from "./replay";

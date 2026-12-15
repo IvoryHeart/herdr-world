@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import {
-  prepareModelVerification,
   assertModelCommand,
+  prepareModelVerification,
 } from "./model-verification";
 
 test("space exhaustive checking starts before sampling and must finish successfully", async () => {

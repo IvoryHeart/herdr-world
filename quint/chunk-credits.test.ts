@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { WorldSnapshotAdmission } from "../server/src/terminal/world-snapshot-admission";
-import { replayChunkCredits, type CreditState } from "./chunk-credits";
+import { type CreditState, replayChunkCredits } from "./chunk-credits";
 import { parseTrace } from "./traces";
 
 test("credit replay exercises overflow, reuse, wrong socket/index and already-resolved retirement", async () => {

@@ -18,22 +18,23 @@
  */
 
 import {
+  applyShareDriverAction,
+  type ShareDriverAction,
+  type SharedOccupant,
+  sharedOccupant,
+  sharedTerminalIdle,
+} from "../../../../shared/shareDriverRules";
+import {
   type DriveScope,
   driveScopeWords,
   isSharedTerminal,
   parseDriveScopes,
+  SHARE_DRIVER_LIMITS,
   type ShareDriversFile,
   type SharedTerminal,
-  SHARE_DRIVER_LIMITS,
 } from "../../../../shared/shareDrivers";
-import {
-  applyShareDriverAction,
-  type ShareDriverAction,
-  type SharedOccupant,
-  sharedTerminalIdle,
-} from "../../../../shared/shareDriverRules";
 import { counter, fields } from "../../../../shared/shareFields";
-import { parsePerson, type Person } from "../../../../shared/shareTasks";
+import { type Person, parsePerson } from "../../../../shared/shareTasks";
 import {
   admitShareTarget,
   makeShareChange,
@@ -45,7 +46,7 @@ import type { ShareFileChange, ShareHost } from "../state-file";
 import { parseShareTarget, type ShareTarget } from "../target";
 import { shareTasksFile } from "../tasks/file";
 import { shareDriversFile } from "./file";
-import { sharedOccupant, type ShareDriverWatch } from "./watch";
+import type { ShareDriverWatch } from "./watch";
 
 type DriverEntity = ShareTarget & { kind: "share_driver"; terminal: string };
 
@@ -109,7 +110,7 @@ export type ShareDriverPorts = ShareChangePorts & {
   newLease(): string;
   watch: Pick<
     ShareDriverWatch,
-    "current" | "remember" | "holds" | "lapsed" | "live"
+    "current" | "remember" | "holds" | "lapsed" | "live" | "instant"
   >;
 };
 
@@ -177,7 +178,11 @@ export function createShareDriverCommands(ports: ShareDriverPorts) {
               scopes: command.value.scopes,
               lease,
               occupant,
-              lapsed: ports.watch.lapsed(command.entity, entry, ports.now()),
+              lapsed: ports.watch.lapsed(
+                command.entity,
+                entry,
+                ports.watch.instant(),
+              ),
             };
           case "agree":
             return { kind: "agree", ...command.value, occupant };
@@ -232,7 +237,7 @@ export function createShareDriverCommands(ports: ShareDriverPorts) {
             : {}),
         });
         // The lock counts from before its write was sent.
-        const began = ports.now();
+        const began = ports.watch.instant();
         let kept = false;
         try {
           const update = await send();

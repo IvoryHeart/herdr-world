@@ -4,9 +4,10 @@
  * this computer. One schema serves the verb's admission and the service's own
  * parse, so the two can never disagree.
  */
+
+import { posix } from "node:path";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import { posix } from "node:path";
 
 /** Most items one copy may carry; each is scanned and copied on its own. */
 const MAX_COPY_IN_ITEMS = 20;

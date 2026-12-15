@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { replayEffectRecovery, type EffectState } from "./effect-recovery";
 import type { EffectRecovery } from "../server/src/storage/world-protocol";
+import { type EffectState, replayEffectRecovery } from "./effect-recovery";
 import { parseTrace } from "./traces";
 
 function trace(recovery: EffectRecovery) {

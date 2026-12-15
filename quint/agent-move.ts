@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import type { AgentAddress } from "../shared/agentMove";
-import { tabCardKey } from "../shared/terminalColor";
 import type { TerminalRow } from "../server/src/adapters/runtime-ports";
 import {
-  moveAgentAcross,
   type AgentMoveDeps,
   type MoveSide,
+  moveAgentAcross,
 } from "../server/src/world/agent-move";
 import { emptyBoardDocument } from "../server/src/world/board-store";
-import { createMoveSettle } from "../server/src/world/move-settle";
 import type { BoardOp } from "../server/src/world/board-types";
+import { createMoveSettle } from "../server/src/world/move-settle";
+import type { AgentAddress } from "../shared/agentMove";
+import { tabCardKey } from "../shared/terminalColor";
 import { observe } from "./observations";
 
 /** One state of quint/agent-move.qnt (field `m`). */

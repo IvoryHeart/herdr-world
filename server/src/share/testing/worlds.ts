@@ -19,17 +19,16 @@ export const DEV_B: Person = { world: "b1b2c3d4e5f60718", name: "Dev B" };
 export const BOX = { connection_id: "share-box", generation: 3 };
 
 /**
- * A World's clocks: wall time (`now`) and elapsed time (`elapsed`, which
- * only moves forward and stands still while its computer sleeps). A test that
- * sets no elapsed time runs both on `now`.
+ * One computer's two clocks: wall time, and elapsed (monotonic) time, which
+ * a test moves on its own to model a wall jump or a suspend.
  */
-export type WorldClock = { now: number; elapsed?: number };
+export type TestClock = { now: number; elapsed: number };
 
 /** One World on the shared container. */
 export function shareWorld(
   box: FakeContainer,
   me: Person,
-  clock: WorldClock,
+  clock: TestClock,
   ids: string[] = [],
   limits: DriveLimits | null = null,
 ) {
@@ -50,13 +49,18 @@ export function shareWorld(
     published += 1;
   };
   const { watch, drivers } = shareSource(
-    { scheduler, now: () => clock.now, watching: () => watching, publish },
+    {
+      scheduler,
+      now: () => clock.now,
+      elapsed: () => clock.elapsed,
+      watching: () => watching,
+      publish,
+    },
     hosts,
     { world: me.world, keep: async () => {} },
   );
   const ports = {
     now: () => clock.now,
-    elapsed: () => clock.elapsed ?? clock.now,
     person: async () => me,
     generation: hosts.generation,
     host: hosts.host,
@@ -107,6 +111,9 @@ export function shareWorld(
     /** World's published list of the box, with the terminals it shows live. */
     look: (panes: Panes = []) => watch.published(connections(panes), me),
     driving,
+    /** `share_drivers` as World publishes it, with this World's actions. */
+    driversShown: (panes: Panes = []) =>
+      driving.published(connections(panes)).hosts[0]!,
     drivers,
     gate,
     /** Whether a browser is connected to this World. */
@@ -135,9 +142,9 @@ export function shareWorld(
  * Dev A's and Dev B's Worlds on one container holding `checkout-api`, on one
  * clock unless Dev B's computer has its own (`clockB`).
  */
-export function twoWorlds(ids: string[] = [], clockB?: WorldClock) {
+export function twoWorlds(ids: string[] = [], clockB?: TestClock) {
   const box = fakeContainer({ repositories: ["checkout-api"] });
-  const clock: WorldClock = { now: 1_000 };
+  const clock = { now: 1_000, elapsed: 1_000 };
   return {
     box,
     clock,

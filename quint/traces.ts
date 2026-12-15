@@ -1,20 +1,19 @@
-import { validateCoreTrace } from "./herdr-core-runtime";
-import { validateSeenTrace } from "./herdr-core-seen";
-import { validateMoveTrace } from "./agent-move";
-import { effectActions, validateEffectTrace } from "./effect-recovery";
-import { validateObservationTrace } from "./observation-traces";
-import { validateBindingTrace } from "./binding-resolution";
-import type { RecoveryState } from "./ranger-recovery";
-import type { AuthorityState } from "./ranger-authority";
-import type { PreparationState } from "./browser-preparation";
-import type { DrainState } from "./runtime-drain";
-import type { AssemblyState } from "./chunk-assembly";
-import type { CreationState } from "./creation-flow";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { decodeItf, type TraceState } from "./replay";
-
+import { validateMoveTrace } from "./agent-move";
+import { validateBindingTrace } from "./binding-resolution";
+import type { PreparationState } from "./browser-preparation";
+import type { AssemblyState } from "./chunk-assembly";
+import type { CreationState } from "./creation-flow";
+import { effectActions, validateEffectTrace } from "./effect-recovery";
+import { validateCoreTrace } from "./herdr-core-runtime";
+import { validateSeenTrace } from "./herdr-core-seen";
 import { verificationModels } from "./models";
+import { validateObservationTrace } from "./observation-traces";
+import type { AuthorityState } from "./ranger-authority";
+import type { RecoveryState } from "./ranger-recovery";
+import { decodeItf, type TraceState } from "./replay";
+import type { DrainState } from "./runtime-drain";
 export type Model = (typeof verificationModels)[number];
 
 const actions = {

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import {
-  replayBrowserPreparation,
   type PreparationState,
+  replayBrowserPreparation,
 } from "./browser-preparation";
 import { parseTrace } from "./traces";
 

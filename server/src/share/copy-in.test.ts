@@ -9,9 +9,9 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyIn, type CopyInPorts } from "./copy-in";
-import { QUIET_WRITE } from "./git-history";
+import { type CopyInPorts, copyIn } from "./copy-in";
 import type { CopyProcessOptions } from "./copy-process";
+import { QUIET_WRITE } from "./git-history";
 import { fakeCopyProcess, insideCommand } from "./testing/copy-process";
 
 const COMMIT = "c".repeat(40);

@@ -7,10 +7,10 @@
 import { expect, test } from "bun:test";
 import type { DriveScope } from "../../../shared/shareDrivers";
 import { shareTaskRows } from "../../../shared/shareTaskRows";
-import { shareRunCommandsOver } from "../../../web/src/world/sharing/shareRunCommands";
 import { shareDriveCommandsOver } from "../../../web/src/world/sharing/shareDriveCommands";
 import { INVITE } from "../../../web/src/world/sharing/shareGrant.fixture";
 import { shareGrantCommandsOver } from "../../../web/src/world/sharing/shareGrantCommands";
+import { shareRunCommandsOver } from "../../../web/src/world/sharing/shareRunCommands";
 import {
   me,
   other,
@@ -23,8 +23,8 @@ import { registeredVerb } from "../verbs/registry";
 import type { Admission } from "../verbs/types";
 import { parseShareDriverCommand } from "./drivers/commands";
 import { parseShareCommand } from "./grants/command";
-import { LOGIN_KEY } from "./testing/keys";
 import { parseShareTaskCommand } from "./tasks/commands";
+import { LOGIN_KEY } from "./testing/keys";
 
 const browser: Admission = {
   actor: "browser",
@@ -113,6 +113,7 @@ test("every driving button's request is admitted and parsed", async () => {
     status: [],
     typing: false,
     reason: "",
+    input: { prompt: null, approve: null, keys: null },
     offers: [],
     people: [],
   };
@@ -136,7 +137,18 @@ test("every people button's request is admitted and parsed", async () => {
   const reply = (sent: Awaited<ReturnType<typeof commands.invite>>) =>
     "reply" in sent ? sent.reply.state : sent.why;
   expect(
-    reply(await commands.invite("box", "dev-b@example.com", ["ask"])),
+    reply(
+      await commands.invite(
+        {
+          connection_id: "box",
+          generation: 1,
+          container_id: "c-1",
+          label: "box",
+        },
+        "dev-b@example.com",
+        ["ask"],
+      ),
+    ),
   ).toBe("stored");
   expect(
     reply(await commands.accept(INVITE, "dev-a@example.com", LOGIN_KEY)),

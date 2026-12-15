@@ -204,12 +204,20 @@
   `herdr-world ls` prints), `shared/shareDriverRules.ts` (take, release, agree,
   withdraw, renew and the scope each input needs);
   `server/src/share/drivers/` (`file.ts`, `watch.ts` the read that renews and
-  releases this World's locks, `holds.ts` how long a lock lasts, `commands.ts`
-  the `world.command`s, `gate.ts` whether World may send input, `compose.ts`);
+  releases this World's locks, `holds.ts` how long a lock lasts on both the
+  wall and the elapsed clock (`DriveInstant`, `holdValid`,
+  `DRIVE_CLOCK_SLIP_MS`; a hold found out of range is forgotten), `commands.ts`
+  the `world.command`s, `gate.ts` whether World may send input, `actions.ts`
+  what this person may do in each terminal, published per host as `actions`
+  (offers and the prompt, approve and keys decisions), `compose.ts`);
   the browser replica keeps `shareDrivers` unparsed (`parseWorldShareDrivers`
   reads it); the browser's Drive, Release, Agree and Withdraw are
   `web/src/world/sharing/ShareDriveBar.tsx` and `ShareDriveGuard.tsx` (world-surfaces
-  notes), and typing into a shared container's terminal is refused until it is taken
+  notes), which display the published decisions (`shareDriveModel.ts`,
+  `ShareDriveGate.prompt` and `.approve`; `shareDrive.fixture.ts` serves them
+  in view tests), and typing into a shared container's terminal is refused
+  until it is taken; the float shell (`web/src/components/FloatShellOverlay.tsx`)
+  is closed from its first render on a shared connection
 - Share tasks (share-world 2.5 and 2.6): `shared/shareTasks.ts` (the tasks
   file's types, limits and parser, and `share_tasks` as published),
   `shared/shareTaskRules.ts` (owner, offer, accept, decline, withdraw, help,
@@ -217,13 +225,17 @@
   view and `herdr-world ls` show, "you" from the published person);
   `shared/shareFields.ts` (strict field reading);
   `server/src/share/` (`state-file.ts` the compare-and-swap read and write
-  scripts, `state-watch.ts` the bounded cached read, `change.ts` one recorded
+  scripts, a write framed with its size and digest, `state-watch.ts` the
+  bounded cached read with its `elapsed` port, never of a cached-only host,
+  each host call fenced by the ready generation (`ObsoleteRead`), `change.ts` one recorded
   change, `target.ts`, `hosts.ts`, `person.ts`, `history.ts`, `random-name.ts`,
   `source.ts` the watches, fakes in `testing/`);
-  `server/src/share/tasks/` (`file.ts`, `worktree.ts`, `watch.ts` the
+  `server/src/share/tasks/` (`file.ts`, `worktree.ts` (add, check and
+  verified removal scripts), `attempts.ts` one task-creation attempt,
+  recorded before git and settled on reads, `watch.ts` the
   run end, counted from this World's own first sight of the run
   (`server/src/share/first-seen.ts`), `commands.ts` the `world.command`s, `runs.ts` the
-  `world.core.launch` claim, `compose.ts`, wired
+  `world.core.launch` claim with its claim id, `compose.ts`, wired
   through `server/src/world/world-watches.ts` and
   `server/src/service/world-commands.ts`); the navigator's
   list and its controls `web/src/world/sharing/ShareTaskList.tsx` (with its own
@@ -237,7 +249,10 @@
   names)
 - `server/src/share/grants/` (share-world D15: the share commands; the feature
   `server/src/features/sharing/` fills the slot `world-commands.ts` publishes
-  `shares` from, `shared/shareGrants.ts`)
+  `shares` and `share_invite` from, `shared/shareGrants.ts`; a share's status
+  and allowed actions are one derivation there, `shareStatus` and
+  `shareActions`, read by Settings and `herdr-world ls`; the cross-view test
+  checks both, and that the view creates a share with the published target)
 - `server/src/service/world-commands.ts` (one publication for settings and commands,
   with `host_grouping` derived from the catalogue, setting and staleness;
   room rename on Herdr and core; each accepted

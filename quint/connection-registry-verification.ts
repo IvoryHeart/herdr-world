@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { replayRegistry, replayRegistryMatrix } from "./connection-registry";
 import type { ConnectionProfileService } from "../server/src/connections/profile-service";
+import { replayRegistry, replayRegistryMatrix } from "./connection-registry";
 
 type Harness = {
   root: string;

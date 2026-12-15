@@ -1,58 +1,58 @@
-import {
-  prepareModelVerification,
-  assertModelCommand,
-} from "./model-verification";
-import { composedCases, replayTracesPerSeed } from "./composed-cases";
-import { composedRunners as composed } from "./composed-runners";
-import { runCoreVerification } from "./herdr-core-verification";
-import { replayEffectRecovery } from "./effect-recovery";
-import { verificationModels } from "./models";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { relative, resolve } from "node:path";
+import { withPrivateChecker } from "../scripts/verification-checker";
+import { createCheckerSessions } from "../scripts/verification-checker-session";
 import {
   retainVerificationDiagnostics,
   sanitizeDiagnostic,
 } from "../scripts/verification-diagnostics";
 import {
-  mutateImplementation,
-  type ImplementationFault,
-} from "./implementationMutation";
-import { replayObservationBase } from "./observation-base";
-import { replayBindingResolution } from "./binding-resolution";
-import { replayRuntimeControl } from "./runtime-control";
-import { replayBrowserPreparation } from "./browser-preparation";
-import { replayRuntimeDrain } from "./runtime-drain";
-import { randomUUID } from "node:crypto";
-import { runSensitivity } from "./sensitivity";
-import { spaceAdmissionPart } from "./space-admission-parts";
-import { replayChunkCredits } from "./chunk-credits";
-import { replayChunkAssembly } from "./chunk-assembly";
-import { replayCreationFlow } from "./creation-flow";
-import { replayRangerAuthority } from "./ranger-authority";
-import { replayRangerRecovery } from "./ranger-recovery";
-import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+  fingerprintInputs,
+  type VerificationManifest,
+  validateEvidence,
+} from "../scripts/verification-evidence";
+import {
+  runVerificationMetadata,
+  runVerificationProcess,
+} from "../scripts/verification-process";
+import { publishVerificationEvidence } from "../scripts/verification-publication";
 import { assertQuintBackend } from "../scripts/verification-quint-policy";
-import { withPrivateChecker } from "../scripts/verification-checker";
 import {
   assertVerificationInstalled,
-  lockedQuintVersion,
   checkerHome,
   checkerJar,
+  lockedQuintVersion,
   quintCli,
 } from "../scripts/verification-setup";
 import checker from "../tools/quint/checker.json";
-import { createCheckerSessions } from "../scripts/verification-checker-session";
-import { publishVerificationEvidence } from "../scripts/verification-publication";
+import { replayBindingResolution } from "./binding-resolution";
+import { replayBrowserPreparation } from "./browser-preparation";
+import { replayChunkAssembly } from "./chunk-assembly";
+import { replayChunkCredits } from "./chunk-credits";
+import { composedCases, replayTracesPerSeed } from "./composed-cases";
+import { composedRunners as composed } from "./composed-runners";
+import { replayCreationFlow } from "./creation-flow";
+import { replayEffectRecovery } from "./effect-recovery";
+import { runCoreVerification } from "./herdr-core-verification";
 import {
-  runVerificationProcess,
-  runVerificationMetadata,
-} from "../scripts/verification-process";
+  type ImplementationFault,
+  mutateImplementation,
+} from "./implementationMutation";
 import {
-  fingerprintInputs,
-  validateEvidence,
-  type VerificationManifest,
-} from "../scripts/verification-evidence";
+  assertModelCommand,
+  prepareModelVerification,
+} from "./model-verification";
+import { verificationModels } from "./models";
+import { replayObservationBase } from "./observation-base";
+import { replayRangerAuthority } from "./ranger-authority";
+import { replayRangerRecovery } from "./ranger-recovery";
 import { replayRefresh, replayRuntime, replaySpaces } from "./replay";
+import { replayRuntimeControl } from "./runtime-control";
+import { replayRuntimeDrain } from "./runtime-drain";
+import { runSensitivity } from "./sensitivity";
+import { spaceAdmissionPart } from "./space-admission-parts";
 import { loadTrace, type Model, type ReplayDomain } from "./traces";
 
 const root = resolve(import.meta.dir, "..");

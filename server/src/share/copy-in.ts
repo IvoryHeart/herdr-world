@@ -24,17 +24,17 @@ import { CopyInError, failureOf } from "./copy-step";
 import { scanFile, stageFile } from "./file-source";
 import {
   COPY_IN_PATHS,
-  type CopyTarget,
   type PairBoxCopy as Copier,
+  type CopyTarget,
   pairBoxCopy,
 } from "./pair-box-copy";
-import { OPAQUE_KIND } from "./secret-scan";
 import {
   bundleTip,
   findingsSentence,
   inspectRepository,
   scanBranch,
 } from "./repository-source";
+import { OPAQUE_KIND } from "./secret-scan";
 
 export type CopyInPorts = {
   process: CopyProcess;

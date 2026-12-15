@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { replayRegistryMatrix } from "./connection-registry";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createTestCli } from "../server/src/cli/test-context";
 import { createConnectionsCommand } from "../server/src/cli/connections";
 import { runCli } from "../server/src/cli/index";
+import { createTestCli } from "../server/src/cli/test-context";
+import { replayRegistryMatrix } from "./connection-registry";
 
 test("all 48 registry writer, arrival, persistence and retry schedules preserve successful edits", async () => {
   expect((await replayRegistryMatrix()).configurations).toBe(48);

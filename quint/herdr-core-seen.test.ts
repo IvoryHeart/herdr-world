@@ -6,12 +6,12 @@ import {
   replaySeen,
   type SeenState,
   type SeenSubjects,
+  type SeenTraceState,
   seenFaults,
   seenImplementationFaults,
   seenInitial,
   seenMismatches,
   seenStep,
-  type SeenTraceState,
 } from "./herdr-core-seen";
 import { mutateImplementation } from "./implementationMutation";
 import { expectObservationMismatch } from "./observations";

@@ -5,8 +5,8 @@ import type { ImplementationFault } from "./implementationMutation";
 import {
   replayWritePath,
   replayWritePathScenarios,
-  writePathScenarios,
   type WritePathScenario,
+  writePathScenarios,
 } from "./world-write-path";
 
 type Harness = {

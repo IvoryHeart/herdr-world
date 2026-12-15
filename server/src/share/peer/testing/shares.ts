@@ -1,4 +1,3 @@
-import { revokedChange } from "../../grants/share-record";
 import {
   createSharesPort,
   parseShareChange,
@@ -6,6 +5,7 @@ import {
   type ShareRecord,
   type SharesPort,
 } from "../../../storage/share-store";
+import { revokedChange } from "../../grants/share-record";
 
 export const SHARE_UID = "s-0123456789abcdefghijklmnop";
 export const DEV_A = { login: "dev-a@example.test", node: "nDevA1" } as const;

@@ -11,13 +11,13 @@
  * the share's account can type into its terminals without any World.
  */
 
-import type { Person } from "../../../../shared/shareTasks";
 import {
   driveRefusal,
   type SharedInputKind,
   sameOccupant,
   scopesFor,
 } from "../../../../shared/shareDriverRules";
+import type { Person } from "../../../../shared/shareTasks";
 import type { ShareTarget } from "../target";
 import type { ShareDriverWatch } from "./watch";
 
@@ -48,7 +48,6 @@ export class SharedInputGate {
 
 /** The check over this World's own locks and the drivers it last read. */
 export function shareInputCheck(ports: {
-  now(): number;
   watch: ShareDriverWatch;
   /** This World's person, as last known. */
   me(): Person;
@@ -56,7 +55,7 @@ export function shareInputCheck(ports: {
   const { watch } = ports;
   return (input) => {
     const { terminal, kind } = input;
-    const now = ports.now();
+    const now = watch.instant();
     const entry = watch
       .current(input)
       ?.file.terminals.find((each) => each.terminal === terminal);

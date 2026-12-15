@@ -23,6 +23,8 @@
  * last check and the create, and a file that lands elsewhere in it is only
  * detected, not removed.
  */
+
+import { dlopen, FFIType, type Pointer, ptr, read } from "bun:ffi";
 import {
   closeSync,
   constants,
@@ -34,7 +36,6 @@ import {
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
-import { dlopen, FFIType, type Pointer, ptr, read } from "bun:ffi";
 import { getSystemErrorName } from "node:util";
 
 /** What the pinned folder's path names now. */

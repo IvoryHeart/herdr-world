@@ -9,7 +9,7 @@
 import type { CopyInPorts } from "./copy-in";
 import { findingsReason, refuseFindings, withStaged } from "./copy-in";
 import { refuse } from "./copy-step";
-import { scanFile, sha256Of, type StagedFile, stageFile } from "./file-source";
+import { type StagedFile, scanFile, sha256Of, stageFile } from "./file-source";
 import { COPY_IN_PATHS, type PairBoxCopy } from "./pair-box-copy";
 import type { PairBoxUpdate } from "./pair-box-update";
 import type {

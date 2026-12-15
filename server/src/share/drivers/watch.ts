@@ -14,18 +14,19 @@
  * stand and calls the lock lapsed (`holds.ts`).
  */
 
+import {
+  applyShareDriverAction,
+  type SharedOccupant,
+  sharedOccupant,
+  sharedTerminalIdle,
+} from "../../../../shared/shareDriverRules";
 import type {
   ShareDriversFile,
   SharedTerminal,
   WorldShareDrivers,
 } from "../../../../shared/shareDrivers";
-import {
-  applyShareDriverAction,
-  type SharedOccupant,
-  sharedTerminalIdle,
-} from "../../../../shared/shareDriverRules";
 import type { ShareTask } from "../../../../shared/shareTasks";
-import { factKey, FirstSeen } from "../first-seen";
+import { FirstSeen, factKey } from "../first-seen";
 import type { ShareHost } from "../state-file";
 import {
   type PublishedConnection,
@@ -36,22 +37,7 @@ import { type ShareTarget, targetKey } from "../target";
 import { shareTasksFile } from "../tasks/file";
 import { SHARE_RUN_GRACE_MS, type ShareTaskWatch } from "../tasks/watch";
 import { type ShareDriversVersion, shareDriversFile } from "./file";
-import { DRIVE_LAPSE_MS, DriveHolds } from "./holds";
-
-/** What runs in a terminal, from the share's tasks and what core shows. */
-export function sharedOccupant(
-  tasks: readonly ShareTask[],
-  terminal: string,
-  agent: boolean,
-): SharedOccupant {
-  const task = tasks.find((each) => each.run?.terminal === terminal);
-  if (task?.run)
-    return {
-      kind: "agent",
-      run: { owner: task.run.by, task: task.id, startedAt: task.run.startedAt },
-    };
-  return agent ? { kind: "agent", run: null } : { kind: "shell" };
-}
+import { DRIVE_LAPSE_MS, DriveHolds, type DriveInstant } from "./holds";
 
 /**
  * The share's tasks as they are now, so no renewal rests on an older look at
@@ -95,7 +81,7 @@ export class ShareDriverWatch {
       what: "who drives the share's terminals",
       read: (target, host) => this.read(target, host),
       shown: (target, version) =>
-        JSON.stringify(this.shown(target, version, ports.now())),
+        JSON.stringify(this.shown(target, version, this.instant())),
     });
   }
 
@@ -104,17 +90,24 @@ export class ShareDriverWatch {
     const hosts = this.watch.observe(connections);
     this.holds.retainTargets(hosts.map(({ target }) => target));
     return {
-      hosts: hosts.map(({ target, version, read }) => ({
+      hosts: hosts.map(({ target, version, read, observed }) => ({
         ...target,
         state: read.state,
         as_of: read.as_of,
         // A lock lapses by what a read showed, never by time since it.
         terminals: version
-          ? this.shown(target, version, read.as_of ?? this.ports.now())
+          ? this.shown(target, version, observed ?? this.instant())
           : [],
+        // The service's decisions are added where its checks are composed.
+        actions: [],
         ...(read.reason ? { reason: read.reason } : {}),
       })),
     };
+  }
+
+  /** Now, on this World's wall and elapsed clocks. */
+  instant(): DriveInstant {
+    return { now: this.ports.now(), elapsed: this.ports.elapsed() };
   }
 
   current(target: ShareTarget): ShareDriversVersion | null {
@@ -132,6 +125,12 @@ export class ShareDriverWatch {
 
   stop(): void {
     this.watch.stop();
+  }
+
+  /** The terminals core shows live in a target now; null when unknown. */
+  liveTerminals(target: ShareTarget): readonly string[] | null {
+    const lives = this.watch.live(target);
+    return lives ? [...lives.keys()] : null;
   }
 
   /** Whether core shows the terminal live, and an agent in it; or unknown. */
@@ -153,18 +152,23 @@ export class ShareDriverWatch {
 
   /**
    * Whether an entry's driver stopped renewing: its beat has stood for
-   * `DRIVE_LAPSE_MS` since this World first saw it.
+   * `DRIVE_LAPSE_MS` of this World's own elapsed time since it first saw it.
+   * Another World's clock, and this World's wall clock, never count.
    */
-  lapsed(target: ShareTarget, entry: SharedTerminal, now: number): boolean {
+  lapsed(
+    target: ShareTarget,
+    entry: SharedTerminal,
+    at: DriveInstant,
+  ): boolean {
     const beat = beatKey(target, entry);
-    return beat !== null && this.seen.age(beat, now) >= DRIVE_LAPSE_MS;
+    return beat !== null && this.seen.age(beat, at.elapsed) >= DRIVE_LAPSE_MS;
   }
 
   /** The entries as views see them: without the lease and its beat. */
   private shown(
     target: ShareTarget,
     version: ShareDriversVersion,
-    now: number,
+    now: DriveInstant,
   ): WorldShareDrivers["hosts"][number]["terminals"] {
     return version.file.terminals.map((entry) => {
       const { driver, ...rest } = entry;
@@ -186,7 +190,7 @@ export class ShareDriverWatch {
     host: ShareHost,
   ): Promise<ShareDriversVersion> {
     // A renewal counts from before anything was sent.
-    const began = this.ports.now();
+    const began = this.instant();
     const held = this.holds.confirmed(target);
     const tasks = held.size ? await tasksNow(host) : null;
     let version = await shareDriversFile.read(host);
@@ -270,10 +274,10 @@ export class ShareDriverWatch {
       );
       return "entry" in outcome ? outcome.entry : released();
     }
-    const now = this.ports.now();
+    const now = this.instant();
     const idle = !driver || this.lapsed(target, entry, now);
     if (!ended) return entry;
-    const gone = this.seen.age(endedKey(target, entry), now);
+    const gone = this.seen.age(endedKey(target, entry), now.elapsed);
     return idle && gone >= SHARE_RUN_GRACE_MS ? { terminal, revision } : entry;
   }
 

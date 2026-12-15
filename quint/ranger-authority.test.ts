@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { replayRangerAuthority, type AuthorityState } from "./ranger-authority";
+import { type AuthorityState, replayRangerAuthority } from "./ranger-authority";
 import { parseTrace } from "./traces";
+
 function scenario(control?: string, boundary = "checking") {
   let authority: AuthorityState = {
     phase: "idle",

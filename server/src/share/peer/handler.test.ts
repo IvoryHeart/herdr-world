@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { SHARE_SCOPES } from "../../../../shared/shareGrants";
+import type { ShareChange } from "../../storage/share-store";
 import { VERBS } from "../../verbs/registry";
 import type { PeerIdentity, Verified } from "../identity/identity";
-import type { ShareChange } from "../../storage/share-store";
-import { createPeerHandler, type PeerOperations, PeerRefusal } from "./handler";
 import { fakeScheduler } from "../testing/container";
+import { createPeerHandler, type PeerOperations, PeerRefusal } from "./handler";
 import {
   LOGIN_CALL,
   PEER_CALLS,
@@ -31,8 +31,8 @@ const BODIES: Record<PeerCall, object> = {
   "share.leave": {},
   "share.login": {},
   "asks.list": {},
-  "asks.answer": { id: "q-1", answer: "Yes" },
-  "asks.dismiss": { id: "q-1" },
+  "asks.answer": { id: "q-1", terms: 1, answer: "Yes" },
+  "asks.dismiss": { id: "q-1", terms: 1 },
 };
 
 /** A peer endpoint with a fake Tailscale and operations that record calls. */

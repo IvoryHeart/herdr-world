@@ -35,6 +35,17 @@ computer. The rule checked (R2-C4):
 - another World may take the terminal once its own elapsed time has shown
   the same beat for LAPSE; a wall-clock jump never shortens that wait, and
   its own sleep lengthens it.
+- only a lock still in time is renewed; one found out of time is taken
+  again.
+
+Production (`server/src/share/drivers/holds.ts`, `holdValid`) also drops a
+hold whose wall and elapsed ages differ by more than `DRIVE_CLOCK_SLIP_MS`
+(2 s). The model leaves that rule out on purpose: it is one more conjunct of
+"may send input" and only drops a lock sooner, which the model already allows
+at any time (a dropped lock is released or taken again), so every trace it
+permits is one the model's weaker rule permits, and the safety invariant
+carries over. In the model's whole-interval clocks it would drop the lock on
+every jump and sleep, hiding the cases above.
 
 Its safety invariant, checked after every step:
 

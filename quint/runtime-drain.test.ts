@@ -1,7 +1,7 @@
-import { removeRuntimeStartGuard } from "./runtime-start-control";
-import { expectObservationMismatch } from "./observations";
 import { expect, test } from "bun:test";
-import { replayRuntimeDrain, type DrainState } from "./runtime-drain";
+import { expectObservationMismatch } from "./observations";
+import { type DrainState, replayRuntimeDrain } from "./runtime-drain";
+import { removeRuntimeStartGuard } from "./runtime-start-control";
 import { parseTrace } from "./traces";
 
 function scenario(

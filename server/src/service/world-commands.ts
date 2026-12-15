@@ -1,4 +1,3 @@
-import { containerKey } from "./world-ask-peers";
 import type { InventorySlot } from "../containers/inventory";
 import type { SharingSlot } from "../share/grants/compose";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
@@ -266,7 +265,6 @@ export function composeWorldPublication(
   const sharing: SharingSlot & InventorySlot = {
     service: null,
     containers: null,
-    containerKey,
     person: async () => (await shareTasks?.person()) ?? null,
   };
   // Who drives a share's terminals: published as `share_drivers`.
@@ -467,7 +465,13 @@ export function composeWorldPublication(
           ? { share_containers: sharing.containers.published() }
           : {}),
         // Each share with another person (shared/shareGrants.ts).
-        ...(sharing.service ? { shares: sharing.service.published() } : {}),
+        ...(sharing.service
+          ? {
+              shares: sharing.service.published(),
+              // Where an invitation can go now (shared/shareGrants.ts).
+              share_invite: sharing.service.eligibility(connections),
+            }
+          : {}),
         // Each host's Apartments counts, beside the whole town's.
         ...(apartments && perHost && grouping!.hosts.length > 1
           ? { apartments: { ...apartments, hosts: perHost.counts } }

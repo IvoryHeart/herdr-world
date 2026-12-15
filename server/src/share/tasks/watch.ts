@@ -24,13 +24,13 @@ import {
 } from "../../../../shared/shareTaskRules";
 import {
   type Person,
-  samePerson,
   type ShareTask,
   type ShareTaskRun,
   type ShareTasksFile,
+  samePerson,
   type WorldShareTasks,
 } from "../../../../shared/shareTasks";
-import { factKey, FirstSeen } from "../first-seen";
+import { FirstSeen, factKey } from "../first-seen";
 import type { ShareHost } from "../state-file";
 import {
   type LiveTerminals,
@@ -39,7 +39,7 @@ import {
   type ShareWatchPorts,
 } from "../state-watch";
 import { type ShareTarget, targetKey } from "../target";
-import { shareTasksFile, type ShareTasksVersion } from "./file";
+import { type ShareTasksVersion, shareTasksFile } from "./file";
 
 /**
  * How long this World must have seen a run before it may call it over: a
@@ -53,13 +53,15 @@ type UnboundRun = {
   taskId: string;
   by: Person;
   startedAt: number;
+  /** The claim's own id; absent for a run an older World claimed. */
+  claim: string | undefined;
   terminal: string;
 };
 
 /** One run as World saw it: naming its terminal makes it a new sight. */
 const runKey = (target: ShareTarget, id: string, run: ShareTaskRun) =>
   targetKey(target) +
-  factKey(id, run.by.world, run.startedAt, run.terminal ?? "");
+  factKey(id, run.by.world, run.startedAt, run.claim ?? "", run.terminal ?? "");
 
 /** Whether a run still goes on, as the container's core shows it. */
 const runLive = (live: LiveTerminals, task: ShareTask, run: ShareTaskRun) =>
@@ -81,12 +83,25 @@ export class ShareTaskWatch {
   private readonly watch: ShareFileWatch<ShareTasksFile>;
   private readonly runsSeen = new FirstSeen();
   private unbound: (ShareTarget & UnboundRun)[] = [];
+  /** Settles this World's own task attempts a read shows (`attempts.ts`). */
+  private attempts:
+    | ((
+        target: ShareTarget,
+        host: ShareHost,
+        read: ShareTasksVersion,
+      ) => Promise<ShareTasksVersion>)
+    | null = null;
 
   constructor(private readonly ports: ShareWatchPorts) {
     this.watch = new ShareFileWatch(ports, {
       what: "the share's tasks",
-      read: async (target, host) =>
-        this.settleRuns(target, host, await shareTasksFile.read(host)),
+      read: async (target, host) => {
+        const read = await shareTasksFile.read(host);
+        const settled = this.attempts
+          ? await this.attempts(target, host, read)
+          : read;
+        return this.settleRuns(target, host, settled);
+      },
       shown: (_target, version) => String(version.digest),
     });
   }
@@ -130,6 +145,11 @@ export class ShareTaskWatch {
     this.watch.stop();
   }
 
+  /** From now on each read first settles this World's own task attempts. */
+  settleAttemptsWith(attempts: NonNullable<ShareTaskWatch["attempts"]>): void {
+    this.attempts = attempts;
+  }
+
   /**
    * A run this World started whose terminal the file does not name yet (its
    * write met conflicts or got no answer): the next read writes it.
@@ -162,18 +182,24 @@ export class ShareTaskWatch {
             (each) =>
               each.taskId === task.id &&
               each.startedAt === run.startedAt &&
+              each.claim === run.claim &&
               samePerson(each.by, run.by),
           );
           if (started)
             return settled(task, {
               kind: "bind_run",
               startedAt: run.startedAt,
+              claim: run.claim,
               terminal: started.terminal,
             });
           // Only the very run this World has watched is cleared, not one
           // claimed or bound since the read.
           return over.has(runKey(target, task.id, run))
-            ? settled(task, { kind: "end_run", startedAt: run.startedAt })
+            ? settled(task, {
+                kind: "end_run",
+                startedAt: run.startedAt,
+                claim: run.claim,
+              })
             : task;
         }),
       },

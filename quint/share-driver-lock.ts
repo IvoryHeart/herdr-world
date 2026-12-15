@@ -10,8 +10,8 @@ import {
   BOX,
   DEV_A,
   DEV_B,
+  type TestClock,
   twoWorlds,
-  type WorldClock,
 } from "../server/src/share/testing/worlds";
 
 /**
@@ -21,7 +21,7 @@ import {
  * input check and compare-and-swap writes, on one fake shared container that
  * answers the real file scripts. Person 1 is Dev A, whose agent runs are the
  * model's `start`; person 2 is Dev B. A tick is one watch interval. Each
- * World has its own wall and elapsed clock (`WorldClock`): a tick moves all
+ * World has its own wall and elapsed clock (`TestClock`): a tick moves all
  * four, a jump moves one World's wall clock, and a doze moves both wall
  * clocks and only the other World's elapsed clock.
  */
@@ -126,7 +126,7 @@ const scenarios: Record<ShareDriverScenario, Step[]> = {
   renewedNeverLapses: [
     ...taken(1),
     { read: 2 },
-    ...ticks(3),
+    ...ticks(2),
     { read: 1 },
     { write: 1, act: "renew" },
     { read: 2 },
@@ -220,9 +220,8 @@ export async function replayShareDriver(scenario: ShareDriverScenario) {
   const setup = `${label} setup`;
   assert.equal(DRIVE_HOLD_MS, 3 * SHARE_FILE_WATCH_MS, `${setup}: HOLD`);
   assert.equal(DRIVE_LAPSE_MS, 6 * SHARE_FILE_WATCH_MS, `${setup}: LAPSE`);
-  const clockB: WorldClock = { now: 1_000, elapsed: 1_000 };
+  const clockB: TestClock = { now: 1_000, elapsed: 1_000 };
   const { box, clock, a, b } = twoWorlds([TASK], clockB);
-  clock.elapsed = 1_000;
   const clocks = { 1: clock, 2: clockB } as const;
   const worlds = { 1: a, 2: b } as const;
   const people = { 1: DEV_A, 2: DEV_B } as const;
@@ -241,7 +240,7 @@ export async function replayShareDriver(scenario: ShareDriverScenario) {
   const pass = (n: number, asleep?: Person) => {
     for (const p of [1, 2] as const) {
       clocks[p].now += n * SHARE_FILE_WATCH_MS;
-      if (p !== asleep) clocks[p].elapsed! += n * SHARE_FILE_WATCH_MS;
+      if (p !== asleep) clocks[p].elapsed += n * SHARE_FILE_WATCH_MS;
     }
   };
   /** A World's watch reads both files; a driver's also renews or releases. */

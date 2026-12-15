@@ -6,7 +6,7 @@
 import { afterEach, expect, test } from "bun:test";
 import type { ShareScope } from "../../../../shared/shareGrants";
 import { acceptedPair, stopPairs } from "../login/testing/pair";
-import { SHARED } from "./testing/worlds";
+import { SHARED, SHARED_TARGET } from "./testing/worlds";
 
 afterEach(stopPairs);
 
@@ -82,6 +82,7 @@ test("a stop that fails stays on the share, is tried again, and no one else is l
       id: "c-again",
       field: "create",
       connectionId: SHARED.id,
+      ...SHARED_TARGET,
       person: "dev-c@example.test",
       scopes: ["ask"],
     });

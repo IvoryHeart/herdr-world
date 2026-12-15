@@ -1,18 +1,18 @@
+import { describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mutateImplementation } from "./implementationMutation";
 import type { CoreSubjects } from "./herdr-core-runtime";
-import { validateTrace } from "./traces";
-import { describe, expect, test } from "bun:test";
 import {
   CoreProtocolFake,
   coreFaults,
   replayCore,
   validateCoreTrace,
 } from "./herdr-core-runtime";
-import { expectObservationMismatch } from "./observations";
 import { coreReplayWitness } from "./herdr-core-verification";
+import { mutateImplementation } from "./implementationMutation";
+import { expectObservationMismatch } from "./observations";
+import { validateTrace } from "./traces";
 
 test("only publication replay materialization narrows actions; exhaustive source and other faults stay intact", () => {
   const source = "module synthetic { action step = any { connect, replace } }";

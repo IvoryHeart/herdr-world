@@ -9,8 +9,8 @@
  */
 import type { ContainerCoreConnectionProfile } from "../../connections/container-profile";
 import type { ShareHostCatalogue } from "../../features/containers/share-host";
-import type { SharedRouteService } from "../login/routes";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
+import type { SharedRouteService } from "../login/routes";
 
 /** A host's name has at most 80 characters (`profile-fields.ts`); this much is a person's. */
 const NAME_LENGTH = 28;

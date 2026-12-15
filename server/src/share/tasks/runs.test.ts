@@ -46,6 +46,7 @@ test("the owner's run starts in the task's worktree and records its terminal", a
     by: DEV_A,
     help: false,
     startedAt: 1_000,
+    claim: expect.stringMatching(/^[a-z0-9]{16}$/),
   });
   await claim.started("share-box:7");
   expect((await runOf(box))?.terminal).toBe("share-box:7");
@@ -89,6 +90,7 @@ test("two Worlds claiming at once: compare-and-swap lets exactly one run", async
       kind: "claim_run",
       help: true,
       at: 999,
+      claim: "devbclaim0",
     });
     if (!("task" in outcome) || !outcome.task) throw new Error("no claim");
     box.text = serializeShareTasksFile({
@@ -181,4 +183,48 @@ test("two claims that read the same digest: one is written, the other meets a co
     }),
   });
   expect((await runOf(box))?.by).toEqual(won === 0 ? DEV_A : DEV_B);
+});
+
+test("a late bind or end of an old claim never touches a new claim made at the same time", async () => {
+  const { a, b, box } = await sharedTask();
+  const old = await a.runs.claim(BOX, "t-aaaa1111", false);
+  await settleShareTaskRun(old, { status: "failed", message: "no claude" });
+  // Dev B claims on the same clock reading, and so does Dev A again.
+  const theirs = await b.runs.claim(BOX, "t-aaaa1111", true);
+  const taken = await runOf(box);
+  expect(taken).toMatchObject({ by: DEV_B, startedAt: 1_000 });
+  await old.started("share-box:9");
+  await old.failed("a late reply");
+  await a.observe(["share-box:9"]);
+  expect(await runOf(box)).toEqual(taken);
+  await settleShareTaskRun(theirs, { status: "failed", message: "x" });
+  const mine = await a.runs.claim(BOX, "t-aaaa1111", false);
+  const again = await runOf(box);
+  expect(again).toMatchObject({ by: DEV_A, startedAt: 1_000 });
+  expect(again?.claim).not.toBe(taken?.claim);
+  await old.started("share-box:9");
+  await old.failed("a late reply");
+  await a.observe(["share-box:9"]);
+  expect(await runOf(box)).toEqual(again);
+  // The claim's own start still binds it.
+  await mine.started("share-box:10");
+  expect((await runOf(box))?.terminal).toBe("share-box:10");
+});
+
+test("a start whose terminal may still run keeps its claim, bound to that terminal", async () => {
+  const { a, b, box } = await sharedTask();
+  const claim = await a.runs.claim(BOX, "t-aaaa1111", false);
+  await settleShareTaskRun(claim, {
+    status: "uncertain",
+    message: "core did not confirm the agent ended",
+    held_terminal: "share-box:11",
+  });
+  expect(await runOf(box)).toMatchObject({
+    by: DEV_A,
+    terminal: "share-box:11",
+  });
+  // Nobody else starts in the task's worktree meanwhile.
+  await expect(b.runs.claim(BOX, "t-aaaa1111", true)).rejects.toThrow(
+    "Dev A is running this task",
+  );
 });

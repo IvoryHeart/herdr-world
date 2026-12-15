@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { creationFixture, type CreationSubjects } from "./creation-fixture";
+import { type CreationSubjects, creationFixture } from "./creation-fixture";
 import * as defaults from "./creation-subjects";
 import { observe } from "./observations";
 import type { TraceState } from "./replay";

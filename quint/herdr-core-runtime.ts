@@ -1,13 +1,14 @@
 export {
   coreFaults,
-  coreWitnesses,
   coreImplementationFaults,
+  coreWitnesses,
 } from "./herdr-core-cases";
+
 import assert from "node:assert/strict";
-import { observe } from "./observations";
-import * as productionSubjects from "./herdr-core-subjects";
-import { CoreWatchReplay, type Frame } from "./herdr-core-observe";
 import type { CoreEventLine } from "../server/src/herdr-core/client";
+import { CoreWatchReplay, type Frame } from "./herdr-core-observe";
+import * as productionSubjects from "./herdr-core-subjects";
+import { observe } from "./observations";
 
 /** The production modules a replay drives; mutant bundles replace them. */
 export type CoreSubjects = typeof productionSubjects;

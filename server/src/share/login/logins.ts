@@ -9,12 +9,13 @@
  * login key, the listener closing or World stopping ends them all at once
  * and kills their processes; a container that stops ends its own.
  */
+
+import { shareLoginArgv } from "../../containers/share-container";
 import {
   addShareLogin,
   type KeyRun,
   removeShareLogin,
 } from "../../containers/share-keys";
-import { shareLoginArgv } from "../../containers/share-container";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord } from "../../storage/share-store";
 import { type AdmittedCall, PeerRefusal } from "../peer/handler";

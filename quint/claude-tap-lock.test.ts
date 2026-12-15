@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { replayTapLockSchedule, tapBoundaries } from "./claude-tap-lock";
 import { claudeTapLockFixture } from "../shared/testing/claude-tap-lock-fixture";
+import { replayTapLockSchedule, tapBoundaries } from "./claude-tap-lock";
 
 for (const boundary of tapBoundaries) {
   for (const stopped of [false, true]) {

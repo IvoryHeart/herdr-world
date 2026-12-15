@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { replayRuntimeControl, type ControlState } from "./runtime-control";
+import { type ControlState, replayRuntimeControl } from "./runtime-control";
 import { parseTrace } from "./traces";
 
 const initial: ControlState = {

@@ -9,6 +9,7 @@
  */
 
 import { counter, fields, line, ShareFileError } from "./shareFields";
+import { shareRepositoryName } from "./shareRepository";
 
 /** Bounds of one tasks file: a longer file or field is refused, never cut. */
 export const SHARE_TASK_LIMITS = {
@@ -56,7 +57,15 @@ export type ShareTaskRun = {
   help: boolean;
   terminal?: string;
   startedAt: number;
+  /**
+   * The claim's own id: only the World that made this very claim, as its
+   * claimant, binds or ends it. Absent in runs an older World recorded.
+   */
+  claim?: string;
 };
+
+/** A run claim's id, as `claim` holds it. */
+const SHARE_RUN_CLAIM = /^[a-z0-9]{8,32}$/;
 
 /** One task: its owner, a pending handover, its helpers and its run. */
 export type ShareTask = {
@@ -70,6 +79,12 @@ export type ShareTask = {
   branch: string;
   /** `/workspace/tasks/<id>`: the task's own worktree (D4). */
   worktree: string;
+  /**
+   * The owner's World recorded this attempt before git made the branch and
+   * worktree, from the repository named: only that World finishes it, or
+   * takes back exactly this attempt's branch and worktree.
+   */
+  creating?: { repository: string };
   run?: ShareTaskRun;
   /** Raised by every change to this task; a command names the one it saw. */
   revision: number;
@@ -156,9 +171,15 @@ function parseRun(value: unknown): ShareTaskRun | null {
     !counter(item.startedAt)
   )
     return null;
-  const { help, terminal, startedAt } = item;
-  if (terminal === undefined) return { by, help, startedAt };
-  return line(terminal, 256) ? { by, help, terminal, startedAt } : null;
+  const { help, terminal, startedAt, claim } = item;
+  if (
+    claim !== undefined &&
+    (typeof claim !== "string" || !SHARE_RUN_CLAIM.test(claim))
+  )
+    return null;
+  const run = { by, help, startedAt, ...(claim ? { claim } : {}) };
+  if (terminal === undefined) return run;
+  return line(terminal, 256) ? { ...run, terminal } : null;
 }
 
 /** Why a task is not one, or the task. */
@@ -193,6 +214,15 @@ function parseTask(value: unknown): ShareTask | string {
     return `task ${id} has a helper that is not a person`;
   const offer = item.offer === undefined ? undefined : parseOffer(item.offer);
   const run = item.run === undefined ? undefined : parseRun(item.run);
+  const creating =
+    item.creating === undefined ? undefined : fields(item.creating);
+  if (
+    creating === null ||
+    (creating !== undefined &&
+      (typeof creating.repository !== "string" ||
+        !shareRepositoryName(creating.repository)))
+  )
+    return `task ${id} has no valid creation`;
   if (offer === null) return `task ${id} has no valid offer`;
   if (run === null) return `task ${id} has no valid run`;
   if (!counter(item.revision)) return `task ${id} has no valid revision`;
@@ -206,6 +236,9 @@ function parseTask(value: unknown): ShareTask | string {
     branch: item.branch,
     worktree: item.worktree,
     ...(run ? { run } : {}),
+    ...(creating
+      ? { creating: { repository: String(creating.repository) } }
+      : {}),
     revision: item.revision,
   };
 }

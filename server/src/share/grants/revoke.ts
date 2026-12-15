@@ -7,8 +7,8 @@
  */
 import { REVOKE_NOTE } from "../../../../shared/shareGrants";
 import type { ShareChange, ShareRecord } from "../../storage/share-store";
-import type { PeerListener } from "../peer/listener";
 import type { ShareLogins } from "../login/logins";
+import type { PeerListener } from "../peer/listener";
 import type { PeerSessions } from "../peer/sessions";
 import type { ShareCommand } from "./command";
 import type { ShareOutcome } from "./commands";

@@ -9,8 +9,9 @@
  * first (the whole new history, not only its tip). The branch moves only if
  * it still names the commit read for the preview; World never forces it.
  */
-import { findingsReason, refuseFindings, withStaged } from "./copy-in";
+
 import type { CopyInPorts } from "./copy-in";
+import { findingsReason, refuseFindings, withStaged } from "./copy-in";
 import type { CopyProcess } from "./copy-process";
 import { refuse, textOf } from "./copy-step";
 import {

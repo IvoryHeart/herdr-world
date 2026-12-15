@@ -13,6 +13,8 @@ import {
   uncommittedCount,
   uncommittedWords,
 } from "./container-checkout";
+import type { CopyProcess } from "./copy-process";
+import { refuse, textOf } from "./copy-step";
 import { MAX_COPY_FILE_BYTES } from "./file-source";
 import {
   containerGit,
@@ -20,8 +22,6 @@ import {
   type GitRunner,
   QUIET_WRITE,
 } from "./git-history";
-import type { CopyProcess } from "./copy-process";
-import { refuse, textOf } from "./copy-step";
 import { COPY_IN_PATHS, type CopyTarget, pairBoxExec } from "./pair-box-copy";
 import { MAX_BUNDLE_BYTES } from "./repository-source";
 

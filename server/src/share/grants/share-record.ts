@@ -19,8 +19,8 @@ import {
   type ShareScope,
 } from "../../../../shared/shareGrants";
 import { type Person, parsePerson } from "../../../../shared/shareTasks";
-import { keyFingerprint, parseHostKey } from "../../containers/public-keys";
 import { asRecord } from "../../containers/engine-call";
+import { keyFingerprint, parseHostKey } from "../../containers/public-keys";
 import type { ShareChange, ShareRecord } from "../../storage/share-store";
 
 export const NOT_STORED = "World couldn't save the change, so it made none.";

@@ -85,6 +85,10 @@ export type FeatureKernel = Readonly<
       /** Lists other people's questions in this World's Post office. */
       showLetters(asks: import("../world/shared-ask").OutsideAsks): void;
       lettersChanged(): void;
+      /** Records where each new question was asked (a shared container's instance). */
+      askProvenance(
+        keys: (asker: import("../world/world-ledger").CliActor) => string[],
+      ): void;
     };
   }
 >;
@@ -139,6 +143,7 @@ export function featureKernel(
       routes: rpc.coreControl?.sharedRoutes,
       showLetters: (asks) => rpc.worldCli.showOutsideAsks(asks),
       lettersChanged: () => rpc.worldCli.peersChanged(),
+      askProvenance: (keys) => rpc.worldCli.recordAskProvenance(keys),
     },
   });
 }

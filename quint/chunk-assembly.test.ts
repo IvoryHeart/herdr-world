@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { Bridge } from "../web/src/api";
 import {
-  replayChunkAssembly,
-  type AssemblyState,
   type AssemblyCell,
+  type AssemblyState,
+  replayChunkAssembly,
 } from "./chunk-assembly";
 import { ObservationMismatch } from "./observations";
 import { parseTrace } from "./traces";
+
 const empty: AssemblyCell = {
   phase: "empty",
   next: 0,

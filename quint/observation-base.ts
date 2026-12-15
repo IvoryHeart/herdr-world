@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { WorldObservation } from "../server/src/world/observation-v1";
 import type { WorldSnapshotResult } from "../server/src/world/snapshot";
-import { WorldRuntimeStore } from "../web/src/world/runtimeStore";
 import type {
   BridgeControlMsg,
   BridgeHello,
   ConnectionStatus,
 } from "../web/src/api";
-import type { TraceState } from "./replay";
-import { observe } from "./observations";
+import { WorldRuntimeStore } from "../web/src/world/runtimeStore";
 import { syntheticBridge } from "./bridge-fixture";
+import { observe } from "./observations";
+import type { TraceState } from "./replay";
 
 export type BaseState = {
   inc: number;

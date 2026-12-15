@@ -5,8 +5,8 @@ import type {
   BindingFence,
   SourceBinding,
 } from "../server/src/world/binding-types";
-import type { TraceState } from "./replay";
 import { observe } from "./observations";
+import type { TraceState } from "./replay";
 
 export type BindingModelState = {
   policy: "board" | "appearance";

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { replayRangerRecovery, type RecoveryState } from "./ranger-recovery";
-import { parseTrace } from "./traces";
 import { openTaskStorage } from "../server/src/assistant/task-storage";
+import { type RecoveryState, replayRangerRecovery } from "./ranger-recovery";
+import { parseTrace } from "./traces";
+
 function trace(replacement?: string) {
   let recovery: RecoveryState = {
     captured: false,

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import {
+  type MoveState,
   moveMismatches,
   replayMove,
   validateMoveTrace,
-  type MoveState,
 } from "./agent-move";
 import { expectObservationMismatch } from "./observations";
 

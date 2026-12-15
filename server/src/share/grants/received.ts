@@ -15,7 +15,6 @@ import { callPeer, type PeerSend, type PeerTarget } from "../peer/client";
 import type { ShareCommand } from "./command";
 import type { ShareOutcome, StoreShare } from "./commands";
 import type { ShareHistory } from "./history";
-import type { SharedHosts } from "./shared-hosts";
 import {
   boxOf,
   changeOf,
@@ -24,6 +23,7 @@ import {
   revokedChange,
   type ShareTerms,
 } from "./share-record";
+import type { SharedHosts } from "./shared-hosts";
 
 export type ReceivedSharePorts = {
   shares: Pick<SharesPort, "get">;

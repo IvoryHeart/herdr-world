@@ -23,6 +23,10 @@ import {
   samePerson,
   type ShareTasksAt,
 } from "./shareTasks";
+import type {
+  ShareDriverOffer,
+  SharedTerminalActions,
+} from "./shareDriverRules";
 
 /** Bounds of one drivers file: more is refused, never cut. */
 export const SHARE_DRIVER_LIMITS = {
@@ -94,7 +98,17 @@ export type PublishedSharedTerminal = Omit<SharedTerminal, "driver"> & {
 export type ShareDriversAt = Pick<
   ShareTasksAt,
   "connection_id" | "generation" | "state" | "as_of" | "reason"
-> & { terminals: PublishedSharedTerminal[] };
+> & {
+  terminals: PublishedSharedTerminal[];
+  /**
+   * What this World's person may do in each terminal the service knows
+   * (live or recorded), as the service decides it; empty unless ready.
+   */
+  actions: SharedTerminalActions[];
+};
+
+/** The most terminals one container's published actions name. */
+export const SHARE_ACTION_TERMINALS = 128;
 
 /** What World publishes as `share_drivers`; "you" is `share_tasks.me`. */
 export type WorldShareDrivers = { hosts: ShareDriversAt[] };
@@ -244,6 +258,54 @@ export const emptyShareDriversFile = (): ShareDriversFile => ({
   terminals: [],
 });
 
+const reasonOrNull = (value: unknown): value is string | null =>
+  value === null || (typeof value === "string" && value.length <= 400);
+
+function parseOffer(value: unknown): ShareDriverOffer | null {
+  const item = fields(value);
+  const kind = item?.kind;
+  if (kind === "release" || kind === "agree" || kind === "withdraw")
+    return { kind };
+  const scopes = parseDriveScopes(item?.scopes);
+  return kind === "take" && scopes ? { kind, scopes } : null;
+}
+
+function parseActions(value: unknown): SharedTerminalActions[] | null {
+  if (!Array.isArray(value) || value.length > SHARE_ACTION_TERMINALS)
+    return null;
+  const actions: SharedTerminalActions[] = [];
+  for (const each of value) {
+    const item = fields(each);
+    const input = fields(item?.input);
+    const offers = Array.isArray(item?.offers)
+      ? item.offers.map(parseOffer)
+      : null;
+    if (
+      !item ||
+      !isSharedTerminal(item.terminal) ||
+      !offers ||
+      offers.some((offer) => offer === null) ||
+      !reasonOrNull(item.why_not) ||
+      !input ||
+      !reasonOrNull(input.prompt) ||
+      !reasonOrNull(input.approve) ||
+      !reasonOrNull(input.keys)
+    )
+      return null;
+    actions.push({
+      terminal: item.terminal,
+      offers: offers as ShareDriverOffer[],
+      why_not: item.why_not,
+      input: {
+        prompt: input.prompt,
+        approve: input.approve,
+        keys: input.keys,
+      },
+    });
+  }
+  return actions;
+}
+
 function parseDriversAt(value: unknown): ShareDriversAt | null {
   const item = fields(value);
   if (
@@ -256,12 +318,15 @@ function parseDriversAt(value: unknown): ShareDriversAt | null {
     return null;
   const terminals = parseTerminals(item.terminals, parsePublishedDriver);
   if (typeof terminals === "string") return null;
+  const actions = parseActions(item.actions);
+  if (!actions) return null;
   return {
     connection_id: item.connection_id,
     generation: item.generation,
     state: item.state,
     as_of: item.as_of,
     terminals,
+    actions,
     ...(typeof item.reason === "string" ? { reason: item.reason } : {}),
   };
 }

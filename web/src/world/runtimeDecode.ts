@@ -1,6 +1,6 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
 import { parseWorldShareContainers } from "../../../shared/shareContainers";
-import { publishedShares } from "../../../shared/shareGrants";
+import { parseShareInvite, publishedShares } from "../../../shared/shareGrants";
 import { parseWorldShareTasks } from "../../../shared/shareTasks";
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
@@ -379,6 +379,7 @@ export function parseWorldSnapshotResult(
   const harnesses = parseWorldHarnesses(item.harnesses);
   const shareTasks = parseWorldShareTasks(item.share_tasks);
   const shares = publishedShares(item.shares);
+  const shareInvite = parseShareInvite(item.share_invite);
   const shareContainers = parseWorldShareContainers(item.share_containers);
   const sections = parseTownSections(item.sections);
   return {
@@ -412,6 +413,7 @@ export function parseWorldSnapshotResult(
     ...(shareTasks ? { shareTasks } : {}),
     shareDrivers: item.share_drivers,
     ...(shares ? { shares } : {}),
+    ...(shareInvite ? { shareInvite } : {}),
     ...(shareContainers ? { shareContainers } : {}),
     ...(sections ? { sections } : {}),
     commands: parseWorldCommands(item.commands),
@@ -446,6 +448,7 @@ export function keepPublished(
       | "shareTasks"
       | "shareDrivers"
       | "shares"
+      | "shareInvite"
       | "shareContainers"
       | "sections",
   >(
@@ -466,6 +469,7 @@ export function keepPublished(
     shareTasks: keep("shareTasks"),
     shareDrivers: keep("shareDrivers"),
     shares: keep("shares"),
+    shareInvite: keep("shareInvite"),
     shareContainers: keep("shareContainers"),
     sections: keep("sections"),
     appearance: keepAppearance(before.appearance, next.appearance),
@@ -489,5 +493,6 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.shareTasks === before.shareTasks &&
   next.shareDrivers === before.shareDrivers &&
   next.shares === before.shares &&
+  next.shareInvite === before.shareInvite &&
   next.shareContainers === before.shareContainers &&
   next.sections === before.sections;

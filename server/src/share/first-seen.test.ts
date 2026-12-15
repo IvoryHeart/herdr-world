@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { factKey, FirstSeen } from "./first-seen";
+import { FirstSeen, factKey } from "./first-seen";
 
 test("a fact ages from this World's first sight of it", () => {
   const seen = new FirstSeen();

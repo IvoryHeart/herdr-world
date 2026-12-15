@@ -17,13 +17,14 @@ import {
   SHARE_TASK_ID,
   type ShareTask,
 } from "../../../../shared/shareTasks";
-import { SharedRunRefused } from "../run-env";
-import type { ShareTaskPorts } from "./commands";
 import { plainError } from "../change";
+import { recordShareChange } from "../history";
+import { randomName } from "../random-name";
+import { SharedRunRefused } from "../run-env";
 import type { ShareHost } from "../state-file";
 import type { ShareTarget } from "../target";
+import type { ShareTaskPorts } from "./commands";
 import { shareTasksFile } from "./file";
-import { recordShareChange } from "../history";
 
 /** A run World claimed on a task: where it starts, and how it settles. */
 export type ShareTaskRunClaim = {
@@ -92,6 +93,8 @@ export function createShareTaskRuns(ports: RunPorts) {
         throw new SharedRunRefused(plainError(error));
       });
       const startedAt = ports.now();
+      // This attempt's own claim: a bind or end of another never matches it.
+      const claimId = randomName(16);
       const update = await shareTasksFile.update(host, (file) => {
         const task = file.tasks.find((each) => each.id === taskId);
         if (!task) return { refused: "That task no longer exists." };
@@ -99,6 +102,7 @@ export function createShareTaskRuns(ports: RunPorts) {
           kind: "claim_run",
           help,
           at: startedAt,
+          claim: claimId,
         });
         if ("refused" in outcome) return outcome;
         const claimed = outcome.task!;
@@ -151,6 +155,7 @@ export function createShareTaskRuns(ports: RunPorts) {
           const why = await settle(host, at, taskId, me, {
             kind: "bind_run",
             startedAt,
+            claim: claimId,
             terminal,
           }).then(
             (update) =>
@@ -159,7 +164,13 @@ export function createShareTaskRuns(ports: RunPorts) {
           );
           if (why === null) return;
           // The run is live: the watch names its terminal on its next read.
-          ports.watch.bindLater(at, { taskId, by: me, startedAt, terminal });
+          ports.watch.bindLater(at, {
+            taskId,
+            by: me,
+            startedAt,
+            claim: claimId,
+            terminal,
+          });
           ports.log(`A share run's terminal is not recorded yet: ${why}`);
         },
         async failed(reason) {
@@ -169,6 +180,7 @@ export function createShareTaskRuns(ports: RunPorts) {
           await settle(host, at, taskId, me, {
             kind: "end_run",
             startedAt,
+            claim: claimId,
           }).catch((error) =>
             ports.log(
               `A share run's claim was not given back: ${plainError(error)}`,
@@ -206,10 +218,18 @@ export async function claimShareTaskRun(
 /** Settle a claim with the launch's outcome: its terminal, or why it failed. */
 export async function settleShareTaskRun(
   claim: ShareTaskRunClaim | null,
-  outcome: { status: string; terminal_id?: string; message?: string },
+  outcome: {
+    status: string;
+    terminal_id?: string;
+    held_terminal?: string;
+    message?: string;
+  },
 ): Promise<void> {
   if (!claim) return;
   if (outcome.terminal_id) return claim.started(outcome.terminal_id);
+  // A terminal that may still live keeps the claim, bound to it, until the
+  // watch sees it end: nobody else starts in that worktree meanwhile.
+  if (outcome.held_terminal) return claim.started(outcome.held_terminal);
   // An uncertain start keeps its claim; the watch clears it if no terminal shows.
   if (outcome.status === "failed")
     return claim.failed(outcome.message ?? "the start failed");

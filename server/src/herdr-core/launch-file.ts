@@ -51,11 +51,23 @@ export const coreLaunchFileArgv = (argv: readonly string[]): string[] => [
 ];
 
 /**
+ * A launch file was not handed over and core did not confirm the terminal
+ * ended: it may still run, so its start is uncertain, never failed.
+ */
+export class CoreLaunchFileUncertain extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CoreLaunchFileUncertain";
+  }
+}
+
+/**
  * Hands a terminal World just started its per-launch file: core keeps it
  * beside the terminal (`terminal.put`) and removes it with the terminal,
  * and its path is typed as the line the launch waits for. When either
  * fails the terminal is ended, so nothing runs without its file; the
- * error says which step failed, never what the file holds.
+ * error says which step failed, never what the file holds. When core does
+ * not confirm that end either, `CoreLaunchFileUncertain` says so.
  */
 export async function keepCoreLaunchFile(
   client: Pick<CoreClient, "put" | "sendText" | "kill">,
@@ -64,10 +76,18 @@ export async function keepCoreLaunchFile(
 ): Promise<void> {
   const what = file.name === CORE_LAUNCH_FILE_NAME ? "MCP file" : "launch file";
   const end = (step: string) => async (error: unknown) => {
-    await client.kill(address).catch(() => undefined);
-    throw new Error(
-      `herdr-core could not ${step}, so the agent was ended: ${(error as Error).message}`,
+    const ended = await client.kill(address).then(
+      () => true,
+      () => false,
     );
+    const why = (error as Error).message;
+    throw ended
+      ? new Error(
+          `herdr-core could not ${step}, so the agent was ended: ${why}`,
+        )
+      : new CoreLaunchFileUncertain(
+          `herdr-core could not ${step}, and did not confirm the agent ended: ${why}`,
+        );
   };
   const put = await client
     .put(address, file.name, new TextEncoder().encode(file.content))

@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
-import { decodeItf } from "./replay";
-import { expectObservationMismatch } from "./observations";
 import { runVerificationPool } from "../scripts/verification-pool";
 import {
-  coreFaults,
-  coreWitnesses,
-  coreImplementationFaults,
-  replayCore,
-  validateCoreTrace,
   type CoreSubjects,
   type CoreTraceState,
+  coreFaults,
+  coreImplementationFaults,
+  coreWitnesses,
+  replayCore,
+  validateCoreTrace,
 } from "./herdr-core-runtime";
+import { expectObservationMismatch } from "./observations";
+import { decodeItf } from "./replay";
 
 /** Faults of the observe and typing families, searched in their own simulation. */
 const observeFaults: ReadonlySet<string> = new Set([

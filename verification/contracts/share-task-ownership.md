@@ -62,8 +62,12 @@ the owner.
 
 ## Limits
 
-Sampling, not exhaustive. One task and two people are modelled, with one
-launch attempt in flight per person; more tasks are independent entries in
+Sampling, not exhaustive. The model's claim id is the tasks file's
+`run.claim` (a random id a bind or end must match). A task written before its
+worktree exists (`creating`, settled later) is not modelled: it has no run
+until it is settled, and its settlement is covered by
+`server/src/share/tasks/commands.test.ts`. One task and two people are
+modelled, with one launch attempt in flight per person; more tasks are independent entries in
 one file under the same compare-and-swap, covered by unit tests. Create and
 remove are covered by unit tests (`server/src/share/tasks/commands.test.ts`),
 not the model. A launch whose outcome stays unknown and whose terminal never

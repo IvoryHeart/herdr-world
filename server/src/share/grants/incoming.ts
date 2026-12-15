@@ -12,13 +12,13 @@ import {
 } from "../../../../shared/shareTasks";
 import { keyFingerprint, parseLoginKey } from "../../containers/public-keys";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
+import type { ShareLogins } from "../login/logins";
 import {
   type AcceptParams,
   type AdmittedCall,
   type PeerOperations,
   PeerRefusal,
 } from "../peer/handler";
-import type { ShareLogins } from "../login/logins";
 import { type Containment, mayHaveStarted } from "./containment";
 import type { ShareHistory } from "./history";
 import { boxOf, changeOf, revokedChange, shareTerms } from "./share-record";

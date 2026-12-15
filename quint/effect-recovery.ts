@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { effectFixture, OWNER } from "../server/src/effects/testing/fixture";
 import {
   createEffectRunner,
   EffectExecutionStopped,
 } from "../server/src/effects/runner";
+import { effectFixture, OWNER } from "../server/src/effects/testing/fixture";
 import type { EffectRecovery } from "../server/src/storage/world-protocol";
-import { observe } from "./observations";
 import { openWorldWriter } from "../server/src/storage/world-writer";
+import { observe } from "./observations";
 import type { TraceState } from "./replay";
 
 export const effectActions = [

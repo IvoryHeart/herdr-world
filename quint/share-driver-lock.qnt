@@ -208,7 +208,8 @@ module share_driver_lock {
   action renew(p: int): bool = {
     val f = seen.get(p)
     all {
-      f.driver == p, holds.get(p),
+      // A lock found out of time is dropped, not renewed: take it again.
+      f.driver == p, maySend(p),
       f.forRun == running, mayDrive(f, p),
       write(p, { ...f, beat: rev + 1 }, true, true, true),
     }
@@ -279,7 +280,7 @@ module share_driver_lock {
 
   run renewedNeverLapsesTest =
     init.then(read(1)).then(take(1)).then(read(2))
-      .then(3.reps(_ => tick)).then(read(1)).then(renew(1)).then(read(2))
+      .then(2.reps(_ => tick)).then(read(1)).then(renew(1)).then(read(2))
       .then(3.reps(_ => tick)).then(read(2)).then(take(2)).fail()
 
   run takeRaceOneWinsTest =

@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import {
-  replayCreationFlow,
-  type CreationState,
   type CreationRequest,
+  type CreationState,
+  replayCreationFlow,
 } from "./creation-flow";
 import { parseTrace } from "./traces";
+
 const empty: CreationRequest = {
   phase: "idle",
   attempt: 0,

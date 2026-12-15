@@ -3,7 +3,7 @@ import { WorldSnapshotAdmission } from "../server/src/terminal/world-snapshot-ad
 import { sendWorldSnapshotReply } from "../server/src/terminal/world-snapshot-reply";
 import { WORLD_SNAPSHOT_CHUNK_CHARACTERS } from "../shared/worldSnapshotChunks";
 import { WorldRuntimeStore } from "../web/src/world/runtimeStore";
-import { syntheticBridge, SyntheticSocket } from "./bridge-fixture";
+import { SyntheticSocket, syntheticBridge } from "./bridge-fixture";
 
 function response() {
   return {

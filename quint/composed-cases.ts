@@ -1,11 +1,11 @@
+import { identityScenarios } from "./agent-identity";
 import { moveMismatches, moveWitnesses } from "./agent-move";
 import { coreWitnesses } from "./herdr-core-runtime";
 import { seenMismatches, seenWitnesses } from "./herdr-core-seen";
-import type { Model } from "./traces";
-import { writePathScenarios } from "./world-write-path";
-import { identityScenarios } from "./agent-identity";
 import { shareDriverScenarios } from "./share-driver-lock";
 import { shareTaskScenarios } from "./share-task-ownership";
+import type { Model } from "./traces";
+import { writePathScenarios } from "./world-write-path";
 
 // Composed cases have dedicated replay/exploration runners.
 export const composedCases = [

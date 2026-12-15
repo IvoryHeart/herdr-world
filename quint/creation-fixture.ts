@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import * as defaults from "./creation-subjects";
 import { syntheticBridge } from "./bridge-fixture";
+import * as defaults from "./creation-subjects";
 export type CreationSubjects = typeof defaults;
 export function creationFixture(subjects = defaults) {
   const {

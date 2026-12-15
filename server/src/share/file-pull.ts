@@ -14,9 +14,9 @@ import type { CopyInPorts } from "./copy-in";
 import { isFullPath, isPlainName } from "./copy-in-items";
 import { CopyInError, errorCode, refuse } from "./copy-step";
 import { sha256Of } from "./file-source";
-import { type PinnedFolder, pinFolder } from "./pinned-folder";
 import { COPY_IN_PATHS } from "./pair-box-copy";
 import type { PairBoxUpdate } from "./pair-box-update";
+import { type PinnedFolder, pinFolder } from "./pinned-folder";
 import type {
   FileChange,
   FilePullExpected,

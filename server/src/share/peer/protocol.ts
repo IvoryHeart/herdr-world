@@ -45,6 +45,14 @@ export const PEER_LIMITS = {
   timeoutMs: 15_000,
 } as const;
 
+/** How much of one question crosses, and how much the other World keeps. */
+export const LETTER_TEXT = {
+  question: 4_000,
+  options: 12,
+  option: 400,
+  name: 80,
+} as const;
+
 const PREFIX = "/peer/v1/";
 
 export const peerPath = (uid: string, call: PeerCall): string =>

@@ -39,7 +39,13 @@ function world(
   const limits = createDriveLimits(
     createShareConnections({ shares, coreList: () => [profile] }),
   );
-  const at = shareWorld(fakeContainer(), me, { now: 0 }, [], limits);
+  const at = shareWorld(
+    fakeContainer(),
+    me,
+    { now: 0, elapsed: 0 },
+    [],
+    limits,
+  );
   const submit = async (command: ShareDriverCommand) => {
     await at.observe([TERMINAL]);
     return at.driving.commands.submit(command);

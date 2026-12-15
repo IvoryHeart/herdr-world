@@ -17,24 +17,27 @@ import type { PeerAsk } from "../../world/ask-peers";
 import { type OutsideAsks, SHARED_ASKS } from "../../world/shared-ask";
 import type { IdentityAdapter } from "../identity/identity";
 import { callPeer, type PeerReply, type PeerSend } from "../peer/client";
+import { LETTER_TEXT, PEER_LIMITS } from "../peer/protocol";
 import { CONTROL } from "../peer/questions";
-import { PEER_LIMITS } from "../peer/protocol";
 
 /** @internal */
 export const LETTER_LIMITS = {
   pollMs: 15_000,
   /** How long questions stay listed while their World doesn't answer. */
   keptMs: 60_000,
-  question: 4_000,
-  options: 12,
-  option: 400,
-  name: 80,
+  ...LETTER_TEXT,
 } as const;
 
 /** An id as a ledger makes it; nothing that could name something else. */
 const ASK_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-/** The share, the revision of its grant the question was read under, and the question. */
-const LETTER_ID = /^share~(s-[a-z0-9]+)~(\d{1,15})~([a-z0-9][a-z0-9_-]{0,63})$/;
+/**
+ * The share, the revision of its grant here the question was read under, the
+ * sharer's terms (their revision) it was listed with, and the question.
+ */
+const LETTER_ID =
+  /^share~(s-[a-z0-9]+)~(\d{1,15})~(\d{1,15})~([a-z0-9][a-z0-9_-]{0,63})$/;
+/** Where the next page of their list starts. */
+const CURSOR = /^\d{1,15}:[a-z0-9][a-z0-9_-]{0,63}$/;
 
 /** Characters that act instead of being read: controls and text-direction overrides. */
 const ACTING = new RegExp(
@@ -63,6 +66,7 @@ const oneLine = (value: unknown, length: number): string | null =>
 /** One question as their World listed it, or null when it is not one. */
 function letter(
   share: ShareRecord,
+  terms: number,
   value: unknown,
   home: PeerAsk["home"],
 ): PeerAsk | null {
@@ -84,7 +88,7 @@ function letter(
     oneLine(actor?.label, LETTER_LIMITS.name);
   const options = Array.isArray(row.options) ? row.options : [];
   return {
-    id: `share~${share.uid}~${share.revision}~${row.id}`,
+    id: `share~${share.uid}~${share.revision}~${terms}~${row.id}`,
     at: row.at,
     // Their World may have verified the asker; this one has not.
     actor: { label: asked ?? "An agent", verified: false },
@@ -97,8 +101,17 @@ function letter(
   };
 }
 
-/** Questions as read under one revision of the share. */
-type Letters = { at: number; revision: number; asks: PeerAsk[] };
+/**
+ * Questions as read under one revision of the share here and the sharer's
+ * terms, by the read that started as `seq`.
+ */
+type Letters = {
+  at: number;
+  revision: number;
+  terms: number;
+  seq: number;
+  asks: PeerAsk[];
+};
 
 export function createShareLetters(ports: {
   shares: Pick<SharesPort, "get" | "list">;
@@ -113,6 +126,8 @@ export function createShareLetters(ports: {
   let shown = "[]";
   let stopped = false;
   let timer: { cancel(): void } | null = null;
+  /** Each read's number, in the order they started. */
+  let reads = 0;
 
   /** Whether this person may read and answer there, as far as World knows. */
   const open = (share: ShareRecord | null): share is ShareRecord =>
@@ -148,13 +163,59 @@ export function createShareLetters(ports: {
       : { kind: "unreachable", why: "This share has no computer yet." };
   };
 
+  /**
+   * Every page of their list, under one set of terms; null when a page
+   * didn't come, or the terms changed between pages.
+   */
+  async function pages(
+    share: ShareRecord,
+  ): Promise<{ terms: number; asks: unknown[] } | PeerReply> {
+    const asks: unknown[] = [];
+    let terms: number | null = null;
+    let after: string | null = null;
+    // Each page holds at least one question: never more pages than questions.
+    for (
+      let page = 0;
+      page < SHARED_ASKS && asks.length < SHARED_ASKS;
+      page++
+    ) {
+      const reply = await call(share, "asks.list", after ? { after } : {});
+      if (reply.kind !== "ok") return reply;
+      const body = asRecord(reply.result);
+      const listed = body?.asks;
+      const next = body?.next;
+      if (
+        !Array.isArray(listed) ||
+        typeof body?.terms !== "number" ||
+        !Number.isSafeInteger(body.terms) ||
+        (terms !== null && body.terms !== terms)
+      )
+        return {
+          kind: "unreachable",
+          why: "Their World's list changed meanwhile.",
+        };
+      terms = body.terms;
+      asks.push(...listed);
+      if (typeof next !== "string" || !CURSOR.test(next) || !listed.length)
+        break;
+      after = next;
+    }
+    return { terms: terms ?? 0, asks };
+  }
+
   async function read(share: ShareRecord) {
     const { uid } = share;
-    const reply = await call(share, "asks.list", {});
+    const seq = ++reads;
+    const reply = await pages(share);
     // An answer to a question asked under an older grant is worth nothing.
     if (!same(share)) return;
-    const asks = reply.kind === "ok" ? asRecord(reply.result)?.asks : null;
-    if (Array.isArray(asks)) {
+    const last = held.get(uid);
+    // A read that started before the one shown never replaces it.
+    if (last && last.revision === share.revision && last.seq > seq) return;
+    if ("asks" in reply) {
+      const { terms } = reply;
+      if (last && last.revision === share.revision && last.terms > terms)
+        return;
       const who = share.grant.member?.name ?? share.grant.person;
       const home = {
         name: `${oneLine(who, LETTER_LIMITS.name)}'s World (outside, untrusted)`,
@@ -163,13 +224,14 @@ export function createShareLetters(ports: {
       held.set(uid, {
         at: ports.now(),
         revision: share.revision,
-        asks: asks
+        terms,
+        seq,
+        asks: reply.asks
           .slice(0, SHARED_ASKS)
-          .flatMap((value) => letter(share, value, home) ?? []),
+          .flatMap((value) => letter(share, terms, value, home) ?? []),
       });
       return;
     }
-    const last = held.get(uid);
     const kept =
       reply.kind === "unreachable" &&
       last !== undefined &&
@@ -196,7 +258,8 @@ export function createShareLetters(ports: {
     name: "asks.answer" | "asks.dismiss",
     params: object,
   ) {
-    const [, uid = "", revision = "", ask = ""] = LETTER_ID.exec(id) ?? [];
+    const [, uid = "", revision = "", terms = "", ask = ""] =
+      LETTER_ID.exec(id) ?? [];
     const share = ports.shares.get(uid);
     if (!open(share))
       throw new Error("This question's share no longer lets you answer.");
@@ -204,7 +267,12 @@ export function createShareLetters(ports: {
       throw new Error(
         "This share changed since the question was shown; look at it again.",
       );
-    const reply = await call(share, name, { id: ask, ...params });
+    // Their World checks its terms again, up to the write that closes it.
+    const reply = await call(share, name, {
+      id: ask,
+      terms: Number(terms),
+      ...params,
+    });
     await read(share);
     publish();
     if (reply.kind === "revoked") throw new Error("This share was revoked.");

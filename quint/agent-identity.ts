@@ -3,15 +3,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  createAgentsPort,
   type AgentsPort,
+  createAgentsPort,
 } from "../server/src/storage/agent-store";
 import type { StorageRequest } from "../server/src/storage/world-protocol";
 import { openWorldWriter } from "../server/src/storage/world-writer";
 import { createAgentRecords } from "../server/src/world/agent-records";
 import {
-  agentOffers,
   type AgentState,
+  agentOffers,
 } from "../server/src/world/agent-resolver";
 import type {
   WorldAgentEntry,

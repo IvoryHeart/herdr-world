@@ -14,12 +14,12 @@
  */
 import { asRecord } from "../../containers/engine-call";
 import { readJsonBody } from "../../http/json-body";
+import type { Scheduler } from "../../service/ports";
 import {
   isLiveGrant,
   type ShareRecord,
   type SharesPort,
 } from "../../storage/share-store";
-import type { Scheduler } from "../../service/ports";
 import { admitVerb, checkVerbResult, VerbRefusal } from "../../verbs/admission";
 import { peerVerbs } from "../../verbs/peer";
 import type { Actor } from "../../verbs/types";
@@ -33,8 +33,8 @@ import { createAdmissionLimits } from "./admission-limits";
 import {
   type AnsweredCall,
   LOGIN_CALL,
-  type PeerCall,
   PEER_LIMITS,
+  type PeerCall,
   parsePeerPath,
 } from "./protocol";
 import { type PeerReason, REASON_HEADER } from "./reasons";
@@ -71,14 +71,17 @@ export type PeerOperations = {
   ) => Promise<unknown>;
   "share.state": (call: AdmittedCall) => Promise<unknown>;
   "share.leave": (call: AdmittedCall) => Promise<unknown>;
-  "asks.list": (call: AdmittedCall) => Promise<unknown>;
+  "asks.list": (
+    call: AdmittedCall,
+    params: { after?: string },
+  ) => Promise<unknown>;
   "asks.answer": (
     call: AdmittedCall,
-    params: { id: string; answer: string },
+    params: { id: string; terms: number; answer: string },
   ) => Promise<unknown>;
   "asks.dismiss": (
     call: AdmittedCall,
-    params: { id: string },
+    params: { id: string; terms: number },
   ) => Promise<unknown>;
 };
 
@@ -308,6 +311,14 @@ function untilEnded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+const termsField = (params: unknown): number => {
+  const value: unknown =
+    params && typeof params === "object" ? Reflect.get(params, "terms") : null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value))
+    throw new VerbRefusal("missing terms");
+  return value;
+};
+
 const textField = (params: unknown, name: string): string => {
   const value: unknown =
     params && typeof params === "object" ? Reflect.get(params, name) : null;
@@ -329,13 +340,24 @@ function dispatch(
         loginKey: typeof of?.login_key === "string" ? of.login_key : null,
       });
     }
+    case "asks.list": {
+      const after = asRecord(params)?.after;
+      return operations[call](
+        admitted,
+        typeof after === "string" ? { after } : {},
+      );
+    }
     case "asks.answer":
       return operations[call](admitted, {
         id: textField(params, "id"),
+        terms: termsField(params),
         answer: textField(params, "answer"),
       });
     case "asks.dismiss":
-      return operations[call](admitted, { id: textField(params, "id") });
+      return operations[call](admitted, {
+        id: textField(params, "id"),
+        terms: termsField(params),
+      });
     default:
       return operations[call](admitted);
   }

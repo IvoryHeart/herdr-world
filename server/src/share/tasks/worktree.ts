@@ -36,16 +36,45 @@ export const SHARE_WORKTREE_ADD_SCRIPT = [
   'else echo failed; printf "%s\\n" "$out" | head -n 1; fi',
 ].join("\n");
 
+/** Sets `b` and `t`: whether the attempt's branch, and its worktree on it, exist. */
+const LOOK = [
+  'r="/workspace/$repo"',
+  `w="${SHARE_TASKS_ROOT}/$id"`,
+  "look() {",
+  '  b=no; git -C "$r" rev-parse --verify --quiet "refs/heads/share/$id" >/dev/null 2>&1 && b=yes',
+  '  t=no; [ "$(git -C "$w" rev-parse --abbrev-ref HEAD 2>/dev/null || true)" = "share/$id" ] && t=yes',
+  // A look that found nothing is no failure under `set -e`.
+  "  :",
+  "}",
+  "look",
+];
+
 /**
- * Takes back a worktree and branch whose task was never written.
+ * Takes back the worktree and branch of one task attempt that was never
+ * written; prints `removed`, or `failed` while either is still there.
  * @internal exported for the container fake in its tests
  */
 export const SHARE_WORKTREE_REMOVE_SCRIPT = [
   ...READ_INPUT,
-  'r="/workspace/$repo"',
-  `git -C "$r" worktree remove --force "${SHARE_TASKS_ROOT}/$id" >/dev/null 2>&1 || true`,
+  ...LOOK,
+  'git -C "$r" worktree remove --force "$w" >/dev/null 2>&1 || true',
+  'git -C "$r" worktree prune >/dev/null 2>&1 || true',
   'git -C "$r" branch -D "share/$id" >/dev/null 2>&1 || true',
-  "echo removed",
+  "look",
+  'if [ "$b" = no ] && [ ! -e "$w" ]; then echo removed; else echo failed; fi',
+].join("\n");
+
+/**
+ * What git holds of one task attempt: `complete` (its branch, with its
+ * worktree on it), `absent` (neither) or `partial`.
+ * @internal exported for the container fake in its tests
+ */
+export const SHARE_WORKTREE_CHECK_SCRIPT = [
+  ...READ_INPUT,
+  ...LOOK,
+  'if [ "$b" = yes ] && [ "$t" = yes ]; then echo complete',
+  'elif [ "$b" = no ] && [ ! -e "$w" ]; then echo absent',
+  "else echo partial; fi",
 ].join("\n");
 
 const input = (repository: string, taskId: string) => {
@@ -76,15 +105,44 @@ export async function addShareWorktree(
   );
 }
 
-/** Take back the branch and worktree of a task that was never written. */
+/**
+ * Take back the branch and worktree of a task attempt that was never
+ * written; throws, to be tried again, while either is still there.
+ */
 export async function removeShareWorktree(
   host: ShareHost,
   repository: string,
   taskId: string,
 ): Promise<void> {
-  await host.runInput(
+  const { code, stdout } = await host.runInput(
     SHARE_WORKTREE_REMOVE_SCRIPT,
     input(repository, taskId),
     TIMEOUT_MS,
+  );
+  if (code !== 0 || stdout.trim() !== "removed")
+    throw new ShareWorktreeError(
+      "git did not take back the task's branch and worktree; World tries again.",
+    );
+}
+
+/** What git holds of one task attempt; throws when World can't tell. */
+export async function checkShareWorktree(
+  host: ShareHost,
+  repository: string,
+  taskId: string,
+): Promise<"complete" | "absent" | "partial"> {
+  const { code, stdout } = await host.runInput(
+    SHARE_WORKTREE_CHECK_SCRIPT,
+    input(repository, taskId),
+    TIMEOUT_MS,
+  );
+  const status = stdout.trim();
+  if (
+    code === 0 &&
+    (status === "complete" || status === "absent" || status === "partial")
+  )
+    return status;
+  throw new ShareWorktreeError(
+    "World could not tell whether git made the task's worktree.",
   );
 }
