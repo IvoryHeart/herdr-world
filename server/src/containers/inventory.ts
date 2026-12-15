@@ -10,8 +10,11 @@
  * scheduler, one read per interval, only while there is a reason to look:
  * this World has a shared container or an active share, an image is being
  * built, or a view asked a short while ago. A person who never shares has
- * none of these, so no engine is ever called for them.
+ * none of these, so no engine is ever called for them; and while sharing is
+ * off (settings.json `ui.sharing`) the watch is never armed and stops at its
+ * next turn.
  */
+
 import type { Scheduler } from "../service/clock";
 import type { WorldShareContainers } from "../../../shared/shareContainers";
 
@@ -36,6 +39,8 @@ export type InventoryPorts = {
   scheduler?: Scheduler;
   /** Whether this World has anything shared, apart from what the last read showed. */
   hasShares?(): boolean;
+  /** Whether the owner turned sharing on; absent, it is. */
+  enabled?(): Promise<boolean>;
 };
 
 export type ContainerInventory = ReturnType<typeof createContainerInventory>;
@@ -77,14 +82,30 @@ export function createContainerInventory(ports: InventoryPorts) {
     );
   }
 
+  /** Runs `then` while sharing is on: at once when nothing can turn it off. */
+  const whenOn = (then: () => void): Promise<void> | undefined => {
+    if (!ports.enabled) {
+      then();
+      return;
+    }
+    return ports.enabled().then((on) => {
+      if (on) then();
+    });
+  };
+
   function arm() {
     if (stopped || timer || !ports.scheduler || !reason()) return;
     timer = ports.scheduler.schedule(() => {
       timer = null;
-      void refresh().finally(arm);
+      void whenOn(() => void refresh().finally(armIfOn));
     }, INVENTORY_INTERVAL_MS);
     // A pending watch alone never keeps the service alive.
     (timer as { unref?(): void }).unref?.();
+  }
+
+  /** Arms the watch only while sharing is on. */
+  function armIfOn() {
+    return whenOn(arm);
   }
 
   /**
@@ -117,18 +138,25 @@ export function createContainerInventory(ports: InventoryPorts) {
     /** After an action: read now. The watch continues while there is a reason. */
     async refresh() {
       await refresh();
-      arm();
+      await armIfOn();
     },
-    /** A view read the engines itself (`list`): store that read and keep looking a while. */
+    /**
+     * A view read the engines itself (`list`): store that read and keep
+     * looking a while. A read while sharing is off arms nothing.
+     */
     seen(read: WorldShareContainers) {
-      lookUntil = ports.now() + INVENTORY_LOOK_MS;
-      adopt(read);
-      arm();
+      return whenOn(() => {
+        lookUntil = ports.now() + INVENTORY_LOOK_MS;
+        adopt(read);
+        arm();
+      });
     },
-    /** Start watching if this World already has something shared. */
+    /** Start watching if sharing is on and this World already has something shared. */
     start() {
-      if (ports.hasShares?.() && !value) void refresh().finally(arm);
-      else arm();
+      return whenOn(() => {
+        if (ports.hasShares?.() && !value) void refresh().finally(arm);
+        else arm();
+      });
     },
     stop() {
       stopped = true;

@@ -64,6 +64,8 @@ export type SharingPorts = {
   /** The questions other people's Worlds list changed. */
   lettersChanged(): void;
   log(message: string): void;
+  /** Whether the owner turned sharing on; see `ShareCommandPorts`. */
+  enabled?(): Promise<boolean>;
 };
 
 /**
@@ -223,6 +225,7 @@ export function createSharing(ports: SharingPorts) {
     containment,
     publish,
     log,
+    enabled: ports.enabled,
   });
   const watch = watchAcceptedShares({
     shares,

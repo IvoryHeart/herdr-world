@@ -310,4 +310,73 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
     expect(view.host.textContent).not.toContain("Copy items in now");
     view.close();
   });
+
+  test("shows progress while the first look runs; a failed look offers Try again, which recovers", async () => {
+    let fail = true;
+    let answer: (() => void) | null = null;
+    const { client, calls } = fakeClient({
+      list: async () => {
+        calls.push({ verb: "list" });
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        if (fail) throw new Error("World could not reach the engines.");
+        return listing([running]);
+      },
+    });
+    const view = await show(client);
+    expect(view.host.querySelector('[role="status"]')?.textContent).toContain(
+      "Looking for Docker and Podman",
+    );
+    await act(async () => answer?.());
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain(
+      "World could not reach the engines.",
+    );
+    expect(view.host.textContent).not.toContain("Looking for Docker");
+    fail = false;
+    await view.click("Try again");
+    await act(async () => answer?.());
+    expect(calls.filter(({ verb }) => verb === "list")).toHaveLength(2);
+    expect(view.host.querySelector('[role="alert"]')).toBeNull();
+    expect(view.host.querySelectorAll("li[data-share]")).toHaveLength(1);
+    view.close();
+  });
+
+  test("with no engine ready, one line says so and how to look again; Accept stays", async () => {
+    const { client } = fakeClient({
+      list: async () => ({
+        ...listing([]),
+        image: { engines: [], building: null, note: "" },
+        unavailable: [
+          { engine: "docker", reason: "Docker is not installed." },
+          { engine: "podman", reason: "Podman is not installed." },
+        ],
+      }),
+    });
+    const view = await show(client);
+    const text = view.host.textContent ?? "";
+    expect(text).toContain("Neither Docker nor Podman is ready");
+    expect(text).not.toContain("Docker is not installed.");
+    expect(text).not.toContain("Nothing is shared yet");
+    expect(view.button("Share…")?.disabled).toBe(true);
+    expect(view.button("look again")).toBeDefined();
+    expect(view.button("Accept an invitation")).toBeDefined();
+    view.close();
+  });
+
+  test("the server renderer renders the real panel's first state", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const { client } = fakeClient();
+    const html = renderToString(
+      h(SharedContainersPanel, {
+        client,
+        source: {
+          subscribe: () => () => {},
+          get: () => ({}),
+        },
+      }),
+    );
+    expect(html).toContain("Shared containers");
+    expect(html).toContain("Looking for Docker and Podman");
+  });
 }

@@ -1,4 +1,4 @@
-import { Container, Play, Square, Trash2 } from "lucide-react";
+import { Container, Play, RefreshCw, Square, Trash2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
 import { ConfirmDialog } from "../../components/ModalDialogs";
@@ -134,9 +134,10 @@ export function SharedContainersPanel({
   /** Where the published inventory is read; World's replica by default. */
   source?: InventorySource;
 }) {
-  const { list, error, refresh } = useSharedContainers(client, source);
+  const { list, error, loading, refresh } = useSharedContainers(client, source);
   const engine = useSyncExternalStore(
     containerEngineControl.subscribe,
+    containerEngineControl.get,
     containerEngineControl.get,
   );
   const [sharing, setSharing] = useState(false);
@@ -163,6 +164,10 @@ export function SharedContainersPanel({
     }
   };
 
+  // No engine ready and nothing of an engine to show: one line says so.
+  // (Only an engine that answered has an image entry.)
+  const noEngine =
+    !!list && !list.containers.length && !list.image.engines.length;
   // As World lists it now: one that stopped or went is not said to run.
   const started = list?.containers.find(
     ({ engine, shareId, state }) =>
@@ -178,23 +183,51 @@ export function SharedContainersPanel({
         <button
           type="button"
           className="ghost"
-          disabled={!list}
+          disabled={!list || noEngine}
           onClick={() => setSharing(true)}
         >
           <Play size={12} aria-hidden="true" /> Share…
         </button>
       </div>
-      {error ? (
-        <p className="modal-error" role="alert">
-          {error}
+      {loading ? (
+        <p className="integrations-help" role="status">
+          Looking for Docker and Podman…
         </p>
       ) : null}
-      {list?.unavailable.map((problem) => (
-        <p key={problem.engine} className="integrations-help">
-          {CONTAINER_ENGINE_LABELS[problem.engine]}: {problem.reason}
+      {error ? (
+        <p className="modal-error shared-containers-retry" role="alert">
+          {error}{" "}
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => void refresh()}
+          >
+            <RefreshCw size={12} aria-hidden="true" /> Try again
+          </button>
         </p>
-      ))}
-      {list ? (
+      ) : null}
+      {noEngine ? (
+        <p className="integrations-empty">
+          Neither Docker nor Podman is ready on this computer, so it can't run a
+          shared container. Install or start one, then{" "}
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => void refresh()}
+          >
+            look again
+          </button>
+          . You can still accept an invitation to someone else's below.
+        </p>
+      ) : null}
+      {list && !noEngine
+        ? list.unavailable.map((problem) => (
+            <p key={problem.engine} className="integrations-help">
+              {CONTAINER_ENGINE_LABELS[problem.engine]}: {problem.reason}
+            </p>
+          ))
+        : null}
+      {list && !noEngine ? (
         <ImageBuild
           engine={engine}
           image={list.image}
@@ -202,7 +235,7 @@ export function SharedContainersPanel({
           onChanged={() => void refresh()}
         />
       ) : null}
-      {list && !list.containers.length ? (
+      {list && !noEngine && !list.containers.length ? (
         <p className="integrations-empty">
           Nothing is shared yet. Share… starts a container your teammates log in
           to.

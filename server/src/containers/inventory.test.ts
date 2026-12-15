@@ -61,7 +61,11 @@ function manual() {
   };
 }
 
-function inventory(reads: WorldShareContainers[], hasShares = false) {
+function inventory(
+  reads: WorldShareContainers[],
+  hasShares = false,
+  sharing?: { on: boolean },
+) {
   const time = manual();
   let calls = 0;
   let published = 0;
@@ -73,6 +77,7 @@ function inventory(reads: WorldShareContainers[], hasShares = false) {
     now: time.now,
     scheduler: time.scheduler,
     hasShares: () => hasShares,
+    ...(sharing ? { enabled: async () => sharing.on } : {}),
   });
   return { value, time, reads: () => calls, published: () => published };
 }
@@ -124,6 +129,27 @@ test("a view's look keeps the watch going for a while, then it ends with nothing
   const reads = world.reads();
   await world.time.advance(10 * INVENTORY_INTERVAL_MS);
   expect(world.reads()).toBe(reads);
+});
+
+test("while sharing is off a view's read arms no watch, and starting looks at nothing", async () => {
+  const world = inventory([one], true, { on: false });
+  await world.value.seen(one);
+  await world.value.start();
+  await world.time.advance(10 * INVENTORY_INTERVAL_MS);
+  expect(world.time.pending()).toBe(0);
+  expect(world.reads()).toBe(0);
+  expect(world.value.published()).toBeNull();
+});
+
+test("turning sharing off ends a running watch at its next turn, without reading", async () => {
+  const sharing = { on: true };
+  const world = inventory([one], false, sharing);
+  await world.value.seen(one);
+  expect(world.time.pending()).toBe(1);
+  sharing.on = false;
+  await world.time.advance(INVENTORY_INTERVAL_MS);
+  expect(world.reads()).toBe(0);
+  expect(world.time.pending()).toBe(0);
 });
 
 test("an active share of this World is a reason to look from the start", async () => {

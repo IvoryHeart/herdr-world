@@ -181,6 +181,50 @@ test("create is refused, and nothing stored, without a container, Tailscale or a
   });
 });
 
+test("while sharing is off no invitation is made or accepted, and nothing is stored or sent", async () => {
+  const tailnet = fakeTailnet();
+  const sharing = { on: false };
+  const world = (address: string) => {
+    const ledger = new WorldLedger("/synthetic/ledger.json", {
+      persist: false,
+    });
+    return {
+      ledger,
+      ...shareWorld(tailnet, address, {
+        ledger: () => ledger,
+        publish: () => {},
+        enabled: async () => sharing.on,
+      }),
+    };
+  };
+  const a = world(DEV_A_ADDRESS);
+  const b = world(DEV_B_ADDRESS);
+  expect(await a.sharing.commands.submit(create())).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("Sharing is off"),
+  });
+  expect(tailnet.listening.size).toBe(0);
+  sharing.on = true;
+  const made = await a.sharing.commands.submit(create());
+  expect(made.state).toBe("stored");
+  sharing.on = false;
+  expect(
+    await b.sharing.commands.submit({
+      id: "c-accept",
+      field: "accept",
+      invite: parseInvite(made.invite ?? "")!,
+      person: "dev-a@example.test",
+      loginKey: null,
+    }),
+  ).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("Sharing is off"),
+  });
+  expect(b.shares.list()).toEqual([]);
+  expect(tailnet.sent).toEqual([]);
+  expect(a.ledger.get().changes).toHaveLength(1);
+});
+
 test("a command World can't record changes nothing", async () => {
   const { a, tailnet } = twoWorlds();
   a.ledger.close();

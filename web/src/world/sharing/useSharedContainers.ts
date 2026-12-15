@@ -34,10 +34,9 @@ export function useSharedContainers(
 ) {
   const [reply, setReply] = useState<ContainersList | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const published = useSyncExternalStore(
-    source.subscribe,
-    () => source.get().shareContainers,
-  );
+  const read = () => source.get().shareContainers;
+  // The server renderer reads the same published value (no live updates).
+  const published = useSyncExternalStore(source.subscribe, read, read);
   const sequence = useRef(0);
   const refresh = useCallback(async () => {
     const request = ++sequence.current;
@@ -61,5 +60,7 @@ export function useSharedContainers(
     () => (reply ? inventoryList(reply, published) : null),
     [reply, published],
   );
-  return { list, error, refresh };
+  /** True until the first answer or failure: the panel shows progress. */
+  const loading = !reply && !error;
+  return { list, error, loading, refresh };
 }

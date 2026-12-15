@@ -17,6 +17,12 @@ import type { AgentIntegration } from "./components/AgentIntegrationsSettings";
 import { GlobalTooltip } from "./components/GlobalTooltip";
 import { __storeTesting, OperationalContext, store } from "./store";
 import { worldSourcesStore } from "./world/worldSources";
+import { provideSharingControl } from "./world/sharingSetting";
+import {
+  running as runningShare,
+  stopped as stoppedShare,
+  wireListing,
+} from "./world/sharing/sharing.fixture";
 import {
   integrationsFixtureEnabled,
   resetIntegrationsFixture,
@@ -426,6 +432,18 @@ bridge.call = ((method: string, ...rest: unknown[]) => {
   }
   if (method.startsWith("world.integration."))
     return Promise.resolve({ integrations: [] });
+  // A populated inventory: the shared rows are measured at phone widths.
+  if (method === "world.containers.list")
+    return Promise.resolve(
+      wireListing([
+        {
+          ...runningShare,
+          shareId: "pair-box-for-the-whole-review-team",
+          name: "herdr-world-share-pair-box-for-the-whole-review-team",
+        },
+        stoppedShare,
+      ]),
+    );
   if (method.startsWith("world.ide."))
     return Promise.resolve({
       providers: [],
@@ -434,6 +452,12 @@ bridge.call = ((method: string, ...rest: unknown[]) => {
     });
   return bridgeCall(method, ...(rest as []));
 }) as typeof bridge.call;
+// Sharing is on (World's published switch), so Containers lists.
+provideSharingControl({
+  get: () => "on",
+  subscribe: () => () => {},
+  set: () => {},
+});
 // Like the real bridge, a client captures the runtime lease when created; a
 // reconnect drops the lease until World's catalog restores it.
 let runtimeLeaseReady = true;
@@ -714,7 +738,7 @@ async function integrationsScreen(dialog: Element) {
     `All is not open or tabs do not count their rows: ${tabCount("all")}`,
   );
   check(
-    kindGroups() === "runtime,source,harness,container,vault" &&
+    kindGroups() === "runtime,source,harness,vault" &&
       document.querySelectorAll(".agent-integrations-list li").length === 4 &&
       !integrationRow("harness:claude"),
     `All does not list every kind once: ${kindGroups()}`,
@@ -977,6 +1001,44 @@ async function integrationsScreen(dialog: Element) {
     "an agent search with no match did not say so",
   );
   searchIntegrations("");
+  await sharedRowsLayout(dialog);
+}
+// The shared containers' rows, populated, at every case's width and scale:
+// each row's copy and its several actions wrap inside the row, and nothing
+// leaves the screen.
+async function sharedRowsLayout(dialog: Element) {
+  openKind("container");
+  await waitFor(
+    () =>
+      dialog.querySelectorAll("li.integration-row[data-share]").length === 2,
+  );
+  const bounds = dialog.getBoundingClientRect();
+  for (const row of dialog.querySelectorAll<HTMLElement>(
+    "li.integration-row[data-share]",
+  )) {
+    const box = row.getBoundingClientRect();
+    check(
+      row.scrollWidth <= row.clientWidth + 1 &&
+        box.left >= bounds.left - 1 &&
+        box.right <= bounds.right + 1,
+      `shared row ${row.dataset.share} overflows: ${JSON.stringify({ box, bounds })}`,
+    );
+    for (const part of row.querySelectorAll<HTMLElement>(
+      ".integration-row-copy, .integration-row-actions button",
+    )) {
+      const rect = part.getBoundingClientRect();
+      check(
+        rect.left >= box.left - 1 && rect.right <= box.right + 1,
+        `a part of shared row ${row.dataset.share} leaves it: ${part.textContent}`,
+      );
+    }
+  }
+  check(
+    dialog.scrollWidth <= dialog.clientWidth + 1,
+    "shared rows overflow the scaled viewport",
+  );
+  // Back where the Agents checks left the screen.
+  openKind("harness");
 }
 async function run() {
   const viewportSmoke = new URLSearchParams(location.search).has(
@@ -1302,6 +1364,10 @@ async function run() {
     );
   }
   if (viewportSmoke) {
+    // The populated shared rows at 320 px and the largest interface size.
+    await openPage("Integrations");
+    await waitFor(() => !!kindTab("container"));
+    await sharedRowsLayout(document.querySelector(".settings-home")!);
     root.unmount();
     return;
   }

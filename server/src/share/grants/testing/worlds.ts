@@ -224,7 +224,7 @@ function fakeProfiles(initial: ContainerCoreConnectionProfile[]) {
 export function shareWorld(
   tailnet: ReturnType<typeof fakeTailnet>,
   address: string,
-  ports: Pick<SharingPorts, "ledger" | "publish"> & {
+  ports: Pick<SharingPorts, "ledger" | "publish" | "enabled"> & {
     questions?: Partial<SharingPorts["questions"]>;
     startLogin?: StartLogin;
   },

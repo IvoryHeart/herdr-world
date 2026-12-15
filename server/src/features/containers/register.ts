@@ -9,6 +9,7 @@ import { ledgerCopyInHistory } from "./copy-in";
 import { ledgerShareUpdateHistory } from "./share-update";
 import { createContainers } from "./service";
 import { containersVerbs } from "./verbs";
+import { sharingOn } from "../../../../shared/sharingSetting";
 
 export const containersKey =
   featureKey<ReturnType<typeof createContainers>>("containers");
@@ -49,6 +50,7 @@ export const feature = defineFeature({
       scheduler: kernel.scheduler,
       now: () => kernel.clock.now(),
       publish: () => kernel.sharing?.publish(),
+      enabled: async () => sharingOn((await kernel.settings.read()).ui),
       // A reason to keep looking at the engines: this World shares one.
       hasShares: () =>
         kernel.storage.shares
