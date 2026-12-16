@@ -1,65 +1,66 @@
-import {
-  prepareModelVerification,
-  assertModelCommand,
-} from "./model-verification";
-import { runTapLockVerification } from "./claude-tap-lock-verification";
-import { composedCases, replayTracesPerSeed } from "./composed-cases";
-import { runRegistryVerification } from "./connection-registry-verification";
-import { runCoreVerification } from "./herdr-core-verification";
-import { runSeenVerification } from "./herdr-core-seen";
-import { runMoveVerification } from "./agent-move-verification";
-import { runWritePathVerification } from "./world-write-path-verification";
-import { runAgentIdentityVerification } from "./agent-identity-verification";
-import { runIdeLifecycleVerification } from "./ide-lifecycle-verification";
-import { replayEffectRecovery } from "./effect-recovery";
-import { verificationModels } from "./models";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { relative, resolve } from "node:path";
+import { withPrivateChecker } from "../scripts/verification-checker";
+import { createCheckerSessions } from "../scripts/verification-checker-session";
 import {
   retainVerificationDiagnostics,
   sanitizeDiagnostic,
 } from "../scripts/verification-diagnostics";
 import {
-  mutateImplementation,
-  type ImplementationFault,
-} from "./implementationMutation";
-import { replayObservationBase } from "./observation-base";
-import { replayBindingResolution } from "./binding-resolution";
-import { replayRuntimeControl } from "./runtime-control";
-import { replayBrowserPreparation } from "./browser-preparation";
-import { replayRuntimeDrain } from "./runtime-drain";
-import { randomUUID } from "node:crypto";
-import { runSensitivity } from "./sensitivity";
-import { spaceAdmissionPart } from "./space-admission-parts";
-import { replayChunkCredits } from "./chunk-credits";
-import { replayChunkAssembly } from "./chunk-assembly";
-import { replayCreationFlow } from "./creation-flow";
-import { replayRangerAuthority } from "./ranger-authority";
-import { replayRangerRecovery } from "./ranger-recovery";
-import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+  fingerprintInputs,
+  type VerificationManifest,
+  validateEvidence,
+} from "../scripts/verification-evidence";
+import {
+  runVerificationMetadata,
+  runVerificationProcess,
+} from "../scripts/verification-process";
+import { publishVerificationEvidence } from "../scripts/verification-publication";
 import { assertQuintBackend } from "../scripts/verification-quint-policy";
-import { withPrivateChecker } from "../scripts/verification-checker";
 import {
   assertVerificationInstalled,
-  lockedQuintVersion,
   checkerHome,
   checkerJar,
+  lockedQuintVersion,
   quintCli,
 } from "../scripts/verification-setup";
 import checker from "../tools/quint/checker.json";
-import { createCheckerSessions } from "../scripts/verification-checker-session";
-import { publishVerificationEvidence } from "../scripts/verification-publication";
+import { runAgentIdentityVerification } from "./agent-identity-verification";
+import { runMoveVerification } from "./agent-move-verification";
+import { replayBindingResolution } from "./binding-resolution";
+import { replayBrowserPreparation } from "./browser-preparation";
+import { replayChunkAssembly } from "./chunk-assembly";
+import { replayChunkCredits } from "./chunk-credits";
+import { runTapLockVerification } from "./claude-tap-lock-verification";
+import { composedCases, replayTracesPerSeed } from "./composed-cases";
+import { runRegistryVerification } from "./connection-registry-verification";
+import { replayCreationFlow } from "./creation-flow";
+import { replayEffectRecovery } from "./effect-recovery";
+import { runSeenVerification } from "./herdr-core-seen";
+import { runCoreVerification } from "./herdr-core-verification";
+import { runIdeLifecycleVerification } from "./ide-lifecycle-verification";
 import {
-  runVerificationProcess,
-  runVerificationMetadata,
-} from "../scripts/verification-process";
+  type ImplementationFault,
+  mutateImplementation,
+} from "./implementationMutation";
 import {
-  fingerprintInputs,
-  validateEvidence,
-  type VerificationManifest,
-} from "../scripts/verification-evidence";
+  assertModelCommand,
+  prepareModelVerification,
+} from "./model-verification";
+import { verificationModels } from "./models";
+import { replayObservationBase } from "./observation-base";
+import { replayRangerAuthority } from "./ranger-authority";
+import { replayRangerRecovery } from "./ranger-recovery";
 import { replayRefresh, replayRuntime, replaySpaces } from "./replay";
+import { replayRuntimeControl } from "./runtime-control";
+import { replayRuntimeDrain } from "./runtime-drain";
+import { runSensitivity } from "./sensitivity";
+import { spaceAdmissionPart } from "./space-admission-parts";
 import { loadTrace, type Model, type ReplayDomain } from "./traces";
+import { tlcRunSettings } from "./verification-sizing";
+import { runWritePathVerification } from "./world-write-path-verification";
 
 const root = resolve(import.meta.dir, "..");
 const output = resolve(
@@ -395,9 +396,9 @@ const implementationMutation = (
   fault: ImplementationFault = "primary",
 ) => mutateImplementation(name, fault, { root, output });
 
-/** CI splits controls into independent jobs; local runs keep one at a time. */
-const controlWorkers = () =>
-  Number(process.env.HERDR_VERIFICATION_CONTROL_WORKERS || 1);
+/** Checks at once and TLC workers for this run: CI's or this machine's. */
+const tlc = tlcRunSettings(root, output);
+const controlWorkers = () => tlc.checks;
 const modelPart = process.env.HERDR_VERIFICATION_MODEL_PART || "full";
 
 async function command(
@@ -449,12 +450,7 @@ async function command(
         "--server-endpoint",
         `127.0.0.1:${port}`,
         "--tlc-config",
-        resolve(
-          root,
-          process.env.HERDR_VERIFICATION_MODEL_CI === "1"
-            ? "tools/quint/tlc-ci.json"
-            : "tools/quint/tlc.json",
-        ),
+        tlc.config,
       ],
       signal,
     );
@@ -657,6 +653,7 @@ export async function runReviewedQuintModels(
       tracked.stdout.split("\0").filter(Boolean),
     );
     await mkdir(output, { recursive: true });
+    await tlc.write();
     await writeFile(
       resolve(output, "manifest.json"),
       JSON.stringify(
