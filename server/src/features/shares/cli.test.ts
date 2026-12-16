@@ -90,7 +90,14 @@ test("share names the file the system reads at the path: `link/..` is the link's
   expect(named).toBe(join(work, "real", "abc.txt"));
   expect(readFileSync(named!, "utf8")).toBe("original");
   // A name that is a folder is no file.
-  for (const folder of [`${work}/real/..`, `${work}/real/.`, `${work}/real/`])
+  for (const folder of [
+    `${work}/real/..`,
+    `${work}/real/.`,
+    `${work}/real/`,
+    // Nor is a file named as one: reading these fails, so nothing is shared.
+    `${work}/abc.txt/`,
+    `${work}/abc.txt/.`,
+  ])
     expect(() => agent.parse([folder])).toThrow("name a file, not a folder");
 });
 

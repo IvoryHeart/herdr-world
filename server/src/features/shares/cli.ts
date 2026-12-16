@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseCommandArgs, UsageError } from "../../cli/command";
 import {
+  namesFolder,
   SHARE_CAPTION_LIMIT,
   SHARE_FILES_LIMIT,
   shareSizeText,
@@ -42,12 +43,7 @@ A refusal exits 3; a malformed command exits 2.`;
 function namedPath(path: string, cwd = process.cwd()) {
   const written = path.startsWith("/") ? path : `${cwd}/${path}`;
   const name = basename(written);
-  if (
-    written.endsWith("/") ||
-    name === "." ||
-    name === ".." ||
-    path.includes("\0")
-  )
+  if (namesFolder(written) || path.includes("\0"))
     throw new UsageError(`${JSON.stringify(path)}: name a file, not a folder`);
   try {
     return join(realpathSync.native(dirname(written)), name);

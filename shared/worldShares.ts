@@ -52,6 +52,17 @@ export const WORLD_SHARE_PATH = "/api/world/shares/";
 
 export const SHARE_ID = /^share-[0-9a-f]{20}$/;
 
+/**
+ * Whether a written path names a folder, not a file: it ends in `/`, or its
+ * last part is `.` or `..`. Reading `report.md/` fails, so tidying it to
+ * `report.md` would share a file the path never named. The CLI and a
+ * harness's own send-file call both refuse such a path.
+ */
+export function namesFolder(path: string) {
+  const last = path.slice(path.lastIndexOf("/") + 1);
+  return path.endsWith("/") || last === "." || last === "..";
+}
+
 /** The copy's URL on this World's origin; `download` asks for an attachment. */
 export function worldShareUrl(id: string, download = false) {
   return `${WORLD_SHARE_PATH}${encodeURIComponent(id)}${download ? "?download=1" : ""}`;

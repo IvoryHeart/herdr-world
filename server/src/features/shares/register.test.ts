@@ -716,6 +716,24 @@ test("Share to Chat whose maker is replaced during the copy keeps nothing", asyn
   expect(uploadsOf(fixture.store)).toEqual([]);
 });
 
+test("Share to Chat of a send naming a file as a folder (`abc.txt/`, `abc.txt/.`) keeps no copy or record (#1837)", async () => {
+  const work = mkdtempSync(join(tmpdir(), "shares-sent-"));
+  roots.push(work);
+  const file = join(work, "abc.txt");
+  writeFileSync(file, "secret bytes");
+  for (const written of [`${file}/`, `${file}/.`]) {
+    // Even a Library record holding the path as written publishes nothing.
+    const fixture = world([sentFile(written)]);
+    expect((await adoptSent(fixture, written)).error).toContain(
+      "not an absolute file path",
+    );
+    // Nor does the file the path would tidy to, which was never sent.
+    expect((await adoptSent(fixture, file)).error).toBeDefined();
+    expect(fixture.api.published()).toEqual([]);
+    expect(uploadsOf(fixture.store)).toEqual([]);
+  }
+});
+
 test("Share to Chat on a stale or non-actionable observation of the host is refused", async () => {
   const work = mkdtempSync(join(tmpdir(), "shares-sent-"));
   roots.push(work);
