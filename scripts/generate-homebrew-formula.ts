@@ -65,11 +65,17 @@ ${launcher}
 
   post_install_steps do
     run "herdr-world", args: ["update", "--finish-install"], base: :libexec,
-      env: { "HERDR_WORLD_SKIP_HERDR" => "1", "HERDR_WORLD_SKIP_INTEGRATIONS" => "1" }
+      env: { "HERDR_WORLD_SKIP_HERDR" => "1", "HERDR_WORLD_SKIP_INTEGRATIONS" => "1",
+             "HERDR_WORLD_NO_SERVICE" => ENV.fetch("HERDR_WORLD_NO_SERVICE", "0") }
   end
 
   def caveats
     <<~EOS
+      To start World now and at login, run:
+        herdr-world service install
+      Use World's own service, not brew services. Existing running services
+      from this installation restart automatically on brew upgrade.
+
       World uses the herdr-core or Herdr you already have. When it starts and
       neither is installed, it installs herdr-core from its official release
       into ~/.local/bin, outside Homebrew, and starts it now and at each login.

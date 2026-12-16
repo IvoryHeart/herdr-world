@@ -3,14 +3,17 @@ import functools
 import http.cookiejar
 import http.server
 import json
+import hashlib
 import os
 from pathlib import Path
 import platform
 import socket
+import shutil
 import sys
 import tempfile
 import threading
 import urllib.request
+from urllib.parse import unquote
 import time
 
 sys.path.insert(0, str(Path(__file__).parent / 'release-walk'))
@@ -61,6 +64,44 @@ def prepare_state(root, config, port):
     config.write_text(f'HOST=127.0.0.1\nPORT={port}\nOPEN_BROWSER=0\nHERDR_WORLD_PASSWORD={PASSWORD}\nHERDR_WORLD_DATA_DIR={state}\nHERDR_WORLD_SKIP_HERDR=1\nHERDR_SOCKET_PATH={root / "absent-control.sock"}\nHERDR_CLIENT_SOCKET_PATH={root / "absent-render.sock"}\n')
     config.chmod(0o600)
     return marker, settings
+
+
+def npm_packages(source, root, version, target, env):
+    # Use production staging/packing; this runner only needs its native archive.
+    run(['bun', source / 'scripts/stage-npm-release.ts', version, source / 'dist', target], env)
+    packs = root / 'npm-packs'
+    packs.mkdir()
+    for name in (target, 'launcher'):
+        run(['npm', 'pack', source / 'dist/npm' / name, '--pack-destination', packs, '--silent'], env)
+    return [packs / f'ivoryheart-herdr-world-{target}-{version}.tgz',
+            packs / f'ivoryheart-herdr-world-{version}.tgz']
+
+
+def enabled(world, definition, env, linux):
+    assert definition.is_file(), 'automatic setup did not register a user service'
+    if linux:
+        run(['systemctl', '--user', 'is-enabled', 'herdr-world.service'], env)
+    else:
+        assert '<key>RunAtLoad</key>' in definition.read_text(), 'LaunchAgent does not start at login'
+    run([world, 'service', 'status'], env)
+
+
+def channel_handler(registry, *args, **kwargs):
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            entry = registry.get(unquote(self.path).split('?', 1)[0])
+            if entry is None:
+                return super().do_GET()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json' if isinstance(entry, bytes) else 'application/octet-stream')
+            self.send_header('Content-Length', str(len(entry) if isinstance(entry, bytes) else entry.stat().st_size))
+            self.end_headers()
+            if isinstance(entry, bytes):
+                self.wfile.write(entry)
+            else:
+                with entry.open('rb') as package:
+                    shutil.copyfileobj(package, self.wfile)
+    return Handler(*args, **kwargs)
 
 
 def homebrew_upgrade(version, baseline, root, config, port, env, linux, tap):
@@ -125,6 +166,9 @@ def main(version, baseline):
     service_guard(home, True)
     linux = platform.system() == 'Linux'
     config = home / '.config/herdr-world/herdr-world.env'
+    definition = (home / '.config/systemd/user/herdr-world.service' if linux
+                  else home / 'Library/LaunchAgents/dev.herdr-world.plist')
+    target = ('linux' if linux else 'darwin') + '-' + ('arm64' if platform.machine() in ('arm64', 'aarch64') else 'x64')
     source = Path.cwd()
     env = {key: value for key, value in os.environ.items() if not key.startswith(('HERDR_', 'HC_'))}
     env.update(HERDR_WORLD_SKIP_HERDR='1', HERDR_WORLD_SKIP_INTEGRATIONS='1', OPEN_BROWSER='0', HOMEBREW_NO_AUTO_UPDATE='1', HOMEBREW_NO_INSTALL_CLEANUP='1')
@@ -138,7 +182,8 @@ def main(version, baseline):
         base = f'http://127.0.0.1:{port}'
         prepare_state(root / 'fresh', config, port)
         # Serve candidate bytes to the production installer. Only transport changes.
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(source / 'dist')))
+        registry = {}
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(channel_handler, registry, directory=str(source / 'dist')))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         installed = None
         try:
@@ -148,8 +193,8 @@ def main(version, baseline):
                              'HERDR_WORLD_RELEASE_BASE_URL': f'http://127.0.0.1:{server.server_port}'}
             run(['sh', source / 'scripts/install-herdr-world.sh'], installer_env, timeout=300)
             installed = world
-            run([world, 'service', 'install'], env)
             health(base, version)
+            enabled(world, definition, env, linux)
             uninstall(world, env, linux)
             world.unlink()
             marker, settings = prepare_state(root / 'installer', config, port)
@@ -163,8 +208,51 @@ def main(version, baseline):
             health(base, version)
             assert marker.read_text() == 'preserve user data' and json.loads(settings.read_text())['custom']['channelUpgrade'], 'installer upgrade lost data'
             uninstall(world, env, linux)
-            homebrew_upgrade(version, baseline, root, config, port, env, linux, 'herdrworld/release-smoke')
-            print('PASS running installer and Homebrew upgrades: new served version, preserved data, healthy service')
+            # Fresh Homebrew uses the documented wrapper in the user's terminal;
+            # bare brew upgrade below must work without that wrapper.
+            marker, settings = prepare_state(root / 'brew-fresh', config, port)
+            package = 'herdr-world-rc' if '-rc.' in version else 'herdr-world'
+            tap = 'herdrworld/release-smoke'
+            run(['brew', 'uninstall', '--force', f'{tap}/{package}'], env)
+            run(['brew', 'install', '--formula', f'{tap}/{package}'], env, timeout=600)
+            world = Path(run(['brew', '--prefix'], env).stdout.strip()) / 'opt' / package / 'bin/herdr-world'
+            installed = world
+            run([world, 'service', 'install', '--automatic'], env)
+            health(base, version)
+            enabled(world, definition, env, linux)
+            uninstall(world, env, linux)
+            homebrew_upgrade(version, baseline, root, config, port, env, linux, tap)
+            packages = npm_packages(source, root, version, target, env)
+            # Only npm registry transport changes: install the untouched launcher
+            # alone, so its payload stays nested exactly as on a published install.
+            package_name = '@ivoryheart/herdr-world-' + target
+            native_manifest = json.loads((source / 'dist/npm' / target / 'package.json').read_text())
+            native_manifest['dist'] = dict(tarball=f'http://127.0.0.1:{server.server_port}/npm-payload.tgz',
+                                           shasum=hashlib.sha1(packages[0].read_bytes()).hexdigest())
+            registry['/' + package_name] = json.dumps({'name': package_name, 'dist-tags': {'latest': version}, 'versions': {version: native_manifest}}).encode()
+            registry['/npm-payload.tgz'] = packages[0]
+            for fresh in (True, False):
+                name = 'npm-fresh' if fresh else 'npm-upgrade'
+                marker, settings = prepare_state(root / name, config, port)
+                prefix = root / (name + '-prefix')
+                world = prefix / 'bin/herdr-world'
+                npm = ['npm', 'install', '--global', '--prefix', prefix, '--foreground-scripts', '--no-audit', '--no-fund']
+                if not fresh:
+                    run([*npm, f'@ivoryheart/herdr-world@{baseline.removeprefix("v")}'], env, timeout=300)
+                    installed = world
+                    run([world, 'service', 'install'], env)
+                    health(base, baseline.removeprefix('v'))
+                run([*npm, '--registry', f'http://127.0.0.1:{server.server_port}', packages[1]], env, timeout=300)
+                installed = world
+                # No manual start/restart after the candidate npm installation.
+                health(base, version)
+                enabled(world, definition, env, linux)
+                assert marker.read_text() == 'preserve user data' and json.loads(settings.read_text())['custom']['channelUpgrade'], 'npm upgrade lost data'
+                # The persisted definition must also restart onto the candidate.
+                run([world, 'service', 'restart'], env)
+                health(base, version)
+                uninstall(world, env, linux)
+            print('PASS fresh standalone/Homebrew/npm and running channel upgrades: installed served version, preserved data, enabled service')
         finally:
             if installed:
                 run([installed, 'service', 'uninstall'], env, check=False)
