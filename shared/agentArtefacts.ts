@@ -12,12 +12,27 @@ export type ArtefactKind = (typeof ARTEFACT_KINDS)[number];
  * are the harness's own record of creating a file; `publish_command` is a
  * link printed by a publishing command (`gh pr create`, `gh gist create` …);
  * `agent_message` is a link the agent wrote in its reply, which is a guess.
+ * `native_send` is the harness's own send-file tool (e.g. `SendUserFile`)
+ * naming the file for the user: shown in that harness's own
+ * client only, so Chat offers the owner Share to Chat for it (#1837).
  */
 export type ArtefactEvidence =
   | "file_write"
   | "patch_add"
   | "publish_command"
-  | "agent_message";
+  | "agent_message"
+  | "native_send";
+
+const EVIDENCE: readonly ArtefactEvidence[] = [
+  "file_write",
+  "patch_add",
+  "publish_command",
+  "agent_message",
+  "native_send",
+];
+
+/** The caption a send-file call gave, at most this long. */
+export const ARTEFACT_CAPTION_LIMIT = 500;
 
 export type ArtefactLinkKind = "url" | "pull_request" | "issue";
 
@@ -71,6 +86,8 @@ export type AgentArtefact = {
    */
   exists: boolean | null;
   made_by: ArtefactMaker;
+  /** `native_send` only: the caption the agent gave the file, if any. */
+  caption?: string;
 };
 
 /** The most artefacts one agent session reports, newest first. */
@@ -165,6 +182,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function parseAgentArtefact(value: unknown): AgentArtefact | null {
   if (!isRecord(value) || !isRecord(value.where)) return null;
   const { id, title, kind, made_at, evidence, exists, where, made_by } = value;
+  const caption = value.caption;
   if (
     !isRecord(made_by) ||
     typeof made_by.connection_id !== "string" ||
@@ -186,8 +204,10 @@ export function parseAgentArtefact(value: unknown): AgentArtefact | null {
     typeof title !== "string" ||
     !ARTEFACT_KINDS.includes(kind as ArtefactKind) ||
     !(made_at === null || typeof made_at === "string") ||
-    !["file_write", "patch_add", "publish_command", "agent_message"].includes(
-      evidence as string,
+    !EVIDENCE.includes(evidence as ArtefactEvidence) ||
+    !(
+      caption === undefined ||
+      (typeof caption === "string" && caption.length <= ARTEFACT_CAPTION_LIMIT)
     ) ||
     !(exists === null || typeof exists === "boolean")
   )
@@ -214,6 +234,7 @@ export function parseAgentArtefact(value: unknown): AgentArtefact | null {
     where: place,
     made_at: made_at as string | null,
     evidence: evidence as ArtefactEvidence,
+    ...(typeof caption === "string" && caption ? { caption } : {}),
     exists: exists as boolean | null,
     made_by: {
       connection_id: made_by.connection_id,
