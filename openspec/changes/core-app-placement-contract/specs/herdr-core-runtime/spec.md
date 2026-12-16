@@ -3,9 +3,11 @@
 ### Requirement: World-started core terminals and confirmed kills
 
 World SHALL start agents in core with an absolute host executable, no caller,
-no parent, no notes and an explicit keep; plain shells SHALL start unplaced and
-not kept. Agent launches SHALL use machine-local app space/tab IDs and initial
-unseen `herdr.seen`.
+no parent, no notes and an explicit keep. A plain shell started as a desk of a
+room (a view's new terminal, or a desk moved from another runtime) SHALL be
+placed and kept as an agent is; World's float shell SHALL start unplaced and
+not kept. Agent and desk launches SHALL use machine-local app space/tab IDs and
+initial unseen `herdr.seen`.
 
 #### Scenario: Core launch placement and confirmed teardown
 
@@ -26,6 +28,20 @@ unseen `herdr.seen`.
 - **THEN** core receives those launch parameters and World adopts the terminal
   into the shared app document with `keep:true`
 - **AND** World and Herdr's apps use that document's placement and names
+
+#### Scenario: A desk started in a room
+
+- **WHEN** a person starts an agent or a terminal in a core room from any view
+- **THEN** it is a new desk of that room, with a tab of its own, in World's
+  snapshot and every view, never a pane of another desk or a room of its own
+
+#### Scenario: A desk started in a folder room
+
+- **WHEN** a desk starts in a room the document does not hold (a folder-derived
+  or unplaced room)
+- **THEN** the same write creates one space with that folder, holding the
+  room's existing terminals as one desk and the new desk beside it
+- **AND** a resident another editor placed meanwhile stays where it was put
 
 #### Scenario: Two tabs in one space
 
