@@ -78,8 +78,10 @@ export function createSettingsRpcHandler(args: {
   ) => void;
 }) {
   // Project status only into wire replies; configuration callbacks stay file-only.
+  // This World's identity in shares is nobody's setting, so no reply has it.
   const projectSettings = (settings: GuiSettings): GuiSettings => ({
     ...settings,
+    share_world_id: undefined,
     workspace_auto_sync: Object.fromEntries(
       Object.entries(settings.workspace_auto_sync).map(([key, entry]) => [
         key,

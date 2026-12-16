@@ -56,4 +56,33 @@ describe("secure SSH command construction", () => {
     expect(argv.slice(-2)).toEqual(["--", "dev-box"]);
     expect(argv.filter((value) => value === "-L")).toHaveLength(2);
   });
+
+  test("never forwards to a path ssh would expand from World's environment", () => {
+    for (const remote of ["/tmp/${GITHUB_TOKEN}/c.sock", "/tmp/%u/c.sock"])
+      expect(() =>
+        sshTunnelArgv("dev-box", [{ local: "/tmp/a/c.sock", remote }]),
+      ).toThrow("expand");
+  });
+
+  test("checks both ends of a forward, so neither can be expanded or split elsewhere", () => {
+    const good = "/tmp/a/c.sock";
+    for (const bad of [
+      "/tmp/${GITHUB_TOKEN}/c.sock",
+      "/tmp/%u/c.sock",
+      "/tmp/a:/etc/c.sock",
+      "/tmp/a\nb.sock",
+      "c.sock",
+      "",
+    ])
+      for (const forward of [
+        { local: bad, remote: good },
+        { local: good, remote: bad },
+      ])
+        expect(() => sshTunnelArgv("dev-box", [forward])).toThrow(
+          "socket path",
+        );
+    expect(
+      sshTunnelArgv("dev-box", [{ local: "/tmp/a b/c.sock", remote: good }]),
+    ).toContain("/tmp/a b/c.sock:/tmp/a/c.sock");
+  });
 });

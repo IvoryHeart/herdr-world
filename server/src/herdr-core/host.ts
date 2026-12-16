@@ -1,24 +1,70 @@
-import { sshCommandArgv, sshReadCommandArgv } from "../terminal/ssh-command";
-import { powershellCommand } from "../terminal/ssh-windows";
+import type { ContainerEngineId } from "../../../shared/containerEngine";
 import {
   harnessReadiness,
   harnessSpec,
   resolveExecutable,
 } from "../agent/harness-readiness";
+import { recipientShare } from "../connections/container-profile";
 import type { CoreConnectionProfile } from "../connections/profiles";
+import { type BoundedRunOptions, runBounded } from "../containers/bounded-run";
+import {
+  PAIR_BOX,
+  pairBoxPlainArgv,
+  shareContainerName,
+  shareExecArgv,
+} from "../containers/share-container";
+import { type CopyProcess, spawnCopyProcess } from "../share/copy-process";
+import {
+  sshBridgeCommandArgv,
+  sshCommandArgv,
+  sshReadCommandArgv,
+} from "../terminal/ssh-command";
+import { powershellCommand } from "../terminal/ssh-windows";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
 import { runProcessWithInputTimeout } from "../workspace/process";
-import { windowsCoreCommand } from "./windows";
+import { containerSshDestination } from "./container-transport";
+import { SharedRouteSlot, type SharedRoutes } from "./share-route";
 import { coreShellArgv } from "./shell";
+import { windowsCoreCommand } from "./windows";
 
 /**
- * Where a core runs, locally or over the profile's SSH, and how World runs
+ * Where a core runs, locally, over the profile's SSH or in a share
+ * container (through its engine), and how World runs
  * one fixed script there: POSIX `sh` on Unix, Windows PowerShell 5.1 on
  * Windows (the same route as the named-pipe probe).
  */
 export type CoreHost = {
-  /** The SSH destination, or absent for this computer. */
+  /**
+   * The SSH destination, or absent for this computer. A share container
+   * names its login (`box@herdr-world-share-<id>`), so it is never taken for
+   * this computer; its scripts run through its engine, below.
+   */
   destination?: string;
+  /**
+   * Set only for a share container. World reaches it through its engine, or
+   * through the World of the person who shares it (`uid`), so a command that
+   * would build its own `ssh` to `destination` must refuse instead
+   * (`container-refusal.ts`) and never run on this computer.
+   */
+  sharedContainer?: {
+    engine: ContainerEngineId;
+    shareId: string;
+    /** The share's identity when another person runs the container. */
+    uid?: string;
+  };
+  /**
+   * Set only for a share container: the argv that runs one fixed command in
+   * it as its account, with standard input and output held open for as long
+   * as the caller likes, over this World's own way in.
+   */
+  openArgv?(command: readonly string[]): Promise<string[]>;
+  /**
+   * Set only for a share container: as `openArgv`, but under this World's
+   * person's own run account (`sharer` through the engine, `guest` through
+   * their login), never the shared `box` (share-world D17). A paid run's
+   * relay, and the run, go on there alone.
+   */
+  runArgv?(command: readonly string[]): Promise<string[]>;
   /** A Windows host: scripts are PowerShell, executables Windows paths. */
   windows: boolean;
   run(
@@ -33,11 +79,106 @@ export type CoreHost = {
   ): Promise<{ code: number; stdout: string }>;
 };
 
+/**
+ * The scope that says which machine a core host is, for usage totals: this
+ * computer, an SSH host or one share container. A container is never an
+ * `ssh:` scope, because nothing can dial its login name.
+ */
+export function coreHostScope(
+  host: Pick<CoreHost, "destination" | "sharedContainer">,
+): string {
+  if (host.sharedContainer) {
+    const { engine, shareId, uid } = host.sharedContainer;
+    return uid ? `container:shared:${uid}` : `container:${engine}:${shareId}`;
+  }
+  return host.destination ? `ssh:${host.destination}` : "local";
+}
+
+/**
+ * The host a core profile names. A share container's scripts run through
+ * `containerProcess`, which caps what the container may print
+ * (`containers/bounded-run.ts`): it is the other person's, so its output is
+ * never read unbounded. A container another person shares is on their
+ * computer, so its scripts log in to it over `sharedRoutes` and never run
+ * through this computer's engine.
+ */
 export function coreHostForProfile(
   profile: CoreConnectionProfile,
-  run: typeof runProcessWithCodeTimeout = runProcessWithCodeTimeout,
-  runInput: typeof runProcessWithInputTimeout = runProcessWithInputTimeout,
+  {
+    run = runProcessWithCodeTimeout,
+    runInput = runProcessWithInputTimeout,
+    containerProcess = spawnCopyProcess,
+    sharedRoutes = new SharedRouteSlot(),
+  }: {
+    run?: typeof runProcessWithCodeTimeout;
+    runInput?: typeof runProcessWithInputTimeout;
+    containerProcess?: CopyProcess;
+    sharedRoutes?: SharedRoutes;
+  } = {},
 ): CoreHost {
+  if (profile.type === "container") {
+    // The engine's id of the container the host was added for: a container
+    // made again under the name since is never reached through this host.
+    const {
+      container_engine: engine,
+      share_id: shareId,
+      container_id: containerId,
+    } = profile;
+    const destination = containerSshDestination(profile);
+    const uid = recipientShare(profile);
+    const scriptArgv = async (script: string, stdin: boolean) =>
+      uid
+        ? sshCommandArgv(
+            destination,
+            `sh -c ${shQuote(script)}`,
+            (await sharedRoutes.open(uid)).command,
+            "core-host",
+          )
+        : shareExecArgv(
+            engine,
+            shareId,
+            ["sh", "-c", script],
+            stdin,
+            containerId,
+          );
+    const runScript = async (script: string, options: BoundedRunOptions) =>
+      runBounded(
+        await scriptArgv(script, options.input !== undefined),
+        options,
+        containerProcess,
+      );
+    return {
+      destination,
+      sharedContainer: { engine, shareId, ...(uid ? { uid } : {}) },
+      windows: false,
+      openArgv: async (command) =>
+        uid
+          ? sshBridgeCommandArgv(
+              destination,
+              command.map(shQuote).join(" "),
+              (await sharedRoutes.open(uid)).command,
+            )
+          : shareExecArgv(engine, shareId, command, true, containerId),
+      runArgv: async (command) =>
+        uid
+          ? sshBridgeCommandArgv(
+              `${PAIR_BOX.runAccounts.recipient}@${shareContainerName(shareId)}`,
+              command.map(shQuote).join(" "),
+              (await sharedRoutes.open(uid)).command,
+            )
+          : shareExecArgv(
+              engine,
+              shareId,
+              command,
+              true,
+              containerId,
+              PAIR_BOX.runAccounts.owner,
+            ),
+      run: (script, timeoutMs) => runScript(script, { timeoutMs }),
+      runInput: (script, input, timeoutMs) =>
+        runScript(script, { timeoutMs, input }),
+    };
+  }
   if (profile.type === "ssh" && profile.ssh_destination) {
     const destination = profile.ssh_destination;
     const windows = profile.remote_platform === "windows";
@@ -88,6 +229,19 @@ export function coreHostForProfile(
   };
 }
 
+/**
+ * The shell line a probe runs on a core host: the account's interactive
+ * shell, where its rc files add tools (as its launches do), except in a
+ * share container. There the other person writes the rc files and
+ * `~/.local/bin`, so a probe runs a plain `/bin/sh` with the image's fixed
+ * `HOME` and root-owned `PATH`.
+ */
+function probeLine(host: CoreHost, argv: string[]): string {
+  return (host.sharedContainer ? pairBoxPlainArgv(argv) : coreShellArgv(argv))
+    .map(shQuote)
+    .join(" ");
+}
+
 /** The launcher inventory uses the same shell environment as its launches. */
 export function coreHarnessReadiness(host: CoreHost, kinds: string[]) {
   return harnessReadiness({
@@ -96,9 +250,7 @@ export function coreHarnessReadiness(host: CoreHost, kinds: string[]) {
     shQuote,
     run: async (argv, timeoutMs) => ({
       ...(await host.run(
-        coreShellArgv(["/bin/sh", ...argv.slice(1)])
-          .map(shQuote)
-          .join(" "),
+        probeLine(host, ["/bin/sh", ...argv.slice(1)]),
         timeoutMs,
       )),
       stderr: "",
@@ -135,7 +287,8 @@ export function windowsExecutableScript(binary: string): string {
 /**
  * The absolute path of a harness's executable on the core's host: found on
  * the shell's PATH, else in its usual install places. Unix probes enter the
- * same interactive shell as the agent, returning only the executable path.
+ * same interactive shell as the agent (a share container: `probeLine`),
+ * returning only the executable path.
  * Core never receives a bare name, which it would look up as a template.
  */
 export async function resolveCoreExecutable(
@@ -168,7 +321,7 @@ export async function resolveCoreExecutable(
     "exit 0",
   ].join("\n");
   const result = await host.run(
-    coreShellArgv(["/bin/sh", "-c", script]).map(shQuote).join(" "),
+    probeLine(host, ["/bin/sh", "-c", script]),
     15_000,
   );
   const path = result.stdout.trim().split("\n").pop() ?? "";

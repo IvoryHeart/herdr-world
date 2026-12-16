@@ -1,4 +1,5 @@
 import type { CoreKeysResult, CoreSendResult } from "./delivery-params";
+import type { SharedInputKind } from "../../../shared/shareDriverRules";
 import { coreOccupantFingerprint } from "./occupant";
 import { keepCoreLaunchFile } from "./launch-file";
 import { foregroundInputRefusal } from "../adapters/agent-input";
@@ -103,6 +104,8 @@ export type CoreRuntimeOptions = {
   limits?: CoreMirrorLimits;
   /** World's own seen baseline, kept across this connection's reconnects. */
   firstSight?: CoreFirstSight;
+  /** Why World may not send input to a terminal now (shared-input.ts). */
+  inputRefusal?(address: string, kind: SharedInputKind): string | null;
   /** What World's views are built from changed (not every event does). */
   onReadModel?(): void;
   /** World's own layout of a core (M1), by its durable ID. */
@@ -785,6 +788,11 @@ export function createCoreConnectionRuntime(
     const reason = foregroundInputRefusal(record.foreground);
     if (reason) throw new Error(`agent_not_ready: ${reason}`);
   };
+  /** Only a shared terminal's driver sends input there (share-world D9). */
+  const checkDriver = (address: string, kind: SharedInputKind) => {
+    const refused = options.inputRefusal?.(address, kind);
+    if (refused) throw new Error(`agent_not_ready: ${refused}`);
+  };
   const self: CoreConnectionRuntime = {
     identity,
     runtime: "herdr-core",
@@ -883,6 +891,10 @@ export function createCoreConnectionRuntime(
           async (current) => {
             checkInput(await inspectInput(current, fence.occupant!.address));
             fence.check("dispatch");
+            checkDriver(
+              fence.occupant!.address,
+              request.force ? "answer" : "message",
+            );
             return current.sendText(fence.occupant!.address, request.text, {
               ...(options as { cancel: AbortSignal; timeoutMs?: number }),
               force: request.force,
@@ -928,6 +940,7 @@ export function createCoreConnectionRuntime(
         foreground?.name !== fence.occupant.foreground?.name
       )
         throw new CoreFenceError("dispatch", "foreground-changed");
+      checkDriver(fence.occupant.address, "message");
       if (authorized && !authorized())
         throw new CoreFenceError("dispatch", "lease");
       const cancel = new AbortController();
@@ -968,6 +981,7 @@ export function createCoreConnectionRuntime(
         async (current) => {
           checkInput(await inspectInput(current, fence.occupant!.address));
           fence.check("dispatch");
+          checkDriver(fence.occupant!.address, control ? "typed" : "answer");
           return current.keys(fence.occupant!.address, keys, control);
         },
         false,

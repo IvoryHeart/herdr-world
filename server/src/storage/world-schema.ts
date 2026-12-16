@@ -1,5 +1,3 @@
-import { migrateFactoryReviewer } from "./reviewer-profile-upgrade";
-import { terminalMarksMigration } from "./terminal-marks";
 import type { Database } from "bun:sqlite";
 import {
   chmodSync,
@@ -15,28 +13,37 @@ import {
   statSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { newWorldId } from "./world-identifiers";
-import { worldIdsMigration } from "./world-ids";
-import {
-  worldBoardMigration,
-  worldBoardShapesMigration,
-  worldRoomPinsMigration,
-  worldBoardElementsMigration,
-} from "./world-board";
-import { runtimeStatusMigration } from "./runtime-status";
-import { coreTopologyMigration } from "./core-topology";
+import { assertSafeDataPath } from "../config/data-paths";
+import { systemClock } from "../service/clock";
+import { agentStoreMigration } from "./agent-store";
 import {
   apartmentSessionsMigration,
   apartmentsMigration,
   moveResidentsToAgents,
 } from "./apartments";
-import { worldProfilesMigration } from "./world-profiles";
-import { worldBindingsMigration } from "./world-bindings";
-import { agentStoreMigration } from "./agent-store";
-import { placeEntitiesMigration } from "./place-store";
-import { assertSafeDataPath } from "../config/data-paths";
-import { systemClock } from "../service/clock";
+import { coreTopologyMigration } from "./core-topology";
 import { migrateLegacyCompletionReviews } from "./legacy-review-migration";
+import { placeEntitiesMigration } from "./place-store";
+import { migrateFactoryReviewer } from "./reviewer-profile-upgrade";
+import { runtimeStatusMigration } from "./runtime-status";
+import {
+  grantKeysUpgrade,
+  shareContainmentUpgrade,
+  shareDirectMigration,
+  shareNetworkMigration,
+  shareStoreUpgrade,
+} from "./share-store";
+import { terminalMarksMigration } from "./terminal-marks";
+import { worldBindingsMigration } from "./world-bindings";
+import {
+  worldBoardElementsMigration,
+  worldBoardMigration,
+  worldBoardShapesMigration,
+  worldRoomPinsMigration,
+} from "./world-board";
+import { newWorldId } from "./world-identifiers";
+import { worldIdsMigration } from "./world-ids";
+import { worldProfilesMigration } from "./world-profiles";
 
 export type WorldMigration = string | ((db: Database, at: number) => void);
 
@@ -124,6 +131,11 @@ export const worldMigrations = [
   // Apartments reads agent records; the residents tables retire (task 7.5).
   moveResidentsToAgents,
   migrateFactoryReviewer,
+  shareStoreUpgrade,
+  grantKeysUpgrade,
+  shareNetworkMigration,
+  shareContainmentUpgrade,
+  shareDirectMigration,
 ] as const;
 
 /** A consistent private rollback copy before any noninitial migration. */

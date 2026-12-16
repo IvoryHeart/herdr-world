@@ -32,6 +32,11 @@ const WRITABLE_LABEL =
 const MAX_LABEL_VALUE = 1024;
 const MAX_ARG = 16 * 1024;
 
+/** Whether herdr-core accepts `name` as an environment variable of a run. */
+export function isCoreEnvName(name: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) && !/^HC_/.test(name);
+}
+
 export function checkLabels(labels: Record<string, string>) {
   const entries = Object.entries(labels);
   if (entries.length > 16) throw new CoreProtocolError("too many labels");
@@ -66,7 +71,7 @@ export function coreRunParams(request: CoreRunRequest) {
     throw new CoreProtocolError("the working folder must be absolute");
   const env = Object.fromEntries(
     Object.entries(request.env ?? {}).map(([key, value]) => {
-      if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(key) || /^HC_/.test(key))
+      if (!isCoreEnvName(key))
         throw new CoreProtocolError(`World does not set ${key}`);
       return [key, String(value)];
     }),
@@ -98,4 +103,15 @@ export function coreRunParams(request: CoreRunRequest) {
     outlive_parent: false,
     ...(size ? { size: { cols: size.cols, rows: size.rows } } : {}),
   };
+}
+
+/** @internal `text` with every secret value replaced, so an echoed value never escapes. */
+export function redactSecretEnv(
+  text: string,
+  secretEnv: Record<string, string> | undefined,
+): string {
+  let out = text;
+  for (const value of Object.values(secretEnv ?? {}))
+    if (value) out = out.split(value).join("[redacted]");
+  return out;
 }

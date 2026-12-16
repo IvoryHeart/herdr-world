@@ -11,9 +11,11 @@ import {
   type IntegrationSetting,
   type IntegrationsSnapshot,
   sourceEntry,
+  type HarnessTokenRow,
   type VaultStatus,
   WORLD_INTEGRATIONS_PATH,
 } from "../../shared/integrations";
+import { parseHarnessTokenKind } from "../../shared/harnessToken";
 import type { WorldSourcesSnapshot } from "../../shared/worldSources";
 import { useWorldSources } from "./world/worldSources";
 
@@ -43,7 +45,10 @@ export function integrationsChanged(): void {
   window.dispatchEvent(new Event(WORLD_INTEGRATIONS_CHANGED_EVENT));
 }
 
-type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+export type FetchLike = (
+  input: string,
+  init?: RequestInit,
+) => Promise<Response>;
 
 export async function fetchIntegrations(
   fetchImpl: FetchLike = fetch,
@@ -57,11 +62,12 @@ export async function fetchIntegrations(
   return parseIntegrations(await response.json());
 }
 
-const record = (value: unknown): Record<string, unknown> | null =>
+export const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
-const text = (value: unknown) => (typeof value === "string" ? value : "");
+export const text = (value: unknown) =>
+  typeof value === "string" ? value : "";
 const oneOf = <T extends string>(values: readonly T[], value: unknown) =>
   values.includes(value as T) ? (value as T) : null;
 
@@ -159,7 +165,25 @@ function parseVault(value: unknown): VaultStatus {
             : [];
         })
       : [],
+    harnessTokens: Array.isArray(vault?.harnessTokens)
+      ? vault.harnessTokens.flatMap(parseHarnessTokenRow)
+      : [],
   };
+}
+
+function parseHarnessTokenRow(value: unknown): HarnessTokenRow[] {
+  const item = record(value);
+  const harness = text(item?.harness);
+  if (!item || !harness) return [];
+  const kind = parseHarnessTokenKind(item.kind);
+  return [
+    {
+      harness,
+      label: text(item.label) || harness,
+      set: item.set === true,
+      ...(item.set === true && kind ? { kind } : {}),
+    },
+  ];
 }
 
 export function parseIntegrations(value: unknown): IntegrationsSnapshot {

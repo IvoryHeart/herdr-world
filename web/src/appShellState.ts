@@ -79,6 +79,7 @@ import {
   terminalComposerDraftKey,
 } from "./terminalComposer";
 import {
+  connectionClientIdentityKey,
   connectionClientScopeKey,
   useConnectionClient,
 } from "./useConnectionClient";
@@ -351,6 +352,11 @@ export function useAppShellState(ctx: AppShellStateScope) {
   const resourceUiKey = connectionClientScopeKey(
     connectionClient,
     "resource-ui",
+  );
+  // Settings stays open while its connection reconnects.
+  const settingsUiKey = connectionClientIdentityKey(
+    connectionClient,
+    "settings-ui",
   );
   const {
     annotations,
@@ -770,6 +776,7 @@ export function useAppShellState(ctx: AppShellStateScope) {
     setInspectorState,
     inspectorStateRef,
     resourceUiKey,
+    settingsUiKey,
     annotations,
     annotationScope,
     annotationScopeRef,

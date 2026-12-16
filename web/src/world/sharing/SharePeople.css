@@ -1,0 +1,76 @@
+/* Shares with people: the dialogs reuse the app's modal, form-field and button styles. */
+.shares {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.share-item .integration-row-detail {
+  overflow-wrap: anywhere;
+}
+
+.share-scopes,
+.share-ending {
+  display: grid;
+  gap: 8px;
+}
+
+.share-scopes label,
+.share-ending label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.share-scopes label > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.share-scopes small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.share-invitation {
+  display: grid;
+  gap: 8px;
+}
+
+.share-invitation textarea {
+  width: 100%;
+  overflow-wrap: anywhere;
+  resize: none;
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+}
+
+/* On a phone a row's buttons go under its words, across the row: five of them
+   leave a container's name one letter wide. */
+@media (max-width: 640px) {
+  .shares .shared-containers-head {
+    flex-wrap: wrap;
+  }
+
+  .shared-containers .integration-row,
+  .shares .integration-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .shared-containers .integration-row-actions,
+  .shares .integration-row-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+}
+
+.share-item .share-key {
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+}
+
+.share-item .share-problem {
+  color: var(--danger-text);
+}

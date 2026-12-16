@@ -3,7 +3,10 @@ import { Value } from "typebox/value";
 import { ACTORS, type Verb } from "../verbs/types";
 import { registeredVerb } from "../verbs/registry";
 import type { LedgerAsk } from "../world/world-ledger";
-import { ANSWER_DELIVERY_VERB } from "../world/ask-delivery-types";
+import {
+  ANSWER_DELIVERY_VERB,
+  type AnswerActor,
+} from "../world/ask-delivery-types";
 import type { AttentionTarget, OutboxEffect } from "../storage/world-protocol";
 import type { EffectContract } from "./types";
 
@@ -94,6 +97,22 @@ export function sameTarget(
   );
 }
 
+/** The registered actor an answer's delivery runs as. */
+function answeringActor(actor: AnswerActor): EffectContract["actor"] {
+  switch (actor.kind) {
+    case "owner":
+      return { kind: "browser", subject: "owner", evidence: {} };
+    case "agent":
+      return {
+        kind: "cli_verified",
+        subject: actor.actor.label,
+        evidence: { ...actor.actor },
+      };
+    case "person":
+      return { kind: "remote_person", subject: actor.person, evidence: {} };
+  }
+}
+
 /** Legacy producers are normalized within the same domain/outbox transaction. */
 export function effectContract(
   effect: OutboxEffect,
@@ -127,13 +146,7 @@ export function effectContract(
       version: intent.version,
       params: intent.params,
       targets: effect.target ? [effect.target] : [],
-      actor: {
-        kind: intent.actor.kind === "owner" ? "browser" : "cli_verified",
-        subject:
-          intent.actor.kind === "owner" ? "owner" : intent.actor.actor.label,
-        evidence:
-          intent.actor.kind === "owner" ? {} : { ...intent.actor.actor },
-      },
+      actor: answeringActor(intent.actor),
       authorization: { policy: "stored-answer", actor: intent.actor },
       idempotency_key: id,
       preconditions: { ...intent.condition },

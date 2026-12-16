@@ -8,7 +8,6 @@
 import {
   RUNTIME_GROUPING_DEFAULT,
   RUNTIME_GROUPING_SETTING_KEY,
-  type RuntimeGrouping,
 } from "../../../shared/hostGrouping";
 import { interestKey, type StoredInterest } from "../../../shared/interest";
 import { terminalKey } from "../../../shared/relations";
@@ -20,6 +19,11 @@ import {
 import { bridge } from "../api";
 import { store } from "../store";
 import { provideRuntimeGroupingControl } from "./runtimeGrouping";
+import {
+  CONTAINER_ENGINE_SETTING_KEY,
+  parseContainerEngine,
+} from "../../../shared/containerEngine";
+import { provideContainerEngineControl } from "./containerEngine";
 import { worldRuntimeStore } from "./runtimeStore";
 import { worldRoomPinned, worldTabPinned } from "./worldPins";
 import {
@@ -34,6 +38,11 @@ import {
   type WorldCommand,
   type WorldCommandEntity,
 } from "./worldReplica";
+import {
+  parseSharing,
+  SHARING_SETTING_KEY,
+} from "../../../shared/sharingSetting";
+import { provideSharingControl } from "./sharingSetting";
 
 /** A room on its own connection and the generation it was observed in. */
 export type WorldCommandRoom = {
@@ -457,19 +466,21 @@ export function endAgentThroughWorld(
 }
 
 /**
- * Change World's "Group runtimes" setting. A choice only sets a value, so
- * World accepts it even if another browser changed the setting since
- * `expected` was shown, records both in its change history and publishes
- * the result; every view follows the publication. Nothing is held here.
+ * Change one of World's own settings. A choice only sets a value, so World
+ * accepts it even if another browser changed the setting since `expected`
+ * was shown, records both in its change history and publishes the result;
+ * every view follows the publication. Nothing is held here.
  */
-async function setRuntimeGroupingThroughWorld(
-  expected: RuntimeGrouping | null,
-  value: RuntimeGrouping,
+async function setSettingThroughWorld<Value>(
+  key: string,
+  label: string,
+  expected: Value | null,
+  value: Value,
 ) {
   const failed = (detail: string) =>
     store.notify({
       kind: "error",
-      message: "Group runtimes was not changed",
+      message: `${label} was not changed`,
       detail,
     });
   try {
@@ -477,7 +488,7 @@ async function setRuntimeGroupingThroughWorld(
       "world.command",
       {
         id: newId(),
-        entity: { kind: "setting", key: RUNTIME_GROUPING_SETTING_KEY },
+        entity: { kind: "setting", key },
         field: "value",
         expected,
         value,
@@ -505,7 +516,60 @@ export function installRuntimeGroupingControl() {
       return () => void off();
     },
     set: (value) =>
-      void setRuntimeGroupingThroughWorld(published() ?? null, value),
+      void setSettingThroughWorld(
+        RUNTIME_GROUPING_SETTING_KEY,
+        "Group runtimes",
+        published() ?? null,
+        value,
+      ),
+  });
+}
+
+/** Give Settings share-world's two settings: the engine and the sharing switch. */
+export function installShareSettingControls() {
+  installContainerEngineControl();
+  installSharingControl();
+}
+
+/** Give the Settings control World's published engine and its command. */
+function installContainerEngineControl() {
+  const published = () =>
+    parseContainerEngine(
+      worldRuntimeStore.get().uiSettings?.ui[CONTAINER_ENGINE_SETTING_KEY],
+    );
+  provideContainerEngineControl({
+    get: published,
+    subscribe: (listener) => {
+      const off = worldRuntimeStore.subscribe(listener);
+      return () => void off();
+    },
+    set: (value) =>
+      void setSettingThroughWorld(
+        CONTAINER_ENGINE_SETTING_KEY,
+        "Container engine",
+        published(),
+        value,
+      ),
+  });
+}
+
+/** Give Settings and Integrations World's published sharing switch and its command. */
+function installSharingControl() {
+  const published = () =>
+    parseSharing(worldRuntimeStore.get().uiSettings?.ui[SHARING_SETTING_KEY]);
+  provideSharingControl({
+    get: () => published() ?? "off",
+    subscribe: (listener) => {
+      const off = worldRuntimeStore.subscribe(listener);
+      return () => void off();
+    },
+    set: (value) =>
+      void setSettingThroughWorld(
+        SHARING_SETTING_KEY,
+        "Sharing",
+        published(),
+        value,
+      ),
   });
 }
 

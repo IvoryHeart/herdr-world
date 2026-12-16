@@ -1,12 +1,14 @@
 import type { ConnectionLifecycleState, ConnectionSummary } from "./api";
 import type { CoreConnectionSummary } from "./coreConnections";
 import type { HostGrouping } from "../../shared/hostGrouping";
+import type { HostShare } from "../../shared/hostShare";
 
 /** A herdr-core profile as the catalogue keeps it: no observation. */
-export type CoreConnectionProfileSummary = Omit<
-  CoreConnectionSummary,
-  "observation"
->;
+export type CoreConnectionProfileSummary =
+  WithoutObservation<CoreConnectionSummary>;
+
+/** Omit that keeps each member of a union apart. */
+type WithoutObservation<T> = T extends unknown ? Omit<T, "observation"> : never;
 
 /**
  * One host World can show or put work on, whichever runtime serves it. Every
@@ -120,6 +122,8 @@ export type HostGroupRow = {
   runtimes: string[];
   /** Its runtimes' states summarised, e.g. "ready" or "1 of 2 reconnecting". */
   status: string;
+  /** Set when the host is a shared container. */
+  share?: HostShare;
 };
 
 /**
@@ -147,6 +151,7 @@ export function hostGroupRows(
       ids: members.map(({ id }) => id),
       runtimes: members.length > 1 ? runtimeTags(members) : [],
       status: machineStatus(members.map(({ state }) => state)),
+      ...(group.share ? { share: group.share } : {}),
     });
   }
   for (const host of hosts)
@@ -195,13 +200,14 @@ export function hostGroupOf(
   if (!grouping) return () => undefined;
   const known = groupOfCache.get(grouping);
   if (known) return known;
-  const byId = new Map<string, { key: string; label: string; order: number }>();
+  const byId = new Map<string, NonNullable<ReturnType<HostGroupOf>>>();
   for (const group of grouping.hosts)
     for (const member of group.members)
       byId.set(member.connection_id, {
         key: group.key,
         label: group.label,
         order: byId.size,
+        ...(group.share ? { share: group.share } : {}),
       });
   const groupOf: HostGroupOf = (connectionId) => byId.get(connectionId);
   groupOfCache.set(grouping, groupOf);
@@ -236,7 +242,9 @@ export function buildingGroupOf(
  */
 export type HostGroupOf = (
   connectionId: string,
-) => { key: string; label: string; order?: number } | undefined;
+) =>
+  | { key: string; label: string; order?: number; share?: HostShare }
+  | undefined;
 
 /** Items in World's published order; those it has not grouped keep theirs, after. */
 export function inPublishedOrder<T>(
@@ -256,6 +264,8 @@ export function inPublishedOrder<T>(
 export type RuntimeGroup<T> = {
   key: string;
   label: string;
+  /** Set when the host is a shared container (`host_grouping`). */
+  share?: HostShare;
   members: T[];
   /**
    * In groups of two or more, each member's runtime tag by connection ID:
@@ -291,6 +301,7 @@ export function groupByRuntime<T>(
     const entry = byKey.get(key) ?? {
       key,
       label: group?.label ?? source.label,
+      ...(group?.share ? { share: group.share } : {}),
       members: [],
       tags: new Map<string, string>(),
     };

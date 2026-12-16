@@ -254,6 +254,52 @@ export async function openHarnessLogin(target: LaunchTarget, kind: string) {
   };
 }
 
+/** What a launch asks for besides where it runs. */
+type LaunchChoice = {
+  profileId?: string;
+  kind?: string;
+  label: string;
+  text: string;
+  /** The agent that started this one; the service stamps the spawn. */
+  parent?: { paneId: string; terminalId?: string };
+  /** Resume this Apartments resident instead (its harness's own resume). */
+  resumeResident?: string;
+  /**
+   * Run on a shared container's task (share-world D6), or, with `help`,
+   * as a helper on it; the service claims the task's one run first.
+   */
+  shareTask?: { id: string; help: boolean };
+};
+
+/** The `world.launch` request for a start: the one shape every caller sends. */
+export const launchParams = (
+  target: Pick<LaunchTarget, "connectionId" | "generation" | "workspaceId">,
+  choice: LaunchChoice,
+) => ({
+  connection_id: target.connectionId,
+  connection_generation: target.generation,
+  workspace_id: target.workspaceId,
+  profile_id: choice.profileId ?? "",
+  kind: choice.kind ?? "",
+  label: choice.label,
+  text: choice.text,
+  ...(choice.resumeResident ? { resume_resident: choice.resumeResident } : {}),
+  ...(choice.parent
+    ? {
+        parent_pane_id: choice.parent.paneId,
+        ...(choice.parent.terminalId
+          ? { parent_terminal_id: choice.parent.terminalId }
+          : {}),
+      }
+    : {}),
+  ...(choice.shareTask
+    ? { share_task: choice.shareTask.id, help: choice.shareTask.help }
+    : {}),
+});
+
+/** How long a start may take: host resolution, run, observation and the first send. */
+export const LAUNCH_TIMEOUT_MS = 150_000;
+
 /**
  * Start an agent in a room: one World route (world-one-object 11.2) on the
  * room's own connection and generation. The service runs it on that host's
@@ -261,41 +307,12 @@ export async function openHarnessLogin(target: LaunchTarget, kind: string) {
  */
 export async function launchAgent(
   target: LaunchTarget,
-  choice: {
-    profileId?: string;
-    kind?: string;
-    label: string;
-    text: string;
-    /** The agent that started this one; the service stamps the spawn. */
-    parent?: { paneId: string; terminalId?: string };
-    /** Resume this Apartments resident instead (its harness's own resume). */
-    resumeResident?: string;
-  },
+  choice: LaunchChoice,
 ): Promise<LaunchOutcome> {
   const outcome = (await bridge.call(
     "world.launch",
-    {
-      connection_id: target.connectionId,
-      connection_generation: target.generation,
-      workspace_id: target.workspaceId,
-      profile_id: choice.profileId ?? "",
-      kind: choice.kind ?? "",
-      label: choice.label,
-      text: choice.text,
-      ...(choice.resumeResident
-        ? { resume_resident: choice.resumeResident }
-        : {}),
-      ...(choice.parent
-        ? {
-            parent_pane_id: choice.parent.paneId,
-            ...(choice.parent.terminalId
-              ? { parent_terminal_id: choice.parent.terminalId }
-              : {}),
-          }
-        : {}),
-    },
-    // Host resolution + run + foreground observation + native send window.
-    150_000,
+    launchParams(target, choice),
+    LAUNCH_TIMEOUT_MS,
   )) as LaunchOutcome;
   // Every view that starts an agent shows what its start left out.
   const note = typeof outcome?.note === "string" ? outcome.note : "";

@@ -10,6 +10,7 @@ import type { ConnectionProfile } from "../connections/profiles";
 import {
   browserSocket,
   login,
+  quietProbeCalls,
   startTestService,
   type TestService,
 } from "./testing/services";
@@ -170,6 +171,9 @@ test("empty hosts survive reconnect and Integrations alone offers additional run
     integrations.hosts.find((host: { host_id: string }) => host.host_id === id)
       .available_runtimes,
   ).toEqual([{ kind: "herdr-core", label: "herdr-core" }]);
+  // A test service asks quiet probes, never this computer's engines (an
+  // engine that answered slowly once timed this case out).
+  expect(quietProbeCalls.engines).toBeGreaterThan(0);
   cli.output.length = 0;
   expect(await f.command(["list", "--json"])).toBe(0);
   expect(

@@ -4,6 +4,7 @@ import { newWorldId } from "../storage/world-identifiers";
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { replaceDataFile } from "../config/data-paths";
 import type { TerminalRef } from "../../../shared/relations";
+import type { Person } from "../../../shared/shareTasks";
 import type { BoardOp } from "./board-store";
 import type { SettingCommandRecord } from "./setting-commands";
 import type { PublishedCommand } from "./commands";
@@ -32,6 +33,8 @@ export type CliActor = {
   agent?: string;
   /** Herdr's name for the asking agent (`agent.get`), kept with a question. */
   name?: string;
+  /** The person and World behind a share task change (share-world 2.6). */
+  person?: Person;
 };
 
 /** One aspect of one card or terminal a change touched. */

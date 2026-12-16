@@ -209,9 +209,15 @@ export default defineConfig(({ mode }) => {
                 test: /src[\\/]world[\\/]memory[\\/](?:memoryClient|artefactShelfClient)\.ts$/,
               },
               {
-                // Feature-only icons and name dictionaries share one lazy asset.
                 name: "feature-icons",
-                test: /node_modules[\\/](?:lucide-react|unique-names-generator)[\\/]/,
+                test: /node_modules[\\/]lucide-react[\\/]/,
+              },
+              {
+                // luckyName.ts imports these only when a name is asked for; a
+                // chunk of their own keeps them out of the icons every first
+                // load fetches.
+                name: "name-dictionaries",
+                test: /node_modules[\\/]unique-names-generator[\\/]/,
               },
               {
                 // File and code previews load these together. Preserve one lazy editor

@@ -10,9 +10,11 @@ type FakeSeat = CoreKeyboard & { open: boolean; log: string[] };
 function session(limit = 8) {
   const opens: CoreCellSize[] = [];
   const outcomes: string[] = [];
+  const driver: { refused: Error | null } = { refused: null };
   const typing = new CoreTypingSession({
     open: (at) => opens.push({ ...at }),
     fenced: () => true,
+    refused: () => driver.refused,
     maxQueuedBytes: limit,
     notSent: () => new Error("Not sent"),
   });
@@ -46,7 +48,7 @@ function session(limit = 8) {
     } as unknown as FakeSeat;
     return keys;
   };
-  return { typing, typed, opens, outcomes, seat };
+  return { typing, typed, opens, outcomes, seat, driver };
 }
 
 test("an open view holds a seat at its size without sending core anything", () => {
@@ -211,4 +213,25 @@ test("a refused fence sends nothing and opens nothing", () => {
   });
   expect(opens).toEqual([]);
   expect(outcomes).toEqual(["Not sent"]);
+});
+
+test("keys are asked for again on an open seat and when they leave the queue", () => {
+  const { typing, typed, outcomes, seat, driver } = session();
+  const keys = seat();
+  typing.hold(size);
+  typing.input(typed("a"));
+  // Someone else took the terminal while the seat opened.
+  driver.refused = new Error("Not the driver");
+  typing.opened(keys);
+  typing.input(typed("b"));
+  typing.input(typed("c", "automatic"));
+  expect(outcomes).toEqual([
+    "a:Not the driver",
+    "b:Not the driver",
+    "c:dropped",
+  ]);
+  expect(keys.log.filter((line) => line.startsWith("input"))).toEqual([]);
+  driver.refused = null;
+  typing.input(typed("d"));
+  expect(outcomes.at(-1)).toBe("d:sent");
 });

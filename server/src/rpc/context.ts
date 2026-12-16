@@ -134,6 +134,13 @@ export type RpcServices = {
   worldCommands?: import("../world/commands").WorldCommands;
   /** World's own settings changed by command (world.command, setting). */
   settingCommands?: import("../world/setting-commands").SettingCommands;
+  /** A share's task commands and task-bound runs (share-world 2.6). */
+  shareTasks?: import("../share/tasks/compose").ShareTasksService | null;
+  shareDrivers?: import("../share/drivers/compose").ShareDriversService | null;
+  /** Shares with another person, once the feature has filled it (share-world D15). */
+  sharing?: import("../share/grants/compose").SharingSlot &
+    import("../containers/inventory").InventorySlot &
+    import("../share/net/slot").DirectNetSlot;
   /** Teach a skill at another harness (agent-university D12). */
   skillTeach?: import("../world/skill-teach").SkillTeach;
   boardElements?: import("../world/board-element-service").BoardElementService;

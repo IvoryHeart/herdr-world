@@ -1,3 +1,4 @@
+import { harnessName } from "../../../shared/harnessLabels";
 import {
   type IntegrationEntry,
   type IntegrationSetting,
@@ -5,10 +6,10 @@ import {
   sourceEntry,
   type VaultStatus,
 } from "../../../shared/integrations";
-import { harnessName } from "../../../shared/harnessLabels";
 import type { WorldSourceStatus } from "../../../shared/worldSources";
 import type { WorldIntegrationStatus } from "../cli/integration";
 import type { ConnectionState } from "../connections/types";
+import type { ContainerEngineProbe } from "../containers/engines";
 import type { OfficeObservabilityConfiguration } from "../world/observability";
 
 /**
@@ -24,7 +25,7 @@ export type RuntimeInput = {
   runtime: "herdr" | "herdr-core";
   state: ConnectionState;
   generation: number;
-  transport: "local" | "ssh";
+  transport: "local" | "ssh" | "container";
   sshDestination?: string;
   readOnly: boolean;
   error?: string;
@@ -43,6 +44,8 @@ export type IntegrationsInputs = {
   sources: () => Promise<WorldSourceStatus[]>;
   metrics: () => OfficeObservabilityConfiguration;
   harnesses: () => HarnessInput[];
+  /** Container engines on the service's computer (share-world, D13). */
+  containers?: () => Promise<ContainerEngineProbe[]>;
   vault: () => VaultStatus;
   now: () => number;
 };
@@ -54,13 +57,19 @@ const RUNTIME_LABELS = {
   "herdr-core": "herdr-core",
 } as const;
 
+const TRANSPORT_LABELS = {
+  local: "This computer",
+  ssh: "SSH host",
+  container: "Shared container on this computer",
+} as const;
+
 /** @internal */
 export function runtimeEntry(input: RuntimeInput): IntegrationEntry {
   const settings: IntegrationSetting[] = [
     {
       key: "transport",
       label: "Runs on",
-      value: input.transport === "ssh" ? "SSH host" : "This computer",
+      value: TRANSPORT_LABELS[input.transport],
     },
   ];
   if (input.transport === "ssh" && input.sshDestination)
@@ -198,6 +207,42 @@ export function harnessEntry(input: HarnessInput): IntegrationEntry | null {
   };
 }
 
+/** @internal
+ * A container engine is listed once it is installed; a missing one is left
+ * out, as an uninstalled harness is, and the Containers panel says how to
+ * get one.
+ */
+export function containerEntry(
+  probe: ContainerEngineProbe,
+): IntegrationEntry | null {
+  if (probe.state === "missing") return null;
+  const settings: IntegrationSetting[] = [];
+  if (probe.version)
+    settings.push({ key: "version", label: "Version", value: probe.version });
+  if (probe.rootless !== null)
+    settings.push({
+      key: "rootless",
+      label: "Rootless",
+      value: probe.rootless,
+    });
+  return {
+    id: `container:${probe.id}`,
+    kind: "container",
+    type: probe.id,
+    label: probe.label,
+    provides: ["containers"],
+    state:
+      probe.state === "ready"
+        ? "connected"
+        : probe.state === "stopped"
+          ? "available"
+          : "error",
+    detail: probe.detail,
+    settings,
+    control: "none",
+  };
+}
+
 function settle<T>(read: () => T, fallback: T): T {
   try {
     return read();
@@ -209,7 +254,10 @@ function settle<T>(read: () => T, fallback: T): T {
 export async function integrationsSnapshot(
   inputs: IntegrationsInputs,
 ): Promise<IntegrationsSnapshot> {
-  const sources = await inputs.sources().catch(() => []);
+  const [sources, containers] = await Promise.all([
+    inputs.sources().catch(() => []),
+    (inputs.containers?.() ?? Promise.resolve([])).catch(() => []),
+  ]);
   const metrics = settle<IntegrationEntry[]>(
     () => [metricsEntry(inputs.metrics())],
     [],
@@ -229,12 +277,16 @@ export async function integrationsSnapshot(
             .filter((entry): entry is IntegrationEntry => entry !== null),
         [],
       ),
+      ...containers
+        .map(containerEntry)
+        .filter((entry): entry is IntegrationEntry => entry !== null),
     ],
     vault: settle(inputs.vault, {
       backend: "file",
       label: "Private file",
       detail: "World can't read its vault right now.",
       secrets: [],
+      harnessTokens: [],
     }),
   };
 }

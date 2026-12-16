@@ -11,6 +11,7 @@
 - `server/src/host-access/` (shared file ports, TUI binding, parser/reach tests and isolated runtime fixtures)
 - `server/src/host-access/{host,stat,facts,reach}.ts` (one runtime route per generation, capability refusal with "update hc", GNU/BSD listing parser and reach publication)
 - `shared/hostGrouping.ts`, `server/src/service/world-commands.ts`, `server/src/world/world-cli-ls.ts` (stable machine keys, hello/linked-row aliases, first-runtime colour and published reach shared by every view and CLI)
+- `shared/hostShare.ts` (the share a shared container's host group publishes: share id, role, access mode, engine; derived in `shared/hostGrouping.ts` from the container profile's `share_access`, parsed by `parseHostShare`, shown by `web/src/world/sharing/ShareMark.tsx` in the Hosts list, navigator, Desk, Board and Town building label, and by `herdr-world ls` in `server/src/cli/world-ls.ts`)
 - `server/src/agent/runtime-session-files.ts`, `process-file-evidence.ts`, `session-file-access.ts`; `server/src/workspace/{remote-files,host-file-read,html-preview-files}.ts`; `server/src/connections/agent-tab-title.ts` (native core and single-command TUI file access)
 - `server/src/host-access/tui.ts`, `server/src/workspace/process.ts`, `server/src/agent/codex-compression.test.ts`, `server/src/host-access/tui.test.ts` (binary TUI command output, including stdin, compressed Chat/History/census reads and downloads without a remote zstd tool)
 - `server/src/host-access/{facts,stat}.ts`, `server/src/agent/claude-ssh.test.ts`, `server/src/connections/runtime-process.test.ts` (NUL-delimited transcript discovery, metadata checked against requested paths including newline names, and cancellable local continuation discovery)
@@ -40,7 +41,12 @@
 - `server/src/terminal/herdr-client.ts` (subscription transport)
 - `server/src/utils/herdr-events.ts` (activity-only invalidation classification)
 - `server/src/connections/registry-ownership.ts`
-- `server/src/connections/profiles.ts`
+- `server/src/connections/profiles.ts` (core profile types `local`, `ssh`
+  and `container`; a `container` profile stores only `container_engine` and
+  `share_id`, and refuses any SSH field, socket path or core place)
+- `server/src/connections/container-profile.test.ts` (container profile
+  validation, persistence, published core place, its own host and island,
+  never probed by discovery)
 - `server/src/connections/first-run.ts`
 - `server/src/cli/connections.test.ts`
 - `server/src/connections/registry-process.test.ts`
@@ -52,8 +58,232 @@
 - `server/src/connections/manager.ts`
 - `server/src/connections/manager.test.ts`
 - `server/src/connections/host-service.ts`
-- `server/src/connections/host-discovery.ts`
-- `shared/hosts.ts`
+- `server/src/connections/host-discovery.ts` (a `container` host is never
+  probed; its one runtime is the core its share started)
+- `shared/hosts.ts` (host types `local`, `ssh` and `container`, a share
+  container named by engine and share id; host id `host-share-<engine>-<id>`)
+- `server/src/storage/share-store.ts`, `shared/shareGrants.ts` (share-world
+  D15: the `shares` and `grants` tables, written together from the revision a
+  change was made from; `server/src/connections/container-profile.ts` keeps a
+  shared host's role and, for a recipient, the share's identity).
+- `server/src/containers/inventory.ts`, `shared/shareContainers.ts`,
+  `web/src/world/sharing/useSharedContainers.ts` (share-world D2 and D11: the
+  engines' shared containers and the image build, read after each action and on
+  a bounded watch, published as `share_containers`; every Settings window, the
+  CLI's `ls` and the cross-view test read only that. One read queue with a
+  90 s deadline orders a view's look, an action's read-back and the watch;
+  at most 200 rows with the count of the rest, and each kept volume with its
+  removal command, `web/src/world/sharing/publishedContainers.ts` and
+  `SharedContainersPanel.tsx`).
+- `server/src/share/repository-review.ts`, `shared/shareReview.ts`,
+  `web/src/world/sharing/UpdateReviewView.tsx` (share-world D3a, D3c: a pull
+  preview's per-file sanitized net diffs from quarantined objects, the paths
+  only commits in between change, the flags for executables, symlinks,
+  submodules and files tools run by themselves, and the `confirm` lines),
+  `web/src/world/sharing/UpdateStageView.tsx` (the acknowledgment a flagged or
+  partly reviewed pull waits for, cleared by a new preview; no change shown
+  for a refused or failed stage).
+- `server/src/share/pinned-folder.ts` (share-world D3a, D3c: a pulled file is
+  written under a private name relative to the descriptor of the folder that
+  was checked and published with `linkat`, which never replaces; only the
+  private name is ever removed; no descriptor-relative create, no pull).
+- `server/src/share/` (share-world: everything a shared container adds on the
+  service, the parts below; `testing/` holds its fakes)
+- `server/src/share/net/pins.ts`, `library.ts`, `tarball.ts`, `commands.ts`,
+  `slot.ts`, `shared/shareNet.ts`, `server/src/features/share-net/`,
+  `web/src/world/sharing/DirectConnections.tsx` (share-world D18: iroh's
+  native library, never bundled; loaded from `HERDR_WORLD_IROH_LIB` or
+  `<data>/lib/iroh-1.2.0/` only when its SHA-256 is the pin's; installed from
+  the pinned npm tarball by the recorded `world.command` `share_net`
+  `install`, refused while sharing is off; published as `share_net`; shown in
+  Settings → Integrations → Containers, "Direct connections", with Install
+  and the manual path; `herdr-world share-net status|install [--local]`; the
+  installers download it unless `--no-direct-connections`;
+  `iroh-type-only.test.ts` keeps production imports type-only. The feature
+  API `shareNetKey` gives the library to the direct route.)
+- `server/src/containers/` (share-world D11, D13: the container engines, the
+  run command, the placement and the image build)
+- `containers/pair-box/` (the recipe of the shared container's image:
+  `entrypoint.sh` starts core as `box`; `login.sh` is the only thing run as
+  root, keeps the SSH host key on its own volume and the login keys on `/run`,
+  and starts `sshd_config`'s login server for one connection;
+  `model-relay.mjs` runs a paid run under its starter's own account
+  (`sharer` or `guest`, D17) and carries its model calls to World;
+  `run-view.mjs` shows that run in its core terminal; `exec.sh`
+  (`pair-box-exec`) drops and checks Linux privileges before every ordinary
+  command, engine or login (R3-11). Raise the
+  `pair-box.recipe` label with `PAIR_BOX_RECIPE` in
+  `server/src/containers/placement.ts` when World needs the new image)
+- `server/src/share/net/` (share-world D14: direct connections between
+  Worlds over iroh, which replaced the Tailscale identity adapter and peer
+  listener on 2026-12-16. `direct-net.ts` is the port (bind, accept with the
+  verified remote endpoint id, dial, streams) and `testing/fake-net.ts` its
+  in-memory fake; `iroh.ts` builds it from the bindings that `library.ts`
+  loads at run time, never bundled; `key.ts` keeps this World's key in the
+  Vault as `share.direct_key`; `endpoint.ts` decides when the endpoint
+  listens (an own share active, or five minutes after the last revoke) or is
+  only bound for a dial, with its connection and handshake limits).
+- `server/src/share/peer/` (share-world D14: the other person's World.
+  `wire.ts` frames one call (a request and a reply, each a length and JSON) on
+  a bidirectional stream; `handler.ts` admits by path, rate, the caller's
+  verified endpoint id and grant before it looks at a body;
+  `questions.ts` shows and closes only the shared container's questions;
+  `sessions.ts` is what a revoke cuts; `admission-limits.ts` counts calls, those
+  still being identified apart from those admitted; `reasons.ts` is the fixed list
+  of codes the invited person's World turns into its own sentences; `client.ts` is
+  the recipient's side).
+  Its verbs are `server/src/verbs/peer.ts`, the only ones a remote actor has
+  beside the delivery of an answer already recorded.
+- `server/src/share/grants/`, `server/src/features/sharing/` (share-world D15:
+  `world.command` on `shares` (`create`, `accept`) and `share` (`scopes`,
+  `network` (D11: the container's outbound network, carried in the
+  invitation, which the join checks; a change stops the container),
+  `invite_again`, `allow`, `deny`, `revoke`, and the recipient's `login_key`
+  and `leave` in `received.ts`); `invitation.ts` makes and reads the one-time
+  `hw2.…` link, whose secret only `create` and `invite_again` answer with;
+  `incoming.ts` records a join as pending until Allow or Deny,
+  recorded in history before anything changes and published as `shares`;
+  `watch.ts` is how a recipient learns of a change, each minute;
+  `shared-hosts.ts` adds the recipient's host once the share has `join`, and
+  removes it when they leave or remove the share;
+  `drive-limits.ts` keeps driving within the grant;
+  `invite-targets.ts` is where an invitation can go now (the connection, its
+  runtime generation and the engine's id of the running container), published
+  as `share_invite`; `create` names that target and `commands.ts` checks it
+  again after the direct endpoint is up and right before saving;
+  `letters.ts` reads the sharer's questions page by page under the sharer's
+  terms (its revision of the share), and a list read earlier never replaces
+  a newer one;
+  the snapshot carries live shares and the 16 most recently revoked
+  (`windowShares`, `shared/shareGrants.ts`) with the count of the rest, which
+  `world.shares.revoked` reads a page at a time;
+  the browser's side is **Shares with people** under Integrations → Containers
+  (`web/src/world/sharing/SharesSection.tsx`, in the world-surfaces notes), and
+  `herdr-world ls` prints each share, its status in the words of
+  `shareStatus` in `shared/shareGrants.ts`, which Settings uses too).
+- `server/src/share/login/` (share-world D14, task 3.1: the recipient's way
+  into the container with the scope `join`. `stream.ts` carries one login's
+  bytes on a QUIC stream, its flow control slowing the side that sends;
+  `logins.ts` and `process.ts` are the sharer's side; `relay.ts`, `routes.ts`
+  and `dial.ts` (the dial to the pinned endpoint id) the recipient's.
+  `two-worlds.test.ts` runs both Worlds over the fake network;
+  `bun run test --live server/src/share/login/two-worlds.live.test.ts` uses
+  this computer's own `ssh` and `sshd -i` with throwaway keys).
+- `server/src/containers/public-keys.ts`, `server/src/containers/share-keys.ts`
+  (a login's two public keys: parsed, fingerprinted, the host key read and a
+  login key put in or taken out through the engine; `setWorldLogin` puts the
+  sharer's own World key into its container by engine id, in place of an
+  earlier start's)
+- `server/src/features/containers/share-host.ts`,
+  `server/src/features/containers/share-host.test.ts` (`containers.start`
+  adds the share's core profile through the profile service's own create,
+  with the `container_id` of the container it was added for, which
+  `server/src/herdr-core/host.ts`, `container-transport.ts`,
+  `server/src/share/login/logins.ts` and containment use to reach that
+  container only; `containers.destroy` removes it only for that container;
+  `containers.stop` keeps it offline. `server/src/features/containers/service.ts`
+  refuses an action without its engine and full container id and runs one
+  share's lifecycle one step at a time)
+- `server/src/containers/container-check.ts`,
+  `server/src/features/containers/start-again.test.ts`
+  (`world.containers.start_again`, browser with `user_action`: Start on a
+  stopped container; its `container inspect` record must agree with the `run`
+  command World would give now, option for option, Podman's log size read in
+  bytes; no restart policy)
+- `server/src/containers/image-recipe.ts`, `server/src/containers/image-build.ts`,
+  `server/src/containers/image-build.test.ts`,
+  `server/src/features/containers/build-image.ts`
+  (`world.containers.build_image` and `build_cancel`, browser with
+  `user_action`: the recipe in `containers/pair-box/` embedded as text and
+  built on the chosen engine, one at a time, its end one `share.image_build`
+  history entry; `world.containers.list` says whether each engine has the
+  image and what a build downloads)
+- `server/src/features/containers/copy-in.ts`,
+  `server/src/features/containers/copy-in.test.ts` (share-world 2.4:
+  `world.containers.copy_in`, browser with `user_action`; only a running
+  container the engine lists with World's share label; one `share.copy_in`
+  history entry per item)
+- `server/src/share/copy-in.ts`, `server/src/share/copy-in.test.ts`,
+  `server/src/share/copy-in.live.test.ts` (copy once: a repository branch as
+  the latest commit only (same commit id, no parent, no older object) as a
+  `git bundle` from a World temporary folder that is always removed,
+  streamed in on `dd`'s stdin as `box` and made at `/workspace/<name>` with
+  that commit listed as a shallow boundary; a
+  file at `/workspace/shared/<name>`; an existing destination is refused;
+  the live test runs against Docker with `HERDR_WORLD_LIVE_DOCKER=1`)
+- `server/src/share/browser-replies.test.ts` (every container, copy-in, push
+  and pull answer of the real service, refusals included, read by the
+  browser's own parsers, over the fake `server/src/containers/testing/docker.ts`
+  and a local-folder container; `browser-commands.test.ts` does the requests)
+- `server/src/share/copy-in-items.ts` (the item schema the verb and the
+  service share; plain names, branch names, full paths),
+  `server/src/share/repository-source.ts` (work tree and branch checks, the
+  scan of the branch's tracked files at the packed commit, which is all that
+  is sent: 20,000 files and 64 MB at most, binaries skipped; `bundleTip`
+  makes the tip-only bundle from a depth-1 fetch into a throwaway repository;
+  the bundle, 512 MB at most), `server/src/share/file-source.ts` (a regular file, not a link, not
+  in the home folder's hidden folders even through a folder link, 16 MB at
+  most, read once and scanned as sent), `server/src/share/pair-box-copy.ts`
+  (golden container argv; a repository is made in its own staging folder and
+  renamed into place without replacing anything), `server/src/share/copy-step.ts`,
+  `server/src/share/copy-process.ts` (fixed argv, timeout, output bound,
+  stdin from a file or text, stdout into a new file), with their tests
+- `server/src/features/containers/share-update.ts`,
+  `server/src/features/containers/share-update.test.ts` (share-world 2.4a:
+  `world.containers.push_preview`, `push`, `pull_preview` and `pull`,
+  browser with `user_action`, the two applies also `confirmed`; only a
+  running container the engine lists with World's share label; previews
+  record nothing, each applied item is one `share.push` or `share.pull`
+  history entry naming paths and commits or sizes, never a secret)
+- `server/src/share/share-update.ts` (preview and apply, each in a World
+  temporary folder that is always removed), `server/src/share/share-update-items.ts`
+  (push and pull item schemas, the `expected` values an apply carries back),
+  `server/src/share/repository-push.ts` (fast-forward only; only the new
+  commits bundled from the container's commit; every blob they add scanned,
+  20,000 files and 64 MB at most; refused when the container's branch moved:
+  "pull first", or when a new commit merges in history older than the
+  container's commit, which would send history it lacks; D3c: each new
+  commit's own text and every path the new commits add are scanned too),
+  `server/src/share/file-push.ts` (scanned before any diff is made; replace
+  `/workspace/shared/<name>` only while its content hash matches the
+  preview, compared and renamed in one step under World's lock),
+  `server/src/share/repository-pull.ts` (bundle packed inside the container,
+  streamed out bounded; the first pull being the commits after the one root
+  the copy started from, which must be on the repository's own history;
+  checked in a quarantine that every incoming commit follows it, then the
+  objects fetched and `refs/heads/share/<share-id>/<branch>` set by a
+  compare-and-swap from the previewed value while no worktree has it, no
+  hook, no checkout), `server/src/share/file-pull.ts` (a new local file only,
+  never through a link on either side, 16 MB at most),
+  `server/src/share/pair-box-update.ts` (container argv; fixed `sh` scripts
+  with positional arguments: the shared-file read and the compare-and-replace
+  under `flock`, both inside the shared folder entered with `cd -P`; `fetch`
+  then `merge --ff-only` only while the folder's HEAD is still the branch at
+  the previewed commit, or a compare-and-swap `update-ref` only while no
+  folder has it; `bundle create` and `cat` out), with
+  `pair-box-update.live.test.ts` (the scripts in the real image, Docker,
+  `HERDR_WORLD_LIVE_DOCKER=1`),
+  `server/src/share/container-checkout.ts` (which folder of the container has
+  a branch checked out, and how much is uncommitted there),
+  `server/src/share/git-history.ts` (one set of history questions for both
+  sides, and `GIT`, the one start of every git call: `--no-replace-objects`,
+  so the scan reads what a bundle carries), `server/src/share/share-tip.test.ts` (real git in temporary
+  folders against a local-folder container, `testing/directory-container.ts`:
+  a deleted key's blob never enters; push, pull and task worktrees), `server/src/share/text-change.ts` (bounded line summary: work bounded before
+  any split; a two-sided change past 20,000 lines a side is size-only), with
+  `share-push.test.ts`, `share-pull.test.ts`, `pair-box-update.test.ts`,
+  `text-change.test.ts`, the fake `server/src/share/testing/update-world.ts`,
+  real-git helpers `server/src/share/testing/real-git.ts`
+  and `server/src/share/share-update.live.test.ts` (Docker,
+  `HERDR_WORLD_LIVE_DOCKER=1`)
+- `server/src/share/secret-scan.ts`, `server/src/share/secret-scan.test.ts`
+  (World's one secret recognizer: kinds only, never the value; the share
+  run command's setting check and copy-in both use it; environment files and
+  private SSH keys by name; a secret in a path's own name, shown by a
+  stand-in; the archive and container formats refused, D3c),
+  `server/src/share/file-source.ts` (a chosen file opened without following a
+  link or waiting on a pipe, and checked by its real path to be the very
+  file that is open)
 - `server/src/connections/host-service.test.ts`
 - `server/src/connections/host-discovery.test.ts`
 - `server/src/service/host-connections.test.ts`

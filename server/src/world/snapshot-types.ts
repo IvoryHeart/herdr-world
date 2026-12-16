@@ -1,21 +1,24 @@
-import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
-import type { ConnectionId, ConnectionStatus } from "../connections/types";
-import type { HostGrouping } from "../../../shared/hostGrouping";
-import type { WorldHost } from "../../../shared/hosts";
-
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
+import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
+import type { HostGrouping } from "../../../shared/hostGrouping";
+import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
+import type { WorldHost } from "../../../shared/hosts";
 import type { WorldNeedsYou } from "../../../shared/needsYou";
-import type { WorldFinished } from "../../../shared/worldFinished";
 import type { Relation } from "../../../shared/relations";
+import type { WorldShareContainers } from "../../../shared/shareContainers";
+import type { WorldShareDrivers } from "../../../shared/shareDrivers";
+import type { PublishedShare } from "../../../shared/shareGrants";
+import type { WorldShareTasks } from "../../../shared/shareTasks";
+import type { TownSection } from "../../../shared/townSections";
+import type { WorldAppearance } from "../../../shared/worldAppearance";
+import type { WorldHostAuthority } from "../../../shared/worldFacts";
+import type { WorldFinished } from "../../../shared/worldFinished";
 import type { WorldGroups } from "../../../shared/worldGroups";
 import type { WorldInterest } from "../../../shared/worldInterest";
 import type { WorldPins } from "../../../shared/worldPins";
-import type { WorldAppearance } from "../../../shared/worldAppearance";
 import type { WorldProfiles } from "../../../shared/worldProfiles";
-import type { WorldHostAuthority } from "../../../shared/worldFacts";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
-import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
-import type { TownSection } from "../../../shared/townSections";
+import type { ConnectionId, ConnectionStatus } from "../connections/types";
 
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
 
@@ -237,6 +240,20 @@ export type WorldSnapshotResult = {
   harnesses?: WorldHostHarnesses[];
   /** Each per-host building's section per host (shared/townSections.ts). */
   sections?: TownSection[];
+  /** Each shared container's tasks and this World's person (shared/shareTasks.ts). */
+  share_tasks?: WorldShareTasks;
+  /** Who drives each shared container's terminals (shared/shareDrivers.ts). */
+  share_drivers?: WorldShareDrivers;
+  /** Each share with another person (shared/shareGrants.ts). */
+  shares?: PublishedShare[];
+  /** How many older revoked shares are stored and not in `shares`; `world.shares.revoked` reads them. */
+  shares_older_revoked?: number;
+  /** Where an invitation can go now, as the service decides it. */
+  share_invite?: import("../../../shared/shareGrants").PublishedShareInvite;
+  /** The shared containers on this computer's engines and the image build (shared/shareContainers.ts). */
+  share_containers?: WorldShareContainers;
+  /** The direct-connection library's status (shared/shareNet.ts). */
+  share_net?: import("../../../shared/shareNet").PublishedDirectNet;
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

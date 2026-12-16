@@ -1,3 +1,4 @@
+import type { ShareReplica } from "./sharing/shareReplica";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
@@ -150,7 +151,7 @@ export type WorldRuntimeConnection = {
   snapshot: WorldRuntimeSnapshot | null;
 };
 
-export type WorldRuntimeState = {
+export type WorldRuntimeState = ShareReplica & {
   serviceIncarnation?: string;
   status: "idle" | "loading" | "ready" | "error";
   /** World's publication revision; only newer ones are adopted. */
@@ -164,10 +165,7 @@ export type WorldRuntimeState = {
   uiSettings?: WorldUiSettings;
   /** Commands in progress and recently settled. */
   commands?: WorldCommand[];
-  /**
-   * How every view groups the runtimes, derived by World under this
-   * revision (shared/hostGrouping.ts); views never group on their own.
-   */
+  /** How every view groups runtimes, as World derived it (shared/hostGrouping.ts). */
   hostGrouping?: HostGrouping;
   /** Who needs you, as World derived it under this revision (worldNeedsYou.ts). */
   needsYou?: WorldNeedsYou;

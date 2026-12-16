@@ -11,6 +11,8 @@ import { CORE_PROTOCOL_GENERATION, CoreClient } from "./client";
 import { type CoreFixture, createCoreFixture } from "./fixture";
 import { FloatShellService } from "./float-shell";
 import { CoreObservationStore } from "./observations";
+import { coreInputRefusal } from "./shared-input";
+import type { SharedInputCheck } from "../share/drivers/gate";
 import { CoreFirstSight } from "./topology";
 import type { CoreTopologyPort } from "./layout";
 import { CoreAttention } from "./shared-state";
@@ -23,6 +25,8 @@ import {
   createCoreConnectionRuntime,
 } from "./runtime";
 import { connectUnixStream, type CoreStreamConnector } from "./stream";
+import type { WorldKeys } from "../share/keys/world-keys";
+import type { SharedRoutes } from "./share-route";
 import { coreTransportForProfile } from "./transport";
 
 export type CoreConnections = {
@@ -96,6 +100,12 @@ export function createCoreConnections(args: {
   foregroundGroups?: ForegroundGroupReader;
   /** Legacy import, migration/provenance and checkout metadata from SQLite. */
   topology?: () => CoreTopologyPort | null;
+  /** Whether World may type into a shared container (share-world D9). */
+  sharedInput?: SharedInputCheck;
+  /** The ways into containers other people share (share-world D14). */
+  sharedRoutes?: SharedRoutes;
+  /** World's own SSH key and agent, for its own share containers (D11). */
+  worldKeys?: WorldKeys;
   /** Sends a watched terminal's push line to its page; false if it cannot. */
   sendToPage?(page: CorePage, line: string): boolean;
 }): CoreConnections {
@@ -188,7 +198,21 @@ export function createCoreConnections(args: {
       coreTransportForProfile(profile, {
         connectionId: profile.id,
         onTunnelExit,
+        ...(args.sharedRoutes ? { routes: args.sharedRoutes } : {}),
+        ...(args.worldKeys ? { keys: args.worldKeys } : {}),
       }));
+  /** The connections that are shared containers: their input is checked. */
+  const containers = new Set<string>();
+  const inputRefusal = coreInputRefusal({
+    shared: (connectionId) => containers.has(connectionId),
+    terminal: (connectionId, address) =>
+      manager.has(connectionId)
+        ? manager
+            .readyRuntimeLease(connectionId)
+            ?.runtime.core.terminal(address)
+        : undefined,
+    ...(args.sharedInput ? { check: args.sharedInput } : {}),
+  });
   // World's own seen baseline and push decisions per connection, kept
   // across its reconnects.
   const firstSights = new Map<string, CoreFirstSight>();
@@ -196,6 +220,8 @@ export function createCoreConnections(args: {
   const support: CoreConnectionSupport<CoreConnectionRuntime> = {
     manager,
     createRuntime: (profile) => (context) => {
+      if (profile.type === "container") containers.add(profile.id);
+      else containers.delete(profile.id);
       const report = (error: Error) => {
         if (!context.isCurrent()) return;
         const service = args.profiles();
@@ -234,6 +260,8 @@ export function createCoreConnections(args: {
             );
         },
         onReadModel: () => observed(profile.id),
+        inputRefusal: (address, kind) =>
+          inputRefusal(profile.id, context.generation, address, kind),
         layout: (coreId) => args.topology?.()?.get(coreId) ?? null,
         identity: connectionIdentityForProfile(profile),
         context,
@@ -297,9 +325,11 @@ export function createCoreConnections(args: {
     send: (page, push) =>
       args.sendToPage?.(page, JSON.stringify({ core_terminal: push })) ?? false,
     buffered: (page) => page.getBufferedAmount(),
+    inputRefusal,
   });
   const floats = new FloatShellService({
     lease: (connectionId) => manager.readyRuntimeLease(connectionId),
+    inputRefusal,
   });
   return {
     manager,

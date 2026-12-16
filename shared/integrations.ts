@@ -11,6 +11,7 @@
  * still works, and each row says what it would add.
  */
 
+import type { HarnessTokenKind } from "./harnessToken";
 import type { WorldSourceStatus } from "./worldSources";
 
 /** What an integration is. Kinds share status and UI, not an operation contract. */
@@ -19,6 +20,7 @@ export const INTEGRATION_KINDS = [
   "source",
   "harness",
   "ide",
+  "container",
 ] as const;
 export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
 
@@ -27,6 +29,7 @@ export const INTEGRATION_KIND_LABELS: Record<IntegrationKind, string> = {
   source: "Sources",
   harness: "Agents",
   ide: "Editors",
+  container: "Containers",
 };
 
 /**
@@ -62,6 +65,8 @@ export const INTEGRATION_PROVISIONS = [
   "weather",
   "agent_skill",
   "editor",
+  "containers",
+  "peer_identity",
 ] as const;
 export type IntegrationProvision = (typeof INTEGRATION_PROVISIONS)[number];
 
@@ -78,6 +83,8 @@ export const INTEGRATION_PROVISION_LABELS: Record<
   weather: "weather",
   agent_skill: "World's skill",
   editor: "editing",
+  containers: "shared containers",
+  peer_identity: "who the other person in a share is",
 };
 
 /**
@@ -128,7 +135,8 @@ export type IntegrationEntry = {
   connection?: {
     id: string;
     generation: number;
-    transport: "local" | "ssh";
+    /** Where it runs; `container` is a shared container on this computer. */
+    transport: "local" | "ssh" | "container";
     /** The connection's own lifecycle, which decides Connect or Disconnect. */
     lifecycle: IntegrationConnectionLifecycle;
   };
@@ -141,12 +149,22 @@ export type VaultSecretStatus = {
   usedBy: string;
 };
 
+/** A harness's shared-run token: whether it is set and its kind, never the value. */
+export type HarnessTokenRow = {
+  harness: string;
+  label: string;
+  set: boolean;
+  kind?: HarnessTokenKind;
+};
+
 /** Where World keeps the tokens integrations need; never their values. */
 export type VaultStatus = {
   backend: "file" | "keychain";
   label: string;
   detail: string;
   secrets: VaultSecretStatus[];
+  /** One row per harness that can run in a share, whether or not it has a token. */
+  harnessTokens: HarnessTokenRow[];
 };
 
 export type IntegrationsSnapshot = {

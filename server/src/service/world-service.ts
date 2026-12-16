@@ -1,32 +1,11 @@
-import { composeBoardData } from "./board-element-sources";
-import { weatherCliHandler } from "../weather/cli";
-import { composeFeatures } from "../features/compose";
-import { featureKernel } from "../features/contract";
-import { findHerdrBinary } from "../herdr/bootstrap";
-import { composeWorldPublication } from "./world-commands";
-import { savedBoardRows } from "./world-appearance";
-import {
-  composeAgentRecords,
-  createPublishedConversations,
-} from "./world-agents";
-import { AgentActivityCache } from "../world/agent-activity-cache";
-import { createSkillTeach } from "../world/skill-teach";
-import { watchWorld } from "../world/world-watches";
-import { createCoreInstall } from "../herdr-core/install";
-import { createSharedTerminalMarks } from "./terminal-mark-service";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import type { Server, ServerWebSocket } from "bun";
-import { appearanceKey } from "../features/appearance/register";
-import { republishingProfileServices } from "../features/appearance/service";
-import { createDesk } from "../features/desk/service";
-import { createRuntimeAssistantContext } from "./assistant-context";
-import { createServiceForwards } from "./forward-service";
-import { sweepOrphanedSshMasters } from "../terminal/ssh-master";
-import { WorldSnapshotAdmission } from "../terminal/world-snapshot-admission";
+import { launchWorldKey } from "../agent/profile-attach";
 import { acquireInstanceLock } from "../config/instance-lock";
-import { publishInstanceAddress } from "./instance-address";
 import { listenerSessionSecret } from "../config/session-secret";
+import { connectionFailureReporters } from "../connections/failure-reporters";
+import { bootstrapConnectionProfiles } from "../connections/first-run";
 import {
   ConnectionManager,
   type ConnectionRuntimeContext,
@@ -37,57 +16,78 @@ import {
   connectionIdentityForProfile,
   type StartupLocalProfile,
 } from "../connections/profile-service";
-import { bootstrapConnectionProfiles } from "../connections/first-run";
-import { connectionFailureReporters } from "../connections/failure-reporters";
 import { type TuiConnectionProfile } from "../connections/profiles";
-import { composeCore } from "../rpc/core";
-import { coreCallerSource } from "../herdr-core/ask-caller";
-import { ownedBy, worldRuntimeRegistry } from "../world/runtime-registry";
 import { createLegacyRoutingLogger } from "../connections/protocol";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
 import { bindListenerBeforeConnectionStart } from "../connections/startup";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
-import type { IdeService } from "../ide/service";
-import { createWorldIde } from "../ide/world-ide";
-import { createWebPushService } from "../notifications/web-push";
-import { connectionTaskPush } from "../notifications/task-push";
-import type { ObservedSnapshots, RpcServices } from "../rpc/context";
-import { composeSources, runSourceProcess } from "../sources/composition";
-import { composeShipyard } from "../shipyard/composition";
-import { profileCheckoutHost, ShipyardProjects } from "../shipyard/projects";
-import { integrationsKey } from "../features/integrations/register";
-import { createIntegrations } from "../features/integrations/service";
-import { herdrEventName } from "../utils/herdr-events";
-import { serverLogger } from "../utils/logger";
-import { afterHerdrClose } from "../world/board-closing";
 import { apartmentsKey } from "../features/apartments/register";
 import { republishingApartmentsService } from "../features/apartments/service";
+import { appearanceKey } from "../features/appearance/register";
+import { republishingProfileServices } from "../features/appearance/service";
+import { composeFeatures } from "../features/compose";
+import { featureKernel } from "../features/contract";
+import { createDesk } from "../features/desk/service";
+import { integrationsKey } from "../features/integrations/register";
+import { integrationsWith } from "../features/integrations/service";
+import { usageKey } from "../features/usage/register";
+import { findHerdrBinary } from "../herdr/bootstrap";
+import { coreCallerSource } from "../herdr-core/ask-caller";
+import { createCoreInstall } from "../herdr-core/install";
+import type { IdeService } from "../ide/service";
+import { createWorldIde } from "../ide/world-ide";
+import { connectionTaskPush } from "../notifications/task-push";
+import { createWebPushService } from "../notifications/web-push";
+import type { ObservedSnapshots, RpcServices } from "../rpc/context";
+import { composeCore } from "../rpc/core";
+import { composeShipyard } from "../shipyard/composition";
+import { profileCheckoutHost, ShipyardProjects } from "../shipyard/projects";
+import { composeSources, runSourceProcess } from "../sources/composition";
+import { sweepOrphanedSshMasters } from "../terminal/ssh-master";
+import { WorldSnapshotAdmission } from "../terminal/world-snapshot-admission";
+import { herdrEventName } from "../utils/herdr-events";
+import { serverLogger } from "../utils/logger";
+import { weatherCliHandler } from "../weather/cli";
+import { AgentActivityCache } from "../world/agent-activity-cache";
 import { createArtefactShelf } from "../world/artefact-shelf";
-import { createBinService } from "./bin-service";
-import { composeHerdrSetup } from "./herdr-setup-service";
-import { inFlightWork } from "./in-flight";
+import { afterHerdrClose } from "../world/board-closing";
 import type { createMoveQueue } from "../world/desk-move";
-import { createMoveSettle } from "../world/move-settle";
+import { startSettingsFocus } from "../world/focus";
 import { reconcileReadyInterest } from "../world/interest-prune";
 import { serializeWorldInvalidation } from "../world/invalidation";
-import { usageKey } from "../features/usage/register";
-import { composeWorldUsage, type ComposedWorldUsage } from "./usage-analytics";
-import { createUsageTelemetry } from "./usage-telemetry";
+import { createMoveSettle } from "../world/move-settle";
+import { ownerAlertConnection } from "../world/owner-alert-connection";
 import { createRevisionPublisher } from "../world/revision-publisher";
-import { startSettingsFocus } from "../world/focus";
-import { profileRuntimeConfig } from "./profile-runtime-config";
+import { ownedBy, worldRuntimeRegistry } from "../world/runtime-registry";
+import { createSkillTeach } from "../world/skill-teach";
 import { WorldSnapshotService } from "../world/snapshot";
 import { createWorldCliService } from "../world/world-cli-service";
-import { ownerAlertConnection } from "../world/owner-alert-connection";
-import { createWorldAskPeers } from "./world-ask-peers";
+import { watchWorld } from "../world/world-watches";
+import { createRuntimeAssistantContext } from "./assistant-context";
 import { createAssistantLoader } from "./assistant-loader";
+import { createBinService } from "./bin-service";
+import { composeBoardData } from "./board-element-sources";
 import { createBrowserClients, relayHerdrEvent } from "./clients";
+import { createServiceForwards } from "./forward-service";
+import { composeHerdrSetup } from "./herdr-setup-service";
 import { createServiceHttpHandlers } from "./http-handlers";
+import { inFlightWork } from "./in-flight";
+import { publishInstanceAddress } from "./instance-address";
 import { listen } from "./listener";
 import type { WorldServiceDeps } from "./ports";
+import { profileRuntimeConfig } from "./profile-runtime-config";
 import { createRpcDispatcher } from "./rpc-dispatch";
 import type { WorldStorage } from "./storage";
-import { launchWorldKey } from "../agent/profile-attach";
+import { createSharedTerminalMarks } from "./terminal-mark-service";
+import { type ComposedWorldUsage, composeWorldUsage } from "./usage-analytics";
+import { createUsageTelemetry } from "./usage-telemetry";
+import {
+  composeAgentRecords,
+  createPublishedConversations,
+} from "./world-agents";
+import { savedBoardRows } from "./world-appearance";
+import { createWorldAskPeers } from "./world-ask-peers";
+import { composeWorldPublication } from "./world-commands";
 
 export type { WorldServiceDeps } from "./ports";
 
@@ -278,6 +278,7 @@ async function compose(
   // World's published conversations: Chat on every runtime reads these.
   const conversations = createPublishedConversations();
   const { core, rpc: coreRpc } = composeCore({
+    scheduler,
     conversations: conversations.port,
     logger: logger.child("connections"),
     changed: publishConnectionsChanged,
@@ -286,9 +287,9 @@ async function compose(
       publishWorldInvalidation(connectionId, generation);
     },
     profiles: () => connectionProfiles,
+    vaultPath: paths.sourceSecrets,
     topology: storage.coreTopology,
     remapLayout,
-    // Its pages are always this service's sockets.
     sendToPage: (ws, line) =>
       safeSend(ws as ServerWebSocket<unknown>, line, "core-terminal"),
     push: (task, isCurrent) => webPush.notify(task, isCurrent),
@@ -473,14 +474,14 @@ async function compose(
     serviceIncarnation,
     deps.scheduler,
   );
-  const worldKey = launchWorldKey(paths.root);
   watch.now = watchWorld({
     scheduler: deps.scheduler,
-    now: () => clock.now(),
+    clock,
     watching: () => !stopping && clients.size > 0,
     hosts: connectionManager,
     core: () => coreRpc,
-    world: worldKey,
+    world: launchWorldKey(paths.root),
+    shareWorld: storage.shareWorld,
     activity: agentActivity,
     snapshots: worldSnapshots,
     connections: async () => (await worldSnapshots!.snapshot()).connections,
@@ -743,7 +744,7 @@ async function compose(
     bindings: storage.bindings,
     agents: () => storage.agents,
     serviceIncarnation,
-    worldKey,
+    worldKey: launchWorldKey(paths.root),
     hostHarnesses: () => watch.now?.harnesses,
     skillTeach: createSkillTeach({
       now: () => clock.now(),
@@ -805,10 +806,9 @@ async function compose(
       desk,
       republishingProfileServices(() => republishWorld()),
       createArtefactShelf,
-      createIntegrations,
+      integrationsWith(deps.adapters.probes),
     ),
   );
-  const handleWorldSources = features.get(integrationsKey).http;
   worldUsage = features.get(usageKey);
   rpcServices.apartments = features.get(apartmentsKey);
   rpcServices.featureRpc = features.rpc;
@@ -877,7 +877,7 @@ async function compose(
             update,
             herdrSetup,
             officeObservability: handleOfficeObservability,
-            sources: handleWorldSources,
+            sources: features.get(integrationsKey).http,
             ide,
             weatherCli: weatherCliHandler(worldSources),
             shipyard,

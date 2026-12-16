@@ -188,3 +188,26 @@ describe("core host runtime (P4)", () => {
     },
   );
 });
+
+describe("a share container host runtime", () => {
+  test("a command that would ssh to the container's login is refused, and one that does not still runs", async () => {
+    const w = await world();
+    const runtime = createCoreHostRuntime({
+      lease: w.lease(),
+      host: {
+        destination: "box@herdr-world-share-demo",
+        sharedContainer: { engine: "docker", shareId: "demo" },
+        windows: false,
+      },
+      readSettings: async () => defaultGuiSettings(),
+    });
+    await expect(
+      runtime.runProcessWithCodeTimeout(
+        ["ssh", "box@herdr-world-share-demo", "true"],
+        1_000,
+      ),
+    ).rejects.toThrow("Not available in a shared container yet.");
+    const ran = await runtime.runProcessWithCodeTimeout(["true"], 5_000);
+    expect(ran.code).toBe(0);
+  });
+});

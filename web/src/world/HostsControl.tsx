@@ -8,6 +8,7 @@ import {
   PopoverTrigger,
 } from "../components/ui/popover";
 import type { HostsFilter } from "./hostsFilter";
+import { ShareMark } from "./sharing/ShareMark";
 import { hostGroupCount, hostGroupRows, type WorldHost } from "../worldHosts";
 import type { HostGrouping } from "../../../shared/hostGrouping";
 import { useHostGrouping } from "./useHostGroups";
@@ -102,6 +103,7 @@ export function HostsFilterOptions({
             <span>
               {machine.label} · {machine.status}
             </span>
+            {machine.share ? <ShareMark share={machine.share} /> : null}
             {machine.runtimes.length ? (
               <small className="world-hosts-runtimes">
                 {machine.runtimes.join(", ")}

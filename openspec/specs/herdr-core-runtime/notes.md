@@ -58,6 +58,108 @@
 - `server/src/herdr-core/native-send.test.ts`
 - `server/src/herdr-core/recipient.ts`
 
+- `server/src/herdr-core/transport.ts` (transport per core profile: this
+  computer, an SSH host, a Windows SSH host or a share container),
+  `server/src/herdr-core/ssh-forward.ts` (the shared Unix SSH flow: one
+  remote `cat` of `core.lock`, then a stream-local forward to that socket),
+  `server/src/herdr-core/transport.test.ts`
+- `server/src/herdr-core/container-transport.ts`,
+  `server/src/herdr-core/container-transport.test.ts` (share-world 1.2: a
+  share container's core over SSH through `<engine> exec -i … sshd -i`, started as
+  the container's root so its account can't touch the login's keys; the
+  host key is read through the engine on each connect and pinned in a
+  known-hosts file in the connection's own runtime directory, never
+  `~/.ssh/known_hosts`; user `box`, the person's own agent or default keys;
+  every option derived from engine and share id; `-F /dev/null`,
+  `ForwardAgent=no`, `ForwardX11=no`, and `ClearAllForwardings=yes` on the
+  lock read, so the person's SSH config and the container's sshd config
+  never add a forward (design D11); golden argv for the read and the
+  forward in the test)
+- `server/src/herdr-core/share-route.ts` (share-world D14: the SSH options
+  every login to a share container carries, World's own agent and key alone
+  among them, and the slot the sharing feature fills with the way into a
+  container another person shares)
+- `server/src/share/keys/` (share-world D11 and D14: `world-keys.ts`, World's
+  own ed25519 login key, made on first need and held only in World's process,
+  and `worldLoginOptions`, the `IdentityAgent`, `IdentityFile` and
+  `IdentitiesOnly` options; `agent.ts`, the SSH agent World answers itself on
+  a socket in a private runtime folder; `fresh-key.ts`, the recipient giving
+  a restarted World's new key with `login_key` before a login. Created in
+  `server/src/rpc/core.ts` `composeCore`, stopped with core; the container
+  transport puts the sharer's key in its own container before every connect)
+- `server/src/herdr-core/host.ts` (`coreHostForProfile`: a share container's
+  scripts run inside it through its engine, never on this computer, with
+  their output capped; its probes run a plain `/bin/sh` with the image's
+  fixed `HOME` and `PATH`, never the account's rc shell; its
+  `sharedContainer` marks it, `coreHostScope` names its usage scope)
+- `server/src/containers/bounded-run.ts`,
+  `server/src/containers/bounded-run.test.ts` (share-world D11: every read of
+  what a share container prints goes through copy-in's capped process port;
+  past the cap the process is killed and the call fails plainly)
+- `server/src/herdr-core/container-refusal.ts`,
+  `server/src/herdr-core/container-refusal.test.ts` (share-world 1.2a: code
+  that would build its own `ssh` to a container's login refuses with "Not
+  available in a shared container yet" and never runs on this computer;
+  host-runtime's bound commands, uploads and the web IDE use it; files,
+  memory, usage and agent transcripts already run through the core's own
+  host methods; source links and Shipyard folders read no container)
+- `server/src/connections/container-profile.ts`
+  (`refuseHandMadeContainerProfile`: `connections.create`, `update` and
+  `test` refuse a `container` profile; only the containers verbs add one)
+- `web/src/coreConnections.ts` (Settings lists a container row with engine
+  and share id, no SSH fields; its card points to Integrations, Containers
+  instead of offering Remove)
+- `server/src/containers/share-container.ts` (pair-box facts: container name,
+  core session and state directory, login and host-key commands)
+- `server/src/herdr-core/shared-input.ts` (share-world 5.1: typing, messages,
+  answers, keys and float shells into a shared container are sent only while
+  this World holds the terminal's driver lock; asked right before dispatch in
+  `runtime.ts`, `typing.ts` through `watches.ts`, and `float-shell.ts`; the
+  decision is `server/src/share/drivers/gate.ts`)
+- `server/src/share/tasks/runs.ts` (share-world 2.6: `world.core.launch` with
+  `share_task` claims the task's one run in the shared container's tasks file
+  before starting, starts in the task's worktree and records the terminal;
+  wired in `server/src/rpc/core.ts`)
+- `server/src/share/run-env.ts`, `server/src/share/run-env.test.ts`,
+  `server/src/share/shared-run-program.ts`,
+  `server/src/share/shared-run-program.test.ts` (share-world D5: a harness
+  launch on a shared container spends this World's account, so it runs only
+  as the adapter's headless command at the image's root-owned path
+  (`pairBoxExecutable`), started by the run's relay under the starter's own
+  account with its prompt on stdin (D17); its terminal in core runs only
+  `sharedRunView`, the image's `run-view.mjs`; a profile, a resume or a
+  launch with no prompt is refused; `launchCore` takes the view as
+  `program` (`server/src/herdr-core/launch-file.ts` `CoreLaunchProgram`),
+  never `coreShellArgv`; a launch file it could not hand over whose kill core
+  did not confirm throws `CoreLaunchFileUncertain`, and `launchCore` answers
+  `uncertain` with `held_terminal`, which keeps the task's claim on that
+  terminal (tests `launch-file.test.ts`); `server/src/herdr-core/launch-failure.ts` words a
+  failed `terminal.run`)
+- `server/src/share/broker/`, `containers/pair-box/model-relay.mjs.txt` (share-world
+  D5: a shared run's model calls are made by the World that starts it, so its
+  token never enters the container. `launch.ts` opens the way before
+  `terminal.run` from `server/src/rpc/core.ts` and refuses the run without it;
+  `runs.ts` ends it with the run, the share, the connection or World;
+  `broker.ts` checks and sends each call; `policy.ts` says what may pass,
+  from the adapter's `model` (`server/src/share/harness/claude.ts`);
+  `frames.ts` is the form both ends speak; `redact.ts` keeps the credential
+  out of answers. The relay runs in the container over
+  `CoreHost.runArgv`, as `sharer` or `guest`, never `box` (D17), admits only
+  its own account's connections and starts the run from World's `start`
+  frame. `bun run test --live
+  server/src/share/broker/broker.live.test.ts` runs the image's real agent
+  against a stand-in provider on Docker)
+- `server/src/share/egress/`, `containers/pair-box/egress-relay.mjs.txt` (share-world
+  D11: a share's opt-in internet access. The container keeps
+  `--network=none`; `run-spec.ts` adds the `herdr-world.network=internet`
+  label and the proxy variables, `supervisor.ts` keeps one relay per running
+  container with that label through `docker|podman exec -i -u box … node -e`,
+  following the inventory's reads, `egress.ts` carries each connection under
+  a window and `policy.ts` lets only public addresses through, checked after
+  World resolves the name. `start_again` makes a container anew when only its
+  network differs from its share's (`placement.ts`, `container-check.ts`).
+  `bun run test --live server/src/share/egress/egress.live.test.ts` checks it
+  on Docker with the image as built)
 - `server/src/herdr-core/host-runtime.ts`
 - `server/src/herdr-core/host-runtime.test.ts`
 - `server/src/herdr-core/town-move.ts`
@@ -94,6 +196,11 @@
   release-walk core download and receipt version)
 - `scripts/check-homebrew-runtime.rb` (Homebrew install acceptance fixture)
 - `server/src/herdr-core/`
+- `server/src/rpc/core.ts` (share-world: the shared-container launch, qualified by connection and generation, with the task claim and the run broker)
+- `server/src/share/shared-run-program.ts`
+- `server/src/share/broker/` (per-run model relay)
+- `server/src/share/tasks/runs.ts`
+- `server/src/rpc/core.test.ts`
 
 **Pitfalls:**
 

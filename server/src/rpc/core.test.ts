@@ -1,26 +1,35 @@
-import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { coreWorld } from "../herdr-core/testing/core-world";
-import type { CoreHost } from "../herdr-core/host";
-import { createCoreRoom, launchCore } from "../herdr-core/operations";
+import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { tabCardKey } from "../../../shared/terminalColor";
-import { BoardStore, emptyBoardDocument } from "../world/board-store";
-import { createMoveSettle } from "../world/move-settle";
 import { shHost } from "../agent/harness-host.fixture";
+import { seededProfiles } from "../agent/profile-store";
+import { PAIR_BOX } from "../containers/share-container";
+import type { CoreHost } from "../herdr-core/host";
 import {
   CORE_LAUNCH_FILE_ARG,
   CORE_LAUNCH_FILE_NAME,
   coreLaunchFileArgv,
 } from "../herdr-core/launch-file";
-import { seededProfiles } from "../agent/profile-store";
+import { createCoreRoom, launchCore } from "../herdr-core/operations";
+import { coreWorld } from "../herdr-core/testing/core-world";
+import { KIND } from "../share/broker/frames";
+import { runTerminalState } from "../share/broker/launch";
+import { createRunBrokers, type RunBrokers } from "../share/broker/runs";
+import { handRelay, READY } from "../share/broker/testing/relay";
+import { claudeSharedRun } from "../share/harness/claude";
+import { SharedRunRefused } from "../share/run-env";
+import { sharedRunProgram } from "../share/shared-run-program";
+import { fakeScheduler } from "../share/testing/container";
 import { readProfiles, writeProfiles } from "../storage/world-profiles";
 import { migrateWorldDatabase, worldMigrations } from "../storage/world-schema";
-import { handleCoreRpc } from "./core";
+import { BoardStore, emptyBoardDocument } from "../world/board-store";
+import { createMoveSettle } from "../world/move-settle";
 import type { BridgeRpcContext } from "./context";
+import { handleCoreRpc } from "./core";
 
 /**
  * world.core.* as the browser reaches it: every request names the core
@@ -55,6 +64,7 @@ async function call(
     host?: CoreHost;
     profiles?: unknown;
     services?: Record<string, unknown>;
+    coreControl?: Record<string, unknown>;
   } = {},
 ) {
   const replies: Record<string, unknown>[] = [];
@@ -76,6 +86,9 @@ async function call(
         manager: w.core.manager,
         topology: w.topology,
         host: () => options.host ?? host(),
+        sharedHost: () => false,
+        sharedRunToken: () => undefined,
+        ...options.coreControl,
       },
       profiles: () => options.profiles ?? { profile: () => null },
       publishWorldInvalidation: (_id: string, generation: number) => {
@@ -156,6 +169,462 @@ describe("world.core.* answers only the core connection it names", () => {
       terminal_id: "t1",
     });
     expect(result.invalidations).toEqual([generation]);
+  });
+
+  describe("a run in a shared container", () => {
+    /** The real broker, over a relay and a provider that stand in. */
+    const broker = (w: World, listens = true) => {
+      const relays: ReturnType<typeof handRelay>[] = [];
+      const runBrokers = createRunBrokers({
+        start() {
+          const relay = handRelay();
+          relays.push(relay);
+          if (listens) relay.ready();
+          else relay.end.stop();
+          return relay.end;
+        },
+        send: async () => Response.json({}),
+        scheduler: fakeScheduler(),
+        terminal: (at, terminal) =>
+          runTerminalState(w.core.manager)(at, terminal),
+      });
+      brokers.push(runBrokers);
+      return { relays, runBrokers };
+    };
+    const brokers: RunBrokers[] = [];
+    afterEach(async () => {
+      for (const each of brokers.splice(0)) await each.stop();
+    });
+    const boxHost = () =>
+      host({ runArgv: async (command) => ["into-the-box", ...command] });
+    const TOKEN = "test-token-not-real";
+    const token = () => ({ kind: "oauth", value: TOKEN });
+    const PLACEHOLDER = expect.stringMatching(/^world-run-[0-9a-f]{64}$/);
+    const launchClaude = (
+      w: World,
+      coreControl: Record<string, unknown>,
+      services?: Record<string, unknown>,
+    ) =>
+      call(
+        w,
+        "world.core.launch",
+        {
+          connection_id: "box",
+          connection_generation: w.lease().generation,
+          workspace_id: "hc:unplaced",
+          kind: "claude",
+          label: "Claude",
+          text: "Fix the failing test",
+        },
+        { coreControl, host: boxHost(), services },
+      );
+    const runs = (w: World) =>
+      w.fake.calls.filter((c) => c.method === "terminal.run");
+
+    test("starts with a placeholder and the relay's address; this World's token goes nowhere", async () => {
+      const w = await world({ terminalPut: true });
+      const { relays, runBrokers } = broker(w);
+      const asked: string[] = [];
+      const result = await launchClaude(w, {
+        runBrokers,
+        sharedHost: (id: string) => id === "box",
+        sharedRunToken: (harness: string) => {
+          asked.push(harness);
+          return token();
+        },
+      });
+      expect(result.error).toBeUndefined();
+      expect(new Set(asked)).toEqual(new Set(["claude"]));
+      // The relay starts the run with them, under the starter's account.
+      const start = relays[0]!.answers.find(({ kind }) => kind === KIND.start);
+      expect(JSON.parse(start!.payload.toString()).env).toMatchObject({
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:8080",
+        CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER,
+      });
+      // Not in anything the core was told, nor in the reply; the placeholder
+      // is the run's environment only.
+      expect(JSON.stringify([w.fake.calls, w.fake.puts, result])).not.toContain(
+        TOKEN,
+      );
+      expect(JSON.stringify([w.fake.calls, result])).not.toContain(
+        "world-run-",
+      );
+      expect(relays).toHaveLength(1);
+      expect(relays[0]!.stopped()).toBe(false);
+    });
+
+    test("while World owes the container a stop, no run starts there and a running one loses its way to its model (R2-A2)", async () => {
+      const w = await world({ terminalPut: true });
+      const { relays, runBrokers } = broker(w);
+      let owed = true;
+      const launch = () =>
+        launchClaude(
+          w,
+          {
+            runBrokers,
+            sharedHost: () => true,
+            sharedRunToken: token,
+          },
+          {
+            sharing: {
+              service: {
+                uncontained: (id: string) => owed && id === "box",
+                standing: () => () => true,
+              },
+            },
+          },
+        );
+      const refused = await launch();
+      expect(refused.error).toContain("stop the container first");
+      // No relay, so nothing in the container has a way to the model.
+      expect(relays).toEqual([]);
+      owed = false;
+      expect((await launch()).error).toBeUndefined();
+      expect(relays[0]!.stopped()).toBe(false);
+      // A revoke stores what it owes; World tells the runs at once.
+      owed = true;
+      runBrokers.changed();
+      expect(relays[0]!.stopped()).toBe(true);
+      expect((await launch()).error).toContain("stop the container first");
+      expect(relays).toHaveLength(1);
+    });
+
+    test("without a way to its model the run is refused in one sentence, and its token is never passed instead", async () => {
+      const refusals: [Record<string, unknown>, string][] = [
+        [{}, "World cannot reach the shared container."],
+        [
+          { listens: false },
+          "World couldn't open Claude Code's way to its model in this container, so the run didn't start.",
+        ],
+      ];
+      for (const [how, sentence] of refusals) {
+        const w = await world({ terminalPut: true });
+        const runsOf = taskRuns();
+        const result = await launchOnTask(
+          w,
+          runsOf.shareTasks,
+          {},
+          "listens" in how ? broker(w, false).runBrokers : undefined,
+        );
+        expect(result.error).toBe(sentence);
+        expect(runs(w)).toEqual([]);
+        // Its claim is given back with the same words.
+        expect(runsOf.seen.at(-1)).toEqual(["failed", sentence]);
+        expect(JSON.stringify([w.fake.calls, runsOf.seen])).not.toContain(
+          TOKEN,
+        );
+      }
+    });
+
+    test("a start that fails keeps no way open", async () => {
+      const w = await world({ terminalPut: true });
+      const { relays, runBrokers } = broker(w);
+      const runsOf = taskRuns(undefined, "/nonexistent/t-aaaa1111");
+      const result = await launchOnTask(w, runsOf.shareTasks, {}, runBrokers);
+      expect(result.reply?.result).not.toHaveProperty("terminal_id");
+      expect(relays[0]!.stopped()).toBe(true);
+    });
+
+    test("runs headless under the starter's own account: the terminal only shows it, and nothing of its access or prompt is in core", async () => {
+      const w = await world();
+      const { relays, runBrokers } = broker(w);
+      const result = await launchClaude(w, {
+        runBrokers,
+        sharedHost: () => true,
+        sharedRunToken: token,
+      });
+      expect(result.error).toBeUndefined();
+      const params = runs(w)[0]!.params as {
+        argv: string[];
+        env: Record<string, string>;
+      };
+      // The terminal runs the image's viewer as box, with the image's own
+      // environment: no placeholder, no address, no prompt (D17).
+      expect(params.argv).toEqual([
+        ...PAIR_BOX.runView,
+        READY.view,
+        ...sharedRunProgram(claudeSharedRun, "Fix the failing test").argv,
+      ]);
+      expect(params.env).toEqual({
+        HOME: "/workspace/home",
+        PATH: "/usr/local/bin:/usr/bin:/bin",
+      });
+      expect(JSON.stringify(w.fake.calls)).not.toContain("world-run-");
+      expect(JSON.stringify(w.fake.calls)).not.toContain(
+        "Fix the failing test",
+      );
+      expect(w.fake.puts).toEqual([]);
+      // The relay, under the starter's account, starts the run itself.
+      const own = relays[0]!.answers.filter(({ id }) => id === 0);
+      expect(own.map(({ kind }) => kind)).toEqual([
+        KIND.start,
+        KIND.body,
+        KIND.end,
+      ]);
+      const run = JSON.parse(own[0]!.payload.toString());
+      expect(run.argv).toEqual(
+        sharedRunProgram(claudeSharedRun, "Fix the failing test").argv,
+      );
+      expect(run.env).toMatchObject({
+        PATH: "/usr/local/bin:/usr/bin:/bin",
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:8080",
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER,
+      });
+      expect(own[1]!.payload.toString()).toBe("Fix the failing test");
+      expect(
+        JSON.stringify(own.map((f) => f.payload.toString())),
+      ).not.toContain(TOKEN);
+    });
+
+    test("an interactive launch, which would carry the token, is refused and nothing starts", async () => {
+      const w = await world({ terminalPut: true });
+      const asked: string[] = [];
+      const coreControl = {
+        sharedHost: () => true,
+        sharedRunToken: (harness: string) => {
+          asked.push(harness);
+          return { kind: "oauth", value: "test-token-not-real" };
+        },
+      };
+      const noPrompt = await call(
+        w,
+        "world.core.launch",
+        {
+          connection_id: "box",
+          connection_generation: w.lease().generation,
+          workspace_id: "hc:unplaced",
+          kind: "claude",
+          label: "Claude",
+          text: "",
+        },
+        { coreControl },
+      );
+      expect(noPrompt.error).toBe(
+        "A run in a shared container needs a prompt: Claude Code runs there headless, with no interactive session.",
+      );
+      const withProfile = await call(
+        w,
+        "world.core.launch",
+        {
+          connection_id: "box",
+          connection_generation: w.lease().generation,
+          workspace_id: "hc:unplaced",
+          profile_id: STARTER_PROFILES[0]!.id,
+          text: "Review it",
+        },
+        {
+          coreControl,
+          profiles: {
+            profile: () => ({ ...STARTER_PROFILES[0]!, harness: "claude" }),
+          },
+        },
+      );
+      expect(withProfile.error).toContain("agent profiles aren't used there");
+      expect(asked).toEqual([]);
+      expect(runs(w)).toEqual([]);
+    });
+
+    test("a container core that can't take a prompt file still runs it: the prompt never goes through core", async () => {
+      const w = await world();
+      const { relays, runBrokers } = broker(w);
+      const result = await launchClaude(w, {
+        runBrokers,
+        sharedHost: () => true,
+        sharedRunToken: token,
+      });
+      expect(result.error).toBeUndefined();
+      expect(runs(w)).toHaveLength(1);
+      expect(
+        relays[0]!.answers.some(
+          ({ id, kind }) => id === 0 && kind === KIND.end,
+        ),
+      ).toBe(true);
+    });
+
+    test("without this World's token nothing starts, and the person is told where to set it", async () => {
+      const w = await world();
+      const result = await launchClaude(w, { sharedHost: () => true });
+      expect(result.error).toContain("Integrations → Vault");
+      expect(runs(w)).toEqual([]);
+    });
+
+    /** A share's task runs that record what the launch asked and settled. */
+    const taskRuns = (refuse?: string, cwd = "/workspace/tasks/t-aaaa1111") => {
+      const seen: unknown[] = [];
+      return {
+        seen,
+        shareTasks: {
+          runs: {
+            claim: async (at: unknown, task: unknown, help: boolean) => {
+              seen.push(["claim", at, task, help]);
+              if (refuse) throw new SharedRunRefused(refuse);
+              return {
+                cwd,
+                started: async (terminal: string) => {
+                  seen.push(["started", terminal]);
+                },
+                failed: async (reason: string) => {
+                  seen.push(["failed", reason]);
+                },
+              };
+            },
+          },
+        },
+      };
+    };
+    const launchOnTask = (
+      w: World,
+      shareTasks: unknown,
+      extra: Record<string, unknown> = {},
+      runBrokers?: RunBrokers,
+    ) =>
+      call(
+        w,
+        "world.core.launch",
+        {
+          connection_id: "box",
+          connection_generation: w.lease().generation,
+          workspace_id: "hc:unplaced",
+          kind: "claude",
+          label: "Claude",
+          text: "Fix the failing test",
+          share_task: "t-aaaa1111",
+          ...extra,
+        },
+        {
+          host: boxHost(),
+          coreControl: {
+            runBrokers,
+            sharedHost: () => true,
+            sharedRunToken: token,
+          },
+          services: { shareTasks },
+        },
+      );
+
+    test("a run on a share task is claimed first, starts in its worktree and names its terminal", async () => {
+      const w = await world({ terminalPut: true });
+      const runsOf = taskRuns();
+      const { relays, runBrokers } = broker(w);
+      const result = await launchOnTask(
+        w,
+        runsOf.shareTasks,
+        { help: true },
+        runBrokers,
+      );
+      expect(result.error).toBeUndefined();
+      expect(runsOf.seen).toEqual([
+        [
+          "claim",
+          { connection_id: "box", generation: w.lease().generation },
+          "t-aaaa1111",
+          true,
+        ],
+        ["started", "t1"],
+      ]);
+      expect(runs(w)[0]?.params).toMatchObject({
+        cwd: "/workspace/tasks/t-aaaa1111",
+      });
+      // The run itself starts in that worktree too.
+      const start = relays[0]!.answers.find(({ kind }) => kind === KIND.start);
+      expect(JSON.parse(start!.payload.toString())).toMatchObject({
+        cwd: "/workspace/tasks/t-aaaa1111",
+        env: { CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER },
+      });
+    });
+
+    test("a launch whose run may not have started keeps the task's claim, bound to its terminal", async () => {
+      // share-world R2-E1, as runs start since R2-A1: the terminal was
+      // created and handing the run to its relay failed. Nobody knows the
+      // run didn't start, so the claim stays: giving it back would let
+      // another run start in the same worktree beside it. It is bound to
+      // that terminal, so the watch gives it back only once that very
+      // terminal ends.
+      const w = await world({ terminalPut: true });
+      const relays: ReturnType<typeof handRelay>[] = [];
+      const runBrokers = createRunBrokers({
+        start() {
+          const relay = handRelay();
+          relays.push(relay);
+          relay.ready();
+          const write = relay.end.write.bind(relay.end);
+          // The relay goes away as World hands it the run.
+          relay.end.write = async (bytes) => {
+            if (bytes[4] === KIND.start) {
+              relay.end.stop();
+              throw new Error("the relay went away");
+            }
+            await write(bytes);
+          };
+          return relay.end;
+        },
+        send: async () => Response.json({}),
+        scheduler: fakeScheduler(),
+        terminal: (at, terminal) =>
+          runTerminalState(w.core.manager)(at, terminal),
+      });
+      brokers.push(runBrokers);
+      const runsOf = taskRuns();
+      const result = await launchOnTask(w, runsOf.shareTasks, {}, runBrokers);
+      expect(runs(w)).toHaveLength(1);
+      expect(JSON.stringify(result)).toContain(
+        "World couldn't start the run in its terminal.",
+      );
+      expect(runsOf.seen.map((each) => (each as unknown[])[0])).toEqual([
+        "claim",
+        "started",
+      ]);
+      expect((runsOf.seen[1] as unknown[])[1]).toBe(
+        (result.reply?.result as { terminal_id?: string } | undefined)
+          ?.terminal_id,
+      );
+      expect(relays[0]!.stopped()).toBe(true);
+    });
+
+    test("a refused claim starts nothing and says why", async () => {
+      const w = await world({ terminalPut: true });
+      const runsOf = taskRuns("Dev A is running this task; one run at a time.");
+      const result = await launchOnTask(w, runsOf.shareTasks);
+      expect(result.error).toBe(
+        "Dev A is running this task; one run at a time.",
+      );
+      expect(runs(w)).toEqual([]);
+    });
+
+    test("a task named on a host that isn't a shared container is refused", async () => {
+      const w = await world();
+      const result = await call(
+        w,
+        "world.core.launch",
+        {
+          connection_id: "box",
+          connection_generation: w.lease().generation,
+          workspace_id: "hc:unplaced",
+          shell: true,
+          share_task: "t-aaaa1111",
+        },
+        { services: { shareTasks: taskRuns().shareTasks } },
+      );
+      expect(result.error).toBe("A task runs only in its shared container.");
+      expect(runs(w)).toEqual([]);
+    });
+
+    test("a host that isn't a shared container never receives a token", async () => {
+      const w = await world();
+      const asked: string[] = [];
+      await launchClaude(w, {
+        sharedRunToken: (harness: string) => {
+          asked.push(harness);
+          return { kind: "oauth", value: "test-token-not-real" };
+        },
+      });
+      expect(asked).toEqual([]);
+      expect(runs(w)).toHaveLength(1);
+      expect(JSON.stringify(runs(w)[0]?.params)).not.toContain(
+        "test-token-not-real",
+      );
+    });
   });
 
   // The core host's harness files: Pi's user skills in a scratch home, read

@@ -1,3 +1,23 @@
+import { type HostShare, shareMarkText } from "../../../shared/hostShare";
+import {
+  omittedLine,
+  retainedLine,
+  shareContainerLine,
+  type WorldShareContainers,
+} from "../../../shared/shareContainers";
+import type { ShareDriversAt } from "../../../shared/shareDrivers";
+import {
+  olderRevokedLine,
+  type PublishedShare,
+  publishedShareLine,
+} from "../../../shared/shareGrants";
+import {
+  type ShareTaskRow,
+  shareTaskLine,
+  shareTasksNotice,
+} from "../../../shared/shareTaskRows";
+import type { ShareTasksAt } from "../../../shared/shareTasks";
+
 type LsRuntime = {
   connection_id: string;
   kind: string;
@@ -22,6 +42,19 @@ export type LsResult = {
   buildings?: number;
   groups?: {
     label: string;
+    /** Present only for a shared container's host. */
+    share?: HostShare;
+    /** A shared container's tasks, as World published them. */
+    share_tasks?: Omit<
+      ShareTasksAt,
+      "connection_id" | "generation" | "tasks"
+    > & {
+      tasks: ShareTaskRow[];
+    };
+    /** Who drives its terminals, each as one line World worded. */
+    share_drivers?: Pick<ShareDriversAt, "state" | "reason"> & {
+      terminals: { line: string }[];
+    };
     runtimes: {
       connection_id: string;
       runtime: string;
@@ -29,6 +62,12 @@ export type LsResult = {
       workspaces?: LsRoom[];
     }[];
   }[];
+  /** Each share with another person, as World published it. */
+  shares?: PublishedShare[];
+  /** How many older revoked shares World keeps outside `shares`. */
+  shares_older_revoked?: number;
+  /** The shared containers on this computer's engines, as World published them. */
+  share_containers?: WorldShareContainers;
   hosts: {
     label: string;
     state: string;
@@ -43,7 +82,15 @@ export type LsResult = {
  * rooms, each room's desks and their agents by World's one name, then any
  * host World holds no runtime on.
  */
-export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
+export function lsHuman({
+  grouping,
+  buildings,
+  groups,
+  shares = [],
+  shares_older_revoked = 0,
+  share_containers,
+  hosts,
+}: LsResult) {
   const runtimeLines = (runtime: LsRuntime) => [
     `  ${runtime.kind} ${runtime.version ?? "(version unknown)"} — ${runtime.state}`,
     ...(runtime.workspaces ?? []).flatMap((room) => [
@@ -82,7 +129,9 @@ export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
         : ` (${buildings} Town ${buildings === 1 ? "building" : "buildings"})`),
     ...groups.map((group) =>
       [
-        group.label,
+        group.share
+          ? `${group.label} (${shareMarkText(group.share)})`
+          : group.label,
         ...group.runtimes.flatMap((member) =>
           runtimeLines(
             runtimes.get(member.connection_id) ?? {
@@ -95,6 +144,8 @@ export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
             },
           ),
         ),
+        ...taskLines(group.share_tasks),
+        ...driverLines(group.share_drivers),
       ].join("\n"),
     ),
     // Hosts holding no grouped runtime: nothing installed, or not yet grouped.
@@ -103,5 +154,59 @@ export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
         host.runtimes.every((runtime) => !grouped.has(runtime.connection_id)),
       )
       .map(hostBlock),
+    ...(share_containers
+      ? [
+          "Shared containers",
+          ...share_containers.containers.map(
+            (container) => `  ${shareContainerLine(container)}`,
+          ),
+          ...share_containers.retained.map(
+            (volume) => `  ${retainedLine(volume)}`,
+          ),
+          ...[omittedLine(share_containers)].flatMap((line) =>
+            line ? [`  ${line}`] : [],
+          ),
+        ]
+      : []),
+    ...(shares.length || shares_older_revoked
+      ? [
+          "Shares",
+          ...shares.map((share) => `  ${publishedShareLine(share)}`),
+          ...(shares_older_revoked
+            ? [`  ${olderRevokedLine(shares_older_revoked)}`]
+            : []),
+        ]
+      : []),
   ].join("\n");
+}
+
+/** A shared container's tasks under its host, one line each. */
+function taskLines(
+  list: NonNullable<LsResult["groups"]>[number]["share_tasks"],
+) {
+  if (!list) return [];
+  const notice = shareTasksNotice(list);
+  return [
+    `  Tasks${notice ? ` (${notice})` : ""}`,
+    ...(list.tasks.length
+      ? list.tasks.map((row) => `    ${shareTaskLine(row)}`)
+      : ["    No tasks yet."]),
+  ];
+}
+
+/** Who drives a shared container's terminals; nothing when nobody does. */
+function driverLines(
+  at: NonNullable<LsResult["groups"]>[number]["share_drivers"],
+) {
+  if (!at || (at.state === "ready" && !at.terminals.length)) return [];
+  const notice =
+    at.state === "reading"
+      ? " (Reading who drives…)"
+      : at.state === "unavailable"
+        ? ` (${at.reason ?? "Who drives could not be read."} Shown as last read.)`
+        : "";
+  return [
+    `  Driving${notice}`,
+    ...at.terminals.map((entry) => `    ${entry.line}`),
+  ];
 }

@@ -147,7 +147,6 @@
       "server/src/integrations/http.ts#createIntegrationsHttpHandler",
       "server/src/integrations/http.ts#serviceIntegrationsInputs",
       "server/src/integrations/registry.ts#sourceEntry",
-      "server/src/integrations/vault.ts#VAULT_SECRETS",
       "server/src/memory/service.ts#memoryTarget",
       "server/src/rpc/float.ts#floatShellOwner",
       "server/src/service/board-element-sources.ts#boardElementProject",

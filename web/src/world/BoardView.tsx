@@ -196,6 +196,7 @@ import { aimAtBin } from "./bin/binDrop";
 import { putInBin } from "./bin/WorldBin";
 import { BoardRoomName } from "./board/BoardRoomName";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
+import { ShareMark } from "./sharing/ShareMark";
 import {
   groupTerminals,
   terminalsAreGrouped,
@@ -3796,6 +3797,7 @@ export default function BoardView({
                     title="Drag to move the whole host"
                   >
                     {heading(lead, undefined)}
+                    {zone.share ? <ShareMark share={zone.share} /> : null}
                   </div>
                 ) : (
                   <div
@@ -3806,6 +3808,7 @@ export default function BoardView({
                     <span className="board-zone-machine-name">
                       {zone.label}
                     </span>
+                    {zone.share ? <ShareMark share={zone.share} /> : null}
                     {zone.hosts.map((host) => (
                       <div
                         key={host.key}

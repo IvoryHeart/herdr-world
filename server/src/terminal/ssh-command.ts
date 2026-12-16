@@ -94,7 +94,8 @@ export function sshReadCommandArgv(
 }
 
 /**
- * A long-lived stdio bridge (the remote Windows Herdr bridges). It holds its
+ * A long-lived stdio bridge (the remote Windows Herdr bridges, a shared
+ * run's model relay). `trustedArgs` are options World derives itself. It holds its
  * own connection for as long as its socket client stays, so it never
  * multiplexes over a master and does not take one of the destination's
  * session slots.
@@ -102,10 +103,12 @@ export function sshReadCommandArgv(
 export function sshBridgeCommandArgv(
   destination: string,
   command: string,
+  trustedArgs: readonly string[] = [],
 ): string[] {
   return [
     "ssh",
     ...SSH_NONINTERACTIVE_ARGS,
+    ...trustedArgs,
     "--",
     validateSshDestination(destination),
     command,
@@ -209,13 +212,46 @@ export function sshMasterCheckArgv(
   ];
 }
 
+/**
+ * Whether ssh takes a forwarded socket path as it stands. OpenSSH expands
+ * `${NAME}` from its own environment and `%` tokens in these paths, so a path
+ * a host reports could make it send that host a secret of World's.
+ */
+export const isLiteralForwardPath = (path: string): boolean =>
+  !/[$%]/.test(path);
+
+/**
+ * The one way World writes a socket forward: both ends are absolute paths
+ * ssh takes as they stand, with no `:` that would move the split between
+ * them and no control character.
+ */
+function socketForwardArgs(forward: {
+  local: string;
+  remote: string;
+}): string[] {
+  for (const end of ["local", "remote"] as const) {
+    const path = forward[end];
+    if (!isLiteralForwardPath(path))
+      throw new Error(`ssh would expand the ${end} socket path`);
+    if (!/^\/[^:\u0000-\u001f\u007f]+$/.test(path))
+      throw new Error(`the ${end} socket path can't be forwarded`);
+  }
+  return ["-L", `${forward.local}:${forward.remote}`];
+}
+
+/**
+ * A stream-local forward. `trustedArgs` are options World derives itself
+ * (a share container's login route), never a profile's or a person's text.
+ */
 export function sshTunnelArgv(
   destination: string,
   forwards: ReadonlyArray<{ local: string; remote: string }>,
+  trustedArgs: readonly string[] = [],
 ): string[] {
   const argv = [
     "ssh",
     ...SSH_NONINTERACTIVE_ARGS,
+    ...trustedArgs,
     "-o",
     "ExitOnForwardFailure=yes",
     "-o",
@@ -224,9 +260,7 @@ export function sshTunnelArgv(
     "StreamLocalBindMask=0177",
     "-N",
   ];
-  for (const forward of forwards) {
-    argv.push("-L", `${forward.local}:${forward.remote}`);
-  }
+  for (const forward of forwards) argv.push(...socketForwardArgs(forward));
   argv.push("--", validateSshDestination(destination));
   return argv;
 }

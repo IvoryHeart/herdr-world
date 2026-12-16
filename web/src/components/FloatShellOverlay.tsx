@@ -20,7 +20,12 @@ import {
   hideFloatShell,
   useFloatShellTarget,
 } from "../world/floatShell";
+import {
+  ShareDriveGuard,
+  type ShareDriveGate,
+} from "../world/sharing/ShareDriveGuard";
 import { FloatShellInput } from "./floatShellInput";
+import type { PublishedShares } from "../world/sharing/sharePending";
 
 const RESIZE_DEBOUNCE_MS = 150;
 const TRANSPORT_LOST = "World's connection was lost; open the shell again";
@@ -61,12 +66,15 @@ export function FloatShellOverlay({
   terminalFontFamily = TERMINAL_FONT_FAMILY,
   terminalFontScale,
   authority = floatShellAuthority,
+  driveSource,
 }: {
   terminalTheme: ITheme;
   terminalFontFamily?: string;
   terminalFontScale: number;
   /** Where Open again takes its authority; tests replace it. */
   authority?: FloatShellAuthority;
+  /** Where a shared container's driving is published; tests replace it. */
+  driveSource?: PublishedShares;
 }) {
   const target = useFloatShellTarget();
   if (!target) return null;
@@ -79,22 +87,56 @@ export function FloatShellOverlay({
       terminalTheme={terminalTheme}
       terminalFontFamily={terminalFontFamily}
       terminalFontScale={terminalFontScale}
+      driveSource={driveSource}
     />
   );
 }
 
-function FloatShellWindow({
-  target,
-  authority,
-  terminalTheme,
-  terminalFontFamily,
-  terminalFontScale,
-}: {
+type FloatShellWindowProps = {
   target: FloatShellTarget;
   authority: FloatShellAuthority;
   terminalTheme: ITheme;
   terminalFontFamily: string;
   terminalFontScale: number;
+  driveSource?: PublishedShares | undefined;
+};
+
+/**
+ * The room's shell. In a shared container it takes keys only while this
+ * World's person drives it (share-world D9): the view stays readable and
+ * shows who drives; any other host's shell is unchanged.
+ */
+function FloatShellWindow(props: FloatShellWindowProps) {
+  const [address, setAddress] = useState<string | null>(null);
+  return (
+    <ShareDriveGuard
+      target={{
+        connectionId: props.target.connectionId,
+        // Unknown until Open answers: a shared shell stays closed till then.
+        terminal: address,
+        agent: false,
+      }}
+      {...(props.driveSource ? { source: props.driveSource } : {})}
+    >
+      {(gate) => (
+        <FloatShellView {...props} gate={gate} onOpened={setAddress} />
+      )}
+    </ShareDriveGuard>
+  );
+}
+
+function FloatShellView({
+  target,
+  authority,
+  terminalTheme,
+  terminalFontFamily,
+  terminalFontScale,
+  gate,
+  onOpened,
+}: FloatShellWindowProps & {
+  gate: ShareDriveGate | null;
+  /** The shell's core address, once it is open. */
+  onOpened: (address: string) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -106,6 +148,12 @@ function FloatShellWindow({
   const generationRef = useRef(target.generation);
   const [phase, setPhase] = useState<Phase>({ kind: "opening" });
   const [attempt, setAttempt] = useState(0);
+  // A shared container's shell takes keys only from its driver, from the
+  // very first key: the gate is read at the key, never after an effect.
+  const notDriving = gate !== null && !gate.typing;
+  const gateRef = useRef(gate);
+  gateRef.current = gate;
+  const [refused, setRefused] = useState("");
 
   useEffect(() => {
     if (termRef.current) termRef.current.options.theme = terminalTheme;
@@ -126,6 +174,7 @@ function FloatShellWindow({
       allowProposedApi: true,
       macOptionIsMeta: true,
       scrollback: 5000,
+      disableStdin: gateRef.current !== null && !gateRef.current.typing,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -153,12 +202,19 @@ function FloatShellWindow({
         }),
     );
     const encoder = new TextEncoder();
+    /** Whether keys may go now; says why not when they may not. */
+    const mayType = () => {
+      const held = gateRef.current;
+      if (held === null || held.typing) return true;
+      setRefused(`Not sent: ${held.reason}`);
+      return false;
+    };
     const onData = term.onData((data) => {
-      if (!stream) return;
+      if (!stream || !mayType()) return;
       void input.push(encoder.encode(data));
     });
     const onBinary = term.onBinary((data) => {
-      if (!stream) return;
+      if (!stream || !mayType()) return;
       void input.push(Uint8Array.from(data, (c) => c.charCodeAt(0) & 0xff));
     });
     // The toggle that opened it hides it again, as in Herdr Float.
@@ -168,6 +224,8 @@ function FloatShellWindow({
         hideFloatShell();
         return false;
       }
+      // A key refused in a shared shell says so, even with input disabled.
+      if (event.type === "keydown") mayType();
       return true;
     });
 
@@ -222,6 +280,7 @@ function FloatShellWindow({
         stream = opened.stream;
         streamRef.current = opened.stream;
         addressRef.current = opened.address;
+        onOpened(opened.address);
         view = "open";
         setPhase({ kind: "open", created: opened.created });
         fit.fit();
@@ -277,6 +336,11 @@ function FloatShellWindow({
     // Theme updates in place; a font change applies to the next open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
+
+  useEffect(() => {
+    if (termRef.current) termRef.current.options.disableStdin = notDriving;
+    if (!notDriving) setRefused("");
+  }, [notDriving, attempt]);
 
   /** Open again: the connection's current authority, never a retired one. */
   const reopen = () => {
@@ -389,6 +453,12 @@ function FloatShellWindow({
         {phase.kind === "closed" ? (
           <p className="float-shell-reason" role="status">
             {phase.reason}
+          </p>
+        ) : null}
+        {gate?.bar}
+        {refused && notDriving ? (
+          <p className="float-shell-reason" role="status">
+            {refused}
           </p>
         ) : null}
         <div ref={containerRef} className="float-shell-screen" />

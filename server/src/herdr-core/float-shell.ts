@@ -16,6 +16,7 @@ import {
 } from "./kill-plan";
 import type { CoreMirrorTerminal } from "./mirror";
 import type { CoreConnectionRuntime } from "./runtime";
+import type { CoreInputRefusal } from "./shared-input";
 import { CORE_FLOAT_LABEL, coreRoomOf } from "./topology";
 
 /**
@@ -122,6 +123,8 @@ type Session = {
 };
 
 export type FloatShellServiceOptions = {
+  /** Why World may not type into a terminal now, or null. */
+  inputRefusal?: CoreInputRefusal;
   lease(connectionId: string): ReadyRuntimeLease<CoreConnectionRuntime> | null;
   /** Waits until the core's mirror might have changed (tests step it). */
   settle?: (ms: number) => Promise<void>;
@@ -344,7 +347,15 @@ export class FloatShellService {
   input(owner: FloatShellOwner, stream: string, bytes: Uint8Array): void {
     if (bytes.byteLength > MAX_FLOAT_INPUT_BYTES)
       throw new FloatShellRefusal("Too much input at once");
-    this.session(owner, stream).attachment?.input(bytes);
+    const session = this.session(owner, stream);
+    const refused = this.options.inputRefusal?.(
+      session.connectionId,
+      session.generation,
+      session.address,
+      "typed",
+    );
+    if (refused) throw new FloatShellRefusal(`Not sent: ${refused}`);
+    session.attachment?.input(bytes);
   }
 
   resize(owner: FloatShellOwner, stream: string, size: CoreCellSize): void {

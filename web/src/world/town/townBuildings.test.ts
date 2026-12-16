@@ -480,3 +480,23 @@ test("a takeover of a socket keeps its pinned desks at their seats", () => {
     ),
   ).toEqual([pin]);
 });
+
+test("a shared container's building is named with the share mark; others keep their names", () => {
+  const shared = {
+    ...runtime("remote", "herdr-core", "connection:remote"),
+    share: {
+      shareId: "demo",
+      role: "owner" as const,
+      access: "shared-account" as const,
+      engine: "docker" as const,
+    },
+  };
+  const hosts = [runtimes[0]!, runtimes[1]!, runtimes[2]!, shared];
+  const town = createTownBuildings()(office, published("machine", [], hosts));
+  const named = (id: string) =>
+    town.hosts.find((host) => host.connectionId === id)!;
+  expect(named("remote").displayLabel).toBe("remote · Shared · shared account");
+  expect(named("remote").accessibleLabel).toContain("trusted teammates only");
+  expect(named("core").displayLabel).not.toContain("Shared");
+  expect(named("tui-profile").displayLabel).not.toContain("Shared");
+});

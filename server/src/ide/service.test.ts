@@ -252,6 +252,29 @@ test("a connection change while detection is pending starts no server", async ()
   expect(h.service.instances.list()).toEqual([]);
 });
 
+test("a share container is refused plainly: no detection, no script, nothing on this computer", async () => {
+  const h = harness();
+  h.set([
+    { id: "share", label: "Shared demo", type: "container", generation: 1 },
+  ]);
+  const result = await h.service.open({
+    provider: "code-server",
+    connectionId: "share",
+    generation: 1,
+    folder: h.at.project,
+  });
+  expect(result.ok).toBe(false);
+  if (!result.ok) {
+    expect(result.refusal.code).toBe("container");
+    expect(result.refusal.message).toContain(
+      "not available in a shared container yet",
+    );
+  }
+  expect(h.scripts).toEqual([]);
+  expect(h.launched()).toEqual([]);
+  expect(h.service.instances.list()).toEqual([]);
+});
+
 test("a change to SSH detaches the server; Open attaches again; removing the connection leaves it running", async () => {
   const h = harness();
   const first = await h.open();

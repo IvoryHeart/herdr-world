@@ -1,0 +1,202 @@
+/**
+ * The egress relay of a shared container with internet access (openspec
+ * share-world, D11). The container has no network, so this program listens
+ * on the container's own loopback as an HTTP proxy (`HTTPS_PROXY`) and
+ * carries each connection over its standard input and output to the World
+ * of the person who shares the container, which alone decides where it may
+ * go, looks the name up and connects. It knows no secret, host or path. It
+ * runs as box like everything else here, so World trusts nothing it says.
+ *
+ * World starts it through the engine with the image's own node; the image
+ * does not carry it. The port is its one argument; `ready` says the port
+ * it listens on.
+ *
+ * Frames, both ways: payload length (4 bytes), kind (1), connection id (4),
+ * payload. The other side is server/src/share/egress/frames.ts.
+ */
+import { Buffer } from "node:buffer";
+import { createServer } from "node:net";
+import process from "node:process";
+
+const KIND = {
+  ready: 1,
+  open: 2,
+  opened: 3,
+  data: 4,
+  end: 5,
+  close: 6,
+  refused: 7,
+  credit: 8,
+};
+const HEAD_BYTES = 9;
+const MAX_PAYLOAD = 64 * 1024;
+const WINDOW = 256 * 1024;
+const MAX_HEAD = 16 * 1024;
+const port = Number(process.argv.at(-1));
+
+const links = new Map();
+let lastId = 0;
+
+const gone = () => process.exit(0);
+process.stdout.on("error", gone);
+
+function send(kind, id, payload = Buffer.alloc(0)) {
+  const head = Buffer.alloc(HEAD_BYTES);
+  head.writeUInt32BE(payload.length, 0);
+  head[4] = kind;
+  head.writeUInt32BE(id, 5);
+  process.stdout.write(Buffer.concat([head, payload]));
+}
+
+function credit(id, bytes) {
+  const payload = Buffer.alloc(4);
+  payload.writeUInt32BE(bytes, 0);
+  send(KIND.credit, id, payload);
+}
+
+function answer(socket, status, words) {
+  const body = `${words}\n`;
+  socket.end(
+    `HTTP/1.1 ${status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
+  );
+}
+
+/** `host:port`, with an IPv6 address in brackets. */
+function hostPort(text, fallback) {
+  const bracketed = /^\[([0-9a-fA-F:.]+)\](?::(\d{1,5}))?$/.exec(text);
+  const plain = /^([^:[\]]+)(?::(\d{1,5}))?$/.exec(text);
+  const found = bracketed ?? plain;
+  if (!found) return null;
+  const number = Number(found[2] ?? fallback);
+  return number >= 1 && number <= 65535
+    ? { host: found[1], port: number }
+    : null;
+}
+
+const HOP = /^(proxy-connection|proxy-authorization|connection|keep-alive):/i;
+
+/** What a program asked for: where to, and what to send there first. */
+function parseHead(head) {
+  const lines = head.split("\r\n");
+  const [method, target, version] = (lines[0] ?? "").split(" ");
+  if (!/^HTTP\/1\.[01]$/.test(version ?? "")) return null;
+  if (method === "CONNECT") {
+    const to = hostPort(target ?? "", 443);
+    return to && { ...to, tunnel: true, first: Buffer.alloc(0) };
+  }
+  let url;
+  try {
+    url = new URL(target ?? "");
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" || !/^[A-Z]{1,16}$/.test(method ?? ""))
+    return null;
+  const to = hostPort(url.host, 80);
+  if (!to) return null;
+  const headers = lines.slice(1).filter((line) => line && !HOP.test(line));
+  const first = Buffer.from(
+    `${method} ${url.pathname}${url.search} ${version}\r\n${[...headers, "Connection: close"].join("\r\n")}\r\n\r\n`,
+  );
+  return { ...to, tunnel: false, first };
+}
+
+function carry(socket) {
+  const id = ++lastId;
+  let head = Buffer.alloc(0);
+  let link = null;
+  socket.on("error", () => {});
+  const onHead = (chunk) => {
+    head = Buffer.concat([head, chunk]);
+    const at = head.indexOf("\r\n\r\n");
+    if (at < 0) {
+      if (head.length > MAX_HEAD) answer(socket, "431 Too Large", "Too long.");
+      return;
+    }
+    socket.off("data", onHead);
+    socket.pause();
+    const asked = parseHead(head.subarray(0, at).toString("latin1"));
+    if (!asked)
+      return answer(socket, "400 Bad Request", "Only HTTP proxy requests.");
+    const rest = head.subarray(at + 4);
+    link = { socket, asked, rest, outstanding: 0, open: false };
+    links.set(id, link);
+    socket.on("close", () => {
+      if (links.delete(id)) send(KIND.close, id);
+    });
+    send(
+      KIND.open,
+      id,
+      Buffer.from(JSON.stringify({ host: asked.host, port: asked.port })),
+    );
+  };
+  socket.on("data", onHead);
+}
+
+function forward(id, link, chunk) {
+  for (let at = 0; at < chunk.length; at += MAX_PAYLOAD) {
+    const part = chunk.subarray(at, at + MAX_PAYLOAD);
+    link.outstanding += part.length;
+    send(KIND.data, id, part);
+  }
+  if (link.outstanding >= WINDOW) link.socket.pause();
+}
+
+function opened(id, link) {
+  const { socket, asked, rest } = link;
+  link.open = true;
+  if (asked.tunnel)
+    socket.write("HTTP/1.1 200 Connection established\r\n\r\n");
+  const first = Buffer.concat([asked.first, rest]);
+  if (first.length) forward(id, link, first);
+  socket.on("data", (chunk) => forward(id, link, chunk));
+  socket.on("end", () => links.has(id) && send(KIND.end, id));
+  if (link.outstanding < WINDOW) socket.resume();
+}
+
+function received(kind, id, payload) {
+  const link = links.get(id);
+  if (!link) return;
+  if (kind === KIND.opened) opened(id, link);
+  else if (kind === KIND.refused) {
+    links.delete(id);
+    answer(link.socket, "403 Forbidden", payload.toString().slice(0, 300));
+  } else if (kind === KIND.data && link.open)
+    link.socket.write(payload, () => credit(id, payload.length));
+  else if (kind === KIND.credit && payload.length === 4) {
+    link.outstanding = Math.max(0, link.outstanding - payload.readUInt32BE(0));
+    if (link.outstanding < WINDOW) link.socket.resume();
+  } else if (kind === KIND.end) link.socket.end();
+  else if (kind === KIND.close) {
+    links.delete(id);
+    link.socket.destroy();
+  }
+}
+
+let kept = Buffer.alloc(0);
+process.stdin.on("data", (bytes) => {
+  kept = kept.length ? Buffer.concat([kept, bytes]) : bytes;
+  while (kept.length >= HEAD_BYTES) {
+    const size = HEAD_BYTES + kept.readUInt32BE(0);
+    if (kept.length < size) return;
+    const id = kept.readUInt32BE(5);
+    try {
+      received(kept[4], id, kept.subarray(HEAD_BYTES, size));
+    } catch {
+      links.get(id)?.socket.destroy();
+    }
+    kept = kept.subarray(size);
+  }
+});
+// World ended the container's internet access, or is gone: so is this.
+process.stdin.on("end", gone);
+process.stdin.on("error", gone);
+
+const server = createServer(carry);
+server.maxConnections = 64;
+server.on("error", gone);
+server.listen(port, "127.0.0.1", () => {
+  const at = Buffer.alloc(2);
+  at.writeUInt16BE(server.address().port);
+  send(KIND.ready, 0, at);
+});

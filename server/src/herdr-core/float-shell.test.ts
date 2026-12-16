@@ -13,6 +13,7 @@ import {
   type TuiManagedProfile,
 } from "../connections/profile-service";
 import { ConnectionProfileStore } from "../connections/profiles";
+import { coreSessionPlace } from "../connections/container-profile";
 import { silentLogger } from "../utils/logger";
 import { createCoreConnections } from "./connections";
 import { CoreFenceError, CoreOperationFence } from "./fence";
@@ -53,7 +54,8 @@ async function world(options: FakeCoreOptions = {}) {
     logger: silentLogger,
     changed: () => {},
     profiles: () => service,
-    transportFor: (profile) => localCoreTransport(profile.core_state_dir),
+    transportFor: (profile) =>
+      localCoreTransport(coreSessionPlace(profile).stateDir),
   });
   const store = new ConnectionProfileStore({
     path: join(root, "data", "connections.json"),

@@ -15,6 +15,7 @@ import {
   releasePageKeys,
   terminalKey,
 } from "./coreTerminalKeys";
+import { ShareDriveGuard } from "./sharing/ShareDriveGuard";
 import type { WorldObjectNode } from "./worldObject";
 // The "not live now" notice is drawn here, before any watch loads.
 import "./coreWatch.css";
@@ -111,6 +112,7 @@ export function coreInspectorTerminal(
       key={`${node.id}:${node.watch.generation}`}
       target={node.watch}
       title={node.label}
+      agent={node.kind === "agent"}
       selected={view.selected}
       shown={view.shown}
     />
@@ -120,11 +122,14 @@ export function coreInspectorTerminal(
 function CoreInspectorTerminal({
   target,
   title,
+  agent,
   selected,
   shown,
 }: {
   target: CoreWatchTarget;
   title: string;
+  /** An agent runs there, not a plain shell. */
+  agent: boolean;
   selected: boolean;
   shown: boolean;
 }) {
@@ -140,12 +145,23 @@ function CoreInspectorTerminal({
         <CoreWatchLoading title={title} active={active} typed={typedEarly} />
       }
     >
-      <CoreTerminalWatch
-        target={target}
-        title={title}
-        active={active}
-        typedEarly={typedEarly}
-      />
+      <ShareDriveGuard
+        target={{
+          connectionId: target.connectionId,
+          terminal: target.address,
+          agent,
+        }}
+      >
+        {(gate) => (
+          <CoreTerminalWatch
+            target={target}
+            title={title}
+            active={active}
+            typedEarly={typedEarly}
+            gate={gate}
+          />
+        )}
+      </ShareDriveGuard>
     </Suspense>
   ) : null;
 }

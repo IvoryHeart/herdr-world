@@ -24,6 +24,14 @@
  * qualified by their own connection ID and generation.
  */
 
+import type { ContainerEngineId } from "./containerEngine";
+import {
+  type HostShare,
+  parseHostShare,
+  parseShareAccess,
+  parseShareRole,
+} from "./hostShare";
+
 export type RuntimeGrouping = "machine" | "runtime";
 export type GroupingRuntime = "herdr" | "herdr-core";
 export type PublishedHostReach = {
@@ -58,6 +66,13 @@ export type GroupingProfile = {
   remote_client_socket_path?: string;
   core_state_dir?: string;
   core_session?: string;
+  /** A shared container's engine, share id and access mode (type `container`). */
+  container_engine?: ContainerEngineId;
+  share_id?: string;
+  share_access?: string;
+  /** This World's part in the share (absent means owner) and its identity. */
+  share_role?: string;
+  share_uid?: string;
   read_only?: boolean;
   /** The service's startup default: World lists it first. */
   is_default?: boolean;
@@ -78,6 +93,8 @@ export type GroupingHost = {
   writable: boolean;
   isDefault?: boolean;
   aliases?: string[];
+  /** Set only for a shared container's host. */
+  share?: HostShare;
 };
 
 /** The machine a connection's runtime runs on. */
@@ -130,6 +147,9 @@ function coreEndpoint(profile: GroupingProfile): string {
   return JSON.stringify([
     "herdr-core",
     profile.type,
+    ...(profile.type === "container"
+      ? [profile.share_uid ?? "", profile.container_engine, profile.share_id]
+      : []),
     profile.ssh_destination ?? "",
     profile.core_state_dir,
     profile.core_session,
@@ -168,8 +188,32 @@ export function groupingHosts(
         writable: profile.read_only !== true,
         isDefault: profile.is_default === true,
         aliases: coreAliases(profile),
+        ...optionalShare(profile),
       })),
   ];
+}
+
+/**
+ * The share of a shared container's host, with this World's role as its
+ * profile keeps it: a profile with no role is a container this World started.
+ * A profile saved before the access mode was
+ * kept is a shared-account one, the only mode a container could be started in.
+ */
+function optionalShare(profile: GroupingProfile): { share?: HostShare } {
+  if (
+    profile.type !== "container" ||
+    !profile.container_engine ||
+    !profile.share_id
+  )
+    return {};
+  return {
+    share: {
+      shareId: profile.share_id,
+      role: parseShareRole(profile.share_role) ?? "owner",
+      access: parseShareAccess(profile.share_access) ?? "shared-account",
+      engine: profile.container_engine,
+    },
+  };
 }
 
 function coreAliases(profile: GroupingProfile): string[] {
@@ -237,6 +281,8 @@ type HostGroup = {
   aliases?: string[];
   reach?: PublishedHostReach;
   colour?: string | null;
+  /** Present only for a shared container's host: its role and access mode. */
+  share?: HostShare;
 };
 
 /** Views of one endpoint, when there are two or more. */
@@ -300,6 +346,7 @@ function hostGroups(
   grouping: RuntimeGrouping,
   behind: ReadonlyMap<string, string>,
 ): HostGroup[] {
+  const shares = new Map<string, HostShare>();
   const byKey = new Map<string, HostGroup & { at: number; named: boolean }>();
   worldOrder(hosts).forEach((host, index) => {
     const key = runtimeGroupKey(host, grouping, behind);
@@ -312,6 +359,7 @@ function hostGroups(
     };
     if (!group.named && !behind.has(host.id))
       Object.assign(group, { label: host.label, at: index, named: true });
+    if (host.share && !shares.has(key)) shares.set(key, host.share);
     group.members.push({
       connection_id: host.id,
       runtime: host.runtime,
@@ -321,7 +369,12 @@ function hostGroups(
   });
   return [...byKey.values()]
     .sort((left, right) => left.at - right.at)
-    .map(({ key, label, members }) => ({ key, label, members }));
+    .map(({ key, label, members }) => ({
+      key,
+      label,
+      members,
+      ...(shares.has(key) ? { share: shares.get(key)! } : {}),
+    }));
 }
 
 /** @internal Each endpoint of two or more views: its anchor and the view shown. */
@@ -528,11 +581,13 @@ function parseGroup(value: unknown): HostGroup | null {
     group.colour === null || typeof group.colour === "string"
       ? group.colour
       : undefined;
+  const share = group.share === undefined ? null : parseHostShare(group.share);
   return members.length
     ? {
         key,
         label,
         members,
+        ...(share ? { share } : {}),
         ...(aliases ? { aliases } : {}),
         ...(reach ? { reach } : {}),
         ...(colour !== undefined ? { colour } : {}),

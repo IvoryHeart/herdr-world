@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { isLiteralForwardPath } from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
 import { CoreUnavailableError } from "./client";
 
@@ -141,12 +142,21 @@ export function remoteCoreEndpointResult(code: number, stdout: string): string {
     );
   if (code === 5)
     throw new CoreUnavailableError("herdr-core is not running on the host");
+  // ssh's own failure, before anything ran on the host.
+  if (code === 255)
+    throw new CoreUnavailableError(
+      "SSH couldn't log in to the host: none of the keys SSH can use here is accepted there, or the host can't be reached",
+    );
   if (code !== 0)
     throw new CoreUnavailableError(
       `reading the remote core.lock failed (${code})`,
     );
   const socket = parseLock(stdout, "the remote core.lock");
-  if (!/^\/[\x21-\x7e]+$/.test(socket) || /[:\\\s]/.test(socket))
+  if (
+    !/^\/[\x21-\x7e]+$/.test(socket) ||
+    /[:\\\s]/.test(socket) ||
+    !isLiteralForwardPath(socket)
+  )
     throw new CoreEndpointRefusedError(
       "the remote core socket path cannot be forwarded",
     );

@@ -8,7 +8,7 @@ import {
 } from "../terminal/ssh-command";
 import type { SshTunnelConfig } from "../terminal/ssh-tunnel";
 import { powershellCommand } from "../terminal/ssh-windows";
-import type { CoreConnectionProfile } from "../connections/profiles";
+import type { HostCoreConnectionProfile } from "../connections/profiles";
 import { createSshProfileRuntimeConfig } from "../connections/ssh-profile-runtime";
 import { runProcessWithCodeTimeout } from "../utils/process-utils";
 import { CoreUnavailableError } from "./client";
@@ -199,7 +199,7 @@ export type WindowsCoreTransportDependencies = {
     argv: string[],
   ) => Promise<{ code: number; stdout: string; stderr?: string }>;
   spawnRelay?: (argv: string[]) => ChildProcessWithoutNullStreams;
-  createConfig?: (profile: CoreConnectionProfile) => SshTunnelConfig;
+  createConfig?: (profile: HostCoreConnectionProfile) => SshTunnelConfig;
 };
 
 /**
@@ -208,7 +208,7 @@ export type WindowsCoreTransportDependencies = {
  * the probed pipe. Closing either end ends the other.
  */
 export function windowsSshCoreTransport(
-  profile: CoreConnectionProfile,
+  profile: HostCoreConnectionProfile,
   dependencies: WindowsCoreTransportDependencies = {},
 ): CoreTransport<string> {
   const destination = profile.ssh_destination;
@@ -223,7 +223,7 @@ export function windowsSshCoreTransport(
   );
   const config = (
     dependencies.createConfig ??
-    ((value: CoreConnectionProfile) =>
+    ((value: HostCoreConnectionProfile) =>
       createSshProfileRuntimeConfig({
         id: value.id,
         label: value.label,
@@ -426,7 +426,7 @@ export type WindowsLocalCoreTransportDependencies = {
  * rules hold: neither script runs a program, so neither can start a core.
  */
 export function windowsLocalCoreTransport(
-  profile: CoreConnectionProfile,
+  profile: HostCoreConnectionProfile,
   dependencies: WindowsLocalCoreTransportDependencies = {},
 ): CoreTransport {
   if (profile.type !== "local")

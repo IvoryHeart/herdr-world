@@ -110,6 +110,9 @@ async function create(
             manager: options.w.core.manager,
             topology: options.w.topology,
             host: () => host,
+            // Not a shared container: no token is asked for.
+            sharedHost: () => false,
+            sharedRunToken: () => undefined,
             hostRuntime: () => ({}),
           }
         : undefined,

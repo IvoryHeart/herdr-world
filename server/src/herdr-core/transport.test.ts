@@ -122,6 +122,11 @@ test("SSH selection reads the custom remote state and opens only the forwarded l
     expect(started).toBe(1);
     expect(reads[0]).toContain("core.example");
     expect(reads[0]!.join(" ")).toContain(profile.core_state_dir);
+    // A person's own SSH host keeps their SSH config: only a share
+    // container's route pins it out (container-transport.ts).
+    expect(reads[0]).not.toContain("-F");
+    expect(reads[0]).not.toContain("ClearAllForwardings=yes");
+    expect(forwards[0]!.config.sshOptions).toEqual([]);
     expect(forwards[0]).toMatchObject({
       connectionId: "remote",
       config: {

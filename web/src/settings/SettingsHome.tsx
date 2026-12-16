@@ -32,6 +32,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CloseButton } from "../components/CloseButton";
+import { modalOpen } from "../components/dialogFocus";
 import { MobileSheetHandle } from "../components/MobileSheetHandle";
 import { lazyWithReload } from "../lazyWithReload";
 import "./catalog";
@@ -233,7 +234,12 @@ export function SettingsHome({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector(".popover-content"))
+      // A dialog open over Settings (an invitation, a revoke) closes first.
+      if (
+        event.key !== "Escape" ||
+        document.querySelector(".popover-content") ||
+        modalOpen()
+      )
         return;
       event.preventDefault();
       event.stopPropagation();

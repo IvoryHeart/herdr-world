@@ -279,8 +279,9 @@ test.each(["sqlite", "legacy JSON"] as const)(
         db.query("UPDATE agent_profiles SET body=? WHERE id='reviewer'").run(
           JSON.stringify(reviewer),
         );
-        // The fixture's rows and schema now match a database before the data-only migration.
-        db.exec("PRAGMA user_version=19");
+        // The fixture's rows and schema now match a database before the
+        // data-only migration: the tables later versions add are not there yet.
+        db.exec("DROP TABLE grants; DROP TABLE shares; PRAGMA user_version=19");
       }
 
       const getReviewer = (writer: ReturnType<typeof open>) =>

@@ -16,6 +16,7 @@ test("registry feature creation is inert and retains HTTP routing ahead of Sourc
   const instance = feature.create(
     testFeatureKernel({
       profiles: {
+        ...testFeatureKernel().profiles,
         list: () => {
           reads.push("runtimes");
           return [];

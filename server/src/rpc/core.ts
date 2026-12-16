@@ -1,35 +1,38 @@
-import { publishedCatalog } from "./launcher-probe";
-import { moveCore } from "../herdr-core/town-move";
-import type { PublishedConversations } from "../agent/published-conversation";
-import { apartmentResumeLaunch } from "../world/apartment-resume";
 import { isLocalCoreAddress } from "../../../shared/coreAddress";
-import { profileLaunch } from "../agent/profile-launch";
-import {
-  claimLaunchFile,
-  launchFileOwner,
-  launchedProfile,
-  resolveLaunchAttach,
-} from "../agent/profile-attach";
 import {
   coreFiles,
   coreHarnessRunner,
   hostHarnessKinds,
 } from "../agent/host-harnesses";
+import {
+  claimLaunchFile,
+  launchedProfile,
+  launchFileOwner,
+  resolveLaunchAttach,
+} from "../agent/profile-attach";
+import { profileLaunch } from "../agent/profile-launch";
+import type { PublishedConversations } from "../agent/published-conversation";
+import { defaultGuiSettings, type GuiSettings } from "../config/gui-settings";
+import type {
+  ConnectionManager,
+  ReadyRuntimeLease,
+} from "../connections/manager";
+import type { PublicCoreConnectionProfile } from "../connections/profiles";
+import { createCoreConnections } from "../herdr-core/connections";
 import { coreHarnessNames } from "../herdr-core/harness";
-import type { ConnectionManager } from "../connections/manager";
 import type { CoreHost } from "../herdr-core/host";
 import {
   coreHarnessReadiness,
   coreHostForProfile,
   resolveCoreExecutable,
 } from "../herdr-core/host";
-import type { CoreConnectionProfile } from "../connections/profiles";
-import { createCoreConnections } from "../herdr-core/connections";
-import { memoryCoreTopologyPort } from "../storage/core-topology";
-import { inspectWorkspacePath } from "../workspace/path";
 import {
-  closeCoreRoom,
+  type CoreHostRuntime,
+  coreHostRuntimes,
+} from "../herdr-core/host-runtime";
+import {
   CoreOperationRefused,
+  closeCoreRoom,
   coreRoomTerminals,
   createCoreRoom,
   killCore,
@@ -38,22 +41,46 @@ import {
   planCoreKill,
 } from "../herdr-core/operations";
 import type { CoreConnectionRuntime } from "../herdr-core/runtime";
+import { SharedRouteSlot } from "../herdr-core/share-route";
+import { sharedRouteFolder } from "../herdr-core/ssh-forward";
+import { moveCore } from "../herdr-core/town-move";
 import {
   createCoreWorktree,
   listCoreWorktrees,
   openCoreWorktree,
   removeCoreWorktree,
 } from "../herdr-core/worktrees";
+import { vaultHarnessToken } from "../integrations/harness-tokens";
+import type { Scheduler } from "../service/clock";
+import { type SendModelCall, sendModelCall } from "../share/broker/broker";
+import { openSharedRun, runTerminalState } from "../share/broker/launch";
 import {
-  type CoreHostRuntime,
-  coreHostRuntimes,
-} from "../herdr-core/host-runtime";
-import type { ReadyRuntimeLease } from "../connections/manager";
-import { defaultGuiSettings, type GuiSettings } from "../config/gui-settings";
+  createRunBrokers,
+  type OpenRun,
+  type RunBrokers,
+} from "../share/broker/runs";
+import { SharedInputGate } from "../share/drivers/gate";
+import type { SharedRunToken } from "../share/harness/types";
+import { createWorldKeys, type WorldKeys } from "../share/keys/world-keys";
+import { startLoginProcess } from "../share/login/process";
+import {
+  type SharedRunPlan,
+  SharedRunRefused,
+  sharedRunPlan,
+} from "../share/run-env";
+import {
+  claimShareTaskRun,
+  type ShareTaskRunClaim,
+  settleShareTaskRun,
+} from "../share/tasks/runs";
 import type { CoreTopologyPort } from "../storage/core-topology";
-import type { BridgeRpcContext } from "./context";
+import { memoryCoreTopologyPort } from "../storage/core-topology";
+import { inspectWorkspacePath } from "../workspace/path";
 import { followCoreDeskMove } from "../world/agent-move-sides";
+import { apartmentResumeLaunch } from "../world/apartment-resume";
 import { settlingMessage } from "../world/move-settle";
+import type { BridgeRpcContext } from "./context";
+import { publishedCatalog } from "./launcher-probe";
 
 /** A core connection's rooms and terminals, as a desk move reads them. */
 async function coreDeskRows(lease: ReadyRuntimeLease<CoreConnectionRuntime>) {
@@ -76,6 +103,22 @@ export type CoreRpcServices = {
   hostRuntime(lease: ReadyRuntimeLease<CoreConnectionRuntime>): CoreHostRuntime;
   /** Where the core of a connection runs, for finding executables. */
   host(connectionId: string): CoreHost | null;
+  /** Whether a connection is a shared container (share-world D5). */
+  sharedHost(connectionId: string): boolean;
+  /** This World's own token for a harness; it never leaves the service. */
+  sharedRunToken(harness: string): SharedRunToken | undefined;
+  /** The model calls World makes for runs in a shared container (D5). */
+  runBrokers?: RunBrokers;
+  /** Who may type into a shared container (share-world D9). */
+  sharedInput?: SharedInputGate;
+  /** The ways into containers other people share (share-world D14). */
+  sharedRoutes?: {
+    slot: SharedRouteSlot;
+    /** A new private folder for one share's known-hosts file. */
+    makeFolder(uid: string): string;
+    /** World's own SSH key and agent: every share container's login. */
+    keys: WorldKeys;
+  };
 };
 
 /**
@@ -85,25 +128,51 @@ export type CoreRpcServices = {
  */
 type CoreConnectionsArgs = Parameters<typeof createCoreConnections>[0];
 export function composeCore(
-  args: Omit<CoreConnectionsArgs, "topology" | "profiles"> & {
+  args: Omit<
+    CoreConnectionsArgs,
+    "topology" | "profiles" | "sharedInput" | "sharedRoutes"
+  > & {
     /** The profile service: core profiles in full, for where each runs. */
     profiles(): Omit<
       ReturnType<CoreConnectionsArgs["profiles"]>,
       "coreList"
     > & {
-      coreList(): Array<CoreConnectionProfile & { state: string }>;
+      coreList(): Array<PublicCoreConnectionProfile & { state: string }>;
     };
     topology?: CoreTopologyPort;
     /** The service's settings (repository hooks, worktree commands). */
     readSettings?(): Promise<GuiSettings>;
     /** World's published conversations, which Chat reads. */
     conversations?: PublishedConversations;
+    /** The Vault file a shared run's token is read from; none in test doubles. */
+    vaultPath?: string;
+    scheduler: Scheduler;
+    /** Makes a run's model calls; only tests send them elsewhere. */
+    sendModelCall?: SendModelCall;
   },
 ) {
   const topology = args.topology ?? memoryCoreTopologyPort();
-  const { readSettings, conversations, ...connections } = args;
+  const { readSettings, conversations, vaultPath, scheduler, ...connections } =
+    args;
+  const sharedInput = new SharedInputGate();
+  const sharedRoutes = new SharedRouteSlot();
+  // Made only when a share container is first reached; ended with World.
+  const worldKeys = createWorldKeys();
+  const runBrokers = createRunBrokers({
+    start: startLoginProcess,
+    send: args.sendModelCall ?? sendModelCall,
+    scheduler,
+    terminal: (at, terminal) => runTerminalState(core.manager)(at, terminal),
+  });
   const core = createCoreConnections({
     ...connections,
+    observed(connectionId, generation) {
+      runBrokers.changed();
+      args.observed?.(connectionId, generation);
+    },
+    sharedInput: sharedInput.refusal,
+    sharedRoutes,
+    worldKeys,
     topology: () => topology,
   });
   const host = (connectionId: string) => {
@@ -111,12 +180,26 @@ export function composeCore(
       .profiles()
       .coreList()
       .find((item) => item.id === connectionId);
-    return profile ? coreHostForProfile(profile) : null;
+    return profile ? coreHostForProfile(profile, { sharedRoutes }) : null;
   };
   const rpc: CoreRpcServices = {
     manager: core.manager,
     topology,
     host,
+    runBrokers,
+    sharedInput,
+    sharedRoutes: {
+      slot: sharedRoutes,
+      makeFolder: sharedRouteFolder,
+      keys: worldKeys,
+    },
+    sharedHost: (connectionId) =>
+      args
+        .profiles()
+        .coreList()
+        .some((item) => item.id === connectionId && item.type === "container"),
+    sharedRunToken: (harness) =>
+      vaultPath ? vaultHarnessToken(vaultPath, harness) : undefined,
     hostRuntime: coreHostRuntimes({
       host,
       conversations,
@@ -131,7 +214,12 @@ export function composeCore(
         ),
     }),
   };
-  return { core, rpc };
+  const stop = async () => {
+    await runBrokers.stop();
+    await core.stop();
+    await worldKeys.stop();
+  };
+  return { core: { ...core, stop }, rpc };
 }
 
 function addresses(value: unknown): string[] {
@@ -220,25 +308,88 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                   .slice(0, 64),
                 text: String(p.text ?? "").slice(0, 16_000),
               });
+        // In a shared container a harness runs only headless, started
+        // directly, and World makes its model calls with this World's own
+        // token, which never enters the container (share-world D5).
+        let sharedRun: SharedRunPlan | undefined;
+        // A run on a share task: its owner's, or a helper's who chose to
+        // help, one at a time, in the task's worktree (share-world D6).
+        let taskRun: ShareTaskRunClaim | null = null;
+        let access: OpenRun | null = null;
         const host = core.host(connectionId);
+        try {
+          const sharedHost = core.sharedHost(connectionId);
+          sharedRun = sharedRunPlan(
+            {
+              sharedHost,
+              kind: launch ? launch.kind : null,
+              profile: profile !== null,
+              resume: resume !== null,
+              prompt: launch ? launch.text : "",
+            },
+            { token: core.sharedRunToken },
+          );
+          const at = {
+            connection_id: connectionId,
+            generation: lease.generation,
+          };
+          taskRun = await claimShareTaskRun(rpc.services.shareTasks, {
+            sharedHost,
+            at,
+            taskId: p.share_task,
+            help: p.help === true,
+          });
+          if (sharedRun)
+            access = await openSharedRun(sharedRun, {
+              brokers: core.runBrokers,
+              at,
+              host,
+              token: core.sharedRunToken,
+              standing: (id) =>
+                rpc.services.sharing?.service?.standing(id) ?? (() => true),
+              uncontained: (id) =>
+                rpc.services.sharing?.service?.uncontained(id) ?? false,
+              claim: taskRun,
+            });
+        } catch (error) {
+          if (error instanceof SharedRunRefused)
+            throw new CoreOperationRefused(error.message);
+          throw error;
+        }
         // The core's own file API on its host (agent-university D5).
         const files = coreFiles(lease.runtime);
         const runner =
           host && files ? coreHarnessRunner(files, host.windows) : null;
         let launchFile: string | undefined;
         let note: string | undefined;
+        /** The folder the run's terminal starts in: the run starts there too. */
+        let runCwd: string | undefined;
         const launched = await launchCore(
           lease,
           {
             workspaceId: String(p.workspace_id ?? ""),
+            ...(taskRun ? { cwd: taskRun.cwd } : {}),
             kind: launch ? launch.kind : null,
             label: launch
               ? launch.label
               : String(p.label ?? "Shell")
                   .trim()
                   .slice(0, 64),
-            ...(launch?.args ? { args: launch.args } : {}),
-            text: launch ? launch.text : "",
+            // The terminal shows the run, which the relay starts under the
+            // starter's own account once the terminal is there (D17).
+            ...(sharedRun && access
+              ? {
+                  text: "",
+                  program: access.terminal,
+                  prepare: async (cwd: string | undefined) => {
+                    runCwd = cwd;
+                    return {};
+                  },
+                }
+              : {
+                  ...(launch?.args ? { args: launch.args } : {}),
+                  text: launch ? launch.text : "",
+                }),
             ...(typeof p.parent_pane_id === "string"
               ? { spawnedBy: p.parent_pane_id }
               : {}),
@@ -281,7 +432,17 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
               return resolveCoreExecutable(host, kind);
             },
           },
-        );
+        ).catch((error: unknown) => {
+          access?.end();
+          throw error;
+        });
+        // An uncertain start keeps no access: nobody knows its terminal.
+        if ("terminal_id" in launched)
+          await access?.started(launched.terminal_id, runCwd).catch(() => {
+            note = "World couldn't start the run in its terminal.";
+          });
+        else access?.end();
+        await settleShareTaskRun(taskRun, launched);
         // What the start left out (the host's harness files could not be read).
         const result =
           note && launched.status !== "failed"

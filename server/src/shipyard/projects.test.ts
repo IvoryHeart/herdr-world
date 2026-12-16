@@ -208,6 +208,15 @@ test("a project that closes leaves; slow folders are pending, then join", async 
   expect((await projects.read()).projects).toEqual([]);
 });
 
+test("a share container's folders are not read over SSH or on this computer", () => {
+  expect(
+    profileCheckoutHost({
+      type: "container",
+      ssh_destination: "box@herdr-world-share-demo",
+    }),
+  ).toBeNull();
+});
+
 test("folders are read locally or over SSH, in PowerShell on Windows; unknown connections not at all", () => {
   expect(profileCheckoutHost({ type: "local" }, false)).toEqual({
     kind: "local",

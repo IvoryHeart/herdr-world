@@ -38,6 +38,7 @@ Commands:
   harnesses    agents: list each host's harness skills and MCP servers
   history      agents: show recorded World changes
   undo         agents: undo a recorded World-side change
+  share-net    direct connections for sharing: status, and install the library
   completion   print a bash, zsh or fish completion script
 
 Run \`herdr-world <command> --help\` or \`herdr-world help <command>\` for details.
@@ -484,6 +485,19 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
   },
   {
     "actions": [
+      "status",
+      "install",
+    ],
+    "flags": [
+      "--json",
+      "--yes",
+      "--local",
+    ],
+    "name": "share-net",
+    "summary": "direct connections for sharing: status, and install the library",
+  },
+  {
+    "actions": [
       "bash",
       "zsh",
       "fish",
@@ -543,6 +557,8 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
   "result",
   "result ls",
   "spawned-by",
+  "share-net status",
+  "share-net install",
 ]
 `;
 
@@ -1075,6 +1091,24 @@ exports[`every command retains its full help bytes and help-topic route 18`] = `
 
 exports[`every command retains its full help bytes and help-topic route 19`] = `
 [
+  "VXNhZ2U6IGhlcmRyLXdvcmxkIHNoYXJlLW5ldCBzdGF0dXMgWy0tanNvbl0gWy0tbG9jYWxdCiAgICAgICBoZXJkci13b3JsZCBz",
+  "aGFyZS1uZXQgaW5zdGFsbCAtLXllcyBbLS1qc29uXQogICAgICAgaGVyZHItd29ybGQgc2hhcmUtbmV0IGluc3RhbGwgLS1sb2Nh",
+  "bAoKRGlyZWN0IGNvbm5lY3Rpb25zIGxldCB0d28gV29ybGRzIHNoYXJlIHdpdGhvdXQgYW55dGhpbmcgZWxzZSBpbnN0YWxsZWQ6",
+  "CldvcmxkIGxvYWRzIGlyb2gncyBuYXRpdmUgbGlicmFyeSwgd2hpY2ggaXQgbmV2ZXIgYnVuZGxlcy4gSXQgZG93bmxvYWRzIHRo",
+  "ZQpwaW5uZWQgcmVsZWFzZSBmcm9tIHRoZSBucG0gcmVnaXN0cnkgb3ZlciBIVFRQUywgY2hlY2tzIGl0cyBkaWdlc3RzIGFuZApr",
+  "ZWVwcyBpdCBpbiBXb3JsZCdzIGRhdGEgZm9sZGVyLgoKc3RhdHVzICAgd2hhdCBXb3JsZCBwdWJsaXNoZXM6IG5vdCBhdmFpbGFi",
+  "bGUgb24gdGhpcyBjb21wdXRlciwgbm90CiAgICAgICAgIGluc3RhbGxlZCwgaW5zdGFsbGluZywgcmVhZHksIG9yIGZhaWxlZCBh",
+  "bmQgd2h5LgppbnN0YWxsICBhc2tzIHRoZSBydW5uaW5nIFdvcmxkIHRvIGRvd25sb2FkIGl0LCByZWNvcmRlZCBpbiBpdHMgaGlz",
+  "dG9yeTsKICAgICAgICAgcmVmdXNlZCB3aGlsZSBzaGFyaW5nIGlzIG9mZi4gQW5zd2VycyBvbmNlIHRoZSBkb3dubG9hZCBoYXMK",
+  "ICAgICAgICAgc3RhcnRlZDsgc3RhdHVzIHNob3dzIGhvdyBpdCBlbmRlZC4KLS1sb2NhbCAgd29ya3Mgb24gdGhpcyBjb21wdXRl",
+  "cidzIFdvcmxkIGRhdGEgZm9sZGVyIHdpdGhvdXQgdGhlIHJ1bm5pbmcKICAgICAgICAgV29ybGQgYW5kIHJlY29yZHMgbm90aGlu",
+  "ZyAodGhlIGluc3RhbGxlcnMgdXNlIGl0KS4KCkhFUkRSX1dPUkxEX0lST0hfTElCIG5hbWVzIGEgZmlsZSB0byB1c2UgaW5zdGVh",
+  "ZDsgaXQgbXVzdCBiZSB0aGUgcGlubmVkIG9uZS4=",
+]
+`;
+
+exports[`every command retains its full help bytes and help-topic route 20`] = `
+[
   "UHJpbnQgYSBzaGVsbCBjb21wbGV0aW9uIHNjcmlwdC4KClVzYWdlOgogIGhlcmRyLXdvcmxkIGNvbXBsZXRpb24gPGJhc2h8enNo",
   "fGZpc2g+CgpJbnN0YWxsIGl0IHdpdGggb25lIG9mOgogIGJhc2g6IGhlcmRyLXdvcmxkIGNvbXBsZXRpb24gYmFzaCA+IH4vLmxv",
   "Y2FsL3NoYXJlL2Jhc2gtY29tcGxldGlvbi9jb21wbGV0aW9ucy9oZXJkci13b3JsZAogIHpzaDogIGhlcmRyLXdvcmxkIGNvbXBs",
@@ -1084,7 +1118,7 @@ exports[`every command retains its full help bytes and help-topic route 19`] = `
 ]
 `;
 
-exports[`every command retains its full help bytes and help-topic route 20`] = `
+exports[`every command retains its full help bytes and help-topic route 21`] = `
 [
   [
     "service",
@@ -1211,8 +1245,12 @@ exports[`every command retains its full help bytes and help-topic route 20`] = `
     16,
   ],
   [
-    "completion",
+    "share-net",
     18,
+  ],
+  [
+    "completion",
+    19,
   ],
 ]
 `;

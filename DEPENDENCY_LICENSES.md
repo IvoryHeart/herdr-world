@@ -25,6 +25,7 @@ Manifest author metadata is retained here when provided.
 - `@earendil-works/pi-telemetry@1.7.0` — Mario Zechner
 - `@earendil-works/pi-tui@1.7.0` — Mario Zechner
 - `@lobehub/icons-static-svg@1.107.0` — LobeHub <i@lobehub.com>
+- `@number0/iroh@1.2.0` — number0
 - `bun-types@1.4.5`
 - `data-uri-to-buffer@4.0.1` — Nathan Rajlich <nathan@tootallnate.net> (http://n8.io/)
 - `http_ece@1.2.1` — Martin Thomson <martin.thomson@gmail.com>

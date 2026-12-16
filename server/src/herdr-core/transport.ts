@@ -1,25 +1,16 @@
-import { rmSync } from "node:fs";
-import { sshReadCommandArgv } from "../terminal/ssh-command";
-import {
-  createSshTunnelManager,
-  type SshTunnelConfig,
-  type SshTunnelError,
-} from "../terminal/ssh-tunnel";
 import type { CoreConnectionProfile } from "../connections/profiles";
-import { createSshProfileRuntimeConfig } from "../connections/ssh-profile-runtime";
-import {
-  runProcess,
-  runProcessWithCodeTimeout,
-  shQuote,
-} from "../utils/process-utils";
-import {
-  defaultCoreStateDir,
-  remoteCoreEndpointCommand,
-  remoteCoreEndpointResult,
-  resolveLocalCoreEndpoint,
-} from "./endpoint";
+import { defaultCoreStateDir, resolveLocalCoreEndpoint } from "./endpoint";
 import type { CoreTransport } from "./runtime";
 import { windowsLocalCoreTransport, windowsSshCoreTransport } from "./windows";
+import type { SshTunnelConfig, SshTunnelError } from "../terminal/ssh-tunnel";
+import { containerCoreTransport } from "./container-transport";
+import type { WorldKeys } from "../share/keys/world-keys";
+import type { SharedRoutes } from "./share-route";
+import {
+  type ForwardedCoreDependencies,
+  forwardedCoreTransport,
+  sshRouteConfig,
+} from "./ssh-forward";
 
 /** @internal A local core: the lock is read again on every connect. */
 export function localCoreTransport(stateDir: string): CoreTransport<string> {
@@ -33,17 +24,11 @@ export function localCoreTransport(stateDir: string): CoreTransport<string> {
 }
 
 /** @internal */
-export type SshCoreTransportDependencies = {
-  readRemote?: (argv: string[]) => Promise<{ code: number; stdout: string }>;
+export type SshCoreTransportDependencies = ForwardedCoreDependencies & {
   createConfig?: (profile: CoreConnectionProfile) => SshTunnelConfig;
-  createTunnel?: typeof createSshTunnelManager;
 };
 
-/** @internal
- * A Unix SSH core: a plain remote `cat` of the lock on every connect, then a
- * stream-local forward to exactly that socket. A changed path is a new
- * forward, because each connect builds its own.
- */
+/** @internal A Unix core on a person's own SSH host (their OpenSSH config decides how). */
 export function sshCoreTransport(
   profile: CoreConnectionProfile,
   options: {
@@ -52,68 +37,48 @@ export function sshCoreTransport(
   },
   dependencies: SshCoreTransportDependencies = {},
 ): CoreTransport<string> {
-  const destination = profile.ssh_destination;
-  if (profile.type !== "ssh" || profile.remote_platform || !destination)
+  if (
+    profile.type !== "ssh" ||
+    profile.remote_platform ||
+    !profile.ssh_destination
+  )
     throw new Error("a Unix SSH core connection needs an SSH destination");
+  const destination = profile.ssh_destination;
   const config = (
     dependencies.createConfig ??
     ((value: CoreConnectionProfile) =>
-      createSshProfileRuntimeConfig({
-        id: value.id,
-        label: value.label,
-        type: "ssh",
-        ssh_destination: destination,
-        remote_control_socket_path: "",
-        remote_client_socket_path: "",
-        auto_connect: value.auto_connect,
-      }))
+      sshRouteConfig(value.id, value.label, destination, value.auto_connect))
   )(profile);
-  const readRemote =
-    dependencies.readRemote ??
-    ((argv: string[]) => runProcessWithCodeTimeout(argv, 20_000));
-  let tunnel: ReturnType<typeof createSshTunnelManager> | null = null;
-  return {
-    open: async (signal) => {
-      const command = `sh -c ${shQuote(
-        remoteCoreEndpointCommand(profile.core_session, profile.core_state_dir),
-      )}`;
-      const result = await readRemote(
-        sshReadCommandArgv(destination, command, [], "core.lock"),
-      );
-      signal.throwIfAborted();
-      const remoteSocket = remoteCoreEndpointResult(result.code, result.stdout);
-      tunnel = (dependencies.createTunnel ?? createSshTunnelManager)({
-        connectionId: options.connectionId,
-        config: {
-          ...config,
-          remoteSocketPath: remoteSocket,
-          hasExplicitSocketPath: true,
-          remoteClientSocketPath: undefined,
-          hasExplicitClientSocketPath: true,
-        },
-        runProcess,
-        onUnexpectedExit: options.onTunnelExit,
-      });
-      await tunnel.startAutoSshTunnel();
-      signal.throwIfAborted();
-      return config.socketPath;
+  return forwardedCoreTransport(
+    {
+      destination,
+      session: profile.core_session,
+      stateDir: profile.core_state_dir,
+      config,
     },
-    close: async () => {
-      if (tunnel) await tunnel.cleanupAutoSshTunnel();
-      else if (config.ownedRuntimeDirectory)
-        rmSync(config.ownedRuntimeDirectory, { recursive: true, force: true });
-    },
-  };
+    options,
+    dependencies,
+  );
 }
 
+/** The transport for a core profile: this computer, an SSH host or a share container. */
 export function coreTransportForProfile(
   profile: CoreConnectionProfile,
   options: {
     connectionId: string;
     onTunnelExit?: (error: SshTunnelError) => void;
     platform?: NodeJS.Platform;
+    /** The ways into containers other people share with this World. */
+    routes?: SharedRoutes;
+    /** World's own SSH key and agent, for its own share containers. */
+    keys?: WorldKeys;
   },
 ): CoreTransport {
+  if (profile.type === "container")
+    return containerCoreTransport(profile, options, {
+      ...(options.routes ? { routes: options.routes } : {}),
+      ...(options.keys ? { keys: options.keys } : {}),
+    });
   if (profile.type === "ssh" && profile.remote_platform === "windows")
     return windowsSshCoreTransport(profile);
   if (profile.type === "ssh") return sshCoreTransport(profile, options);

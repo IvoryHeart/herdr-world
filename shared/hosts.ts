@@ -1,7 +1,18 @@
+import type { ContainerEngineId } from "./containerEngine";
+
+/**
+ * Where a host's runtimes run: this computer, an SSH host, or a shared
+ * container on this computer's engine (openspec share-world), named by its
+ * engine and share id.
+ */
 export type HostTarget = {
-  type: "local" | "ssh";
+  type: "local" | "ssh" | "container";
   ssh_destination?: string;
   remote_platform?: "windows";
+  container_engine?: ContainerEngineId;
+  share_id?: string;
+  /** Another person's container this World was invited into: its identity. */
+  share_uid?: string;
 };
 
 /** Runtime identities survive disappearance and rediscovery. */

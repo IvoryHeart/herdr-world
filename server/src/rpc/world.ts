@@ -19,6 +19,10 @@ import type { BridgeRpcContext } from "./context";
 import { parseWorldCommand } from "../world/commands";
 import { parseSettingCommand } from "../world/setting-commands";
 import { parseSkillTeachCommand } from "../world/skill-teach";
+import { parseShareDriverCommand } from "../share/drivers/commands";
+import { parseShareCommand } from "../share/grants/command";
+import { parseShareNetCommand } from "../share/net/commands";
+import { parseShareTaskCommand } from "../share/tasks/commands";
 import { legacyTownMasterTarget } from "../../../shared/worldProfiles";
 import type { ObservedSnapshots } from "./context";
 import type { TerminalSettings } from "../agent/terminal-settings";
@@ -124,6 +128,34 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
         const settings = rpc.services.settingCommands;
         if (!settings) throw new Error("World commands are unavailable");
         sendReply({ id, result: await settings.submit(setting) }, method);
+        return;
+      }
+      const task = parseShareTaskCommand(params);
+      if (task) {
+        const share = rpc.services.shareTasks;
+        if (!share) throw new Error("World commands are unavailable");
+        sendReply({ id, result: await share.commands.submit(task) }, method);
+        return;
+      }
+      const drive = parseShareDriverCommand(params);
+      if (drive) {
+        const share = rpc.services.shareDrivers;
+        if (!share) throw new Error("World commands are unavailable");
+        sendReply({ id, result: await share.commands.submit(drive) }, method);
+        return;
+      }
+      const net = parseShareNetCommand(params);
+      if (net) {
+        const library = rpc.services.sharing?.net;
+        if (!library) throw new Error("World commands are unavailable");
+        sendReply({ id, result: await library.commands.submit(net) }, method);
+        return;
+      }
+      const share = parseShareCommand(params);
+      if (share) {
+        const sharing = rpc.services.sharing?.service;
+        if (!sharing) throw new Error("World commands are unavailable");
+        sendReply({ id, result: await sharing.commands.submit(share) }, method);
         return;
       }
       const teach = parseSkillTeachCommand(params);

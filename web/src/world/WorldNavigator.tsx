@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Server } from "lucide-react";
 import { WorkspaceTree } from "../components/WorkspaceTree";
 import { useLayoutPreferences } from "../layoutPreferences";
@@ -21,6 +21,15 @@ import { useHostGroupOf } from "./useHostGroups";
 import type { ConnectionLifecycleState } from "../api";
 import { machineStatus } from "../worldHosts";
 import { navigatorHostGroups } from "./navigatorGroups";
+import { ShareMark } from "./sharing/ShareMark";
+import type { HostShare } from "../../../shared/hostShare";
+
+/** A shared host's task list loads only where a shared host is shown. */
+const ShareTaskList = lazy(() =>
+  import("./sharing/ShareTaskList").then((module) => ({
+    default: module.ShareTaskList,
+  })),
+);
 
 export function WorldNavigator({
   world,
@@ -69,7 +78,11 @@ export function WorldNavigator({
       ? preferences.mobileSidebarOrder
       : preferences.desktopSidebarOrder) === "agents-first";
   // One host's row and tree; inside a machine group the row names its runtime.
-  const renderHost = (host: WorldTreeHost, runtimeTag: string | null) => {
+  const renderHost = (
+    host: WorldTreeHost,
+    runtimeTag: string | null,
+    share?: HostShare,
+  ) => {
     const spaces = host.spaces.map(({ source }) => source);
     const leaves = host.spaces.flatMap(({ children }) => children);
     const selectWorkspace = (id: string, view?: InspectorView) => {
@@ -100,6 +113,7 @@ export function WorldNavigator({
             )}
             <Server size={14} />
             <span className="ws-label">{runtimeTag ?? host.source.label}</span>
+            {share ? <ShareMark share={share} /> : null}
             <span className="muted">
               {host.source.stale ? "stale" : host.source.connection.state}
             </span>
@@ -173,6 +187,31 @@ export function WorldNavigator({
             </WorkspaceColorContext.Provider>
           </OperationalContext.Provider>
         ) : null}
+        {share ? (
+          <Suspense fallback={null}>
+            <ShareTaskList
+              connectionId={host.source.connectionId}
+              rooms={spaces.map((space) => ({
+                id: space.nativeId,
+                name: space.label,
+              }))}
+              terminals={
+                new Map(
+                  leaves.flatMap((leaf) =>
+                    leaf.terminalId
+                      ? [
+                          [
+                            leaf.terminalId,
+                            () => void selectNode(leaf),
+                          ] as const,
+                        ]
+                      : [],
+                  ),
+                )
+              }
+            />
+          </Suspense>
+        ) : null}
         {host.omittedSpaceCount ? (
           <p>{host.omittedSpaceCount} observed spaces omitted</p>
         ) : null}
@@ -204,7 +243,7 @@ export function WorldNavigator({
       {selectionError ? <p role="alert">{selectionError}</p> : null}
       {groups.map((group) => {
         if (group.members.length === 1)
-          return renderHost(group.members[0]!, null);
+          return renderHost(group.members[0]!, null, group.share);
         const key = `group:${group.key}`;
         const open = !collapsed.has(key);
         return (
@@ -222,6 +261,7 @@ export function WorldNavigator({
               {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               <Server size={14} />
               <span className="ws-label">{group.label}</span>
+              {group.share ? <ShareMark share={group.share} /> : null}
               <span className="muted">
                 {machineStatus(
                   group.members.map(({ source }) =>

@@ -191,19 +191,69 @@
   `web/src/world/groups/useGroups.ts`, which joins open pull requests with
   `withGroupWork` in `shared/groupViews.ts`, and by Town through `useRelations`
   and `web/src/world/town/townTeams.ts`)
-- `server/src/world/setting-commands.ts` ("Group runtimes" and Spaces' manual
-  agent order as `world.command`s:
+- `server/src/world/setting-commands.ts` ("Group runtimes", Spaces' manual
+  agent order, the share-world container engine (`shared/containerEngine.ts`,
+  Settings → "Container engine") and sharing switch (`shared/sharingSetting.ts`,
+  Settings → "Share containers with people") as `world.command`s:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves
   accepted is settled by the next command or start, as uncertain when the value held
   is not the one asked for; an agent order based on one that has changed since is
   refused and recorded nowhere)
+- Share drivers (share-world 5.1): `shared/shareDrivers.ts` (the drivers
+  file's types, limits and parser, `share_drivers` as published and the line
+  `herdr-world ls` prints), `shared/shareDriverRules.ts` (take, release, agree,
+  withdraw, renew and the scope each input needs);
+  `server/src/share/drivers/` (`file.ts`, `watch.ts` the read that renews and
+  releases this World's locks, `holds.ts` how long a lock lasts on both the
+  wall and the elapsed clock (`DriveInstant`, `holdValid`,
+  `DRIVE_CLOCK_SLIP_MS`; a hold found out of range is forgotten), `commands.ts`
+  the `world.command`s, `gate.ts` whether World may send input, `actions.ts`
+  what this person may do in each terminal, published per host as `actions`
+  (offers and the prompt, approve and keys decisions), `compose.ts`);
+  the browser replica keeps `shareDrivers` unparsed (`parseWorldShareDrivers`
+  reads it); the browser's Drive, Release, Agree and Withdraw are
+  `web/src/world/sharing/ShareDriveBar.tsx` and `ShareDriveGuard.tsx` (world-surfaces
+  notes), which display the published decisions (`shareDriveModel.ts`,
+  `ShareDriveGate.prompt` and `.approve`; `shareDrive.fixture.ts` serves them
+  in view tests), and typing into a shared container's terminal is refused
+  until it is taken; the float shell (`web/src/components/FloatShellOverlay.tsx`)
+  is closed from its first render on a shared connection
+- Share tasks (share-world 2.5 and 2.6): `shared/shareTasks.ts` (the tasks
+  file's types, limits and parser, and `share_tasks` as published),
+  `shared/shareTaskRules.ts` (owner, offer, accept, decline, withdraw, help,
+  remove and the one run), `shared/shareTaskRows.ts` (the rows and line every
+  view and `herdr-world ls` show, "you" from the published person);
+  `shared/shareFields.ts` (strict field reading);
+  `server/src/share/` (`state-file.ts` the compare-and-swap read and write
+  scripts, a write framed with its size and digest, `state-watch.ts` the
+  bounded cached read with its `elapsed` port, never of a cached-only host,
+  each host call fenced by the ready generation (`ObsoleteRead`), `change.ts` one recorded
+  change, `target.ts`, `hosts.ts`, `person.ts`, `history.ts`, `random-name.ts`,
+  `source.ts` the watches, fakes in `testing/`);
+  `server/src/share/tasks/` (`file.ts`, `worktree.ts` (add, check and
+  verified removal scripts), `attempts.ts` one task-creation attempt,
+  recorded before git and settled on reads, `watch.ts` the
+  run end, counted from this World's own first sight of the run
+  (`server/src/share/first-seen.ts`), `commands.ts` the `world.command`s, `runs.ts` the
+  `world.core.launch` claim with its claim id, `compose.ts`, wired
+  through `server/src/world/world-watches.ts` and
+  `server/src/service/world-commands.ts`); the navigator's
+  list and its controls `web/src/world/sharing/ShareTaskList.tsx` (with its own
+  `ShareTaskList.css`, loaded only under a shared host) and
+  `shareTaskRowsModel.ts`; model `quint/share-task-ownership.qnt`
 - `shared/worldAgentOrder.ts` (the `agentOrder` setting: `connection/pane`
   entries, bounded; one connection's order read and replaced, the others kept)
 - `shared/worldProfiles.ts` (the published `profiles`: the Town master and each
   published terminal's launch profile, derived from the terminal settings and
   catalogue; `legacyTownMasterTarget` picks the one agent a retired browser name
   names)
+- `server/src/share/grants/` (share-world D15: the share commands; the feature
+  `server/src/features/sharing/` fills the slot `world-commands.ts` publishes
+  `shares` and `share_invite` from, `shared/shareGrants.ts`; a share's status
+  and allowed actions are one derivation there, `shareStatus` and
+  `shareActions`, read by Settings and `herdr-world ls`; the cross-view test
+  checks both, and that the view creates a share with the published target)
 - `server/src/service/world-commands.ts` (one publication for settings and commands,
   with `host_grouping` derived from the catalogue, setting and staleness;
   room rename on Herdr and core; each accepted
@@ -340,6 +390,11 @@
   order, agent order with undo, profiles, reads never write, published facts)
 - `quint/world-write-path.qnt`, `quint/world-write-path.ts` (maintained write-path model
   and its replay adapter; `verification/contracts/world-write-path.md`)
+- `server/src/containers/inventory.ts` (share-world: the container inventory World observes, published in `world.snapshot` by `server/src/features/containers/service.ts`, decoded by `web/src/world/runtimeDecode.ts` and read by Settings and `herdr-world ls`)
+- `server/src/features/containers/service.ts`
+- `shared/shareContainers.ts` (the inventory's shape and bounds)
+- `web/src/world/runtimeDecode.ts`
+- `server/src/containers/inventory.test.ts`
 
 **Pitfalls:**
 

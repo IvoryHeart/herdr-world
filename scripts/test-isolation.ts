@@ -1,16 +1,16 @@
-import { fileURLToPath } from "node:url";
 import {
   appendFileSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   symlinkSync,
-  copyFileSync,
-  writeFileSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const ISOLATION = "HERDR_WORLD_TEST_ISOLATION";
 export const LIVE = "HERDR_WORLD_TEST_LIVE";
@@ -93,7 +93,7 @@ export function isolatedTestEnv(
       env.HERDR_RESOURCE_MANAGER = inherited.HERDR_RESOURCE_MANAGER;
     for (const [key, value] of Object.entries(inherited))
       if (
-        /^(?:HERDR_CORE_BIN|HERDR_WORLD_LIVE_|HERDR_WORLD_PWSH|HERDR_LIVE_|HC_)/.test(
+        /^(?:HERDR_CORE_BIN|HERDR_WORLD_IROH_LIB$|HERDR_WORLD_LIVE_|HERDR_WORLD_PWSH|HERDR_LIVE_|HC_)/.test(
           key,
         )
       )

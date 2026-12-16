@@ -6,8 +6,10 @@ import {
   openSync,
   readFileSync,
 } from "node:fs";
+import { harnessEntry } from "../../../shared/harnessRegistry";
 import type { VaultStatus } from "../../../shared/integrations";
 import { assertSafeDataPath, replaceDataFile } from "../config/data-paths";
+import { isCanonicalHarness } from "./harness-tokens";
 
 /**
  * The one place World keeps the tokens integrations need. Values stay in the
@@ -20,25 +22,75 @@ import { assertSafeDataPath, replaceDataFile } from "../config/data-paths";
  * keychain prompt has nobody to answer it.
  */
 
-export type VaultSecretName = keyof typeof VAULT_SECRETS;
+/**
+ * `jira.token`, this World's key for direct connections to the people it
+ * shares with, or a registered harness's token for shared runs and its kind.
+ */
+export type VaultSecretName =
+  | "jira.token"
+  | "share.direct_key"
+  | `harness.${string}.token`
+  | `harness.${string}.token.kind`;
 
-/** Every secret World may keep, with the integration that uses it. */
-export const VAULT_SECRETS = {
-  "jira.token": { label: "Jira API token", usedBy: "source:jira" },
-} as const;
+type SecretInfo = { label: string; usedBy: string; hidden?: boolean };
+
+const HARNESS_SECRET = /^harness\.([a-z0-9-]+)\.token(\.kind)?$/u;
+
+/**
+ * Every secret World may keep, with the integration that uses it: Jira's
+ * token, the secret key of this World's direct connections (share-world,
+ * D14), and for each harness in the registry (by its canonical id, never an
+ * alias) its token for shared runs plus that token's kind (not a secret, so
+ * status hides it). Anything else is unknown and dropped.
+ */
+function vaultSecretInfo(name: string): SecretInfo | undefined {
+  if (name === "jira.token")
+    return { label: "Jira API token", usedBy: "source:jira" };
+  // Made by World, never typed in; the status lists only what a person set.
+  if (name === "share.direct_key")
+    return { label: "Direct connection key", usedBy: "Sharing", hidden: true };
+  const match = HARNESS_SECRET.exec(name);
+  const id = match?.[1];
+  if (!match || !isCanonicalHarness(id)) return undefined;
+  const harness = harnessEntry(id).name;
+  return match[2]
+    ? { label: `${harness} token kind`, usedBy: "Shared runs", hidden: true }
+    : { label: `${harness} token for shared runs`, usedBy: "Shared runs" };
+}
+
+/** What the vault itself reports; the service adds each harness's token row. */
+type VaultFileStatus = Omit<VaultStatus, "harnessTokens">;
+
+/** A change to the vault, or the plain reason it was refused. */
+class VaultError extends Error {}
+
+/** The write would pass what the vault can read back; nothing was written. */
+export class VaultFullError extends VaultError {}
+
+/** The file on disk can't be read, so no write may replace it. */
+export class VaultUnreadableError extends VaultError {}
+
+/** Secrets to store (a value) or remove (`undefined` or an empty string). */
+type VaultChanges = Partial<Record<VaultSecretName, string | undefined>>;
 
 export interface Vault {
   get(name: VaultSecretName): string | undefined;
   /** Store a value, or remove it with `undefined` or an empty string. */
   set(name: VaultSecretName, value: string | undefined): void;
-  status(): VaultStatus;
+  /** Apply several changes in one write: all of them, or none. */
+  update(changes: VaultChanges): void;
+  status(): VaultFileStatus;
 }
 
+/**
+ * The most the vault file may hold. A write that would pass it is refused,
+ * so the vault never holds more than it can read back.
+ */
 const MAX_BYTES = 8 * 1024;
 const VERSION = 2;
 
 function isSecretName(name: string): name is VaultSecretName {
-  return Object.hasOwn(VAULT_SECRETS, name);
+  return vaultSecretInfo(name) !== undefined;
 }
 
 type Values = Partial<Record<VaultSecretName, string>>;
@@ -90,33 +142,56 @@ function readValues(path: string): Values {
   }
 }
 
-function writeValues(path: string, values: Values): void {
+/** The file's text for these values, refusing one `readValues` couldn't read. */
+function serialize(values: Values): string {
   const secrets: Values = {};
-  for (const name of Object.keys(VAULT_SECRETS) as VaultSecretName[]) {
-    if (values[name]) secrets[name] = values[name];
+  for (const name of (Object.keys(values) as VaultSecretName[]).sort()) {
+    if (values[name] && isSecretName(name)) secrets[name] = values[name];
   }
-  replaceDataFile(path, `${JSON.stringify({ version: VERSION, secrets })}\n`);
+  const text = `${JSON.stringify({ version: VERSION, secrets })}\n`;
+  if (Buffer.byteLength(text) > MAX_BYTES)
+    throw new VaultFullError(
+      `The vault holds at most ${MAX_BYTES / 1024} KiB; remove a token before adding this one`,
+    );
+  return text;
 }
 
+/** The stored values for a change; an unreadable file is never replaced. */
+function readForChange(path: string): Values {
+  try {
+    return readValues(path);
+  } catch {
+    throw new VaultUnreadableError(
+      "World can't read its vault file, so it won't overwrite it; fix or remove the file first",
+    );
+  }
+}
+
+function applyChanges(values: Values, changes: VaultChanges): Values {
+  const next = { ...values };
+  for (const name of Object.keys(changes) as VaultSecretName[]) {
+    const value = changes[name];
+    if (value) next[name] = value;
+    else delete next[name];
+  }
+  return next;
+}
+
+/** A vault in one private file; see the module comment for its protections. */
 export function fileVault(
   path: string,
   options: { writable?: () => boolean } = {},
 ): Vault {
+  const update = (changes: VaultChanges) => {
+    if (options.writable && !options.writable())
+      throw new Error("World storage is closed");
+    const text = serialize(applyChanges(readForChange(path), changes));
+    replaceDataFile(path, text);
+  };
   return {
     get: (name) => readValues(path)[name],
-    set: (name, value) => {
-      if (options.writable && !options.writable())
-        throw new Error("World storage is closed");
-      let values: Values = {};
-      try {
-        values = readValues(path);
-      } catch {
-        // An unreadable file is replaced whole; the rename never follows it.
-      }
-      if (value) values[name] = value;
-      else delete values[name];
-      writeValues(path, values);
-    },
+    set: (name, value) => update({ [name]: value }),
+    update,
     status: () => {
       let values: Values = {};
       let detail =
@@ -124,17 +199,19 @@ export function fileVault(
       try {
         values = readValues(path);
       } catch {
-        detail = "World can't read its vault file; set the tokens again.";
+        detail =
+          "World can't read its vault file; fix or remove it before setting tokens.";
       }
       return {
         backend: "file",
         label: "Private file",
         detail,
-        secrets: (Object.keys(values) as VaultSecretName[]).map((name) => ({
-          name,
-          label: VAULT_SECRETS[name].label,
-          usedBy: VAULT_SECRETS[name].usedBy,
-        })),
+        secrets: (Object.keys(values) as VaultSecretName[]).flatMap((name) => {
+          const info = vaultSecretInfo(name);
+          return info && !info.hidden
+            ? [{ name, label: info.label, usedBy: info.usedBy }]
+            : [];
+        }),
       };
     },
   };

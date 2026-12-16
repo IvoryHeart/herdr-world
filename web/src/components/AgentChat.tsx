@@ -58,6 +58,10 @@ import { useCurrentUsageStop } from "../world/town/townOutOfFuel";
 import { useOutOfFuelTrialPane } from "../world/town/townOutOfFuelTrial";
 import { usageStopText } from "../../../shared/usageStop";
 // After every Chat style it re-skins.
+import {
+  ShareDriveGuard,
+  type ShareDriveGate,
+} from "../world/sharing/ShareDriveGuard";
 import "./AgentChat.town.css";
 
 export type {
@@ -67,20 +71,7 @@ export type {
   PendingPrompt,
 } from "./chat/types";
 
-/**
- * Chat reads only the conversation read model and sends with Herdr's agent
- * prompt. While Chat shows a pane, the service watches it and pushes
- * `agent_conversation_changed`, so Chat has no timer. It never shows terminal
- * output: the Terminal tab stays a separate choice.
- */
-export function AgentChat({
-  pane,
-  active,
-  onOpenTerminal,
-  workSessionFingerprint,
-  recipientLabel,
-  focusIntent,
-}: {
+type AgentChatProps = {
   pane: Pane;
   active: boolean;
   wide?: boolean;
@@ -89,7 +80,44 @@ export function AgentChat({
   workSessionFingerprint?: string;
   recipientLabel?: string;
   focusIntent?: ChatFocusIntent | null;
-}) {
+};
+
+/**
+ * Chat reads only the conversation read model and sends with Herdr's agent
+ * prompt. While Chat shows a pane, the service watches it and pushes
+ * `agent_conversation_changed`, so Chat has no timer. It never shows terminal
+ * output: the Terminal tab stays a separate choice.
+ *
+ * In a shared container's herdr-core agent, input goes
+ * only while this World's person drives it (share-world D9), so the Chat
+ * shows who drives and offers Drive in place of its composer; any other
+ * host's Chat is unchanged.
+ */
+export function AgentChat(props: AgentChatProps) {
+  const { pane } = props;
+  const { connectionId } = useConnectionClient();
+  return (
+    <ShareDriveGuard
+      target={
+        pane.runtime === "herdr-core"
+          ? { connectionId, terminal: pane.pane_id, agent: true }
+          : null
+      }
+    >
+      {(gate) => <AgentChatView {...props} gate={gate} />}
+    </ShareDriveGuard>
+  );
+}
+
+function AgentChatView({
+  pane,
+  active,
+  onOpenTerminal,
+  workSessionFingerprint,
+  recipientLabel,
+  focusIntent,
+  gate,
+}: AgentChatProps & { gate: ShareDriveGate | null }) {
   const localFocusIntent = useChatFocusIntent(
     active && focusIntent === undefined,
   );
@@ -535,7 +563,12 @@ export function AgentChat({
     liveStatus === "working" && STOPS_WITH_ESCAPE.has(agentName);
   // A herdr-core agent's Esc goes through core's keys, to the program the
   // person saw; without its recipient nothing can be addressed.
-  const canStop = stopOffered && (!coreAgent || coreInput);
+  // A shared container's agent takes keys only from its driver.
+  const notDriving = gate !== null && !gate.typing;
+  // Each kind of input as World's service decided it for this person.
+  const mayAnswer = gate === null || gate.approve.allowed;
+  const mayPrompt = gate === null || gate.prompt.allowed;
+  const canStop = stopOffered && (!coreAgent || coreInput) && !notDriving;
   const [stopNote, setStopNote] = useState("");
   const coreFingerprint = conversation?.session_fingerprint ?? "";
   const stop = useCallback(async () => {
@@ -686,7 +719,9 @@ export function AgentChat({
                 disabled={!canStop}
                 title={
                   !canStop
-                    ? CORE_STOP_REASON
+                    ? notDriving
+                      ? gate.reason
+                      : CORE_STOP_REASON
                     : // A touch screen has no Esc key to point to.
                       window.matchMedia?.("(pointer: coarse)").matches
                       ? "Interrupt this turn in the agent's terminal"
@@ -836,13 +871,15 @@ export function AgentChat({
                 prompt={showAsk ? prompt : null}
                 tooSmall={tooSmall}
                 agent={conversation?.agent ?? "The agent"}
-                answering={answering}
+                answering={answering || !mayAnswer}
+                // Why a person who isn't driving can't answer is the driving
+                // bar's to say; a second copy here read as an error.
                 notice={
                   keys.notice ||
                   (askNotice?.scope === answerScope ? askNotice.text : "")
                 }
                 onAnswer={(key, text) => void answer(key, text)}
-                pressing={keys.pressing}
+                pressing={keys.pressing || !mayAnswer}
                 onPress={(key) => keys.pressMenu(prompt!.fingerprint, key)}
                 onType={(text) => keys.pressMenu(prompt!.fingerprint, "", text)}
                 onOpenTerminal={onOpenTerminal}
@@ -909,7 +946,8 @@ export function AgentChat({
           ) : null}
         </div>
       ) : null}
-      {canSend ? (
+      {gate?.bar}
+      {canSend && mayPrompt ? (
         <ChatComposer
           active={active}
           focusIntent={

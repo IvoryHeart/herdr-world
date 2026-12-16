@@ -1,4 +1,5 @@
 import { normalizeTitleSuffix } from "../../../shared/instanceName";
+import { isShareWorld } from "../../../shared/shareTasks";
 import { dirname } from "node:path";
 import { mkdirSync } from "node:fs";
 import { rename, rm, writeFile } from "node:fs/promises";
@@ -48,6 +49,11 @@ export type GuiSettings = {
   repositories: Record<string, GuiRepoSettings>;
   workspace_auto_sync: Record<string, GuiWorkspaceAutoSyncSettings>;
   terminal_transport?: Record<string, { surface_codecs: boolean }>;
+  /**
+   * Who this World is to the people it shares with (`share/world-id.ts`);
+   * absent until it first shares. No settings answer carries it.
+   */
+  share_world_id?: string;
   custom: Record<string, unknown>;
   /**
    * Browser-agnostic interface preferences, namespaced by key (for example
@@ -261,6 +267,9 @@ function normalizeGuiSettings(
           : [],
       ),
     ),
+    share_world_id: isShareWorld(obj.share_world_id)
+      ? obj.share_world_id
+      : undefined,
     custom:
       obj.custom && typeof obj.custom === "object"
         ? (obj.custom as Record<string, unknown>)

@@ -4,6 +4,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  Container,
   Gauge,
   Inbox,
   KeyRound,
@@ -20,10 +21,13 @@ import {
 } from "lucide-react";
 import {
   type ReactNode,
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { bridge } from "../api";
@@ -41,6 +45,7 @@ import {
   searchTerms,
   useIntegrations,
 } from "../integrations";
+import { isHarnessTokenSecret } from "../harnessTokenClient";
 import { withIntegrationsFixture } from "../integrationsFixture";
 import {
   GitHubSourceFields,
@@ -52,17 +57,68 @@ import {
   UsageMetricsFields,
 } from "../world/UsageMetricsFields";
 import {
+  WeatherConsent,
+  WeatherSourceSettings,
+} from "../world/WeatherSourceSettings";
+import {
   updateWorldSource,
   useWorldSources,
   worldSourcesStore,
 } from "../world/worldSources";
-import {
-  WeatherConsent,
-  WeatherSourceSettings,
-} from "../world/WeatherSourceSettings";
 import type { AgentMatches } from "./AgentIntegrationsSettings";
 import { ConnectionManagerDialog } from "./ConnectionSwitcher";
+import { HarnessTokenField } from "./HarnessTokenField";
 import "./IntegrationsSettings.css";
+import { sharingControl } from "../world/sharingSetting";
+
+/** Shared containers load with their panel, not with World's startup. */
+const SharedContainersPanel = lazy(() =>
+  import("../world/sharing/SharedContainersPanel").then((module) => ({
+    default: module.SharedContainersPanel,
+  })),
+);
+/** Direct connections load with the panel, in its chunk (share-world D18). */
+const DirectConnections = lazy(() =>
+  import("../world/sharing/SharedContainersPanel").then((module) => ({
+    default: module.DirectConnections,
+  })),
+);
+
+/**
+ * Integrations → Containers below the engines: while sharing is off (World's
+ * published setting), one line that says what turning it on does, and no
+ * look at the engines; once on, the shared containers panel.
+ */
+function SharedContainers() {
+  const sharing = useSyncExternalStore(
+    sharingControl.subscribe,
+    sharingControl.get,
+    sharingControl.get,
+  );
+  if (sharing !== "on")
+    return (
+      <section className="shared-containers" aria-label="Sharing">
+        <p className="integrations-empty">
+          Sharing is off. Turn it on to run a container your teammates log in
+          to, or to accept an invitation to theirs. World then looks for Docker
+          or Podman on this computer.
+        </p>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() => sharingControl.set("on")}
+        >
+          Turn on sharing
+        </button>
+      </section>
+    );
+  return (
+    <Suspense fallback={null}>
+      <SharedContainersPanel />
+      <DirectConnections />
+    </Suspense>
+  );
+}
 
 type Action = {
   label: string;
@@ -87,6 +143,7 @@ const KIND_ICONS: Record<IntegrationKind, LucideIcon> = {
   source: Inbox,
   harness: Bot,
   ide: SquareCode,
+  container: Container,
 };
 
 function TabIcon({ tab }: { tab: Tab }) {
@@ -224,7 +281,14 @@ function IntegrationRow({
 const PANELS: Partial<
   Record<
     IntegrationKind,
-    { help?: string; empty?: string; always?: true; custom?: true }
+    {
+      help?: string;
+      empty?: string;
+      always?: true;
+      /** Its tab is always there, but All lists it only with rows. */
+      tabOnly?: true;
+      custom?: true;
+    }
   >
 > = {
   runtime: {
@@ -239,6 +303,13 @@ const PANELS: Partial<
   // Agents keep their per-host install flow (the host picked in Connection).
   harness: { always: true, custom: true },
   ide: { help: "Editors World opens files and folders in." },
+  // Sharing is off until turned on, so All says nothing of engines that
+  // aren't there; the tab says it once (SharedContainers).
+  container: {
+    always: true,
+    tabOnly: true,
+    help: "Docker or Podman runs the containers you share sessions in.",
+  },
 };
 
 /**
@@ -321,7 +392,11 @@ export function IntegrationsSettings({
   const [hostsOpen, setHostsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [agentMatches, setAgentMatches] = useState<AgentMatches | null>(null);
-  const [tab, setTab] = useState<Tab>(() => kindOf(focus) ?? lastTab ?? "all");
+  // `vault` opens the Vault itself (a share's missing-token help links there).
+  const [tab, setTab] = useState<Tab>(
+    () =>
+      kindOf(focus) ?? (focus === "vault" ? "vault" : null) ?? lastTab ?? "all",
+  );
   const root = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
 
@@ -330,7 +405,8 @@ export function IntegrationsSettings({
   }, []);
 
   useEffect(() => {
-    if (!focus || focused.current || !snapshot) return;
+    // `vault` names a tab, not a row.
+    if (!focus || focus === "vault" || focused.current || !snapshot) return;
     focused.current = true;
     root.current
       ?.querySelector<HTMLElement>(`[data-integration="${CSS.escape(focus)}"]`)
@@ -468,13 +544,20 @@ export function IntegrationsSettings({
         vault.label,
         vault.detail,
         ...vault.secrets.map((secret) => secret.label),
+        ...vault.harnessTokens.map((row) => row.label),
       ])
     : false;
+  const vaultShown = <T extends { label: string }>(items: readonly T[]) =>
+    vaultMatches
+      ? items
+      : items.filter((item) => matchesTerms(terms, [item.label]));
+  // A harness's token has its own row below, set or not, so the first one can
+  // be entered; the stored list keeps the other secrets.
   const secrets = vault
-    ? vaultMatches
-      ? vault.secrets
-      : vault.secrets.filter((secret) => matchesTerms(terms, [secret.label]))
+    ? vaultShown(vault.secrets.filter((s) => !isHarnessTokenSecret(s.name)))
     : [];
+  const harnessTokens = vault ? vaultShown(vault.harnessTokens) : [];
+  const vaultCount = secrets.length + harnessTokens.length;
   const kinds = INTEGRATION_KINDS.filter(
     (kind) => PANELS[kind]?.always || rows.some((entry) => entry.kind === kind),
   );
@@ -491,12 +574,12 @@ export function IntegrationsSettings({
         agentCount
       : of === "vault"
         ? vault
-          ? secrets.length
+          ? vaultCount
           : null
         : PANELS[of]?.custom
           ? (agentMatches?.listed ?? null)
           : ofKind(of).length;
-  const vaultListed = !!vault && (vaultMatches || secrets.length > 0);
+  const vaultListed = !!vault && (vaultMatches || vaultCount > 0);
   const agentsListed = !terms.length || agentMatches?.any !== false;
   const found = (other: Tab) =>
     other === "vault"
@@ -573,13 +656,28 @@ export function IntegrationsSettings({
       </button>
     ) : null;
 
+  const vaultRowBody = (label: string, detail: string, field?: ReactNode) => (
+    <>
+      <span className="integration-icon" aria-hidden="true">
+        <KeyRound size={15} aria-hidden="true" />
+      </span>
+      <div className="integration-row-copy">
+        <span className="integration-row-title">
+          <strong>{label}</strong>
+        </span>
+        <p className="integration-row-detail">{detail}</p>
+        {field}
+      </div>
+    </>
+  );
+
   const vaultBody = vault ? (
     <>
       <p className="integrations-help">
         {vault.label}. {vault.detail} Each token is entered in its integration's
         settings; World never shows one back.
       </p>
-      {secrets.length ? (
+      {vaultCount ? (
         <ul className="integrations-list" aria-label="Tokens in the vault">
           {secrets.map((secret) => (
             <li
@@ -587,26 +685,32 @@ export function IntegrationsSettings({
               className="integration-row"
               data-secret={secret.name}
             >
-              <span className="integration-icon" aria-hidden="true">
-                <KeyRound size={15} aria-hidden="true" />
-              </span>
-              <div className="integration-row-copy">
-                <span className="integration-row-title">
-                  <strong>{secret.label}</strong>
-                </span>
-                <p className="integration-row-detail">
-                  Used by{" "}
-                  {rows.find((entry) => entry.id === secret.usedBy)?.label ??
-                    secret.usedBy}
-                  .
-                </p>
-              </div>
+              {vaultRowBody(
+                secret.label,
+                `Used by ${
+                  rows.find((entry) => entry.id === secret.usedBy)?.label ??
+                  secret.usedBy
+                }.`,
+              )}
+            </li>
+          ))}
+          {harnessTokens.map((row) => (
+            <li
+              key={row.harness}
+              className="integration-row"
+              data-secret={`harness.${row.harness}.token`}
+            >
+              {vaultRowBody(
+                row.label,
+                "Used by Shared runs.",
+                <HarnessTokenField harness={row.harness} />,
+              )}
             </li>
           ))}
         </ul>
       ) : (
         <p className="integrations-empty">
-          {vault.secrets.length
+          {vault.secrets.length || vault.harnessTokens.length
             ? `No token matches “${query.trim()}”.`
             : "Holds no tokens."}
         </p>
@@ -686,7 +790,8 @@ export function IntegrationsSettings({
     const groups = kinds.filter(
       (kind) =>
         !PANELS[kind]?.custom &&
-        (ofKind(kind).length > 0 || (!terms.length && PANELS[kind]?.always)),
+        (ofKind(kind).length > 0 ||
+          (!terms.length && PANELS[kind]?.always && !PANELS[kind]?.tabOnly)),
     );
     const split = agentsKind ? kinds.indexOf(agentsKind) : kinds.length;
     if (agentsKind && agentsListed) agentsShown = "group";
@@ -704,7 +809,7 @@ export function IntegrationsSettings({
               <h3>
                 <TabIcon tab="vault" />
                 {TAB_LABELS.vault}
-                <span className="integrations-tab-count">{secrets.length}</span>
+                <span className="integrations-tab-count">{vaultCount}</span>
               </h3>
             </div>
             {vaultBody}
@@ -727,6 +832,15 @@ export function IntegrationsSettings({
         {PANELS[active]?.empty ?? `No ${kindLabel.toLowerCase()} yet.`}
       </p>
     );
+    // The engines found, if any, then the one sharing panel; it says
+    // itself what an empty engine list means.
+    if (active === "container" && !terms.length)
+      before = (
+        <>
+          {listed.length ? before : null}
+          <SharedContainers />
+        </>
+      );
   }
   const agentsBlock = agentsKind ? (
     <section

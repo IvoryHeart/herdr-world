@@ -13,20 +13,23 @@ import {
   type TuiManagedProfile,
 } from "../../connections/profile-service";
 import { ConnectionProfileStore } from "../../connections/profiles";
+import { coreSessionPlace } from "../../connections/container-profile";
 import {
   type CoreTopologyPort,
   memoryCoreTopologyPort,
 } from "../../storage/core-topology";
-import { silentLogger } from "../../utils/logger";
+import { silentLogger, type Logger } from "../../utils/logger";
 import type {
   RuntimeRow,
   TerminalRow,
   WorkspaceRow,
 } from "../../adapters/runtime-ports";
+import type { SharedInputCheck } from "../../share/drivers/gate";
 import { createCoreConnections } from "../connections";
 import { localCoreTransport } from "../transport";
 import { FakeCore, type FakeCoreOptions } from "./fake-core";
 import { until, notifyCoreFixtureChange } from "./events";
+
 export { until } from "./events";
 
 /**
@@ -38,6 +41,10 @@ export async function coreWorld(
   options: FakeCoreOptions & {
     topology?: CoreTopologyPort;
     foregroundGroups?: ForegroundGroupReader;
+    /** A recording logger, to prove what is never logged. */
+    logger?: Logger;
+    /** Who may type into a shared container (share-world D9). */
+    sharedInput?: SharedInputCheck;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "hcw-op-"));
@@ -50,7 +57,7 @@ export async function coreWorld(
   const changedAt: number[] = [];
   const core = createCoreConnections({
     foregroundGroups: options.foregroundGroups ?? (() => []),
-    logger: silentLogger,
+    logger: options.logger ?? silentLogger,
     changed: () => {
       notifyCoreFixtureChange();
     },
@@ -60,8 +67,14 @@ export async function coreWorld(
       notifyCoreFixtureChange();
     },
     profiles: () => service,
-    transportFor: (profile) => localCoreTransport(profile.core_state_dir),
+    transportFor: (profile) =>
+      localCoreTransport(
+        profile.type === "container"
+          ? stateDir
+          : coreSessionPlace(profile).stateDir,
+      ),
     topology: () => topology,
+    ...(options.sharedInput ? { sharedInput: options.sharedInput } : {}),
   });
   const store = new ConnectionProfileStore({
     path: join(root, "data", "connections.json"),
@@ -110,6 +123,19 @@ export async function coreWorld(
     });
     await until(() => core.manager.status(id).state === "ready");
   };
+  /** The same core, as a shared container's connection. */
+  const connectShared = async (id = "share-box") => {
+    await service.create({
+      id,
+      label: id,
+      type: "container",
+      runtime: "herdr-core",
+      container_engine: "docker",
+      share_id: "demo",
+      auto_connect: true,
+    });
+    await until(() => core.manager.status(id).state === "ready");
+  };
   const watched = new WeakSet<object>();
   const stopWatching: (() => void)[] = [];
   const lease = (id = "box") => {
@@ -147,6 +173,7 @@ export async function coreWorld(
     changes,
     changedAt,
     connect,
+    connectShared,
     lease,
     rows,
     /** Waits until the mirror has applied everything core has sent. */

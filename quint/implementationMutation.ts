@@ -50,6 +50,10 @@ export type ImplementationFault =
   | "write-settle-publish"
   | "identity-end"
   | "identity-conflict"
+  | "share-one-run"
+  | "share-false-accept"
+  | "share-agent-agreement"
+  | "share-input-refused"
   | "ide-queue"
   | "ide-start-epoch";
 export async function mutateImplementation(
@@ -91,6 +95,12 @@ export async function mutateImplementation(
     "ide-lifecycle": ["ide-queue", "ide-start-epoch"],
     "world-write-path": ["primary", "write-cas", "write-settle-publish"],
     "agent-identity": ["primary", "identity-end", "identity-conflict"],
+    "share-task-ownership": ["primary", "share-one-run", "share-false-accept"],
+    "share-driver-lock": [
+      "primary",
+      "share-agent-agreement",
+      "share-input-refused",
+    ],
     "effect-recovery": [
       "primary",
       "effect-authorization",
@@ -130,6 +140,8 @@ export async function mutateImplementation(
     "agent-move": "server/src/world/agent-move.ts",
     "world-write-path": "server/src/world/snapshot.ts",
     "agent-identity": "server/src/world/agent-resolver.ts",
+    "share-task-ownership": "shared/shareTaskRules.ts",
+    "share-driver-lock": "shared/shareDriverRules.ts",
     "ide-lifecycle": "server/src/ide/instances.ts",
     "binding-resolution": "server/src/world/binding-resolution.ts",
     "observation-base": "server/src/world/observation-v1.ts",
@@ -176,7 +188,9 @@ export async function mutateImplementation(
                           ? "server/src/world/commands.ts"
                           : name === "agent-identity" && fault === "primary"
                             ? "server/src/world/agent-records.ts"
-                            : owners[name];
+                            : fault === "share-input-refused"
+                              ? "server/src/share/drivers/gate.ts"
+                              : owners[name];
   const original = await readFile(resolve(root, owner), "utf8");
   let contents: string;
   if (name === "claude-tap-lock") {
@@ -329,6 +343,48 @@ export async function mutateImplementation(
       "write-settle-publish": [
         "if (changed || settled) this.revision += 1;",
         "if (changed) this.revision += 1;",
+      ],
+    };
+    const [guard, replacement] = guards[fault]!;
+    assert.equal(original.split(guard).length, 2, `${fault} target changed`);
+    contents = original.replace(guard, replacement);
+  } else if (name === "share-task-ownership") {
+    const guards: Record<string, [string, string]> = {
+      // The person a task was offered to accepts it while a run is going.
+      primary: [
+        "      if (task.run) return refuse(RUN_GOING);\n      return next(withoutOffer(task), {",
+        "      return next(withoutOffer(task), {",
+      ],
+      // A second run is claimed while the task's run is going.
+      "share-one-run": [
+        "      if (task.run)\n        return refuse(\n          `${task.run.by.name} is running",
+        "      if (false)\n        return refuse(\n          `${task.run.by.name} is running",
+      ],
+      // Accept answers stored but changes neither owner nor offer.
+      "share-false-accept": [
+        "      return next(withoutOffer(task), {\n        owner: me,",
+        "      return next(task, {\n        owner: task.owner,",
+      ],
+    };
+    const [guard, replacement] = guards[fault]!;
+    assert.equal(original.split(guard).length, 2, `${fault} target changed`);
+    contents = original.replace(guard, replacement);
+  } else if (name === "share-driver-lock") {
+    const guards: Record<string, [string, string]> = {
+      // A second person takes a terminal someone is still driving.
+      primary: [
+        "if (driver && !samePerson(driver.by, me) && !action.lapsed)",
+        "if (false)",
+      ],
+      // Another person's agent is driven without its owner's agreement.
+      "share-agent-agreement": [
+        "  if (samePerson(run.owner, me)) return null;",
+        "  return null;",
+      ],
+      // The input check refuses everything, the driver's own input too.
+      "share-input-refused": [
+        "    return driveRefusal(entry ?? {}, ports.me(), hold.scopes, occupant);",
+        '    return "refused";',
       ],
     };
     const [guard, replacement] = guards[fault]!;
@@ -634,7 +690,11 @@ export async function mutateImplementation(
                       ? "quint/world-write-path.ts"
                       : name === "agent-identity"
                         ? "quint/agent-identity.ts"
-                        : owner,
+                        : name === "share-task-ownership"
+                          ? "quint/share-task-ownership.ts"
+                          : name === "share-driver-lock"
+                            ? "quint/share-driver-lock.ts"
+                            : owner,
       ),
     ],
     target: "bun",

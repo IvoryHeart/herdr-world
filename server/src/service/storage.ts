@@ -7,7 +7,9 @@ import {
 import { ConnectionProfileStore } from "../connections/profiles";
 import type { BoardStorePort } from "../world/board-store";
 import type { LedgerStore } from "../world/world-ledger";
+import { openShareWorldId, type ShareWorldId } from "../share/world-id";
 import { openWorldLedger } from "../storage/world-storage";
+import { isLiveGrant } from "../storage/share-store";
 import type { AttentionOutbox } from "../storage/world-protocol";
 import type { EffectStore } from "../effects/types";
 import { join } from "node:path";
@@ -22,6 +24,10 @@ export type WorldStorage = {
   runtimeStatus: import("../storage/runtime-status").RuntimeStatusPort;
   /** World's layout of each herdr-core (M1); absent in older test doubles. */
   coreTopology?: import("../storage/core-topology").CoreTopologyPort;
+  /** World's shares and grants; absent in older test doubles. */
+  shares?: import("../storage/share-store").SharesPort;
+  /** Who this World is in its shares; absent in older test doubles. */
+  shareWorld?: ShareWorldId;
   /** Finished agents' resident records; absent in older test doubles. */
   apartments?: import("../storage/apartments-port").ApartmentsPort;
   /** World's agent records; absent in older test doubles. */
@@ -69,6 +75,9 @@ export const openStorage: OpenStorage = async (paths, { clock, scheduler }) => {
   const settings = createGuiSettingsStore(paths.settings, {
     runtimeStatusMigrated: true,
   });
+  const shareWorld = await openShareWorldId(settings, () =>
+    world.shares.list().some(isLiveGrant),
+  );
   let profiles: ProfileStorePort | null = null;
   let closed = false;
   // Even construction can rename an unreadable JSON file: fence before it.
@@ -81,6 +90,8 @@ export const openStorage: OpenStorage = async (paths, { clock, scheduler }) => {
     terminalMarks: world.terminalMarks,
     runtimeStatus: world.runtimeStatus,
     coreTopology: world.coreTopology,
+    shares: world.shares,
+    shareWorld,
     apartments: world.apartments,
     agents: world.agents,
     ids: world.ids,

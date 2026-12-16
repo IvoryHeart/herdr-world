@@ -344,6 +344,7 @@ export default function App(props: AppProps = {}) {
     workspacesOverTerminal,
     setWorkspacesOverTerminal,
     resourceUiKey,
+    settingsUiKey,
     tabWorkspace,
     tabNavigation,
     focusedWorkspaceTabCount,
@@ -444,7 +445,7 @@ export default function App(props: AppProps = {}) {
             }
           >
             <ConfigMenu
-              key={`${resourceUiKey}:config`}
+              key={`${settingsUiKey}:config`}
               theme={theme}
               accentColor={accentColor}
               mobileTerminalShortcuts={mobileTerminalShortcuts}

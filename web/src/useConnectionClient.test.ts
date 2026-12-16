@@ -2,7 +2,10 @@ import { resourcePresentationClient } from "./resourcePresentationClient";
 import { agentWorktreeHttpEndpoint } from "./agentWorktreeClient";
 import type { ConnectionClient } from "./api";
 import { describe, expect, test } from "bun:test";
-import { connectionClientScopeKey } from "./useConnectionClient";
+import {
+  connectionClientIdentityKey,
+  connectionClientScopeKey,
+} from "./useConnectionClient";
 
 describe("connection client scope keys", () => {
   test("isolates identical resources by connection and generation", () => {
@@ -16,6 +19,20 @@ describe("connection client scope keys", () => {
         { connectionId: "alpha", generation: 2 },
         "same",
         "same",
+      ),
+    );
+  });
+
+  test("identity keys follow the connection but not its generation", () => {
+    const first = { connectionId: "alpha", generation: 1 };
+    const reconnected = { connectionId: "alpha", generation: 2 };
+    expect(connectionClientIdentityKey(first, "settings")).toBe(
+      connectionClientIdentityKey(reconnected, "settings"),
+    );
+    expect(connectionClientIdentityKey(first, "settings")).not.toBe(
+      connectionClientIdentityKey(
+        { connectionId: "beta", generation: 1 },
+        "settings",
       ),
     );
   });

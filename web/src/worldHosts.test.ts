@@ -13,7 +13,9 @@ import {
 
 function core(
   id: string,
-  details: Partial<CoreConnectionProfileSummary> = {},
+  details: Partial<
+    Extract<CoreConnectionProfileSummary, { type: "local" | "ssh" }>
+  > = {},
 ): CoreConnectionProfileSummary {
   return {
     id,
@@ -229,4 +231,39 @@ test("each connection's group comes from the publication, one lookup per publica
   expect(hostGroupOf(grouping)).toBe(groupOf);
   const byRuntime = hostGroupOf(published("runtime").grouping);
   expect(byRuntime("local-core")).toEqual(groupOf("local-core"));
+});
+
+test("the Hosts list row of a shared container's host carries its published share", () => {
+  const share = {
+    shareId: "demo",
+    role: "owner" as const,
+    access: "per-person" as const,
+    engine: "podman" as const,
+  };
+  // The catalogue lists both; World's publication decides which is shared.
+  const coreConnections = [core("box"), core("plain")];
+  const grouping = deriveHostGrouping(
+    groupingHosts(
+      [],
+      [
+        {
+          id: "box",
+          label: "box",
+          type: "container",
+          container_engine: "podman",
+          share_id: "demo",
+          share_access: "per-person",
+        },
+        { id: "plain", label: "plain", type: "local" },
+      ],
+    ),
+    "machine",
+    () => false,
+  );
+  const rows = hostGroupRows(
+    worldHosts({ connections: [], coreConnections }),
+    grouping,
+  );
+  expect(rows.find((row) => row.ids[0] === "box")?.share).toEqual(share);
+  expect(rows.find((row) => row.ids[0] === "plain")?.share).toBeUndefined();
 });

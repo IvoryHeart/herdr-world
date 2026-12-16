@@ -13,6 +13,7 @@ import {
   loadConnectionProfileBootstrap,
 } from "../connections/profile-service";
 import { ConnectionProfileStore } from "../connections/profiles";
+import { coreSessionPlace } from "../connections/container-profile";
 import { createCoreConnections } from "../herdr-core/connections";
 import { FakeCore } from "../herdr-core/testing/fake-core";
 import { localCoreTransport } from "../herdr-core/transport";
@@ -65,7 +66,8 @@ async function world(ordinal = 1) {
     logger: silentLogger,
     changed: () => {},
     profiles: () => service,
-    transportFor: (profile) => localCoreTransport(profile.core_state_dir),
+    transportFor: (profile) =>
+      localCoreTransport(coreSessionPlace(profile).stateDir),
     push: (task, isCurrent) => {
       if (isCurrent())
         pushed.push({ ...task, generation: task.runtimeGeneration });

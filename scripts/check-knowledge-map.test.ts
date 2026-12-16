@@ -266,3 +266,47 @@ test("all tracked sources have capability owners before enforcing coverage on PR
     ).uncovered,
   ).toHaveLength(2);
 });
+
+test("share-world's building, launch, harness and inventory paths are in their owning capabilities' Code lists", () => {
+  // R2-B6: the parent notes alone are not enough; a maintainer following a
+  // nested capability's Code list must reach these.
+  const caps = readCapabilityNotes(join(import.meta.dir, ".."));
+  const owns = (id: string, path: string) =>
+    assessKnowledgeMapImpact(
+      [path],
+      caps.filter((cap) => cap.id === id),
+    ).ok;
+  const expected: Record<string, string[]> = {
+    "world-surfaces/town": [
+      "web/src/world/town/townBuildings.ts",
+      "web/src/world/town/townBuildings.test.ts",
+      "shared/hostShare.ts",
+      "shared/containerShare.ts",
+      "shared/hostShare.test.ts",
+    ],
+    "world-surfaces/creation-profiles": [
+      "server/src/rpc/core.ts",
+      "server/src/share/tasks/runs.ts",
+      "server/src/share/broker/launch.ts",
+      "server/src/rpc/core.test.ts",
+    ],
+    "herdr-core-runtime": [
+      "server/src/rpc/core.ts",
+      "server/src/share/broker/runs.ts",
+      "server/src/share/shared-run-program.ts",
+    ],
+    "world-harness-integration": [
+      "server/src/share/harness/claude.ts",
+      "server/src/share/harness/registry.ts",
+    ],
+    "world-model": [
+      "server/src/containers/inventory.ts",
+      "server/src/features/containers/service.ts",
+      "shared/shareContainers.ts",
+      "web/src/world/runtimeDecode.ts",
+    ],
+  };
+  for (const [id, paths] of Object.entries(expected))
+    for (const path of paths)
+      expect([id, path, owns(id, path)]).toEqual([id, path, true]);
+});

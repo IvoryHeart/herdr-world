@@ -27,6 +27,8 @@ export function policies(
     assistant: "deny",
     reconciler: "deny",
     automation: "deny",
+    remote_world: "deny",
+    remote_person: "deny",
     ...allowed,
   });
 }

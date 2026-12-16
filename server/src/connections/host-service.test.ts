@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { shareHostProfile } from "../features/containers/share-host";
 import { HostDiscoveryError, type DiscoverHost } from "./host-discovery";
 import { hostId, migrateHosts, type HostProfile } from "./hosts";
 import { HostConnectionService } from "./host-service";
@@ -505,6 +506,30 @@ test("runtime settings, SSH options and credentials cannot enter a host record",
     }),
   ).rejects.toThrow("OpenSSH alias");
   expect(store.load()?.hosts).toBeUndefined();
+});
+
+test("a shared container's host is never added by hand; only its started container adds it", async () => {
+  const { service, store } = await fixture([tui("local-old")], async () => []);
+  await expect(service.hosts.add({ type: "container" })).rejects.toThrow(
+    "added when World starts its container",
+  );
+  expect(store.load()?.hosts).toBeUndefined();
+});
+
+test("a shared container's host goes with its connection, and an older World reads the file again", async () => {
+  const shared = shareHostProfile("docker", "demo", "shared-account");
+  const known = [tui("local-old")];
+  const { service, store } = await fixture(known, async () => [], {
+    hosts: migrateHosts(known),
+  });
+  await service.create(shared);
+  // Saving any host saves the whole catalogue, the container's included.
+  await service.hosts.add({ type: "ssh", ssh_destination: "sample-host" });
+  const version = () => store.load()?.version;
+  const types = () => store.load()?.hosts?.map(({ type }) => type);
+  expect([version(), types()]).toEqual([4, ["local", "container", "ssh"]]);
+  await service.remove(shared.id);
+  expect([version(), types()]).toEqual([3, ["local", "ssh"]]);
 });
 
 test("a late discovery cannot start runtimes after service shutdown", async () => {

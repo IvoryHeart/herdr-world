@@ -89,7 +89,11 @@ export function ideConnection(
   return {
     id: entry.id,
     label: entry.label,
-    type: sshDestination ? "ssh" : "local",
+    type: sshDestination
+      ? "ssh"
+      : entry.type === "container"
+        ? "container"
+        : "local",
     generation: entry.generation,
     ...(sshDestination ? { sshDestination } : {}),
     ...(entry.remote_platform === "windows"

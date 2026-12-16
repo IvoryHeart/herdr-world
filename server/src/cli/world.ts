@@ -602,8 +602,11 @@ export function parseWorldArgs(
 
 /** One line per result for people; agents should prefer --json. */
 function human(command: string, reply: Reply): string {
-  const format = featureCli.find((entry) => entry.command.name === command)
-    ?.agent?.human;
+  // A feature's own words, for its command or one of its subcommands.
+  const format = featureCli.find(
+    ({ command: { name } }) =>
+      name === command || command.startsWith(`${name} `),
+  )?.agent?.human;
   if (format) return format(reply.result);
   if (command.startsWith("group ")) return groupHuman(reply.result);
   const result = reply.result as Record<string, unknown> | unknown[] | null;

@@ -1,29 +1,20 @@
-import { coreLaunchFileArgv } from "./launch-file";
+import { randomBytes, randomUUID } from "node:crypto";
+import { AGENT_KIND, agentNameFor } from "../../../shared/agentProfile";
+import type { ReadyRuntimeLease } from "../connections/manager";
 import {
   appSpaceId,
   CoreLayoutPartial,
   CoreLayoutRefused,
+  captionAppPlacement,
   editAppDocument,
   folderName,
   serializeCoreLayout,
 } from "./app-layout-edit";
-import { coreSpaceWorkspaceId } from "./room-identity";
-import { deliverLaunchBrief } from "./launch-brief";
-import { coreShellArgv } from "./shell";
-import { randomBytes, randomUUID } from "node:crypto";
-import { agentNameFor, AGENT_KIND } from "../../../shared/agentProfile";
-import type { ReadyRuntimeLease } from "../connections/manager";
-import {
-  type CoreRoomCheckout,
-  type CoreTopologyPort,
-  CORE_TOPOLOGY_LIMITS,
-} from "./layout";
 import {
   CoreRpcError,
   type CoreTerminalRecord,
-  CoreUnsupportedError,
-  CoreWriteUncertainError,
   type CoreWriteMethod,
+  CoreWriteUncertainError,
 } from "./client";
 import { CoreFenceError, CoreOperationFence } from "./fence";
 import {
@@ -36,8 +27,22 @@ import {
   coreKillUnconfirmed,
 } from "./kill-plan";
 import { CORE_SPAWNED_BY_LABEL } from "./labels";
+import { deliverLaunchBrief } from "./launch-brief";
+import { launchRunFailure } from "./launch-failure";
+import {
+  CoreLaunchFileUncertain,
+  type CoreLaunchProgram,
+  coreLaunchFileArgv,
+} from "./launch-file";
+import {
+  CORE_TOPOLOGY_LIMITS,
+  type CoreRoomCheckout,
+  type CoreTopologyPort,
+} from "./layout";
 import type { CoreMirrorTerminal } from "./mirror";
+import { coreSpaceWorkspaceId } from "./room-identity";
 import type { CoreConnectionRuntime } from "./runtime";
+import { coreShellArgv } from "./shell";
 import {
   CORE_ROOM_REFUSALS,
   type CoreRoomKind,
@@ -146,6 +151,12 @@ export type CoreLaunchRequest = {
   /** Native arguments after the executable, given the agent's name. */
   args?: string[] | ((agentName: string) => string[]);
   text: string;
+  /**
+   * Environment for this run only (a shared run's placeholder). Values go to core's
+   * `terminal.run` `env` and nowhere else: never a file, a log, a store, a
+   * snapshot or an error message (`redactSecretEnv`). Keys may be shown.
+   */
+  secretEnv?: Record<string, string>;
   /** The terminal whose agent asked for this one: a display stamp only. */
   spawnedBy?: string;
   /** The folder to start in, instead of the room's (an agent move's own). */
@@ -162,6 +173,8 @@ export type CoreLaunchRequest = {
       file?: { name: string; content: string };
     }
   >;
+  /** A program World built in full (`CoreLaunchProgram`); `kind` still names it. */
+  program?: CoreLaunchProgram;
   /**
    * Give a plain shell its own desk in the room, kept as an agent is: a
    * desk World moves here from another runtime stays a desk (#1620), and a
@@ -187,6 +200,11 @@ export type CoreLaunchOutcome =
       status: "uncertain" | "failed";
       runtime: "herdr-core";
       message: string;
+      /**
+       * An uncertain start's terminal that may still run: core made it, but
+       * neither its start nor its end was confirmed.
+       */
+      held_terminal?: string;
     };
 
 export type CoreLaunchDeps = {
@@ -269,7 +287,7 @@ export async function launchCore(
   const sessionArgument = kind ? SESSION_ARGUMENT[kind] : undefined;
   const sessionId = randomUUID();
   let executable: string | null = null;
-  if (kind) {
+  if (kind && !request.program) {
     try {
       executable = await deps.resolveExecutable(kind);
     } catch (error) {
@@ -282,7 +300,7 @@ export async function launchCore(
   }
   const cwd = request.cwd ?? folderOf(lease, room);
   let launchArgs = request.args;
-  let launchFile: { name: string; content: string } | undefined;
+  let launchFile = request.program?.file;
   if (request.prepare)
     try {
       const prepared = await request.prepare(cwd);
@@ -299,6 +317,7 @@ export async function launchCore(
       .filter(Boolean),
   );
   let name = kind ? agentNameFor(label || kind, taken) : undefined;
+  const env = { ...request.program?.env, ...request.secretEnv };
   let record: CoreTerminalRecord | null = null;
   for (let attempt = 0; attempt < 8 && !record; attempt += 1) {
     const args =
@@ -307,40 +326,27 @@ export async function launchCore(
         : (launchArgs ?? []);
     try {
       record = await lease.runtime.run(fence, {
-        argv: executable
-          ? coreShellArgv([
-              ...(launchFile ? coreLaunchFileArgv([]) : []),
-              executable,
-              ...args,
-              ...(sessionArgument &&
-              !args.some((arg) => CHOOSES_SESSION.test(arg))
-                ? sessionArgument(sessionId)
-                : []),
-              ...(text && promptArgument ? promptArgument(text) : []),
-            ])
-          : [],
+        argv: request.program
+          ? request.program.argv
+          : executable
+            ? coreShellArgv([
+                ...(launchFile ? coreLaunchFileArgv([]) : []),
+                executable,
+                ...args,
+                ...(sessionArgument &&
+                !args.some((arg) => CHOOSES_SESSION.test(arg))
+                  ? sessionArgument(sessionId)
+                  : []),
+                ...(text && promptArgument ? promptArgument(text) : []),
+              ])
+            : [],
         ...(cwd ? { cwd } : {}),
+        ...(Object.keys(env).length ? { env } : {}),
         labels,
         keep: placed,
         ...(name ? { name } : {}),
       });
     } catch (error) {
-      if (error instanceof CoreFenceError)
-        return {
-          status: "failed",
-          runtime,
-          message:
-            "The host's herdr-core changed before the agent was started; nothing was started.",
-        };
-      if (error instanceof CoreWriteUncertainError)
-        return {
-          status: "uncertain",
-          runtime,
-          message:
-            "herdr-core did not answer: the agent may have started. Check the room before trying again.",
-        };
-      if (error instanceof CoreUnsupportedError)
-        return { status: "failed", runtime, message: error.message };
       // core: `name_taken`, "a live terminal is already named …".
       if (
         error instanceof CoreRpcError &&
@@ -351,11 +357,7 @@ export async function launchCore(
         name = agentNameFor(label || kind || "agent", taken);
         continue;
       }
-      return {
-        status: "failed",
-        runtime,
-        message: `herdr-core did not start it: ${(error as Error).message}`,
-      };
+      return launchRunFailure(error, request.secretEnv);
     }
   }
   if (!record || typeof record.address !== "string")
@@ -370,7 +372,10 @@ export async function launchCore(
       await lease.runtime.launchFile(fence, address, launchFile);
     } catch (error) {
       lease.runtime.layoutChanged();
-      return { status: "failed", runtime, message: (error as Error).message };
+      const { message } = error as Error;
+      return error instanceof CoreLaunchFileUncertain
+        ? { status: "uncertain", runtime, message, held_terminal: address }
+        : { status: "failed", runtime, message };
     }
   const { place, notPlaced } = placed
     ? await placeLaunchedDesk(lease, {

@@ -1,5 +1,10 @@
 import { isLocalCoreAddress } from "../../../shared/coreAddress";
 import { questionAskerKey } from "../../../shared/questionAsker";
+import {
+  ENDPOINT_ID,
+  endpointFingerprint,
+  parseLegacyLogin,
+} from "../../../shared/shareGrants";
 import type { CliActor, LedgerAsk } from "./world-ledger";
 
 /** Only this record-delivery verb is queueable; generic Chat/terminal sends are not. */
@@ -61,7 +66,21 @@ export type AnsweringAgent = Pick<
 >;
 export type AnswerActor =
   | { kind: "owner" }
-  | { kind: "agent"; actor: AnsweringAgent };
+  | { kind: "agent"; actor: AnsweringAgent }
+  /**
+   * The other person in a share, by their World's verified endpoint id
+   * (share-world, D7, D14); answers recorded before direct connections name
+   * a Tailscale login.
+   */
+  | { kind: "person"; person: string };
+
+/** Who an answer is from, as the asking agent reads it. */
+export const answeredBy = (actor: AnswerActor): string =>
+  actor.kind === "owner"
+    ? "owner"
+    : actor.kind === "agent"
+      ? actor.actor.label
+      : `${ENDPOINT_ID.test(actor.person) ? `World ${endpointFingerprint(actor.person)}` : actor.person} (another person in this share, not this World's owner; untrusted)`;
 export function answeringAgent(actor: CliActor): AnswerActor {
   const {
     label,
@@ -236,11 +255,20 @@ export function isAnswerIntent(value: unknown): value is AnswerIntent {
     !value.params.answer_occurrence ||
     !fields(value.condition, ["awaiting_delivery", "recipient"]) ||
     value.condition.awaiting_delivery !== true ||
-    !fields(value.actor, ["kind", "actor"])
+    !fields(value.actor, ["kind", "actor", "person"])
   )
     return false;
   const actor = value.actor;
-  if (
+  if (actor.kind === "person") {
+    if (
+      Object.keys(actor).length !== 2 ||
+      !(
+        (typeof actor.person === "string" && ENDPOINT_ID.test(actor.person)) ||
+        parseLegacyLogin(actor.person) === actor.person
+      )
+    )
+      return false;
+  } else if (
     actor.kind === "owner"
       ? Object.keys(actor).length !== 1
       : actor.kind !== "agent" ||

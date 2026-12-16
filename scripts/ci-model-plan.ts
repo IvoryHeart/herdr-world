@@ -41,24 +41,29 @@ export const verificationJobs = verificationModels
 // replay 108s, orders 0..2 95s, orders 3..4 70s. These are packing estimates.
 // Stable part IDs remain cache owners, independent of runner grouping.
 // The agent-identity part uses its 2026-11-28 local constrained run until
-// hosted evidence replaces it; the same run measured its peak below.
+// hosted evidence replaces it; the same run measured its peak below. The
+// share-task-ownership and share-driver-lock parts (before the two space
+// orders) are estimates from their local typescript-backend runs until a
+// hosted run measures them.
 /** @internal */
 export const modelPartSeconds = [
   52, 123, 148, 138, 132, 44, 150, 70, 85, 108, 69, 107, 32, 64, 37, 33, 41, 23,
-  17, 22, 24, 23, 37, 27, 23, 51, 99, 30, 95, 70,
+  17, 22, 24, 23, 37, 27, 23, 51, 99, 30, 20, 20, 95, 70,
 ];
 
 /**
  * Peak cgroup memory (MiB) of each part when it ran alone, from the same run
  * 46077711273 (one part per job, page cache included, every JVM at -Xmx1G);
  * the three core control parts take that run's larger control peak.
- * The two appended space-order parts reserve the original whole model's peak.
+ * The two appended space-order parts reserve the original whole model's peak;
+ * share-task-ownership and share-driver-lock reserve estimates until a hosted
+ * run measures them.
  * @internal
  */
 export const modelPartPeakMiB = [
   568, 2070, 1109, 1109, 1109, 415, 2017, 2025, 1774, 874, 614, 1397, 531, 443,
-  843, 474, 435, 450, 435, 547, 581, 433, 442, 442, 434, 809, 350, 1320, 874,
-  874,
+  843, 474, 435, 450, 435, 547, 581, 433, 442, 442, 434, 809, 350, 1320, 512,
+  512, 874, 874,
 ];
 
 export const MODEL_GROUP_WORKERS = 4;

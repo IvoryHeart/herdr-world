@@ -1,170 +1,233 @@
-import { readRuntimeSnapshot } from "../adapters/runtime-ports";
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { harnessSupports } from "../../../shared/hostHarnesses";
-import {
-  harnessSessionFixtures,
-  type HarnessSessionFixture,
-} from "../agent/testing/harness-session-fixtures";
-import { herdrRuntimeFixture } from "../adapters/testing/runtime";
-import { CODEX_SEVERAL_THREADS } from "../agent/process-transcript";
-import { runWorldCommand } from "../cli/world";
-import type { CliContext } from "../cli/command";
-import { createGuiSettingsStore } from "../config/gui-settings";
-import { createAgentsPort, type AgentsPort } from "../storage/agent-store";
-import { openWorldWriter } from "../storage/world-writer";
-import { composeAgentRecords } from "../service/world-agents";
-import { readPlaces } from "../storage/place-store";
-import { Database } from "bun:sqlite";
-import { composeWorldPublication } from "../service/world-commands";
-import { BoardStore } from "./board-store";
-import { savedBoardRows } from "../service/world-appearance";
-import { parseObservationBase } from "./observation-v1";
-import { WorldSnapshotService, type WorldSnapshotResult } from "./snapshot";
-import type { UsageLimit, WorldUsageSnapshot } from "../../../shared/usage";
-import { AgentActivityCache } from "./agent-activity-cache";
-import {
-  readingPublishedConversations,
-  type PublishedConversations,
-} from "../agent/published-conversation";
-import { reportedSessionId } from "../agent/harness-session-id";
-import type { AgentSessionFileAccess } from "../agent/session-file-access";
-import {
-  createAgentSessionResolverContext,
-  resolveAgentSession,
-} from "../agent/session-resolver";
-import { PROCESS_UNKNOWN_FIELD } from "../agent/process-transcript";
-import { hostReader } from "./host-read";
-import { PullRequestWatch } from "./pull-request-watch";
-import { HarnessWatch } from "./harness-watch";
-import { MemoryWatch, type MemoryShelves } from "./memory-watch";
-import { createWorldCli } from "./world-cli";
-import { clearHistory, historyPage } from "./world-history";
-import { WorldLedger } from "./world-ledger";
-import { handleWorldCreate } from "../rpc/world-create";
-import { createRpcDispatcher } from "../service/rpc-dispatch";
-import { createLegacyRoutingLogger } from "../connections/protocol";
-import { worldAct } from "../../../shared/worldActions";
-import { createApartmentsPort } from "../storage/apartments-port";
-import { WorldApartments } from "./apartments";
-import { bindResumedAgent } from "./agent-resume";
-import type { ApartmentResident } from "../../../shared/apartments";
+import { publishedStatus } from "../../../shared/agentStatus";
 import {
   apartmentBlockName,
   apartmentCounts,
   type WorldApartmentCounts,
 } from "../../../shared/apartmentBlocks";
+import type { ApartmentResident } from "../../../shared/apartments";
+import { AVATAR_CHOICES } from "../../../shared/appearance";
+import {
+  CONTAINER_ENGINE_SETTING_KEY,
+  parseContainerEngine,
+} from "../../../shared/containerEngine";
+import type { DeskIdentity } from "../../../shared/deskState";
+import { withGroupWork } from "../../../shared/groupViews";
 import { harnessColour, harnessName } from "../../../shared/harnessLabels";
 import type {
   GroupingProfile,
   HostGrouping,
 } from "../../../shared/hostGrouping";
-import type { ConnectionSummary } from "../../../web/src/api";
-import {
-  hostGroupCount,
-  buildingGroupOf,
-  hostGroupOf,
-  hostGroupRows,
-  worldHosts,
-} from "../../../web/src/worldHosts";
-import {
-  groupBoardZones,
-  projectBoard,
-} from "../../../web/src/world/board/boardModel";
-import {
-  resolveTerminalByKeys,
-  terminalColor,
-} from "../../../web/src/world/terminalColor";
-import { townDeskColors } from "../../../web/src/world/town/townModel";
-import { createTownLookResolver } from "../../../web/src/world/town/townAppearance";
-import { townLookOf } from "../../../web/src/world/agentProfiles";
-import { townLookFor } from "../../../web/src/world/town/townSprites";
-import { AVATAR_CHOICES } from "../../../shared/appearance";
+import { harnessSupports } from "../../../shared/hostHarnesses";
+import type { HostShare } from "../../../shared/hostShare";
+import { interestKey } from "../../../shared/interest";
 import { SPAWN_TOKEN_SOURCE, terminalKey } from "../../../shared/relations";
-import { recordLaunchSpawn } from "./relations";
-import { orderInsert } from "../../../shared/worldOrder";
+import {
+  omittedLine,
+  retainedLine,
+  shareContainerLine,
+} from "../../../shared/shareContainers";
+import {
+  type DriveScope,
+  parseWorldShareDrivers,
+  shareDriversOf,
+  sharedTerminalLine,
+} from "../../../shared/shareDrivers";
+import {
+  endpointFingerprint,
+  olderRevokedLine,
+  publishedShareLine,
+  RECENT_REVOKED_SHARES,
+  shareActions,
+  shareStatus,
+} from "../../../shared/shareGrants";
+import { shareRows } from "../../../web/src/world/sharing/sharesModel";
+import { sharingOn } from "../../../shared/sharingSetting";
+import { directNetLine } from "../../../shared/shareNet";
+import { shareTaskLine } from "../../../shared/shareTaskRows";
+import type { Person } from "../../../shared/shareTasks";
+import { cardKey } from "../../../shared/terminalColor";
+import type { UsageLimit, WorldUsageSnapshot } from "../../../shared/usage";
+import { worldAct } from "../../../shared/worldActions";
 import {
   agentOrderOf,
   parseAgentOrderSetting,
 } from "../../../shared/worldAgentOrder";
+import { orderInsert } from "../../../shared/worldOrder";
+import {
+  isTownMaster,
+  type ProfileInputs,
+  profileOf,
+} from "../../../shared/worldProfiles";
+import { pullRequestsByRoom } from "../../../shared/worldPullRequests";
+import { openPullRequestsByRepo } from "../../../shared/worldSources";
 import { sortAgentPanes } from "../../../web/src/agentOrder";
+import type { ConnectionSummary } from "../../../web/src/api";
+import {
+  createChimeCenter,
+  senderOf,
+} from "../../../web/src/chimes/chimeCenter";
+import { paneJumpEntries } from "../../../web/src/paneJump";
+import { TaskCompletionTracker } from "../../../web/src/store/notifications";
+import type { Pane } from "../../../web/src/types";
+import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
+import { townLookOf } from "../../../web/src/world/agentProfiles";
+import {
+  groupBoardZones,
+  projectBoard,
+} from "../../../web/src/world/board/boardModel";
+import { boardFacts } from "../../../web/src/world/board/boardTownFacts";
+import { where } from "../../../web/src/world/deskAgentLabels";
 import { otherHostSummaries } from "../../../web/src/world/deskOtherHostsModel";
+import { deskPinsOf, leafPinnedBy } from "../../../web/src/world/deskPins";
+import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
+import { reviewPublishedFinish } from "../../../web/src/world/finishedReview";
 import { projectWorldOffice } from "../../../web/src/world/herdrOfficeProjection";
 import { navigatorHostGroups } from "../../../web/src/world/navigatorGroups";
-import { WorldRuntimeStore } from "../../../web/src/world/runtimeStore";
-import {
-  createTownBuildings,
-  townBuildingOf,
-} from "../../../web/src/world/town/townBuildings";
-import { projectWorldTree } from "../../../web/src/world/treeProjection";
-import { where } from "../../../web/src/world/deskAgentLabels";
-import { readWorldObject } from "../../../web/src/world/worldObject";
+import { needsYouItems } from "../../../web/src/world/needsYou";
+import { EMPTY_OFFICE_OBSERVABILITY } from "../../../web/src/world/officeObservability";
+import { profileLinkFor } from "../../../web/src/world/profileLink";
 import {
   publishedHost,
-  publishedPanes,
   publishedPaneStatus,
+  publishedPanes,
   publishedRoomName,
   publishedTabName,
   worldPaneName,
 } from "../../../web/src/world/publishedRows";
-import { publishedStatus } from "../../../shared/agentStatus";
-import { TaskCompletionTracker } from "../../../web/src/store/notifications";
-import { paneJumpEntries } from "../../../web/src/paneJump";
-import { needsYouItems } from "../../../web/src/world/needsYou";
+import { relationsView } from "../../../web/src/world/relations";
+import { WorldRuntimeStore } from "../../../web/src/world/runtimeStore";
+import { shareTaskListOf } from "../../../web/src/world/sharing/shareTaskRowsModel";
+import {
+  resolveTerminalByKeys,
+  terminalColor,
+} from "../../../web/src/world/terminalColor";
+import { createTownLookResolver } from "../../../web/src/world/town/townAppearance";
 import { townAskers } from "../../../web/src/world/town/townAskers";
+import {
+  createTownBuildings,
+  townBuildingOf,
+} from "../../../web/src/world/town/townBuildings";
+import { townDeskColors } from "../../../web/src/world/town/townModel";
+import { townLookFor } from "../../../web/src/world/town/townSprites";
 import {
   townCalls,
   townSummary,
 } from "../../../web/src/world/town/townSummary";
-import { SourcesService } from "../sources/service";
-import { CheckoutResolver } from "../sources/links";
-import type { RunProcess } from "../sources/github";
-import { openPullRequestsByRepo } from "../../../shared/worldSources";
-import { parseWorldSources } from "../../../web/src/world/worldSources";
+import {
+  townWaiting,
+  withTownWaiting,
+} from "../../../web/src/world/town/townWaiting";
 import {
   TOWN_WAREHOUSE_NO_FILTER,
   townWarehouse,
   townWarehouseFloor,
 } from "../../../web/src/world/town/townWarehouseModel";
-import { EMPTY_OFFICE_OBSERVABILITY } from "../../../web/src/world/officeObservability";
-import { asksForWorld } from "../../../web/src/world/worldAskTargets";
-import type { WorldAsk } from "../../../web/src/world/worldAsks";
-import type { LedgerAsk } from "./world-ledger";
-import type { Pane } from "../../../web/src/types";
-import { pinnedRoomIds, pinnedTabIds } from "../../../web/src/world/worldPins";
-import { deskPinsOf, leafPinnedBy } from "../../../web/src/world/deskPins";
-import { cardKey } from "../../../shared/terminalColor";
-import { relationsView } from "../../../web/src/world/relations";
-import { withGroupWork } from "../../../shared/groupViews";
-import {
-  type ProfileInputs,
-  isTownMaster,
-  profileOf,
-} from "../../../shared/worldProfiles";
-import { pullRequestsByRoom } from "../../../shared/worldPullRequests";
-import { senderOf } from "../../../web/src/chimes/chimeCenter";
-import { profileLinkFor } from "../../../web/src/world/profileLink";
-import { claimLegacyTownMaster } from "../rpc/world";
+import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import {
   createAgentInterestReader,
   startAgentChimeInterest,
 } from "../../../web/src/world/useAgentInterest";
-import { createChimeCenter } from "../../../web/src/chimes/chimeCenter";
-import { interestKey } from "../../../shared/interest";
-import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
-import { WorldFinishes, type TurnStore } from "./world-finishes";
-import { WorldDeskRegistry } from "./desk-state";
-import { handleDeskRpc } from "../features/desk/rpc";
-import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
-import { reviewPublishedFinish } from "../../../web/src/world/finishedReview";
-import type { DeskIdentity } from "../../../shared/deskState";
+import type { WorldAsk } from "../../../web/src/world/worldAsks";
+import { asksForWorld } from "../../../web/src/world/worldAskTargets";
+import { readWorldObject } from "../../../web/src/world/worldObject";
+import { pinnedRoomIds, pinnedTabIds } from "../../../web/src/world/worldPins";
+import { parseWorldSources } from "../../../web/src/world/worldSources";
 import {
-  townWaiting,
-  withTownWaiting,
-} from "../../../web/src/world/town/townWaiting";
-import { boardFacts } from "../../../web/src/world/board/boardTownFacts";
+  buildingGroupOf,
+  hostGroupCount,
+  hostGroupOf,
+  hostGroupRows,
+  worldHosts,
+} from "../../../web/src/worldHosts";
+import { readRuntimeSnapshot } from "../adapters/runtime-ports";
+import { herdrRuntimeFixture } from "../adapters/testing/runtime";
+import { reportedSessionId } from "../agent/harness-session-id";
+import {
+  CODEX_SEVERAL_THREADS,
+  PROCESS_UNKNOWN_FIELD,
+} from "../agent/process-transcript";
+import {
+  type PublishedConversations,
+  readingPublishedConversations,
+} from "../agent/published-conversation";
+import type { AgentSessionFileAccess } from "../agent/session-file-access";
+import {
+  createAgentSessionResolverContext,
+  resolveAgentSession,
+} from "../agent/session-resolver";
+import {
+  type HarnessSessionFixture,
+  harnessSessionFixtures,
+} from "../agent/testing/harness-session-fixtures";
+import type { CliContext } from "../cli/command";
+import { runWorldCommand } from "../cli/world";
+import { createGuiSettingsStore } from "../config/gui-settings";
+import { coreSessionPlace } from "../connections/container-profile";
+import { createLegacyRoutingLogger } from "../connections/protocol";
+import { fakeDocker } from "../containers/testing/docker";
+import type { FeatureApis } from "../features/cli-contract";
+import { createContainers } from "../features/containers/service";
+import { shareHostProfile } from "../features/containers/share-host";
+import { handleDeskRpc } from "../features/desk/rpc";
+import { claimLegacyTownMaster } from "../rpc/world";
+import { handleWorldCreate } from "../rpc/world-create";
+import { createRpcDispatcher } from "../service/rpc-dispatch";
+import { composeAgentRecords } from "../service/world-agents";
+import { savedBoardRows } from "../service/world-appearance";
+import { composeWorldPublication } from "../service/world-commands";
+import { parseShareCommand } from "../share/grants/command";
+import { shareHistory } from "../share/grants/history";
+import {
+  DEV_A_WORLD,
+  DEV_B_WORLD,
+  fakeNetwork,
+  shareWorld,
+} from "../share/grants/testing/worlds";
+import {
+  createShareNetCommands,
+  parseShareNetCommand,
+} from "../share/net/commands";
+import {
+  createDirectNetLibrary,
+  publishedDirectNet,
+} from "../share/net/library";
+import { pinFor, tarball } from "../share/net/testing/tar";
+import { acceptedShare } from "../share/peer/testing/shares";
+import { type ShareSource, shareSource } from "../share/source";
+import { SHARE_FILE_WATCH_MS } from "../share/state-watch";
+import { fakeContainer, fakeScheduler } from "../share/testing/container";
+import { LOGIN_KEY } from "../share/testing/keys";
+import type { RunProcess } from "../sources/github";
+import { CheckoutResolver } from "../sources/links";
+import { SourcesService } from "../sources/service";
+import { type AgentsPort, createAgentsPort } from "../storage/agent-store";
+import { createApartmentsPort } from "../storage/apartments-port";
+import { readPlaces } from "../storage/place-store";
+import { openWorldWriter } from "../storage/world-writer";
+import { AgentActivityCache } from "./agent-activity-cache";
+import { bindResumedAgent } from "./agent-resume";
+import { WorldApartments } from "./apartments";
+import { BoardStore } from "./board-store";
+import { WorldDeskRegistry } from "./desk-state";
+import { HarnessWatch } from "./harness-watch";
+import { hostReader } from "./host-read";
+import { type MemoryShelves, MemoryWatch } from "./memory-watch";
+import { parseObservationBase } from "./observation-v1";
+import { PullRequestWatch } from "./pull-request-watch";
+import { recordLaunchSpawn } from "./relations";
+import { parseSettingCommand } from "./setting-commands";
+import { type WorldSnapshotResult, WorldSnapshotService } from "./snapshot";
+import { createWorldCli } from "./world-cli";
+import { CliError } from "./world-cli-errors";
+import { type TurnStore, WorldFinishes } from "./world-finishes";
+import { clearHistory, historyPage } from "./world-history";
+import type { LedgerAsk } from "./world-ledger";
+import { WorldLedger } from "./world-ledger";
 
 // One World, every view (openspec world-one-object, task 2.2). The service
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
@@ -232,7 +295,9 @@ const rooms: Record<string, string[]> = {
 type Fixture = {
   fileReach?: Record<string, Promise<{ route: "local"; windows: boolean }>>;
   catalogue: (GroupingProfile & ConnectionSummary)[];
-  core: (GroupingProfile & ConnectionSummary & { runtime: "herdr-core" })[];
+  /** herdr-core rows; a share container's row has its own `type`. */
+  core: (GroupingProfile &
+    Omit<ConnectionSummary, "type"> & { runtime: "herdr-core" })[];
   rooms: Record<string, string[]>;
   harness?: HarnessSessionFixture;
   /**
@@ -436,6 +501,8 @@ function service(
       >
     >;
   },
+  /** A shared container's tasks file watch, given World's publish (share-world 2.5). */
+  share?: (publish: () => void) => ShareSource,
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -1073,6 +1140,7 @@ function service(
       })
     : undefined;
   const world = composeWorldPublication({
+    ...(share ? { shareTasks: share(() => world.publishWorld()) } : {}),
     ...(branches ? { pullRequests } : {}),
     ...(library ? { library } : {}),
     ...(towns?.usage ? { usage: () => towns.usage! } : {}),
@@ -1148,6 +1216,11 @@ function service(
     snapshot: () => snapshots.snapshot(),
     publishBoard: () => {},
     publishLedger: () => {},
+    // The one feature API these cases fill: the direct-connection library.
+    features: ((key: string) => {
+      if (key === "share-net" && world.sharing.net) return world.sharing.net;
+      throw new CliError("unavailable", "Feature APIs are unavailable");
+    }) as FeatureApis,
     now: () => now,
   });
   return {
@@ -1302,6 +1375,13 @@ const townBuilding = (
 ): TownBuilding => [group, keyedBy, [...ids].sort()];
 
 /** Each view's groups, by connection, read off what the view renders. */
+/** The `share` each entry carries, by its key; entries without one are absent. */
+function sharesByKey(entries: readonly { key: string; share?: HostShare }[]) {
+  return Object.fromEntries(
+    entries.flatMap(({ key, share }) => (share ? [[key, share]] : [])),
+  );
+}
+
 function views(replica: WorldRuntimeStore, fixture: Fixture = sharedSocket) {
   const state = replica.get();
   const grouping = state.hostGrouping!;
@@ -1374,6 +1454,33 @@ function views(replica: WorldRuntimeStore, fixture: Fixture = sharedSocket) {
       ),
     ),
     hosts: partition(hostGroupRows(catalogued, grouping)),
+    /**
+     * The share each view shows beside a host, by the host's published key
+     * (share-world 2.3, 2.9): every view reads World's `share`, none derives it.
+     */
+    shares: {
+      hosts: sharesByKey(hostGroupRows(catalogued, grouping)),
+      navigator: sharesByKey(
+        navigatorHostGroups(projectWorldTree(world).hosts, groupOf),
+      ),
+      desk: sharesByKey(
+        grouping.hosts.flatMap(({ key, members }) => {
+          const group = groupOf(members[0]!.connection_id);
+          return group ? [{ key, share: group.share }] : [];
+        }),
+      ),
+      board: sharesByKey(
+        groupBoardZones(projectBoard(world), buildingGroupOf(grouping)).zones,
+      ),
+      /** Town names the building's host with the mark text. */
+      town: Object.fromEntries(
+        town.hosts.flatMap((host) =>
+          host.displayLabel.includes(" · Shared")
+            ? [[host.connectionId, host.accessibleLabel]]
+            : [],
+        ),
+      ),
+    },
     /** The Hosts control's count, and its filter's "N hosts" (HostsControl.tsx). */
     hostCount: hostGroupCount(
       catalogued.map(({ id }) => id),
@@ -1703,6 +1810,841 @@ test("grouping: two runtimes on one machine and a second machine are 2 hosts eve
     expect(await world.cli(["ls"])).toStartWith(
       `Group runtimes: one per ${setting} (${town.length} Town buildings)\nLaptop\n`,
     );
+  }
+});
+
+// share-world task 1.2: a started share container joins as a herdr-core
+// host of its own (its profile from the containers verb, its place derived),
+// so the shared host grouping stands it as its own island, with no new view.
+const shareCore = shareHostProfile("docker", "demo", "shared-account");
+const sharedContainer: Fixture = {
+  ...twoMachines,
+  core: [
+    ...twoMachines.core,
+    {
+      ...shareCore,
+      core_session: coreSessionPlace(shareCore).session,
+      core_state_dir: coreSessionPlace(shareCore).stateDir,
+      source: "core-profile",
+      is_default: false,
+      state: "ready",
+      generation: 1,
+    },
+  ],
+  rooms: { ...twoMachines.rooms, [shareCore.id]: ["Pairing"] },
+};
+
+test("grouping: a started shared container is a host and an island of its own in every view and the CLI", async () => {
+  const world = service(sharedContainer);
+  const replica = browser(world.reply);
+  await replica.refresh();
+  const island: Partition[number] = [
+    `connection:${shareCore.id}`,
+    [shareCore.id],
+  ];
+  const machines: Partition = [
+    ["local", ["tui", "core"]],
+    ["ssh:dev.example.test", ["box"]],
+    island,
+  ];
+  const seen = expectAgreement(replica, sharedContainer);
+  expect(seen.grouping.grouping).toBe("machine");
+  expect(seen.hosts).toEqual(machines);
+  expect(seen.hostCount).toBe(3);
+  for (const view of [seen.navigator, seen.desk])
+    expect(view).toEqual(machines);
+  expect(seen.board).toContainEqual(island);
+  expect(seen.town).toContainEqual(
+    townBuilding(island[0], shareCore.id, [shareCore.id]),
+  );
+  const ls = JSON.parse(await world.cli(["ls", "--json"])).result.groups.map(
+    (group: { key: string; runtimes: { connection_id: string }[] }) => [
+      group.key,
+      group.runtimes.map((runtime) => runtime.connection_id),
+    ],
+  );
+  expect(ls).toEqual(machines);
+});
+
+test("grouping: a shared container's share is published once and every view and the CLI show it", async () => {
+  const world = service(sharedContainer);
+  const replica = browser(world.reply);
+  await replica.refresh();
+  const seen = expectAgreement(replica, sharedContainer);
+  const key = `connection:${shareCore.id}`;
+  const share: HostShare = {
+    shareId: "demo",
+    role: "owner",
+    access: "shared-account",
+    engine: "docker",
+  };
+  // The service published it on the host and its building, under one revision.
+  expect(seen.grouping.hosts.find((host) => host.key === key)?.share).toEqual(
+    share,
+  );
+  expect(
+    seen.grouping.groups.find((group) => group.host === key)?.share,
+  ).toEqual(share);
+  // No other host is shared.
+  expect(seen.grouping.hosts.filter((host) => host.share)).toHaveLength(1);
+  for (const view of ["hosts", "navigator", "desk", "board"] as const)
+    expect(seen.shares[view]).toEqual({ [key]: share });
+  expect(Object.keys(seen.shares.town)).toEqual([shareCore.id]);
+  expect(seen.shares.town[shareCore.id]).toContain("trusted teammates only");
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result.groups;
+  expect(
+    listed.flatMap((group: { key: string; share?: unknown }) =>
+      group.share ? [[group.key, group.share]] : [],
+    ),
+  ).toEqual([[key, share]]);
+  expect(await world.cli(["ls"])).toContain(
+    "Shared container demo (Docker) (Shared · shared account)",
+  );
+});
+
+/** Dev A's and Dev B's Worlds on one shared container, with a browser each. */
+async function twoSharingWorlds() {
+  const box = fakeContainer({ repositories: ["checkout-api"] });
+  const clock = { now: 50_000, elapsed: 50_000 };
+  const shareWorld = (world: string) => {
+    const scheduler = fakeScheduler();
+    const hosts = {
+      shared: (id: string) => id === shareCore.id,
+      generation: (id: string) => (id === shareCore.id ? 1 : null),
+      host: (id: string) => (id === shareCore.id ? box : null),
+    };
+    return {
+      scheduler,
+      source: (publish: () => void): ShareSource =>
+        shareSource(
+          {
+            scheduler,
+            now: () => clock.now,
+            elapsed: () => clock.elapsed,
+            watching: () => true,
+            publish,
+          },
+          hosts,
+          { world, keep: async () => {} },
+        ),
+    };
+  };
+  const sideA = shareWorld("a1b2c3d4e5f60718");
+  const sideB = shareWorld("b1b2c3d4e5f60718");
+  const a = service(
+    sharedContainer,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    sideA.source,
+  );
+  const b = service(
+    sharedContainer,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    sideB.source,
+  );
+  const replicaA = browser(a.reply);
+  const replicaB = browser(b.reply);
+  /** Each World's watch reads the file, then its browser takes the revision. */
+  const observe = async () => {
+    for (const [side, replica] of [
+      [sideA, replicaA],
+      [sideB, replicaB],
+    ] as const) {
+      await replica.refresh();
+      clock.now += SHARE_FILE_WATCH_MS;
+      clock.elapsed += SHARE_FILE_WATCH_MS;
+      await side.scheduler.fire();
+      await replica.refresh();
+    }
+  };
+  await observe();
+  return { box, a, b, replicaA, replicaB, observe };
+}
+
+/**
+ * share-world 2.5 and 2.6: one shared container's tasks file, read by Dev A's
+ * and Dev B's Worlds. Each World publishes the same tasks and owners as
+ * `share_tasks` with its own person; the navigator's task list and
+ * `herdr-world ls` read only that, so they agree, and which task is yours
+ * differs only by the World looking.
+ */
+test("share tasks: both Worlds publish one owner, and every view and the CLI agree", async () => {
+  const { box, a, b, replicaA, replicaB, observe } = await twoSharingWorlds();
+  const devB = replicaB.get().shareTasks!.me;
+  expect(devB).toEqual({ world: "b1b2c3d4e5f60718", name: "World b1b2c3" });
+  // Dev A creates a task and offers it to Dev B, through World's commands.
+  const shareTasks = a.world.shareTasks!;
+  expect(
+    await shareTasks.commands.submit({
+      id: "share-1",
+      entity: {
+        kind: "share_tasks",
+        connection_id: shareCore.id,
+        generation: 1,
+      },
+      field: "create",
+      expected: "",
+      value: {
+        title: "Fix the login form",
+        body: "",
+        repository: "checkout-api",
+      },
+    }),
+  ).toMatchObject({ state: "stored" });
+  const taskId = [...box.worktrees.keys()][0]!;
+  expect(
+    await shareTasks.commands.submit({
+      id: "share-2",
+      entity: {
+        kind: "share_task",
+        connection_id: shareCore.id,
+        generation: 1,
+        task_id: taskId,
+      },
+      field: "offer",
+      expected: "0",
+      value: devB,
+    }),
+  ).toMatchObject({ state: "stored" });
+  await observe();
+  /** What each view and the CLI of one World show of the shared tasks. */
+  const seen = async (world: typeof a, replica: typeof replicaA) => {
+    const navigator = shareTaskListOf(replica.get().shareTasks, shareCore.id);
+    const listed = JSON.parse(
+      await world.cli(["ls", "--json"]),
+    ).result.groups.find(
+      (group: { key: string }) => group.key === `connection:${shareCore.id}`,
+    ).share_tasks;
+    expect(listed.tasks).toEqual(navigator!.rows);
+    expect(await world.cli(["ls"])).toContain(
+      shareTaskLine(navigator!.rows[0]!),
+    );
+    return navigator!.rows;
+  };
+  const [forA] = await seen(a, replicaA);
+  const [forB] = await seen(b, replicaB);
+  // One owner, one offer, in both Worlds; "you" is each World's own.
+  for (const row of [forA, forB])
+    expect(row).toMatchObject({
+      owner: "World a1b2c3",
+      offeredTo: "World b1b2c3",
+    });
+  expect([forA?.mine, forA?.offeredToMe]).toEqual([true, false]);
+  expect([forB?.mine, forB?.offeredToMe]).toEqual([false, true]);
+  // Dev B accepts from the revision Dev B's view shows; both Worlds follow.
+  expect(
+    await b.world.shareTasks!.commands.submit({
+      id: "share-3",
+      entity: {
+        kind: "share_task",
+        connection_id: shareCore.id,
+        generation: 1,
+        task_id: taskId,
+      },
+      field: "accept",
+      expected: String(forB!.revision),
+      value: "",
+    }),
+  ).toMatchObject({ state: "stored" });
+  await observe();
+  const [afterA] = await seen(a, replicaA);
+  const [afterB] = await seen(b, replicaB);
+  expect(afterA).toMatchObject({
+    owner: "World b1b2c3",
+    mine: false,
+    offeredTo: null,
+  });
+  expect(afterB).toMatchObject({ owner: "World b1b2c3", mine: true });
+  // Each World's history names the person and World that acted.
+  expect(b.ledger.get().changes.at(-1)).toMatchObject({
+    command: "share.task.accept",
+    actor: { person: devB },
+  });
+});
+
+/**
+ * share-world 5.1: the share's drivers file, read by both Worlds. Each
+ * publishes the same driver as `share_drivers`; the browser replica holds
+ * exactly that, and `herdr-world ls` prints the line its own parser gives.
+ */
+test("share drivers: both Worlds publish one driver, and the replica and the CLI agree", async () => {
+  const { box, a, b, replicaA, replicaB, observe } = await twoSharingWorlds();
+  const paneOf = (replica: typeof replicaA) =>
+    replica
+      .get()
+      .connections.find((each) => each.connectionId === shareCore.id)!.snapshot!
+      .panes![0]!;
+  const terminal = String(paneOf(replicaA).terminal_id);
+  // The agent there is Dev A's: it runs a task of theirs.
+  const shareTasks = a.world.shareTasks!;
+  await shareTasks.commands.submit({
+    id: "share-1",
+    entity: { kind: "share_tasks", connection_id: shareCore.id, generation: 1 },
+    field: "create",
+    expected: "",
+    value: { title: "Fix it", body: "", repository: "checkout-api" },
+  });
+  const claim = await shareTasks.runs.claim(
+    { connection_id: shareCore.id, generation: 1 },
+    [...box.worktrees.keys()][0]!,
+    false,
+  );
+  await claim.started(terminal);
+  await observe();
+  const scopes: DriveScope[] = ["drive:prompt"];
+  const drive = (
+    world: typeof a,
+    expected: number,
+    change:
+      | { field: "take"; value: { scopes: DriveScope[] } }
+      | { field: "agree"; value: { to: Person; scopes: DriveScope[] } }
+      | { field: "release"; value: "" },
+  ) =>
+    world.world.shareDrivers!.commands.submit({
+      id: `drive-${change.field}-${expected}`,
+      entity: {
+        kind: "share_driver",
+        connection_id: shareCore.id,
+        generation: 1,
+        terminal,
+      },
+      expected: String(expected),
+      ...change,
+    });
+  const take = { field: "take", value: { scopes } } as const;
+  const seen = async (world: typeof a, replica: typeof replicaA) => {
+    const published = parseWorldShareDrivers(replica.get().shareDrivers)!;
+    const { terminals } = shareDriversOf(published, shareCore.id)!;
+    const me = replica.get().shareTasks!.me;
+    const listed = JSON.parse(
+      await world.cli(["ls", "--json"]),
+    ).result.groups.find(
+      (group: { key: string }) => group.key === `connection:${shareCore.id}`,
+    ).share_drivers;
+    expect(listed.terminals).toEqual(
+      terminals.map((entry) => ({
+        ...entry,
+        line: sharedTerminalLine(entry, me),
+      })),
+    );
+    const text = await world.cli(["ls"]);
+    for (const entry of terminals)
+      expect(text).toContain(sharedTerminalLine(entry, me));
+    if (!terminals.length) expect(text).not.toContain("Driving");
+    return terminals;
+  };
+  expect(await seen(a, replicaA)).toEqual([]);
+  expect(await drive(a, 0, take)).toMatchObject({ state: "stored" });
+  await observe();
+  const forA = await seen(a, replicaA);
+  expect(forA).toMatchObject([
+    { terminal, revision: 1, driver: { by: { name: "World a1b2c3" } } },
+  ]);
+  expect(await seen(b, replicaB)).toEqual(forA);
+  // Dev B is refused while Dev A drives, then until Dev A agrees.
+  expect(await drive(b, 1, take)).toMatchObject({
+    state: "refused",
+    detail: "World a1b2c3 is driving this terminal; one driver at a time.",
+  });
+  expect(await drive(a, 1, { field: "release", value: "" })).toMatchObject({
+    state: "stored",
+  });
+  await observe();
+  expect(await seen(b, replicaB)).toEqual([]);
+  expect(await drive(b, 0, take)).toMatchObject({ state: "refused" });
+  const devB = replicaB.get().shareTasks!.me;
+  expect(
+    await drive(a, 0, { field: "agree", value: { to: devB, scopes } }),
+  ).toMatchObject({ state: "stored" });
+  await observe();
+  const [agreed] = await seen(b, replicaB);
+  expect(await drive(b, agreed!.revision, take)).toMatchObject({
+    state: "stored",
+  });
+  await observe();
+  const [driven] = await seen(a, replicaA);
+  expect(await seen(b, replicaB)).toEqual([driven!]);
+  expect(await a.cli(["ls"])).toContain(
+    "World a1b2c3's agent, driven by World b1b2c3 (prompts)",
+  );
+  expect(b.ledger.get().changes.at(-1)).toMatchObject({
+    command: "share.driver.take",
+    actor: { person: devB },
+  });
+});
+
+/**
+ * share-world D15: a share between Dev A's and Dev B's Worlds. Each World
+ * publishes it as `shares` with its own role; every browser of a World and
+ * `herdr-world ls` read only that, so they agree through the offer, the
+ * join and Allow, a change of scopes, the revoke, and a join denied.
+ */
+test("shares: every browser and the CLI of both Worlds agree from offer to revoke", async () => {
+  const network = fakeNetwork();
+  const person = (fixture: Fixture, name: string) => {
+    const at = service(fixture);
+    const own = shareWorld(network, name, {
+      ledger: () => at.ledger,
+      publish: () => at.world.publishWorld(),
+    });
+    at.world.sharing.service = own.sharing;
+    const browsers = [browser(at.reply), browser(at.reply)];
+    /** The one value every browser and the CLI show, with the CLI's line. */
+    const seen = async () => {
+      const [first, second] = await Promise.all(
+        browsers.map(async (replica) => {
+          await replica.refresh();
+          return replica.get().shares!;
+        }),
+      );
+      expect(second).toEqual(first);
+      const listed = JSON.parse(await at.cli(["ls", "--json"])).result;
+      expect(listed.shares ?? []).toEqual(first);
+      for (const share of first!)
+        expect(await at.cli(["ls"])).toContain(publishedShareLine(share));
+      // The browser row and the CLI say where each share stands in one way.
+      const lines = (await at.cli(["ls"])).toLowerCase();
+      for (const row of shareRows(first))
+        expect(lines).toContain(row.status.toLowerCase());
+      // Rows put live shares first; each says what the CLI says of it.
+      expect(shareRows(first).map(({ status }) => status)).toEqual(
+        [...first!]
+          .sort(
+            (left, right) =>
+              Number(left.state === "revoked") -
+              Number(right.state === "revoked"),
+          )
+          .map(shareStatus),
+      );
+      return first!;
+    };
+    /** Where an invitation can go, as every browser has it from World. */
+    const invite = async () => {
+      const [first] = browsers;
+      await first!.refresh();
+      // Every browser and the CLI have the same targets from World.
+      for (const other of browsers) {
+        await other.refresh();
+        expect(other.get().shareInvite).toEqual(first!.get().shareInvite);
+      }
+      // The browsers show the targets World's own reply carries. The CLI
+      // makes no invitations, so `ls` doesn't print them.
+      const published = (await at.reply()) as WorldSnapshotResult;
+      expect(published.share_invite).toEqual(first!.get().shareInvite);
+      return first!.get().shareInvite!;
+    };
+    return { at, seen, invite, ...own };
+  };
+  const a = person(sharedContainer, DEV_A_WORLD);
+  const b = person(twoMachines, DEV_B_WORLD);
+  const submit = (side: typeof a, command: object) =>
+    side.at.world.sharing.service!.commands.submit(parseShareCommand(command)!);
+  expect([await a.seen(), await b.seen()]).toEqual([[], []]);
+  // Dev A started the container with internet access (D11).
+  a.container.network = "internet";
+
+  // World's service says where an invitation can go; the view sends that target.
+  const [target] = (await a.invite()).targets;
+  expect(target).toMatchObject({ connection_id: shareCore.id });
+  const made = await submit(a, {
+    id: "s-1",
+    entity: { kind: "shares" },
+    field: "create",
+    expected: "",
+    value: {
+      connection_id: target!.connection_id,
+      generation: target!.generation,
+      container_id: target!.container_id,
+      scopes: ["ask", "join"],
+      network: "internet",
+    },
+  });
+  // The link is in the command's answer only: never published, never listed.
+  expect(made.invite).toStartWith("web+herdrworld:join/hw2.");
+  const secret = made.invite!.split(".")[3]!;
+  expect(JSON.stringify(await a.at.reply())).not.toContain(secret);
+  expect(await a.at.cli(["ls", "--json"])).not.toContain(secret);
+  const [open] = await a.seen();
+  expect(open).toMatchObject({
+    role: "owner",
+    grant: "offered",
+    person: "invitation",
+    invite_expires_at: expect.any(Number),
+  });
+  expect(open!.pending).toBeUndefined();
+  // Once shared, the same container is offered to nobody else, in every view.
+  expect(await a.invite()).toMatchObject({ targets: [] });
+  await b.sharing.start();
+  expect(
+    await submit(b, {
+      id: "s-2",
+      entity: { kind: "shares" },
+      field: "accept",
+      expected: "",
+      value: { invite: made.invite },
+    }),
+  ).toMatchObject({ state: "stored" });
+  // Dev B waits; Dev A's every view shows who asks, by World fingerprint.
+  const [waiting] = await b.seen();
+  expect(waiting).toMatchObject({ role: "recipient", grant: "offered" });
+  expect(shareStatus(waiting!)).toContain("to allow");
+  const [asking] = await a.seen();
+  expect(asking!.pending).toMatchObject({
+    member: { name: "Dev B" },
+    endpoint: endpointFingerprint(b.endpoint),
+  });
+  expect(asking!.invite_expires_at).toBeUndefined();
+  expect(shareStatus(asking!)).toContain("wants to join");
+  expect(shareActions(asking!)).toMatchObject({ allow: true, deny: true });
+  expect(
+    await submit(a, {
+      id: "s-2b",
+      entity: { kind: "share", uid: asking!.uid },
+      field: "allow",
+      expected: String(asking!.revision),
+      value: "",
+    }),
+  ).toMatchObject({ state: "stored" });
+  await b.scheduler.fire();
+  const [atA] = await a.seen();
+  const [atB] = await b.seen();
+  for (const key of [
+    "uid",
+    "share_id",
+    "generation",
+    "scopes",
+    "grant",
+    "login_key",
+    "network",
+  ] as const)
+    expect(atB![key]).toEqual(atA![key]);
+  // The invitation said so, and both Worlds publish it.
+  expect(made.invite).toEndWith(".internet");
+  expect(atA!.network).toBe("internet");
+  expect(atA!.grant).toBe("accepted");
+  expect(atA!.login_key).toContain("SHA256:");
+  expect(atA!.pending).toBeUndefined();
+  expect(shareActions(atA!)).toMatchObject({ allow: false, deny: false });
+  // Each World names its own connection to the one container.
+  expect(atA!.connection_id).toBe(shareCore.id);
+  expect(atB!.connection_id).toBe(`shared-${atB!.uid}`);
+  expect([atA!.member?.name, atB!.member?.name]).toEqual(["Dev B", "Dev A"]);
+  // Each names the other World by its fingerprint, never the whole id.
+  expect([atA!.person, atB!.person]).toEqual([
+    endpointFingerprint(b.endpoint),
+    endpointFingerprint(a.endpoint),
+  ]);
+  for (const side of [a, b])
+    expect(await side.at.cli(["ls", "--json"])).not.toContain(
+      side === a ? b.endpoint : a.endpoint,
+    );
+
+  // Changed with the revision Dev A's view shows; Dev B's World asks.
+  await submit(a, {
+    id: "s-3",
+    entity: { kind: "share", uid: atA!.uid },
+    field: "network",
+    expected: String(atA!.revision),
+    value: "none",
+  });
+  const [lowered] = await a.seen();
+  await submit(a, {
+    id: "s-3b",
+    entity: { kind: "share", uid: atA!.uid },
+    field: "scopes",
+    expected: String(lowered!.revision),
+    value: ["ask"],
+  });
+  await b.sharing.start();
+  const [narrowed] = await a.seen();
+  expect(narrowed!.scopes).toEqual(["ask"]);
+  expect(narrowed!.network).toBe("none");
+  const [unopened] = await b.seen();
+  expect(unopened!.scopes).toEqual(["ask"]);
+  expect(unopened!.network).toBe("none");
+  // Accepted without join: the browser and the CLI both say so.
+  expect(shareStatus(unopened!)).toBe(
+    `Accepted; Dev A (World ${endpointFingerprint(a.endpoint)}) has not let you open the container`,
+  );
+  await submit(a, {
+    id: "s-4",
+    entity: { kind: "share", uid: atA!.uid },
+    field: "revoke",
+    expected: String(narrowed!.revision),
+    value: { container: "archive" },
+  });
+  expect(await a.seen()).toMatchObject([
+    { state: "revoked", grant: "revoked", generation: 2 },
+  ]);
+  // Each change is one settled history entry.
+  expect(a.at.ledger.get().changes.map(({ command }) => command)).toEqual([
+    "share.create",
+    "share.join",
+    "share.allow",
+    "share.network",
+    "share.scopes",
+    "share.revoke",
+  ]);
+  // Dev B's World records the changes it learned, the network among them.
+  expect(b.at.ledger.get().changes.map(({ command }) => command)).toContain(
+    "share.network",
+  );
+
+  // Shared again; Dev B opens the new link, and Dev A says no.
+  const [freeAgain] = (await a.invite()).targets;
+  const again = await submit(a, {
+    id: "s-5",
+    entity: { kind: "shares" },
+    field: "create",
+    expected: "",
+    value: {
+      connection_id: freeAgain!.connection_id,
+      generation: freeAgain!.generation,
+      container_id: freeAgain!.container_id,
+      scopes: ["ask"],
+      network: "internet",
+    },
+  });
+  await submit(b, {
+    id: "s-6",
+    entity: { kind: "shares" },
+    field: "accept",
+    expected: "",
+    value: { invite: again.invite },
+  });
+  const asked = (await a.seen()).find((share) => share.uid === again.uid);
+  expect(asked!.pending?.member.name).toBe("Dev B");
+  expect(
+    await submit(a, {
+      id: "s-7",
+      entity: { kind: "share", uid: again.uid },
+      field: "deny",
+      expected: String(asked!.revision),
+      value: "",
+    }),
+  ).toMatchObject({ state: "stored" });
+  const denied = (await a.seen()).find((share) => share.uid === again.uid);
+  expect(denied).toMatchObject({ grant: "offered", person: "invitation" });
+  expect(denied!.pending).toBeUndefined();
+  expect(denied!.invite_expires_at).toBeUndefined();
+  expect(shareActions(denied!)).toMatchObject({
+    allow: false,
+    inviteAgain: true,
+  });
+  await b.scheduler.fire();
+  expect(
+    (await b.seen()).find((share) => share.uid === again.uid),
+  ).toMatchObject({ state: "revoked" });
+  expect(a.at.ledger.get().changes.at(-1)?.command).toBe("share.deny");
+  await b.sharing.stop();
+});
+
+/**
+ * R2-B8: revoked shares stay stored for good, but `world.snapshot` carries
+ * only the live ones and the most recently revoked; every browser and the CLI
+ * show that same window and the count of the older ones, which
+ * `world.shares.revoked` still reads from storage.
+ */
+test("shares: past the recent window, older revoked shares leave the snapshot but stay stored and readable", async () => {
+  const at = service(sharedContainer);
+  const own = shareWorld(fakeNetwork(), DEV_A_WORLD, {
+    ledger: () => at.ledger,
+    publish: () => at.world.publishWorld(),
+  });
+  at.world.sharing.service = own.sharing;
+  const uid = (n: number) => `s-${String(n).padStart(26, "0")}`;
+  const stored = RECENT_REVOKED_SHARES + 5;
+  for (let n = 1; n <= stored; n += 1) {
+    own.clock.now = n;
+    await own.shares.put(0, {
+      ...acceptedShare(),
+      uid: uid(n),
+      shareId: `old-${n}`,
+      generation: 2,
+      state: "revoked",
+      grant: { ...acceptedShare().grant, state: "revoked" },
+    });
+  }
+  const windows = [browser(at.reply), browser(at.reply)];
+  const shown = await Promise.all(
+    windows.map(async (replica) => {
+      await replica.refresh();
+      return replica.get();
+    }),
+  );
+  expect(shown[1]!.shares).toEqual(shown[0]!.shares);
+  expect(shown[0]!.shares).toHaveLength(RECENT_REVOKED_SHARES);
+  for (const replica of shown) expect(replica.sharesOlderRevoked).toBe(5);
+  const listed = JSON.parse(await at.cli(["ls", "--json"])).result;
+  expect(listed.shares).toEqual(shown[0]!.shares);
+  expect(listed.shares_older_revoked).toBe(5);
+  expect(await at.cli(["ls"])).toContain(olderRevokedLine(5));
+  // Nothing left storage, and the older ones are one read away.
+  expect(own.shares.list()).toHaveLength(stored);
+  const older = own.sharing.olderRevoked(0);
+  expect(older.total).toBe(5);
+  expect(older).not.toHaveProperty("next");
+  const everyUid = [
+    ...shown[0]!.shares!.map((share) => share.uid),
+    ...older.shares.map((share) => share.uid),
+  ];
+  expect(new Set(everyUid).size).toBe(stored);
+  expect(older.shares.every((share) => share.state === "revoked")).toBe(true);
+});
+
+/**
+ * share-world D2 and D11: the container engine is the source of record for the
+ * shared containers and the image build; World reads it after each action and
+ * publishes it as `share_containers`. Every browser (a second Settings window
+ * included) and `herdr-world ls` read only that, so they agree before and
+ * after an action, and none keeps a list of its own. The real handlers run,
+ * over a fake engine (R2-B2).
+ */
+function shareContainersViews(at: ReturnType<typeof service>) {
+  const windows = [browser(at.reply), browser(at.reply)];
+  return async () => {
+    const [first, second] = await Promise.all(
+      windows.map(async (replica) => {
+        await replica.refresh();
+        return replica.get().shareContainers;
+      }),
+    );
+    expect(second).toEqual(first);
+    const listed = JSON.parse(await at.cli(["ls", "--json"])).result;
+    expect(listed.share_containers).toEqual(
+      first && (first.containers.length || first.retained.length)
+        ? first
+        : undefined,
+    );
+    const human = await at.cli(["ls"]);
+    for (const container of first?.containers ?? [])
+      expect(human).toContain(shareContainerLine(container));
+    for (const volume of first?.retained ?? [])
+      expect(human).toContain(retainedLine(volume));
+    const more = first ? omittedLine(first) : null;
+    if (more) expect(human).toContain(more);
+    return first;
+  };
+}
+
+test("share containers: every browser, a second Settings window and the CLI show one inventory that follows each action", async () => {
+  const at = service(sharedContainer);
+  const docker = fakeDocker();
+  const containers = createContainers({
+    run: docker.run,
+    homeDir: "/home/example",
+    publish: () => at.world.publishWorld(),
+  });
+  at.world.sharing.containers = containers.inventory;
+  const seen = shareContainersViews(at);
+  // Nothing is published until World has looked at the engines.
+  expect(await seen()).toBeUndefined();
+  await containers.handle("world.containers.list", {});
+  expect(await seen()).toMatchObject({
+    containers: [],
+    unavailable: [{ engine: "podman" }],
+    images: [{ engine: "docker", built: true }],
+  });
+  const started = (await containers.handle("world.containers.start", {
+    engine: "docker",
+    share_id: "demo",
+    access: "shared-account",
+    logins: [LOGIN_KEY],
+    network: "internet",
+  })) as { container: { id: string; name: string } };
+  const target = {
+    engine: "docker",
+    name: started.container.name,
+    id: started.container.id,
+  };
+  await containers.handle("world.containers.list", {});
+  expect((await seen())?.containers).toMatchObject([
+    {
+      id: started.container.id,
+      share_id: "demo",
+      state: "running",
+      network: "internet",
+    },
+  ]);
+  // The person stops the container in one window: the engine says so, World
+  // reads it back, and the other window and the CLI show it at once.
+  await containers.handle("world.containers.stop", target);
+  await containers.handle("world.containers.list", {});
+  expect((await seen())?.containers[0]?.state).toBe("stopped");
+  // Removed: the container goes, and its kept workspace is listed with the
+  // way to remove it, the same in every view.
+  await containers.handle("world.containers.destroy", target);
+  await containers.handle("world.containers.list", {});
+  expect(await seen()).toMatchObject({
+    containers: [],
+    retained: [{ share_id: "demo", volume: started.container.name }],
+  });
+  // Made again under the same name: another id, so an old confirmation
+  // cannot name it.
+  const again = (await containers.handle("world.containers.start", {
+    engine: "docker",
+    share_id: "demo",
+    access: "shared-account",
+    logins: [LOGIN_KEY],
+  })) as { container: { id: string } };
+  expect(again.container.id).not.toBe(started.container.id);
+  await expect(
+    containers.handle("world.containers.stop", target),
+  ).rejects.toThrow("removed and made again since you looked");
+  await containers.handle("world.containers.list", {});
+  expect((await seen())?.containers).toMatchObject([
+    { id: again.container.id, state: "running" },
+  ]);
+  await containers.stop();
+});
+
+test("share containers: up to 200 engine rows are all published; past that every view shows the same first 200 and says how many more", async () => {
+  for (const count of [200, 201]) {
+    const at = service(sharedContainer);
+    const rows = Array.from({ length: count }, (_, at) => {
+      const id = at.toString(16).padStart(64, "0");
+      return JSON.stringify({
+        ID: id,
+        Names: `herdr-world-share-box-${String(count - at).padStart(3, "0")}`,
+        Labels: `herdr-world.share=box-${at},herdr-world.access=shared-account`,
+        Image: "localhost/herdr-world-pair-box:dev",
+        State: "running",
+        Status: "Up",
+      });
+    });
+    const containers = createContainers({
+      homeDir: "/home/example",
+      publish: () => at.world.publishWorld(),
+      run: async (argv) => {
+        if (argv[0] !== "docker")
+          throw Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" });
+        const [, verb] = argv;
+        if (verb === "info")
+          return {
+            code: 0,
+            stdout: JSON.stringify({ SecurityOptions: [] }),
+            stderr: "",
+          };
+        if (verb === "ps")
+          return { code: 0, stdout: rows.join("\n"), stderr: "" };
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    });
+    at.world.sharing.containers = containers.inventory;
+    await containers.handle("world.containers.list", {});
+    const shown = await shareContainersViews(at)();
+    expect(shown?.containers).toHaveLength(200);
+    expect(shown?.omitted).toEqual({ containers: count - 200, retained: 0 });
+    // The same first rows in a fixed order, whatever order the engine used.
+    const names = shown?.containers.map(({ name }) => name) ?? [];
+    expect(names).toEqual([...names].sort());
+    expect(names[0]).toBe("herdr-world-share-box-001");
+    await containers.stop();
   }
 });
 
@@ -3145,6 +4087,210 @@ test("agent order: one World command reorders Spaces' agents; every browser and 
   expect(spaces(first)).toEqual(reversed);
   // Topology itself was never written: the order is World's own fact.
   expect(world.writes).toEqual([]);
+});
+
+// Container engine (share-world D13): the engine chosen for shared containers
+// is World's own setting; one setting command changes it, every browser
+// replica and the published snapshot show it, the CLI's history records it,
+// and a value that is not an engine is refused.
+test("container engine: one World command chooses it; every browser and the CLI agree", async () => {
+  const world = service(twoMachines);
+  const first = browser(world.reply);
+  await first.refresh();
+  const shown = (replica: ReturnType<typeof browser>) =>
+    parseContainerEngine(
+      replica.get().uiSettings?.ui[CONTAINER_ENGINE_SETTING_KEY],
+    );
+  expect(shown(first)).toBeNull();
+
+  const record = await world.world.settingCommands.submit({
+    id: "eng-1",
+    entity: { kind: "setting", key: "containerEngine" },
+    field: "value",
+    expected: null,
+    value: "podman",
+  });
+  expect(record).toMatchObject({
+    state: "stored",
+    before: null,
+    observed: "podman",
+  });
+  const second = browser(world.reply);
+  await Promise.all([first.refresh(), second.refresh()]);
+  expect(shown(first)).toBe("podman");
+  expect(shown(second)).toBe("podman");
+  expect((await world.reply()).ui_settings).toMatchObject({
+    ui: { containerEngine: "podman" },
+  });
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toEqual([
+    "Container engine unset → Podman",
+  ]);
+  // A value that is no engine is not a command.
+  expect(() =>
+    parseSettingCommand({
+      id: "eng-2",
+      entity: { kind: "setting", key: "containerEngine" },
+      field: "value",
+      expected: "podman",
+      value: "lxc",
+    }),
+  ).toThrow("invalid World setting command");
+  // Topology itself was never written.
+  expect(world.writes).toEqual([]);
+});
+
+// Sharing (share-world D16): whether this World shares containers with
+// people is World's own setting, off until one World command turns it on;
+// every browser replica and the published snapshot show it, the CLI's
+// history records it, and a value other than on or off is refused.
+test("sharing: off until one World command turns it on; every browser and the CLI agree", async () => {
+  const world = service(twoMachines);
+  const first = browser(world.reply);
+  await first.refresh();
+  const shown = (replica: ReturnType<typeof browser>) =>
+    sharingOn(replica.get().uiSettings?.ui);
+  expect(shown(first)).toBe(false);
+
+  const record = await world.world.settingCommands.submit({
+    id: "share-1",
+    entity: { kind: "setting", key: "sharing" },
+    field: "value",
+    expected: null,
+    value: "on",
+  });
+  expect(record).toMatchObject({
+    state: "stored",
+    before: null,
+    observed: "on",
+  });
+  const second = browser(world.reply);
+  await Promise.all([first.refresh(), second.refresh()]);
+  expect(shown(first)).toBe(true);
+  expect(shown(second)).toBe(true);
+  expect((await world.reply()).ui_settings).toMatchObject({
+    ui: { sharing: "on" },
+  });
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toEqual(["Sharing off → on"]);
+  expect(() =>
+    parseSettingCommand({
+      id: "share-2",
+      entity: { kind: "setting", key: "sharing" },
+      field: "value",
+      expected: "on",
+      value: true,
+    }),
+  ).toThrow("invalid World setting command");
+  expect(world.writes).toEqual([]);
+});
+
+/**
+ * share-world D18: the direct-connection library's status is one published
+ * value (`share_net`); Settings installs it through one `world.command`,
+ * recorded in history and refused while sharing is off, and every browser,
+ * the published reply and `herdr-world share-net status` show the same
+ * status at each step. The real library runs over a scratch data folder and
+ * a synthetic pinned download.
+ */
+test("direct connections: one published status; one World command installs it; every browser and the CLI agree", async () => {
+  const at = service(twoMachines);
+  const dataRoot = mkdtempSync(join(tmpdir(), "share-netlib-cross-"));
+  try {
+    const file = new TextEncoder().encode("synthetic library");
+    const tgz = tarball([{ name: "package/iroh.test-x64.node", body: file }]);
+    const pin = pinFor(tgz, file);
+    let release!: () => void;
+    const downloaded = new Promise<void>((resolve) => (release = resolve));
+    const library = createDirectNetLibrary({
+      platform: "linux",
+      arch: "x64",
+      libc: () => "gnu",
+      dataRoot,
+      pin,
+      fetch: async () => {
+        await downloaded;
+        return new Response(tgz);
+      },
+      dlopen: () => ({ Endpoint() {} }),
+      changed: () => at.world.publishWorld(),
+    });
+    let sharing = false;
+    const commands = createShareNetCommands({
+      library,
+      enabled: async () => sharing,
+      history: shareHistory({
+        ledger: () => at.ledger,
+        now: () => 0,
+        log() {},
+      }),
+      scheduler: { schedule: () => ({ cancel() {} }) },
+      log() {},
+    });
+    const path = join(dataRoot, "lib", "iroh-1.2.0", pin.file);
+    at.world.sharing.net = {
+      library,
+      commands,
+      published: () => publishedDirectNet(library.status(), { pin, path }),
+    };
+    at.world.publishWorld();
+    const windows = [browser(at.reply), browser(at.reply)];
+    const seen = async () => {
+      const [first, second] = await Promise.all(
+        windows.map(async (replica) => {
+          await replica.refresh();
+          return replica.get().shareNet;
+        }),
+      );
+      expect(second).toEqual(first);
+      expect(((await at.reply()) as WorldSnapshotResult).share_net).toEqual(
+        first,
+      );
+      const listed = JSON.parse(
+        await at.cli(["share-net", "status", "--json"]),
+      ).result;
+      expect(listed).toEqual(first);
+      expect(await at.cli(["share-net", "status"])).toBe(directNetLine(first!));
+      return first!;
+    };
+    expect(await seen()).toMatchObject({
+      state: "missing",
+      version: "1.2.0",
+      manual: { file: pin.file, sha256: pin.sha256, path },
+    });
+    const install = (id: string) =>
+      commands.submit(
+        parseShareNetCommand({
+          id,
+          entity: { kind: "share_net" },
+          field: "install",
+        })!,
+      );
+    // Sharing is off: refused, unrecorded, nothing changes anywhere.
+    expect(await install("net-1")).toMatchObject({ state: "refused" });
+    expect(await seen()).toMatchObject({ state: "missing" });
+    sharing = true;
+    expect(await install("net-2")).toMatchObject({ state: "stored" });
+    expect(await seen()).toMatchObject({ state: "installing" });
+    release();
+    await commands.settled();
+    expect(await seen()).toMatchObject({
+      state: "ready",
+      detail: "Direct connections are ready.",
+    });
+    const history = JSON.parse(await at.cli(["history", "--json"])).result as {
+      summary: string;
+    }[];
+    expect(history.map((change) => change.summary)).toEqual([
+      "Installed direct connections (iroh 1.2.0)",
+    ]);
+  } finally {
+    rmSync(dataRoot, { recursive: true, force: true });
+  }
 });
 
 /**
