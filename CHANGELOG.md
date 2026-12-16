@@ -7,6 +7,22 @@ are optional because the merged PR history records their source. New entries arr
 fragments under [changes/](changes/README.md) and are added here when a stable release is
 prepared.
 
+## [0.4.1](https://github.com/IvoryHeart/herdr-world/compare/v0.4.0...v0.4.1) (2026-12-15)
+
+
+### Features
+
+* the website film shows Town's buildings ([#1789](https://github.com/IvoryHeart/herdr-world/issues/1789)) ([fd77a3c](https://github.com/IvoryHeart/herdr-world/commit/fd77a3c3fbdee2f21ecd2f47a3b5b17aceeb74bd))
+
+
+### Bug Fixes
+
+* document and verify Homebrew formula trust ([#1826](https://github.com/IvoryHeart/herdr-world/issues/1826)) ([c85371e](https://github.com/IvoryHeart/herdr-world/commit/c85371e5179db2cb2816dd008ad1274e8c31ce4f))
+* isolate App shell from agent status revisions ([#1778](https://github.com/IvoryHeart/herdr-world/issues/1778)) ([812a3da](https://github.com/IvoryHeart/herdr-world/commit/812a3da405d2c9f4755154af061d8d1a318bdaf0))
+* mark cached topology stale when event subscriptions close ([#1781](https://github.com/IvoryHeart/herdr-world/issues/1781)) ([a912ff2](https://github.com/IvoryHeart/herdr-world/commit/a912ff2f38423f335eeb18977404a6f97654e671))
+* redraw Town after the browser loses its GPU context ([#1816](https://github.com/IvoryHeart/herdr-world/issues/1816)) ([adc546e](https://github.com/IvoryHeart/herdr-world/commit/adc546e83f15fb456872c88e1392adc66002b9a4))
+* remove Ranger catalogue highlight.js deprecations ([#1828](https://github.com/IvoryHeart/herdr-world/issues/1828)) ([0bd50ff](https://github.com/IvoryHeart/herdr-world/commit/0bd50ffb7a7025fb0ab776a76ff8594bf96bf67c))
+
 ## [0.4.0](https://github.com/IvoryHeart/herdr-world/compare/v0.3.8-rc.1...v0.4.0) (2026-12-07)
 
 ### Added
