@@ -9,7 +9,8 @@
  */
 export class TownHostRect {
   private rect: DOMRect | null = null;
-  private client: { width: number; height: number } | null = null;
+  private client: { width: number; height: number; cover: number } | null =
+    null;
   private readonly stop: () => void;
 
   constructor(private readonly host: HTMLElement) {
@@ -44,12 +45,25 @@ export class TownHostRect {
     return (this.rect ??= this.host.getBoundingClientRect());
   }
 
-  /** The host's client width and height, read again after it resized. */
-  clientSize(): { width: number; height: number } {
-    return (this.client ??= {
-      width: this.host.clientWidth,
-      height: this.host.clientHeight,
-    });
+  /**
+   * The host's client width and height, read again after it resized, and
+   * `cover`: how far the top bar reaches over the host when it floats over
+   * the page (Zen, or a view's Back, where it slides in from the top), in CSS
+   * pixels; 0 while it sits above the host. Entering or leaving either
+   * resizes the host, which reads it again.
+   */
+  clientSize(): { width: number; height: number; cover: number } {
+    if (!this.client) {
+      const bar = document.querySelector<HTMLElement>(".topbar.is-zen");
+      this.client = {
+        width: this.host.clientWidth,
+        height: this.host.clientHeight,
+        cover: bar
+          ? Math.max(0, Math.ceil(bar.offsetHeight - this.get().top))
+          : 0,
+      };
+    }
+    return this.client;
   }
 
   /** Read again next time: the host's surroundings changed. */
