@@ -419,17 +419,16 @@ async function registerDomTests() {
     },
   );
 
-  test("an open chooser with no current replacement still refuses its retired client before uploading", async () => {
+  test("four files selected during a socket outage still upload to their admitted HTTP runtime", async () => {
     const h = await pickerHarness();
     h.retire();
-    await h.choose();
-    expect(h.requests).toHaveLength(0);
-    expect(h.errors).toEqual(["connection changed during upload"]);
-    expect(
-      h.container.querySelector<HTMLElement>(".attachment-chip")?.dataset
-        .status,
-    ).toBe("failed");
-    expect(h.textarea().value).toBe("");
+    const files = sixFiles().slice(0, 4);
+    await h.choose(files);
+    expect(h.requests).toHaveLength(4);
+    expect(h.errors).toEqual([]);
+    for (const file of files)
+      expect(h.textarea().value).toContain("/synthetic/" + file.name);
+    expect(h.sent).toEqual([]);
   });
 
   const sixFiles = () =>

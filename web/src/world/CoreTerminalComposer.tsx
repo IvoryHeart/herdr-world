@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import { TerminalComposer } from "../components/TerminalComposer";
 import { chatKeyRows } from "../components/chat/chatKeys";
@@ -46,7 +46,6 @@ export function CoreTerminalComposer({
   const [mode, setMode] = useState<TerminalInputMode>(readTerminalInputMode);
   const [requested, setRequested] = useState(false);
   const keyRows = useMemo(() => chatKeyRows(), []);
-  const current = useRef(true);
   const { connectionId, generation, address } = target;
   useEffect(
     () =>
@@ -59,20 +58,10 @@ export function CoreTerminalComposer({
       ),
     [connectionId, generation, address],
   );
-  // The draft outlives this composer: the core connection's generation holds
-  // its scope (useCoreTerminalDrafts), so closing, reopening or a lost stream
-  // keep it.
-  useEffect(() => {
-    current.current = true;
-    return () => {
-      current.current = false;
-    };
-  }, [connectionId, generation]);
   const upload: UploadTarget = useMemo(
     () => ({
       connectionId,
       serverRuntimeGeneration: generation,
-      isCurrent: () => current.current,
     }),
     [connectionId, generation],
   );

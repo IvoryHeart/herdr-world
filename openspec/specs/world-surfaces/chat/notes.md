@@ -5,7 +5,7 @@
 **Surfaces:**
 
 - Inspector Chat opens from agent activation, Needs you, peek Open chat and resource tabs.
-- The composer offers attachments, slash commands, explicit Send and harness menu/key controls.
+- The composer offers attachments, slash commands, explicit Send and harness menu/key controls. Attachments use the captured host and runtime generation over HTTP, even during a browser socket reconnect. If the host really changes generation, reopen the same conversation and use **Retry** on a failed attachment. Its file is retained for the same connection, terminal, pane and session, while the draft and successful paths remain generation-qualified.
 - Phone Chat uses the same draft and captured prompt flows without a second terminal key bar.
 - TUI/core require a readable supported conversation; guessed Codex history is read-only.
 
@@ -20,7 +20,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 - `server/src/adapters/agent-input.ts`, `server/src/adapters/herdr-runtime.ts`, `server/src/adapters/agent-input.test.ts`
 - `server/src/service/rpc-dispatch.ts`, `server/src/service/terminal-input.test.ts`
 - `web/src/terminalComposer.ts`, `web/src/terminalPaste.ts`
-- `web/src/attachmentUploads.ts`
+- `web/src/attachmentUploads.ts`, `web/src/components/useComposerAttachments.ts`, `web/src/terminalImageUpload.ts`, `web/src/components/chat/ChatComposer.tsx` (qualified HTTP uploads and explicit attachment retry)
 - `web/src/components/AgentChat.tsx`, `web/src/components/AgentChat.css`, `web/src/components/ChatSessionTools.tsx` — Chat's first load also reads the summary without the harness menu, so the message box arrives with the messages instead of waiting for Herdr's screen read (#1800); the menu-aware read replaces it, and the service still refuses a message while a menu is open
 - `web/src/components/ConversationMinimap.tsx`, `web/src/components/ConversationMinimap.css` — only the hover magnification (`--mark-magnify`) eases; a new message or scroll changes the marks at once, because easing them gave the rail its own layers and repainted the page behind it on every new message (#1746). The rail follows the in-view marks after layout, through its track's resize observer, so a new message forces no layout. It glides to them only for a move of more than 16px; a mark or two (a new message at the end) moves the track at once, because a glide redraws the page for several frames and gave the first new message in a full window 50–60 ms frames on CI's software renderer. The rail itself keeps one composited layer for good (`will-change: transform`), so a new message re-rasters the rail, not the conversation under it; unlike #1746's eased layers it is never created or dropped while a message arrives (#1795). `ConversationMinimap.test.ts` covers both; `AgentHistoryChat.styles.test.ts` covers the layers.
 - `web/src/components/InspectorChat.tsx`; files agents share: [Shared files](#shared-files)
@@ -44,7 +44,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 - `server/src/agent/pending-prompt-captured.test.ts`
 - `server/src/herdr-core/delivery.test.ts`
 - `web/src/world/WorldInspectorChatWorktree.test.ts`
-- `web/src/components/TerminalComposer.uploads.test.ts`
+- `web/src/components/TerminalComposer.uploads.test.ts`, `web/src/components/TerminalComposer.chat.test.ts`, `web/src/terminalImageUpload.test.ts`
 
 **Pitfalls:**
 

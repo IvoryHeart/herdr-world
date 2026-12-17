@@ -160,6 +160,8 @@ class FixtureUploadRequest {
     return this.headers;
   }
   send(body: Blob) {
+    if (this.url.searchParams.get("connection_generation") !== "1")
+      throw new Error("Upload must name the fixture's runtime generation");
     this.upload.onprogress?.({
       loaded: Math.floor(body.size / 2),
       total: body.size,
@@ -174,7 +176,7 @@ class FixtureUploadRequest {
       answer: (ok) => {
         this.status = ok ? 200 : 507;
         this.headers =
-          "content-type: application/json\r\nx-herdr-connection-id: test\r\nx-herdr-connection-generation: null";
+          "content-type: application/json\r\nx-herdr-connection-id: test\r\nx-herdr-connection-generation: 1";
         this.response = new Blob([
           JSON.stringify(
             ok ? { path: `/uploads/${filename}` } : { error: "disk full" },
@@ -338,7 +340,7 @@ async function run() {
   bridge.connection = () => ({
     connectionId: "test",
     generation: 1,
-    serverRuntimeGeneration: null,
+    serverRuntimeGeneration: 1,
     isCurrent: () => true,
     acceptsServerGeneration: () => true,
     call: async (method: string, params: Record<string, unknown> = {}) => {
