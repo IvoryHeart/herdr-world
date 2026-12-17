@@ -498,14 +498,17 @@ async function view(name: string) {
   const mounted = select.value === "town" ? null : (town()?.mounts ?? 0);
   select.value = name;
   select.dispatchEvent(new Event("change", { bubbles: true }));
-  // Navigation updates the URL before React commits. Release held creation
-  // replies only once the destination view has rendered and run its effects.
+  // Closing an Inspector may still be removing its Back guard. In that case
+  // the view commits before pushRoute can install its URL. Creation starts
+  // only after that traversal and the destination's effects have completed.
   await until(
     () =>
       document
         .querySelector(".world-foundation-shell")
         ?.getAttribute("data-view") === name &&
-      document.documentElement.getAttribute("data-world-view") === name,
+      document.documentElement.getAttribute("data-world-view") === name &&
+      location.pathname === `/${name}` &&
+      !isBackPending(),
     `Committed ${name} view`,
   );
   // Leaving another view mounts Town afresh. Let it start and draw before

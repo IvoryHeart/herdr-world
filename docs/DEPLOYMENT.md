@@ -327,7 +327,20 @@ For 0.2.0 and newer releases, install the same version through Homebrew on macOS
 or Linux, or npm on any supported desktop platform:
 
 ```bash
+brew trust --formula IvoryHeart/tap/herdr-world IvoryHeart/tap/herdr-world-rc
 brew install IvoryHeart/tap/herdr-world
+```
+
+Homebrew formula definitions execute Ruby with your user privileges. Run the trust
+step only if you accept both IvoryHeart formulas, including their future updates.
+Homebrew loads the RC formula for stable's conflict check; it does not install RC.
+This grants formula trust rather than whole-tap trust. See
+[Homebrew's trust policy](https://docs.brew.sh/Tap-Trust). Run `brew update` if
+`brew trust` is unavailable. Choose standalone or npm if you decline this trust.
+
+For npm instead:
+
+```bash
 npm install --global @ivoryheart/herdr-world
 ```
 
@@ -342,15 +355,18 @@ replaced. `HERDR_WORLD_SKIP_HERDR=1` skips this. This applies to Apple Silicon,
 Intel and Linux. No Intel source build is needed. Add `~/.local/bin` to `PATH`
 for direct `hc` use. npm leaves the runtime to you (see
 [Herdr installation and upgrades](#herdr-installation-and-upgrades)) and starts
-none. For an existing installation, stop the old World process
-before upgrading the channel.
+none. After the formula trust step, update Homebrew installations with
+`brew update && brew upgrade IvoryHeart/tap/herdr-world`. A managed World service
+restarts on the new version and preserves settings/data; stop a manually started
+World process before upgrading, then start it again.
 
 For a release candidate, request its exact version. The standalone installer
 accepts `HERDR_WORLD_VERSION=X.Y.Z-rc.N`, npm accepts
 `@ivoryheart/herdr-world@X.Y.Z-rc.N`, and Homebrew uses
 `IvoryHeart/tap/herdr-world-rc` after the reviewed RC Formula PR merges.
-Homebrew's RC and stable Formulae conflict, so uninstall the stable Formula before
-installing the RC. Candidates do not replace the stable GitHub Latest release or
+Use the same two-formula trust step for RC installs and upgrades. Homebrew's RC
+and stable Formulae conflict, so uninstall the stable Formula before installing
+the RC (or RC before returning to stable). Candidates do not replace the stable GitHub Latest release or
 npm `latest` tag.
 
 This foundation starts with fresh World state. It uses

@@ -82,14 +82,13 @@ import {
   islesStatsAtStart,
 } from "./islesStats";
 import { createIslesWeather } from "./islesWeather";
+import { islesQuality, subscribeIslesQuality } from "./visualQuality";
 import {
   IslesFrameWatch,
   islesFrameSample,
   ISLES_QUALITY_PROFILES,
   type IslesQualityProfile,
-  islesQuality,
-  subscribeIslesQuality,
-} from "./visualQuality";
+} from "./visualQualityWatch";
 import {
   AMBIENT_AWAKE_MS,
   AMBIENT_FRAME_MS,

@@ -1,3 +1,4 @@
+import { refreshFactoryReviewer } from "./reviewer-profile-upgrade";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, readFileSync } from "node:fs";
@@ -34,6 +35,7 @@ export function importLegacyProfiles(
     document = parseProfilesDocument(
       JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(contents)),
     );
+    document.profiles = document.profiles.map(refreshFactoryReviewer);
   }
   db.exec("BEGIN IMMEDIATE");
   try {

@@ -18,6 +18,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { basename, delimiter, join, resolve } from "node:path";
 import { contentKey } from "./ci-content-key";
 import { VERIFIED_HERDR_VERSION } from "../server/src/herdr/release";
+import {
+  assertNoHighlightDeprecations,
+  assertRangerCatalogue,
+} from "./testing/ranger-catalogue";
 
 const repository = "IvoryHeart/herdr-world";
 
@@ -323,6 +327,7 @@ export async function exerciseRuntime(
   previousCookie?: string,
   cookieStatus = 200,
   args: string[] = [],
+  rangerVersion?: string,
 ) {
   const child = Bun.spawn([binary, ...args], {
     cwd,
@@ -395,6 +400,14 @@ export async function exerciseRuntime(
       (await request(asset, { headers: { Cookie: cookie } })).status,
       200,
     );
+    if (rangerVersion) {
+      const health = await request("/api/health", {
+        headers: { Cookie: cookie },
+      });
+      assert.equal(health.status, 200);
+      assert.equal((await health.json()).version, rangerVersion);
+      await assertRangerCatalogue(base, cookie);
+    }
     return cookie;
   } finally {
     clearTimeout(timeout);
@@ -410,7 +423,8 @@ export async function exerciseRuntime(
     await child.exited;
     clearTimeout(deadline);
     await output;
-    await errors;
+    const stderr = await errors;
+    if (rangerVersion) assertNoHighlightDeprecations(`${stdout}\n${stderr}`);
   }
 }
 
@@ -573,9 +587,13 @@ async function verify() {
       join(fresh, "server", executable),
       fresh,
       freshState.env,
+      undefined,
+      200,
+      [],
+      version,
     );
     report.cases.push(
-      "fresh plugin install, authenticated runtime and embedded assets without Bun",
+      "fresh plugin install, authenticated runtime, embedded assets and real Ranger catalogue without highlight.js deprecations or Bun",
     );
 
     const upgrade = join(root, "upgrade");

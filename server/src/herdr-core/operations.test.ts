@@ -941,9 +941,11 @@ describe("a core's rooms: Herdr's shared layout, else working folders", () => {
         spaces: Array<{ name: string; folder?: string; tabs: unknown[] }>;
       }
     ).spaces;
-    // Herdr names each from its folder; World writes no placeholder.
+    // Herdr names each from its folder; World writes no placeholder. The
+    // folder room's shell came along with its desk (#1841); the main room
+    // had none.
     expect(spaces.map((s) => [s.name, s.folder, s.tabs.length])).toEqual([
-      ["", "/srv/example/api", 1],
+      ["", "/srv/example/api", 2],
       ["", "/tmp/example", 1],
     ]);
   });

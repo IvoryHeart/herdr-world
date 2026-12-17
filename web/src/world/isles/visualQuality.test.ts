@@ -1,11 +1,10 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { worldLocalStorage } from "../../browserStorage";
+import { IslesFrameWatch, islesFrameSample } from "./visualQualityWatch";
 import {
   ISLES_QUALITY_KEY,
-  IslesFrameWatch,
   islesAutoLabel,
-  islesFrameSample,
   islesQuality,
   islesQualityChoice,
   resetIslesQualityForTest,

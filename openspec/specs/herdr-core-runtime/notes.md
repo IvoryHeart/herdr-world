@@ -45,8 +45,11 @@
 - `server/src/herdr-core/watch-params.ts` (the watch's observer attach and its
   reply check, the owner of the `core-watch-interactive` and
   `core-watch-unconfirmed` mutation controls)
-- `server/src/herdr-core/operations.ts`, `server/src/herdr-core/operations.test.ts`
-  (launch placement)
+- `server/src/herdr-core/operations.ts`, `server/src/herdr-core/launch-placement.ts`,
+  `server/src/herdr-core/operations.test.ts` (launch placement);
+  `server/src/rpc/world-create.ts` (a core **Terminal** is a
+  placed desk); `server/src/world/core-desk-start.test.ts` (a desk started in a
+  core space or folder room, through the snapshot into Town's rooms and desks)
 - `server/src/herdr-core/run-params.ts` (shared host-native absolute folder
   validation for projection and launch; drive and UNC paths)
 - `server/src/herdr-core/layout.ts`, `server/src/storage/core-topology.ts`,
@@ -233,9 +236,16 @@ roots and UNC shares keep their native spelling. World removes trailing
 separators while keeping roots absolute; its own OS never resolves these paths.
 
 World creates named spaces, launches agent tabs, moves desks/panes and explicitly
-renames/closes spaces in this document. A plain shell remains unplaced and not
-kept, except one World moves here from another runtime: it keeps a desk of its
-own in the destination room (`place` on `launchCore`). Folder-derived rooms cannot be renamed; create a named shared space first.
+renames/closes spaces in this document. A desk started in a room is a desk of
+that room (#1841): an agent, a **Terminal** from Town, Desk or Board
+(`world.create` passes `place` to `launchCore`) and a plain shell World moves
+here from another runtime each get a tab of their own there, kept. A launch into
+a folder-derived or unplaced room turns it into one new space in the same write,
+as joining it by a move does: its existing terminals come along as one desk, so
+the new desk never lands in a second room of the same name. A resident another
+editor placed meanwhile stays where that editor put it. World's float shell
+alone stays unplaced and not kept. Folder-derived rooms cannot be renamed;
+create a named shared space first.
 Every `doc.set` uses the version just read. Only definite conflicts are retried,
 with the original targets and programs, at most eight attempts within five seconds.
 Missing or changed targets refuse; an unknown result rereads without replay.

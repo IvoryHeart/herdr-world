@@ -9,6 +9,7 @@ import { systemClock, systemScheduler } from "../service/ports";
 import {
   apartmentFields,
   applyApartmentChanges,
+  moveResidentsToAgents,
   parseApartmentMoveIn,
   readApartments,
   writeApartments as storeWrite,
@@ -332,9 +333,7 @@ describe("apartment residents live on World's agent records", () => {
     const path = join(folder(), "world.sqlite");
     const db = new Database(path);
     try {
-      const before = worldMigrations.indexOf(
-        worldMigrations[worldMigrations.length - 1]!,
-      );
+      const before = worldMigrations.indexOf(moveResidentsToAgents);
       migrateWorldDatabase(db, path, worldMigrations.slice(0, before), 0);
       const ids = createWorldIds(db);
       // A World agent that ran grace's conversation, then ended.

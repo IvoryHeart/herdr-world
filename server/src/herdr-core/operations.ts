@@ -1,8 +1,6 @@
 import { coreLaunchFileArgv } from "./launch-file";
 import {
-  appIntentIds,
   appSpaceId,
-  captionAppPlacement,
   CoreLayoutPartial,
   CoreLayoutRefused,
   editAppDocument,
@@ -48,6 +46,7 @@ import {
   corePlaceOfRecord,
   coreRoomOfWorkspace,
 } from "./topology";
+import { placeLaunchedDesk } from "./launch-placement";
 
 type Lease = ReadyRuntimeLease<CoreConnectionRuntime>;
 
@@ -165,7 +164,8 @@ export type CoreLaunchRequest = {
   >;
   /**
    * Give a plain shell its own desk in the room, kept as an agent is: a
-   * desk World moves here from another runtime stays a desk (#1620).
+   * desk World moves here from another runtime stays a desk (#1620), and a
+   * desk a view creates in the room joins it (#1841).
    */
   place?: boolean;
 };
@@ -213,7 +213,8 @@ function folderOf(lease: Lease, room: CoreRoomKind): string | undefined {
 
 /**
  * Starts an agent (placed in Herdr's apps, kept running) or a plain shell
- * (unplaced) in core, and adopts agents into the shared app document.
+ * (unplaced unless `place`) in core, and adopts placed ones into the shared
+ * app document: a folder or unplaced room becomes one space with its desks.
  *
  * The run carries no `caller`, no parent and no notes; `keep` is explicit.
  * The executable is absolute, so no core template of the same name can
@@ -371,64 +372,23 @@ export async function launchCore(
       lease.runtime.layoutChanged();
       return { status: "failed", runtime, message: (error as Error).message };
     }
-  let place = corePlaceOfRecord(
-    { address, cwd: record.cwd ?? cwd },
-    lease.runtime.appLayout.layout,
-  );
-  let notPlaced: string | null = null;
-  if (placed) {
-    const ids = appIntentIds();
-    const spaceId = room.kind === "app" ? room.space.id : appSpaceId();
-    const appTab = `world-${tabId}`;
-    try {
-      const program = CoreOperationFence.admit(lease, address, null, {
-        foreground: false,
-      });
-      const layout = await serializeCoreLayout(lease, () =>
-        editAppDocument(
-          lease,
-          (initial) => {
-            if (room.kind === "app" && !initial.space(spaceId))
-              throw new CoreLayoutRefused("The requested space disappeared.");
-            return (document) => {
-              if (room.kind === "app" && !document.space(spaceId))
-                throw new CoreLayoutRefused("The requested space disappeared.");
-              const at = document.place(address);
-              if (at && (at.space !== spaceId || at.tab !== appTab))
-                throw new CoreLayoutRefused(
-                  "Herdr already adopted the new terminal elsewhere.",
-                );
-              document.adopt(
-                spaceId,
-                appTab,
-                address,
-                ids,
-                tabLabel,
-                // No placeholder space name: Herdr names it from its folder.
-                "",
-                typeof record.cwd === "string" ? record.cwd : cwd,
-              );
-            };
-          },
-          [address],
+  const { place, notPlaced } = placed
+    ? await placeLaunchedDesk(lease, {
+        room,
+        workspaceId: request.workspaceId,
+        address,
+        tabId,
+        tabLabel,
+        cwd,
+        recordCwd: record.cwd,
+      })
+    : {
+        place: corePlaceOfRecord(
+          { address, cwd: record.cwd ?? cwd },
+          lease.runtime.appLayout.layout,
         ),
-      );
-      program.check("publication");
-      place = corePlaceOfRecord({ address, cwd }, layout);
-      if (
-        place.workspaceId !== coreSpaceWorkspaceId(spaceId) ||
-        place.tabId !== `${coreSpaceWorkspaceId(spaceId)}:tab:${appTab}`
-      )
-        throw new CoreLayoutPartial(
-          "The new desk changed in Herdr before readback.",
-        );
-      await captionAppPlacement(lease, [address], layout, () =>
-        program.check("dispatch"),
-      );
-    } catch (error) {
-      notPlaced = `Started, but shared placement did not finish: ${(error as Error).message}`;
-    }
-  }
+        notPlaced: null,
+      };
   lease.runtime.layoutChanged();
   const delivery =
     text && kind && !promptArgument
