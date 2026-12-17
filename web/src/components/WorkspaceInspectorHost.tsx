@@ -394,7 +394,7 @@ export function WorkspaceInspectorHost({
   const terminalAvailable = availableViews.includes("terminal");
   const shown = visible && state.open;
   const innerPanel = historyAvailable && state.view !== "history";
-  const { crowded, viewsInMenu, viewMenu, tabIcons, backRoom } =
+  const { crowded, viewsInMenu, viewMenu, backRoom, barData } =
     useInspectorBarFit({
       headRef,
       windowControls,
@@ -545,7 +545,7 @@ export function WorkspaceInspectorHost({
         data-views-in-menu={
           viewsInMenu && !windowControls?.compact ? "" : undefined
         }
-        data-tab-icons={tabIcons ? "" : undefined}
+        {...barData}
         // A managed window keeps its bar on a phone, Terminal included: it
         // holds the view selector. The shell's own Inspector uses the
         // phone's terminal bar instead.

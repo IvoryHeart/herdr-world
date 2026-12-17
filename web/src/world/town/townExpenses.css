@@ -65,8 +65,17 @@
   image-rendering: pixelated;
 }
 
+/* The billboard is as big as its text: real figures and caveats ("232.0M
+   tokens · no price table", "partial · 2 hosts missing") stay on their own
+   line inside the frame, never cut short or run past it (owner, 12-17). */
 .town-expenses-city .town-expenses-panel {
+  width: max-content;
   min-width: 220px;
+  max-width: none;
+}
+
+.town-expenses-city .town-expenses-headline {
+  white-space: nowrap;
 }
 
 .town-expenses-posts {
