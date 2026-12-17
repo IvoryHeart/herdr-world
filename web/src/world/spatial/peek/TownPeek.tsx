@@ -190,8 +190,14 @@ export function TownPeek({
         // A pointer press on the original scene target still means the agent
         // if it moved under the card since the previous rendered frame.
         // Keyboard activation explicitly chooses the focused card control.
-        if (!onProtectedPress || event.detail === 0) return;
-        const bounds = anchor.avoid?.bounds();
+        if (!onProtectedPress || !anchor.avoid || event.detail === 0) return;
+        const bounds = anchor.avoid.bounds();
+        if (!bounds) {
+          // The source disappeared before the hover card could hide.
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         const { clientX: x, clientY: y } = event;
         if (
           bounds &&

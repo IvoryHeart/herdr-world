@@ -7,7 +7,7 @@
  * press shows the card, its Open chat first.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { worldLocalStorage } from "../../browserStorage";
 import type {
   HerdrOfficeProjection,
@@ -68,6 +68,8 @@ export function useIslesPeek({
   const hover = usePeekHover<Peek>(peek !== null, setPeek);
   const currentTargets = useRef(targets);
   currentTargets.current = targets;
+  const refreshPlacement = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => refreshPlacement.current?.(), [targets]);
   const sourceLabel = useRef<{
     key: string;
     element: HTMLElement | undefined;
@@ -126,13 +128,34 @@ export function useIslesPeek({
       .querySelector(".isles-overlay")
       ?.getBoundingClientRect();
     const spot = stage?.project(target.x, target.y, target.z);
-    return box && spot && stage
+    const initial = sourceBounds(target.key);
+    return box && spot && stage && initial
       ? {
           x: box.left + spot.x,
           y: box.top + spot.y,
           avoid: {
-            bounds: () => sourceBounds(target.key),
-            subscribe: (update) => stage.onView(update),
+            bounds: () => {
+              const live = sourceBounds(target.key);
+              // Motion during the hover delay must not put a control under
+              // the original pointer, even if the agent has moved away.
+              return live
+                ? {
+                    left: Math.min(initial.left, live.left),
+                    right: Math.max(initial.right, live.right),
+                    top: Math.min(initial.top, live.top),
+                    bottom: Math.max(initial.bottom, live.bottom),
+                  }
+                : null;
+            },
+            subscribe: (update) => {
+              refreshPlacement.current = update;
+              const off = stage.onView(update);
+              return () => {
+                off();
+                if (refreshPlacement.current === update)
+                  refreshPlacement.current = null;
+              };
+            },
           },
         }
       : null;

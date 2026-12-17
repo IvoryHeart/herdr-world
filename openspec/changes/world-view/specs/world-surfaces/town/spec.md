@@ -45,7 +45,7 @@ Inspector as Town.
 #### Scenario: Press an agent while its hover card stands
 
 - **WHEN** a hover card opens, moves or grows beside an agent's figure or nameplate
-- **THEN** its controls SHALL keep the agent's hit area clear, and a press on that area SHALL retain the configured agent-opening action even if the card has yet to move. A plugin action SHALL require an explicit press on its own control.
+- **THEN** its controls SHALL keep the original hover source and the agent's live hit area clear, and a press on either area SHALL retain the configured agent-opening action even if the card has yet to move. A plugin action SHALL require an explicit press on its own control.
 
 ### Requirement: World view islands follow published host groups
 

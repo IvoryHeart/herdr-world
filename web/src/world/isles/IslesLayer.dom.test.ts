@@ -484,29 +484,59 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         (peek.offsetParent?.getBoundingClientRect().left ?? 0);
       expect(left).toBeGreaterThanOrEqual(source.right + 18);
 
-      // A camera/figure move before the next placement may put a real
-      // control over its source again. A pointer click there is the
-      // agent's press, not an instruction to launch a shell.
-      source = new browser.DOMRect(left + 8, 145, 110, 35);
-      const shellButton =
-        peek.querySelector<HTMLButtonElement>(".town-peek-shell")!;
-      await act(async () =>
-        shellButton.dispatchEvent(
-          new browser.MouseEvent("click", {
-            bubbles: true,
-            cancelable: true,
-            detail: 1,
-            clientX: source.left + 10,
-            clientY: source.top + 10,
-          }),
-        ),
-      );
-      await settle();
+      const initial = source;
+      source = new browser.DOMRect(0, 0, 1280, 380);
+      await act(async () => view.stage.drawn());
+      expect(peek.style.visibility).toBe("hidden");
+      source = initial;
+      await act(async () => view.stage.drawn());
+      expect(peek.style.visibility).toBe("");
+
+      const pointerPress = async (
+        card: HTMLElement,
+        clientX: number,
+        clientY: number,
+      ) => {
+        await act(async () =>
+          card
+            .querySelector<HTMLButtonElement>(".town-peek-shell")!
+            .dispatchEvent(
+              new browser.MouseEvent("click", {
+                bubbles: true,
+                cancelable: true,
+                detail: 1,
+                clientX,
+                clientY,
+              }),
+            ),
+        );
+        await settle();
+      };
+      // During the hover delay a camera/figure move can leave the original
+      // pointer outside the source's new bounds. Its press still opens
+      // the agent that caused the hover.
+      source = new browser.DOMRect(220, 145, 110, 35);
+      await pointerPress(peek, initial.right - 3, initial.bottom - 3);
       expect(opened).toEqual([`${first.nodeId} history`]);
       expect(shell).not.toHaveBeenCalled();
       expect(view.host.querySelector(".town-peek")).toBeNull();
 
+      source = initial;
+      await view.hoverPeek(`agent:${first.key}`);
+      const next = view.host.querySelector<HTMLElement>(".town-peek")!;
+      // A later move before the next placement may put a real control over
+      // the live source again. A pointer click there also opens the agent.
+      source = new browser.DOMRect(left + 8, 145, 110, 35);
+      await pointerPress(next, source.left + 10, source.top + 10);
+      expect(opened).toEqual([
+        `${first.nodeId} history`,
+        `${first.nodeId} history`,
+      ]);
+      expect(shell).not.toHaveBeenCalled();
+      expect(view.host.querySelector(".town-peek")).toBeNull();
+
       // Keyboard/explicit card activation is still available.
+      source = initial;
       await view.hoverPeek(`agent:${first.key}`);
       await view.press(
         view.host.querySelector<HTMLButtonElement>(".town-peek-shell"),

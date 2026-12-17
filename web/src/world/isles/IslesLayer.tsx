@@ -859,7 +859,9 @@ export function IslesLayer(props: Props) {
               choices={data.choices}
               canReply={data.canReply}
               anchor={peek!.anchor}
-              onProtectedPress={(at) => peeks.press(peekAgent.key, at)}
+              onProtectedPress={(at) =>
+                peeks.press(peekAgent.key, { ...at, avoid: peek!.anchor.avoid })
+              }
               onAnswer={(key) =>
                 void sendPeekReply(
                   leaf,
