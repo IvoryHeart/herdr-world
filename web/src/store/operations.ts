@@ -19,7 +19,8 @@ import {
   refreshAfterCurrent,
   enqueueFocusAction,
 } from "./refresh";
-import { type ConnectionClient, bridge } from "../api";
+import { type ConnectionClient, bridge, UncertainRequestError } from "../api";
+import { pluginActionShortcutFor } from "../pluginActionShortcuts";
 import { type PaneLayout, type Workspace } from "../types";
 import {
   projectBrowserLayout,
@@ -99,6 +100,24 @@ async function qualifiedAction<T>(
   scheduleRefresh(lease);
   return result;
 }
+/** Herdr's definitive refusal to run a plugin that is missing on this host. */
+class MissingPopupPluginError extends Error {
+  readonly noticeMessage: string;
+
+  constructor(pluginId: string) {
+    const roomShell =
+      pluginId === pluginActionShortcutFor("plugin.herdrFloat.toggle").pluginId;
+    super(
+      roomShell
+        ? "Herdr Float is not installed on this host. Install it to use Shell."
+        : `The plugin "${pluginId}" is not installed on this host.`,
+    );
+    this.noticeMessage = roomShell
+      ? "Room shell unavailable"
+      : "Plugin unavailable";
+  }
+}
+
 function notifyPinnedTabClose(reason: string) {
   set({
     notice: {
@@ -427,21 +446,34 @@ export function operationalStore(
             await request("workspace.focus", {
               workspace_id: context.workspace_id,
             });
-          return request(
-            "world.act",
-            worldAct("plugin.action.invoke", {
-              plugin_id: pluginId,
-              action_id: actionId,
-              context,
-            }),
-          );
+          try {
+            return await request(
+              "world.act",
+              worldAct("plugin.action.invoke", {
+                plugin_id: pluginId,
+                action_id: actionId,
+                context,
+              }),
+            );
+          } catch (error) {
+            if (
+              error instanceof Error &&
+              !(error instanceof UncertainRequestError) &&
+              /^plugin_not_found(?:$|:)/u.test(error.message)
+            )
+              throw new MissingPopupPluginError(pluginId);
+            throw error;
+          }
         },
         {
           client,
           refresh: "none",
           failureNotice: (error) => ({
             kind: "error",
-            message: "Plugin action failed",
+            message:
+              error instanceof MissingPopupPluginError
+                ? error.noticeMessage
+                : "Plugin action failed",
             detail: error.message,
           }),
         },

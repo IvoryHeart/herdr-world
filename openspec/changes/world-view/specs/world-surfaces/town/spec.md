@@ -42,6 +42,11 @@ Inspector as Town.
 - **WHEN** the user opens an agent in the World view
 - **THEN** the same agent peek as Town opens, with the same actions, and an answer sent from it clears the item in every view
 
+#### Scenario: Press an agent while its hover card stands
+
+- **WHEN** a hover card opens, moves or grows beside an agent's figure or nameplate
+- **THEN** its controls SHALL keep the original hover source and the agent's live hit area clear, and a press on either area SHALL retain the configured agent-opening action even if the card has yet to move. A plugin action SHALL require an explicit press on its own control.
+
 ### Requirement: World view islands follow published host groups
 
 The World view SHALL draw one island per published host group, following

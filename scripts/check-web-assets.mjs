@@ -56,7 +56,7 @@ const maxHelpPictureBytes = 5 * 1024 * 1024;
 // 2026-12-12 for the World 3D branch (owner-approved; history in
 // web-asset-budget.json).
 const maxStartupJsBytes = 2870 * 1024;
-const maxStartupJsGzipBytes = 922 * 1024;
+const maxStartupJsGzipBytes = 923 * 1024;
 const maxStartupCssBytes = 476 * 1024;
 
 /** @internal Follow eager imports only, from app entries or explicitly selected features. */

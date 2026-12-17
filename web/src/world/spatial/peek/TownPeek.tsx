@@ -26,7 +26,11 @@ import { useTownPortraits } from "../portrait";
 import { TownPortraitImage } from "./TownPortraitImage";
 import "../../town/townOverlay.css";
 import "./townPeek.css";
-import { peekPlaced, usePeekPlacement } from "./usePeekPlacement";
+import {
+  peekPlaced,
+  usePeekPlacement,
+  type PeekAnchor,
+} from "./usePeekPlacement";
 import { peekPrimaryAction, usePeekUsageWarning } from "./peekActions";
 import { store } from "../../../store";
 import { canOpenRoomShell, openRoomShell } from "../../floatShell";
@@ -68,6 +72,7 @@ export function TownPeek({
   choices,
   canReply,
   anchor,
+  onProtectedPress,
   onAnswer,
   onChat,
   onTerminal,
@@ -122,7 +127,9 @@ export function TownPeek({
   choices: readonly TownChoice[];
   canReply: boolean;
   /** Client point the card sits beside. */
-  anchor: { x: number; y: number };
+  anchor: PeekAnchor;
+  /** A hover target moved underneath the card before the next placement. */
+  onProtectedPress?(at: { x: number; y: number }): void;
   /** Send one offered answer's key to the agent's pane. */
   onAnswer(key: string): void;
   /** Open the agent's one window on Chat. */
@@ -208,6 +215,31 @@ export function TownPeek({
       data-agent-key={agent.key}
       aria-label={`${agent.displayLabel} peek`}
       style={at.style}
+      onClickCapture={(event) => {
+        // A pointer press on the original scene target still means the agent
+        // if it moved under the card since the previous rendered frame.
+        // Keyboard activation explicitly chooses the focused card control.
+        if (!onProtectedPress || !anchor.avoid || event.detail === 0) return;
+        const bounds = anchor.avoid.bounds();
+        if (!bounds) {
+          // The source disappeared before the hover card could hide.
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        const { clientX: x, clientY: y } = event;
+        if (
+          bounds &&
+          x >= bounds.left &&
+          x <= bounds.right &&
+          y >= bounds.top &&
+          y <= bounds.bottom
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          onProtectedPress({ x, y });
+        }
+      }}
       onPointerEnter={() => onHold(true)}
       onPointerLeave={() => onHold(false)}
       onFocus={() => onHold(true)}

@@ -7,7 +7,7 @@
  * press shows the card, its Open chat first.
  */
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { worldLocalStorage } from "../../browserStorage";
 import type {
   HerdrOfficeProjection,
@@ -23,7 +23,9 @@ import {
 } from "../spatial/press";
 import type { WorldObject } from "../worldObject";
 import type { IslesAnchor } from "./IslesOverlay";
-import type { IslesTarget } from "./islesTargets";
+import { islesTargetReach, type IslesTarget } from "./islesTargets";
+import type { IslesStageHandle } from "./islesStageHandle";
+import type { PeekBounds } from "../spatial/peek/usePeekPlacement";
 
 type Peek = { key: string; anchor: IslesAnchor };
 
@@ -35,6 +37,7 @@ export function useIslesPeek({
   setPeek,
   mobile,
   hovered,
+  targets,
   held,
   stage,
   openChat,
@@ -49,26 +52,113 @@ export function useIslesPeek({
   mobile: boolean;
   /** The target the pointer is on, if any. */
   hovered: IslesTarget | undefined;
+  targets: ReadonlyMap<string, IslesTarget>;
   /**
    * A plate pressed or carried: no card shows on hover and an open one
    * closes, so none stands between the pointer and the drop (owner try 6,
    * item 4).
    */
   held: boolean;
-  stage: { project(x: number, y: number, z: number): IslesAnchor } | null;
+  stage: Pick<IslesStageHandle, "project" | "onView"> | null;
   openChat(key: string): void;
   onOpenTerminal?: (nodeId: string) => unknown;
   /** A finished agent's work opened from its card: marked reviewed. */
   reviewed(agent: OfficeAgent): void;
 }) {
   const hover = usePeekHover<Peek>(peek !== null, setPeek);
-  /** A target's client point, for its card. */
-  const anchorOf = (target: IslesTarget) => {
+  const currentTargets = useRef(targets);
+  currentTargets.current = targets;
+  const refreshPlacement = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => refreshPlacement.current?.(), [targets]);
+  const sourceLabel = useRef<{
+    key: string;
+    element: HTMLElement | undefined;
+  } | null>(null);
+  /** The figure's hit box, pick radius and visible nameplate in client pixels. */
+  const sourceBounds = (key: string): PeekBounds | null => {
+    const target = currentTargets.current.get(key);
+    const overlay = document.querySelector(".isles-overlay");
+    if (!stage || !target || !overlay) return null;
+    const box = overlay.getBoundingClientRect();
+    const spot = stage.project(target.x, target.y, target.z);
+    if (!spot.front) return null;
+    const reach = islesTargetReach(target.kind);
+    const points = [
+      { x: box.left + spot.x - reach, y: box.top + spot.y - reach },
+      { x: box.left + spot.x + reach, y: box.top + spot.y + reach },
+    ];
+    const shape = target.shape;
+    if (shape)
+      for (const x of [shape.x0, shape.x1])
+        for (const y of [shape.y0, shape.y1])
+          for (const z of [shape.z0, shape.z1]) {
+            const corner = stage.project(x, y, z);
+            if (corner.front)
+              points.push({ x: box.left + corner.x, y: box.top + corner.y });
+          }
+    if (
+      sourceLabel.current?.key !== key ||
+      !sourceLabel.current.element?.isConnected
+    )
+      sourceLabel.current = {
+        key,
+        element: Array.from(
+          overlay.querySelectorAll<HTMLElement>(".isles-label[data-label]"),
+        ).find((label) => label.dataset.label === key),
+      };
+    const label = sourceLabel.current.element;
+    if (label && !label.hidden) {
+      const rect = label.getBoundingClientRect();
+      if (rect.width && rect.height)
+        points.push(
+          { x: rect.left, y: rect.top },
+          { x: rect.right, y: rect.bottom },
+        );
+    }
+    return {
+      left: Math.min(...points.map((point) => point.x)),
+      right: Math.max(...points.map((point) => point.x)),
+      top: Math.min(...points.map((point) => point.y)),
+      bottom: Math.max(...points.map((point) => point.y)),
+    };
+  };
+  /** Keep a hover card beside the thing being pointed at, including its label. */
+  const anchorOf = (target: IslesTarget): IslesAnchor | null => {
     const box = document
       .querySelector(".isles-overlay")
       ?.getBoundingClientRect();
     const spot = stage?.project(target.x, target.y, target.z);
-    return box && spot ? { x: box.left + spot.x, y: box.top + spot.y } : null;
+    const initial = sourceBounds(target.key);
+    return box && spot && stage && initial
+      ? {
+          x: box.left + spot.x,
+          y: box.top + spot.y,
+          avoid: {
+            bounds: () => {
+              const live = sourceBounds(target.key);
+              // Motion during the hover delay must not put a control under
+              // the original pointer, even if the agent has moved away.
+              return live
+                ? {
+                    left: Math.min(initial.left, live.left),
+                    right: Math.max(initial.right, live.right),
+                    top: Math.min(initial.top, live.top),
+                    bottom: Math.max(initial.bottom, live.bottom),
+                  }
+                : null;
+            },
+            subscribe: (update) => {
+              refreshPlacement.current = update;
+              const off = stage.onView(update);
+              return () => {
+                off();
+                if (refreshPlacement.current === update)
+                  refreshPlacement.current = null;
+              };
+            },
+          },
+        }
+      : null;
   };
   /** Its terminal (Town's rule: a stale agent never opens). */
   const terminal = (agent: OfficeAgent, mark = true) => {
@@ -100,7 +190,7 @@ export function useIslesPeek({
     const anchor = hoveredKey && hovered ? anchorOf(hovered) : null;
     hover.hover(hoveredKey && anchor ? { key: hoveredKey, anchor } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hoveredKey]);
+  }, [hoveredKey, hovered?.key]);
   return {
     hover,
     agentOf,

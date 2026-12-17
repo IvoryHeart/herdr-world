@@ -425,6 +425,143 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const agents = office.roster.map(({ agent }) => agent);
   const first = agents.find((agent) => agent.deskKey === desks[0]!.key)!;
 
+  test("a hover card leaves the agent nameplate pressable and cannot turn its press into Shell", async () => {
+    const opened: string[] = [];
+    const shell = spyOn(
+      await import("../floatShell"),
+      "openRoomShell",
+    ).mockResolvedValue(undefined);
+    const view = await mount(fixture, {
+      onOpenInspectorView: (id, tab) => void opened.push(`${id} ${tab}`),
+    } as Partial<Props>);
+    const width = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    const height = Object.getOwnPropertyDescriptor(window, "innerHeight");
+    Object.defineProperties(window, {
+      innerWidth: { configurable: true, value: 1280 },
+      innerHeight: { configurable: true, value: 380 },
+    });
+    const label = view
+      .all<HTMLElement>(".isles-label")
+      .find((element) => element.dataset.label === `agent:${first.key}`)!;
+    // The fake stage projects every label to the same point. Keep this
+    // fixture's measured nameplate visible, as it was in the real preview.
+    Object.defineProperty(label, "hidden", {
+      configurable: true,
+      get: () => false,
+      set: () => {},
+    });
+    // The measured synthetic reproduction: the projected nameplate extended
+    // 45 px into the old card, and its lower right corner hit Shell.
+    let source = new browser.DOMRect(572, 146, 126, 20);
+    view.stage.raw.open = true;
+    view.stage.raw.distance = 10;
+    view.stage.raw.project = () => ({ x: 613, y: 134, front: true });
+    await act(async () => view.stage.drawn());
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    const measured = spyOn(
+      HTMLElement.prototype,
+      "getBoundingClientRect",
+    ).mockImplementation(function (this: HTMLElement) {
+      if (this === label) return source;
+      if (this.classList.contains("isles-overlay"))
+        return new browser.DOMRect(22, 22, 1236, 336);
+      if (this.classList.contains("town-peek"))
+        return new browser.DOMRect(
+          parseFloat(this.style.left) || 0,
+          parseFloat(this.style.top) || 0,
+          340,
+          337,
+        );
+      return originalRect.call(this);
+    });
+    try {
+      await view.hoverPeek(`agent:${first.key}`);
+      expect(label.hidden).toBe(false);
+      const peek = view.host.querySelector<HTMLElement>(".town-peek")!;
+      expect(peek.style.visibility).toBe("");
+      const left =
+        parseFloat(peek.style.left) +
+        (peek.offsetParent?.getBoundingClientRect().left ?? 0);
+      expect(left).toBeGreaterThanOrEqual(source.right + 18);
+
+      const initial = source;
+      source = new browser.DOMRect(0, 0, 1280, 380);
+      await act(async () => view.stage.drawn());
+      expect(peek.style.visibility).toBe("hidden");
+      source = initial;
+      await act(async () => view.stage.drawn());
+      expect(peek.style.visibility).toBe("");
+
+      const pointerPress = async (
+        control: HTMLButtonElement,
+        clientX: number,
+        clientY: number,
+      ) => {
+        await act(async () =>
+          control.dispatchEvent(
+            new browser.MouseEvent("click", {
+              bubbles: true,
+              cancelable: true,
+              detail: 1,
+              clientX,
+              clientY,
+            }),
+          ),
+        );
+        await settle();
+      };
+      // During the hover delay a camera/figure move can leave the original
+      // pointer outside the source's new bounds. Its press still opens
+      // the agent that caused the hover.
+      source = new browser.DOMRect(220, 145, 110, 35);
+      await pointerPress(
+        peek.querySelector<HTMLButtonElement>(".town-peek-more-toggle")!,
+        initial.right - 3,
+        initial.bottom - 3,
+      );
+      expect(opened).toEqual([`${first.nodeId} history`]);
+      expect(shell).not.toHaveBeenCalled();
+      expect(view.host.querySelector(".town-peek")).toBeNull();
+
+      source = initial;
+      await view.hoverPeek(`agent:${first.key}`);
+      const next = view.host.querySelector<HTMLElement>(".town-peek")!;
+      await view.press(next.querySelector(".town-peek-more-toggle"));
+      expect(next.querySelector<HTMLElement>(".town-peek-more")?.hidden).toBe(
+        false,
+      );
+      // A later move before the next placement may put a real control over
+      // the live source again. A pointer click there also opens the agent.
+      source = new browser.DOMRect(left + 8, 145, 110, 35);
+      await pointerPress(
+        next.querySelector<HTMLButtonElement>(".town-peek-shell")!,
+        source.left + 10,
+        source.top + 10,
+      );
+      expect(opened).toEqual([
+        `${first.nodeId} history`,
+        `${first.nodeId} history`,
+      ]);
+      expect(shell).not.toHaveBeenCalled();
+      expect(view.host.querySelector(".town-peek")).toBeNull();
+
+      // Keyboard/explicit card activation is still available.
+      source = initial;
+      await view.hoverPeek(`agent:${first.key}`);
+      await view.press(view.host.querySelector(".town-peek-more-toggle"));
+      await view.press(
+        view.host.querySelector<HTMLButtonElement>(".town-peek-shell"),
+      );
+      expect(shell).toHaveBeenCalledTimes(1);
+    } finally {
+      measured.mockRestore();
+      shell.mockRestore();
+      if (width) Object.defineProperty(window, "innerWidth", width);
+      if (height) Object.defineProperty(window, "innerHeight", height);
+      await view.unmount();
+    }
+  });
+
   test("a hover on an agent's figure shows its peek and a press opens its chat, as Town's do, once the houses stand open; before that its house's walls take it (owner try 5, item 9)", async () => {
     // The owner's try 2: the inspector opened only from labels. Every label
     // anchor projects to the stage's middle, so a press in its corner
