@@ -720,9 +720,9 @@ async function action<T>(
       notice: notice
         ? {
             ...notice,
-            detail: options.client
-              ? `${hostLabel}: ${notice.detail ?? error.message}`
-              : notice.detail,
+            ...(options.client
+              ? { detail: notice.detail ?? error.message, hostLabel }
+              : {}),
           }
         : state.notice,
     });

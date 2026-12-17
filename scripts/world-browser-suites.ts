@@ -133,6 +133,7 @@ export const webBrowserSuites = [
   "web/src/components/ThemedSelect.browser.test.ts",
   "web/src/components/WindowArrangementMenu.quick.browser.test.ts",
   "web/src/components/MobileTabSheet.quick.browser.test.ts",
+  "web/src/components/chat/ChatShares.quick.browser.test.ts",
   "web/src/components/WorkspaceInspectorPortal.quick.browser.test.ts",
   "server/src/workspace/html-preview.quick.browser.test.ts",
   "server/src/herdr-core/files.quick.browser.test.ts",

@@ -22,6 +22,7 @@ import { useConnectionClient } from "../useConnectionClient";
 import { activateTerminalComposerDraftScope } from "../terminalComposer";
 import type { ConversationStep } from "./chat/blocks/steps";
 import { EMPTY_WORLD_SOURCES, worldSourcesStore } from "../world/worldSources";
+import { worldRuntimeStore } from "../world/runtimeStore";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/vendor.css";
@@ -159,6 +160,8 @@ class FixtureUploadRequest {
     return this.headers;
   }
   send(body: Blob) {
+    if (this.url.searchParams.get("connection_generation") !== "1")
+      throw new Error("Upload must name the fixture's runtime generation");
     this.upload.onprogress?.({
       loaded: Math.floor(body.size / 2),
       total: body.size,
@@ -173,7 +176,7 @@ class FixtureUploadRequest {
       answer: (ok) => {
         this.status = ok ? 200 : 507;
         this.headers =
-          "content-type: application/json\r\nx-herdr-connection-id: test\r\nx-herdr-connection-generation: null";
+          "content-type: application/json\r\nx-herdr-connection-id: test\r\nx-herdr-connection-generation: 1";
         this.response = new Blob([
           JSON.stringify(
             ok ? { path: `/uploads/${filename}` } : { error: "disk full" },
@@ -337,7 +340,7 @@ async function run() {
   bridge.connection = () => ({
     connectionId: "test",
     generation: 1,
-    serverRuntimeGeneration: null,
+    serverRuntimeGeneration: 1,
     isCurrent: () => true,
     acceptsServerGeneration: () => true,
     call: async (method: string, params: Record<string, unknown> = {}) => {
@@ -855,9 +858,43 @@ async function run() {
       await settleUntil(() => chip()?.dataset.status === "failed");
       check(
         chip()?.dataset.status === "failed" &&
-          (chip()?.textContent ?? "").includes("disk full"),
+          (chip()?.textContent ?? "").includes("Disk full."),
         "A failed upload must say why on its chip",
       );
+      // On a phone the row wraps; its name may shorten, its Retry and
+      // Remove never leave the composer, and nothing repeats under it.
+      const wide = container.style.width;
+      container.style.width = "390px";
+      await advance();
+      const composerBox = container
+        .querySelector<HTMLElement>(".agent-chat-composer")!
+        .getBoundingClientRect();
+      const failedRow = chip()!.getBoundingClientRect();
+      const controls = [
+        ...chip()!.querySelectorAll<HTMLButtonElement>(
+          ".attachment-failure-actions button",
+        ),
+      ].map((button) => button.getBoundingClientRect());
+      check(
+        controls.length === 2 &&
+          failedRow.left >= composerBox.left &&
+          failedRow.right <= composerBox.right + 0.5 &&
+          controls.every(
+            (rect) =>
+              rect.width > 0 &&
+              rect.left >= failedRow.left &&
+              rect.right <= failedRow.right + 0.5,
+          ),
+        "A failed upload's Retry and Remove must stay in view at phone width",
+      );
+      check(
+        !(
+          container.querySelector(".agent-chat-notice")?.textContent ?? ""
+        ).includes("disk full"),
+        "A failed upload's reason must not repeat under the composer",
+      );
+      container.style.width = wide;
+      await advance();
       check(!send().disabled, "A failed upload must not block Send");
       container
         .querySelector<HTMLButtonElement>('[aria-label="Retry report.txt"]')!
@@ -1112,6 +1149,93 @@ async function run() {
       buttons.includes("Copy command") && buttons.includes("Refresh"),
       "A missing integration must offer to copy its command and refresh",
     );
+
+    // Files the seated agent shared are World's record (#1837): they show
+    // while its conversation can't be read, and once in it when it can.
+    {
+      const published = worldRuntimeStore.get;
+      const before = published();
+      const sharedAt = Date.parse("2026-10-22T09:00:03Z");
+      // One state object: a store snapshot is stable between changes.
+      const seated = {
+        ...before,
+        connections: [
+          {
+            connectionId: "test",
+            label: "test",
+            source: "saved-profile",
+            isDefault: true,
+            state: "ready",
+            generation: 1,
+            snapshotGeneration: 1,
+            stale: false,
+            actionable: true,
+            snapshot: {
+              workspaces: [],
+              tabs: [],
+              panes: [{ ...pane("idle"), agent_id: "agent-p" }],
+              agents: [],
+            },
+          },
+        ],
+        shares: [
+          {
+            id: "share-0a0b0c",
+            agent_id: "agent-p",
+            name: "survey.csv",
+            size: 12,
+            type: "text/csv; charset=utf-8",
+            kind: "file",
+            caption: "Survey results",
+            by: "agent",
+            shared_at: sharedAt,
+            expires_at: sharedAt + 24 * 60 * 60 * 1000,
+            state: "shared",
+          },
+        ],
+      } as ReturnType<typeof published>;
+      worldRuntimeStore.get = () => seated;
+      try {
+        // The named transcript is gone: World can't read the conversation.
+        reply = {
+          ...conversation([]),
+          status: "unavailable",
+          session_fingerprint: null,
+          unavailable: {
+            reason: "file_missing",
+            detail: "The conversation file is missing.",
+          },
+        } as Conversation;
+        push();
+        await settleUntil(
+          () => !!container.querySelector(".agent-chat-shares-aside"),
+        );
+        const aside = container.querySelector(".agent-chat-shares-aside");
+        check(
+          !!container.querySelector(".agent-chat-unavailable") &&
+            aside?.textContent?.includes("survey.csv") === true &&
+            aside.textContent.includes("Survey results"),
+          "A share must show, with its caption, while the conversation can't be read",
+        );
+        reply = conversation([message("u5", "user", "Share the survey")]);
+        push();
+        await settleUntil(
+          () =>
+            !container.querySelector(".agent-chat-unavailable") &&
+            !!container.querySelector(
+              '.agent-chat-list [data-share-ids="share-0a0b0c"]',
+            ),
+        );
+        check(
+          container.querySelectorAll('[data-share-ids="share-0a0b0c"]')
+            .length === 1 &&
+            !container.querySelector(".agent-chat-shares-aside"),
+          "Once the conversation loads, a share must show in it exactly once",
+        );
+      } finally {
+        worldRuntimeStore.get = published;
+      }
+    }
 
     // Steps: History's tool rows carry the step model's evidence, matched by
     // the harness's call ID: a plain label, a test badge and its time, and
@@ -1566,9 +1690,13 @@ async function run() {
         ".agent-chat-session-tools button",
       ),
     ];
+    // Timeline and ⋯ (Session, transcript, export and Refresh) (#1847).
     check(
-      tools.length === 5 && sameRow(tools),
-      "Town's phone Timeline, Session, transcript, export and Refresh must stay visible on one line",
+      tools.length === 2 &&
+        tools[0]!.getAttribute("aria-label") === "Timeline" &&
+        tools[1]!.getAttribute("aria-label") === "More conversation tools" &&
+        sameRow(tools),
+      "Town's phone Timeline and conversation tools must stay visible on one line",
     );
     container.classList.remove("is-town-skin");
     container.style.width = "800px";
@@ -2701,29 +2829,51 @@ async function run() {
         `A failed History read was not shown: ${text().slice(0, 200)}`,
       );
       historyAnswer = null;
-      container
-        .querySelector<HTMLButtonElement>('[aria-label="Refresh conversation"]')
-        ?.click();
+      // The failure carries its own retry, where the reader is looking.
+      const tryAgain = container.querySelector<HTMLButtonElement>(
+        ".agent-chat-try-again",
+      );
+      check(
+        !!tryAgain &&
+          !!tryAgain.closest(".agent-chat-error, .agent-chat-stale"),
+        "A failed History read offers Try again beside its words",
+      );
+      tryAgain?.click();
       await advance();
       await advance();
       check(
         text().includes("Recovered answer") &&
           !text().includes("History read failed."),
-        "Refresh did not retry History's read",
+        "Try again did not retry History's read",
       );
 
       // Loaded, then a failed read, then a retry that succeeds with nothing
       // new (the same cursor): the warning goes and the messages stay.
-      const refresh = () =>
+      // Refresh stays one tap away under ⋯; a failure also offers Try again.
+      const refresh = async () => {
+        const inline = container.querySelector<HTMLButtonElement>(
+          ".agent-chat-try-again",
+        );
+        if (inline) {
+          inline.click();
+          return;
+        }
         container
           .querySelector<HTMLButtonElement>(
-            '[aria-label="Refresh conversation"]',
+            '[aria-label="More conversation tools"]',
           )
           ?.click();
+        await advance();
+        document
+          .querySelector<HTMLButtonElement>(
+            '.agent-chat-tools-menu [aria-label="Refresh conversation"]',
+          )
+          ?.click();
+      };
       historyAnswer = () => {
         throw new Error("History read failed again.");
       };
-      refresh();
+      await refresh();
       await advance();
       await advance();
       check(
@@ -2745,7 +2895,7 @@ async function run() {
           entries: undefined,
         };
       };
-      refresh();
+      await refresh();
       await advance();
       await advance();
       check(
