@@ -261,7 +261,8 @@
   **Preview**) opens its room's floating shell, on either runtime. On Herdr it
   toggles the [Herdr Float](https://github.com/meerzulee/herdr-float) plugin
   in the agent's Space and folder, exactly as `Ctrl+Alt+F` does; without that
-  plugin installed in Herdr, World shows Herdr's refusal. On herdr-core, which
+  plugin installed on that host, World reports **Room shell unavailable** and
+  names Herdr Float as the plugin to install. On herdr-core, which
   has no plugins or popups, World runs its own float shell instead (see
   herdr-core connections below).
 - Switch back to a recently viewed pane without waiting: the service keeps up
