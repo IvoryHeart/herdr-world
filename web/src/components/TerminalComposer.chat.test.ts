@@ -389,7 +389,12 @@ if (process.env.CHAT_COMPOSER_DOM_TEST !== "1") {
     "keyed Chat replacement refuses queued files after %s changes but recovers the begun result",
     async (change) => exerciseUploadLifecycle(change),
   );
-  test.each(["close-result", "remount-retry", "replaced-owner-retry"])(
+  test.each([
+    "close-result",
+    "remount-retry",
+    "replaced-owner-retry",
+    "generation-retry",
+  ])(
     "Chat upload lifecycle preserves %s for the original draft",
     async (change) => exerciseUploadLifecycle(change),
   );
@@ -421,9 +426,8 @@ async function exerciseUploadLifecycle(change: string) {
     "XMLHttpRequest",
   );
   const { createRoot } = await import("react-dom/client");
-  const { ChatComposer, chatComposerDraftKey } = await import(
-    "./chat/ChatComposer"
-  );
+  const { ChatComposer, chatComposerDraftKey, chatAttachmentScope } =
+    await import("./chat/ChatComposer");
   const { attachmentUploads, retryAttachmentUpload } = await import(
     "../attachmentUploads"
   );
@@ -451,6 +455,7 @@ async function exerciseUploadLifecycle(change: string) {
   };
   let fingerprint = "a".repeat(64);
   const originalKey = chatComposerDraftKey(client, pane, fingerprint);
+  const originalScope = chatAttachmentScope(client, pane, fingerprint);
   const originalClient = client;
   drafts.activateTerminalComposerDraftScope(client.connectionId, 1);
   const requests: {
@@ -475,7 +480,7 @@ async function exerciseUploadLifecycle(change: string) {
     }
     setRequestHeader() {}
     getAllResponseHeaders() {
-      return `X-Herdr-Connection-Id: ${originalClient.connectionId}\r\nX-Herdr-Connection-Generation: 1\r\nContent-Type: application/json\r\n`;
+      return `X-Herdr-Connection-Id: ${originalClient.connectionId}\r\nX-Herdr-Connection-Generation: ${this.url.searchParams.get("connection_generation")}\r\nContent-Type: application/json\r\n`;
     }
     send() {
       const name = this.url.searchParams.get("filename")!;
@@ -529,8 +534,13 @@ async function exerciseUploadLifecycle(change: string) {
         .querySelector<HTMLButtonElement>('[aria-label="Add a file"]')!
         .click(),
     );
-    const count =
-      change === "close-result" || change === "remount-retry" ? 1 : 6;
+    const count = [
+      "close-result",
+      "remount-retry",
+      "generation-retry",
+    ].includes(change)
+      ? 1
+      : 6;
     Object.defineProperty(input, "files", {
       configurable: true,
       value: Array.from(
@@ -547,10 +557,15 @@ async function exerciseUploadLifecycle(change: string) {
       ),
     );
     expect(requests.map((r) => r.name)).toEqual(["file-1.png"]);
-    if (change === "remount-retry") {
-      requests[0].xhr.status = 507;
+    if (change === "remount-retry" || change === "generation-retry") {
+      const replacement = change === "generation-retry";
+      requests[0].xhr.status = replacement ? 409 : 507;
       requests[0].xhr.response = new Blob([
-        JSON.stringify({ error: "synthetic failure" }),
+        JSON.stringify({
+          error: replacement
+            ? "connection generation changed: synthetic"
+            : "synthetic failure",
+        }),
       ]);
       await act(async () => requests[0].xhr.onload?.());
       expect(
@@ -562,16 +577,47 @@ async function exerciseUploadLifecycle(change: string) {
       client = {
         ...client,
         generation: 2,
+        serverRuntimeGeneration: replacement ? 2 : 1,
         isCurrent: () => true,
         acceptsServerGeneration: () => true,
       };
+      if (replacement)
+        drafts.activateTerminalComposerDraftScope(client.connectionId, 2);
       await render();
       expect(requests).toHaveLength(1);
+      if (replacement) {
+        const textarea = container.querySelector("textarea")!;
+        await act(async () =>
+          textarea.dispatchEvent(
+            new browser.CompositionEvent("compositionstart", {
+              bubbles: true,
+            }) as unknown as Event,
+          ),
+        );
+        await act(async () =>
+          container
+            .querySelector<HTMLButtonElement>('[title="Retry"]')!
+            .click(),
+        );
+        expect(requests).toHaveLength(1);
+        expect(
+          container.querySelector(".attachment-chip")?.textContent,
+        ).toContain("Finish editing");
+        await act(async () =>
+          textarea.dispatchEvent(
+            new browser.CompositionEvent("compositionend", {
+              bubbles: true,
+            }) as unknown as Event,
+          ),
+        );
+      }
       await act(async () =>
         container.querySelector<HTMLButtonElement>('[title="Retry"]')!.click(),
       );
       expect(requests.map((r) => r.name)).toEqual(["file-1.png", "file-1.png"]);
-      expect(requests[1].generation).toBe("1");
+      expect(requests[1].generation).toBe(replacement ? "2" : "1");
+      if (replacement)
+        expect(drafts.readTerminalComposerDraft(originalKey)).toBe("");
       expect(container.querySelector("textarea")!.value).toContain(
         "/synthetic/file-1.png",
       );
@@ -606,10 +652,13 @@ async function exerciseUploadLifecycle(change: string) {
       const nextKey = chatComposerDraftKey(client, pane, fingerprint);
       if (nextKey !== originalKey) {
         expect(drafts.readTerminalComposerDraft(nextKey)).toBe("");
-        const failed = attachmentUploads(originalKey).find(
+        expect(
+          container.querySelector('.attachment-chip[data-status="done"]'),
+        ).toBeNull();
+        const failed = attachmentUploads(originalScope).find(
           (upload) => upload.status === "failed",
         )!;
-        await act(async () => retryAttachmentUpload(originalKey, failed.id));
+        await act(async () => retryAttachmentUpload(originalScope, failed.id));
         expect(requests).toHaveLength(1);
       } else
         expect(container.querySelector("textarea")!.value).toContain(
