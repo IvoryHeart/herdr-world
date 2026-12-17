@@ -3,6 +3,7 @@ import type { HostGrouping } from "../../../shared/hostGrouping";
 import { buildingGroupOf, type HostGroupOf, hostGroupOf } from "../worldHosts";
 import { worldRuntimeStore } from "./runtimeStore";
 
+/** World's grouping; a synthetic scene's own while one shows (the replica). */
 const publishedHostGrouping = () => worldRuntimeStore.get().hostGrouping;
 
 /**

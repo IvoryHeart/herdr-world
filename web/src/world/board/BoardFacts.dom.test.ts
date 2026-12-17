@@ -41,7 +41,7 @@ if (process.env.BOARD_FACTS_DOM !== "1") {
   const { BoardSummary, BoardZoneCounts, BoardZoneFacts } = await import(
     "./BoardFacts"
   );
-  const { townUsageStore } = await import("../town/townPlaceUsage");
+  const { townUsageStore } = await import("../places/usage");
   type Summary = Parameters<typeof BoardSummary>[0]["summary"];
 
   const counts = {

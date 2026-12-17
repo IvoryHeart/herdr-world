@@ -6,12 +6,12 @@ import { TownBoard } from "./TownBoard";
 import {
   townEconomyPreview,
   townEconomyPreviewClient,
-} from "./townEconomyPreview";
+} from "../places/usagePreview";
 import { TownCityBillboard, TownReceptionExpenses } from "./TownExpenseBoards";
 import { formatOfficeUsage } from "../officeObservability";
-import { townScaleUsageClient } from "./townScaleUsage";
-import { townScaleConnections } from "./townScaleScene";
-import { townFuelGauges } from "./townLimits";
+import { townScaleUsageClient } from "../places/usageScale";
+import { townScaleConnections } from "../scale/scaleScene";
+import { townFuelGauges } from "../places/limits";
 import {
   townCityExpenses,
   townExpenseText,
@@ -22,7 +22,7 @@ import {
   TownUsageStore,
   townUsageCurrent,
   townPlaceEconomy,
-} from "./townPlaceUsage";
+} from "../places/usage";
 
 test("Claude tap preview consumes its URL switch and renders synthetic fuel without changing usage", async () => {
   const snapshot = townUsageFixture();

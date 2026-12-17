@@ -1,0 +1,45 @@
+/* The town center's name plaque on its frieze: a room plaque's wooden
+   plate (spatial/center/centerRing.css draws the ring it opens). */
+
+/* The plaque keeps a readable size and shrinks less than the building. */
+.town-world .town-center-sign {
+  position: absolute;
+  transform: translate(-50%, -50%) scale(clamp(0.55, var(--iz), 2.4));
+  transform-origin: 50% 50%;
+  padding: 3px 8px;
+  font:
+    700 12px "Silkscreen",
+    "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--town-plaque-text);
+  background: var(--town-plaque);
+  border: 2px solid var(--town-plaque-edge);
+  border-radius: 5px;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: filter 0.12s ease;
+}
+
+.town-world .town-center-sign:hover,
+.town-world .town-center-sign[aria-expanded="true"] {
+  filter: brightness(1.12);
+}
+
+.town-world .town-center-sign:focus-visible {
+  outline: 2px solid var(--town-accent);
+  outline-offset: 2px;
+}
+
+.town-world .town-center-sign:disabled {
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-world .town-center-sign {
+    transition: none;
+  }
+}

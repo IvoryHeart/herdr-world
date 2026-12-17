@@ -1,4 +1,7 @@
 import {
+  type BinActor,
+  binActorField,
+  binRoomField,
   type BinCoreConfirmation,
   binStopField,
   type BinStop,
@@ -32,6 +35,10 @@ export type BinAdd = BinTarget & {
   preserve_tab?: boolean;
   /** The Town bus stop it was dropped on, where it waits. */
   stop?: BinStop;
+  /** Who put it in the bin, as the service saw them (rpc/bin.ts). */
+  by?: BinActor;
+  /** Its room's name in World's publication (rpc/bin.ts). */
+  room?: string;
 };
 
 /**
@@ -168,7 +175,7 @@ export class WorldBinRegistry {
     this.heldAt.set(id, this.deps.clock.now());
     this.waitingSince.set(id, this.deps.clock.monotonic());
     this.deps.info?.(
-      `Bin holds ${id}: ${target.runtime ?? "herdr"} ${target.connection_id} generation ${target.connection_generation} pane ${target.pane_id} terminal ${target.terminal_id}`,
+      `Bin holds ${id}: ${target.runtime ?? "herdr"} ${target.connection_id} generation ${target.connection_generation} pane ${target.pane_id} terminal ${target.terminal_id}${target.by ? ` for ${target.by.device} (${target.by.client})` : ""}`,
     );
     this.changed();
     return this.list();
@@ -293,6 +300,7 @@ export class WorldBinRegistry {
           id,
           label: entry.label,
           view: entry.view,
+          ...actorOf(entry),
           result: "gone",
           closed_tab: false,
           detail: "Its host restarted, so it was not closed.",
@@ -339,6 +347,7 @@ export class WorldBinRegistry {
         id,
         label: entry.label,
         view: entry.view,
+        ...actorOf(entry),
         result: "gone",
         closed_tab: false,
         detail: ENDED_BEFORE_BUS,
@@ -361,6 +370,7 @@ export class WorldBinRegistry {
       id,
       label: entry?.label ?? "Agent",
       view: entry?.view ?? "other",
+      ...actorOf(entry),
       ...outcome,
     });
     this.revision += 1;
@@ -508,6 +518,7 @@ export class WorldBinRegistry {
   }
 
   private record(outcome: BinOutcome) {
+    outcome = { ...outcome, at: this.deps.clock.now() };
     this.outcomes = [...this.outcomes, outcome].slice(-MAX_OUTCOMES);
   }
 }
@@ -581,12 +592,20 @@ function normalize(
     pane_id: input.pane_id,
     terminal_id: input.terminal_id,
     label: label || "Agent",
-    view: (["town", "board", "desk"] as const).includes(
-      input.view as "town" | "board" | "desk",
+    view: (["town", "board", "desk", "world"] as const).includes(
+      input.view as "town" | "board" | "desk" | "world",
     )
       ? input.view
       : "other",
     preserve_tab: input.preserve_tab === true,
     ...binStopField(input.stop),
+    ...binActorField(input.by),
+    ...binRoomField(input.room),
   };
 }
+
+/** Who put an entry in the bin and the room it was in, carried to its outcome. */
+const actorOf = (entry: BinEntry | undefined) => ({
+  ...(entry?.by ? { by: entry.by } : {}),
+  ...(entry?.room ? { room: entry.room } : {}),
+});

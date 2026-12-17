@@ -6,106 +6,23 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { binActorLabel } from "../../../../shared/bin";
 import { useLayer } from "../../layerStack";
 import { setBinDock } from "./binDock";
-import { store } from "../../store";
-import type { BinStop, BinView } from "../../../../shared/bin";
-import type { WorldLeafObject } from "../worldObject";
-import { binAddRequest, binBusLabel, binCloseLabel } from "./binStore";
-import {
-  coreKillConfirmation,
-  coreKillPlan,
-  type CoreKillPlan,
-} from "../coreControl";
-import { confirmCoreKill } from "../CoreKillConfirm";
+import { binBusLabel, binCloseLabel } from "./binStore";
 import { useBinSecondClock } from "./binSecondClock";
 import { townBusDemoShown } from "../town/townBusDemo";
 import { useWorldBin, worldBinStore } from "./useWorldBin";
+import { binOutcomeLine } from "./binWords";
 import { WORLD_BIN_OPEN_EVENT } from "./worldBinEvents";
 import "./bin.css";
-
-/**
- * Put an agent in the bin: it is held, and Town's next bus takes it. World
- * keeps a tab it publishes pinned from losing its last pane. Dropped on a
- * Town bus stop (`stop`), it waits there. True once held.
- */
-export async function putInBin(
-  leaf: WorldLeafObject,
-  view: BinView,
-  stop?: BinStop | null,
-) {
-  const request = binAddRequest(leaf, view, stop);
-  let error: string | null;
-  if (leaf.coreControl) {
-    // A herdr-core agent: the bus's close is a native kill, which ends its
-    // children too. They are named first; nothing beyond them ends.
-    const confirmation = await confirmCoreBin(leaf);
-    if (!confirmation) return false;
-    error = await worldBinStore().add({
-      ...request,
-      runtime: "herdr-core",
-      confirmation,
-    });
-  } else error = await worldBinStore().add(request);
-  if (error)
-    store.notify({
-      kind: "error",
-      message: `${leaf.label} was not put in the bin`,
-      detail: error,
-    });
-  return !error;
-}
-
-/** What ends with a core agent, confirmed when there is more than it. */
-async function confirmCoreBin(leaf: WorldLeafObject) {
-  let plan: CoreKillPlan;
-  try {
-    plan = await coreKillPlan(
-      { connectionId: leaf.connectionId, generation: leaf.generation },
-      { terminals: [leaf.terminalId] },
-    );
-  } catch (cause) {
-    store.notify({
-      kind: "error",
-      message: `${leaf.label} was not put in the bin`,
-      detail: cause instanceof Error ? cause.message : String(cause),
-    });
-    return null;
-  }
-  if (!plan.roots.length) {
-    store.notify({
-      kind: "error",
-      message: `${leaf.label} was not put in the bin`,
-      detail: "It has already ended.",
-    });
-    return null;
-  }
-  if (
-    plan.descendants.length &&
-    !(await confirmCoreKill({
-      title: "Put in the bin",
-      message: `When the bus takes ${leaf.label}, it ends.`,
-      confirmLabel: "Put in the bin",
-      plan,
-    }))
-  )
-    return null;
-  return coreKillConfirmation(plan);
-}
-
-const OUTCOME: Record<string, string> = {
-  closed: "Closed",
-  gone: "Not closed",
-  refused: "Not closed",
-  uncertain: "May have closed",
-};
 
 /**
  * The bin in every view: a chip while it holds agents (always in Town and on
  * Board, where agents are dragged onto it), and its tray (from the chip, or
  * Town's stops and bus) listing who waits with the time the bus is back at Apartments,
  * with Put back and Close now. A stopped bus is let go from the tray, or
- * goes on as the tray closes. Only Town (`bus`) has a bus to speak of;
+ * goes on as the tray closes, or as a page loads with its tray shut. Only Town (`bus`) has a bus to speak of;
  * elsewhere the bin says when it closes what it holds. `dock` (Board's hub)
  * stands beside the chip.
  */
@@ -150,6 +67,15 @@ export function WorldBin({
       void worldBinStore().goBus();
     wasOpen.current = open;
   }, [open]);
+  // A stop lasts while a tray is open, and a reload closes the tray: a page
+  // whose first read finds the bus stopped, its tray shut, lets it go on
+  // (owner try 5).
+  const read = useRef(false);
+  useEffect(() => {
+    if (read.current || !bin.verified) return;
+    read.current = true;
+    if (bin.bus.stopped && !open) void worldBinStore().goBus();
+  }, [bin, open]);
   const act = (run: () => Promise<string | null>) =>
     void run().then((failed) => setError(failed));
   const bus = town ? binBusLabel(timetable, now) : binCloseLabel(bin, now);
@@ -232,12 +158,13 @@ export function WorldBin({
                     <b>{entry.label}</b>
                     <small>
                       {town
-                        ? entry.riding
+                        ? entry.riding && !bin.yet?.includes(entry.id)
                           ? "On the bus; closes at Apartments"
                           : "Waiting for the bus"
                         : entry.riding
                           ? "Closing soon"
                           : "Waiting to close"}
+                      {entry.by ? ` · from ${binActorLabel(entry.by)}` : ""}
                     </small>
                   </span>
                   <button
@@ -261,7 +188,10 @@ export function WorldBin({
                 <li key={entry.id} data-bin-entry={entry.id}>
                   <span>
                     <b>{entry.label}</b>
-                    <small>Closing…</small>
+                    <small>
+                      Closing…
+                      {entry.by ? ` · from ${binActorLabel(entry.by)}` : ""}
+                    </small>
                   </span>
                 </li>
               ))}
@@ -285,8 +215,7 @@ export function WorldBin({
                 .reverse()
                 .map((outcome) => (
                   <li key={outcome.id} data-result={outcome.result}>
-                    <b>{outcome.label}</b> {OUTCOME[outcome.result]}
-                    {outcome.detail ? `: ${outcome.detail}` : ""}
+                    {binOutcomeLine(outcome)}
                   </li>
                 ))}
             </ol>

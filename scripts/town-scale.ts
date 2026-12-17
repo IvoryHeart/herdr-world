@@ -1,7 +1,7 @@
 import { toolBrowserSession } from "./testing/browser-session";
 /**
  * Town at scale: captures the production TownCanvas with the scale scene
- * (web/src/world/town/townScaleScene.ts) at every zoom step on a laptop and a
+ * (web/src/world/scale/scaleScene.ts) at every zoom step on a laptop and a
  * phone viewport, and measures frame time while panning. Report tooling for
  * docs/design/town-at-scale.md; it starts no World or Herdr and compares no
  * pixels. Run through the browser queue:

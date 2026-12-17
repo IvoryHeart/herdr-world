@@ -9,7 +9,7 @@ import { CORE_LOOK_DWELL_MS } from "./coreSeen";
 import { WorldDeskStore } from "./deskStateStore";
 import { projectAgent } from "./officeAgent";
 import { worldRuntimeStore } from "./runtimeStore";
-import { TownPeek } from "./town/TownPeek";
+import { TownPeek } from "./spatial/peek/TownPeek";
 import { useDeskPins } from "./useDeskPins";
 import { readWorldObject, type WorldLeafObject } from "./worldObject";
 import "../styles/tokens.css";

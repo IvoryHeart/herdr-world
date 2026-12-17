@@ -53,6 +53,8 @@ if (process.env.WORLD_VIEW_PICKER_TEST !== "1") {
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { WorldViewPicker } = await import("./WorldViewPicker");
+  const { WorldMobileNav } = await import("./WorldMobileNav");
+  const { worldViewGroup } = await import("./worldCommandBox");
   const { HostsControl } = await import("./HostsControl");
   const { useHostsFilter } = await import("./hostsFilter");
   const { worldHosts } = await import("../worldHosts");
@@ -204,6 +206,51 @@ if (process.env.WORLD_VIEW_PICKER_TEST !== "1") {
     await openHosts();
     await tab(button("All hosts", panel()!), true);
     expect(panel()).toBeNull();
+  });
+
+  test("every switcher offers every view, the World view first, on a phone and on a desktop", async () => {
+    // The phone's Zen menu (the owner's report: World was missing there).
+    const views = ["World", "Town", "Board", "Desk", "Code", "Spaces"];
+    await act(() => root.render(<Harness mobile />));
+    await click($(".world-view-picker-fab"));
+    const menu = $('[role="menu"]')!;
+    const offered = Array.from(
+      menu.querySelectorAll<HTMLElement>(
+        '[role="menuitemradio"], [role="menuitem"]',
+      ),
+    ).map((item) => item.textContent?.trim());
+    expect(offered.slice(0, views.length)).toEqual(views);
+    // The desktop's Zen row.
+    await act(() => root.render(<Harness mobile={false} />));
+    const row = $('.world-view-picker[role="group"]')!;
+    expect(
+      Array.from(row.querySelectorAll("button[aria-pressed]")).map(
+        (one) => one.getAttribute("aria-label") ?? one.textContent?.trim(),
+      ),
+    ).toEqual(views);
+    // The phone's bottom bar, outside Zen.
+    await act(() =>
+      root.render(<WorldMobileNav view="town" onSelect={() => {}} />),
+    );
+    expect(
+      Array.from(
+        $('nav[aria-label="World views"]')!.querySelectorAll(
+          ".world-mobile-nav-label",
+        ),
+      ).map((label) => label.textContent),
+    ).toEqual(views);
+    // The command box on a phone.
+    expect(
+      worldViewGroup("board", () => {}, true).actions.map(
+        (action) => action.title,
+      ),
+    ).toEqual([
+      "Go to World",
+      "Go to Town",
+      "Go to Desk",
+      "Go to Code",
+      "Go to Spaces",
+    ]);
   });
 
   test("the desktop view row stays without Hosts", async () => {

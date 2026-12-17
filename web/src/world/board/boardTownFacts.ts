@@ -5,14 +5,14 @@
  *
  * - counts, hosts and unreviewed finishes are the Town summary
  *   (town/townSummary.ts) over Town's office projection with World's
- *   published reception order and finished agents (town/townWaiting.ts,
+ *   published reception order and finished agents (spatial/waiting.ts,
  *   #1694) applied as Town applies them;
  * - each agent's status as Town presents it (a finished, unreviewed agent is
  *   done; a reviewed one is quiet) comes from that same projection.
  */
 
 import { EMPTY_OFFICE_OBSERVABILITY } from "../officeObservability";
-import { withTownWaiting, type TownWaiting } from "../town/townWaiting";
+import { withTownWaiting, type TownWaiting } from "../spatial/waiting";
 import { townCalls, townSummary, type TownSummary } from "../town/townSummary";
 import type { WorldNeedsYou } from "../worldNeedsYou";
 import type { WorldAgentStatus, WorldObject } from "../worldObject";

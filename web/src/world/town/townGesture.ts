@@ -6,7 +6,7 @@
  */
 
 import type { GestureConfig } from "../interaction/gesture";
-import type { TownDrag } from "./townDrag";
+import type { TownDrag } from "../spatial/move/townDropRules";
 import { townHitKey, type TownHit } from "./townHitTest";
 
 export type TownGestureTarget = {

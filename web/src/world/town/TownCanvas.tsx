@@ -30,7 +30,7 @@ import { TOWN_GESTURES } from "./townGesture";
 import { DEVTOOLS, NO_TRACE, type ViewTrace } from "../devtools/flag";
 import { traceGesture } from "../devtools/trace";
 import { TownZoomControls } from "./TownZoomControls";
-import { townDeskCardOpens } from "./townOpen";
+import { townDeskCardOpens } from "../spatial/press";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type {
   WorldCanvasAnchor,
@@ -45,12 +45,12 @@ import { useTownShape } from "./useTownShape";
 import { useTownCenterRing } from "./useTownCenterRing";
 import {
   TownCenterMenu,
-  TownCenterSign,
   type TownCenterAction,
-} from "./TownCenterMenu";
-import { withBuildingsAction } from "./townCenterBuildings";
+} from "../spatial/center/CenterRing";
+import { TownCenterSign } from "./TownCenterSign";
+import { withBuildingsAction } from "../spatial/center/centerBuildings";
 import { TownScene } from "./scene/townScene";
-import { useRedrawOnPublishedLooks } from "./townAppearance";
+import { useRedrawOnPublishedLooks } from "../spatial/look";
 import { holdTownReflowOnInput } from "./townSceneInput";
 import { sharedTownJoinSeats, type TownJoinSeats } from "./townJoinSeats";
 import { TownSceneDiff } from "./scene/townSceneDiff";
@@ -82,14 +82,15 @@ import {
 import { townPlaqueCard } from "./townPlaqueCard";
 import "./town.css";
 import { markAway, type TownQuestMark } from "./townQuestPennant";
-import { TownBusLayer, useTownBin } from "./TownBusLayer";
+import { TownBus, useTownBin } from "./townBinRiders";
+import { useSpatialWheelRoot } from "../spatial/wheel";
 import { TownArrivalLayer, useTownArrivals } from "./TownArrivalLayer";
 import * as InPlace from "./TownInPlaceLayer";
 import { townBinDropPorts } from "./townBinDrop";
 import {
   townReceptionTakesAll,
   type TownReceptionTakes,
-} from "./townReceptionFilter";
+} from "../spatial/receptionFilter";
 import "./townBoard.css";
 import "./townOverlay.css";
 import { useTownCanvasSearch } from "./useTownCanvasSearch";
@@ -97,7 +98,7 @@ import "./townTeams.css";
 import { TownEdgeOverlay, TownPulseRing } from "./TownEdgeLayer";
 import { useTownEdgeNav, type TownNeedsYouOrder } from "./useTownEdgeNav";
 import { TownLensBoard, TownLensLayer, useTownLenses } from "./TownLenses";
-import { useTownRealWeather } from "./townWeather";
+import { useTownRealWeather } from "../spatial/weather";
 import type { OfficeAgent } from "../officeProjectionTypes";
 
 export type { PlaceColorChoice, TownRoomActions } from "./townRoomActions";
@@ -229,6 +230,7 @@ export function TownCanvas({
   roomPins?: RoomPins;
 }) {
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const wheel = useSpatialWheelRoot(); // every wheel over Town (spatial/wheel.ts)
   const traceRef = useRef(trace);
   traceRef.current = trace;
   if (DEVTOOLS && window.__HERDR_TOWN_RENDERER__)
@@ -782,10 +784,9 @@ export function TownCanvas({
         cancel: event.type === "pointercancel",
       });
     const leave = () => interaction.leave();
-    const wheel = (event: WheelEvent) => {
-      if (interaction.wheel(local(event), event.deltaY, event.ctrlKey))
-        event.preventDefault();
-    };
+    wheel.setRoot(host.parentElement);
+    wheel.handler.current = (what, client) =>
+      interaction.wheel(local({ clientX: client.x, clientY: client.y }), what);
     // A room card's presses join the town's gesture with its room as the tap
     // target; the host captures the pointer so the gesture stays on the canvas.
     roomCardPress.current = (event, roomKey, press) => {
@@ -824,7 +825,6 @@ export function TownCanvas({
     host.addEventListener("pointerup", up);
     host.addEventListener("pointercancel", up);
     host.addEventListener("pointerleave", leave);
-    host.addEventListener("wheel", wheel, { passive: false });
     return () => {
       reaimCarry.current = null;
       roomCardPress.current = null;
@@ -835,7 +835,7 @@ export function TownCanvas({
       host.removeEventListener("pointerup", up);
       host.removeEventListener("pointercancel", up);
       host.removeEventListener("pointerleave", leave);
-      host.removeEventListener("wheel", wheel);
+      wheel.handler.current = null;
     };
   }, [view, scene, hud, ring.openRing]);
 
@@ -878,7 +878,7 @@ export function TownCanvas({
         onKeyDown={keyboard}
       />
       <div
-        className="town-world"
+        className="town-world place-world"
         ref={worldRef}
         data-level="overview"
         data-lens={lens.view?.lens}
@@ -900,7 +900,7 @@ export function TownCanvas({
           onFocus={ring.focus}
         />
         <TownTeamsLayer teams={teams} />
-        <TownBusLayer
+        <TownBus
           bin={townBin.bin}
           route={townBin.route}
           riders={townBin.riders}

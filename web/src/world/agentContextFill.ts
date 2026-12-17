@@ -1,11 +1,11 @@
 import type { UsageContext, WorldUsageSnapshot } from "../../../shared/usage";
 import { useEffect } from "react";
-import { LIMITS_REFRESH_MS } from "./town/townLimits";
+import { LIMITS_REFRESH_MS } from "./places/limits";
 import {
   townUsageStore,
   useTownUsage,
   type TownUsageState,
-} from "./town/townPlaceUsage";
+} from "./places/usage";
 
 /**
  * How full an agent's context window is, like a needs bar in a life-sim

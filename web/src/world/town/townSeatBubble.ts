@@ -8,7 +8,8 @@
  * the head keeps the agent's own marks (quest pennant, tired drop).
  */
 
-import { TOWN_AGENT_SCALE, townSeat, type TownCell } from "./townLayout";
+import { townSeat, type TownCell } from "./townLayout";
+import { TOWN_AGENT_SCALE } from "./townSprites";
 
 /** Half a seated agent's head, outline included, in world pixels. */
 const HEAD_HALF = 7;

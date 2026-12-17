@@ -1,6 +1,7 @@
 import { binEmptiesTab } from "../../../shared/bin";
 import type { BinAdd, BinRouteReport } from "../world/bin";
 import type { BridgeRpcContext } from "./context";
+import { browserClientOf, browserDeviceOf } from "../service/browser-device";
 import { coreKillRefusal } from "../herdr-core/kill-plan";
 import {
   parseCoreKillConfirmation,
@@ -36,18 +37,28 @@ export async function handleBinRpc(rpc: BridgeRpcContext): Promise<void> {
         ),
       );
     if (method !== "world.bin.add") throw new Error("unknown bin operation");
-    const target = { ...p, preserve_tab: false } as unknown as BinAdd;
+    // Who asked is what World saw of this page's socket, never the page's say.
+    const target = {
+      ...p,
+      preserve_tab: false,
+      by: {
+        client: browserClientOf(rpc.ws),
+        device: browserDeviceOf(rpc.ws),
+      },
+    } as unknown as BinAdd;
     // World's one pin decides whether the tab keeps its last pane, never
     // the view's (openspec world-one-object, task 6.1); read once the host
     // and pane are admitted.
     const keep = () => {
-      const pinned = bin.tabPinned(
+      const place = bin.tabPlace(
         String(target.connection_id),
         String(target.tab_id),
       );
-      if (pinned === undefined)
+      if (place === undefined)
         throw new Error("World has not seen that agent's tab; look again");
-      target.preserve_tab = pinned;
+      target.preserve_tab = place.pinned;
+      // The room it was in, as World names it, for its close's record.
+      target.room = place.room;
     };
     if (target.runtime === "herdr-core") {
       // A core terminal: its close is a native kill, admitted only when the

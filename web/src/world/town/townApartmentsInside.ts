@@ -15,9 +15,9 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   type TownBox,
   type TownInPlaceShape,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import { townCloseupFrame } from "./townCloseup";
-import type { TownLook } from "./townSprites";
+import type { TownLook } from "../spatial/look";
 import { TOWN_TILE as T, type TownPoint } from "./townLayout";
 
 /** A block's plate row, in Town pixels. */
@@ -129,7 +129,10 @@ function floorBox(
   };
 }
 
-/** `count` blocks side by side above the lobby, each with two floors. */
+/**
+ * `count` blocks side by side above the lobby, each with two floors: its
+ * newest day on top (owner try 6, item 9: the top floor shows the latest).
+ */
 export function townApartmentsBlocks(
   wall: TownBox,
   count: number,
@@ -145,14 +148,14 @@ export function townApartmentsBlocks(
       box: { x0, y0: wall.y0, x1, y1: bottom },
       plate: { x0, y0: wall.y0, x1, y1: wall.y0 + PLATE },
       floors: [0, 1].map((at) =>
-        floorBox(x0, x1, bottom - at * TOWN_APARTMENTS_FLOOR, flats),
+        floorBox(x0, x1, bottom - (1 - at) * TOWN_APARTMENTS_FLOOR, flats),
       ),
     };
   });
   return { blocks, flats };
 }
 
-/** The second level: one block's days, newest nearest the ground. */
+/** The second level: one block's days, newest on top, older below. */
 export function townApartmentsUpper(
   upper: TownBox,
   days: number,
@@ -175,7 +178,7 @@ export function townApartmentsUpper(
       floorBox(
         upper.x0,
         upper.x1,
-        upper.y1 - at * TOWN_APARTMENTS_FLOOR,
+        upper.y1 - (days - 1 - at) * TOWN_APARTMENTS_FLOOR,
         flats,
       ),
     ),
@@ -330,32 +333,6 @@ export function paintTownApartmentsBlock(
       bottom - top,
     );
   }
-}
-
-/** A floor plate's day: "Today", "Yesterday" or "Fri 27 Nov". */
-export function townApartmentsDayLabel(
-  day: string,
-  today: string,
-  yesterday: string,
-) {
-  if (day === today) return "Today";
-  if (day === yesterday) return "Yesterday";
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-}
-
-/** A floor plate's text: its day, how many moved in, how many more. */
-export function townApartmentsFloorText(
-  label: string,
-  count: number,
-  shown: number,
-) {
-  const more = count - shown;
-  return `${label} · ${count.toLocaleString("en-US")} moved in${more > 0 ? ` · +${more.toLocaleString("en-US")} more` : ""}`;
 }
 
 /** The walk out of a flat: its bed, the door's column, then the door. */

@@ -16,16 +16,17 @@ import {
   type GestureEvent,
 } from "../../interaction/gesture";
 import type { TownCamera, TownLevel } from "../townCamera";
+import type { SpatialWheel } from "../../spatial/wheel";
+import { townDragFor, townRoomDrag, townRoomDropTarget } from "../townDrag";
 import {
   TOWN_MAGNET_MS,
-  townDragFor,
   townDropTarget,
   townMagnetDesk,
-  townRoomDrag,
-  townRoomDropTarget,
   type TownBinAim,
   type TownDrag,
-} from "../townDrag";
+  townCarryCommand,
+  type TownCarryCommand,
+} from "../../spatial/move/townDropRules";
 import { TOWN_TILE } from "../townLayout";
 import type { TownRoomPlacement } from "../townRoomPlace";
 import {
@@ -36,12 +37,12 @@ import {
 import { townHitKey, townHitTest, type TownHit } from "../townHitTest";
 import type { TownLayout } from "../townLayout";
 import type { TownModel } from "../townModel";
-import type { TownMoveResult } from "../townMoves";
+import type { TownMoveResult } from "../../spatial/move/townMoves";
 import type { TownPlaceKey } from "../townPlaces";
 import type { TownTeams } from "../townTeams";
 import type { TownClock, TownFrames } from "./ports";
 import type { TownSceneCamera } from "./townSceneCamera";
-import { townBuildingOf } from "../townBuildings";
+import { townBuildingOf } from "../../spatial/hostGroups";
 
 type Point = { x: number; y: number };
 
@@ -67,12 +68,7 @@ export type TownStage = {
 
 /** A drop World carries out; it resolves how the move ended. */
 export type TownMoveCommand =
-  | { kind: "agent"; agentKey: string; deskKey: string }
-  | { kind: "desk"; deskKey: string; roomKey: string }
-  | { kind: "group"; deskKey: string; targetDeskKey: string }
-  | { kind: "ungroup"; deskKey: string }
-  /** Into `ontoDeskKey`'s slot, or last in its room when null. */
-  | { kind: "reorder"; deskKey: string; ontoDeskKey: string | null }
+  | TownCarryCommand
   /** A room to a new spot in its building; the others make way. */
   | { kind: "room"; roomKey: string; placement: TownRoomPlacement };
 
@@ -139,7 +135,7 @@ export type TownInteractionPorts = {
    * null when it is over neither or the carry ended (`at` null). Without it
    * nothing is dropped in the bin.
    */
-  binAt?(at: Point | null): TownBinAim | null;
+  binAt?(at: Point | null, onArmed?: () => void): TownBinAim | null;
   /**
    * The carried agent or desk was dropped on the bin, or on the bus stop
    * `stop` (its key), where it waits.
@@ -373,11 +369,16 @@ export class TownInteraction {
     }
   }
 
-  /** A wheel turn at a canvas point; ctrl is a trackpad pinch. True when used. */
-  wheel(at: Point, deltaY: number, ctrl: boolean) {
+  /**
+   * A wheel or trackpad at a canvas point, as every spatial view reads it
+   * (spatial/wheel.ts): a pinch or notch zooms about it, two fingers pan.
+   * True when used.
+   */
+  wheel(at: Point, wheel: SpatialWheel) {
     const stage = this.ports.stage();
     if (!stage) return false;
-    stage.camera.zoomAt(Math.exp(-deltaY * (ctrl ? 0.01 : 0.0018)), at.x, at.y);
+    if (wheel.kind === "zoom") stage.camera.zoomAt(wheel.scale, at.x, at.y);
+    else stage.camera.panBy(wheel.dx, wheel.dy);
     stage.invalidate("wheel");
     return true;
   }
@@ -575,15 +576,24 @@ export class TownInteraction {
     if (!this.carrying || !stage) return;
     // Rooms stay in their building: only desks and agents go in the bin.
     if (this.carrying.kind === "room") return this.aimRoom(this.carrying, at);
-    const aim = this.ports.binAt?.(at);
+    // Rested on a stop or the bin until it arms, a drop bins it; let go
+    // sooner, nothing happens (owner try 6, item 15).
+    const aim = this.ports.binAt?.(at, () => {
+      if (this.carrying && this.carryAt)
+        this.aim(
+          this.hitAt(this.carryAt.x, this.carryAt.y, false),
+          this.carryAt,
+        );
+    });
     if (aim) {
+      const label = aim.armed ? "Put in the bin" : "Hold to put in the bin";
       this.carrying.target = {
-        key: "bin",
-        label: "Put in the bin",
+        key: aim.armed ? "bin" : null,
+        label,
         action: "bin",
         stop: aim.stop,
       };
-      this.ports.ghost.aim("Put in the bin", true, "bin", at);
+      this.ports.ghost.aim(label, aim.armed, "bin", at);
       const world = stage.camera.toWorld(at.x, at.y);
       stage.moveDrag(world.x, world.y, null);
       return;
@@ -657,22 +667,10 @@ export class TownInteraction {
   }
 
   private drop(drag: TownDrag, targetKey: string): TownMoveCommand {
-    const action = drag.target?.action;
-    if (drag.kind === "agent")
-      return { kind: "agent", agentKey: drag.key, deskKey: targetKey };
     // A room has a target only with the placement it was aimed with.
     if (drag.kind === "room")
       return { kind: "room", roomKey: drag.key, placement: this.room!.at! };
-    if (action === "group")
-      return { kind: "group", deskKey: drag.key, targetDeskKey: targetKey };
-    if (action === "ungroup") return { kind: "ungroup", deskKey: drag.key };
-    if (action === "reorder")
-      return {
-        kind: "reorder",
-        deskKey: drag.key,
-        ontoDeskKey: targetKey === drag.from ? null : targetKey,
-      };
-    return { kind: "desk", deskKey: drag.key, roomKey: targetKey };
+    return townCarryCommand(drag, targetKey);
   }
 
   private apply(effect: GestureEffect<TownGestureTarget>) {

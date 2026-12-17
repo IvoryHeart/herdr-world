@@ -373,10 +373,12 @@ test("World counts residents by harness and answers a block query", async () => 
       block.floors.map((floor) => floor.residents.map((item) => item.name)),
     ]),
   ).toEqual([
-    ["claude", [[], ["c2"]]],
-    ["codex", [[], []]],
-    ["pi", [[], []]],
-    [null, [[], ["o1"]]],
+    // Each block's newest days with residents, newest first (owner try
+    // 6, item 9), never an empty calendar day.
+    ["claude", [["c2"], ["c3"]]],
+    ["codex", [["x1"]]],
+    ["pi", [["p1"]]],
+    [null, [["o1"]]],
   ]);
   const claude = service.blocks({
     harness: "claude",

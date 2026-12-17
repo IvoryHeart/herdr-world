@@ -6,21 +6,24 @@ import { MARGIN, ROAD_GAP, townPhoneShape } from "./townLots";
 import { TOWN_POST_ROOM } from "./townPostLot";
 import {
   layoutTown,
-  townPinnedOrder,
-  TOWN_DEFAULT_RENDERED_DESKS,
   TOWN_ROOM_TIERS,
   townDeskSlots,
   townGeometryKey,
   townSeat,
-  townRoomTiers,
   TOWN_SHAPES,
   townShapeFor,
-  townTierFor,
   TownGround,
   type TownInput,
   type TownLayout,
   type TownShape,
 } from "./townLayout";
+import { townPinnedOrder } from "../spatial/pinOrder";
+import {
+  TOWN_DEFAULT_RENDERED_DESKS,
+  townRoomRows,
+  townRoomTiers,
+  townTierFor,
+} from "../spatial/roomDesks";
 import {
   townRoomTidy,
   townRoomNeighbor,
@@ -68,6 +71,38 @@ const overlaps = (
   a: { x: number; y: number; w: number; h: number },
   b: { x: number; y: number; w: number; h: number },
 ) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+test("Town's rows of a room, as the World view's towers stand them, are the rows layoutTown places, pins first, on every screen", () => {
+  for (const count of [7, 9, 14, 31])
+    for (const shape of ["phone", "portrait", "wide"] as const)
+      for (const pinned of [
+        new Map<string, number | null>(),
+        new Map<string, number | null>([
+          [`a/room-0/tab-${count - 1}`, 0],
+          [`a/room-0/tab-2`, null],
+        ]),
+      ]) {
+        const input = town({ a: [count] });
+        const { layout } = layoutTown(
+          input,
+          TOWN_SHAPES[shape],
+          undefined,
+          undefined,
+          undefined,
+          pinned,
+        );
+        const keys = input.rooms[0]!.deskKeys;
+        const placed = layout.buildings[0]!.rooms[0]!.cells.filter(
+          (cell) => cell.deskKey,
+        ).sort((a, b) => a.row - b.row || a.col - b.col);
+        const rows: number[][] = [];
+        for (const cell of placed)
+          (rows[cell.row] ??= []).push(keys.indexOf(cell.deskKey!));
+        expect(
+          townRoomRows(keys, TOWN_SHAPES[shape].deskColumns, pinned),
+        ).toEqual(rows.filter(Boolean));
+      }
+});
 
 test("each capacity step contains the previous one", () => {
   for (let i = 1; i < TOWN_ROOM_TIERS.length; i += 1) {

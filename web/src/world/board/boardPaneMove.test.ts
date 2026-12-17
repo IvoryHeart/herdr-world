@@ -7,12 +7,12 @@ import {
   otherRuntimeRooms,
   requestAgentHandoff,
   workspaceRoom,
-} from "../town/townRuntimeMove";
+} from "../spatial/move/townRuntimeMove";
 import {
   townMoveNotice,
   townMoveResult,
   type TownMoveOutcome,
-} from "../town/townMoves";
+} from "../spatial/move/townMoves";
 import type { PlacedEntity, PlacementOutcome } from "../worldCommands";
 import type { WorldCommand } from "../worldReplica";
 

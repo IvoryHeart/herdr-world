@@ -1,12 +1,7 @@
 import { expect, test } from "bun:test";
-import {
-  TOWN_PINNED_HINT,
-  townDragFor,
-  townDropTarget,
-  townMagnetDesk,
-  townRoomDrag,
-  townRoomDropTarget,
-} from "./townDrag";
+import { TOWN_PINNED_HINT } from "../spatial/pinOrder";
+import { townDragFor, townRoomDrag, townRoomDropTarget } from "./townDrag";
+import { townDropTarget, townMagnetDesk } from "../spatial/move/townDropRules";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE } from "./townLayout";
 import { townRoomSpotAt } from "./townRoomPlace";
 import type { TownModel } from "./townModel";

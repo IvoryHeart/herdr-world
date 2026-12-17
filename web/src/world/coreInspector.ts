@@ -4,10 +4,9 @@ import type { WorldObject } from "./worldObject";
 import { inspectorAdmits } from "./worldObject";
 import {
   worldNodeForInspectorConversation,
-  worldIntentInitialView,
   worldInspectorContext,
-  worldIntentViews,
 } from "./worldInspectorSelection";
+import { worldIntentInitialView, worldIntentViews } from "./worldOpenView";
 import {
   worldInspectorForNode,
   reconcileWorldInspectorConversation,

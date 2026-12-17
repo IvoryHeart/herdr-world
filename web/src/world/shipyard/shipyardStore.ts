@@ -6,7 +6,7 @@ import {
   type ShipyardCatalog,
   type ShipyardSnapshot,
 } from "../../../../shared/shipyard";
-import { shipyardFixtureFetch } from "./shipyardFixture";
+import { shipyardFixtureFetch } from "./shipyardFixtureSwitch";
 
 /**
  * The browser's Shipyard (#1028): one shared read of World's Shipyard API

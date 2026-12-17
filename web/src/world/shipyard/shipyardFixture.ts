@@ -8,6 +8,10 @@ import {
   type ShipyardSnapshot,
   type ShipyardWindow,
 } from "../../../../shared/shipyard";
+import {
+  resetShipyardFixtureMode,
+  type ShipyardFixtureMode,
+} from "./shipyardFixtureSwitch";
 
 /**
  * A testing-only switch for the Shipyard (#1028): open World with
@@ -36,77 +40,44 @@ import {
  * Every link is on example.com, so nothing real opens or changes.
  */
 
-export type ShipyardFixtureMode =
-  | "ready"
-  | "failing"
-  | "stale"
-  | "limited"
-  | "off"
-  | "empty"
-  | "offline"
-  | "many"
-  | "ship";
+export {
+  type ShipyardFixtureMode,
+  shipyardFixtureMode,
+} from "./shipyardFixtureSwitch";
 
-const MODES: readonly ShipyardFixtureMode[] = [
-  "ready",
-  "failing",
-  "stale",
-  "limited",
-  "off",
-  "empty",
-  "offline",
-  "many",
-  "ship",
-];
-const PARAM = "shipyardFixture";
-let mode: ShipyardFixtureMode | null | undefined;
 /** `offline`: whether the one good pipeline read has been answered. */
 let answered = false;
 /** `ship`: whether a fresh read has published the next release. */
 let shipped = false;
 
-/** The switch, read once per page load; the parameter is removed. */
-export function shipyardFixtureMode(): ShipyardFixtureMode | null {
-  if (mode !== undefined) return mode;
-  mode = null;
-  if (typeof location === "undefined") return mode;
-  const url = new URL(location.href);
-  const value = url.searchParams.get(PARAM);
-  if (value === null) return mode;
-  mode = (MODES as readonly string[]).includes(value)
-    ? (value as ShipyardFixtureMode)
-    : "ready";
-  url.searchParams.delete(PARAM);
-  history.replaceState(history.state, "", url);
-  return mode;
-}
-
 /** For tests: forget the switch so the next read sees the URL again. */
 export function resetShipyardFixture() {
-  mode = undefined;
+  resetShipyardFixtureMode();
   answered = false;
   shipped = false;
 }
 
-/** The fixture's service, when the switch is on. */
-export function shipyardFixtureFetch() {
-  const current = shipyardFixtureMode();
-  if (!current) return null;
-  return (input: string | URL | Request) => {
-    const url = new URL(String(input), "http://fixture.invalid");
-    const now = Date.now();
-    const repo = url.searchParams.get("repo");
-    if (current === "offline" && answered)
-      return Promise.reject(new TypeError("Failed to fetch"));
-    if (current === "offline" && repo) answered = true;
-    if (current === "ship" && repo === FIXTURE_REPO)
-      shipped ||= url.pathname.endsWith("/refresh");
-    // Echo the repository asked for, so a choice stored earlier still shows.
-    const body = repo
-      ? shipyardFixtureSnapshot(current, now, repo, shipped)
-      : shipyardFixtureCatalog(current, now);
-    return Promise.resolve(Response.json(body));
-  };
+/**
+ * The fixture's service answering `input` in mode `current`
+ * (shipyardFixtureSwitch.ts loads this module for its first read).
+ */
+export function shipyardFixtureAnswer(
+  current: ShipyardFixtureMode,
+  input: string | URL | Request,
+) {
+  const url = new URL(String(input), "http://fixture.invalid");
+  const now = Date.now();
+  const repo = url.searchParams.get("repo");
+  if (current === "offline" && answered)
+    return Promise.reject(new TypeError("Failed to fetch"));
+  if (current === "offline" && repo) answered = true;
+  if (current === "ship" && repo === FIXTURE_REPO)
+    shipped ||= url.pathname.endsWith("/refresh");
+  // Echo the repository asked for, so a choice stored earlier still shows.
+  const body = repo
+    ? shipyardFixtureSnapshot(current, now, repo, shipped)
+    : shipyardFixtureCatalog(current, now);
+  return Promise.resolve(Response.json(body));
 }
 
 export const FIXTURE_REPO = "example-org/widgets";

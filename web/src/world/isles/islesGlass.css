@@ -1,0 +1,65 @@
+/*
+ * The World view's detail panels as the prototype's: light glass, dark ink,
+ * a large title. An open place's card and sheet, and every peek (an
+ * agent's, a truck's pull request, a rider's) take World's light tokens
+ * and Town's glass tokens here, so the shared bodies inside them follow;
+ * Town's own panels keep theirs.
+ */
+.isles-view :is(.isles-in-place-card, .town-in-place-sheet, .town-peek) {
+  color-scheme: light;
+  --text: #17202a;
+  --text-strong: #0d141b;
+  --muted: #5d6773;
+  --panel: rgb(255 255 255 / 0.6);
+  --panel-2: #ecebe6;
+  --shell-panel: rgb(255 255 255 / 0.55);
+  --viewer-panel-bg: rgb(255 255 255 / 0.55);
+  --input-bg: #ffffff;
+  --border: rgb(23 32 42 / 0.14);
+  --border-soft: rgb(23 32 42 / 0.08);
+  --accent: #2c6b70;
+  --accent-2: #24585c;
+  --accent-soft: rgb(44 107 112 / 0.12);
+  --green: #2e9b5b;
+  --red: #c9483a;
+  --yellow: #a36f00;
+  --success-soft: rgb(46 155 91 / 0.12);
+  --danger-soft: rgb(201 72 58 / 0.11);
+  --warning-soft: rgb(163 111 0 / 0.12);
+  --success-text: #11552a;
+  --danger-text: #852020;
+  --warning-text: #654800;
+  --town-glass: rgb(251 250 247 / 0.86);
+  --town-glass-line: rgb(23 32 42 / 0.1);
+  --town-glass-fill: rgb(23 32 42 / 0.05);
+  --town-glass-fill-hover: rgb(23 32 42 / 0.1);
+  --town-glass-text: #17202a;
+  --town-glass-muted: #5d6773;
+  --town-glass-focus: #2c6b70;
+  --town-glass-radius: 18px;
+  --town-glass-shadow: 0 18px 44px rgb(23 32 42 / 0.22);
+  color: #17202a;
+  background: rgb(251 250 247 / 0.86);
+  border: 1px solid rgb(255 255 255 / 0.75);
+  border-radius: 18px;
+  box-shadow: 0 18px 44px rgb(23 32 42 / 0.22);
+  backdrop-filter: blur(22px) saturate(1.5);
+}
+
+.isles-view :is(.isles-in-place-card, .town-in-place-sheet) {
+  padding: 16px 18px 18px;
+}
+
+/* The title large, as the prototype's panels. */
+.isles-view .town-in-place-card-head h3,
+.isles-view .town-peek-head b {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #0d141b;
+}
+
+.isles-view .town-in-place-card-close,
+.isles-view .town-peek-close {
+  color: #5d6773;
+}

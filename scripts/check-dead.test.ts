@@ -15,6 +15,7 @@ import {
   parseBaseline,
   prune,
   subtract,
+  withMoves,
   type Findings,
 } from "./check-dead";
 
@@ -29,6 +30,68 @@ const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0))
     rmSync(root, { recursive: true, force: true });
+});
+
+test("an allowance may follow its declaration to another file, one for one, never multiply", () => {
+  const base = {
+    ...empty(),
+    exports: ["src/old.ts#moved", "src/old.ts#kept", "src/a.ts#twice"],
+    types: ["src/old.ts#Moved"],
+  };
+  // A move retires the old identity and keeps the name.
+  const moved = {
+    ...empty(),
+    exports: ["src/new.ts#moved", "src/old.ts#kept", "src/a.ts#twice"],
+    types: ["src/new.ts#Moved"],
+  };
+  expect(subtract(moved, withMoves(base, moved))).toEqual(empty());
+  // A new name, a copy beside a kept identity, a second copy of one move,
+  // or a name moved across kinds is padding.
+  const padded = {
+    ...empty(),
+    exports: [
+      "src/new.ts#fresh",
+      "src/old.ts#kept",
+      "src/b.ts#kept",
+      "src/new.ts#moved",
+      "src/other.ts#moved",
+      "src/a.ts#twice",
+      "src/new.ts#Moved",
+    ],
+  };
+  expect(subtract(padded, withMoves(base, padded))).toEqual({
+    ...empty(),
+    exports: [
+      "src/new.ts#fresh",
+      "src/b.ts#kept",
+      "src/other.ts#moved",
+      "src/new.ts#Moved",
+    ],
+  });
+});
+
+test("an allowance does not move while its old file still declares the name", () => {
+  const base = { ...empty(), exports: ["src/old.ts#moved"] };
+  const moved = { ...empty(), exports: ["src/new.ts#moved"] };
+  // The old file deleted, or left re-exporting: the allowance follows.
+  expect(
+    subtract(
+      moved,
+      withMoves(base, moved, () => false),
+    ),
+  ).toEqual(empty());
+  // The old file still declares it (removed from the baseline, copied beside):
+  // the copy is padding.
+  expect(
+    subtract(
+      moved,
+      withMoves(
+        base,
+        moved,
+        (file, name) => file === "src/old.ts" && name === "moved",
+      ),
+    ),
+  ).toEqual(moved);
 });
 
 test("ratchet compares identities, tolerates line movement, and only shrinks allowances", () => {

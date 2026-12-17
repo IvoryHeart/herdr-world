@@ -1,17 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { townInPlaceUpper } from "./townInPlace";
+import { townInPlaceUpper } from "./townInPlaceBox";
 import {
-  townApartmentsQuery,
-  townApartmentsSectionCounts,
-  townApartmentsTarget,
-} from "./TownApartmentsInPlace";
+  apartmentsDayLabel as townApartmentsDayLabel,
+  apartmentsFloorText as townApartmentsFloorText,
+  apartmentsQuery as townApartmentsQuery,
+  apartmentsTarget as townApartmentsTarget,
+} from "../places/apartments/useApartmentsInPlace";
+import { townApartmentsSectionCounts } from "./TownApartmentsInPlace";
 import {
   TOWN_APARTMENTS_FLOOR,
   TOWN_APARTMENTS_WALKER,
   townApartmentsBlocks,
-  townApartmentsDayLabel,
   townApartmentsFlats,
-  townApartmentsFloorText,
   townApartmentsLobby,
   townApartmentsShape,
   townApartmentsUpper,
@@ -36,7 +36,7 @@ describe("Apartments inside Town", () => {
     expect(lobby.board.x0).toBeGreaterThan(DOOR.x);
   });
 
-  test("blocks share the wall; today is the bottom floor, yesterday above it", () => {
+  test("blocks share the wall; the newest day is the top floor, the one before below it (owner try 6, item 9)", () => {
     const { blocks, flats } = townApartmentsBlocks(wall, 4);
     expect(blocks).toHaveLength(4);
     expect(flats).toBe(1);
@@ -46,9 +46,9 @@ describe("Apartments inside Town", () => {
       [64, 96],
       [96, 128],
     ]);
-    const [today, yesterday] = blocks[0]!.floors;
-    expect(today!.box).toEqual({ x0: 0, y0: 58, x1: 32, y1: 88 });
-    expect(yesterday!.box).toEqual({ x0: 0, y0: 28, x1: 32, y1: 58 });
+    const [newest, before] = blocks[0]!.floors;
+    expect(newest!.box).toEqual({ x0: 0, y0: 28, x1: 32, y1: 58 });
+    expect(before!.box).toEqual({ x0: 0, y0: 58, x1: 32, y1: 88 });
     expect(blocks[0]!.plate).toEqual({ x0: 0, y0: 16, x1: 32, y1: 28 });
     // One block takes the whole wall: three flats a floor.
     const one = townApartmentsBlocks(wall, 1);
@@ -58,7 +58,7 @@ describe("Apartments inside Town", () => {
       expect(flat.x1 - flat.x0).toBeGreaterThanOrEqual(
         TOWN_APARTMENTS_WALKER.w,
       );
-      expect(flat.y1).toBe(88);
+      expect(flat.y1).toBe(58);
     }
   });
 
@@ -70,18 +70,18 @@ describe("Apartments inside Town", () => {
     expect(townApartmentsFlats(1000)).toBe(3);
   });
 
-  test("a block's older floors stack upward from the roof, newest nearest it", () => {
+  test("a block's older floors stack upward from the roof, the newest on top (owner try 6, item 9)", () => {
     const upper = townInPlaceUpper(shape);
     expect(upper).toEqual({ x0: 0, y0: -192, x1: 128, y1: 0 });
     const inside = townApartmentsUpper(upper!, 6);
     expect(inside.flats).toBe(3);
     expect(inside.floors.map((floor) => floor.box.y1)).toEqual([
-      0, -30, -60, -90, -120, -150,
+      -150, -120, -90, -60, -30, 0,
     ]);
     // The directory runs along the plate at the top.
     expect(inside.directory.y0).toBeGreaterThan(inside.plate.y0);
     expect(inside.directory.y1).toBeLessThan(inside.plate.y1);
-    expect(inside.floors.at(-1)!.box.y0).toBe(inside.plate.y1);
+    expect(inside.floors[0]!.box.y0).toBe(inside.plate.y1);
   });
 
   test("floor plates name the day and how many more moved in than are shown", () => {

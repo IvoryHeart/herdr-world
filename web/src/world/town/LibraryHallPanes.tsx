@@ -35,7 +35,7 @@ import {
   type HallCase,
   type HallReader,
   type LibraryKind,
-} from "./townLibraryHallModel";
+} from "../places/library/model";
 import {
   LIBRARY_KIND_COLOURS,
   paintSpineStrip,
@@ -47,7 +47,7 @@ import {
 /**
  * The Library hall's panes (TownLibraryHall.tsx): the Reading room's tables
  * of readers and its Visitors' book, the Stacks' cases of shelves, and the
- * reader's card. Everything shown is the hall model's (townLibraryHallModel.ts)
+ * reader's card. Everything shown is the hall model's (places/library/model.ts)
  * over the catalog the service derived.
  */
 

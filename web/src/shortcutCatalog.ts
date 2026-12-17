@@ -109,6 +109,17 @@ const descriptions: [ShortcutId, string, string][] = [
   ],
   ["town.next", "Go to the next thing that needs you", "Town"],
   ["town.previous", "Go back to the previous thing that needs you", "Town"],
+  ["stage.turnLeft", "Turn the World view left", "World view"],
+  ["stage.turnRight", "Turn the World view right", "World view"],
+  ["stage.zoomIn", "Zoom the World view in", "World view"],
+  ["stage.zoomOut", "Zoom the World view out", "World view"],
+  ["stage.lens", "Next World view lens", "World view"],
+  ["stage.lensPrevious", "Previous World view lens", "World view"],
+  ...SHORTCUT_NUMBERS.map((n): [ShortcutId, string, string] => [
+    `stage.island${n}`,
+    `Frame island ${n} in the World view`,
+    "World view",
+  ]),
   ["town.sectionPrevious", "Show the previous host in a building", "Town"],
   ["town.sectionNext", "Show the next host in a building", "Town"],
 ];

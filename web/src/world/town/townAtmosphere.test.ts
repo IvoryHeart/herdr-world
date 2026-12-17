@@ -9,7 +9,7 @@ import {
   townFireflyNight,
   townShadowStrips,
 } from "./townAtmosphere";
-import { townDaylightHour, townSky } from "./townDaylight";
+import { townDaylightHour, townSky } from "../spatial/daylight";
 import { TownLand, townLandscape } from "./townLandscape";
 import { layoutTown, TOWN_FACADE, TOWN_TILE as T } from "./townLayout";
 import { townModelFromProjection } from "./townModel";

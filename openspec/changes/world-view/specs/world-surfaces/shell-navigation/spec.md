@@ -2,8 +2,8 @@
 
 ### Requirement: Common view navigation
 
-The native World shell SHALL offer Town, Board, Desk, Code and Spaces once each, and the World view once in
-the desktop view switcher (the phone layout reaches it by address), and SHALL keep rendered view, browser
+The native World shell SHALL offer the World view, Town, Board, Desk, Code and Spaces once each in every
+view switcher, on the desktop and the phone layout, in Zen and with the bars, and SHALL keep rendered view, browser
 history and canonical paths `/world`, `/town`, `/board`, `/desk`, `/code` and `/spaces` consistent.
 
 #### Scenario: Common view navigation acceptance rules
@@ -105,16 +105,105 @@ history and canonical paths `/world`, `/town`, `/board`, `/desk`, `/code` and `/
 - **WHEN** a user resizes the window across the layout breakpoint after the World root opened
 - **THEN** the open view stays; the default is not decided again until the next load
 
+### Requirement: One search
+
+World SHALL have one search, the command box: `/`, Ctrl+F or Cmd+F, Ctrl+K or Cmd+K, a
+view's search button and Find or act SHALL open the same box, and no view SHALL keep its
+own. Its results SHALL come from pluggable sources, commands in their own group.
+Choosing a found World object SHALL go to it in the current view, or open it there where
+the view cannot show it; opening its terminal SHALL be a second action. Nothing chosen
+SHALL change the view.
+
+#### Scenario: The same box from every key
+
+- **WHEN** the user presses `/` in Town and types part of an agent's name, then closes
+  the box and presses Cmd+K and types the same name
+- **THEN** both open the same box with the same results in the same order, drawn from
+  World's objects through World's one matcher, places only the current view draws, the
+  box's commands and the settings registry
+
+#### Scenario: Choose goes to the result in Town
+
+- **WHEN** the user in Town types part of an agent's name and chooses it
+- **THEN** Town moves its camera to the agent's table and marks it, the view stays Town,
+  no terminal opens, and the box stays open with its list of matches
+- **AND** choosing the same result again closes the box and opens its Inspector
+
+#### Scenario: Choose goes to the result in Board
+
+- **WHEN** the user in Board types part of an agent's name and chooses it
+- **THEN** Board pans to the agent's card, unfolding its workspace if folded, and marks
+  it, the view stays Board, no window opens, and the box stays open with its list
+- **AND** choosing the same result again closes the box and opens its Inspector, as in
+  Town; Desk and Code, which have no map, open it on the first choice
+
+#### Scenario: Choose closes the list on a phone
+
+- **WHEN** the user on the phone layout in Town, Board or the World view types part of a
+  name and chooses a result
+- **THEN** the box closes, because its list covers the whole map, and the view goes to
+  the result and marks it as on a wider screen, so the result is in view
+
+#### Scenario: A click chooses as Enter does
+
+- **WHEN** the user clicks a found result
+- **THEN** it is chosen exactly as Enter on that row chooses it, and when the box stays
+  open its input keeps focus so Enter chooses again
+
+#### Scenario: Open its terminal instead
+
+- **WHEN** the user in Town, Board, Desk or Code presses Shift+Enter on a found agent,
+  or the row's Open terminal
+- **THEN** its terminal window opens in that view on the agent's own connection and
+  runtime generation, on Herdr TUI and herdr-core alike, and the view stays the same
+- **AND** in Spaces the same action opens it in Spaces, and Spaces stays the view
+
+#### Scenario: A result the view cannot show
+
+- **WHEN** the user is in Spaces or Code, or finds an agent on a host the Hosts filter
+  hides, and chooses it
+- **THEN** it opens without changing the view (Spaces shows it; elsewhere its window
+  opens), and its row says so before it is chosen
+
+#### Scenario: Every match stays reachable
+
+- **WHEN** a search finds more World objects than one page of the box shows, including
+  ones whose names, places and status read alike so that no further word tells them apart
+- **THEN** the box shows a bounded page of them with rows to the next and previous pages
+  that keep it open, and every match can be reached and chosen
+- **AND** matches that read alike stay separate rows
+
+#### Scenario: A command from the same box
+
+- **WHEN** the user in Board presses Cmd+K and types "new workspace" and chooses it
+- **THEN** the new workspace command runs
+
+#### Scenario: The view keeps a chosen search
+
+- **WHEN** the user in Town or Board types a search and chooses a result
+- **THEN** the view lights its matches and its toolbar shows the search and its count
+  until the user ends it, presses Escape in the view or changes view
+- **AND** closing the box without choosing ends the search
+- **AND** the search holds only what was typed and chosen, never a copy of World state
+
+#### Scenario: Typing in a terminal
+
+- **WHEN** a terminal or text field has focus and the user types `/` or Ctrl+F
+- **THEN** the key reaches the terminal or field and the box stays closed
+
 
 ## ADDED Requirements
 
 ### Requirement: World view in the shell
 
-The shell SHALL offer the World view at `/world`, placed before Town in the
-desktop view switcher, and SHALL load it only when first shown. It SHALL
+The shell SHALL offer the World view at `/world`, placed before Town in
+every view switcher (the desktop's, the phone's bottom navigation, Zen's
+view menu and the command box's views), and SHALL load it only when first
+shown. It SHALL
 render inside the shared shell and use its Needs you, One search, Settings
 and shared Inspector, so a terminal opened from it stays the same
-presentation after switching views. Phone navigation SHALL be unchanged.
+presentation after switching views. The root on the phone layout SHALL
+still open Town.
 
 #### Scenario: Open the World view
 
@@ -123,10 +212,10 @@ presentation after switching views. Phone navigation SHALL be unchanged.
 
 #### Scenario: Order in the switcher
 
-- **WHEN** the shell lists its views on the desktop layout
+- **WHEN** the shell lists its views on the desktop or the phone layout
 - **THEN** World comes immediately before Town
 
 #### Scenario: Phone navigation
 
-- **WHEN** the shell shows its phone navigation
-- **THEN** its destinations are unchanged by this change
+- **WHEN** the shell shows its phone navigation, with the bars or as Zen's view menu
+- **THEN** it offers the World view first, then Town, Board, Desk, Code and Spaces, and pressing World opens `/world`

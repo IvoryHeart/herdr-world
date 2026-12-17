@@ -29,6 +29,14 @@ export type WorldViewStageProps = {
   view: WorldView;
   shown: boolean;
   ViewHost: ComponentType<Desk> | undefined;
+  /**
+   * The feature view is spatial (the World view): it gets Town's spatial
+   * props and the presented World, and hosts the stage slot.
+   */
+  spatial: boolean;
+  /** The view-neutral stage slot, the same element while the World is. */
+  stage: ReactNode;
+  onGoToTown: () => void;
   world: WorldObject;
   aggregate: WorldObject;
   presentedWorld: WorldObject;
@@ -47,6 +55,7 @@ export type WorldViewStageProps = {
   onOpenInspectorView: Town["onOpenInspectorView"] & Code["onOpenAgent"];
   onOpenFiles: Board["onOpenFiles"];
   onOpenTerminal: Town["onOpenTerminal"] & Code["onOpenTerminal"];
+  onCloseInspector: NonNullable<Desk["onCloseInspector"]>;
   onNodeAnchorsChange: Town["onConversationNodeAnchorsChange"] &
     Board["onNodeAnchorsChange"];
 };
@@ -95,7 +104,8 @@ const BoardStage = memo(function BoardStage(props: Board) {
 });
 
 /**
- * The World view under the windows: Desk, Town, Board or the kept Code view.
+ * The World view under the windows: Desk, Town, Board, a spatial feature
+ * view (the World view) or the kept Code view.
  * Each view renders only when what it shows changes (the World, the
  * selection, the open agents it marks), never because an agent window
  * opened, moved or streamed (#634).
@@ -104,6 +114,9 @@ export const WorldViewStage = memo(function WorldViewStage({
   view,
   shown,
   ViewHost,
+  spatial,
+  stage,
+  onGoToTown,
   world,
   aggregate,
   presentedWorld,
@@ -120,22 +133,47 @@ export const WorldViewStage = memo(function WorldViewStage({
   onOpenInspectorView,
   onOpenFiles,
   onOpenTerminal,
+  onCloseInspector,
   onNodeAnchorsChange,
 }: WorldViewStageProps) {
   return (
     <section className="world-view-stage" aria-label={`${view} view`}>
       {!shown ? null : ViewHost ? (
-        <DeskStage
-          key={view}
-          ViewHost={ViewHost}
-          world={world}
-          aggregate={aggregate}
-          onOpen={onOpen}
-          onReveal={onReveal}
-          reading={reading}
-          onPreview={onPreview}
-          onCloseReading={onCloseReading}
-        />
+        spatial ? (
+          <DeskStage
+            key={view}
+            ViewHost={ViewHost}
+            world={presentedWorld}
+            aggregate={aggregate}
+            onOpen={onOpen}
+            onReveal={onReveal}
+            reading={reading}
+            onPreview={onPreview}
+            onCloseReading={onCloseReading}
+            toolbarPortal={toolbarPortal}
+            selectedId={selectedId}
+            onSelect={onSelect}
+            onOpenInspectorView={onOpenInspectorView}
+            onOpenTerminal={onOpenTerminal}
+            onCloseInspector={onCloseInspector}
+            floatingTerminals={townConversations}
+            onConversationNodeAnchorsChange={onNodeAnchorsChange}
+            onGoToTown={onGoToTown}
+            stage={stage}
+          />
+        ) : (
+          <DeskStage
+            key={view}
+            ViewHost={ViewHost}
+            world={world}
+            aggregate={aggregate}
+            onOpen={onOpen}
+            onReveal={onReveal}
+            reading={reading}
+            onPreview={onPreview}
+            onCloseReading={onCloseReading}
+          />
+        )
       ) : view === "town" ? (
         <TownStage
           world={presentedWorld}

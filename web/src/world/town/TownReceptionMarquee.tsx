@@ -1,6 +1,6 @@
 import "./townReceptionMarquee.css";
-import type { TownPortrait } from "./townAppearance";
-import { TownPortraitImage } from "./TownPortraitImage";
+import type { TownPortrait } from "../spatial/portrait";
+import { TownPortraitImage } from "../spatial/peek/TownPortraitImage";
 
 /** Faces a closed reception shows; the rest are a count. */
 export const TOWN_MARQUEE_FACES = 5;

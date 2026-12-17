@@ -12,6 +12,7 @@ import {
   townCenterWidth,
   type TownCenterLot,
 } from "./townCenter";
+import { TOWN_DESK_COLUMNS } from "../spatial/roomDesks";
 import type { TownShape } from "./townShape";
 import { TOWN_LIBRARY_ROOM } from "./townLibraryLot";
 import { TOWN_OBSERVATORY_ROOM } from "./townObservatoryLot";
@@ -38,7 +39,7 @@ const MIN_BUILDING_WIDTH = 38;
 /** A phone's narrowest building: the bar, counter and queue still fit. */
 const MIN_PHONE_BUILDING_WIDTH = 26;
 /** How many desks wide a phone's room grows before it extends downward. */
-export const TOWN_PHONE_DESK_COLUMNS = 4;
+const TOWN_PHONE_DESK_COLUMNS = TOWN_DESK_COLUMNS.phone;
 
 /**
  * The phone shape: narrow, with rooms at most four desks wide. Its buildings

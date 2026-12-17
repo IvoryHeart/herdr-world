@@ -6,8 +6,8 @@ import {
   townBusPose,
   townBusTimeline,
   townBusWay,
-  townRoadGraph,
-} from "./townBusDrive";
+} from "../spatial/busDrive";
+import { townRoadGraph } from "./townRoads";
 
 test("a leg rounds its corners in a quarter turn, never cutting across", () => {
   const path = townBusPath([

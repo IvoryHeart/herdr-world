@@ -1,7 +1,7 @@
 /**
  * Agents this page started, as World confirmed them: the launcher's start
  * answered `sent` or `started` with the new terminal (AgentLauncherDialog).
- * Town plays an arrival for each (town/townArrivals.ts). Failed, uncertain
+ * Town plays an arrival for each (spatial/arrivals.ts, town/townArrivals.ts). Failed, uncertain
  * and errored starts are never noted, and this is page memory only, so a
  * reload never replays an arrival for agents that were already there.
  */
@@ -21,7 +21,7 @@ export type AgentStart = {
   terminalId: string;
   from: AgentStartFrom;
   /**
-   * Started inside a place open in Town (townInPlace.ts): the place's door,
+   * Started inside a place open in Town (spatial/inPlace.ts): the place's door,
    * in world pixels, where the agent steps out to walk to its desk.
    */
   door?: TownPoint;

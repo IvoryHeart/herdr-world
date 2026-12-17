@@ -14,7 +14,7 @@ import "../../styles/tokens.css";
 import "../../styles/base.css";
 import { requestLibrary } from "./libraryRequest";
 import { memoryFixtureTouch, setMemoryFixtureForTests } from "./memoryFixture";
-import { MEMORY_FIXTURE_TARGET } from "./memoryFixture";
+import { MEMORY_FIXTURE_TARGET } from "./memoryFixtureSwitch";
 import { memoryCatalogState } from "./memoryClient";
 
 /*

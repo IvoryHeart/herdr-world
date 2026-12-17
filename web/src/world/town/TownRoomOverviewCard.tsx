@@ -2,7 +2,7 @@ import { useRef, type CSSProperties } from "react";
 import type { OfficeRoom } from "../herdrOfficeProjection";
 import { townRoomCardMeta } from "./townNameplates";
 import type { TownRoomCounts } from "./townModel";
-import { TownRuntimeIcon } from "./TownRuntimeIcon";
+import { TownRuntimeIcon } from "../spatial/TownRuntimeIcon";
 import type { TownRoomPress } from "./TownWorldLayer";
 
 /**

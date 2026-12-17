@@ -18,7 +18,7 @@ import {
   withTownReceptionMarks,
   withTownReceptionReset,
   type TownReceptionMark,
-} from "./townReceptionFilter";
+} from "../spatial/receptionFilter";
 
 /** Every set of marks a reception can take: all eight. */
 const SUBSETS: TownReceptionMark[][] = Array.from({ length: 8 }, (_, bits) =>

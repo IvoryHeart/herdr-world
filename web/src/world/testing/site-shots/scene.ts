@@ -14,7 +14,7 @@ import type {
 } from "../../../../../shared/usage";
 import type { Pane, Tab, Workspace } from "../../../types";
 import type { WorldRuntimeConnection } from "../../runtimeStore";
-import type { TownStepKind } from "../../town/townSteps";
+import type { TownStepKind } from "../../spatial/steps";
 import { usageFixture, type UsageFixtureRow } from "../usageFixture";
 
 /** An agent's place in the scene: its state and, when working, its step. */

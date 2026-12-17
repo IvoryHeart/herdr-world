@@ -142,6 +142,10 @@ export type WorldSpaceObject = WorldObjectBase & {
   coverage: WorldObservedCoverage;
 };
 
+/** A space's one name, as World publishes it on its row ("" until named). */
+export const worldSpaceName = (space: Pick<WorldSpaceObject, "workspace">) =>
+  space.workspace.name ?? "";
+
 export type WorldLeafObject = WorldObjectBase & {
   appearance?: { status?: string; avatar?: string };
   kind: "agent" | "terminal";

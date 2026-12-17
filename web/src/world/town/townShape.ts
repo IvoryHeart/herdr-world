@@ -6,7 +6,8 @@
 
 import type { TownRoomsPerRow } from "../officePreferences";
 import type { TownFormFactor } from "./townLayout";
-import { ROOM_TOP, TOWN_PHONE_DESK_COLUMNS, townFloor } from "./townLots";
+import { TOWN_DESK_COLUMNS, townScreenOf } from "../spatial/roomDesks";
+import { ROOM_TOP, townFloor } from "./townLots";
 import { townStackRooms } from "./townRoomPlace";
 
 /**
@@ -43,14 +44,26 @@ export const TOWN_SHAPES = {
   phone: {
     formFactor: "narrow",
     roomColumns: 3,
-    deskColumns: TOWN_PHONE_DESK_COLUMNS,
+    deskColumns: TOWN_DESK_COLUMNS.phone,
   },
   /** Portrait monitors and half-width windows: two columns, stacked. */
-  portrait: { formFactor: "narrow", roomColumns: 2, deskColumns: 6 },
+  portrait: {
+    formFactor: "narrow",
+    roomColumns: 2,
+    deskColumns: TOWN_DESK_COLUMNS.portrait,
+  },
   /** Mid-width landscape windows: buildings on one street, two columns. */
-  medium: { formFactor: "wide", roomColumns: 2, deskColumns: 6 },
+  medium: {
+    formFactor: "wide",
+    roomColumns: 2,
+    deskColumns: TOWN_DESK_COLUMNS.medium,
+  },
   /** Wide screens: three columns of rooms up to eight desks wide. */
-  wide: { formFactor: "wide", roomColumns: 3, deskColumns: 8 },
+  wide: {
+    formFactor: "wide",
+    roomColumns: 3,
+    deskColumns: TOWN_DESK_COLUMNS.wide,
+  },
 } as const satisfies Record<string, TownShape>;
 
 /**
@@ -63,14 +76,7 @@ export function townShapeFor(
   height: number,
   roomsPerRow: TownRoomsPerRow = "auto",
 ): TownShape {
-  const base =
-    width < 640
-      ? TOWN_SHAPES.phone
-      : height > width * 1.05
-        ? TOWN_SHAPES.portrait
-        : width < 1200
-          ? TOWN_SHAPES.medium
-          : TOWN_SHAPES.wide;
+  const base = TOWN_SHAPES[townScreenOf(width, height)];
   if (roomsPerRow !== "auto")
     return sameShape({ ...base, roomColumns: roomsPerRow });
   if (base === TOWN_SHAPES.phone) return base;

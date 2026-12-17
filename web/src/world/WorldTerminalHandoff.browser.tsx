@@ -98,6 +98,34 @@ const boardDocument: BoardDocument = {
 let failInterestPatch = false;
 // World publishes the outcome of every command it accepted.
 const publishedCommands: Record<string, unknown>[] = [];
+/**
+ * The open More sheet's rows share one icon column and one label edge,
+ * whichever group a row sits in and whatever its label is drawn as.
+ */
+function checkMoreRowsAligned(where: string) {
+  const rows = [
+    ...document.querySelectorAll<HTMLElement>(
+      ".app[data-mobile-more] .mobile-controls-stack :is(.mobile-nav button, .mobile-workspace-shortcut)",
+    ),
+  ].filter((row) => row.getBoundingClientRect().width > 0);
+  const icons = rows.map((row) =>
+    Math.round(row.querySelector("svg")!.getBoundingClientRect().left),
+  );
+  const labels = rows.map((row) => {
+    const label = row.querySelector<HTMLElement>(".mobile-nav-label");
+    if (label) return Math.round(label.getBoundingClientRect().left);
+    // A label drawn after the icon: the icon's right edge and the gap.
+    const icon = row.querySelector("svg")!.getBoundingClientRect();
+    return Math.round(
+      icon.right + Number.parseFloat(getComputedStyle(row).columnGap),
+    );
+  });
+  check(
+    rows.length >= 3 && new Set(icons).size === 1 && new Set(labels).size === 1,
+    `${where} More rows' icons stand at ${icons.join(",")} and labels at ${labels.join(",")}`,
+  );
+}
+
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
@@ -4642,6 +4670,7 @@ async function run() {
           .getBoundingClientRect().width > 0,
       "mobile arrangement access created another tab-strip icon",
     );
+    checkMoreRowsAligned("Board");
     document.querySelector<HTMLButtonElement>(".mobile-more-button")!.click();
     await until(
       () => !document.querySelector(".app[data-mobile-more]"),
@@ -6504,6 +6533,7 @@ async function run() {
       () => spacesMore()?.getAttribute("aria-expanded") === "true",
       "direct Spaces opens More",
     );
+    checkMoreRowsAligned("Spaces");
     await until(
       () => Number(history.state?.herdrBack) >= 1,
       "direct Spaces More registered its Back guard",

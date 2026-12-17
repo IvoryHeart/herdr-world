@@ -1,6 +1,7 @@
-import { requestTownPlace } from "./townPlaceRequest";
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { requestTownPlace } from "../spatial/placeRequest";
 import { injectClock } from "../../clock";
+import { openPlace } from "../spatial/openPlace";
 import { TownCamera } from "./townCamera";
 import {
   TownInPlaceController,
@@ -10,7 +11,7 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   townInPlaceFrame,
   type TownBox,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import type { TownRendererHandle } from "./townRendererHandle";
 
@@ -26,6 +27,9 @@ beforeAll(() => {
   });
   globals.devicePixelRatio = 1;
 });
+// The open place is shared page-wide (spatial/openPlace.ts): each case
+// starts with none, so a place one case left open never resumes in the next.
+afterEach(() => openPlace.set(null));
 afterAll(() => {
   restore();
   globals.devicePixelRatio = ratio;

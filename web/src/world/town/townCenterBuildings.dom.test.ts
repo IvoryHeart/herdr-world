@@ -52,10 +52,12 @@ if (process.env.TOWN_BUILDINGS_DOM !== "1") {
   const { fixtureApartmentsClient } = await import(
     "../testing/apartmentsFixture"
   );
-  const { setApartmentsClient } = await import("../apartments/useApartments");
+  const { setApartmentsClient } = await import(
+    "../places/apartments/useApartments"
+  );
   setApartmentsClient(fixtureApartmentsClient(Date.now()));
   const { WORLD_APARTMENTS_EVENT } = await import(
-    "../apartments/apartmentsStore"
+    "../places/apartments/apartmentsStore"
   );
   const { layoutTown } = await import("./townLayout");
   const { TOWN_SHAPES } = await import("./townShape");
@@ -67,7 +69,9 @@ if (process.env.TOWN_BUILDINGS_DOM !== "1") {
   );
   const { TownPlaces } = await import("./townPlaces");
   const { TownPlacesContext } = await import("./useTownPlace");
-  const { townCenterBuildings } = await import("./townCenterBuildings");
+  const { townCenterBuildings } = await import(
+    "../spatial/center/centerBuildings"
+  );
 
   const town = (shape: (typeof TOWN_SHAPES)[keyof typeof TOWN_SHAPES]) =>
     layoutTown(

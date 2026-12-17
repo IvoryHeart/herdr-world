@@ -14,11 +14,11 @@ import {
   type ShipyardShip,
   type ShipyardView,
 } from "../shipyard/shipyardModel";
+import { useShipyard } from "../shipyard/shipyardStore";
 import {
-  shipyardLanes,
-  useShipyard,
-  type ShipyardState,
-} from "../shipyard/shipyardStore";
+  shipyardProjectLanes,
+  type ShipyardLane,
+} from "../shipyard/shipyardLanes";
 import {
   TOWN_HARBOUR_BERTHS,
   TOWN_PIER_BOLLARDS,
@@ -31,7 +31,6 @@ import {
   townLaneSignAt,
   townLanesShown,
   townLighthouseAt,
-  townProjectColor,
   type TownHarbourLot,
 } from "./townHarbour";
 import {
@@ -44,9 +43,10 @@ import {
 } from "./townHarbourArt";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownRendererHandle } from "./townRenderer";
-import { useShipArrivals, useTownShipyardPier } from "./TownShipyardPier";
-import { useTownWarehouseSources } from "./townWarehouseFixture";
-import { townWarehouse } from "./townWarehouseModel";
+import { useShipArrivals } from "../places/shipyard/useShipyardInPlace";
+import { useTownShipyardPier } from "./TownShipyardPier";
+import { useTownWarehouseSources } from "../places/warehouse/fixture";
+import { townWarehouse } from "../places/warehouse/model";
 import "./townHarbour.css";
 
 type Reveal = (event: FocusEvent<HTMLElement>) => void;
@@ -56,37 +56,11 @@ type Reveal = (event: FocusEvent<HTMLElement>) => void;
  */
 type Walk = ((repo: string, card?: string | null) => void) | null;
 
-/** One project's lane: its repository, colour and pipeline. */
-export type TownShipyardLane = {
-  repo: string;
-  color: string;
-  view: ShipyardView;
-};
+export type TownShipyardLane = ShipyardLane;
 type Lane = TownShipyardLane;
 
-/**
- * The open projects with releases (#1226), in the catalog's order, and a
- * repository typed in the Releases tab while chosen, each with its colour
- * and its own pipeline read from the shared store (#1148). A project gets a
- * lane once a read of its GitHub releases (kept while a later read fails,
- * then shown out of date) lists at least one published release. One not
- * read yet, with no release, or whose GitHub source is off or signed out
- * gets none: it stays in the Releases tab, which says why.
- */
-export function townShipyardLanes(state: ShipyardState, now: number): Lane[] {
-  if (!state.catalog) return [];
-  const lanes: Lane[] = [];
-  for (const repo of shipyardLanes(state.catalog, state.manual)) {
-    const snapshot = state.snapshots[repo];
-    if (!snapshot) continue;
-    // A lane whose own read failed keeps its last answer, out of date.
-    const error = state.error ?? state.laneErrors[repo] ?? null;
-    const view = shipyardView({ ...state, repo, snapshot, error }, now);
-    if (view.status !== "open" || !view.ships.length) continue;
-    lanes.push({ repo, color: townProjectColor(lanes.length), view });
-  }
-  return lanes;
-}
+/** The harbour's lanes (shipyard/shipyardLanes.ts). */
+export const townShipyardLanes = shipyardProjectLanes;
 
 /** "widgets" for "example-org/widgets": the lane's board. */
 const shortName = (repo: string) => repo.slice(repo.indexOf("/") + 1);
@@ -159,10 +133,7 @@ export const TownShipyard = memo(function TownShipyard({
     rest,
     chosen,
     now,
-    crates: (repo) =>
-      office.status === "open"
-        ? office.parcels.filter((parcel) => parcel.repo === repo).length
-        : 0,
+    warehouse: office,
   });
   /** Keyboard focus on an off-screen ship or sign pans it into view. */
   const reveal: Reveal = (event) => {

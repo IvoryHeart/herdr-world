@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { bridge, type BridgeControlMsg, type ConnectionStatus } from "../api";
+import { townScaleRuntime } from "./scale/sceneRuntime";
 
 /**
  * Questions agents ask the owner with `herdr-world ask` (the service's World
@@ -248,7 +249,11 @@ let announceSharedAsk: (ask: WorldAsk) => void = () => {};
 /** The application supplies notification policy; this read model stays independent. */
 export function sharedAsksStore(announce?: (ask: WorldAsk) => void) {
   if (announce) announceSharedAsk = announce;
-  shared ??= new WorldAsksStore(bridge, (ask) => announceSharedAsk(ask));
+  // A preview scene answers its own questions (scale/sceneRuntime.ts).
+  shared ??= new WorldAsksStore(
+    townScaleRuntime()?.asksClient ?? bridge,
+    (ask) => announceSharedAsk(ask),
+  );
   return shared;
 }
 

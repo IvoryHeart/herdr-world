@@ -9,12 +9,12 @@ import { TownLand, type TownLandObject } from "./townLandscape";
 import { TOWN_TILE as T } from "./townLayout";
 import {
   townCanvas,
-  townRandom,
   townShade,
   townSprite,
   townTrees,
   type TownCanvas,
 } from "./townSprites";
+import { townRandom } from "../spatial/look";
 
 const made = new Map<string, TownCanvas>();
 function once(key: string, make: () => TownCanvas) {

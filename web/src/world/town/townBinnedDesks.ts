@@ -13,7 +13,7 @@ import {
   type TownLayout,
 } from "./townLayout";
 import type { TownModel } from "./townModel";
-import { townHash } from "./townSprites";
+import { townHash } from "../spatial/look";
 
 /** A faded area; `key` names what is binned there (a seat or the desk). */
 export type TownBinnedRect = {

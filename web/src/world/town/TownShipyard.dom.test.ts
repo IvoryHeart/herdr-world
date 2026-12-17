@@ -79,8 +79,10 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     shipyardFixtureCatalog(mode, Date.now()).repositories.filter(
       (repo) => repo !== FIXTURE_UNRELEASED,
     );
+  const { PROJECT_COLORS: TOWN_PROJECT_COLORS } = await import(
+    "../shipyard/shipyardLanes"
+  );
   const {
-    TOWN_PROJECT_COLORS,
     townHarbourLot,
     townHarbourPlaced,
     townHarbourSignRow,

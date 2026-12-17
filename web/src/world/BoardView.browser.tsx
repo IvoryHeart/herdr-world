@@ -23,6 +23,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import BoardView, { __boardDraftsTesting } from "./BoardView";
+import { BIN_DROP_HOLD_MS } from "./bin/binDrop";
 import { WorldBin } from "./bin/WorldBin";
 import { worldBinStore } from "./bin/useWorldBin";
 import { boardHubActions, BoardHubDock } from "./board/BoardHub";
@@ -2937,6 +2938,11 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         chip.hasAttribute("data-bin-over"),
         "the bin is marked while an agent's card is over it",
       );
+      // Let go before it arms: nothing goes in (owner try 6, item 15).
+      check(!chip.hasAttribute("data-bin-armed"), "the bin is not armed yet");
+      // Rested on it for the hold, it arms and a drop puts the agent in.
+      await advance(BIN_DROP_HOLD_MS);
+      check(chip.hasAttribute("data-bin-armed"), "the bin arms once held");
       pointer(moving, "pointerup", to.x, to.y, 17);
       await waitFor(() => binAdds.length === 1, "the drop puts it in the bin");
       const tutorial = world.leaves.find((leaf) => leaf.label === "tutorial");

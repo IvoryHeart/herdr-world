@@ -23,7 +23,15 @@ import {
 } from "./windows/useWindowManager";
 import { type SnapDock, visibleWindowIds } from "./windows/windowManager";
 import { useWorldPanels } from "./windows/WorldPanel";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { noteOpenChats } from "./bin/binConfirm";
 import { worldLocalStorage } from "../browserStorage";
 import {
   type WindowArrangementCommand,
@@ -44,14 +52,15 @@ import {
   type WorldInspectorConversation,
 } from "./worldTerminalPresentation";
 import {
-  worldIntentViews,
   worldInspectorContext,
   worldSnapshotPriorityForNode,
   snapshotPriorityForConversation,
 } from "./worldInspectorSelection";
+import { worldIntentViews } from "./worldOpenView";
 import { type WorldControlPlaneProps } from "./worldControlPlaneContract";
 import { Dispatch, SetStateAction, MutableRefObject } from "react";
 import { type WorldObservation } from "./useWorldObservation";
+import { isSpatialView } from "./worldViewRouting";
 
 type Input = Pick<
   WorldControlPlaneProps,
@@ -207,6 +216,8 @@ export function useWorldInspectorWindows({
       : next;
   }, [inspectorConversations]);
   conversationNodeIdsRef.current = conversationNodeIds;
+  // The bin asks before taking an agent whose chat is open here (item 16).
+  useEffect(() => noteOpenChats(conversationNodeIds), [conversationNodeIds]);
   const snapshotPriorities = useMemo(
     () => [
       ...(pendingSurfacePriority ? [pendingSurfacePriority] : []),
@@ -282,7 +293,7 @@ export function useWorldInspectorWindows({
       const conversation = inspectorConversationsRef.current.find(
         (candidate) => worldInspectorWindowId(candidate) === id,
       );
-      if (view === "town" && conversation)
+      if (isSpatialView(view) && conversation)
         writeFloatingTerminalDock(
           worldLocalStorage,
           floatingTerminalGeometryId(conversation),
@@ -562,7 +573,7 @@ export function inspectorInitialDock(
   saved: FloatingTerminalDock | null,
   savedDock: SnapDock | null,
 ): SnapDock | undefined {
-  if (view !== "town") return undefined;
+  if (!isSpatialView(view)) return undefined;
   if (savedDock && (saved === "left" || saved === "right")) return savedDock;
   return saved ? undefined : { width: TOWN_DOCK_WIDTH, upToHalf: true };
 }
@@ -573,7 +584,7 @@ export function inspectorInitialSnap(
   saved: FloatingTerminalDock | null,
 ): SnapTarget | undefined {
   if (view === "desk" || view === "code") return "right";
-  if (view !== "town") return undefined;
+  if (!isSpatialView(view)) return undefined;
   if (saved) return saved === "float" ? undefined : saved;
   return presentation === "docked" ? "right" : undefined;
 }

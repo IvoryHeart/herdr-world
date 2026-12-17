@@ -12,23 +12,24 @@
 
 **Code:**
 
-- `web/src/world/apartments/`
+- `web/src/world/places/apartments/`
 - `shared/apartments.ts`
 - `shared/apartmentBlocks.ts` (counts by harness for `world.snapshot`, the floors/directory/day query within 256 KiB of residents, block order and names)
 - `shared/apartmentPages.ts` (the `{ page }` query of `world.apartments.list`: a search from an offset, IDs, terminals or away; at most 200 residents and 256 KiB per page, apartments-paged-reads)
 - `server/src/features/apartments/service.ts` (`counts()` cached by list revision and the service's day; `blocks(query)`; `page(query)` over a page source kept per list revision; `checkSources` moves the revision on a host label or profile change), `server/src/service/world-commands.ts` (`apartments` in the published values), `server/src/service/world-service.ts` (an Apartments change republishes World)
-- `web/src/world/apartments/ResidentCard.tsx` (the resident card the dialog and Town share), `web/src/world/apartments/residentLook.ts`, `web/src/world/apartments/useApartmentBlocks.ts` (published counts; a query's floors and `useApartmentPage`, asked only while shown and again only when the store's revision passes the answer's), `web/src/world/apartments/apartmentsStore.ts` (holds only the revision from `world_apartments_changed` and the connection's epoch; reads nothing on connect)
-- Town in place: `web/src/world/town/TownApartments.tsx` (sign and entry), `web/src/world/town/TownApartmentsInPlace.tsx` (layers, controls, cards, slot, walk-out), `web/src/world/town/TownApartmentsCards.tsx` (card bodies, loaded on first open), `web/src/world/town/townApartmentsInside.ts` (geometry and close-up art), `web/src/world/town/townApartmentsInside.css`
+- `web/src/world/places/apartments/ResidentCard.tsx` (the resident card the dialog and Town share), `web/src/world/places/apartments/residentLook.ts`, `web/src/world/places/apartments/useApartmentBlocks.ts` (published counts; a query's floors and `useApartmentPage`, asked only while shown and again only when the store's revision passes the answer's), `web/src/world/places/apartments/apartmentsStore.ts` (holds only the revision from `world_apartments_changed` and the connection's epoch; reads nothing on connect)
+- In place, shared by Town and the World view: `web/src/world/places/apartments/useApartmentsInPlace.tsx` (levels, controls by spot, cards, slot, path, resume) and `apartmentsInPlace.css`, `web/src/world/places/apartments/ApartmentsCards.tsx` (card bodies, loaded on first open)
+- Town in place: `web/src/world/town/TownApartments.tsx` (sign and entry), `web/src/world/town/TownApartmentsInPlace.tsx` (Town's layers: spots to boxes, painting, walk-out), `web/src/world/town/townApartmentsInside.ts` (geometry and close-up art), `web/src/world/town/townApartmentsInside.css`
+- World view in place: `web/src/world/isles/islesApartments.tsx` (the prototype's lobby and blocks, spots to rectangles on the building's front, sleepers, older floors), `web/src/world/isles/useIslesPlaces.tsx` (pressing the place opens it)
 - `server/src/features/apartments/` (construction, RPC declarations/handlers and close lifecycle)
 - `server/src/world/apartments.ts` (decorated residents kept per stored resident object, so an unchanged resident keeps its object)
 - `server/src/world/apartment-census.ts` (`reading()`: a host's first census longer than one pass; `world.snapshot` counts carry `reading: true` until its last pass or a disconnect)
-- `server/src/world/apartment-resume.ts`
-- `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
+- `server/src/world/apartment-resume.ts`; `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
 - `server/src/storage/apartments.ts` (residents are agent records: the `apartment*` facts keyed by conversation item; `readApartments` lists every agent's conversations and move-outs, live and ended, every one, newest first; a write returns only the slots it changed (`readApartmentChanges`), which the port applies slot by slot; the census writes a session no World agent ran as a new ended agent record; `moveResidentsToAgents` is the upgrade from the retired residents table)
 - `server/src/storage/apartments-port.ts` (the service's cached list: takes each write's changed residents slot by slot)
 - `server/src/storage/testing/apartments.ts` (the real store on an in-memory database, and `recordAgent` for tests)
-- `web/src/world/apartments/ApartmentsDialog.tsx`
-- `web/src/world/apartments/ResumeAgents.tsx` (the away line: its first away page while counts name away agents, the rest page by page on a press)
+- `web/src/world/places/apartments/ApartmentsDialog.tsx`
+- `web/src/world/places/apartments/ResumeAgents.tsx` (the away line: its first away page while counts name away agents, the rest page by page on a press)
 - `web/src/features/apartments/mount.tsx`
 
 **Tests:**
@@ -37,12 +38,11 @@
 - `server/src/storage/apartments.test.ts` (agent-record residents, listing bound, upgrade from the residents table; each write's changes make the list after it)
 - `server/src/storage/agent-store.test.ts` (an agent write among 5,500 residents returns only its own)
 - `web/src/world/TownStartup.browser.test.ts` (5,500 residents: Town connects with no Apartments list read, an agent ending reads nothing until a view shows a page, every reply under 1 MB)
-- `server/src/world/apartment-census.test.ts`, `server/src/world/apartment-history.test.ts`
-- `web/src/world/apartments/ApartmentsDialog.dom.test.ts` (pages of 200; a notice re-reads the shown page once, never in a loop; Resume agents reads away pages one at a time)
+- `server/src/world/apartment-census.test.ts`, `server/src/world/apartment-history.test.ts`, `shared/worldAppearance.test.ts` (`residentShownLook`)
+- `web/src/world/places/apartments/ApartmentsDialog.dom.test.ts` (pages of 200; a notice re-reads the shown page once, never in a loop; Resume agents reads away pages one at a time)
 - `server/src/service/apartments-service.test.ts` (each resident's shown look; counts, a block query and bounded pages; bounded away pages and day lists; host/profile changes move the revision; unchanged residents keep their objects)
-- `shared/apartmentBlocks.test.ts`, `web/src/world/town/townApartmentsInside.test.ts`, `web/src/world/apartments/apartmentsStore.test.ts`, `web/src/world/apartments/apartmentsPreview.test.ts`, `server/src/features/apartments/register.test.ts`
+- `shared/apartmentBlocks.test.ts`, `web/src/world/town/townApartmentsInside.test.ts`, `web/src/world/places/apartments/apartmentsStore.test.ts`, `web/src/world/places/apartments/apartmentsPreview.test.ts`, `server/src/features/apartments/register.test.ts`
 - `server/src/world/world-cross-view.test.ts` (a census session is an ended agent record listed from the one store; resume agents: published counts and away line in every browser)
-- `shared/worldAppearance.test.ts` (`residentShownLook`)
 
 **Pitfalls:**
 
@@ -108,8 +108,10 @@ resident: an ending World sees replaces the found record of that session.
 - **In Town**, the building opens in place: its front wall fades to the
   lobby along the ground floor and one block per harness with residents
   above it (Claude Code, Codex, Pi, Oh My Pi, others by name, then Other).
-  Each block's plate names it and its count; its bottom floor is today and
-  the one above yesterday (move-in days in the service's local time). Each
+  Each block's plate names it and its count; its two floors are its two
+  newest move-in days with residents (in the service's local time), the
+  newest on top, each plate naming its real day (Today, Yesterday or
+  "Fri 27 Nov"); a block with one such day shows one. Each
   flat shows one of that day's newest residents asleep in its close-up look
   under a blanket in its kept colour; its name tag ("name · 14:05", or
   "· away") opens its card beside it (a bottom sheet on a phone). A floor's
@@ -118,20 +120,22 @@ resident: an ending World sees replaces the found record of that session.
   draws (four blocks side by side hold one flat each; a block's older
   floors hold three), and draws exactly the residents the service picked.
   A wide screen shows four blocks; more, and every block on a phone, are
-  reached with the **Block** chooser in the bar along the top.
+  reached with the **Block** chooser in the bar along the top. A block's
+  older floors name their block in the same chooser; choosing another opens
+  its older floors instead.
   - The concierge (**Search**) searches every resident, as the dialog does;
     choosing one opens its card, going up to its block's floor when it is
-    older. A resident with no flat on screen (beyond a day's newest, or on a
-    day past the directory's pages) opens its own card, pinned to its
+    older. A resident with no flat on screen (beyond a day's newest) opens
+    its own card, pinned to its
     floor's plate or the block's directory; so does choosing it from a
     day's list. Each card is its own resident's: an **Evict…** started on
     one never carries to the next. The **Board** lists every block with its count and today's and
     yesterday's.
   - A block's plate goes up to its older floors: the block grows above the
-    roof with one floor per day, newest nearest the ground, six days at a
-    time, while the other blocks dim. Its **Directory** pages through older
-    days ("Fri 20 Nov – Thu 26 Nov · 9 residents · floors 1–6") and says how
-    many earlier residents only search reaches. Zoom out, Escape or the
+    roof with one floor per day, the newest on top and older below, six
+    days at a time, while the other blocks dim. Its **Directory** pages
+    through every day with residents back to the oldest ("Fri 20 Nov – Thu
+    26 Nov · 9 residents · floors 1–6"). Zoom out, Escape or the
     path steps back down.
   - **Resume in room** in a card: when the start is confirmed the resident
     wakes and walks out of the door toward its room, whose desk lights; its

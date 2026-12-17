@@ -1,6 +1,6 @@
 import type { BinStop } from "../../../../shared/bin";
-import { aimAtBinTarget } from "../bin/binDrop";
-import { putInBin } from "../bin/WorldBin";
+import { aimAtBinTarget, binDropArmed } from "../bin/binDrop";
+import { binnableAgent, putAllInBin } from "../bin/putInBin";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { WorldObject } from "../worldObject";
 import type { TownInteractionPorts } from "./scene/townInteraction";
@@ -23,17 +23,19 @@ export function townBinDropPorts(
   },
 ): Pick<TownInteractionPorts, "binAt" | "bin"> {
   return {
-    binAt: (at) => {
+    binAt: (at, onArmed) => {
       if (!at || !current().roomActions.onBinDrop) {
         aimAtBinTarget(null);
         return null;
       }
       const rect = host.getBoundingClientRect();
-      const target = aimAtBinTarget({
-        x: rect.left + at.x,
-        y: rect.top + at.y,
-      });
-      return target ? { stop: target.getAttribute("data-stop") } : null;
+      const target = aimAtBinTarget(
+        { x: rect.left + at.x, y: rect.top + at.y },
+        onArmed,
+      );
+      return target
+        ? { stop: target.getAttribute("data-stop"), armed: binDropArmed() }
+        : null;
     },
     bin: (drag, stop) => {
       const { layout, busRoute, roomActions } = current();
@@ -69,16 +71,12 @@ export function putTownDropInBin(
           ?.paneDevices.flatMap((device) =>
             device.agentKey ? [device.agentKey] : [],
           ) ?? []);
-  for (const agentKey of keys) {
+  const leaves = keys.flatMap((agentKey) => {
     const agent = office.roster.find(
       (entry) => entry.agent.key === agentKey,
     )?.agent;
     const node = agent && world.nodeById.get(agent.nodeId);
-    if (
-      node?.kind === "agent" &&
-      !node.stale &&
-      (node.actionable || node.coreControl)
-    )
-      void putInBin(node, "town", stop);
-  }
+    return binnableAgent(node) ? [node] : [];
+  });
+  void putAllInBin(leaves, "town", stop);
 }

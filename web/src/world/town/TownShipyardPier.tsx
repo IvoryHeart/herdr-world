@@ -1,50 +1,31 @@
 import {
+  type CSSProperties,
   useContext,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type ReactNode,
 } from "react";
-import { clock } from "../../clock";
-import { useMediaQuery } from "../deskMediaQuery";
+import type { TownWarehouse } from "../places/warehouse/model";
+import { IntegrationsWindow } from "../places/IntegrationsWindow";
 import {
-  CargoStage,
-  Link,
-  MainStage,
-  RunningStage,
-  ShipRow,
-  ShipyardRepoForm,
-} from "../shipyard/ShipyardPipeline";
+  Plate,
+  SHIPYARD_ARRIVE_MS,
+  SHIPYARD_KEY as KEY,
+  useShipyardInPlace,
+  type ShipyardSpot,
+} from "../places/shipyard/useShipyardInPlace";
 import {
-  SHIPYARD_WORDS as W,
-  shipyardChecks,
-  shipyardChecksLine,
-  shipyardCratesWords,
-  shipyardMainLabel,
-  shipyardMastWords,
-  shipyardMoreWords,
-  shipyardReadWords,
   shipyardShipTag,
-  shipyardShipWords,
-  shipyardSignText,
-  shipyardWaitingLabel,
-  shipyardWorldsLabel,
-  workflowWords,
   type ShipyardShip,
   type ShipyardView,
 } from "../shipyard/shipyardModel";
-import { shipyardStore } from "../shipyard/shipyardStore";
 import type { TownHarbourLot } from "./townHarbour";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   townInPlaceUpper,
   type TownBox,
-  type TownInPlaceLevel,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import {
   TOWN_IN_PLACE_PHONE,
   TownInPlaceContext,
@@ -54,7 +35,7 @@ import {
   type TownInPlaceLayer,
   type TownInPlacePlace,
 } from "./TownInPlaceLayer";
-import { TownIntegrationsWindow } from "./TownIntegrationsWindow";
+import { useMediaQuery } from "../deskMediaQuery";
 import type { TownShipyardLane } from "./TownShipyard";
 import {
   paintTownHarbourHut,
@@ -70,166 +51,16 @@ import {
   townPierLabels,
   townPierStations,
   townShipyardHarbour,
-  type TownPierPicture,
 } from "./townShipyardPierArt";
 import { TownPlacesContext } from "./useTownPlace";
-import "./townShipyardPier.css";
 
 /**
- * The harbour opened in place (#1594, change town-shipyard-pier): the
- * harbour's first level shows every lane's full board, the harbour master's
- * hut and "Another repository…"; walking a pier grows it upward over the sea
- * with its stations (the lighthouse, signal mast, slipway, crates, ships and
- * Worlds board), each a button opening its card.
- *
- * Every fact is the Shipyard projection's (shipyardStore.ts) or the
- * Warehouse's (townWarehouseModel.ts), and every word the Shipyard model's
- * (shipyardModel.ts), shared with Board's Releases tab: this file only lays
- * them out. The open level, the walked pier and the open card are this
- * browser's presentation (TownInPlaceLayer.tsx), never stored.
+ * The harbour opened in place in Town (#1594, change town-shipyard-pier):
+ * the shared model (places/shipyard/useShipyardInPlace.tsx) placed on
+ * Town's close-up art, each spot on its box in townShipyardPierArt.ts; a
+ * walked pier grows upward over the sea, and each ship is painted at its
+ * berth, launching from the slipway when it is new.
  */
-
-const KEY = "shipyard";
-/** How long a newly published release takes to sail in or launch. */
-const ARRIVE_MS = 1_600;
-const noSubscribe = () => () => {};
-
-/**
- * Releases that appeared since the last read of the same repository: they
- * sail in (`arriving`, for ARRIVE_MS) and, until the repository changes,
- * stay the latest (`latest`, the still highlight under reduced motion). The
- * first read, a change of repository and a closed pier (`view` null) sail
- * nothing in.
- */
-export function useShipArrivals(view: ShipyardView | null, berths: number) {
-  const seen = useRef<{ repo: string; ids: Set<number> } | null>(null);
-  const timers = useRef(new Set<number>());
-  const [arriving, setArriving] = useState<ReadonlySet<number>>(new Set());
-  const [latest, setLatest] = useState<{
-    repo: string | null;
-    ids: ReadonlySet<number>;
-  }>({ repo: null, ids: new Set() });
-  const repo = view?.status === "open" ? view.repo : null;
-  const key =
-    view?.status === "open"
-      ? view.ships
-          .slice(0, berths)
-          .map((ship) => ship.release.id)
-          .join(",")
-      : "";
-  useEffect(() => {
-    if (!repo) {
-      seen.current = null;
-      return;
-    }
-    const ids = key ? key.split(",").map(Number) : [];
-    const prev = seen.current;
-    seen.current = { repo, ids: new Set(ids) };
-    if (!prev || prev.repo !== repo) return;
-    const fresh = ids.filter((id) => !prev.ids.has(id));
-    if (!fresh.length) return;
-    setLatest((last) => ({
-      repo,
-      ids: new Set([...(last.repo === repo ? last.ids : []), ...fresh]),
-    }));
-    setArriving((set) => new Set([...set, ...fresh]));
-    const timer = clock.setTimeout(() => {
-      timers.current.delete(timer);
-      setArriving((set) => {
-        const next = new Set(set);
-        for (const id of fresh) next.delete(id);
-        return next;
-      });
-    }, ARRIVE_MS);
-    timers.current.add(timer);
-  }, [repo, key]);
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      for (const timer of pending) clock.clearTimeout(timer);
-    };
-  }, []);
-  return {
-    arriving,
-    latest:
-      latest.repo === repo ? latest.ids : (new Set() as ReadonlySet<number>),
-  };
-}
-
-/** "main passing · head 3f9c2ab": the first part bold, the rest smaller. */
-function Lines({ text, note }: { text: string; note?: string | null }) {
-  const [first, ...rest] = text.split(" · ");
-  const more = [rest.join(" · "), note].filter(Boolean).join(" · ");
-  return (
-    <>
-      <b>{first}</b>
-      {more ? <small>{more}</small> : null}
-    </>
-  );
-}
-
-/** Text over the art, kept at a readable size at every zoom (--iz). */
-function Plate({
-  at,
-  children,
-  tone,
-}: {
-  /** Where it stands from its anchor; `fill`: it fills its box. */
-  at: "above" | "above-right" | "below" | "below-right" | "fill";
-  children: ReactNode;
-  tone?: string;
-}) {
-  return (
-    <span
-      className="town-pier-in"
-      data-at={at}
-      data-tone={tone}
-      aria-hidden="true"
-    >
-      {children}
-    </span>
-  );
-}
-
-/** Refresh `repo` now: it becomes the chosen repository first. */
-function readAgain(repo: string) {
-  if (shipyardStore.state().repo !== repo) void shipyardStore.choose(repo);
-  void shipyardStore.read(true);
-}
-
-function ReadAgain({ view, repo }: { view: ShipyardView; repo: string }) {
-  const refreshing = view.status === "open" && view.refreshing;
-  return (
-    <button
-      type="button"
-      className="shipyard-refresh town-pier-read"
-      disabled={refreshing}
-      onClick={() => readAgain(repo)}
-    >
-      {refreshing ? W.reading : W.readAgain}
-    </button>
-  );
-}
-
-/** A card's body in the Releases tab's styles, out of date when stale. */
-function Card({
-  view,
-  now,
-  children,
-}: {
-  view: ShipyardView;
-  now: number;
-  children: ReactNode;
-}) {
-  return (
-    <div className="shipyard town-pier-card">
-      {view.status === "open" && view.stale ? (
-        <p className="shipyard-stale">{shipyardReadWords(view, now)}</p>
-      ) : null}
-      {children}
-    </div>
-  );
-}
 
 /** One ship in close-up, painted once per look. */
 function PierShip({
@@ -282,50 +113,6 @@ function PierShip({
   );
 }
 
-/** Checks the board lists; the rest are its card's (`+N more`). */
-const CHECKS_SHOWN = 6;
-
-/**
- * Main's checks on a walked pier: what they come to, then every run with
- * its state in words, failing ones first and marked, as many as fit.
- */
-function ChecksBoard({
-  view,
-}: {
-  view: Extract<ShipyardView, { status: "open" }>;
-}) {
-  const checks = shipyardChecks(view);
-  const more = checks.length - CHECKS_SHOWN;
-  return (
-    <span
-      className="town-pier-board town-pier-checks"
-      data-stale={view.stale || undefined}
-    >
-      <Plate at="fill" tone={view.stale ? "unknown" : view.main.beacon}>
-        <b>
-          <i aria-hidden="true" />
-          {W.mainChecks}
-        </b>
-        <small>{shipyardChecksLine(view)}</small>
-        {checks.length ? (
-          <span className="town-pier-runs">
-            {checks.slice(0, CHECKS_SHOWN).map(({ run, tone, words }) => (
-              <span key={run.id} className="town-pier-run" data-tone={tone}>
-                <i aria-hidden="true" />
-                <span>{run.name}</span>
-                <b>{words}</b>
-              </span>
-            ))}
-          </span>
-        ) : (
-          <small>{W.noRuns}</small>
-        )}
-        {more > 0 ? <em>{shipyardMoreWords(more)}</em> : null}
-      </Plate>
-    </span>
-  );
-}
-
 /**
  * The harbour as a place that opens in place. Returns how Town's harbour
  * opens it (`open`: at the harbour; `walk`: on a repository's pier, with a
@@ -338,7 +125,7 @@ export function useTownShipyardPier({
   rest,
   chosen,
   now,
-  crates,
+  warehouse,
 }: {
   /** The harbour placed for its drawn lanes (townHarbourPlaced). */
   lot: TownHarbourLot;
@@ -349,24 +136,12 @@ export function useTownShipyardPier({
   /** The chosen repository's pipeline, for the hut. */
   chosen: ShipyardView;
   now: number;
-  /** The Warehouse's open pull requests in `repo`. */
-  crates: (repo: string) => number;
+  /** The Warehouse, for a walked pier's crates. */
+  warehouse: TownWarehouse;
 }) {
   const controller = useContext(TownInPlaceContext);
   const places = useContext(TownPlacesContext);
   const [connecting, setConnecting] = useState(false);
-  const status = useSyncExternalStore(
-    controller?.state.subscribe ?? noSubscribe,
-    () => {
-      const state = controller?.state;
-      if (state?.shown?.key !== KEY) return "0\0";
-      const level = state.open?.place.key === KEY ? state.open.level : 0;
-      return `${level}\0${state.grown ?? ""}`;
-    },
-  );
-  const [levelText, grown] = status.split("\0") as [string, string];
-  const level = Number(levelText) as 0 | TownInPlaceLevel;
-  const all = [...drawn, ...rest];
   const walk = [
     ...drawn.map((lane) => [lane.repo]),
     ...(rest.length ? [rest.map((lane) => lane.repo)] : []),
@@ -380,38 +155,44 @@ export function useTownShipyardPier({
     // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by value
     [geometryKey],
   );
-  const lane = grown ? all.find((entry) => entry.repo === grown) : undefined;
-  const view = lane?.view.status === "open" ? lane.view : null;
-  const { arriving, latest } = useShipArrivals(
-    level === 2 ? view : null,
-    TOWN_PIER_SHIPS,
-  );
-
-  // A walked pier whose lane went (a typed repository dropped) folds back.
-  const gone = level === 2 && !!grown && !lane;
-  useEffect(() => {
-    if (gone) controller?.stepTo(1);
-  }, [controller, gone]);
-
-  const upper = townInPlaceUpper(harbour.shape, grown || null);
-  const picture: TownPierPicture | null =
-    view && lane
-      ? {
-          colour: lane.color,
-          planks: Math.min(TOWN_PIER_PLANKS, view.cargo.pullRequests.length),
-          crates: crates(view.repo),
-          lamps: view.main.workflows
-            .slice(0, TOWN_PIER_LAMPS)
-            .map((run) => (view.stale ? "unknown" : workflowWords(run).tone)),
-          worlds: {
-            fresh: view.running.filter((world) => world.state === "fresh")
-              .length,
-            stale: view.running.filter((world) => world.state !== "fresh")
-              .length,
-          },
-          stale: view.stale,
-        }
-      : null;
+  // Where a ship launches from: the slipway, from its berth.
+  const upperRef = useRef<TownBox | null>(null);
+  const shared = useShipyardInPlace({
+    driver: controller,
+    drawn,
+    rest,
+    chosen,
+    now,
+    warehouse,
+    hold: {
+      ships: TOWN_PIER_SHIPS,
+      planks: TOWN_PIER_PLANKS,
+      lamps: TOWN_PIER_LAMPS,
+    },
+    connect: () => setConnecting(true),
+    openWarehouse: () => places?.open("warehouse"),
+    ship: (ship, { index, colour, arriving, latest }) => {
+      const upper = upperRef.current;
+      const berth = upper ? townPierBerth(upper, index) : null;
+      const slipway = upper ? townPierStations(upper, phone).slipway : null;
+      return (
+        <PierShip
+          ship={ship}
+          colour={colour}
+          arriving={arriving}
+          latest={latest}
+          from={
+            berth && slipway
+              ? { x: slipway.x0 - berth.x0, y: slipway.y1 - berth.y1 }
+              : { x: 0, y: 0 }
+          }
+        />
+      );
+    },
+  });
+  const { level, grown, art: picture } = shared;
+  const upper = townInPlaceUpper(harbour.shape, grown);
+  upperRef.current = upper;
   const pictureFacts = picture ? JSON.stringify(picture) : "";
   const { hut } = harbour;
   const layers = useMemo<TownInPlaceLayer[]>(() => {
@@ -444,405 +225,73 @@ export function useTownShipyardPier({
     pictureFacts,
   ]);
 
-  const step = (repo: string) => controller?.stepTo(2, repo);
-  const connect = chosen.status === "off" || chosen.status === "closed";
-  const hutWords =
-    chosen.status === "open"
-      ? shipyardReadWords(chosen, now)
-      : shipyardSignText(chosen);
-
-  const level1 = (): TownInPlaceControl[] => {
-    const controls: TownInPlaceControl[] = drawn.map((entry, index) => {
-      const words = shipyardSignText(entry.view);
-      const beacon =
-        entry.view.status === "open" ? entry.view.main.beacon : "unknown";
-      return {
-        id: `board:${entry.repo}`,
-        label: `${entry.repo}: ${words}. ${W.walkThePier}`,
-        box: harbour.boards[index]!,
-        look: "board",
-        content: (
-          <span
-            className="town-pier-board"
-            data-stale={
-              (entry.view.status === "open" && entry.view.stale) || undefined
+  // Each spot's box on Town's art, and a phone's 44 px cell for it.
+  const at = upper ? townPierStations(upper, phone) : null;
+  const points = upper ? townPierLabels(upper) : null;
+  const hits = phone && upper ? townPierHits(upper) : null;
+  const place = (
+    spot: ShipyardSpot,
+  ): { box: TownBox; hit?: TownBox } | null => {
+    switch (spot.at) {
+      case "lane":
+        return { box: harbour.boards[spot.index]! };
+      case "more": {
+        const box = harbour.boards[drawn.length];
+        return box ? { box } : null;
+      }
+      case "hut":
+        return { box: hut, hit: harbour.hutHit };
+      case "another":
+        return { box: harbour.another };
+      case "intro":
+        return { box: harbour.intro };
+      case "lamp":
+        return at ? { box: at.lamp } : null;
+      case "station": {
+        if (!at) return null;
+        const box =
+          spot.name === "mast"
+            ? { ...at.mast, x0: at.mast.x0 - 4, y1: at.worlds.y0 }
+            : at[spot.name];
+        return { box, hit: hits?.[spot.name] };
+      }
+      case "ship":
+        return upper
+          ? {
+              box: townPierBerth(upper, spot.index),
+              hit: hits?.ship(spot.index),
             }
-            style={{ "--lane": entry.color } as CSSProperties}
-          >
-            <Plate at="fill" tone={beacon}>
-              <b>
-                <i aria-hidden="true" />
-                {entry.repo}
-              </b>
-              <small>{words}</small>
-              <em>{W.walkThePier}</em>
-            </Plate>
-          </span>
-        ),
-        up: { target: entry.repo },
-      };
-    });
-    const moreBoard = harbour.boards[drawn.length];
-    if (rest.length && moreBoard) {
-      controls.push({
-        id: "more",
-        label: `${rest.length} more projects. List them`,
-        box: moreBoard,
-        look: "board",
-        content: (
-          <span className="town-pier-board">
-            <Plate at="fill">
-              <b>+{rest.length} more</b>
-            </Plate>
-          </span>
-        ),
-        card: {
-          title: "More projects",
-          body: (
-            <ul className="town-harbour-more">
-              {rest.map((entry) => (
-                <li key={entry.repo}>
-                  <button
-                    type="button"
-                    style={{ "--lane": entry.color } as CSSProperties}
-                    aria-label={`${entry.repo}: ${shipyardSignText(entry.view)}. ${W.walkThePier}`}
-                    onClick={() => step(entry.repo)}
-                  >
-                    <i
-                      data-tone={
-                        entry.view.status === "open"
-                          ? entry.view.main.beacon
-                          : "unknown"
-                      }
-                      aria-hidden="true"
-                    />
-                    <b>{entry.repo}</b>
-                    <span>{shipyardSignText(entry.view)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ),
-        },
-      });
+          : null;
+      case "note":
+        return points ? { box: points[spot.name] } : null;
     }
-    const hutPlate = (
-      <Plate at="below">
-        <b>{W.harbourMaster}</b>
-        {hutWords ? <small>{hutWords}</small> : null}
-      </Plate>
-    );
-    controls.push(
-      connect
-        ? {
-            id: "hut",
-            label: `${W.harbourMaster}: ${hutWords}`,
-            box: hut,
-            hit: harbour.hutHit,
-            look: "hut",
-            content: hutPlate,
-            run: () => setConnecting(true),
-          }
-        : {
-            id: "hut",
-            label: `${W.harbourMaster}: ${hutWords}`,
-            box: hut,
-            hit: harbour.hutHit,
-            look: "hut",
-            content: hutPlate,
-            card: {
-              title: W.harbourMaster,
-              body: (
-                <Card view={chosen} now={now}>
-                  <p className="shipyard-meta">{hutWords}</p>
-                  {chosen.status === "open" ? (
-                    <ReadAgain view={chosen} repo={chosen.repo} />
-                  ) : null}
-                </Card>
-              ),
-            },
-          },
-    );
-    controls.push({
-      id: "another",
-      label: W.anotherRepository,
-      box: harbour.another,
-      look: "another",
-      content: (
-        <Plate at="fill">
-          <b>{W.anotherRepository}</b>
-        </Plate>
-      ),
-      card: {
-        title: W.anotherRepository,
-        body: (
-          <div className="shipyard town-pier-card">
-            <ShipyardRepoForm
-              onDone={() => controller?.showCard(null)}
-              onCancel={() => controller?.showCard(null)}
-            />
-          </div>
-        ),
-      },
-    });
-    return controls;
   };
-
-  const level2 = (): TownInPlaceControl[] => {
-    if (!view || !lane || !upper) return [];
-    const at = townPierStations(upper, phone);
-    // A phone's cells: 44 px targets that tile the pier (townPierHits).
-    const hits = phone ? townPierHits(upper) : null;
-    const waiting = shipyardWaitingLabel(view);
-    const worlds = shipyardWorldsLabel(view.running);
-    const count = crates(view.repo);
-    const readWords = shipyardReadWords(view, now);
-    const signText = shipyardSignText(view);
-    const main: TownInPlaceControl["card"] = {
-      title: W.mainChecks,
-      body: (
-        <Card view={view} now={now}>
-          <MainStage view={view} />
-        </Card>
-      ),
-    };
-    const ships = view.ships.slice(0, TOWN_PIER_SHIPS);
-    return [
-      {
-        id: "board",
-        label: `${view.repo}: ${signText}. ${readWords}`,
-        box: at.board,
-        hit: hits?.board,
-        look: "board",
-        content: (
-          <span
-            className="town-pier-board"
-            data-stale={view.stale || undefined}
-            style={{ "--lane": lane.color } as CSSProperties}
-          >
-            <Plate at="fill" tone={view.main.beacon}>
-              <b>
-                <i aria-hidden="true" />
-                {view.repo}
-              </b>
-              <small>{readWords}</small>
-            </Plate>
-          </span>
-        ),
-        card: {
-          title: view.repo,
-          body: (
-            <Card view={view} now={now}>
-              <p className="shipyard-lead">{signText}</p>
-              {view.stale ? null : <p className="shipyard-meta">{readWords}</p>}
-              <ReadAgain view={view} repo={view.repo} />
-            </Card>
-          ),
-        },
-      },
-      {
-        id: "checks",
-        label: `${W.mainChecks}: ${shipyardMainLabel(view)}. ${shipyardMastWords(view)}`,
-        box: at.checks,
-        hit: hits?.checks,
-        look: "board",
-        content: <ChecksBoard view={view} />,
-        card: main,
-      },
-      {
-        id: "lighthouse",
-        label: `${W.lighthouse}: ${shipyardMainLabel(view)}`,
-        box: at.lighthouse,
-        hit: hits?.lighthouse,
-        look: "station",
-        card: main,
-      },
-      {
-        id: "mast",
-        label: `${W.signalMast}: ${shipyardMastWords(view)}`,
-        box: { ...at.mast, x0: at.mast.x0 - 4, y1: at.worlds.y0 },
-        hit: hits?.mast,
-        look: "station",
-        card: main,
-      },
-      {
-        id: "slipway",
-        label: `${W.waitingToShip}: ${waiting.line}${
-          waiting.note ? `. ${waiting.note}` : ""
-        }`,
-        box: at.slipway,
-        hit: hits?.slipway,
-        look: "station",
-        card: {
-          title: W.waitingToShip,
-          body: (
-            <Card view={view} now={now}>
-              <CargoStage view={view} />
-            </Card>
-          ),
-        },
-      },
-      {
-        id: "crates",
-        label: `${shipyardCratesWords(count)} ${W.inTheWarehouse}. ${W.openWarehouse}`,
-        box: at.crates,
-        hit: hits?.crates,
-        look: "station",
-        run: () => places?.open("warehouse"),
-      },
-      ...ships.map((ship, index): TownInPlaceControl => {
-        const berth = townPierBerth(upper, index);
-        const id = ship.release.id;
-        return {
-          id: `ship:${id}`,
-          label: `${W.release} ${shipyardShipWords(ship, now)}`,
-          box: berth,
-          hit: hits?.ship(index),
-          look: "ship",
-          content: (
-            <PierShip
-              ship={ship}
-              colour={lane.color}
-              arriving={arriving.has(id)}
-              latest={latest.has(id)}
-              from={{
-                x: at.slipway.x0 - berth.x0,
-                y: at.slipway.y1 - berth.y1,
-              }}
-            />
-          ),
-          card: {
-            title: `${W.release} ${ship.release.tag}`,
-            body: (
-              <Card view={view} now={now}>
-                <ul className="shipyard-ships">
-                  <ShipRow ship={ship} now={now} />
-                </ul>
-                {ship.running.length ? (
-                  <RunningStage running={ship.running} note={null} />
-                ) : null}
-                <div className="shipyard-links">
-                  <Link href={ship.release.url}>{W.releaseNotes}</Link>
-                  {ship.baseline && view.cargo.compareUrl ? (
-                    <Link href={view.cargo.compareUrl}>{W.compare}</Link>
-                  ) : null}
-                </div>
-              </Card>
-            ),
-          },
-        };
-      }),
-      {
-        id: "worlds",
-        label: `${W.runningWorlds}: ${worlds.line}${
-          worlds.ports ? ` · ${worlds.ports}` : ""
-        }`,
-        box: at.worlds,
-        hit: hits?.worlds,
-        look: "station",
-        card: {
-          title: W.runningWorlds,
-          body: (
-            <Card view={view} now={now}>
-              <RunningStage running={view.running} note={view.runningNote} />
-              {view.running.length ? null : (
-                <p className="shipyard-note">{W.noWorlds}</p>
-              )}
-            </Card>
-          ),
-        },
-      },
-    ];
-  };
-
-  const level2Labels = (): TownInPlaceLabel[] => {
-    if (!view || !upper) return [];
-    const at = townPierStations(upper, phone);
-    const points = townPierLabels(upper);
-    const waiting = shipyardWaitingLabel(view);
-    const worlds = shipyardWorldsLabel(view.running);
-    const count = crates(view.repo);
-    const fresh = view.ships
-      .slice(0, TOWN_PIER_SHIPS)
-      .filter((ship) => arriving.has(ship.release.id));
-    return [
-      {
-        id: "lamp",
-        box: at.lamp,
-        look: "lamp",
-        content: (
-          <span
-            className="town-pier-lamp"
-            data-tone={view.stale ? "unknown" : view.main.beacon}
-            aria-hidden="true"
-          />
-        ),
-      },
-      {
-        id: "slipway",
-        box: points.slipway,
-        content: (
-          <Plate at="above">
-            <Lines text={waiting.line} note={waiting.note} />
-          </Plate>
-        ),
-      },
-      {
-        id: "crates",
-        box: points.crates,
-        content: (
-          <Plate at="below">
-            <b>{shipyardCratesWords(count)}</b>
-            <small>{W.inTheWarehouse}</small>
-          </Plate>
-        ),
-      },
-      {
-        id: "worlds",
-        box: points.worlds,
-        content: (
-          <Plate at="below-right">
-            <Lines text={worlds.line} note={worlds.ports || null} />
-          </Plate>
-        ),
-      },
-      {
-        id: "announce",
-        box: points.head,
-        content: (
-          <span className="town-pier-announce" role="status">
-            {fresh
-              .map((ship) => `${view.repo} ${ship.release.tag} released.`)
-              .join(" ")}
-          </span>
-        ),
-      },
-    ];
-  };
-
-  const level1Labels = (): TownInPlaceLabel[] => [
-    {
-      id: "intro",
-      box: harbour.intro,
-      content: (
-        <span className="town-pier-intro">
-          <Plate at="above">{W.harbourIntro}</Plate>
-        </span>
-      ),
-    },
-  ];
-
-  const place: TownInPlacePlace = {
+  const townPlace: TownInPlacePlace = {
     key: KEY,
-    name: "Shipyard",
+    name: shared.place.name,
     shape: harbour.shape,
     layers,
-    controls: (at) => (at === 2 ? level2() : level1()),
-    labels: (at) => (at === 2 ? level2Labels() : level1Labels()),
-    steps: (at, target) =>
-      at === 2 && target ? [{ label: target, level: 2 }] : [],
+    controls: (level) =>
+      shared.place.controls(level).flatMap(({ spot, ...control }) => {
+        const where = place(spot);
+        return where
+          ? [
+              {
+                ...control,
+                box: where.box,
+                ...(where.hit ? { hit: where.hit } : {}),
+              } as TownInPlaceControl,
+            ]
+          : [];
+      }),
+    labels: (level) =>
+      shared.place.labels(level).flatMap(({ spot, ...label }) => {
+        const where = place(spot);
+        return where ? [{ ...label, box: where.box } as TownInPlaceLabel] : [];
+      }),
+    steps: shared.place.steps,
   };
-  const enter = useTownInPlace(place);
+  const enter = useTownInPlace(townPlace);
   /**
    * Whether the walked pier covers `box` (world pixels): its sea is Town's
    * own, so what it grows over steps aside while it is walked.
@@ -868,10 +317,10 @@ export function useTownShipyardPier({
       return !!box && covers(box);
     },
     window: connecting ? (
-      <TownIntegrationsWindow onClose={() => setConnecting(false)} />
+      <IntegrationsWindow onClose={() => setConnecting(false)} />
     ) : null,
   };
 }
 
 /** @internal The ship's launch from the slipway, for tests. */
-export const TOWN_PIER_ARRIVE_MS = ARRIVE_MS;
+export const TOWN_PIER_ARRIVE_MS = SHIPYARD_ARRIVE_MS;

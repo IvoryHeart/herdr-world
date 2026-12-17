@@ -17,7 +17,7 @@
 - `web/src/world/memory/`
 - `web/src/world/memory/memoryModel.ts` (an agent's label is its pane's published World `name`, else its pane ID), `web/src/world/memory/memoryTargets.ts`
 - `web/src/world/town/TownLibrary.tsx` (the sign)
-- In place: `web/src/world/town/TownLibraryHall.tsx` (the place on the shared in-place mechanism, search keys, light, compare, phone tabs and `Esc` order, the open request from other views), `web/src/world/town/LibraryHallDesk.tsx` (the header band with host picker and Close, the circulation desk's search and project chips), `web/src/world/town/LibraryHallPanes.tsx` (Reading room, Visitors' book, Stacks, reader's card), `web/src/world/town/LibraryHallSide.tsx` (notice board, results, open book), `web/src/world/town/LibraryHallParts.tsx` (name tags, counts, spines, icons), `web/src/world/town/townLibraryHallModel.ts` (seats, tables, counts, lighting, compare, cases and spines from the service's lists), `web/src/world/town/townLibraryHallPaint.ts` (the pixel art: tables, lamps, readers and cases, day and night), `web/src/world/town/townLibraryHall.css` with `townLibraryHallStacks.css` and `townLibraryHallBook.css` (imported in that order)
+- In place: `web/src/world/town/TownLibraryHall.tsx` (the place on the shared in-place mechanism, search keys, light, compare, phone tabs and `Esc` order, the open request from other views), `web/src/world/town/LibraryHallDesk.tsx` (the header band with host picker and Close, the circulation desk's search and project chips), `web/src/world/town/LibraryHallPanes.tsx` (Reading room, Visitors' book, Stacks, reader's card), `web/src/world/town/LibraryHallSide.tsx` (notice board, results, open book), `web/src/world/town/LibraryHallParts.tsx` (name tags, counts, spines, icons), `web/src/world/places/library/model.ts` (seats, tables, counts, lighting, compare, cases and spines from the service's lists), `web/src/world/town/townLibraryHallPaint.ts` (the pixel art: tables, lamps, readers and cases, day and night), `web/src/world/town/townLibraryHall.css` with `townLibraryHallStacks.css` and `townLibraryHallBook.css` (imported in that order)
 - `web/src/world/memory/useLibrary.ts` (host, reader, catalog, live search: two characters and a pause), `web/src/world/memory/MemoryBook.tsx` (the open book: Read by, Edit, Save, Delete, Load latest), `web/src/world/memory/libraryRequest.ts` (switch to Town and hand it the request), `web/src/world/memory/MemoryLibraryHost.tsx` (`openMemoryLibrary` from every view)
 - `shared/memoryReaders.ts` (per-agent reading lists by kind with missing sources, things to fix and past readers, derived on the service)
 - `web/src/world/memory/MemoryLibrary.quick.browser.test.ts`
@@ -30,6 +30,7 @@
 - `server/src/memory/remote.test.ts`, `windows.test.ts`, `library.cases.ts`; `server/src/host-access/{core,tui}-{library-read,library-update,library-create,host-operations}.live.test.ts`, `scripts/test-hosts.ts`, `scripts/test-hosts/suites.ts`, `.github/workflows/host-files.yml` (both minimal runtime hosts)
 - `server/src/features/memory/cli.ts`, `server/src/features/memory/cli-args.ts`, `server/src/features/memory/cli-handler.ts` (CLI parsing, help, demo and admitted endpoint dispatch)
 - `web/src/world/memory/LibraryArtefacts.tsx`, `artefactShelfClient.ts`, `artefactShelfModel.ts`, `artefactFixture.ts` (the "Made by agents" wing; see world-artefacts notes)
+- `web/src/world/memory/memoryFixtureSwitch.ts` (the `?memoryFixture` switch and the services the Library and its shelf read through while it is on; the synthetic host, `memoryFixture.ts` and `artefactFixture.ts`, loads with its first read, keeping it out of World's startup load), `web/src/world/testing/memoryFixtureNames.ts` (the synthetic agents' names)
 - `web/src/features/memory/mount.tsx`
 
 **Tests:**
@@ -38,7 +39,7 @@
 - `server/src/memory/routing.test.ts`
 - `server/src/features/memory/cli.test.ts`
 - `web/src/world/memory/MemoryLibraryLifecycle.quick.browser.test.ts`
-- `web/src/world/town/townLibraryHallModel.test.ts`, `web/src/world/memory/libraryRequest.test.ts`, `web/src/world/memory/libraryArtefactReader.dom.test.tsx`; another view opening it in Town: `web/src/world/FeatureHosts.browser.tsx`
+- `web/src/world/places/library/model.test.ts`, `web/src/world/memory/libraryRequest.test.ts`, `web/src/world/memory/libraryArtefactReader.dom.test.tsx`; another view opening it in Town: `web/src/world/FeatureHosts.browser.tsx`
 - Testing fixture: `web/src/world/town/libraryInPlace.fixture.tsx`
 
 **Pitfalls:**
@@ -98,7 +99,10 @@ isolated synthetic fixture for sharing, old memory, CRUD, refusals and limits.
   shows again when an agent with memory starts, and never reads the host's
   memory. `memoryHostsOf` publishes every live host, marking these
   `memory: false`; `libraryHosts()` (memoryClient.ts) is the one list every
-  entry point uses. Try it with `?memoryFixture=gone`.
+  entry point uses; it keeps its identity while the hosts it offers are the
+  same, so the World view's Library, which rebuilds its place when its host
+  choice changes, settles with two or more hosts (it re-rendered without end
+  before). Try it with `?memoryFixture=gone`.
 - Open it from Town's **library**, right of the town center on the first street,
   or from the town center's ring (**Buildings** → **Library**): Town dims and
   the Library opens over it as a lamplit reading hall

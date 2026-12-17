@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TownSection } from "../../../../shared/townSections";
 import { LibrarySectionsFound } from "./LibrarySectionsFound";
-import { takeTownPlaceRequest } from "./townPlaceRequest";
+import { takeTownPlaceRequest } from "../spatial/placeRequest";
 import { townSectionsShown, townSectionTime } from "./townSections";
 import {
   TOWN_SECTION_FOUND_LIMIT,

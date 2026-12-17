@@ -11,7 +11,7 @@ import { PlaceWindow } from "../PlaceWindow";
 import type { WorldObject } from "../worldObject";
 import { AnswerOutboxContext } from "./answerOutbox";
 import { TownPostProvider } from "./TownPostOffice";
-import { useTownWarehouseSources } from "./townWarehouseFixture";
+import { useTownWarehouseSources } from "../places/warehouse/fixture";
 
 /**
  * Opens Board's Work lens over Town (#887), on its first tab or on `tab`.

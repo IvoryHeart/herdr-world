@@ -1,0 +1,397 @@
+/* An open place's location path in the World view, as the prototype's
+   breadcrumb: a dark wooden pill, cream steps, the current one in gold, a
+   round back button with its return arrow. Town keeps its own path. */
+.isles-view .town-in-place-path {
+  gap: 2px;
+  padding: 4px 10px 4px 4px;
+  color: #fbf4e3;
+  background: #3a2a20;
+  border: 2px solid rgb(20 12 6 / 0.55);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 10px 30px -10px rgb(0 0 0 / 0.5);
+  font-family: system-ui, sans-serif;
+}
+
+.isles-view .town-in-place-path li + li::before {
+  padding: 0 2px;
+  opacity: 0.5;
+}
+
+.isles-view .town-in-place-path button,
+.isles-view .town-in-place-path [aria-current="location"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.isles-view .town-in-place-path button:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.isles-view .town-in-place-path [aria-current="location"] {
+  color: #d8a94c;
+}
+
+.isles-view .town-in-place-path .town-in-place-back {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 0;
+  background: #4a3628;
+}
+
+.isles-view .town-in-place-path .town-in-place-back::before {
+  width: 16px;
+  height: 16px;
+  content: "";
+  background: currentcolor;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5'/%3E%3Cpath d='M4 9h11a5 5 0 0 1 0 10h-3'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.isles-view .town-in-place-slot select {
+  margin-left: 4px;
+  padding: 4px 8px;
+  color: #fbf4e3;
+  background: #4a3628;
+  border: 1px solid rgb(20 12 6 / 0.55);
+  border-radius: 999px;
+  font:
+    600 12px system-ui,
+    sans-serif;
+}
+
+/* While a place is open its path holds the top left: the Town Master's
+   figure steps aside with the summary card, as the prototype shows none. */
+.isles-view:has(.town-in-place-path) > .town-master-figure {
+  display: none;
+}
+
+/* A place's action on the path, as the prototype's: a gold pill on the wood
+   (Apartments' Resume agents). */
+.isles-view .town-in-place-path .apartments-resume-button {
+  padding: 0 12px;
+  color: #3a2618;
+  background: #f0c35a;
+  border: 1px solid #8a6420;
+}
+
+.isles-view .town-in-place-path .apartments-resume-button:hover {
+  background: #f6d27a;
+}
+
+/* On a phone the path's slot (Apartments' away line and Resume agents, a
+   block chooser) takes its own wooden row under the breadcrumb, as the
+   prototype's does, so neither squeezes the steps. */
+@media (max-width: 719px) {
+  .isles-view .town-in-place-path .town-in-place-slot:not(:empty) {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    max-width: calc(100vw - 24px);
+    padding: 4px 6px 4px 12px;
+    background: #3a2a20;
+    border: 2px solid rgb(20 12 6 / 0.55);
+    border-radius: 18px;
+    box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.5);
+  }
+
+  .isles-view .town-in-place-path .town-in-place-slot :is(span, p, button) {
+    white-space: nowrap;
+  }
+}
+
+/* The Shipyard's cards, as the prototype's: a sans face, the title bold
+   over a muted line, dark glass with a coloured left edge (the plate's
+   tone where it has one, else bronze). */
+.isles-view .place-world .town-pier-in {
+  padding: 4px 9px 5px;
+  color: #ffffff;
+  background: rgb(22 27 38 / 0.9);
+  border: 0;
+  border-left: 3px solid var(--pier-tone, #b8743a);
+  border-radius: 4px;
+  font:
+    500 12px / 1.3 system-ui,
+    sans-serif;
+}
+
+.isles-view .place-world .town-pier-in b {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.isles-view .place-world .town-pier-in small {
+  color: #c4cad3;
+  opacity: 1;
+}
+
+/* The harbour's pier boards, as the prototype's (`hb-board`): cream cards
+   edged in the repository's colour, dark ink, and a dark "Walk the pier"
+   button. */
+.isles-view .isles-in-place-control[data-look="board"] .town-pier-in {
+  gap: 3px;
+  padding: 7px 10px 8px;
+  color: #3a2618;
+  background: #fbf3e2;
+  border: 2.5px solid var(--lane, #b8743a);
+  border-radius: 10px;
+  justify-items: start;
+  text-align: left;
+  box-shadow: 0 8px 18px -10px rgb(0 0 0 / 0.6);
+}
+
+.isles-view .isles-in-place-control[data-look="board"] .town-pier-in small {
+  color: #6b5a48;
+}
+
+.isles-view .isles-in-place-control[data-look="board"] .town-pier-in em {
+  align-self: flex-start;
+  justify-self: start;
+  margin-top: 2px;
+  padding: 4px 9px;
+  color: #eef3f8;
+  background: #1d2a3a;
+  border-radius: 6px;
+  font:
+    700 11.5px system-ui,
+    sans-serif;
+}
+
+/* A phone's boards keep the name and the button, as the prototype's do. */
+@media (max-width: 640px) {
+  .isles-view .isles-in-place-control[data-look="board"] .town-pier-in {
+    gap: 2px;
+    padding: 3px 8px;
+  }
+
+  .isles-view .isles-in-place-control[data-look="board"] .town-pier-in small {
+    display: none;
+  }
+
+  .isles-view .isles-in-place-control[data-look="board"] .town-pier-in em {
+    margin-top: 0;
+    padding: 2px 8px;
+  }
+}
+
+/* The Shipyard's "Another repository…", as the prototype's: a brown pill
+   with gold words and its plus. */
+.isles-view .isles-in-place-control[data-look="another"] .town-pier-in {
+  color: #f0c35a;
+  background: #4a3628;
+  border: 2px solid rgb(20 12 6 / 0.55);
+  border-radius: 999px;
+  font-family: system-ui, sans-serif;
+  font-weight: 600;
+  text-align: center;
+}
+
+.isles-view
+  .isles-in-place-control[data-look="another"]
+  .town-pier-in
+  b::before {
+  content: "+ ";
+}
+
+/* The Warehouse's filter board, as the prototype's: wood, gold labels in
+   spaced capitals, cream-on-wood pickers. */
+.isles-view .town-warehouse-board .town-warehouse-filter {
+  padding: 8px 12px;
+  color: #fbf4e3;
+  background: #3a2a20;
+  border: 2px solid rgb(20 12 6 / 0.55);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 10px 26px -10px rgb(0 0 0 / 0.5);
+}
+
+.isles-view .town-warehouse-board .town-warehouse-filter label {
+  color: #d8a94c;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.isles-view .town-warehouse-board .town-warehouse-filter :is(select, input) {
+  color: #fbf4e3;
+  background: #4a3628;
+  border: 1px solid rgb(20 12 6 / 0.55);
+  border-radius: 8px;
+}
+
+/* A walked pier's "▾ Back to the harbour", as the prototype's: a brown
+   pill with gold words, the harbour master's wood. */
+.isles-view [data-control="harbour"] .isles-in-place-tag {
+  color: #f0c35a;
+  background: #4a3628;
+  border-color: rgb(20 12 6 / 0.55);
+}
+
+/* A place's search field, as the prototype's (#insSearch): a wooden box
+   under the breadcrumb with a gold glass, cream type, its finds on cream
+   cards, and a gold "Search all of World" when nothing here matches. */
+.isles-view .town-in-place-search {
+  top: 66px;
+  padding: 4px 6px 4px 10px;
+  color: #fbf4e3;
+  background: #3a2a20;
+  border: 2px solid rgb(20 12 6 / 0.55);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 10px 26px -10px rgb(0 0 0 / 0.5);
+  font-family: system-ui, sans-serif;
+}
+
+.isles-view .town-in-place-search-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: #d8a94c;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.isles-view .town-in-place-search input {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  font:
+    500 13.5px system-ui,
+    sans-serif;
+}
+
+/* The box shows the keyboard's ring, not the bare input. */
+.isles-view .town-in-place-search:has(input:focus-visible) {
+  outline: 2px solid #d8a94c;
+  outline-offset: 2px;
+}
+
+.isles-view .town-in-place-search input::placeholder {
+  color: rgb(251 244 227 / 0.6);
+}
+
+/* The field's own clear button, not the browser's. */
+.isles-view .town-in-place-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.isles-view .town-in-place-search-clear {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #fbf4e3;
+  background: #4a3628;
+  border-radius: 999px;
+  font-size: 16px;
+}
+
+.isles-view .town-in-place-search-found li button {
+  gap: 1px;
+  padding: 7px 9px;
+  color: #2b2118;
+  background: #fbf4e3;
+  border-radius: 9px;
+}
+
+.isles-view
+  .town-in-place-search-found
+  li:is([aria-selected="true"], :hover)
+  button {
+  background: #fbe7a6;
+}
+
+.isles-view .town-in-place-search-found b {
+  font-size: 13px;
+}
+
+.isles-view .town-in-place-search-found small {
+  color: #6b5a48;
+  font-size: 11.5px;
+}
+
+.isles-view :is(.town-in-place-search-count, .town-in-place-search-none p) {
+  margin: 0;
+  padding: 4px 4px 2px;
+  font-size: 11.5px;
+  opacity: 0.8;
+}
+
+.isles-view .town-in-place-search-none {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+
+.isles-view .town-in-place-search-none button {
+  min-height: 32px;
+  padding: 0 12px;
+  color: #2a1d0e;
+  background: #d8a94c;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+/* On a phone the field spans the stage under the path (whose last row it
+   follows, InPlaceSearch.tsx); its finds keep 44 px targets. */
+@media (max-width: 719px) {
+  .isles-view .town-in-place-search {
+    width: calc(100% - 24px);
+  }
+
+  .isles-view .town-in-place-search-found li button,
+  .isles-view .town-in-place-search-none button {
+    min-height: 44px;
+  }
+}
+
+/* The Warehouse's docked pull request: the title is the panel's (with its
+   tile and bay), and its actions stay at the panel's foot in view while
+   its readiness and checks scroll, as the prototype's fit. */
+.isles-view .town-warehouse-docked .pr-card-title,
+.isles-view .town-warehouse-docked .pr-card > .pr-card-actions {
+  display: none;
+}
+
+.isles-view .town-warehouse-docked .pr-card-foot {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px 0 2px;
+  background: rgb(251 250 247 / 0.97);
+  border-top: 1px solid rgb(23 32 42 / 0.08);
+}
+
+/* The Library's field in its bar, as the prototype's: the bar's height, its
+   finds dropping over the room below. */
+.isles-view .isles-in-place-label[data-look="library-search"] {
+  overflow: visible;
+}
+
+.isles-view
+  .isles-in-place-label[data-look="library-search"]
+  .town-in-place-search {
+  top: 0;
+  left: 0;
+  width: 100%;
+  min-height: 100%;
+  border-radius: 10px;
+}

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { TOWN_STATE_COLORS } from "../town/townStateColors";
+import { TOWN_STATE_COLORS } from "../spatial/stateColors";
 import type { WorldAgentStatus } from "../worldObject";
 
 export const BOARD_APPEARANCE_KEY = "herdr-world.board.appearance";

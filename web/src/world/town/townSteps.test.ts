@@ -8,7 +8,7 @@ import {
   townStepOf,
   townStepWords,
   type TownStep,
-} from "./townSteps";
+} from "../spatial/steps";
 
 test("Claude Code's tools map to step kinds", () => {
   expect(townStepKind("Edit", "src/login.ts")).toBe("edit");

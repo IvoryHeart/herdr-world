@@ -14,7 +14,7 @@ import { publishedWorldObject as readWorldObject } from "../testing/publishedNam
 import type { TownRoomActions } from "./TownCanvas";
 import { townModelFromProjection } from "./townModel";
 import { TownRoomPlaque } from "./TownRoomPlaque";
-import { TownRuntimeGlyph } from "./TownRuntimeIcon";
+import { TownRuntimeGlyph } from "../spatial/TownRuntimeIcon";
 
 function roomWith(
   statuses: readonly WorldAgentStatus[],

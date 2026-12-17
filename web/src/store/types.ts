@@ -107,6 +107,8 @@ export interface Notice {
   actionRangerTaskId?: string;
   actionRangerRunId?: string;
   actionClipboardText?: string;
+  /** Take a held agent out of the bin (its entry's id). */
+  actionBinEntryId?: string;
   id?: number;
 }
 

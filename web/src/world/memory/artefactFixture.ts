@@ -4,7 +4,7 @@ import type {
 } from "../../../../shared/agentArtefacts";
 import type { MemoryTarget } from "../../../../shared/memory";
 import type { FilePreview } from "../../types";
-import { MEMORY_FIXTURE_AGENT_NAMES } from "./memoryFixture";
+import { MEMORY_FIXTURE_AGENT_NAMES } from "./memoryFixtureSwitch";
 
 /**
  * The `?memoryFixture` host's "Made by agents" shelf (#1327): synthetic

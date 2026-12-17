@@ -3,7 +3,7 @@ import { useContext, type CSSProperties, type ReactNode } from "react";
 import { usageReachLine, usageTime } from "../../../../shared/usageDerived";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import { TownInPlaceContext } from "./TownInPlaceLayer";
-import { TownInPlaceScroll } from "./TownInPlaceScroll";
+import { TownInPlaceScroll } from "../spatial/InPlaceScroll";
 import type { TownBox } from "./townInPlace";
 import {
   TOWN_WEEK_GROUP_LABEL,

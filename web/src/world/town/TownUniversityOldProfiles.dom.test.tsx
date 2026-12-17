@@ -56,7 +56,9 @@ if (process.env.HERDR_WORLD_UNIVERSITY_OLD_PROFILES_TEST !== "1") {
     "../../../../server/src/storage/world-profiles"
   );
   const { TownUniversity } = await import("./TownUniversity");
-  const { TownUniversityHarness } = await import("./TownUniversityCards");
+  const { UniversityHarness } = await import(
+    "../places/university/UniversityCards"
+  );
   const { harnessSupports } = await import("../../../../shared/hostHarnesses");
   const { layoutTown, TOWN_SHAPES } = await import("./townLayout");
 
@@ -163,7 +165,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_OLD_PROFILES_TEST !== "1") {
       try {
         await act(async () =>
           panelRoot.render(
-            <TownUniversityHarness
+            <UniversityHarness
               host={{
                 connection_id: "conn-a",
                 generation: 1,

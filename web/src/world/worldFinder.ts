@@ -68,6 +68,16 @@ export const worldFinder = {
   },
 };
 
+/**
+ * Whether the box's list stays open after a first choice: on a map (Town,
+ * Board, the World view) the view goes to it under the list, so it stays
+ * until the same find is chosen again; a phone's list covers its whole
+ * map, so there it closes, as Desk's does, which has no map.
+ */
+export function finderKeepsList(map: boolean, phone: boolean) {
+  return map && !phone;
+}
+
 /** The search running in `view`, or null. */
 export function useWorldFinderSearch(view: WorldView) {
   const search = useSyncExternalStore(

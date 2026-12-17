@@ -1,7 +1,7 @@
 import { clock } from "../testing/installTestClock";
 import { WORLD_AGENT_LAUNCH_EVENT } from "../agentProfiles";
 import { spotlightHelpTarget } from "../../help/helpTry";
-import { townCenterMenuPoint } from "./TownCenterMenu";
+import { townCenterMenuPoint } from "../spatial/center/CenterRing";
 import { worldFinder } from "../worldFinder";
 
 /**

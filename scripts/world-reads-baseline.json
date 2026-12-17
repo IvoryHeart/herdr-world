@@ -1,9 +1,4 @@
 {
   "version": 1,
-  "files": {
-    "web/src/world/town/townScaleRuntime.ts": {
-      "agent_status": 10,
-      "runtime_label": 0
-    }
-  }
+  "files": {}
 }

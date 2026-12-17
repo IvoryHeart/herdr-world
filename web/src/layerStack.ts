@@ -33,6 +33,11 @@ type Layer = {
   close: (reason: LayerCloseReason) => void;
   /** A press outside does not close it, nor the layers below it. */
   stays: boolean;
+  /**
+   * Escape typed in a text field or a terminal closes it too. A view's
+   * camera level says no: that Escape is the field's (owner try 5).
+   */
+  fromFields: boolean;
   restore: HTMLElement | null;
   /** Where focus goes if `restore` is gone, e.g. a menu item that closed. */
   fallback: HTMLElement | null;
@@ -111,11 +116,27 @@ function closeTop(reason: LayerCloseReason) {
 
 // Whether the latest input was a press or a key: focus moved right after a
 // press follows the press, a key after it (a quick Tab) moves it by keyboard.
-let lastInput: "press" | "key" = "key";
+// A page just loaded has had neither; a click with no press before it is a
+// key's (Enter or Space on a button, or a script acting for one).
+let lastInput: "none" | "press" | "key" = "none";
 
 /** Whether focus is moving because of a press rather than a key. */
 export function lastInputWasPress() {
   return lastInput === "press";
+}
+
+/**
+ * Whether the page has had a press, click or key yet. Before any, as on a
+ * page a link opened, focus moved by the page would show the keyboard's
+ * ring though nobody used a keyboard.
+ */
+export function anyInputYet() {
+  return lastInput !== "none";
+}
+
+/** @internal A test's page as just loaded, before any input. */
+export function forgetInputForTest() {
+  lastInput = "none";
 }
 
 function rememberInputFocus(target: EventTarget | null) {
@@ -159,23 +180,58 @@ function listen() {
     true,
   );
   window.addEventListener(
+    "click",
+    () => {
+      if (lastInput === "none") lastInput = "key";
+    },
+    true,
+  );
+  window.addEventListener(
     "keydown",
     (event) => {
       inputFocus = null;
       lastInput = "key";
       const top = openTop();
+      const layer = top && escapeLayer(top, event.target);
       if (
-        top &&
+        layer &&
         event.key === "Escape" &&
         !event.isComposing &&
-        !belowUnstackedModal(top, event.target)
+        !belowUnstackedModal(layer, event.target)
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        closeTop("escape");
+        layer.closedBy = "escape";
+        layer.close("escape");
       }
     },
     true,
+  );
+}
+
+/**
+ * The layer an Escape closes: the top one; but Escape typed in a field
+ * that the top layer leaves to the field (a view's camera level) belongs
+ * to the layer holding that field, as a search the camera flew from, if it
+ * takes it (owner try 5, X14); else to none.
+ */
+function escapeLayer(top: Layer, target: EventTarget | null) {
+  if (top.fromFields || !inField(target)) return top;
+  if (!isNode(target)) return undefined;
+  for (let index = stack.length - 1; index >= 0; index--) {
+    const layer = stack[index]!;
+    if (!layer.closedBy && contains(layer, target))
+      return layer.fromFields ? layer : undefined;
+  }
+  return undefined;
+}
+
+/** A text field or a terminal, where Escape belongs to what is typed in. */
+function inField(target: EventTarget | null) {
+  return (
+    isElement(target) &&
+    target.closest("input, textarea, select, [contenteditable], .xterm") !==
+      null
   );
 }
 
@@ -220,10 +276,12 @@ export function useLayer(
     element,
     anchors = () => [],
     stays = false,
+    fromFields = true,
   }: {
     element: () => Element | null;
     anchors?: () => Iterable<Element | null>;
     stays?: boolean;
+    fromFields?: boolean;
   },
 ) {
   listen();
@@ -267,6 +325,7 @@ export function useLayer(
       anchors: () => latest.current.anchors(),
       close: (reason) => latest.current.close(reason),
       stays,
+      fromFields,
       restore: opener.current.restore,
       fallback: opener.current.fallback,
     };

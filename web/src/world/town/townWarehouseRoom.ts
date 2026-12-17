@@ -1,8 +1,9 @@
+import { WAREHOUSE_BAY_COLORS } from "../places/warehouse/model";
+import { WAREHOUSE_DAYS } from "../places/warehouse/useWarehouseInPlace";
 import {
   PULL_REQUEST_BAYS,
   type PullRequestBay,
 } from "../../../../shared/worldSources";
-import { townProjectColor } from "./townHarbour";
 import {
   TOWN_WAREHOUSE_HOUSE_ROWS,
   TOWN_WAREHOUSE_YARD_ROWS,
@@ -13,9 +14,9 @@ import {
   townInPlaceUpper,
   type TownBox,
   type TownInPlaceShape,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import { TOWN_TILE as T } from "./townLayout";
-import type { TownWarehouseState } from "./townWarehouseModel";
+import type { TownWarehouseState } from "../places/warehouse/model";
 
 /**
  * The warehouse inside (town-warehouse-inside): where its levels lie and
@@ -409,7 +410,7 @@ const upperMeasures = (inside: TownWarehouseInside) =>
   inside.phone ? UPPER.phone : UPPER.wide;
 
 /** Day boards Merged this week shows, newest first; past them one pages. */
-export const TOWN_WAREHOUSE_DAYS = 7;
+const TOWN_WAREHOUSE_DAYS = WAREHOUSE_DAYS;
 /** Rows the open day shows: four on a desktop, two on a phone. */
 export const townWarehouseDayRows = (inside: TownWarehouseInside) =>
   upperMeasures(inside).rows;
@@ -481,18 +482,7 @@ export function townWarehouseDown(inside: TownWarehouseInside): TownBox {
 /* ---------- close-up art ---------- */
 
 /** Each bay's colour, for its board's stripe and its list's edge. */
-const TOWN_WAREHOUSE_BAY_COLORS: Record<PullRequestBay, string> = {
-  ready: "#3fae5c",
-  your_review: "#3d7fd0",
-  failing: "#d4252b",
-  waiting: "#e3aa3a",
-  changes: "#e07a28",
-  draft: "#9aa0a8",
-};
-
-/** A repository's stripe: the Shipyard's colour by its place in the list. */
-export const townWarehouseRepoColor = (index: number) =>
-  townProjectColor(index);
+const TOWN_WAREHOUSE_BAY_COLORS = WAREHOUSE_BAY_COLORS;
 
 const OUTLINE = "#2a1c12";
 /**

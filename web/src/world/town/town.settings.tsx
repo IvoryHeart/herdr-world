@@ -2,12 +2,13 @@
  * Town's and the views' settings in the one registry (#1035). Town owns this
  * file; the Settings screen, its search and the command box find these
  * without knowing Town. Values stay where they are kept today: the
- * time-of-day button's choice (townDaylight.ts) and the view preferences
+ * time-of-day button's choice (spatial/daylight.ts) and the view preferences
  * (officePreferences.ts), so the button and this list never disagree.
  */
 
 import {
   Bug,
+  CircleDot,
   Columns3,
   Focus,
   Hand,
@@ -33,15 +34,16 @@ import {
   subscribeTownDaylight,
   type TownDaylightMode,
   townDaylightMode,
-} from "./townDaylight";
-import { TOWN_QUIET_MINUTES } from "./townQuietWork";
+} from "../spatial/daylight";
+import { TOWN_QUIET_MINUTES } from "../spatial/quietWork";
+import { roomMarks } from "../spatial/roomMarks";
 
 import {
   setTownLens,
   subscribeTownLens,
   townLensSnapshot,
 } from "./townLensStore";
-import { TOWN_LENSES, TOWN_LENS_NAMES, type TownLensId } from "./townLens";
+import { TOWN_LENSES, TOWN_LENS_NAMES, type TownLensId } from "../spatial/lens";
 
 const preferences = () => readOfficePreferences(worldLocalStorage);
 
@@ -188,6 +190,45 @@ defineSettings("town", [
             value === "auto" ? value : Number(value),
           ),
         }),
+    },
+  },
+  {
+    kind: "setting",
+    id: "town.room-marks",
+    category: "town",
+    title: "Room labels show",
+    description:
+      "Who needs you (red) and what is done (green), or a mark for every desk",
+    words: [
+      "room labels",
+      "dots",
+      "markers",
+      "desk marks",
+      "attention",
+      "needs you",
+      "done",
+      "idle",
+      "truncated",
+    ],
+    icon: <CircleDot size={15} />,
+    scope: "browser",
+    subscribe: subscribePreferences,
+    control: {
+      type: "choice",
+      options: [
+        {
+          value: "attention",
+          label: "Needs you and done",
+          words: ["red", "green", "attention"],
+        },
+        {
+          value: "all",
+          label: "Every desk",
+          words: ["all", "working", "idle", "white"],
+        },
+      ],
+      get: () => preferences().roomMarks,
+      set: (_host, value) => updatePreferences({ roomMarks: roomMarks(value) }),
     },
   },
   {

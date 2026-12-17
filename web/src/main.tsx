@@ -1,12 +1,10 @@
-import { coreFixtureEnabled } from "./coreFixture";
-import { moveBoardRefuses } from "./world/moveBoardRefuses";
-import { latePingMs } from "./latePing";
-import { coreInstallFake } from "./coreInstall";
-import { integrationsFixtureEnabled } from "./integrationsFixture";
+import { readTestingSwitches } from "./testingSwitches";
 import { initializeLayoutPreferences } from "./layoutPreferences";
 import { initializeShortcutPreferences } from "./shortcutPreferences";
 import { initializeInstanceName } from "./instanceName";
 import { consumeFocusTest } from "./world/focusTest";
+import { loadPreviewScene } from "./world/scale/previewSceneSlot";
+import { syntheticScene } from "./world/scale/scaleScene";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./styles/tokens.css";
@@ -121,14 +119,8 @@ class ErrorBoundary extends React.Component<
 
 initializeLayoutPreferences();
 initializeShortcutPreferences();
-// Testing switches: read `?coreFixture`, `?coreInstall`,
-// `?integrationsFixture`, `?moveBoardRefuses` and `?latePing` before any
-// view rewrites the URL; each drops its parameter at once.
-coreFixtureEnabled();
-coreInstallFake();
-moveBoardRefuses();
-latePingMs();
-integrationsFixtureEnabled();
+// Testing switches, read before any view rewrites the URL.
+readTestingSwitches();
 const stopInstanceNameSync =
   siblingQuestionsFixture ||
   titleSpinnerFixture ||
@@ -142,31 +134,37 @@ const stopInstanceNameSync =
     : initializeInstanceName();
 if (import.meta.hot) import.meta.hot.dispose(stopInstanceNameSync);
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <React.Suspense fallback={null}>
-        {messageFoldersFixture ? (
-          <MessageFoldersFixture />
-        ) : sourceLinksFixture ? (
-          <SourceLinksFixture />
-        ) : paneChatFixture ? (
-          <PaneChatFixture />
-        ) : questionBacklogFixture ? (
-          <QuestionBacklogFixture />
-        ) : siblingQuestionsFixture ? (
-          <SiblingQuestionsFixture />
-        ) : titleSpinnerFixture ? (
-          <TitleSpinnerFixture />
-        ) : claudeTapLockFixture ? (
-          <ClaudeTapLockFixture />
-        ) : boardTextConflictFixture ? (
-          <BoardTextConflictFixture />
-        ) : (
-          <WorldFoundationApp />
-        )}
-      </React.Suspense>
-      <OverlayScrollbarLayer />
-    </ErrorBoundary>
-  </React.StrictMode>,
-);
+const render = () =>
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <React.Suspense fallback={null}>
+          {messageFoldersFixture ? (
+            <MessageFoldersFixture />
+          ) : sourceLinksFixture ? (
+            <SourceLinksFixture />
+          ) : paneChatFixture ? (
+            <PaneChatFixture />
+          ) : questionBacklogFixture ? (
+            <QuestionBacklogFixture />
+          ) : siblingQuestionsFixture ? (
+            <SiblingQuestionsFixture />
+          ) : titleSpinnerFixture ? (
+            <TitleSpinnerFixture />
+          ) : claudeTapLockFixture ? (
+            <ClaudeTapLockFixture />
+          ) : boardTextConflictFixture ? (
+            <BoardTextConflictFixture />
+          ) : (
+            <WorldFoundationApp />
+          )}
+        </React.Suspense>
+        <OverlayScrollbarLayer />
+      </ErrorBoundary>
+    </React.StrictMode>,
+  );
+// The World view's preview scene (`?scene=world-preview`) loads its data
+// before the first render, outside Town's startup load (previewSceneSlot.ts).
+const preview = loadPreviewScene(syntheticScene(location.search));
+if (preview) void preview.then(render);
+else render();

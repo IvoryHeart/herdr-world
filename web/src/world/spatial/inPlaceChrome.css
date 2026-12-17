@@ -1,0 +1,354 @@
+/*
+ * The open place's screen part in every spatial view (InPlaceChrome.tsx):
+ * the location path, the card frame's look and, on a phone, the bottom
+ * sheet. Each view places the desktop card beside its own drawing.
+ */
+
+.town-in-place-card,
+.town-in-place-sheet {
+  padding: 10px 12px 12px;
+  color: var(--text, #e8eaf0);
+  background: var(--panel, #1b1f29);
+  border: 1px solid var(--border, #343a48);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.town-in-place-card-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.town-in-place-card-titles {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.town-in-place-card-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.town-in-place-card-titles small {
+  color: var(--muted, #888);
+  font-size: 12px;
+}
+
+/* What kind of thing the card is, on a tile in its colour. */
+.town-in-place-card-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #fff;
+  background: var(--tone, #5d6773);
+  border-radius: 12px;
+}
+
+.town-in-place-card-close {
+  min-width: 32px;
+  min-height: 32px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.town-in-place-chrome {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.town-in-place-path {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  max-width: calc(100% - 32px - var(--place-close-size));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+  color: var(--text, #e8eaf0);
+  background: var(--panel, #1b1f29);
+  border: 1px solid var(--border, #343a48);
+  border-radius: 8px;
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+.town-in-place-path ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-in-place-path li + li::before {
+  content: "›";
+  padding: 0 6px;
+  opacity: 0.6;
+}
+
+.town-in-place-path button {
+  min-height: 32px;
+  padding: 0 4px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.town-in-place-path .town-in-place-back {
+  min-width: 32px;
+  font-size: 18px;
+}
+
+.town-in-place-path [aria-current="location"] {
+  font-weight: 600;
+}
+
+.town-in-place-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* A hall (TownInPlacePlace.hall): the open place on screen over the dimmed
+   Town, 18 px in from its edges up to 1360 x 900, the whole screen on a
+   phone. The place brings everything inside it. */
+.town-in-place-hall {
+  position: absolute;
+  inset: 18px;
+  max-width: 1360px;
+  max-height: 900px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  pointer-events: auto;
+  animation: town-in-place-hall-rise 0.19s ease-out;
+}
+
+@keyframes town-in-place-hall-rise {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@media (max-width: 719px) {
+  .town-in-place-hall {
+    inset: 0 0 var(--world-phone-controls-band, 0px);
+    max-width: none;
+    max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-in-place-hall {
+    animation: none;
+  }
+}
+
+/* ...and a bottom sheet with the place above it on a phone, ending above
+   the phone's floating controls (WorldViewPicker.css) so they never cover
+   its buttons. */
+.town-in-place-sheet {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  /* The phone's dock's height where that band is not set. */
+  bottom: var(--world-phone-controls-band, 74px);
+  display: flex;
+  flex-direction: column;
+  max-height: 45%;
+  border-radius: 12px;
+  pointer-events: auto;
+}
+
+/*
+ * A panel or list that scrolls inside the place (InPlaceScroll.tsx):
+ * the card's and sheet's body, and any board or list a place wraps. Its own
+ * bar shows on every screen in the place's theme; the browser's is hidden.
+ * Wheel, touch and keys scroll it and stop at its ends, never reaching the view's camera.
+ */
+.town-in-place-scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.town-in-place-scroll-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-right: calc(var(--scroll-bar, 8px) + 4px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+
+.town-in-place-scroll-view::-webkit-scrollbar {
+  display: none;
+}
+
+/* While it scrolls it takes the wheel and drags, even inside a label. */
+.town-world .town-in-place-scroll[data-scrolls] > .town-in-place-scroll-view {
+  pointer-events: auto;
+}
+
+.town-in-place-scroll-view:focus-visible {
+  outline: 2px solid #ffd166;
+  outline-offset: -2px;
+}
+
+.town-in-place-scroll-bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--scroll-bar, 8px);
+  background: var(--scroll-track, rgb(255 255 255 / 0.08));
+  border-radius: calc(var(--scroll-bar, 8px) / 2);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.town-in-place-scroll-bar > i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  min-height: 12px;
+  background: var(--scroll-thumb, #8a93ad);
+  border-radius: inherit;
+  cursor: grab;
+}
+
+.town-in-place-scroll-bar > i:active {
+  cursor: grabbing;
+}
+
+/* The card's and sheet's body scrolls under its fixed head, its bar in the
+   frame's right padding. */
+.town-in-place-card > .town-in-place-scroll,
+.town-in-place-sheet > .town-in-place-scroll {
+  flex: 1 1 auto;
+  margin-right: -8px;
+}
+
+/* Close (PlaceClose.tsx) leaves the place at once: the place window's
+   close button, on the open building's top right on every place (#1791).
+   A view that can place it on its building (Town: TownInPlaceLayer.tsx
+   `placeClose`) moves it there with `translate` every drawn frame, on the
+   visible edge nearest that corner when it is off screen and clear of the
+   path and zoom controls; until then, and in a view that does not, it waits
+   at the screen's top right, level with the path. */
+.town-in-place-chrome > .place-close {
+  position: absolute;
+  top: 18px;
+  right: 12px;
+  pointer-events: auto;
+}
+
+.town-in-place-chrome > .place-close[data-on-building] {
+  top: 0;
+  right: auto;
+  left: 0;
+}
+
+@media (max-width: 640px) {
+  /* The location path ends 6 px short of the shell's More. */
+  .town-in-place-path {
+    max-width: calc(100% - 88px);
+  }
+
+  .town-in-place-chrome > .place-close:not([data-on-building]) {
+    top: 12px;
+  }
+}
+
+/* A hall's Close stands at its top right, over its header. */
+.town-in-place-hall > .place-close {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  z-index: 1;
+}
+
+@media (max-width: 719px) {
+  .town-in-place-hall > .place-close {
+    top: 10px;
+  }
+}
+
+/* A place's search field under the location path (InPlaceSearch.tsx); a
+   view styles it as its own (the World view: islesPlaceChrome.css). */
+.town-in-place-search {
+  position: absolute;
+  left: 12px;
+  top: 64px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: min(320px, calc(100% - 24px));
+  padding: 4px 6px 4px 10px;
+  color: var(--text, #e8eaf0);
+  background: var(--panel, #1b1f29);
+  border: 1px solid var(--border, #343a48);
+  border-radius: 8px;
+  pointer-events: auto;
+}
+
+.town-in-place-search input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font: inherit;
+}
+
+.town-in-place-search-found {
+  flex-basis: 100%;
+  max-height: min(320px, 50vh);
+  overflow: auto;
+}
+
+.town-in-place-search-found ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-in-place-search-found li button {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  min-height: 40px;
+  text-align: left;
+}

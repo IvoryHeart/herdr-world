@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import { TERMINAL_COLOR_HEX } from "./terminalColor";
-import { townScaleConnections } from "./town/townScaleScene";
+import { townScaleConnections } from "./scale/scaleScene";
 import { townLandmarkResults } from "./town/townSearch";
 import { spacesCoreChoice, spacesCoreLeaf } from "./spacesCore";
 import { SpacesCoreTerminal } from "./SpacesCoreTerminal";
@@ -132,6 +132,65 @@ describe("the command box finds what the views' search finds", () => {
     const trailing = renderToStaticMarkup(<>{agent.trailing}</>);
     expect(trailing).toContain('aria-label="Herdr TUI"');
     expect(trailing).toContain("Needs you");
+  });
+
+  test("an agent in World's bin reads In the bin, not its runtime status (port-71, X34)", async () => {
+    const { bridge } = await import("../api");
+    const { worldBinStore } = await import("./bin/useWorldBin");
+    const found = worldFindGroup(world, "harbor migration", none)!.actions[0]!;
+    const leaf = world.nodeById.get(found.key.slice("world-find-".length));
+    if (leaf?.kind !== "agent") throw new Error("no agent found");
+    const call = bridge.call;
+    bridge.call = (async () => ({
+      epoch: "run",
+      revision: 1,
+      entries: [
+        {
+          id: "bin-1",
+          connection_id: leaf.connectionId,
+          connection_generation: leaf.generation,
+          workspace_id: leaf.workspaceId,
+          tab_id: leaf.tabId,
+          pane_id: leaf.nativeId,
+          terminal_id: leaf.terminalId,
+          label: leaf.label,
+          view: "town",
+          riding: false,
+          preserve_tab: false,
+        },
+      ],
+      closing: [],
+      outcomes: [],
+      bus: {
+        speed_kmh: 36,
+        route_m: 300,
+        trip_ms: 45_000,
+        elapsed_ms: null,
+        stopped: false,
+        trip: null,
+        next_ms: 30_000,
+        next_route_m: 300,
+        next_trip_ms: 45_000,
+        next_measured: true,
+      },
+    })) as typeof bridge.call;
+    try {
+      await worldBinStore().restore("load");
+      const binned = worldFindGroup(world, "harbor migration", none)!
+        .actions[0]!;
+      expect(binned.detail).toMatch(/^Agent · In the bin · atlas › harbor/);
+      expect(binned.detail).not.toContain("Needs you");
+    } finally {
+      // Empty the page's bin again for the tests after this one.
+      const loaded = await bridge.call("world.bin.list", {});
+      bridge.call = (async () => ({
+        ...(loaded as object),
+        revision: 2,
+        entries: [],
+      })) as typeof bridge.call;
+      await worldBinStore().restore("load");
+      bridge.call = call;
+    }
   });
 
   test("choosing goes to the find in the current view; the second action opens it there", () => {
@@ -663,15 +722,27 @@ describe("opening a find", () => {
 describe("the command box's views", () => {
   test("goes to every view but the current one", () => {
     const went: string[] = [];
-    const group = worldViewGroup("town", (view) => went.push(view));
+    const group = worldViewGroup("town", (view) => went.push(view), false);
     expect(group.actions.map((action) => action.title)).toEqual([
+      "Go to World",
       "Go to Board",
       "Go to Desk",
       "Go to Code",
       "Go to Spaces",
     ]);
-    group.actions[0]!.run();
+    group.actions[1]!.run();
     expect(went).toEqual(["board"]);
+  });
+
+  test("on the phone layout it offers every other view, the World view first", () => {
+    const group = worldViewGroup("town", () => {}, true);
+    expect(group.actions.map((action) => action.title)).toEqual([
+      "Go to World",
+      "Go to Board",
+      "Go to Desk",
+      "Go to Code",
+      "Go to Spaces",
+    ]);
   });
 
   test("join the view's actions, never replacing an empty set", () => {

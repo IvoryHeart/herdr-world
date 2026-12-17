@@ -13,11 +13,11 @@ import {
   type MemoryClient,
 } from "./memoryClient";
 import {
-  MEMORY_FIXTURE_TARGET,
   memoryFixtureClient,
   memoryFixtureTouch,
   setMemoryFixtureForTests,
 } from "./memoryFixture";
+import { MEMORY_FIXTURE_TARGET } from "./memoryFixtureSwitch";
 import { townLibraryCounts, townLibrarySignText } from "../town/TownLibrary";
 
 afterEach(() => {

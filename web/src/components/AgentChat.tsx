@@ -54,7 +54,7 @@ import type {
 import "./chat/blocks/now.css";
 import { ChatStatusBadge } from "./chat/blocks/status-badge";
 import { ChatMadeSummary, chatMadeCards, useChatMade } from "./chat/ChatMade";
-import { useCurrentUsageStop } from "../world/town/townOutOfFuel";
+import { useCurrentUsageStop } from "../world/spatial/outOfFuel";
 import { useOutOfFuelTrialPane } from "../world/town/townOutOfFuelTrial";
 import { usageStopText } from "../../../shared/usageStop";
 // After every Chat style it re-skins.

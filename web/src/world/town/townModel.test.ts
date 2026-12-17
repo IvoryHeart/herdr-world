@@ -11,8 +11,8 @@ import {
   NO_PLACE_COLORS,
   townModelFromProjection,
   townPlaceColors,
-  townRoomColorKey,
 } from "./townModel";
+import { townRoomColorKey } from "../spatial/placeKeys";
 
 /** One synthetic host with the given workspaces of one tab each. */
 function projection(ids = ["w1", "w2"], tabsPerWorkspace = 1) {

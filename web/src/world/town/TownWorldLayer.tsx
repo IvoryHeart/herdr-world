@@ -12,8 +12,8 @@ import { TownBuildingSign } from "./TownBuildingSign";
 import type { TownBuildingSigns } from "./townBuildingSigns";
 import type { TownRoomActions } from "./TownCanvas";
 import { ReceptionEntry } from "./TownReceptionEntry";
-import { useTownPortraits } from "./townAppearance";
-import { TownPortraitImage } from "./TownPortraitImage";
+import { useTownPortraits } from "../spatial/portrait";
+import { TownPortraitImage } from "../spatial/peek/TownPortraitImage";
 import { TownReceptionMarquee } from "./TownReceptionMarquee";
 import {
   TownRoomOverviewSummary,
@@ -64,7 +64,7 @@ import { TownQuestPennant, type TownQuestMark } from "./townQuestPennant";
 import { TownTiredMark } from "./TownTiredMark";
 import { agentContextFill, useContextUsage } from "../agentContextFill";
 import { townReceptionBoard } from "./townReception";
-import type { TownReceptionTakes } from "./townReceptionFilter";
+import type { TownReceptionTakes } from "../spatial/receptionFilter";
 import { TownReceptionHeldTag, TownReceptionSign } from "./TownReceptionSign";
 import type { TownRendererHandle } from "./townRenderer";
 import type { TownBuildingLayers } from "./townBuildingLayers";
@@ -75,7 +75,7 @@ import {
 import type { TownTarget } from "./townTargets";
 import { townWallPath, type TownTeams } from "./townTeams";
 import type { TownVisible } from "./townVisibleHosts";
-import { townBuildingOf } from "./townBuildings";
+import { townBuildingOf } from "../spatial/hostGroups";
 
 const WALL_RADIUS = 10;
 
@@ -208,7 +208,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
   model: TownModel;
   askingKeys: ReadonlySet<string>;
   /**
-   * Quiet working agents (townQuietWork.ts), with when each last moved: their
+   * Quiet working agents (spatial/quietWork.ts), with when each last moved: their
    * step bubble adds an hourglass and how long they have gone quiet.
    */
   quiet?: ReadonlyMap<string, number>;

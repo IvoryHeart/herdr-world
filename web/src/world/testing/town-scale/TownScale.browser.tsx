@@ -16,7 +16,7 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "../../herdrOfficeProjection";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../../officeObservability";
-import { townScaleConnections } from "../../town/townScaleScene";
+import { townScaleConnections } from "../../scale/scaleScene";
 import { useState } from "react";
 import { TownStepStore } from "../../town/townStepStore";
 import { useTownStepReads } from "../../town/useTownStepReads";

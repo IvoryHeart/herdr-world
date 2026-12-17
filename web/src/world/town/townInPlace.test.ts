@@ -2,22 +2,24 @@ import { expect, test } from "bun:test";
 import { TownCamera } from "./townCamera";
 import {
   TOWN_IN_PLACE_DENSITY as D,
-  TOWN_IN_PLACE_FADE_MS,
-  TOWN_IN_PLACE_GROW_MS,
   townDimRects,
   townInPlaceBuilding,
   townInPlaceDimsUpper,
   townInPlaceFrame,
+  townInPlaceUpper,
+  type TownBox,
+  type TownInPlaceShape,
+} from "./townInPlaceBox";
+import {
+  TOWN_IN_PLACE_FADE_MS,
+  TOWN_IN_PLACE_GROW_MS,
   townInPlacePath,
   townInPlaceScrollDrag,
   townInPlaceCardLift,
   townInPlaceScrollThumb,
-  townInPlaceUpper,
   TownInPlaceMotion,
   TownInPlaceState,
-  type TownBox,
-  type TownInPlaceShape,
-} from "./townInPlace";
+} from "../spatial/inPlace";
 import { townInPlaceClose } from "./townInPlaceCloseOn";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import { TownPlaces } from "./townPlaces";

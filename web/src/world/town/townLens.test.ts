@@ -6,7 +6,7 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
-import type { TownCenterAction } from "./TownCenterMenu";
+import type { TownCenterAction } from "../spatial/center/CenterRing";
 import { townLensReadout, townLensTargets, withLensAction } from "./TownLenses";
 import {
   TOWN_LENSES,
@@ -21,12 +21,12 @@ import {
   townSpendUnit,
   type TownLensFacts,
   type TownLensId,
-} from "./townLens";
-import { townHarnessOf } from "./townLensHarness";
+} from "../spatial/lens";
+import { townHarnessOf } from "../spatial/lensHarness";
 import { townModelFromProjection } from "./townModel";
-import type { TownPlaceEconomy } from "./townPlaceUsage";
+import type { TownPlaceEconomy } from "../places/usage";
 import { townScaleLensFacts } from "./townScaleLens";
-import { townScaleConnections } from "./townScaleScene";
+import { townScaleConnections } from "../scale/scaleScene";
 import type { TownTarget } from "./townTargets";
 
 const NOW = Date.UTC(2026, 10, 8, 12);

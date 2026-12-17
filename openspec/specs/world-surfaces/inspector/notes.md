@@ -12,7 +12,7 @@
 
 Windows paint from the published observation before the existing qualified runtime focus chain. Errors appear inside the originating window; a closed window or superseded selection cannot receive a delayed result. For testing only, open `?inspectorFocusFailure=1` and then an agent: the parameter is removed immediately and that activation shows a synthetic focus failure. Reopening retries normally.
 
-Superseded or aborted focus clears its own window's pending state even when another window is now selected. Only a focused-list observation started after that activation settles can prove the tab closed. A newer activation of the same window retains its own pending state; sibling switches show any focus failure on the newly selected pane. Repeated activations before the browser commits a frame reuse the admitted tab window. Unchanged observations preserve both pending and settled focus state, so reconciliation converges without reopening or duplicating a window. Automatically showing the requested Chat once it becomes readable preserves that activation's pending native focus. Pending and background windows cannot reclaim keyboard focus through delayed terminal callbacks.
+A selection stays current while its owner does (`ownerReady` in `web/src/world/worldInspectorSelection.ts`, the intent lease in `useWorldInspectorIntentLease.ts`): a Herdr TUI node while its bridge connection is ready at the node's generation, and a live herdr-core node the Inspector opens (watched terminal, Files or Changes) while World publishes it live. The bridge's connection list never holds a core connection, so a core node is never cut short there; opening a core agent's terminal used to fail as superseded at once and show "This terminal could not be opened" over the window it had opened. Superseded or aborted focus clears its own window's pending state even when another window is now selected. Only a focused-list observation started after that activation settles can prove the tab closed. A newer activation of the same window retains its own pending state; sibling switches show any focus failure on the newly selected pane. Repeated activations before the browser commits a frame reuse the admitted tab window. Unchanged observations preserve both pending and settled focus state, so reconciliation converges without reopening or duplicating a window. Automatically showing the requested Chat once it becomes readable preserves that activation's pending native focus. Pending and background windows cannot reclaim keyboard focus through delayed terminal callbacks.
 
 A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI panes and core terminals placed in the same tab. Missing TUI layout keeps a list of the published members available; admitted layout draws the actual split, including vertical splits. Core uses the member list. This is presentation of World's tab membership, never a second topology store. The glyph's title columns must outrank the title's own column rules, because the built app can load `WorkspaceInspectorHost.css` after `InspectorPaneMap.css`; an equal rule once put the glyph under the avatar on every path (#1845).
 
@@ -27,7 +27,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/useWorldInspectorWindows.ts`, `web/src/world/WorldTerminalPortalList.tsx`, `web/src/TabTerminalPaneLayout.tsx`, `web/src/components/useTerminalAutoFocus.ts`
 - `web/src/world/WorldInspectorConversation.tsx`, `web/src/components/WorkspaceInspectorHost.tsx`
 - Back to chat: `web/src/components/InspectorWindowBack.tsx` (control, inner-view and desktop window layers); `web/src/systemBack.ts` with `web/src/systemBack.test.ts` (`desktop`; stacked popups and Composer join it above an agent window); `web/src/world/SharedViewCreation.browser.tsx` (Files → Chat → closed, desktop and phone); `web/src/world/WorldTerminalHandoff.browser.tsx` (‹ beside maximize at 548px, ⋯ fallback in narrow Columns); `web/src/world/windows/WindowControls.test.ts` (`backItem`).
-- Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
+- Names: `web/src/world/worldInspectorSelection.ts` (World leaves; which views a node opens in and which first are in `worldOpenView.ts`, apart so a renderer's press rule, `spatial/agentOpens.ts`, does not reach the app) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
 - `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`; no worktree (#1790): `agentHasNoWorktree` in `web/src/useAgentWorktree.ts`, host reads and the **No worktree** note (`AgentWorktreeResource` `hostClient`, `AgentWorktreeHostNote`) in `web/src/components/AgentWorktreePicker.tsx`
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
@@ -43,7 +43,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 
 - `web/src/world/InspectorInstantOpen.quick.browser.test.ts`, `web/src/world/InspectorInstantOpen.browser.tsx` — synthetic click-to-paint breakdown and desktop/phone ordering/failure acceptance.
 - `web/src/world/coreInspector.test.ts` — native-focus admission fences bounded-list absence, while retired generations still remove windows.
-- `web/src/world/inspectorOpening.test.ts` — deterministic supersession/abort before paint and during native focus, same-window retry ownership and post-settlement retirement.
+- `web/src/world/inspectorOpening.test.ts` — deterministic supersession/abort before paint and during native focus, same-window retry ownership and post-settlement retirement; `web/src/world/worldInspectorSelection.test.ts` — a TUI node is current by its bridge connection and generation, a live core node without one.
 - `web/src/world/WorldFoundationApp.test.ts`, `web/src/world/WorldTerminalHandoff.*.test.ts`, `web/src/world/WorldTerminalHandoff.browser.tsx` — stable focus reconciliation, created-window presentation before focus, and lifecycle checks after native focus completes.
 - `web/src/world/testing/inspectorChatAcceptance.tsx` — Chat controls and core/TUI selectors, including missing layout and vertical splits.
 - `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`
@@ -102,7 +102,10 @@ until refreshed. When the agent's binding changes while it works, Files, Changes
 and Commits keep their last view, marked **Worktree changed · Showing last
 observation**, and stay non-actionable until the worktree is read again
 (opening one of them reads it). Chat and Terminal are never held by the
-worktree: Chat's message box and controls keep working. For testing only,
+worktree: Chat's message box and controls keep working. A window opened for
+Chat shows Terminal until its conversation reads; meanwhile the terminal does
+not take the keyboard, so Escape closes the window rather than reaching the
+agent (`worldTerminalTakesFocus` in `worldTerminalPresentation.ts`). For testing only,
 `?worktreeChanged` makes the first agent window opened see its worktree
 evidence as stale; opening Files reads it again. Files never silently
 falls back to the workspace checkout. Only an agent whose worktree evidence has

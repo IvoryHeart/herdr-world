@@ -152,7 +152,39 @@ const OWN_BACK_TIMEOUT_MS = 1_000;
 // not the user's Back closing a layer opened meanwhile.
 let lateOwnBack: { base: string; depth: number } | null = null;
 
-function goOwnBack(delta: number) {
+/**
+ * How many entries of World's origin lie below the current one, where the
+ * browser tells (the Navigation API lists only those). At its 50-entry cap
+ * Chrome prunes the oldest entries a page pushed without a gesture first,
+ * guards a deep link opened included, so a guard's depth can count entries
+ * that are gone: a reload then went Back off World onto the page before it.
+ */
+function entriesBelow(): number {
+  const navigation = (
+    window as { navigation?: { currentEntry?: { index?: unknown } | null } }
+  ).navigation;
+  const index = navigation?.currentEntry?.index;
+  return typeof index === "number" && index >= 0
+    ? index
+    : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * Our own Back across `-requested` entries. It reaches at most `beyond`
+ * entries past World's origin: none when removing guards, one when it means
+ * to leave the page.
+ */
+function goOwnBack(requested: number, beyond = 0) {
+  const delta = -Math.min(-requested, entriesBelow() + beyond);
+  if (delta === 0) {
+    // Nothing of ours is left below: this entry becomes the page's own.
+    const page = { ...(window.history.state as Record<string, unknown>) };
+    delete page[GUARD];
+    window.history.replaceState(page, "");
+    previousState = window.history.state;
+    scheduleReconcile();
+    return;
+  }
   const from: unknown = window.history.state;
   const base = baseId(from);
   const depth = guardDepth(from) + delta;
@@ -297,7 +329,7 @@ if (typeof window !== "undefined") {
         // Forward ended inside the run and the user went Back: skip the rest
         // of the run and its page, which all look alike, in one press.
         forwardBase = undefined;
-        goOwnBack(-(depth + 1));
+        goOwnBack(-(depth + 1), 1);
         return;
       }
       forwardBase = undefined;

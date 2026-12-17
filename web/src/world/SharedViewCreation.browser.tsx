@@ -28,7 +28,7 @@ import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/vendor.css";
 import { quietGreetingForTest } from "./townMasterGreeting";
-import { setTownDaylightMode } from "./town/townDaylight";
+import { setTownDaylightMode } from "./spatial/daylight";
 
 const creationPhases: string[] = [];
 subscribeCreations((event) =>

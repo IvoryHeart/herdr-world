@@ -1,3 +1,4 @@
+import { townLandmarkResults } from "./townSearch";
 /**
  * Search across the per-host buildings' sections (towns-per-host 2.7): the
  * names each section World published keeps ready (memory file, skill,
@@ -14,7 +15,7 @@ import type {
   TownSectionPlace,
 } from "../../../../shared/townSections";
 import { worldSearchWords, type WorldSearchResult } from "../worldSearch";
-import { requestTownPlace } from "./townPlaceRequest";
+import { requestTownPlace } from "../spatial/placeRequest";
 import { townSectionStatus } from "./townSections";
 
 /** The buildings' names as Town's search shows them. */
@@ -78,10 +79,22 @@ export const townSectionSkippedLine = ({ section, why }: TownSectionSkipped) =>
 const RESULT = "town-section:";
 
 /**
+ * The finder's extra results in a spatial view: Town's landmarks, then the
+ * sections the Hosts filter shows (`townSectionResults`).
+ */
+export function spatialFinderExtra(shown: readonly TownSection[]) {
+  return (query: string): WorldSearchResult[] => [
+    ...townLandmarkResults(query),
+    ...townSectionResults(shown, query),
+  ];
+}
+
+/**
  * Town's search results for the sections the Hosts filter shows: one per
  * matching name, naming its building and host, then one line per section
  * not searched. Choosing one opens that building on that section
  * (`townSectionResultChosen`).
+ * @internal Exported for tests; the finder reads `spatialFinderExtra`.
  */
 export function townSectionResults(
   shown: readonly TownSection[],

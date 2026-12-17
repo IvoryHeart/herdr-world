@@ -308,10 +308,10 @@ async function compose(
     publish: revisionPublisher("world_bin_changed", "world-bin"),
     log: (message) => logger.warn(message),
     info: (message) => logger.info(message),
+    historyChanged: (revision) => worldCli.historyChanged(revision),
     retiring: (entries) => apartments().apartments.retire(entries),
     // World's one pin; until World first publishes no tab is known.
-    tabPinned: (connectionId, tabId) =>
-      late.world?.tabPinned(connectionId, tabId),
+    tabPlace: (c, t) => late.world?.tabPlace(c, t),
   });
   binCore.generation = (connectionId, generation) =>
     bin.registry.retireConnectionGeneration(connectionId, generation);

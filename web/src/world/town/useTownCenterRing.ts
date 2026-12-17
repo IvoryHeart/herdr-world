@@ -10,7 +10,7 @@ import {
   placeTownCenterMenu,
   townCenterMenuPoint,
   type TownCenterStep,
-} from "./TownCenterMenu";
+} from "../spatial/center/CenterRing";
 import { TOWN_TILE } from "./townLayout";
 import type { TownRendererHandle } from "./townRenderer";
 

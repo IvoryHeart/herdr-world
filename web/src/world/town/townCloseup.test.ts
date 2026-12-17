@@ -11,15 +11,14 @@ import {
   townPortraitIsCloseup,
 } from "./townCloseup";
 import { townStubbleTones } from "./townCloseupStubble";
-import { TOWN_AGENT_SCALE } from "./townLayout";
+import { TOWN_AGENT_SCALE } from "./townSprites";
+import { townCharacter, townShade } from "./townSprites";
 import {
-  townCharacter,
   townLookFor,
-  townShade,
   type TownAccessory,
   type TownLook,
   type TownOutfit,
-} from "./townSprites";
+} from "../spatial/look";
 
 /** A canvas stand-in that records every filled rectangle and its colour. */
 class RecordingCanvas {

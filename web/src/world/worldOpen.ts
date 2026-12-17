@@ -12,7 +12,7 @@ import {
   type WorldOpenTarget,
 } from "../../../shared/worldOpen";
 import type { MemoryLibraryRequest } from "./memory/memoryEvents";
-import { worldIntentViews } from "./worldInspectorSelection";
+import { worldIntentViews } from "./worldOpenView";
 import type { WorldObject, WorldObjectNode } from "./worldObject";
 import type { WorldView } from "./worldViewRouting";
 

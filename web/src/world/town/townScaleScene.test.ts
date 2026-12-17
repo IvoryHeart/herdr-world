@@ -5,8 +5,8 @@ import {
   townScaleSceneConnection,
   townScaleSceneRequested,
   townScaleStep,
-} from "./townScaleScene";
-import { townStepLong } from "./townSteps";
+} from "../scale/scaleScene";
+import { townStepLong } from "../spatial/steps";
 
 test("the scale scene is the owner's maximum: 3 hosts, 8 rooms, 11–15 desks, 1–4 panes", () => {
   const hosts = townScaleConnections();

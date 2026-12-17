@@ -18,7 +18,7 @@ import { publishedWorldObject as readWorldObject } from "../../../web/src/world/
 import {
   requestAgentMove,
   requestDeskMove,
-} from "../../../web/src/world/town/townMoves";
+} from "../../../web/src/world/spatial/move/townMoves";
 
 const worlds: Awaited<ReturnType<typeof coreWorld>>[] = [];
 const connection = bridge.connection;

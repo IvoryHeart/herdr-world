@@ -4,16 +4,23 @@
 
 **Surfaces:**
 
-- Town harbour, Board Work Releases and shipyard CLI/API.
+- Town harbour, the World view's harbour, Board Work Releases and shipyard
+  CLI/API.
 
 **Code:**
 
 - `web/src/world/shipyard/shipyardModel.ts`
 - `web/src/world/shipyard/ShipyardPipeline.tsx`
 - `web/src/world/town/TownShipyard.tsx`
+- `web/src/world/places/shipyard/useShipyardInPlace.tsx` (the harbour opened
+  in place, one model for Town and the World view)
+- `web/src/world/places/shipyard/shipyardInPlace.css`
 - `web/src/world/town/TownShipyardPier.tsx`
 - `web/src/world/town/townShipyardPierArt.ts`
-- `web/src/world/town/townShipyardPier.css`
+- `web/src/world/isles/islesShipyard.ts` (the World view's harbour: on a
+  desktop a look down over the piers, each pier's board beside its
+  lighthouse; on a phone a notice wall of boards; and the walked pier;
+  `web/src/world/isles/islesShipyard.test.ts`)
 - `web/src/world/town/TownWarehouse.tsx`
 - `web/src/world/shipyard/shipyardModel.test.ts`
 - `web/src/world/town/TownShipyard.dom.test.ts`
@@ -163,6 +170,9 @@
   GitHub remote; `=many` shows sixteen with releases, more lanes than a town's
   sea holds, and three open folders not read. The page drops the parameter at once.
   `offline` answers once, then fails every read as if World stopped answering.
+  The switch is `web/src/world/shipyard/shipyardFixtureSwitch.ts`, the only
+  part in World's startup load; the synthetic pipeline
+  (`shipyardFixture.ts`) loads with the first read.
   `ship` is `ready` until **Read GitHub again** on `example-org/widgets`, whose
   next read publishes a new release: press it on the walked pier to watch the
   release ship.

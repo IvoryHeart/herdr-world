@@ -1,3 +1,4 @@
+import { townRiderFirstOuting } from "../spatial/riderOuting";
 import { expect, test } from "bun:test";
 import {
   BIN_BUS_SPEED_KMH,
@@ -18,7 +19,6 @@ import {
   townQueueMoreLeft,
   townQueueShape,
   townQueueSpot,
-  townRiderFirstOuting,
   townRiderOuting,
   townRiderReturns,
   townRiderWalk,
@@ -40,7 +40,7 @@ import {
   townBusPose,
   townBusTimeline,
   townBusWay,
-} from "./townBusDrive";
+} from "../spatial/busDrive";
 import { townApartmentsDoor, townApartmentsLot } from "./townApartmentsLot";
 import { TownGround, type TownLayout, type TownShape } from "./townLayout";
 import { TOWN_WALK_SPEED } from "./townActors";

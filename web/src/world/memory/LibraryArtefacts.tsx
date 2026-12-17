@@ -31,7 +31,7 @@ import {
   artefactReadable,
 } from "./artefactShelfModel";
 import { memoryErrorText } from "./memoryClient";
-import { memoryFixtureOn } from "./memoryFixture";
+import { memoryFixtureOn } from "./memoryFixtureSwitch";
 import { formatAge, shortPath } from "./memoryModel";
 import "./libraryArtefacts.css";
 

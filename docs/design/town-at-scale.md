@@ -8,7 +8,7 @@ list of fixes. This change makes the first two.
 
 ## The scale scene
 
-[`townScaleScene.ts`](../../web/src/world/town/townScaleScene.ts) builds a
+[`scale/scaleScene.ts`](../../web/src/world/scale/scaleScene.ts) builds a
 deterministic synthetic World. Every name and path in it is synthetic.
 
 | | Count |

@@ -9,8 +9,9 @@
  * which are the DOM's (TownLibraryHall.tsx).
  */
 
-import type { SpineState } from "./townLibraryHallModel";
-import { townHash, townRandom, townShade, type TownLook } from "./townSprites";
+import type { SpineState } from "../places/library/model";
+import { townHash, townRandom, type TownLook } from "../spatial/look";
+import { townShade } from "./townSprites";
 
 type Paint = CanvasRenderingContext2D;
 

@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
+import { townEdgeMarked } from "./townEdgeMarked";
 import {
-  townEdgeMarked,
   townKeyIgnored,
   townNeedsYouAgentKey,
   townNextLabel,
   townNextStep,
-} from "./townNext";
+} from "../spatial/next";
 
 const items = ["ask:1", "leaf:blocked", "leaf:done"];
 

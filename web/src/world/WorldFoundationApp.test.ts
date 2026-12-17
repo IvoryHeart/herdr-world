@@ -34,7 +34,7 @@ import {
 } from "./WorldFoundationApp";
 import { resolveTerminalWindowArrangement } from "./terminalWindowArrangement";
 import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
-import { worldNodeOpenView } from "./worldInspectorSelection";
+import { worldNodeOpenView } from "./worldOpenView";
 import { worldPathNeedsCanonical } from "./worldViewRouting";
 import {
   reconcileWorldInspectorConversation,

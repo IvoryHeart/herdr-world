@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { worldFinder } from "./worldFinder";
+import { finderKeepsList, worldFinder } from "./worldFinder";
 import type { WorldSearchResult } from "./worldSearch";
 
 const result: WorldSearchResult = {
@@ -55,4 +55,12 @@ test("a view ends only its own search", () => {
   expect(worldFinder.get()?.view).toBe("town");
   worldFinder.end("town");
   expect(worldFinder.get()).toBeNull();
+});
+
+test("on a desktop's map the list stays over a first choice; a phone's closes, as Desk's does", () => {
+  expect(finderKeepsList(true, false)).toBe(true);
+  // A phone's list covers its whole map: choosing closes it to show where
+  // the view went.
+  expect(finderKeepsList(true, true)).toBe(false);
+  expect(finderKeepsList(false, false)).toBe(false);
 });

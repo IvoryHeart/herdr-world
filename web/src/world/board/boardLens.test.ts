@@ -13,10 +13,10 @@ import {
   TOWN_LENSES,
   townLensView,
   type TownLensMark,
-} from "../town/townLens";
+} from "../spatial/lens";
 import { townModelFromProjection } from "../town/townModel";
 import { townScaleLensFacts } from "../town/townScaleLens";
-import { townScaleConnections } from "../town/townScaleScene";
+import { townScaleConnections } from "../scale/scaleScene";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { fixtureHost, fixtureWorld } from "./boardFixture";
 import {

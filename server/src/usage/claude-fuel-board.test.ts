@@ -18,8 +18,8 @@ import {
   LIMITS_REFRESH_MS,
   townFuelGauges,
   townLimits,
-} from "../../../web/src/world/town/townLimits";
-import { TownUsageStore } from "../../../web/src/world/town/townPlaceUsage";
+} from "../../../web/src/world/places/limits";
+import { TownUsageStore } from "../../../web/src/world/places/usage";
 
 const homes: string[] = [];
 afterEach(async () => {

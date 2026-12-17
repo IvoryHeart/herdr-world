@@ -10,18 +10,21 @@ import {
   type TownInput,
   type TownShape,
 } from "./townLayout";
-import { townResetTime } from "./townLimits";
+import { townResetTime } from "../places/limits";
 import {
   TOWN_OBSERVATORY_WINDOWS,
-  townObservatory,
-  townObservatoryCellText,
-  townObservatoryFrom,
   townObservatoryLit,
   townObservatoryLot,
   townObservatoryReserve,
+} from "./townObservatoryLot";
+import {
+  townObservatory,
+  townObservatoryCellText,
+  townObservatoryFrom,
   townObservatoryAtWork,
+  townObservatoryShort,
   townObservatorySpoken,
-} from "./townObservatoryModel";
+} from "../places/observatory/model";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
 import { townLibraryLot, townLibraryReserve } from "./townLibraryLot";
 import { townHarbourLot } from "./townHarbour";
@@ -92,6 +95,22 @@ test("a reached limit says so with its reset; a window with no reading says so",
   expect(townObservatorySpoken(observatory)).toContain(
     "5 h limit reached, resets",
   );
+});
+
+test("the World view's Observatory label carries the 5 h window nearest its limit, as the prototype's", () => {
+  // Claude's 62% is nearer its limit than Codex's 36%.
+  expect(
+    townObservatoryShort(townObservatoryFrom(runs("busy"), new Map(), NOW)),
+  ).toBe("5 h 62% used");
+  // A reached limit outranks any level.
+  expect(
+    townObservatoryShort(townObservatoryFrom(runs("reached"), new Map(), NOW)),
+  ).toBe("5 h limit");
+  // No reading, a loading or failed read: no sign.
+  expect(
+    townObservatoryShort(townObservatoryFrom(runs("empty"), new Map(), NOW)),
+  ).toBeNull();
+  expect(townObservatoryShort({ status: "loading" })).toBeNull();
 });
 
 test("with nothing observed, an agent at work still shows its harness as unknown, never zero", () => {

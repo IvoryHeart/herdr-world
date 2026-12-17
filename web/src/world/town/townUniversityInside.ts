@@ -7,7 +7,7 @@
  * and the saved profiles.
  */
 
-import { PROFILE_LIMITS } from "../../../../shared/agentProfile";
+import { UNIVERSITY_FULL } from "../places/university/universityText";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   type TownBox,
@@ -73,9 +73,9 @@ export const TOWN_UNIVERSITY_SPOTS = { wide: 6, phone: 3 } as const;
 
 /**
  * At the profile limit, + New agent and Enrol stay in place and say this
- * when pressed: the limit and what to do.
+ * when pressed (places/university/universityText.ts).
  */
-export const TOWN_UNIVERSITY_FULL = `${PROFILE_LIMITS.profiles} of ${PROFILE_LIMITS.profiles} saved agents. Remove one from its diploma to add another`;
+export const TOWN_UNIVERSITY_FULL = UNIVERSITY_FULL;
 
 /**
  * The building's box (its house rows, without the tower).

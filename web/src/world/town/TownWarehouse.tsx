@@ -12,19 +12,21 @@ import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import {
   TOWN_WAREHOUSE_SLOTS,
   TOWN_WAREHOUSE_YARD_ROWS,
+  townWarehouseLot,
+  townWarehouseSlot,
+} from "./townWarehouseYard";
+import {
   townWarehouseCountParts,
   townWarehouseLabel,
-  townWarehouseLot,
   townWarehouseName,
   townWarehouse,
   townWarehouseSignText,
-  townWarehouseSlot,
   type TownWarehouse as Office,
   type TownWarehouseParcel,
-} from "./townWarehouseModel";
-import { useTownWarehouseSources } from "./townWarehouseFixture";
+} from "../places/warehouse/model";
+import { useTownWarehouseSources } from "../places/warehouse/fixture";
 import type { TownRendererHandle } from "./townRenderer";
-import { TownIntegrationsWindow } from "./TownIntegrationsWindow";
+import { IntegrationsWindow } from "../places/IntegrationsWindow";
 import { useTownWarehouseInside } from "./TownWarehouseInside";
 import { useTownPlace } from "./useTownPlace";
 import { townCrateUrl, type TownCrateState } from "./townHarbourArt";
@@ -292,7 +294,7 @@ export const TownWarehouse = memo(function TownWarehouse({
         </span>
       </div>
       {connecting ? (
-        <TownIntegrationsWindow onClose={() => setConnecting(false)} />
+        <IntegrationsWindow onClose={() => setConnecting(false)} />
       ) : null}
     </>
   );

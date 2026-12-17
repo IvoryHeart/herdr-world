@@ -459,9 +459,8 @@ function OwnedCommandCombobox({
       } else openBox();
     };
     const onOpen = (event: Event) => {
-      const resume =
-        event instanceof CustomEvent && event.detail?.resume === true;
-      if (!open) openBox(resume);
+      const detail = event instanceof CustomEvent ? event.detail : null;
+      if (!open) openBox(detail?.resume === true, detail?.query ?? null);
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener(COMMAND_BOX_OPEN_EVENT, onOpen);
@@ -481,9 +480,9 @@ function OwnedCommandCombobox({
    * `resume` (its search chip). A search chosen before stays in the view until
    * something new is typed.
    */
-  function openBox(resume = false) {
+  function openBox(resume = false, query: string | null = null) {
     setCapturedExtension(extension);
-    setSearch(resume ? (finderSearch?.seed() ?? "") : "");
+    setSearch(query ?? (resume ? (finderSearch?.seed() ?? "") : ""));
     setFindFrom(0);
     setOpen(true);
   }

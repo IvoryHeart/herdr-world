@@ -10,7 +10,7 @@ import {
   townInPlaceFrame,
   townInPlaceUpper,
   type TownBox,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import { TOWN_LANE_PITCH, TOWN_LANE_TOP } from "./townHarbourLot";
 import { TownCamera } from "./townCamera";

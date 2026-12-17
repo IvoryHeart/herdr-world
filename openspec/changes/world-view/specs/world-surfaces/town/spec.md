@@ -42,6 +42,11 @@ Inspector as Town.
 - **WHEN** the user opens an agent in the World view
 - **THEN** the same agent peek as Town opens, with the same actions, and an answer sent from it clears the item in every view
 
+#### Scenario: Press an agent while its hover card stands
+
+- **WHEN** a hover card opens, moves or grows beside an agent's figure or nameplate
+- **THEN** its controls SHALL keep the original hover source and the agent's live hit area clear, and a press on either area SHALL retain the configured agent-opening action even if the card has yet to move. A plugin action SHALL require an explicit press on its own control.
+
 ### Requirement: World view islands follow published host groups
 
 The World view SHALL draw one island per published host group, following
@@ -145,15 +150,41 @@ camera SHALL still visit grey islands.
 
 ### Requirement: World view rooms and desks follow published order and pins
 
-Each room SHALL be a house in its room colour with a desk per tab. Pinned
-desks SHALL come first by rank. A room with more than six tabs SHALL be a
-tower block, folding and expanding by Town's presentation bounds. Windows
-SHALL glow in the room's most urgent published state.
+Each room SHALL be a house in its room colour with a desk and screen per
+terminal (pane) of each tab, in tab order and each tab's pane order. Pinned
+desks SHALL come first by rank. A room with more than six desks SHALL be a
+tower block, a Town row a floor from the top down, each tab one desk with
+its panes as monitors side by side. The World view SHALL never fold desks
+or terminals into "+N". Windows SHALL glow in the
+room's most urgent published state.
+
+#### Scenario: A tower's floors are Town's rows
+
+- **GIVEN** a room of more than six desks whose Town rows are four desks,
+  then five
+- **WHEN** the World view draws it
+- **THEN** its top floor holds the first row's four desks left to right
+- **AND** the next floor holds the five-desk row, its desks sharing the
+  floor evenly
+
+#### Scenario: A tab of several panes in a tower
+
+- **GIVEN** a tower whose first Town row is four tabs, one of them with
+  three panes
+- **WHEN** the World view draws it
+- **THEN** its top floor holds the four tabs' desks
+- **AND** the three-pane tab's desk carries three monitors side by side,
+  each showing its own terminal's status
 
 #### Scenario: A pinned desk
 
 - **WHEN** a room has a pinned desk
 - **THEN** it takes the room's first seat in both Town and the World view
+
+#### Scenario: Every tab and every terminal
+
+- **WHEN** a room has 40 tabs and one of them has three panes
+- **THEN** the World view draws a desk for each of the 40 tabs on 10 floors, with its own screen for each of the 42 panes, and shows no "+N"
 
 #### Scenario: Frame an island
 
@@ -166,13 +197,19 @@ Each agent SHALL stand at its published destination with Town's mark:
 working, quiet working, unknown and out-of-fuel agents at their desk; blocked,
 asking and unchecked finished agents in their island's reception queue,
 oldest first within Town's bound; checked finished and idle agents in their
-island's lounge. The reception filter SHALL apply as in Town. A state SHALL
+island's lounge, in its centre. The reception filter SHALL apply as in
+Town. A state SHALL
 never be shown by colour, place or pose alone.
 
 #### Scenario: Reception overflow
 
 - **WHEN** more agents are blocked on one island than its reception's queue positions
 - **THEN** the oldest stand in the queue, the rest stay seated with the waiting cue, and the reception shows the exact overflow count
+
+#### Scenario: The lounge in the island's centre
+
+- **WHEN** an agent on the home island goes idle
+- **THEN** it rests at a café table, bench or the fountain's rim on the Town centre square, not on the beach
 
 #### Scenario: A checked finish
 
@@ -222,22 +259,132 @@ requests waiting to ship. Each station SHALL open the Shipyard's shared cards.
 
 ### Requirement: World view bin bus shows the published deadline
 
-An agent in the bin SHALL wait at its island's stop. The bus SHALL be timed
-to the published close deadline, fitting its drive into the published trip
-whatever its own path's length, and go to the Apartments. The World view SHALL
-NOT measure or publish a route, and SHALL NOT offer dropping an agent on a
-stop. Binning from the World view SHALL record the view as `world`. Put back
-SHALL return the agent before dispatch.
+An agent in the bin SHALL walk the roads to the stop on its island nearest
+its room's door by walking distance, and wait there. The bus SHALL be timed
+to the published close deadline, fitting its drive into the published trip,
+and park at Apartments' door beside the Bus depot. The World view SHALL NOT
+measure or publish a route. An agent dropped on any stop SHALL go in the bin.
+Binning from the World view SHALL record the view as `world`. Put back SHALL
+return the agent before dispatch.
 
 #### Scenario: Two views, one countdown
 
 - **WHEN** an agent waits for the bus while Town is open in another browser
 - **THEN** both views show the same countdown to the same deadline
 
+#### Scenario: Put in bin
+
+- **WHEN** the user puts an agent in the bin
+- **THEN** it walks along the drawn roads from its room's door to the stop on its island nearest by walking distance, waits there, and the bus picks it up there
+
+#### Scenario: Home at Apartments
+
+- **WHEN** the bus comes back from a trip, from any island
+- **THEN** it parks at Apartments' door on the home island, beside the Bus depot on the same street, and its riders step off in turn and walk into the Apartments
+
+#### Scenario: Binned at a corner
+
+- **WHEN** the user drops an agent on a street corner's stop
+- **THEN** the agent goes in the bin and walks to the stop on its island nearest its room's door
+
 #### Scenario: Put back
 
 - **WHEN** the user presses Put back for a waiting agent before the bus leaves
 - **THEN** the agent walks back to its desk and nothing closes
+
+### Requirement: Binning an agent by a drop is deliberate
+
+In every view, a carried agent or desk SHALL go in the bin only when it is
+let go on a bin drop target (the bin or a bus stop) after resting there for
+a short hold that the target shows filling; let go sooner, nothing SHALL be
+binned and the carry SHALL end where it started.
+
+#### Scenario: A drag that ends on a stop
+
+- **WHEN** the user carries an agent across a bus stop and lets go on it at once
+- **THEN** nothing goes in the bin
+
+#### Scenario: A drop held on a stop
+
+- **WHEN** the user rests a carried agent on a stop until the stop shows armed, then lets go
+- **THEN** the agent goes in the bin and waits at that stop
+
+### Requirement: An agent's window shows it is in the bin
+
+An agent's window, in every view, SHALL stay open when the agent is put in
+the bin and SHALL show, while the agent is in the bin, when it leaves
+(counting down live), who put it in, and a one-press Take out of the bin;
+once its close is under way the window SHALL say so with nothing to take
+back.
+
+#### Scenario: Talking to an agent in the bin
+
+- **WHEN** an agent whose window is open is put in the bin, from any view or browser
+- **THEN** its window shows "In the bin", when it leaves and who put it in,
+  and Take out of the bin puts it back with nothing closed
+
+### Requirement: Putting an agent in the bin by a press is deliberate
+
+In every view, Put in bin on the Town master or on an agent whose chat is
+open in that page SHALL ask first and put nothing in the bin unless
+confirmed; any other agent SHALL go in at once, with a toast that names it,
+counts down to when it leaves and offers Take out.
+
+#### Scenario: Put in bin on the Town master
+
+- **WHEN** the user presses Put in bin on the Town master or on an agent whose chat is open
+- **THEN** a confirm asks first, and Cancel leaves it where it is
+
+#### Scenario: Put in bin on another agent
+
+- **WHEN** the user presses Put in bin on any other agent
+- **THEN** it goes in the bin and a toast says so, when it leaves and Take out
+
+### Requirement: Needs you shows who is in the bin and where closed agents were
+
+Needs you SHALL list, in every browser, each agent in the bin with when it
+leaves, who put it in and Take out, without counting it as needing you;
+and for an hour after the bus closes one, where it was, when it closed and
+who put it there. History SHALL keep that record.
+
+#### Scenario: Where did the agent go
+
+- **WHEN** the bus has closed an agent the user did not see go
+- **THEN** Needs you and History say it was closed by the bin, in which room,
+  at what time and who put it there
+
+### Requirement: World records who put an agent in the bin
+
+World SHALL record who put each agent in the bin as the browser it saw ask
+(the page's number in the service run and the kind of device and browser),
+never as the page reports itself. The bin's tray, its recent results, the
+close's durable record and its History entry SHALL name the device and
+browser, and the finder SHALL show an agent in the bin as in the bin.
+
+#### Scenario: Who closed it
+
+- **WHEN** the bus leaves with an agent that was put in from a phone
+- **THEN** History has an entry closing that agent, by that phone's device
+  and browser, naming the view it was put in from
+
+### Requirement: World view bin bus drives the streets to every stop
+
+Every street corner (where streets meet, cross or bend, or a street meets
+the ring road at any angle) and street end the bus reaches SHALL have a
+stop, besides each island's stop by its gate. The bus SHALL drive the drawn roads
+to halt at each stop where someone waits. It SHALL be clearly faster than a
+walking agent, carry no label or speed over it, and ease onto a new schedule
+rather than jump.
+
+#### Scenario: Nearest stop
+
+- **WHEN** an agent's room is nearer a street corner's stop than its island's gate
+- **THEN** it waits at that corner's stop and the bus drives the streets to halt there
+
+#### Scenario: The bus's card
+
+- **WHEN** the pointer rests on the bus while it is out
+- **THEN** its card shows over it with how many are aboard, and pressing the card stops the bus and opens the bin; with the pointer elsewhere nothing stands over the bus
 
 ### Requirement: Places open in place in the World view
 
@@ -247,6 +394,11 @@ draws its own art. Pressing a place SHALL settle the camera in front of it,
 fade its shell to show level 1 without growing it, and dim the rest of the
 world.
 
+#### Scenario: The world around an open place stays live
+
+- **WHEN** a place is open and the user hovers or presses a desk in another building, or presses another building
+- **THEN** the desk peeks on hover and opens on a press with the place still open, and another building closes the place and takes its level, so one Escape goes back out of it
+
 #### Scenario: Switch views inside a place
 
 - **WHEN** the user has the Warehouse open at level 2 with a pull request card open and switches to Town
@@ -255,7 +407,12 @@ world.
 #### Scenario: Zoom out from level 2
 
 - **WHEN** the user is on a place's level 2 and zooms out continuously
-- **THEN** level 2 folds away without the camera moving closer, and continuing to zoom out returns to the world with nothing dimmed
+- **THEN** the place stays open at level 2 and the camera stays where the zoom put it; only Close, Escape, Back or the path step out
+
+#### Scenario: Close an open place
+
+- **WHEN** the user presses the place's Close button at either level
+- **THEN** the place closes at once and the world shows with nothing dimmed
 
 #### Scenario: The Shipyard's second level
 
@@ -283,6 +440,18 @@ below 40 px. The tab colour SHALL NOT recolour the body.
 
 - **WHEN** the user zooms toward a working agent until its figure is 48 px tall
 - **THEN** it becomes a close-up character typing at its desk, and it does not switch back until the figure is below 40 px
+
+### Requirement: World view agents are one round figure
+
+Every World view figure of an agent, far and close, at a desk, in the
+lounge, walking, riding the bin bus, asleep in Apartments and carried,
+SHALL be the same soft, round figure in the agent's look, and its state's
+lantern SHALL stay readable at island zoom.
+
+#### Scenario: One figure everywhere
+
+- **WHEN** an agent is put in the bin and walks to its stop, rides the bus and sleeps in Apartments
+- **THEN** it is the same round figure in its look at its desk, on its walk, at the stop and asleep in its bed
 
 ### Requirement: World view navigation uses the shared instruments
 
@@ -336,8 +505,8 @@ SHALL sleep after a quiet period.
 
 Settings SHALL offer Visual quality (Auto, High, Low) as a registry entry.
 Auto SHALL choose High on the desktop layout and Low on phones, and SHALL drop
-to Low for the session when the p95 frame time over five seconds exceeds 1.5
-times the display's refresh interval, showing "Auto (Low)". The choice SHALL
+to Low for the session when the p95 frame time over five seconds exceeds 25 ms
+(1.5 times a 60 Hz frame) on every display, showing "Auto (Low)". The choice SHALL
 be per-browser presentation and SHALL NOT change what is shown.
 
 #### Scenario: A slow laptop

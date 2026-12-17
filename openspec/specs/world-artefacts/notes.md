@@ -36,7 +36,7 @@
 - `web/src/world/town/TownLibrary.tsx` (sign count)
 - `web/src/world/MadeSummary.tsx`, `madeSummary.css` (Desk and Town summary)
 - `web/src/components/chat/ChatMade.tsx`, `chatMade.css` (Chat summary and cards)
-- `web/src/world/DeskView.tsx`, `web/src/world/TownView.tsx`, `web/src/world/town/TownPeek.tsx`
+- `web/src/world/DeskView.tsx`, `web/src/world/TownView.tsx`, `web/src/world/spatial/peek/TownPeek.tsx`
 - `web/src/world/artefactOpen.ts`, `web/src/world/WorldInspectorConversation.tsx` (Files open request)
 
 **Tests:**

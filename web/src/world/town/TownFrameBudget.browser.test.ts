@@ -103,7 +103,7 @@ const CLOSEUP_FULL_ROOM = 6;
 /**
  * Dim rectangles around an open place: the town less three holes (the
  * building, its second level and the area it keeps undimmed), plus the
- * dim above the town (townInPlace.ts townDimRects).
+ * dim above the town (spatial/inPlace.ts townDimRects).
  */
 const DIM_RECTANGLES = 16;
 

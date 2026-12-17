@@ -1,7 +1,7 @@
 import { clock } from "../testing/installTestClock";
 /**
  * Edge arrows and Next in a real zoomed-in Town (townEdgeArrows.ts,
- * townNext.ts): an arrow points at a waiting agent off screen, its click
+ * spatial/next.ts): an arrow points at a waiting agent off screen, its click
  * glides there at the same zoom and pulses the mark, and N / Shift+N step
  * through Needs you's order on a desktop, silent while typing and on phones.
  */

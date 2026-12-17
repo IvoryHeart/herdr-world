@@ -10,14 +10,14 @@ import {
 import {
   townCharacter,
   type TownDirection,
-  type TownLook,
   type TownPose,
 } from "./town/townSprites";
+import { type TownLook } from "./spatial/look";
 
 /**
  * A profile's Town character, drawn with the same sprites as Town. With
  * `animate`, it walks on the spot, turns around and sits, as a live preview.
- * A Town look (an agent without a profile, see town/townAppearance.ts) draws
+ * A Town look (an agent without a profile, see spatial/portrait.ts) draws
  * as it is. Where the screen shows the close-up Town draws at desk level
  * (town/townCloseup.ts townPortraitIsCloseup: `scale` 3 on a 1x screen,
  * 2 on a 2x one) it shows that, never today's pixels enlarged: smoothed

@@ -1,5 +1,5 @@
 import { worldLocalStorage } from "../../browserStorage";
-import { TOWN_LENSES, townLensStep, type TownLensId } from "./townLens";
+import { TOWN_LENSES, townLensStep, type TownLensId } from "../spatial/lens";
 
 export const TOWN_LENS_KEY = "townLens";
 // Attention on a fresh page; a choice from Settings also applies before Town mounts.

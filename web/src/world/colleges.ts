@@ -8,9 +8,12 @@
  */
 
 import { useSyncExternalStore } from "react";
-import type {
-  SkillSource,
-  WorldHostHarnesses,
+import {
+  type HostHarness,
+  harnessInstalled,
+  hostHarness,
+  type SkillSource,
+  type WorldHostHarnesses,
 } from "../../../shared/hostHarnesses";
 import { bridge } from "../api";
 import { worldRuntimeStore } from "./runtimeStore";
@@ -92,4 +95,43 @@ export function worldCollegeHost(
     colleges[0] ??
     null
   );
+}
+
+/** How a college stands on its host (agent-university D4). */
+export type CollegeFloorState = "open" | "locked" | "missing" | "stale";
+
+/**
+ * How a college's floor stands on the University's host (D4), from the
+ * college state World published: stale when World has no fresh read of it,
+ * missing when not installed (no floor: it is listed under Other
+ * harnesses), locked when logged out, else open. Town's University and the
+ * World view's read it here.
+ */
+export function collegeFloorState(
+  host: WorldHostHarnesses | null,
+  harness: string,
+): CollegeFloorState {
+  const row = hostHarness(host, harness);
+  if (!row || !harnessInstalled(row.state)) return "missing";
+  if (host?.stale) return "stale";
+  if (row.state === "logged-out") return "locked";
+  return "open";
+}
+
+/**
+ * The colleges on the University's host, from World's one published
+ * harness list: a floor per installed harness, in World's order, and the
+ * rest (not installed, or not checked yet) for one Other harnesses band.
+ */
+export function collegeTower(host: WorldHostHarnesses | null): {
+  floors: string[];
+  others: HostHarness[];
+} {
+  const rows = host?.harnesses ?? [];
+  return {
+    floors: rows
+      .filter((row) => harnessInstalled(row.state))
+      .map((row) => row.harness),
+    others: rows.filter((row) => !harnessInstalled(row.state)),
+  };
 }

@@ -26,14 +26,14 @@ import {
   townArtSharp,
   townCrispZoom,
 } from "./townCloseup";
-import { TOWN_AGENT_SCALE } from "./townLayout";
+import { TOWN_AGENT_SCALE } from "./townSprites";
 import { textureOf } from "./townRendererScene";
 import {
   townCharacter,
   type TownDirection,
-  type TownLook,
   type TownPose,
 } from "./townSprites";
+import { type TownLook } from "../spatial/look";
 
 /** Canvas pixels per Town pixel at which agents turn to their close-ups. */
 const TOWN_CLOSEUP_ON = 2;
@@ -186,7 +186,7 @@ export function createTownCloseups(resolution: () => number) {
     settle(camera: TownCamera, clock: number, ambient: TownAmbient) {
       settling = false;
       const limits = camera.limits;
-      // A place open in place (townInPlace.ts) owns the settle: its own
+      // A place open in place (spatial/inPlace.ts) owns the settle: its own
       // art-pixel size, at any zoom, never past the zoom that fits it.
       const place = camera.place;
       const art = place?.artPixel ?? TOWN_CLOSEUP_ART_PIXEL;

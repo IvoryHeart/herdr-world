@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { WORLD_AGENT_LAUNCH_EVENT } from "../agentProfiles";
 import { WORLD_MEMORY_EVENT } from "../memory/memoryEvents";
-import { apartmentsAction, libraryAction } from "../town/useTownCenter";
+import {
+  apartmentsAction,
+  libraryAction,
+} from "../spatial/center/centerActions";
 import type { WorldObject } from "../worldObject";
 import { boardHubActions, boardLaunchSpace } from "./BoardHub";
 

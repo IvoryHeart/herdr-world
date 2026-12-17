@@ -121,7 +121,7 @@ export function agentThreadTitle(
 }
 
 /** A room's name: its label, else Herdr's number, else (herdr-core) "Room". */
-function roomName(workspace: object): string {
+export function roomName(workspace: object): string {
   const row = workspace as Row;
   return boundedLabel(
     row.label,

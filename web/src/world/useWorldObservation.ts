@@ -23,7 +23,7 @@ import {
 import { useMediaQuery } from "./deskMediaQuery";
 import { hasValidSelectedConnection } from "./worldInspectorSelection";
 import { type WorldControlPlaneProps } from "./worldControlPlaneContract";
-import { townScaleRuntime } from "./town/townScaleRuntime";
+import { townScaleRuntime } from "./scale/sceneRuntime";
 
 const noSubscription = () => () => {};
 const noScene = () => null;

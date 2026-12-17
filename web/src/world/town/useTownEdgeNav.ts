@@ -1,6 +1,6 @@
 import { clock } from "../../clock";
 /**
- * Town's edge arrows and Next (townEdgeArrows.ts, townNext.ts) for the
+ * Town's edge arrows and Next (townEdgeArrows.ts, spatial/next.ts) for the
  * canvas: the marked agents, the arrows each drawn frame, the camera trips
  * with their pulse, N / Shift+N on a desktop, and help's Try to a control
  * off camera (useTownHelpReveal.ts). Only the camera moves and Needs you
@@ -28,19 +28,18 @@ import {
 } from "./townEdgeArrows";
 import { TOWN_TILE, type TownLayout } from "./townLayout";
 import type { TownModel } from "./townModel";
+import { townEdgeMarked, type TownEdgeMarked } from "./townEdgeMarked";
 import {
-  townEdgeMarked,
   townKeyIgnored,
   townNeedsYouAgentKey,
   townNextLabel,
   townNextStep,
-  type TownEdgeMarked,
   type TownNextCursor,
-} from "./townNext";
-import { townReceptionMark } from "./townReceptionFilter";
+} from "../spatial/next";
+import { townReceptionMark } from "../spatial/receptionFilter";
 import type { TownRendererHandle } from "./townRenderer";
 import { useTownHelpReveal } from "./useTownHelpReveal";
-import { townBuildingOf } from "./townBuildings";
+import { townBuildingOf } from "../spatial/hostGroups";
 
 /** Needs you's items in its order, each with its agent's leaf ID and mark. */
 export type TownNeedsYouOrder = () => readonly {

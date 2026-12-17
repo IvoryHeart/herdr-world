@@ -18,22 +18,26 @@ import {
   type TownShape,
 } from "./townLayout";
 import {
-  TOWN_WAREHOUSE_NO_FILTER,
   TOWN_WAREHOUSE_SLOTS,
   TOWN_WAREHOUSE_YARD_ROWS,
+  townWarehouseLot,
+  townWarehouseSlot,
+} from "./townWarehouseYard";
+import {
+  TOWN_WAREHOUSE_NO_FILTER,
   TOWN_WAREHOUSE_YOU,
   townWarehouseBayCount,
   townWarehouseChoices,
   townWarehouseFloor,
-  townWarehouseLot,
   townWarehouseMerged,
   townWarehousePage,
   townWarehouse,
+  townWarehouseShortSign,
   townWarehouseSignText,
-  townWarehouseSlot,
   townWarehouseStoreys,
   type TownWarehouseFilter,
-} from "./townWarehouseModel";
+  warehouseRepoCrates,
+} from "../places/warehouse/model";
 import { townHarbourLot } from "./townHarbour";
 import {
   townWarehouseInside,
@@ -46,7 +50,7 @@ import {
   townWarehouseFixtureMerged,
   townWarehouseFixturePublished,
   townWarehouseFixtureSnapshot,
-} from "./townWarehouseFixture";
+} from "../places/warehouse/fixture";
 
 // A minute ahead: after every fixture read below, well inside its freshness.
 const NOW = Date.now() + 60_000;
@@ -147,6 +151,10 @@ test("the yard holds every open pull request World lists, ready first, and count
   expect(townWarehouseSignText(office)).toBe(
     "2 ready · 1 failing · 2 waiting · 1 draft",
   );
+  // A label's short sign keeps the three counts that matter.
+  expect(townWarehouseShortSign(office)).toBe(
+    "2 ready · 1 failing · 2 waiting",
+  );
   // No pull requests is GitHub's answer: real zeros.
   expect(townWarehouseSignText(townWarehouse(snapshot([])))).toBe(
     "0 ready · 0 failing · 0 waiting",
@@ -173,6 +181,9 @@ test("a source that is off, signed out or never answered shows no parcels or cou
     detail: "Sign in with gh auth login.",
   });
   expect(townWarehouseSignText(signedOut)).not.toMatch(/\d/);
+  expect(townWarehouseShortSign(signedOut)).toBe(
+    townWarehouseSignText(signedOut),
+  );
   expect(
     townWarehouse(snapshot(items, { state: "error", lastSuccessAt: null }))
       .status,
@@ -536,4 +547,23 @@ test("a lane turned past its first page still shows crates when its room grows",
   expect(townWarehousePage(2, 3, 2)).toBe(0);
   expect(townWarehousePage(2 + 1, 3, 2)).toBe(1);
   expect(townWarehousePage(0, 0, 2)).toBe(0);
+});
+
+test("a repository's crates are its open pull requests on the shelves; none while the Warehouse is shut", () => {
+  const open = townWarehouse(
+    snapshot([
+      fixturePullRequest(1, { repo: "example-org/widgets" }),
+      fixturePullRequest(2, { repo: "example-org/widgets", checks: "fail" }),
+      fixturePullRequest(3, { repo: "example-org/service" }),
+    ]),
+  );
+  expect(warehouseRepoCrates(open, "example-org/widgets")).toBe(2);
+  expect(warehouseRepoCrates(open, "example-org/service")).toBe(1);
+  expect(warehouseRepoCrates(open, "example-org/elsewhere")).toBe(0);
+  for (const shut of [
+    { status: "loading" },
+    { status: "off" },
+    { status: "closed", detail: "Sign in" },
+  ] as const)
+    expect(warehouseRepoCrates(shut, "example-org/widgets")).toBe(0);
 });

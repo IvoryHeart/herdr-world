@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { TOWN_TILE as T } from "./townLayout";
 import { TownStepStore, townStepWanted } from "./townStepStore";
-import type { TownStep } from "./townSteps";
+import type { TownStep } from "../spatial/steps";
 
 const step = (kind: TownStep["kind"]): TownStep => ({
   kind,

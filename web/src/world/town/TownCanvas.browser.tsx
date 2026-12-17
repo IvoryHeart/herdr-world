@@ -54,7 +54,7 @@ import { checkTownInPlace } from "./townInPlace.browser";
 import { FeatureHosts } from "../../features/FeatureHosts";
 import { NeedsYouHost } from "../NeedsYouTab";
 import { WorldViewPicker } from "../WorldViewPicker";
-import { setApartmentsClient } from "../apartments/useApartments";
+import { setApartmentsClient } from "../places/apartments/useApartments";
 import { setMemoryFixtureForTests } from "../memory/memoryFixture";
 import { fixtureApartmentsClient } from "../testing/apartmentsFixture";
 import { checkTownBusTrip } from "./townBusTrip.browser";
@@ -66,7 +66,7 @@ import {
   type WorldPanelEntry,
 } from "../windows/WorldPanel";
 import { TOWN_SHAPES, townShapeFor } from "./townLayout";
-import { setTownDaylightMode, townDaylightMode } from "./townDaylight";
+import { setTownDaylightMode, townDaylightMode } from "../spatial/daylight";
 import "../../components/TerminalView.css";
 import "../../components/MobileControls.css";
 import { requestTrace } from "../devtools/trace";
@@ -100,6 +100,7 @@ import {
 } from "../officePreferences";
 import { waitForElement } from "../testing/waitForElement";
 import { publishFixtureNeedsYou } from "../testing/needsYouFixture";
+import { BIN_DROP_HOLD_MS } from "../bin/binDrop";
 import { WorldBin } from "../bin/WorldBin";
 
 /*
@@ -3140,6 +3141,9 @@ async function run() {
         ).length === readsBefore,
         "the peek reread its conversation without a push",
       );
+      const cardBefore = host
+        .querySelector(".town-peek")!
+        .getBoundingClientRect();
       latestText = "The queue now keeps the oldest agent first.";
       pushConversation(peekConnection!, peekPane);
       await waitFor(
@@ -3149,6 +3153,16 @@ async function run() {
             ?.textContent?.includes("keeps the oldest agent first") === true,
         "a pushed change did not refresh the peek",
       );
+      // The reply box keeps its four lines, so a new reply never moves the
+      // card (#1847).
+      const cardAfter = host
+        .querySelector(".town-peek")!
+        .getBoundingClientRect();
+      check(
+        Math.abs(cardAfter.top - cardBefore.top) < 1 &&
+          Math.abs(cardAfter.height - cardBefore.height) < 1,
+        `the card moved when its reply changed: ${cardBefore.top}/${cardBefore.height} → ${cardAfter.top}/${cardAfter.height}`,
+      );
       // The question sits in its own box above the answers.
       check(
         (
@@ -3157,19 +3171,16 @@ async function run() {
         "the peek should box the agent's question",
       );
       // The card is a preview: no reply line and no attachments of its own.
-      // Open chat opens the agent's one window on Chat, where replies go.
+      // Open chat, first on the card, opens the agent's one window on Chat,
+      // where replies go.
       check(
         host.querySelector(".town-peek input, .town-peek textarea") === null &&
           host.querySelector('.town-peek input[type="file"]') === null,
         "the hover card should have no reply line or attachments",
       );
       inspected.length = 0;
-      [
-        ...host.querySelectorAll<HTMLButtonElement>(
-          '.town-peek [aria-label="Chat"] button',
-        ),
-      ]
-        .find((button) => button.textContent === "Open chat")!
+      host
+        .querySelector<HTMLButtonElement>(".town-peek-actions .town-peek-chat")!
         .click();
       await waitFor(
         () =>
@@ -3186,8 +3197,9 @@ async function run() {
         "the card did not show for Next",
       );
       inspected.length = 0;
-      [...host.querySelectorAll<HTMLButtonElement>(".town-peek-foot button")]
-        .find((button) => button.textContent?.startsWith("Next"))!
+      // Next sits on the card's top row (#1847).
+      host
+        .querySelector<HTMLButtonElement>(".town-peek-head .town-peek-next")!
         .click();
       await waitFor(
         () =>
@@ -3259,17 +3271,50 @@ async function run() {
         "the card must not offer a separate Inspector button",
       );
 
-      // Open terminal, in the card's header, opens the agent's terminal.
+      // Open terminal, under the card's ⋯, opens the agent's terminal.
       hoverEntry(card());
       await waitFor(
-        () =>
-          host.querySelector(".town-peek-head .town-peek-terminal") !== null,
-        "the card's header has no Open terminal",
+        () => host.querySelector(".town-peek-more-toggle") !== null,
+        "the card has no ⋯",
       );
+      check(
+        host.querySelector<HTMLElement>(".town-peek-more")?.hidden === true,
+        "⋯ starts closed",
+      );
+      host.querySelector<HTMLButtonElement>(".town-peek-more-toggle")!.click();
+      await waitFor(
+        () =>
+          host.querySelector<HTMLElement>(".town-peek-more")?.hidden ===
+            false &&
+          host.querySelector(".town-peek-more .town-peek-terminal") !== null,
+        "the card's ⋯ has no Open terminal",
+      );
+      // The name keeps its room: only Next and close share its row, and
+      // nothing in the top row overlaps.
+      const items = [
+        ...host.querySelectorAll<HTMLElement>(".town-peek-head > *"),
+      ].map((item) => ({
+        name: item.className || item.tagName,
+        box: item.getBoundingClientRect(),
+      }));
+      const name = host.querySelector<HTMLElement>(".town-peek-head > div")!;
+      check(
+        name.getBoundingClientRect().width >= 96,
+        `the card's name is squeezed to ${name.getBoundingClientRect().width}px`,
+      );
+      for (const [n, a] of items.entries())
+        for (const b of items.slice(n + 1))
+          check(
+            a.box.right <= b.box.left ||
+              b.box.right <= a.box.left ||
+              a.box.bottom <= b.box.top ||
+              b.box.bottom <= a.box.top,
+            `the card's header overlaps: ${a.name} and ${b.name}`,
+          );
       opened.length = 0;
       host
         .querySelector<HTMLButtonElement>(
-          ".town-peek-head .town-peek-terminal",
+          ".town-peek-more .town-peek-terminal",
         )!
         .click();
       await waitFor(() => opened.length === 1, "Open terminal did not open it");
@@ -4135,11 +4180,22 @@ async function run() {
         () => chip.hasAttribute("data-bin-over"),
         "a desk carried over the floating bin did not mark it",
       );
+      // It must rest there before a drop counts (owner try 6, item 15).
       check(
         host.querySelector(".town-drag-ghost")?.textContent ===
-          "Put in the bin" &&
+          "Hold to put in the bin" &&
           document.documentElement.hasAttribute("data-bin-carry"),
-        "a carry over the floating bin offers to put it in the bin",
+        "a carry just over the floating bin asks to be held there",
+      );
+      await clock.advance(BIN_DROP_HOLD_MS);
+      await waitFor(
+        () => chip.hasAttribute("data-bin-armed"),
+        "a carry rested on the floating bin did not arm it",
+      );
+      check(
+        host.querySelector(".town-drag-ghost")?.textContent ===
+          "Put in the bin",
+        "a carry rested on the floating bin offers to put it in the bin",
       );
       press("pointerup", onChip);
       await waitFor(

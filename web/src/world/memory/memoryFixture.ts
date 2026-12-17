@@ -12,6 +12,12 @@ import {
   type MemoryResident,
 } from "../../../../shared/memoryReaders";
 import type { MemoryClient } from "./memoryClient";
+import { CROWD } from "../testing/memoryFixtureNames";
+import {
+  MEMORY_FIXTURE_TARGET,
+  memoryFixtureFlags as flags,
+  setMemoryFixtureSwitch,
+} from "./memoryFixtureSwitch";
 
 /**
  * A testing-only switch for the Library (#1027): open World with
@@ -33,43 +39,11 @@ import type { MemoryClient } from "./memoryClient";
  * room, enough that it scrolls.
  */
 
-const PARAM = "memoryFixture";
 /**
  * Saving text that contains this makes the synthetic host lose the write,
  * change the file as another editor would and answer "uncertain".
  */
 export const UNCERTAIN_MARK = "[uncertain]";
-let on: boolean | undefined;
-let unsupportedOnly = false;
-let goneOnly = false;
-let crowd = false;
-let readOnly = false;
-
-export function memoryFixtureHasMemory() {
-  return !unsupportedOnly && !goneOnly;
-}
-
-/** The `=gone` switch: a host with no agents left, only what they made. */
-export function memoryFixtureGone() {
-  return goneOnly;
-}
-
-/** The switch, read once per page load; the parameter is removed. */
-export function memoryFixtureOn(): boolean {
-  if (on !== undefined) return on;
-  on = false;
-  if (typeof location === "undefined") return on;
-  const url = new URL(location.href);
-  if (!url.searchParams.has(PARAM)) return on;
-  on = true;
-  unsupportedOnly = url.searchParams.get(PARAM) === "unsupported";
-  goneOnly = url.searchParams.get(PARAM) === "gone";
-  crowd = url.searchParams.get(PARAM) === "crowd";
-  readOnly = url.searchParams.get(PARAM) === "windows";
-  url.searchParams.delete(PARAM);
-  history.replaceState(history.state, "", url);
-  return on;
-}
 
 /** For tests: set the switch (undefined: read the URL again). */
 export function setMemoryFixtureForTests(
@@ -79,39 +53,9 @@ export function setMemoryFixtureForTests(
   many = false,
   readonlyHost = false,
 ) {
-  unsupportedOnly = unsupported;
-  goneOnly = gone;
-  crowd = many;
-  readOnly = readonlyHost;
-  on = value;
+  setMemoryFixtureSwitch(value, unsupported, gone, many, readonlyHost);
   library = null;
 }
-
-export const MEMORY_FIXTURE_TARGET: MemoryTarget & { label: string } = {
-  connection_id: "memory-fixture",
-  connection_generation: 1,
-  label: "Example host",
-};
-
-/**
- * The `=crowd` switch's extra agents: Claude in web-app (reading as
- * web-builder does) and docs-site (as docs-writer does), in turn.
- */
-const CROWD = Array.from({ length: 56 }, (_, index) => ({
-  id: `c${index + 1}`,
-  name: `reader-${String(index + 1).padStart(2, "0")}`,
-  like: index % 2 ? "p3" : "w1:p1",
-}));
-
-/** Names World would show for the synthetic agents. */
-export const MEMORY_FIXTURE_AGENT_NAMES: Record<string, string> = {
-  "w1:p1": "web-builder",
-  p2: "web-reviewer",
-  p3: "docs-writer",
-  p4: "helper",
-  p5: "opencode-builder",
-  ...Object.fromEntries(CROWD.map((one) => [one.id, one.name])),
-};
 
 const DAY = 24 * 60 * 60 * 1000;
 const HOME = "/users/example";
@@ -532,7 +476,9 @@ function catalog(target: MemoryTarget): MemoryCatalog {
     },
   );
   const result: MemoryCatalog = {
-    ...(readOnly ? { read_only_reason: WINDOWS_MEMORY_READ_ONLY_REASON } : {}),
+    ...(flags.readOnly
+      ? { read_only_reason: WINDOWS_MEMORY_READ_ONLY_REASON }
+      : {}),
     ...target,
     observed_at: now,
     projects: [
@@ -573,8 +519,8 @@ function catalog(target: MemoryTarget): MemoryCatalog {
         path: "/workspace/opencode-app",
       },
     ],
-    sources: unsupportedOnly ? [] : out,
-    entries: unsupportedOnly ? [] : entries,
+    sources: flags.unsupported ? [] : out,
+    entries: flags.unsupported ? [] : entries,
     unsupported: [
       {
         agent_id: "p4",
@@ -592,7 +538,7 @@ function catalog(target: MemoryTarget): MemoryCatalog {
     past_readers: [],
     fixes: [],
   };
-  if (crowd && !unsupportedOnly) {
+  if (flags.crowd && !flags.unsupported) {
     // Each extra agent reads what the agent it stands beside reads.
     for (const one of CROWD) {
       const like = result.agents.find((agent) => agent.id === one.like)!;
@@ -608,7 +554,7 @@ function catalog(target: MemoryTarget): MemoryCatalog {
       ],
     }));
   }
-  const shown = unsupportedOnly
+  const shown = flags.unsupported
     ? {
         ...result,
         projects: result.projects.filter((project) => project.id === "w4"),
@@ -693,7 +639,7 @@ export function memoryFixtureClient(): MemoryClient {
       };
     },
     async create(target, sourceId, path, content) {
-      if (readOnly) fail("refused", WINDOWS_MEMORY_READ_ONLY_REASON);
+      if (flags.readOnly) fail("refused", WINDOWS_MEMORY_READ_ONLY_REASON);
       await pause();
       const found = owned(sourceId);
       if (
@@ -714,7 +660,7 @@ export function memoryFixtureClient(): MemoryClient {
       };
     },
     async update(target, sourceId, path, revision, content) {
-      if (readOnly) fail("refused", WINDOWS_MEMORY_READ_ONLY_REASON);
+      if (flags.readOnly) fail("refused", WINDOWS_MEMORY_READ_ONLY_REASON);
       await pause();
       owned(sourceId);
       const file = lib().files.get(key(sourceId, path));
@@ -743,7 +689,7 @@ export function memoryFixtureClient(): MemoryClient {
       };
     },
     async remove(target, sourceId, path, revision) {
-      if (readOnly) fail("refused", WINDOWS_MEMORY_READ_ONLY_REASON);
+      if (flags.readOnly) fail("refused", WINDOWS_MEMORY_READ_ONLY_REASON);
       await pause();
       owned(sourceId);
       const k = key(sourceId, path);

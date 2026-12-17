@@ -40,7 +40,9 @@ if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
   const { fixtureApartmentsClient, fixtureBlockResidents } = await import(
     "../testing/apartmentsFixture"
   );
-  const { setApartmentsClient } = await import("../apartments/useApartments");
+  const { setApartmentsClient } = await import(
+    "../places/apartments/useApartments"
+  );
   const { TownInPlaceContext, TownInPlaceController } = await import(
     "./TownInPlaceLayer"
   );
@@ -156,6 +158,44 @@ if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
     // Today's floor alone holds three of its 28.
     expect(older.blocks[0]!.floors[0]!.residents).toHaveLength(3);
     expect(flats()).toEqual(picked);
+  });
+
+  test("older floors name their block in the path's chooser; another block's opens in its place", async () => {
+    const slot = document.createElement("div");
+    const slotRoot = createRoot(slot);
+    const draw = () =>
+      act(async () =>
+        slotRoot.render(
+          createElement(
+            TownInPlaceContext.Provider,
+            { value: controller },
+            place().slot as Element,
+          ),
+        ),
+      );
+    await draw();
+    const chooser = slot.querySelector<HTMLSelectElement>(
+      'select[aria-label="Block"]',
+    )!;
+    expect(chooser.selectedOptions[0]!.textContent).toMatch(/^Claude Code · /);
+    const other = [...chooser.options].find(
+      (option) => !option.selected && option.value,
+    )!;
+    await act(async () => {
+      chooser.value = other.value;
+      chooser.dispatchEvent(new browser.Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(controller.state.open!.level).toBe(2);
+    expect(controller.state.open!.target).not.toBe(
+      JSON.stringify({ h: "claude" }),
+    );
+    expect(JSON.parse(controller.state.open!.target!).h).not.toBe("claude");
+    await act(async () => slotRoot.unmount());
+    await act(async () =>
+      controller.stepTo(2, JSON.stringify({ h: "claude" })),
+    );
+    await settle();
   });
 
   test("a resident without a flat on screen opens its own card", async () => {

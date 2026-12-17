@@ -4,7 +4,7 @@
  * where the light catches it and at the hairline, with a sparse grain.
  */
 
-import type { TownLook } from "./townSprites";
+import type { TownLook } from "../spatial/look";
 
 type Rect = (x: number, y: number, w: number, h: number, color: string) => void;
 

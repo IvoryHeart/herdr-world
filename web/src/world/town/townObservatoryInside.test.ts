@@ -11,13 +11,13 @@ import { type UsageFixtureMode, usageFixture } from "../usage/usageFixture";
 import { usageAgentCard, usageRunCard } from "../usage/usageOpener";
 import type { UsageReadState } from "../usage/usageStore";
 import { townInPlaceFrame, townInPlaceUpper } from "./townInPlace";
+import { townDomeGauges } from "../places/observatory/model";
 import { layoutTown } from "./townLayout";
 import {
   TOWN_LIMIT_FIGURES,
   TOWN_LIMIT_PLACES,
   TOWN_WEEK_TOP,
   townBoardFloor,
-  townDomeGauges,
   townLimitBoardBoxes,
   townLimitsHall,
   townObservatoryGeometry,
