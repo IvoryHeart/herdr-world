@@ -13,6 +13,7 @@ import { prepareTownEdgeDrop } from "./townEdgeScroll.browser";
 import { checkTownEdgeArrows } from "./townEdgeArrows.browser";
 import { prepareTownRoomCard } from "./townRoomCard.browser";
 import { checkTownBuildingSigns } from "./townBuildingSigns.browser";
+import { checkTownContextLoss } from "./townContextLoss.browser";
 import { checkTownReceptionFilter } from "./townReceptionFilter.browser";
 import { checkTownReceptionMarquee } from "./townReceptionMarquee.browser";
 window.__HERDR_WORLD_RENDERER_DEBUG__ = true;
@@ -269,7 +270,7 @@ function topology(seed: number): Topology {
             ? host === HOSTS[0]
               ? ["incremental-room"]
               : [`${host.id}-room`]
-            : scale === "recovery"
+            : scale === "recovery" || scale === "context"
               ? host.rooms.slice(0, 1)
               : scale === "navigation"
                 ? host === HOSTS[0]
@@ -299,7 +300,7 @@ function topology(seed: number): Topology {
               host === HOSTS[0] &&
               roomIndex === 0
             ? 26
-            : scale === "recovery"
+            : scale === "recovery" || scale === "context"
               ? 4
               : scale === "navigation" || scale === "plates"
                 ? 1
@@ -1656,7 +1657,7 @@ async function run() {
       : { top: "56px", right: "16px", width: "380px", maxHeight: "80vh" }),
   });
   // This case never opens Summary; its empty phone stand-in must not mask Town.
-  if (scale === "recovery") panelBody.hidden = true;
+  if (scale === "recovery" || scale === "context") panelBody.hidden = true;
   document.body.append(panelBody);
   const panelEntries: WorldPanelEntry[] = [];
   const panels = {
@@ -1703,6 +1704,18 @@ async function run() {
       await waitFor(
         () => window.__HERDR_TOWN_RENDERER__?.activeApplications === 0,
         "recovery sign proof unmount left a live renderer",
+      );
+    }
+    return;
+  }
+  if (scale === "context") {
+    try {
+      await checkTownContextLoss(host, clock, check);
+    } finally {
+      root.unmount();
+      await waitFor(
+        () => window.__HERDR_TOWN_RENDERER__?.activeApplications === 0,
+        "context loss proof unmount left a live renderer",
       );
     }
     return;
@@ -3128,6 +3141,9 @@ async function run() {
         ).length === readsBefore,
         "the peek reread its conversation without a push",
       );
+      const cardBefore = host
+        .querySelector(".town-peek")!
+        .getBoundingClientRect();
       latestText = "The queue now keeps the oldest agent first.";
       pushConversation(peekConnection!, peekPane);
       await waitFor(
@@ -3136,6 +3152,16 @@ async function run() {
             .querySelector(".town-peek-screen")
             ?.textContent?.includes("keeps the oldest agent first") === true,
         "a pushed change did not refresh the peek",
+      );
+      // The reply box keeps its four lines, so a new reply never moves the
+      // card (#1847).
+      const cardAfter = host
+        .querySelector(".town-peek")!
+        .getBoundingClientRect();
+      check(
+        Math.abs(cardAfter.top - cardBefore.top) < 1 &&
+          Math.abs(cardAfter.height - cardBefore.height) < 1,
+        `the card moved when its reply changed: ${cardBefore.top}/${cardBefore.height} → ${cardAfter.top}/${cardAfter.height}`,
       );
       // The question sits in its own box above the answers.
       check(
@@ -3154,7 +3180,7 @@ async function run() {
       );
       inspected.length = 0;
       host
-        .querySelector<HTMLButtonElement>(".town-peek-head .town-peek-chat")!
+        .querySelector<HTMLButtonElement>(".town-peek-actions .town-peek-chat")!
         .click();
       await waitFor(
         () =>
@@ -3171,8 +3197,9 @@ async function run() {
         "the card did not show for Next",
       );
       inspected.length = 0;
-      [...host.querySelectorAll<HTMLButtonElement>(".town-peek-foot button")]
-        .find((button) => button.textContent?.startsWith("Next"))!
+      // Next sits on the card's top row (#1847).
+      host
+        .querySelector<HTMLButtonElement>(".town-peek-head .town-peek-next")!
         .click();
       await waitFor(
         () =>
@@ -3244,15 +3271,26 @@ async function run() {
         "the card must not offer a separate Inspector button",
       );
 
-      // Open terminal, in the card's header, opens the agent's terminal.
+      // Open terminal, under the card's ⋯, opens the agent's terminal.
       hoverEntry(card());
       await waitFor(
-        () =>
-          host.querySelector(".town-peek-head .town-peek-terminal") !== null,
-        "the card's header has no Open terminal",
+        () => host.querySelector(".town-peek-more-toggle") !== null,
+        "the card has no ⋯",
       );
-      // The name keeps its room: the actions wrap below it rather than
-      // squeezing it, and nothing in the header overlaps.
+      check(
+        host.querySelector<HTMLElement>(".town-peek-more")?.hidden === true,
+        "⋯ starts closed",
+      );
+      host.querySelector<HTMLButtonElement>(".town-peek-more-toggle")!.click();
+      await waitFor(
+        () =>
+          host.querySelector<HTMLElement>(".town-peek-more")?.hidden ===
+            false &&
+          host.querySelector(".town-peek-more .town-peek-terminal") !== null,
+        "the card's ⋯ has no Open terminal",
+      );
+      // The name keeps its room: only Next and close share its row, and
+      // nothing in the top row overlaps.
       const items = [
         ...host.querySelectorAll<HTMLElement>(".town-peek-head > *"),
       ].map((item) => ({
@@ -3276,7 +3314,7 @@ async function run() {
       opened.length = 0;
       host
         .querySelector<HTMLButtonElement>(
-          ".town-peek-head .town-peek-terminal",
+          ".town-peek-more .town-peek-terminal",
         )!
         .click();
       await waitFor(() => opened.length === 1, "Open terminal did not open it");

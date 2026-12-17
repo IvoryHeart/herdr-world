@@ -25,6 +25,7 @@ import {
   type WorldFrames,
 } from "../worldFrameScheduler";
 import { registerTownFrames } from "./townFrameLifecycle";
+import { watchTownContext } from "./townContextRecovery";
 import { createTownDragEffects } from "./townRendererDrag";
 import { createTownActorViews, townTypes } from "./townRendererActors";
 import { createTownCloseups, townOnScreen } from "./townRendererCloseup";
@@ -114,6 +115,11 @@ export async function createTownRenderer(
   /** Evidence only, after a real render; materialization retains its work budget. */
   onDrawn?: (pending: boolean) => void,
   onInvalidate?: (reason: string) => void,
+  /**
+   * The GPU context was lost and not restored (townContextRecovery.ts): the
+   * owner replaces this renderer and its canvas with a new one.
+   */
+  onContextGone?: () => void,
 ): Promise<TownRendererHandle> {
   if (window.__HERDR_WORLD_FORCE_RENDERER_FAILURE__)
     throw new Error("renderer unavailable");
@@ -799,6 +805,14 @@ export async function createTownRenderer(
     if (paused) last = 0;
   });
   canvas.addEventListener("webglcontextrestored", () => (wanted = true));
+  const unwatchContext = watchTownContext(
+    canvas,
+    () => {
+      stats.contextReplacements += 1;
+      onContextGone?.();
+    },
+    { onLost: () => (stats.contextLosses += 1) },
+  );
 
   const onMotion = (event: MediaQueryListEvent) => {
     camera.reducedMotion = event.matches;
@@ -955,6 +969,7 @@ export async function createTownRenderer(
     destroy() {
       if (disposed) return;
       disposed = true;
+      unwatchContext();
       surface.destroy();
       cancelAmbient();
       dragEffects.clear();

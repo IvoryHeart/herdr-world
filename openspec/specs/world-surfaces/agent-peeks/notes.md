@@ -6,15 +6,15 @@
 
 - Town agent/reception hover previews; tap and keyboard activation open the agent's Inspector.
 - The World view opens the same peek as Town on a press or Enter on an agent.
-- Town and Board peeks offer Open chat, Open terminal, Files and qualified answer choices.
-- The World view's peek also offers Put in bin for a live, actionable agent (`isles/IslesPeekBin.tsx` in TownPeek's `actions`, `bin/putInBin.ts`), as its window's More menu and a drag onto a bus stop do; Town puts one in the bin by dragging it.
+- Town and Board peeks offer Open chat, Open terminal, Files and qualified answer choices. Town's and the World view's card (#1847): top row name, state and room with **Next ›** and **×**; bottom row the state's action (Follow up / Answer / Open chat, `spatial/peek/peekActions.ts`), **Mark reviewed** for finished work, then **⋯** with Open terminal, Shell, Files, Move to…, Put in bin, desk colour, pin and usage (amber dot on ⋯ while the run has a usage warning).
+- The World view's peek also offers Put in bin (under ⋯) for a live, actionable agent (`isles/IslesPeekBin.tsx` in TownPeek's `actions`, `bin/putInBin.ts`), as its window's More menu and a drag onto a bus stop do; Town puts one in the bin by dragging it.
 - Agents open preference selects Chat/Terminal; phone Chat has one composer and no terminal key bar.
 - TUI/core share presentation; readable harness conversations and input capabilities determine availability.
 
 **Code:**
 
-- `web/src/world/spatial/peek/TownPeek.tsx`
-- `web/src/world/spatial/press.ts` (`openPeekTerminal`: the peek's Terminal in Town and the World view; a stale agent never opens, a finished one's work is marked reviewed, one Town only watches opens as it is; `townDeskMates` and `openTownDeskMate`: the peek's "At this desk" list of the other panes at the agent's desk, agents and shells in tab order, each with its state and its own Open terminal)
+- `web/src/world/spatial/peek/TownPeek.tsx`, `web/src/world/spatial/peek/peekActions.ts` (the state's action; usage warning for ⋯)
+- `web/src/world/spatial/press.ts` (`openPeekTerminal`: the peek's Terminal in Town and the World view; a stale agent never opens, a finished one's work is marked reviewed, one Town only watches opens as it is; `townDeskMates` and `openTownDeskMate`: the peek's "Also here" lines for the other panes at the agent's desk, agents and shells in tab order, each with its state, opening its terminal)
 - `web/src/world/spatial/peek/usePeekPlacement.ts` (where a card stands beside its anchor, inside the window and its own layer, re-placed when it grows; Town's peek and the World view's cards, `web/src/world/isles/IslesCard.tsx`)
 - `web/src/world/spatial/peek/useAgentPeek.ts` (the peek's pane, message, report, question and answers, the reply and the desk colour: Town and the World view, `web/src/world/isles/IslesLayer.tsx`, show the same peek)
 - `web/src/world/board/BoardPeek.tsx`
@@ -40,15 +40,16 @@
 - Use the conversation watch for latest chatter; screen text is not the latest message.
 - Opening an agent returns its character to its desk without marking work reviewed.
 - There is no peek CLI; task-summary and ask have separate contracts.
-- The peek's header wraps: when the actions (desk colour, pin, Open terminal,
-  Shell, Move to…, a view's own actions) leave the name under 96 px, they move to a second line, and
-  close stays at the top right. Content that arrives after the card opens (a
-  report, a question, the usage line) re-places it through a ResizeObserver,
-  so it stays inside the window and its own layer (the stage), top edge
-  first when it is taller. Town and the World view share both
-  (`spatial/peek/TownPeek.tsx`, `spatial/peek/usePeekPlacement.ts`,
-  `spatial/peek/townPeek.css`); Town's header layout is
-  checked in `town/TownCanvas.browser.tsx`.
+- The card's top row holds only the portrait, name, Next and close, so the
+  name never wraps under actions; everything else is under ⋯ (kept mounted
+  while closed). The reply box keeps four lines reserved, so a reply that
+  arrives later does not move the card. Content that arrives after the card
+  opens (a report, a question, ⋯ opened) re-places it through a
+  ResizeObserver, so it stays inside the window and its own layer (the
+  stage), top edge first when it is taller. Town and the World view share
+  both (`spatial/peek/TownPeek.tsx`, `spatial/peek/usePeekPlacement.ts`,
+  `spatial/peek/townPeek.css`); the layout is checked in
+  `town/TownCanvas.browser.tsx` and, at five viewports, `CoreViewOnly.browser.tsx`.
 
 ## Usage reference
 

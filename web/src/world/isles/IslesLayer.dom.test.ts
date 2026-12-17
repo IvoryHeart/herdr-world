@@ -493,22 +493,20 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       expect(peek.style.visibility).toBe("");
 
       const pointerPress = async (
-        card: HTMLElement,
+        control: HTMLButtonElement,
         clientX: number,
         clientY: number,
       ) => {
         await act(async () =>
-          card
-            .querySelector<HTMLButtonElement>(".town-peek-shell")!
-            .dispatchEvent(
-              new browser.MouseEvent("click", {
-                bubbles: true,
-                cancelable: true,
-                detail: 1,
-                clientX,
-                clientY,
-              }),
-            ),
+          control.dispatchEvent(
+            new browser.MouseEvent("click", {
+              bubbles: true,
+              cancelable: true,
+              detail: 1,
+              clientX,
+              clientY,
+            }),
+          ),
         );
         await settle();
       };
@@ -516,7 +514,11 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       // pointer outside the source's new bounds. Its press still opens
       // the agent that caused the hover.
       source = new browser.DOMRect(220, 145, 110, 35);
-      await pointerPress(peek, initial.right - 3, initial.bottom - 3);
+      await pointerPress(
+        peek.querySelector<HTMLButtonElement>(".town-peek-more-toggle")!,
+        initial.right - 3,
+        initial.bottom - 3,
+      );
       expect(opened).toEqual([`${first.nodeId} history`]);
       expect(shell).not.toHaveBeenCalled();
       expect(view.host.querySelector(".town-peek")).toBeNull();
@@ -524,10 +526,18 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       source = initial;
       await view.hoverPeek(`agent:${first.key}`);
       const next = view.host.querySelector<HTMLElement>(".town-peek")!;
+      await view.press(next.querySelector(".town-peek-more-toggle"));
+      expect(next.querySelector<HTMLElement>(".town-peek-more")?.hidden).toBe(
+        false,
+      );
       // A later move before the next placement may put a real control over
       // the live source again. A pointer click there also opens the agent.
       source = new browser.DOMRect(left + 8, 145, 110, 35);
-      await pointerPress(next, source.left + 10, source.top + 10);
+      await pointerPress(
+        next.querySelector<HTMLButtonElement>(".town-peek-shell")!,
+        source.left + 10,
+        source.top + 10,
+      );
       expect(opened).toEqual([
         `${first.nodeId} history`,
         `${first.nodeId} history`,
@@ -538,6 +548,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       // Keyboard/explicit card activation is still available.
       source = initial;
       await view.hoverPeek(`agent:${first.key}`);
+      await view.press(view.host.querySelector(".town-peek-more-toggle"));
       await view.press(
         view.host.querySelector<HTMLButtonElement>(".town-peek-shell"),
       );
@@ -965,17 +976,18 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(house).toStartWith("house ");
     await view.hoverPeek(`agent:${first.key}`);
     expect(peek()?.dataset.agentKey).toBe(first.key);
-    // Open chat first, the card's main way on, then its terminal (owner
-    // try 5, item 9).
+    // Open chat first on the bottom row, the card's main way on (owner try
+    // 5, item 9); its terminal first under ⋯ (#1847).
     expect(
-      [
-        ...peek()!.querySelectorAll<HTMLElement>(
-          ".town-peek-head .town-peek-chat, .town-peek-head .town-peek-terminal",
-        ),
-      ]
-        .slice(0, 2)
-        .map((button) => button.textContent?.trim()),
-    ).toEqual(["Open chat", "Open terminal"]);
+      peek()!
+        .querySelector<HTMLElement>(".town-peek-actions > button")
+        ?.textContent?.trim(),
+    ).toBe("Open chat");
+    expect(
+      peek()!
+        .querySelector<HTMLElement>(".town-peek-more > button")
+        ?.textContent?.trim(),
+    ).toBe("Open terminal");
     // One Escape a level: the panel first, the camera stays.
     await view.key(document.body, "Escape");
     expect(peek()).toBeNull();

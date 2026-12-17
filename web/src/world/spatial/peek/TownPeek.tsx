@@ -1,8 +1,15 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { AgentArtefact } from "../../../../../shared/agentArtefacts";
 import { MadeSummary } from "../../MadeSummary";
 import {
   ArrowRightLeft,
+  Ellipsis,
   FolderOpen,
   Hourglass,
   MessageSquare,
@@ -24,6 +31,7 @@ import {
   usePeekPlacement,
   type PeekAnchor,
 } from "./usePeekPlacement";
+import { peekPrimaryAction, usePeekUsageWarning } from "./peekActions";
 import { store } from "../../../store";
 import { canOpenRoomShell, openRoomShell } from "../../floatShell";
 import type { WorldLeafObject } from "../../worldObject";
@@ -47,12 +55,14 @@ export function townStatusText(agent: OfficeAgent) {
 }
 
 /**
- * A hover card for one agent, a preview only: its latest message from Chat's
+ * A card for one agent, a preview only: its latest message from Chat's
  * conversation read model (never terminal text), the question it is asking
- * and one-tap answers that send the offered key. Replies, follow-ups and
- * attachments happen in the agent's one window: Open chat (or tapping the
- * agent) opens it on Chat, and Open terminal in the header opens its
- * terminal.
+ * and one-tap answers that send the offered key. Its top row names the agent
+ * with Next and close; its bottom row holds the one action its state calls
+ * for (Follow up, Answer or Open chat) and, for finished work, Mark
+ * reviewed; ⋯ holds the rest: terminal, shell, files, move, the view's own
+ * actions (Put in bin), desk colour, pin and usage (#1847). Replies,
+ * follow-ups and attachments happen in the agent's one window.
  */
 export function TownPeek({
   agent,
@@ -84,7 +94,7 @@ export function TownPeek({
 }: {
   /**
    * The other panes at the agent's desk (spatial/press.ts `townDeskMates`):
-   * each with its state and its own Open terminal (`onMateTerminal`).
+   * one "Also here" line each, opening its terminal (`onMateTerminal`).
    */
   deskMates?: readonly TownDeskMate[];
   onMateTerminal?(key: string): void;
@@ -139,7 +149,7 @@ export function TownPeek({
   onFiles?: (() => void) | null;
   /** Move the agent's desk to another place or room, either runtime. */
   onMove?: ((deskKey: string) => void) | null;
-  /** A view's own actions, after Move to… (the World view's Put in bin). */
+  /** A view's own actions, in ⋯ after Move to… (the World view's Put in bin). */
   actions?: ReactNode;
   onNext: (() => void) | null;
   onClose(): void;
@@ -148,7 +158,10 @@ export function TownPeek({
   const card = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   const portrait = useTownPortraits();
-  // Follow the newest message unless the reader has scrolled up in it.
+  const [more, setMore] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  // A reply reads from its start; a question follows its end (the question
+  // and answers sit last) unless the reader has scrolled up in it.
   const follow = useRef(true);
   const latest = conversation?.latest ?? null;
   const text = `${latest?.id ?? ""}${question.join("\n")}`;
@@ -161,21 +174,37 @@ export function TownPeek({
     generation: agent.currentPaneRef.generation,
     paneId: agent.currentPaneRef.nativeId,
   });
+  const usagePane = agent.harness
+    ? {
+        connectionId: agent.currentPaneRef.connectionId,
+        generation: agent.currentPaneRef.generation,
+        paneId: agent.currentPaneRef.nativeId,
+      }
+    : null;
+  const usageWarning = usePeekUsageWarning(usagePane);
   useEffect(() => {
     follow.current = true;
+    setMore(false);
   }, [agent.key]);
   useLayoutEffect(() => {
-    if (follow.current && screen.current)
-      screen.current.scrollTop = screen.current.scrollHeight;
-  }, [text]);
+    const element = screen.current;
+    if (!element) return;
+    if (follow.current)
+      element.scrollTop = question.length ? element.scrollHeight : 0;
+    setOverflows(element.scrollHeight > element.clientHeight + 1);
+  }, [text, question.length]);
   const placed = usePeekPlacement(
     card,
     anchor,
-    [agent.key, text, choices.length],
+    [agent.key, text, choices.length, more],
     phoneSheet,
   );
   const at = peekPlaced(placed);
-  const chatLabel = agent.semanticStatus === "done" ? "Follow up" : "Open chat";
+  const answersShown = choices.length > 0 && canReply;
+  const primary = peekPrimaryAction(agent.semanticStatus, answersShown);
+  const chatOpen =
+    !(agent.viewOnly && !agent.coreChat) && (canReply || agent.coreChat);
+  const chatClass = `town-peek-chat${primary.main ? " is-main" : ""}`;
 
   return (
     <div
@@ -216,66 +245,190 @@ export function TownPeek({
       onFocus={() => onHold(true)}
     >
       <div className="town-peek-head">
-        {/* 32 × 44, so 2.2 CSS pixels per pixel of today's character. */}
-        <TownPortraitImage portrait={portrait(agent, 2.2)} />
+        <span className="town-peek-portrait">
+          {/* 32 × 44, so 2.2 CSS pixels per pixel of today's character. */}
+          <TownPortraitImage portrait={portrait(agent, 2.2)} />
+          {/* Context fill under the portrait, so the status line never
+              truncates (#1847). */}
+          {contextFill && !agent.stale ? (
+            <ContextFillBar fill={contextFill} variant="inline" />
+          ) : null}
+        </span>
         <div>
           <b>{agent.displayLabel}</b>
           <small>
             <span className={`town-pill town-pill-${agent.semanticStatus}`}>
               {townStatusText(agent)}
-            </span>
-            {/* Before the place, so a long place never clips it. */}
-            {contextFill && !agent.stale ? (
-              <ContextFillBar fill={contextFill} variant="inline" />
-            ) : null}{" "}
+            </span>{" "}
             {where}
           </small>
         </div>
-        {deskColor ? (
-          <ColorSwatchButton
-            className="town-peek-color"
-            label="Desk colour"
-            palette={TERMINAL_COLOR_PALETTE}
-            current={{ id: deskColor.current, custom: deskColor.custom }}
-            onColor={(id) =>
-              deskColor.onColor(
-                TERMINAL_COLORS.includes(id as TerminalColor)
-                  ? (id as TerminalColor)
-                  : null,
-              )
-            }
-          />
+        {/* Next on the top row, never hidden (#1847, D2). */}
+        {onNext ? (
+          <button
+            type="button"
+            className="town-peek-next"
+            aria-label="Next agent"
+            onClick={onNext}
+          >
+            Next ›
+          </button>
         ) : null}
-        {agent.coreShared ? (
-          <CorePinButton
-            className="town-peek-pin"
-            target={agent.coreShared}
-            disabled={agent.stale}
-          />
-        ) : null}
-        {/* Chat first, the card's main way on (owner try 5, item 9); its
-            terminal next. */}
+        <button
+          type="button"
+          className="town-peek-close"
+          aria-label="Close peek"
+          onClick={onClose}
+        >
+          ×
+        </button>
+      </div>
+      {quiet ? (
+        <p className="town-peek-quiet">
+          <Hourglass size={13} aria-hidden="true" />
+          {quiet}
+        </p>
+      ) : null}
+      {deskMates.length ? (
+        <ul className="town-peek-mates" aria-label="Also here">
+          {deskMates.map((mate) => (
+            <li key={mate.key}>
+              <button
+                type="button"
+                aria-label={`Open ${mate.label}'s terminal`}
+                title="Open terminal"
+                disabled={!mate.open}
+                onClick={() => onMateTerminal?.(mate.key)}
+              >
+                Also here: <b>{mate.label}</b>{" "}
+                {mate.agent ? (
+                  <span
+                    className={`town-pill town-pill-${mate.agent.semanticStatus}`}
+                  >
+                    {townStatusText(mate.agent)}
+                  </span>
+                ) : (
+                  <span className="town-pill town-pill-shell">Shell</span>
+                )}{" "}
+                ›
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div
+        ref={screen}
+        className="town-peek-screen"
+        aria-label="Latest message"
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          follow.current =
+            element.scrollHeight - element.scrollTop - element.clientHeight <
+            24;
+        }}
+      >
+        <AgentLatestMessage
+          conversation={conversation}
+          taskSummary={agent.taskSummary}
+          question={question}
+          {...(agent.viewOnly ? { viewOnly: agent.viewOnly } : {})}
+        />
+      </div>
+      {overflows && chatOpen ? (
+        <button type="button" className="town-peek-read" onClick={onChat}>
+          Read all in Chat ›
+        </button>
+      ) : null}
+      {leaf ? <MadeSummary leaf={leaf} items={artefacts} /> : null}
+      {answersShown ? (
+        <div
+          className="town-answers town-answers-question"
+          role="group"
+          aria-label="Answers"
+        >
+          {choices.map((choice, index) => (
+            <button
+              key={choice.key}
+              type="button"
+              title={choice.label}
+              onClick={() => onAnswer(choice.key)}
+            >
+              <span>{choice.label}</span>
+              <kbd>{index + 1}</kbd>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {/* The bottom row, in thumb reach: the state's main action, a done
+          agent's Mark reviewed, then ⋯ for everything else (#1847). */}
+      <div className="town-peek-actions" role="group" aria-label="Actions">
         {agent.viewOnly && !agent.coreChat ? (
           <button
             type="button"
-            className="town-peek-chat"
+            className={chatClass}
             disabled
             title={agent.viewOnly.reason}
           >
             <MessageSquare size={15} aria-hidden="true" />
-            <span>{chatLabel}</span>
+            <span>{primary.label}</span>
           </button>
-        ) : canReply || agent.coreChat ? (
+        ) : chatOpen ? (
           <button
             type="button"
-            className="town-peek-chat"
-            aria-label={`${chatLabel}: ${agent.displayLabel}`}
+            className={chatClass}
+            aria-label={`${primary.label}: ${agent.displayLabel}`}
             onClick={onChat}
           >
             <MessageSquare size={15} aria-hidden="true" />
-            <span>{chatLabel}</span>
+            <span>{primary.label}</span>
           </button>
         ) : null}
+        {agent.semanticStatus === "done" ? (
+          <button
+            type="button"
+            className="town-peek-reviewed"
+            disabled={!review.ready || Boolean(agent.viewOnly)}
+            title={
+              agent.viewOnly
+                ? agent.viewOnly.reason
+                : review.ready
+                  ? undefined
+                  : review.failed
+                    ? "The latest report could not be read"
+                    : "Reading the latest report…"
+            }
+            onClick={onReviewed}
+          >
+            <span>Mark reviewed</span>
+          </button>
+        ) : null}
+        {agent.semanticStatus === "done" && review.failed && !agent.viewOnly ? (
+          <button type="button" onClick={review.onRetry}>
+            <span>Retry</span>
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="town-peek-more-toggle"
+          aria-label={`More for ${agent.displayLabel}${usageWarning ? " (usage warning)" : ""}`}
+          aria-expanded={more}
+          title="Terminal, shell, move, bin, colour and usage"
+          onClick={() => setMore((open) => !open)}
+        >
+          <Ellipsis size={16} aria-hidden="true" />
+          {usageWarning ? (
+            <span className="town-peek-more-dot" aria-hidden="true" />
+          ) : null}
+        </button>
+      </div>
+      {/* Kept mounted while closed, so its parts stay one tap away and
+          their reads (usage) stay warm. */}
+      <div
+        className="town-peek-more"
+        role="group"
+        aria-label="More"
+        hidden={!more}
+      >
         <button
           type="button"
           className="town-peek-terminal"
@@ -344,134 +497,33 @@ export function TownPeek({
           </button>
         ) : null}
         {actions}
-        <button
-          type="button"
-          className="town-peek-close"
-          aria-label="Close peek"
-          onClick={onClose}
-        >
-          ×
-        </button>
-      </div>
-      {quiet ? (
-        <p className="town-peek-quiet">
-          <Hourglass size={13} aria-hidden="true" />
-          {quiet}
-        </p>
-      ) : null}
-      {deskMates.length ? (
-        <section className="town-peek-mates" aria-label="At this desk">
-          <h3>At this desk</h3>
-          <ul>
-            {deskMates.map((mate) => (
-              <li key={mate.key}>
-                <b>{mate.label}</b>
-                {mate.agent ? (
-                  <span
-                    className={`town-pill town-pill-${mate.agent.semanticStatus}`}
-                  >
-                    {townStatusText(mate.agent)}
-                  </span>
-                ) : (
-                  <span className="town-pill town-pill-shell">Shell</span>
-                )}
-                <button
-                  type="button"
-                  className="town-peek-terminal"
-                  aria-label={`Open ${mate.label}'s terminal`}
-                  title="Open terminal"
-                  disabled={!mate.open}
-                  onClick={() => onMateTerminal?.(mate.key)}
-                >
-                  <SquareTerminal size={14} aria-hidden="true" />
-                  <span>Open terminal</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <AgentUsageLine
-        pane={
-          agent.harness
-            ? {
-                connectionId: agent.currentPaneRef.connectionId,
-                generation: agent.currentPaneRef.generation,
-                paneId: agent.currentPaneRef.nativeId,
-              }
-            : null
-        }
-        onOpen={onClose}
-      />
-      <div
-        ref={screen}
-        className="town-peek-screen"
-        aria-label="Latest message"
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          follow.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight <
-            24;
-        }}
-      >
-        <AgentLatestMessage
-          conversation={conversation}
-          taskSummary={agent.taskSummary}
-          question={question}
-          {...(agent.viewOnly ? { viewOnly: agent.viewOnly } : {})}
-        />
-      </div>
-      {leaf ? <MadeSummary leaf={leaf} items={artefacts} /> : null}
-      {choices.length && canReply ? (
-        <div
-          className="town-answers town-answers-question"
-          role="group"
-          aria-label="Answers"
-        >
-          {choices.map((choice, index) => (
-            <button
-              key={choice.key}
-              type="button"
-              title={choice.label}
-              onClick={() => onAnswer(choice.key)}
-            >
-              <span>{choice.label}</span>
-              <kbd>{index + 1}</kbd>
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {agent.semanticStatus === "done" ? (
-        <div className="town-answers" role="group" aria-label="Report">
-          <button
-            type="button"
-            disabled={!review.ready || Boolean(agent.viewOnly)}
-            title={
-              agent.viewOnly
-                ? agent.viewOnly.reason
-                : review.ready
-                  ? undefined
-                  : review.failed
-                    ? "The latest report could not be read"
-                    : "Reading the latest report…"
-            }
-            onClick={onReviewed}
-          >
-            <span>Mark reviewed</span>
-          </button>
-          {review.failed && !agent.viewOnly ? (
-            <button type="button" onClick={review.onRetry}>
-              <span>Retry</span>
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-      <div className="town-peek-foot">
-        {onNext ? (
-          <button type="button" onClick={onNext}>
-            Next ›
-          </button>
+        {deskColor || agent.coreShared ? (
+          <div className="town-peek-more-row">
+            {deskColor ? (
+              <ColorSwatchButton
+                className="town-peek-color"
+                label="Desk colour"
+                palette={TERMINAL_COLOR_PALETTE}
+                current={{ id: deskColor.current, custom: deskColor.custom }}
+                onColor={(id) =>
+                  deskColor.onColor(
+                    TERMINAL_COLORS.includes(id as TerminalColor)
+                      ? (id as TerminalColor)
+                      : null,
+                  )
+                }
+              />
+            ) : null}
+            {agent.coreShared ? (
+              <CorePinButton
+                className="town-peek-pin"
+                target={agent.coreShared}
+                disabled={agent.stale}
+              />
+            ) : null}
+          </div>
         ) : null}
+        <AgentUsageLine pane={usagePane} onOpen={onClose} />
       </div>
     </div>
   );

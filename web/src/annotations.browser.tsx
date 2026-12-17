@@ -1,4 +1,5 @@
 import { clock as fixtureTime } from "./world/testing/installTestClock";
+import { shellWorldFixture } from "./world/testing/shellWorldFixture";
 import { presentTestFrame } from "./world/testing/testClock";
 import { TERMINAL_LONG_PRESS_MS } from "./terminalTouchSelection";
 import { StrictMode } from "react";
@@ -13,7 +14,7 @@ import {
   type ReviewAnnotation,
 } from "./annotations";
 import { worldLocalStorage } from "./browserStorage";
-import { __storeTesting, store } from "./store";
+import { store } from "./store";
 import type { ShortcutId } from "./shortcutBindings";
 import {
   getShortcutSnapshot,
@@ -32,6 +33,7 @@ export async function checkAnnotationUX(
   check: (condition: boolean, message: string) => void,
 ) {
   store.init = () => {};
+  const world = shellWorldFixture();
   void fetch("/event", {
     method: "POST",
     body: `annotation viewport ${innerWidth}x${innerHeight}`,
@@ -288,7 +290,7 @@ export async function checkAnnotationUX(
     createdAt: 1,
   };
   writeReviewAnnotations(worldLocalStorage, key, [file]);
-  __storeTesting.replaceState({
+  world.replaceState({
     ...store.get(),
     status: "connected",
     catalogueReady: true,
@@ -513,7 +515,7 @@ export async function checkAnnotationUX(
         (candidate) => candidate.tab_id === pane.tab_id,
       );
       const width = area.width / activeTabPanes.length;
-      __storeTesting.replaceState({
+      world.replaceState({
         ...store.get(),
         panes,
         layout: {
@@ -1475,7 +1477,7 @@ export async function checkAnnotationUX(
         ".annotation-card textarea",
       )?.value;
       flushSync(() =>
-        __storeTesting.replaceState({
+        world.replaceState({
           ...store.get(),
           workspaces: [
             { ...workspace, focused: !second },
@@ -1606,7 +1608,7 @@ export async function checkAnnotationUX(
       isCurrent: () => store.get().connectionGeneration === 2,
     };
     flushSync(() => {
-      __storeTesting.replaceState({
+      world.replaceState({
         ...store.get(),
         connectionGeneration: 2,
         serverRuntimeGeneration: 2,
@@ -1643,7 +1645,7 @@ export async function checkAnnotationUX(
     const beforeRemoval = draft();
     const beforeRemovalSnapshot = store.get();
     flushSync(() => {
-      __storeTesting.replaceState({
+      world.replaceState({
         ...beforeRemovalSnapshot,
         workspaces: [],
         panes: [],
@@ -1665,7 +1667,7 @@ export async function checkAnnotationUX(
       "last workspace removal let delayed pre-fill clear its draft",
     );
     flushSync(() => {
-      __storeTesting.replaceState(beforeRemovalSnapshot);
+      world.replaceState(beforeRemovalSnapshot);
       store.clearNotice();
     });
     await advance();
@@ -1698,7 +1700,7 @@ export async function checkAnnotationUX(
     );
     const focusShared = async (shared: boolean) => {
       flushSync(() => {
-        __storeTesting.replaceState({
+        world.replaceState({
           ...beforeShared,
           workspaces: [
             { ...workspace, focused: !shared },
@@ -1785,7 +1787,7 @@ export async function checkAnnotationUX(
           ?.textContent?.includes("Shared checkout agent") !== true,
       "closed Inspector prevented annotation route from returning to original workspace",
     );
-    __storeTesting.replaceState({ ...store.get(), panes: [], layout: null });
+    world.replaceState({ ...store.get(), panes: [], layout: null });
     flushSync(() => store.clearNotice());
     await advance();
     check(
@@ -1819,6 +1821,7 @@ export async function checkAnnotationUX(
   } finally {
     root.unmount();
     container.remove();
+    world.restore();
     bridge.onTerminal = previousOnTerminal;
     store.focusPane = previousFocusPane;
     store.focusQualifiedTarget = previousQualifiedFocus;
