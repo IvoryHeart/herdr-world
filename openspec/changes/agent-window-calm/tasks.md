@@ -6,7 +6,7 @@
 
 ## 2. Chat
 
-- [x] 2.1 Made items leave the message list; the Made line and Library keep them (`web/src/components/chat/ChatMade.tsx`).
+- [x] 2.1 Made items leave the message list; the Made line and Library keep them, and a native send keeps its Share to Chat card (`web/src/components/chat/ChatMade.tsx`).
 - [x] 2.2 Toolbar: state word and task, Timeline, and ⋯ with Session, Open transcript, Export raw session and Refresh (`web/src/components/ChatSessionTools.tsx`, `web/src/world/testing/inspectorChatAcceptance.tsx`).
 - [x] 2.3 Failed reads offer Try again beside their words (`web/src/components/AgentChat.browser.tsx`).
 

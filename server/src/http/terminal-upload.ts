@@ -23,8 +23,57 @@ function positiveInteger(value: string | undefined, fallback: number) {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function terminalUploadMaxBytes() {
+/** The upload store's per-file limit (answer attachments and shared files). */
+export function terminalUploadMaxBytes() {
   return positiveInteger(worldEnv("UPLOAD_MAX_BYTES"), DEFAULT_MAX_BYTES);
+}
+
+/** How long a copy stays in the upload store. */
+export function terminalUploadRetentionHours() {
+  return positiveInteger(
+    worldEnv("UPLOAD_RETENTION_HOURS"),
+    DEFAULT_RETENTION_HOURS,
+  );
+}
+
+/** This machine's private upload store (answer attachments, shared files). */
+export function localUploadRoot(tempRoot: string = tmpdir()) {
+  return join(tempRoot, `herdr-world-uploads-${process.getuid?.() ?? "user"}`);
+}
+
+/**
+ * Opens the private upload store, refusing one that is a link, another
+ * user's or readable by others, and removes its `upload-*` folders older
+ * than the retention. Only World's own copies live there.
+ */
+export async function openPrivateUploadRoot(
+  root: string,
+  retentionMs: number,
+  now: number,
+  platform: NodeJS.Platform = process.platform,
+) {
+  await mkdir(root, { mode: 0o700, recursive: true });
+  const info = await lstat(root);
+  if (
+    !info.isDirectory() ||
+    info.isSymbolicLink() ||
+    (platform !== "win32" &&
+      (info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0))
+  ) {
+    throw new Error("unsafe terminal upload directory");
+  }
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.name.startsWith("upload-") || !entry.isDirectory()) continue;
+    const path = join(root, entry.name);
+    const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (info && now - info.mtimeMs > retentionMs) {
+      await rm(path, { recursive: true, force: true });
+    }
+  }
+  return root;
 }
 
 export function terminalUploadRequestBodyLimit() {
@@ -104,44 +153,14 @@ export function createTerminalUploadHandler(args: {
 }) {
   const platform = args.platform ?? process.platform;
   const maxBytes = args.maxBytes ?? terminalUploadMaxBytes();
-  const retentionHours =
-    args.retentionHours ??
-    positiveInteger(
-      worldEnv("UPLOAD_RETENTION_HOURS"),
-      DEFAULT_RETENTION_HOURS,
-    );
+  const retentionHours = args.retentionHours ?? terminalUploadRetentionHours();
   const retentionMs = retentionHours * 60 * 60 * 1000;
-  const root = join(
-    args.tempRoot?.() ?? tmpdir(),
-    `herdr-world-uploads-${process.getuid?.() ?? "user"}`,
-  );
+  const root = localUploadRoot(args.tempRoot?.());
   let cleanupTimer: ReturnType<typeof setInterval> | undefined;
   let cleanupTask: Promise<void> | undefined;
 
-  async function privateRoot() {
-    await mkdir(root, { mode: 0o700, recursive: true });
-    const info = await lstat(root);
-    if (
-      !info.isDirectory() ||
-      info.isSymbolicLink() ||
-      (platform !== "win32" &&
-        (info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0))
-    ) {
-      throw new Error("unsafe terminal upload directory");
-    }
-    for (const entry of await readdir(root, { withFileTypes: true })) {
-      if (!entry.name.startsWith("upload-") || !entry.isDirectory()) continue;
-      const path = join(root, entry.name);
-      const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return null;
-        throw error;
-      });
-      if (info && Date.now() - info.mtimeMs > retentionMs) {
-        await rm(path, { recursive: true, force: true });
-      }
-    }
-    return root;
-  }
+  const privateRoot = () =>
+    openPrivateUploadRoot(root, retentionMs, Date.now(), platform);
 
   function sweepExpired() {
     cleanupTask ??= (async () => {

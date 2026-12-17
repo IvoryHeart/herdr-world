@@ -18,6 +18,11 @@
   Service/transport failures retain one Herdr fallback alert and exit 1; a
   recorded ask never falls back. There are no new browser controls.
 
+- Answer attachments and Chat's shared files (#1837) use one upload store
+  (`server/src/http/terminal-upload.ts`: `localUploadRoot`,
+  `openPrivateUploadRoot`, the size limit and retention); shares copy into it
+  through `server/src/features/shares/store.ts`.
+
 **Code:**
 
 - `server/src/world/answer-foreground.test.ts`
