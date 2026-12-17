@@ -781,6 +781,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   press. On the shared peek **Open chat** is the first button, its main way on,
   tinted as a primary action, and **Open terminal** the next; the Chat row
   at its foot moved up (a done agent's **Mark reviewed** stays there).
+  A hover peek protects the projected hit area, its pick radius and the
+  rendered nameplate. The card re-places beside that area as the scene or
+  card changes, or hides when no clear placement fits. A pointer press
+  over the live source area before placement catches up opens the agent.
+  Shell and other card actions require their own deliberate activation
+  (FM-1848-OPEN).
 - **As built (owner try 5, item 10: the bus).** The bin bus is the
   prototype's double-decker at half scale, our own art, in Town's bus red
   (`islesBusMeshes.ts`): two decks under a cream band, a row of windows down

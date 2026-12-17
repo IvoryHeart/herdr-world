@@ -56,7 +56,7 @@ import {
 } from "lucide-react";
 
 /** A client point beside a target, where its card stands. */
-export type IslesAnchor = { x: number; y: number };
+export type IslesAnchor = import("../spatial/peek/usePeekPlacement").PeekAnchor;
 
 type Props = {
   stage: IslesStageHandle | null;

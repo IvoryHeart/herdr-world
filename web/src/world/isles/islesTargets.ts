@@ -912,6 +912,11 @@ const REACH: Record<IslesTargetKind, number> = {
   island: 56,
 };
 
+/** Screen radius used when a press resolves to a target's projected anchor. */
+export function islesTargetReach(kind: IslesTargetKind) {
+  return REACH[kind];
+}
+
 /**
  * A room's + shows only on the rooms the camera was brought to (`rooms`:
  * pressed, selected or the keyboard's): close up, the houses behind would
@@ -952,7 +957,7 @@ export function islesPick(
     const spot = project(target);
     if (!spot.front) continue;
     const distance = Math.hypot(spot.x - x, spot.y - y);
-    if (distance > REACH[target.kind]) continue;
+    if (distance > islesTargetReach(target.kind)) continue;
     // Each kind ranks ahead of the next at any distance within reach.
     const score = PICK_ORDER[target.kind] * 1000 + distance;
     if (!best || score < best.score) best = { target, score };

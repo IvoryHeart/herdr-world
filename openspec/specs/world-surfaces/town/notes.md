@@ -5,7 +5,7 @@
 **Surfaces:**
 
 - Choose Town in the view picker or open /town; use buildings, room cards and desks.
-- Reception, board sign/Summary, room/table popovers and the town center ring are entry points.
+- Reception, board sign/Summary, room/table popovers and the town center ring are entry points. In the World view, a hover card stands clear of the figure and its nameplate, or hides if the stage has no room. Press the agent to open it; Shell is an explicit action on its card.
 - Settings exposes lenses, calm motion and reception preferences; phones retain semantic targets.
 - TUI and core share Town; core pins derive from herdr.pinned, TUI pins from World settings.
 - Quiet working agents and Room labels show: Settings → Town & views; this browser's `townQuietMinutes` and `roomMarks` are stored by `officePreferences.ts`. Room labels show (search "dots") keeps red and green marks only by default, or Every desk; its rule is `spatial/roomMarks.ts` over World's agent urgencies, read by the World view's room labels (`useRoomMarks.ts` → `islesTargets.ts`).

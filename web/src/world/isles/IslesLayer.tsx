@@ -612,6 +612,7 @@ export function IslesLayer(props: Props) {
     setPeek,
     mobile,
     hovered: aim.hovered ? byKey.get(aim.hovered) : undefined,
+    targets: byKey,
     held: carry !== null,
     stage,
     openChat,
@@ -858,6 +859,7 @@ export function IslesLayer(props: Props) {
               choices={data.choices}
               canReply={data.canReply}
               anchor={peek!.anchor}
+              onProtectedPress={(at) => peeks.press(peekAgent.key, at)}
               onAnswer={(key) =>
                 void sendPeekReply(
                   leaf,
