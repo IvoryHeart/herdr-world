@@ -169,7 +169,8 @@ export async function handleWorldCreate(rpc: BridgeRpcContext): Promise<void> {
             },
           }
         : {
-            // A core tab is a plain shell in World's room.
+            // A core tab is a plain shell at its own desk in that room,
+            // placed in the shared layout and kept, as a TUI tab is (#1841).
             method: "world.core.launch",
             params: {
               connection_id: connectionId,
@@ -178,6 +179,7 @@ export async function handleWorldCreate(rpc: BridgeRpcContext): Promise<void> {
               label: label || "Shell",
               text: "",
               shell: true,
+              place: true,
             },
           }),
       sendReply: (message) => {
