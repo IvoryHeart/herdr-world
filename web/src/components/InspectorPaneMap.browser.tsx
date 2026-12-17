@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { __storeTesting, store } from "../store";
 import type { Pane, Workspace } from "../types";
 import { InspectorPaneMap } from "./InspectorPaneMap";
+import { WorkspaceInspectorAgentIdentity } from "./WorkspaceInspectorAgentIdentity";
 import { createInspectorTerminalFocuser } from "../world/inspectorTerminalFocus";
 import {
   worldInspectorWindowId,
@@ -12,6 +13,11 @@ import {
 } from "../world/worldTerminalPresentation";
 import "../styles/tokens.css";
 import "../styles/base.css";
+// As the built app loads them: the window's sheets after the map's own (#1845).
+import "./WorkspaceInspectorFrame.css";
+import "./WorkspaceInspectorHost.css";
+import "../world/windows/windows.css";
+import "../world/windows/WorldLayout.css";
 
 const failures: string[] = [];
 const check = (ok: boolean, message: string) => {
@@ -139,7 +145,108 @@ function Fixture({ tabId }: { tabId: string }) {
   );
 }
 
+/**
+ * The glyph is first in a two-pane window's title, beside the avatar and
+ * never under it, in every skin, with or without the colour button, at phone
+ * and desktop widths (#1845).
+ */
+async function titleLayout() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const portrait =
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="44"><rect width="32" height="44" fill="#4a7"/></svg>',
+    );
+  for (const skin of ["", "is-town-skin"])
+    for (const width of [390, 518])
+      for (const settings of [false, true]) {
+        const where = `${skin || "plain"} ${width}px${settings ? " with colour" : ""}`;
+        flushSync(() =>
+          root.render(
+            <div className={`world-managed-window ${skin}`} style={{ width }}>
+              <aside className="workspace-inspector">
+                <header className="workspace-inspector-head">
+                  <WorkspaceInspectorAgentIdentity
+                    context={{
+                      kind: "agent",
+                      label: "author",
+                      agent: "claude",
+                      stateLabel: "Working",
+                      statusTone: "working",
+                      locationLabel: "Project / Review round",
+                      ...(skin ? { portrait } : {}),
+                    }}
+                    terminalColor={
+                      settings
+                        ? {
+                            palette: [{ id: "teal", hex: "#2a9d8f" }],
+                            current: { id: "teal", custom: false },
+                            onColor() {},
+                          }
+                        : undefined
+                    }
+                    paneMap={
+                      <InspectorPaneMap
+                        connectionId="local"
+                        workspaceId="w1"
+                        tabId="w1:t1"
+                        tabLabel="Review round"
+                        tabPanes={panes.filter(
+                          (pane) => pane.tab_id === "w1:t1",
+                        )}
+                        selectedPaneId="w1:p1"
+                        onSelect={() => {}}
+                      />
+                    }
+                    location={
+                      <span className="workspace-inspector-where">
+                        Project / Review round
+                      </span>
+                    }
+                  />
+                </header>
+              </aside>
+            </div>,
+          ),
+        );
+        await advance();
+        const glyph = host.querySelector<HTMLElement>(
+          ".inspector-pane-map-glyph",
+        );
+        const avatar = host.querySelector<HTMLElement>(
+          ".workspace-inspector-agent-avatar",
+        );
+        const name = host.querySelector<HTMLElement>(
+          ".workspace-inspector-agent-identity > .workspace-inspector-checkout",
+        );
+        if (!glyph || !avatar || !name) {
+          check(false, `${where}: title lost its glyph, avatar or name`);
+          continue;
+        }
+        const g = glyph.getBoundingClientRect();
+        const a = avatar.getBoundingClientRect();
+        const n = name.getBoundingClientRect();
+        check(
+          g.width > 0 && g.right <= a.left && a.right <= n.left,
+          `${where}: glyph ${Math.round(g.left)}–${Math.round(g.right)} is not before avatar ${Math.round(a.left)}–${Math.round(a.right)} and name at ${Math.round(n.left)}`,
+        );
+        const top = document.elementFromPoint(
+          g.left + g.width / 2,
+          g.top + g.height / 2,
+        );
+        check(
+          !!top && glyph.contains(top),
+          `${where}: ${top?.getAttribute("class") || top?.tagName || "nothing"} covers the glyph`,
+        );
+      }
+  root.unmount();
+  host.remove();
+}
+
 async function run() {
+  await titleLayout();
   const multi = document.createElement("header");
   const single = document.createElement("header");
   document.body.append(multi, single);
