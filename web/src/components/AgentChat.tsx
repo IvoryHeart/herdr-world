@@ -10,7 +10,11 @@ import {
   finishTerminalComposerSubmission,
   terminalComposerUploadCount,
 } from "../terminalComposer";
-import { ChatComposer, chatComposerDraftKey } from "./chat/ChatComposer";
+import {
+  ChatComposer,
+  chatComposerDraftKey,
+  chatAttachmentScope,
+} from "./chat/ChatComposer";
 import { copyTextWithFeedback } from "../copyText";
 import type { Pane } from "../types";
 import { useConnectionClient } from "../useConnectionClient";
@@ -388,13 +392,18 @@ export function AgentChat({
     pane,
     conversation?.session_fingerprint,
   );
-  const sendRef = useRef({ send, draftKey });
-  sendRef.current = { send, draftKey };
+  const attachmentScope = chatAttachmentScope(
+    connectionClient,
+    pane,
+    conversation?.session_fingerprint,
+  );
+  const sendRef = useRef({ send, draftKey, attachmentScope });
+  sendRef.current = { send, draftKey, attachmentScope };
   const askAuthor = useCallback((item: WorkItem) => {
     const current = sendRef.current;
     if (
       terminalComposerUploadCount(current.draftKey) ||
-      attachmentUploading(current.draftKey)
+      attachmentUploading(current.attachmentScope)
     ) {
       setNotice("Wait for the uploads before sending.");
       return;

@@ -10,7 +10,7 @@
 const KNOWN: readonly (readonly [RegExp, string])[] = [
   [/^connection changed during upload$/i, "The connection changed."],
   [
-    /^upload target changed (during upload|while choosing files)$/i,
+    /^upload target changed (during upload|while choosing files)(\. reopen chat and retry\.?)?$/i,
     "The window it was for changed.",
   ],
   [/^upload target is not open$/i, "The window it was for is closed."],

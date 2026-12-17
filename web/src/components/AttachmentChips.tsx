@@ -17,10 +17,12 @@ function FailureGroup({
   scope,
   reason,
   uploads,
+  retryDraftKey,
 }: {
   scope: string;
   reason: string;
   uploads: AttachmentUpload[];
+  retryDraftKey: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const many = uploads.length > 1;
@@ -43,7 +45,7 @@ function FailureGroup({
           onMouseDown={keep}
           onClick={() => {
             for (const upload of uploads)
-              retryAttachmentUpload(scope, upload.id);
+              retryAttachmentUpload(scope, upload.id, retryDraftKey);
           }}
         >
           <RotateCw size={12} aria-hidden="true" />
@@ -84,7 +86,9 @@ function FailureGroup({
                 aria-label={`Retry ${upload.name}`}
                 title="Retry"
                 onMouseDown={keep}
-                onClick={() => retryAttachmentUpload(scope, upload.id)}
+                onClick={() =>
+                  retryAttachmentUpload(scope, upload.id, retryDraftKey)
+                }
               >
                 <RotateCw size={12} aria-hidden="true" />
               </button>
@@ -109,8 +113,14 @@ function FailureGroup({
  * A chip per file while it uploads and once it is done; failed files as one
  * plain row per reason, whose Retry and Remove always stay in view.
  */
-export function AttachmentChips({ scope }: { scope: string | null }) {
-  const uploads = useAttachmentUploads(scope);
+export function AttachmentChips({
+  scope,
+  retryDraftKey,
+}: {
+  scope: string | null;
+  retryDraftKey?: string;
+}) {
+  const uploads = useAttachmentUploads(scope, retryDraftKey);
   if (!scope || !uploads.length) return null;
   const failures = attachmentFailureGroups(uploads);
   return (
@@ -157,6 +167,7 @@ export function AttachmentChips({ scope }: { scope: string | null }) {
           scope={scope}
           reason={group.reason}
           uploads={group.uploads}
+          retryDraftKey={retryDraftKey}
         />
       ))}
     </ul>
