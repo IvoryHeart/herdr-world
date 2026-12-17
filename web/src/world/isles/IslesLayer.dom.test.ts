@@ -839,17 +839,18 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(house).toStartWith("house ");
     await view.hoverPeek(`agent:${first.key}`);
     expect(peek()?.dataset.agentKey).toBe(first.key);
-    // Open chat first, the card's main way on, then its terminal (owner
-    // try 5, item 9).
+    // Open chat first on the bottom row, the card's main way on (owner try
+    // 5, item 9); its terminal first under ⋯ (#1847).
     expect(
-      [
-        ...peek()!.querySelectorAll<HTMLElement>(
-          ".town-peek-head .town-peek-chat, .town-peek-head .town-peek-terminal",
-        ),
-      ]
-        .slice(0, 2)
-        .map((button) => button.textContent?.trim()),
-    ).toEqual(["Open chat", "Open terminal"]);
+      peek()!
+        .querySelector<HTMLElement>(".town-peek-actions > button")
+        ?.textContent?.trim(),
+    ).toBe("Open chat");
+    expect(
+      peek()!
+        .querySelector<HTMLElement>(".town-peek-more > button")
+        ?.textContent?.trim(),
+    ).toBe("Open terminal");
     // One Escape a level: the panel first, the camera stays.
     await view.key(document.body, "Escape");
     expect(peek()).toBeNull();

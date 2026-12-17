@@ -3128,6 +3128,9 @@ async function run() {
         ).length === readsBefore,
         "the peek reread its conversation without a push",
       );
+      const cardBefore = host
+        .querySelector(".town-peek")!
+        .getBoundingClientRect();
       latestText = "The queue now keeps the oldest agent first.";
       pushConversation(peekConnection!, peekPane);
       await waitFor(
@@ -3136,6 +3139,16 @@ async function run() {
             .querySelector(".town-peek-screen")
             ?.textContent?.includes("keeps the oldest agent first") === true,
         "a pushed change did not refresh the peek",
+      );
+      // The reply box keeps its four lines, so a new reply never moves the
+      // card (#1847).
+      const cardAfter = host
+        .querySelector(".town-peek")!
+        .getBoundingClientRect();
+      check(
+        Math.abs(cardAfter.top - cardBefore.top) < 1 &&
+          Math.abs(cardAfter.height - cardBefore.height) < 1,
+        `the card moved when its reply changed: ${cardBefore.top}/${cardBefore.height} → ${cardAfter.top}/${cardAfter.height}`,
       );
       // The question sits in its own box above the answers.
       check(
@@ -3154,7 +3167,7 @@ async function run() {
       );
       inspected.length = 0;
       host
-        .querySelector<HTMLButtonElement>(".town-peek-head .town-peek-chat")!
+        .querySelector<HTMLButtonElement>(".town-peek-actions .town-peek-chat")!
         .click();
       await waitFor(
         () =>
@@ -3171,8 +3184,9 @@ async function run() {
         "the card did not show for Next",
       );
       inspected.length = 0;
-      [...host.querySelectorAll<HTMLButtonElement>(".town-peek-foot button")]
-        .find((button) => button.textContent?.startsWith("Next"))!
+      // Next sits on the card's top row (#1847).
+      host
+        .querySelector<HTMLButtonElement>(".town-peek-head .town-peek-next")!
         .click();
       await waitFor(
         () =>
@@ -3244,15 +3258,26 @@ async function run() {
         "the card must not offer a separate Inspector button",
       );
 
-      // Open terminal, in the card's header, opens the agent's terminal.
+      // Open terminal, under the card's ⋯, opens the agent's terminal.
       hoverEntry(card());
       await waitFor(
-        () =>
-          host.querySelector(".town-peek-head .town-peek-terminal") !== null,
-        "the card's header has no Open terminal",
+        () => host.querySelector(".town-peek-more-toggle") !== null,
+        "the card has no ⋯",
       );
-      // The name keeps its room: the actions wrap below it rather than
-      // squeezing it, and nothing in the header overlaps.
+      check(
+        host.querySelector<HTMLElement>(".town-peek-more")?.hidden === true,
+        "⋯ starts closed",
+      );
+      host.querySelector<HTMLButtonElement>(".town-peek-more-toggle")!.click();
+      await waitFor(
+        () =>
+          host.querySelector<HTMLElement>(".town-peek-more")?.hidden ===
+            false &&
+          host.querySelector(".town-peek-more .town-peek-terminal") !== null,
+        "the card's ⋯ has no Open terminal",
+      );
+      // The name keeps its room: only Next and close share its row, and
+      // nothing in the top row overlaps.
       const items = [
         ...host.querySelectorAll<HTMLElement>(".town-peek-head > *"),
       ].map((item) => ({
@@ -3276,7 +3301,7 @@ async function run() {
       opened.length = 0;
       host
         .querySelector<HTMLButtonElement>(
-          ".town-peek-head .town-peek-terminal",
+          ".town-peek-more .town-peek-terminal",
         )!
         .click();
       await waitFor(() => opened.length === 1, "Open terminal did not open it");

@@ -359,6 +359,7 @@ async function run() {
     ),
   );
   for (let i = 0; i < 6; i++) await frame();
+  await townCardLayout();
   const item = document.querySelector<HTMLElement>(
     `[data-needs-you-item=${JSON.stringify(needsYouLeafKey(reviewer.id))}]`,
   );
@@ -462,6 +463,45 @@ async function run() {
     "every core conversation has been read",
   );
   await floatShell(scout);
+}
+
+/**
+ * The Town card at this viewport (#1847): its top row (name, Next, close)
+ * and bottom row (the state's action, ⋯) stay inside it and on screen; ⋯
+ * starts closed and opens the rest inside the card.
+ */
+async function townCardLayout() {
+  const card = document.querySelector<HTMLElement>(".town-peek");
+  if (!card) return check(false, "the Town card is drawn");
+  const box = card.getBoundingClientRect();
+  const inside = (element: Element) => {
+    const at = element.getBoundingClientRect();
+    return at.left >= box.left - 0.5 && at.right <= box.right + 0.5;
+  };
+  const rows = [
+    ...card.querySelectorAll(".town-peek-head > *, .town-peek-actions > *"),
+  ];
+  check(
+    rows.length >= 3 && rows.every(inside),
+    `the card's rows fit inside it: ${rows.map((row) => row.className).join(", ")}`,
+  );
+  check(
+    box.left >= 0 && box.right <= window.innerWidth + 0.5,
+    `the card fits the screen: ${box.left}–${box.right} of ${window.innerWidth}`,
+  );
+  const more = card.querySelector<HTMLElement>(".town-peek-more");
+  check(more?.hidden === true, "the card's ⋯ starts closed");
+  card.querySelector<HTMLButtonElement>(".town-peek-more-toggle")?.click();
+  await until(
+    () => more?.hidden === false,
+    "the card's ⋯ opens its other parts",
+  );
+  const parts = [...(more?.querySelectorAll("button") ?? [])];
+  check(
+    parts.some((part) => part.classList.contains("town-peek-terminal")) &&
+      parts.every(inside),
+    "⋯ holds Open terminal, inside the card",
+  );
 }
 
 const rowsText = () =>
