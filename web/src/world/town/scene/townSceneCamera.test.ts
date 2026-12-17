@@ -168,6 +168,31 @@ test("a wide town opens framed on the billboard, the whole center and every buil
   }
 });
 
+test("the billboard opens clear of a top bar that floats over the town", () => {
+  // Zen's top bar slides in over the town's top 59px (owner report 12-17).
+  const cover = 59;
+  for (const size of [
+    { width: 1710, height: 1100 },
+    { width: 1512, height: 982 },
+    { width: 1280, height: 800 },
+    PHONE,
+  ]) {
+    const { view, layout, camera } = setup(size);
+    const viewport = townViewport(size.width, size.height, NO_CHROME, cover);
+    camera.viewport = viewport;
+    view.attach(camera, layout, viewport);
+    const board =
+      layout.center.y * T -
+      TOWN_CITY_BOARD_GAP -
+      TOWN_CITY_BOARD_HEIGHT * townCityBoardScale(camera.z);
+    expect(viewport.inset.top).toBe(cover);
+    expect(camera.toScreen(0, board).y).toBeGreaterThanOrEqual(cover - 0.01);
+  }
+  // Without one, the town keeps its own margin.
+  expect(townViewport(1710, 1100, NO_CHROME).inset.top).toBe(16);
+  expect(townViewport(390, 844, NO_CHROME).inset.top).toBe(12);
+});
+
 test("a phone opens at home: the town center on top, the first building under it", () => {
   for (const [size, projection, framed] of [
     // A short first building fits whole under the whole center and the

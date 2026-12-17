@@ -257,7 +257,14 @@
     a phone, explains each caveat in full, including usage tied to no pane or
     room ("unattributed", already in the totals) and a limited detail list. The boards re-read usage about once a minute and when the page
     regains focus; when re-reads fail, the last figures stay for at most five
-    minutes and never past UTC midnight, then the boards read "out of date". On a phone the billboard stands above the town center as
+    minutes and never past UTC midnight, then the boards read "out of date".
+    The billboard is as wide as its text: its figures and caveat line keep
+    one line each inside its frame at real lengths ("232.0M tokens · no price
+    table", every caveat at once), within the height the camera keeps for it
+    (`TOWN_CITY_BOARD_HEIGHT`; `TownCityBillboard.browser.tsx`). When the
+    top bar floats over Town (Zen, a view's Back), the camera keeps its
+    height clear at the top (`townHostRect.ts` `clientSize().cover`, `townViewport`),
+    so the billboard opens below it. On a phone the billboard stands above the town center as
     on a wide screen; each reception's expenses fold to a sign in its title
     (a phone keeps only a few rows of yard above each building for its
     reception board); tap one to open it. Zoomed in to desks, the boards are put away with

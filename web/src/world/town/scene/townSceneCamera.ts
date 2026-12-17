@@ -52,13 +52,18 @@ export function townViewport(
   width: number,
   height: number,
   chrome: TownChrome,
+  /**
+   * How far a floating top bar reaches over the town (TownHostRect.clientSize):
+   * the city billboard and the boards stay clear of it when it slides in.
+   */
+  topCover = 0,
 ): TownViewport {
   const narrow = width < 640;
   return {
     width,
     height,
     inset: {
-      top: narrow ? 12 : 16,
+      top: Math.max(narrow ? 12 : 16, topCover),
       right: narrow ? 12 : Math.max(72, chrome.right),
       bottom: narrow ? 12 : 16,
       left: narrow ? 12 : Math.max(16, chrome.left),
