@@ -8,8 +8,14 @@ import { formatBytes } from "./agentSession";
 import "./AttachmentChips.css";
 
 /** One chip per attached file: uploading with progress, done, or failed. */
-export function AttachmentChips({ scope }: { scope: string | null }) {
-  const uploads = useAttachmentUploads(scope);
+export function AttachmentChips({
+  scope,
+  retryDraftKey,
+}: {
+  scope: string | null;
+  retryDraftKey?: string;
+}) {
+  const uploads = useAttachmentUploads(scope, retryDraftKey);
   if (!scope || !uploads.length) return null;
   return (
     <ul className="attachment-chips" aria-label="Attachments">
@@ -54,7 +60,9 @@ export function AttachmentChips({ scope }: { scope: string | null }) {
                   aria-label={`Retry ${upload.name}`}
                   title="Retry"
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => retryAttachmentUpload(scope, upload.id)}
+                  onClick={() =>
+                    retryAttachmentUpload(scope, upload.id, retryDraftKey)
+                  }
                 >
                   <RotateCw size={12} aria-hidden="true" />
                 </button>
