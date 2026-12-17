@@ -1181,7 +1181,10 @@ describe("independent qualified operational sessions", () => {
             ? "Action outcome is uncertain"
             : "Plugin action failed",
         );
-        expect(store.get().notice?.detail).toContain("Beta");
+        const notice = store.get().notice;
+        expect(
+          kind === "uncertain" ? notice?.detail : notice?.hostLabel,
+        ).toContain("Beta");
       });
     },
   );
@@ -1238,7 +1241,8 @@ describe("independent qualified operational sessions", () => {
         expect(store.get().notice).toMatchObject({
           kind: "error",
           message: "Command failed",
-          detail: "Beta: Synthetic workspace command failed",
+          detail: "Synthetic workspace command failed",
+          hostLabel: "Beta",
         });
         expect(store.get().error).toBeNull();
       }

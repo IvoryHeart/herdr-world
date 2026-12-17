@@ -494,6 +494,8 @@ export function TerminalComposer({
           await insert(terminalUploadedPathsText([path]));
           path = null;
         } catch (error) {
+          const message =
+            error instanceof Error ? error.message : "File upload failed";
           // Keep a successful upload's path when its insertion fails. Delivery
           // itself owns its fallback, so do not retry an uncertain PTY write.
           if (path !== null) {
@@ -501,14 +503,12 @@ export function TerminalComposer({
               uploadDraftKey,
               terminalUploadedPathsText([path]),
             );
-            onError(
-              error instanceof Error ? error.message : "File upload failed",
-            );
+            onError(message);
             return;
           }
-          onError(
-            error instanceof Error ? error.message : "File upload failed",
-          );
+          // Its failed row says why; repeat it only while another draft shows.
+          if (pickerUploadRef.current.draftKey !== uploadDraftKey)
+            onError(message);
           throw error;
         } finally {
           finishTerminalComposerUpload(uploadDraftKey);

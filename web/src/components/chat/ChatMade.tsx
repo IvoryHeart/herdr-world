@@ -1,9 +1,6 @@
-import { ExternalLink, Package } from "lucide-react";
+import { Package } from "lucide-react";
 import { useEffect } from "react";
-import {
-  ARTEFACT_KIND_LABELS,
-  type ShelvedArtefact,
-} from "../../../../shared/agentArtefacts";
+import type { ShelvedArtefact } from "../../../../shared/agentArtefacts";
 import {
   artefactShelfState,
   requestArtefactShelf,
@@ -46,15 +43,18 @@ export function useChatMade(
   );
 }
 
-const openIn = (artefact: ShelvedArtefact, artefactId?: string) =>
+const openIn = (artefact: ShelvedArtefact) =>
   openMemoryLibrary({
     connectionId: artefact.made_by.connection_id,
     agentId: artefact.made_by.pane_id,
     wing: "artefacts",
-    ...(artefactId ? { artefactId } : {}),
   });
 
-/** Chat's "Made" summary: the count and latest ones, opening the Library. */
+/**
+ * Chat's "Made" summary: the count and latest ones, opening the Library.
+ * What an agent made is not a message, so Chat lists it here and in the
+ * Library, never as cards in the conversation (#1847).
+ */
 export function ChatMadeSummary({
   artefacts,
 }: {
@@ -73,39 +73,5 @@ export function ChatMadeSummary({
       <b>Made {summary.count}</b>
       <span>{summary.latest.join(", ")}</span>
     </button>
-  );
-}
-
-/** Each artefact as a small card at the time it was made, in its turn. */
-export function chatMadeCards(artefacts: readonly ShelvedArtefact[]) {
-  return artefacts.flatMap((artefact) =>
-    artefact.made_at
-      ? [
-          {
-            key: `made:${artefact.id}`,
-            at: artefact.made_at,
-            node: (
-              <div
-                className={`chat-made-card${artefact.exists === false ? " is-gone" : ""}`}
-                data-artefact-id={artefact.id}
-              >
-                <span className="chat-made-kind">
-                  {ARTEFACT_KIND_LABELS[artefact.kind]}
-                </span>
-                <span className="chat-made-title" title={artefact.title}>
-                  {artefact.title}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openIn(artefact, artefact.id)}
-                  aria-label={`Open ${artefact.title} in the Library`}
-                >
-                  Open <ExternalLink size={12} aria-hidden="true" />
-                </button>
-              </div>
-            ),
-          },
-        ]
-      : [],
   );
 }

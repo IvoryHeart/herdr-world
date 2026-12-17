@@ -855,9 +855,43 @@ async function run() {
       await settleUntil(() => chip()?.dataset.status === "failed");
       check(
         chip()?.dataset.status === "failed" &&
-          (chip()?.textContent ?? "").includes("disk full"),
+          (chip()?.textContent ?? "").includes("Disk full."),
         "A failed upload must say why on its chip",
       );
+      // On a phone the row wraps; its name may shorten, its Retry and
+      // Remove never leave the composer, and nothing repeats under it.
+      const wide = container.style.width;
+      container.style.width = "390px";
+      await advance();
+      const composerBox = container
+        .querySelector<HTMLElement>(".agent-chat-composer")!
+        .getBoundingClientRect();
+      const failedRow = chip()!.getBoundingClientRect();
+      const controls = [
+        ...chip()!.querySelectorAll<HTMLButtonElement>(
+          ".attachment-failure-actions button",
+        ),
+      ].map((button) => button.getBoundingClientRect());
+      check(
+        controls.length === 2 &&
+          failedRow.left >= composerBox.left &&
+          failedRow.right <= composerBox.right + 0.5 &&
+          controls.every(
+            (rect) =>
+              rect.width > 0 &&
+              rect.left >= failedRow.left &&
+              rect.right <= failedRow.right + 0.5,
+          ),
+        "A failed upload's Retry and Remove must stay in view at phone width",
+      );
+      check(
+        !(
+          container.querySelector(".agent-chat-notice")?.textContent ?? ""
+        ).includes("disk full"),
+        "A failed upload's reason must not repeat under the composer",
+      );
+      container.style.width = wide;
+      await advance();
       check(!send().disabled, "A failed upload must not block Send");
       container
         .querySelector<HTMLButtonElement>('[aria-label="Retry report.txt"]')!
@@ -1566,9 +1600,13 @@ async function run() {
         ".agent-chat-session-tools button",
       ),
     ];
+    // Timeline and ⋯ (Session, transcript, export and Refresh) (#1847).
     check(
-      tools.length === 5 && sameRow(tools),
-      "Town's phone Timeline, Session, transcript, export and Refresh must stay visible on one line",
+      tools.length === 2 &&
+        tools[0]!.getAttribute("aria-label") === "Timeline" &&
+        tools[1]!.getAttribute("aria-label") === "More conversation tools" &&
+        sameRow(tools),
+      "Town's phone Timeline and conversation tools must stay visible on one line",
     );
     container.classList.remove("is-town-skin");
     container.style.width = "800px";
@@ -2701,29 +2739,51 @@ async function run() {
         `A failed History read was not shown: ${text().slice(0, 200)}`,
       );
       historyAnswer = null;
-      container
-        .querySelector<HTMLButtonElement>('[aria-label="Refresh conversation"]')
-        ?.click();
+      // The failure carries its own retry, where the reader is looking.
+      const tryAgain = container.querySelector<HTMLButtonElement>(
+        ".agent-chat-try-again",
+      );
+      check(
+        !!tryAgain &&
+          !!tryAgain.closest(".agent-chat-error, .agent-chat-stale"),
+        "A failed History read offers Try again beside its words",
+      );
+      tryAgain?.click();
       await advance();
       await advance();
       check(
         text().includes("Recovered answer") &&
           !text().includes("History read failed."),
-        "Refresh did not retry History's read",
+        "Try again did not retry History's read",
       );
 
       // Loaded, then a failed read, then a retry that succeeds with nothing
       // new (the same cursor): the warning goes and the messages stay.
-      const refresh = () =>
+      // Refresh stays one tap away under ⋯; a failure also offers Try again.
+      const refresh = async () => {
+        const inline = container.querySelector<HTMLButtonElement>(
+          ".agent-chat-try-again",
+        );
+        if (inline) {
+          inline.click();
+          return;
+        }
         container
           .querySelector<HTMLButtonElement>(
-            '[aria-label="Refresh conversation"]',
+            '[aria-label="More conversation tools"]',
           )
           ?.click();
+        await advance();
+        document
+          .querySelector<HTMLButtonElement>(
+            '.agent-chat-tools-menu [aria-label="Refresh conversation"]',
+          )
+          ?.click();
+      };
       historyAnswer = () => {
         throw new Error("History read failed again.");
       };
-      refresh();
+      await refresh();
       await advance();
       await advance();
       check(
@@ -2745,7 +2805,7 @@ async function run() {
           entries: undefined,
         };
       };
-      refresh();
+      await refresh();
       await advance();
       await advance();
       check(

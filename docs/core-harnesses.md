@@ -126,7 +126,7 @@ need a reported path. Grok and Antigravity readers are local-only.
 Windows transcript reading is unavailable, matching the TUI path; core launch,
 status and native input remain supported through the PowerShell relay.
 
-**Refresh conversation** reads the latest 200 entries; a status or turn change
+**Refresh** (under Chat's **⋯**) reads the latest 200 entries; a status or turn change
 refreshes too. This is transcript history.
 The response is bounded to 16,000 characters per entry and 256,000 in total,
 with shortening disclosed. A disconnect, replacement, foreground or title change
