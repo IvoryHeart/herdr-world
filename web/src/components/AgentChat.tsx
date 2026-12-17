@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Copy, RefreshCw, SquareTerminal } from "lucide-react";
+import { Copy, SquareTerminal } from "lucide-react";
 import { watchConversation } from "../conversationWatch";
 import { type ChatFocusIntent, useChatFocusIntent } from "../chatFocus";
 import { attachmentUploading } from "../attachmentUploads";
@@ -64,7 +64,8 @@ import type {
 } from "./chat/types";
 import "./chat/blocks/now.css";
 import { ChatStatusBadge } from "./chat/blocks/status-badge";
-import { ChatMadeSummary, chatMadeCards, useChatMade } from "./chat/ChatMade";
+import { ChatMadeSummary, chatSentCards, useChatMade } from "./chat/ChatMade";
+import { ChatLoadingMessages } from "./chat/ChatLoading";
 import { useChatShareCards, useChatShares } from "./chat/ChatShares";
 import { useCurrentUsageStop } from "../world/town/townOutOfFuel";
 import { useOutOfFuelTrialPane } from "../world/town/townOutOfFuelTrial";
@@ -78,6 +79,26 @@ export type {
   ConversationMessage,
   PendingPrompt,
 } from "./chat/types";
+
+/** A failed read's retry, beside the words that say it failed. */
+function TryAgain({
+  onClick,
+  disabled,
+}: {
+  onClick(): void;
+  disabled: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="agent-chat-try-again"
+      onClick={onClick}
+      disabled={disabled}
+    >
+      Try again
+    </button>
+  );
+}
 
 /**
  * Chat reads only the conversation read model and sends with Herdr's agent
@@ -253,10 +274,11 @@ export function AgentChat({
     active,
   });
   const refreshHistory = history.refresh;
-  recheck.reread.current = () => {
+  const refresh = () => {
     load();
     refreshHistory();
   };
+  recheck.reread.current = refresh;
   const [expanded, setExpanded] = useState<HistoryEntry | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const chatItems = useMemo(
@@ -670,6 +692,8 @@ export function AgentChat({
         active={active}
         history={history}
         onOpen={setExpanded}
+        onRefresh={refresh}
+        refreshing={loading}
         renderToolbar={(tools) => (
           <div className="agent-chat-toolbar agent-chat-now">
             {/* Only the status and task are announced; the clocks are not. */}
@@ -679,12 +703,15 @@ export function AgentChat({
               ) : (
                 <ChatStatusBadge status={liveStatus} />
               )}
-              <span
-                className="agent-chat-now-title"
-                title={fuel ?? conversation?.terminal_title ?? ""}
-              >
-                {fuel ?? titleTask(conversation?.terminal_title)}
-              </span>
+              {/* No task, no empty slot: the badge stands alone. */}
+              {(fuel ?? titleTask(conversation?.terminal_title)) ? (
+                <span
+                  className="agent-chat-now-title"
+                  title={fuel ?? conversation?.terminal_title ?? ""}
+                >
+                  {fuel ?? titleTask(conversation?.terminal_title)}
+                </span>
+              ) : null}
             </span>
             {stopNote ? (
               <span
@@ -724,18 +751,6 @@ export function AgentChat({
               aria-label="Conversation tools"
             >
               {tools}
-              <button
-                type="button"
-                onClick={() => {
-                  load();
-                  refreshHistory();
-                }}
-                disabled={loading}
-                aria-label="Refresh conversation"
-                title="Refresh"
-              >
-                <RefreshCw size={13} />
-              </button>
             </div>
           </div>
         )}
@@ -759,16 +774,18 @@ export function AgentChat({
       ) : null}
       {stale ? (
         <p className="agent-chat-stale" role="status">
-          Could not refresh, so this is the last conversation read. {stale}
+          Could not refresh, so this is the last conversation read. {stale}{" "}
+          <TryAgain onClick={refresh} disabled={loading} />
         </p>
       ) : null}
       {/* History's read failed: keep its last good window, if any, and say
-          so; Refresh retries it. */}
+          so; Try again, where the reader is looking, retries it. */}
       {!stale && !unavailable && history.error ? (
         <p className="agent-chat-stale" role="status">
           {history.history
             ? `Could not refresh the messages, so these are the last read. ${history.error}`
-            : `Could not read the messages. ${history.error}`}
+            : `Could not read the messages. ${history.error}`}{" "}
+          <TryAgain onClick={refresh} disabled={loading} />
         </p>
       ) : null}
       {unavailable ? (
@@ -796,21 +813,18 @@ export function AgentChat({
           {/* A question card stands in for the empty conversation. */}
           {history.messages.length === 0 &&
           (history.error || !(showAsk && prompt)) ? (
-            <p
-              className={
-                history.error
-                  ? "agent-chat-error"
-                  : emptyRead
-                    ? "agent-chat-empty"
-                    : "agent-chat-empty is-loading"
-              }
-            >
-              {history.error
-                ? "Messages could not be read. Use Refresh to try again."
-                : emptyRead
-                  ? "No messages yet."
-                  : "Loading conversation…"}
-            </p>
+            history.error ? (
+              <p className="agent-chat-error">
+                Messages could not be read.{" "}
+                <TryAgain onClick={refresh} disabled={loading} />
+              </p>
+            ) : emptyRead ? (
+              <p className="agent-chat-empty">No messages yet.</p>
+            ) : (
+              // Quiet placeholders where the messages will appear; no text
+              // over anything else.
+              <ChatLoadingMessages />
+            )
           ) : null}
           <AgentHistoryChat
             items={chatItems}
@@ -842,7 +856,7 @@ export function AgentChat({
                     },
                   ]
                 : []),
-              ...chatMadeCards(made),
+              ...chatSentCards(made),
               ...shareCards,
               ...placedSends(
                 [...pending, ...commands],

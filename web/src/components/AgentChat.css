@@ -48,6 +48,75 @@
   margin-left: auto;
 }
 
+.agent-chat-toolbar .agent-chat-tools-more {
+  padding: 3px 6px;
+}
+
+/* A failed read's retry sits in its sentence. */
+.agent-chat-try-again {
+  flex: none;
+  padding: 2px 8px;
+  color: var(--text);
+  font: inherit;
+  background: transparent;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.agent-chat-try-again:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Phone: nothing within 12px of the edge, and 40px targets (#1847). */
+@media (pointer: coarse) {
+  .agent-chat-toolbar {
+    padding: 6px 12px;
+  }
+
+  .agent-chat-session-tools button,
+  .agent-chat-try-again {
+    min-height: 40px;
+    min-width: 40px;
+    justify-content: center;
+  }
+}
+
+.agent-chat-tools-menu {
+  display: grid;
+  min-width: 200px;
+}
+
+.chat-composer-tools-popover.agent-chat-tools-menu button {
+  justify-content: flex-start;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+}
+
+.chat-composer-tools-popover.agent-chat-tools-menu button:hover,
+.chat-composer-tools-popover.agent-chat-tools-menu button:focus-visible {
+  background: var(--accent-soft);
+}
+
+.agent-chat-tools-menu button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-chat-tools-menu button:disabled {
+  opacity: 0.5;
+}
+
+.agent-chat-session-close {
+  justify-self: end;
+}
+
 /* The message list is History's (AgentHistoryChat), which scrolls inside;
    this column only gives it the space between the toolbar and the composer,
    so the composer always stays in the window. */
@@ -288,26 +357,12 @@
   }
 }
 
-/* The empty and loading notes sit over the list, not above it, so the
-   messages arriving never move it; a quick load never shows the loading
-   note at all. */
+/* The empty note sits over the list, not above it, so the messages
+   arriving never move it. */
 .agent-chat-list > .agent-chat-empty {
   position: absolute;
   inset: 0 0 auto;
   pointer-events: none;
-}
-
-.agent-chat-list > .agent-chat-empty.is-loading {
-  animation: agent-chat-loading-note 0s linear 400ms both;
-}
-
-@keyframes agent-chat-loading-note {
-  from {
-    visibility: hidden;
-  }
-  to {
-    visibility: visible;
-  }
 }
 
 /* The composer lines up with the wide transcript (AgentHistoryChat.css).

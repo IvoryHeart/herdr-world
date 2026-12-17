@@ -4,7 +4,7 @@
 
 **Surfaces:**
 
-- Needs you badge, hidden-page title, toasts and supported app badges share attention counts.
+- Needs you badge, hidden-page title, toasts and supported app badges share attention counts. Toasts read in plain words (#1847): `NoticeDetail` (`web/src/components/NoticeContent.tsx`) shows `plainError` (`web/src/plainErrors.ts`) of a notice's detail; an RPC code and the host the action ran on (`Notice.hostLabel`, set by the store's failure notice) wait under **Details**, with **Copy**. Add a new known reason or code to `plainErrors.ts`, not to a caller.
 - OS/Web Push notifications open their exact target; outside-filter targets offer explicit Reveal.
 - Settings manages device sounds, motifs and class timbres; Inspector and Group controls set interest.
 - TUI/core carry qualified sender/terminal metadata; missing sender claims stay unknown.
@@ -19,6 +19,7 @@
 
 **Code:**
 
+- `web/src/components/NoticeContent.tsx`, `web/src/plainErrors.ts`, `web/src/store.ts` (failure notice: `hostLabel`)
 - `web/src/chimes/`
 - `server/src/notifications/`
 - `shared/chimes.ts`
@@ -36,6 +37,7 @@
 
 **Tests:**
 
+- `web/src/components/NoticeContent.test.tsx`, `web/src/plainErrors.test.ts`
 - `shared/chimes.test.ts`
 - `web/src/chimes/player.test.ts`
 - `web/src/chimes/chimeHost.test.ts`

@@ -1,11 +1,8 @@
-import { ExternalLink, Package, Paperclip } from "lucide-react";
+import { Package, Paperclip } from "lucide-react";
 import { useEffect, useState } from "react";
 import { harnessName } from "../../../../shared/harnessLabels";
 import { bridge } from "../../api";
-import {
-  ARTEFACT_KIND_LABELS,
-  type ShelvedArtefact,
-} from "../../../../shared/agentArtefacts";
+import type { ShelvedArtefact } from "../../../../shared/agentArtefacts";
 import {
   artefactShelfState,
   requestArtefactShelf,
@@ -58,15 +55,19 @@ export function useChatMade(
   };
 }
 
-const openIn = (artefact: ShelvedArtefact, artefactId?: string) =>
+const openIn = (artefact: ShelvedArtefact) =>
   openMemoryLibrary({
     connectionId: artefact.made_by.connection_id,
     agentId: artefact.made_by.pane_id,
     wing: "artefacts",
-    ...(artefactId ? { artefactId } : {}),
   });
 
-/** Chat's "Made" summary: the count and latest ones, opening the Library. */
+/**
+ * Chat's "Made" summary: the count and latest ones, opening the Library.
+ * What an agent made is not a message, so Chat lists it here and in the
+ * Library, not as cards in the conversation (#1847); only a file a harness
+ * sent itself keeps its card there (`chatSentCards`).
+ */
 export function ChatMadeSummary({
   artefacts,
 }: {
@@ -174,37 +175,21 @@ function NativeSendCard({
   );
 }
 
-/** Each artefact as a small card at the time it was made, in its turn. */
-export function chatMadeCards({ artefacts, generation }: ChatMade) {
+/**
+ * The one thing Chat still places among its messages: a file a harness sent
+ * itself, at the time it sent it, since its Share to Chat lives there (#1837).
+ * Everything else it made is only in the Made line and the Library (#1847).
+ */
+export function chatSentCards({ artefacts, generation }: ChatMade) {
   return artefacts.flatMap((artefact) =>
-    artefact.made_at
+    artefact.made_at && artefact.evidence === "native_send"
       ? [
           {
             key: `made:${artefact.id}`,
             at: artefact.made_at,
-            node:
-              artefact.evidence === "native_send" ? (
-                <NativeSendCard artefact={artefact} generation={generation} />
-              ) : (
-                <div
-                  className={`chat-made-card${artefact.exists === false ? " is-gone" : ""}`}
-                  data-artefact-id={artefact.id}
-                >
-                  <span className="chat-made-kind">
-                    {ARTEFACT_KIND_LABELS[artefact.kind]}
-                  </span>
-                  <span className="chat-made-title" title={artefact.title}>
-                    {artefact.title}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openIn(artefact, artefact.id)}
-                    aria-label={`Open ${artefact.title} in the Library`}
-                  >
-                    Open <ExternalLink size={12} aria-hidden="true" />
-                  </button>
-                </div>
-              ),
+            node: (
+              <NativeSendCard artefact={artefact} generation={generation} />
+            ),
           },
         ]
       : [],

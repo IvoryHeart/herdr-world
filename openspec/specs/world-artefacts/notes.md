@@ -9,7 +9,7 @@
 - Picking one opens it in the Library's card: Markdown, text, images and PDFs; **Open in Files** (a file, opened in a live agent's Inspector, Files view) and **Open link** (a new tab).
 - Town's Library sign adds "N made". Settings and Cmd+K find the Library by "made", "artefacts" or "reports".
 - Desk cards, Town peeks and Chat show a **Made N** summary with the latest one or two titles; it switches to Town and opens the Library on that agent. Desk rows show "N made".
-- Chat shows each artefact as a small card (kind, title, Open) at the time it was made; Open opens it in the Library.
+- Chat shows only the **Made N** line; artefacts are not drawn as cards among the messages (#1847). The Library lists each one. The one exception is a file a harness sent itself (below), which keeps its card at the time it was sent.
 - A harness's native send-file call (Claude Code's SendUserFile, `SEND_FILE_TOOLS` in `server/src/agent/artefacts.ts`) is evidence `native_send` with the call's caption. Its Chat card says it was sent in that harness and offers **Share to Chat** (`world.shares.adopt`, [Chat notes](../world-surfaces/chat/notes.md)). Another harness's send-file tool joins `SEND_FILE_TOOLS`.
 - herdr-core agents show artefacts too: core answers `agent_quest.list`.
 - A host whose agents have all stopped keeps its Library while they made something: Town's sign reads "N made", the town center, Board, Settings and Cmd+K open it, and it shows only **Made by agents** (a note says memory shows again when an agent with memory starts; search looks through the made things only). A file is read through its maker's room, else any room World shows on that host.

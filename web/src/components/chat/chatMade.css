@@ -1,4 +1,4 @@
-/* Chat's "Made" summary and per-turn artefact cards (#1327). */
+/* Chat's "Made" summary (#1327); what an agent made is not a message. */
 .chat-made-summary {
   display: flex;
   align-items: center;
@@ -21,6 +21,8 @@
   white-space: nowrap;
 }
 
+/* A file a harness sent itself, the one card Chat keeps among its
+   messages (#1837). */
 .chat-made-card {
   display: inline-flex;
   align-items: center;
@@ -35,23 +37,11 @@
   font-size: 12px;
 }
 
-.chat-made-kind {
-  color: var(--muted);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .chat-made-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.chat-made-card.is-gone .chat-made-title {
-  text-decoration: line-through;
-  opacity: 0.7;
 }
 
 .chat-made-card button {
@@ -62,7 +52,6 @@
   padding: 2px 8px;
 }
 
-/* A file a harness's own send-file tool named (#1837). */
 .chat-made-sent {
   align-items: flex-start;
   border-left-color: var(--warning, var(--accent));

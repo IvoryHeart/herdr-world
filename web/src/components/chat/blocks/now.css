@@ -65,6 +65,29 @@
   min-width: 0;
 }
 
+/* The Now bar says the state in words beside its mark, so the mark never
+   stands alone; the task follows it (#1847). */
+.agent-chat-now-live .agent-chat-state-circle {
+  width: auto;
+  gap: 6px;
+}
+
+.agent-chat-now-live .agent-chat-state-word {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  color: var(--text-strong, var(--text));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.agent-chat-now-live .agent-chat-now-title::before {
+  content: "· ";
+  color: var(--muted);
+}
+
 /* A touch screen has no Esc key to hint at. */
 @media (pointer: coarse) {
   .agent-chat-stop kbd {

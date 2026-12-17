@@ -187,9 +187,11 @@ export function useComposerAttachments({
             );
             return;
           }
-          reportError(
-            error instanceof Error ? error.message : "File upload failed",
-          );
+          // Its failed row says why; repeat it only while another draft shows.
+          if (!binding && pickerUploadRef.current.draftKey !== key)
+            reportError(
+              error instanceof Error ? error.message : "File upload failed",
+            );
           throw error;
         } finally {
           finishTerminalComposerUpload(key);
