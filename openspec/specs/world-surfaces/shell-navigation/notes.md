@@ -46,9 +46,7 @@
 - Find: `web/src/world/spacesCore.test.ts`, `web/src/world/useSpacesCore.dom.test.ts`, `web/src/world/WorldNavigatorWorktree.browser.tsx` (core host rows), `web/src/world/worldCommandBox.test.tsx`, `web/src/commandBoxKey.dom.test.ts`, `web/src/foundTerminalReveal.dom.test.ts`; open: `server/src/features/open/open.test.ts`, `web/src/world/worldOpen.test.ts`
 - `web/src/systemBack.browser.tsx`; `web/src/systemBack.ts` caps World's own Back (removing guards, a reload's leftovers) at the Navigation API's `currentEntry.index`, because at its 50-entry cap Chrome prunes entries pushed without a gesture first, so a guard's depth can count entries that are gone (`web/src/systemBack.test.ts`)
 - `web/src/world/SharedViewCreation.browser.tsx` waits for the selected view's rendered effects, canonical URL and owned Back traversal before starting creation; creation must then preserve that route.
-- `web/src/world/runtimeGrouping.test.ts`
-- `web/src/world/navigatorGroups.test.ts`
-- `web/src/worldHosts.test.ts`
+- `web/src/world/runtimeGrouping.test.ts`, `web/src/world/navigatorGroups.test.ts`, `web/src/worldHosts.test.ts`
 - `server/src/terminal/runtime-grouping-*.test.ts`, `server/src/terminal/runtime-grouping-schedules.fixture.ts`
 - `server/src/terminal/settings-rpc.test.ts`
 
