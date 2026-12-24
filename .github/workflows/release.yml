@@ -88,7 +88,7 @@ jobs:
               done
             fi
           fi
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         id: release
         with:
           files: candidate/github/*
@@ -126,7 +126,7 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.validate.outputs.version }}
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
@@ -220,7 +220,7 @@ jobs:
       - name: Apply the exact tested product Formula and tap check
         if: steps.tap.outputs.merged != 'true'
         run: cp -R candidate/tap/. tap/
-      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         if: steps.tap.outputs.merged != 'true'
         with:
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
