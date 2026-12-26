@@ -16,6 +16,7 @@ type Row = Record<string, unknown>;
 /** One live agent's conversation as World published it. */
 export type PublishedConversation = {
   harness: string;
+  harness_folder?: string;
   state: "known" | "empty" | "unknown" | "conflict";
   /** `<harness>/<conversation ID>`. */
   item: string | null;
@@ -90,6 +91,7 @@ export function withPublishedSession(
   const harness = normalizeAgentName(String(row.agent ?? ""));
   const rest: Row = { ...row, [PUBLISHED_FIELD]: true };
   delete rest.agent_session;
+  delete rest.harness_folder;
   delete rest[PROCESS_UNKNOWN_FIELD];
   if ((!terminalId && !paneId) || !harness)
     return { ...rest, [PROCESS_UNKNOWN_FIELD]: WORLD_NOT_PUBLISHED };
@@ -102,6 +104,7 @@ export function withPublishedSession(
   // Another harness took the terminal since World published it.
   if (!published || published.harness !== harness)
     return { ...rest, [PROCESS_UNKNOWN_FIELD]: WORLD_NOT_PUBLISHED };
+  if (published.harness_folder) rest.harness_folder = published.harness_folder;
   const id =
     published.item?.startsWith(`${harness}/`) &&
     (published.state === "known" || published.state === "empty")

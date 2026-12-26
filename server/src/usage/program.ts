@@ -56,7 +56,7 @@ keychain: service => new Promise(resolve => childProcess.execFile('/usr/bin/secu
 (error, stdout) => resolve(error || typeof stdout !== 'string' ? null : stdout.trim() || null))) };
 const cache = { files: new Map(), sessions: new Map() };
 const ports = { fs, home: os.homedir(), env: process.env, join: path.join, resolve: path.resolve,
-folders:()=>discover({home:ports.home,env:ports.env,platform:process.platform},rules,resolver),
+folders:({hostId,agentRoots})=>discover({hostId,agentRoots,home:ports.home,env:ports.env,platform:process.platform},rules,resolver),
 account: (harness, root, now,isDefault) => readAccount(harness, root, {...accountPorts,isDefault}, now),
 hash: value => crypto.createHash('sha256').update(value).digest('hex'),
 decompress: typeof Bun !== 'undefined' ? boundedDecompress :

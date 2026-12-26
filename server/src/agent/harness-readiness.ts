@@ -50,12 +50,12 @@ export const resolveExecutable = (spec: HarnessSpec) => [
 ];
 
 /** One bounded POSIX probe. A section end distinguishes absence from truncation. */
-function readinessScript(kinds: string[]) {
+function readinessScript(kinds: string[], variable?: string) {
   return kinds
     .map((kind) => {
       const spec = harnessSpec(kind);
       const status = spec.status
-        ? `out=$("$b" ${spec.status.args.map(q).join(" ")} 2>&1 </dev/null); code=$?; if [ "$(printf '%s' "$out" | wc -c)" -gt 4000 ]; then echo '@@truncated'; else printf '%s\\n' "$out"; fi; printf '\\n@@exit %s\\n' "$code";`
+        ? `out=$(${variable ? variable + '="$1" ' : ""}"$b" ${spec.status.args.map(q).join(" ")} 2>&1 </dev/null); code=$?; if [ "$(printf '%s' "$out" | wc -c)" -gt 4000 ]; then echo '@@truncated'; else printf '%s\\n' "$out"; fi; printf '\\n@@exit %s\\n' "$code";`
         : "";
       return [
         `echo "@@kind ${kind}"`,
@@ -270,4 +270,26 @@ export async function openHarnessLogin(
     terminal_id: terminalId,
     command,
   };
+}
+
+/** Only the registry selects the variable. Its value is always a positional argument. */
+export async function folderSignIn(
+  runner: Pick<import("./harness-access").HarnessRunner, "exec">,
+  id: string,
+  path: string,
+): Promise<"yes" | "no" | "unknown"> {
+  const name = harnessEntry(id).folders?.home.variables[0];
+  if (!name || !/^[A-Z_]+$/.test(name) || !harnessSpec(id).status)
+    return "unknown";
+  try {
+    const out = await runner.exec(
+      ["sh", "-c", readinessScript([id], name), "_", path],
+      20000,
+    );
+    const logged =
+      out.code === 0 ? readReadiness([id], out.stdout, 0)[0]?.logged_in : null;
+    return logged === true ? "yes" : logged === false ? "no" : "unknown";
+  } catch {
+    return "unknown";
+  }
 }

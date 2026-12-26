@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { HarnessFolderCache } from "../world/harness-folders";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { homedir } from "node:os";
@@ -169,7 +171,12 @@ export function folderResolver(
           .update((ctx.hostId ?? "local") + real)
           .digest("hex")
           .slice(0, 12),
-        label: candidate === standard ? "default" : label || suffix || "custom",
+        label:
+          candidate === standard
+            ? "default"
+            : !inside
+              ? "custom"
+              : label || suffix || "custom",
         default: candidate === standard,
         display: inside ? (relative ? "~/" + relative : "~") : "",
         found_by: [reason],
@@ -301,7 +308,9 @@ export function candidateFolders(
   data = false,
 ) {
   const facts = harnessEntry(id).folders;
-  return facts ? resolver.folders(facts, ctx, data) : [];
+  return facts
+    ? resolver.folders(facts, scoped(id, ctx, data && !!facts.data), data)
+    : [];
 }
 export function folderPaths(id: string, ctx = localContext(), data = false) {
   const found = candidateFolders(id, ctx, data);
@@ -326,7 +335,11 @@ export async function hostFoldersFor(
   const facts = harnessEntry(id).folders;
   if (!facts || ctx.platform === "win32") return [];
   const remote = folderResolver(path.posix, createHash, fs);
-  const it = remote.candidates(facts, ctx, data);
+  const it = remote.candidates(
+    facts,
+    scoped(id, ctx, data && !!facts.data),
+    data,
+  );
   async function run(argv: string[]) {
     const result = await shell.exec(argv, 3000);
     return result.code === 0 ? result.stdout.toString().replace(/\n$/, "") : "";
@@ -412,4 +425,33 @@ export async function hostPaths(
   return rows.length
     ? rows.map((row) => row.path)
     : [configuredHome(id, ctx, data)];
+}
+
+// A read can span several adapters. Scope its candidate order to this
+// connection and publication, including across overlapping Chat requests.
+const activeFolders = new AsyncLocalStorage<{
+  cache: HarnessFolderCache;
+  preferred?: string;
+}>();
+export function withAgentFolders<T>(
+  cache: HarnessFolderCache | undefined,
+  preferred: string | undefined,
+  read: () => T,
+): T {
+  return cache ? activeFolders.run({ cache, preferred }, read) : read();
+}
+export function preferredRoot(path: string) {
+  const active = activeFolders.getStore();
+  if (!active?.preferred) return false;
+  const root = active.cache.pathFor(active.preferred);
+  return !!root && path.startsWith(root + "/");
+}
+function scoped(id: string, ctx: FolderContext, data: boolean) {
+  const active = activeFolders.getStore();
+  return !active || ctx.agents
+    ? ctx
+    : {
+        ...ctx,
+        agents: active.cache.paths(harnessEntry(id).id, active.preferred, data),
+      };
 }

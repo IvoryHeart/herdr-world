@@ -158,6 +158,7 @@ export type WorldConnectionSnapshot = {
  * in the store and are not published.
  */
 export type WorldAgentEntry = {
+  harness_folder?: string | null;
   agent_id: string;
   state: "live" | "away" | "unresolved" | "ended";
   harness: string;

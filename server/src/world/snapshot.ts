@@ -1,3 +1,4 @@
+import { withFolderLabels } from "./harness-folders";
 import { groupHostSnapshots } from "./host-snapshots";
 import { HostInvalidations } from "./snapshot-invalidation";
 import type {
@@ -363,10 +364,16 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     }
     const newest = this.newest(gathered, priorities);
     const attributed = this.publication?.attribute?.(newest);
-    const connections = attributed?.connections ?? newest;
+    const derived = this.publication?.derive?.(published, newest);
+    const inventory = derived?.harnesses ?? published.harnesses;
+    const connections = withFolderLabels(
+      attributed?.connections ?? newest,
+      attributed?.agents,
+      Array.isArray(inventory) ? inventory : undefined,
+    );
     return {
       ...published,
-      ...this.publication?.derive?.(published, newest),
+      ...derived,
       ...(attributed ? { agents: attributed.agents } : {}),
       revision,
       observed_at: this.now(),

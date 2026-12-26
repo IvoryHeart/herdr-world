@@ -1,4 +1,4 @@
-import { folderPaths, sessionRoots } from "./harness-folders";
+import { folderPaths, sessionRoots, withAgentFolders } from "./harness-folders";
 import { existsSync, statSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 
@@ -657,12 +657,17 @@ export async function resolveAgentSessionInfo(
     };
   }
 
-  const file = await sessionFileFor(
-    agent,
-    resolvedSession,
-    cwd,
-    files,
-    context,
+  const preferred = stringValue(agentInfo?.harness_folder);
+  const file = await withAgentFolders(files.folderCache, preferred, () =>
+    sessionFileFor(
+      agent,
+      resolvedSession,
+      cwd,
+      files,
+      preferred
+        ? { ...context, pathCache: new Map(), successorChecked: new Map() }
+        : context,
+    ),
   );
   if (!file) {
     return {

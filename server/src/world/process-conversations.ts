@@ -1,3 +1,5 @@
+import { harnessEntry } from "../../../shared/harnessRegistry";
+import { withAgentFolders } from "../agent/harness-folders";
 /**
  * The conversation an agent's own process names (world-agent-identity
  * 2.2–2.3). Conversations belong to the harness, not the runtime: a runtime
@@ -50,7 +52,7 @@ import type {
 type Row = Record<string, unknown>;
 
 /** What a terminal's process says about its conversation. */
-export type ProcessClaim =
+export type ProcessClaim = (
   | {
       /** `empty`: the harness has saved no turn yet (a Codex lock alone). */
       state: "known" | "empty";
@@ -61,7 +63,8 @@ export type ProcessClaim =
        */
       source?: "launch" | typeof DIRECTORY_SOURCE;
     }
-  | { state: "unknown"; reason: string };
+  | { state: "unknown"; reason: string }
+) & { harness_folder?: string };
 
 /**
  * What a runtime says runs in front of one terminal: the only part of a
@@ -105,8 +108,38 @@ export async function readProcessClaim(
   files: AgentSessionFileAccess | undefined,
   harness: string,
   folder?: AgentFolder,
+  terminal?: string,
 ): Promise<ProcessClaim> {
-  const claim = await readFront(front, files, harness);
+  let key: string | null = null;
+  let stillCurrent = () => true;
+  const reader = files?.processFolders;
+  const cache = files?.folderCache;
+  const observe =
+    terminal && reader && cache
+      ? async (pid: number, unchanged: () => boolean) => {
+          stillCurrent = unchanged;
+          key = await cache.observe(
+            reader,
+            terminal,
+            harnessEntry(harness).id,
+            pid,
+            unchanged,
+          );
+          return key;
+        }
+      : undefined;
+  const claim = await readFront(front, files, harness, observe);
+  const result = await withAgentFolders(cache, key ?? undefined, () =>
+    withDirectory(claim, files, harness, folder),
+  );
+  return key && stillCurrent() ? { ...result, harness_folder: key } : result;
+}
+async function withDirectory(
+  claim: ProcessClaim,
+  files: AgentSessionFileAccess | undefined,
+  harness: string,
+  folder?: AgentFolder,
+): Promise<ProcessClaim> {
   if (
     claim.state !== "unknown" ||
     !DIRECTORY_SESSION_HARNESSES.has(harness) ||
@@ -134,8 +167,9 @@ async function readFront(
   front: () => Promise<Front>,
   files: AgentSessionFileAccess | undefined,
   harness: string,
+  observe?: (pid: number, unchanged: () => boolean) => Promise<string | null>,
 ): Promise<ProcessClaim> {
-  if (!PROCESS.has(harness))
+  if (!PROCESS.has(harness) && !observe)
     return {
       state: "unknown",
       reason: `${harness} keeps no process record World reads`,
@@ -152,7 +186,8 @@ async function readFront(
       typeof item?.pid === "number" &&
       Number.isSafeInteger(item.pid) &&
       item.pid > 1 &&
-      (harnessOfArgv(item.argv) ?? harnessName(item.name)) === harness,
+      (harnessOfArgv(item.argv) ?? harnessName(item.name)) ===
+        harnessEntry(harness).id,
   );
   if (!foreground.length)
     return { state: "unknown", reason: `no ${harness} process in front` };
@@ -162,9 +197,15 @@ async function readFront(
       reason: `several ${harness} processes in front`,
     };
   const process = foreground[0]!;
+  const preferred = await observe?.(
+    process.pid as number,
+    seen.unchanged ?? (() => true),
+  );
   const session =
     RECORDS.has(harness) && files
-      ? await processSession(harness, process, files).catch(() => undefined)
+      ? await withAgentFolders(files.folderCache, preferred ?? undefined, () =>
+          processSession(harness, process, files),
+        ).catch(() => undefined)
       : undefined;
   if (seen.unchanged && !seen.unchanged())
     return {
@@ -208,6 +249,7 @@ function claimOf(
 }
 
 type Entry = {
+  identity: string;
   at: number;
   /** The terminal's listing when this was read; a change reads again. */
   token: string;
@@ -222,15 +264,18 @@ type Entry = {
  */
 export function createProcessConversations(deps: {
   now(): number;
+  observeFolders?: boolean;
   /** The connection's read, if the connection is a current one. */
   reader(
     connectionId: string,
     generation: number,
+    terminals: Set<string>,
   ):
     | ((
         paneId: string,
         harness: string,
         folder?: AgentFolder,
+        terminal?: string,
       ) => Promise<ProcessClaim>)
     | null;
   isCurrent(connectionId: string, generation: number): boolean;
@@ -246,7 +291,15 @@ export function createProcessConversations(deps: {
     generation: number,
     panes: readonly Row[],
   ): Map<string, ProcessClaim> => {
-    const read = deps.reader(connectionId, generation);
+    const read = deps.reader(
+      connectionId,
+      generation,
+      new Set(
+        panes.flatMap((p) =>
+          text(p.agent) && text(p.terminal_id) ? [String(p.terminal_id)] : [],
+        ),
+      ),
+    );
     const found = new Map<string, ProcessClaim>();
     if (!read) {
       entries.delete(connectionId);
@@ -278,7 +331,13 @@ export function createProcessConversations(deps: {
       // Other harnesses keep no process record, and launch arguments and
       // folders are read only while the runtime reports nothing: its report
       // stands.
-      if (!READ.has(harness) || (!RECORDS.has(harness) && pane.agent_session))
+      if (
+        (!READ.has(harness) || (!RECORDS.has(harness) && pane.agent_session)) &&
+        !(
+          deps.observeFolders &&
+          harnessEntry(harness).folders?.home.variables.length
+        )
+      )
         continue;
       const folder: AgentFolder | undefined = DIRECTORY_SESSION_HARNESSES.has(
         harness,
@@ -298,12 +357,22 @@ export function createProcessConversations(deps: {
         // reads again at once.
         pane.core_recipient ?? null,
       ]);
-      const entry: Entry = previous?.get(key(terminal)) ?? {
-        at: Number.NEGATIVE_INFINITY,
-        token,
-        claim: null,
-        reading: false,
-      };
+      const identity = JSON.stringify([
+        paneId,
+        harness,
+        pane.core_recipient ?? null,
+      ]);
+      const old = previous?.get(key(terminal));
+      const entry: Entry =
+        old?.token === token
+          ? old
+          : {
+              at: Number.NEGATIVE_INFINITY,
+              token,
+              identity,
+              claim: old?.identity === identity ? old.claim : null,
+              reading: false,
+            };
       current.set(key(terminal), entry);
       if (entry.claim) found.set(terminal, entry.claim);
       if (
@@ -314,7 +383,7 @@ export function createProcessConversations(deps: {
       entry.reading = true;
       entry.token = token;
       entry.at = now;
-      const done: Promise<void> = read(paneId, harness, folder)
+      const done: Promise<void> = read(paneId, harness, folder, terminal)
         .catch(
           (): ProcessClaim => ({
             state: "unknown",
@@ -346,7 +415,16 @@ export function createProcessConversations(deps: {
       while (running.size) await Promise.all(running);
     },
     /** The newest claim for a seat, for the published conversation. */
-    claim(connectionId: string, terminalId: string): ProcessClaim | null {
+    claim(
+      connectionId: string,
+      terminalId: string,
+      generation?: number,
+    ): ProcessClaim | null {
+      if (generation !== undefined)
+        return (
+          entries.get(connectionId)?.get(generation + "\u0000" + terminalId)
+            ?.claim ?? null
+        );
       for (const [key, entry] of entries.get(connectionId) ?? [])
         if (key.endsWith(`\u0000${terminalId}`)) return entry.claim;
       return null;

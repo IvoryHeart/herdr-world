@@ -66,7 +66,7 @@
       "move": "Claude and Codex prompt and menu parsers; per-adapter prompt readers"
     },
     "server/src/agent/process-file-evidence.ts": {
-      "lines": 4,
+      "lines": 3,
       "move": "Claude config folder and process records; the Claude adapter's process-evidence hook"
     },
     "server/src/agent/process-session.ts": {
@@ -290,7 +290,7 @@
       "move": "codex_prefixes field; a generic per-harness reader input"
     },
     "server/src/usage/collector.ts": {
-      "lines": 26,
+      "lines": 25,
       "move": "session-log folders and env vars per harness; usage reader adapters"
     },
     "server/src/usage/context-window.ts": {
@@ -310,7 +310,7 @@
       "move": "limit source literals per harness; sources declared by usage adapters"
     },
     "server/src/usage/service.ts": {
-      "lines": 12,
+      "lines": 11,
       "move": "per-harness sign-in wording and Codex ids; usage adapters"
     },
     "server/src/usage/validation.ts": {

@@ -1,3 +1,9 @@
+import { withAgentFolders, preferredRoot } from "./harness-folders";
+import {
+  processFolderReader,
+  type ProcessFolderReader,
+} from "./process-folder";
+import type { HarnessFolderCache } from "../world/harness-folders";
 import { commandHostShell, type HostShell } from "../host-access/host";
 import { processFileEvidence } from "./process-file-evidence";
 import { runtimeSessionFiles } from "./runtime-session-files";
@@ -28,6 +34,8 @@ type RunBinaryProcessWithTimeout = (
 ) => Promise<{ code: number; stdout: Buffer; stderr: string }>;
 
 export type AgentSessionFileAccess = {
+  processFolders?: ProcessFolderReader;
+  folderCache?: HarnessFolderCache;
   remote: boolean;
   /**
    * The transcript host's clock minus this service's, within
@@ -144,6 +152,7 @@ async function findLocalCodexSession(id: string) {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
+    if (found && preferredRoot(found)) break;
   }
   return found ? localSessionFile(found) : null;
 }
@@ -282,6 +291,9 @@ export function createAgentSessionFileAccess(args: {
       variables: async (names) =>
         Object.fromEntries(names.map((name) => [name, process.env[name]])),
     };
+    local.listCensusFiles = () =>
+      withAgentFolders(local.folderCache, undefined, listLocalCensusFiles);
+    local.processFolders = processFolderReader(localShell, true);
     const evidence = processFileEvidence(localShell);
     local.findClaudeSessionForProcess = async (pid) =>
       claudeProcessSession(pid, await evidence.claudeRecord(pid));
