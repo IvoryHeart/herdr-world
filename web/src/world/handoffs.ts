@@ -12,8 +12,7 @@ import { deskReviewStop } from "../../../shared/deskState";
 
 /** Aggregate reads resolve the immutable owner of each observed leaf. */
 export type DeskClients =
-  | ConnectionClient
-  | ((leaf: WorldLeafObject) => ConnectionClient);
+  ConnectionClient | ((leaf: WorldLeafObject) => ConnectionClient);
 
 export function deskScope(clients: DeskClients): string {
   return typeof clients === "function" ? "aggregate" : clients.connectionId;

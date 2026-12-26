@@ -6,9 +6,6 @@ import type {
 import type { ConnectionId, ConnectionStatus } from "../connections/types";
 import type { WorldHost } from "../../../shared/hosts";
 
-/** Which runtime a World connection observes. Absent means Herdr (TUI). */
-export type WorldRuntimeKind = "herdr" | "herdr-core";
-
 export type WorldRuntimeStatus = ConnectionStatus & {
   runtime?: "herdr-core";
 };

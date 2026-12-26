@@ -1,7 +1,6 @@
 /** A sender is an explicit Herdr claim, never inferred from a target or focus. */
 export type NotificationSender =
-  | { known: false }
-  | { known: true; agent: string };
+  { known: false } | { known: true; agent: string };
 
 export function notificationSender(
   agent: string | null | undefined,

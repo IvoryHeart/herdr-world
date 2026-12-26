@@ -48,7 +48,7 @@ test.skipIf(!chrome)(
         if (path === "/") {
           pageRequested.resolve();
           return new Response(
-            '<head><link rel="stylesheet" href="/useSpacesTabWindowArrangement.browser.css"></head><body><div id="root"></div><script src="/useSpacesTabWindowArrangement.browser.js"></script></body>',
+            '<head><link rel="stylesheet" href="/useSpacesTabWindowArrangement.browser.css"></head><body><div id="root"></div><script type="module" src="/useSpacesTabWindowArrangement.browser.js"></script></body>',
             { headers: { "Content-Type": "text/html" } },
           );
         }

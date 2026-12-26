@@ -17,8 +17,7 @@ export interface BuildFreshness {
 }
 
 export type ReloadOffer =
-  | { kind: "build"; loaded: string; served: string }
-  | { kind: "chunk" };
+  { kind: "build"; loaded: string; served: string } | { kind: "chunk" };
 
 /** Re-check while visible; reconnects and refocus check sooner. */
 export const BUILD_CHECK_INTERVAL_MS = 5 * 60 * 1000;

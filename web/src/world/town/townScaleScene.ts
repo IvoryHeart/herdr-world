@@ -71,12 +71,7 @@ const HARNESSES = ["claude", "codex", "pi"] as const;
  * `blocked` (the agent waits for a person); their task summaries differ.
  */
 export type TownScaleState =
-  | "working"
-  | "asking"
-  | "blocked"
-  | "done"
-  | "idle"
-  | "unknown";
+  "working" | "asking" | "blocked" | "done" | "idle" | "unknown";
 
 /** Cumulative weights out of 100 for an agent's state. */
 const MIX: readonly [TownScaleState, number][] = [

@@ -128,13 +128,14 @@
   },
   "overrides": {
     "cross-spawn": "7.1.2",
-    "highlight.js": "11.12.0",
-    "undici": "8.14.0",
-    "minimatch": "11.0.10"
+    "highlight.js": "11.13.0",
+    "undici": "8.14.1",
+    "minimatch": "11.0.20"
   },
   "packageManager": "bun@1.4.4",
   "patchedDependencies": {
-    "@earendil-works/pi-coding-agent@1.7.0": "patches/@earendil-works%2Fpi-coding-agent@1.7.0.patch",
+    "jsdom@31.3.0": "patches/jsdom@31.3.0.patch",
+    "@earendil-works/pi-coding-agent@1.10.0": "patches/@earendil-works%2Fpi-coding-agent@1.10.0.patch",
     "react-dom@19.3.1": "patches/react-dom@19.3.1.patch",
     "@pierre/theming@1.0.2": "patches/@pierre%2Ftheming@1.0.2.patch"
   }

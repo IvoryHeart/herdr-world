@@ -68,12 +68,7 @@ export type PlacedEntity = Extract<
  * or an agent's identity choice (`AgentField`, world-agent-identity 9.1).
  */
 export type WorldCommandField =
-  | "name"
-  | "pinned"
-  | AppearanceField
-  | "placement"
-  | "order"
-  | AgentField;
+  "name" | "pinned" | AppearanceField | "placement" | "order" | AgentField;
 
 /**
  * The user's identity choices for a live agent (world-agent-identity 9.1):

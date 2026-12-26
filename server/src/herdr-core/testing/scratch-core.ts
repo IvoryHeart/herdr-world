@@ -70,6 +70,8 @@ export class ScratchCore {
     // Ready when core answers a hello on its socket.
     const startupDeadline = Date.now() + 5000;
     while (Date.now() < startupDeadline) {
+      if (this.serve.exitCode !== null || this.serve.signalCode !== null)
+        throw new Error("scratch core exited before hello");
       try {
         const client = await CoreClient.open(
           await connectUnixStream(resolveLocalCoreEndpoint(this.stateDir)),

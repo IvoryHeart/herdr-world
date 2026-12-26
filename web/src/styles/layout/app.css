@@ -1051,11 +1051,11 @@ html:not([data-layout="mobile"])
   }
 
   .body:is(
-      .mobile-view-files,
-      .mobile-view-changes,
-      .mobile-view-commits,
-      .mobile-view-history
-    ):not(.has-workspace-surface-inspector) {
+    .mobile-view-files,
+    .mobile-view-changes,
+    .mobile-view-commits,
+    .mobile-view-history
+  ):not(.has-workspace-surface-inspector) {
     .workspace-terminal-surface {
       display: none;
     }

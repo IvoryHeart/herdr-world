@@ -379,11 +379,7 @@ function paintFlag(color: string, shape: "flag" | "pennant") {
 /* ---------- crates ---------- */
 
 export type TownCrateState =
-  | "ready"
-  | "failing"
-  | "waiting"
-  | "unknown"
-  | "draft";
+  "ready" | "failing" | "waiting" | "unknown" | "draft";
 
 const CRATE_WOOD = "#c8915a";
 const CRATE_LID = "#dcae7a";

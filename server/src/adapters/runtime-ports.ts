@@ -155,7 +155,7 @@ export function terminalStreamVerb(method: string): TerminalStreamVerb | null {
   }
 }
 /** The viewer owns an independent attachment; its runtime owns final disposal. */
-export type TerminalStreams<Viewer> = {
+type TerminalStreams<Viewer> = {
   dispatch(
     viewer: Viewer,
     id: string,

@@ -133,10 +133,7 @@ export type MemoryEntry = {
 };
 /** A file's load for one harness, or refused. */
 export type MemoryLoadMode =
-  | MemorySource["load"]
-  | "shadowed"
-  | "empty"
-  | "refused";
+  MemorySource["load"] | "shadowed" | "empty" | "refused";
 /**
  * What one observed agent with a memory adapter would load next, by kind
  * (shared/memoryReaders.ts). Hidden, empty and refused files are listed with

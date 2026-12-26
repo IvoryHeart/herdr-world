@@ -21,11 +21,7 @@ type HerdrCall = (
 
 /** @internal */
 export type CheckoutState =
-  | "missing"
-  | "clean"
-  | "dirty"
-  | "residual"
-  | "unknown";
+  "missing" | "clean" | "dirty" | "residual" | "unknown";
 
 interface WorktreeRemovalCleanup {
   terminated_processes: number;

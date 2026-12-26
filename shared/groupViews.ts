@@ -17,12 +17,7 @@ export type GroupWorkSources = {
 export type GroupDeskRef = { connection_id: string; tab_id: string };
 export type GroupViewRef = GroupRef | GroupDeskRef;
 export type GroupStatus =
-  | "needs_you"
-  | "failed"
-  | "working"
-  | "finished"
-  | "quiet"
-  | "unknown";
+  "needs_you" | "failed" | "working" | "finished" | "quiet" | "unknown";
 export const GROUP_STATUS_LABELS: Record<GroupStatus, string> = {
   needs_you: "needs you",
   failed: "failed",

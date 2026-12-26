@@ -699,8 +699,7 @@ export function orderShown(entity: OrderedEntity): string[] | undefined {
 }
 
 export type OrderOutcome =
-  | { status: "moved" }
-  | { status: "refused"; reason: string; message: string };
+  { status: "moved" } | { status: "refused"; reason: string; message: string };
 
 /**
  * Change a host's room order or a room's desk order through World.

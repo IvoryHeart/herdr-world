@@ -11,8 +11,7 @@ import { shQuote } from "../utils/process-utils";
  * here holds the server's life.
  */
 export type IdeHostTarget =
-  | { kind: "local" }
-  | { kind: "ssh"; destination: string };
+  { kind: "local" } | { kind: "ssh"; destination: string };
 
 export type IdeHostResult = {
   /** Null when it timed out or could not run. */

@@ -108,8 +108,7 @@ export type IdeRefusal = {
 };
 
 export type IdeOpenResult =
-  | { ok: true; instance: IdeInstance }
-  | { ok: false; refusal: IdeRefusal };
+  { ok: true; instance: IdeInstance } | { ok: false; refusal: IdeRefusal };
 
 export type IdeOpenRequest = {
   provider?: IdeProviderId;

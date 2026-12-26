@@ -112,8 +112,7 @@ function paneOf(value: unknown): PaneRow {
   return result.pane;
 }
 export type TokenWrite =
-  | SettingTokens
-  | ((pane: PaneRow) => SettingTokens | Promise<SettingTokens>);
+  SettingTokens | ((pane: PaneRow) => SettingTokens | Promise<SettingTokens>);
 export async function writeTerminalTokens(
   lease: SettingsLease,
   paneId: string,
