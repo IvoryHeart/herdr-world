@@ -55,6 +55,7 @@ async function registerDomTests() {
   let geometryReads = 0;
   let composerHeight = 150;
   let pickerHeight = 0;
+  let stackHidden = false;
   let composerHidden = false;
   let composerOpen = false;
   let assistant = false;
@@ -163,6 +164,14 @@ async function registerDomTests() {
         return geometry(this);
       },
     },
+    getClientRects: {
+      configurable: true,
+      value() {
+        return stackHidden && this.closest(".mobile-controls-stack")
+          ? []
+          : [geometry(this)];
+      },
+    },
     setPointerCapture: { configurable: true, value() {} },
   });
   for (const [key, value] of Object.entries({
@@ -189,7 +198,8 @@ async function registerDomTests() {
         composerHidden && element.closest(".terminal-composer")
           ? "hidden"
           : "visible",
-      bottom: `${normalBottom(element)}px`,
+      // WebKit can keep a hidden element's old `bottom` when the offset moves.
+      bottom: `${normalBottom(element) - (stackHidden ? offset() : 0)}px`,
     }),
     IS_REACT_ACT_ENVIRONMENT: true,
   })) {
@@ -300,6 +310,7 @@ async function registerDomTests() {
     viewport.offsetTop = 0;
     composerHeight = 150;
     pickerHeight = 0;
+    stackHidden = false;
     composerHidden = false;
     composerOpen = false;
     assistant = false;
@@ -400,6 +411,23 @@ async function registerDomTests() {
       expect(saves).toEqual([]);
     });
   }
+
+  test("a hidden stack with a stale WebKit position is not measured", async () => {
+    scale = 1;
+    await mount();
+    stackHidden = true;
+    composerOpen = true;
+    await render();
+    for (const height of [560, 420, 330, 659, 330]) {
+      await resize(height);
+      await observeResize();
+      expect(offset()).toBe(0);
+    }
+    stackHidden = false;
+    await resize(600);
+    expectAboveDock();
+    expect(saves).toEqual([]);
+  });
 
   test("Direct keyboard bounds lift the stack without a Composer", async () => {
     scale = 1;
