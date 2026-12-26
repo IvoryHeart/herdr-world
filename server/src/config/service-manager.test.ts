@@ -157,7 +157,7 @@ describe("service definition rendering", () => {
 });
 
 describe("service commands", () => {
-  test("installs and starts a systemd user service", () => {
+  test("installs and starts a systemd user service with interactive login output", () => {
     if (process.platform === "win32") return;
     const homeDir = tempHome();
     const commands: Array<{ argv: string[]; quiet: boolean }> = [];
@@ -175,6 +175,7 @@ describe("service commands", () => {
         return 0;
       },
       getLanIPs: () => ["192.0.2.23"],
+      stdoutIsTTY: true,
       log: (message) => logs.push(message),
     });
 
@@ -224,6 +225,84 @@ describe("service commands", () => {
       `LAN: http://192.0.2.23:8787/?token=${token}`,
     );
   });
+
+  for (const platform of ["linux", "darwin"]) {
+    test(`keeps tokens out of non-interactive ${platform} install output`, () => {
+      const homeDir = tempHome();
+      const logs: string[] = [];
+      const code = runServiceCommand(["service", "install"], {
+        runtime: {
+          platform,
+          homeDir,
+          execPath: "/opt/herdr-world-test/bin/herdr-world",
+          argv: ["/opt/herdr-world-test/bin/herdr-world"],
+          uid: 1000,
+        },
+        runCommand: () => 0,
+        getLanIPs: () => ["192.0.2.23", "192.0.2.24"],
+        stdoutIsTTY: false,
+        log: (message) => logs.push(message),
+      });
+
+      expect(code).toBe(0);
+      const tokenPath = join(homeDir, ".config", "herdr-world", "auth-token");
+      const token = readFileSync(tokenPath, "utf8").trim();
+      expect(token).toMatch(/^[a-f0-9]{64}$/);
+      const output = logs.join("\n");
+      expect(output).not.toContain(token);
+      expect(output).not.toContain("Login token:");
+      expect(output).not.toContain("?token=");
+      expect(logs).toContain(`Token file: ${tokenPath}`);
+      expect(logs).toContain("Open: http://localhost:8787");
+      expect(logs).toContain("LAN: http://192.0.2.23:8787");
+      expect(logs).toContain("LAN: http://192.0.2.24:8787");
+    });
+  }
+
+  for (const existing of [false, true]) {
+    test(`prepares ${existing ? "existing" : "new"} launchd logs owner-only before bootstrap`, () => {
+      if (process.platform === "win32") return;
+      const homeDir = tempHome();
+      const paths = resolveServicePaths("launchd", homeDir);
+      const logPaths = [paths.stdoutLog!, paths.stderrLog!];
+      if (existing) {
+        for (const path of logPaths) {
+          mkdirSync(dirname(path), { recursive: true });
+          writeFileSync(path, "previous service output\n");
+          chmodSync(path, 0o644);
+        }
+      }
+      let bootstrapped = false;
+      const code = runServiceCommand(["service", "install"], {
+        runtime: {
+          platform: "darwin",
+          homeDir,
+          execPath: "/opt/herdr-world-test/bin/herdr-world",
+          argv: ["/opt/herdr-world-test/bin/herdr-world"],
+          uid: 1000,
+        },
+        runCommand: (argv) => {
+          if (argv[1] === "bootstrap") {
+            for (const path of logPaths) {
+              expect(statSync(path).mode & 0o777).toBe(0o600);
+              expect(readFileSync(path, "utf8")).toBe(
+                existing ? "previous service output\n" : "",
+              );
+            }
+            bootstrapped = true;
+          }
+          return 0;
+        },
+        getLanIPs: () => [],
+        stdoutIsTTY: false,
+        log: () => undefined,
+        error: () => undefined,
+      });
+
+      expect(code).toBe(0);
+      expect(bootstrapped).toBe(true);
+    });
+  }
 
   test("creates the login token in the service's own data folder", () => {
     if (process.platform === "win32") return;

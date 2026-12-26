@@ -150,6 +150,7 @@ describe("native TLS", () => {
               runCommand: (argv) =>
                 argv.includes("herdr-gui.service") ? 4 : 0,
               getLanIPs: () => ["192.0.2.10"],
+              stdoutIsTTY: true,
               log: (message) => logs.push(message),
             }),
           ).toBe(0);

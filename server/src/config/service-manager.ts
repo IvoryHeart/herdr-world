@@ -67,6 +67,7 @@ export interface ServiceCommandDependencies {
   runtime?: ServiceRuntime;
   runCommand?: RunCommand;
   getLanIPs?: () => string[];
+  stdoutIsTTY?: boolean;
   log?: (message: string) => void;
   error?: (message: string) => void;
 }
@@ -129,7 +130,8 @@ Usage:
 Linux uses a systemd user service. macOS uses a launchd LaunchAgent.
 Windows uses a per-user Task Scheduler task that starts at login.
 New services listen on 0.0.0.0 and use a generated login token by default.
-Install prints tokenized login URLs, preserves the platform-specific
+Install prints tokenized login URLs only to a terminal; otherwise it prints
+the token-file path and plain URLs. It preserves the platform-specific
 herdr-world.env file, and starts the service.
 Reload re-reads the service definition and restarts the process.
 Logs shows recent output (journalctl on Linux, ~/Library/Logs on macOS).
@@ -450,6 +452,7 @@ export function serviceTokenPath(
 function printServiceAccess(
   access: ServiceAccess,
   resolveLanIPs: () => string[],
+  stdoutIsTTY: boolean,
   log: (message: string) => void,
 ) {
   if (access.usesFixedPassword) {
@@ -457,18 +460,20 @@ function printServiceAccess(
     log(`Open: ${browserUrlFor(access.host, access.port, access.tls)}`);
     return;
   }
-  log(`Login token: ${access.token}`);
+  // Self-repair runs inside the service: stdout may be a log or the journal.
+  const token = stdoutIsTTY ? access.token : undefined;
+  if (stdoutIsTTY) log(`Login token: ${token}`);
   log(`Token file: ${access.tokenPath}`);
   log(
     `Open: ${withLoginToken(
       browserUrlFor(access.host, access.port, access.tls),
-      access.token,
+      token,
     )}`,
   );
   if (isAnyHost(access.host)) {
     for (const ip of resolveLanIPs()) {
       log(
-        `LAN: ${withLoginToken(`${access.tls ? "https" : "http"}://${ip}:${access.port}`, access.token)}`,
+        `LAN: ${withLoginToken(`${access.tls ? "https" : "http"}://${ip}:${access.port}`, token)}`,
       );
     }
   }
@@ -510,6 +515,7 @@ function installService(
   force: boolean,
   runCommand: RunCommand,
   resolveLanIPs: () => string[],
+  stdoutIsTTY: boolean,
   log: (message: string) => void,
 ): number {
   const binaryPath = ensureStandaloneBinary(runtime);
@@ -549,7 +555,14 @@ function installService(
   if (!access.usesFixedPassword) {
     access.token = loadOrCreateAuthToken(access.tokenPath!);
   }
-  if (paths.stdoutLog) mkdirSync(dirname(paths.stdoutLog), { recursive: true });
+  for (const logPath of [paths.stdoutLog, paths.stderrLog]) {
+    if (!logPath) continue;
+    mkdirSync(dirname(logPath), { recursive: true });
+    // Pre-create before launchd opens the file; also repair existing logs
+    // without truncating output from the job performing its own reinstall.
+    writeFileSync(logPath, "", { flag: "a", mode: 0o600 });
+    chmodSync(logPath, 0o600);
+  }
   const customSystemdExecStart =
     platform === "systemd"
       ? preservedSystemdExecStart(paths.definition, binaryPath)
@@ -618,7 +631,7 @@ function installService(
     if (customSystemdExecStart) {
       log(`Preserved custom ExecStart: ${customSystemdExecStart}`);
     }
-    printServiceAccess(access, resolveLanIPs, log);
+    printServiceAccess(access, resolveLanIPs, stdoutIsTTY, log);
   }
   return code;
 }
@@ -900,6 +913,7 @@ export function runServiceCommand(
         command.force,
         runCommand,
         dependencies.getLanIPs ?? getLanIPs,
+        dependencies.stdoutIsTTY ?? process.stdout.isTTY === true,
         log,
       );
     }
