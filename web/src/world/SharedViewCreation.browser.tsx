@@ -711,7 +711,7 @@ async function run() {
         "Return to Town",
       );
     };
-    // While the opening waits on Terminal for Chat it says so; Stay on
+    // While the opening waits on Terminal for Chat it says so; choosing
     // Terminal is a manual view choice, so a later readable Chat keeps it.
     const waitLine = () =>
       document.querySelector<HTMLElement>(
@@ -747,49 +747,82 @@ async function run() {
     );
     timedRoot.unmount();
     timedHost.remove();
-    await openAgent();
+    // Until its first read answers, the window is Chat's placeholders, never
+    // Terminal; a read that cannot open Chat then shows Terminal (#1847).
+    const views: string[] = [];
+    const viewWatch = new MutationObserver(() => {
+      const view = document
+        .querySelector(".workspace-inspector")
+        ?.getAttribute("data-view");
+      if (view && views.at(-1) !== view) views.push(view);
+    });
+    viewWatch.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-view"],
+    });
+    const heldRead = Promise.withResolvers<void>();
+    conversationBarrier = heldRead.promise;
+    const heldReads = conversationReads;
+    const selector =
+      '.town-view-shell .world-semantic-target[data-kind="agent"]';
+    await until(() => document.querySelector(selector), "Town agent target");
+    document.querySelector<HTMLButtonElement>(selector)!.click();
+    await until(
+      () =>
+        conversationReads > heldReads &&
+        document.querySelector(
+          '.workspace-inspector[data-view="history"] .chat-loading',
+        ),
+      "While its first read is out the window shows Chat's placeholders",
+    );
+    check(
+      !document.querySelector(".workspace-inspector .agent-chat") &&
+        !waitLine() &&
+        !document.querySelector(".workspace-inspector .terminal-loading"),
+      "The placeholders stand alone: no Chat read, no wait line, no loading text",
+    );
+    conversationBarrier = null;
+    heldRead.resolve();
+    await until(
+      () =>
+        document.querySelector('.workspace-inspector[data-view="terminal"]'),
+      "A read that cannot open Chat shows Terminal",
+    );
+    viewWatch.disconnect();
+    check(
+      JSON.stringify(views) === JSON.stringify(["history", "terminal"]),
+      `The window went from Chat's placeholders to Terminal once: ${JSON.stringify(views)}`,
+    );
     await until(waitLine, "The opening window says it is waiting for Chat");
     check(
-      !!waitLine()?.textContent?.includes("Chat is not available yet") &&
-        !!waitLine()?.querySelector('[role="status"]') &&
-        !waitLine()!
-          .querySelector('[role="status"]')!
-          .closest('[aria-busy="true"]') &&
-        !waitLine()!.closest(".workspace-inspector-body"),
-      "The Chat-availability status is outside busy content and the Terminal body",
+      !!waitLine()?.textContent?.includes(
+        "Showing Terminal until Chat can read",
+      ) &&
+        waitLine()!.getAttribute("role") === "status" &&
+        !waitLine()!.closest('[aria-busy="true"]') &&
+        !waitLine()!.closest(".workspace-inspector-body") &&
+        !waitLine()!.querySelector("button"),
+      "The wait is one plain status line outside busy content and the Terminal body, asking nothing",
     );
     await document.fonts.ready;
     await fixtureTime.frame();
     const rowBounds = waitLine()!.getBoundingClientRect();
-    const actionBounds = waitLine()!
-      .querySelector("button")!
-      .getBoundingClientRect();
     check(
-      rowBounds.left >= 0 &&
-        rowBounds.right <= innerWidth &&
-        actionBounds.left >= rowBounds.left &&
-        actionBounds.right <= rowBounds.right &&
-        (innerWidth > 640 || actionBounds.height >= 44),
-      "The waiting row and Terminal action fit desktop and phone with a phone touch target",
+      rowBounds.left >= 0 && rowBounds.right <= innerWidth,
+      "The waiting line fits desktop and phone",
     );
-    check(
-      matchMedia("(prefers-reduced-motion: reduce)").matches &&
-        getComputedStyle(waitLine()!.querySelector("svg")!).animationName ===
-          "none",
-      "Reduced motion stops the waiting icon",
-    );
-    const stay = Array.from(waitLine()!.querySelectorAll("button")).find(
-      (button) => button.textContent?.includes("Stay on Terminal"),
-    );
-    stay!.click();
-    await until(() => !waitLine(), "Stay on Terminal ends the wait line");
+    // Choosing Terminal in the bar is the choice to stay there.
+    await chooseView("terminal");
+    await until(() => !waitLine(), "Choosing Terminal ends the wait line");
     chatUnavailable = "";
     conversationChanged();
     await withTestClock(fixtureTime, worldRuntimeStore.refresh());
     await advance();
     check(
       !!document.querySelector('.workspace-inspector[data-view="terminal"]'),
-      "After Stay on Terminal a readable Chat does not switch the window",
+      "After choosing Terminal a readable Chat does not switch the window",
     );
     chatUnavailable = "missing_integration";
     await closeAgent();
@@ -815,7 +848,9 @@ async function run() {
       check(
         betaPane.agent_status === "idle" &&
           !!betaPane.agent_session &&
-          !!waitLine()?.textContent?.includes("Chat is not available yet") &&
+          !!waitLine()?.textContent?.includes(
+            "Showing Terminal until Chat can read",
+          ) &&
           !/starting|answer/i.test(waitLine()?.textContent ?? ""),
         `${reason} with an existing idle session describes Chat availability without claiming startup or an unanswered request`,
       );

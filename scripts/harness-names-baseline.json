@@ -697,10 +697,6 @@
       "lines": 1,
       "move": "comment examples name claude/codex; generic wording"
     },
-    "web/src/world/WorldInspectorConversation.tsx": {
-      "lines": 1,
-      "move": "comment names the Codex title; generic wording"
-    },
     "web/src/world/worldSearch.ts": {
       "lines": 1,
       "move": "comment example names Claude Code; generic wording"

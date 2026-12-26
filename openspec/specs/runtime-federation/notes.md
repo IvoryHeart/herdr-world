@@ -187,7 +187,7 @@
   conversation. Directory discovery is marked as a possible guess. When none
   is readable, Chat shows **Conversation unavailable** with **Refresh** and
   **Open Terminal**; a Codex agent also offers **Link Codex session**, which
-  never changes where input goes. **Refresh conversation**
+  never changes where input goes. **⋯ → Refresh** (Refresh conversation)
   reads the latest 200 entries, with disclosed shortening above 16,000
   characters per entry or 256,000 total. A changed host, program, foreground
   or title discards the read. See the [harness inventory](../../../docs/core-harnesses.md).

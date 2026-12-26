@@ -104,6 +104,41 @@
   line-height: 1.45;
 }
 
+/* The raw text behind a plain notice: codes and host, one step away. */
+.toast-raw {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.toast-raw summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.toast-raw code {
+  display: block;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  font:
+    11px / 1.4 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.toast-raw-copy {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
 .toast-content pre {
   margin: 0;
   overflow: auto;
