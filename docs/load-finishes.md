@@ -119,13 +119,14 @@ revision, counted in React commits rather than milliseconds, fell as follows:
 | Top bar status | the whole page again when the shown World changed | only when a count changes |
 | Town greeting cover check | layout read on every render | only when a window, the card or the screen changes |
 
-What remains per revision: the page shell (`App`) reads the legacy operational
-store's tabs, panes and workspaces (`web/src/appShellState.ts`), which World
-projects again on every publication, so `App` renders again (about 260
-components) and the mobile controls measure their layout after that commit
-(`useMobileControlsDrag`). Moving the page shell off the legacy store is its
-own item (#1775); task 2.3 stays open until a run after it meets the 50 ms
-limit.
+The shell follow-up (#1775) replaces those legacy topology subscriptions with
+published World navigation selectors (`web/src/appShellTopology.ts`), including
+the annotation setup and the mobile workspace attention dot. Status and activity
+updates leave the shell idle; status-bearing children subscribe independently,
+and an open pane switcher reads current statuses. Mobile controls measure on
+placement, geometry and viewport changes and drag start, rather than unrelated
+shell commits. The measurements above predate that follow-up: its six-tab
+50 ms acceptance still needs runner evidence in the PR before task 2.3 is ticked.
 
 ## Remote host with only `sh`
 

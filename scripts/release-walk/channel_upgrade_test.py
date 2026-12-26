@@ -20,16 +20,18 @@ spec.loader.exec_module(channel)
 class ChannelUpgradeTests(unittest.TestCase):
     def test_each_upgrade_starts_with_baseline_data_and_checks_the_served_candidate(self):
         for system in ('Linux', 'Darwin'):
-            with self.subTest(system=system), tempfile.TemporaryDirectory() as directory:
-                self.exercise_channels(Path(directory), system)
+            for version in ('0.4.0', '0.3.9-rc.1'):
+                with self.subTest(system=system, version=version), tempfile.TemporaryDirectory() as directory:
+                    self.exercise_channels(Path(directory), system, version)
 
-    def exercise_channels(self, root, system):
-        version, baseline = '0.3.9-rc.1', '0.3.7'
+    def exercise_channels(self, root, system, version):
+        baseline = '0.3.7'
+        package = 'herdr-world-rc' if '-rc.' in version else 'herdr-world'
         home, tap, prefix = root / 'home', root / 'tap', root / 'brew'
-        formula = tap / 'Formula/herdr-world-rc.rb'
+        formula = tap / 'Formula' / (package + '.rb')
         formula.parent.mkdir(parents=True)
         formula.write_text(f'class HerdrWorldRc < Formula\nversion "{version}"\n')
-        brew_world = prefix / 'opt/herdr-world-rc/bin/herdr-world'
+        brew_world = prefix / 'opt' / package / 'bin/herdr-world'
         brew_world.parent.mkdir(parents=True)
         config = home / '.config/herdr-world/herdr-world.env'
         definition = (home / '.config/systemd/user/herdr-world.service' if system == 'Linux'
@@ -103,6 +105,8 @@ class ChannelUpgradeTests(unittest.TestCase):
                          [fresh, installer, installer, brew, brew, brew])
         self.assertTrue(any(args[:2] == ['brew', 'upgrade'] for args in commands))
         self.assertTrue(any(args[:2] == ['brew', 'cleanup'] for args in commands))
+        self.assertIn(f'version "{version}"', formula.read_text(), 'restore the candidate formula after the upgrade')
+        self.assertIsNone(running, 'the shared upgrade helper must stop its service')
 
 
 if __name__ == '__main__':

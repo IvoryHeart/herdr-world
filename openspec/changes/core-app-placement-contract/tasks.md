@@ -21,4 +21,5 @@
 - [x] 3.6 Provide conflict/migration preview fixtures and exact owner clicks (capability notes).
 - [x] 3.8 Never write on connect or read: migration is an explicit per-core owner action; captions only on adopted terminals, never replacing `where` or writing a placeholder name; unnamed spaces keep their folder. Test a real-core connect and an app-owned layout with no write.
 - [x] 3.9 Keep the document current on observed terminal changes only: remove removed terminals' panes and emptied tabs, adopt a new terminal labelled for a missing space; explain an empty desk tap. Test removal, a `herdr.space=crew` arrival and the tap.
+- [x] 3.10 A desk started in a core room joins it (#1841): a view's **Terminal** is placed and kept; a launch into a folder or unplaced room makes one space with its residents. Test both through the snapshot into Town, and an editor placing a resident meanwhile.
 - [ ] 3.7 Authorized owner/dispatcher: capture same-machine Town/Board/actual-phone before/after, closing Q8 only with desktop/phone agreement. Crew cannot perform this acceptance.

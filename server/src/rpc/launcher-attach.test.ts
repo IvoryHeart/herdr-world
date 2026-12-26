@@ -103,6 +103,20 @@ async function start(
 }
 
 describe("a start never waits on a host's harness files", () => {
+  test("the factory Codex Reviewer starts without a skill inventory", async () => {
+    const reviewer = STARTER_PROFILES.find(
+      (profile) => profile.id === "reviewer",
+    )!;
+    const { result, scripts, started } = await start(
+      { profile_id: reviewer.id },
+      reviewer,
+    );
+    expect(result).toMatchObject({ status: "started" });
+    expect(result).not.toHaveProperty("note");
+    expect(scripts).toEqual([]);
+    expect(started).toMatchObject([{ kind: "codex" }]);
+  });
+
   test("a profile's skills are skipped, with a note, when they cannot be read", async () => {
     const profile: AgentProfile = {
       ...STARTER_PROFILES[0]!,
