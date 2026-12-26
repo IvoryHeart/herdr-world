@@ -56,7 +56,10 @@ usage continues to use the host's logins and session logs.
 Herdr's own resume may omit a configuration override, so check the resumed
 session's configuration before continuing work.
 
-Uninstall records a persistent removal preference. Later installers, updates and
+Uninstall without `--folder` also covers folders discovered later, including
+after an upgrade from a release that handled one folder. A selected install
+reenables sync for that folder alone. A selected uninstall leaves other
+configurations unchanged. Later installers, updates and
 `integration sync` leave that integration removed; explicit `integration install`
 (or **Install** in Settings) reenables it. Codex, Pi and Kimi share both their
 skill and this preference: uninstalling any one keeps the group removed, and

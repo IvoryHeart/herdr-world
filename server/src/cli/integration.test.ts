@@ -377,3 +377,42 @@ test("discovers marked accounts, installs both taps and scopes removal and sync"
   expect(roots.filter(skill)).toEqual(roots.slice(0, 2));
   expect(await run("install", "claude", "--folder", "~/.claude_bak")).toBe(2);
 });
+
+test("a harness opt-out covers future folders and a selected install restores just one", async () => {
+  cli = createTestCli();
+  const root = (name: string) => join(cli.home, name);
+  const skill = (name: string) => root(name + "/skills/herdr-world/SKILL.md");
+  const settings = (name: string) => root(name + "/settings.json");
+  const call = (...args: string[]) =>
+    runCli(["integration", ...args], cli.context);
+  mkdirSync(root(".claude"));
+  expect(await call("install", "claude")).toBe(0);
+  expect(await call("uninstall", "claude")).toBe(0);
+  for (const name of [".claude_work", ".claude_personal"]) {
+    mkdirSync(root(name + "/projects"), { recursive: true });
+    writeFileSync(settings(name), "{}");
+  }
+  expect(await call("sync")).toBe(0);
+  for (const name of [".claude_work", ".claude_personal"]) {
+    expect(existsSync(skill(name))).toBe(false);
+    expect(readFileSync(settings(name), "utf8")).toBe("{}");
+  }
+  expect(
+    await call("install", "claude", "--folder", root(".claude_work")),
+  ).toBe(0);
+  unlinkSync(skill(".claude_work"));
+  expect(await call("sync")).toBe(0);
+  expect(existsSync(skill(".claude_work"))).toBe(true);
+  expect(existsSync(skill(".claude"))).toBe(false);
+  expect(existsSync(skill(".claude_personal"))).toBe(false);
+  expect(await call("uninstall", "claude")).toBe(0);
+  expect(await call("sync")).toBe(0);
+  expect(existsSync(skill(".claude_work"))).toBe(false);
+  expect(await call("install", "claude")).toBe(0);
+  expect(await call("uninstall", "claude", "--folder", root(".claude"))).toBe(
+    0,
+  );
+  expect(await call("sync")).toBe(0);
+  expect(existsSync(skill(".claude"))).toBe(false);
+  expect(existsSync(skill(".claude_work"))).toBe(true);
+});

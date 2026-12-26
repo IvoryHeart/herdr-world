@@ -560,3 +560,27 @@ test("the host publishes skill and server provenance for each marked folder", as
   );
   expect(JSON.stringify(published)).not.toContain(home);
 });
+
+test("two configurations list each shared or built-in skill once and retain distinct user skills", async () => {
+  const { home } = scratchHome();
+  write(path.join(home, ".codex_work", "config.toml"), "");
+  for (const name of [".codex", ".codex_work"]) {
+    skill(path.join(home, name, "skills", "local-skill"));
+    skill(path.join(home, name, "skills", ".system", "builtin"));
+  }
+  const { codex } = await run({ mode: "read" }, home);
+  const listed = sanitizeHostHarness(codex);
+  expect(listed.folders).toHaveLength(2);
+  expect(listed.skills.filter((s) => s.name === "beta")).toEqual([
+    { name: "beta", source: "shared" },
+  ]);
+  expect(listed.skills.filter((s) => s.name === "builtin")).toEqual([
+    { name: "builtin", source: "built-in" },
+  ]);
+  expect(
+    listed.skills
+      .filter((s) => s.name === "local-skill")
+      .map((s) => s.folder?.label)
+      .sort(),
+  ).toEqual(["default", "work"]);
+});

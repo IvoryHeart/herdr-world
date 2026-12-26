@@ -197,10 +197,6 @@
       "lines": 3,
       "move": "per-harness config folders and env vars; each harness adapter declares them"
     },
-    "server/src/cli/integration-preferences.ts": {
-      "lines": 1,
-      "move": "comment names Codex/Pi/Kimi; generic wording"
-    },
     "server/src/cli/integration.ts": {
       "lines": 12,
       "move": "Claude limits-tap install branch; the Claude adapter's integration hook"
