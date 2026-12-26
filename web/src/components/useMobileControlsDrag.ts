@@ -31,6 +31,9 @@ const SETTLE_MS = 220;
 function stackElements(app: HTMLElement) {
   return Array.from(app.querySelectorAll<HTMLElement>(STACK_SELECTOR)).filter(
     (element) =>
+      // Inside a hidden parent (the stack beside a terminal), WebKit can report
+      // a stale `bottom`; measuring it would move the offset on every pass.
+      element.getClientRects().length > 0 &&
       getComputedStyle(element).display !== "none" &&
       element.getAttribute("aria-hidden") !== "true",
   );
