@@ -561,18 +561,6 @@ describe("service commands", () => {
       );
       mkdirSync(dirname(configPath), { recursive: true });
       writeFileSync(configPath, "HOST=0.0.0.0\n", { mode: 0o600 });
-      const stdoutLog = join(
-        homeDir,
-        "Library",
-        "Logs",
-        "herdr-world.stdout.log",
-      );
-      if (runtime.platform === "darwin") {
-        // A log left world-readable by an older install.
-        mkdirSync(dirname(stdoutLog), { recursive: true });
-        writeFileSync(stdoutLog, "older output\n", { mode: 0o644 });
-        chmodSync(stdoutLog, 0o644);
-      }
       const logs: string[] = [];
       const code = runServiceCommand(["service", "install"], {
         runtime: {
@@ -582,7 +570,7 @@ describe("service commands", () => {
           argv: ["/opt/herdr-world-test/bin/herdr-world", "service", "install"],
         },
         runCommand: (argv) => (argv[1] === "print" ? 1 : 0),
-        getLanIPs: () => ["192.0.2.23"],
+        getLanIPs: () => ["192.0.2.23", "192.0.2.24"],
         log: (message) => logs.push(message),
         interactive: false,
       });
@@ -597,18 +585,58 @@ describe("service commands", () => {
       expect(output).not.toContain("token=");
       expect(output).toContain(`Token file: ${tokenPath}`);
       expect(output).toContain("Open: http://localhost:8787\n");
-      expect(output).toContain("LAN: http://192.0.2.23:8787");
-      if (runtime.platform === "darwin") {
-        for (const log of [
-          stdoutLog,
-          join(homeDir, "Library", "Logs", "herdr-world.stderr.log"),
-        ]) {
-          expect(statSync(log).mode & 0o777).toBe(0o600);
-        }
-        expect(readFileSync(stdoutLog, "utf8")).toBe("older output\n");
-      }
+      expect(logs).toContain("LAN: http://192.0.2.23:8787");
+      expect(logs).toContain("LAN: http://192.0.2.24:8787");
+      expect(logs).toContain(
+        "Run `herdr-world url` in a terminal for a link that signs in.",
+      );
     }
   });
+
+  for (const existing of [false, true]) {
+    test(`prepares ${existing ? "existing" : "new"} launchd logs owner-only before bootstrap`, () => {
+      if (process.platform === "win32") return;
+      const homeDir = tempHome();
+      const paths = resolveServicePaths("launchd", homeDir);
+      const logPaths = [paths.stdoutLog!, paths.stderrLog!];
+      if (existing) {
+        for (const path of logPaths) {
+          mkdirSync(dirname(path), { recursive: true });
+          writeFileSync(path, "previous service output\n");
+          chmodSync(path, 0o644);
+        }
+      }
+      let bootstrapped = false;
+      const code = runServiceCommand(["service", "install"], {
+        runtime: {
+          platform: "darwin",
+          homeDir,
+          execPath: "/opt/herdr-world-test/bin/herdr-world",
+          argv: ["/opt/herdr-world-test/bin/herdr-world"],
+          uid: 1000,
+        },
+        runCommand: (argv) => {
+          if (argv[1] === "bootstrap") {
+            for (const path of logPaths) {
+              expect(statSync(path).mode & 0o777).toBe(0o600);
+              expect(readFileSync(path, "utf8")).toBe(
+                existing ? "previous service output\n" : "",
+              );
+            }
+            bootstrapped = true;
+          }
+          return argv[1] === "print" ? 1 : 0;
+        },
+        getLanIPs: () => [],
+        interactive: false,
+        log: () => undefined,
+        error: () => undefined,
+      });
+
+      expect(code).toBe(0);
+      expect(bootstrapped).toBe(true);
+    });
+  }
 
   test("validates launchd identity before writing service files", () => {
     const homeDir = tempHome();

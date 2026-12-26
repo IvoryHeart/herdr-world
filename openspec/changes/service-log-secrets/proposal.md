@@ -8,19 +8,21 @@ read (#1825).
 ## What Changes
 
 - `herdr-world service install` prints the login token and token URLs only
-  when its output is a terminal. Otherwise (launchd, systemd, Homebrew, a
-  self-repair) it prints the token file's path, the plain URLs and how to get
-  a signed-in link.
-- Service install creates the service log files owner-only and makes older
-  ones owner-only.
+  when stdout is a terminal. Otherwise (a service manager, Homebrew's
+  post-install finish, a self-repair, redirected output) it prints the token
+  file's path, the plain URLs and how to get a signed-in link.
+- Service install creates both service log files owner-only before the
+  service manager opens them and tightens older ones without clearing them.
+- Service help and the deployment guide describe the behaviour.
 
 ## Capabilities
 
 ### Modified Capabilities
 
-- `bridge-access`: Login secrets stay out of logs.
+- `distribution-boundaries`: private managed-service installation output and logs.
 
 ## Impact
 
-- `server/src/config/service-manager.ts`,
-  `server/src/config/service-manager.test.ts`
+`server/src/config/service-manager.ts` and its focused tests. Log paths, token
+storage, authentication and service lifecycle are unchanged. No new store or
+view state.
