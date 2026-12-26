@@ -23,6 +23,38 @@ function scratch() {
   return root;
 }
 
+test("package tools remain available without exposing the inherited tool directory", () => {
+  const root = scratch();
+  const bin = join(root, "toolchain");
+  const system = join(root, "system");
+  mkdirSync(bin);
+  mkdirSync(system);
+  writeFileSync(join(bin, "user-only-tool"), "#!/bin/sh\nexit 99\n", {
+    mode: 0o755,
+  });
+  // Model CI's tool-cache install: no system directory supplies npm.
+  const env = isolatedTestEnv(
+    join(root, "isolated"),
+    { ...process.env, PATH: bin + delimiter + process.env.PATH },
+    false,
+    [system],
+  );
+  for (const name of [
+    "bun",
+    "node",
+    ...(process.platform === "win32" ? [] : ["npm"]),
+  ])
+    expect(Bun.which(name, { PATH: env.PATH })).not.toBeNull();
+  for (const name of [
+    "user-only-tool",
+    "herdr",
+    "hc",
+    "herdr-core",
+    "herdr-world",
+  ])
+    expect(Bun.which(name, { PATH: env.PATH })).toBeNull();
+});
+
 test("only runner-owned browser credentials cross test isolation", () => {
   const env = isolatedTestEnv(scratch(), {
     ...process.env,

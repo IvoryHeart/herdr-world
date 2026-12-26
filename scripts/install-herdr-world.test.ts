@@ -88,6 +88,10 @@ if [ "\${1:-}" = connections ]; then
   [ "${version}" != 0.2.7 ] || exit 2
   exit 0
 fi
+if [ "$*" = "service install --automatic" ]; then
+  echo "$*" >> "$WORLD_SERVICE_LOG"
+  exit "\${SERVICE_STEP_CODE:-0}"
+fi
 if [ "$*" = "herdr status" ]; then
   if [ "\${HERDR_FIXTURE_STATE:-missing}" = missing ]; then echo 'Herdr is not installed.';
   elif [ "$HERDR_FIXTURE_STATE" = running ]; then echo 'Herdr is running (version 0.9.5, protocol 22).';
@@ -168,6 +172,7 @@ cp "$FIXTURE_DIR/\${url##*/}" "$out"
     runtimeDir: join(root, "runtime"),
     calls: join(root, "calls"),
     integrationLog: join(root, "world-integrations.log"),
+    serviceLog: join(root, "world-service.log"),
   };
 }
 
@@ -200,6 +205,8 @@ function runInstaller(
       HERDR_WORLD_VERSION: "",
       HERDR_WORLD_SKIP_HERDR: undefined,
       HERDR_WORLD_SKIP_INTEGRATIONS: undefined,
+      HERDR_WORLD_NO_SERVICE: undefined,
+      WORLD_SERVICE_LOG: fixture.serviceLog,
       WORLD_INTEGRATION_LOG: fixture.integrationLog,
       HERDR_STEP_LOG: fixture.herdrStepLog,
       HERDR_CALL_LOG: fixture.calls,
@@ -225,6 +232,35 @@ test("standalone compatibility code stays identical to the canonical verified bo
 });
 
 describe("release installer", () => {
+  test.each(["", "1"])(
+    "fresh install automatically registers World independently of runtime opt-out (service opt-out=%s)",
+    (skip) => {
+      const fixture = createInstallerFixture();
+      const result = runInstaller(fixture, undefined, {
+        HERDR_WORLD_SKIP_HERDR: "1",
+        HERDR_WORLD_NO_SERVICE: skip,
+      });
+      expect(result.exitCode).toBe(0);
+      expect(existsSync(fixture.serviceLog)).toBe(skip !== "1");
+      if (!skip)
+        expect(readFileSync(fixture.serviceLog, "utf8")).toBe(
+          "service install --automatic\n",
+        );
+    },
+  );
+
+  test("service setup failure preserves the install and reports the exact retry", () => {
+    const fixture = createInstallerFixture();
+    const result = runInstaller(fixture, undefined, {
+      HERDR_WORLD_SKIP_HERDR: "1",
+      SERVICE_STEP_CODE: "1",
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr.toString()).toContain(
+      `${fixture.installDir}/herdr-world service install`,
+    );
+    expect(existsSync(join(fixture.installDir, "herdr-world"))).toBe(true);
+  });
   test.each(["", "1"])(
     "fresh install delegates World discovery even when Herdr is skipped (integration opt-out=%s)",
     (skip) => {
@@ -278,6 +314,7 @@ process.exit(await runCli(process.argv.slice(2), context));
     writeFileSync(settings, before);
     const environment = {
       HERDR_WORLD_SKIP_HERDR: "1",
+      HERDR_WORLD_NO_SERVICE: "1",
       WORLD_INTEGRATION_FIXTURE: entry,
     };
     const installed = runInstaller(fixture, undefined, environment);

@@ -1,4 +1,7 @@
-import { ownsHomebrewService } from "../config/service-executable";
+import {
+  ownsHomebrewService,
+  ownsServiceExecutable,
+} from "../config/service-executable";
 import { runServiceCommand } from "../config/service-manager";
 import { serviceRuntime } from "./service-context";
 import { existsSync, readFileSync } from "node:fs";
@@ -12,10 +15,6 @@ import {
   resolveServicePaths,
   resolveServicePlatform,
 } from "../config/service-definitions";
-import {
-  escapeSystemdExecPath,
-  xmlEscape,
-} from "../config/service-definitions";
 import type { RunProcessWithCodeTimeout } from "../http/update";
 import { type CliContext, EXIT_FAILURE, EXIT_OK } from "./command";
 import { restartRunningService, serviceStatus } from "./service-context";
@@ -28,6 +27,10 @@ export function restartServiceUsing(
   context: CliContext,
   executable: string,
 ): number {
+  if (context.runtime.env.HERDR_WORLD_NO_SERVICE === "1") {
+    context.log("Skipped World service restart (HERDR_WORLD_NO_SERVICE=1).");
+    return EXIT_OK;
+  }
   let status: ReturnType<typeof serviceStatus>;
   try {
     status = serviceStatus(context);
@@ -69,12 +72,7 @@ export function restartServiceUsing(
     });
     return typeof installed === "number" ? installed : EXIT_FAILURE;
   }
-  const forms = [
-    executable,
-    escapeSystemdExecPath(executable),
-    xmlEscape(executable),
-  ];
-  if (!forms.some((form) => definition.includes(form))) {
+  if (!ownsServiceExecutable(executable, definition)) {
     context.log(
       `The managed service runs a different executable (${status.definition}); it was not restarted.`,
     );
@@ -142,6 +140,8 @@ export async function finishUpdate(
     context.log(
       "World integrations were not fully installed; run `herdr-world integration sync` to retry.",
     );
+  if (context.runtime.env.HERDR_WORLD_NO_SERVICE === "1")
+    return restartServiceUsing(context, context.runtime.execPath);
   const keg = homebrewKeg(context.runtime.execPath);
   if (keg && !serviceDefinitionVisible(context)) {
     // Homebrew's post-install sandbox hides the home folder (and so the

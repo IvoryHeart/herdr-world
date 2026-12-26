@@ -32,6 +32,13 @@ test("Homebrew Formula uses each platform's verified archive digest", () => {
   expect(formula).not.toContain("@HERDR_");
   expect(formula).toContain('version "0.2.0"');
   expect(formula).toContain('homepage "https://herdr.world/"');
+  expect(formula).toContain("herdr-world service install");
+  expect(formula).toContain(
+    "HOMEBREW_HERDR_WORLD_NO_SERVICE=1 brew upgrade herdr-world\n",
+  );
+  expect(formula).toContain('args: ["update", "--finish-install"]');
+  expect(formula).not.toContain("sandbox false");
+  expect(formula).not.toContain("service do");
   expect(formula).toContain('libexec.install "herdr-world", "VERSION"');
   expect(formula).not.toContain('Dir["herdr-world-*"]');
   expect(formula).toContain('libexec/"herdr-world"');
@@ -41,6 +48,58 @@ test("Homebrew Formula uses each platform's verified archive digest", () => {
   expect(formula).toContain("https://releases.herdr.dev");
   expect(formula).not.toContain("github.com/herdrdev/herdr");
   expect(formula).not.toContain('bin.install_symlink libexec/"herdr/herdr"');
+});
+
+test("Homebrew forwards the service opt-out from its filtered environment", () => {
+  const directory = mkdtempSync(
+    join(tmpdir(), "herdr-world-homebrew-opt-out-"),
+  );
+  try {
+    const formula = join(directory, "herdr-world.rb");
+    writeFileSync(formula, renderHomebrewFormula("0.4.0", {}));
+    const ruby = String.raw`
+require "json"
+class Formula
+  class << self
+    attr_reader :post_install
+    def post_install_steps(&block) = @post_install = block
+    def test(*) = nil
+    def method_missing(*) = nil
+    def respond_to_missing?(*) = true
+  end
+  def run(command, **options)
+    puts JSON.generate(command: command, **options)
+  end
+end
+load ARGV[0]
+HerdrWorld.new.instance_eval(&HerdrWorld.post_install)
+`;
+    for (const optOut of [undefined, "0", "1"]) {
+      // Homebrew removes HERDR_WORLD_* before evaluating the formula and
+      // retains HOMEBREW_* (Formula Cookbook, Using environment variables).
+      const env: Record<string, string> = { PATH: process.env.PATH ?? "" };
+      if (optOut !== undefined) env.HOMEBREW_HERDR_WORLD_NO_SERVICE = optOut;
+      const result = Bun.spawnSync(["ruby", "-e", ruby, formula], {
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(result.stderr.toString()).toBe("");
+      expect(result.exitCode).toBe(0);
+      expect(JSON.parse(result.stdout.toString())).toEqual({
+        command: "herdr-world",
+        args: ["update", "--finish-install"],
+        base: "libexec",
+        env: {
+          HERDR_WORLD_SKIP_HERDR: "1",
+          HERDR_WORLD_SKIP_INTEGRATIONS: "1",
+          HERDR_WORLD_NO_SERVICE: optOut ?? "0",
+        },
+      });
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 // About a dozen launches; a cold CI runner once took over Bun's 5 s default.
@@ -253,6 +312,9 @@ test("Homebrew RC Formula uses the separate candidate identity", () => {
   };
   const formula = renderHomebrewFormula("0.2.0-rc.1", digests);
   expect(formula).toContain("class HerdrWorldRc < Formula");
+  expect(formula).toContain(
+    "HOMEBREW_HERDR_WORLD_NO_SERVICE=1 brew upgrade herdr-world-rc\n",
+  );
   expect(formula).toContain('conflicts_with "herdr-world"');
   expect(formula).toContain("herdr-world-v0.2.0-rc.1-linux-x64.tar.xz");
 });
