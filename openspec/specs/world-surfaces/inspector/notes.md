@@ -14,7 +14,7 @@ Windows paint from the published observation before the existing qualified runti
 
 Superseded or aborted focus clears its own window's pending state even when another window is now selected. Only a focused-list observation started after that activation settles can prove the tab closed. A newer activation of the same window retains its own pending state; sibling switches show any focus failure on the newly selected pane. Repeated activations before the browser commits a frame reuse the admitted tab window. Unchanged observations preserve both pending and settled focus state, so reconciliation converges without reopening or duplicating a window. Automatically showing the requested Chat once it becomes readable preserves that activation's pending native focus. Pending and background windows cannot reclaim keyboard focus through delayed terminal callbacks.
 
-A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI panes and core terminals placed in the same tab. Missing TUI layout keeps a list of the published members available; admitted layout draws the actual split, including vertical splits. Core uses the member list. This is presentation of World's tab membership, never a second topology store.
+A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI panes and core terminals placed in the same tab. Missing TUI layout keeps a list of the published members available; admitted layout draws the actual split, including vertical splits. Core uses the member list. This is presentation of World's tab membership, never a second topology store. The glyph's title columns must outrank the title's own column rules, because the built app can load `WorkspaceInspectorHost.css` after `InspectorPaneMap.css`; an equal rule once put the glyph under the avatar on every path (#1845).
 
 **Code:**
 
@@ -22,7 +22,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `server/src/workspace/files.ts`, `server/src/workspace/files.test.ts`
 - `web/src/world/inspectorOpening.ts` — admits native focus only after paint and keeps delayed failures with the presentation intent.
 - `web/src/world/InspectorPaneSelector.tsx` — qualified membership shared by both runtime projections.
-- `web/src/components/InspectorPaneMap.tsx`, `web/src/components/InspectorPaneMap.css`
+- `web/src/components/InspectorPaneMap.tsx`, `web/src/components/InspectorPaneMap.css`; `web/src/components/InspectorPaneMap.browser.tsx` (run by `VisualPreview.browser.test.ts`) loads the window's sheets after the map's, as the built app does, and checks the glyph is first and uncovered in plain and Town titles at phone and desktop widths.
 - `web/src/components/InspectorLoadingShell.tsx`, `web/src/world/inspectorFocusTrial.ts`, `web/src/world/inspectorPreload.ts`
 - `web/src/world/useWorldInspectorWindows.ts`, `web/src/world/WorldTerminalPortalList.tsx`, `web/src/TabTerminalPaneLayout.tsx`, `web/src/components/useTerminalAutoFocus.ts`
 - `web/src/world/WorldInspectorConversation.tsx`, `web/src/components/WorkspaceInspectorHost.tsx`
