@@ -40,7 +40,7 @@ export function syncWorldIntegrations(
           throw error;
         }
         found = true;
-        if (integrationDisabled(paths.preference, context.runtime)) {
+        if (integrationDisabled(paths, context.runtime)) {
           context.log(
             `${harness}: skipped (previously uninstalled; run \`herdr-world integration install ${harness}\` to reenable).`,
           );
@@ -49,7 +49,7 @@ export function syncWorldIntegrations(
         // Shared readers still get an individual report, but only one file write.
         let action = installed.get(paths.file);
         if (!action) {
-          action = installFolder(harness, context.runtime, paths);
+          action = installFolder(harness, context.runtime, paths, "sync");
           installed.set(paths.file, action);
         }
         context.log(

@@ -8,3 +8,8 @@ World SHALL discover existing harness folders from ordered nonempty variables, d
 
 - **WHEN** two marked configurations exist and no service variable is set
 - **THEN** install, uninstall, status and sync SHALL address both, or just the discovered key or path selected with `--folder`. Status SHALL identify each folder and its evidence. Shared skill ownership SHALL be preserved and Herdr integrations SHALL run in each applicable folder.
+
+#### Scenario: A folder appears after an uninstall
+
+- **WHEN** a user removes a harness integration without selecting a folder
+- **THEN** sync SHALL also skip configurations discovered later, including after an upgrade. An explicit selected install SHALL reenable only the selected configuration. Shared skills SHALL retain one preference and appear once.

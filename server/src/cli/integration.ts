@@ -171,6 +171,7 @@ export function installFolder(
   harness: WorldHarness,
   runtime: CliRuntime,
   paths: IntegrationPath,
+  selected: boolean | "sync" = false,
 ): WorldIntegrationInstall {
   let configured = false;
   try {
@@ -200,7 +201,8 @@ export function installFolder(
   } finally {
     if (stat(temporary)) unlinkSync(temporary);
   }
-  setIntegrationDisabled(paths.preference, runtime, false);
+  if (selected !== "sync")
+    setIntegrationDisabled(paths, runtime, false, selected);
   return current ? "current" : existed ? "updated" : "installed";
 }
 
@@ -216,10 +218,11 @@ function uninstallFolder(
   harness: WorldHarness,
   runtime: CliRuntime,
   paths: IntegrationPath,
+  selected = false,
 ) {
   requireManagedSkill(paths);
   // Persist intent before removing files, including an already absent skill.
-  setIntegrationDisabled(paths.preference, runtime, true);
+  setIntegrationDisabled(paths, runtime, true, selected);
   if (harness === "claude") changeClaudeTap(paths.config, "uninstall", runtime);
   if (stat(paths.file)) unlinkSync(paths.file);
   try {
@@ -318,12 +321,12 @@ HERDR_WORLD_SKIP_INTEGRATIONS=1 skips sync. Uninstall stays removed until explic
             ? ""
             : evidence(paths);
         if (action === "install") {
-          const done = installFolder(harness, context.runtime, paths);
+          const done = installFolder(harness, context.runtime, paths, !!folder);
           context.log(
             `${harness}: ${installedMessage(done)} (${path})${suffix}`,
           );
         } else if (action === "uninstall") {
-          uninstallFolder(harness, context.runtime, paths);
+          uninstallFolder(harness, context.runtime, paths, !!folder);
           context.log(`${harness}: uninstalled (${path})${suffix}`);
           const others = SHARED_HARNESSES.filter((other) => other !== harness);
           if (SHARED_HARNESSES.includes(harness))

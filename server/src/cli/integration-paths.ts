@@ -44,8 +44,7 @@ export function integrationPaths(
     file: join(skills, "herdr-world/SKILL.md"),
     id,
     source,
-    preference:
-      source && !source.default && id !== "shared" ? id + "-" + source.key : id,
+    preference: source && id !== "shared" ? id + "-" + source.key : id,
   };
 }
 export type IntegrationPath = NonNullable<ReturnType<typeof integrationPaths>>;
