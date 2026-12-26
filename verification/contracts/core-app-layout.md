@@ -3,6 +3,7 @@
 Contract: `openspec/changes/core-app-placement-contract/specs/herdr-core-runtime/spec.md`.
 Implementation: `server/src/herdr-core/app-layout-edit.ts`,
 `server/src/herdr-core/app-layout-migration.ts`, `server/src/herdr-core/town-move.ts`,
+`server/src/herdr-core/launch-placement.ts`,
 `server/src/herdr-core/app-layout-maintain.ts`.
 
 Two peers can commit the same opaque document. World captures the original
@@ -41,6 +42,12 @@ through the production adapter instead of adding a second design-only model:
   adopted into the same new space in one write. `server/src/herdr-core/operations.test.ts`
   opens one checkout twice concurrently: the existence check, space write and
   metadata acknowledgement serialize per core, so both reuse one committed space.
+- `server/src/world/core-desk-start.test.ts` starts desks through World's own
+  routes (`world.create`, `launchCore`): a terminal in a space is a placed, kept
+  tab of its own; a desk started in a folder room adopts that room's terminals
+  and the new one into one new space in one write; an editor placing a resident
+  between World's read and write wins that resident. Each case reads the
+  published snapshot and Town's rooms and desks.
 - `server/src/herdr-core/app-layout-maintain.test.ts` connects through the real
   manager and framed fake core and proves no write on connect, reads or other
   events (with a positive control), none for an app-owned layout even on an

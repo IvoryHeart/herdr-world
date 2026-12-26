@@ -242,6 +242,9 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             ...(typeof p.parent_pane_id === "string"
               ? { spawnedBy: p.parent_pane_id }
               : {}),
+            // A shell started as a desk of the room (world.create) is
+            // placed there; an agent always is.
+            ...(p.place === true ? { place: true } : {}),
             // What the profile names, resolved on the core's host in the
             // room's folder, or refused before start (agent-university D7).
             ...(profile && launch && !resume
