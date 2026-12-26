@@ -294,6 +294,10 @@ export function townWarehouseMatches(
   return search.split(/\s+/u).every((word) => text.includes(word));
 }
 
+/** Recently updated: the newest pull request first inside a lane (#1803). */
+const newestFirst = (a: TownWarehouseParcel, b: TownWarehouseParcel) =>
+  b.updatedAt - a.updatedAt || a.key.localeCompare(b.key);
+
 /** The chosen order, within each storey's lanes. */
 function townWarehouseSorted(
   parcels: readonly TownWarehouseParcel[],
@@ -312,7 +316,7 @@ function townWarehouseSorted(
         (a.number ?? Infinity) - (b.number ?? Infinity) ||
         a.key.localeCompare(b.key),
     );
-  else list.sort(byBay);
+  else list.sort(newestFirst);
   return list;
 }
 
@@ -345,7 +349,7 @@ export type TownWarehouseFloor = {
   /** "Showing n of m". */
   shown: number;
   total: number;
-  /** The panel's pull request on arrival: the first match in the first bay. */
+  /** The first match in the first bay (a storey's is the panel's on arrival). */
   top: TownWarehouseParcel | null;
 };
 
@@ -388,19 +392,31 @@ export type TownWarehouseStorey = {
   /** "2 of 6" while the filter leaves some of its pull requests out. */
   shown: number;
   total: number;
+  /** Its first match in its first bay: the panel's on arrival (#1803). */
+  top: TownWarehouseParcel | null;
 };
 
 /**
  * The loading floor grouped by project: a storey per repository with open
- * pull requests, in the Shipyard's order (alphabetical), each holding the
- * bays as its swimlanes. While the filter leaves a storey nothing, it folds
- * away, so the storeys left are the repositories that match.
+ * pull requests, each holding the bays as its swimlanes, in World's order
+ * (`order`, openPullRequestsByRepo in shared/worldSources.ts: the project
+ * with the most recently updated pull request first, #1803). A repository
+ * World's order does not name yet (an item from a service that publishes no
+ * bay) follows, by name. No storey is ever empty: a repository with no open
+ * pull request has none, and while the filter leaves a storey nothing, it
+ * folds away, so the storeys left are the repositories that match, still in
+ * World's order.
  */
 export function townWarehouseStoreys(
   parcels: readonly TownWarehouseParcel[],
   filter: TownWarehouseFilter,
+  order: readonly string[],
 ): TownWarehouseStorey[] {
-  const { repos } = townWarehouseChoices(parcels);
+  const held = new Set(townWarehouseChoices(parcels).repos);
+  const repos = [
+    ...order.filter((repo) => held.has(repo)),
+    ...[...held].filter((repo) => !order.includes(repo)),
+  ];
   const filtered = townWarehouseFiltered(filter);
   return repos
     .map((repo) => {
@@ -413,6 +429,7 @@ export function townWarehouseStoreys(
         lanes: floor.bays,
         shown: floor.shown,
         total: floor.total,
+        top: floor.top,
       };
     })
     .filter((storey) => !filtered || storey.shown > 0);

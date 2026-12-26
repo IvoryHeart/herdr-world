@@ -183,6 +183,25 @@ describe("World sources in the browser", () => {
     expect(parseWorldSources({ baysChangeAt: "soon" }).baysChangeAt).toBeNull();
   });
 
+  test("decoding keeps World's project order as sent; drops malformed projects (#1803)", () => {
+    const decoded = parseWorldSources({
+      pullRequestProjects: [
+        { repo: "example-org/zeta", open: 1 },
+        { repo: "example-org/alpha", open: 3 },
+        { repo: "example-org/zeta", open: 2 },
+        { repo: "example-org/none", open: 0 },
+        { repo: 5, open: 1 },
+      ],
+    });
+    // Newest first is World's order: the browser never re-sorts it.
+    expect(decoded.pullRequestProjects).toEqual([
+      { repo: "example-org/zeta", open: 1 },
+      { repo: "example-org/alpha", open: 3 },
+    ]);
+    // An old service without it: no projects, not a guess.
+    expect(parseWorldSources({}).pullRequestProjects).toEqual([]);
+  });
+
   test("a Work lens card lists its pinned agents first", () => {
     const world = fixtureWorld([
       fixtureHost("local-1", [

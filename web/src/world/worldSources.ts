@@ -24,6 +24,7 @@ import {
   TICKET_LANES,
   WORLD_SOURCE_IDS,
   type PullRequestBayFact,
+  type PullRequestProject,
   type WorkItem,
   type WorkLink,
   type WorldSourceId,
@@ -180,7 +181,28 @@ export function parseWorldSources(value: unknown): WorldSourcesSnapshot {
       Number.isFinite(data.baysChangeAt)
         ? data.baysChangeAt
         : null,
+    pullRequestProjects: parseProjects(data.pullRequestProjects),
   };
+}
+
+/** World's published project order, kept as sent: never re-sorted here. */
+function parseProjects(value: unknown): PullRequestProject[] {
+  const seen = new Set<string>();
+  return (Array.isArray(value) ? value : [])
+    .slice(0, MAX_ITEMS)
+    .map(record)
+    .flatMap((entry): PullRequestProject[] => {
+      const repo = text(entry.repo);
+      if (
+        !repo ||
+        seen.has(repo) ||
+        !Number.isSafeInteger(entry.open) ||
+        (entry.open as number) < 1
+      )
+        return [];
+      seen.add(repo);
+      return [{ repo, open: entry.open as number }];
+    });
 }
 
 function parseBay(value: unknown): PullRequestBayFact | null {

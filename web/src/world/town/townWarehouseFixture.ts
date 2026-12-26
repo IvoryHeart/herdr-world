@@ -2,6 +2,7 @@ import { clock } from "../../clock";
 import { useEffect, useState } from "react";
 import { PULL_REQUEST_DETAIL_MAX_AGE_MS } from "../../../../shared/pullRequestFreshness";
 import {
+  openPullRequestsByRepo,
   pullRequestBaysChangeAt,
   withPullRequestBays,
   type WorkItem,
@@ -342,7 +343,8 @@ function townWarehouseFixtureAt(
 }
 
 /**
- * The fixture as the service would publish it at `now`: with World's bays.
+ * The fixture as the service would publish it at `now`: with World's bays
+ * and World's project order.
  * @internal For the fixture's tests; the fixture hook applies it itself.
  */
 export function townWarehouseFixturePublished(
@@ -354,6 +356,7 @@ export function townWarehouseFixturePublished(
     ...snapshot,
     items,
     baysChangeAt: pullRequestBaysChangeAt(items, now),
+    pullRequestProjects: openPullRequestsByRepo(items),
   };
 }
 
