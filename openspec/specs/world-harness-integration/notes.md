@@ -20,6 +20,9 @@
 
 **Code:**
 
+- `server/src/agent/harness-folders.ts` and `server/src/agent/harness-folders.test.ts` resolve registry locations, profiles and marked siblings locally and over either runtime. `server/src/agent/harness-inventory.ts` and `server/src/agent/claude-codex-homes.ts` keep configurations distinct for skills and servers.
+- `server/src/cli/integration-paths.ts`, `server/src/cli/integration-sync.ts`, `server/src/cli/integration-preferences.ts`, `server/src/integrations/http.ts`, `server/src/herdr/upgrade.ts`, `server/src/herdr/integration-versions.ts` and `server/src/herdr/upgrade.test.ts` cover status, selection and refresh. Use `integration status` to get keys for `--folder` ([guide](../../../docs/harness-integrations.md)).
+
 - `server/src/features/integrations/`
 - `server/src/cli/integration.ts`
 - `server/src/cli/integration.test.ts`

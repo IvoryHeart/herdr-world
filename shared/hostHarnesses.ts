@@ -83,7 +83,18 @@ const SERVER_STATES = [
   "not-attachable",
 ] as const;
 
-export type HarnessSkill = { name: string; source: SkillSource };
+type HarnessFolderRef = { key: string; label: string };
+export type PublishedHarnessFolder = HarnessFolderRef & {
+  default: boolean;
+  display: string;
+  found_by: string[];
+  skill: "installed" | "missing" | "n/a";
+};
+export type HarnessSkill = {
+  folder?: HarnessFolderRef;
+  name: string;
+  source: SkillSource;
+};
 
 /** Where a skill comes from, in the words every view and the CLI use. */
 export const SKILL_SOURCE_TEXT: Readonly<Record<SkillSource, string>> = {
@@ -94,6 +105,7 @@ export const SKILL_SOURCE_TEXT: Readonly<Record<SkillSource, string>> = {
   "built-in": "Built in",
 };
 export type HarnessServer = {
+  folder?: HarnessFolderRef;
   name: string;
   transport: (typeof SERVER_TRANSPORTS)[number];
   scope: (typeof SERVER_SCOPES)[number];
@@ -177,6 +189,7 @@ export type HostHarness = {
   state: HarnessState;
   /** What World can do with it, from the registry. */
   supports: HarnessSupports;
+  folders?: PublishedHarnessFolder[];
   skills: HarnessSkill[];
   servers: HarnessServer[];
 };
@@ -213,19 +226,70 @@ export function sanitizeHostHarness(
   /** A launch's resolve keeps every item (it must turn each other off). */
   limits: { skills: number; servers: number } = HARNESS_LIMITS,
 ): {
+  folders?: PublishedHarnessFolder[];
   skills: HarnessSkill[];
   servers: HarnessServer[];
 } {
-  const row = (value ?? {}) as { skills?: unknown; servers?: unknown };
+  const row = (value ?? {}) as {
+    skills?: unknown;
+    servers?: unknown;
+    folders?: unknown;
+  };
+  const folders: PublishedHarnessFolder[] = [];
+  for (const f of Array.isArray(row.folders) ? row.folders.slice(0, 8) : []) {
+    if (
+      typeof f?.key !== "string" ||
+      !/^[a-f0-9]{12}$/.test(f.key) ||
+      typeof f.label !== "string" ||
+      !f.label ||
+      f.label.length > 255 ||
+      /[\p{Cc}/]/u.test(f.label) ||
+      typeof f.display !== "string" ||
+      f.display.length > 1024 ||
+      (f.display && f.display !== "~" && !f.display.startsWith("~/")) ||
+      f.display.split("/").includes("..") ||
+      /\p{Cc}/u.test(f.display) ||
+      !Array.isArray(f.found_by) ||
+      folders.some((row) => row.key === f.key)
+    )
+      continue;
+    const found_by = f.found_by
+      .slice(0, 5)
+      .filter(
+        (reason: unknown) =>
+          typeof reason === "string" &&
+          ["agent", "service", "default", "profile", "marker"].includes(reason),
+      );
+    folders.push({
+      key: f.key,
+      label: f.label,
+      default: f.default === true,
+      display: f.display,
+      found_by,
+      skill: oneOf(f.skill, ["installed", "missing", "n/a"] as const, "n/a"),
+    });
+  }
+  const ref = (item: Record<string, unknown>) => {
+    const f = folders.find(
+      (folder) => folder.key === (item.folder as HarnessFolderRef)?.key,
+    );
+    return f ? { key: f.key, label: f.label } : undefined;
+  };
   const seenSkills = new Set<string>();
   const skills: HarnessSkill[] = [];
   for (const item of Array.isArray(row.skills) ? row.skills : []) {
     const skill = item as Record<string, unknown>;
     const name = skill?.name;
     if (typeof name !== "string" || !SKILL_NAME.test(name)) continue;
-    if (seenSkills.has(name)) continue;
-    seenSkills.add(name);
-    skills.push({ name, source: oneOf(skill.source, SKILL_SOURCES, "user") });
+    const folder = ref(skill);
+    const key = (folder?.key ?? "") + ":" + name;
+    if (seenSkills.has(key)) continue;
+    seenSkills.add(key);
+    skills.push({
+      name,
+      ...(folder ? { folder } : {}),
+      source: oneOf(skill.source, SKILL_SOURCES, "user"),
+    });
     if (skills.length >= limits.skills) break;
   }
   const seenServers = new Set<string>();
@@ -234,11 +298,13 @@ export function sanitizeHostHarness(
     const server = item as Record<string, unknown>;
     const name = server?.name;
     if (typeof name !== "string" || !SKILL_NAME.test(name)) continue;
-    const key = `${String(server.scope)}:${name}`;
+    const folder = ref(server);
+    const key = `${folder?.key ?? ""}:${String(server.scope)}:${name}`;
     if (seenServers.has(key)) continue;
     seenServers.add(key);
     servers.push({
       name,
+      ...(folder ? { folder } : {}),
       transport: oneOf(server.transport, SERVER_TRANSPORTS, "unknown"),
       scope: oneOf(server.scope, SERVER_SCOPES, "user"),
       state: oneOf(server.state, SERVER_STATES, "disabled"),
@@ -247,7 +313,7 @@ export function sanitizeHostHarness(
   }
   skills.sort((a, b) => a.name.localeCompare(b.name));
   servers.sort((a, b) => a.name.localeCompare(b.name));
-  return { skills, servers };
+  return { skills, servers, ...(folders.length ? { folders } : {}) };
 }
 
 /** What a profile names that its harness cannot attach, with the reason. */

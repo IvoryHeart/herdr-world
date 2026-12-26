@@ -1,3 +1,4 @@
+import { usageFolders } from "./folders";
 import type {
   CollectorCache,
   CollectorOptions,
@@ -36,45 +37,29 @@ export async function collectHarnessUsage(
       : value.startsWith("~/")
         ? join(home, value.slice(2))
         : value;
-  const configured = (name: string, fallback: string) =>
-    resolve(expand(env[name]?.trim() || fallback));
-  const configuredRoots = [
-    [
-      "claude",
-      join(configured("CLAUDE_CONFIG_DIR", join(home, ".claude")), "projects"),
-    ],
-    ["codex", join(configured("CODEX_HOME", join(home, ".codex")), "sessions")],
-    [
-      "codex",
-      join(configured("CODEX_HOME", join(home, ".codex")), "archived_sessions"),
-    ],
-    [
-      "pi",
-      join(
-        configured("PI_CODING_AGENT_DIR", join(home, ".pi", "agent")),
-        "sessions",
-      ),
-    ],
-    ["gemini", join(home, ".gemini", "tmp")],
-  ];
-  // Account reads run beside the log walk and join its result at the end.
+  const folders = await (ports.folders?.() ?? usageFolders({ home, env }));
+  const configuredRoots = Object.entries(folders).flatMap(([harness, rows]) =>
+    rows.flatMap((row) =>
+      row.parts.map((part) => [harness, join(row.path, part)]),
+    ),
+  );
+  // One scheduled batch per harness. The single-row contract still selects
+  // the service login first until consumers support separate limit rows.
   const accounts = Promise.all(
     [...new Set(options.accounts ?? [])]
       .filter((h) => h === "claude" || h === "codex")
-      .map(
-        async (harness): Promise<AccountLimitRead> =>
-          ports.account
-            ? await ports
-                .account(
-                  harness,
-                  harness === "claude"
-                    ? configured("CLAUDE_CONFIG_DIR", join(home, ".claude"))
-                    : configured("CODEX_HOME", join(home, ".codex")),
-                  options.now,
-                )
-                .catch(() => ({ harness, state: "failed" as const }))
-            : { harness, state: "none" },
-      ),
+      .map(async (harness): Promise<AccountLimitRead> => {
+        const rows = await Promise.all(
+          folders[harness]!.map(async (folder) =>
+            ports.account
+              ? ports
+                  .account(harness, folder.path, options.now, folder.default)
+                  .catch(() => ({ harness, state: "failed" as const }))
+              : { harness, state: "none" as const },
+          ),
+        );
+        return rows[0]!;
+      }),
   );
   const states = new Map<string, UsageState>(
     ["claude", "codex", "pi", "gemini"].map((h) => [h, "missing"]),

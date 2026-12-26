@@ -1320,3 +1320,33 @@ test("the host reader looks for exactly the harnesses the reader seam names", as
     [...USAGE_TOKEN_HARNESSES].sort(),
   );
 });
+
+test("two marked folders share response identity and use their own logins", async () => {
+  const home = await fixture();
+  const names = [".claude_personal", ".claude_work"];
+  const reads: string[] = [];
+  for (const name of names) {
+    await write(home, name + "/projects/room/session.jsonl", [
+      assistant(),
+      assistant(name),
+    ]);
+    await fs.writeFile(join(home, name, "settings.json"), "{}");
+  }
+  const result = await collectHarnessUsage(
+    { now, accounts: ["claude"] },
+    createUsageProjection,
+    {
+      home,
+      env: {},
+      fs,
+      join,
+      hash: usageDigest,
+      account: async (harness, root) => {
+        reads.push(root);
+        return { harness, state: "none" };
+      },
+    },
+  );
+  expect(reads).toEqual(names.map((name) => join(home, name)));
+  expect(result.rows[0]?.responses).toBe(3);
+});

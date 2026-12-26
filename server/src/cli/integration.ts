@@ -21,7 +21,9 @@ import {
   wantsHelp,
 } from "./command";
 import {
-  integrationPaths,
+  integrationFolders,
+  evidence,
+  type IntegrationPath,
   SHARED_HARNESSES,
   WORLD_HARNESSES,
   type WorldHarness,
@@ -118,8 +120,14 @@ export function isWorldHarness(name: unknown): name is WorldHarness {
 export function worldIntegrationStatus(
   harness: WorldHarness,
   runtime: CliRuntime,
+  paths?: IntegrationPath,
 ): WorldIntegrationStatus {
-  const paths = integrationPaths(harness, runtime);
+  if (!paths) {
+    const rows = integrationFolders(harness, runtime).map((folder) =>
+      worldIntegrationStatus(harness, runtime, folder),
+    );
+    if (rows.length) return rows.find((r) => r.state !== "current") ?? rows[0]!;
+  }
   const base = { harness, available_version: WORLD_SKILL_VERSION };
   if (!paths)
     return {
@@ -146,16 +154,7 @@ export function worldIntegrationStatus(
   };
 }
 
-function supportedPaths(harness: WorldHarness, runtime: CliRuntime) {
-  const paths = integrationPaths(harness, runtime);
-  if (!paths)
-    throw new Error(`${harness}: unsupported (${UNSUPPORTED_REASON})`);
-  return paths;
-}
-
-function requireManagedSkill(
-  paths: NonNullable<ReturnType<typeof integrationPaths>>,
-) {
+function requireManagedSkill(paths: IntegrationPath) {
   requireRegular(paths.folder, true);
   requireRegular(paths.file);
   const installed = installedState(paths.file, paths.id);
@@ -168,11 +167,11 @@ function requireManagedSkill(
 export type WorldIntegrationInstall = "installed" | "updated" | "current";
 
 /** Writes the release's skill for one harness; the CLI and Settings share it. */
-export function installWorldIntegration(
+export function installFolder(
   harness: WorldHarness,
   runtime: CliRuntime,
+  paths: IntegrationPath,
 ): WorldIntegrationInstall {
-  const paths = supportedPaths(harness, runtime);
   let configured = false;
   try {
     configured = statSync(paths.config).isDirectory();
@@ -181,7 +180,7 @@ export function installWorldIntegration(
   }
   if (!configured)
     throw new Error(
-      `${displayPath(paths.config, runtime)} does not exist. Run ${harness} first to create its configuration folder.`,
+      `${displayPath(paths.config, runtime)} does not exist. Run ${harness} first to create its configuration folder. Searched ${displayPath(paths.config, runtime)} and the registered default and profile locations.`,
     );
   const existed = requireManagedSkill(paths);
   // Judged before writing: rewriting identical files changes nothing.
@@ -201,7 +200,7 @@ export function installWorldIntegration(
   } finally {
     if (stat(temporary)) unlinkSync(temporary);
   }
-  setIntegrationDisabled(paths.id, runtime, false);
+  setIntegrationDisabled(paths.preference, runtime, false);
   return current ? "current" : existed ? "updated" : "installed";
 }
 
@@ -213,14 +212,14 @@ export function installedMessage(action: WorldIntegrationInstall) {
 }
 
 /** Removes World's skill file, and its folder when empty. */
-export function uninstallWorldIntegration(
+function uninstallFolder(
   harness: WorldHarness,
   runtime: CliRuntime,
+  paths: IntegrationPath,
 ) {
-  const paths = supportedPaths(harness, runtime);
   requireManagedSkill(paths);
   // Persist intent before removing files, including an already absent skill.
-  setIntegrationDisabled(paths.id, runtime, true);
+  setIntegrationDisabled(paths.preference, runtime, true);
   if (harness === "claude") changeClaudeTap(paths.config, "uninstall", runtime);
   if (stat(paths.file)) unlinkSync(paths.file);
   try {
@@ -235,6 +234,26 @@ export function uninstallWorldIntegration(
   }
 }
 
+function supportedFolders(harness: WorldHarness, runtime: CliRuntime) {
+  const paths = integrationFolders(harness, runtime);
+  if (!paths.length)
+    throw new Error(harness + ": unsupported (" + UNSUPPORTED_REASON + ")");
+  return paths;
+}
+export function installWorldIntegration(
+  harness: WorldHarness,
+  runtime: CliRuntime,
+) {
+  for (const paths of supportedFolders(harness, runtime))
+    installFolder(harness, runtime, paths);
+}
+export function uninstallWorldIntegration(
+  harness: WorldHarness,
+  runtime: CliRuntime,
+) {
+  for (const paths of supportedFolders(harness, runtime))
+    uninstallFolder(harness, runtime, paths);
+}
 const SHARED_LABELS: Partial<Record<WorldHarness, string>> = {
   codex: "Codex",
   pi: "Pi",
@@ -249,6 +268,8 @@ export const integrationCommand: CliCommand = {
        herdr-world integration status [<harness>]
        herdr-world integration sync
 
+All actions use every detected configuration. Add --folder <key|path> to select one.
+Status lists the folder key and how World found it.
 Harnesses: ${WORLD_HARNESSES.join(", ")}
 
 Installs the release's World skill on this host, plus Claude's chained limits tap.
@@ -262,12 +283,16 @@ HERDR_WORLD_SKIP_INTEGRATIONS=1 skips sync. Uninstall stays removed until explic
       context.log(integrationCommand.help());
       return EXIT_OK;
     }
-    const { positionals } = parseCommandArgs(args, {}, 2);
+    const {
+      positionals,
+      values: { folder },
+    } = parseCommandArgs(args, { folder: { type: "string" } }, 2);
+    if (folder === "") throw new UsageError("missing folder");
     const [action, name] = positionals;
     if (action === "sync") {
       if (name) throw new UsageError("sync takes no harness argument");
       const { syncWorldIntegrations } = await import("./integration-sync");
-      return syncWorldIntegrations(context);
+      return syncWorldIntegrations(context, folder);
     }
     if (!["install", "uninstall", "status"].includes(action ?? ""))
       throw new UsageError("expected install, uninstall or status");
@@ -275,41 +300,60 @@ HERDR_WORLD_SKIP_INTEGRATIONS=1 skips sync. Uninstall stays removed until explic
       throw new UsageError(
         name ? `unknown harness: ${name}` : "missing harness",
       );
+    let matched = false;
     let exit = EXIT_OK;
     for (const harness of name ? [name as WorldHarness] : WORLD_HARNESSES) {
-      const paths = integrationPaths(harness, context.runtime);
-      if (!paths) {
+      const folders = integrationFolders(harness, context.runtime, folder);
+      if (!folders.length) {
+        if (folder) continue;
         context.log(`${harness}: unsupported (${UNSUPPORTED_REASON})`);
         if (action !== "status") exit = EXIT_FAILURE;
         continue;
       }
-      const path = displayPath(paths.file, context.runtime);
-      if (action === "install") {
-        const done = installWorldIntegration(harness, context.runtime);
-        context.log(`${harness}: ${installedMessage(done)} (${path})`);
-      } else if (action === "uninstall") {
-        uninstallWorldIntegration(harness, context.runtime);
-        context.log(`${harness}: uninstalled (${path})`);
-        const others = SHARED_HARNESSES.filter((other) => other !== harness);
-        if (SHARED_HARNESSES.includes(harness))
+      matched = true;
+      for (const paths of folders) {
+        const path = displayPath(paths.file, context.runtime);
+        const suffix =
+          paths.source?.default && paths.id === "shared" && folders.length === 1
+            ? ""
+            : evidence(paths);
+        if (action === "install") {
+          const done = installFolder(harness, context.runtime, paths);
           context.log(
-            `The shared file is also removed for ${others
-              .map((other) => SHARED_LABELS[other])
-              .join(" and ")}.`,
+            `${harness}: ${installedMessage(done)} (${path})${suffix}`,
           );
-      } else {
-        const status = worldIntegrationStatus(harness, context.runtime);
-        const label =
-          status.state === "not_installed"
-            ? "not installed"
-            : status.state === "outdated" && status.reason
-              ? `outdated (${status.reason})`
-              : status.state;
-        const version =
-          status.version === undefined ? "" : ` (v${status.version})`;
-        context.log(`${harness}: ${label}${version} (${path})`);
+        } else if (action === "uninstall") {
+          uninstallFolder(harness, context.runtime, paths);
+          context.log(`${harness}: uninstalled (${path})${suffix}`);
+          const others = SHARED_HARNESSES.filter((other) => other !== harness);
+          if (SHARED_HARNESSES.includes(harness))
+            context.log(
+              `The shared file is also removed for ${others
+                .map((other) => SHARED_LABELS[other])
+                .join(" and ")}.`,
+            );
+        } else {
+          const status = worldIntegrationStatus(
+            harness,
+            context.runtime,
+            paths,
+          );
+          const label =
+            status.state === "not_installed"
+              ? "not installed"
+              : status.state === "outdated" && status.reason
+                ? `outdated (${status.reason})`
+                : status.state;
+          const version =
+            status.version === undefined ? "" : ` (v${status.version})`;
+          context.log(`${harness}: ${label}${version} (${path})${suffix}`);
+        }
       }
     }
+    if (folder && !matched)
+      throw new UsageError(
+        "Unknown folder. Run integration status to list discovered folders.",
+      );
     return exit;
   },
 };

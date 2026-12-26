@@ -1,7 +1,7 @@
-import type { Dirent } from "node:fs";
+import { folderPaths, sessionRoots } from "./harness-folders";
 import { existsSync, statSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
-import { homedir } from "node:os";
+
 import { dirname, basename, join, resolve } from "node:path";
 import {
   describeAntigravitySessionPath,
@@ -14,7 +14,6 @@ import { PROCESS_UNKNOWN_FIELD } from "./process-transcript";
 import { PUBLISHED_FIELD } from "./published-conversation";
 import {
   type AgentSessionFileAccess,
-  codexHome,
   localAgentSessionFiles,
 } from "./session-file-access";
 import type {
@@ -43,13 +42,13 @@ export type AgentSessionResolverContext = {
    * the configured directory its process lookup read the record from; the
    * TUI keeps `~/.claude`.
    */
-  claudeConfigDir?: string;
+  claudeConfigDirs?: () => string[];
 };
 
 const DEFAULT_RESOLVER_CONTEXT = createAgentSessionResolverContext();
 
 export function createAgentSessionResolverContext(
-  options: { claudeConfigDir?: string } = {},
+  options: { claudeConfigDirs?: () => string[] } = {},
 ): AgentSessionResolverContext {
   return {
     ...options,
@@ -66,16 +65,6 @@ function normalizeParams(raw: Record<string, unknown>): AgentHistoryParams {
     tab_id: stringValue(raw.tab_id),
     agent: stringValue(raw.agent),
   };
-}
-
-export function piAgentDirectory() {
-  const configured = process.env.PI_CODING_AGENT_DIR?.trim();
-  if (!configured) return join(homedir(), ".pi", "agent");
-  if (configured === "~") return homedir();
-  if (configured.startsWith("~/")) {
-    return join(homedir(), configured.slice(2));
-  }
-  return resolve(configured);
 }
 
 async function walkFiles(root: string, match: (path: string) => boolean) {
@@ -185,7 +174,7 @@ async function findCodexSession(
   files: AgentSessionFileAccess,
   context: AgentSessionResolverContext,
 ) {
-  const key = `codex:${files.remote ? "remote" : codexHome()}:${id}`;
+  const key = `codex:${files.remote ? "remote" : folderPaths("codex").join("\0")}:${id}`;
   const cached = context.pathCache.get(key);
   if (cached) {
     const file = await files.statFile(cached);
@@ -330,17 +319,21 @@ async function findClaudeSession(
   id: string,
   context: AgentSessionResolverContext,
 ) {
-  const config = context.claudeConfigDir ?? join(homedir(), ".claude");
+  const configs = context.claudeConfigDirs?.() ?? folderPaths("claude");
   return resolveCachedSessionPath(
     context,
-    `claude:${config}:${id}`,
+    `claude:${configs.join("\0")}:${id}`,
     async () => {
-      const root = join(config, "projects");
-      const files = await walkFiles(
-        root,
-        (path) => basename(path) === `${id}.jsonl`,
-      );
-      return newestFile(files);
+      for (const config of configs) {
+        const root = join(config, "projects");
+        const files = await walkFiles(
+          root,
+          (path) => basename(path) === `${id}.jsonl`,
+        );
+        const match = await newestFile(files);
+        if (match) return match;
+      }
+      return null;
     },
   );
 }
@@ -350,25 +343,32 @@ async function findKimiSession(
   context: AgentSessionResolverContext,
 ) {
   return resolveCachedSessionPath(context, `kimi:${id}`, async () => {
-    const root = join(homedir(), ".kimi-code", "sessions");
-    const suffix = join(id, "agents", "main", "wire.jsonl");
-    const files = await walkFiles(
-      root,
-      (path) =>
-        path.endsWith(suffix) || path.includes(`/${id}/agents/main/wire.jsonl`),
-    );
-    return newestFile(files);
+    for (const root of sessionRoots("kimi")) {
+      const suffix = join(id, "agents", "main", "wire.jsonl");
+      const files = await walkFiles(
+        root,
+        (path) =>
+          path.endsWith(suffix) ||
+          path.includes(`/${id}/agents/main/wire.jsonl`),
+      );
+      const match = await newestFile(files);
+      if (match) return match;
+    }
+    return null;
   });
 }
 
 async function findPiSession(id: string, context: AgentSessionResolverContext) {
   return resolveCachedSessionPath(context, `pi:${id}`, async () => {
-    const root = join(piAgentDirectory(), "sessions");
-    const files = await walkFiles(root, (path) => {
-      const name = basename(path);
-      return name === `${id}.jsonl` || name.endsWith(`_${id}.jsonl`);
-    });
-    return newestFile(files);
+    for (const root of sessionRoots("pi")) {
+      const files = await walkFiles(root, (path) => {
+        const name = basename(path);
+        return name === `${id}.jsonl` || name.endsWith(`_${id}.jsonl`);
+      });
+      const match = await newestFile(files);
+      if (match) return match;
+    }
+    return null;
   });
 }
 async function findOmpSession(
@@ -376,42 +376,7 @@ async function findOmpSession(
   context: AgentSessionResolverContext,
 ) {
   return resolveCachedSessionPath(context, `omp:${id}`, async () => {
-    const configuredRoot = process.env.PI_CONFIG_DIR || ".omp";
-    const ompRoot = join(homedir(), configuredRoot);
-    const roots = new Set([join(ompRoot, "agent", "sessions")]);
-    const xdgDataHome = process.env.XDG_DATA_HOME?.trim();
-    if (xdgDataHome) {
-      const xdgRoot = resolve(xdgDataHome, "omp");
-      roots.add(join(xdgRoot, "sessions"));
-      let xdgProfiles: Dirent[];
-      try {
-        xdgProfiles = await readdir(join(xdgRoot, "profiles"), {
-          withFileTypes: true,
-        });
-      } catch {
-        xdgProfiles = [];
-      }
-      for (const profile of xdgProfiles) {
-        if (profile.isDirectory()) {
-          roots.add(join(xdgRoot, "profiles", profile.name, "sessions"));
-        }
-      }
-    }
-    if (process.env.PI_CODING_AGENT_DIR?.trim()) {
-      roots.add(join(piAgentDirectory(), "sessions"));
-    }
-    const profileRoot = join(ompRoot, "profiles");
-    let profiles: Dirent[];
-    try {
-      profiles = await readdir(profileRoot, { withFileTypes: true });
-    } catch {
-      profiles = [];
-    }
-    for (const profile of profiles) {
-      if (profile.isDirectory()) {
-        roots.add(join(profileRoot, profile.name, "agent", "sessions"));
-      }
-    }
+    const roots = sessionRoots("omp");
     const files = (
       await Promise.all(
         [...roots].map((root) =>

@@ -29,6 +29,24 @@ herdr-world integration status claude
 herdr-world integration uninstall claude
 ```
 
+## Several configuration folders
+
+Run `herdr-world integration status claude` to see the label, key and discovery
+reasons for each configuration. The CLI checks configured and default locations.
+It also recognizes direct children of HOME such as `.claude_work` and
+`.codex-personal` when the same user owns them and they contain the harness's
+files. Names ending in `old`, `copy`, `bak` or `backup` after the separator are
+ignored. Links must resolve inside HOME. World examines up to 64 matching
+entries and keeps up to eight folders per harness. Windows uses a single location.
+
+Install, uninstall and sync cover all detected folders unless you select one.
+For example, `herdr-world integration install claude --folder '~/.claude_work'`
+targets just the work folder. You can pass the key from status instead. Selection
+cannot create a new configuration. Each Claude configuration keeps its own tap,
+backup and removal preference. The shared skill still has a single preference.
+Herdr's own resume may omit a configuration override, so check the resumed
+session's configuration before continuing work.
+
 Uninstall records a persistent removal preference. Later installers, updates and
 `integration sync` leave that integration removed; explicit `integration install`
 (or **Install** in Settings) reenables it. Codex, Pi and Kimi share both their

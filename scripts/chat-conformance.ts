@@ -16,7 +16,7 @@
 // run can leave transcript content behind in $TMPDIR/herdr-world-agy-*.
 // Results describe this machine; do not commit them as fixtures.
 import { readdir } from "node:fs/promises";
-import { homedir } from "node:os";
+
 import { join } from "node:path";
 import {
   antigravityConversationsRoot,
@@ -31,12 +31,9 @@ import {
   grokSessionsRoot,
 } from "../server/src/agent/grok-session";
 import { museSessionsRoot } from "../server/src/agent/muse-session";
-import {
-  codexHome,
-  localAgentSessionFiles,
-} from "../server/src/agent/session-file-access";
+import { localAgentSessionFiles } from "../server/src/agent/session-file-access";
 import { readSessionProjection } from "../server/src/agent/session-projection-cache";
-import { piAgentDirectory } from "../server/src/agent/session-resolver";
+import { sessionRoots } from "../server/src/agent/harness-folders";
 import type { SessionFile } from "../server/src/agent/session-types";
 import type { QuestSource } from "../server/src/agent/quest";
 
@@ -62,10 +59,7 @@ async function firstRecord(path: string) {
 const HARNESSES: Harness[] = [
   {
     agent: "codex",
-    roots: () => [
-      join(codexHome(), "sessions"),
-      join(codexHome(), "archived_sessions"),
-    ],
+    roots: () => sessionRoots("codex"),
     match: (path) => /\/rollout-[^/]+\.jsonl$/.test(path),
     isSubagent: async (path) => {
       const meta = await firstRecord(path);
@@ -79,13 +73,13 @@ const HARNESSES: Harness[] = [
   },
   {
     agent: "claude",
-    roots: () => [join(homedir(), ".claude", "projects")],
+    roots: () => sessionRoots("claude"),
     // Subagent transcripts live beside their parent and are not chats.
     match: (path) => path.endsWith(".jsonl") && !path.includes("/subagents/"),
   },
   {
     agent: "kimi",
-    roots: () => [join(homedir(), ".kimi-code", "sessions")],
+    roots: () => sessionRoots("kimi"),
     match: (path) => path.endsWith("/agents/main/wire.jsonl"),
   },
   {
@@ -97,7 +91,7 @@ const HARNESSES: Harness[] = [
   },
   {
     agent: "pi",
-    roots: () => [join(piAgentDirectory(), "sessions")],
+    roots: () => sessionRoots("pi"),
     match: (path) => path.endsWith(".jsonl"),
   },
   {

@@ -1,3 +1,5 @@
+import { folderResolver } from "../agent/harness-folders";
+import { usageFolderSet, usageRules } from "./folders";
 import { createUsageProjection } from "./projection";
 import { collectHarnessUsage, type CollectorOptions } from "./collector";
 import { readAccountLimits } from "./account";
@@ -38,6 +40,9 @@ const os = await import('node:os');
 const path = await import('node:path');
 const crypto = await import('node:crypto');
 const zlib = await import('node:zlib');
+const resolver=(${folderResolver.toString()})(path,crypto.createHash,await import("node:fs"));
+const rules=${JSON.stringify(usageRules)};
+const discover=${usageFolderSet.toString()};
 const project = ${createUsageProjection.toString()};
 const collect = ${collectHarnessUsage.toString()};
 const boundedDecompress = ${boundedUsageDecompress.toString()};
@@ -51,7 +56,8 @@ keychain: service => new Promise(resolve => childProcess.execFile('/usr/bin/secu
 (error, stdout) => resolve(error || typeof stdout !== 'string' ? null : stdout.trim() || null))) };
 const cache = { files: new Map(), sessions: new Map() };
 const ports = { fs, home: os.homedir(), env: process.env, join: path.join, resolve: path.resolve,
-account: (harness, root, now) => readAccount(harness, root, accountPorts, now),
+folders:()=>discover({home:ports.home,env:ports.env,platform:process.platform},rules,resolver),
+account: (harness, root, now,isDefault) => readAccount(harness, root, {...accountPorts,isDefault}, now),
 hash: value => crypto.createHash('sha256').update(value).digest('hex'),
 decompress: typeof Bun !== 'undefined' ? boundedDecompress :
 typeof zlib.zstdDecompressSync === 'function' ? value => zlib.zstdDecompressSync(value, { maxOutputLength: 67108864 }) : undefined };

@@ -50,6 +50,7 @@ export class MemoryFilesError extends Error {
 }
 
 export type MemoryFiles = {
+  folderShell?: HostShell;
   checkWrite?(action: string): void;
   /** Stock Windows core currently offers text reads, without safe file primitives. */
   nativeReadOnly?: {
@@ -388,6 +389,7 @@ export function remoteMemoryFiles(shell: HostShell): MemoryFiles {
         throw unavailableFor(error);
       }
     },
+    folderShell: shell,
     variables: (names) =>
       shell.variables(names, COMMAND_MS).catch((error: unknown) => {
         throw unavailableFor(error);

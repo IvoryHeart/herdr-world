@@ -82,7 +82,8 @@ export function processTranscriptSession(
   const before = fields.shift();
   const config = fields.shift();
   if (!config?.startsWith("c")) return null;
-  const claudeRoot = config.slice(1);
+  const roots = [config.slice(1)];
+  while (fields[0]?.startsWith("c/")) roots.push(fields.shift()!.slice(1));
   if (!before || fields.pop()?.replace(/^\n(?=s)/, "") !== `s${before}`)
     return null;
   const sessions = new Map<string, ProcessAgentSession>();
@@ -112,7 +113,10 @@ export function processTranscriptSession(
         ? CODEX.exec(name)?.[1]
         : parts.at(-3) === "projects"
           ? CLAUDE.exec(name)?.[1]
-          : claudeRoot.startsWith("/") && path === `${claudeRoot}/debug/${name}`
+          : roots.some(
+                (root) =>
+                  root.startsWith("/") && path === `${root}/debug/${name}`,
+              )
             ? CLAUDE_DEBUG.exec(name)?.[1]
             : undefined;
     if (!id) return;

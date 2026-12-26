@@ -338,3 +338,42 @@ test("skill guide changes require a version bump", () => {
     digests[WORLD_SKILL_VERSION]!,
   );
 });
+
+test("discovers marked accounts, installs both taps and scopes removal and sync", async () => {
+  cli = createTestCli();
+  const roots = [
+    ".claude_work",
+    ".claude_personal",
+    ".claude_bak",
+    ".claude-code-router",
+    ".claude_old.2024",
+  ];
+  for (const name of roots) {
+    const root = join(cli.home, name);
+    mkdirSync(join(root, "projects"), { recursive: true });
+    writeFileSync(join(root, "settings.json"), "{}");
+  }
+  writeFileSync(join(cli.home, ".claude.json"), "{}");
+  const run = (...args: string[]) =>
+    runCli(["integration", ...args], cli.context);
+  expect(await run("install", "claude")).toBe(0);
+  const skill = (name: string) =>
+    existsSync(join(cli.home, name, "skills/herdr-world/SKILL.md"));
+  expect(roots.filter(skill)).toEqual(roots.slice(0, 2));
+  for (const root of roots.slice(0, 2))
+    expect(
+      readFileSync(join(cli.home, root, "settings.json"), "utf8"),
+    ).toContain("herdr-world-claude-tap");
+  cli.output.length = 0;
+  expect(await run("status", "claude")).toBe(0);
+  expect(cli.output).toHaveLength(2);
+  const key = cli.output
+    .find((row) => row.includes("work"))!
+    .match(/([a-f0-9]{12}) marker/)![1]!;
+  expect(await run("uninstall", "claude", "--folder", key)).toBe(0);
+  expect(await run("sync")).toBe(0);
+  expect(roots.filter(skill)).toEqual([".claude_personal"]);
+  expect(await run("install", "claude", "--folder", "~/.claude_work")).toBe(0);
+  expect(roots.filter(skill)).toEqual(roots.slice(0, 2));
+  expect(await run("install", "claude", "--folder", "~/.claude_bak")).toBe(2);
+});

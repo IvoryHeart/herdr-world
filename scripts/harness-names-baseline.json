@@ -14,7 +14,7 @@
       "move": "wires Codex linker, Antigravity records and CLAUDE_CONFIG_DIR by name; take them from the harness adapters"
     },
     "server/src/agent/artefacts.ts": {
-      "lines": 5,
+      "lines": 4,
       "move": "Claude/Codex transcript shapes and dot folders; each adapter declares its artefact records and folders"
     },
     "server/src/agent/asked-questions.ts": {
@@ -42,7 +42,7 @@
       "move": "comment names Codex's server list as the example; generic wording"
     },
     "server/src/agent/harness-host.ts": {
-      "lines": 84,
+      "lines": 74,
       "move": "per-harness skill folders, MCP files and launch-file formats; each harness adapter declares its skill and MCP layout"
     },
     "server/src/agent/harness-session-id.ts": {
@@ -66,7 +66,7 @@
       "move": "Claude and Codex prompt and menu parsers; per-adapter prompt readers"
     },
     "server/src/agent/process-file-evidence.ts": {
-      "lines": 5,
+      "lines": 4,
       "move": "Claude config folder and process records; the Claude adapter's process-evidence hook"
     },
     "server/src/agent/process-session.ts": {
@@ -74,7 +74,7 @@
       "move": "Claude/Codex process-record branches; adapters' process-session hooks"
     },
     "server/src/agent/process-transcript.ts": {
-      "lines": 38,
+      "lines": 36,
       "move": "Claude/Codex transcript file patterns and lock rules; their session adapters"
     },
     "server/src/agent/profile-attach.ts": {
@@ -98,7 +98,7 @@
       "move": "checklist/plan/loop tool names per harness; each adapter maps its tools to quest items"
     },
     "server/src/agent/runtime-session-files.ts": {
-      "lines": 47,
+      "lines": 37,
       "move": "per-harness session file folders and environment variables read through the runtime; each session reader adapter supplies them"
     },
     "server/src/agent/session-artifacts.ts": {
@@ -106,7 +106,7 @@
       "move": "Claude Artifact tool URL and records; Claude adapter"
     },
     "server/src/agent/session-census-files.ts": {
-      "lines": 18,
+      "lines": 12,
       "move": "census file rules for claude/codex/pi/omp; census readers per adapter"
     },
     "server/src/agent/session-commands.ts": {
@@ -114,7 +114,7 @@
       "move": "Claude's recorded /command listings; Claude adapter, generic command type"
     },
     "server/src/agent/session-file-access.ts": {
-      "lines": 53,
+      "lines": 47,
       "move": "session file access branches on every harness by name; route through the session adapters"
     },
     "server/src/agent/session-images.ts": {
@@ -126,7 +126,7 @@
       "move": "Antigravity record reader branch; adapter's record reader"
     },
     "server/src/agent/session-resolver.ts": {
-      "lines": 133,
+      "lines": 123,
       "move": "session resolution per harness by name; one resolver adapter per harness"
     },
     "server/src/agent/session-tail.ts": {
@@ -194,7 +194,7 @@
       "move": "credential source 'pi'; the driver credential-source registry"
     },
     "server/src/cli/integration-paths.ts": {
-      "lines": 25,
+      "lines": 3,
       "move": "per-harness config folders and env vars; each harness adapter declares them"
     },
     "server/src/cli/integration-preferences.ts": {
@@ -210,7 +210,7 @@
       "move": "help text names the Claude limits tap; generic wording or adapter-supplied"
     },
     "server/src/connections/agent-tab-title.ts": {
-      "lines": 12,
+      "lines": 10,
       "move": "Hermes/Antigravity and other harnesses title readers and paths; their adapters' title hooks"
     },
     "server/src/connections/tab-auto-rename.ts": {
@@ -222,7 +222,7 @@
       "move": "comment names Codex/Claude session sources; generic wording"
     },
     "server/src/herdr-core/agent-sessions.ts": {
-      "lines": 19,
+      "lines": 18,
       "move": "core session discovery branches on Claude/Codex; adapter hooks"
     },
     "server/src/herdr-core/operations.ts": {
@@ -246,11 +246,11 @@
       "move": "help text names codex, claude and pi integrations; generic wording"
     },
     "server/src/herdr/upgrade.ts": {
-      "lines": 5,
+      "lines": 4,
       "move": "integration upgrade targets codex/claude/pi; read from the registry"
     },
     "server/src/memory/adapters.ts": {
-      "lines": 201,
+      "lines": 199,
       "move": "every harness's memory layout in one shared table, now with the host worker's folders and file rules; split into per-harness adapters (with #1736's Library host work)"
     },
     "server/src/memory/engine.ts": {
@@ -290,7 +290,7 @@
       "move": "codex_prefixes field; a generic per-harness reader input"
     },
     "server/src/usage/collector.ts": {
-      "lines": 37,
+      "lines": 26,
       "move": "session-log folders and env vars per harness; usage reader adapters"
     },
     "server/src/usage/context-window.ts": {
@@ -300,10 +300,6 @@
     "server/src/usage/host-account.ts": {
       "lines": 2,
       "move": "Claude keychain item in the host script; Claude usage account adapter"
-    },
-    "server/src/usage/host-fs.ts": {
-      "lines": 1,
-      "move": "harness env var list; adapters declare their env vars"
     },
     "server/src/usage/host.ts": {
       "lines": 5,

@@ -47,7 +47,17 @@ export type CollectorOptions = {
   /** Harnesses whose limits to read through their own login this time. */
   accounts?: UsageAccountHarness[];
 };
+export type UsageFolder = {
+  path: string;
+  default: boolean;
+  key: string;
+  label: string;
+  parts: readonly string[];
+};
 export type CollectorPorts = {
+  folders?():
+    | Promise<Record<string, UsageFolder[]>>
+    | Record<string, UsageFolder[]>;
   fs: typeof Fs;
   home: string;
   env: Record<string, string | undefined>;
@@ -71,6 +81,7 @@ export type CollectorPorts = {
     harness: UsageAccountHarness,
     root: string,
     now: number,
+    isDefault?: boolean,
   ): Promise<AccountLimitRead>;
 };
 export type CollectorCache = {

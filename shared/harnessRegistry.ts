@@ -42,7 +42,30 @@ export type HarnessProbe = {
   login?: readonly string[];
 };
 
+export type FolderHome = {
+  variables: readonly string[];
+  default: string;
+  /** A second, named directory under HOME, containing agent and profiles. */
+  nameUnderHome?: string;
+  windows?: "roaming" | "local";
+};
+export type HarnessFolders = {
+  home: FolderHome;
+  data?: FolderHome;
+  profiles?: { root: string; suffix: string; xdg: string };
+  siblings?: { prefix: string; all: readonly string[]; any: readonly string[] };
+  parts: {
+    internal?: readonly string[];
+    sessions?: readonly string[];
+    skills?: string;
+    settings?: string;
+    userFile?: { inHome: string; atDefault: string };
+    processRecord?: string;
+  };
+};
+
 export type HarnessEntry = {
+  folders: HarnessFolders | null;
   /** Herdr's agent id: what a profile's harness and a launch's kind hold. */
   id: string;
   /** Its full product name, as Integrations and search show it. */
@@ -141,6 +164,7 @@ type Base = Pick<
 function entry(base: Base): HarnessEntry {
   return {
     probe: { binary: base.id, paths: [`$HOME/.local/bin/${base.id}`] },
+    folders: null,
     transcript: null,
     usage: false,
     memory: false,
@@ -159,6 +183,22 @@ function entry(base: Base): HarnessEntry {
 const ENTRIES: readonly HarnessEntry[] = [
   entry({
     id: "claude",
+    folders: {
+      home: { variables: ["CLAUDE_CONFIG_DIR"], default: "~/.claude" },
+      siblings: {
+        prefix: ".claude",
+        all: ["projects/"],
+        any: ["settings.json", ".credentials.json", "sessions/"],
+      },
+      parts: {
+        skills: "skills",
+        internal: ["todos", "statsig", "shell-snapshots"],
+        sessions: ["projects"],
+        settings: "settings.json",
+        userFile: { inHome: ".claude.json", atDefault: "~/.claude.json" },
+        processRecord: "sessions/<pid>.json",
+      },
+    },
     name: "Claude Code",
     colour: "#e69f00",
     aliases: ["claude-code"],
@@ -206,6 +246,20 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "codex",
+    folders: {
+      home: { variables: ["CODEX_HOME"], default: "~/.codex" },
+      siblings: {
+        prefix: ".codex",
+        all: [],
+        any: ["config.toml", "auth.json", "sessions/"],
+      },
+      parts: {
+        skills: "~/.agents/skills",
+        internal: ["log"],
+        sessions: ["sessions", "archived_sessions"],
+        settings: "config.toml",
+      },
+    },
     name: "Codex",
     colour: "#56b4e9",
     aliases: [],
@@ -255,6 +309,10 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "pi",
+    folders: {
+      home: { variables: ["PI_CODING_AGENT_DIR"], default: "~/.pi/agent" },
+      parts: { skills: "~/.agents/skills", sessions: ["sessions"] },
+    },
     name: "Pi",
     colour: "#009e73",
     aliases: ["pi-agent", "pi-coding-agent"],
@@ -287,6 +345,15 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "omp",
+    folders: {
+      home: {
+        variables: ["PI_CODING_AGENT_DIR", "PI_CONFIG_DIR"],
+        default: "~/.omp/agent",
+        nameUnderHome: "PI_CONFIG_DIR",
+      },
+      profiles: { root: "../profiles", suffix: "agent", xdg: "omp" },
+      parts: { sessions: ["sessions"] },
+    },
     name: "Oh My Pi",
     colour: "#c79a5e",
     aliases: ["oh-my-pi"],
@@ -316,6 +383,10 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "copilot",
+    folders: {
+      home: { variables: ["COPILOT_HOME"], default: "~/.copilot" },
+      parts: { skills: "skills" },
+    },
     name: "GitHub Copilot",
     colour: "#8fa8ff",
     aliases: ["github-copilot"],
@@ -324,6 +395,14 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "devin",
+    folders: {
+      home: {
+        variables: [],
+        default: "$XDG_CONFIG_HOME/devin",
+        windows: "roaming",
+      },
+      parts: { skills: "skills" },
+    },
     name: "Devin",
     colour: "#5fb0a0",
     aliases: [],
@@ -332,6 +411,10 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "droid",
+    folders: {
+      home: { variables: [], default: "~/.factory" },
+      parts: { skills: "skills" },
+    },
     name: "Droid",
     colour: "#d55e00",
     aliases: [],
@@ -340,6 +423,10 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "kimi",
+    folders: {
+      home: { variables: ["KIMI_CODE_HOME"], default: "~/.kimi-code" },
+      parts: { skills: "~/.agents/skills", sessions: ["sessions"] },
+    },
     name: "Kimi Code",
     colour: "#5fcf95",
     aliases: ["kimi-code", "kimicodecli"],
@@ -366,6 +453,13 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "opencode",
+    folders: {
+      home: {
+        variables: ["OPENCODE_CONFIG_DIR"],
+        default: "$XDG_CONFIG_HOME/opencode",
+      },
+      parts: { skills: "skills" },
+    },
     name: "OpenCode",
     colour: "#7fd8c8",
     aliases: [],
@@ -374,6 +468,10 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "kilo",
+    folders: {
+      home: { variables: [], default: "$XDG_CONFIG_HOME/kilo" },
+      parts: { skills: "~/.kilo/skills" },
+    },
     name: "Kilo Code",
     colour: "#c0e070",
     aliases: ["kilo-code"],
@@ -387,6 +485,14 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "hermes",
+    folders: {
+      home: {
+        variables: ["HERMES_HOME"],
+        default: "~/.hermes",
+        windows: "local",
+      },
+      parts: { skills: "skills", sessions: ["state.db"] },
+    },
     name: "Hermes",
     colour: "#f09090",
     aliases: ["hermes-agent"],
@@ -395,6 +501,10 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "qodercli",
+    folders: {
+      home: { variables: ["QODER_CONFIG_DIR"], default: "~/.qoder" },
+      parts: { skills: "skills" },
+    },
     name: "Qoder",
     colour: "#5b7fd6",
     aliases: ["qoder", "qoderclicn", "qodercn"],
@@ -408,6 +518,10 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "qwen",
+    folders: {
+      home: { variables: ["QWEN_HOME"], default: "~/.qwen" },
+      parts: { skills: "skills" },
+    },
     name: "Qwen Code",
     colour: "#9d8cff",
     aliases: [],
@@ -423,6 +537,10 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "cursor",
+    folders: {
+      home: { variables: ["CURSOR_CONFIG_DIR"], default: "~/.cursor" },
+      parts: { skills: "skills" },
+    },
     name: "Cursor",
     colour: "#a6b0c0",
     aliases: ["cursor-agent"],
@@ -440,6 +558,20 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "antigravity-cli",
+    // https://github.com/herdrdev/herdr/blob/v0.9.5/src/integration/env.rs (antigravity_cli_dir)
+    // Hooks use config. https://antigravity.google/docs/cli/using/ documents
+    // the runtime default. The data overrides retain World reader compatibility.
+    folders: {
+      home: {
+        variables: ["ANTIGRAVITY_CLI_CONFIG_DIR"],
+        default: "~/.gemini/config",
+      },
+      data: {
+        variables: ["ANTIGRAVITY_HOME", "GEMINI_HOME"],
+        default: "~/.gemini/antigravity-cli",
+      },
+      parts: { skills: "skills", sessions: ["conversations"] },
+    },
     name: "Antigravity",
     colour: "#ee78b4",
     aliases: ["antigravity", "agy"],
@@ -466,6 +598,13 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "grok",
+    // https://github.com/herdrdev/herdr/blob/v0.9.5/src/integration/env.rs (grok_dir)
+    // Herdr's override precedes the CLI's own GROK_HOME documented at
+    // https://docs.grok.com/build/settings/reference
+    folders: {
+      home: { variables: ["GROK_CONFIG_DIR", "GROK_HOME"], default: "~/.grok" },
+      parts: { skills: "skills", sessions: ["sessions"] },
+    },
     name: "Grok",
     colour: "#d8dce6",
     aliases: ["grok-build"],
@@ -502,6 +641,10 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "muse",
+    folders: {
+      home: { variables: [], default: "$XDG_DATA_HOME/muse" },
+      parts: { sessions: ["sessions"] },
+    },
     name: "Muse",
     colour: "#8f9ab8",
     aliases: ["muse-code"],
@@ -529,6 +672,10 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "gemini",
+    folders: {
+      home: { variables: ["GEMINI_HOME"], default: "~/.gemini" },
+      parts: { sessions: ["tmp"] },
+    },
     name: "Gemini",
     colour: "#f2cf55",
     aliases: ["gemini-cli"],

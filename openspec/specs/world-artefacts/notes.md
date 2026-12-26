@@ -16,6 +16,8 @@
 
 **Code:**
 
+- `shared/harnessRegistry.ts` declares the internal directories that `server/src/agent/artefacts.ts` excludes under default and alternate harness folders. `server/src/agent/artefacts.test.ts` checks both kinds.
+
 - `shared/agentArtefacts.ts` (record, kinds, wire check, shelf)
 - `server/src/agent/artefacts.ts` (discovery and presence)
 - `server/src/agent/session-projection-cache.ts` (derived with the quest; creator room), `server/src/agent/artefacts.ts` (a fold that a long transcript's retired records extend: `server/src/agent/session-tail.ts`)

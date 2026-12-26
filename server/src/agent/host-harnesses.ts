@@ -173,6 +173,7 @@ export async function readHostHarnesses(
   options: {
     /** hostHarnessKinds: the registry's harnesses and the runtime's. */
     kinds?: readonly string[];
+    hostId?: string;
     cwd?: string;
     live?: { owner: string; terminals: readonly string[] };
   } = {},
@@ -181,6 +182,7 @@ export async function readHostHarnesses(
     readiness().catch(() => [] as HarnessReadiness[]),
     runHarnessHost(runner, {
       mode: "read",
+      hostId: options.hostId,
       ...(options.cwd ? { cwd: options.cwd } : {}),
       ...(options.live
         ? {

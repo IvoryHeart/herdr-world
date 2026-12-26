@@ -4,7 +4,7 @@ import type { RuntimeOperations } from "../adapters/runtime-ports";
 import { CHAT_KEY } from "../../../shared/chatKeys";
 import { createAgentSessionHandlers } from "../agent/agent-sessions";
 import { normalizeAgentName } from "../agent/chat-harnesses";
-import { claudeConfigDirectory } from "../agent/claude-process-session";
+import { folderPaths } from "../agent/harness-folders";
 import { createCodexSessionLinker } from "../agent/codex-session-link";
 import {
   LINKED_SOURCE,
@@ -351,7 +351,7 @@ export function createCoreAgentSessions(args: {
     remotePlatform: args.remotePlatform,
     // World's process read names a session under the configured directory;
     // an SSH host resolves its own.
-    claudeConfigDir: files.remote ? undefined : claudeConfigDirectory(),
+    claudeConfigDirs: files.remote ? undefined : () => folderPaths("claude"),
     runtimeScope: {
       connectionId: lease.runtime.identity.id,
       generation: lease.generation,

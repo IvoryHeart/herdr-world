@@ -1,3 +1,4 @@
+import { HARNESS_REGISTRY } from "../../../shared/harnessRegistry";
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { posix } from "node:path";
@@ -39,8 +40,23 @@ const PUBLISH =
   /\bgh\s+(?:pr|issue|gist|release)\s+create\b|\b(?:deploy|publish)\b/i;
 const URL_TEXT = /https?:\/\/[^\s<>()[\]{}"'`|\\^]+/g;
 /** Harness records and bookkeeping, never a made thing. */
-const IGNORED_PATH =
-  /\/(?:\.git|node_modules)\/|\/\.claude\/(?:projects|todos|statsig|shell-snapshots)\/|\/\.codex\/(?:sessions|log)\//;
+const ignoredRoots = HARNESS_REGISTRY.flatMap(({ folders }) => {
+  if (!folders?.siblings) return [];
+  const prefix = folders.siblings.prefix.replaceAll(".", "\\.");
+  return [
+    new RegExp(
+      "/" +
+        prefix +
+        "(?:[_-][a-zA-Z0-9]+)?/(?:" +
+        [
+          ...(folders.parts.sessions ?? []),
+          ...(folders.parts.internal ?? []),
+        ].join("|") +
+        ")/",
+    ),
+  ];
+});
+const IGNORED_PATH = /\/(?:\.git|node_modules)\//;
 
 /**
  * What one transcript shows, before World names its maker: `key` is the
@@ -127,7 +143,8 @@ function fileCandidate(
   if (!value || value.includes("\0") || value.length > 4096) return null;
   if (!value.startsWith("/") && !cwd) return null;
   const path = posix.resolve(cwd ?? "/", value);
-  if (IGNORED_PATH.test(path)) return null;
+  if (IGNORED_PATH.test(path) || ignoredRoots.some((rule) => rule.test(path)))
+    return null;
   const kind = artefactKindForPath(path);
   if (!kind) return null;
   return {
