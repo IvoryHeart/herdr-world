@@ -154,6 +154,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls partitioned five per existing runner over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
 - `scripts/pipeline-retry.ts`
 - `server/src/config/service-executable.ts`
+- `scripts/generate-homebrew-formula.ts`, `scripts/generate-homebrew-formula.test.ts` (Homebrew upgrade opt-out forwarding through its filtered environment)
 - `server/src/config/service-install-admission.ts` (automatic service ownership, loaded-job refusal and inactive/opt-out preservation)
 - `server/src/config/service-automatic.test.ts`, `scripts/npm-postinstall.mjs`, `scripts/npm-postinstall.test.js`, `scripts/stage-npm-release.ts`, `scripts/stage-npm-release.test.ts` (automatic global package service lifecycle, opt-out and exact generated-service ownership)
 - `scripts/release-channel-upgrade.py`, `scripts/release-walk/channel_upgrade_test.py` (independent fresh standalone/Homebrew/npm journeys, running upgrades, authenticated served-version checks, preserved data and persisted service paths)
@@ -300,9 +301,12 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
   is added. Automatic setup preserves configuration, tokens and data, refuses
   another installation's or an unmarked service, and leaves stopped services
   stopped. `HERDR_WORLD_NO_SERVICE=1` leaves service management manual,
-  independently of runtime/integration opt-outs. npm's `--foreground-scripts`
-  shows the login URL and token-file guidance; `herdr-world url` retrieves it
-  later. Disabled scripts require explicit service setup or upgrade restart.
+  independently of runtime/integration opt-outs. Homebrew formula upgrades use
+  `HOMEBREW_HERDR_WORLD_NO_SERVICE=1` instead, since Homebrew filters unprefixed
+  variables; fresh terminal setup keeps the unprefixed option. npm's
+  `--foreground-scripts` shows the login URL and token-file guidance;
+  `herdr-world url` retrieves it later. Disabled scripts require explicit service
+  setup or upgrade restart.
   Local npm installs and Windows keep explicit startup. Verify authenticated
   `/api/health`, since `--version` only identifies the installed binary. See the
   [commands and browser verification](../../../docs/DEPLOYMENT.md#upgrade-an-npm-managed-service).

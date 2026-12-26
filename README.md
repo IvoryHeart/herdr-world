@@ -88,7 +88,9 @@ Connection and retry never install or start herdr-core.
    runtimes are kept. `HERDR_WORLD_SKIP_HERDR=1` skips automatic setup.
    Set `HERDR_WORLD_NO_SERVICE=1` in your installing terminal to keep World manual;
    it is independent of the runtime opt-out. For Homebrew, export it before the
-   whole command so the service setup step sees it.
+   whole command so the service setup step sees it. For later Homebrew upgrades,
+   use `HOMEBREW_HERDR_WORLD_NO_SERVICE=1 brew upgrade herdr-world` to keep
+   restarts manual; Homebrew filters unprefixed variables.
 3. On Linux/macOS, World is already running as your user service and starts again
    at login. Open the login URL printed by installation, or run `herdr-world url`
    to see it and the token file path. **Town** opens first. On Windows, or after

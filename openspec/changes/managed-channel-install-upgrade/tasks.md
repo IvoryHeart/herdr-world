@@ -3,6 +3,7 @@
 - [x] 1.1 Add automatic service admission and verify its regression cases for both platforms.
 - [x] 1.2 Wire standalone fresh installs, npm global lifecycle and Homebrew caveats; verify installer, staging and formula tests.
 - [x] 1.3 Update README, deployment/packaging guidance and capability navigation; verify the documented commands match lifecycle entry points.
+- [x] 1.4 Forward the Homebrew-prefixed service opt-out through the formula, document the upgrade command and verify generated Ruby handoff and platform finalization opt-out regressions.
 
 ## 2. Evidence and delivery
 

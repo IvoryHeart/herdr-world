@@ -108,6 +108,10 @@ version. The candidate workflow also generates a checksum-pinned Homebrew
 Formula for macOS and Linux and opens a reviewable PR in
 `IvoryHeart/homebrew-tap` after the GitHub assets are published. Windows uses npm
 or the standalone archive; Homebrew does not manage Windows.
+For Homebrew upgrades, `HOMEBREW_HERDR_WORLD_NO_SERVICE=1` opts out of the
+automatic service handoff. The formula forwards it as `HERDR_WORLD_NO_SERVICE`
+to update finalization because Homebrew filters unprefixed environment variables.
+Fresh terminal service setup still uses `HERDR_WORLD_NO_SERVICE=1`.
 Candidates publish to npm's `next` tag and the separate `herdr-world-rc` Formula.
 
 The responsive Web/PWA is the supported mobile artifact. This foundation does not

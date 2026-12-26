@@ -64,9 +64,10 @@ ${launcher}
   end
 
   post_install_steps do
+    # Homebrew filters unprefixed environment variables before formula evaluation.
     run "herdr-world", args: ["update", "--finish-install"], base: :libexec,
       env: { "HERDR_WORLD_SKIP_HERDR" => "1", "HERDR_WORLD_SKIP_INTEGRATIONS" => "1",
-             "HERDR_WORLD_NO_SERVICE" => ENV.fetch("HERDR_WORLD_NO_SERVICE", "0") }
+             "HERDR_WORLD_NO_SERVICE" => ENV.fetch("HOMEBREW_HERDR_WORLD_NO_SERVICE", "0") }
   end
 
   def caveats
@@ -75,6 +76,8 @@ ${launcher}
         herdr-world service install
       Use World's own service, not brew services. Existing running services
       from this installation restart automatically on brew upgrade.
+      To upgrade without restarting World, run:
+        HOMEBREW_HERDR_WORLD_NO_SERVICE=1 brew upgrade ${candidate ? "herdr-world-rc" : "herdr-world"}
 
       World uses the herdr-core or Herdr you already have. When it starts and
       neither is installed, it installs herdr-core from its official release

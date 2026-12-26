@@ -376,8 +376,19 @@ for direct `hc` use. The Homebrew service command runs outside the formula's
 sandbox. A plain `brew install` prints that setup command in its caveats; do
 not add `brew services` alongside World's service. After the formula trust step,
 `brew update && brew upgrade IvoryHeart/tap/herdr-world` hands off an existing
-running service without this wrapper, preserving settings and data. Stop a
-manually started World process before upgrading, then start it again. npm starts World
+running service without this wrapper, preserving settings and data. To keep
+the service running its current version during a Homebrew upgrade, use:
+
+```bash
+HOMEBREW_HERDR_WORLD_NO_SERVICE=1 brew upgrade IvoryHeart/tap/herdr-world
+```
+
+Homebrew filters unprefixed environment variables before evaluating the formula,
+so `HERDR_WORLD_NO_SERVICE=1` alone cannot opt out of its upgrade handoff. The
+prefixed option leaves the service definition, configuration, token and data
+unchanged. Run `herdr-world service restart` when ready to serve the installed
+version, then verify it as described below. Stop a manually started World process
+before upgrading, then start it again. npm starts World
 on Linux/macOS but leaves external runtime setup to you (see
 [Herdr installation and upgrades](#herdr-installation-and-upgrades)). Windows
 and local npm dependency installs keep explicit startup. npm's

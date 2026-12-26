@@ -6,7 +6,7 @@ A successful npm upgrade can leave the managed service serving the previous rele
 
 - Standalone and global npm installation set up World's user service by default; `HERDR_WORLD_NO_SERVICE=1` keeps service management manual.
 - The documented Homebrew install command runs service setup in the user's terminal after `brew install`. Bare Homebrew installation prints that command in its caveats.
-- Running upgrades hand off only the service owned by the same installation, preserving configuration and data. Homebrew upgrades retain their existing sandboxed handoff.
+- Running upgrades hand off only the service owned by the same installation, preserving configuration and data. Homebrew upgrades retain their existing sandboxed handoff and use `HOMEBREW_HERDR_WORLD_NO_SERVICE=1` for the service opt-out.
 - Native channel contracts check authenticated served versions after fresh installation and running upgrades.
 
 ## Capabilities
