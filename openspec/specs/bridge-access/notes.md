@@ -8,6 +8,10 @@
 
 **Code:**
 
+- `server/src/config/service-manager.ts`: `service install` prints the login
+  token and token URLs only when stdout is a terminal (`interactive`); launchd,
+  systemd, Homebrew and the Homebrew self-repair get the token file's path and
+  plain URLs. It creates the service log files owner-only (`restrictServiceLogs`).
 - `server/src/herdr/cli.ts`
 - `server/src/http/herdr-setup.test.ts`
 - `server/src/verbs/registry.ts`

@@ -1064,7 +1064,9 @@ herdr-world service uninstall
 ```
 
 `service install` listens on `0.0.0.0:8787` by default and generates a login
-token. Edit `~/.config/herdr-world/herdr-world.env` (or the matching `%APPDATA%`
+token. It prints the token and sign-in URLs only in a terminal; elsewhere (a
+service manager, Homebrew) it prints the token file's path, and
+`herdr-world url` gives the sign-in link. Service log files are owner-only. Edit `~/.config/herdr-world/herdr-world.env` (or the matching `%APPDATA%`
 file), then restart to use a different port. The service identities are:
 
 - Linux: `~/.config/systemd/user/herdr-world.service`

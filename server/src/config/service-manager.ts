@@ -1,7 +1,9 @@
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -69,6 +71,12 @@ export interface ServiceCommandDependencies {
   getLanIPs?: () => string[];
   log?: (message: string) => void;
   error?: (message: string) => void;
+  /**
+   * Whether a person reads the output in a terminal. Only then is the login
+   * token printed: launchd, systemd, Homebrew and a service self-repair write
+   * stdout to log files. Defaults to whether stdout is a TTY.
+   */
+  interactive?: boolean;
 }
 
 interface ParsedServiceCommand {
@@ -451,26 +459,43 @@ function printServiceAccess(
   access: ServiceAccess,
   resolveLanIPs: () => string[],
   log: (message: string) => void,
+  interactive: boolean,
 ) {
   if (access.usesFixedPassword) {
     log("Authentication: fixed password from the service config");
     log(`Open: ${browserUrlFor(access.host, access.port, access.tls)}`);
     return;
   }
-  log(`Login token: ${access.token}`);
+  // Output that is not a terminal ends up in a log file; it never gets the
+  // token, only where to find it.
+  const token = interactive ? access.token : undefined;
+  if (token) log(`Login token: ${token}`);
   log(`Token file: ${access.tokenPath}`);
   log(
-    `Open: ${withLoginToken(
-      browserUrlFor(access.host, access.port, access.tls),
-      access.token,
-    )}`,
+    `Open: ${withLoginToken(browserUrlFor(access.host, access.port, access.tls), token)}`,
   );
   if (isAnyHost(access.host)) {
     for (const ip of resolveLanIPs()) {
       log(
-        `LAN: ${withLoginToken(`${access.tls ? "https" : "http"}://${ip}:${access.port}`, access.token)}`,
+        `LAN: ${withLoginToken(`${access.tls ? "https" : "http"}://${ip}:${access.port}`, token)}`,
       );
     }
+  }
+  if (!token) {
+    log("Run `herdr-world url` in a terminal for a link that signs in.");
+  }
+}
+
+/**
+ * Service log files are owner-only, like the token file: create them before
+ * the service manager does (with its default umask) and tighten older ones.
+ */
+function restrictServiceLogs(paths: ServicePaths) {
+  for (const path of [paths.stdoutLog, paths.stderrLog]) {
+    if (!path) continue;
+    mkdirSync(dirname(path), { recursive: true });
+    closeSync(openSync(path, "a", 0o600));
+    chmodSync(path, 0o600);
   }
 }
 
@@ -511,6 +536,7 @@ function installService(
   runCommand: RunCommand,
   resolveLanIPs: () => string[],
   log: (message: string) => void,
+  interactive: boolean,
 ): number {
   const binaryPath = ensureStandaloneBinary(runtime);
   if (platform === "launchd" && runtime.uid === undefined) {
@@ -549,7 +575,7 @@ function installService(
   if (!access.usesFixedPassword) {
     access.token = loadOrCreateAuthToken(access.tokenPath!);
   }
-  if (paths.stdoutLog) mkdirSync(dirname(paths.stdoutLog), { recursive: true });
+  restrictServiceLogs(paths);
   const customSystemdExecStart =
     platform === "systemd"
       ? preservedSystemdExecStart(paths.definition, binaryPath)
@@ -618,7 +644,7 @@ function installService(
     if (customSystemdExecStart) {
       log(`Preserved custom ExecStart: ${customSystemdExecStart}`);
     }
-    printServiceAccess(access, resolveLanIPs, log);
+    printServiceAccess(access, resolveLanIPs, log, interactive);
   }
   return code;
 }
@@ -901,6 +927,7 @@ export function runServiceCommand(
         runCommand,
         dependencies.getLanIPs ?? getLanIPs,
         log,
+        dependencies.interactive ?? process.stdout.isTTY === true,
       );
     }
     const paths = resolveServicePaths(

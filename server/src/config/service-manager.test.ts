@@ -176,6 +176,7 @@ describe("service commands", () => {
       },
       getLanIPs: () => ["192.0.2.23"],
       log: (message) => logs.push(message),
+      interactive: true,
     });
 
     expect(code).toBe(0);
@@ -542,6 +543,71 @@ describe("service commands", () => {
     expect(commandCount).toBe(0);
     expect(readFileSync(definitionPath, "utf8")).toContain("/custom/wrapper");
     expect(errors.join("\n")).toContain("rerun with --force");
+  });
+
+  test("an install without a terminal never logs the login token", () => {
+    if (process.platform === "win32") return;
+    // launchd, systemd, Homebrew and a self-repair send stdout to log files.
+    for (const runtime of [
+      { platform: "linux" },
+      { platform: "darwin", uid: 501 },
+    ]) {
+      const homeDir = tempHome();
+      const configPath = join(
+        homeDir,
+        ".config",
+        "herdr-world",
+        "herdr-world.env",
+      );
+      mkdirSync(dirname(configPath), { recursive: true });
+      writeFileSync(configPath, "HOST=0.0.0.0\n", { mode: 0o600 });
+      const stdoutLog = join(
+        homeDir,
+        "Library",
+        "Logs",
+        "herdr-world.stdout.log",
+      );
+      if (runtime.platform === "darwin") {
+        // A log left world-readable by an older install.
+        mkdirSync(dirname(stdoutLog), { recursive: true });
+        writeFileSync(stdoutLog, "older output\n", { mode: 0o644 });
+        chmodSync(stdoutLog, 0o644);
+      }
+      const logs: string[] = [];
+      const code = runServiceCommand(["service", "install"], {
+        runtime: {
+          ...runtime,
+          homeDir,
+          execPath: "/opt/herdr-world-test/bin/herdr-world",
+          argv: ["/opt/herdr-world-test/bin/herdr-world", "service", "install"],
+        },
+        runCommand: (argv) => (argv[1] === "print" ? 1 : 0),
+        getLanIPs: () => ["192.0.2.23"],
+        log: (message) => logs.push(message),
+        interactive: false,
+      });
+
+      expect(code).toBe(0);
+      const tokenPath = join(homeDir, ".config", "herdr-world", "auth-token");
+      const token = readFileSync(tokenPath, "utf8").trim();
+      const output = logs.join("\n");
+      expect(token).toMatch(/^[a-f0-9]{64}$/);
+      expect(output).not.toContain(token);
+      expect(output).not.toContain("Login token:");
+      expect(output).not.toContain("token=");
+      expect(output).toContain(`Token file: ${tokenPath}`);
+      expect(output).toContain("Open: http://localhost:8787\n");
+      expect(output).toContain("LAN: http://192.0.2.23:8787");
+      if (runtime.platform === "darwin") {
+        for (const log of [
+          stdoutLog,
+          join(homeDir, "Library", "Logs", "herdr-world.stderr.log"),
+        ]) {
+          expect(statSync(log).mode & 0o777).toBe(0o600);
+        }
+        expect(readFileSync(stdoutLog, "utf8")).toBe("older output\n");
+      }
+    }
   });
 
   test("validates launchd identity before writing service files", () => {
