@@ -144,14 +144,26 @@ describe("Codex transcript lookup", () => {
     expect((await files.findCodexSessionById(id))?.path).toBe(
       await realpath(path),
     );
+    const searches = commands.filter((command) =>
+      command.startsWith("env LC_ALL=C 'find' "),
+    );
     expect(
-      commands.filter((command) => command.startsWith("env LC_ALL=C 'find' ")),
+      searches.filter((command) => command.includes("'-maxdepth' '0'")),
     ).toHaveLength(2);
     expect(
-      commands.filter((command) =>
-        command.startsWith("env LC_ALL=C 'printenv' "),
+      searches.filter((command) => command.includes("'.codex[_-]*'")),
+    ).toHaveLength(1);
+    expect(searches.filter((command) => command.includes(id))).toHaveLength(2);
+    expect(searches).toHaveLength(5);
+    expect(
+      commands
+        .filter((command) => command.startsWith("env LC_ALL=C 'printenv' "))
+        .sort(),
+    ).toEqual(
+      ["CODEX_HOME", "HOME"].map(
+        (name) => "env LC_ALL=C 'printenv' '" + name + "' </dev/null",
       ),
-    ).toHaveLength(5);
+    );
     const beforeInvalid = calls;
     await expect(files.findCodexSessionById("$(whoami)")).rejects.toThrow(
       "complete",

@@ -413,6 +413,14 @@ function lookupFixture(options: {
           stdout: Buffer.from("41ed 1 0 1 1 1 1 /\n"),
           stderr: "",
         };
+      if (command.includes("'find'") && command.includes("'-maxdepth' '0'"))
+        return {
+          code: 0,
+          stdout: Buffer.from("/remote/projects\n"),
+          stderr: "",
+        };
+      if (command.includes("'find'") && command.includes("'.claude[_-]*'"))
+        return { code: 0, stdout: Buffer.alloc(0), stderr: "" };
       facts.push(command);
       if (command.includes("'find'")) return options.lookup();
       if (command.includes("'stat'") && options.stat) return options.stat();

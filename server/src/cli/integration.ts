@@ -317,8 +317,6 @@ HERDR_WORLD_SKIP_INTEGRATIONS=1 skips sync. Uninstall stays removed until explic
           paths.source?.default && paths.id === "shared" && folders.length === 1
             ? ""
             : evidence(paths);
-        if (action === "status" && !suffix && paths.source)
-          context.log(harness + evidence(paths));
         if (action === "install") {
           const done = installFolder(harness, context.runtime, paths);
           context.log(

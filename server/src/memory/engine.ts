@@ -280,13 +280,18 @@ async function environment(
   const folders = MEMORY_ADAPTERS.flatMap((adapter) =>
     adapter.folders ? [adapter.folders] : [],
   );
-  const variables = await files.variables([
+  const names = [
     ...new Set([
       "HOME",
       ...folderVariables(MEMORY_ADAPTERS.map((a) => a.harness)),
       ...folders.flatMap((one) => one.variables),
     ]),
-  ]);
+  ];
+  // The core host bounds simultaneous machine.exec calls. A variable takes
+  // one such call. Leave capacity for other readers on the same connection.
+  const variables: Record<string, string | undefined> = {};
+  for (let i = 0; i < names.length; i += 4)
+    Object.assign(variables, await files.variables(names.slice(i, i + 4)));
   const declared = variables.HOME;
   if (!declared?.startsWith("/"))
     throw new MemoryError("unavailable", "This host has no home folder");
