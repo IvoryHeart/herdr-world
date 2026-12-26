@@ -79,8 +79,6 @@
       "server/src/agent/menu-send-guard.ts#guardSends",
       "server/src/agent/profile-store.ts#MAX_ASSIGNMENTS",
       "server/src/agent/prompt-answer.ts#createPromptAnswerer",
-      "server/src/agent/session-census-files.ts#censusName",
-      "server/src/agent/session-file-access.ts#piSessionDirectoryName",
       "server/src/agent/session-projection-cache.ts#estimateRetainedBytes",
       "server/src/agent/session-utils.ts#readJsonl",
       "server/src/agent/trajectory-common.ts#agentVersionFromRecords",

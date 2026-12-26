@@ -1,0 +1,13 @@
+diff --git a/lib/api.js b/lib/api.js
+--- a/lib/api.js
++++ b/lib/api.js
+@@ -9,7 +9,8 @@
+ const { legacyHookDecode } = require("@exodus/bytes/encoding.js");
+ const { URL } = require("whatwg-url");
+ const { MIMEType } = require("whatwg-mimetype");
+-const { getGlobalDispatcher, interceptors: undiciInterceptors } = require("undici");
++// Bun's built-in undici shim lacks the decompression interceptor. Use the installed package.
++const { getGlobalDispatcher, interceptors: undiciInterceptors } = require("undici/index.js");
+ const webidl2js = require("./generated/idl/webidl2js-api.js");
+ const VirtualConsole = require("./jsdom/virtual-console.js");
+ const { createWindow } = require("./jsdom/browser/Window.js");

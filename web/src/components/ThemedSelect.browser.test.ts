@@ -36,7 +36,7 @@ test.skipIf(!chrome)(
         if (asset) return new Response(asset);
         if (path === "/") {
           return new Response(
-            '<head><link rel="stylesheet" href="/ThemedSelect.browser.css"></head><body><script src="/ThemedSelect.browser.js"></script></body>',
+            '<head><link rel="stylesheet" href="/ThemedSelect.browser.css"></head><body><script type="module" src="/ThemedSelect.browser.js"></script></body>',
             { headers: { "Content-Type": "text/html" } },
           );
         }

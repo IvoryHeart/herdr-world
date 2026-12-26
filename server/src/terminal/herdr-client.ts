@@ -73,8 +73,7 @@ export const HERDR_MAX_REQUEST_BYTES = 1024 * 1024;
 
 /** Subscription selector: a bare event type or a parameterized subscription. */
 export type HerdrSubscription =
-  | string
-  | { type: string; [key: string]: unknown };
+  string | { type: string; [key: string]: unknown };
 
 /**
  * Minimal NDJSON client for the Herdr local socket.

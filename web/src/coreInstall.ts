@@ -13,8 +13,7 @@ import type { ConnectionSummary } from "./api";
 import type { CoreConnectionSummary } from "./coreConnections";
 
 export type CoreInstallHost =
-  | { type: "local" }
-  | { type: "ssh"; destination: string };
+  { type: "local" } | { type: "ssh"; destination: string };
 
 export type CoreHostProbe = {
   target: string | null;

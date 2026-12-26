@@ -64,14 +64,7 @@ import { COLORS, LABEL_SIZE, lines, TextEditor } from "./boardSketchText";
  */
 
 export type SketchTool =
-  | "select"
-  | "pen"
-  | "rect"
-  | "ellipse"
-  | "diamond"
-  | "arrow"
-  | "text"
-  | "note";
+  "select" | "pen" | "rect" | "ellipse" | "diamond" | "arrow" | "text" | "note";
 export type SketchHost = {
   toWorld(sx: number, sy: number): Point;
   scale(): number;

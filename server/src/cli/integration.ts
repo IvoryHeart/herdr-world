@@ -89,10 +89,7 @@ function installedState(
 }
 
 export type WorldIntegrationState =
-  | "current"
-  | "outdated"
-  | "not_installed"
-  | "unsupported";
+  "current" | "outdated" | "not_installed" | "unsupported";
 
 /** One harness's World skill, as the CLI and Settings report it. */
 export interface WorldIntegrationStatus {

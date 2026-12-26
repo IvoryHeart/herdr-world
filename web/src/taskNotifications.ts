@@ -32,8 +32,7 @@ export interface RangerTaskNotificationTarget {
 }
 
 export type NotificationTarget =
-  | TaskNotificationTarget
-  | RangerTaskNotificationTarget;
+  TaskNotificationTarget | RangerTaskNotificationTarget;
 
 /** Chat uses the legacy Inspector view name, history. Unsupported harnesses stay on Terminal. */
 export function taskNotificationView(

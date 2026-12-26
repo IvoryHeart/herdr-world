@@ -41,7 +41,7 @@ test.skipIf(!chrome)(
         const asset = assets.get(path);
         if (asset) return new Response(asset);
         return new Response(
-          '<head><link rel="stylesheet" href="/WorldPanel.browser.css"></head><body><div id="root"></div><script src="/WorldPanel.browser.js"></script></body>',
+          '<head><link rel="stylesheet" href="/WorldPanel.browser.css"></head><body><div id="root"></div><script type="module" src="/WorldPanel.browser.js"></script></body>',
           { headers: { "Content-Type": "text/html" } },
         );
       },

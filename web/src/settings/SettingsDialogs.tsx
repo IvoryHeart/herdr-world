@@ -37,11 +37,7 @@ const AutoSyncRepositoriesDialog = lazyWithReload("auto-sync", () =>
 
 /** The dialogs this file opens, by the panel name entries ask for. */
 export type SettingsDialog =
-  | "terminal-look"
-  | "layout"
-  | "shortcut-editor"
-  | "phone-keys"
-  | "branch-sync";
+  "terminal-look" | "layout" | "shortcut-editor" | "phone-keys" | "branch-sync";
 
 export const SETTINGS_DIALOGS: Record<SettingsDialog, string> = {
   // The Settings entry each returns to.

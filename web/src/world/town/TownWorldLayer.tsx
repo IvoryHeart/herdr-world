@@ -86,10 +86,7 @@ const WALL_RADIUS = 10;
  * the handle can carry the room.
  */
 export type TownRoomPress =
-  | "card"
-  | "card-name"
-  | "plaque-name"
-  | "plaque-move";
+  "card" | "card-name" | "plaque-name" | "plaque-move";
 
 /** A room card's or name's press, passed to the town beneath it. */
 export type TownRoomCardPress = (

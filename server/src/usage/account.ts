@@ -25,11 +25,7 @@ export type AccountLimitRead =
       state: AccountLimitOutcome;
     };
 type AccountLimitOutcome =
-  | "signed-out"
-  | "sign-in"
-  | "none"
-  | "store"
-  | "failed";
+  "signed-out" | "sign-in" | "none" | "store" | "failed";
 /** Every outcome a host may report, as the wire validator accepts them. */
 export const ACCOUNT_LIMIT_STATES: readonly AccountLimitRead["state"][] = [
   "read",

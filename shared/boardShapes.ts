@@ -9,12 +9,7 @@
  */
 
 export type BoardShapeKind =
-  | "rect"
-  | "ellipse"
-  | "diamond"
-  | "text"
-  | "pen"
-  | "arrow";
+  "rect" | "ellipse" | "diamond" | "text" | "pen" | "arrow";
 export const BOARD_SHAPE_KINDS: readonly BoardShapeKind[] = [
   "rect",
   "ellipse",
@@ -25,14 +20,7 @@ export const BOARD_SHAPE_KINDS: readonly BoardShapeKind[] = [
 ];
 /** Ink follows the Board surface (dark on whiteboard, chalk on blackboard). */
 export type BoardShapeColor =
-  | "ink"
-  | "red"
-  | "orange"
-  | "yellow"
-  | "green"
-  | "teal"
-  | "blue"
-  | "purple";
+  "ink" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple";
 export const BOARD_SHAPE_COLORS: readonly BoardShapeColor[] = [
   "ink",
   "red",
@@ -44,9 +32,7 @@ export const BOARD_SHAPE_COLORS: readonly BoardShapeColor[] = [
   "purple",
 ];
 export type BoardShapeAttach =
-  | { shape: string }
-  | { note: string }
-  | { card: string };
+  { shape: string } | { note: string } | { card: string };
 export type BoardShapeEnd = { x: number; y: number; attach?: BoardShapeAttach };
 export type BoardShape = {
   id: string;

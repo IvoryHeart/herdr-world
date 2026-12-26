@@ -309,7 +309,7 @@ test.skipIf(!chrome)(
         if (asset) return new Response(asset);
         if (url.pathname === "/")
           return new Response(
-            '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/TerminalAppearance.browser.css"><div id="root"></div><script src="/TerminalAppearance.browser.js"></script>',
+            '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/TerminalAppearance.browser.css"><div id="root"></div><script type="module" src="/TerminalAppearance.browser.js"></script>',
             { headers: { "Content-Type": "text/html" } },
           );
         return new Response("not found", { status: 404 });

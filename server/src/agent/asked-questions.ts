@@ -81,8 +81,7 @@ function question(value: unknown): AskedQuestion | null {
  * bypass the transcript check or show a partial question as the whole one.
  */
 export type PendingAsk =
-  | Omit<AskedQuestions, "current">
-  | { call_id: string; rejected: string };
+  Omit<AskedQuestions, "current"> | { call_id: string; rejected: string };
 
 export function askedQuestions(
   entries: readonly HistoryEntry[],

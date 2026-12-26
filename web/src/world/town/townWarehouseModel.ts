@@ -37,11 +37,7 @@ import type { TownWarehouseLot } from "./townHarbourLot";
 
 /** How a crate looks: its bay's colour, grey under World's unknown mark. */
 export type TownWarehouseState =
-  | "ready"
-  | "failing"
-  | "waiting"
-  | "unknown"
-  | "draft";
+  "ready" | "failing" | "waiting" | "unknown" | "draft";
 
 /** The sign's order: ready to merge first, drafts last. */
 export const TOWN_WAREHOUSE_STATES: readonly TownWarehouseState[] = [

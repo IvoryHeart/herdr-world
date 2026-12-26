@@ -1,11 +1,6 @@
 /** Durable identity. Runtime/transport fences deliberately live outside this record. */
 export type BindingKind =
-  | "pane"
-  | "tab"
-  | "workspace"
-  | "terminal"
-  | "session"
-  | "host";
+  "pane" | "tab" | "workspace" | "terminal" | "session" | "host";
 export type BindingPolicy =
   | "board-string"
   | "appearance"

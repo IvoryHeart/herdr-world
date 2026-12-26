@@ -41,11 +41,7 @@ type Entry = {
 };
 
 export type ApplyOutcome =
-  | "applied"
-  | "stale"
-  | "alive"
-  | "retired"
-  | "ignored";
+  "applied" | "stale" | "alive" | "retired" | "ignored";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);

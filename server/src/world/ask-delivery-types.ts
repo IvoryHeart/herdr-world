@@ -60,8 +60,7 @@ export type AnsweringAgent = Pick<
   | "agent_session_fingerprint"
 >;
 export type AnswerActor =
-  | { kind: "owner" }
-  | { kind: "agent"; actor: AnsweringAgent };
+  { kind: "owner" } | { kind: "agent"; actor: AnsweringAgent };
 export function answeringAgent(actor: CliActor): AnswerActor {
   const {
     label,

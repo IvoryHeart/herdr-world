@@ -258,12 +258,7 @@ export interface FileSearchResponse {
 }
 
 export type GitDiffKind =
-  | "staged"
-  | "unstaged"
-  | "untracked"
-  | "conflicted"
-  | "branch"
-  | "last-step";
+  "staged" | "unstaged" | "untracked" | "conflicted" | "branch" | "last-step";
 
 export interface GitDiffEntry {
   path: string;

@@ -179,5 +179,4 @@ export type ConversationDelivery = {
 };
 
 export type SendResult =
-  | { status: "sent" }
-  | { status: "refused"; reason: string; message: string };
+  { status: "sent" } | { status: "refused"; reason: string; message: string };

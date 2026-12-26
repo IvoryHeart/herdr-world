@@ -40,6 +40,7 @@ type ModelKey = {
   runtime: ModelToolIdentity["runtime"];
   toolIdentity: ModelToolIdentity;
 };
+/** @internal Exported for the cache validation tests. */
 export function validateModelBundle(
   bundle: ModelBundle,
   index: number,

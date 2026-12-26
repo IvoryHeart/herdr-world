@@ -9,9 +9,7 @@ export type ConnectionId = string;
 
 /** How a runtime event changes World's observation of its owning connection. */
 export type RuntimeEventInvalidation =
-  | "activity"
-  | "subscription-closed"
-  | "subscription-ready";
+  "activity" | "subscription-closed" | "subscription-ready";
 
 export type ConnectionIdentity = {
   id: ConnectionId;

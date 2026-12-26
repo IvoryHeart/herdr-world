@@ -7,10 +7,7 @@ import type { BinReader } from "./bincode";
  * `herdr notification show`); each client-rendered shell chooses how to show it.
  */
 export type SemanticNotificationKind =
-  | "needs_attention"
-  | "finished"
-  | "update_installed"
-  | "custom";
+  "needs_attention" | "finished" | "update_installed" | "custom";
 
 export type SemanticNotificationSound = "done" | "request";
 
