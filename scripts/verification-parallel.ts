@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, totalmem } from "node:os";
+import { pooledTlcWorkers } from "../quint/verification-sizing";
 import { dirname, relative, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { verificationModels } from "../quint/models";
@@ -300,6 +301,19 @@ export async function runParallelVerification(
             [process.execPath, resolve(root, "quint/run.ts"), "--case", model],
             {
               cwd: root,
+              // Models run side by side: each takes one check at a time and
+              // its share of the CPUs among the models that need a run,
+              // unless the caller set counts.
+              env: {
+                ...process.env,
+                HERDR_VERIFICATION_CONTROL_WORKERS:
+                  process.env.HERDR_VERIFICATION_CONTROL_WORKERS || "1",
+                HERDR_VERIFICATION_TLC_WORKERS:
+                  process.env.HERDR_VERIFICATION_TLC_WORKERS ||
+                  String(
+                    pooledTlcWorkers(Math.min(workers, freshModels.length)),
+                  ),
+              },
               timeoutMs: execution.workerTimeoutMs,
               graceMs: execution.workerGraceMs,
               signal: workerSignal,
