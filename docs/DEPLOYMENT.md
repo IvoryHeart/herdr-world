@@ -386,8 +386,9 @@ HOMEBREW_HERDR_WORLD_NO_SERVICE=1 brew upgrade IvoryHeart/tap/herdr-world
 Homebrew filters unprefixed environment variables before evaluating the formula,
 so `HERDR_WORLD_NO_SERVICE=1` alone cannot opt out of its upgrade handoff. The
 prefixed option leaves the service definition, configuration, token and data
-unchanged. Run `herdr-world service restart` when ready to serve the installed
-version, then verify it as described below. Stop a manually started World process
+unchanged. Run `herdr-world service install` when ready to serve the installed
+version; this also refreshes older definitions that pin a previous Homebrew keg.
+Then verify the served version as described below. Stop a manually started World process
 before upgrading, then start it again. npm starts World
 on Linux/macOS but leaves external runtime setup to you (see
 [Herdr installation and upgrades](#herdr-installation-and-upgrades)). Windows
