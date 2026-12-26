@@ -320,6 +320,7 @@ export function claudeStatusLineTap(
     let line = object(settings.statusLine);
     // At HOME a different account's user wrapper can look like project settings.
     if (
+      file === path.join(home, ".claude", "settings.json") &&
       file !== path.join(config, "settings.json") &&
       typeof line.command === "string" &&
       line.command.includes("herdr-world-claude-tap")
