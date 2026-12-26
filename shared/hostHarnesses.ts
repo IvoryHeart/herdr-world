@@ -88,6 +88,7 @@ export type PublishedHarnessFolder = HarnessFolderRef & {
   default: boolean;
   display: string;
   found_by: string[];
+  signed_in?: "yes" | "no" | "unknown";
   skill: "installed" | "missing" | "n/a";
 };
 export type HarnessSkill = {
@@ -266,6 +267,15 @@ export function sanitizeHostHarness(
       default: f.default === true,
       display: f.display,
       found_by,
+      ...(f.signed_in !== undefined
+        ? {
+            signed_in: oneOf(
+              f.signed_in,
+              ["yes", "no", "unknown"] as const,
+              "unknown",
+            ),
+          }
+        : {}),
       skill: oneOf(f.skill, ["installed", "missing", "n/a"] as const, "n/a"),
     });
   }

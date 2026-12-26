@@ -646,3 +646,32 @@ test("a reading through the harness's own login names its account source", () =>
   expect(gauge.aged).toBe(false);
   expect(townFuelDetails(gauge, now)).toContain("Codex account");
 });
+
+test("two configurations keep two fuel gauges and a missing login stays visible next to its sibling", () => {
+  const work = {
+    ...codex("sample", [30, 40]),
+    folder: { key: "a".repeat(12), label: "work" },
+  };
+  const personal = {
+    ...codex("sample", [10, 20]),
+    folder: { key: "b".repeat(12), label: "personal" },
+  };
+  const gauges = townFuelGauges([work, personal], now);
+  expect(gauges.map((g) => g.name)).toEqual([
+    "Codex · personal",
+    "Codex · work",
+  ]);
+  const missing = {
+    ...work,
+    state: "missing" as const,
+    needs_sign_in: true,
+    windows: [],
+    reason: "Sign in again",
+  };
+  expect(
+    townFuelNotes(
+      [personal, missing],
+      townFuelGauges([personal, missing], now),
+    ).map((n) => n.name),
+  ).toEqual(["Codex · work"]);
+});

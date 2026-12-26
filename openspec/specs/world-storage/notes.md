@@ -10,6 +10,8 @@
 
 **Code:**
 
+- `server/src/world/harness-folders.ts` holds live folder observations per connection generation and keeps idle folders for 24 hours. `server/src/usage/claude-tap.ts` owns the status line file family. The default filename is unchanged. Each other configuration gets its own file and lock.
+
 - `server/src/storage/catalog.ts`
 - `server/src/storage/catalog.test.ts`
 - `scripts/storage-catalog.ts`
@@ -157,6 +159,7 @@ Current limits describe existing behavior, including existing expiry; this step 
 | memory: server/src/world/apartment-census.ts#ApartmentCensus, server/src/world/apartments.ts#WorldApartments | Harness census and live retirement observations | apartments | connection + generation + session | cache | apartment census bounds; active hosts | server/src/world/apartment-census.ts server/src/world/apartments.ts |
 | memory: server/src/world/bin.ts#WorldBinRegistry | Reversible Bin holding (each entry's Town drop stop as a building corner), bus schedule and recent outcomes | bin | service epoch + entry id | source | 64 entries; 12 outcomes; lost on service restart | server/src/world/bin.ts |
 | memory: server/src/world/board-store.ts#BoardStore, server/src/world/persistent-terminal-marks.ts#PersistentTerminalMarks, server/src/world/world-ledger.ts#WorldLedger | Acknowledged Board, ledger and mark read state (legacy standalone ports can own JSON) | storage | document revision / record id | cache | same limits as durable families | server/src/world/board-store.ts server/src/world/persistent-terminal-marks.ts server/src/world/world-ledger.ts |
+| memory: server/src/world/harness-folders.ts#HarnessFolderCache | Running harness folders and terminal start evidence | creation-profiles | connection id + generation + harness + folder key | cache | 8 folders per harness, kept while live and 24 hours afterwards, two reads at a time | server/src/world/harness-folders.ts |
 | memory: server/src/world/harness-watch.ts#HarnessWatch | Each host's harnesses (harness readiness, skill folder names and sources, MCP server names, transports, scopes and states) as last read, published as harnesses | creation-profiles | connection id + generation | cache | one per published connection; 8 folders per harness, 200 skills and 64 servers each; re-read every 5 minutes, two reads at a time | server/src/world/harness-watch.ts |
 | memory: server/src/world/memory-watch.ts#MemoryWatch | Each host's Library shelves (memory file count and file names) as last read, published as the Library's section counts | town | connection id + generation | cache | one per published connection; 100 names each; re-read every 5 minutes, two reads at a time | server/src/world/memory-watch.ts |
 | memory: server/src/world/commands.ts#WorldCommands | World commands in progress and recently settled outcomes (each also recorded in ledger_changes) | world-model | command id | cache | 64 published; settled outcomes 60 seconds | server/src/world/commands.ts |
@@ -185,7 +188,8 @@ Current limits describe existing behavior, including existing expiry; this step 
 | memory: web/src/world/worldFrameScheduler.ts#WorldFrameScheduler | Page animation frame scheduling | presentation | page + frame callback | derived | active callbacks; page lifetime | web/src/world/worldFrameScheduler.ts |
 | memory: web/src/world/board/boardDrafts.ts#createDraftStore | Unsent Board drafts and in-flight saves across remounts | drafts | note key | source | none — user decides | web/src/world/board/boardDrafts.ts |
 | file: assistant/.invalid-state-*.json | Quarantined malformed Ranger state preserved on load | ranger | quarantine UUID | source | none — user decides | server/src/assistant/service.ts |
-| file: ~/.cache/herdr-world/launch/*.json, *.terminal | Private per-launch Claude MCP files on the agent's host (the named servers only; 0600 in a 0700 folder) and the terminal each belongs to | profiles | random launch id | derived | deleted with its terminal: swept at each harness read and on service start; unclaimed after 10 minutes | server/src/agent/harness-host.ts |
+| file: ~/.cache/herdr-world/claude-status-line*.json | Newest numeric status line reading on the agent host | usage | folder key | cache | one file up to 4096 bytes per folder, overwritten in place, never trimmed | server/src/usage/claude-tap.ts |
+| file: ~/.cache/herdr-world/launch/*.json, *.terminal | Private per-launch MCP files on the agent's host (the named servers only; 0600 in a 0700 folder) and the terminal each belongs to | profiles | random launch id | derived | deleted with its terminal: swept at each harness read and on service start; unclaimed after 10 minutes | server/src/agent/harness-host.ts |
 | file: profiles/* | Opt-in service CPU profiles | diagnostics | capture id | derived | 1–300 second capture; no automatic retention | server/src/config/server-config.ts |
 | file: .*.tmp, .world-snapshot-*/snapshot.sqlite | Private atomic-write and snapshot staging files | storage | target + attempt id | derived | operation lifetime | server/src/config/data-paths.ts server/src/storage/world-schema.ts |
 <!-- storage-catalog:end -->

@@ -346,7 +346,12 @@ async function tapReading(home: string, value: unknown) {
   const dir = join(home, ".cache", "herdr-world");
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(
-    join(dir, "claude-status-line.json"),
+    join(
+      dir,
+      "claude-status-line-" +
+        usageDigest("local" + join(home, "claude")).slice(0, 12) +
+        ".json",
+    ),
     typeof value === "string" ? value : JSON.stringify(value),
   );
 }
@@ -403,6 +408,10 @@ test("the host collector takes the newest of the status line tap and a refusal, 
   const home = await fs.mkdtemp(join(tmpdir(), "usage-claude-limits-"));
   roots.push(home);
   const env = { CLAUDE_CONFIG_DIR: join(home, "claude") };
+  const folder = {
+    key: usageDigest("local" + join(home, "claude")).slice(0, 12),
+    label: "claude",
+  };
   const collect = () =>
     collectHarnessUsage({ now }, createUsageProjection, {
       fs,
@@ -424,6 +433,7 @@ test("the host collector takes the newest of the status line tap and a refusal, 
   expect((await collect()).limits).toEqual([
     {
       harness: "claude",
+      folder,
       at: now - 2000,
       source: "claude-status-line",
       windows,
@@ -435,6 +445,7 @@ test("the host collector takes the newest of the status line tap and a refusal, 
   expect(local.limits).toEqual([
     {
       harness: "claude",
+      folder,
       at: now - 1000,
       source: "claude-transcript",
       windows: [],
@@ -486,10 +497,22 @@ test("the host collector takes the newest of the status line tap and a refusal, 
   // A symlinked reading is not followed.
   const target = join(home, "elsewhere.json");
   await fs.writeFile(target, JSON.stringify({ version: 1, at: now, windows }));
-  await fs.rm(join(home, ".cache", "herdr-world", "claude-status-line.json"));
+  await fs.rm(
+    join(
+      home,
+      ".cache",
+      "herdr-world",
+      "claude-status-line-" + folder.key + ".json",
+    ),
+  );
   await fs.symlink(
     target,
-    join(home, ".cache", "herdr-world", "claude-status-line.json"),
+    join(
+      home,
+      ".cache",
+      "herdr-world",
+      "claude-status-line-" + folder.key + ".json",
+    ),
   );
   const linked = await collect();
   expect(linked.limits).toEqual([]);
@@ -499,7 +522,14 @@ test("the host collector takes the newest of the status line tap and a refusal, 
     logs: { read: 0, skipped: 0, since: null, listed: true },
   });
   // No reading at all is not a failure.
-  await fs.rm(join(home, ".cache", "herdr-world", "claude-status-line.json"));
+  await fs.rm(
+    join(
+      home,
+      ".cache",
+      "herdr-world",
+      "claude-status-line-" + folder.key + ".json",
+    ),
+  );
   expect(
     (await collect()).sources.find((s) => s.harness === "claude")?.state,
   ).not.toBe("partial");

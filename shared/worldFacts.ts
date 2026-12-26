@@ -21,6 +21,7 @@ export type WorldLeafFacts = {
   /** Its title: an agent's name and harness ("reviewer · claude"), else its name. */
   title: string;
   agent_label?: string;
+  harness_folder?: { key: string; label: string };
   agent_name?: string;
   /** The harness title for its thread, from the terminal title. */
   terminal_title?: string;

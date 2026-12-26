@@ -11,6 +11,7 @@ export function agentRuntime(leaf: WorldLeafObject) {
   return [
     leaf.terminalTitle,
     leaf.name === leaf.agentLabel ? null : leaf.agentLabel,
+    leaf.pane.facts?.harness_folder?.label,
     leaf.modelLabel,
   ]
     .filter(Boolean)
@@ -48,6 +49,7 @@ export function matchesQuery(
     leaf.agentName,
     leaf.terminalTitle,
     leaf.agentLabel,
+    leaf.pane.facts?.harness_folder?.label,
     leaf.modelLabel,
     leaf.label,
     leaf.spaceLabel,

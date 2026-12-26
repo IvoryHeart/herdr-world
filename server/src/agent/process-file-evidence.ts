@@ -3,10 +3,17 @@ import { posix } from "node:path";
 import type { HostShell } from "../host-access/host";
 import { hostReach } from "../host-access/host";
 import { statArgv } from "../host-access/stat";
-import { folderVariables, hostPaths } from "./harness-folders";
+import {
+  folderVariables,
+  hostPaths,
+  type HarnessFolder,
+} from "./harness-folders";
 import { harnessEntry } from "../../../shared/harnessRegistry";
-import * as records from "./claude-process-session";
-import { PROCESS_TRANSCRIPT_LIMIT } from "./process-transcript";
+import { processRecord } from "./claude-process-session";
+import {
+  PROCESS_TRANSCRIPT_LIMIT,
+  processTranscriptSession,
+} from "./process-transcript";
 
 /** @internal PID validation is shared by the evidence regression cases. */
 export function processId(pid: number): number {
@@ -42,7 +49,7 @@ export function processFileEvidence(shell: HostShell) {
     ]);
     return mac.code === 0 ? mac.stdout.toString("utf8").trim() : "";
   };
-  const kind = records.processRecordKind;
+  const kind = processRecord.kind;
   const configs = async () => {
     const env = await shell.variables(
       ["HOME", ...folderVariables([kind])],
@@ -52,6 +59,40 @@ export function processFileEvidence(shell: HostShell) {
     return hostPaths(shell, kind, { env, home: env.HOME });
   };
   return {
+    start,
+    async nativeFolder(
+      id: string,
+      pid: number,
+      before: string,
+      folders: HarnessFolder[],
+    ) {
+      const parts = harnessEntry(id).folders?.parts;
+      if (!parts) return null;
+      if (id === kind && parts.processRecord) {
+        const matches = [];
+        for (const folder of folders) {
+          const record = await head(
+            posix.join(
+              folder.path,
+              parts.processRecord.replace("<pid>", String(pid)),
+            ),
+            processRecord.limit + 1,
+          );
+          if (processRecord.parse(pid, [before, before, record].join("\n")))
+            matches.push(folder);
+        }
+        return matches.length === 1 ? matches[0] : null;
+      }
+      if (id !== "codex") return null;
+      const held = processTranscriptSession(id, await this.transcript(pid));
+      if (held?.kind !== "path") return null;
+      const matches = folders.filter((folder) =>
+        parts.sessions?.some((part) =>
+          held.value.startsWith(posix.join(folder.path, part) + "/"),
+        ),
+      );
+      return matches.length === 1 ? matches[0] : null;
+    },
     async claudeRecord(pid: number): Promise<string> {
       processId(pid);
       if (shell.windows) return "";
@@ -66,11 +107,11 @@ export function processFileEvidence(shell: HostShell) {
       for (const root of roots) {
         const record = await head(
           posix.join(root, part),
-          records.CLAUDE_PROCESS_RECORD_LIMIT + 1,
+          processRecord.limit + 1,
         );
         const output = [before, await start(pid), record].join("\n");
         last = output;
-        if (records.claudeProcessSession(pid, output)) return output;
+        if (processRecord.parse(pid, output)) return output;
       }
       return last;
     },

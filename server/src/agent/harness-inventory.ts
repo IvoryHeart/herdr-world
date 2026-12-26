@@ -1,3 +1,4 @@
+import { folderSignIn } from "./harness-readiness";
 import { HARNESS_REGISTRY } from "../../../shared/harnessRegistry";
 import {
   sanitizeHostHarness,
@@ -70,6 +71,7 @@ export async function readInventory(
         display,
         default: standard,
         found_by,
+        signed_in: await folderSignIn(runner, id, rows[index]!.path),
         skill: !parts?.skills
           ? "n/a"
           : listed.skills.some((skill) => skill.name === "herdr-world")

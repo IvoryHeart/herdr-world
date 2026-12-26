@@ -1,3 +1,7 @@
+import { usageDigest, validateHostUsage } from "./host";
+import { collectHarnessUsage } from "./collector";
+import { createUsageProjection } from "./projection";
+import * as promises from "node:fs/promises";
 import { afterEach, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
@@ -699,4 +703,48 @@ test("World's host runs the tap on World itself; SSH hosts are asked for Bun or 
   expect(parseClaudeTapRuntime("INFO: Could not find files\r\n", true)).toBe(
     null,
   );
+});
+
+test("two taps retain independent limits and disclose only folder references", async () => {
+  const { home } = sandbox();
+  const custom = join(home, ".claude_work");
+  fs.mkdirSync(join(custom, "projects"), { recursive: true });
+  fs.writeFileSync(join(custom, "settings.json"), "{}");
+  claudeStatusLineTap(input(), ports(home));
+  claudeStatusLineTap(
+    input({ rate_limits: { five_hour: { used_percentage: 13 } } }),
+    ports(home, { CLAUDE_CONFIG_DIR: custom }),
+  );
+  const key = usageDigest("local" + fs.realpathSync(custom)).slice(0, 12);
+  const dir = join(home, ".cache/herdr-world");
+  expect(fs.readdirSync(dir).sort()).toEqual([
+    "claude-status-line-" + key + ".json",
+    "claude-status-line.json",
+  ]);
+  const projected = await collectHarnessUsage(
+    { now, accounts: ["claude"] },
+    createUsageProjection,
+    { fs: promises, home, env: {}, join, hash: usageDigest },
+  );
+  const safe = validateHostUsage(projected);
+  expect(
+    safe.limits?.map((l) => [l.folder?.label, l.windows[0]?.used_percent]),
+  ).toEqual([
+    ["default", 42.5],
+    ["work", 13],
+  ]);
+  expect(safe.accounts).toHaveLength(2);
+  expect(JSON.stringify(safe)).not.toContain(home);
+  expect(() =>
+    validateHostUsage({
+      ...projected,
+      limits: [safe.limits![0], safe.limits![0]],
+    }),
+  ).toThrow();
+  expect(() =>
+    validateHostUsage({
+      ...projected,
+      limits: [{ ...safe.limits![0], folder: { key, label: home } }],
+    }),
+  ).toThrow();
 });

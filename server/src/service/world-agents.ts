@@ -1,3 +1,4 @@
+import { bindFolders } from "../world/harness-folders";
 /** The service's agent compositions: World's agent records. */
 
 import type { Clock } from "./ports";
@@ -148,7 +149,28 @@ export function composeAgentRecords(deps: {
       readAt,
     );
   /** A current herdr-core connection's read: its host's files, its listing. */
-  const coreReader = (id: string, generation: number) => {
+  const bind = (
+    files: AgentSessionFileAccess | undefined,
+    runtime: object,
+    id: string,
+    generation: number,
+    terminals: Set<string>,
+  ) => {
+    if (!files?.processFolders) return;
+    files.folderCache = bindFolders(
+      runtime,
+      id,
+      generation,
+      () => deps.clock.now(),
+      () => isCurrent(id, generation),
+    );
+    files.folderCache.retain(terminals);
+  };
+  const coreReader = (
+    id: string,
+    generation: number,
+    terminals: Set<string>,
+  ) => {
     const core = deps.core?.();
     const lease = core?.manager.has(id)
       ? core.manager.readyRuntimeLease(id)
@@ -166,26 +188,42 @@ export function composeAgentRecords(deps: {
     } catch {
       return null; // retired between the check and the read
     }
+    bind(files, lease.runtime, id, generation, terminals);
     const view = lease.runtime.core;
-    return (address: string, harness: string, folder?: AgentFolder) =>
-      readProcessClaim(coreFront(view, address), files, harness, folder);
+    return (
+      address: string,
+      harness: string,
+      folder?: AgentFolder,
+      terminal?: string,
+    ) =>
+      readProcessClaim(
+        coreFront(view, address),
+        files,
+        harness,
+        folder,
+        terminal,
+      );
   };
   const processes = createProcessConversations({
+    observeFolders: true,
     now: () => deps.clock.now(),
-    reader(id, generation) {
-      if (!deps.connectionManager.has(id)) return coreReader(id, generation);
+    reader(id, generation, terminals) {
+      if (!deps.connectionManager.has(id))
+        return coreReader(id, generation, terminals);
       const lease = deps.connectionManager.readyRuntimeLease(id);
       if (!lease || lease.generation !== generation || !lease.isCurrent())
         return null;
       const { herdr, agentSessionFiles } = lease.runtime;
+      bind(agentSessionFiles, lease.runtime, id, generation, terminals);
       const call = (method: string, params: Record<string, unknown>) =>
         herdr.call(method, params, 5000);
-      return (paneId, harness, folder) =>
+      return (paneId, harness, folder, terminal) =>
         readProcessClaim(
           tuiFront(call, paneId),
           agentSessionFiles,
           harness,
           folder,
+          terminal,
         );
     },
     isCurrent,
@@ -206,13 +244,31 @@ export function composeAgentRecords(deps: {
     },
     publish(...args: Parameters<typeof records.publish>) {
       const published = records.publish(...args);
-      const agents = published.agents.map((agent) =>
-        publishedConversation(agent, published.connections, (seat) =>
-          processes.claim(seat.connection_id, seat.terminal_id),
-        ),
+      const current = new Map(
+        published.connections
+          .filter(
+            (c) =>
+              c.state === "ready" &&
+              !c.stale &&
+              c.generation === c.snapshot_generation,
+          )
+          .map((c) => [c.connection_id, c.generation]),
       );
+      const claimFor = (seat: NonNullable<WorldAgentEntry["seat"]>) => {
+        const generation = current.get(seat.connection_id);
+        return generation === undefined
+          ? null
+          : processes.claim(seat.connection_id, seat.terminal_id, generation);
+      };
+      const agents = published.agents.map((agent) => ({
+        ...publishedConversation(agent, published.connections, claimFor),
+        harness_folder:
+          agent.state === "live" && agent.seat
+            ? (claimFor(agent.seat)?.harness_folder ?? null)
+            : null,
+      }));
       conversations.published(agents, published.connections, (seat) => {
-        const claim = processes.claim(seat.connection_id, seat.terminal_id);
+        const claim = claimFor(seat);
         return claim && claim.state !== "unknown" ? claim.session : undefined;
       });
       return { ...published, agents };
@@ -313,6 +369,9 @@ export function createPublishedConversations() {
         const session = id ? locator(agent, seat, id) : undefined;
         const value: PublishedConversation = {
           harness: agent.harness,
+          ...(agent.harness_folder
+            ? { harness_folder: agent.harness_folder }
+            : {}),
           state,
           item: item ?? null,
           ...(source ? { source } : {}),

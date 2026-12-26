@@ -662,6 +662,9 @@ export function AgentChat({
                 className="agent-chat-now-title"
                 title={fuel ?? conversation?.terminal_title ?? ""}
               >
+                {pane.facts?.harness_folder
+                  ? pane.facts.harness_folder.label + " · "
+                  : null}
                 {fuel ?? titleTask(conversation?.terminal_title)}
               </span>
             </span>

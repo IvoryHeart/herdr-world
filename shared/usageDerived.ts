@@ -233,6 +233,7 @@ export function usagePaces(
       connection_id: limit.connection_id,
       connection_generation: limit.connection_generation,
       harness: limit.harness,
+      ...(limit.folder ? { folder: limit.folder } : {}),
       observed_at: seen,
     };
     if (limit.reached) {

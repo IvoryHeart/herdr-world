@@ -62,9 +62,16 @@ const ACCOUNT_REASONS: Record<
       "Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.",
   },
 };
+type FolderRef = { key: string; label: string };
 type AccountEntry = {
-  /** When this host last asked; the schedule survives reconnects. */
   asked: number;
+  state: AccountLimitRead["state"] | null;
+  answers: Map<string, Login>;
+};
+const limitKey = (harness: string, folder?: FolderRef) =>
+  harness + "/" + (folder?.key ?? "");
+type Login = {
+  folder?: FolderRef;
   /** The last answer, and when it was asked for (null before the first). */
   state: AccountLimitRead["state"] | null;
   settled: number;
@@ -275,8 +282,7 @@ export class WorldUsageService {
       schedule.set(harness, {
         asked: now,
         state: entry?.state ?? null,
-        settled: entry?.settled ?? now,
-        reading: entry?.reading ?? null,
+        answers: entry?.answers ?? new Map(),
       });
       return true;
     });
@@ -402,39 +408,68 @@ export class WorldUsageService {
     for (const harness of accounts) {
       const entry = schedule.get(harness);
       if (!entry) continue;
-      const answer = value.accounts?.find((a) => a.harness === harness);
-      entry.state = answer?.state ?? "failed";
-      entry.settled = now;
-      if (answer?.state === "read")
-        entry.reading = { generation: lease.generation, limit: answer.limit };
-      // A login that must sign in again no longer vouches for its numbers.
-      if (answer?.state === "signed-out" || answer?.state === "sign-in")
-        entry.reading = null;
+      const answers =
+        value.accounts?.filter((a) => a.harness === harness) ?? [];
+      const next = new Map<string, Login>();
+      for (const answer of answers) {
+        const key = limitKey(harness, answer.folder);
+        let reading = entry.answers.get(key)?.reading ?? null;
+        if (answer.state === "read")
+          reading = { generation: lease.generation, limit: answer.limit };
+        if (answer.state === "signed-out" || answer.state === "sign-in")
+          reading = null;
+        next.set(key, {
+          state: answer.state,
+          reading,
+          settled: now,
+          folder: answer.folder,
+        });
+      }
+      if (!answers.length)
+        for (const [key, login] of entry.answers)
+          next.set(key, { ...login, state: "failed", settled: now });
+      entry.answers = next;
+      entry.state =
+        answers.length && answers.every((a) => a.state === "read")
+          ? "read"
+          : "failed";
     }
     // Numbers kept from an earlier account reading whose latest refresh did
     // not read are stale until a newer observation supersedes them.
     const limitsStale = new Set<string>();
-    for (const [harness, entry] of schedule) {
-      // A connection of its own scope may have reconnected elsewhere.
-      if (
-        !entry.reading ||
-        (scope === id && entry.reading.generation !== lease.generation)
-      )
-        continue;
-      const reading = entry.reading.limit;
-      const current = value.limits?.find((l) => l.harness === harness);
-      if (current && current.at >= reading.at) continue;
-      value.limits = [
-        ...(value.limits ?? []).filter((l) => l.harness !== harness),
-        { harness, ...reading },
-      ];
-      if (entry.state !== "read") limitsStale.add(harness);
-    }
+    for (const [harness, batch] of schedule)
+      for (const [key, entry] of batch.answers) {
+        // A connection of its own scope may have reconnected elsewhere.
+        if (
+          !entry.reading ||
+          (scope === id && entry.reading.generation !== lease.generation)
+        )
+          continue;
+        const reading = entry.reading.limit;
+        const current = value.limits?.find(
+          (l) => limitKey(l.harness, l.folder) === key,
+        );
+        if (current && current.at >= reading.at) continue;
+        value.limits = [
+          ...(value.limits ?? []).filter(
+            (l) => limitKey(l.harness, l.folder) !== key,
+          ),
+          {
+            harness,
+            ...reading,
+            ...(entry.folder ? { folder: entry.folder } : {}),
+          },
+        ];
+        if (entry.state !== "read") limitsStale.add(key);
+      }
     // A failed or partial read cannot establish a newer observation, so it
     // keeps the newer cached limits as stale rather than older numbers.
-    for (const harness of ["codex", "claude"]) {
-      const cachedLimit = old?.value.limits?.find((l) => l.harness === harness);
-      const readLimit = value.limits?.find((l) => l.harness === harness);
+    for (const cachedLimit of old?.value.limits ?? []) {
+      const harness = cachedLimit.harness;
+      const key = limitKey(harness, cachedLimit.folder);
+      const readLimit = value.limits?.find(
+        (l) => limitKey(l.harness, l.folder) === key,
+      );
       if (
         cachedLimit &&
         (!readLimit || readLimit.at < cachedLimit.at) &&
@@ -445,10 +480,12 @@ export class WorldUsageService {
         )
       ) {
         value.limits = [
-          ...(value.limits ?? []).filter((l) => l.harness !== harness),
+          ...(value.limits ?? []).filter(
+            (l) => limitKey(l.harness, l.folder) !== key,
+          ),
           cachedLimit,
         ];
-        limitsStale.add(harness);
+        limitsStale.add(key);
       }
     }
     if (this.#closed || (!failed && signal.aborted) || !lease.isCurrent())
@@ -580,65 +617,88 @@ export class WorldUsageService {
         });
       const generation = cached?.generation ?? status.generation;
       for (const harness of ["codex", "claude"] as const) {
-        const limit = value.limits?.find((l) => l.harness === harness);
-        // A login World cannot use explains a reading that is not current.
-        // A sign-in the login asked for outranks every observation made
-        // before it, whatever its source; a newer one shows the harness
-        // itself read its limits since.
-        const login = this.#accounts
+        const batch = this.#accounts
           .get(this.#accountScope(status.id))
           ?.get(harness);
-        const outcome =
-          login?.state === "signed-out" ||
-          login?.state === "sign-in" ||
-          login?.state === "store"
-            ? login.state
-            : null;
-        const reason = outcome
-          ? (ACCOUNT_REASONS[harness][outcome] ?? null)
-          : null;
-        const needsSignIn = outcome === "signed-out" || outcome === "sign-in";
-        // Only a reading observed before the answer needs that sign-in; a
-        // newer one that goes stale later (host offline, expired) does not
-        // revive it.
-        const signIn = !!limit && needsSignIn && limit.at <= login!.settled;
-        const state =
-          limit &&
-          (!fresh ||
-          signIn ||
-          cached.limitsStale.has(harness) ||
-          usageLimitExpired(limit.at, limit.windows, now, limit.reached ?? null)
-            ? "stale"
-            : "available");
-        limits.push(
-          limit
-            ? {
-                connection_id: status.id,
-                connection_generation: generation,
-                harness,
-                state: state as "stale" | "available",
-                source: limit.source,
-                reason:
-                  state !== "stale" || (needsSignIn && !signIn) ? null : reason,
-                needs_sign_in: signIn,
-                observed_at: limit.at,
-                windows: limit.windows.map((w) => ({ ...w })),
-                reached: limit.reached ? { ...limit.reached } : null,
-              }
-            : {
-                connection_id: status.id,
-                connection_generation: generation,
-                harness,
-                // A login kept where World does not read it has no reader.
-                state: outcome === "store" ? "unsupported" : "missing",
-                source: null,
-                reason,
-                needs_sign_in: needsSignIn,
-                observed_at: null,
-                windows: [],
-                reached: null,
-              },
+        const observations = (value.limits ?? []).filter(
+          (l) => l.harness === harness,
         );
+        const keys = new Set([
+          ...(batch?.answers.keys() ?? []),
+          ...observations.map((l) => limitKey(harness, l.folder)),
+        ]);
+        if (!keys.size) keys.add(limitKey(harness));
+        for (const key of keys) {
+          const limit = observations.find(
+            (l) => limitKey(harness, l.folder) === key,
+          );
+          const login = batch?.answers.get(key);
+          const folder = limit?.folder ?? login?.folder;
+          // A login World cannot use explains a reading that is not current.
+          // A sign-in the login asked for outranks every observation made
+          // before it, whatever its source; a newer one shows the harness
+          // itself read its limits since.
+          const outcome =
+            login?.state === "signed-out" ||
+            login?.state === "sign-in" ||
+            login?.state === "store"
+              ? login.state
+              : null;
+          const reason = outcome
+            ? (ACCOUNT_REASONS[harness][outcome] ?? null)
+            : null;
+          const needsSignIn = outcome === "signed-out" || outcome === "sign-in";
+          // Only a reading observed before the answer needs that sign-in; a
+          // newer one that goes stale later (host offline, expired) does not
+          // revive it.
+          const signIn = !!limit && needsSignIn && limit.at <= login!.settled;
+          const state =
+            limit &&
+            (!fresh ||
+            signIn ||
+            cached.limitsStale.has(key) ||
+            usageLimitExpired(
+              limit.at,
+              limit.windows,
+              now,
+              limit.reached ?? null,
+            )
+              ? "stale"
+              : "available");
+          limits.push(
+            limit
+              ? {
+                  connection_id: status.id,
+                  connection_generation: generation,
+                  ...(folder ? { folder } : {}),
+                  harness,
+                  state: state as "stale" | "available",
+                  source: limit.source,
+                  reason:
+                    state !== "stale" || (needsSignIn && !signIn)
+                      ? null
+                      : reason,
+                  needs_sign_in: signIn,
+                  observed_at: limit.at,
+                  windows: limit.windows.map((w) => ({ ...w })),
+                  reached: limit.reached ? { ...limit.reached } : null,
+                }
+              : {
+                  connection_id: status.id,
+                  connection_generation: generation,
+                  ...(folder ? { folder } : {}),
+                  harness,
+                  // A login kept where World does not read it has no reader.
+                  state: outcome === "store" ? "unsupported" : "missing",
+                  source: null,
+                  reason,
+                  needs_sign_in: needsSignIn,
+                  observed_at: null,
+                  windows: [],
+                  reached: null,
+                },
+          );
+        }
       }
       const bindings =
         fresh &&

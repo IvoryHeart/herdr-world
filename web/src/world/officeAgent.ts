@@ -34,6 +34,9 @@ export function projectAgent(
     displayLabel: leaf.name,
     ...(leaf.appearance ? { appearance: leaf.appearance } : {}),
     ...(leaf.agentName ? { agentName: leaf.agentName } : {}),
+    ...(leaf.pane.facts?.harness_folder
+      ? { harnessFolder: leaf.pane.facts.harness_folder.label }
+      : {}),
     ...(leaf.agentLabel ? { harness: leaf.agentLabel } : {}),
     ...(summary ? { taskSummary: summary } : {}),
     semanticStatus: leaf.status,

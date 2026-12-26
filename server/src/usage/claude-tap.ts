@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { sshCommandArgv } from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
 import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
@@ -17,6 +18,7 @@ export const CLAUDE_TAP_MARK = "herdr-world-claude-tap";
 
 /** @internal */
 export type ClaudeTapPorts = {
+  hash?: typeof createHash;
   fs: typeof import("node:fs");
   path: typeof import("node:path");
   home: string;
@@ -77,9 +79,29 @@ export function claudeStatusLineTap(
           : null,
     });
   }
+  const configured = env.CLAUDE_CONFIG_DIR?.trim();
+  const config = configured?.startsWith("~")
+    ? path.join(home, configured.slice(1).replace(/^[/\\]/, ""))
+    : configured || path.join(home, ".claude");
   if (windows.length) {
+    const real = (dir: string) => {
+      try {
+        return fs.realpathSync(dir);
+      } catch {
+        return path.resolve(dir);
+      }
+    };
+    const root = real(config);
+    const suffix =
+      root === real(path.join(home, ".claude"))
+        ? ""
+        : "-" +
+          (ports.hash ?? createHash)("sha256")
+            .update("local" + root)
+            .digest("hex")
+            .slice(0, 12);
     const dir = path.join(home, ".cache", "herdr-world"),
-      file = path.join(dir, "claude-status-line.json"),
+      file = path.join(dir, "claude-status-line" + suffix + ".json"),
       lock = `${file}.lock`,
       token = `${pid}-${now}-${Math.random().toString(36).slice(2) || "0"}`,
       candidate = `${lock}.${token}`,
@@ -301,10 +323,6 @@ export function claudeStatusLineTap(
     }
   // The user's own status line, by Claude Code's precedence below the flag:
   // local project, shared project, then user settings.
-  const configured = env.CLAUDE_CONFIG_DIR?.trim();
-  const config = configured?.startsWith("~")
-    ? path.join(home, configured.slice(1).replace(/^[/\\]/, ""))
-    : configured || path.join(home, ".claude");
   for (const file of [
     path.join(local, ".claude", "settings.local.json"),
     path.join(project, ".claude", "settings.json"),
@@ -374,6 +392,7 @@ function claudeTapProgram() {
 const os = await import('node:os');
 const path = await import('node:path');
 const cp = await import('node:child_process');
+const cryptoModule=await import('node:crypto');
 const tap = ${claudeStatusLineTap.toString()};
 const env = { ...process.env };
 const cwd = env.HERDR_WORLD_TAP_CWD || process.cwd();
@@ -381,7 +400,7 @@ for (const name of ${JSON.stringify(TAP_ENV)}) delete env[name];
 let input = Buffer.alloc(0);
 try { input = fs.readFileSync(0); } catch {}
 let command = null;
-try { command = tap(input.toString('utf8'), { fs, path, home: os.homedir(), env, cwd,
+try { command = tap(input.toString('utf8'), { fs, path,hash:cryptoModule.createHash, home: os.homedir(), env, cwd,
 uid: typeof process.geteuid === 'function' ? process.geteuid() : typeof process.getuid === 'function' ? process.getuid() : null,
 now: Date.now(), pid: process.pid }); } catch {}
 if (command) {

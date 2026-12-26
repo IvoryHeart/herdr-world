@@ -203,6 +203,7 @@ export type UsageLimitSource =
  * credits, credentials or provider errors.
  */
 export type UsageLimit = {
+  folder?: { key: string; label: string };
   connection_id: string;
   connection_generation: number;
   harness: "codex" | "claude";
