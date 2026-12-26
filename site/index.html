@@ -686,7 +686,14 @@
                   <span aria-live="polite">Copy</span>
                 </button>
               </div>
-              <pre><code data-install-command><span>$</span> brew install IvoryHeart/tap/herdr-world</code></pre>
+              <pre><code data-install-command><span>$</span> brew trust --formula IvoryHeart/tap/herdr-world IvoryHeart/tap/herdr-world-rc
+<span>$</span> brew install IvoryHeart/tap/herdr-world</code></pre>
+              <p class="install-trust">
+                Run this only if you trust IvoryHeart's stable and RC formula
+                code and future updates. Homebrew loads RC to check conflicts;
+                it does not install RC.
+                <a href="https://github.com/IvoryHeart/herdr-world/blob/main/README.md#quick-start">Trust details and other install options</a>.
+              </p>
             </div>
 
             <div class="install-terminal">

@@ -1,3 +1,4 @@
+import { readRuntimeSnapshot } from "../adapters/runtime-ports";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1800,6 +1801,98 @@ for (const harness of harnessSessionFixtures)
     rowsAgree(restarted);
     store.close();
   });
+
+test("subscription closure: Town, Desk and CLI retain stale topology without actions until re-listed", async () => {
+  const world = service(twoMachines);
+  const replica = browser(world.reply);
+  const inspect = async (stale: boolean) => {
+    await replica.refresh();
+    const object = readWorldObject(replica.get().connections);
+    const host = object.hosts.find((host) => host.connectionId === "tui")!;
+    expect(host.spaces.length).toBeGreaterThan(0);
+    expect(host).toMatchObject({ stale, actionable: !stale });
+    for (const node of object.nodes.filter(
+      (node) => node.connectionId === "tui",
+    )) {
+      expect(node.stale).toBe(stale);
+      expect(Object.values(node.capabilities).some(Boolean)).toBe(!stale);
+    }
+    const townHost = projectWorldOffice(object, 0).hosts.find(
+      (host) => host.connectionId === "tui",
+    )!;
+    expect(townHost).toMatchObject({
+      observed: true,
+      stale,
+      compatibleWithWorld: !stale,
+    });
+    expect(
+      otherHostSummaries(object).find((host) =>
+        host.connectionIds.includes("tui"),
+      ),
+    ).toMatchObject({ stale });
+    const cli = JSON.parse(await world.cli(["ls", "--json"])).result;
+    const runtimes = cli.groups.flatMap(
+      (group: { runtimes: { connection_id: string }[] }) => group.runtimes,
+    );
+    expect(
+      runtimes.find(
+        (host: { connection_id: string }) => host.connection_id === "tui",
+      ),
+    ).toMatchObject({
+      current: !stale,
+      host_state: stale ? "offline-stale" : "ready",
+    });
+    if (stale) {
+      const beforeWrites = world.writes.length;
+      const leaf = object.leaves.find((leaf) => leaf.connectionId === "tui")!;
+      const refused = JSON.parse(
+        await world.cli([
+          "colour",
+          "set",
+          `tab:${leaf.tabId}`,
+          "blue",
+          "--connection",
+          "tui",
+          "--json",
+        ]),
+      );
+      expect(refused).toMatchObject({
+        ok: false,
+        code: "unavailable",
+        error: "host tui has no current topology",
+      });
+      expect(world.writes).toHaveLength(beforeWrites);
+    }
+    expect(
+      object.hosts.find((host) => host.connectionId === "box")!.actionable,
+    ).toBe(true);
+  };
+  await inspect(false);
+  world.snapshots.invalidate("tui", "subscription-closed");
+  await inspect(true);
+  world.snapshots.invalidate("tui", "activity");
+  await inspect(true);
+  const gate = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  world.snapshots.readWith(async (lease) => {
+    if (lease.connectionId === "tui") {
+      started.resolve();
+      await gate.promise;
+    }
+    return readRuntimeSnapshot(lease.runtime.operations);
+  });
+  world.snapshots.invalidate("tui", "subscription-ready");
+  const relisted = world.snapshots.snapshot();
+  await started.promise;
+  expect(
+    readWorldObject(replica.get().connections).hosts.find(
+      (host) => host.connectionId === "tui",
+    )!.actionable,
+  ).toBe(false);
+  gate.resolve();
+  await relisted;
+  await inspect(false);
+});
 
 const SPACES_ROW_TITLE = "../../../web/src/world/testing/spacesRowTitle.ts";
 
