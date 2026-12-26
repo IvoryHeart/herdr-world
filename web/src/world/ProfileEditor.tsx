@@ -183,7 +183,7 @@ export function ProfileEditor({
     : null;
   const skills = useMemo(() => {
     const found = new Map(
-      (college?.skills ?? []).map((skill) => [skill.name, skill.source]),
+      (college?.skills ?? []).map((skill) => [skill.name, skill]),
     );
     return [...new Set([...found.keys(), ...(draft?.skills ?? [])])].map(
       (name) => {
@@ -191,7 +191,8 @@ export function ProfileEditor({
         return {
           name,
           note: source
-            ? SKILL_SOURCE_TEXT[source]
+            ? (source.folder ? source.folder.label + " · " : "") +
+              SKILL_SOURCE_TEXT[source.source]
             : "Not in this host's folders; the start looks in the room's project too",
         };
       },
@@ -207,7 +208,7 @@ export function ProfileEditor({
         return {
           name,
           note: server
-            ? `${SERVER_SCOPE_TEXT[server.scope]} · ${server.transport} · ${SERVER_STATE_TEXT[server.state]}`
+            ? `${server.folder ? server.folder.label + " · " : ""}${SERVER_SCOPE_TEXT[server.scope]} · ${server.transport} · ${SERVER_STATE_TEXT[server.state]}`
             : "Not in this host's settings; the start looks in the room's project too",
           attachable:
             !server ||

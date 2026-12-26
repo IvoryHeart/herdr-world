@@ -51,7 +51,7 @@ export function createAgentSessionHandlers(args: {
    * Where Claude keeps its transcripts, when the session comes from Claude's
    * own process record (herdr-core) under a configured CLAUDE_CONFIG_DIR.
    */
-  claudeConfigDir?: string;
+  claudeConfigDirs?: () => string[];
   /** A watched pane's conversation changed; tell these owners. */
   onConversationChanged?: (paneId: string, owners: ReadonlySet<object>) => void;
 }) {
@@ -66,7 +66,7 @@ export function createAgentSessionHandlers(args: {
         )
       : args.herdrCall;
   const resolverContext = createAgentSessionResolverContext({
-    claudeConfigDir: args.claudeConfigDir,
+    claudeConfigDirs: args.claudeConfigDirs,
   });
   const cache = createSessionProjectionCache(
     args.files,

@@ -1,3 +1,4 @@
+import { configuredHome, sessionRoots } from "./harness-folders";
 import { Database } from "bun:sqlite";
 import {
   chmodSync,
@@ -172,12 +173,7 @@ function safeSessionId(value: string) {
 }
 
 export function antigravityHome() {
-  const configured =
-    process.env.ANTIGRAVITY_HOME?.trim() || process.env.GEMINI_HOME?.trim();
-  if (!configured) return join(homedir(), ".gemini", "antigravity-cli");
-  if (configured === "~") return homedir();
-  if (configured.startsWith("~/")) return join(homedir(), configured.slice(2));
-  return resolve(configured);
+  return configuredHome("antigravity-cli", undefined, true);
 }
 
 export function antigravityConversationsRoot() {
@@ -350,8 +346,17 @@ export async function describeAntigravitySessionPath(
 export async function findAntigravitySessionById(
   id: string,
   cwd = "",
-  root = antigravityConversationsRoot(),
+  root?: string,
 ): Promise<AntigravitySessionDescriptor | null> {
+  if (root === undefined) {
+    for (const dir of process.env.ANTIGRAVITY_CONVERSATIONS_DIR?.trim()
+      ? [antigravityConversationsRoot()]
+      : sessionRoots("antigravity-cli")) {
+      const match = await findAntigravitySessionById(id, cwd, dir);
+      if (match) return match;
+    }
+    return null;
+  }
   if (!safeSessionId(id)) return null;
   const filename = id.endsWith(".db") ? id : `${id}.db`;
   const direct = join(root, filename);
@@ -392,8 +397,17 @@ export async function findAntigravitySessionById(
 
 export async function findAntigravitySessionForCwd(
   cwd: string,
-  root = antigravityConversationsRoot(),
+  root?: string,
 ): Promise<AntigravitySessionDescriptor | null> {
+  if (root === undefined) {
+    for (const dir of process.env.ANTIGRAVITY_CONVERSATIONS_DIR?.trim()
+      ? [antigravityConversationsRoot()]
+      : sessionRoots("antigravity-cli")) {
+      const match = await findAntigravitySessionForCwd(cwd, dir);
+      if (match) return match;
+    }
+    return null;
+  }
   if (!cwd) return null;
   let entries;
   try {

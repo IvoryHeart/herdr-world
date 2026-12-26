@@ -1,3 +1,5 @@
+import { folderVariables, hostPaths } from "./harness-folders";
+import { harnessEntry } from "../../../shared/harnessRegistry";
 /** Chat's files through this generation's runtime; every command is one argv. */
 import { createHash } from "node:crypto";
 import { posix as path } from "node:path";
@@ -91,50 +93,33 @@ export function runtimeSessionFiles(args: {
     }
     return null;
   };
-  let environment: Promise<Record<string, string>> | undefined;
-  const folders = () =>
-    (environment ??= (async () => {
-      if (shell.windows)
-        throw new Error(
-          "Discovering Windows session folders needs herdr-core's file listing (requested upstream)",
-        );
-      const env = await shell.variables(
-        [
-          "HOME",
-          "CODEX_HOME",
-          "CLAUDE_CONFIG_DIR",
-          "PI_CODING_AGENT_DIR",
-          "PI_CONFIG_DIR",
-        ],
-        TIMEOUT,
+  async function folders(harness: CensusHarness) {
+    if (shell.windows)
+      throw new Error(
+        "Discovering Windows session folders needs herdr-core's file listing (requested upstream)",
       );
-      const home = env.HOME;
-      if (!home?.startsWith("/"))
-        throw new Error("This host has no home folder");
-      const folder = (value: string | undefined, fallback: string) => {
-        const raw = value || `${home}/${fallback}`;
-        return path.resolve(
-          home,
-          raw === "~" || raw.startsWith("~/") ? home + raw.slice(1) : raw,
-        );
-      };
-      return {
-        claude: folder(env.CLAUDE_CONFIG_DIR, ".claude"),
-        codex: folder(env.CODEX_HOME, ".codex"),
-        pi: folder(env.PI_CODING_AGENT_DIR, ".pi/agent"),
-        omp: path.join(home, env.PI_CONFIG_DIR || ".omp", "agent"),
-      };
-    })());
+    const env = await shell.variables(
+      ["HOME", ...folderVariables([harness])],
+      TIMEOUT,
+    );
+    if (!env.HOME?.startsWith("/"))
+      throw new Error("This host has no home folder");
+    const paths = await hostPaths(shell, harness, { env, home: env.HOME });
+    return paths.flatMap((root) =>
+      harnessEntry(harness).folders!.parts.sessions!.map((dir) =>
+        path.join(root, dir),
+      ),
+    );
+  }
   async function found(root: string, options: string[]) {
     return [...(await facts.stat(await facts.paths(root, options))).entries()]
       .filter(([, info]) => info.kind === "file")
       .map(([file, info]) => metadata(file, info));
   }
   async function codex(prefix: string, exact: boolean) {
-    const roots = await folders();
     const matches = new Map<string, SessionFile>();
-    for (const folder of ["sessions", "archived_sessions"]) {
-      const files = await found(`${roots.codex}/${folder}`, [
+    for (const folder of await folders("codex")) {
+      const files = await found(folder, [
         "-maxdepth",
         "5",
         "-type",
@@ -287,53 +272,55 @@ export function runtimeSessionFiles(args: {
     async findClaudeSessionById(id) {
       if (!UUID.test(id))
         throw new Error("Expected a complete Claude session ID.");
-      const roots = await folders();
-      const root = await facts.real(`${roots.claude}/projects`);
-      if (!root) return null;
-      let matches: string[];
-      try {
-        matches = await facts.paths(root, [
-          "-mindepth",
-          "2",
-          "-maxdepth",
-          "2",
-          "-type",
-          "f",
-          "-name",
-          `${id}.jsonl`,
-        ]);
-      } catch (error) {
-        throw new Error(
-          `Invalid Claude session lookup response: ${String(error)}`,
-          { cause: error },
-        );
+      for (const folder of await folders("claude")) {
+        const root = await facts.real(folder);
+        if (!root) continue;
+        let matches: string[];
+        try {
+          matches = await facts.paths(root, [
+            "-mindepth",
+            "2",
+            "-maxdepth",
+            "2",
+            "-type",
+            "f",
+            "-name",
+            `${id}.jsonl`,
+          ]);
+        } catch (error) {
+          throw new Error(
+            `Invalid Claude session lookup response: ${String(error)}`,
+            { cause: error },
+          );
+        }
+        if (matches.length > 1)
+          throw new Error("Multiple transcripts match this Claude session ID.");
+        const only = matches[0];
+        const prefix = root === "/" ? root : `${root}/`;
+        const parts = only?.startsWith(prefix)
+          ? only.slice(prefix.length).split("/")
+          : [];
+        if (
+          only &&
+          (parts.length !== 2 ||
+            !parts[0] ||
+            parts[0] === "." ||
+            parts[0] === ".." ||
+            parts[1] !== `${id}.jsonl`)
+        )
+          throw new Error("Invalid Claude session lookup path");
+        if (!only) continue;
+        try {
+          const info = (await facts.stat([only])).get(only);
+          return info?.kind === "file" ? metadata(only, info) : null;
+        } catch (error) {
+          throw new Error(
+            `Invalid Claude session lookup path: ${String(error)}`,
+            { cause: error },
+          );
+        }
       }
-      if (matches.length > 1)
-        throw new Error("Multiple transcripts match this Claude session ID.");
-      const only = matches[0];
-      const prefix = root === "/" ? root : `${root}/`;
-      const parts = only?.startsWith(prefix)
-        ? only.slice(prefix.length).split("/")
-        : [];
-      if (
-        only &&
-        (parts.length !== 2 ||
-          !parts[0] ||
-          parts[0] === "." ||
-          parts[0] === ".." ||
-          parts[1] !== `${id}.jsonl`)
-      )
-        throw new Error("Invalid Claude session lookup path");
-      if (!only) return null;
-      try {
-        const info = (await facts.stat([only])).get(only);
-        return info?.kind === "file" ? metadata(only, info) : null;
-      } catch (error) {
-        throw new Error(
-          `Invalid Claude session lookup path: ${String(error)}`,
-          { cause: error },
-        );
-      }
+      return null;
     },
     async findCodexSessionById(id) {
       validateCodexSessionId(id);
@@ -351,38 +338,41 @@ export function runtimeSessionFiles(args: {
     async findPiSessionById(id) {
       if (!/^[\w-]{1,200}$/.test(id))
         throw new Error("Expected a Pi session ID");
-      const roots = await folders();
-      const matches = await found(`${roots.pi}/sessions`, [
-        "-maxdepth",
-        "2",
-        "-type",
-        "f",
-        "(",
-        "-name",
-        `${id}.jsonl`,
-        "-o",
-        "-name",
-        `*_${id}.jsonl`,
-        ")",
-      ]);
+      const matches: SessionFile[] = [];
+      for (const root of await folders("pi"))
+        matches.push(
+          ...(await found(root, [
+            "-maxdepth",
+            "2",
+            "-type",
+            "f",
+            "(",
+            "-name",
+            `${id}.jsonl`,
+            "-o",
+            "-name",
+            `*_${id}.jsonl`,
+            ")",
+          ])),
+        );
       return matches.sort((a, b) => b.mtimeMs - a.mtimeMs)[0] ?? null;
     },
     async findPiSessionForCwd(cwd) {
       const name = piSessionDirectoryName(cwd);
       if (!name) return null;
-      const roots = await folders();
-      return (
-        (
-          await found(`${roots.pi}/sessions/${name}`, [
+      const matches: SessionFile[] = [];
+      for (const root of await folders("pi"))
+        matches.push(
+          ...(await found(path.join(root, name), [
             "-maxdepth",
             "1",
             "-type",
             "f",
             "-name",
             "*.jsonl",
-          ])
-        ).sort((a, b) => b.mtimeMs - a.mtimeMs)[0] ?? null
-      );
+          ])),
+        );
+      return matches.sort((a, b) => b.mtimeMs - a.mtimeMs)[0] ?? null;
     },
     async findClaudeSuccessor(file, id) {
       return findClaudeSuccessor(port, file, id, async () =>
@@ -401,7 +391,6 @@ export function runtimeSessionFiles(args: {
       );
     },
     async listCensusFiles() {
-      const roots = await folders();
       const result: CensusFile[] = [];
       for (const harness of [
         "claude",
@@ -409,12 +398,8 @@ export function runtimeSessionFiles(args: {
         "pi",
         "omp",
       ] as CensusHarness[]) {
-        const dirs =
-          harness === "codex"
-            ? ["sessions", "archived_sessions"]
-            : [harness === "claude" ? "projects" : "sessions"];
-        for (const dir of dirs)
-          for (const file of await found(`${roots[harness]}/${dir}`, [
+        for (const dir of await folders(harness))
+          for (const file of await found(dir, [
             "-maxdepth",
             harness === "codex" ? "5" : "2",
             "-type",

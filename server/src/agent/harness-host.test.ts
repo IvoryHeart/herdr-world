@@ -536,3 +536,27 @@ describe("a host's harness files, read through its runtime", () => {
     ).toEqual(["alpha", "beta"]);
   });
 });
+
+test("the host publishes skill and server provenance for each marked folder", async () => {
+  const { home } = scratchHome();
+  const dir = path.join(home, ".claude_work");
+  fs.mkdirSync(path.join(dir, "projects"), { recursive: true });
+  write(path.join(dir, "settings.json"), "{}");
+  write(
+    path.join(dir, ".claude.json"),
+    JSON.stringify({ mcpServers: { test: { command: "example" } } }),
+  );
+  skill(path.join(dir, "skills", "alpha"));
+  const published = sanitizeHostHarness(
+    (await run({ mode: "read" }, home)).claude,
+  );
+  expect(published.folders?.map((f) => f.label)).toEqual(["default", "work"]);
+  expect(published.skills.map((s) => s.folder?.label)).toEqual([
+    "default",
+    "work",
+  ]);
+  expect(published.servers.find((s) => s.name === "test")?.folder?.label).toBe(
+    "work",
+  );
+  expect(JSON.stringify(published)).not.toContain(home);
+});

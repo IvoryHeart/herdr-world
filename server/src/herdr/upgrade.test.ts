@@ -823,3 +823,31 @@ describe("upgradeHerdr", () => {
     ]);
   });
 });
+
+test("Herdr gets a separate status and install environment for each configuration", async () => {
+  const { homeDir } = installHerdr("0.9.3");
+  const paths = [".claude_personal", ".claude_work"].map((name) =>
+    join(homeDir, name),
+  );
+  for (const path of paths) {
+    mkdirSync(join(path, "projects"), { recursive: true });
+    writeFileSync(join(path, "settings.json"), "{}");
+  }
+  const child = fakeCli();
+  const calls: string[] = [];
+  await upgradeHerdr(
+    deps(homeDir, {
+      pathEnv: harnessPath("claude"),
+      folderEnv: { HOME: homeDir },
+      plugin: false,
+      run: async (argv, ms, opts) => {
+        if (argv[1] === "integration")
+          calls.push(argv[2] + ":" + opts?.env?.CLAUDE_CONFIG_DIR);
+        return child.run!(argv, ms, opts);
+      },
+    }),
+  );
+  expect(calls.sort()).toEqual(
+    paths.flatMap((path) => ["install:" + path, "status:" + path]).sort(),
+  );
+});

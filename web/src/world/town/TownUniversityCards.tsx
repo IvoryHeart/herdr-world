@@ -555,12 +555,13 @@ function TownUniversitySkills({
         <ul className="town-university-list">
           {row.skills.map((skill) => (
             <li
-              key={`${skill.source}:${skill.name}`}
+              key={`${skill.folder?.key}:${skill.source}:${skill.name}`}
               className="town-university-item"
             >
               <span>
                 <b>{skill.name}</b>
                 <small>
+                  {skill.folder && skill.folder.label + " · "}
                   {SKILL_SOURCE_TEXT[skill.source]} ·{" "}
                   {usedText(
                     usedBy(profiles, row.harness, "skills", skill.name),
@@ -712,12 +713,13 @@ function TownUniversityServers({
         <ul className="town-university-list">
           {row.servers.map((server) => (
             <li
-              key={`${server.scope}:${server.name}`}
+              key={`${server.folder?.key}:${server.scope}:${server.name}`}
               className="town-university-item"
             >
               <span>
                 <b>{server.name}</b>
                 <small>
+                  {server.folder && server.folder.label + " · "}
                   {SERVER_SCOPE_TEXT[server.scope]} · {server.transport} ·{" "}
                   {SERVER_STATE_TEXT[server.state]} ·{" "}
                   {usedText(

@@ -1038,6 +1038,16 @@ function service(
           // Derived once on the service (harnessState); views read it.
           state: target.connection_id === "box" ? "logged-out" : "ready",
           supports: harnessSupports("claude"),
+          folders: [
+            {
+              key: "0123456789ab",
+              label: "work",
+              display: "~/.claude_work",
+              default: false,
+              found_by: ["marker"],
+              skill: "missing",
+            },
+          ],
           skills: [{ name: `review-${target.connection_id}`, source: "user" }],
           servers: [
             {
@@ -3638,6 +3648,9 @@ test("harnesses: World publishes each host's skills and MCP servers once; every 
   ).toEqual({ tui: "review-tui", box: "review-box", core: "review-core" });
   expect(await world.cli(["harnesses", "--connection", "box"])).toContain(
     "Claude Code (Installed · signed out): skills review-box; MCP servers docs (http, enabled)",
+  );
+  expect(await world.cli(["harnesses", "--connection", "box"])).toContain(
+    "folders work",
   );
   // A new generation inherits nothing: its host is read afresh.
   world.reconnect("tui", 2);

@@ -626,6 +626,7 @@ export function hostHarnessReader(hosts: HarnessHostPorts) {
       () => on.readiness(kinds),
       {
         kinds,
+        hostId: target.connection_id,
         ...(target.terminals
           ? {
               live: {

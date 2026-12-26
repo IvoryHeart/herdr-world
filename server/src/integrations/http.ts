@@ -1,8 +1,7 @@
-import { existsSync } from "node:fs";
 import { WORLD_INTEGRATIONS_PATH } from "../../../shared/integrations";
 import { type CliRuntime, currentRuntime } from "../cli/command";
 import { worldIntegrationStatus } from "../cli/integration";
-import { integrationPaths, WORLD_HARNESSES } from "../cli/integration-paths";
+import { integrationFolders, WORLD_HARNESSES } from "../cli/integration-paths";
 import type { ConnectionProfileService } from "../connections/profile-service";
 import { createSourcesHttpHandler } from "../sources/http";
 import type { SourcesService } from "../sources/service";
@@ -73,10 +72,10 @@ export function serviceIntegrationsInputs(args: {
     harnesses: () => {
       const runtime = (args.runtime ?? currentRuntime)();
       return WORLD_HARNESSES.map((harness): HarnessInput => {
-        const config = integrationPaths(harness, runtime)?.config;
+        const configs = integrationFolders(harness, runtime);
         return {
           skill: worldIntegrationStatus(harness, runtime),
-          detected: config ? existsSync(config) : false,
+          detected: configs.some((config) => config.source !== undefined),
         };
       });
     },

@@ -1,3 +1,5 @@
+import { candidateFolders, localContext } from "../agent/harness-folders";
+import { harnessEntry } from "../../../shared/harnessRegistry";
 import { sshReadCommandArgv } from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
 import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
@@ -81,6 +83,7 @@ export async function enrichIntegrationVersions(
     const { version } = await options.ping();
     if (typeof version !== "string" || !version) return result;
     let stdout: string;
+    const folders = new Map<string, unknown[]>();
     if (options.sshHost) {
       const command =
         'if command -v herdr >/dev/null 2>&1; then bin=herdr; else bin="$HOME/.local/bin/herdr"; fi; "$bin" --version && "$bin" integration status';
@@ -110,11 +113,37 @@ export async function enrichIntegrationVersions(
       if (output.code !== 0 || output.stdout.length > MAX_STATUS_LENGTH)
         return result;
       stdout = output.stdout;
+      const ctx = localContext();
+      for (const item of items) {
+        if (typeof item.target !== "string") continue;
+        const target = item.target.replaceAll("_", "-");
+        const variable = harnessEntry(target).folders?.home.variables[0];
+        if (!variable) continue;
+        const candidates = candidateFolders(target, ctx);
+        if (candidates.length < 2) continue;
+        const rows = [];
+        for (const folder of candidates) {
+          const result = await run(
+            [binary, "integration", "status"],
+            CLI_TIMEOUT_MS,
+            { env: { ...ctx.env, [variable]: folder.path } },
+          );
+          if (result.code !== 0 || result.stdout.length > MAX_STATUS_LENGTH)
+            continue;
+          const version = parseIntegrationVersions(result.stdout).get(
+            target.replaceAll("-", "_"),
+          );
+          rows.push({ key: folder.key, label: folder.label, ...version });
+        }
+        folders.set(item.target, rows);
+      }
     }
     const versions = parseIntegrationVersions(stdout);
     return {
       ...result,
       integrations: items.map((item) => {
+        if (folders.has(item.target))
+          item = { ...item, folders: folders.get(item.target) };
         if (!needsVersions(item)) return item;
         const cli = versions.get(item.target.replaceAll("-", "_"));
         if (

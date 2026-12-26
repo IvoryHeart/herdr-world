@@ -304,3 +304,18 @@ test("Claude Code: each tool_use resolves against its own record's cwd", () => {
     { type: "file", path: "/work/second/findings.ipynb" },
   ]);
 });
+
+test("harness records in alternate homes stay off the shelf", () => {
+  const paths = [
+    ".claude_work/projects/room/report.md",
+    ".codex-personal/archived_sessions/report.md",
+  ];
+  expect(
+    sessionArtefacts(
+      trajectory(
+        paths.map((file_path, i) => call(String(i), "Write", { file_path })),
+      ),
+      "/work",
+    ),
+  ).toEqual([]);
+});

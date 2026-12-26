@@ -653,15 +653,19 @@ function harnessesHuman(hosts: WorldHostHarnesses[]) {
         .filter((row) => harnessInstalled(row.state))
         .map((hostHarness) => {
           const skills = hostHarness.skills
-            .map((skill) => skill.name)
+            .map(
+              (skill) =>
+                skill.name +
+                (skill.folder ? " [" + skill.folder.label + "]" : ""),
+            )
             .join(", ");
           const servers = hostHarness.servers
             .map(
               (server) =>
-                `${server.name} (${server.transport}, ${server.state})`,
+                `${server.name} (${server.transport}, ${server.state})${server.folder ? " [" + server.folder.label + "]" : ""}`,
             )
             .join(", ");
-          return `  ${harnessName(hostHarness.harness)} (${harnessStatusText(hostHarness)}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
+          return `  ${harnessName(hostHarness.harness)} (${harnessStatusText(hostHarness)}): skills ${skills || "none"}; MCP servers ${servers || "none"}${hostHarness.folders?.length ? " · folders " + hostHarness.folders.map((f) => f.label).join(", ") : ""}`;
         }),
       ...[...rest].map(([status, names]) => `  ${status}: ${names.join(", ")}`),
     ];
