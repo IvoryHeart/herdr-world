@@ -13,4 +13,4 @@
 ## 3. Errors
 
 - [x] 3.1 Failed uploads group by plain reason, wrap and keep Retry/Remove in view at phone width; the composer does not repeat a shown reason (`web/src/components/attachmentFailures.test.ts`, `web/src/components/TerminalComposer.uploads.test.ts`, `web/src/components/AgentChat.browser.tsx`).
-- [x] 3.2 Toast details read plainly with codes and host behind Details (`web/src/plainErrors.test.ts`, `web/src/components/NoticeContent.test.tsx`, `web/src/store.test.ts`).
+- [x] 3.2 Toast details read plainly with codes and host behind Details (`web/src/plainErrors.test.ts`, `web/src/components/NoticePlainDetail.test.tsx`, `web/src/store.test.ts`).
