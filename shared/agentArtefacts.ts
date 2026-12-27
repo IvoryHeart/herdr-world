@@ -14,10 +14,7 @@ export type ArtefactKind = (typeof ARTEFACT_KINDS)[number];
  * `agent_message` is a link the agent wrote in its reply, which is a guess.
  */
 export type ArtefactEvidence =
-  | "file_write"
-  | "patch_add"
-  | "publish_command"
-  | "agent_message";
+  "file_write" | "patch_add" | "publish_command" | "agent_message";
 
 export type ArtefactLinkKind = "url" | "pull_request" | "issue";
 

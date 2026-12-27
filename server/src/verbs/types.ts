@@ -11,12 +11,7 @@ export const ACTORS = [
 export type Actor = (typeof ACTORS)[number];
 export type Policy = "allow" | "acknowledge" | "confirm" | "deny";
 export type Recovery =
-  | "read"
-  | "keyed"
-  | "reconcilable"
-  | "reattachable"
-  | "repeatable"
-  | "opaque";
+  "read" | "keyed" | "reconcilable" | "reattachable" | "repeatable" | "opaque";
 export type Stage =
   | "accepted"
   | "stored"

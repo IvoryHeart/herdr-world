@@ -17,11 +17,7 @@
 type Row = Record<string, unknown>;
 
 export type WorldAgentStatus =
-  | "working"
-  | "idle"
-  | "blocked"
-  | "done"
-  | "unknown";
+  "working" | "idle" | "blocked" | "done" | "unknown";
 
 /** The one status order: index 0 is the most urgent. */
 export const STATUS_ORDER: readonly WorldAgentStatus[] = [
