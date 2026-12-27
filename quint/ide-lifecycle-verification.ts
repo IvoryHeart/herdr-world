@@ -114,7 +114,8 @@ export async function runIdeLifecycleVerification(h: Harness) {
   await h.command("ide-lifecycle-types", ["typecheck", MODEL]);
 
   // Every exhaustive TLC check is independent. CI splits them across three
-  // jobs with four TLC workers each; local pools keep one check at a time. Each design decision turned back must break the
+  // jobs with four TLC workers each; a focused local run sizes how many run at
+  // once to the machine (quint/verification-sizing.ts). Each design decision turned back must break the
   // model; the default and deep variants must not.
   const deep = await write("ide-lifecycle-deep.qnt", variant(source, DEEP));
   const deepSource = variant(source, CONTROL);

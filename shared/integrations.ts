@@ -89,11 +89,7 @@ export const INTEGRATION_PROVISION_LABELS: Record<
  * - `none`: shown only; nothing to connect yet.
  */
 export type IntegrationControl =
-  | "connection"
-  | "source"
-  | "skill"
-  | "metrics"
-  | "none";
+  "connection" | "source" | "skill" | "metrics" | "none";
 
 export type IntegrationConnectionLifecycle =
   | "disconnected"

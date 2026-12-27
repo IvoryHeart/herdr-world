@@ -82,6 +82,7 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
     ],
     "flags": [
       "--force",
+      "--automatic",
       "--follow",
       "--lines",
     ],

@@ -151,6 +151,7 @@ describe("native TLS", () => {
                 argv.includes("herdr-gui.service") ? 4 : 0,
               getLanIPs: () => ["192.0.2.10"],
               log: (message) => logs.push(message),
+              interactive: true,
             }),
           ).toBe(0);
           expect(
