@@ -17,6 +17,13 @@
   The public site's Homebrew box displays and copies the same two-command
   sequence, with the consent explanation and a link to the full trust guidance.
 - Server feature wiring and presence composition: [contributor guide](../../../docs/development.md#verification).
+- `herdr-world service install` prints the login token and tokenized local/LAN
+  URLs only when stdout is a TTY. Redirected installs, Homebrew's post-install
+  finish and the Homebrew self-repair print the token-file path, plain URLs and
+  a pointer to `herdr-world url`. Install creates the macOS and Windows
+  stdout/stderr logs owner-only before the service starts and tightens existing
+  logs without clearing them. Logs written by older installs may hold the token:
+  `herdr-world auth rotate` replaces it.
 
 For ordinary build/fix rounds, every harness runs affected tests,
 `typecheck:quick`, `check:changed` and the formatting/privacy pre-push hook; PR CI
@@ -154,6 +161,8 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls partitioned five per existing runner over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
 - `scripts/pipeline-retry.ts`
 - `server/src/config/service-executable.ts`
+- `server/src/config/service-manager.ts`, `server/src/config/service-manager.test.ts`
+  (TTY-gated access output, owner-only service log preparation)
 - `server/src/cli/update-finish.ts`
 - `server/src/config/homebrew-handoff.ts` (Homebrew upgrade restart from the post-install sandbox, signalling only the launchd job for World's label or the systemd unit's main process; startup move of a keg-pinned definition)
 - `scripts/release-walk/`
