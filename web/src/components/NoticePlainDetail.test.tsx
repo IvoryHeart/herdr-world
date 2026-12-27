@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { loadNoticePlainDetail } from "./NoticeContent";
 import NoticePlainDetail from "./NoticePlainDetail";
 
 test("a toast shows plain words and keeps the code and host behind Details", () => {
@@ -36,4 +37,22 @@ test("a plain detail with no host has no Details", () => {
   expect(html).toBe(
     "<p>Resume the connection before sending actions to Herdr.</p>",
   );
+});
+
+test("a chunk that cannot load falls back to the notice's raw text, never throws", async () => {
+  // A stale tab asks for a chunk the updated server no longer has.
+  const failing = () => Promise.reject(new Error("Failed to fetch module"));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const loaded = await loadNoticePlainDetail(failing);
+    const html = renderToStaticMarkup(
+      <loaded.default
+        notice={{
+          kind: "error",
+          message: "Action failed",
+          detail: "plugin_not_found: plugin not found",
+        }}
+      />,
+    );
+    expect(html).toBe("<p>plugin_not_found: plugin not found</p>");
+  }
 });

@@ -1,8 +1,13 @@
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { store } from "../store";
 import type { Notice, UpdateInfo } from "../store/types";
 import { CloseButton } from "./CloseButton";
-import { NoticeDetail, ToastMark } from "./NoticeContent";
+import {
+  NoticeDetail,
+  preloadNoticePlainDetail,
+  ToastMark,
+} from "./NoticeContent";
 import { StaleBuildToast, useStaleBuild } from "./StaleBuildToast";
 import { Toast } from "./Toast";
 import { UpdateToast } from "./UpdateToast";
@@ -24,6 +29,9 @@ export function AppToasts({
   onNoticeAction: (notice: Notice) => void;
 }) {
   const staleBuild = useStaleBuild(status);
+  // Fetched once the app is up, so a first detailed notice shows its plain
+  // words at once instead of its raw text for a moment.
+  useEffect(preloadNoticePlainDetail, []);
   if (!updateInfo?.update_available && !notice && !staleBuild) return null;
   return createPortal(
     <div className="toast-viewport" aria-live="polite">
