@@ -2,9 +2,8 @@ import { Network } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import type { PublishedDirectNet } from "../../../../shared/shareNet";
 import { worldRuntimeStore } from "../runtimeStore";
-import { newId } from "../worldCommands";
 import { bridgeShareCall, type ShareCall } from "./shareCommand";
-import { failureText } from "./useSharedContainers";
+import { installDirectNet } from "./directNetCommands";
 
 const publishedNet = () => worldRuntimeStore.get().shareNet;
 
@@ -15,27 +14,6 @@ const STATE_LABELS: Record<PublishedDirectNet["state"], string> = {
   ready: "Ready",
   failed: "Failed",
 };
-
-/**
- * Asks World to install the library: one `world.command`, recorded in
- * history. Answers why it didn't go through, or null once World took it.
- */
-async function installDirectNet(call: ShareCall) {
-  try {
-    const reply = (await call("world.command", {
-      id: newId(),
-      entity: { kind: "share_net" },
-      field: "install",
-      value: "",
-    })) as { state?: unknown; detail?: unknown } | null;
-    if (reply?.state === "stored") return null;
-    return typeof reply?.detail === "string"
-      ? reply.detail
-      : "World did not install it.";
-  } catch (cause) {
-    return failureText(cause, "World could not install it.");
-  }
-}
 
 /**
  * Integrations → Containers, "Direct connections" (share-world D18): the

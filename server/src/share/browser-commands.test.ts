@@ -7,6 +7,7 @@
 import { expect, test } from "bun:test";
 import type { DriveScope } from "../../../shared/shareDrivers";
 import { shareTaskRows } from "../../../shared/shareTaskRows";
+import { installDirectNet } from "../../../web/src/world/sharing/directNetCommands";
 import { shareDriveCommandsOver } from "../../../web/src/world/sharing/shareDriveCommands";
 import { INVITE } from "../../../web/src/world/sharing/shareGrant.fixture";
 import { shareGrantCommandsOver } from "../../../web/src/world/sharing/shareGrantCommands";
@@ -23,6 +24,7 @@ import { registeredVerb } from "../verbs/registry";
 import type { Admission } from "../verbs/types";
 import { parseShareDriverCommand } from "./drivers/commands";
 import { parseShareCommand } from "./grants/command";
+import { parseShareNetCommand } from "./net/commands";
 import { parseShareTaskCommand } from "./tasks/commands";
 
 const browser: Admission = {
@@ -36,6 +38,8 @@ const browser: Admission = {
 function parsed(params: Record<string, unknown>): string | null {
   const share = parseShareCommand(params);
   if (share) return `shares ${share.field}`;
+  const net = parseShareNetCommand(params);
+  if (net) return `share_net ${net.field}`;
   const command =
     parseShareTaskCommand(params) ?? parseShareDriverCommand(params);
   return command ? `${command.entity.kind} ${command.field}` : null;
@@ -237,4 +241,10 @@ test("a command's unknown scope, field or revision is refused before any parser"
     expect(() => admitVerb(verb, { ...take, ...change }, browser)).toThrow(
       "invalid parameters",
     );
+});
+
+test("Install on the Direct connections card is admitted and parsed", async () => {
+  const { fields, call } = frontDoor();
+  expect(await installDirectNet(call)).toBeNull();
+  expect(fields).toEqual(["share_net install"]);
 });

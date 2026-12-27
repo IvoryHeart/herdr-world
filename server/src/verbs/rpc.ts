@@ -840,6 +840,13 @@ export const rpcVerbs = [
         field: Type.Literal("teach"),
         value: text,
       }),
+      // Installing the direct-connection library (share-world D18).
+      object({
+        id: text,
+        entity: object({ kind: Type.Literal("share_net") }),
+        field: Type.Literal("install"),
+        value: Type.Literal(""),
+      }),
       // A shared container's tasks and who drives its terminals (share-world
       // 2.5, 2.6 and 5.1).
       ...shareContainerCommands,
