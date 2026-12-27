@@ -22,6 +22,7 @@ export const runtimeStatusMigration = `CREATE TABLE auto_sync_runs (
  last_run_at TEXT, last_status TEXT CHECK(last_status IN ('updated','up_to_date','skipped','failed')),
  last_message TEXT, last_branch TEXT
 );`;
+/** @internal Shared with the runtime status test store. */
 export function runStatus(value: unknown): AutoSyncRunStatus {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("invalid auto-sync run status");

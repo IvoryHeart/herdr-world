@@ -1189,6 +1189,7 @@ describe("conversation binding and remote admission", () => {
     expect(await searchCodexTitle(title, files, context)).toEqual(
       new Map([[thread.slice(0, 29), thread]]),
     );
+    expect(searches).toBe(1);
     const chat = createHerdrConversationSource({
       herdrCall: herdr(
         {

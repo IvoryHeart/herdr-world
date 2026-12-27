@@ -56,11 +56,7 @@ export type PullRequestDetail = {
 
 /** The owner's own merge rules, each ✓, ✗ or unknown. */
 export type ReadinessRuleId =
-  | "draft"
-  | "findings"
-  | "checks"
-  | "mergeable"
-  | "screenshots";
+  "draft" | "findings" | "checks" | "mergeable" | "screenshots";
 
 export type ReadinessRule = {
   id: ReadinessRuleId;

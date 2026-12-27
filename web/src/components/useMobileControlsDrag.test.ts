@@ -42,6 +42,7 @@ for (const scale of [1, 1.25, 1.5]) {
       getAttribute: () => null,
       offsetHeight: 200,
       getBoundingClientRect: rect,
+      getClientRects: () => [rect()],
       animate,
     };
     // The shortcut cancels UI zoom, unlike the topbar.
