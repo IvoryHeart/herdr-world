@@ -3,8 +3,7 @@ import type { HistoryEntry } from "./agentHistory";
 import type { ToolStep } from "./agentHistoryView";
 
 export type HistoryDecorationTarget =
-  | { type: "message"; entry: HistoryEntry }
-  | { type: "step"; step: ToolStep };
+  { type: "message"; entry: HistoryEntry } | { type: "step"; step: ToolStep };
 
 export type HistoryDecoration = {
   message?: ReactNode;

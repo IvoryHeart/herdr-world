@@ -24,10 +24,7 @@ export type WorldSourceId = (typeof WORLD_SOURCE_IDS)[number];
  * - `disabled`: switched off in settings.
  */
 export type WorldSourceState =
-  | "connected"
-  | "not_connected"
-  | "error"
-  | "disabled";
+  "connected" | "not_connected" | "error" | "disabled";
 
 export type WorldSourceStatus = {
   id: WorldSourceId;
@@ -110,10 +107,7 @@ export const WORK_LANE_LABELS: Record<PullRequestLane | TicketLane, string> = {
 
 export type WorkChecks = "pass" | "fail" | "pending" | "none";
 export type WorkReview =
-  | "approved"
-  | "changes_requested"
-  | "review_required"
-  | "none";
+  "approved" | "changes_requested" | "review_required" | "none";
 export type WorkRole = "author" | "reviewer" | "assignee" | "watcher";
 
 /** Detail health is independent of a successful GitHub list refresh. */
