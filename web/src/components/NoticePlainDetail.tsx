@@ -8,6 +8,16 @@ import type { Notice } from "../store";
  * the first notice with a detail, so first paint does not carry it.
  */
 export default function NoticePlainDetail({ notice }: { notice: Notice }) {
+  if (notice.detailMode === "output") {
+    return (
+      <div className="toast-output">
+        {notice.detailTitle ? (
+          <div className="toast-output-title">{notice.detailTitle}</div>
+        ) : null}
+        <pre>{notice.detail}</pre>
+      </div>
+    );
+  }
   const plain = plainError(notice.detail ?? "");
   const raw = notice.hostLabel
     ? `${notice.hostLabel}: ${notice.detail}`

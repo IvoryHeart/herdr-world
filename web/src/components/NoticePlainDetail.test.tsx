@@ -56,3 +56,19 @@ test("a chunk that cannot load falls back to the notice's raw text, never throws
     expect(html).toBe("<p>plugin_not_found: plugin not found</p>");
   }
 });
+
+test("command output keeps its own block and title", () => {
+  const html = renderToStaticMarkup(
+    <NoticePlainDetail
+      notice={{
+        kind: "info",
+        message: "Ran",
+        detail: "line one\nline two",
+        detailMode: "output",
+        detailTitle: "Output",
+      }}
+    />,
+  );
+  expect(html).toContain('<div class="toast-output-title">Output</div>');
+  expect(html).toContain("<pre>line one\nline two</pre>");
+});

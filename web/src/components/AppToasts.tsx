@@ -6,7 +6,7 @@ import type { Notice, UpdateInfo } from "../store/types";
 import { CloseButton } from "./CloseButton";
 import {
   NoticeDetail,
-  preloadNoticePlainDetail,
+  loadNoticePlainDetail,
   ToastMark,
 } from "./NoticeContent";
 import { StaleBuildToast, useStaleBuild } from "./StaleBuildToast";
@@ -36,7 +36,10 @@ export function AppToasts({
   // Fetched a little after start, once the first view has drawn, so a first
   // detailed notice shows its plain words at once instead of its raw text.
   useEffect(() => {
-    const timer = clock.setTimeout(preloadNoticePlainDetail, PRELOAD_DELAY_MS);
+    const timer = clock.setTimeout(
+      () => void loadNoticePlainDetail(),
+      PRELOAD_DELAY_MS,
+    );
     return () => clock.clearTimeout(timer);
   }, []);
   if (!updateInfo?.update_available && !notice && !staleBuild) return null;

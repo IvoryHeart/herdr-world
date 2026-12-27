@@ -9,16 +9,6 @@ import type { Notice } from "../store";
  */
 export function NoticeDetail({ notice }: { notice: Notice }) {
   if (!notice.detail) return null;
-  if (notice.detailMode === "output") {
-    return (
-      <div className="toast-output">
-        {notice.detailTitle ? (
-          <div className="toast-output-title">{notice.detailTitle}</div>
-        ) : null}
-        <pre>{notice.detail}</pre>
-      </div>
-    );
-  }
   return (
     <Suspense fallback={<RawDetail notice={notice} />}>
       <NoticePlainDetail notice={notice} />
@@ -30,6 +20,8 @@ export function NoticeDetail({ notice }: { notice: Notice }) {
 function RawDetail({ notice }: { notice: Notice }) {
   return <p>{notice.detail}</p>;
 }
+
+const FALLBACK = { default: RawDetail };
 
 type PlainDetailModule = { default: typeof RawDetail };
 
@@ -44,14 +36,9 @@ export function loadNoticePlainDetail(
   factory: () => Promise<PlainDetailModule> = () =>
     import("./NoticePlainDetail"),
 ): Promise<PlainDetailModule> {
-  return importWithReload("notice-plain-detail", factory, {
-    default: RawDetail,
-  }).catch(() => ({ default: RawDetail }));
-}
-
-/** Starts loading the plain-detail chunk, so a first notice shows it at once. */
-export function preloadNoticePlainDetail() {
-  void loadNoticePlainDetail();
+  return importWithReload("notice-plain-detail", factory, FALLBACK).catch(
+    () => FALLBACK,
+  );
 }
 
 const NoticePlainDetail = lazy(() => loadNoticePlainDetail());
