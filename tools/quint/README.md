@@ -17,8 +17,15 @@ ZIP installer is unreachable; see [the adm-zip analysis](../../SECURITY.md#novem
 
 
 `checker.json` pins Apalache 0.62.1's release URL, archive SHA-256 and extracted JAR
-SHA-256. That distribution provides translation and TLC. `tlc.json` limits the
-checker to one worker, a 1 GB heap and a 16 MB stack. `verification:setup` downloads
+SHA-256. That distribution provides translation and TLC. `tlc.json` sets the
+checker's 1 GB heap and 16 MB stack; its `workers` value is replaced per run.
+A focused local run sizes itself to the machine
+(`quint/verification-sizing.ts`): up to four of a model's exhaustive checks
+at once, bounded by CPUs and by memory (2 GB per check after a 4 GB reserve),
+each with an equal share of the CPUs as TLC workers. The canonical local gate,
+which already runs models side by side, gives each model one check at a time
+and its share of the CPUs. `HERDR_VERIFICATION_CONTROL_WORKERS` and
+`HERDR_VERIFICATION_TLC_WORKERS` override both counts. `verification:setup` downloads
 and verifies the distribution into the checkout's ignored `.agents/verification/`
 cache. The check verifies the installed JAR and does not download a checker.
 It uses a private allocated endpoint for each invocation instead of borrowing an
@@ -76,7 +83,7 @@ JVM-backed phases; per-case max RSS is not a combined-memory measurement.
 Linux model CI uses `model-resources.json` to enforce a 4 GiB no-swap cgroup and
 four CPUs of quota over the model job and descendants, with `tlc-ci.json` selecting
 four TLC workers (owner approval, 2026-11-26). The local resource command retains
-`resources.json`'s two-CPU quota and `tlc.json`'s one worker. Other CI lanes keep
+`resources.json`'s two-CPU quota with one TLC worker and one check at a time. Other CI lanes keep
 their existing CPU limits. Its actual aggregate peak,
 OOM events and canonical manifest link are retained. A 64 MiB OOM control verifies
 enforcement; actual cancellation must reject success and drain its descendants. Local `verification:resources` requires a systemd user manager;

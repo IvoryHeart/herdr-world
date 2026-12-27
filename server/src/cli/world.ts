@@ -38,7 +38,9 @@ import { askQuestionHint } from "../../../shared/askCommands";
  * caller's HERDR_PANE_ID; the service checks that claim and records the change.
  */
 
-/** Exit codes agents can rely on (also in `herdr-world --skill`). */
+/** Exit codes agents can rely on (also in `herdr-world --skill`).
+ * @internal Exported for CLI tests.
+ */
 export const WORLD_EXIT = {
   ok: EXIT_OK,
   failure: EXIT_FAILURE,
@@ -88,7 +90,7 @@ export type OwnerAlert = (
  * Herdr's own path to the owner: `herdr notification show` in the asking
  * pane's Herdr reaches its clients, every World connected to it and Web Push.
  */
-export function herdrAlert(context: CliContext): OwnerAlert {
+function herdrAlert(context: CliContext): OwnerAlert {
   return (title, body) => {
     const herdr = context.runtime.env.HERDR_BIN_PATH?.trim() || "herdr";
     let output: { code: number; stdout: string };
@@ -288,7 +290,9 @@ const pair = (value: string | undefined, what: string) => {
   return { x: x!, y: y! };
 };
 
-/** Parse argv into the service's command name and parameters. */
+/** Parse argv into the service's command name and parameters.
+ * @internal Exported for CLI tests.
+ */
 export function parseWorldArgs(
   word: string,
   args: string[],

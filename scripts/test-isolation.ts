@@ -155,6 +155,8 @@ function isolatedPath(
   const tools = {
     bun: process.execPath,
     node: Bun.which("node"),
+    // POSIX package lifecycle fixtures need npm even in a CI tool-cache path.
+    npm: process.platform === "win32" ? null : Bun.which("npm"),
     "google-chrome":
       inherited.CHROME_BIN ||
       Bun.which("google-chrome") ||

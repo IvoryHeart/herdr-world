@@ -49,10 +49,7 @@ export type WorldObservedCoverage = {
   atWork?: Readonly<Record<string, number>>;
 };
 export type WorldHostState =
-  | "active"
-  | "ready-inactive"
-  | "reconnecting"
-  | "offline-stale";
+  "active" | "ready-inactive" | "reconnecting" | "offline-stale";
 
 type WorldObjectBase = {
   id: string;
@@ -180,9 +177,7 @@ export type WorldLeafObject = WorldObjectBase & {
 };
 
 export type WorldObjectNode =
-  | WorldHostObject
-  | WorldSpaceObject
-  | WorldLeafObject;
+  WorldHostObject | WorldSpaceObject | WorldLeafObject;
 
 export type WorldObject = {
   version: 1;

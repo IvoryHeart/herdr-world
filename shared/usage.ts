@@ -7,11 +7,7 @@ export type UsageTokens = {
   reasoning: number;
 };
 export type UsageState =
-  | "available"
-  | "partial"
-  | "missing"
-  | "stale"
-  | "unavailable";
+  "available" | "partial" | "missing" | "stale" | "unavailable";
 export type UsageTarget = {
   connection_id: string;
   connection_generation: number;

@@ -256,7 +256,7 @@ export class CoreClient {
       stream.onData((bytes) => {
         options.onInbound?.(bytes);
         if (client) {
-          client.receive(bytes);
+          client.#receive(bytes);
           return;
         }
         if (settled) return;
@@ -293,7 +293,7 @@ export class CoreClient {
         client = new CoreClient(stream, hello, options);
         resolve(client);
         const rest = bytes.subarray(newline + 1);
-        if (rest.byteLength > 0) client.receive(rest);
+        if (rest.byteLength > 0) client.#receive(rest);
       });
       const helloLine = `${JSON.stringify({
         jsonrpc: "2.0",
@@ -852,7 +852,7 @@ export class CoreClient {
     }
   }
 
-  private receive(bytes: Uint8Array) {
+  #receive(bytes: Uint8Array) {
     if (this.closedError) return;
     let frames: Frame[];
     try {

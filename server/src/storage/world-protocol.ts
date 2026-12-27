@@ -36,11 +36,7 @@ export type AttentionTarget =
       evidence: { terminal_id?: string; session_fingerprint?: string };
     };
 export type EffectRecovery =
-  | "keyed"
-  | "reconcilable"
-  | "reattachable"
-  | "repeatable"
-  | "opaque";
+  "keyed" | "reconcilable" | "reattachable" | "repeatable" | "opaque";
 export type OutboxEffect = {
   kind: string;
   record_id: string;
