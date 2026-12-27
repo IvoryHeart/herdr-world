@@ -96,12 +96,14 @@ export function useComposerAttachments({
     onError,
     surface,
   ]);
-  useLayoutEffect(
-    () => () => {
+  const mountedRef = useRef(true);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       pickerUploadRef.current.owner = {};
-    },
-    [],
-  );
+    };
+  }, []);
 
   const uploadAndInsert = async (
     files: File[],
@@ -187,8 +189,12 @@ export function useComposerAttachments({
             );
             return;
           }
-          // Its failed row says why; repeat it only while another draft shows.
-          if (!binding && pickerUploadRef.current.draftKey !== key)
+          // Its failed row says why; repeat it while another draft shows or
+          // once this composer is gone and no row is on screen.
+          if (
+            !binding &&
+            (!mountedRef.current || pickerUploadRef.current.draftKey !== key)
+          )
             reportError(
               error instanceof Error ? error.message : "File upload failed",
             );
