@@ -19,12 +19,14 @@ import {
 } from "../../../shared/agentProfile";
 import { DEFAULT_CHIMES } from "../../../shared/chimes";
 import {
-  harnessInstalled,
-  harnessSupports,
-  hostHarness,
   SERVER_SCOPE_TEXT,
   SERVER_STATE_TEXT,
   SKILL_SOURCE_TEXT,
+} from "../../../shared/harnessAttachments";
+import {
+  harnessInstalled,
+  harnessSupports,
+  hostHarness,
 } from "../../../shared/hostHarnesses";
 import { ColorSwatches } from "../components/ColorSwatch";
 import { CloseButton } from "../components/CloseButton";

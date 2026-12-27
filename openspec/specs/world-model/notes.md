@@ -26,7 +26,10 @@
   install. A harness the registry lacks (one only a runtime reports) gets a plain
   entry, so it is still listed everywhere. `shared/harnessLabels.ts` reads its
   names and colours from it; `HARNESS_CHOICES` in `shared/agentProfile.ts` is its
-  `launch`.
+  `launch`. The browser build omits service-only registry data, including
+  folder discovery rules and executable probes. The profile editor and
+  University cards load `shared/harnessAttachments.ts` for folder labels,
+  missing attachments and the same skill copy checks the service uses.
 - The per-host list is published once as `harnesses` in `world.snapshot`
   (`WorldHostHarnesses[]`, parsed by `parseWorldHarnesses` in
   `shared/hostHarnesses.ts`): for each host every registry harness and every kind

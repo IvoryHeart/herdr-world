@@ -175,6 +175,13 @@ function entry(base: Base): HarnessEntry {
   };
 }
 
+// The browser reads published folder and readiness observations. Keep the
+// service's discovery rules, probes and reader flags beside each harness,
+// but let Vite drop those literals from the browser's copy of the registry.
+declare const __HERDR_WORLD_BROWSER__: boolean | undefined;
+const onHost =
+  typeof __HERDR_WORLD_BROWSER__ === "undefined" || !__HERDR_WORLD_BROWSER__;
+
 /**
  * Per-launch skills and MCP servers as checked on 2026-12-03 in isolation
  * (scratch homes, fake servers): openspec/specs/world-harness-integration/
@@ -183,35 +190,40 @@ function entry(base: Base): HarnessEntry {
 const ENTRIES: readonly HarnessEntry[] = [
   entry({
     id: "claude",
-    folders: {
-      home: { variables: ["CLAUDE_CONFIG_DIR"], default: "~/.claude" },
-      siblings: {
-        prefix: ".claude",
-        all: ["projects/"],
-        any: ["settings.json", ".credentials.json", "sessions/"],
+    ...(onHost && {
+      folders: {
+        home: { variables: ["CLAUDE_CONFIG_DIR"], default: "~/.claude" },
+        siblings: {
+          prefix: ".claude",
+          all: ["projects/"],
+          any: ["settings.json", ".credentials.json", "sessions/"],
+        },
+        parts: {
+          skills: "skills",
+          internal: ["todos", "statsig", "shell-snapshots"],
+          sessions: ["projects"],
+          settings: "settings.json",
+          userFile: { inHome: ".claude.json", atDefault: "~/.claude.json" },
+          processRecord: "sessions/<pid>.json",
+        },
       },
-      parts: {
-        skills: "skills",
-        internal: ["todos", "statsig", "shell-snapshots"],
-        sessions: ["projects"],
-        settings: "settings.json",
-        userFile: { inHome: ".claude.json", atDefault: "~/.claude.json" },
-        processRecord: "sessions/<pid>.json",
+      probe: {
+        binary: "claude",
+        paths: ["$HOME/.local/bin/claude", "$HOME/.claude/local/claude"],
+        status: { args: ["auth", "status"], read: "json" },
+        login: ["auth", "login"],
       },
-    },
+      transcript: "claude",
+      usage: true,
+      memory: true,
+      plugins: notBuilt(
+        "Claude's plugin marketplaces are managed with `claude plugin`.",
+      ),
+    }),
     name: "Claude Code",
     colour: "#e69f00",
     aliases: ["claude-code"],
     integration: true,
-    probe: {
-      binary: "claude",
-      paths: ["$HOME/.local/bin/claude", "$HOME/.claude/local/claude"],
-      status: { args: ["auth", "status"], read: "json" },
-      login: ["auth", "login"],
-    },
-    transcript: "claude",
-    usage: true,
-    memory: true,
     skills: {
       attach: supported(
         "Loaded at start through the agent definition; Claude can still find the other skills on this host.",
@@ -239,45 +251,47 @@ const ENTRIES: readonly HarnessEntry[] = [
         ["bypassPermissions", "Never ask (trusted worktrees only)"],
       ],
     },
-    plugins: notBuilt(
-      "Claude's plugin marketplaces are managed with `claude plugin`.",
-    ),
     install: { url: "https://code.claude.com/docs" },
   }),
   entry({
     id: "codex",
-    folders: {
-      home: { variables: ["CODEX_HOME"], default: "~/.codex" },
-      siblings: {
-        prefix: ".codex",
-        all: [],
-        any: ["config.toml", "auth.json", "sessions/"],
+    ...(onHost && {
+      folders: {
+        home: { variables: ["CODEX_HOME"], default: "~/.codex" },
+        siblings: {
+          prefix: ".codex",
+          all: [],
+          any: ["config.toml", "auth.json", "sessions/"],
+        },
+        parts: {
+          skills: "~/.agents/skills",
+          internal: ["log"],
+          sessions: ["sessions", "archived_sessions"],
+          settings: "config.toml",
+        },
       },
-      parts: {
-        skills: "~/.agents/skills",
-        internal: ["log"],
-        sessions: ["sessions", "archived_sessions"],
-        settings: "config.toml",
+      probe: {
+        binary: "codex",
+        paths: [
+          "$HOME/.local/bin/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex",
+        ],
+        status: { args: ["login", "status"], read: "exit" },
+        // The device flow also works when the host has no browser (SSH).
+        login: ["login", "--device-auth"],
       },
-    },
+      transcript: "codex",
+      usage: true,
+      memory: true,
+      plugins: notBuilt(
+        "Codex's plugin marketplaces are managed with `codex plugin marketplace`.",
+      ),
+    }),
     name: "Codex",
     colour: "#56b4e9",
     aliases: [],
     integration: true,
-    probe: {
-      binary: "codex",
-      paths: [
-        "$HOME/.local/bin/codex",
-        "/opt/homebrew/bin/codex",
-        "/usr/local/bin/codex",
-      ],
-      status: { args: ["login", "status"], read: "exit" },
-      // The device flow also works when the host has no browser (SSH).
-      login: ["login", "--device-auth"],
-    },
-    transcript: "codex",
-    usage: true,
-    memory: true,
     skills: {
       attach: supported(
         "Only the named skills: every other skill is turned off for this launch (skills.config).",
@@ -302,27 +316,27 @@ const ENTRIES: readonly HarnessEntry[] = [
         ["never", "Never ask; the sandbox still applies"],
       ],
     },
-    plugins: notBuilt(
-      "Codex's plugin marketplaces are managed with `codex plugin marketplace`.",
-    ),
     install: { command: "npm install -g @openai/codex" },
   }),
   entry({
     id: "pi",
-    folders: {
-      home: { variables: ["PI_CODING_AGENT_DIR"], default: "~/.pi/agent" },
-      parts: { skills: "~/.agents/skills", sessions: ["sessions"] },
-    },
+    ...(onHost && {
+      folders: {
+        home: { variables: ["PI_CODING_AGENT_DIR"], default: "~/.pi/agent" },
+        parts: { skills: "~/.agents/skills", sessions: ["sessions"] },
+      },
+      // Pi checks readiness per provider (`pi auth check --provider`), so
+      // World reports only whether it is installed.
+      probe: { binary: "pi", paths: ["$HOME/.local/bin/pi"] },
+      transcript: "pi",
+      usage: true,
+      memory: true,
+      plugins: notBuilt("Pi's packages are installed with `pi install`."),
+    }),
     name: "Pi",
     colour: "#009e73",
     aliases: ["pi-agent", "pi-coding-agent"],
     integration: true,
-    // Pi checks readiness per provider (`pi auth check --provider`), so
-    // World reports only whether it is installed.
-    probe: { binary: "pi", paths: ["$HOME/.local/bin/pi"] },
-    transcript: "pi",
-    usage: true,
-    memory: true,
     skills: {
       attach: supported(
         "Only the named skills: discovery is off and each skill is given by its folder (--no-skills --skill).",
@@ -340,26 +354,28 @@ const ENTRIES: readonly HarnessEntry[] = [
         url: "https://pi.dev",
       },
     },
-    plugins: notBuilt("Pi's packages are installed with `pi install`."),
     install: { url: "https://pi.dev" },
   }),
   entry({
     id: "omp",
-    folders: {
-      home: {
-        variables: ["PI_CODING_AGENT_DIR", "PI_CONFIG_DIR"],
-        default: "~/.omp/agent",
-        nameUnderHome: "PI_CONFIG_DIR",
+    ...(onHost && {
+      folders: {
+        home: {
+          variables: ["PI_CODING_AGENT_DIR", "PI_CONFIG_DIR"],
+          default: "~/.omp/agent",
+          nameUnderHome: "PI_CONFIG_DIR",
+        },
+        profiles: { root: "../profiles", suffix: "agent", xdg: "omp" },
+        parts: { sessions: ["sessions"] },
       },
-      profiles: { root: "../profiles", suffix: "agent", xdg: "omp" },
-      parts: { sessions: ["sessions"] },
-    },
+      memory: true,
+      transcript: "omp",
+      plugins: notBuilt("omp's plugins are managed with `omp plugin`."),
+    }),
     name: "Oh My Pi",
     colour: "#c79a5e",
     aliases: ["oh-my-pi"],
     integration: true,
-    memory: true,
-    transcript: "omp",
     skills: {
       attach: planned(
         "omp documents --skills, but it was not installed where World's check ran, so it is unchecked.",
@@ -379,60 +395,68 @@ const ENTRIES: readonly HarnessEntry[] = [
         reason: "World does not know an Oh My Pi command that adds a server.",
       },
     },
-    plugins: notBuilt("omp's plugins are managed with `omp plugin`."),
   }),
   entry({
     id: "copilot",
-    folders: {
-      home: { variables: ["COPILOT_HOME"], default: "~/.copilot" },
-      parts: { skills: "skills" },
-    },
+    ...(onHost && {
+      folders: {
+        home: { variables: ["COPILOT_HOME"], default: "~/.copilot" },
+        parts: { skills: "skills" },
+      },
+      memory: true,
+    }),
     name: "GitHub Copilot",
     colour: "#8fa8ff",
     aliases: ["github-copilot"],
     integration: true,
-    memory: true,
   }),
   entry({
     id: "devin",
-    folders: {
-      home: {
-        variables: [],
-        default: "$XDG_CONFIG_HOME/devin",
-        windows: "roaming",
+    ...(onHost && {
+      folders: {
+        home: {
+          variables: [],
+          default: "$XDG_CONFIG_HOME/devin",
+          windows: "roaming",
+        },
+        parts: { skills: "skills" },
       },
-      parts: { skills: "skills" },
-    },
+      memory: true,
+    }),
     name: "Devin",
     colour: "#5fb0a0",
     aliases: [],
     integration: true,
-    memory: true,
   }),
   entry({
     id: "droid",
-    folders: {
-      home: { variables: [], default: "~/.factory" },
-      parts: { skills: "skills" },
-    },
+    ...(onHost && {
+      folders: {
+        home: { variables: [], default: "~/.factory" },
+        parts: { skills: "skills" },
+      },
+      memory: true,
+    }),
     name: "Droid",
     colour: "#d55e00",
     aliases: [],
     integration: true,
-    memory: true,
   }),
   entry({
     id: "kimi",
-    folders: {
-      home: { variables: ["KIMI_CODE_HOME"], default: "~/.kimi-code" },
-      parts: { skills: "~/.agents/skills", sessions: ["sessions"] },
-    },
+    ...(onHost && {
+      folders: {
+        home: { variables: ["KIMI_CODE_HOME"], default: "~/.kimi-code" },
+        parts: { skills: "~/.agents/skills", sessions: ["sessions"] },
+      },
+      transcript: "kimi",
+      memory: true,
+      plugins: notBuilt("Kimi's plugins are managed with /plugins."),
+    }),
     name: "Kimi Code",
     colour: "#5fcf95",
     aliases: ["kimi-code", "kimicodecli"],
     integration: true,
-    transcript: "kimi",
-    memory: true,
     skills: {
       attach: planned(
         "--skills-dir replaces only the user and project folders; built-in and plugin skills still load.",
@@ -449,84 +473,93 @@ const ENTRIES: readonly HarnessEntry[] = [
         reason: "World does not know a Kimi command that adds a server.",
       },
     },
-    plugins: notBuilt("Kimi's plugins are managed with /plugins."),
   }),
   entry({
     id: "opencode",
-    folders: {
-      home: {
-        variables: ["OPENCODE_CONFIG_DIR"],
-        default: "$XDG_CONFIG_HOME/opencode",
+    ...(onHost && {
+      folders: {
+        home: {
+          variables: ["OPENCODE_CONFIG_DIR"],
+          default: "$XDG_CONFIG_HOME/opencode",
+        },
+        parts: { skills: "skills" },
       },
-      parts: { skills: "skills" },
-    },
+      memory: true,
+    }),
     name: "OpenCode",
     colour: "#7fd8c8",
     aliases: [],
     integration: true,
-    memory: true,
   }),
   entry({
     id: "kilo",
-    folders: {
-      home: { variables: [], default: "$XDG_CONFIG_HOME/kilo" },
-      parts: { skills: "~/.kilo/skills" },
-    },
+    ...(onHost && {
+      folders: {
+        home: { variables: [], default: "$XDG_CONFIG_HOME/kilo" },
+        parts: { skills: "~/.kilo/skills" },
+      },
+      memory: true,
+      probe: {
+        binary: "kilo",
+        aliases: ["kilo-code"],
+        paths: ["$HOME/.local/bin/kilo", "$HOME/.local/bin/kilo-code"],
+      },
+    }),
     name: "Kilo Code",
     colour: "#c0e070",
     aliases: ["kilo-code"],
     integration: true,
-    memory: true,
-    probe: {
-      binary: "kilo",
-      aliases: ["kilo-code"],
-      paths: ["$HOME/.local/bin/kilo", "$HOME/.local/bin/kilo-code"],
-    },
   }),
   entry({
     id: "hermes",
-    folders: {
-      home: {
-        variables: ["HERMES_HOME"],
-        default: "~/.hermes",
-        windows: "local",
+    ...(onHost && {
+      folders: {
+        home: {
+          variables: ["HERMES_HOME"],
+          default: "~/.hermes",
+          windows: "local",
+        },
+        parts: { skills: "skills", sessions: ["state.db"] },
       },
-      parts: { skills: "skills", sessions: ["state.db"] },
-    },
+      memory: true,
+    }),
     name: "Hermes",
     colour: "#f09090",
     aliases: ["hermes-agent"],
     integration: true,
-    memory: true,
   }),
   entry({
     id: "qodercli",
-    folders: {
-      home: { variables: ["QODER_CONFIG_DIR"], default: "~/.qoder" },
-      parts: { skills: "skills" },
-    },
+    ...(onHost && {
+      folders: {
+        home: { variables: ["QODER_CONFIG_DIR"], default: "~/.qoder" },
+        parts: { skills: "skills" },
+      },
+      memory: true,
+      probe: {
+        binary: "qodercli",
+        aliases: ["qoder", "qoderclicn", "qodercn"],
+        paths: ["$HOME/.local/bin/qodercli"],
+      },
+    }),
     name: "Qoder",
     colour: "#5b7fd6",
     aliases: ["qoder", "qoderclicn", "qodercn"],
     integration: true,
-    memory: true,
-    probe: {
-      binary: "qodercli",
-      aliases: ["qoder", "qoderclicn", "qodercn"],
-      paths: ["$HOME/.local/bin/qodercli"],
-    },
   }),
   entry({
     id: "qwen",
-    folders: {
-      home: { variables: ["QWEN_HOME"], default: "~/.qwen" },
-      parts: { skills: "skills" },
-    },
+    ...(onHost && {
+      folders: {
+        home: { variables: ["QWEN_HOME"], default: "~/.qwen" },
+        parts: { skills: "skills" },
+      },
+      memory: true,
+    }),
     name: "Qwen Code",
     colour: "#9d8cff",
     aliases: [],
     integration: true,
-    memory: true,
   }),
   entry({
     id: "letta",
@@ -537,48 +570,58 @@ const ENTRIES: readonly HarnessEntry[] = [
   }),
   entry({
     id: "cursor",
-    folders: {
-      home: { variables: ["CURSOR_CONFIG_DIR"], default: "~/.cursor" },
-      parts: { skills: "skills" },
-    },
+    ...(onHost && {
+      folders: {
+        home: { variables: ["CURSOR_CONFIG_DIR"], default: "~/.cursor" },
+        parts: { skills: "skills" },
+      },
+      memory: true,
+      probe: {
+        binary: "cursor-agent",
+        paths: ["$HOME/.local/bin/cursor-agent"],
+      },
+    }),
     name: "Cursor",
     colour: "#a6b0c0",
     aliases: ["cursor-agent"],
     integration: true,
-    memory: true,
-    probe: { binary: "cursor-agent", paths: ["$HOME/.local/bin/cursor-agent"] },
   }),
   entry({
     id: "mastracode",
+    ...(onHost && {
+      memory: true,
+    }),
     name: "Mastra Code",
     colour: "#90d070",
     aliases: [],
     integration: true,
-    memory: true,
   }),
   entry({
     id: "antigravity-cli",
-    // https://github.com/herdrdev/herdr/blob/v0.9.5/src/integration/env.rs (antigravity_cli_dir)
-    // Hooks use config. https://antigravity.google/docs/cli/using/ documents
-    // the runtime default. The data overrides retain World reader compatibility.
-    folders: {
-      home: {
-        variables: ["ANTIGRAVITY_CLI_CONFIG_DIR"],
-        default: "~/.gemini/config",
+    ...(onHost && {
+      // https://github.com/herdrdev/herdr/blob/v0.9.5/src/integration/env.rs (antigravity_cli_dir)
+      // Hooks use config. https://antigravity.google/docs/cli/using/ documents
+      // the runtime default. The data overrides retain World reader compatibility.
+      folders: {
+        home: {
+          variables: ["ANTIGRAVITY_CLI_CONFIG_DIR"],
+          default: "~/.gemini/config",
+        },
+        data: {
+          variables: ["ANTIGRAVITY_HOME", "GEMINI_HOME"],
+          default: "~/.gemini/antigravity-cli",
+        },
+        parts: { skills: "skills", sessions: ["conversations"] },
       },
-      data: {
-        variables: ["ANTIGRAVITY_HOME", "GEMINI_HOME"],
-        default: "~/.gemini/antigravity-cli",
-      },
-      parts: { skills: "skills", sessions: ["conversations"] },
-    },
+      memory: true,
+      probe: { binary: "agy", paths: ["$HOME/.local/bin/agy"] },
+      transcript: "agy",
+      plugins: notBuilt("Antigravity's plugins are managed with /plugin."),
+    }),
     name: "Antigravity",
     colour: "#ee78b4",
     aliases: ["antigravity", "agy"],
     integration: true,
-    memory: true,
-    probe: { binary: "agy", paths: ["$HOME/.local/bin/agy"] },
-    transcript: "agy",
     skills: {
       attach: notBuilt("Antigravity runs skills only as /<name> in a session."),
       folder: { path: "~/.gemini/config/skills", shared: false },
@@ -594,23 +637,30 @@ const ENTRIES: readonly HarnessEntry[] = [
           "Antigravity adds servers from its own MCP store inside a session; World has no command for it.",
       },
     },
-    plugins: notBuilt("Antigravity's plugins are managed with /plugin."),
   }),
   entry({
     id: "grok",
-    // https://github.com/herdrdev/herdr/blob/v0.9.5/src/integration/env.rs (grok_dir)
-    // Herdr's override precedes the CLI's own GROK_HOME documented at
-    // https://docs.grok.com/build/settings/reference
-    folders: {
-      home: { variables: ["GROK_CONFIG_DIR", "GROK_HOME"], default: "~/.grok" },
-      parts: { skills: "skills", sessions: ["sessions"] },
-    },
+    ...(onHost && {
+      // https://github.com/herdrdev/herdr/blob/v0.9.5/src/integration/env.rs (grok_dir)
+      // Herdr's override precedes the CLI's own GROK_HOME documented at
+      // https://docs.grok.com/build/settings/reference
+      folders: {
+        home: {
+          variables: ["GROK_CONFIG_DIR", "GROK_HOME"],
+          default: "~/.grok",
+        },
+        parts: { skills: "skills", sessions: ["sessions"] },
+      },
+      memory: true,
+      transcript: "grok",
+      plugins: notBuilt(
+        "Grok's marketplaces are managed with `grok plugin marketplace`.",
+      ),
+    }),
     name: "Grok",
     colour: "#d8dce6",
     aliases: ["grok-build"],
     integration: true,
-    memory: true,
-    transcript: "grok",
     skills: {
       attach: planned(
         "--plugin-dir only adds skills; disabled skills have no per-launch override.",
@@ -627,29 +677,31 @@ const ENTRIES: readonly HarnessEntry[] = [
         reason: "World does not know a Grok command that adds a server.",
       },
     },
-    plugins: notBuilt(
-      "Grok's marketplaces are managed with `grok plugin marketplace`.",
-    ),
   }),
   entry({
     id: "kiro",
+    ...(onHost && {
+      probe: { binary: "kiro-cli", paths: ["$HOME/.local/bin/kiro-cli"] },
+    }),
     name: "Kiro",
     colour: "#8f9ab8",
     aliases: ["kiro-cli"],
     integration: false,
-    probe: { binary: "kiro-cli", paths: ["$HOME/.local/bin/kiro-cli"] },
   }),
   entry({
     id: "muse",
-    folders: {
-      home: { variables: [], default: "$XDG_DATA_HOME/muse" },
-      parts: { sessions: ["sessions"] },
-    },
+    ...(onHost && {
+      folders: {
+        home: { variables: [], default: "$XDG_DATA_HOME/muse" },
+        parts: { sessions: ["sessions"] },
+      },
+      transcript: "muse",
+      plugins: notBuilt("Muse documents no registry."),
+    }),
     name: "Muse",
     colour: "#8f9ab8",
     aliases: ["muse-code"],
     integration: false,
-    transcript: "muse",
     skills: {
       attach: notBuilt(
         "Muse has no skills option, and its --agents definitions have no skills field.",
@@ -668,19 +720,20 @@ const ENTRIES: readonly HarnessEntry[] = [
           "World does not know a Muse command that adds a server; add it to its settings.json.",
       },
     },
-    plugins: notBuilt("Muse documents no registry."),
   }),
   entry({
     id: "gemini",
-    folders: {
-      home: { variables: ["GEMINI_HOME"], default: "~/.gemini" },
-      parts: { sessions: ["tmp"] },
-    },
+    ...(onHost && {
+      folders: {
+        home: { variables: ["GEMINI_HOME"], default: "~/.gemini" },
+        parts: { sessions: ["tmp"] },
+      },
+      usage: true,
+    }),
     name: "Gemini",
     colour: "#f2cf55",
     aliases: ["gemini-cli"],
     integration: false,
-    usage: true,
     mcp: {
       attach: notBuilt(
         "World has not checked how to give Gemini MCP servers per launch.",
