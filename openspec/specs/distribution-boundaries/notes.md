@@ -17,6 +17,13 @@
   The public site's Homebrew box displays and copies the same two-command
   sequence, with the consent explanation and a link to the full trust guidance.
 - Server feature wiring and presence composition: [contributor guide](../../../docs/development.md#verification).
+- `herdr-world service install` prints the login token and tokenized local/LAN
+  URLs only when stdout is a TTY. Redirected installs, Homebrew's post-install
+  finish and the Homebrew self-repair print the token-file path, plain URLs and
+  a pointer to `herdr-world url`. Install creates the macOS and Windows
+  stdout/stderr logs owner-only before the service starts and tightens existing
+  logs without clearing them. Logs written by older installs may hold the token:
+  `herdr-world auth rotate` replaces it.
 
 For ordinary build/fix rounds, every harness runs affected tests,
 `typecheck:quick`, `check:changed` and the formatting/privacy pre-push hook; PR CI
@@ -158,6 +165,8 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `server/src/config/service-install-admission.ts` (automatic service ownership, loaded-job refusal and inactive/opt-out preservation)
 - `server/src/config/service-automatic.test.ts`, `scripts/npm-postinstall.mjs`, `scripts/npm-postinstall.test.js`, `scripts/stage-npm-release.ts`, `scripts/stage-npm-release.test.ts` (automatic global package service lifecycle, opt-out and exact generated-service ownership)
 - `scripts/release-channel-upgrade.py`, `scripts/release-walk/channel_upgrade_test.py` (independent fresh standalone/Homebrew/npm journeys, running upgrades, authenticated served-version checks, preserved data and persisted service paths)
+- `server/src/config/service-manager.ts`, `server/src/config/service-manager.test.ts`
+  (TTY-gated access output, owner-only service log preparation)
 - `server/src/cli/update-finish.ts`
 - `server/src/config/homebrew-handoff.ts` (Homebrew upgrade restart from the post-install sandbox, signalling only the launchd job for World's label or the systemd unit's main process; startup move of a keg-pinned definition)
 - `scripts/release-walk/`

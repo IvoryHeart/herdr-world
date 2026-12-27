@@ -201,12 +201,27 @@ test.each(["linux", "darwin"])(
         ? renderSystemdService(cli.context.runtime.execPath, paths.config)
         : renderLaunchdService(cli.context.runtime.execPath, paths),
     );
-    expect(
-      await runCli(["service", "install", "--automatic"], cli.context),
-    ).toBe(0);
+    const tty = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+    Object.defineProperty(process.stdout, "isTTY", {
+      configurable: true,
+      value: false,
+    });
+    try {
+      expect(
+        await runCli(["service", "install", "--automatic"], cli.context),
+      ).toBe(0);
+    } finally {
+      if (tty) Object.defineProperty(process.stdout, "isTTY", tty);
+      else Reflect.deleteProperty(process.stdout, "isTTY");
+    }
     expect(readFileSync(tokenPath, "utf8").trim()).toBe(token);
     expect(cli.output.join("\n")).toContain(`Token file: ${tokenPath}`);
-    expect(cli.output.join("\n")).toContain(`?token=${token}`);
+    expect(cli.output.join("\n")).toContain("Open: http://localhost:45678");
+    expect(cli.output.join("\n")).not.toContain(token);
+    expect(cli.output.join("\n")).not.toContain("?token=");
+    expect(cli.output.join("\n")).toContain(
+      "Run `herdr-world url` in a terminal for a link that signs in.",
+    );
     expect(
       cli.commands.some((args) =>
         args.includes(platform === "linux" ? "restart" : "bootstrap"),
