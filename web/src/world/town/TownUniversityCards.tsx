@@ -20,17 +20,19 @@ import {
 } from "../../../../shared/agentProfile";
 import { harnessName } from "../../../../shared/harnessLabels";
 import {
-  type HostHarness,
-  type HarnessSkill,
-  harnessInstalled,
-  harnessStatusText,
   hireNote,
-  hireWarning,
-  hostHarness,
   SERVER_SCOPE_TEXT,
   SERVER_STATE_TEXT,
   SKILL_SOURCE_TEXT,
   skillCopyTargets,
+} from "../../../../shared/harnessAttachments";
+import {
+  type HostHarness,
+  type HarnessSkill,
+  harnessInstalled,
+  harnessStatusText,
+  hireWarning,
+  hostHarness,
   type WorldHostHarnesses,
 } from "../../../../shared/hostHarnesses";
 import {
