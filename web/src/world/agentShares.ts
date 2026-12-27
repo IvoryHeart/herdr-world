@@ -1,5 +1,17 @@
-import type { WorldShare } from "../../../shared/worldShares";
+import { parseWorldShares, type WorldShare } from "../../../shared/worldShares";
 import type { WorldRuntimeState } from "./runtimeStore";
+
+const CHECKED = new WeakMap<readonly unknown[], readonly WorldShare[]>();
+
+/** The published records that are well formed; each snapshot's list once. */
+function checked(shares: readonly unknown[]) {
+  let known = CHECKED.get(shares);
+  if (!known) {
+    known = parseWorldShares(shares) ?? NONE;
+    CHECKED.set(shares, known);
+  }
+  return known;
+}
 
 const NONE: readonly WorldShare[] = [];
 
@@ -23,10 +35,10 @@ export function agentAt(
  * from World's published `shares`, newest first. Every view reads them here.
  */
 export function agentShares(
-  shares: readonly WorldShare[] | undefined,
+  shares: readonly unknown[] | undefined,
   agentId: string | null,
 ): readonly WorldShare[] {
   return agentId && shares
-    ? shares.filter((share) => share.agent_id === agentId)
+    ? checked(shares).filter((share) => share.agent_id === agentId)
     : NONE;
 }

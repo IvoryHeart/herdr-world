@@ -1,4 +1,3 @@
-import type { WorldShare } from "../../../shared/worldShares";
 import type { WorldRuntimeCoverage } from "./runtimeCoverage";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
@@ -172,7 +171,7 @@ export type WorldRuntimeState = {
   /** Each per-host building's section per host (shared/townSections.ts). */
   sections?: TownSection[];
   /** Files agents shared with the owner, newest first (shared/worldShares.ts). */
-  shares?: WorldShare[];
+  shares?: unknown[];
   error: string | null;
 };
 

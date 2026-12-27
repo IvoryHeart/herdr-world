@@ -1,38 +1,13 @@
 import { CheckCircle2, CircleAlert, Info, LoaderCircle } from "lucide-react";
-import { copyTextWithFeedback } from "../copyText";
-import { plainError } from "../plainErrors";
+import { lazy, Suspense } from "react";
 import type { Notice } from "../store";
 
 /**
- * A notice's detail in plain words. Codes and the host it ran on stay one
- * step away under Details, where Copy takes the raw text (#1847).
+ * A notice's detail: plain words with the raw text under Details (#1847),
+ * which load with the first notice that has one; its own text shows meanwhile.
  */
 export function NoticeDetail({ notice }: { notice: Notice }) {
   if (!notice.detail) return null;
-  if (notice.detailMode !== "output") {
-    const plain = plainError(notice.detail);
-    const raw = notice.hostLabel
-      ? `${notice.hostLabel}: ${notice.detail}`
-      : notice.detail;
-    return (
-      <>
-        <p>{plain.text}</p>
-        {plain.hidden || notice.hostLabel ? (
-          <details className="toast-raw">
-            <summary>Details</summary>
-            <code>{raw}</code>
-            <button
-              type="button"
-              className="toast-raw-copy"
-              onClick={() => void copyTextWithFeedback(raw)}
-            >
-              Copy
-            </button>
-          </details>
-        ) : null}
-      </>
-    );
-  }
   if (notice.detailMode === "output") {
     return (
       <div className="toast-output">
@@ -43,8 +18,14 @@ export function NoticeDetail({ notice }: { notice: Notice }) {
       </div>
     );
   }
-  return <p>{notice.detail}</p>;
+  return (
+    <Suspense fallback={<p>{notice.detail}</p>}>
+      <NoticePlainDetail notice={notice} />
+    </Suspense>
+  );
 }
+
+const NoticePlainDetail = lazy(() => import("./NoticePlainDetail"));
 
 export function ToastMark({
   kind,

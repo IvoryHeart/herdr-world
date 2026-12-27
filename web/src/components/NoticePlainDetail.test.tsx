@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { NoticeDetail } from "./NoticeContent";
+import NoticePlainDetail from "./NoticePlainDetail";
 
 test("a toast shows plain words and keeps the code and host behind Details", () => {
   const html = renderToStaticMarkup(
-    <NoticeDetail
+    <NoticePlainDetail
       notice={{
         kind: "error",
         message: "Plugin action failed",
@@ -25,7 +25,7 @@ test("a toast shows plain words and keeps the code and host behind Details", () 
 
 test("a plain detail with no host has no Details", () => {
   const html = renderToStaticMarkup(
-    <NoticeDetail
+    <NoticePlainDetail
       notice={{
         kind: "info",
         message: "Connection is paused",

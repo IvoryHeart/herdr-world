@@ -1,5 +1,4 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
-import { parseWorldShares } from "../../../shared/worldShares";
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
   WORLD_ACTIONS,
@@ -378,7 +377,9 @@ export function parseWorldSnapshotResult(
   const apartments = parseWorldApartmentCounts(item.apartments);
   const harnesses = parseWorldHarnesses(item.harnesses);
   const sections = parseTownSections(item.sections);
-  const shares = parseWorldShares(item.shares);
+  // Kept as published; Chat checks each record when it reads them
+  // (agentShares.ts), so first paint carries no share parser.
+  const shares = Array.isArray(item.shares) ? item.shares : undefined;
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
