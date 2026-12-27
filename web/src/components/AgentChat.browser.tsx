@@ -1180,7 +1180,7 @@ async function run() {
         ],
         shares: [
           {
-            id: "share-0a0b0c",
+            id: "share-0a0b0c0d0e0f10111213",
             agent_id: "agent-p",
             name: "survey.csv",
             size: 12,
@@ -1223,12 +1223,13 @@ async function run() {
           () =>
             !container.querySelector(".agent-chat-unavailable") &&
             !!container.querySelector(
-              '.agent-chat-list [data-share-ids="share-0a0b0c"]',
+              '.agent-chat-list [data-share-ids="share-0a0b0c0d0e0f10111213"]',
             ),
         );
         check(
-          container.querySelectorAll('[data-share-ids="share-0a0b0c"]')
-            .length === 1 &&
+          container.querySelectorAll(
+            '[data-share-ids="share-0a0b0c0d0e0f10111213"]',
+          ).length === 1 &&
             !container.querySelector(".agent-chat-shares-aside"),
           "Once the conversation loads, a share must show in it exactly once",
         );
