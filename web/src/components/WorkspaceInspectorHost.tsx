@@ -1156,6 +1156,7 @@ export function WorkspaceInspectorHost({
                 client: connectionClient,
                 worktree: agentWorktree,
                 paneId: historyPane?.pane_id ?? "",
+                startCwd: historyPane?.cwd,
                 sessionFingerprint: historySessionFingerprint,
                 workspaceId: workspace.workspace_id,
                 previewRequestRef,

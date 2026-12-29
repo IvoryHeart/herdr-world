@@ -1,3 +1,9 @@
+import {
+  sourceFileBases,
+  sourceFileCandidates,
+  type SourceFileFolders,
+} from "./sourceFileLinks";
+
 // Windows hosts print drive paths and backslash separators; match them too.
 const FILE_PATH_CANDIDATE_RE =
   /(?:[A-Za-z]:[\\/][A-Za-z0-9._~:@%+=,-]+(?:[\\/][A-Za-z0-9._~:@%+=,-]+)*|\/[A-Za-z0-9._~:@%+=,/-]+|\.[\\/][A-Za-z0-9._~:@%+=,-]+(?:[\\/][A-Za-z0-9._~:@%+=,-]+)*|[A-Za-z0-9._~@%+=,-]+(?:[\\/][A-Za-z0-9._~:@%+=,-]+)+)/g;
@@ -78,6 +84,74 @@ export function findTerminalFileLinkCandidates(
     if (candidates.length >= MAX_CANDIDATES_PER_LINE) break;
   }
   return candidates;
+}
+
+/** Where a terminal's relative paths may be relative to (#1875). */
+export type TerminalFileScope = SourceFileFolders & {
+  /**
+   * The workspace checkout `file.resolve` and Files read under. Candidates
+   * inside it stay checkout-relative, so the existence check applies the same
+   * canonical-path confinement as the read that opens the winner.
+   */
+  root?: string;
+};
+
+/**
+ * A relative terminal path resolves like an agent's Chat link (#1875): under
+ * the pane's folder, that folder's repository root, then the pane's starting
+ * folder, and last under the workspace root as before. Each path maps to the
+ * first candidate that exists. A candidate inside the checkout is asked as a
+ * checkout-relative path, never as an absolute one: an absolute path would skip
+ * the checkout confinement that opening it applies, so an escaping candidate
+ * could win over a valid later one. Without a known checkout only the
+ * workspace-root path is tried. `resolve` answers at most
+ * MAX_CANDIDATES_PER_LINE paths per call with the existing ones.
+ */
+export async function resolveTerminalFileCandidates(
+  paths: readonly string[],
+  scope: TerminalFileScope,
+  resolve: (candidates: string[]) => Promise<Map<string, string>>,
+): Promise<Map<string, string>> {
+  const lookup = async (asked: readonly string[]) => {
+    const found = new Map<string, string>();
+    const unique = [...new Set(asked)];
+    for (let i = 0; i < unique.length; i += MAX_CANDIDATES_PER_LINE) {
+      const batch = await resolve(unique.slice(i, i + MAX_CANDIDATES_PER_LINE));
+      for (const [candidate, path] of batch) found.set(candidate, path);
+    }
+    return found;
+  };
+  const root = scope.root?.trim() || undefined;
+  const bases =
+    root && paths.some((path) => !ABSOLUTE_PATH_RE.test(path))
+      ? await sourceFileBases(
+          root,
+          scope,
+          async (asked) => new Set((await lookup(asked)).keys()),
+        )
+      : [];
+  const tries = new Map(
+    paths.map((path) => [
+      path,
+      ABSOLUTE_PATH_RE.test(path)
+        ? [path]
+        : [
+            ...new Set([
+              ...sourceFileCandidates(root, { path }, bases).map(
+                (file) => file.path,
+              ),
+              path,
+            ]),
+          ],
+    ]),
+  );
+  const found = await lookup([...tries.values()].flat());
+  const resolved = new Map<string, string>();
+  for (const [path, candidates] of tries) {
+    const hit = candidates.find((candidate) => found.has(candidate));
+    if (hit) resolved.set(path, found.get(hit)!);
+  }
+  return resolved;
 }
 
 type CacheEntry = { path: string | null; expiresAt: number };

@@ -22,9 +22,11 @@ export function FilePreviewError({
   entry: FileExplorerEntry | null;
 }) {
   const missing = /ENOENT|No such file|File not found/i.test(error);
-  const path = error.startsWith("File not found: ")
-    ? error.slice("File not found: ".length)
-    : entry?.path;
+  // "File not found: <path>" may carry further lines (the places looked,
+  // #1875); only the first line's path is shown as the path and copied.
+  const [first = "", ...details] = error.split("\n");
+  const notFound = first.startsWith("File not found: ");
+  const path = notFound ? first.slice("File not found: ".length) : entry?.path;
   return (
     <div
       className="file-preview-state file-preview-error is-error"
@@ -34,6 +36,7 @@ export function FilePreviewError({
       {path ? (
         <>
           <p>{path}</p>
+          {notFound && details.length ? <p>{details.join(" ")}</p> : null}
           <button
             type="button"
             aria-label="Copy file path"
