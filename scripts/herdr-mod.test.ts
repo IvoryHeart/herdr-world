@@ -159,6 +159,8 @@ const app = {
   /** The terminal is not seen for a while after it starts. */
   slow: false,
   unseen: [] as Terminal[],
+  /** How often the app was asked for its whole list of terminals. */
+  listed: 0,
   starts: () => {},
   layout: layoutFile(),
   ran: [] as [string, any][],
@@ -239,7 +241,10 @@ mock.module("herdr", () => ({
       if (name === "layout.select") app.layout.children[1].active = args.child;
     });
   },
-  terminals: () => app.terminals,
+  terminals: () => {
+    app.listed += 1;
+    return app.terminals;
+  },
   theme: () => app.theme,
   window: () => ({ visible: app.visible }),
 }));
@@ -265,8 +270,11 @@ async function block(role: string, more: object = {}) {
   const tasks: Promise<unknown>[] = [];
   const opened: string[] = [];
   const ticks: ((cx: unknown) => void)[] = [];
+  let asked = 0;
   const cx: any = {
-    notify() {},
+    notify: () => {
+      asked += 1;
+    },
     open_url: (url: string) => opened.push(url),
     write_to_clipboard() {},
     sleep: async (ms: number) => {
@@ -301,6 +309,8 @@ async function block(role: string, more: object = {}) {
     click,
     opened,
     tick,
+    /** How often it asked to be drawn again. */
+    asked: () => asked,
     text: () => words(draw()).join("\n"),
   };
 }
@@ -588,6 +598,87 @@ test("a letter opens its agent's terminal here, whichever runtime has it", async
     "Aspen's terminal is in use in another window. Close it there and try again.",
   ]);
   expect(opened).toEqual([]);
+});
+
+test("a crowded town is drawn from one list of the app's terminals", async () => {
+  // The app makes that list anew on every ask, and stops a slow drawing: its
+  // picture stays, but no click on it opens a terminal any more.
+  const result = mixed();
+  for (const { runtimes } of result.groups)
+    for (const { workspaces } of runtimes)
+      for (const { tabs } of workspaces)
+        for (const tab of tabs)
+          tab.panes = tab.panes.flatMap((pane: any) =>
+            Array.from({ length: 12 }, (_, n) =>
+              n
+                ? {
+                    ...pane,
+                    pane_id: `${pane.pane_id}x${n}`,
+                    terminal_id: `term-${pane.pane_id}x${n}`,
+                  }
+                : pane,
+            ),
+          );
+  const live = async (_program: string, args: string[]) => {
+    if (args[0] === "ls") return said({ ok: true, result });
+    return said(args[0] === "open" ? opens(args) : {});
+  };
+  for (const place of PLACES) {
+    fresh(place, live);
+    app.terminals = Array.from({ length: 60 }, (_, n) => ({
+      address: `other${n}`,
+    }));
+    const { draw } = await block(place);
+    app.listed = 0;
+    draw();
+    expect([place, app.listed <= 1]).toEqual([place, true]);
+  }
+  fresh("office", live);
+  await block("sign");
+  const { click, draw } = await block("office");
+  const desk = 'desk-["demo-studio","s1x7"]';
+  await click(desk);
+  const [helper] = office.openDesks(app.layout);
+  expect(app.terminals.map((one) => one.address)).toEqual([helper]);
+  const { draw: plate } = await block("plate", { terminal: helper });
+  app.listed = 0;
+  expect(words(plate()).join()).toContain("Aspen");
+  expect(app.listed).toBe(1);
+  // The floor marks the one agent whose desk is open.
+  const gold = (node: Node): string[] => [
+    ...(node.bg === "#ffd166" ? node.words : []),
+    ...node.children.flatMap(gold),
+  ];
+  expect(gold(draw())).toHaveLength(1);
+});
+
+test("a drawing the app cut off is tried again, a finished one is left alone", async () => {
+  fresh("office", async () => ls());
+  const { draw, tick, asked } = await block("office");
+  await tick();
+  draw();
+  const before = asked();
+  await tick();
+  expect(asked()).toBe(before);
+  const { terminals } = app;
+  // As when the app stops the script halfway.
+  Object.defineProperty(app, "terminals", {
+    configurable: true,
+    get: () => {
+      throw new Error("interrupted");
+    },
+  });
+  expect(draw).toThrow("interrupted");
+  Object.defineProperty(app, "terminals", {
+    configurable: true,
+    writable: true,
+    value: terminals,
+  });
+  await tick();
+  expect(asked()).toBe(before + 1);
+  draw();
+  await tick();
+  expect(asked()).toBe(before + 1);
 });
 
 test("a terminal on another computer is shown over Herdr's connection to it", async () => {

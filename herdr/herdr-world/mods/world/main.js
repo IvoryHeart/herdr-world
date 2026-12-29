@@ -71,15 +71,22 @@ export default class World extends View {
     const here = place.always || shown === role;
     place.tick?.(cx);
     if (here) pull(cx, place.feeds());
-    if (this.seen === state.revision && this.shown === shown) return;
+    const same = this.seen === state.revision && this.shown === shown;
+    if (same && !this.cutOff) return;
     this.seen = state.revision;
     this.shown = shown;
     if (here) cx.notify();
   }
 
   render() {
-    return this.places
+    // The app stops a drawing that takes too long, as on a busy computer, and
+    // keeps the old picture with clicks that do nothing: the next tick tries
+    // again, rather than the next news from World.
+    this.cutOff = true;
+    const drawn = this.places
       ? div().children(this.places.map((place) => place.render()))
       : this.place.render();
+    this.cutOff = false;
+    return drawn;
   }
 }
