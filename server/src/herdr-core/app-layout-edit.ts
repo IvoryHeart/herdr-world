@@ -94,7 +94,7 @@ export class AppDocument {
     }
     if (this.hasId(id))
       throw new CoreLayoutRefused("An app layout ID is already in use.");
-    const tab = { id, name, root: null };
+    const tab = { id, name };
     (space.tabs ??= []).push(tab);
     return tab;
   }
@@ -204,7 +204,7 @@ export class AppDocument {
     };
     if (source.root)
       visit(source.root, () => {
-        source.root = null;
+        delete source.root;
       });
     floats(source, true);
     if (found.length !== 1)
@@ -260,11 +260,11 @@ export class AppDocument {
       for (const tab of [...(space.tabs ?? [])]) {
         const before = removed;
         if (holds(tab.root) && !tab.root.floating?.length) {
-          tab.root = null;
+          delete tab.root;
           removed++;
         } else if (tab.root) {
           prune(tab.root);
-          if (removed !== before && emptied(tab.root)) tab.root = null;
+          if (removed !== before && emptied(tab.root)) delete tab.root;
         }
         if (Array.isArray(tab.floating))
           tab.floating = tab.floating.filter((f: Raw) => {
@@ -329,7 +329,6 @@ export async function editAppDocument(
     transform ??= prepare(document);
     const before = JSON.stringify(document.raw);
     transform(document);
-    document.validate();
     if (JSON.stringify(document.raw) === before) {
       await lease.runtime.appLayout.refresh();
       fence.check("publication");
@@ -343,6 +342,13 @@ export async function editAppDocument(
         "The unchanged layout could not be read back.",
       );
     }
+    // Herdr app's SharedTab defaults an omitted root to an empty row, but
+    // null fails Node deserialization for the whole document. Repair legacy
+    // tabs only on a real write, from this attempt's fresh document.
+    for (const space of document.raw.spaces)
+      for (const tab of space.tabs ?? [])
+        if (tab.root === null) delete tab.root;
+    document.validate();
     const placed = new Set(placing());
     const keep = programs.filter(
       (_, index) =>
