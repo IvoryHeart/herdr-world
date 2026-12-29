@@ -23,6 +23,11 @@ import {
  * person's.
  */
 export const HERDR_APP = "herdr-app";
+const PREFERENCE = {
+  id: HERDR_APP,
+  preference: HERDR_APP,
+  source: undefined,
+};
 const MARKER = "mods/world/herdr-world.json";
 const LAYOUT = "layouts/world.json";
 
@@ -215,21 +220,21 @@ export async function installHerdrApp(
     );
     write(root, MARKER, markerText(files));
   }
-  setIntegrationDisabled(HERDR_APP, runtime, false);
+  setIntegrationDisabled(PREFERENCE, runtime, false, false);
   return state === "current" ? "current" : before ? "updated" : "installed";
 }
 
 export async function uninstallHerdrApp(runtime: CliRuntime) {
   const root = herdrAppHome(runtime);
   const before = installed(root);
-  setIntegrationDisabled(HERDR_APP, runtime, true);
+  setIntegrationDisabled(PREFERENCE, runtime, true, false);
   if (before) remove(root, [...before.files, MARKER]);
 }
 
 /** An update refreshes the view where it is installed, and never adds it. */
 export async function syncHerdrApp(runtime: CliRuntime) {
   return installed(herdrAppHome(runtime)) &&
-    !integrationDisabled(HERDR_APP, runtime)
+    !integrationDisabled(PREFERENCE, runtime)
     ? installHerdrApp(runtime)
     : null;
 }

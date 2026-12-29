@@ -12,6 +12,8 @@
 
 **Code:**
 
+- `server/src/agent/harness-folders.ts`, `server/src/memory/adapters.ts`, `server/src/memory/engine.ts` and `server/src/memory/files.ts` consider all detected user configurations, including native profiles. The Library groups shared project files by path.
+
 - `server/src/memory/`
 - `server/src/features/memory/` owns construction, RPC handlers and shared RPC/CLI verb declarations; the CLI resolves its service by typed feature key. Memory has no background lifecycle hooks.
 - `web/src/world/memory/`
@@ -27,6 +29,7 @@
 - `server/src/memory/service.ts`
 - `server/src/memory/engine.ts`, `files.ts`, `windows.ts` (Bun file checks, runtime file ports and native Windows reads); `adapters.ts` owns harness folder discovery
 - `server/src/host-access/{host,stat,facts,reach}.ts` (generation-bound routes, capability gate, shared GNU/BSD parser and published reach)
+- `server/src/host-access/host.test.ts` covers Library reads on a busy macOS core. World limits concurrent environment lookups and retries a read up to twice when core explicitly refuses to start it because all command slots are full. Persistent failures show the operation and safe reason in the Library and service log. Writes are never retried.
 - `server/src/memory/remote.test.ts`, `windows.test.ts`, `library.cases.ts`; `server/src/host-access/{core,tui}-{library-read,library-update,library-create,host-operations}.live.test.ts`, `scripts/test-hosts.ts`, `scripts/test-hosts/suites.ts`, `.github/workflows/host-files.yml` (both minimal runtime hosts)
 - `server/src/features/memory/cli.ts`, `server/src/features/memory/cli-args.ts`, `server/src/features/memory/cli-handler.ts` (CLI parsing, help, demo and admitted endpoint dispatch)
 - `web/src/world/memory/LibraryArtefacts.tsx`, `artefactShelfClient.ts`, `artefactShelfModel.ts`, `artefactFixture.ts` (the "Made by agents" wing; see world-artefacts notes)

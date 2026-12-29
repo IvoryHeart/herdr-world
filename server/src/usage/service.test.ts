@@ -966,7 +966,7 @@ test("an unreadable status line reading keeps the last Claude numbers stale thro
     ...(await collectHarnessUsage({ now: at }, createUsageProjection, {
       fs: denying,
       home,
-      env: { CLAUDE_CONFIG_DIR: join(home, "claude") },
+      env: { CLAUDE_CONFIG_DIR: join(home, ".claude") },
       join,
       hash: usageDigest,
     })),
@@ -1488,6 +1488,41 @@ test("a Codex login kept where World does not read it is unsupported with its re
       source: "codex-session-log",
       reason: null,
     });
+  } finally {
+    await s.service.close();
+  }
+});
+
+test("one sign-in refusal stales only its own configuration", async () => {
+  const s = setup();
+  const work = { key: "a".repeat(12), label: "work" },
+    personal = { key: "b".repeat(12), label: "personal" };
+  const data = value();
+  data.accounts = [
+    { harness: "claude", state: "sign-in", folder: work },
+    { harness: "claude", state: "none", folder: personal },
+  ];
+  data.limits = [work, personal].map((folder, i) => ({
+    harness: "claude",
+    folder,
+    at: at - 1000,
+    source: "claude-status-line",
+    windows: [
+      { window_minutes: 300, used_percent: 20 + i, resets_at: at + 3600000 },
+    ],
+  }));
+  s.data(data);
+  try {
+    const rows = (await s.service.get()).limits.filter(
+      (l) => l.harness === "claude",
+    );
+    expect(
+      rows.map((l) => [l.folder?.label, l.state, l.needs_sign_in]),
+    ).toEqual([
+      ["work", "stale", true],
+      ["personal", "available", false],
+    ]);
+    expect(s.asked()).toHaveLength(1);
   } finally {
     await s.service.close();
   }

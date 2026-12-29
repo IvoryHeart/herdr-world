@@ -5,7 +5,9 @@ import { feed, got, state } from "./feeds.js";
 import { coreNames, office } from "./office-model.js";
 import { site } from "./world.js";
 
-const lsReply = (reply) => Array.isArray(reply.result?.groups);
+/** A World too old for this view names no arrangement of its town. */
+const lsReply = (reply) =>
+  Array.isArray(reply.result?.groups) && Array.isArray(reply.result.town?.rows);
 export const LS = feed(["ls", "--json"], 10_000, lsReply);
 
 let cores = {};
@@ -37,7 +39,7 @@ export function town() {
   return made.view;
 }
 
-/** How World arranges its town (`ls`); null from a World too old to say. */
+/** How World arranges its town (`ls`); null before the first answer. */
 export const townPlan = () => got(LS).reply?.result?.town ?? null;
 
 /** World's one name and colour for each harness. */

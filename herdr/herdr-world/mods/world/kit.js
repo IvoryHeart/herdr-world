@@ -3,6 +3,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { C, span } from "./colours.js";
+import { LS } from "./facts.js";
 import { got, pull, setExample, state } from "./feeds.js";
 import { lookOf } from "./look.js";
 import { notice, openInWorld, strip } from "./world.js";
@@ -134,7 +135,10 @@ export function framed(page, { needs, feeds }, body) {
         `World stopped answering ${span(Date.now() - late.readAt)} ago. This is what it last said.`,
       ),
     );
-  const wrong = records.find((one) => !one.reply);
+  // A World too old for the town is too old for every building.
+  const ls = got(LS);
+  const wrong =
+    ls.problem?.kind === "outdated" ? ls : records.find((one) => !one.reply);
   return page.child(
     div()
       .flex_1()

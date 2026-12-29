@@ -6,6 +6,11 @@ import { exec, home, layout, machines, notify, run } from "herdr";
 import { C } from "./colours.js";
 import { node } from "./tree.js";
 
+/**
+ * The first release with everything this view asks for. An older one is known
+ * by what its `ls` leaves out, so a build without a number is never refused.
+ */
+export const NEEDS_WORLD = "0.4.1";
 const START_MS = 45_000;
 const GUIDE = "https://github.com/IvoryHeart/herdr-world#quick-start";
 const INSTALL =
@@ -74,7 +79,13 @@ async function probe(on) {
       timeout: 10_000,
       on,
     }).catch(() => null);
-    if (answer?.code === 0) return { on, program, first };
+    if (answer?.code === 0)
+      return {
+        on,
+        program,
+        first,
+        version: /\d+\.\d+\.\d+\S*/.exec(answer.stdout)?.[0] ?? "",
+      };
   }
   return null;
 }
@@ -284,8 +295,8 @@ const NOTICES = {
     "It is installed, but its service does not answer.",
   ],
   outdated: [
-    "This building needs a newer World",
-    "Run herdr-world update in a terminal on the computer World is on.",
+    "This needs a newer World",
+    `It is drawn from Herdr World ${NEEDS_WORLD} or later. Run herdr-world update in a terminal on the computer World is on.`,
   ],
   refused: [
     "World refused to answer",
@@ -296,7 +307,10 @@ const NOTICES = {
 /** What stands here when World gives nothing to show, and what to do. */
 export function notice(problem, { again, example }) {
   const [title, usual] = NOTICES[problem.kind] ?? NOTICES.stopped;
-  const help = (problem.kind === "refused" && problem.detail) || usual;
+  const has = problem.kind === "outdated" && site.found?.version;
+  const help =
+    (problem.kind === "refused" && problem.detail) ||
+    (has ? `${usual} It has ${has} now.` : usual);
   const starting = Date.now() < startingUntil;
   const buttons = h_flex().flex_wrap().gap(8).pt(6);
   if (problem.kind === "missing")
@@ -313,7 +327,10 @@ export function notice(problem, { again, example }) {
         start(cx, again),
       ),
     );
-  if (["missing", "away", "stopped"].includes(problem.kind) && otherWorlds())
+  if (
+    ["missing", "away", "stopped", "outdated"].includes(problem.kind) &&
+    otherWorlds()
+  )
     buttons.child(
       button("elsewhere", "Use World on another machine", (cx) =>
         cx.spawn(async (cx) => {

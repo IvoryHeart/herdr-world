@@ -138,7 +138,7 @@ const { demoReply, demoWorld } = await load("demo.js");
 const books = await load("library-model.js");
 const crates = await load("warehouse-model.js");
 const feeds = await load("feeds.js");
-const { site } = await load("world.js");
+const { NEEDS_WORLD, site } = await load("world.js");
 const { skyNow, perHost, streets } = await load("town.js");
 const { default: World } = await load("main.js");
 
@@ -446,6 +446,38 @@ test.each(["--version", "ls"])(
   },
 );
 
+test("two configurations of one harness keep their own limits", async () => {
+  const folders = [
+    { key: "a".repeat(12), label: "work" },
+    { key: "b".repeat(12), label: "personal" },
+  ];
+  fresh("observatory", async (_program, args) => {
+    const result: any = demoReply(args, NOW)?.result;
+    if (args[0] !== "usage") return said({ ok: true, result });
+    const pace = result.paces[0];
+    const limit = result.limits[0];
+    return said({
+      ok: true,
+      result: {
+        ...result,
+        limits: [
+          { ...limit, folder: folders[0] },
+          {
+            ...limit,
+            folder: folders[1],
+            state: "missing",
+            reason: "needs a login",
+          },
+        ],
+        paces: [{ ...pace, folder: folders[0] }],
+      },
+    });
+  });
+  const text = (await block("observatory")).text();
+  expect(text).toContain("Claude Code · work");
+  expect(text).toContain("Claude Code · personal on laptop (needs a login)");
+});
+
 test("every building leads to its own page of World's settings", async () => {
   for (const place of PLACES) {
     const asked: string[] = [];
@@ -515,10 +547,35 @@ test("a building whose command this World lacks says so, and the rest stay", asy
       : { code: 2, stdout: "", stderr: "unknown command" },
   );
   const { text } = await block("university");
-  expect(text()).toContain("This building needs a newer World");
+  expect(text()).toContain("This needs a newer World");
   expect((await block("sign")).text()).toContain("Town");
   fresh("office", app.exec);
   expect((await block("office")).text()).toContain("garden-planner");
+});
+
+test("an older World asks to be updated in every building, and names both versions", async () => {
+  const old: any = structuredClone(demoWorld(NOW));
+  delete old.town;
+  for (const place of PLACES) {
+    fresh(place, async (_program, args) =>
+      args[0] === "--version"
+        ? { code: 0, stdout: "herdr-world 0.4.0\n", stderr: "" }
+        : args[0] === "ls"
+          ? said({ ok: true, result: old })
+          : said({ ok: true, ...demoReply(args, NOW) }),
+    );
+    await block("sign");
+    const text = (await block(place)).text();
+    expect(text).toContain("This needs a newer World");
+    expect(text).toContain(`Herdr World ${NEEDS_WORLD} or later`);
+    expect(text).toContain("It has 0.4.0 now.");
+  }
+  // The recipe names the same release.
+  expect(
+    await Bun.file(
+      new URL("../herdr/herdr-world/RECIPE.md", import.meta.url),
+    ).text(),
+  ).toContain(`Herdr World ${NEEDS_WORLD} or later`);
 });
 
 test("the Library shelves World's catalogue and reads a book on a click", async () => {

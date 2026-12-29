@@ -1,8 +1,153 @@
 import { expect, test } from "bun:test";
 import { coreHostShell, hostReach, HostUnavailableError } from "./host";
 import { HostReachPublication } from "./reach";
-import { CoreRpcError, CoreUnsupportedError } from "../herdr-core/errors";
+import {
+  CoreRpcError,
+  CoreUnavailableError,
+  CoreUnsupportedError,
+} from "../herdr-core/errors";
+import { createMemoryHost } from "../memory/host";
+import { remoteMemoryFiles } from "../memory/files";
 import { parseStatLines } from "./stat";
+
+const full = () =>
+  new CoreRpcError("16 execs are running already", -32000, "unavailable");
+const scheduler = {
+  schedule(run: () => void) {
+    run();
+    return { cancel() {} };
+  },
+};
+
+test("Library discovery on a busy BSD host bounds printenv and recovers a refused read", async () => {
+  let active = 0;
+  let peak = 0;
+  let homeCalls = 0;
+  const output = (text: string) => ({
+    code: 0,
+    stdout: Buffer.from(text).toString("base64"),
+  });
+  const shell = coreHostShell({
+    scheduler,
+    async hostFiles(method, params) {
+      if (method === "file.read") {
+        expect(params.path).toBe("/example/AGENTS.md");
+        return { text: "hello" };
+      }
+      expect(method).toBe("machine.exec");
+      const argv = params.argv as string[];
+      if (argv[0] === "printenv") {
+        if (argv[1] === "HOME" && ++homeCalls === 1) throw full();
+        peak = Math.max(peak, ++active);
+        await Promise.resolve();
+        active--;
+        return argv[1] === "HOME" ? output("/example\n") : { code: 1 };
+      }
+      if (argv[0] === "stat" && argv[1] === "-f")
+        return output(
+          argv.at(-1) === "/"
+            ? "41ed 2 704 1 1 16777231 2 /\n"
+            : "81a4 1 5 1 1 16777231 3 /example/AGENTS.md\n",
+        );
+      if (argv[0] === "realpath" && ["/", "/example"].includes(argv.at(-1)!))
+        return output(argv.at(-1)! + "\n");
+      return { code: 1 };
+    },
+  });
+  const files = remoteMemoryFiles(shell);
+  const host = createMemoryHost({ files: () => files });
+  expect(
+    await host.execute({ action: "environment", paths: [] }),
+  ).toMatchObject({ home: "/example" });
+  expect(homeCalls).toBe(2);
+  expect(peak).toBeLessThanOrEqual(4);
+  expect((await hostReach(shell)).stat).toBe("bsd");
+  const source = {
+    id: "s",
+    shape: "file",
+    path: "/example/AGENTS.md",
+    kind: "instructions",
+    harnesses: ["pi"],
+    load: "startup-candidate",
+  };
+  expect(
+    await host.execute({ action: "list", sources: [source] }),
+  ).toMatchObject({
+    entries: [{ path: "AGENTS.md", state: "available" }],
+  });
+  expect(
+    await host.execute({ action: "read", source, path: "AGENTS.md" }),
+  ).toMatchObject({ content: "hello" });
+});
+
+test("a full core reports its reply, leaves reach recoverable and never retries writes", async () => {
+  const logs: string[] = [];
+  let calls = 0;
+  const shell = coreHostShell({
+    scheduler,
+    onFailure: (message) => logs.push(message),
+    async hostFiles() {
+      calls++;
+      throw full();
+    },
+  });
+  const reason = "machine.exec (unavailable): 16 execs are running already";
+  await expect(hostReach(shell)).rejects.toThrow(reason);
+  expect(logs).toHaveLength(1);
+  expect(logs[0]).toContain(reason);
+  expect(calls).toBe(3);
+  await expect(hostReach(shell)).rejects.toThrow(reason);
+  expect(calls).toBe(6);
+  await expect(shell.exec(["mkdir", "/example"], 1000)).rejects.toThrow(reason);
+  expect(calls).toBe(7);
+});
+
+test("a busy read does not dispatch again after its deadline", async () => {
+  let now = 0;
+  let calls = 0;
+  const shell = coreHostShell({
+    clock: { now: () => now, monotonic: () => now },
+    scheduler: {
+      schedule(run) {
+        now = 1000;
+        run();
+        return { cancel() {} };
+      },
+    },
+    async hostFiles() {
+      calls++;
+      throw full();
+    },
+  });
+  await expect(shell.exec(["stat", "/"], 1000)).rejects.toThrow("16 execs");
+  expect(now).toBe(1000);
+  expect(calls).toBe(1);
+});
+
+test("core file errors distinguish refusals and timeouts without publishing private text", async () => {
+  const logs: string[] = [];
+  const errors = [
+    new CoreRpcError(
+      "cannot read /private/example",
+      -32000,
+      "permission_denied",
+    ),
+    new CoreUnavailableError("timeout: file.read"),
+  ];
+  const shell = coreHostShell({
+    onFailure: (message) => logs.push(message),
+    async hostFiles() {
+      throw errors.shift();
+    },
+  });
+  await expect(shell.readText!("/example", 1000)).rejects.toThrow(
+    "permission_denied",
+  );
+  await expect(shell.readText!("/example", 1000)).rejects.toThrow("timed out");
+  expect(logs[0]).toContain("permission_denied");
+  expect(logs[1]).toContain("timed out");
+  expect(logs.join(" ")).not.toContain("/private");
+});
 
 test("GNU/Linux and BSD/macOS listings have one parser, retaining spaces and link counts", () => {
   for (const line of [

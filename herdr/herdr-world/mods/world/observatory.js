@@ -23,12 +23,16 @@ const length = (minutes) =>
       ? `${plural(Math.round(minutes / 1440), "day")}`
       : `${plural(Math.round(minutes / 60), "hour")}`;
 
-/** World's limits, one board for each harness on each host. */
+/** A harness's setup: each configuration folder has limits of its own. */
+const setup = (one) => `${one.harness}/${one.folder?.key ?? ""}`;
+
+/** World's limits, one board for each setup of a harness on each host. */
 export function boards(result) {
   const paces = list(result.paces);
   return list(result.limits).map((limit) => ({
     connection: limit.connection_id,
     harness: limit.harness,
+    folder: limit.folder,
     stale: limit.state === "stale",
     note: limit.needs_sign_in
       ? "needs signing in"
@@ -38,10 +42,13 @@ export function boards(result) {
     windows: paces.filter(
       (one) =>
         one.connection_id === limit.connection_id &&
-        one.harness === limit.harness,
+        setup(one) === setup(limit),
     ),
   }));
 }
+
+const called = (one) =>
+  [harness(one.harness).name, one.folder?.label].filter(Boolean).join(" · ");
 
 export class Observatory {
   feeds() {
@@ -60,22 +67,18 @@ export class Observatory {
       },
       ({ result }) => {
         const every = boards(result);
-        const all = [...new Set(every.map((one) => one.harness))].flatMap(
-          (id) => {
-            const rows = every.filter((one) => one.harness === id);
-            const each = (some) =>
-              onePerHost("observatory", some, (one) => one.connection);
-            const read = each(rows.filter((one) => one.windows.length));
-            // A runtime with no reading never hides its host's other one.
-            const hosts = new Set(read.map((one) => hostName(one.connection)));
-            return [
-              ...read,
-              ...each(
-                rows.filter((one) => !hosts.has(hostName(one.connection))),
-              ),
-            ];
-          },
-        );
+        const all = [...new Set(every.map(setup))].flatMap((id) => {
+          const rows = every.filter((one) => setup(one) === id);
+          const each = (some) =>
+            onePerHost("observatory", some, (one) => one.connection);
+          const read = each(rows.filter((one) => one.windows.length));
+          // A runtime with no reading never hides its host's other one.
+          const hosts = new Set(read.map((one) => hostName(one.connection)));
+          return [
+            ...read,
+            ...each(rows.filter((one) => !hosts.has(hostName(one.connection)))),
+          ];
+        });
         const read = all.filter((one) => one.windows.length);
         const unread = all.filter((one) => !one.windows.length);
         const work = Object.entries(result.at_work ?? {}).filter(
@@ -121,7 +124,7 @@ export class Observatory {
                         `Not read: ${unread
                           .map(
                             (one) =>
-                              `${harness(one.harness).name} on ${hostName(one.connection)}${one.note ? ` (${one.note})` : ""}`,
+                              `${called(one)} on ${hostName(one.connection)}${one.note ? ` (${one.note})` : ""}`,
                           )
                           .join(", ")}`,
                       )
@@ -134,9 +137,9 @@ export class Observatory {
   }
 
   board(one) {
-    const { name, colour } = harness(one.harness);
+    const { colour } = harness(one.harness);
     return v_flex()
-      .id(`board-${one.connection}-${one.harness}`)
+      .id(`board-${one.connection}-${setup(one)}`)
       .flex_none()
       .w(330)
       .p(14)
@@ -158,7 +161,7 @@ export class Observatory {
               .text_size(14)
               .font_semibold()
               .text_color(C.cream)
-              .child(name),
+              .child(called(one)),
           )
           .child(
             div()

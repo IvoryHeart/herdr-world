@@ -6,6 +6,7 @@
 - [x] Add `pulls`, `profiles` and `apartments`; add colours, looks, harness names and terminal ids to `ls`, pace words to `usage` and network links to `open`.
 - [x] Add `integration install|uninstall|status|sync|export` for `herdr-app`, refusing files World did not write.
 - [x] Read World on a connected machine, checked with two isolated cores.
+- [x] Name the first World version that will do, and say so with an older one.
 - [x] Say plainly when World is missing, stopped, too old or out of reach.
 - [x] Keep the town's arrangement in one shared list, lay browser Town out by it, publish it in `ls` and stand the view's buildings by it.
 - [x] Give every building a link to its page of World's Settings, with `open settings <place>` owning which page that is.

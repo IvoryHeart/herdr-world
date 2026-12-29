@@ -409,3 +409,18 @@ test("a send-file call naming a folder ending (`abc.txt/`, `abc.txt/.`) offers n
     found.map((entry) => (entry.where.type === "file" ? entry.where.path : "")),
   ).toEqual([]);
 });
+
+test("harness records in alternate homes stay off the shelf", () => {
+  const paths = [
+    ".claude_work/projects/room/report.md",
+    ".codex-personal/archived_sessions/report.md",
+  ];
+  expect(
+    sessionArtefacts(
+      trajectory(
+        paths.map((file_path, i) => call(String(i), "Write", { file_path })),
+      ),
+      "/work",
+    ),
+  ).toEqual([]);
+});

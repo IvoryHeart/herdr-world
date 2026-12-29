@@ -7,7 +7,8 @@ stand a post office for what waits for you, a warehouse of pull requests, a ship
 of releases, a library of what your agents read, a university, an observatory for
 limits, apartments for finished agents and a city hall for what it all used. All of
 it comes from
-[Herdr World](https://herdr.world/), a separate program that must be installed.
+[Herdr World](https://herdr.world/), a separate program that must be installed:
+**Herdr World 0.4.1 or later**.
 
 ![Herdr World](preview.png)
 
@@ -86,8 +87,9 @@ it comes from
 - **A machine that cannot be reached** stays, faded, and its desks do nothing.
 - **World is not installed:** the install command with a copy button, the guide,
   and **See an example**, made-up work under a bar that says so. **World is not
-  running:** **Start World**. **World is too old:** `herdr-world update`; if only
-  one building's command is missing, only that building says so.
+  running:** **Start World**. **World is too old:** every
+  building says it needs a newer World, which version, and `herdr-world update`; if
+  only one building's command is missing, only that building says so.
 - If World stops answering, what it last said stays, under "World stopped answering
   10m ago".
 
@@ -154,10 +156,11 @@ itself asks GitHub for the Warehouse and the Shipyard.
 
 ## Watch out
 
-- **Install World first,** a release that has `herdr-world integration install
-  herdr-app`. Its service listens on your network by default, behind a login token;
-  its [guide](https://github.com/IvoryHeart/herdr-world#quick-start) says how to
-  change that.
+- **Install World first,** 0.4.1 or later. An older World is known by its `ls --json`,
+  which has no `town`; `NEEDS_WORLD` in `world.js` is only the number shown.
+  World's service listens on your network by default, behind a login token; its
+  [guide](https://github.com/IvoryHeart/herdr-world#quick-start) says how to change
+  that.
 - **A terminal has one size everywhere.** Opening a desk resizes that terminal in
   every other window that shows it. Never open one unasked.
 - The first link opened in a browser asks you to log in. `herdr-world url` prints the
