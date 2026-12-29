@@ -11,6 +11,8 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
 
 **Code:**
 
+- `server/src/usage/folders.ts`, `server/src/usage/collector-types.ts`, `server/src/usage/collector.ts`, `server/src/usage/host-fs.ts`, `server/src/usage/program.ts`, `server/src/usage/remote-reader.ts` and `server/src/usage/account.ts` read discovered roots in one bounded collection. Copies share session and response identity. `server/src/usage/collector.test.ts` and `server/src/usage/remote-reader.test.ts` exercise the local worker and runtime hosts.
+
 - `web/src/world/usage/` (`usageStore.ts`: one `ServiceUsageRead` per usage
   request, shared by every view that shows it; Town's places read
   `world.usage.get` through it in `web/src/world/town/townPlaceUsage.ts`, with no

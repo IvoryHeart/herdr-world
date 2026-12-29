@@ -20,17 +20,19 @@ import {
 } from "../../../../shared/agentProfile";
 import { harnessName } from "../../../../shared/harnessLabels";
 import {
-  type HostHarness,
-  type HarnessSkill,
-  harnessInstalled,
-  harnessStatusText,
   hireNote,
-  hireWarning,
-  hostHarness,
   SERVER_SCOPE_TEXT,
   SERVER_STATE_TEXT,
   SKILL_SOURCE_TEXT,
   skillCopyTargets,
+} from "../../../../shared/harnessAttachments";
+import {
+  type HostHarness,
+  type HarnessSkill,
+  harnessInstalled,
+  harnessStatusText,
+  hireWarning,
+  hostHarness,
   type WorldHostHarnesses,
 } from "../../../../shared/hostHarnesses";
 import {
@@ -555,12 +557,13 @@ function TownUniversitySkills({
         <ul className="town-university-list">
           {row.skills.map((skill) => (
             <li
-              key={`${skill.source}:${skill.name}`}
+              key={`${skill.folder?.key}:${skill.source}:${skill.name}`}
               className="town-university-item"
             >
               <span>
                 <b>{skill.name}</b>
                 <small>
+                  {skill.folder && skill.folder.label + " · "}
                   {SKILL_SOURCE_TEXT[skill.source]} ·{" "}
                   {usedText(
                     usedBy(profiles, row.harness, "skills", skill.name),
@@ -712,12 +715,13 @@ function TownUniversityServers({
         <ul className="town-university-list">
           {row.servers.map((server) => (
             <li
-              key={`${server.scope}:${server.name}`}
+              key={`${server.folder?.key}:${server.scope}:${server.name}`}
               className="town-university-item"
             >
               <span>
                 <b>{server.name}</b>
                 <small>
+                  {server.folder && server.folder.label + " · "}
                   {SERVER_SCOPE_TEXT[server.scope]} · {server.transport} ·{" "}
                   {SERVER_STATE_TEXT[server.state]} ·{" "}
                   {usedText(

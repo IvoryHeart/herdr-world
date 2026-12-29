@@ -3,7 +3,9 @@ import { posix } from "node:path";
 import type { HostShell } from "../host-access/host";
 import { hostReach } from "../host-access/host";
 import { statArgv } from "../host-access/stat";
-import { CLAUDE_PROCESS_RECORD_LIMIT } from "./claude-process-session";
+import { folderVariables, hostPaths } from "./harness-folders";
+import { harnessEntry } from "../../../shared/harnessRegistry";
+import * as records from "./claude-process-session";
 import { PROCESS_TRANSCRIPT_LIMIT } from "./process-transcript";
 
 /** @internal PID validation is shared by the evidence regression cases. */
@@ -40,37 +42,44 @@ export function processFileEvidence(shell: HostShell) {
     ]);
     return mac.code === 0 ? mac.stdout.toString("utf8").trim() : "";
   };
-  const config = async () => {
-    const env = await shell.variables(["HOME", "CLAUDE_CONFIG_DIR"], 3000);
-    const raw = env.CLAUDE_CONFIG_DIR || (env.HOME && `${env.HOME}/.claude`);
-    if (!raw) return "";
-    const reach = await hostReach(shell);
-    if (!reach.realpath) return "";
-    const real = await exec([...reach.realpath, "--", raw]);
-    return real.code === 0
-      ? real.stdout.toString("utf8").replace(/\n$/, "")
-      : "";
+  const kind = records.processRecordKind;
+  const configs = async () => {
+    const env = await shell.variables(
+      ["HOME", ...folderVariables([kind])],
+      3000,
+    );
+    if (!env.HOME?.startsWith("/")) return [];
+    return hostPaths(shell, kind, { env, home: env.HOME });
   };
   return {
     async claudeRecord(pid: number): Promise<string> {
       processId(pid);
       if (shell.windows) return "";
-      const root = await config();
-      if (!root) return "";
+      const roots = await configs();
       const before = await start(pid);
-      const record = await head(
-        `${root}/sessions/${pid}.json`,
-        CLAUDE_PROCESS_RECORD_LIMIT + 1,
+
+      let last = "";
+      const part = harnessEntry(kind).folders!.parts.processRecord!.replace(
+        "<pid>",
+        String(pid),
       );
-      const after = await start(pid);
-      return `${before}\n${after}\n${record}`;
+      for (const root of roots) {
+        const record = await head(
+          posix.join(root, part),
+          records.CLAUDE_PROCESS_RECORD_LIMIT + 1,
+        );
+        const output = [before, await start(pid), record].join("\n");
+        last = output;
+        if (records.claudeProcessSession(pid, output)) return output;
+      }
+      return last;
     },
     async transcript(pid: number): Promise<Buffer> {
       processId(pid);
       if (shell.windows) return Buffer.alloc(0);
       const before = await start(pid);
       if (!before) return Buffer.alloc(0);
-      const root = await config();
+      const root = (await configs()).join("\0c");
       const listing = await exec([
         "find",
         `/proc/${pid}/fd`,

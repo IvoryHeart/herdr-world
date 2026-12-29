@@ -1,3 +1,4 @@
+import { remoteUsageFolders } from "./folders";
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import {
@@ -104,8 +105,9 @@ export class RemoteUsageReader {
           resolve: (path) => posix.resolve(facts.home, path),
           hash: (value) => createHash("sha256").update(value).digest("hex"),
           decompress: boundedUsageDecompress,
-          account: (harness, root, now) =>
-            readAccountLimits(harness, root, account, now),
+          folders: () => remoteUsageFolders(this.host, facts),
+          account: (harness, root, now, isDefault) =>
+            readAccountLimits(harness, root, { ...account, isDefault }, now),
           prepare: fs.prepare,
           statusLine: false,
         },

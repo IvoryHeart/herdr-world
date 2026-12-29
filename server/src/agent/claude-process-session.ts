@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { configuredHome } from "./harness-folders";
 
 /**
  * Claude Code's own record of the session one process runs, for Chat on a
@@ -21,15 +21,15 @@ import { join, resolve } from "node:path";
  * non-empty, else `$HOME/.claude`. A transcript found by the record's ID is
  * looked up under the same directory.
  */
+/** @internal */
 export function claudeConfigDirectory(
   env: Record<string, string | undefined> = process.env,
 ): string {
-  return resolve(
-    env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude"),
-  );
+  return configuredHome("claude", { env, home: env.HOME || homedir() });
 }
 
 /** Claude Code reads no more of a record than this. */
+export const processRecordKind = "claude";
 export const CLAUDE_PROCESS_RECORD_LIMIT = 262_144;
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
