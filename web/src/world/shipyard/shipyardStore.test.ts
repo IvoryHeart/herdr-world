@@ -93,6 +93,7 @@ describe("shipyard store", () => {
       repositories: ["example-org/a", "example-org/b"],
       released,
       releasedPending: !released.length,
+      releasedUnknown: [],
     });
     shipyardStore.useFetch(async (input) => {
       const url = new URL(String(input), "http://fixture.invalid");
@@ -110,6 +111,42 @@ describe("shipyard store", () => {
     await shipyardStore.choose("example-org/a");
     await shipyardStore.read();
     expect(shipyardStore.state().repo).toBe("example-org/a");
+  });
+
+  test("when GitHub cannot say which have releases, their pipelines are read in turns", async () => {
+    const repositories = Array.from(
+      { length: 20 },
+      (_, index) => `example-org/r${String(index).padStart(2, "0")}`,
+    );
+    // The first ones always fail; the released one sorts last.
+    const last = repositories.at(-1)!;
+    const asked: string[] = [];
+    shipyardStore.useFetch(async (input) => {
+      const url = new URL(String(input), "http://fixture.invalid");
+      const repo = url.searchParams.get("repo");
+      if (repo) asked.push(repo);
+      if (repo && repo < "example-org/r10")
+        return Response.json({ error: "busy" }, { status: 503 });
+      return Response.json(
+        repo
+          ? shipyardFixtureSnapshot("ready", NOW, repo)
+          : {
+              ...shipyardFixtureCatalog("ready", NOW),
+              repositories,
+              released: [],
+              releasedPending: false,
+              releasedUnknown: repositories,
+            },
+      );
+    });
+    await shipyardStore.read();
+    expect(asked.length).toBeLessThan(10);
+    expect(asked).not.toContain(last);
+    await shipyardStore.read();
+    await shipyardStore.read();
+    expect(new Set(asked)).toEqual(new Set(repositories));
+    const { snapshots } = shipyardStore.state();
+    expect(snapshots[last]?.data?.releases.items.length).toBeGreaterThan(0);
   });
 
   test("Retry asks World for the unresolved folders again, then reads the catalog", async () => {

@@ -21,6 +21,11 @@ SHALL NOT be a project.
 - **WHEN** a room on a repository is labelled `widgets 42`, or is renamed while the Library is open
 - **THEN** the Library names its project by the repository, `widgets`, throughout
 
+#### Scenario: A past reader in a linked worktree
+
+- **WHEN** a departed agent worked in a worktree outside its repository's main folder and a live agent still works there
+- **THEN** its project and that project's files SHALL be the live agent's
+
 #### Scenario: A count needs no projects
 
 - **WHEN** World refreshes a host's Library count in the background, searches, or reads or edits a file without a project filter

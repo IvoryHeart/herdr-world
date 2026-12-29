@@ -180,12 +180,12 @@ const RELEASED_BATCH = 100;
 /**
  * Which of these repositories GitHub lists a release for, in one small
  * request per hundred. One GitHub will not show this sign-in has none here.
- * Null when GitHub did not answer.
+ * A repository GitHub gave no answer about is left out.
  */
 export async function readReleasedRepositories(
   run: RunProcess,
   repositories: readonly string[],
-): Promise<Map<string, boolean> | null> {
+): Promise<Map<string, boolean>> {
   const released = new Map<string, boolean>();
   try {
     for (let at = 0; at < repositories.length; at += RELEASED_BATCH) {
@@ -194,7 +194,7 @@ export async function readReleasedRepositories(
         .map(shipyardRepository);
       const fields = batch.map((repo, index) => {
         const [owner, name] = repo.split("/");
-        return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { releases(first: 1) { totalCount } }`;
+        return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { releases(first: 10) { nodes { isDraft } } }`;
       });
       const answer = await run(
         [
@@ -209,20 +209,23 @@ export async function readReleasedRepositories(
         L.requestMs,
       );
       // `gh` fails when any repository is hidden, with the rest in `data`.
-      if (Buffer.byteLength(answer.stdout) > L.outputBytes) return null;
+      if (Buffer.byteLength(answer.stdout) > L.outputBytes) return released;
       const data = record(JSON.parse(answer.stdout)).data;
-      if (!data || typeof data !== "object") return null;
+      if (!data || typeof data !== "object") return released;
       batch.forEach((repo, index) => {
-        const count = record(
-          record(record(data)[`r${index}`]).releases,
-        ).totalCount;
-        released.set(repo, typeof count === "number" && count > 0);
+        const { nodes } = record(record(record(data)[`r${index}`]).releases);
+        released.set(
+          repo,
+          // A draft is seen by its writers and is not a release.
+          Array.isArray(nodes) &&
+            nodes.some((release) => record(release).isDraft === false),
+        );
       });
     }
-    return released;
   } catch {
-    return null;
+    // The batches that answered still count.
   }
+  return released;
 }
 
 async function optional<T>(

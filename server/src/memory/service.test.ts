@@ -564,6 +564,17 @@ describe("memory on its real owning filesystem", () => {
     };
     const service = new MemoryService({
       lease: () => lease,
+      residents: () => [
+        {
+          id: "gone",
+          name: "gone",
+          harness: "codex",
+          cwd: join(other, "src"),
+          room: "gears 42",
+          connection_id: "box",
+          moved_out_at: 1,
+        },
+      ],
       projects: {
         of: async (connection, generation, paths) => {
           asked.push([connection, generation, [...paths].sort()]);
@@ -571,7 +582,12 @@ describe("memory on its real owning filesystem", () => {
             paths.map((path) => [
               path,
               path === other
-                ? { id: "github:example-org/gears", name: "gears", path }
+                ? {
+                    id: "github:example-org/gears",
+                    name: "gears",
+                    // A linked worktree: its main folder is elsewhere.
+                    path: "/srv/main/gears",
+                  }
                 : { id: "github:example-org/widgets", name: "widgets", path },
             ]),
           );
@@ -597,6 +613,15 @@ describe("memory on its real owning filesystem", () => {
       w1: "github:example-org/widgets",
       w2: "github:example-org/widgets",
     });
+    // A past reader of that worktree keeps its project and its files.
+    const agentsFile = catalog.sources.find(
+      (s) => s.path === join(other, "AGENTS.md"),
+    )!;
+    expect(catalog.past_readers[0]).toMatchObject({
+      project_id: "github:example-org/gears",
+      project_label: "gears",
+    });
+    expect(catalog.past_readers[0]!.source_ids).toContain(agentsFile.id);
     // Each agent's own folder's instructions, in its own project.
     const paths = (one: MemoryCatalog) => one.sources.map((s) => s.path);
     const gears = await list({ project_id: "github:example-org/gears" });

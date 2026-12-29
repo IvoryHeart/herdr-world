@@ -29,6 +29,8 @@ type FetchLike = (
 const PATH = "/api/world/shipyard";
 /** How often the open projects are asked for. */
 const POLL_MS = 15_000;
+/** Pipelines read per pass while GitHub has not said which have releases. */
+const UNKNOWN_AT_ONCE = 8;
 /** How often a lane's pipeline is asked for while it is not being read. */
 const LANE_MS = 60_000;
 /** The follow-up while the service refreshes: its hint, within these. */
@@ -204,11 +206,16 @@ class ShipyardStore {
     // Lanes follow the open projects: a closed project's lane goes now.
     const before = this.#state;
     const lanes = shipyardLanes(catalog, before.manual);
+    // GitHub's list; where it gave no answer, what the pipeline read showed.
+    const released = lanes.filter(
+      (name) =>
+        catalog.released.includes(name) ||
+        (catalog.releasedUnknown.includes(name) &&
+          !!before.snapshots[name]?.data?.releases.items.length),
+    );
     const kept =
-      this.#picked || catalog.released.includes(before.repo ?? "")
-        ? before.repo
-        : null;
-    const repo = pickRepo(kept, catalog, before.manual);
+      this.#picked || released.includes(before.repo ?? "") ? before.repo : null;
+    const repo = pickRepo(kept, { ...catalog, released }, before.manual);
     this.#picked &&= repo === before.repo;
     const snapshots: Record<string, ShipyardSnapshot> = {};
     const laneErrors: Record<string, string> = {};
@@ -235,24 +242,33 @@ class ShipyardStore {
       error,
     });
     const now = Date.now();
+    // GitHub could not say which have releases: their pipelines do, a few
+    // each time, so no released project is missing without notice.
+    const asked = (name: string) => this.#laneAsked.get(name) ?? 0;
+    const unknown = catalog.releasedPending
+      ? []
+      : catalog.releasedUnknown
+          .filter(
+            (name) =>
+              !snapshots[name]?.data &&
+              (snapshots[name]?.refreshing || now - asked(name) >= LANE_MS),
+          )
+          // The longest unasked first, so one that fails holds up no other.
+          .sort((a, b) => asked(a) - asked(b))
+          .slice(0, UNKNOWN_AT_ONCE);
     const due = lanes.filter((name) => {
-      if (name === repo) return true;
+      if (name === repo || unknown.includes(name)) return true;
       const last = snapshots[name];
       // Only a repository with a release can have a lane: a folder may hold
       // dozens without, and GitHub is not asked about each of them.
-      if (
-        !catalog.released.includes(name) &&
-        !last?.data?.releases.items.length
-      )
+      if (!released.includes(name) && !last?.data?.releases.items.length)
         return false;
       if (!poll) return true;
-      const asked = this.#laneAsked.get(name);
       return (
         !last ||
         last.refreshing ||
         name in laneErrors ||
-        asked === undefined ||
-        now - asked >= LANE_MS
+        now - asked(name) >= LANE_MS
       );
     });
     // The chosen repository first; each lane is shown as its read lands.

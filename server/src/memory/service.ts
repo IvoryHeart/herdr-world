@@ -225,7 +225,7 @@ export class MemoryService {
     const folder = (value: unknown) =>
       absolute(value) ? path.normalize(value.replace(/\\/g, "/")) : null;
     const rooms = new Map<string, string>();
-    for (const row of workspaceRows) {
+    for (const row of workspaceRows.slice(0, MEMORY_LIMITS.agents)) {
       if (typeof row.workspace_id !== "string") continue;
       const pane = paneRows.find(
         (pane) =>
@@ -276,7 +276,9 @@ export class MemoryService {
       named ? (found?.get(at) ?? folderProject(at)) : UNNAMED_PROJECT;
     const projects: MemoryProject[] = [];
     const projectIds = new Map<string, string>();
-    let truncated = paneRows.length > MEMORY_LIMITS.agents;
+    let truncated =
+      paneRows.length > MEMORY_LIMITS.agents ||
+      workspaceRows.length > MEMORY_LIMITS.agents;
     for (const at of folders) {
       const { id, name, path } = projectOf(at);
       if (!projects.some((project) => project.id === id)) {
@@ -337,19 +339,21 @@ export class MemoryService {
       ...new Set(Object.values(env.contexts ?? {}).map((at) => at.root)),
     ];
     truncated ||= all.length > MEMORY_LIMITS.sources;
-    const selected = all
-      .slice(0, MEMORY_LIMITS.sources)
-      .filter(
-        (source) =>
-          (params.workspace_id === undefined ||
-            source.agent_ids.some((id) => inRoom.has(id))) &&
-          (params.project_id === undefined ||
-            source.project_ids.includes(String(params.project_id))) &&
-          (params.agent_id === undefined ||
-            source.agent_ids.includes(String(params.agent_id))) &&
-          (params.harness === undefined ||
-            source.harnesses.includes(params.harness as never)),
-      );
+    // The limit is a list's; a file it named is found again in any order.
+    const listing = action === "list" || action === "search";
+    const selected = (
+      listing ? all.slice(0, MEMORY_LIMITS.sources) : all
+    ).filter(
+      (source) =>
+        (params.workspace_id === undefined ||
+          source.agent_ids.some((id) => inRoom.has(id))) &&
+        (params.project_id === undefined ||
+          source.project_ids.includes(String(params.project_id))) &&
+        (params.agent_id === undefined ||
+          source.agent_ids.includes(String(params.agent_id))) &&
+        (params.harness === undefined ||
+          source.harnesses.includes(params.harness as never)),
+    );
     if (
       params.harness !== undefined &&
       !MEMORY_ADAPTERS.some((adapter) => adapter.harness === params.harness)
@@ -358,7 +362,7 @@ export class MemoryService {
         "invalid",
         `Unsupported memory harness; use ${MEMORY_HARNESSES.join(", ")}`,
       );
-    if (action === "list" || action === "search") {
+    if (listing) {
       const listed = await run<{
         states: Pick<MemorySource, "id" | "state" | "reason">[];
         entries: MemoryEntry[];
@@ -403,6 +407,7 @@ export class MemoryService {
           { ...where, agents, projects, sources, entries },
           residents,
           supported,
+          [...projectIds].map(([path, project_id]) => ({ path, project_id })),
         ),
         unsupported: agents
           .filter(

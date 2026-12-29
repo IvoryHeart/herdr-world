@@ -1,7 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import type { TopologyConnection } from "../sources/links";
 import type { RunProcess } from "../sources/github";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { systemClock, systemScheduler } from "../service/clock";
@@ -421,6 +427,108 @@ test("real folders: worktrees join their repository, a parent lists only what is
     { id: `folder:${join(root, "it's a suite")}`, name: "it's a suite" },
     { name: "notes", path: join(root, "it's a suite", "notes") },
   ]);
+});
+
+test("real folders: a bare repository beside its worktrees is that repository", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "world-projects-")));
+  cleanup.push(root);
+  const git = (...args: string[]) =>
+    expect(
+      Bun.spawnSync(["git", ...args], { stdout: "pipe", stderr: "pipe" })
+        .exitCode,
+    ).toBe(0);
+  const parent = join(root, "gears");
+  const bare = join(parent, ".bare");
+  git("init", "-q", "--bare", bare);
+  git(
+    "-C",
+    bare,
+    "remote",
+    "add",
+    "origin",
+    "https://github.com/example-org/gears.git",
+  );
+  writeFileSync(join(parent, ".git"), "gitdir: ./.bare\n");
+  git(
+    "-C",
+    parent,
+    "worktree",
+    "add",
+    "-q",
+    "--orphan",
+    "-b",
+    "main",
+    join(parent, "main"),
+  );
+  const projects = new WorldProjects({
+    ...time,
+    run: (argv, timeout) => runProcessWithCodeTimeout(argv, timeout, {}),
+    hostOf: local,
+    topology: async () => [
+      connection("local", [
+        { workspace_id: "w1", cwd: parent },
+        { workspace_id: "w2", cwd: join(parent, "main") },
+        { workspace_id: "w3", cwd: bare },
+      ]),
+    ],
+  });
+  expect((await projects.open()).projects).toEqual([
+    {
+      repo: "example-org/gears",
+      name: "gears",
+      rooms: 3,
+      within: null,
+      problem: null,
+    },
+  ]);
+  const of = await projects.of("local", 3, [parent, join(parent, "main")]);
+  expect([...of.values()].map((one) => one.path)).toEqual([parent, parent]);
+});
+
+test("one failed read keeps a recent answer, not an old one", async () => {
+  let now = 100_000;
+  let failing = false;
+  const { run } = host({
+    "/work/widgets": checkout("/work/widgets", "example-org/widgets"),
+  });
+  const projects = new WorldProjects({
+    scheduler: systemScheduler,
+    now: () => now,
+    run: async (argv, timeout) => {
+      if (failing) throw new Error("timed out");
+      return run(argv, timeout);
+    },
+    hostOf: local,
+    topology: async () => [
+      connection("local", [{ workspace_id: "w1", cwd: "/work/widgets" }]),
+    ],
+  });
+  const read = async () => (await projects.open()).projects[0]!;
+  expect((await read()).repo).toBe("example-org/widgets");
+  failing = true;
+  now += 61_000;
+  expect((await read()).repo).toBe("example-org/widgets");
+  now += 5 * 60_000;
+  expect((await read()).problem?.kind).toBe("unreadable");
+});
+
+test("a room whose folder is gone and whose terminals work outside any project says its folder is gone", async () => {
+  const { run } = host({ "/srv/home": [] });
+  const projects = new WorldProjects({
+    ...time,
+    run,
+    hostOf: local,
+    topology: async () => [
+      connection(
+        "local",
+        [{ workspace_id: "w1", cwd: "/work/old-tree" }],
+        [{ workspace_id: "w1", cwd: "/srv/home" }],
+      ),
+    ],
+  });
+  expect(
+    (await projects.open()).projects.map((p) => [p.name, p.problem?.kind]),
+  ).toEqual([["old-tree", "folder_missing"]]);
 });
 
 test("folders are read locally or over SSH, in PowerShell on Windows; unknown connections not at all", () => {

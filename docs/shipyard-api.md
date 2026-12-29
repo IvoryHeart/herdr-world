@@ -48,7 +48,7 @@ errors appear in responses. Each response is a point-in-time observation.
 
 | Call | Input | Response |
 | --- | --- | --- |
-| `GET /api/world/shipyard` | None | Catalog: `observedAt`, the GitHub `repositories` of the projects open in World's rooms and spaces, `released` (those GitHub lists a release for; read only these pipelines), `releasedPending` (still being asked), `projects` (each `{repo, name, rooms, within, problem}`: `within` names the open folder that holds the repository, `problem` says why `repo` is null), `pending` (folders still being read), `omitted` (folders past the bounds), `instances`, `limits`. No pipeline refresh. |
+| `GET /api/world/shipyard` | None | Catalog: `observedAt`, the GitHub `repositories` of the projects open in World's rooms and spaces, `released` (those GitHub lists a release for; read only these pipelines), `releasedPending` (still being asked), `releasedUnknown` (GitHub gave no answer about these; when not pending, read their pipelines a few at a time instead), `projects` (each `{repo, name, rooms, within, problem}`: `within` names the open folder that holds the repository, `problem` says why `repo` is null), `pending` (folders still being read), `omitted` (folders past the bounds), `instances`, `limits`. No pipeline refresh. |
 | `GET /api/world/shipyard?repo=example-org/widgets` | One `repo`, github.com `owner/repository` only | Snapshot described below; starts a due bounded read. |
 | `POST /api/world/shipyard/refresh?repo=example-org/widgets` | One `repo`, **no body** | Same snapshot; requests a refresh subject to five-second cooldown. |
 | `POST /api/world/shipyard/refresh` | None, **no body** | The catalog, after reading unresolved folders again (at most every five seconds). |
@@ -75,6 +75,7 @@ Catalog example (instance records are the same as the snapshot's):
   "repositories": ["example-org/widgets"],
   "released": ["example-org/widgets"],
   "releasedPending": false,
+  "releasedUnknown": [],
   "projects": [
     { "repo": "example-org/widgets", "name": "widgets", "rooms": 2, "within": "suite", "problem": null },
     { "repo": null, "name": "scratch-notes", "rooms": 1, "within": null, "problem": { "kind": "no_github", "reason": "It has no GitHub remote.", "room": { "connection_id": "local", "generation": 3, "workspace_id": "w4", "name": "Notes" } } }
@@ -205,12 +206,14 @@ read with read-only `git rev-parse`/`git remote -v` on that connection's host
 seconds, at most four at a time with a six-second deadline. The GitHub remote is
 `origin`'s, else the first github.com remote; projects sharing one are one.
 A folder outside any checkout gives the repositories directly inside it, at
-most 128, one level deep and never for a home or root folder; a room whose
+most 128, one level deep and never for a home or root folder. A bare
+repository, or a folder kept beside its worktrees with one, is that repository.
+A room whose
 folder is gone is read at its terminals' folders. A folder that gives no
 GitHub repository is a project with `repo` null and its `problem` (`kind`:
 `folder_missing`, `not_git`, `no_github`, `git_missing` or `unreadable`), never
 dropped. Which repositories have releases is one GraphQL request per hundred,
-kept five minutes; a pipeline whose read lists no release is read again after
+kept five minutes (drafts do not count); a pipeline whose read lists no release is read again after
 30 minutes, or once GitHub lists one.
 Open folders past 64 are counted in `omitted`, never dropped silently. Cached
 topology of a failed host contributes nothing. Disabling/changing the GitHub settings

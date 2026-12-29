@@ -85,6 +85,8 @@ const MAX_READINGS = 512;
 const MAX_PATH = 1_024;
 /** Repositories read inside one folder. */
 const MAX_INSIDE = 128;
+/** How long an answer outlives failed reads of its folder. */
+const KEPT_MS = 5 * 60_000;
 /** Terminal folders tried for a room whose own folder is gone. */
 const MAX_TERMINAL_FOLDERS = 4;
 
@@ -106,7 +108,10 @@ export type WorldProjectsOptions = {
 };
 
 export class WorldProjects {
-  #cache = new Map<string, { at: number; reading: FolderReading }>();
+  #cache = new Map<
+    string,
+    { at: number; reading: FolderReading; goodAt: number }
+  >();
   #reading = new Map<string, Promise<void>>();
   #running = 0;
   #queue: (() => void)[] = [];
@@ -180,10 +185,11 @@ export class WorldProjects {
           });
       }
       if (repos.size) continue;
-      // Say the most telling reason: a folder that is there over one gone.
-      const told =
-        readings.find((entry) => entry.reading!.problem !== "folder_missing") ??
-        readings[0]!;
+      // A checkout its terminals work in, else what the room's folder says.
+      const told = readings.find((entry) => entry.reading!.checkout) ?? {
+        path: folder.path,
+        reading: own,
+      };
       const root = told.reading!.checkout?.root ?? told.path;
       const id = `folder\0${folder.connectionId}\0${root}`;
       const project = projects.get(id);
@@ -266,8 +272,20 @@ export class WorldProjects {
     let task = this.#reading.get(key);
     if (!task) {
       task = this.#lookup(connectionId, path).then((reading) => {
+        const at = this.options.now();
+        // One failed read does not undo a recent answer.
+        const failed = reading.problem === "unreadable";
+        const kept =
+          failed &&
+          known?.reading.problem !== "unreadable" &&
+          known !== undefined &&
+          at - known.goodAt < KEPT_MS;
         this.#cache.delete(key);
-        this.#cache.set(key, { at: this.options.now(), reading });
+        this.#cache.set(key, {
+          at,
+          reading: kept ? known.reading : reading,
+          goodAt: failed ? (known?.goodAt ?? at) : at,
+        });
         while (this.#cache.size > MAX_READINGS)
           this.#cache.delete(this.#cache.keys().next().value!);
       });
@@ -350,7 +368,8 @@ function projectOfReading(path: string, reading?: FolderReading): WorldProject {
 /**
  * Reads one folder with read-only Git. The answer is lines: `missing`,
  * `no-git`, `unreadable`, or `checkout <top folder>` and `common <Git
- * folder>` with its `git remote -v`, or a `child <folder>` with its remotes
+ * folder>` with its `git remote -v` (a bare repository, or a folder whose
+ * `.git` names one beside its worktrees, is its own top folder), or a `child <folder>` with its remotes
  * per repository directly inside, then `more <count>` past the limit.
  */
 function posixScript(path: string) {
@@ -361,6 +380,9 @@ elif ! command -v git >/dev/null 2>&1; then echo no-git
 elif t=$(git -C "$p" rev-parse --show-toplevel 2>/dev/null); then
   printf 'checkout %s\n' "$t"
   printf 'common %s\n' "$(git -C "$p" rev-parse --git-common-dir 2>/dev/null)"
+  git -C "$p" remote -v
+elif c=$(git -C "$p" rev-parse --git-common-dir 2>/dev/null); then
+  printf 'checkout %s\ncommon %s\n' "$p" "$c"
   git -C "$p" remote -v
 else
   case "$(git -C "$p" rev-parse --show-toplevel 2>&1)" in
@@ -398,7 +420,12 @@ function windowsScript(path: string) {
     "if (-not (Get-Command git)) { 'no-git'; exit 0 }",
     "$top = git -C $p rev-parse --show-toplevel 2>$null",
     'if ($LASTEXITCODE -eq 0 -and $top) { "checkout $top"; "common $(git -C $p rev-parse --git-common-dir 2>$null)"; git -C $p remote -v 2>$null; exit 0 }',
+    "$common = git -C $p rev-parse --git-common-dir 2>$null",
+    'if ($LASTEXITCODE -eq 0 -and $common) { "checkout $p"; "common $common"; git -C $p remote -v 2>$null; exit 0 }',
+    // Windows PowerShell may drop a program's errors under SilentlyContinue.
+    "$ErrorActionPreference = 'Continue'",
     "$why = git -C $p rev-parse --show-toplevel 2>&1 | Out-String",
+    "$ErrorActionPreference = 'SilentlyContinue'",
     "if ($why -notmatch 'not a git repository') { 'unreadable'; exit 0 }",
     "$full = (Get-Item -LiteralPath $p).FullName.TrimEnd('\\')",
     "if ($full -eq $HOME.TrimEnd('\\') -or $full -match '^[A-Za-z]:$') { exit 0 }",
@@ -514,9 +541,10 @@ export function parseFolderReading(output: string): FolderReading {
   }
   const own = blocks.find((block) => block.word === "checkout");
   if (own) {
-    // A linked worktree belongs to its repository's main folder.
+    // A linked worktree belongs to its repository's main folder: the one
+    // that holds `.git`, or a bare repository kept as `.bare` or the like.
     const main = absolute(common)
-      ? common.match(/^(.+)[\\/]\.git[\\/]?$/u)?.[1]
+      ? common.match(/^(.+)[\\/]\.[^\\/]+[\\/]?$/u)?.[1]
       : undefined;
     const checkout = checkoutOf(main ?? own.path, own.lines);
     return {

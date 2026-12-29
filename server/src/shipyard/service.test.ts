@@ -171,7 +171,7 @@ function releasesOf(released: Set<string>, hidden = new Set<string>()) {
   let down = false;
   const run: RunProcess = async (argv, timeout) => {
     const query = argv.at(-1)!;
-    if (!query.includes("releases(first: 1)")) {
+    if (!query.includes("releases(first: 10)")) {
       const answer = await fixture.run(argv, timeout);
       if ([...released].some((repo) => query.includes(`repos/${repo}/`)))
         return answer;
@@ -197,7 +197,15 @@ function releasesOf(released: Set<string>, hidden = new Set<string>()) {
             key,
             hidden.has(repo)
               ? null
-              : { releases: { totalCount: released.has(repo) ? 3 : 0 } },
+              : {
+                  releases: {
+                    // A draft alone is no release.
+                    nodes: [
+                      { isDraft: true },
+                      ...(released.has(repo) ? [{ isDraft: false }] : []),
+                    ],
+                  },
+                },
           ]),
         ),
       }),
@@ -230,6 +238,7 @@ test("the catalog says which projects have releases, asked in one request and ke
   const first = await service.catalog();
   expect(first.released).toEqual(["example-org/widgets"]);
   expect(first.releasedPending).toBe(false);
+  expect(first.releasedUnknown).toEqual([]);
   expect(github.batches).toEqual([first.repositories]);
   await service.catalog();
   expect(github.batches).toHaveLength(1);
@@ -270,6 +279,36 @@ test("a slow release check is pending, never waited out", async () => {
     released: ["example-org/widgets"],
     releasedPending: false,
   });
+  service.close();
+});
+
+test("a failed release check says so, keeps the batches that answered and is asked again", async () => {
+  const many = Array.from({ length: 101 }, (_, index) =>
+    open(`example-org/p-${String(index).padStart(3, "0")}`),
+  );
+  const github = releasesOf(new Set([many[0]!.repo, many[100]!.repo]));
+  const { service, advance } = setup(
+    (argv, timeout) => {
+      github.fail(github.batches.length === 1);
+      return github.run(argv, timeout);
+    },
+    undefined,
+    { projects: many, pending: 0, omitted: 0 },
+  );
+  expect(await service.catalog()).toMatchObject({
+    released: [many[0]!.repo],
+    releasedPending: false,
+    releasedUnknown: [many[100]!.repo],
+  });
+  // Not hammered; asked again after a minute, for that one alone.
+  await service.catalog();
+  expect(github.batches).toHaveLength(2);
+  advance(L.refreshMs);
+  expect(await service.catalog()).toMatchObject({
+    released: [many[0]!.repo, many[100]!.repo],
+    releasedUnknown: [],
+  });
+  expect(github.batches[2]).toEqual([many[100]!.repo]);
   service.close();
 });
 

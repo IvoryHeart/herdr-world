@@ -76,6 +76,9 @@ export class ShipyardService {
       observedAt: this.#now(),
       repositories: names,
       released: names.filter((repo) => this.#released.get(repo)?.has),
+      releasedUnknown: this.#source().enabled
+        ? names.filter((repo) => !this.#released.has(repo))
+        : [],
       releasedPending:
         this.#releasedRead !== null &&
         names.some((repo) => !this.#released.has(repo)),
@@ -118,10 +121,7 @@ export class ShipyardService {
         )
           return;
         this.#releasedRead = null;
-        if (!answer) {
-          this.#releasedFailedAt = this.#now();
-          return;
-        }
+        if (answer.size < due.length) this.#releasedFailedAt = this.#now();
         for (const [repo, has] of answer) {
           this.#released.delete(repo);
           this.#released.set(repo, { at: this.#now(), has });

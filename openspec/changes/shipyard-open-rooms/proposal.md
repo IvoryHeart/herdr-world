@@ -32,7 +32,8 @@ no new stored data.
 
 ## Impact
 
-`GET /api/world/shipyard` gains `released`, `releasedPending` and, per project,
+`GET /api/world/shipyard` gains `released`, `releasedPending`,
+`releasedUnknown` and, per project,
 `within` and `problem`; `POST /api/world/shipyard/refresh` without `repo` reads
 unresolved folders again. The memory catalog's project IDs are no longer room
 IDs; `room_projects` maps rooms to them and list/search accept `project_id`.

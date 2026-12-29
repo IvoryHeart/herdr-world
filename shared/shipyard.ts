@@ -187,6 +187,11 @@ export type ShipyardCatalog = {
   released: string[];
   /** Whether GitHub is still being asked for `released`; ask again shortly. */
   releasedPending: boolean;
+  /**
+   * Repositories GitHub has not said this about. When not pending, the check
+   * failed: a client finds out by reading their pipelines instead.
+   */
+  releasedUnknown: string[];
   /** Every open project read; one without a repository says its problem. */
   projects: ShipyardProject[];
   /** Open folders still being read; ask again shortly. */

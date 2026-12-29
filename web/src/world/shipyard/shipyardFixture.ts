@@ -258,6 +258,7 @@ export function shipyardFixtureCatalog(
         ? []
         : repositories.filter((repo) => repo !== FIXTURE_UNRELEASED),
     releasedPending: false,
+    releasedUnknown: [],
     projects:
       mode === "empty"
         ? []
