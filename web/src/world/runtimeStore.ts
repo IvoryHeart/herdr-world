@@ -4,6 +4,7 @@ import type { VaultStatus } from "../../../shared/worldVault";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
+import type { UsagePriceStatus } from "../../../shared/usagePrices";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import {
   unreachedAuthority,
@@ -178,6 +179,8 @@ export type WorldRuntimeState = {
   networkAccess?: PublishedNetworkAccess;
   /** World's vault: its key's place and the secrets' names (shared/worldVault.ts). */
   vault?: VaultStatus;
+  /** What usage estimates are priced with (shared/usagePrices.ts). */
+  usagePrices?: UsagePriceStatus;
   error: string | null;
 };
 

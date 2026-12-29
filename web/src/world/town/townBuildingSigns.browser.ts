@@ -84,7 +84,7 @@ export async function checkTownBuildingSigns(
   check(Boolean(stale), "the cold fixture lost its failed cached host");
   if (!stale) return;
   check(
-    stale.textContent?.includes("Disconnected") === true &&
+    stale.textContent?.includes("Can't reach") === true &&
       stale.querySelector('button[aria-label^="Reconnect "]') !== null,
     "failed building sign lost its explicit recovery control",
   );

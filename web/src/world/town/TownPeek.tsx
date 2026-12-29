@@ -24,6 +24,7 @@ import { CorePinButton } from "../CorePin";
 import { ContextFillBar } from "../../components/ContextFillBar";
 import { useAgentContextFill } from "../agentContextFill";
 import { AgentUsageLine } from "../usage/AgentUsageLine";
+import { HostConnectionNotice } from "../HostConnectionNotice";
 import { ColorSwatchButton } from "../../components/ColorSwatch";
 import {
   TERMINAL_COLOR_PALETTE,
@@ -201,6 +202,12 @@ export function TownPeek({
             ) : null}{" "}
             {where}
           </small>
+          {agent.stale ? (
+            <HostConnectionNotice
+              compact
+              connectionId={agent.currentPaneRef.connectionId}
+            />
+          ) : null}
         </div>
         {deskColor ? (
           <ColorSwatchButton

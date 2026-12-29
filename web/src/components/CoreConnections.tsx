@@ -363,8 +363,25 @@ export function CoreConnectionCards({
               >
                 {pending === `test-${connection.id}` ? "Testing..." : "Test"}
               </button>
-              {connection.state === "disconnected" ||
-              connection.state === "error" ? (
+              {connection.state === "error" ||
+              connection.state === "reconnecting" ? (
+                // Try it now and reset the backoff (#1869).
+                <button
+                  type="button"
+                  disabled={!!pending}
+                  onClick={() =>
+                    act(
+                      `try-${connection.id}`,
+                      "connections.reconnect_host",
+                      connection.id,
+                      "Trying it now.",
+                    )
+                  }
+                >
+                  Reconnect
+                </button>
+              ) : null}
+              {connection.state === "disconnected" ? (
                 <button
                   type="button"
                   disabled={!!pending}
@@ -379,7 +396,7 @@ export function CoreConnectionCards({
                 >
                   Connect
                 </button>
-              ) : (
+              ) : connection.state === "error" ? null : (
                 <button
                   type="button"
                   disabled={!!pending}

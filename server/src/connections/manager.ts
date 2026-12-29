@@ -36,6 +36,8 @@ type ConnectionEntry<Runtime extends ConnectionRuntime> = {
   generation: number;
   state: ConnectionState;
   error?: { message: string };
+  /** Wall time of the next automatic attempt while reconnecting (#1869). */
+  retryAt?: number;
   runtime: Runtime | null;
   startToken: symbol | null;
   startTask: Promise<void> | null;
@@ -181,7 +183,11 @@ export class ConnectionManager<
     return this.toStatus(this.requireEntry(connectionId));
   }
 
-  markReconnecting(connectionId: ConnectionId, error: unknown): boolean {
+  markReconnecting(
+    connectionId: ConnectionId,
+    error: unknown,
+    retryAt?: number,
+  ): boolean {
     const entry = this.requireEntry(connectionId);
     if (
       this.stopAllTask ||
@@ -192,6 +198,7 @@ export class ConnectionManager<
     }
     entry.state = "reconnecting";
     entry.error = { message: sanitizeConnectionError(error) };
+    entry.retryAt = retryAt;
     this.publish(entry);
     return true;
   }
@@ -350,6 +357,7 @@ export class ConnectionManager<
       entry.generation = generation;
       entry.state = "connecting";
       entry.error = undefined;
+      entry.retryAt = undefined;
       let runtime!: Runtime;
       const context: ConnectionRuntimeContext = {
         generation,
@@ -359,6 +367,7 @@ export class ConnectionManager<
           entry.generation += 1;
           entry.state = options?.reconnecting ? "reconnecting" : "error";
           entry.error = { message: sanitizeConnectionError(error) };
+          entry.retryAt = undefined;
           this.publish(entry);
         },
       };
@@ -580,6 +589,8 @@ export class ConnectionManager<
       generation: entry.generation,
     };
     if (entry.error) status.error = { ...entry.error };
+    if (entry.state === "reconnecting" && entry.retryAt !== undefined)
+      status.retry_at = entry.retryAt;
     return status;
   }
 

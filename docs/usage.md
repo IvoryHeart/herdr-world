@@ -360,30 +360,37 @@ data. Seven days is twice today's usage, and all estimates use the same
 synthetic price table. No live usage read supplies these figures. Remove
 `scene=town-scale` and reload to return to the connected hosts and their usage.
 
-## Optional local price table
+## Prices
 
-In the instance's settings `custom` object, `world_usage_prices_v1` may contain
-an operator-maintained exact-model price table. Rates are USD per million tokens
-for the four disjoint categories; this example uses synthetic models and rates:
+Estimated dollars use one price list, in this order per model:
 
-```json
-{
-  "world_usage_prices_v1": {
-    "version": "example-2026-11",
-    "models": {
-      "example-model": {"input": 2, "cache_read": 0.2, "cache_write": 2.5, "output": 10}
-    }
-  }
-}
-```
+1. **Your own rates**, set in Settings → Integrations → Usage prices (City
+   hall's expenses board links there from its (i) button). Rates are USD per
+   million tokens for input, cache read, cache write and output. An older
+   `world_usage_prices_v1` entry in the settings `custom` object still works
+   until rates are saved in Settings, which then replace it.
+2. **The daily price list**, when switched on in the same page: once a day
+   World downloads LiteLLM's public price file from GitHub (a fixed address,
+   no credentials, nothing about you sent). It is off by default; leave it off
+   to stay offline. A download is limited to 16 MiB and 60 seconds and must be
+   a price list naming Claude or GPT models. A failed download keeps the last
+   good list and says when it failed; it is tried again after an hour. The
+   kept list is `usage-prices.json` in the data folder.
+3. **The built-in list**, shipped with each release from the same public file,
+   so a fresh World shows estimated dollars at once.
 
-World estimates each row with that version of the table. There is no implicit
-model alias or current-price lookup. Missing/invalid tables and unknown models
-leave estimated cost null while retaining tokens. Aggregate estimated cost is
-null if any included row is unpriced; `unpriced_records` explains the gap.
-This estimates token consumption at supplied rates, not subscription charges,
-discounts, taxes, invoices or the amount a provider will bill. Updating a table
-reprices the retained observations and reports the new version.
+A model is looked up as recorded, in lower case, without a provider prefix and
+without a trailing release date. Unknown models leave estimated cost null
+while retaining tokens; aggregate estimated cost is null if any included row
+is unpriced, and `unpriced_records` explains the gap. Each row reports the
+price table version it was estimated with; changing prices reprices the
+retained observations. City hall, the usage CLI (`Prices:` line) and Settings
+show the same list and its date.
+
+These are estimates at API prices, never a provider's reported cost, and the
+two are never added. On a flat plan (Claude Max, ChatGPT Pro) the dollars are
+what this use would cost at API prices, not what you pay. Discounts, taxes and
+invoices are not included.
 
 ## Privacy, limits and lifetime
 

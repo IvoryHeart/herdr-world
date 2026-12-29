@@ -89,6 +89,21 @@ export function worldLs(snapshot: WorldSnapshotResult) {
       ...(connection.authority
         ? { host_state: connection.authority.state }
         : {}),
+      // A host that is not connected: when World tries again, why, and
+      // whether Reconnect can try it now, as every view shows it (#1869).
+      ...(connection.authority && connection.authority.state !== "ready"
+        ? {
+            host_connection: {
+              ...(connection.authority.retry_at !== undefined
+                ? { retry_at: connection.authority.retry_at }
+                : {}),
+              ...(connection.authority.reason
+                ? { reason: connection.authority.reason }
+                : {}),
+              reconnect: connection.authority.reconnect === true,
+            },
+          }
+        : {}),
       ...(agentOrderOf(agentOrder, id).length
         ? { agent_order: agentOrderOf(agentOrder, id) }
         : {}),

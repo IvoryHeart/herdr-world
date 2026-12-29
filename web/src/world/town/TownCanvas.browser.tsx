@@ -467,6 +467,12 @@ function topology(seed: number): Topology {
       state: "error",
       stale: true,
       actionable: false,
+      // What World publishes for a saved host in error (#1869).
+      authority: {
+        state: "offline-stale",
+        reason: "Synthetic tunnel failure",
+        reconnect: true,
+      },
     });
   }
   return { connections, agentPanes };
@@ -761,6 +767,7 @@ const publishedConnections = () =>
     snapshot_generation: connection.snapshotGeneration,
     stale: connection.stale,
     actionable: connection.actionable,
+    ...(connection.authority ? { authority: connection.authority } : {}),
     snapshot: connection.snapshot && {
       workspaces: connection.snapshot.workspaces.map((row) => ({ ...row })),
       tabs: connection.snapshot.tabs.map((row) => ({ ...row })),

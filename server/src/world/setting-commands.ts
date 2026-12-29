@@ -28,6 +28,14 @@ import {
   AGENT_ORDER_SETTING_KEY,
   parseAgentOrderSetting,
 } from "../../../shared/worldAgentOrder";
+import {
+  parseUsagePriceRatesSetting,
+  parseUsagePriceRefresh,
+  USAGE_PRICE_RATES_SETTING_KEY,
+  USAGE_PRICE_REFRESH_SETTING_KEY,
+  type UsagePriceRatesSetting,
+  type UsagePriceRefresh,
+} from "../../../shared/usagePrices";
 
 type SettingCommandOf<Key extends string, Value> = {
   id: string;
@@ -41,7 +49,12 @@ type SettingCommandOf<Key extends string, Value> = {
 export type SettingCommandInput =
   | SettingCommandOf<typeof RUNTIME_GROUPING_SETTING_KEY, RuntimeGrouping>
   | SettingCommandOf<typeof AGENT_ORDER_SETTING_KEY, string[]>
-  | SettingCommandOf<typeof NETWORK_ACCESS_SETTING_KEY, boolean>;
+  | SettingCommandOf<typeof NETWORK_ACCESS_SETTING_KEY, boolean>
+  | SettingCommandOf<
+      typeof USAGE_PRICE_RATES_SETTING_KEY,
+      UsagePriceRatesSetting
+    >
+  | SettingCommandOf<typeof USAGE_PRICE_REFRESH_SETTING_KEY, UsagePriceRefresh>;
 
 /** Each setting a command may change, with its value's parser. */
 const SETTINGS: Record<
@@ -51,9 +64,13 @@ const SETTINGS: Record<
   [RUNTIME_GROUPING_SETTING_KEY]: parseRuntimeGrouping,
   [AGENT_ORDER_SETTING_KEY]: parseAgentOrderSetting,
   [NETWORK_ACCESS_SETTING_KEY]: parseNetworkAccessSetting,
+  // Usage prices (#1890): your own rates and the daily price download.
+  [USAGE_PRICE_RATES_SETTING_KEY]: parseUsagePriceRatesSetting,
+  [USAGE_PRICE_REFRESH_SETTING_KEY]: parseUsagePriceRefresh,
 };
 
 const ORDER_CHANGED = "The agent order changed since you looked; look again.";
+const RATES_CHANGED = "Your own prices changed since you looked; look again.";
 const SETTING_CHANGED = "The setting changed since; look again.";
 
 /** A setting's value as its command takes it, or null when it is none. */
@@ -136,6 +153,14 @@ function changeOf(record: SettingCommandRecord) {
   }
   if (record.entity.key === NETWORK_ACCESS_SETTING_KEY)
     return `Let devices on my network connect ${record.value ? "on" : "off"}`;
+  if (record.entity.key === USAGE_PRICE_RATES_SETTING_KEY) {
+    const count = Object.keys(
+      (record.value as UsagePriceRatesSetting).models,
+    ).length;
+    return `Own prices (${count} model${count === 1 ? "" : "s"})`;
+  }
+  if (record.entity.key === USAGE_PRICE_REFRESH_SETTING_KEY)
+    return `Daily price download ${record.value as UsagePriceRefresh}`;
   return `Group runtimes ${named(record.before)} → ${NAMES[record.value as RuntimeGrouping]}`;
 }
 
@@ -240,12 +265,16 @@ export function createSettingCommands(deps: {
     // An order is written whole, so one based on an order that has changed
     // since would undo the other change: World refuses it unrecorded, as it
     // refuses an undo of a setting changed since (world-one-object 13.1).
+    // Your own prices are written whole too; a hand-edited value World
+    // cannot read counts as none, as views show it.
     const order = input.entity.key === AGENT_ORDER_SETTING_KEY;
-    if ((order || exact) && !same(before, input.expected))
+    const rates = input.entity.key === USAGE_PRICE_RATES_SETTING_KEY;
+    const shown = rates ? parseUsagePriceRatesSetting(before) : before;
+    if ((order || rates || exact) && !same(shown, input.expected))
       return {
         ...accepted,
         state: "failed",
-        detail: order ? ORDER_CHANGED : SETTING_CHANGED,
+        detail: order ? ORDER_CHANGED : rates ? RATES_CHANGED : SETTING_CHANGED,
       };
     try {
       await deps.record(accepted);

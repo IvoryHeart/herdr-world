@@ -4,6 +4,7 @@ import type {
   UsageSource,
   UsageTokens,
 } from "./usage";
+import type { UsagePriceStatus } from "./usagePrices";
 
 export const USAGE_ANALYTICS_GROUPS = [
   "agent",
@@ -368,6 +369,8 @@ export type WorldUsageAnalytics = {
   projects: UsageProject[];
   sources: UsageSource[];
   limits: UsageLimit[];
+  /** What the estimates were priced with; absent from older services. */
+  prices?: UsagePriceStatus;
   /**
    * Agents at work now by harness: World's one count (shared/agentStatus.ts
    * `publishedAtWork`), the same the Observatory's lights and boards show,

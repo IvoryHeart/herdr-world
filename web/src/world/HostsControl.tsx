@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Server } from "lucide-react";
 import { ConnectionManagerDialog } from "../components/ConnectionSwitcher";
@@ -8,7 +8,13 @@ import {
   PopoverTrigger,
 } from "../components/ui/popover";
 import type { HostsFilter } from "./hostsFilter";
-import { hostGroupCount, hostGroupRows, type WorldHost } from "../worldHosts";
+import {
+  hostGroupCount,
+  hostGroupRows,
+  runtimeTag,
+  type WorldHost,
+} from "../worldHosts";
+import { HostConnectionNotice } from "./HostConnectionNotice";
 import type { HostGrouping } from "../../../shared/hostGrouping";
 import { useHostGrouping } from "./useHostGroups";
 import { useViewControlRequest } from "../settings/viewControls";
@@ -83,32 +89,54 @@ export function HostsFilterOptions({
         All hosts
       </button>
       {hostGroupRows(connections, grouping).map((machine) => (
-        <label key={machine.key}>
-          <input
-            type="checkbox"
-            aria-label={machine.label}
-            checked={ids === null || machine.ids.some((id) => ids.includes(id))}
-            onChange={(event) => {
-              const selected =
-                ids === null ? connections.map((host) => host.id) : [...ids];
-              onChange(
-                event.target.checked
-                  ? [...new Set([...selected, ...machine.ids])]
-                  : selected.filter((id) => !machine.ids.includes(id)),
-              );
-            }}
-          />
-          <span className="world-hosts-row">
-            <span>
-              {machine.label} · {machine.status}
+        <Fragment key={machine.key}>
+          <label>
+            <input
+              type="checkbox"
+              aria-label={machine.label}
+              checked={
+                ids === null || machine.ids.some((id) => ids.includes(id))
+              }
+              onChange={(event) => {
+                const selected =
+                  ids === null ? connections.map((host) => host.id) : [...ids];
+                onChange(
+                  event.target.checked
+                    ? [...new Set([...selected, ...machine.ids])]
+                    : selected.filter((id) => !machine.ids.includes(id)),
+                );
+              }}
+            />
+            <span className="world-hosts-row">
+              <span>
+                {machine.label} · {machine.status}
+              </span>
+              {machine.runtimes.length ? (
+                <small className="world-hosts-runtimes">
+                  {machine.runtimes.join(", ")}
+                </small>
+              ) : null}
             </span>
-            {machine.runtimes.length ? (
-              <small className="world-hosts-runtimes">
-                {machine.runtimes.join(", ")}
-              </small>
-            ) : null}
-          </span>
-        </label>
+          </label>
+          {/* Each runtime World publishes as reconnecting or down shows the
+            one connection-state notice with its next try and Reconnect
+            (#1869); a connected one shows nothing more. */}
+          {machine.ids.map((id) => {
+            const runtime = connections.find((host) => host.id === id)?.runtime;
+            return (
+              <HostConnectionNotice
+                key={id}
+                connectionId={id}
+                hostLabel={
+                  machine.ids.length > 1 && runtime
+                    ? `${machine.label} (${runtimeTag(runtime)})`
+                    : machine.label
+                }
+                compact
+              />
+            );
+          })}
+        </Fragment>
       ))}
       {!connections.length ? (
         <p>Add a connection profile to observe hosts.</p>

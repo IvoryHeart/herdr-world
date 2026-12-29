@@ -286,3 +286,80 @@ test("an agent order is stored whole; one based on a changed order is refused un
     "record stored",
   ]);
 });
+
+const ownRates = (input: number) => ({
+  models: {
+    "synthetic-model": {
+      input,
+      output: input * 5,
+      cache_read: input / 10,
+      cache_write: input,
+    },
+  },
+});
+
+test("usage price commands carry your own rates whole and the daily download as on or off", async () => {
+  const save = {
+    id: "cmd-rates",
+    entity: { kind: "setting", key: "usagePriceRates" },
+    field: "value",
+    expected: ownRates(1),
+    value: ownRates(2),
+  } as const;
+  expect(parseSettingCommand(save)).toEqual(save);
+  for (const wrong of [
+    {
+      ...save,
+      value: { models: { "bad name": ownRates(1).models["synthetic-model"] } },
+    },
+    {
+      ...save,
+      value: {
+        models: { m: { input: -1, output: 0, cache_read: 0, cache_write: 0 } },
+      },
+    },
+    { ...save, value: { models: { m: { input: 1 } } } },
+    { ...save, value: ownRates(2e6) },
+  ])
+    expect(() => parseSettingCommand(wrong)).toThrow(
+      "invalid World setting command",
+    );
+  const { settings, records, held } = commands(
+    async (value, before) => ({ before, value }),
+    { held: ownRates(1) },
+  );
+  const stored = await settings.submit(parseSettingCommand(save)!);
+  expect(stored).toMatchObject({ state: "stored", observed: ownRates(2) });
+  expect(settingCommandSummary(stored)).toBe("Own prices (1 model)");
+  // Saved again from a stale view: refused, as an agent order would be.
+  const stale = await settings.submit(
+    parseSettingCommand({
+      ...save,
+      id: "cmd-rates-stale",
+      value: ownRates(3),
+    })!,
+  );
+  expect(stale).toMatchObject({
+    state: "failed",
+    detail: "Your own prices changed since you looked; look again.",
+  });
+  expect(held()).toEqual(ownRates(2));
+  expect(records.map(({ id }) => id)).toEqual(["cmd-rates"]);
+
+  const refresh = {
+    id: "cmd-refresh",
+    entity: { kind: "setting", key: "usagePriceRefresh" },
+    field: "value",
+    expected: "off",
+    value: "on",
+  } as const;
+  expect(parseSettingCommand(refresh)).toEqual(refresh);
+  expect(() => parseSettingCommand({ ...refresh, value: "daily" })).toThrow(
+    "invalid World setting command",
+  );
+  const toggled = commands(async (value, before) => ({ before, value }), {
+    held: "off",
+  });
+  const on = await toggled.settings.submit(parseSettingCommand(refresh)!);
+  expect(settingCommandSummary(on)).toBe("Daily price download on");
+});

@@ -61,6 +61,11 @@ export function handleConnectionsCliEndpoint(
             host: await deps.profiles.hosts.connect(params.host_id),
             snapshot: await deps.snapshot?.(),
           };
+        } else if (request?.command === "reconnect") {
+          result = {
+            host: await deps.profiles.hosts.reconnect(params.host_id),
+            snapshot: await deps.snapshot?.(),
+          };
         } else if (request?.command === "list") {
           result = {
             default_connection_id: deps.profiles.defaultId(),

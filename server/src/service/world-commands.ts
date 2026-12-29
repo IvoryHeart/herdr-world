@@ -15,6 +15,7 @@ import {
   observatorySectionCounts,
 } from "../world/observatory-sections";
 import type { UsageLimit } from "../../../shared/usage";
+import type { UsagePriceStatus } from "../../../shared/usagePrices";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
@@ -209,6 +210,11 @@ export function composeWorldPublication(
     usage?(): {
       lastLimits(): { at: number; limits: readonly UsageLimit[] } | null;
       onLimits(listener: () => void): () => void;
+      /** The prices estimates use (server/src/usage/price-book.ts). */
+      prices?: {
+        status(): Promise<UsagePriceStatus>;
+        onChange(listener: () => void): () => void;
+      };
     } | null;
   },
 ) {
@@ -285,8 +291,21 @@ export function composeWorldPublication(
     observatoryKey = observatoryCountsKey(counts);
     return counts;
   };
+  /** The price status, published so every view shows the same (#1890). */
+  let pricesHeard = false;
+  const usagePrices = async () => {
+    const prices = deps.usage?.()?.prices;
+    if (!prices) return null;
+    if (!pricesHeard) {
+      pricesHeard = true;
+      // A finished download changes the status; publish it at once.
+      prices.onChange(publishWorld);
+    }
+    return prices.status().catch(() => null);
+  };
   deps.snapshots.publishWith({
     values: async () => {
+      const usage_prices = await usagePrices();
       const apartments = deps.apartments?.()?.counts() ?? null;
       const file_reach: PublishedHostReach[] = [];
       const core = deps.core?.();
@@ -346,6 +365,7 @@ export function composeWorldPublication(
         // Apartments' counts by harness, so the sign, Board's hub and the
         // blocks show one count (shared/apartmentBlocks.ts).
         ...(apartments ? { apartments } : {}),
+        ...(usage_prices ? { usage_prices } : {}),
       };
     },
     derive: (published, connections) => {

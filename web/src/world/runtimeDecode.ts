@@ -11,6 +11,7 @@ import {
 import { parseWorldPullRequests } from "../../../shared/worldPullRequests";
 import { parseWorldHarnesses } from "../../../shared/hostHarnesses";
 import { parseTownSections } from "../../../shared/townSections";
+import { parseUsagePriceStatus } from "../../../shared/usagePrices";
 import { parseWorldProfiles } from "../../../shared/worldProfiles";
 import type { ConnectionLifecycleState } from "../api";
 import type { Pane, PaneLayout, Tab, Workspace } from "../types";
@@ -112,6 +113,13 @@ function parseAuthority(value: unknown): WorldHostAuthority | undefined {
   }
   return {
     state: item.state as WorldHostAuthority["state"],
+    ...(typeof item.retry_at === "number" && Number.isFinite(item.retry_at)
+      ? { retry_at: item.retry_at }
+      : {}),
+    ...(typeof item.reason === "string" && item.reason
+      ? { reason: item.reason.slice(0, 300) }
+      : {}),
+    ...(item.reconnect === true ? { reconnect: true as const } : {}),
     ...(typeof item.view_only === "string"
       ? { view_only: item.view_only }
       : {}),
@@ -379,6 +387,7 @@ export function parseWorldSnapshotResult(
   const apartments = parseWorldApartmentCounts(item.apartments);
   const harnesses = parseWorldHarnesses(item.harnesses);
   const sections = parseTownSections(item.sections);
+  const usagePrices = parseUsagePriceStatus(item.usage_prices);
   // Kept as published; Chat checks each record when it reads them
   // (agentShares.ts), so first paint carries no share parser.
   const shares = Array.isArray(item.shares) ? item.shares : undefined;
@@ -416,6 +425,7 @@ export function parseWorldSnapshotResult(
     ...(shares ? { shares } : {}),
     ...(networkAccess ? { networkAccess } : {}),
     ...(vault ? { vault } : {}),
+    ...(usagePrices ? { usagePrices } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }
@@ -448,7 +458,8 @@ export function keepPublished(
       | "sections"
       | "shares"
       | "networkAccess"
-      | "vault",
+      | "vault"
+      | "usagePrices",
   >(
     key: K,
   ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
@@ -468,6 +479,7 @@ export function keepPublished(
     shares: keep("shares"),
     networkAccess: keep("networkAccess"),
     vault: keep("vault"),
+    usagePrices: keep("usagePrices"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
 }
@@ -489,4 +501,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.shares === before.shares &&
   next.networkAccess === before.networkAccess &&
   next.vault === before.vault &&
+  next.usagePrices === before.usagePrices &&
   next.sections === before.sections;
