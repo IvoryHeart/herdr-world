@@ -7,6 +7,11 @@
 See your coding agents, answer their questions and review their work from a
 browser or phone. World connects to local and SSH hosts and shows them together.
 
+<p align="center">
+  <a href="https://herdr.world/film/"><img src="./docs/images/herdr-world-film.jpg" alt="Play the Herdr World film: a pixel-art town with a post office, a red bus and an office of coding agents" width="720" /></a><br />
+  <a href="https://herdr.world/film/">Watch: Promoted to CEO, 110 s</a>
+</p>
+
 Chat with us on [Discord](https://discord.gg/7E82afgBTQ) · Ask questions in [Discussions](https://github.com/IvoryHeart/herdr-world/discussions).
 
 ## Runtimes
