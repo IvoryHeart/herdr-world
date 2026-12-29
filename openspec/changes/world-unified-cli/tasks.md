@@ -36,5 +36,5 @@
 ## Later (own changes)
 
 - [ ] 4 Agents on computers without World (#1647's line), `agent wait --children`, Town master guide
-- [ ] 5 Rules, crews and packs: `explain`, `press`, `pause`, `resume`, `pack`; crews as designed here: `crew start`, `agent start --seat`, `seat:CREW/SEAT` names, the refusals, and the launch hook installed through harness integration (with a `world-harness-integration` delta)
+- [ ] 5 Rules, crews and packs: `explain`, `press`, `pause`, `resume`, `pack`; crews as designed here: `crew start`, `agent start --seat`, `seat:CREW/SEAT` names and the refusals; the crew queue, retries, pacing and wake rule in World's tick, retiring the terminal-run crew loop; packs with rules and seats only (`pack check` refuses loops, timers and scripts); the three-part harness adapter (wake in, report out, launch guard) for every supported harness, each part's support in `shared/harnessRegistry.ts` and marked supported only after its isolated check, installed by `harness connect` (with a `world-harness-integration` delta)
 - [ ] 6 World sync, then `ask --to` an agent in another World

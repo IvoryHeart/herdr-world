@@ -8,7 +8,8 @@ Contract: the active [world-unified-cli](../../changes/world-unified-cli/specs/w
 - Browser (Town, Desk, Board, Spaces, Needs you): step 2 owner-grant requests appear in Needs you; step 3 shows assignments and late marks on the giver's and taker's desks, results for a seat without a live holder in Needs you, and the Deliver button. All read from `world.snapshot`.
 - herdr-app view (Herdr desktop app over a core's `herdr-app` document): `agent start` in a core room places the desk in that document like the browser's Start; `set`/`move` use the same versioned intents. Assignments are not shown there; a wake is visible as terminal input.
 - Skills: the World skill for every harness (`herdr-world --skill`) is generated from the verb list in step 2 and teaches Talk, `ls`, `show`, `set` and `agent`; the Town master guide follows in step 4; step 5 adds the crew handover commands (`crew start`, `agent start --seat`, `crew queue`).
-- Launch hook (step 5): installed by `harness connect`/`sync` into each harness that can run a pre-tool hook, chained with the user's hooks; asks World and refuses launches around World from a crew seat. Harnesses that cannot run one are marked not supported in the registry.
+- Crew loop (step 5): the queue, who is owed what, retries, pacing and the wake rule run in World's one tick (injected scheduler, outbox effects), replacing the terminal-run crew loop. Packs carry rules and seats only; `pack check` refuses loops, timers and scripts.
+- Harness adapters (step 5): a three-part adapter per supported harness beside the skill, installed by `harness connect`/`sync`, chained with the user's hooks: wake in (the harness's inbox, hook or notify; typed delivery with the occupant check as fallback), report out (stop hook asks World; otherwise `result` through the skill), launch guard (refuses launches around World from a crew seat; fails closed when World is unreachable). `harness ls` shows each part's state per harness; a seat needs a current launch guard.
 - Old names and old address forms (`pane:`, bare names, plain `me`): notice in the rename release R, exit 2 naming the new command in R+1, gone in R+2; the updater, install script and Homebrew scripts switch to the new names in the same PR.
 
 **Code:**
@@ -21,7 +22,8 @@ Contract: the active [world-unified-cli](../../changes/world-unified-cli/specs/w
 - `shared/worldNames.ts`, `shared/groups.ts` (published names; today's old Pod `agent://CONNECTION/NAME` form, rewritten by #1647), `server/src/world/world-cli-groups.ts` (today's target parsing).
 - `server/src/cli/update-finish.ts`, `scripts/install-herdr-world.sh`, `scripts/homebrew-herdr-bootstrap.sh`, `scripts/homebrew-launcher.sh` (callers of `herdr status|upgrade` and `integration sync`; switched in step 2).
 - `server/src/agent/chat-harnesses.ts` (every supported harness the agent verbs must cover).
-- `shared/harnessRegistry.ts`, `server/src/cli/integration-sync.ts` (step 5: per-harness launch hook support and its install, beside the skill and status-line tap).
+- `shared/harnessRegistry.ts`, `server/src/cli/integration-sync.ts` (step 5: per-harness, per-part adapter support and its install, beside the skill and status-line tap).
+- `server/src/world/attention-dispatch.ts` and the outbox (`server/src/storage/world-schema.ts`): where step 3's wake and step 5's tick actions run as recorded effects.
 - `server/src/storage/world-schema.ts`, `server/src/storage/catalog.ts` (`results`, `outbox`; step 3's assignment record, pending owner approval).
 
 **Tests:**
@@ -40,4 +42,5 @@ Contract: the active [world-unified-cli](../../changes/world-unified-cli/specs/w
 - No view-side copy of assignments; `set` goes through `world.command`, never straight to the runtime.
 - A wake is news only for a new result occurrence; lateness is shown, not typed.
 - Acknowledgement is per occurrence: reading `blocked` never acknowledges a later `done`; the assignment state (`uncertain`/`open`/`closed`/`withdrawn`) is separate from reading.
-- The launch hook holds no rules; World decides. Crew seats fail closed when World is unreachable.
+- Adapters hold no rules, state or loop; World decides. Crew seats fail closed when World is unreachable, and a seat on a harness without a current launch guard is refused.
+- A harness adapter part is `supported` only after its isolated check with the real harness; until then the typed wake and `result` through the skill are the fallbacks.

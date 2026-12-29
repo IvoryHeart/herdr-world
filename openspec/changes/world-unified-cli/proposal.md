@@ -2,9 +2,9 @@
 
 Design only. Nothing in this change is built. Steps 1 to 3 below are ready to
 build once the design is merged; steps 4 to 6 are listed so the grammar leaves
-room for them, and get their own changes. Step 5's crew launches and launch
-hook are designed here already, because the owner asked for them to be a
-World mechanism rather than a rule.
+room for them, and get their own changes. Step 5's crew launches and harness
+adapters are designed here already, because the owner asked for them to be
+a World mechanism rather than a rule.
 
 ## Why
 
@@ -54,8 +54,13 @@ over and get the answer back without watching a screen.
   wakes twice, and a result also answers an uncertain handover.
 - **Crews through World, not a rule.** `crew start` and
   `agent start --seat seat:CREW/SEAT` are how a lead starts a crew or hands it
-  work; a launch hook installed through World's harness integration refuses
-  other launch routes from a crew seat. Designed here, built in step 5.
+  work. The crew's deterministic part (queue, who is owed what, retries,
+  pacing, the wake rule) runs once, in World's tick, and today's terminal-run
+  crew loop becomes part of it; crew types carry rules and seats only. World
+  ships a small adapter per supported harness beside the skill, installed by
+  `harness connect`: wake in, report out and a launch guard that refuses
+  other launch routes from a crew seat, each marked supported, planned or not
+  supported with the reason. Designed here, built in step 5.
 - **Later steps, listed only.** Agents on computers without World (#1647's
   line), rules and packs, World sync.
 - **Open questions** for the owner, each with a recommendation, in
@@ -75,7 +80,7 @@ over and get the answer back without watching a screen.
 None in this change. Delivering step 3 will add a delta to
 `ask-answer-delivery` only if the wake shares its stored rows rather than only
 its delivery checks; the design keeps them separate. Delivering step 5 adds a
-`world-harness-integration` delta for the launch hook.
+`world-harness-integration` delta for the harness adapters.
 
 ## Impact
 

@@ -350,7 +350,7 @@ the next wake once it settles.
 #### Scenario: Several results while idle
 
 - **WHEN** three results for one giver arrive while a wake is pending
-- **THEN** World SHALL type one line naming three results and SHALL NOT type three lines
+- **THEN** World SHALL deliver one wake naming three results and SHALL NOT deliver three
 
 #### Scenario: Click and tick race
 
@@ -449,34 +449,132 @@ NOT be refusals: they become Needs you requests.
 - **WHEN** a caller runs `agent start --seat` for a seat whose holder is live
 - **THEN** World SHALL refuse with exit 3 and name the holder, and SHALL NOT launch a second agent
 
-### Requirement: Launch hook installed through harness integration
+### Requirement: Crew coordination runs in World's tick
 
-World's harness integration SHALL install a launch hook into each supported
-harness that can run one before a tool call, through `harness connect` and
-`harness sync`, chained with the user's hooks and removed by `harness
-disconnect`; a harness that cannot SHALL be marked not supported with the
-reason. The hook SHALL hold no rules: it SHALL ask World and follow the
+The crew queue, who is owed what, retries, pacing and the wake rule SHALL run
+in World's one tick in the service, driven by the injected scheduler, never
+in a harness, adapter or crew type. The tick SHALL act when a fact it depends
+on changes or a recorded due time passes. Each action SHALL be an outbox
+effect with its own attempt ID. A refused effect SHALL be retried only after
+the fact that stopped it changes; an uncertain one SHALL NOT be retried.
+
+#### Scenario: Queue within the limits
+
+- **WHEN** a crew limited to two agents has three queued items and two free seats
+- **THEN** the tick SHALL hand two items to the seats as assignments and keep the third queued until a seat is free
+
+#### Scenario: Host offline
+
+- **WHEN** the tick cannot start a queued item because the seat's host is offline
+- **THEN** the item SHALL stay queued and SHALL be tried again when the host comes back, not on a timer
+
+#### Scenario: Restart during a hand-off
+
+- **WHEN** the service restarts after the tick recorded a hand-off but before its launch was sent
+- **THEN** the hand-off SHALL be sent once after the restart, and a launch that may have happened SHALL wait as uncertain, never be repeated
+
+### Requirement: Crew types carry rules and seats only
+
+A crew type (pack) SHALL carry seats (harness or profile, room, project,
+standing mandate) and rules as data the tick evaluates. It SHALL NOT carry a
+loop, timer, schedule or script; `pack check` and `pack add` SHALL refuse a
+pack that does, with exit 3, naming the file.
+
+#### Scenario: Pack with its own timer
+
+- **WHEN** an agent runs `pack check` on a pack folder that contains a script run every ten minutes
+- **THEN** World SHALL refuse with exit 3 and name that file
+
+### Requirement: Harness adapters installed through harness integration
+
+World SHALL ship a small adapter per supported harness beside the World skill,
+with three parts: wake in, report out and launch guard. `harness connect` and
+`harness sync` SHALL install it on each host where the harness runs, chained
+with the user's hooks; `harness disconnect` SHALL remove only World's. An
+adapter SHALL hold no rules, state or loop: it SHALL ask World and follow the
 answer.
 
-#### Scenario: Hook beside the user's hooks
+#### Scenario: Adapter beside the user's hooks
 
-- **WHEN** `harness sync` installs the launch hook where the user already has their own hook for the same event
+- **WHEN** `harness sync` installs an adapter part where the user already has their own hook for the same event
 - **THEN** both hooks SHALL run, and `harness disconnect` SHALL remove only World's
 
-### Requirement: Launch hook decisions
+### Requirement: Adapter support declared per harness and part
 
-World SHALL refuse a launch made around World (a runtime's own launch command
-or the harness's hidden subagent tool) by a crew seat's holder, naming the
-World command to use instead. It SHALL allow launches through World's verbs
-and launches by agents outside a crew. When World cannot be reached, the hook
-SHALL refuse launches from a crew seat and allow the rest.
+The harness registry SHALL declare each adapter part's support per harness:
+`supported` only after the part is checked with that harness in isolation,
+otherwise planned or not supported with the reason. `harness ls` and the
+guide SHALL show the three states per harness. Every harness in
+`server/src/agent/chat-harnesses.ts` SHALL have a declared state for each
+part.
+
+#### Scenario: Harness without a pre-tool hook
+
+- **WHEN** the operator runs `harness ls` and a supported harness has no known pre-tool hook
+- **THEN** its launch guard SHALL show not supported with the reason, and its wake in and report out SHALL show their fallbacks
+
+### Requirement: Wake in through the harness adapter
+
+Where the giver's harness has a supported wake-in part, World SHALL deliver a
+wake through it, without typing into the session's input, under the same
+claim and attempt ID as a typed wake. Otherwise World SHALL type the wake line
+with answer delivery's checks, including the occupant check.
+
+#### Scenario: Harness with a supported wake in
+
+- **WHEN** a result wakes a giver whose harness's wake-in part is supported
+- **THEN** World SHALL deliver the wake through the adapter once and SHALL NOT also type it
+
+#### Scenario: Harness without one
+
+- **WHEN** a result wakes a giver whose harness has no supported wake-in part
+- **THEN** World SHALL type the plain-text wake line after the occupant check
+
+### Requirement: Report out from the harness
+
+Where the taker's harness has a supported stop hook, the adapter SHALL ask
+World at each stop. If the taker holds an open assignment and reported nothing
+since the hand-over, World SHALL answer "report first" and, where the hook
+can keep the agent going, the agent SHALL be asked once to run `result`. A
+second stop without a result SHALL record one `blocked` occurrence, "stopped
+without a result". Otherwise the agent SHALL report with `result`.
+
+#### Scenario: Taker stops without reporting
+
+- **WHEN** a taker with an open assignment stops twice without running `result`, on a harness whose stop hook can keep the agent going
+- **THEN** the first stop SHALL ask it to report, and the second SHALL record one `blocked` occurrence that wakes the giver
+
+#### Scenario: Taker reported
+
+- **WHEN** a taker that ran `result --status done` for its task stops
+- **THEN** the adapter SHALL let it stop and World SHALL record nothing more
+
+### Requirement: Launch guard decisions
+
+The launch guard SHALL refuse a launch made around World (a runtime's own
+launch command or the harness's subagent tool) by a crew seat's holder,
+naming the World command to use instead. It SHALL allow launches through
+World's verbs and launches by agents outside a crew. When World cannot be
+reached, it SHALL refuse launches from a crew seat and allow the rest.
 
 #### Scenario: Crew agent launches around World
 
-- **WHEN** an agent holding a crew seat runs `herdr agent start` or its harness's hidden subagent tool
-- **THEN** the hook SHALL refuse the tool call with a message naming the `herdr-world agent start --seat` command to use
+- **WHEN** an agent holding a crew seat runs `herdr agent start` or its harness's subagent tool
+- **THEN** the guard SHALL refuse the tool call with a message naming the `herdr-world agent start --seat` command to use
 
 #### Scenario: World unreachable
 
 - **WHEN** World cannot be reached and an agent holding a crew seat tries to launch an agent
-- **THEN** the hook SHALL refuse the launch, and the same tool call from an agent outside a crew SHALL be allowed
+- **THEN** the guard SHALL refuse the launch, and the same tool call from an agent outside a crew SHALL be allowed
+
+### Requirement: Crew seats need a launch guard
+
+`crew start` and `agent start --seat` SHALL refuse, with exit 3 before any
+effect, a seat whose harness has no current launch guard on that host (not
+supported, not connected or outdated), naming `harness connect` or the
+reason. A missing wake-in or report-out part SHALL NOT block a seat.
+
+#### Scenario: Seat on a harness without a guard
+
+- **WHEN** a lead runs `crew start` for a crew type with a seat on a harness whose launch guard is not supported
+- **THEN** World SHALL refuse with exit 3, launch nothing, and name the reason

@@ -627,6 +627,11 @@ idle; a `blocked` result read, then `done` for the same task, wakes it again;
 a service restart loses nothing; a click and the tick racing send once;
 a new holder of the seat gets what the old one missed.
 
+From step 5, a giver whose harness has a supported wake-in adapter gets the
+wake through that adapter instead of typed input, under the same claim and
+attempt ID; every other harness keeps the typed line (see
+[Harness adapters](#harness-adapters)).
+
 ### What World publishes
 
 Assignments and pending wakes join the World object: derived on the service,
@@ -638,9 +643,12 @@ and the CLI (`ls assignments`, `show @me`), and covered by a case in
 
 Owner direction (12-29): a rule that asks an agent to remember how to launch
 a crew is not reliable. Starting a crew, or launching an agent into a crew,
-is a World mechanism: a CLI verb the World skill teaches, plus a harness hook
-that checks agent launches. This is designed here so steps 1 to 3 leave room
-for it; it is built in step 5 and needs step 3's `--task`.
+is a World mechanism: a CLI verb the World skill teaches, plus a small
+per-harness adapter that checks agent launches. A second decision (12-29)
+puts the crew's deterministic program inside World, not inside each harness:
+World ships the adapters next to the skill, and the loop itself runs once, in
+World. This is designed here so steps 1 to 3 leave room for it; it is built
+in step 5 and needs step 3's `--task`.
 
 ### The verbs
 
@@ -672,33 +680,115 @@ for it; it is built in step 5 and needs step 3's `--task`.
 The World skill teaches exactly these commands, generated from the verb list
 like the rest of its text.
 
-### The launch hook
+### One loop, in World's tick
 
-World's harness integration installs a **launch hook** into each harness that
-can run a hook before a tool call, the same way it installs the World skill
-and Claude's chained status line today: `harness connect` and `harness sync`
-install it, `harness disconnect` removes it, it is chained with the user's own
-hooks and never replaces them (world-harness-integration, "Coexistence with
-Herdr and the user"). Each harness's entry in `shared/harnessRegistry.ts`
-declares whether its harness can run such a hook; a harness that cannot is
-marked not supported with the reason, and the guide says so.
+The deterministic part of running a crew lives in World's one tick, never in
+a harness, an adapter or a crew type:
 
-The hook holds no rules of its own. It passes the tool call to World
-(`herdr-world` over the caller's verified identity) and does what World
-answers:
+- **The queue**: `crew queue` items wait in World. The tick hands the next
+  item to a free seat (`agent start --seat` or `agent send` with a task ID,
+  so it is an assignment like any other).
+- **Who is owed what**: step 3's assignments and result occurrences.
+- **Retries**: an effect that was refused or could not start (a seat busy, a
+  host offline) is tried again when the fact that stopped it changes (the
+  seat is freed, the host comes back), never on a timer of its own. A
+  possible send or launch (exit 7) is never retried; it waits for an
+  authorized decision.
+- **Pacing**: the owner-set limits (crews at once, agents per crew, which
+  projects) and one pending wake per seat. The tick never starts more than
+  the limits allow, and holds the rest in the queue.
+- **The wake rule**: step 3's, unchanged.
 
-- **Allow** a launch through World's own verbs (`agent start`, `crew start`).
-- **Refuse, naming the World command**, when an agent that holds a crew seat
-  launches an agent another way: a runtime's own tool (`herdr agent start`,
-  `hc` and the like) or the harness's hidden subagent tool. The refusal text
-  is the command to use instead, for example `use: herdr-world agent start
-  --seat seat:review/fixer "…"`.
-- **Allow** other launches by agents outside a crew, as in step 1.
+The tick is one loop in the service, driven by the injected scheduler. It
+runs when a published fact it depends on changes, or when a due time it
+recorded (a `--by`) passes; each action it takes is an outbox effect with its
+own attempt ID, so a restart resumes where it was and repeats nothing.
+`pause` stops it and `resume` starts it again. It is the same tick that
+presses Deliver in step 3.
 
-An agent World launched into a seat carries the seat in its launch
-environment, so the hook knows it is in a crew without asking World. When
-World cannot be reached, the hook refuses launches from a seat (fail closed)
-and allows the rest.
+Today's terminal-run crew loop (the separate herdr-crew dispatcher) becomes
+part of this tick, and is retired once the tick does its work: its queue
+becomes `crew queue`; its per-item runs become assignments and results; what
+it waits on (a pull request's checks, a reviewer's result) are facts World
+already observes and publishes; its prompts to the next seat become wakes;
+its limit on work in progress becomes the crew's owner-set limits.
+
+**Crew types (packs) carry rules and seats only.** A seat says which harness
+or profile, room and project it uses and what its standing mandate is; a rule
+is data the tick evaluates. A pack never ships a loop, a timer, a schedule or
+a script of its own: `pack check` refuses one that does, naming the file.
+
+### Harness adapters
+
+World ships a small **adapter** per harness next to the World skill. `harness
+connect` and `harness sync` install it on each host where the harness runs,
+`harness disconnect` removes it, it carries the same marker lines and version
+as the skill, and it is chained with the user's own hooks and never replaces
+them (world-harness-integration, "Coexistence with Herdr and the user"). An
+adapter holds no rules, no state and no loop: each part passes its event to
+World (`herdr-world`, over the caller's verified identity) and does what
+World answers. It has three parts:
+
+- **Wake in**: how World wakes that harness. Where the harness has a way to
+  hand a session a message without typing into its input (a hook, a
+  notification or an inbox), the wake goes through it, under the same claim
+  and attempt ID as step 3's wake. Otherwise World types the wake line with
+  answer delivery's checks, including the occupant check; that fallback works
+  for every harness World can already deliver an answer to.
+- **Report out**: how the harness tells World it finished or is blocked.
+  Where the harness has a hook that runs when the agent stops, the adapter
+  asks World at each stop. If the agent holds an open assignment and has
+  reported nothing since it was handed the work, World answers "report
+  first", and, where the hook can keep the agent going, the agent is asked
+  once to run `herdr-world result "…" --task ID --status
+  done|blocked|failed`. If it stops again without a result, World records
+  one `blocked` occurrence, "stopped without a result", which wakes the giver
+  like any news. Without a stop hook, the agent reports with `result` through
+  the skill, as today.
+- **Launch guard**: routes or checks agent launches. Before the harness runs
+  a tool that would launch an agent (a shell command such as `herdr agent
+  start` or `hc`, or the harness's own subagent tool), the guard asks World:
+  - **Allow** a launch through World's own verbs (`agent start`, `crew start`).
+  - **Refuse, naming the World command**, when an agent that holds a crew
+    seat launches another way. The refusal text is the command to use
+    instead, for example `use: herdr-world agent start --seat
+    seat:review/fixer "…"`.
+  - **Allow** other launches by agents outside a crew, as in step 1.
+
+  An agent World launched into a seat carries the seat in its launch
+  environment, so the guard knows it is in a crew without asking World. When
+  World cannot be reached, the guard refuses launches from a seat (fail
+  closed) and allows the rest.
+
+Each harness's entry in `shared/harnessRegistry.ts` declares each part's
+support as it already does for skills and MCP servers: `supported` only after
+the part is checked with that harness in isolation (scratch home, fake
+World), otherwise planned or not supported, with the reason. `harness ls`
+and the guide show the three states per harness. The first plan, from each
+harness's public documentation and World's earlier checks, for every
+supported harness in `server/src/agent/chat-harnesses.ts`:
+
+| Harness | Wake in | Report out | Launch guard |
+| --- | --- | --- | --- |
+| Claude Code | planned: its cross-session message inbox; typed until checked | planned: its `Stop` hook, which can keep the agent going | planned: a `PreToolUse` hook on its shell and subagent tools |
+| Codex | planned: `codex queue` for its thread (a preview feature); typed until checked | planned: its `notify` program, run after each turn | planned: its pre-tool hook, if it covers every shell call; not checked |
+| Pi | planned: a World extension (Pi 1.x); typed until then | planned: the same extension | planned: the same extension; not supported on Pi 0.87, which has no extensions |
+| OMP | planned: a World extension, as for Pi; typed until then | planned: the same extension | planned: the same extension |
+| Kimi | typed delivery | `result` through the skill | not supported: World knows no pre-tool hook for Kimi yet |
+| Grok | typed delivery | `result` through the skill | not supported: World knows no pre-tool hook for Grok yet |
+| Muse | typed delivery | `result` through the skill | not supported: World knows no pre-tool hook for Muse yet |
+| Antigravity | typed delivery | `result` through the skill | not supported: World knows no pre-tool hook for Antigravity yet |
+
+A row moves to `supported` only with its isolated check, in the step that
+builds it. A harness that later documents a hook moves from not supported to
+planned the same way.
+
+A crew seat needs a current launch guard: `crew start` and `agent start
+--seat` refuse a seat whose harness has none on that host (not supported,
+not connected or outdated), naming `harness connect` or the reason. Wake in
+and report out have working fallbacks, so they never block a seat. On a
+computer without World, an adapter has no World to ask until step 4's line
+exists, so seats there wait for step 4.
 
 ### What World refuses
 
@@ -708,17 +798,20 @@ request and exits 0 with `pending: true`, as rule 6 says, and the seat
 changes only when the owner confirms it; the same holds for switching on a
 crew type.
 
-
 - `crew start` for a crew type the owner has not switched on (the refusal
   names the owner grant that would switch it on), or beyond the owner-set
   limits: crews running at once, agents per crew, and which projects.
 - `agent start --seat` for an unknown crew or seat, a seat with a live holder
   (free it first with `seat free`), or a harness or profile other than the
   seat's.
+- `crew start` or `agent start --seat` for a seat whose harness has no
+  current launch guard on that host.
 - `agent start --seat seat:town-master`: a launch cannot wait for the owner,
   so it is refused, naming `seat give seat:town-master AGENT`.
 - A launch by a crew seat's holder that would exceed its crew's agent limit.
-- Through the hook: a crew seat's holder launching an agent around World.
+- Through the launch guard: a crew seat's holder launching an agent around World.
+- `pack check` or `pack add` for a pack that ships a loop, timer, schedule or
+  script.
 - An unverified caller, as for every agent verb.
 
 ## Later steps (listed only)
@@ -727,7 +820,8 @@ crew type.
    `result` come home; then `agent wait --children` and the Town master guide
    (reusing #1508's install and never-overwrite rules).
 5. **Rules, crews and packs**: `explain`, `press`, `pause`, `resume`,
-   `pack`, and the crew verbs and launch hook designed above.
+   `pack`, and the crews designed above: the verbs, the loop in World's tick
+   (retiring the terminal-run crew loop) and the harness adapters.
 6. **World sync**, then `ask --to` an agent in another World.
 
 Each is its own OpenSpec change, written to this grammar.
@@ -749,8 +843,10 @@ Each is its own OpenSpec change, written to this grammar.
 - **Skills**: the World skill for every supported harness teaches Talk, `ls`,
   `show`, `set` and `agent`, generated from the verb list, and points to
   `--help` for the rest; the Town master guide comes in step 4. Step 5 adds
-  the crew handover commands to the skill and the launch hook to each harness
-  that can run one, both installed through World's harness integration.
+  the crew handover commands to the skill and the three-part adapter (wake
+  in, report out, launch guard) beside it for every supported harness, both
+  installed through World's harness integration; `harness ls` shows each
+  part's state per harness.
 
 ## Verification plan
 
@@ -768,9 +864,14 @@ This change is design only. When built:
   click/tick race). It extends `quint/effect-recovery.qnt` with the wake
   intent and seat hand-over, with an adapter case per scenario in the spec,
   including a `blocked` occurrence acknowledged before a later `done`.
-- Step 5's crew launches reuse `world.launch` admission; the hook's answers
-  are unit tests over the decision (seat or not, World reachable or not) with
-  fake harness tool calls, per supported harness.
+- Step 5's crew launches reuse `world.launch` admission. The tick's actions
+  are outbox effects, so its ordering (queue hand-off within the limits, a
+  retry only after the blocking fact changes, never a retry after exit 7,
+  resume after restart) extends the same `quint/effect-recovery.qnt` work,
+  with an adapter case per tick scenario. Each adapter part's answers (seat
+  or not, World reachable or not, open assignment or not) are unit tests with
+  fake harness events per supported harness, and a part is marked
+  `supported` only after its isolated check with the real harness.
 
 ## Open questions
 
@@ -797,7 +898,7 @@ This change is design only. When built:
    agents per crew, which projects); switching a crew type on is an owner
    grant (rule 6). An agent may start agents one at a time without this, as
    in step 1. Either way the launch goes through `crew start` or
-   `agent start --seat`, and the launch hook refuses other routes from a
+   `agent start --seat`, and the launch guard refuses other routes from a
    crew seat (see Crews).
 6. **How long is the phase-out?** *Recommendation:* one minor release with the
    "use X instead" line, then exit 2 with the new name for one more, then
@@ -819,5 +920,9 @@ This change is design only. When built:
   look; grouped help solves the same problem.
 - **`do send agent`**: `agent send` is easier to guess; `ask`, `result` and
   `set @me` cover what a `report` verb would.
+- **A crew loop per harness** (scripts that run the queue, retries and
+  pacing inside each harness): the same program eight times over, each
+  blind to the other harnesses' seats and lost when its session ends. The
+  loop runs once in World's tick; the per-harness adapters stay thin.
 - **Waking on lateness**: an overdue assignment is shown, not typed into a
   terminal; a reminder that brings no news breaks "no news, no wake".
