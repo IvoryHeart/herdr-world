@@ -49,6 +49,13 @@ function authorityOf(connection: Lifecycle) {
     ...(connection.runtime === "herdr-core"
       ? { runtime: "herdr-core" as const }
       : {}),
+    // When World tries again and why it is down (#1869).
+    ...(typeof connection.retry_at === "number"
+      ? { retry_at: connection.retry_at }
+      : {}),
+    ...(typeof connection.error === "string"
+      ? { error: { message: connection.error } }
+      : {}),
   });
 }
 

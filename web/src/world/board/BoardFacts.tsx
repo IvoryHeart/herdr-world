@@ -58,6 +58,7 @@ import {
   boardTotalText,
 } from "./boardFactsText";
 import "./boardFacts.css";
+import { HostConnectionNotice } from "../HostConnectionNotice";
 
 const WINDOWS: readonly TownUsageWindow[] = ["today", "7d"];
 
@@ -254,7 +255,12 @@ export const BoardSummary = memo(function BoardSummary({
               {summary.hosts.map((host) => (
                 <li key={host.key}>
                   <b>{host.label}</b>
-                  {host.stale ? <small> · offline, stale</small> : null}
+                  {host.stale ? <small> · last known state</small> : null}
+                  <HostConnectionNotice
+                    compact
+                    connectionId={host.connectionId}
+                    hostLabel={host.label}
+                  />
                   <BoardHostLines host={host} />
                 </li>
               ))}

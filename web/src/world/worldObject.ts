@@ -76,6 +76,12 @@ type WorldObjectBase = {
    * never through the TUI paths `actionable` admits.
    */
   coreControl?: true;
+  /**
+   * On a host that is not connected: its published connection state (when
+   * World tries again, why it is down, whether Reconnect can try it now),
+   * the one treatment every view shows (hostConnection.ts, #1869).
+   */
+  hostAuthority?: WorldHostAuthority;
   capabilities: WorldActionCapabilities;
 };
 
@@ -525,6 +531,7 @@ function* constructHost(
     stale,
     actionable: operational,
     ...(viewOnly ? { viewOnly, coreControl: true as const } : {}),
+    ...(live ? {} : { hostAuthority: authority }),
   };
   const observedGeneration =
     connection.snapshotGeneration ?? connection.generation;

@@ -334,6 +334,13 @@ describe("opening a find", () => {
     ...scene,
     variant(0, "lost", { state: "disconnected", stale: true }),
     variant(1, "returning", { state: "reconnecting" }),
+    // World published when it tries again, why, and that Reconnect can (#1869).
+    variant(1, "waiting", {
+      state: "reconnecting",
+      error: "ssh tunnel did not create local socket(s)",
+      ...({ retry_at: 4_102_444_800_000 } as object),
+    }),
+    variant(0, "refused", { state: "error", error: "Connection refused" }),
     coreHost(),
   ];
   const all = readWorldObject(mixed, scene[0]!.connectionId);
@@ -416,17 +423,24 @@ describe("opening a find", () => {
   test("an agent on an offline or reconnecting host is listed, marked, and says why", async () => {
     const lost = agentOn("lost");
     expect(worldFindOpenReason(lost)).toBe(
-      "lost is offline. World shows what it last saw there.",
+      "Can't reach lost. World shows what it last saw there. Select the host and choose Reconnect to try now.",
     );
     const returning = agentOn("returning");
     expect(worldFindOpenReason(returning)).toBe(
-      "returning is reconnecting. Try again when it is back.",
+      "returning is reconnecting. Trying now.",
+    );
+    // The published state: the next try, why, and where Reconnect is.
+    expect(worldFindOpenReason(agentOn("waiting"))).toMatch(
+      /^waiting is reconnecting\. Next try at .+\. Last error: ssh tunnel did not create local socket\(s\)\. Select the host and choose Reconnect to try now\.$/,
+    );
+    expect(worldFindOpenReason(agentOn("refused"))).toBe(
+      "Can't reach refused. Connection refused. Select the host and choose Reconnect to try now.",
     );
     const { calls, notes, value } = deps();
     expect(await openWorldFind(lost, value)).toBe(false);
     expect(calls).toEqual([]);
     expect(notes).toEqual([
-      `Can't open ${lost.label}: lost is offline. World shows what it last saw there.`,
+      `Can't open ${lost.label}: Can't reach lost. World shows what it last saw there. Select the host and choose Reconnect to try now.`,
     ]);
     // Found by its machine's name too, so two agents of one name are told apart.
     const group = worldFindGroup(all, `${lost.label} lost`, none)!;
@@ -555,11 +569,11 @@ describe("opening a find", () => {
 
   test("in the current view an offline, reconnecting or moved agent says why and opens nothing", async () => {
     for (const [agent, why] of [
-      [agentOn("lost"), "lost is offline. World shows what it last saw there."],
       [
-        agentOn("returning"),
-        "returning is reconnecting. Try again when it is back.",
+        agentOn("lost"),
+        "Can't reach lost. World shows what it last saw there. Select the host and choose Reconnect to try now.",
       ],
+      [agentOn("returning"), "returning is reconnecting. Trying now."],
     ] as const) {
       const { calls, notes, value } = here();
       expect(await openWorldFindHere(agent, value)).toBe(false);
