@@ -1,11 +1,18 @@
-/** Process-bound Chat evidence, read with individual commands and parsed in World. */
+/**
+ * Process-bound Chat evidence, parsed in World. Another host is read with
+ * individual commands; World's own computer is read with Bun's file calls
+ * (`localProcessFiles`), so polling its agents starts no program.
+ */
+import { open, readdir, readlink, stat } from "node:fs/promises";
 import { posix } from "node:path";
 import type { HostShell } from "../host-access/host";
 import { hostReach } from "../host-access/host";
 import { statArgv } from "../host-access/stat";
 import {
+  folderPaths,
   folderVariables,
   hostPaths,
+  type FolderContext,
   type HarnessFolder,
 } from "./harness-folders";
 import { harnessEntry } from "../../../shared/harnessRegistry";
@@ -22,9 +29,75 @@ export function processId(pid: number): number {
   return pid;
 }
 
-export function processFileEvidence(shell: HostShell) {
+/**
+ * The same facts the commands print, read on World's own computer: no
+ * `cat`, `head`, `find`, `stat`, `readlink` or `realpath` per agent poll.
+ */
+export type ProcessFiles = {
+  /** Up to `limit` bytes of a file as text; null when it cannot be read. */
+  read(file: string, limit: number): Promise<string | null>;
+  /** `/proc/<pid>/fd/<n>` links; null without a readable `/proc`. */
+  descriptors(pid: number): Promise<string[] | null>;
+  /** Whether a link's target is a regular file (`stat -L`). */
+  regular(file: string): Promise<boolean>;
+  /** A link's own text (`readlink`); null when it cannot be read. */
+  link(file: string): Promise<string | null>;
+  /** The harness's configuration folders, found as `hostPaths` finds them. */
+  paths(id: string, ctx: FolderContext): string[];
+};
+
+export const localProcessFiles: ProcessFiles = {
+  async read(file, limit) {
+    try {
+      const handle = await open(file, "r");
+      try {
+        const buffer = Buffer.alloc(limit);
+        let size = 0;
+        // Short reads are normal for /proc files: read until end or limit.
+        while (size < limit) {
+          const { bytesRead } = await handle.read(buffer, size, limit - size);
+          if (!bytesRead) break;
+          size += bytesRead;
+        }
+        return buffer.toString("utf8", 0, size);
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      return null;
+    }
+  },
+  async descriptors(pid) {
+    const directory = `/proc/${pid}/fd`;
+    try {
+      return (await readdir(directory, { withFileTypes: true }))
+        .filter((entry) => entry.isSymbolicLink())
+        .map((entry) => posix.join(directory, entry.name));
+    } catch {
+      return null;
+    }
+  },
+  async regular(file) {
+    try {
+      return (await stat(file)).isFile();
+    } catch {
+      return false;
+    }
+  },
+  async link(file) {
+    try {
+      return await readlink(file);
+    } catch {
+      return null;
+    }
+  },
+  paths: (id, ctx) => folderPaths(id, ctx),
+};
+
+export function processFileEvidence(shell: HostShell, files?: ProcessFiles) {
   const exec = async (argv: string[]) => shell.exec(argv, 3000);
   const head = async (file: string, limit: number) => {
+    if (files) return (await files.read(file, limit)) ?? "";
     if (shell.readText) {
       const text = await shell.readText(file, 3000);
       return typeof text === "string" ? text.slice(0, limit) : "";
@@ -32,12 +105,17 @@ export function processFileEvidence(shell: HostShell) {
     const reply = await exec(["head", "-c", String(limit), "--", file]);
     return reply.code === 0 ? reply.stdout.toString("utf8") : "";
   };
-  const start = async (pid: number) => {
+  const procStat = async (pid: number) => {
+    if (files) return files.read(`/proc/${pid}/stat`, 4096);
     const linux = await exec(["cat", "--", `/proc/${pid}/stat`]);
-    if (linux.code === 0) {
-      const text = linux.stdout.toString("utf8");
+    return linux.code === 0 ? linux.stdout.toString("utf8") : null;
+  };
+  const start = async (pid: number) => {
+    const text = await procStat(pid);
+    if (text !== null)
       return text.slice(text.lastIndexOf(")") + 2).split(" ")[19] ?? "";
-    }
+    // Without /proc this computer is not Linux: no program would find more.
+    if (files && process.platform === "linux") return "";
     const mac = await exec([
       "env",
       "TZ=UTC",
@@ -49,6 +127,48 @@ export function processFileEvidence(shell: HostShell) {
     ]);
     return mac.code === 0 ? mac.stdout.toString("utf8").trim() : "";
   };
+  const listDescriptors = async (pid: number) => {
+    if (files) return files.descriptors(pid);
+    const listing = await exec([
+      "find",
+      `/proc/${pid}/fd`,
+      "-mindepth",
+      "1",
+      "-maxdepth",
+      "1",
+      "-type",
+      "l",
+      "-print0",
+    ]);
+    if (listing.code !== 0) return null;
+    return listing.stdout.toString("utf8").split("\0").filter(Boolean);
+  };
+  const regularReader = async () => {
+    if (files) return files.regular;
+    const reach = await hostReach(shell);
+    const dialect = reach.stat;
+    if (!dialect) return null;
+    return async (file: string) => {
+      const info = await exec([
+        "stat",
+        "-L",
+        ...statArgv(dialect, [file]).slice(1),
+      ]);
+      return (
+        info.code === 0 &&
+        (parseInt(info.stdout.toString("utf8").split(" ")[0]!, 16) &
+          0o170000) ===
+          0o100000
+      );
+    };
+  };
+  const linkText = async (file: string) => {
+    if (files) return files.link(file);
+    const link = await exec(["readlink", "--", file]);
+    return link.code === 0
+      ? link.stdout.toString("utf8").replace(/\n$/, "")
+      : null;
+  };
   const kind = processRecord.kind;
   const configs = async () => {
     const env = await shell.variables(
@@ -56,6 +176,7 @@ export function processFileEvidence(shell: HostShell) {
       3000,
     );
     if (!env.HOME?.startsWith("/")) return [];
+    if (files) return files.paths(kind, { env, home: env.HOME });
     return hostPaths(shell, kind, { env, home: env.HOME });
   };
   return {
@@ -121,46 +242,20 @@ export function processFileEvidence(shell: HostShell) {
       const before = await start(pid);
       if (!before) return Buffer.alloc(0);
       const root = (await configs()).join("\0c");
-      const listing = await exec([
-        "find",
-        `/proc/${pid}/fd`,
-        "-mindepth",
-        "1",
-        "-maxdepth",
-        "1",
-        "-type",
-        "l",
-        "-print0",
-      ]);
+      const names = await listDescriptors(pid);
       let descriptors = "";
-      if (listing.code === 0) {
-        const names = listing.stdout
-          .toString("utf8")
-          .split("\0")
-          .filter(Boolean);
+      if (names) {
         if (names.length > 512) return Buffer.alloc(0);
-        const reach = await hostReach(shell);
-        if (!reach.stat) return Buffer.alloc(0);
+        const regular = await regularReader();
+        if (!regular) return Buffer.alloc(0);
         for (const file of names) {
           const flags = /^flags:\s*([0-7]+)$/m.exec(
             await head(`/proc/${pid}/fdinfo/${posix.basename(file)}`, 4096),
           )?.[1];
           if (!flags || ![1, 2].includes(parseInt(flags, 8) & 3)) continue;
-          const info = await exec([
-            "stat",
-            "-L",
-            ...statArgv(reach.stat, [file]).slice(1),
-          ]);
-          if (
-            info.code !== 0 ||
-            (parseInt(info.stdout.toString("utf8").split(" ")[0]!, 16) &
-              0o170000) !==
-              0o100000
-          )
-            continue;
-          const link = await exec(["readlink", "--", file]);
-          if (link.code !== 0) continue;
-          const target = link.stdout.toString("utf8").replace(/\n$/, "");
+          if (!(await regular(file))) continue;
+          const target = await linkText(file);
+          if (target === null) continue;
           descriptors += `f${posix.basename(file)}\0au\0tREG\0n${target}\0`;
           if (/^rollout-.*\.jsonl$/.test(posix.basename(target))) {
             const first = (await head(target, 4096)).split("\n")[0] ?? "";

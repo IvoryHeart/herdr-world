@@ -1,5 +1,9 @@
-import { processFileEvidence, processId } from "./process-file-evidence";
-import { shTestHost } from "../host-access/testing/hosts";
+import {
+  localProcessFiles,
+  processFileEvidence,
+  processId,
+} from "./process-file-evidence";
+import { ownComputerTestHost, shTestHost } from "../host-access/testing/hosts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   mkdtempSync,
@@ -111,66 +115,76 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 
-describe.skipIf(process.platform !== "linux")(
-  "the host command on Linux",
-  () => {
-    async function run(pid: number, config: string) {
-      const stdout = await processFileEvidence(
-        shTestHost({ HOME: config, CLAUDE_CONFIG_DIR: config }).shell,
-      ).claudeRecord(pid);
-      return { code: stdout.endsWith("\n") ? 44 : 0, stdout };
-    }
-
-    test("binds the record to the live process, whatever its name", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "claude-process-"));
-      scratch.push(dir);
-      mkdirSync(join(dir, "sessions"));
-      // A process name with spaces and ")" must not shift the start-time field.
-      // The kernel names the process after the executed file, so link a
-      // program that ignores its own name: multicall coreutils such as
-      // uutils refuse to run `sleep` under another name. The shell blocks on
-      // its open stdin until the test kills it.
-      const odd = join(dir, "a) b c");
-      symlinkSync(Bun.which("sh")!, odd);
-      const child = Bun.spawn([odd, "-c", "printf 'ready\n'; read line"], {
-        stdin: "pipe",
-        stdout: "pipe",
+for (const own of [false, true])
+  describe.skipIf(process.platform !== "linux")(
+    own ? "World's own file calls on Linux" : "the host command on Linux",
+    () => {
+      const programs: string[][] = [];
+      afterEach(() => {
+        // World's own computer answers without starting a program.
+        if (own) expect(programs.splice(0)).toEqual([]);
       });
-      children.push(child);
-      // Spawn can return before exec: wait for the renamed shell itself.
-      const ready = child.stdout.getReader();
-      expect(new TextDecoder().decode((await ready.read()).value)).toBe(
-        "ready\n",
-      );
-      ready.releaseLock();
-      const stat = readFileSync(`/proc/${child.pid}/stat`, "utf8");
-      const start = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]!;
-      expect(stat).toContain("(a) b c)");
+      async function run(pid: number, config: string) {
+        const env = { HOME: config, CLAUDE_CONFIG_DIR: config };
+        const host = own ? ownComputerTestHost(env) : null;
+        const stdout = await (host
+          ? processFileEvidence(host.shell, localProcessFiles)
+          : processFileEvidence(shTestHost(env).shell)
+        ).claudeRecord(pid);
+        if (host) programs.push(...host.programs);
+        return { code: stdout.endsWith("\n") ? 44 : 0, stdout };
+      }
 
-      expect((await run(child.pid, dir)).code).toBe(44);
+      test("binds the record to the live process, whatever its name", async () => {
+        const dir = mkdtempSync(join(tmpdir(), "claude-process-"));
+        scratch.push(dir);
+        mkdirSync(join(dir, "sessions"));
+        // A process name with spaces and ")" must not shift the start-time field.
+        // The kernel names the process after the executed file, so link a
+        // program that ignores its own name: multicall coreutils such as
+        // uutils refuse to run `sleep` under another name. The shell blocks on
+        // its open stdin until the test kills it.
+        const odd = join(dir, "a) b c");
+        symlinkSync(Bun.which("sh")!, odd);
+        const child = Bun.spawn([odd, "-c", "printf 'ready\n'; read line"], {
+          stdin: "pipe",
+          stdout: "pipe",
+        });
+        children.push(child);
+        // Spawn can return before exec: wait for the renamed shell itself.
+        const ready = child.stdout.getReader();
+        expect(new TextDecoder().decode((await ready.read()).value)).toBe(
+          "ready\n",
+        );
+        ready.releaseLock();
+        const stat = readFileSync(`/proc/${child.pid}/stat`, "utf8");
+        const start = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]!;
+        expect(stat).toContain("(a) b c)");
 
-      const file = join(dir, "sessions", `${child.pid}.json`);
-      writeFileSync(file, record({ pid: child.pid, procStart: start }));
-      const live = await run(child.pid, dir);
-      expect(live.code).toBe(0);
-      expect(claudeProcessSession(child.pid, live.stdout)).toBe(SESSION);
+        expect((await run(child.pid, dir)).code).toBe(44);
 
-      // The same pid with another start time: a previous agent's record.
-      writeFileSync(file, record({ pid: child.pid, procStart: `${start}1` }));
-      expect(
-        claudeProcessSession(child.pid, (await run(child.pid, dir)).stdout),
-      ).toBeNull();
+        const file = join(dir, "sessions", `${child.pid}.json`);
+        writeFileSync(file, record({ pid: child.pid, procStart: start }));
+        const live = await run(child.pid, dir);
+        expect(live.code).toBe(0);
+        expect(claudeProcessSession(child.pid, live.stdout)).toBe(SESSION);
 
-      // The agent exits; its record stays behind and names nothing.
-      writeFileSync(file, record({ pid: child.pid, procStart: start }));
-      child.kill();
-      await child.exited;
-      const gone = await run(child.pid, dir);
-      expect(gone.code).toBe(0);
-      expect(claudeProcessSession(child.pid, gone.stdout)).toBeNull();
-    });
-  },
-);
+        // The same pid with another start time: a previous agent's record.
+        writeFileSync(file, record({ pid: child.pid, procStart: `${start}1` }));
+        expect(
+          claudeProcessSession(child.pid, (await run(child.pid, dir)).stdout),
+        ).toBeNull();
+
+        // The agent exits; its record stays behind and names nothing.
+        writeFileSync(file, record({ pid: child.pid, procStart: start }));
+        child.kill();
+        await child.exited;
+        const gone = await run(child.pid, dir);
+        expect(gone.code).toBe(0);
+        expect(claudeProcessSession(child.pid, gone.stdout)).toBeNull();
+      });
+    },
+  );
 
 test("an SSH host runs the same command through its login shell", async () => {
   const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
