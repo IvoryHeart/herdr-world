@@ -289,7 +289,8 @@ export type TownSectionCounts = ReadonlyMap<
 
 /**
  * The Library's, Observatory's and Apartments' sections. Each host shows
- * its first current connection World has counts for. A host World keeps no
+ * its first current connection World has counts for (the Library: the one
+ * with the most). A host World keeps no
  * counts for yet (the Library reads a host's shelves when its section opens)
  * is live with no count, as long as one of its connections is current.
  */
@@ -315,10 +316,19 @@ export function placeSectionsOf(
         count.generation === generation)
     );
   };
+  // A host's runtimes read its shelves from the agents each one runs, so
+  // the Library shows the live runtime that found the most (#1919).
+  const most = (ids: readonly string[]) =>
+    place === "library"
+      ? [...ids].sort(
+          (a, b) => (counts.get(b)?.count ?? -1) - (counts.get(a)?.count ?? -1),
+        )
+      : ids;
   return hostSections(place, grouping, connections, colours, (ids) => {
     const id =
-      ids.find((each) => isCurrent(each) && !current.get(each)?.stale) ??
-      ids.find((each) => isCurrent(each));
+      most(
+        ids.filter((each) => isCurrent(each) && !current.get(each)?.stale),
+      )[0] ?? ids.find((each) => isCurrent(each));
     const counted = id === undefined ? undefined : counts.get(id);
     if (id !== undefined && counted)
       return {
