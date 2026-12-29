@@ -11,7 +11,12 @@
  * so no real computer, project or agent can show. Needs Linux with `herdr-app`,
  * `hc`, `Xvfb` and ImageMagick's `convert`.
  */
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import {
+  execFileSync,
+  spawn,
+  spawnSync,
+  type ChildProcess,
+} from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   chmodSync,
@@ -25,7 +30,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const LAYOUT = join(import.meta.dir, "../../herdr/herdr-world");
@@ -160,7 +165,6 @@ const at = (...path: string[]) => join(root, ...path);
 /** Each part has an app of its own, so several can be drawn at once. */
 const home = (place: string, ...path: string[]) => at(`app-${place}`, ...path);
 const running: ChildProcess[] = [];
-let corePid = 0;
 
 const env: Record<string, string> = {
   LANG: "C.UTF-8",
@@ -186,13 +190,37 @@ function noon(utc: number) {
   return `<noon>${east > 0 ? "-" : "+"}${Math.abs(east)}`;
 }
 
-const run = (program: string, args: string[], more = {}) =>
+const run = (program: string, args: string[], more = {}, timeout = 30_000) =>
   execFileSync(program, args, {
+    timeout,
+    killSignal: "SIGKILL",
     env: { ...env, ...more },
     encoding: "utf8",
     cwd: root,
     stdio: ["ignore", "pipe", "pipe"],
   });
+/** Starts a program that `leave` ends. */
+function begin(program: string, args: string[], more = {}) {
+  const one = spawn(program, args, {
+    env: { ...env, ...more },
+    stdio: "ignore",
+    cwd: root,
+  });
+  // One that cannot start never exits; whoever waits for it says so.
+  one.once("error", () => running.splice(running.indexOf(one), 1));
+  running.push(one);
+  return one;
+}
+async function until(what: string, ready: () => string) {
+  for (let tries = 0; tries < 50; tries += 1) {
+    try {
+      return ready();
+    } catch {
+      await sleep(200);
+    }
+  }
+  throw new Error(`${what} did not start`);
+}
 const program = (name: string) => {
   const path = Bun.which(name);
   if (!path) throw new Error(`${name} is not installed`);
@@ -234,11 +262,17 @@ async function screen() {
 const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
 
 /** Its own core with the one live terminal, and the World that lists it. */
-function world() {
+async function world() {
   for (const folder of ["home", "run", "bin"])
     mkdirSync(at(folder), { recursive: true, mode: 0o700 });
   for (const name of ["hc", "herdr-core", "herdr-app"])
     symlinkSync(program(name), at("bin", name));
+  // Started here rather than by the first `hc run`, so it is this script's to end.
+  begin(at("bin/herdr-core"), ["serve"]);
+  const core = await until(
+    "herdr-core",
+    () => JSON.parse(run("hc", ["server", "status", "--json"])).core.id,
+  );
   writeFileSync(at("screen.txt"), SCREEN.trim());
   const { address } = JSON.parse(
     run("hc", [
@@ -252,9 +286,7 @@ function world() {
       ],
     ]),
   );
-  const { core, pid } = JSON.parse(run("hc", ["server", "status", "--json"]));
-  corePid = pid;
-  const self = [process.execPath, import.meta.path, "world", core.id, address];
+  const self = [process.execPath, import.meta.path, "world", core, address];
   const command = self.map(quoted).join(" ");
   writeFileSync(at("bin/herdr-world"), `#!/bin/sh\nexec ${command} "$@"\n`);
   chmodSync(at("bin/herdr-world"), 0o755);
@@ -293,12 +325,7 @@ async function shoot(part: Part, terminal: string) {
   app("window.json", { state: "windowed", bounds: [0, 0, ...size] });
 
   const mine = { HERDR_APP_HOME: home(place) };
-  const window = spawn(at("bin/herdr-app"), {
-    env: { ...env, ...mine },
-    stdio: "ignore",
-    cwd: root,
-  });
-  running.push(window);
+  const window = begin(at("bin/herdr-app"), [], mine);
   const picture = at(`${place}.png`);
   let last = "";
   let same = 0;
@@ -325,35 +352,29 @@ async function shoot(part: Part, terminal: string) {
     .concat("-geometry", `+${part.x - 3}+${part.y - 3}`, "-composite");
 }
 
-const alive = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
-
 /** Ends everything this script started, and only then takes its folder away. */
 async function leave() {
-  const ended = running.map(
-    (one) =>
-      one.exitCode !== null ||
-      one.signalCode !== null ||
-      new Promise((done) => {
-        one.once("exit", done);
-        one.kill("SIGKILL");
-      }),
-  );
   if (existsSync(at("bin/hc")))
     try {
-      run("hc", ["server", "stop"]);
+      // Asked first, so it ends its terminals too.
+      run("hc", ["server", "stop"], {}, 5_000);
     } catch {
-      // Never started, or it does not answer: ended below.
+      // Not started yet, or it does not answer: ended like the rest.
     }
-  await Promise.all(ended);
-  for (let tries = 0; corePid && alive(corePid) && tries < 50; tries += 1)
-    await sleep(100);
-  if (corePid && alive(corePid)) process.kill(corePid, "SIGKILL");
+  await Promise.all(
+    running.map(
+      (one) =>
+        one.exitCode !== null ||
+        one.signalCode !== null ||
+        new Promise((done) => {
+          one.once("exit", done);
+          one.kill("SIGKILL");
+        }),
+    ),
+  );
+  // A core that had to be killed leaves the process that holds its terminals.
+  // Both were started with this run's own folder, whose name no other has.
+  spawnSync("pkill", ["-KILL", "-f", basename(root)]);
   rmSync(root, { recursive: true, force: true });
 }
 
@@ -378,7 +399,8 @@ const out = resolve(process.argv[2] ?? join(LAYOUT, "preview.png"));
 try {
   await screen();
   if (leaving) await leaving;
-  const terminal = world();
+  const terminal = await world();
+  if (leaving) await leaving;
   const drawn: string[][] = [];
   const queue = [...PARTS.entries()];
   const draw = async () => {
