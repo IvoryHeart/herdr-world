@@ -63,10 +63,8 @@ describe("terminal image upload responses", () => {
       return body.promise;
     };
     globalThis.fetch = (async () => response) as unknown as typeof fetch;
-    const pending = uploadTerminalImage(
-      { ...client, isCurrent: () => current },
-      image,
-    );
+    const captured = { ...client, isCurrent: () => current };
+    const pending = uploadTerminalImage(captured, image);
     await decoding.promise;
     current = false;
     body.resolve({ path: "/synthetic/retired.png" });
@@ -142,28 +140,52 @@ describe("terminal image upload responses", () => {
 });
 
 describe("native file upload connection lifetime", () => {
-  test("does not upload through an already stale client", async () => {
-    let fetched = false;
-    globalThis.fetch = (async () => {
-      fetched = true;
-      return Response.json({ text: "/tmp/file.txt" });
-    }) as unknown as typeof fetch;
-    await expect(
-      uploadTerminalFile({ ...client, isCurrent: () => false }, image),
-    ).rejects.toThrow("connection changed during upload");
-    expect(fetched).toBe(false);
+  test("a reconnect leaves an explicitly qualified HTTP upload usable", async () => {
+    const captured = { ...client, isCurrent: () => false };
+    globalThis.fetch = (async (url) => {
+      expect(
+        new URL(String(url)).searchParams.get("connection_generation"),
+      ).toBe("3");
+      return Response.json(
+        { text: "/tmp/file.txt" },
+        {
+          headers: {
+            "X-Herdr-Connection-Id": "conn-a",
+            "X-Herdr-Connection-Generation": "3",
+          },
+        },
+      );
+    }) as typeof fetch;
+    await expect(uploadTerminalFile(captured, image)).resolves.toBe(
+      "/tmp/file.txt",
+    );
   });
 
-  test.each([200, 409])(
-    "retains successful paths but rejects stale failures (HTTP %s)",
+  test("an unqualified upload cannot fall back to the current runtime", async () => {
+    globalThis.fetch = (async () => {
+      throw new Error("unexpected request");
+    }) as unknown as typeof fetch;
+    await expect(
+      uploadTerminalFile({ ...client, serverRuntimeGeneration: null }, image),
+    ).rejects.toThrow("Upload host is unavailable");
+  });
+
+  test.each([200, 409, 503])(
+    "preserves the HTTP outcome after a socket reconnect (HTTP %s)",
     async (status) => {
       let current = true;
+      const captured = { ...client, isCurrent: () => current };
       globalThis.fetch = (async () => {
         current = false;
         return Response.json(
           status === 200
             ? { text: "/tmp/old-host.txt" }
-            : { error: "old error" },
+            : {
+                error:
+                  status === 409
+                    ? "connection generation changed: conn-a"
+                    : "connection is not ready: conn-a",
+              },
           {
             status,
             headers: {
@@ -173,15 +195,14 @@ describe("native file upload connection lifetime", () => {
           },
         );
       }) as unknown as typeof fetch;
-      const result = uploadTerminalFile(
-        { ...client, isCurrent: () => current },
-        image,
-      );
+      const result = uploadTerminalFile(captured, image);
       if (status === 200)
         await expect(result).resolves.toBe("/tmp/old-host.txt");
       else
         await expect(result).rejects.toThrow(
-          "connection changed during upload",
+          status === 409
+            ? "connection generation changed: conn-a"
+            : "connection is not ready: conn-a",
         );
     },
   );
@@ -199,8 +220,9 @@ describe("native file upload connection lifetime", () => {
         return { text: "/tmp/old-host.txt" };
       },
     })) as unknown as typeof fetch;
-    await expect(
-      uploadTerminalFile({ ...client, isCurrent: () => current }, image),
-    ).resolves.toBe("/tmp/old-host.txt");
+    const captured = { ...client, isCurrent: () => current };
+    await expect(uploadTerminalFile(captured, image)).resolves.toBe(
+      "/tmp/old-host.txt",
+    );
   });
 });
