@@ -25,13 +25,20 @@ import type {
 import type { WorldLeafFacts } from "../../../shared/worldFacts";
 import type { WorldSnapshotResult } from "./snapshot";
 import { worldReception } from "../../../shared/worldFinished";
+import {
+  needsYouOn,
+  needsYouOnPane,
+  needsYouOnPanes,
+} from "../../../shared/needsYou";
 
 /**
  * `herdr-world ls`: each connection's rooms, tabs and panes; the hosts World
  * holds; and the hosts (machines) World published, the ones every view
  * lists, with how many Town buildings "Group runtimes" draws. A pane World
  * says needs you is marked, and World's count of what needs you is shown
- * with its open questions (`asks`), placed or not;
+ * with its open questions (`asks`), placed or not, and what needs you in
+ * each room and Town building (shared/needsYou.ts), beside how many of a
+ * building's rooms World cannot reach now;
  * so is an agent World says finished and not yet reviewed, and reception's
  * queue in World's order with when each began waiting or finished
  * (`reception`, shared/worldFinished.ts), as Town ranks it.
@@ -56,6 +63,8 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         : [],
     ),
   );
+  // How many of its entries sit on each pane: a room counts its own.
+  const neededOn = needsYouOnPanes(snapshot.needs_you);
   // World's finished, unreviewed agents (shared/worldFinished.ts).
   const finished = new Set(
     (snapshot.finished?.entries ?? []).map((entry) =>
@@ -113,6 +122,22 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         label: ws.label,
         // The room's one name (shared/worldFacts.ts).
         ...(typeof ws.name === "string" ? { name: ws.name } : {}),
+        // What needs you in the room: every question placed on its panes,
+        // as many as were asked there, and its blocked agents.
+        ...needsYouField(
+          (connection.snapshot?.tabs ?? [])
+            .filter((tab) => tab.workspace_id === ws.workspace_id)
+            .flatMap((tab) =>
+              (connection.snapshot?.panes ?? []).filter(
+                (pane) => pane.tab_id === tab.tab_id,
+              ),
+            )
+            .reduce(
+              (sum, pane) =>
+                sum + needsYouOnPane(neededOn, id, String(pane.pane_id)),
+              0,
+            ),
+        ),
         ...(pins?.rooms.includes(cardKey(id, String(ws.workspace_id)))
           ? { pinned: true }
           : {}),
@@ -230,6 +255,15 @@ export function worldLs(snapshot: WorldSnapshotResult) {
       connection_ids: runtimes,
       theme: townThemeIndex(first),
       colour: colours[hostColorKey(first)] ?? null,
+      // What needs you here: the questions placed on its runtimes and their
+      // blocked agents (shared/needsYou.ts), the badge Town shows on it.
+      needs_you: needsYouOn(snapshot.needs_you, runtimes),
+      // Its rooms World cannot reach now: what they hold is what World last
+      // saw (a host that is not current), however many of it still answer.
+      unreachable_rooms: connections
+        .filter((one) => runtimes.includes(one.connection_id) && !one.current)
+        .flatMap((one) => one.workspaces)
+        .filter((room) => room.tabs.some((tab) => tab.panes.length)).length,
     };
   });
   const drawn = new Set(buildings.flatMap((one) => one.connection_ids));
@@ -335,6 +369,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
       }
     : connections;
 }
+
+/** A room's needs-you count, only when something there needs you. */
+const needsYouField = (count: number) => (count ? { needs_you: count } : {});
 
 /** A terminal's title and task summary, as World published them. */
 function leafFields(facts: WorldLeafFacts | undefined) {

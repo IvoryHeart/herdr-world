@@ -284,10 +284,7 @@ export class Office {
   room(room, live = true) {
     const carpet = room.carpet ?? shade(room.colour, -0.38);
     const columns = Math.min(Math.max(room.agents.length, 2), 12);
-    const urgent =
-      room.agents.filter(
-        (agent) => agent.mood === "blocked" || agent.mood === "ask",
-      ).length + room.shells.filter((one) => one.asks).length;
+    const urgent = room.needs;
     return (
       v_flex()
         .flex_none()

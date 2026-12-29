@@ -135,23 +135,21 @@ export function office(result, cores = {}) {
           current: runtime.current === true,
           carpet: chosen ? null : CARPETS[hash(roomKey) % CARPETS.length],
           colour: COLOURS[own],
+          // What needs you here, as World counts it: every question placed
+          // on its terminals and every blocked agent.
+          needs: Number(room.needs_you) || 0,
           agents,
           shells,
         };
       });
     });
     const connections = new Set(runtimes.map((one) => one.connection_id));
-    const mine = (one) =>
-      connections.has(one.connection_id) &&
-      everyone.has(paneKey(one.connection_id, one.pane_id));
     return {
       key: building.key,
       name: text(building.label),
       live: runtimes.some((one) => one.current),
       // Its rooms World cannot reach now, while others of it answer.
-      away: rooms.filter(
-        (room) => !room.current && (room.agents.length || room.shells.length),
-      ).length,
+      away: Number(building.unreachable_rooms) || 0,
       theme: themeOf(building),
       // Rooms with people first, then those with only terminals, each in
       // World's order.
@@ -165,15 +163,8 @@ export function office(result, cores = {}) {
           : null;
         return agent ? [{ kind: entry.kind, at: entry.at ?? null, agent }] : [];
       }),
-      // What needs you here: its blocked agents and the questions asked here.
-      needs:
-        reception.filter((entry) => entry.kind === "blocked" && mine(entry))
-          .length +
-        (asks
-          ? asks.filter(mine).length
-          : rooms
-              .flatMap((room) => room.agents)
-              .filter((agent) => agent.mood === "ask").length),
+      // What needs you here, as World counts it for this building.
+      needs: Number(building.needs_you) || 0,
     };
   });
   const all = [...people.values()];

@@ -393,6 +393,11 @@ test("every question World counts is a letter, also one from a plain terminal", 
     ["tests", false],
   ]);
   expect([laptop.needs, studio.needs]).toEqual([3, 1]);
+  expect(laptop.rooms.map((room: any) => [room.name, room.needs])).toEqual([
+    ["garden-planner", 2],
+    ["recipe-box", 1],
+    ["notes", 0],
+  ]);
   // A World before it listed its questions: its agents' marks stand for them.
   delete world.asks;
   const before = office.office(world);
@@ -403,7 +408,31 @@ test("every question World counts is a letter, also one from a plain terminal", 
     ["blocked", "Aspen", NOW - 2 * 60_000],
     ["ask", "Hazel", null],
   ]);
-  expect(before.hosts.map((host: any) => host.needs)).toEqual([2, 1]);
+});
+
+test("badges show World's counts: two questions from one terminal count twice", async () => {
+  // A second question from the dev server, in the room where Rowan is
+  // blocked: World counts the room 3 and the laptop 4 (shared/needsYou.ts).
+  const world: any = demoWorld(NOW);
+  world.asks.push({
+    ask_id: "ask-demo-4",
+    at: NOW - 3 * 60_000,
+    connection_id: "demo",
+    pane_id: "d6",
+  });
+  world.needs_you = 6;
+  world.groups[0].runtimes[0].workspaces[0].needs_you = 3;
+  world.town.buildings[0].needs_you = 4;
+  const view = office.office(world);
+  expect(view.letters).toHaveLength(6);
+  expect(view.hosts[0].rooms[0].needs).toBe(3);
+  fresh("office", async (_program, args) =>
+    args[0] === "ls" ? said({ ok: true, result: world }) : said({}),
+  );
+  const floor = await block("office");
+  expect(floor.text()).toContain("!3");
+  feeds.show("town");
+  expect((await block("town")).text()).toContain("!4");
 });
 
 test("the Post office shows every question with its age, and opens it", async () => {
@@ -1537,6 +1566,7 @@ test("rooms of a runtime World cannot reach are marked, and a desk that ends say
   tui.workspaces[0].workspace_id = "tui-room";
   world.groups[0].runtimes.push(tui);
   world.town.buildings[0].connection_ids.push("demo-tui");
+  world.town.buildings[0].unreachable_rooms = 1;
   const [laptop] = office.office(world).hosts;
   expect([laptop.live, laptop.away]).toEqual([true, 1]);
   fresh("office", async (_program, args) =>

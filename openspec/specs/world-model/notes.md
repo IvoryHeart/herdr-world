@@ -160,7 +160,9 @@
   `web/src/world/town/townWaiting.ts` (Town's and Board's reception order and
   finished agents over the office projection); `ls --json` marks
   `finished: true` and lists `reception` (`worldReception`, the same queue)
-  and the open questions `asks` (each with `at` and its placed pane, if any);
+  and the open questions `asks` (each with `at` and its placed pane, if any),
+  each room's and town building's `needs_you` (`needsYouOnPanes`,
+  `needsYouOn` in `shared/needsYou.ts`) and a building's `unreachable_rooms`;
   fixtures state it with `publishedFinished` in
   `web/src/world/testing/needsYouFixture.ts`
 - `shared/worldPins.ts` (one pin per tab and room, as card keys: World's own in

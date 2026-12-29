@@ -188,7 +188,9 @@ itself asks GitHub for the Warehouse and the Shipyard.
 ## Watch out
 
 - **Install World first.** An older World is known by its `ls --json`,
-  which has no `town`; `NEEDS_WORLD` in `world.js` is only the number shown.
+  which has no `town`; `NEEDS_WORLD` in `world.js` is only the number shown. A
+  World before 0.4.2 lists no `asks` and no room or building `needs_you`: its
+  agents' marks are the letters, and rooms and buildings show no `!N`.
   World's service listens on your network by default, behind a login token; its
   [guide](https://github.com/IvoryHeart/herdr-world#quick-start) says how to change
   that.
@@ -204,7 +206,9 @@ itself asks GitHub for the Warehouse and the Shipyard.
 - Names, colors, states, order and who needs you are World's. Do not work them out
   from the app's own `agents()`: World covers machines the app does not show.
 - Buildings and the counts at the top are `town` in `ls`: an agent at work that also
-  asks something counts in both.
+  asks something counts in both. A room's `!N` is its `needs_you` in `ls`, a
+  building's its `needs_you`, and "N not reachable" its `unreachable_rooms`; the view
+  counts none of them itself.
 - A terminal id such as `t7` is only unique on one core. Match World's host to a
   Herdr machine by core id (`aliases` in `ls`, `id` in `hc machine ls`), never by
   name; without a match say that the machine is not connected.
