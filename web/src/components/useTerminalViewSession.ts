@@ -39,6 +39,8 @@ import { terminalPageScroll } from "../terminalScroll";
 import { logEchoSample } from "../latencyDebug";
 import { TerminalAttachSize } from "../terminalAttachSize";
 import type { useTerminalViewState } from "./TerminalView";
+import { resolveTerminalFileCandidates } from "../terminalFileLinks";
+import type { SourceFileFolders } from "../sourceFileLinks";
 
 export type TerminalViewSessionScope = ReturnType<typeof useTerminalViewState>;
 
@@ -107,6 +109,11 @@ export function useTerminalViewSession(ctx: TerminalViewSessionScope) {
   }, [onOpenWorkspaceFile]);
   const paneTerminalIdRef = useRef(pane?.terminal_id);
   const paneIdRef = useRef(pane?.pane_id);
+  const paneFoldersRef = useRef<SourceFileFolders>({});
+  paneFoldersRef.current = {
+    cwd: pane?.foreground_cwd || pane?.cwd,
+    startCwd: pane?.cwd,
+  };
   const paneTabIdRef = useRef(pane?.tab_id);
   const paneLayoutRef = useRef(s.layout);
   const [sizeRead, setSizeRead] = useState(0);
@@ -492,10 +499,15 @@ export function useTerminalViewSession(ctx: TerminalViewSessionScope) {
     async (paths: string[]) => {
       const workspaceId = previewWorkspaceIdRef.current;
       if (!workspaceId) return new Map<string, string>();
-      const resolved = await terminalFileResolutionCache.resolve(
-        connectionScopeKey,
-        workspaceId,
+      const resolved = await resolveTerminalFileCandidates(
         paths,
+        paneFoldersRef.current,
+        (candidates) =>
+          terminalFileResolutionCache.resolve(
+            connectionScopeKey,
+            workspaceId,
+            candidates,
+          ),
       );
       return connectionClient.isCurrent() &&
         previewWorkspaceIdRef.current === workspaceId

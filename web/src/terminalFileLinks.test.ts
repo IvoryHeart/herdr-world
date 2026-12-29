@@ -1,8 +1,66 @@
 import { describe, expect, test } from "bun:test";
 import {
   findTerminalFileLinkCandidates,
+  MAX_CANDIDATES_PER_LINE,
+  resolveTerminalFileCandidates,
   TerminalFileResolutionCache,
 } from "./terminalFileLinks";
+
+test("terminal paths resolve through the shared link resolver (#1875)", async () => {
+  const existing = new Set([
+    "/project/repo/.git",
+    "/project/repo/.agents/notes/design.md",
+    "/project/repo/.agents/notes/local.md",
+    "workspace-only.md",
+    "/tmp/report.txt",
+  ]);
+  const batches: string[][] = [];
+  const resolve = async (candidates: string[]) => {
+    batches.push(candidates);
+    expect(candidates.length).toBeLessThanOrEqual(MAX_CANDIDATES_PER_LINE);
+    return new Map(
+      candidates
+        .filter((candidate) => existing.has(candidate))
+        .map((candidate) => [candidate, candidate]),
+    );
+  };
+  const resolved = await resolveTerminalFileCandidates(
+    [
+      ".agents/notes/design.md",
+      "local.md",
+      "workspace-only.md",
+      "gone.md",
+      "/tmp/report.txt",
+    ],
+    { cwd: "/project/repo/.agents/notes", startCwd: "/project/repo" },
+    resolve,
+  );
+  expect(Object.fromEntries(resolved)).toEqual({
+    // Repository root, not the pane folder joined twice.
+    ".agents/notes/design.md": "/project/repo/.agents/notes/design.md",
+    // The pane folder first.
+    "local.md": "/project/repo/.agents/notes/local.md",
+    // The workspace root stays the last fallback.
+    "workspace-only.md": "workspace-only.md",
+    "/tmp/report.txt": "/tmp/report.txt",
+  });
+  // Only absolute paths: no repository lookup at all.
+  batches.length = 0;
+  await resolveTerminalFileCandidates(
+    ["/tmp/report.txt"],
+    { cwd: "/project/repo" },
+    resolve,
+  );
+  expect(batches).toEqual([["/tmp/report.txt"]]);
+  // No pane folder: the workspace root as before.
+  batches.length = 0;
+  expect(
+    Object.fromEntries(
+      await resolveTerminalFileCandidates(["workspace-only.md"], {}, resolve),
+    ),
+  ).toEqual({ "workspace-only.md": "workspace-only.md" });
+  expect(batches).toEqual([["workspace-only.md"]]);
+});
 
 describe("terminal file links", () => {
   test("finds absolute and workspace-relative file paths", () => {

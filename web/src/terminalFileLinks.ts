@@ -1,3 +1,9 @@
+import {
+  sourceFileBases,
+  sourceFileCandidates,
+  type SourceFileFolders,
+} from "./sourceFileLinks";
+
 // Windows hosts print drive paths and backslash separators; match them too.
 const FILE_PATH_CANDIDATE_RE =
   /(?:[A-Za-z]:[\\/][A-Za-z0-9._~:@%+=,-]+(?:[\\/][A-Za-z0-9._~:@%+=,-]+)*|\/[A-Za-z0-9._~:@%+=,/-]+|\.[\\/][A-Za-z0-9._~:@%+=,-]+(?:[\\/][A-Za-z0-9._~:@%+=,-]+)*|[A-Za-z0-9._~@%+=,-]+(?:[\\/][A-Za-z0-9._~:@%+=,-]+)+)/g;
@@ -78,6 +84,58 @@ export function findTerminalFileLinkCandidates(
     if (candidates.length >= MAX_CANDIDATES_PER_LINE) break;
   }
   return candidates;
+}
+
+/**
+ * A relative terminal path resolves like an agent's Chat link (#1875): under
+ * the pane's folder, that folder's repository root, then the pane's starting
+ * folder, and last under the workspace root as before. Each path maps to the
+ * first candidate that exists. `resolve` answers at most
+ * MAX_CANDIDATES_PER_LINE paths per call with the existing ones.
+ */
+export async function resolveTerminalFileCandidates(
+  paths: readonly string[],
+  folders: SourceFileFolders,
+  resolve: (candidates: string[]) => Promise<Map<string, string>>,
+): Promise<Map<string, string>> {
+  const lookup = async (asked: readonly string[]) => {
+    const found = new Map<string, string>();
+    const unique = [...new Set(asked)];
+    for (let i = 0; i < unique.length; i += MAX_CANDIDATES_PER_LINE) {
+      const batch = await resolve(unique.slice(i, i + MAX_CANDIDATES_PER_LINE));
+      for (const [candidate, path] of batch) found.set(candidate, path);
+    }
+    return found;
+  };
+  const bases = paths.some((path) => !ABSOLUTE_PATH_RE.test(path))
+    ? await sourceFileBases(
+        undefined,
+        folders,
+        async (asked) => new Set((await lookup(asked)).keys()),
+      )
+    : [];
+  const tries = new Map(
+    paths.map((path) => [
+      path,
+      ABSOLUTE_PATH_RE.test(path)
+        ? [path]
+        : [
+            ...new Set([
+              ...sourceFileCandidates(undefined, { path }, bases).map(
+                (file) => file.path,
+              ),
+              path,
+            ]),
+          ],
+    ]),
+  );
+  const found = await lookup([...tries.values()].flat());
+  const resolved = new Map<string, string>();
+  for (const [path, candidates] of tries) {
+    const hit = candidates.find((candidate) => found.has(candidate));
+    if (hit) resolved.set(path, found.get(hit)!);
+  }
+  return resolved;
 }
 
 type CacheEntry = { path: string | null; expiresAt: number };
