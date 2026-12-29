@@ -270,31 +270,56 @@ for (const [layout, viewport] of [
             type Info = {
               targetInfo: {
                 targetId: string;
+                type: string;
                 url: string;
+                parentFrameId?: string;
                 browserContextId?: string;
               };
             };
-            const isViewer = ({ targetInfo }: Info) =>
-              targetInfo.browserContextId === browser!.contextId &&
-              targetInfo.url.startsWith(PDF_VIEWER);
-            const found = Promise.race([
-              main.event<Info>("Target.targetCreated", isViewer),
-              main.event<Info>("Target.targetInfoChanged", isViewer),
-            ]);
-            await main.call("Target.setDiscoverTargets", { discover: true });
-            // Discovery announces a viewer created from now on, but not
-            // always one that already exists: the target list has that one.
-            const listed = (await main.call("Target.getTargets")).result as {
-              targetInfos: Info["targetInfo"][];
+            const ours = ({ targetInfo }: Info) =>
+              targetInfo.browserContextId === browser!.contextId;
+            const isViewer = (info: Info) =>
+              ours(info) && info.targetInfo.url.startsWith(PDF_VIEWER);
+            // The document frame inside the viewer: the shared PDF itself.
+            const pdfUrl = `${server.url.href}api/world/shares/share-bbbbbbbbbbbbbbbbbbbb`;
+            const isDocument = (info: Info) =>
+              ours(info) &&
+              info.targetInfo.type === "iframe" &&
+              info.targetInfo.url === pdfUrl &&
+              !!info.targetInfo.parentFrameId;
+            const announced = (matches: (info: Info) => boolean) =>
+              Promise.race([
+                main.event<Info>("Target.targetCreated", matches),
+                main.event<Info>("Target.targetInfoChanged", matches),
+              ]);
+            /** The viewer in Chrome's target list, which makes its target. */
+            const listed = async () => {
+              const { targetInfos } = (await main.call("Target.getTargets"))
+                .result as { targetInfos: Info["targetInfo"][] };
+              return targetInfos.find((targetInfo) => isViewer({ targetInfo }))
+                ?.targetId;
             };
-            const existing = listed.targetInfos.find((targetInfo) =>
-              isViewer({ targetInfo }),
+            const viewerAnnounced = announced(isViewer).then(
+              ({ targetInfo }) => targetInfo.targetId,
             );
-            const { targetInfo } = existing
-              ? { targetInfo: existing }
-              : await found;
+            // Discovery does not always announce the viewer's own frame: not
+            // one that opened before it, and not always one that opens after
+            // it (Chrome makes that frame's target only when asked). It does
+            // announce the document frame inside the viewer, so once that
+            // exists the target list holds the viewer. Waiting for the viewer
+            // alone left this request open until Bun timed it out and Chrome
+            // sent it again (#1903).
+            const viewerBehindDocument = announced(isDocument).then(listed);
+            await main.call("Target.setDiscoverTargets", { discover: true });
+            const viewerId =
+              (await listed()) ??
+              (await Promise.race([viewerAnnounced, viewerBehindDocument]));
+            if (!viewerId)
+              throw new Error(
+                "Chrome lists the PDF document without its viewer",
+              );
             const viewer = await devtools(
-              endpointForTarget(browser!.browserEndpoint, targetInfo.targetId),
+              endpointForTarget(browser!.browserEndpoint, viewerId),
             );
             // The viewer's page count, once it has one (observed per frame).
             const read = await viewer.call("Runtime.evaluate", {
