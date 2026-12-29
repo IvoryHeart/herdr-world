@@ -179,10 +179,13 @@ jobs:
                   REQUIRED_JOB_NAME: Delivery checks
                   REQUIRED_FULL_STEP: Run full repository check
               run: bun scripts/ci-reuse-full-check.ts
+            # A pull request diffs from its merge ref's first parent (the
+            # current base tip), so base-branch commits since the PR's recorded
+            # base never count as its changes; a merge group uses its base.
             - name: Determine unit comparison requirement
               id: unit-comparison
               env:
-                  UNIT_COMPARISON_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+                  UNIT_COMPARISON_BASE: ${{ github.event.merge_group.base_sha }}
               run: bun scripts/ci-unit-comparison.ts required
             - name: Determine real-core PR acceptance requirement
               id: core-live

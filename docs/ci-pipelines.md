@@ -256,6 +256,9 @@ wrappers, Chat completion, service registry isolation, usage timestamps, finite
 input and Board/capture fixture ownership. Full-selection config edits cannot
 expand that list into the entire unit pool. Native sanity/browser cases retain
 their ordinary lanes and separate pressure evidence.
+A pull request decides the requirement from its own changes: the diff from its
+merge ref's first parent, the base tip that ref was built on. Base commits made
+after the PR's recorded base never count as its changes.
 
 `--partition=N/4` assigns whole pairs 1–5, 6–10, 11–15 and 16–20. Every
 pair retains all selected boundary files; the partitions never split a mode
