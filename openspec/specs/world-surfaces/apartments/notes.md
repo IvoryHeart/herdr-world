@@ -19,8 +19,7 @@
 - `server/src/features/apartments/service.ts` (`counts()` cached by list revision and the service's day; `blocks(query)`; `page(query)` over a page source kept per list revision; `checkSources` moves the revision on a host label or profile change), `server/src/service/world-commands.ts` (`apartments` in the published values), `server/src/service/world-service.ts` (an Apartments change republishes World)
 - `web/src/world/apartments/ResidentCard.tsx` (the resident card the dialog and Town share), `web/src/world/apartments/residentLook.ts`, `web/src/world/apartments/useApartmentBlocks.ts` (published counts; a query's floors and `useApartmentPage`, asked only while shown and again only when the store's revision passes the answer's), `web/src/world/apartments/apartmentsStore.ts` (holds only the revision from `world_apartments_changed` and the connection's epoch; reads nothing on connect)
 - Town in place: `web/src/world/town/TownApartments.tsx` (sign and entry), `web/src/world/town/TownApartmentsInPlace.tsx` (layers, controls, cards, slot, walk-out), `web/src/world/town/TownApartmentsCards.tsx` (card bodies, loaded on first open), `web/src/world/town/townApartmentsInside.ts` (geometry and close-up art), `web/src/world/town/townApartmentsInside.css`
-- `server/src/features/apartments/` (construction, RPC declarations/handlers and close lifecycle)
-- `server/src/features/apartments/cli.ts` (`herdr-world apartments`)
+- `server/src/features/apartments/` (construction, RPC declarations/handlers, close lifecycle and `cli.ts`: `herdr-world apartments`)
 - `server/src/world/apartments.ts` (decorated residents kept per stored resident object, so an unchanged resident keeps its object)
 - `server/src/world/apartment-census.ts` (`reading()`: a host's first census longer than one pass; `world.snapshot` counts carry `reading: true` until its last pass or a disconnect)
 - `server/src/world/apartment-resume.ts`
