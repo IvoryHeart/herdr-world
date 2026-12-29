@@ -12,25 +12,14 @@ import {
   TextCursorInput,
   X,
 } from "lucide-react";
-import {
-  type CSSProperties,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   type MobileTerminalShortcut,
   mobileTerminalShortcutOption,
 } from "../mobileTerminalShortcuts";
 import {
-  beginTerminalComposerUpload,
-  finishTerminalComposerUpload,
-  insertIntoTerminalComposerDraft,
   readTerminalComposerDraft,
-  retainTerminalComposerUploadPaths,
   readTerminalComposerSelection,
   subscribeTerminalComposerDraft,
   subscribeTerminalComposerSubmission,
@@ -48,21 +37,15 @@ import {
   filterComposerCommands,
   terminalComposerCommands,
 } from "../terminalComposerCommands";
-import {
-  filesFromTerminalDrop,
-  isNativeFileDrag,
-  terminalUploadedPathsText,
-} from "../terminalFileDrop";
+import { filesFromTerminalDrop, isNativeFileDrag } from "../terminalFileDrop";
 import {
   isWorkspacePathDrag,
   workspacePathFromDrag,
 } from "../workspacePathDrag";
 import {
   attachmentUploading,
-  startAttachmentUploads,
   useAttachmentUploads,
 } from "../attachmentUploads";
-import type { UploadProgress } from "../terminalImageUpload";
 import { AttachmentChips } from "./AttachmentChips";
 import { isMobileLayout } from "../layoutPreferences";
 import { AgentLauncher } from "./AgentLauncher";
@@ -72,17 +55,12 @@ import "./TerminalComposer.chat.css";
 import { TerminalComposerPalette } from "./TerminalComposerPalette";
 import { ChatComposerTools } from "./chat/ChatComposerTools";
 import type { TerminalInputMode } from "../terminalInputMode";
+import {
+  useComposerAttachments,
+  type ComposerUpload,
+} from "./useComposerAttachments";
+export type { ComposerUpload } from "./useComposerAttachments";
 export type { TerminalInputMode } from "../terminalInputMode";
-
-/** Uploads one file and resolves to the text to insert for it. */
-export type ComposerUpload = (
-  file: File,
-  onProgress?: UploadProgress,
-  retry?: boolean,
-) => Promise<string>;
-
-/** Explicit Retry can bind the same draft again after its composer remounts. */
-const chatFileUploadBindings = new Map<string, { upload: ComposerUpload }>();
 
 /**
  * Bottom-docked mobile terminal composer. A plain textarea owns all editing
@@ -96,6 +74,7 @@ const chatFileUploadBindings = new Map<string, { upload: ComposerUpload }>();
  */
 export function TerminalComposer({
   draftKey,
+  attachmentScope = draftKey,
   paneId,
   workspaceId,
   tabId,
@@ -125,6 +104,7 @@ export function TerminalComposer({
   notice,
 }: {
   draftKey: string;
+  attachmentScope?: string;
   paneId?: string;
   workspaceId?: string;
   tabId?: string;
@@ -162,7 +142,7 @@ export function TerminalComposer({
   const [uploadCount, setUploadCount] = useState(() =>
     terminalComposerUploadCount(draftKey),
   );
-  const attachments = useAttachmentUploads(draftKey);
+  const attachments = useAttachmentUploads(attachmentScope, draftKey);
   const [composing, setComposing] = useState(false);
   const [editorFocused, setEditorFocused] = useState(false);
   // Latch expansion for this focus session: expanding changes the wrapping
@@ -213,7 +193,6 @@ export function TerminalComposer({
     if (replacement && replacement.draft !== text) setReplacement(null);
   }, [replacement, text]);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composingRef = useRef(false);
   const temporaryComposerRef = useRef(false);
 
@@ -429,100 +408,23 @@ export function TerminalComposer({
     );
   };
 
-  const preparePathInsertion = () =>
-    onPreparePathInsertion?.() ??
-    (async (path: string) => {
-      insertIntoTerminalComposerDraft(draftKey, path);
-    });
-  const prepareUpload = () => ({
-    key: draftKey,
-    upload: onUploadFile,
-    insert: preparePathInsertion(),
+  const {
+    fileInputRef,
+    openFilePicker,
+    pickFiles,
+    preparePathInsertion,
+    uploadFiles,
+    uploadPastedFiles,
+  } = useComposerAttachments({
+    draftKey,
+    attachmentScope,
+    surface,
+    composingRef,
+    onUploadImage,
+    onUploadFile,
+    onPreparePathInsertion,
+    onError,
   });
-  const pickerCleanupRef = useRef<(() => void) | null>(null);
-  const pickerUploadRef = useRef({ draftKey, upload: onUploadFile, owner: {} });
-  useLayoutEffect(() => {
-    const previous = pickerUploadRef.current;
-    const binding = {
-      draftKey,
-      upload: onUploadFile,
-      owner: previous.draftKey === draftKey ? previous.owner : {},
-    };
-    pickerUploadRef.current = binding;
-    if (surface === "chat") chatFileUploadBindings.set(draftKey, binding);
-    return () => {
-      if (chatFileUploadBindings.get(draftKey) === binding)
-        chatFileUploadBindings.delete(draftKey);
-    };
-  }, [draftKey, onUploadFile, surface]);
-  useLayoutEffect(
-    () => () => {
-      pickerUploadRef.current.owner = {};
-    },
-    [],
-  );
-
-  const uploadAndInsert = async (
-    files: File[],
-    upload: ComposerUpload,
-    insert = preparePathInsertion(),
-    uploadDraftKey = draftKey,
-  ) => {
-    if (files.length === 0) return;
-    if (
-      composingRef.current ||
-      terminalComposerSubmissionPending(uploadDraftKey)
-    )
-      return;
-    // One chip per file; each path is inserted as its file finishes, so a
-    // failed file can be retried without uploading the others again.
-    await startAttachmentUploads(
-      uploadDraftKey,
-      files,
-      async (file, onProgress, retry) => {
-        if (!beginTerminalComposerUpload(uploadDraftKey))
-          throw new Error("This pane's composer closed");
-        let path: string | null = null;
-        try {
-          path = await (retry
-            ? upload(file, onProgress, true)
-            : upload(file, onProgress));
-          if (composingRef.current)
-            throw new Error(
-              "Path insertion deferred during text composition; path retained in Message draft",
-            );
-          await insert(terminalUploadedPathsText([path]));
-          path = null;
-        } catch (error) {
-          // Keep a successful upload's path when its insertion fails. Delivery
-          // itself owns its fallback, so do not retry an uncertain PTY write.
-          if (path !== null) {
-            retainTerminalComposerUploadPaths(
-              uploadDraftKey,
-              terminalUploadedPathsText([path]),
-            );
-            onError(
-              error instanceof Error ? error.message : "File upload failed",
-            );
-            return;
-          }
-          onError(
-            error instanceof Error ? error.message : "File upload failed",
-          );
-          throw error;
-        } finally {
-          finishTerminalComposerUpload(uploadDraftKey);
-        }
-      },
-    );
-  };
-
-  const pickFiles = (input: HTMLInputElement, context = prepareUpload()) => {
-    const files = Array.from(input.files ?? []);
-    input.value = "";
-    if (files.length > 0)
-      void uploadAndInsert(files, context.upload, context.insert, context.key);
-  };
 
   const submit = async (sendEnter: boolean) => {
     const draft = text;
@@ -532,7 +434,7 @@ export function TerminalComposer({
       disabledReason ||
       !draft ||
       terminalComposerUploadCount(submittedDraftKey) > 0 ||
-      attachmentUploading(submittedDraftKey) ||
+      attachmentUploading(attachmentScope) ||
       composingRef.current
     ) {
       return;
@@ -569,7 +471,7 @@ export function TerminalComposer({
     canStart: () =>
       !composingRef.current &&
       terminalComposerUploadCount(draftKey) === 0 &&
-      !attachmentUploading(draftKey) &&
+      !attachmentUploading(attachmentScope) &&
       !terminalComposerSubmissionPending(draftKey),
     canFinish: () => accessoriesOpen && mode === "composer",
   });
@@ -728,7 +630,10 @@ export function TerminalComposer({
           if (mode === "direct" && !directDisabled) onFocusDirect();
         }}
       >
-        <AttachmentChips scope={draftKey} />
+        <AttachmentChips
+          scope={attachmentScope}
+          retryDraftKey={surface === "chat" ? draftKey : undefined}
+        />
         <div className="terminal-composer-toolbar" hidden={!accessoriesVisible}>
           <button
             type="button"
@@ -737,59 +642,7 @@ export function TerminalComposer({
             aria-label="Add a file"
             disabled={submissionPending || composing}
             onMouseDown={keepTextareaFocus}
-            onClick={() => {
-              if (composingRef.current) return;
-              const input = fileInputRef.current;
-              if (!input) return;
-              pickerCleanupRef.current?.();
-              const context = prepareUpload();
-              const owner = pickerUploadRef.current.owner;
-              const cleanup = () => {
-                input.removeEventListener("change", selected);
-                input.removeEventListener("cancel", cleanup);
-                pickerCleanupRef.current = null;
-              };
-              // Chat refreshes each file's uploader across transport reconnects
-              // only while the exact draft owner stays mounted.
-              const selected = (event: Event) => {
-                event.stopPropagation();
-                cleanup();
-                if (surface !== "chat") {
-                  pickFiles(input, context);
-                  return;
-                }
-                const latest = pickerUploadRef.current;
-                if (!input.isConnected || latest.owner !== owner) {
-                  input.value = "";
-                  onError("Upload target changed while choosing files");
-                  return;
-                }
-                pickFiles(input, {
-                  ...context,
-                  upload: (file, progress, retry) => {
-                    if (retry) {
-                      const binding = chatFileUploadBindings.get(context.key);
-                      return binding
-                        ? binding.upload(file, progress)
-                        : Promise.reject(
-                            new Error("Upload target is not open"),
-                          );
-                    }
-                    const current = pickerUploadRef.current;
-                    if (current.owner !== owner) {
-                      return Promise.reject(
-                        new Error("Upload target changed during upload"),
-                      );
-                    }
-                    return current.upload(file, progress);
-                  },
-                });
-              };
-              input.addEventListener("change", selected);
-              input.addEventListener("cancel", cleanup);
-              pickerCleanupRef.current = cleanup;
-              input.click();
-            }}
+            onClick={openFilePicker}
           >
             <Paperclip size={15} aria-hidden="true" />
           </button>
@@ -1148,11 +1001,7 @@ export function TerminalComposer({
               // No image on the clipboard: let the native text paste proceed.
               if (images.length === 0) return;
               e.preventDefault();
-              void uploadAndInsert(images, (file, onProgress) =>
-                file.type.startsWith("image/")
-                  ? onUploadImage(file, onProgress)
-                  : onUploadFile(file, onProgress),
-              );
+              void uploadPastedFiles(images);
             }}
             onDragOver={(e) => {
               if (
@@ -1181,7 +1030,7 @@ export function TerminalComposer({
               if (files === "directory") {
                 onError("Drop files only; directories are not supported.");
               } else if (files?.length) {
-                void uploadAndInsert(files, onUploadFile);
+                void uploadFiles(files);
               }
             }}
             onKeyDown={(e) => {

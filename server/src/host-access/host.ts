@@ -12,8 +12,18 @@
  * calls. Each host is reached only through its own connection (and
  * generation); there is no fallback from one route to another.
  */
-import { CoreRpcError, CoreUnsupportedError } from "../herdr-core/errors";
+import {
+  CoreRpcError,
+  CoreUnavailableError,
+  CoreUnsupportedError,
+} from "../herdr-core/errors";
 import type { CoreHostFileMethod } from "../herdr-core/client";
+import {
+  systemClock,
+  systemScheduler,
+  type Clock,
+  type Scheduler,
+} from "../service/clock";
 import { shQuote } from "../utils/process-utils";
 import { dialectProbes, parseStatLines, type StatDialect } from "./stat";
 
@@ -65,6 +75,9 @@ export type HostShell = {
 };
 
 type CoreFiles = {
+  clock?: Clock;
+  scheduler?: Scheduler;
+  onFailure?(message: string): void;
   hostMethods?(): readonly string[];
   hostFiles(
     method: CoreHostFileMethod,
@@ -73,12 +86,25 @@ type CoreFiles = {
   ): Promise<unknown>;
 };
 
+// hc refuses the command before spawning it. Other "unavailable" replies
+// give no such guarantee and can contain private paths or command text.
+const execFull = (error: unknown) =>
+  error instanceof CoreRpcError &&
+  error.kind === "unavailable" &&
+  /^\d{1,6} execs are running already$/.test(error.message);
+
+class CoreBusyError extends HostUnavailableError {}
+const EXEC_BACKOFF_MS = [100, 250];
+
 /**
  * The capability gate (task 1.3): a herdr-core host without a method World
  * needs, or one that answers `needs_update`, is unavailable until hc is
  * updated there. World never falls back to SSH for it.
  */
-function coreGate(error: unknown): HostUnavailableError {
+function coreGate(
+  method: CoreHostFileMethod,
+  error: unknown,
+): HostUnavailableError {
   if (
     error instanceof CoreUnsupportedError ||
     (error instanceof CoreRpcError && error.kind === "needs_update")
@@ -87,7 +113,23 @@ function coreGate(error: unknown): HostUnavailableError {
       "This host's herdr-core is too old for this; update hc there",
       "update hc",
     );
-  return new HostUnavailableError("This host's herdr-core did not answer");
+  const operation = `This host's herdr-core ${method}`;
+  if (error instanceof CoreRpcError) {
+    if (method === "machine.exec" && execFull(error))
+      return new CoreBusyError(`${operation} (unavailable): ${error.message}`);
+    const kind =
+      error.kind && /^[a-z][a-z0-9_]{0,47}$/.test(error.kind)
+        ? error.kind
+        : `RPC ${error.code}`;
+    return new HostUnavailableError(`${operation} failed (${kind})`);
+  }
+  if (error instanceof CoreUnavailableError)
+    return new HostUnavailableError(
+      error.message === `timeout: ${method}`
+        ? `${operation} timed out`
+        : `${operation} lost its connection`,
+    );
+  return new HostUnavailableError(`${operation} failed`);
 }
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -102,44 +144,75 @@ async function printenv(
   exec: HostShell["exec"],
   names: readonly string[],
   timeoutMs: number,
+  parallel = names.length || 1,
 ) {
   const values: Record<string, string | undefined> = {};
-  await Promise.all(
-    names.map(async (name) => {
-      if (!NAME.test(name)) throw new Error("Invalid variable name");
-      const result = await exec(["printenv", name], timeoutMs);
-      if (result.code === 1) return;
-      if (result.code !== 0)
-        throw new HostUnavailableError("This host's environment is unreadable");
-      values[name] =
-        result.stdout.toString("utf8").replace(/\n$/, "") || undefined;
-    }),
-  );
+  for (let at = 0; at < names.length; at += parallel)
+    await Promise.all(
+      names.slice(at, at + parallel).map(async (name) => {
+        if (!NAME.test(name)) throw new Error("Invalid variable name");
+        const result = await exec(["printenv", name], timeoutMs);
+        if (result.code === 1) return;
+        if (result.code !== 0)
+          throw new HostUnavailableError(
+            "This host's environment is unreadable",
+          );
+        values[name] =
+          result.stdout.toString("utf8").replace(/\n$/, "") || undefined;
+      }),
+    );
   return values;
 }
 
 /** A herdr-core host: `machine.exec` (argv), `file.read`, `file.write`. */
 export function coreHostShell(core: CoreFiles, windows = false): HostShell {
+  const failure = (method: CoreHostFileMethod, error: unknown) => {
+    const reason = coreGate(method, error);
+    core.onFailure?.(reason.message);
+    return reason;
+  };
+  const clock = core.clock ?? systemClock;
+  const scheduler = core.scheduler ?? systemScheduler;
   const exec: HostShell["exec"] = async (argv, timeoutMs, input) => {
     let reply: Record<string, unknown>;
-    try {
-      reply = record(
-        await core.hostFiles(
-          "machine.exec",
-          {
-            argv,
-            env: { LC_ALL: "C" },
-            ...(input ? { input: input.toString("base64") } : {}),
-            timeout: Math.max(1, Math.ceil(timeoutMs / 1000)),
-          },
-          timeoutMs + 5_000,
-        ),
-      );
-    } catch (error) {
-      // A program the host does not have is an answer, not a failure.
-      if (error instanceof CoreRpcError && error.kind === "spawn_failed")
-        return { code: 127, stdout: Buffer.alloc(0), stderr: "" };
-      throw coreGate(error);
+    // Other readers (including other Worlds) share hc's exec slots. Only
+    // retry an explicit capacity refusal for a read, within its original bound.
+    const readOnly = !input && READ_ONLY.has(argv[0] ?? "");
+    const deadline = clock.monotonic() + timeoutMs;
+    let remaining = timeoutMs;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        reply = record(
+          await core.hostFiles(
+            "machine.exec",
+            {
+              argv,
+              env: { LC_ALL: "C" },
+              ...(input ? { input: input.toString("base64") } : {}),
+              timeout: Math.max(1, Math.ceil(remaining / 1000)),
+            },
+            remaining + 5_000,
+          ),
+        );
+        break;
+      } catch (error) {
+        // A program the host does not have is an answer, not a failure.
+        if (error instanceof CoreRpcError && error.kind === "spawn_failed")
+          return { code: 127, stdout: Buffer.alloc(0), stderr: "" };
+        const delay = EXEC_BACKOFF_MS[attempt];
+        if (
+          !readOnly ||
+          !delay ||
+          !execFull(error) ||
+          clock.monotonic() + delay >= deadline
+        )
+          throw failure("machine.exec", error);
+        await new Promise<void>((resolve) =>
+          scheduler.schedule(resolve, delay),
+        );
+        remaining = Math.ceil(deadline - clock.monotonic());
+        if (remaining <= 0) throw failure("machine.exec", error);
+      }
     }
     // Output cut at core's limit, or ended by its timeout, is never whole.
     const whole =
@@ -200,7 +273,7 @@ export function coreHostShell(core: CoreFiles, windows = false): HostShell {
             return null;
           if (error instanceof CoreRpcError && error.kind === "not_text")
             return NOT_TEXT;
-          throw coreGate(error);
+          throw failure("file.read", error);
         }
         if (typeof reply.text !== "string")
           throw new HostUnavailableError("This host's file could not be read");
@@ -230,10 +303,11 @@ export function coreHostShell(core: CoreFiles, windows = false): HostShell {
           timeoutMs,
         );
       } catch (error) {
-        throw coreGate(error);
+        throw failure("file.write", error);
       }
     },
-    variables: (names, timeoutMs) => printenv(exec, names, timeoutMs),
+    // Leave room for simultaneous Library, harness and session reads.
+    variables: (names, timeoutMs) => printenv(exec, names, timeoutMs, 4),
   };
 }
 
@@ -325,13 +399,16 @@ const reached = new WeakMap<HostShell, Promise<HostReach>>();
 
 /**
  * Probes a host's reach once: the shell object lives exactly as long as
- * its connection generation, so a new generation probes again. Failures
- * are retained too: an unavailable host is not repeatedly probed.
+ * its connection generation, so a new generation probes again. A full
+ * command pool says nothing about capability, so let the next read probe.
  */
 export function hostReach(shell: HostShell): Promise<HostReach> {
   let reach = reached.get(shell);
   if (!reach) {
-    reach = probe(shell);
+    reach = probe(shell).catch((error: unknown) => {
+      if (error instanceof CoreBusyError) reached.delete(shell);
+      throw error;
+    });
     reached.set(shell, reach);
   }
   return reach;

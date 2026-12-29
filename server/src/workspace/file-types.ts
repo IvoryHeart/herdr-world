@@ -60,12 +60,7 @@ export type FileResolution = {
 };
 
 export type GitDiffKind =
-  | "staged"
-  | "unstaged"
-  | "untracked"
-  | "conflicted"
-  | "branch"
-  | "last-step";
+  "staged" | "unstaged" | "untracked" | "conflicted" | "branch" | "last-step";
 
 export type GitDiffMode = "working" | "branch-main" | "last-step";
 

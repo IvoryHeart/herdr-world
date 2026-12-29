@@ -25,11 +25,7 @@ export type AccountLimitRead =
       state: AccountLimitOutcome;
     };
 type AccountLimitOutcome =
-  | "signed-out"
-  | "sign-in"
-  | "none"
-  | "store"
-  | "failed";
+  "signed-out" | "sign-in" | "none" | "store" | "failed";
 /** Every outcome a host may report, as the wire validator accepts them. */
 export const ACCOUNT_LIMIT_STATES: readonly AccountLimitRead["state"][] = [
   "read",
@@ -51,6 +47,7 @@ export type AccountResponse = {
   } | null;
 };
 export type AccountPorts = {
+  isDefault?: boolean;
   fs: Pick<typeof Fs, "lstat" | "readFile">;
   env: Record<string, string | undefined>;
   join(...parts: string[]): string;
@@ -246,8 +243,12 @@ export async function readAccountLimits(
         Accept: "application/json",
       };
       const inFile = await isFile(file);
+      if (!inFile && ports.platform === "darwin" && ports.isDefault === false)
+        return outcome("store");
       const keychain =
-        !inFile && ports.platform === "darwin" && !ports.env.CLAUDE_CONFIG_DIR;
+        !inFile &&
+        ports.platform === "darwin" &&
+        (ports.isDefault ?? !ports.env.CLAUDE_CONFIG_DIR);
       // On the login's own host the endpoint judges an expired token: 401.
       const asked =
         inFile || keychain

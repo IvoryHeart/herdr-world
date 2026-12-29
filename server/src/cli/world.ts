@@ -38,7 +38,9 @@ import { askQuestionHint } from "../../../shared/askCommands";
  * caller's HERDR_PANE_ID; the service checks that claim and records the change.
  */
 
-/** Exit codes agents can rely on (also in `herdr-world --skill`). */
+/** Exit codes agents can rely on (also in `herdr-world --skill`).
+ * @internal Exported for CLI tests.
+ */
 export const WORLD_EXIT = {
   ok: EXIT_OK,
   failure: EXIT_FAILURE,
@@ -88,7 +90,7 @@ export type OwnerAlert = (
  * Herdr's own path to the owner: `herdr notification show` in the asking
  * pane's Herdr reaches its clients, every World connected to it and Web Push.
  */
-export function herdrAlert(context: CliContext): OwnerAlert {
+function herdrAlert(context: CliContext): OwnerAlert {
   return (title, body) => {
     const herdr = context.runtime.env.HERDR_BIN_PATH?.trim() || "herdr";
     let output: { code: number; stdout: string };
@@ -288,7 +290,9 @@ const pair = (value: string | undefined, what: string) => {
   return { x: x!, y: y! };
 };
 
-/** Parse argv into the service's command name and parameters. */
+/** Parse argv into the service's command name and parameters.
+ * @internal Exported for CLI tests.
+ */
 export function parseWorldArgs(
   word: string,
   args: string[],
@@ -602,8 +606,11 @@ export function parseWorldArgs(
 
 /** One line per result for people; agents should prefer --json. */
 function human(command: string, reply: Reply): string {
-  const format = featureCli.find((entry) => entry.command.name === command)
-    ?.agent?.human;
+  // A feature formats its own commands, `share ls` as well as `share`.
+  const format = featureCli.find(
+    (entry) =>
+      entry.command.name === command || Object.hasOwn(entry.handlers, command),
+  )?.agent?.human;
   if (format) return format(reply.result);
   if (command.startsWith("group ")) return groupHuman(reply.result);
   const result = reply.result as Record<string, unknown> | unknown[] | null;
@@ -653,15 +660,19 @@ function harnessesHuman(hosts: WorldHostHarnesses[]) {
         .filter((row) => harnessInstalled(row.state))
         .map((hostHarness) => {
           const skills = hostHarness.skills
-            .map((skill) => skill.name)
+            .map(
+              (skill) =>
+                skill.name +
+                (skill.folder ? " [" + skill.folder.label + "]" : ""),
+            )
             .join(", ");
           const servers = hostHarness.servers
             .map(
               (server) =>
-                `${server.name} (${server.transport}, ${server.state})`,
+                `${server.name} (${server.transport}, ${server.state})${server.folder ? " [" + server.folder.label + "]" : ""}`,
             )
             .join(", ");
-          return `  ${harnessName(hostHarness.harness)} (${harnessStatusText(hostHarness)}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
+          return `  ${harnessName(hostHarness.harness)} (${harnessStatusText(hostHarness)}): skills ${skills || "none"}; MCP servers ${servers || "none"}${hostHarness.folders?.length ? " · folders " + hostHarness.folders.map((f) => f.label + (f.signed_in === "yes" ? " (signed in)" : f.signed_in === "no" ? " (signed out)" : "")).join(", ") : ""}`;
         }),
       ...[...rest].map(([status, names]) => `  ${status}: ${names.join(", ")}`),
     ];

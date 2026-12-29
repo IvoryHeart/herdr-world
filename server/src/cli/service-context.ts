@@ -99,6 +99,7 @@ export function serviceRuntime(runtime: CliRuntime) {
     execPath: runtime.execPath,
     argv: runtime.argv,
     uid: runtime.uid,
+    env: runtime.env,
   };
 }
 

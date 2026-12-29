@@ -14,8 +14,7 @@ export type VisualRouteActionTarget = {
 };
 
 export type VisualRouteActionResolution =
-  | { node: WorldObjectNode; reason: null }
-  | { node: null; reason: string };
+  { node: WorldObjectNode; reason: null } | { node: null; reason: string };
 
 export function visualRouteActionTarget(
   node: WorldObjectNode | null,

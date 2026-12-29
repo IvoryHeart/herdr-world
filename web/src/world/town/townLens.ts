@@ -302,11 +302,7 @@ export function townSpendMarks(
 /* ---------- Pull requests ---------- */
 
 export type TownPullState =
-  | "failing"
-  | "ready"
-  | "waiting"
-  | "draft"
-  | "merged";
+  "failing" | "ready" | "waiting" | "draft" | "merged";
 const PULL_STATES: readonly TownPullState[] = [
   "failing",
   "ready",

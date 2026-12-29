@@ -101,6 +101,12 @@ export function worldLs(snapshot: WorldSnapshotResult) {
                       agent_id: pane.agent_id,
                       ...(agents.has(pane.agent_id)
                         ? {
+                            ...(agents.get(pane.agent_id)?.harness_folder
+                              ? {
+                                  harness_folder: agents.get(pane.agent_id)
+                                    ?.harness_folder,
+                                }
+                              : {}),
                             conversation: agents.get(pane.agent_id)!
                               .conversation,
                           }

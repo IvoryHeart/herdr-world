@@ -191,7 +191,7 @@ function argvHost(
           env: host.env,
         });
         return {
-          code: proc.exitCode,
+          code: proc.exitCode ?? 1,
           stdout: Buffer.from(proc.stdout),
           stderr: proc.stderr.toString(),
         };
@@ -206,7 +206,7 @@ function argvHost(
         env: { ...host.env, LC_ALL: "C" },
       });
       return {
-        code: proc.exitCode,
+        code: proc.exitCode ?? 1,
         stdout: Buffer.from(proc.stdout),
         stderr: proc.stderr.toString(),
       };
@@ -405,7 +405,16 @@ test("a remote host keeps its parser cache between reads, reads appended bytes, 
     expect(await total()).toBe(10);
     // Host facts are read once per reader; each read lists each root once.
     const facts = commands.filter((c) => c[0] === "printenv").length;
-    expect(facts).toBe(4);
+    expect(facts).toBe(5);
+    expect(
+      commands.filter((c) => c[0] === "printenv").map((c) => c[1]),
+    ).toEqual([
+      "HOME",
+      "CLAUDE_CONFIG_DIR",
+      "CODEX_HOME",
+      "PI_CODING_AGENT_DIR",
+      "GEMINI_HOME",
+    ]);
     commands.length = 0;
     await fs.appendFile(path, lines([assistant("b")]));
     expect(await total()).toBe(20);
@@ -636,7 +645,7 @@ test("BSD stat's dialect reads the same numbers; a Windows host is not read", as
         env: host.env,
       });
       return {
-        code: proc.exitCode,
+        code: proc.exitCode ?? 1,
         stdout: Buffer.from(proc.stdout),
         stderr: proc.stderr.toString(),
       };
