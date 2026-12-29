@@ -279,6 +279,9 @@
   `town_master` in `--json`),
   `server/src/cli/world-ls.ts` (`ls` human output by group: rooms, desks and their
   agents by name)
+- `prototypes/world-cli/` (throwaway prototype of the unified CLI design in PR
+  #1891, on made-up data; reads and writes nothing real, is outside every build
+  and test lane, and goes when the design settles)
 - `server/src/rpc/bridge.ts` (refuses a plain "Group runtimes" settings write; only
   the browser's one-time only-if-absent offer passes; refuses any plain agent order
   write)
