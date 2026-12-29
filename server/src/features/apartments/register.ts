@@ -31,10 +31,12 @@ export const feature = defineFeature({
     return {
       api: apartments,
       rpc: Object.fromEntries(
-        apartmentsVerbs.map(({ name }) => [
-          name,
-          (rpc) => handleApartmentsRpc(rpc, apartments),
-        ]),
+        apartmentsVerbs
+          .filter((verb) => verb.channel === "rpc")
+          .map(({ name }) => [
+            name,
+            (rpc) => handleApartmentsRpc(rpc, apartments),
+          ]),
       ),
       connectionStatus: (status) => {
         apartments.apartments.connectionStatus(status);

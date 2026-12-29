@@ -20,8 +20,10 @@ class MemoryStorage {
     return this.values.size;
   }
 
-  key(index: number) {
-    return Array.from(this.values.keys())[index] ?? null;
+  scans = 0;
+  keys() {
+    this.scans++;
+    return Array.from(this.values.keys());
   }
 
   getItem(key: string) {
@@ -101,6 +103,7 @@ describe("connection resource storage", () => {
     storage.setItem(FILE_EXPLORER_WORKSPACE_STORAGE_KEY, "new-legacy-value");
     expect(copyStartupProfileStorage(storage, "alpha")).toBeFalse();
     expect(copyStartupProfileStorage(storage, "beta")).toBeFalse();
+    expect(storage.scans).toBe(1);
     expect(
       storage.getItem(
         connectionStorageKey("alpha", FILE_EXPLORER_WORKSPACE_STORAGE_KEY),

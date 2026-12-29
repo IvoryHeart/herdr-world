@@ -232,10 +232,17 @@ export function TownFuel({
     <div className="town-fuel" role="group" aria-label="Subscription limits">
       <span className="town-fuel-title">FUEL</span>
       {gauges.map((gauge) => (
-        <TownFuelGaugeView key={gauge.harness} gauge={gauge} now={now} />
+        <TownFuelGaugeView
+          key={gauge.harness + ("/" + (gauge.folder?.key ?? ""))}
+          gauge={gauge}
+          now={now}
+        />
       ))}
       {notes.map((note) => (
-        <TownFuelNoteView key={note.harness} note={note} />
+        <TownFuelNoteView
+          key={note.harness + ("/" + (note.folder?.key ?? ""))}
+          note={note}
+        />
       ))}
     </div>
   );

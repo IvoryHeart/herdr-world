@@ -63,7 +63,7 @@ export const tabCardKey = (
 export const inheritedColorKey = (key: string) => `~${key}`;
 
 /** FNV-1a, so the default never changes between builds or devices. */
-function hash(value: string) {
+export function hash(value: string) {
   let h = 0x811c9dc5;
   for (let i = 0; i < value.length; i += 1) {
     h ^= value.charCodeAt(i);

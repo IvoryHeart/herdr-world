@@ -19,12 +19,12 @@
 import { AGENT_KIND } from "../../../shared/agentProfile";
 import { harnessName } from "../../../shared/harnessLabels";
 import { harnessEntry } from "../../../shared/harnessRegistry";
+import { skillTeachRefusal } from "../../../shared/harnessAttachments";
 import {
   type HostHarness,
   SKILL_NAME,
   SKILL_SOURCES,
   type SkillSource,
-  skillTeachRefusal,
 } from "../../../shared/hostHarnesses";
 import type { HarnessHostInput } from "../agent/harness-host";
 import type { LedgerChange, LedgerStore } from "./world-ledger";

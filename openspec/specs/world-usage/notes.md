@@ -11,11 +11,19 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
 
 **Code:**
 
+- `server/src/usage/claude-tap.ts`, `folders.ts`, `validation.ts`, `service.ts`, `host.ts` and `core.ts` keep one scheduled batch per host and harness with separate readings and sign-in outcomes per configuration. A non-default macOS login with no readable credentials remains unknown. Remote reads use account and log sources only.
+- `shared/usage.ts`, `usageLimitText.ts`, `usageDerived.ts`, `web/src/world/town/townLimits.ts`, `TownSummaryPanel.tsx`, `TownFuelGauge.tsx` and `web/src/world/board/BoardFacts.tsx` show the same labels as `herdr-world usage`.
+
+- `server/src/usage/folders.ts`, `server/src/usage/collector-types.ts`, `server/src/usage/collector.ts`, `server/src/usage/host-fs.ts`, `server/src/usage/program.ts`, `server/src/usage/remote-reader.ts` and `server/src/usage/account.ts` read discovered roots in one bounded collection. Copies share session and response identity. `server/src/usage/collector.test.ts` and `server/src/usage/remote-reader.test.ts` exercise the local worker and runtime hosts.
+
 - `web/src/world/usage/` (`usageStore.ts`: one `ServiceUsageRead` per usage
   request, shared by every view that shows it; Town's places read
   `world.usage.get` through it in `web/src/world/town/townPlaceUsage.ts`, with no
   cache of their own)
 - `server/src/usage/analytics.ts`
+- `shared/usageComputers.ts` combines the usage service's deduplicated
+  rollups by published host for Town and Board. It sums current readings
+  before rounding and keeps a missing price unknown for the whole computer.
 - `shared/usageDerived.ts`, `shared/usageDerived.test.ts`: what World derives
   once from the read for every view and the CLI (`usageDerive` in
   `analytics.ts`, before rows are clipped): each limit window's pace
@@ -79,7 +87,7 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
 - `server/src/usage/analytics.test.ts`
 - `server/src/usage/activity.test.ts`
 - `server/src/rpc/usage.test.ts`
-- `server/src/features/usage/cli.ts`, `server/src/features/usage/cli.test.ts` (feature-owned parsing, fixture, presentation and admitted analytics endpoint)
+- `server/src/features/usage/cli.ts`, `server/src/features/usage/cli.test.ts` (feature-owned parsing, fixture, presentation and admitted analytics endpoint); `withPaceWords` adds the Observatory's words and tone to each pace
 - `server/src/usage/collector.ts` (generation-owned host cache; unchanged
   numeric results leave each refresh's parsing slots for the remaining week)
 - `server/src/usage/collector.test.ts` (seven-day backfill across all token
@@ -102,13 +110,21 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
   proof under Bun and Node)
 - Remote hosts (#1734): `server/src/usage/remote-reader.ts` runs the collector
   and account read in World, with World's own parser cache per runtime
-  generation and the status-line cache off (`statusLine: false`);
+  generation and the status-line cache off (`statusLine: false`).
+  For remote JSONL logs, `server/src/usage/collector.ts` fingerprints the
+  start and last committed bytes while parsing. Saving the partial count at
+  the deadline needs no extra host read. The next pass reads up to 4 KiB of
+  overlap before continuing at the next record. A changed log still needs
+  matching samples before an append can reuse the count. The slow-read and
+  rewrite cases in `server/src/usage/collector.test.ts` cover this.
   `server/src/usage/host-fs.ts` is the host file port (`coreUsageHost`:
   `machine.exec` argv and `file.read`; `commandUsageHost`: one quoted `sh`
   command per fact over the TUI connection's SSH; one `find … -exec stat`
   listing per root, GNU/busybox and BSD `stat`; byte ranges of at most 4 MiB
   through the fixed `READ_VERIFIED` script, which opens the file once and runs
-  `dd` only when that descriptor is the verified file);
+  `dd` only when that descriptor is the verified file. BSD `stat` checks the
+  descriptor on standard input because a macOS `/dev/fd` path can have a
+  different identity. GNU and BusyBox `stat` use the descriptor path);
   `server/src/usage/host-account.ts` makes the account request on the host
   (fixed `ACCOUNT_REQUEST` script: token from the login into `curl -H @-`),
   World's `fetch` only where the host has no `curl`. Both reuse

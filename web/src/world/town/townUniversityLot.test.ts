@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { townCivicRoom } from "./townCivicRow";
 import { townApartmentsLot } from "./townApartmentsLot";
 import { townLandscape } from "./townLandscape";
 import {
@@ -13,9 +14,7 @@ import { townObservatoryLot } from "./townObservatoryLot";
 import { townPlaceBoxes } from "./townPlaces";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
 import {
-  TOWN_UNIVERSITY_GAP,
   TOWN_UNIVERSITY_HOUSE_ROWS,
-  TOWN_UNIVERSITY_ROOM,
   TOWN_UNIVERSITY_TOWER_ROWS,
   TOWN_UNIVERSITY_WIDTH,
   TOWN_UNIVERSITY_YARD_ROWS,
@@ -63,7 +62,7 @@ test.each(towns)(
     const { center } = layout;
     const lot = townUniversityLot(layout);
     const area = townUniversityReserve(lot);
-    expect(lot.x).toBe(center.x + center.w + TOWN_UNIVERSITY_GAP);
+    expect(lot.x).toBe(center.x + center.w + 2);
     expect(lot.w).toBe(TOWN_UNIVERSITY_WIDTH);
     // Seven building rows over four forecourt rows, its front edge on the
     // first street's pavement; a clock tower five rows tall on top.
@@ -107,9 +106,9 @@ test.each(towns)(
     const { layout } = layoutTown(input, shape);
     const { center } = layout;
     expect(townLibraryLot(layout).x).toBe(
-      center.x + center.w + TOWN_UNIVERSITY_ROOM + 2,
+      center.x + center.w + townCivicRoom(["university"]) + 2,
     );
-    expect(TOWN_UNIVERSITY_ROOM).toBe(18);
+    expect(townCivicRoom(["university"])).toBe(18);
     const observatory = townObservatoryLot(layout);
     expect(observatory.x).toBeGreaterThanOrEqual(
       townLibraryReserve(townLibraryLot(layout)).x1 - 1,

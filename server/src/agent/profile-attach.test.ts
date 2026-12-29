@@ -6,9 +6,9 @@ import {
   type AgentProfile,
   STARTER_PROFILES,
 } from "../../../shared/agentProfile";
+import { hireNote } from "../../../shared/harnessAttachments";
 import {
   harnessSupports,
-  hireNote,
   hireWarning,
   unattachable,
 } from "../../../shared/hostHarnesses";

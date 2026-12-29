@@ -18,7 +18,7 @@ import {
 import type { WorldLeafObject, WorldAgentStatus } from "../worldObject";
 import {
   TOWN_WINDOW_LABEL,
-  townCityExpenses,
+  useCityExpenses,
   townCoverageNotes,
   townExpenseText,
   townHostExpenses,
@@ -100,8 +100,8 @@ export const BoardSummary = memo(function BoardSummary({
   // Read usage while Board is shown, as Town's board does.
   useTownExpensesUsage(townUsageStore("7d"));
   const usage = useTownLimits();
-  const today = townCityExpenses(useBoardUsage("today"));
-  const week = townCityExpenses(useBoardUsage("7d"));
+  const { expenses: today } = useCityExpenses(useBoardUsage("today"));
+  const { expenses: week } = useCityExpenses(useBoardUsage("7d"));
   const now = useBoardNow();
   const limits = townLimits(usage);
   const gauges = townFuelGauges(limits, now);
@@ -187,7 +187,7 @@ export const BoardSummary = memo(function BoardSummary({
               <ul className="board-facts-list">
                 {gauges.map((gauge) => (
                   <li
-                    key={gauge.harness}
+                    key={gauge.harness + ("/" + (gauge.folder?.key ?? ""))}
                     data-stale={gauge.stale || undefined}
                     data-aged={gauge.aged || undefined}
                     data-low={
@@ -200,7 +200,10 @@ export const BoardSummary = memo(function BoardSummary({
                   </li>
                 ))}
                 {notes.map((note) => (
-                  <li key={note.harness} data-stale>
+                  <li
+                    key={note.harness + ("/" + (note.folder?.key ?? ""))}
+                    data-stale
+                  >
                     {townFuelNoteText(note)}
                   </li>
                 ))}
@@ -293,7 +296,7 @@ function BoardHostLines({ host }: { host: TownSummaryHost }) {
       </small>
       {gauges.map((gauge) => (
         <small
-          key={gauge.harness}
+          key={gauge.harness + ("/" + (gauge.folder?.key ?? ""))}
           className="board-facts-host-line"
           data-stale={gauge.stale || undefined}
           data-aged={gauge.aged || undefined}
@@ -304,7 +307,7 @@ function BoardHostLines({ host }: { host: TownSummaryHost }) {
       ))}
       {notes.map((note) => (
         <small
-          key={note.harness}
+          key={note.harness + ("/" + (note.folder?.key ?? ""))}
           className="board-facts-host-line"
           data-missing
           title={note.reason}
@@ -357,7 +360,7 @@ export const BoardZoneFacts = memo(function BoardZoneFacts({
       </span>
       {gauges.map((gauge) => (
         <span
-          key={gauge.harness}
+          key={gauge.harness + ("/" + (gauge.folder?.key ?? ""))}
           data-stale={gauge.stale || undefined}
           data-aged={gauge.aged || undefined}
           title={gauge.refresh}
@@ -366,7 +369,11 @@ export const BoardZoneFacts = memo(function BoardZoneFacts({
         </span>
       ))}
       {notes.map((note) => (
-        <span key={note.harness} data-missing title={note.reason}>
+        <span
+          key={note.harness + ("/" + (note.folder?.key ?? ""))}
+          data-missing
+          title={note.reason}
+        >
           {boardFuelNoteText(note)}
         </span>
       ))}

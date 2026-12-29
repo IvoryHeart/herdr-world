@@ -8,6 +8,9 @@
 
 **Code:**
 
+- `server/src/connections/network-retry.ts` wakes scheduled SSH retries on external address changes. Disconnect cancels the wait. `server/src/terminal/ssh-sessions.ts` retries refused reads only, and `server/src/terminal/ssh-master.ts` drains a repeatedly refused master.
+- `server/src/agent/session-stat-batch.ts` batches concurrent Unix transcript checks within one runtime reader. Windows keeps its native text reader.
+
 - `server/src/host-access/` (shared file ports, TUI binding, parser/reach tests and isolated runtime fixtures)
 - `server/src/host-access/{host,stat,facts,reach}.ts` (one runtime route per generation, capability refusal with "update hc", GNU/BSD listing parser and reach publication)
 - [host-connection-state](../../changes/host-connection-state/design.md) (active): `server/src/connections/profile-service.ts` (no attempt limit for retryable failures, backoff reset after a stable connection, `retry_at`), `server/src/terminal/ssh-tunnel.ts` (socket waits retryable), `shared/worldFacts.ts` `hostAuthority` (published `retry_at`, `reason`, `reconnect`), `server/src/connections/host-service.ts` `reconnect` with `connections.reconnect_host` in `server/src/rpc/connections.ts`, and `herdr-world connections reconnect <id>` in `server/src/cli/host-connections.ts`. The CLI host list prints the next try and the reason; `ls --json` adds `host_connection`.

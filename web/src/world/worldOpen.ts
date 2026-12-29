@@ -11,9 +11,11 @@ import {
   type WorldOpenShow,
   type WorldOpenTarget,
 } from "../../../shared/worldOpen";
+import { PLACE_SETTINGS } from "../../../shared/placeSettings";
 import type { MemoryLibraryRequest } from "./memory/memoryEvents";
 import { worldIntentViews } from "./worldInspectorSelection";
 import type { WorldObject, WorldObjectNode } from "./worldObject";
+import { listenForWorldOpenRequests } from "./worldOpenRequest";
 import type { WorldView } from "./worldViewRouting";
 
 /**
@@ -29,6 +31,8 @@ export type WorldOpenDeps = {
   /** Open a found node exactly as choosing it in World's search does. */
   openFound(node: WorldObjectNode, opens?: InspectorView): Promise<boolean>;
   openQuestion(askId: string): void;
+  /** Settings, at an entry or category. */
+  openSettings(id: string): void;
   /** False when the Library has nothing to show for the request. */
   openLibrary(request: MemoryLibraryRequest): boolean;
   /**
@@ -81,6 +85,9 @@ export async function openWorldTarget(
   switch (target.kind) {
     case "view":
       deps.setView(target.view);
+      return true;
+    case "settings":
+      deps.openSettings(PLACE_SETTINGS[target.place]);
       return true;
     case "question":
       // Spaces has no Needs you (needsYouInTopbar); the other views do.
@@ -156,7 +163,12 @@ export function worldOpenReady(
   target: WorldOpenTarget,
   deps: Pick<WorldOpenDeps, "world" | "libraryReady">,
 ) {
-  if (target.kind === "view" || target.kind === "question") return true;
+  if (
+    target.kind === "view" ||
+    target.kind === "question" ||
+    target.kind === "settings"
+  )
+    return true;
   if (target.kind === "library")
     return deps.libraryReady(libraryRequestOf(target));
   const world = deps.world;
@@ -203,7 +215,11 @@ export function useWorldOpen(deps: WorldOpenDeps) {
           new CustomEvent(TASK_NOTIFICATION_ACTIVATE_EVENT, { detail: target }),
         );
     });
+    const stopRequests = listenForWorldOpenRequests((target) =>
+      open.current(target),
+    );
     return () => {
+      stopRequests();
       stopControl();
       stopLinks();
     };

@@ -500,8 +500,8 @@ export function TownCanvas({
   onFrameRef.current = onFrame;
   const viewport = () => {
     const host = (hostRect.current ??= new TownHostRect(hostRef.current!));
-    const { width, height } = host.clientSize(); // kept until it resizes
-    return townViewport(width || 1, height || 1, latest.current.chrome);
+    const { width, height, cover } = host.clientSize(); // until it resizes
+    return townViewport(width || 1, height || 1, latest.current.chrome, cover);
   };
 
   // Panels opening or closing re-frame the town only if it is still at home.

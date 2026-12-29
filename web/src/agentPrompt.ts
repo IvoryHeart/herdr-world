@@ -1,3 +1,4 @@
+import { editablePermissionRule } from "../../shared/permissionRule";
 /**
  * What an agent asks, read from its terminal screen: the prompt's lines and
  * its choices. Claude Code numbers some menus ("1. Yes / 2. No"), answered
@@ -209,6 +210,17 @@ function parsePrompt(screen: readonly string[]): AgentPrompt {
       const moves = index - at;
       option.input = (moves > 0 ? DOWN : UP).repeat(Math.abs(moves));
     }
+    if (options.some((option) => editablePermissionRule(option.label))) {
+      if (options.filter((option) => option.cursor).length !== 1)
+        return { lines, options: [] };
+      if (editablePermissionRule(options[at]!.label)) {
+        for (const [index, option] of options.entries()) {
+          if (option.freeText) continue;
+          const moves = index - at;
+          option.input = (moves > 0 ? DOWN : UP).repeat(Math.abs(moves)) + "\r";
+        }
+      }
+    }
     // Several answers: their "Submit" line comes right after the choice it
     // was found under.
     let submit: string | undefined;
@@ -311,4 +323,15 @@ export function parseAgentActivity(
       };
   }
   return null;
+}
+
+/** Refuse a stale permission click even before the next terminal render. */
+export function permissionPromptCurrent(
+  prompt: AgentPrompt,
+  screen: readonly string[],
+) {
+  if (!prompt.options.some((row) => editablePermissionRule(row.label)))
+    return true;
+  const current = parseAgentPrompt(screen);
+  return JSON.stringify(current) === JSON.stringify(prompt);
 }

@@ -115,6 +115,56 @@
   font-size: 12px;
 }
 
+.shipyard-unresolved {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.shipyard-unresolved li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-height: 24px;
+}
+.shipyard-unresolved i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ship-fail);
+}
+.shipyard-unresolved span {
+  color: var(--board-soft);
+}
+.shipyard-unresolved button {
+  min-height: 24px;
+  padding: 0 8px;
+  /* Town's cards have no Board colours. */
+  border: 1px solid
+    var(--board-line, color-mix(in srgb, currentColor 35%, transparent));
+  border-radius: 6px;
+  background: var(--board-card);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.shipyard-unresolved button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (pointer: coarse) {
+  .shipyard-unresolved button {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+}
+
 .shipyard-stages {
   flex: 1;
   min-height: 0;

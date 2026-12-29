@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { parseAgentActivity, parseAgentPrompt } from "./agentPrompt";
+import {
+  parseAgentActivity,
+  parseAgentPrompt,
+  permissionPromptCurrent,
+} from "./agentPrompt";
 
 test("Claude Code's permission menu becomes its choices", () => {
   const prompt = parseAgentPrompt([
@@ -277,4 +281,29 @@ test("a permission question starts under the rule over its dialog", () => {
     "Yes, and switch to accept edits (auto-approve file",
     "No",
   ]);
+});
+
+test("an editable permission pattern accepts arrows only on the captured row", () => {
+  const screen = [
+    "Proceed?",
+    "  1. Yes",
+    "❯ 2. Yes, and don’t ask again for: echo *",
+    "  3. No",
+  ];
+  const prompt = parseAgentPrompt(screen);
+  expect(prompt.options.map((o) => o.input)).toEqual([
+    "\x1b[A\r",
+    "\r",
+    "\x1b[B\r",
+  ]);
+  expect(permissionPromptCurrent(prompt, screen)).toBe(true);
+  expect(
+    permissionPromptCurrent(
+      prompt,
+      screen.map((line) => line.replace("echo", "other")),
+    ),
+  ).toBe(false);
+  expect(
+    parseAgentPrompt(screen.map((line) => line.replace("❯", " "))).options,
+  ).toEqual([]);
 });

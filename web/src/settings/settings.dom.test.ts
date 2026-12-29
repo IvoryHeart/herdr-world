@@ -1,4 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
+import { PLACE_SETTINGS, SETTINGS_PLACES } from "../../../shared/placeSettings";
+import { TOWN_PLAN } from "../../../shared/townPlan";
+import { worldOpenLink } from "../../../shared/worldOpen";
 
 // Settings (#1035): one registry, one search, the Settings screen, its pages
 // and the command box, with the real catalog and a stand-in host.
@@ -51,9 +54,12 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
   const { act, createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");
   await import("./catalog");
-  const { registryEntries, registryEntry, defineSettings } = await import(
-    "./registry"
-  );
+  const {
+    registryEntries,
+    registryEntry,
+    defineSettings,
+    SETTINGS_CATEGORIES,
+  } = await import("./registry");
   const { searchSettings } = await import("./search");
   const { settingsCommandGroups } = await import("./commandBoxSettings");
   const { useCommandBoxRegistry } = await import("./commandBoxRegistry");
@@ -66,6 +72,30 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
   const { townDaylightMode } = await import("../world/town/townDaylight");
   const { chimeDevice } = await import("../chimes/chimeCenter");
   type SettingsHost = import("./registry").SettingsHost;
+
+  test("every place of the town leads to a page Settings has", () => {
+    const categories = SETTINGS_CATEGORIES.map((one) => one.id as string);
+    for (const place of SETTINGS_PLACES) {
+      const id = PLACE_SETTINGS[place];
+      expect(categories.includes(id) || !!registryEntry(id), place).toBe(true);
+      const link = worldOpenLink("https://world.example.test", {
+        kind: "settings",
+        place,
+        label: place,
+      });
+      expect(link).toBe(settingsLink(id, "https://world.example.test/"));
+      __loadSettingsLinkForTests(link);
+      expect(takeSettingsLink()).toBe(id);
+    }
+    // Every place of World's arrangement has one.
+    expect(
+      [
+        "town",
+        ...TOWN_PLAN.rows.flatMap((row) => [...row.places, ...row.right]),
+        ...TOWN_PLAN.edge,
+      ].sort() as string[],
+    ).toEqual([...SETTINGS_PLACES].sort());
+  });
 
   function makeHost(patch: Partial<SettingsHost> = {}) {
     const calls: string[] = [];

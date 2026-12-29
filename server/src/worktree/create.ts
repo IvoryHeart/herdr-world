@@ -1,3 +1,4 @@
+import { resolveRepoSettingsKey } from "../worktree/settings-key";
 import { sshCommandArgv } from "../terminal/ssh-command";
 import { fetchOriginDefaultBranch } from "../workspace/default-branch";
 import { GIT_PULL_TIMEOUT_MS } from "../workspace/file-constants";
@@ -5,11 +6,7 @@ import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
 import { assertUnixHost } from "../connections/unix-only";
 import { shQuote } from "../utils/process-utils";
-import {
-  type GuiSettings,
-  workspaceRepoSettingsKey,
-  worktreeCommandFor,
-} from "../config/gui-settings";
+import { type GuiSettings, worktreeCommandFor } from "../config/gui-settings";
 import type { WorktreeHookExpectation } from "./worktree-hooks";
 import {
   missingWorktreeCommand,
@@ -187,12 +184,16 @@ export async function createWorkspaceWorktree(
     ...createParams,
     base: baseSync.commit,
   };
-  const key = workspaceRepoSettingsKey(
+  const settings = await readSettings();
+  assertCurrent();
+  const key = await resolveRepoSettingsKey(
     sourceWorkspace,
     runtime.sshHost(),
     runtime.identity.id,
+    settings,
+    runProcess,
+    baseSync.root,
   );
-  const settings = await readSettings();
   assertCurrent();
   const command = worktreeCommandFor(settings, key);
   if (guardedCommand && (command ?? null) !== expectedWorktreeCommand)
@@ -270,6 +271,7 @@ export async function createWorkspaceWorktree(
     hookSourceWorkspace,
     expected,
     isCurrent,
+    key,
   );
   assertCurrent();
   return {

@@ -1,13 +1,7 @@
-import {
-  chmodSync,
-  mkdtempSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  SSH_RUNTIME_DIRECTORY_ROOT,
+  createSshRuntimeDirectory,
   SSH_RUNTIME_OWNER_FILE,
 } from "../terminal/ssh-master";
 import {
@@ -35,8 +29,7 @@ export function createSshProfileRuntimeConfig(
   const platform = dependencies.platform ?? process.platform;
   assertSshTunnelPlatformSupported(platform);
   const directory =
-    dependencies.createDirectory?.() ??
-    mkdtempSync(join(SSH_RUNTIME_DIRECTORY_ROOT, "herdr-world-ssh-"));
+    dependencies.createDirectory?.() ?? createSshRuntimeDirectory();
   const chmod = dependencies.chmod ?? chmodSync;
   const stat = dependencies.stat ?? statSync;
   const removeDirectory =

@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
-import { homedir } from "node:os";
+import { configuredHome } from "../agent/harness-folders";
+import { harnessEntry } from "../../../shared/harnessRegistry";
 import { join } from "node:path";
 import type { HerdrCall } from "../agent/session-types";
 import {
@@ -71,21 +72,20 @@ export function createAgentTabTitleReader(args: {
         run: (line, timeoutMs) =>
           args.run(sshReadCommandArgv(host, line, [], "tab-title"), timeoutMs),
       });
-    const env = await shell.variables(
-      ["ANTIGRAVITY_HOME", "GEMINI_HOME", "HOME"],
-      REMOTE_MS,
-    );
+    const idOfHarness = "antigravity-cli";
+    const rule = harnessEntry(idOfHarness).folders!.data!;
+    const env = await shell.variables([...rule.variables, "HOME"], REMOTE_MS);
     const home = env.HOME?.trim();
-    const configured = (env.ANTIGRAVITY_HOME ?? env.GEMINI_HOME)?.trim();
-    const root = !configured
-      ? home && `${home}/.gemini/antigravity-cli`
-      : configured === "~"
-        ? home
-        : configured.startsWith("~/")
-          ? home && `${home}/${configured.slice(2)}`
-          : configured;
-    // A relative folder depends on the login's cwd: never guess it.
-    if (!root?.startsWith("/")) return null;
+    const override = rule.variables.map((k) => env[k]?.trim()).find(Boolean);
+    if (
+      override &&
+      !override.startsWith("/") &&
+      !override.startsWith("~/") &&
+      override !== "~"
+    )
+      return null;
+    if (!home?.startsWith("/") && !override?.startsWith("/")) return null;
+    const root = configuredHome(idOfHarness, { home: home ?? "", env }, true);
     const file = `${root}/annotations/${id}.pbtxt`;
     if (shell.readText) {
       const text = await shell.readText(file, REMOTE_MS);
@@ -111,7 +111,7 @@ export function createAgentTabTitleReader(args: {
       return text === null ? null : annotationTitle(text);
     }
     return agent === "hermes"
-      ? readHermesSessionTitle(join(homedir(), ".hermes", "state.db"), id)
+      ? readHermesSessionTitle(join(configuredHome(agent), "state.db"), id)
       : annotationTitle(
           await Bun.file(
             join(antigravityHome(), "annotations", `${id}.pbtxt`),

@@ -13,6 +13,7 @@ import {
   acquireSshSession,
   currentSshLane,
   holdSshSession,
+  muxSessionsIdle,
   isSshBackgroundShed,
   runInSshLane,
   SSH_BACKGROUND_SESSION_LIMIT,
@@ -593,3 +594,96 @@ test.each(["deadline", "abort"])(
     }
   },
 );
+
+const refusal = {
+  code: 255,
+  stderr:
+    "mux_client_request_session: session request failed: Session open refused by peer\r\nkex_exchange_identification: Connection closed by remote host\r\nConnection closed by UNKNOWN port 65535\r\n",
+};
+
+test("a refused read stays on the master with a bounded retry, writes never replay", async () => {
+  fakeMaster("dev-box");
+  for (const read of [true, false]) {
+    const argv = (read ? sshReadCommandArgv : sshCommandArgv)(
+      "dev-box",
+      "operation",
+    );
+    let calls = 0;
+    const delays: number[] = [];
+    await runSshCommand(
+      argv,
+      async (attempt) => {
+        expect(attempt).toContain("ProxyCommand=false");
+        expect(attempt).toContain("-S");
+        calls++;
+        return refusal;
+      },
+      { timeoutMs: 5000 },
+      {
+        schedule(fn, ms) {
+          delays.push(ms);
+          queueMicrotask(fn);
+          return { cancel() {} };
+        },
+      },
+    );
+    expect(calls).toBe(read ? 3 : 1);
+    expect(delays).toEqual(read ? [200, 500] : []);
+  }
+});
+
+test("disconnect during a refusal wait cancels the retry and releases the session", async () => {
+  const { controlPath } = fakeMaster("dev-box");
+  const controller = new AbortController();
+  let calls = 0;
+  const blocked = deferred<void>();
+  const attempt = runSshCommand(
+    sshReadCommandArgv("dev-box", "read"),
+    async () => {
+      calls++;
+      return refusal;
+    },
+    { signal: controller.signal },
+    {
+      schedule() {
+        blocked.resolve();
+        return { cancel() {} };
+      },
+    },
+  );
+  await blocked.promise;
+  controller.abort(new Error("retired"));
+  await expect(attempt).rejects.toThrow("retired");
+  await muxSessionsIdle(controlPath);
+  expect(calls).toBe(1);
+});
+
+test("a mux refusal cannot extend the read deadline", async () => {
+  jest.useFakeTimers();
+  try {
+    const { controlPath } = fakeMaster("dev-box");
+    let calls = 0;
+    const waiting = deferred<void>();
+    const request = runSshCommand(
+      sshReadCommandArgv("dev-box", "read"),
+      async () => {
+        calls++;
+        return refusal;
+      },
+      { timeoutMs: 100 },
+      {
+        schedule() {
+          waiting.resolve();
+          return { cancel() {} };
+        },
+      },
+    );
+    await waiting.promise;
+    jest.advanceTimersByTime(100);
+    await expect(request).rejects.toThrow("timed out");
+    expect(calls).toBe(1);
+    await muxSessionsIdle(controlPath);
+  } finally {
+    jest.useRealTimers();
+  }
+});

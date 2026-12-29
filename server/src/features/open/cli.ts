@@ -6,6 +6,7 @@ import {
   type WorldOpenTarget,
 } from "../../../../shared/worldOpen";
 import type { FeatureCli } from "../cli-contract";
+import { terminalAttach, type TerminalAttach } from "./attach";
 import { openKey } from "./register";
 import { openRequest, resolveOpen } from "./resolve";
 
@@ -16,7 +17,10 @@ Show the owner one part of World: World resolves the id, then opens the
 element in the World browser page the owner used last (--all: every open
 page), in that view's own form, where choosing it in search lands. It also
 prints a link that does the same; --print prints only the link. open never
-changes anything. A caller World cannot verify gets the link only.
+changes anything. A caller World cannot verify opens nothing and gets the link.
+With --json, any caller also gets the element, and for a Herdr TUI agent
+"attach": the program that shows its terminal inside another terminal, and
+whether it runs on World's computer.
 
 Kinds:
 ${WORLD_OPEN_KIND_NAMES.map((kind) => `  ${kind.padEnd(9)}${WORLD_OPEN_KINDS[kind].summary}\n           id: ${WORLD_OPEN_KINDS[kind].ids}`).join("\n")}
@@ -71,10 +75,14 @@ function parseOpenArgs(args: string[]) {
 export type OpenResult = {
   target: WorldOpenTarget;
   link: string;
+  /** The same link for other devices on the network; none when World listens here only. */
+  network_links: string[];
   /** Browser pages it opened in; 0 with --print or for an unverified caller. */
   opened: number;
   /** World browser pages open. */
   pages: number;
+  /** An agent on the Herdr TUI: what shows its terminal in another terminal. */
+  attach?: TerminalAttach;
   print_only?: "requested" | "unverified caller";
 };
 
@@ -134,6 +142,12 @@ export const cli: readonly FeatureCli[] = [
           open.sources,
         );
         const link = open.link(target);
+        // Loaded here: the storage worker loads features, not the service.
+        const { findHerdrBinary } = await import("../../herdr/bootstrap");
+        const attach = terminalAttach(target, open.profile(target), {
+          platform: process.platform,
+          herdr: findHerdrBinary() ?? "herdr",
+        });
         const printOnly =
           params.print === true
             ? "requested"
@@ -146,8 +160,10 @@ export const cli: readonly FeatureCli[] = [
         return {
           target,
           link,
+          network_links: open.networkLinks(target),
           opened: delivered.sessions,
           pages: delivered.of,
+          ...(attach ? { attach } : {}),
           ...(printOnly ? { print_only: printOnly } : {}),
         };
       },

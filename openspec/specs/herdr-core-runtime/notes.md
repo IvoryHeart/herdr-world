@@ -42,6 +42,7 @@
   `server/src/herdr-core/client.ts`, `server/src/herdr-core/write-method.ts`,
   `server/src/herdr-core/observation-types.ts`
   (observation, document events, framed RPC and shared response/event types)
+- `server/src/herdr-core/host-exec.ts` and `host-exec.test.ts` share four concurrent `machine.exec` slots per core client across Library, harness, session and usage requests. Waiting consumes the command and RPC budgets. Closing the client prevents queued commands from starting. Native file and terminal calls use the connection independently.
 - `server/src/herdr-core/watch-params.ts` (the watch's observer attach and its
   reply check, the owner of the `core-watch-interactive` and
   `core-watch-unconfirmed` mutation controls)
@@ -246,6 +247,14 @@ the new desk never lands in a second room of the same name. A resident another
 editor placed meanwhile stays where that editor put it. World's float shell
 alone stays unplaced and not kept. Folder-derived rooms cannot be renamed;
 create a named shared space first.
+
+For a tab with no root pane, World omits `root` so [Herdr app's
+`SharedTab`](https://github.com/herdrdev/herdr-app/blob/4e6c8b3b3a146925aeae9069d4c06d328c2c44a1/src/mirror.rs#L27-L42)
+supplies its empty row. Older World builds could write `root: null`, which
+blocks the app from loading the entire layout. The next layout change through
+World removes those null fields and keeps the tabs, their floats and other
+fields. Reading the layout or making a change that has no effect writes nothing.
+
 Every `doc.set` uses the version just read. Only definite conflicts are retried,
 with the original targets and programs, at most eight attempts within five seconds.
 Missing or changed targets refuse; an unknown result rereads without replay.

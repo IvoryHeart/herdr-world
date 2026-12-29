@@ -300,6 +300,116 @@ test("a deadline during continuity sampling retires orphaned numeric state and r
   expect(recovered.rows[0]?.tokens.input).toBe(10);
 });
 
+test("slow remote JSONL reads checkpoint complete records and finish a large log exactly once", async () => {
+  const home = await fixture();
+  const path = await write(home, ".claude/projects/synthetic/session.jsonl", [
+    ...Array.from({ length: 30 }, (_, i) => ({
+      ...assistant(String(i)),
+      padding: "x".repeat(1024 * 1024),
+    })),
+  ]);
+  const cache: CollectorCache = { files: new Map(), sessions: new Map() };
+  let clock = 0;
+  const files = {
+    ...fs,
+    async open(...args: Parameters<typeof fs.open>) {
+      const handle = await fs.open(...args);
+      // Each 4 MiB remote range consumes part of the same ten-second budget.
+      let range = -1;
+      return new Proxy(handle, {
+        get(target, key) {
+          if (key === "read")
+            return async (...values: any[]) => {
+              const next = Math.floor(values[3] / (4 << 20));
+              if (next !== range) clock += 3000;
+              range = next;
+              return Reflect.apply(target.read, target, values);
+            };
+          const value = Reflect.get(target, key, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    },
+  };
+  const read = () =>
+    collectHarnessUsage(
+      { now },
+      createUsageProjection,
+      {
+        fs: files,
+        home,
+        env: {},
+        join,
+        hash: usageDigest,
+        clock: () => clock,
+        streamSamples: true,
+      },
+      cache,
+    );
+  const first = await read();
+  expect(first.truncated).toBe(true);
+  expect(first.rows[0]?.partial).toBe(true);
+  expect(first.rows[0]?.responses).toBe(12);
+  expect(first.sources.find((s) => s.harness === "claude")?.logs).toMatchObject(
+    {
+      read: 0,
+      skipped: 1,
+    },
+  );
+  expect(JSON.stringify([...cache.files])).not.toContain("PRIVATE_SENTINEL");
+  const second = await read();
+  expect(second.rows[0]?.responses).toBe(20);
+  expect(second.truncated).toBe(true);
+  const done = await read();
+  expect(done.truncated).toBe(false);
+  expect(done.rows[0]).toMatchObject({
+    responses: 30,
+    partial: false,
+    tokens: { input: 300 },
+  });
+  expect((await read()).rows).toEqual(done.rows);
+  await fs.appendFile(path, JSON.stringify(assistant("appended")) + "\n");
+  expect((await read()).rows[0]?.responses).toBe(31);
+});
+
+test("a growing remote log with a rewritten checkpoint discards the partial count", async () => {
+  const home = await fixture();
+  const path = await write(home, ".claude/projects/synthetic/session.jsonl", [
+    { sessionId: "synthetic-session", padding: "x".repeat(8192) },
+    assistant("old"),
+  ]);
+  const cache: CollectorCache = { files: new Map(), sessions: new Map() };
+  const read = () =>
+    collectHarnessUsage(
+      { now },
+      createUsageProjection,
+      { fs, home, env: {}, join, hash: usageDigest, streamSamples: true },
+      cache,
+    );
+  const offset = (await fs.stat(path)).size;
+  await fs.appendFile(path, '{"unfinished":');
+  expect((await read()).rows[0]).toMatchObject({ partial: true, responses: 1 });
+  const handle = await fs.open(path, "r+");
+  try {
+    // Preserve the head, inode and prefix length. Only the tail sample changes.
+    const replacement = assistant("new");
+    replacement.message.usage.input_tokens = 40;
+    const row = JSON.stringify(replacement) + "\n";
+    await handle.write(row, offset - Buffer.byteLength(row));
+  } finally {
+    await handle.close();
+  }
+  await fs.appendFile(
+    path,
+    "true}\n" + JSON.stringify(assistant("appended")) + "\n",
+  );
+  expect((await read()).rows[0]).toMatchObject({
+    partial: false,
+    responses: 2,
+    tokens: { input: 50 },
+  });
+});
+
 test("host projection bounds and incomplete writes disclose coverage loss", async () => {
   const home = await fixture();
   const path = await write(home, ".claude/projects/synthetic/session.jsonl", [
@@ -1319,4 +1429,34 @@ test("the host reader looks for exactly the harnesses the reader seam names", as
   expect(result.sources.map((s) => s.harness).sort()).toEqual(
     [...USAGE_TOKEN_HARNESSES].sort(),
   );
+});
+
+test("two marked folders share response identity and use their own logins", async () => {
+  const home = await fixture();
+  const names = [".claude_personal", ".claude_work"];
+  const reads: string[] = [];
+  for (const name of names) {
+    await write(home, name + "/projects/room/session.jsonl", [
+      assistant(),
+      assistant(name),
+    ]);
+    await fs.writeFile(join(home, name, "settings.json"), "{}");
+  }
+  const result = await collectHarnessUsage(
+    { now, accounts: ["claude"] },
+    createUsageProjection,
+    {
+      home,
+      env: {},
+      fs,
+      join,
+      hash: usageDigest,
+      account: async (harness, root) => {
+        reads.push(root);
+        return { harness, state: "none" };
+      },
+    },
+  );
+  expect(reads).toEqual(names.map((name) => join(home, name)));
+  expect(result.rows[0]?.responses).toBe(3);
 });

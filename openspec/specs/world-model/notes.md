@@ -26,7 +26,10 @@
   install. A harness the registry lacks (one only a runtime reports) gets a plain
   entry, so it is still listed everywhere. `shared/harnessLabels.ts` reads its
   names and colours from it; `HARNESS_CHOICES` in `shared/agentProfile.ts` is its
-  `launch`.
+  `launch`. The browser build omits service-only registry data, including
+  folder discovery rules and executable probes. The profile editor and
+  University cards load `shared/harnessAttachments.ts` for folder labels,
+  missing attachments and the same skill copy checks the service uses.
 - The per-host list is published once as `harnesses` in `world.snapshot`
   (`WorldHostHarnesses[]`, parsed by `parseWorldHarnesses` in
   `shared/hostHarnesses.ts`): for each host every registry harness and every kind
@@ -58,6 +61,9 @@
   [world-adapters notes](../world-adapters/notes.md).
 
 **Code:**
+
+- `shared/hostHarnesses.ts`, `server/src/agent/host-harnesses.ts` and `server/src/world/harness-watch.ts` publish the folders with the harness. `server/src/cli/world.ts`, `web/src/world/ProfileEditor.tsx` and `web/src/world/town/TownUniversityCards.tsx` show skill and server labels from these rows. `server/src/world/world-cross-view.test.ts` checks publication.
+- `server/src/agent/session-census-files.ts`, `server/src/agent/session-resolver.ts`, `server/src/agent/session-file-access.ts`, `server/src/agent/runtime-session-files.ts`, `server/src/agent/codex-session-watch.ts`, `server/src/agent/agent-sessions.ts`, `server/src/herdr-core/agent-sessions.ts`, `server/src/agent/claude-process-session.ts`, `server/src/agent/process-file-evidence.ts`, `server/src/agent/process-transcript.ts`, `server/src/agent/antigravity-session.ts`, `server/src/agent/grok-session.ts`, `server/src/agent/muse-session.ts` and `server/src/connections/agent-tab-title.ts` consume the registry's session roots. `scripts/chat-conformance.ts` checks the same roots.
 
 - `server/src/world/snapshot.ts` (aggregate observation, per-host epoch fence, one
   publication revision for topology, hosts, settings, commands and grouping;
@@ -331,8 +337,9 @@
 - `web/src/worldHosts.ts` (reads the published grouping: `hostGroupOf`,
   `hostGroupRows`, `groupByRuntime` in published order; `buildingGroupOf`
   gives Board's zones Town's buildings)
-- `web/src/world/town/townBuildings.ts` (Town's rendering adapter over the published
-  grouping and endpoint decisions)
+- `shared/hostGrouping.ts` `standingRuntimes` (which runtimes Town draws, in which
+  building; `herdr-world ls` publishes it as `town.buildings`)
+- `web/src/world/town/townBuildings.ts` (Town's rendering adapter over it)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
   view and the CLI; facts so far: grouping, agents, names, renames, status,

@@ -8,6 +8,8 @@
 
 **Code:**
 
+- `server/src/http/local-world.ts` verifies the configured leaf and loopback address for World, Shipyard, live connection edits and sibling asks. Use a certificate with the loopback IP or localhost in its subject alternative names. Wildcard binds use 127.0.0.1 or ::1. Set `HERDR_WORLD_TLS_CERT` with an HTTPS `HERDR_WORLD_URL` override or a separate foreground listener. Redirects are refused. See `server/src/cli/local-world.test.ts`.
+
 - `server/src/herdr/cli.ts`
 - `server/src/http/herdr-setup.test.ts`
 - `server/src/verbs/registry.ts`
