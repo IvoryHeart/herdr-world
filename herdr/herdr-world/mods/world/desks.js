@@ -5,7 +5,7 @@
 // which World names. Closing the desk ends the helper, never the agent.
 import { hc, layout, notify, run, terminals } from "herdr";
 import { coreOf, town } from "./facts.js";
-import { hash } from "./colours.js";
+import { list } from "./colours.js";
 import { show, showing, source, state } from "./feeds.js";
 import { DESKS_AT_ONCE, openDesks, withDesks } from "./office-model.js";
 import { chosen, parse, site, world } from "./world.js";
@@ -31,7 +31,7 @@ export const isHere = (terminal) => Boolean(terminal && at(terminal));
  */
 const seat = (agent) =>
   agent.terminalId &&
-  JSON.stringify([hash(site.key ?? ""), agent.connection, agent.terminalId]);
+  JSON.stringify([site.key, agent.connection, agent.terminalId]);
 const sits = (one, agent) =>
   Boolean(one?.labels?.[HELPER]) && one.labels[HELPER] === seat(agent);
 
@@ -44,7 +44,18 @@ export const shownAt = (agent) =>
 export const shows = (terminal, agent) =>
   agent.terminal === terminal || sits(at(terminal), agent);
 
-const end = (helper) => hc(["kill", helper]).catch(() => null);
+/**
+ * Ends a helper, once the core says it still is one: a program put in its
+ * place keeps its address and labels, and is not this view's to end.
+ */
+async function end(helper) {
+  const answer = await hc(["get", helper, "--json"]).catch(() => null);
+  const one = parse(answer?.stdout ?? "");
+  const [, , whose] = list(parse(one?.labels?.[HELPER] ?? ""));
+  const runs = list(one?.argv);
+  if (whose && runs.includes("attach") && runs.includes(whose))
+    await hc(["kill", helper]).catch(() => null);
+}
 function endHelper(terminal) {
   if (at(terminal)?.labels?.[HELPER]) end(terminal);
 }
@@ -127,7 +138,7 @@ async function reach(agent, cx, wanted) {
   const terminal = parse(started?.stdout ?? "")?.address;
   if (!terminal || !(await soon(cx, () => at(terminal)))) {
     // It may yet appear, and would hold the agent's terminal unseen.
-    if (terminal) end(terminal);
+    if (terminal) await end(terminal);
     return { why: `Herdr could not open a terminal on ${agent.host}.` };
   }
   // Herdr gives a terminal to one viewer; World's page may take it back.
@@ -154,7 +165,7 @@ function openAll(agents, cx, desks) {
       );
       const made = found.flatMap((one) => (one.made ? one.terminal : []));
       if (!still()) {
-        made.map(end);
+        await Promise.all(made.map(end));
         return;
       }
       const ready = found.flatMap((one) => one.terminal ?? []);
@@ -167,7 +178,7 @@ function openAll(agents, cx, desks) {
         });
       if (!ready.length) return;
       if (!desks(ready)) {
-        made.map(end);
+        await Promise.all(made.map(end));
         return;
       }
       goTo("office");

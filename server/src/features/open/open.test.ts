@@ -410,6 +410,12 @@ test("a verified agent opens it; an unverified caller and --print only get the l
     pages: 2,
     print_only: "unverified caller",
   });
+  // How to show a terminal opens nothing, so this caller may know it too.
+  expect(await unverified.run({ kind: "agent", id: "Rowan" })).toMatchObject({
+    opened: 0,
+    target: { terminal_id: "term-1", generation: expect.any(Number) },
+    attach: { on_world_host: true },
+  });
   expect(unverified.delivered).toEqual([]);
 
   const human = cli[0]!.agent!.human!;

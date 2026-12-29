@@ -17,9 +17,10 @@ Show the owner one part of World: World resolves the id, then opens the
 element in the World browser page the owner used last (--all: every open
 page), in that view's own form, where choosing it in search lands. It also
 prints a link that does the same; --print prints only the link. open never
-changes anything. A caller World cannot verify gets the link only.
-With --json, "attach" is the program that shows a Herdr TUI agent's terminal
-inside another terminal, and whether it runs on World's computer.
+changes anything. A caller World cannot verify opens nothing and gets the link.
+With --json, any caller also gets the element, and for a Herdr TUI agent
+"attach": the program that shows its terminal inside another terminal, and
+whether it runs on World's computer.
 
 Kinds:
 ${WORLD_OPEN_KIND_NAMES.map((kind) => `  ${kind.padEnd(9)}${WORLD_OPEN_KINDS[kind].summary}\n           id: ${WORLD_OPEN_KINDS[kind].ids}`).join("\n")}

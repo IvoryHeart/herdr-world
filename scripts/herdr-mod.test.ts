@@ -141,18 +141,24 @@ const clean = (look: object = {}) =>
 type Exec = { code: number; stdout: string; stderr: string };
 const layoutFile = () =>
   JSON.parse(readFileSync(join(ROOT, "layouts/world.json"), "utf8"));
+type Terminal = {
+  address: string;
+  labels?: Record<string, string>;
+  argv?: string[];
+};
 const app = {
   exec: (async () => {
     throw new Error("not installed");
   }) as (program: string, args: string[], on: string | null) => Promise<Exec>,
   props: null as unknown,
-  terminals: [] as { address: string; labels?: Record<string, string> }[],
+  terminals: [] as Terminal[],
   hc: [] as string[][],
   told: [] as string[],
   /** The terminal ends as soon as it starts: another window holds it. */
   taken: false,
   /** The terminal is not seen for a while after it starts. */
   slow: false,
+  unseen: [] as Terminal[],
   starts: () => {},
   layout: layoutFile(),
   ran: [] as [string, any][],
@@ -190,6 +196,15 @@ mock.module("herdr", () => ({
     const reply = (stdout: string) => ({ code: 0, stdout, stderr: "" });
     if (args[0] === "server") return reply('{"core":{"id":"core-here"}}');
     if (args[0] === "machine") return reply(app.cores);
+    // Known to the core, though this window may not have seen it yet.
+    if (args[0] === "get")
+      return reply(
+        JSON.stringify(
+          [...app.terminals, ...app.unseen].find(
+            (one) => one.address === args[1],
+          ) ?? {},
+        ),
+      );
     app.hc.push(args);
     if (args[0] === "kill")
       app.terminals = app.terminals.filter((one) => one.address !== args[1]);
@@ -203,7 +218,11 @@ mock.module("herdr", () => ({
         .flatMap((word, k) => (args[k - 1] === "--label" ? [word] : []))
         .map((word) => [word.split("=")[0], word.slice(word.indexOf("=") + 1)]),
     );
-    if (!app.slow) app.terminals.push({ address, labels });
+    (app.slow ? app.unseen : app.terminals).push({
+      address,
+      labels,
+      argv: args.slice(end + 1),
+    });
     app.starts();
     return reply(JSON.stringify({ address }));
   },
@@ -288,6 +307,7 @@ function fresh(place: string, exec: typeof app.exec) {
   app.told = [];
   app.taken = false;
   app.slow = false;
+  app.unseen = [];
   app.starts = () => {};
   app.machines = [{ name: null, layout: "ready" }];
   app.cores = "{}";
@@ -462,11 +482,16 @@ function mixed() {
       for (const pane of tab.panes) pane.terminal_id = `term-${pane.pane_id}`;
   return result;
 }
-const attach = { on_world_host: true, argv: ["env", "herdr", "terminal"] };
+/** The program World names for the terminal `open agent pane:<id>` found. */
+const attachTo = (id: string) => ({
+  on_world_host: true,
+  argv: ["env", "herdr", "terminal", "attach", `term-${id}`, "--takeover"],
+});
+const attach = attachTo("s1");
 /** World's answer to `open agent pane:<id>`. */
 const opens = (
   args: string[],
-  how: object | undefined = attach,
+  how: object | undefined = attachTo(args[2]!.slice(5)),
   more = {},
 ) => ({
   ok: true,
@@ -625,6 +650,16 @@ test("a click opens only the terminal it was meant for, and leaves no helper beh
   expect(helpers()).toBe(0);
   expect(office.openDesks(app.layout)).toEqual([]);
   expect(app.ran).toEqual([]);
+  // A program put in the helper's place meanwhile keeps its address and
+  // labels, and is not this view's to end.
+  delete app.layout.children[0].content.props.world;
+  app.starts = () => {
+    app.terminals.at(-1)!.argv = ["sh"];
+    app.layout.children[0].content.props.world = "studio-mac";
+  };
+  await place.click(letter);
+  expect(helpers()).toBe(1);
+  app.terminals = [];
   // Or while World is asked: none is started at all.
   app.starts = () => {};
   delete app.layout.children[0].content.props.world;

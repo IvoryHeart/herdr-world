@@ -317,7 +317,9 @@ test.each(INSTALLERS)(
       chmodSync(join(one.root, folder), 0o555);
       expect(await put(way, one)).toBe(false);
       chmodSync(join(one.root, folder), 0o755);
-      expect(readdirSync(one.root)).not.toContain(".herdr-world");
+      expect(
+        readdirSync(one.root).filter((name) => name.startsWith(".herdr-world")),
+      ).toEqual([]);
       expect(await put(way, one)).toBe(true);
       expect(files(one.root)).toEqual(
         [...Object.keys(HERDR_APP_FILES), MARKER].sort(),
@@ -327,15 +329,17 @@ test.each(INSTALLERS)(
 );
 
 test("status reads no file through a link", async () => {
-  const { root, run, output } = app();
-  await run("install", "herdr-app");
-  const file = join(root, "mods/world/main.js");
-  const twin = join(root, "twin.js");
-  writeFileSync(twin, readFileSync(file));
-  unlinkSync(file);
-  symlinkSync(twin, file);
-  await run("status", "herdr-app");
-  expect(output.at(-1)).toContain("outdated");
+  for (const name of ["mods/world/main.js", LAYOUT]) {
+    const { root, run, output } = app();
+    await run("install", "herdr-app");
+    const file = join(root, name);
+    const twin = join(root, "twin");
+    writeFileSync(twin, readFileSync(file));
+    unlinkSync(file);
+    symlinkSync(twin, file);
+    await run("status", "herdr-app");
+    expect(output.at(-1)).toContain("outdated");
+  }
 });
 
 test("a script cut short before the layout is finished by the next one", async () => {

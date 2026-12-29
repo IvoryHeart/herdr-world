@@ -61,14 +61,15 @@ const markerOf = (files: Files): Marker => ({
 const markerText = (files: Files) =>
   `${JSON.stringify(markerOf(files), null, 2)}\n`;
 
-/** Whether `file` is there as an ordinary one, with this text. */
-function holds(root: string, file: string, text: string) {
+/** Whether `file` is there as an ordinary one, with this text when given. */
+function holds(root: string, file: string, text?: string) {
   try {
     requirePlain(root, file);
   } catch {
     return false;
   }
   const path = join(root, file);
+  if (text === undefined) return existsSync(path);
   return existsSync(path) && readFileSync(path, "utf8") === text;
 }
 
@@ -141,8 +142,9 @@ export async function herdrAppStatus(runtime: CliRuntime) {
   const files = await embedded();
   const current =
     sameLayout(root, before, files) &&
-    Object.entries(files).every(
-      ([file, text]) => file === LAYOUT || holds(root, file, text),
+    // The app saves its state in the layout, so its text is its own.
+    Object.entries(files).every(([file, text]) =>
+      holds(root, file, file === LAYOUT ? undefined : text),
     );
   return {
     state: current ? ("current" as const) : ("outdated" as const),

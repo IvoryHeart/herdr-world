@@ -88,8 +88,8 @@
   - **Where it opens:** the World page that saw the owner last; with `--all`,
     every open page. It lands where choosing the element in search lands.
   - **The link:** printed every time, in the notification link format, with
-    no token; `--print` prints only the link. An unverified caller gets the
-    link only. With `--json`, `network_links` has the same link at each address
+    no token; `--print` prints only the link. An unverified caller opens
+    nothing: it gets the link and, with `--json`, the facts below. There, `network_links` has the same link at each address
     World listens on for other computers; none when it is loopback only.
   - **Outside the browser:** for an agent on the Herdr TUI, `--json` also has
     `attach`: the program that shows its terminal in another terminal, and
