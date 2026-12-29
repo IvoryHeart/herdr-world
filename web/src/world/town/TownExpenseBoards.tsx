@@ -18,6 +18,7 @@ import {
   townCityExpenses,
   townCoverageCaveats,
   townExpenseText,
+  townPriceCaveat,
   townHostExpenses,
   townUsd,
   useTownExpensesUsage,
@@ -26,6 +27,9 @@ import {
   type TownHostExpenses,
 } from "./townExpenses";
 import { TownExpenseCaveats } from "./TownExpenseCaveats";
+import { openSettings } from "../../settings/host";
+import { useWorldUsagePrices } from "../runtimeHooks";
+import { USAGE_PRICES_SETTINGS_ID } from "../usage/usagePrices.settings";
 import "./townExpenses.css";
 
 const WAITING_TEXT = {
@@ -132,6 +136,7 @@ export function TownCityBillboard({
 }) {
   const [span, setSpan] = useState<TownUsageWindow>("today");
   const expenses = townCityExpenses(useTownExpensesUsage(stores(span)));
+  const prices = useWorldUsagePrices();
   return (
     <Board
       label="City expenses"
@@ -164,11 +169,18 @@ export function TownCityBillboard({
       <Headline span={span} expenses={expenses} />
       {expenses.status === "ready" ? (
         <TownExpenseCaveats
-          caveats={townCoverageCaveats(
-            expenses.coverage,
-            expenses.unattributed,
-            "pane",
-          )}
+          caveats={[
+            ...townCoverageCaveats(
+              expenses.coverage,
+              expenses.unattributed,
+              "pane",
+            ),
+            ...(prices ? [townPriceCaveat(prices)] : []),
+          ]}
+          action={{
+            label: "Price settings",
+            run: () => openSettings(USAGE_PRICES_SETTINGS_ID),
+          }}
         />
       ) : null}
     </Board>

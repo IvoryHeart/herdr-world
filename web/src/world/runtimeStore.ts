@@ -2,6 +2,7 @@ import type { WorldRuntimeCoverage } from "./runtimeCoverage";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
+import type { UsagePriceStatus } from "../../../shared/usagePrices";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import {
   unreachedAuthority,
@@ -172,6 +173,8 @@ export type WorldRuntimeState = {
   sections?: TownSection[];
   /** Files agents shared with the owner, newest first (shared/worldShares.ts). */
   shares?: unknown[];
+  /** What usage estimates are priced with (shared/usagePrices.ts). */
+  usagePrices?: UsagePriceStatus;
   error: string | null;
 };
 

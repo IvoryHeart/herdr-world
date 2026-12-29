@@ -41,3 +41,31 @@ export function usageReader(harness: string | null | undefined): UsageReader {
 /** True when World can count this harness's tokens. */
 export const usageReadsTokens = (harness: string | null | undefined) =>
   usageReader(harness).tokens !== null;
+
+/**
+ * The model vendors of the harnesses above, as LiteLLM's public price list
+ * names them (its `litellm_provider`), whose prices World's built-in list and
+ * optional daily download keep (#1890). Resellers and clouds that re-price
+ * the same models are left out.
+ */
+export const USAGE_PRICE_PROVIDERS: ReadonlySet<string> = new Set([
+  "anthropic",
+  "openai",
+  "gemini",
+  "xai",
+  "deepseek",
+  "mistral",
+  "moonshot",
+  "zai",
+  "minimax",
+]);
+
+/**
+ * A downloaded price list must price at least one model starting with each
+ * of these, so an empty or foreign file never replaces a good list.
+ */
+export const USAGE_PRICE_LIST_REQUIRED = ["claude-", "gpt-"] as const;
+
+/** The one line for subscribers on a flat plan. */
+export const USAGE_SUBSCRIBER_NOTE =
+  "On a flat plan (Claude Max, ChatGPT Pro), the dollars are what this use would cost at API prices, not what you pay.";

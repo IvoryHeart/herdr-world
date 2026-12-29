@@ -135,15 +135,18 @@ function setup(
         })),
       }) as unknown as WorldSnapshotResult,
     prices: async () => ({
-      version: "synthetic-v1",
-      models: {
-        "synthetic-model": {
-          input: 2,
-          cache_read: 1,
-          cache_write: 3,
-          output: 4,
+      table: parseUsagePrices({
+        version: "synthetic-v1",
+        models: {
+          "synthetic-model": {
+            input: 2,
+            cache_read: 1,
+            cache_write: 3,
+            output: 4,
+          },
         },
-      },
+      }),
+      status: null,
     }),
     telemetry: async () => ({
       ...emptyOfficeObservability(),

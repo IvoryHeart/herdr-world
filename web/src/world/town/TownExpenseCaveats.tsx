@@ -15,9 +15,12 @@ import "./townExpenses.css";
 export function TownExpenseCaveats({
   caveats,
   className = "town-expenses-notes",
+  action,
 }: {
   caveats: readonly TownExpenseCaveat[];
   className?: string;
+  /** A button under the explanations, as City hall's Price settings. */
+  action?: { label: string; run: () => void };
 }) {
   if (!caveats.length) return null;
   const line = townCaveatLine(caveats);
@@ -45,6 +48,15 @@ export function TownExpenseCaveats({
             <li key={text}>{text}</li>
           ))}
         </ul>
+        {action ? (
+          <button
+            type="button"
+            className="town-expenses-action"
+            onClick={action.run}
+          >
+            {action.label}
+          </button>
+        ) : null}
       </PopoverContent>
     </Popover>
   );

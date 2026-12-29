@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { Pane } from "../types";
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
+import type { UsagePriceStatus } from "../../../shared/usagePrices";
 import { worldRuntimeStore, type WorldRuntimeConnection } from "./runtimeStore";
 import {
   publishedHost,
@@ -107,4 +108,13 @@ export function useWorldRoomNames() {
     },
     [connections],
   );
+}
+
+/**
+ * What World estimates cost with now (#1890): one published status that
+ * City hall, Settings and the CLI all show.
+ */
+export function useWorldUsagePrices(): UsagePriceStatus | undefined {
+  const select = () => worldRuntimeStore.get().usagePrices;
+  return useSyncExternalStore(worldRuntimeStore.subscribe, select, select);
 }

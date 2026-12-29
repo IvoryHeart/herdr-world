@@ -277,6 +277,12 @@
 .town-expenses-rooms b,
 .town-expenses-more,
 .town-expenses-notes,
+.town-expenses-action {
+  display: block;
+  margin: 6px 0 0 auto;
+  font-size: 11px;
+}
+
 .town-expenses-explain,
 .town-expenses-window button,
 .town-expenses-sign span {
