@@ -111,6 +111,13 @@ function parseAuthority(value: unknown): WorldHostAuthority | undefined {
   }
   return {
     state: item.state as WorldHostAuthority["state"],
+    ...(typeof item.retry_at === "number" && Number.isFinite(item.retry_at)
+      ? { retry_at: item.retry_at }
+      : {}),
+    ...(typeof item.reason === "string" && item.reason
+      ? { reason: item.reason.slice(0, 300) }
+      : {}),
+    ...(item.reconnect === true ? { reconnect: true as const } : {}),
     ...(typeof item.view_only === "string"
       ? { view_only: item.view_only }
       : {}),

@@ -1,3 +1,5 @@
+import { usageAnalyticsFixture } from "../../usage/fixture";
+import { withPaceWords } from "./cli";
 import { usageKey } from "./register";
 import type { FeatureKey } from "../contract";
 import { expect, test } from "bun:test";
@@ -134,4 +136,17 @@ test("authenticated CLI service read uses the same analytics validation and refu
     await cli.handle({ command: "usage", params: { fixture: true } }, null),
   ).toMatchObject({ ok: false, code: "usage" });
   expect(calls).toEqual([{ group_by: "day" }]);
+});
+
+test("usage gives each pace the verdict the Observatory shows", async () => {
+  const usage = await usageAnalyticsFixture();
+  const paces = withPaceWords(usage).paces as unknown as {
+    tone: string;
+    text: string;
+  }[];
+  expect(paces).toHaveLength(usage.paces.length);
+  for (const pace of paces) {
+    expect(["good", "bad", "unknown"]).toContain(pace.tone);
+    expect(pace.text).not.toBe("");
+  }
 });

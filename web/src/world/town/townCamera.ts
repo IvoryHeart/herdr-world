@@ -14,9 +14,7 @@ import { townHarbourLot } from "./townHarbour";
 import type { TownBox } from "./townInPlace";
 import { TOWN_TILE, type TownLayout } from "./townLayout";
 import { TOWN_RECEPTION_LIFT } from "./townBoardPlacement";
-import { TOWN_LIBRARY_ROOM } from "./townLibraryLot";
-import { TOWN_OBSERVATORY_ROOM } from "./townObservatoryLot";
-import { TOWN_UNIVERSITY_ROOM } from "./townUniversityLot";
+import { townCivicRoom } from "./townCivicRow";
 import { TOWN_POST_ROOM } from "./townPostLot";
 import { townEase } from "./townTransition";
 
@@ -53,11 +51,8 @@ export type TownZoomLimits = {
  */
 export function townHostsWidth(layout: TownLayout) {
   if (!layout.buildings.length) return layout.width;
-  // The University stands right of the center (townUniversityLot.ts), the
-  // library right of it (townLibraryLot.ts) and the observatory right of the
-  // library (townObservatoryLot.ts).
-  const civic =
-    TOWN_UNIVERSITY_ROOM + TOWN_LIBRARY_ROOM + TOWN_OBSERVATORY_ROOM;
+  // The civic places right of the center, in the plan's order.
+  const civic = townCivicRoom();
   const right = Math.max(
     layout.center.x + layout.center.w + civic,
     ...layout.buildings.map((b) => b.x + b.w),

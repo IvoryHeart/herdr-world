@@ -5,7 +5,9 @@ import { usageAnalyticsFixture } from "../../usage/fixture";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import {
   usageFlagText,
+  usagePaceAt,
   usagePaceText,
+  usagePaceVerdict,
   usageReachText,
   usageRoleLabel,
 } from "../../../../shared/usageDerived";
@@ -164,6 +166,21 @@ function usageHuman(result: unknown) {
   ].join("\n");
 }
 
+/** Each pace with the verdict every Observatory board shows for it. */
+export const withPaceWords = (usage: WorldUsageAnalytics) =>
+  usage.paces
+    ? {
+        ...usage,
+        paces: usage.paces.map((pace) => {
+          const { tone, text } = usagePaceVerdict(
+            usagePaceAt(pace, usage.observed_at),
+            usage.observed_at,
+          );
+          return { ...pace, tone, text };
+        }),
+      }
+    : usage;
+
 export const cli: readonly FeatureCli[] = [
   {
     before: "memory",
@@ -199,7 +216,7 @@ export const cli: readonly FeatureCli[] = [
       usage: async ({ get, params }) => {
         const usage = get(usageKey);
         try {
-          return await usage.analytics.get(params);
+          return withPaceWords(await usage.analytics.get(params));
         } catch (error) {
           if (error instanceof UsageQueryError)
             throw new CliError("usage", error.message);

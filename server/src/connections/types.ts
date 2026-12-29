@@ -47,6 +47,8 @@ export type ConnectionStatus = {
   error?: {
     message: string;
   };
+  /** Epoch ms of the next automatic attempt, while reconnecting (#1869). */
+  retry_at?: number;
 };
 
 export const STARTUP_DEFAULT_CONNECTION: StartupConnectionIdentity = {

@@ -36,9 +36,10 @@ import type {
   OfficeReception,
   OfficeRoom,
 } from "../herdrOfficeProjection";
-import type {
-  GroupingRuntime,
-  HostGrouping,
+import {
+  standingRuntimes,
+  type GroupingRuntime,
+  type HostGrouping,
 } from "../../../../shared/hostGrouping";
 import { runtimeTag } from "../../worldHosts";
 import { officeReadModel, setOfficeReadModel } from "../officeReadModel";
@@ -55,6 +56,8 @@ export function townRuntimeTag(runtime: GroupingRuntime) {
 }
 
 type Plan = {
+  /** The hosts Town shows, in order: a taken-over view in its anchor's place. */
+  shownHosts: OfficeHost[];
   /** Host keys whose items Town leaves out: a second view of one endpoint. */
   hidden: Set<string>;
   /**
@@ -79,79 +82,33 @@ type Plan = {
 /** Rooms of a group's later runtimes follow its first runtime's rooms. */
 const RUNTIME_ORDER_STRIDE = 1_000_000;
 
-/**
- * The view World shows for each published endpoint, among the office's
- * hosts: the published one, else the anchor, else the first present. Others
- * are hidden; a shown view that is not the anchor stands in its place.
- */
-function endpointViews(
-  hosts: readonly OfficeHost[],
-  grouping: HostGrouping | undefined,
-) {
-  const hidden = new Set<string>();
-  const placeOf = new Map<string, OfficeHost>();
-  const byConnection = new Map(hosts.map((host) => [host.connectionId, host]));
-  for (const endpoint of grouping?.endpoints ?? []) {
-    const present = endpoint.views.flatMap((id) => {
-      const host = byConnection.get(id);
-      return host ? [host] : [];
-    });
-    if (present.length < 2) continue;
-    const anchor = byConnection.get(endpoint.anchor);
-    const kept = byConnection.get(endpoint.shown) ?? anchor ?? present[0]!;
-    for (const host of present) if (host !== kept) hidden.add(host.key);
-    if (anchor && kept !== anchor) placeOf.set(kept.key, anchor);
-  }
-  return { hidden, placeOf };
-}
-
-/** The hosts Town shows, in order: a taken-over view in its anchor's place. */
-function shownHosts(
-  hosts: readonly OfficeHost[],
-  hidden: ReadonlySet<string>,
-  placeOf: ReadonlyMap<string, OfficeHost>,
-) {
-  const standIn = new Map<string, string>();
-  for (const [key, anchor] of placeOf) standIn.set(anchor.key, key);
-  const byKey = new Map(hosts.map((host) => [host.key, host]));
-  const shown: OfficeHost[] = [];
-  for (const host of hosts) {
-    if (placeOf.has(host.key)) continue;
-    const viewKey = standIn.get(host.key);
-    if (viewKey) shown.push(byKey.get(viewKey)!);
-    else if (!hidden.has(host.key)) shown.push(host);
-  }
-  return shown;
-}
-
 function plan(
   office: HerdrOfficeProjection,
   grouping: HostGrouping | undefined,
 ): Plan {
-  const groupOf = new Map<string, string>();
   const kindOf = new Map<string, GroupingRuntime>();
   const groupLabel = new Map<string, string>();
   for (const group of grouping?.groups ?? [])
     for (const member of group.members) {
       groupLabel.set(group.key, group.label);
-      groupOf.set(member.connection_id, group.key);
       kindOf.set(member.connection_id, member.runtime);
     }
-  const { hidden, placeOf } = endpointViews(office.hosts, grouping);
+  const byConnection = new Map(
+    office.hosts.map((host) => [host.connectionId, host]),
+  );
+  const hostOf = (id: string) => byConnection.get(id)!;
+  const standing = standingRuntimes([...byConnection.keys()], grouping);
+  const hidden = new Set([...standing.hidden].map((id) => hostOf(id).key));
+  const placeOf = new Map(
+    [...standing.standsFor].map(([id, at]) => [hostOf(id).key, hostOf(at)]),
+  );
   const buildingOf = new Map<string, string>();
   const tagOf: Plan["tagOf"] = new Map();
   const orderOffset = new Map<string, number>();
   const primaryStale = new Map<string, boolean>();
   const labelOf = new Map<string, string>();
-  const byGroup = new Map<string, OfficeHost[]>();
-  for (const host of shownHosts(office.hosts, hidden, placeOf)) {
-    // A taken-over view stands in its anchor's group; a runtime World has
-    // not grouped (yet) stands alone.
-    const stands = (placeOf.get(host.key) ?? host).connectionId;
-    const group = groupOf.get(stands) ?? `runtime:${stands}`;
-    byGroup.set(group, [...(byGroup.get(group) ?? []), host]);
-  }
-  for (const [group, members] of byGroup) {
+  for (const { key: group, runtimes } of standing.buildings) {
+    const members = runtimes.map(hostOf);
     // The building reads as World names the group in every view.
     const building = members[0]!;
     const label = groupLabel.get(group);
@@ -194,6 +151,7 @@ function plan(
     [...labelOf],
   ]);
   return {
+    shownHosts: standing.shown.map(hostOf),
     hidden,
     placeOf,
     buildingOf,
@@ -252,6 +210,7 @@ export function createTownBuildings() {
 function apply(
   office: HerdrOfficeProjection,
   {
+    shownHosts,
     hidden,
     placeOf,
     buildingOf,
@@ -349,7 +308,7 @@ function apply(
   };
   const result: HerdrOfficeProjection = {
     ...office,
-    hosts: shownHosts(office.hosts, hidden, placeOf).map(host),
+    hosts: shownHosts.map(host),
     rooms: office.rooms.filter(shown).map(room),
     receptions: office.receptions.filter(shown).map(reception),
     barAgents: office.barAgents.filter(shown).map(agent),

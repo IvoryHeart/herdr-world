@@ -11,7 +11,7 @@ import type {
   WorldLeafObject,
   WorldSpaceObject,
 } from "./worldObject";
-import { stableNumber } from "./stableNumber";
+import { stableNumber } from "../../../shared/stableNumber";
 export function projectAgent(
   leaf: WorldLeafObject & { kind: "agent" },
   roomKey: string,

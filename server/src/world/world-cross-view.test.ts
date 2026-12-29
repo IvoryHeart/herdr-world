@@ -57,6 +57,7 @@ import {
   type WorldApartmentCounts,
 } from "../../../shared/apartmentBlocks";
 import { harnessColour, harnessName } from "../../../shared/harnessLabels";
+import { TOWN_PLAN } from "../../../shared/townPlan";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -77,7 +78,10 @@ import {
   resolveTerminalByKeys,
   terminalColor,
 } from "../../../web/src/world/terminalColor";
-import { townDeskColors } from "../../../web/src/world/town/townModel";
+import {
+  townDeskColors,
+  townPlaceColors,
+} from "../../../web/src/world/town/townModel";
 import { createTownLookResolver } from "../../../web/src/world/town/townAppearance";
 import { townLookOf } from "../../../web/src/world/agentProfiles";
 import { townLookFor } from "../../../web/src/world/town/townSprites";
@@ -100,7 +104,12 @@ import {
 } from "../../../web/src/world/town/townBuildings";
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
+import type { WorldHostAuthority } from "../../../shared/worldFacts";
 import { readWorldObject } from "../../../web/src/world/worldObject";
+import {
+  hostConnectionSentence,
+  hostConnectionView,
+} from "../../../web/src/world/hostConnection";
 import {
   publishedHost,
   publishedPanes,
@@ -135,7 +144,7 @@ import type { LedgerAsk } from "./world-ledger";
 import type { Pane } from "../../../web/src/types";
 import { pinnedRoomIds, pinnedTabIds } from "../../../web/src/world/worldPins";
 import { deskPinsOf, leafPinnedBy } from "../../../web/src/world/deskPins";
-import { cardKey } from "../../../shared/terminalColor";
+import { cardKey, hostColorKey } from "../../../shared/terminalColor";
 import { relationsView } from "../../../web/src/world/relations";
 import { withGroupWork } from "../../../shared/groupViews";
 import {
@@ -455,6 +464,21 @@ function service(
   const start = ++serviceStarts;
   /** Connections that answer, with their runtime generation. */
   const live = new Map([...catalogue, ...core].map(({ id }) => [id, 1]));
+  // A host that is not live: retrying (when, and why) or in error (#1869).
+  const down = new Map<
+    string,
+    { state: "reconnecting" | "error"; retry_at?: number; message: string }
+  >();
+  const lifecycle = (id: string) => {
+    if (live.has(id)) return { state: "ready" as const };
+    const why = down.get(id);
+    if (!why) return { state: "error" as const };
+    return {
+      state: why.state,
+      ...(why.retry_at === undefined ? {} : { retry_at: why.retry_at }),
+      error: { message: why.message },
+    };
+  };
   /** Connections whose pane listing repeats a terminal. */
   const doubled = new Set<string>();
   /** Tab labels a `tab.rename` set, by `connection/tab`; the runtime calls it took. */
@@ -933,7 +957,7 @@ function service(
           label,
           source,
           is_default,
-          state: live.has(id) ? ("ready" as const) : ("error" as const),
+          ...lifecycle(id),
           generation: live.get(id) ?? 1,
         })),
         ...core.map(({ id, label, source, is_default }) => ({
@@ -942,7 +966,7 @@ function service(
           source,
           is_default,
           runtime: "herdr-core" as const,
-          state: live.has(id) ? ("ready" as const) : ("error" as const),
+          ...lifecycle(id),
           generation: live.get(id) ?? 1,
         })),
       ],
@@ -1292,8 +1316,19 @@ function service(
       live.delete(id);
       snapshots.invalidate(id);
     },
+    /** The host is down: World retries it at `retryAt`, or gave an error. */
+    retrying(id: string, message: string, retryAt?: number) {
+      live.delete(id);
+      down.set(id, {
+        state: retryAt === undefined ? "error" : "reconnecting",
+        ...(retryAt === undefined ? {} : { retry_at: retryAt }),
+        message,
+      });
+      snapshots.invalidate(id);
+    },
     reconnect(id: string, generation: number) {
       live.set(id, generation);
+      down.delete(id);
       snapshots.invalidate(id);
     },
     /** The host's next listing repeats a terminal: World cannot tell. */
@@ -1407,6 +1442,16 @@ function views(replica: WorldRuntimeStore, fixture: Fixture = sharedSocket) {
   };
 }
 
+/** Town's buildings as the CLI lists them, for the Herdr app's Town. */
+async function listedTown(world: ReturnType<typeof service>) {
+  const { town } = JSON.parse(await world.cli(["ls", "--json"])).result;
+  return town.buildings
+    .map((one: { key: string; connection_ids: string[] }) =>
+      townBuilding(one.key, one.connection_ids[0]!, one.connection_ids),
+    )
+    .sort(byKey);
+}
+
 /** The published machines, by connection (all, or those a view shows). */
 function published(grouping: HostGrouping, shows?: readonly string[]) {
   return partitionOf(grouping.hosts, shows);
@@ -1499,6 +1544,9 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
   // `herdr-world ls` lists the same groups, JSON and human.
   const listed = JSON.parse(await world.cli(["ls", "--json"])).result;
   expect(listed.grouping).toBe("machine");
+  // The arrangement browser Town is laid out by (townCivicRow.test.ts).
+  expect(listed.town).toMatchObject(TOWN_PLAN);
+  expect(await listedTown(world)).toEqual(machine.town);
   expect(
     listed.groups.map(
       (group: { key: string; runtimes: { connection_id: string }[] }) => [
@@ -1553,6 +1601,7 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
   expect(await world.cli(["ls"])).toStartWith(
     "Group runtimes: one per runtime (3 Town buildings)\nStudio\n",
   );
+  expect(await listedTown(world)).toEqual(views(first).town);
   const history = JSON.parse(await world.cli(["history", "--json"])).result;
   expect(
     history.map((change: { summary: string; world_command: unknown }) => [
@@ -1597,6 +1646,13 @@ test("host aliases, first colour and generation reach are one published fact for
   expect(first.get().hostGrouping).toEqual(published);
   expect(second.get().hostGrouping).toEqual(published);
   expect(published.hosts[0]!.aliases).toEqual(["example-core"]);
+  // Which runtime is that core, so a view opens a terminal on no other.
+  expect(
+    published.hosts[0]!.members.map((one) => [one.runtime, one.core_id]),
+  ).toEqual([
+    ["herdr", undefined],
+    ["herdr-core", "example-core"],
+  ]);
   const listed = JSON.parse(await world.cli(["ls", "--json"])).result.groups;
   expect(
     listed.map(({ key, aliases, reach, colour }: Record<string, unknown>) => ({
@@ -1641,6 +1697,7 @@ test("grouping: offline and stale hosts, a reconnect and a late reply change no 
   expect(down.townRooms.filter((room) => room.endsWith(":Web"))).toEqual([
     "tui-profile:Web",
   ]);
+  expect(await listedTown(world)).toEqual(down.town);
   const newer = replica.get().revision;
   expect(late.revision).toBeLessThan(newer);
   const replies = [await world.reply(), late];
@@ -2368,6 +2425,128 @@ test("published facts: room names, terminal titles and host state agree in every
   expect(down.published.rooms).toEqual(live.published.rooms);
   expect(down.published.titles).toEqual(live.published.titles);
   // Reading facts is not a command: no history.
+  expect(world.ledger.get().changes).toEqual([]);
+});
+
+// Connection state (#1869): a host that is down is one published state:
+// "Reconnecting" with the next try, or down with its reason, and whether
+// Reconnect can try it now. Every browser view and the CLI read the same,
+// and a host that comes back is connected everywhere without a reload.
+test("connection state: a down host shows the same next try, reason and Reconnect in every view and the CLI", async () => {
+  const world = service(twoMachines);
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const refresh = () => Promise.all(replicas.map((each) => each.refresh()));
+  await refresh();
+
+  async function seen() {
+    const reply = (await world.reply()) as {
+      connections: {
+        connection_id: string;
+        authority?: WorldHostAuthority;
+      }[];
+    };
+    const published = reply.connections.find(
+      (each) => each.connection_id === "box",
+    )?.authority;
+    const views = replicas.map((replica) => {
+      const object = readWorldObject(replica.get().connections);
+      const host = object.hosts.find((each) => each.connectionId === "box")!;
+      const leaves = host.spaces.flatMap((space) => space.children);
+      return {
+        hostState: host.hostState,
+        // Town, Board, Desk, Spaces and the agent window read the node's.
+        authority: host.hostAuthority,
+        leaves: [
+          ...new Set(leaves.map((leaf) => JSON.stringify(leaf.hostAuthority))),
+        ],
+        notice: hostConnectionView(host.hostLabel, host.hostAuthority, 0),
+        // Find and tooltips: the same state as one sentence.
+        find: hostConnectionSentence(host.hostLabel, host.hostAuthority, 0),
+        actionable: leaves.some((leaf) => leaf.actionable),
+      };
+    });
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      groups: {
+        runtimes: {
+          connection_id: string;
+          host_state?: string;
+          host_connection?: object;
+        }[];
+      }[];
+    };
+    const cli = listed.groups
+      .flatMap((group) => group.runtimes)
+      .find((each) => each.connection_id === "box")!;
+    expect(views[1]).toEqual(views[0]!);
+    return { published, view: views[0]!, cli };
+  }
+
+  const retryAt = 4_102_444_800_000;
+  world.retrying("box", "ssh tunnel did not create local socket(s)", retryAt);
+  await refresh();
+  const waiting = await seen();
+  expect(waiting.published).toEqual({
+    state: "reconnecting",
+    retry_at: retryAt,
+    reason: "ssh tunnel did not create local socket(s)",
+    reconnect: true,
+  });
+  expect(waiting.view.hostState).toBe("reconnecting");
+  expect(waiting.view.authority).toEqual(waiting.published!);
+  expect(waiting.view.leaves).toEqual([JSON.stringify(waiting.published)]);
+  expect(waiting.view.notice).toMatchObject({
+    state: "reconnecting",
+    title: "Reconnecting…",
+    reconnect: true,
+  });
+  expect(waiting.view.find).toContain("Box is reconnecting. Next try at ");
+  expect(waiting.view.find).toContain("choose Reconnect");
+  expect(waiting.view.actionable).toBe(false);
+  expect(waiting.cli).toMatchObject({
+    host_state: "reconnecting",
+    host_connection: {
+      retry_at: retryAt,
+      reason: "ssh tunnel did not create local socket(s)",
+      reconnect: true,
+    },
+  });
+
+  // In error: no retry time, its reason, and Reconnect.
+  world.retrying("box", "Permission denied (publickey)");
+  await refresh();
+  const failed = await seen();
+  expect(failed.published).toEqual({
+    state: "offline-stale",
+    reason: "Permission denied (publickey)",
+    reconnect: true,
+  });
+  expect(failed.view.authority).toEqual(failed.published!);
+  expect(failed.view.notice).toEqual({
+    state: "down",
+    title: "Can't reach Box",
+    detail: "Permission denied (publickey).",
+    short: "",
+    reconnect: true,
+    tryingNow: false,
+  });
+  expect(failed.cli).toMatchObject({
+    host_state: "offline-stale",
+    host_connection: {
+      reason: "Permission denied (publickey)",
+      reconnect: true,
+    },
+  });
+
+  // It comes back: connected in every view and the CLI, no reload.
+  world.reconnect("box", 2);
+  await refresh();
+  const back = await seen();
+  expect(back.view.hostState).not.toBe("reconnecting");
+  expect(back.view.authority).toBeUndefined();
+  expect(back.view.notice).toBeNull();
+  expect(back.view.actionable).toBe(true);
+  expect(back.cli.host_connection).toBeUndefined();
+  // Reading connection state is not a command: no history.
   expect(world.ledger.get().changes).toEqual([]);
 });
 
@@ -3738,18 +3917,25 @@ test("sections: World publishes each per-host building's section per host once; 
     const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
       groups: {
         key: string;
-        sections: { id: string; state: string; count: number | null }[];
+        sections: {
+          id: string;
+          state: string;
+          count: number | null;
+          connection_id: string;
+        }[];
       }[];
     };
     return listed.groups.flatMap((group) =>
       group.sections.map(
-        (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+        (section) =>
+          `${section.id} ${section.state} ${section.count ?? "-"} ${section.connection_id}`,
       ),
     );
   };
   const published = () =>
     every().map(
-      (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+      (section) =>
+        `${section.id} ${section.state} ${section.count ?? "-"} ${section.connection_id}`,
     );
   expect((await cliSections()).sort()).toEqual(published().sort());
   expect(published()).toHaveLength(8);
@@ -5005,6 +5191,33 @@ test("colours and looks: one published appearance shows alike in Town, Board and
     (agent) => agent.currentTerminalRef.connectionId === "tui",
   )!;
   expect(looks.tui).toEqual(townLookFor(tui.key));
+
+  // A host's building: the look and colour browser Town gives it are the ones
+  // `ls` names for the Herdr app's Town.
+  world.board.patch([
+    { op: "card.color", key: hostColorKey("tui"), color: "teal" },
+  ]);
+  world.boardChanged();
+  await replica.refresh();
+  const { hostGrouping, connections, appearance } = replica.get();
+  const town = createTownBuildings()(
+    projectWorldOffice(readWorldObject(connections), 0),
+    hostGrouping!,
+  );
+  const roofs = townPlaceColors(town, appearance!.colours).hosts;
+  const { town: listed } = JSON.parse(await world.cli(["ls", "--json"])).result;
+  expect(
+    listed.buildings.map((one: { colour: unknown }) => one.colour),
+  ).toEqual(expect.arrayContaining(["teal", null]));
+  for (const building of listed.buildings) {
+    const host = town.hosts.find(
+      (one) => one.connectionId === building.connection_ids[0],
+    )!;
+    expect([building.theme, building.colour]).toEqual([
+      host.deterministicSkin.themeIndex,
+      roofs.get(host.key) ?? null,
+    ]);
+  }
   expect(world.writes).toEqual([]);
 });
 

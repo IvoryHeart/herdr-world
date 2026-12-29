@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
   type CliCommand,
+  type CliContext,
   type CliRuntime,
   displayPath,
   EXIT_FAILURE,
@@ -30,9 +31,16 @@ import {
 } from "./integration-paths";
 import { WORLD_SKILL } from "./world-skill";
 import { changeClaudeTap, claudeTapCurrent } from "./integration-claude";
+import {
+  HERDR_APP,
+  herdrAppScript,
+  herdrAppStatus,
+  installHerdrApp,
+  uninstallHerdrApp,
+} from "./integration-herdr-app";
 import { setIntegrationDisabled } from "./integration-preferences";
 
-export const WORLD_SKILL_VERSION = 15;
+export const WORLD_SKILL_VERSION = 16;
 
 function stat(path: string) {
   try {
@@ -262,15 +270,21 @@ const SHARED_LABELS: Partial<Record<WorldHarness, string>> = {
 
 export const integrationCommand: CliCommand = {
   name: "integration",
-  summary: "install, remove or check the World skill for an agent harness",
-  actions: ["install", "uninstall", "status", "sync"],
-  help: () => `Usage: herdr-world integration install|uninstall <harness>
-       herdr-world integration status [<harness>]
+  summary: "add World to an agent harness or the Herdr app, or remove it",
+  actions: ["install", "uninstall", "status", "sync", "export"],
+  help: () => `Usage: herdr-world integration install|uninstall <harness>|herdr-app
+       herdr-world integration status [<harness>|herdr-app]
+       herdr-world integration export herdr-app
        herdr-world integration sync
 
 All actions use every detected configuration. Add --folder <key|path> to select one.
 Status lists the folder key and how World found it.
 Harnesses: ${WORLD_HARNESSES.join(", ")}
+herdr-app: World's view for the Herdr desktop app on this computer (Town, the
+Office with live desks, and every other building). In the app, ctrl-shift-l goes
+through the layouts. export prints a script that installs the view on another
+computer whose Herdr app is connected to this one; run this there:
+  hc exec --on <this machine> -- herdr-world integration export herdr-app | sh
 
 Installs the release's World skill on this host, plus Claude's chained limits tap.
 The harness's config
@@ -289,13 +303,21 @@ HERDR_WORLD_SKIP_INTEGRATIONS=1 skips sync. Uninstall stays removed until explic
     } = parseCommandArgs(args, { folder: { type: "string" } }, 2);
     if (folder === "") throw new UsageError("missing folder");
     const [action, name] = positionals;
+    if (folder && name === HERDR_APP)
+      throw new UsageError(`${HERDR_APP} takes no --folder`);
     if (action === "sync") {
       if (name) throw new UsageError("sync takes no harness argument");
       const { syncWorldIntegrations } = await import("./integration-sync");
       return syncWorldIntegrations(context, folder);
     }
-    if (!["install", "uninstall", "status"].includes(action ?? ""))
-      throw new UsageError("expected install, uninstall or status");
+    if (!["install", "uninstall", "status", "export"].includes(action ?? ""))
+      throw new UsageError("expected install, uninstall, status or export");
+    if (action === "export") {
+      if (name !== HERDR_APP) throw new UsageError("export takes herdr-app");
+      context.log(await herdrAppScript());
+      return EXIT_OK;
+    }
+    if (name === HERDR_APP) return herdrAppAction(action!, context);
     if ((!name && action !== "status") || (name && !isWorldHarness(name)))
       throw new UsageError(
         name ? `unknown harness: ${name}` : "missing harness",
@@ -354,6 +376,29 @@ HERDR_WORLD_SKIP_INTEGRATIONS=1 skips sync. Uninstall stays removed until explic
       throw new UsageError(
         "Unknown folder. Run integration status to list discovered folders.",
       );
+    if (!name && !folder) await herdrAppAction("status", context);
     return exit;
   },
 };
+
+/** Installs, removes or reports World's view for the Herdr app. */
+async function herdrAppAction(action: string, context: CliContext) {
+  const { runtime } = context;
+  if (action === "install") {
+    const done = await installHerdrApp(runtime);
+    context.log(
+      `${HERDR_APP}: ${
+        done === "current"
+          ? "World's view is already current"
+          : `${done} World's view. In the app, press ctrl-shift-l until World shows.`
+      }`,
+    );
+  } else if (action === "uninstall") {
+    await uninstallHerdrApp(runtime);
+    context.log(`${HERDR_APP}: uninstalled World's view`);
+  } else {
+    const { state, path } = await herdrAppStatus(runtime);
+    context.log(`${HERDR_APP}: ${state.replace("_", " ")} (${path})`);
+  }
+  return EXIT_OK;
+}

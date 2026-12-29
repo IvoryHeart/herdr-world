@@ -186,6 +186,8 @@ export const rpcVerbs = [
   rpc("connections.connect_host", "reconcilable", "world"),
   rpc("connections.discover_host", "reconcilable", "world"),
   rpc("connections.disconnect_host", "reconcilable", "world"),
+  // Reconnect now with the backoff reset (#1869): a host or connection ID.
+  rpc("connections.reconnect_host", "reconcilable", "world"),
   rpc("connections.remove_host", "reconcilable", "world"),
   rpc("connections.host_integrations", "read", "world"),
   // Testing switch: the in-process herdr-core stand-in (start/kill/remove).

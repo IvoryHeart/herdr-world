@@ -40,6 +40,15 @@ Exit codes: 0 for data or a refresh still running, 1 for unavailable data or
 transport failure, 2 for invalid arguments. Stale retained data exits 0 and is
 explicitly labelled. `demo` exits 0 even for a simulated unavailable source.
 
+Open pull requests, in the Warehouse's bays:
+
+```bash
+herdr-world pulls --json
+```
+
+It lists what World already read for its open projects, asks GitHub nothing itself,
+and says why when GitHub is off or signed out.
+
 ## Calls
 
 All browser calls use the existing authenticated, same-origin World HTTP

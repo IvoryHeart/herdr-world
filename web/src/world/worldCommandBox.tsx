@@ -35,6 +35,8 @@ import { AgentMark } from "../components/AgentMark";
 import type { QualifiedFocusTarget } from "../store/types";
 import type { InspectorView } from "../workspaceResource";
 import { AGENT_MARKS, agentMarkKind } from "./agentMarks";
+import { hostConnectionSentence } from "./hostConnection";
+import { clock } from "../clock";
 import {
   TERMINAL_COLOR_HEX,
   type TerminalColor,
@@ -131,14 +133,27 @@ export function coreSpacesLeaf(
 }
 
 /**
+ * A found node on a host that is not connected: the one connection-state
+ * sentence (hostConnection.ts, #1869), or the offline line for a stale node.
+ */
+function hostDownReason(node: WorldObjectNode): string | null {
+  if (node.hostState === "reconnecting" || node.hostState === "offline-stale")
+    return (
+      hostConnectionSentence(node.hostLabel, node.hostAuthority, clock.now()) ??
+      `${node.hostLabel} is offline. World shows what it last saw there.`
+    );
+  if (node.stale)
+    return `${node.hostLabel} is offline. World shows what it last saw there.`;
+  return null;
+}
+
+/**
  * Why Enter cannot open a found node, or null when it can. An offline or
  * reconnecting host's agents stay listed, marked, and opening one says this.
  */
 export function worldFindOpenReason(node: WorldObjectNode): string | null {
-  if (node.hostState === "reconnecting")
-    return `${node.hostLabel} is reconnecting. Try again when it is back.`;
-  if (node.stale || node.hostState === "offline-stale")
-    return `${node.hostLabel} is offline. World shows what it last saw there.`;
+  const down = hostDownReason(node);
+  if (down) return down;
   if (node.kind === "host")
     return node.viewOnly
       ? `${node.hostLabel} runs herdr-core. Find one of its agents or rooms to open it in Spaces.`
@@ -219,10 +234,8 @@ export async function openWorldFind(
  * @internal Exported for its unit tests.
  */
 export function worldFindHereReason(node: WorldObjectNode): string | null {
-  if (node.hostState === "reconnecting")
-    return `${node.hostLabel} is reconnecting. Try again when it is back.`;
-  if (node.stale || node.hostState === "offline-stale")
-    return `${node.hostLabel} is offline. World shows what it last saw there.`;
+  const down = hostDownReason(node);
+  if (down) return down;
   if (node.kind === "host")
     return `${node.hostLabel} is a host, so it has no window. Find one of its agents or rooms to open it.`;
   if (node.kind === "space")

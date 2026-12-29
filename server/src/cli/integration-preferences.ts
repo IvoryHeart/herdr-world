@@ -11,6 +11,9 @@ import type { IntegrationPath } from "./integration-paths";
 import { dirname, join } from "node:path";
 import type { CliRuntime } from "./command";
 
+/** What a preference is kept by; the Herdr app has one without any folder. */
+type PreferenceOf = Pick<IntegrationPath, "id" | "source" | "preference">;
+
 function disabledPath(id: string, runtime: CliRuntime) {
   const home = runtime.env.HOME || runtime.homeDir;
   const root =
@@ -59,10 +62,7 @@ function save(file: string, keys = new Set<string>()) {
     throw error;
   }
 }
-export function integrationDisabled(
-  paths: IntegrationPath,
-  runtime: CliRuntime,
-) {
+export function integrationDisabled(paths: PreferenceOf, runtime: CliRuntime) {
   const all = marker(paths.id, runtime);
   if (
     all &&
@@ -74,7 +74,7 @@ export function integrationDisabled(
   return paths.preference !== paths.id && !!marker(paths.preference, runtime);
 }
 export function setIntegrationDisabled(
-  paths: IntegrationPath,
+  paths: PreferenceOf,
   runtime: CliRuntime,
   disabled: boolean,
   selected: boolean,

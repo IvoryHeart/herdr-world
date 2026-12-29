@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { townCivicRoom } from "./townCivicRow";
 import { TownSceneCamera, townViewport } from "./scene/townSceneCamera";
 import { TownCamera } from "./townCamera";
 import { townLandscape } from "./townLandscape";
@@ -23,11 +24,7 @@ import {
 import { townObservatoryLot } from "./townObservatoryLot";
 import { townPlaceBoxes } from "./townPlaces";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
-import {
-  TOWN_UNIVERSITY_ROOM,
-  townUniversityLot,
-  townUniversityReserve,
-} from "./townUniversityLot";
+import { townUniversityLot, townUniversityReserve } from "./townUniversityLot";
 
 const town = (spec: Record<string, number[]>): TownInput => ({
   hosts: Object.keys(spec).map((key, displayOrder) => ({ key, displayOrder })),
@@ -77,7 +74,7 @@ test.each(towns)(
     const university = townUniversityReserve(townUniversityLot(layout));
     expect(area.x0).toBeGreaterThanOrEqual(university.x1);
     expect(
-      lot.x - (center.x + center.w + TOWN_UNIVERSITY_ROOM),
+      lot.x - (center.x + center.w + townCivicRoom(["university"])),
     ).toBeLessThanOrEqual(3);
     expect(area.x1).toBeLessThanOrEqual(layout.width);
     // Its garden fronts the first street, as the center and post office do.
@@ -113,7 +110,7 @@ test("making room for the library moves nothing that stands", () => {
   for (const layout of [one, two]) {
     const lot = townLibraryLot(layout);
     expect(lot.x).toBe(
-      layout.center.x + layout.center.w + TOWN_UNIVERSITY_ROOM + 2,
+      layout.center.x + layout.center.w + townCivicRoom(["university"]) + 2,
     );
     expect(townPostLotBeside(layout.center).x).toBeLessThan(layout.center.x);
   }
@@ -157,7 +154,7 @@ test("a narrow town stands the library as a building, as a wide one does", () =>
     // center's east wing, a short lawn between, its garden on the first
     // street (#1351, agent-university D2).
     expect(lot.x).toBe(
-      layout.center.x + layout.center.w + TOWN_UNIVERSITY_ROOM + 2,
+      layout.center.x + layout.center.w + townCivicRoom(["university"]) + 2,
     );
     expect(lot.yardY + TOWN_LIBRARY_YARD_ROWS).toBe(layout.center.street);
     expect(townLibraryReserve(lot).x1).toBeLessThanOrEqual(layout.width);
