@@ -6,7 +6,7 @@ import {
   type WorldOpenTarget,
 } from "../../../../shared/worldOpen";
 import type { FeatureCli } from "../cli-contract";
-import type { TerminalAttach } from "./attach";
+import { terminalAttach, type TerminalAttach } from "./attach";
 import { openKey } from "./register";
 import { openRequest, resolveOpen } from "./resolve";
 
@@ -141,7 +141,12 @@ export const cli: readonly FeatureCli[] = [
           open.sources,
         );
         const link = open.link(target);
-        const attach = await open.attach(target);
+        // Loaded here: the storage worker loads features, not the service.
+        const { findHerdrBinary } = await import("../../herdr/bootstrap");
+        const attach = terminalAttach(target, open.profile(target), {
+          platform: process.platform,
+          herdr: findHerdrBinary() ?? "herdr",
+        });
         const printOnly =
           params.print === true
             ? "requested"

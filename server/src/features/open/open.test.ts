@@ -1,4 +1,4 @@
-import { terminalAttach } from "./attach";
+import { terminalAttach, type TerminalAttach } from "./attach";
 import { expect, test } from "bun:test";
 import {
   isWorldOpenNotification,
@@ -313,9 +313,17 @@ const tui = {
 
 test("an agent on the Herdr TUI names the program that shows its terminal", async () => {
   const { run } = handler(someone);
+  // Which Herdr it finds is the machine's; the terminal is the agent's.
+  const { attach } = await run({ kind: "agent", id: "Rowan", print: true });
+  expect((attach as TerminalAttach).argv.slice(-4)).toEqual([
+    ...["terminal", "attach", "term-1", "--takeover"],
+  ]);
   expect(
-    (await run({ kind: "agent", id: "Rowan", print: true })).attach,
-  ).toEqual({
+    await run({ kind: "view", id: "desk", print: true }),
+  ).not.toHaveProperty("attach");
+  const target = await open({ kind: "agent", id: "Rowan" });
+  const here = { platform: "linux", herdr: "/opt/herdr" };
+  expect(terminalAttach(target, tui, here)).toEqual({
     on_world_host: true,
     argv: [
       "env",
@@ -325,11 +333,6 @@ test("an agent on the Herdr TUI names the program that shows its terminal", asyn
       ...["terminal", "attach", "term-1", "--takeover"],
     ],
   });
-  expect(
-    await run({ kind: "view", id: "desk", print: true }),
-  ).not.toHaveProperty("attach");
-  const target = await open({ kind: "agent", id: "Rowan" });
-  const here = { platform: "linux", herdr: "/opt/herdr" };
   const ssh = {
     id: "alpha",
     label: "Alpha",
@@ -372,8 +375,7 @@ function handler(actor: CliActor, pages = 2) {
       delivered.push({ target, all });
       return { sessions: all ? pages : 1, of: pages };
     },
-    attach: async (target: WorldOpenTarget) =>
-      terminalAttach(target, tui, { platform: "linux", herdr: "/opt/herdr" }),
+    profile: () => tui,
     pages: () => pages,
   };
   const run = (params: Record<string, unknown>) =>
