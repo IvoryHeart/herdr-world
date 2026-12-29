@@ -1371,6 +1371,24 @@ test("a chosen World is never swapped for another", async () => {
   expect(town.text()).toContain("laptop");
 });
 
+test("a chosen machine that Herdr no longer has still leads back to this computer's World", async () => {
+  // The machine was removed (`hc machine rm`): only this computer is left.
+  fresh("town", async (_program, _args, on) => {
+    if (on) throw new Error(`no machine ${on}`);
+    return ls();
+  });
+  app.layout.children[0].content.props.world = "desk";
+  const town = await block("town");
+  expect(town.text()).toContain("The World you chose cannot be reached");
+  expect(town.text()).toContain("Use this computer's World");
+  await town.click("elsewhere");
+  expect(app.layout.children[0].content.props).toEqual({
+    role: "sign",
+    world: "",
+  });
+  expect(town.text()).toContain("laptop");
+});
+
 test("the sign can name another World program, and then only that one runs", async () => {
   const ran = new Set<string>();
   fresh("town", async (program) => {

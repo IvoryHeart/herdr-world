@@ -112,7 +112,8 @@ to. On those the same commands run over Herdr's own connection, two at a time an
 half as often. World needs no open port, and no login or token is kept here. The
 choice is the sign block's prop `world`: a machine's name, or `""` for this
 computer. A chosen World that is out of reach says so; it is never swapped for
-another. The prop `program` names another World program to run, such as a preview.
+another, but every building offers the way back to this computer's World (and
+to the other machines'), also when its machine was removed from Herdr. The prop `program` names another World program to run, such as a preview.
 
 ## Built from
 

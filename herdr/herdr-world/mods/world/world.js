@@ -344,21 +344,31 @@ export function notice(problem, { again, example }) {
         start(cx, again),
       ),
     );
+  // A chosen machine may be gone from Herdr for good: this computer's World
+  // is always a way back, even when no other machine is connected.
+  const gone = Boolean(chosen());
   if (
     ["missing", "away", "stopped", "outdated"].includes(problem.kind) &&
-    otherWorlds()
+    (otherWorlds() || gone)
   )
     buttons.child(
-      button("elsewhere", "Use World on another machine", (cx) =>
-        cx.spawn(async (cx) => {
-          if (await nextWorld()) again(cx);
-          else
-            warn(
-              "No other World",
-              "None of your connected machines has World.",
-            );
-          cx.notify();
-        }),
+      button(
+        "elsewhere",
+        otherWorlds()
+          ? "Use World on another machine"
+          : "Use this computer's World",
+        (cx) =>
+          cx.spawn(async (cx) => {
+            if (await nextWorld()) again(cx);
+            else
+              warn(
+                "No other World",
+                otherWorlds()
+                  ? "None of your connected machines has World."
+                  : "World is not installed on this computer.",
+              );
+            cx.notify();
+          }),
       ),
     );
   if (problem.kind !== "loading")
