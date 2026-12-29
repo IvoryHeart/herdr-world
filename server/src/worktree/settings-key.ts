@@ -29,9 +29,20 @@ export async function resolveRepoSettingsKey(
     "--git-common-dir",
   ];
   const result = await run(
-    host ? sshReadCommandArgv(host, git.map(shQuote).join(" ")) : git,
+    host
+      ? sshReadCommandArgv(host, `LC_ALL=C ${git.map(shQuote).join(" ")}`)
+      : git,
     10000,
+    host ? undefined : { env: { ...process.env, LC_ALL: "C" } },
   );
+  // Herdr can retain worktree metadata after a checkout loses its Git
+  // directory. Keep its checkout-scoped teardown policy in that case only.
+  if (
+    result.code === 128 &&
+    result.stderr.trim() ===
+      "fatal: not a git repository (or any of the parent directories): .git"
+  )
+    return fallback;
   const common =
     result.code === 0
       ? result.stdout.replace(/\r?\n$/, "").replace(/\/+$/, "")
