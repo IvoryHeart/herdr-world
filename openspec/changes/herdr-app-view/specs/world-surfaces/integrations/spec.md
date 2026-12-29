@@ -49,6 +49,11 @@ World SHALL ship a view for the Herdr desktop app that shows World's town, Offic
 - **WHEN** World is missing, stopped, out of reach or too old for a building's command
 - **THEN** the view says which and what to do, starts nothing by itself, and buildings whose commands work keep working
 
+#### Scenario: World stops answering
+
+- **WHEN** World answered once and then stops answering
+- **THEN** every building and every open desk's plate keeps what World last said for as long as it is stopped, marked with how long ago World stopped answering and a Start World button
+
 #### Scenario: An older World
 
 - **WHEN** the World it reads does not publish what the view is drawn from

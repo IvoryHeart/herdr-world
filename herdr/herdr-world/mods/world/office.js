@@ -532,7 +532,9 @@ export class Plate {
                 agent
                   ? [agent.room, agent.doing].filter(Boolean).join(" · ")
                   : here
-                    ? "World does not list this terminal"
+                    ? town()
+                      ? "World does not list this terminal"
+                      : "World is not answering, so it names nobody here"
                     : "This terminal has ended",
               ),
           ),

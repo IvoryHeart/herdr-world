@@ -1477,6 +1477,52 @@ test("a stopped World is started only by the person's click", async () => {
   expect(calls).toContainEqual(["service", "restart"]);
 });
 
+test("a World that stops leaves every building as it last was, marked old", async () => {
+  const calls: string[][] = [];
+  let stopped = false;
+  fresh("office", async (_program, args) => {
+    calls.push(args);
+    if (args[0] === "--version") return said("0.4.1");
+    if (stopped && args[0] !== "service")
+      return said({ ok: false, code: "unavailable", error: "not reachable" });
+    if (args[0] === "service") stopped = false;
+    return said(demoReply(args, now));
+  });
+  const floor = await block("office");
+  const hall = await block("center");
+  expect(floor.text()).toContain("garden-planner");
+  expect(hall.text()).not.toContain("stopped answering");
+  stopped = true;
+  // Each look past a read finds World stopped; the last view stays.
+  for (const after of [11_000, 22_000, 33_000, 95_000]) {
+    now = NOW + after;
+    await floor.tick();
+    await hall.tick();
+    expect(floor.text()).toContain("garden-planner");
+    expect(floor.text()).not.toContain("World is not running");
+    // City hall reads its numbers less often; the town's read marks them old.
+    expect(hall.text()).toContain("World stopped answering");
+  }
+  expect(floor.text()).not.toContain("now ago");
+  expect(floor.text()).toContain("World stopped answering 1m ago");
+  // Its strip starts World again, and the next answer clears it.
+  await floor.click("strip");
+  expect(calls).toContainEqual(["service", "restart"]);
+  await floor.tick();
+  expect(floor.text()).not.toContain("stopped answering");
+});
+
+test("an open desk's plate says World is not answering when it never did", async () => {
+  fresh("office", async () =>
+    said({ ok: false, code: "unavailable", error: "not reachable" }),
+  );
+  app.terminals = [{ address: "d1" }];
+  await block("office");
+  const plate = await block("plate", { terminal: "d1" });
+  expect(plate.text()).toContain("World is not answering");
+  expect(plate.text()).not.toContain("does not list");
+});
+
 test("a building whose command this World lacks says so, and the rest stay", async () => {
   fresh("university", async (_program, args) =>
     args[0] === "ls" || args[0] === "--version"

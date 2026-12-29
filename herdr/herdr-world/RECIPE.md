@@ -107,8 +107,12 @@ it comes from
   running:** **Start World**. **World is too old:** every
   building says it needs a newer World, which version, and `herdr-world update`; if
   only one building's command is missing, only that building says so.
-- If World stops answering, what it last said stays, under "World stopped answering
-  10m ago".
+- If World stops answering, what it last said stays, in every building and on the
+  open desks' plates, for as long as it is stopped, under "World stopped answering
+  just now" (later "… 10m ago") with **Start World**. The town reads most often, so
+  a building with a slower read of its own is marked as soon as the town's read
+  finds World stopped. World that never answered names nobody on a plate: "World is
+  not answering".
 
 ## World on another computer
 
