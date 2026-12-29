@@ -20,6 +20,7 @@
 
 **Code:**
 
+- `server/src/world/harness-watch.ts`, `server/src/agent/harness-inventory.ts`, `harness-readiness.ts`, `shared/hostHarnesses.ts` and `server/src/cli/world.ts` report each folder's sign-in using its harness command. Unreadable status stays unknown. Live agents can supply additional folders without a Settings list.
 - `server/src/cli/integration-preferences.ts` keeps harness-wide removals effective for newly discovered folders. An explicit selected install records its exception by key. `server/src/agent/harness-inventory.ts` counts shared and built-in skills once.
 
 - `server/src/agent/harness-folders.ts` and `server/src/agent/harness-folders.test.ts` resolve registry locations, profiles and marked siblings locally and over either runtime. `server/src/agent/harness-inventory.ts` and `server/src/agent/claude-codex-homes.ts` keep configurations distinct for skills and servers.

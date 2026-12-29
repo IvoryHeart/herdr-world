@@ -11,6 +11,9 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
 
 **Code:**
 
+- `server/src/usage/claude-tap.ts`, `folders.ts`, `validation.ts`, `service.ts`, `host.ts` and `core.ts` keep one scheduled batch per host and harness with separate readings and sign-in outcomes per configuration. A non-default macOS login with no readable credentials remains unknown. Remote reads use account and log sources only.
+- `shared/usage.ts`, `usageLimitText.ts`, `usageDerived.ts`, `web/src/world/town/townLimits.ts`, `TownSummaryPanel.tsx`, `TownFuelGauge.tsx` and `web/src/world/board/BoardFacts.tsx` show the same labels as `herdr-world usage`.
+
 - `server/src/usage/folders.ts`, `server/src/usage/collector-types.ts`, `server/src/usage/collector.ts`, `server/src/usage/host-fs.ts`, `server/src/usage/program.ts`, `server/src/usage/remote-reader.ts` and `server/src/usage/account.ts` read discovered roots in one bounded collection. Copies share session and response identity. `server/src/usage/collector.test.ts` and `server/src/usage/remote-reader.test.ts` exercise the local worker and runtime hosts.
 
 - `web/src/world/usage/` (`usageStore.ts`: one `ServiceUsageRead` per usage

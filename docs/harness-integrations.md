@@ -44,6 +44,15 @@ For example, `herdr-world integration install claude --folder '~/.claude_work'`
 targets just the work folder. You can pass the key from status instead. Selection
 cannot create a new configuration. Each Claude configuration keeps its own tap,
 backup and removal preference. The shared skill still has a single preference.
+When an agent is running, World also checks the foreground harness on that
+connection. Its own configuration takes precedence for Chat. A folder found
+only this way stays in memory for 24 hours after the last agent leaves. If the
+host denies the read, World checks native records and otherwise searches all
+known folders by session ID. Check `herdr-world harnesses` for sign-in and
+`herdr-world usage` for each folder's limits. The default Claude status line
+keeps its existing cache file. Other folders use separate keyed files. Remote
+usage continues to use the host's logins and session logs.
+
 Herdr's own resume may omit a configuration override, so check the resumed
 session's configuration before continuing work.
 

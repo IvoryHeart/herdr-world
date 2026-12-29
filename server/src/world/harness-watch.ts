@@ -1,3 +1,5 @@
+import { runtimeFolders } from "./harness-folders";
+import { withAgentFolders } from "../agent/harness-folders";
 import type {
   HostHarness,
   WorldHostHarnesses,
@@ -621,10 +623,12 @@ export function hostHarnessReader(hosts: HarnessHostPorts) {
     const on = hostHarnessRunner(hosts, target);
     if (!on) return null;
     const kinds = await on.kinds();
-    const harnesses = await readHostHarnesses(
-      on.runner,
-      () => on.readiness(kinds),
-      {
+    const cache =
+      on.lease.runtime && typeof on.lease.runtime === "object"
+        ? runtimeFolders(on.lease.runtime)
+        : undefined;
+    const harnesses = await withAgentFolders(cache, undefined, () =>
+      readHostHarnesses(on.runner, () => on.readiness(kinds), {
         kinds,
         hostId: target.connection_id,
         ...(target.terminals
@@ -635,7 +639,7 @@ export function hostHarnessReader(hosts: HarnessHostPorts) {
               },
             }
           : {}),
-      },
+      }),
     );
     return on.lease.isCurrent() ? harnesses : null;
   };

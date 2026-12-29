@@ -105,7 +105,8 @@ export class RemoteUsageReader {
           resolve: (path) => posix.resolve(facts.home, path),
           hash: (value) => createHash("sha256").update(value).digest("hex"),
           decompress: boundedUsageDecompress,
-          folders: () => remoteUsageFolders(this.host, facts),
+          folders: ({ hostId, agentRoots }) =>
+            remoteUsageFolders(this.host, { ...facts, hostId, agentRoots }),
           account: (harness, root, now, isDefault) =>
             readAccountLimits(harness, root, { ...account, isDefault }, now),
           prepare: fs.prepare,

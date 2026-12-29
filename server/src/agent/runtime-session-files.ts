@@ -1,4 +1,5 @@
-import { folderVariables, hostPaths } from "./harness-folders";
+import { processFolderReader } from "./process-folder";
+import { folderVariables, hostPaths, preferredRoot } from "./harness-folders";
 import { harnessEntry } from "../../../shared/harnessRegistry";
 /** Chat's files through this generation's runtime; every command is one argv. */
 import { createHash } from "node:crypto";
@@ -93,7 +94,7 @@ export function runtimeSessionFiles(args: {
     }
     return null;
   };
-  async function folders(harness: CensusHarness) {
+  async function folders(harness: CensusHarness, agents?: string[]) {
     if (shell.windows)
       throw new Error(
         "Discovering Windows session folders needs herdr-core's file listing (requested upstream)",
@@ -104,7 +105,11 @@ export function runtimeSessionFiles(args: {
     );
     if (!env.HOME?.startsWith("/"))
       throw new Error("This host has no home folder");
-    const paths = await hostPaths(shell, harness, { env, home: env.HOME });
+    const paths = await hostPaths(shell, harness, {
+      env,
+      home: env.HOME,
+      agents,
+    });
     return paths.flatMap((root) =>
       harnessEntry(harness).folders!.parts.sessions!.map((dir) =>
         path.join(root, dir),
@@ -138,7 +143,11 @@ export function runtimeSessionFiles(args: {
           matches.set(plain, file);
       }
     }
-    return [...matches.values()];
+    const matching = [...matches.values()];
+    const preferred = exact
+      ? matching.filter((file) => preferredRoot(file.path))
+      : [];
+    return preferred.length ? preferred : matching;
   }
   const kept = new Map<string, { identity: string; bytes: Buffer }>();
   let keptBytes = 0;
@@ -201,6 +210,7 @@ export function runtimeSessionFiles(args: {
       >
     > = {
     remote: true,
+    processFolders: processFolderReader(shell),
     statFile,
     async findClaudeSessionForProcess(pid) {
       return claudeProcessSession(pid, await evidence.claudeRecord(pid));
@@ -398,7 +408,10 @@ export function runtimeSessionFiles(args: {
         "pi",
         "omp",
       ] as CensusHarness[]) {
-        for (const dir of await folders(harness))
+        for (const dir of await folders(
+          harness,
+          port.folderCache?.paths(harness),
+        ))
           for (const file of await found(dir, [
             "-maxdepth",
             harness === "codex" ? "5" : "2",

@@ -28,8 +28,7 @@ export function claudeConfigDirectory(
   return configuredHome("claude", { env, home: env.HOME || homedir() });
 }
 
-/** Claude Code reads no more of a record than this. */
-export const processRecordKind = "claude";
+/** @internal Claude Code reads no more of a record than this. */
 export const CLAUDE_PROCESS_RECORD_LIMIT = 262_144;
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -71,3 +70,10 @@ export function claudeProcessSession(
     ? sessionId
     : null;
 }
+
+/** Process record adapter for the host evidence reader. */
+export const processRecord = {
+  kind: "claude",
+  limit: CLAUDE_PROCESS_RECORD_LIMIT,
+  parse: claudeProcessSession,
+};
