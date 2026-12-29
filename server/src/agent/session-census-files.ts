@@ -1,6 +1,6 @@
 import { readdir, stat } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { sessionRoots } from "./harness-folders";
+import { join } from "node:path";
 
 /**
  * Every transcript a host's harnesses keep, for Apartments' census of past
@@ -22,14 +22,6 @@ export type CensusFile = {
 export function censusName(harness: CensusHarness, name: string): boolean {
   if (harness === "codex") return /^rollout-.+\.jsonl(\.zst)?$/.test(name);
   return name.endsWith(".jsonl");
-}
-
-function home(configured: string | undefined, fallback: string) {
-  const value = configured?.trim();
-  if (!value) return join(homedir(), fallback);
-  if (value === "~") return homedir();
-  if (value.startsWith("~/")) return join(homedir(), value.slice(2));
-  return resolve(value);
 }
 
 async function entries(directory: string) {
@@ -85,22 +77,14 @@ async function codexFiles(root: string, depth = 0): Promise<CensusFile[]> {
 
 /** This machine's transcripts. */
 export async function listLocalCensusFiles(): Promise<CensusFile[]> {
-  const codex = home(process.env.CODEX_HOME, ".codex");
-  return [
-    ...(await twoDeep(
-      "claude",
-      join(home(process.env.CLAUDE_CONFIG_DIR, ".claude"), "projects"),
-    )),
-    ...(await codexFiles(join(codex, "sessions"))),
-    ...(await codexFiles(join(codex, "archived_sessions"))),
-    ...(await twoDeep(
-      "pi",
-      join(home(process.env.PI_CODING_AGENT_DIR, ".pi/agent"), "sessions"),
-    )),
-    ...(await twoDeep(
-      "omp",
-      // Like Chat's resolver: always a folder under the home directory.
-      join(homedir(), process.env.PI_CONFIG_DIR || ".omp", "agent", "sessions"),
-    )),
-  ];
+  const found: CensusFile[] = [];
+  for (const harness of ["claude", "codex", "pi", "omp"] as const) {
+    for (const root of sessionRoots(harness))
+      found.push(
+        ...(await (harness === "codex"
+          ? codexFiles(root)
+          : twoDeep(harness, root))),
+      );
+  }
+  return found;
 }

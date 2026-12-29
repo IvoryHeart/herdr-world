@@ -4,6 +4,9 @@ Herdr World derives its application foundation from
 [`powerfooI/roamgate`](https://github.com/powerfooI/roamgate) and connects to the
 separately installed [`herdrdev/herdr`](https://github.com/herdrdev/herdr) runtime.
 
+The local HTTPS credential checks are derived from [Roamgate #648](https://github.com/powerfooI/roamgate/pull/648)
+(`ea6b24414cf3cc815e2bbca8bb5727838afa6c52`). This selective port keeps the Bun service.
+
 Current synchronization points:
 
 - Roamgate source: main after v0.8.15,
@@ -214,6 +217,10 @@ runtime and foreground process; the external runtime does not offer an atomic
 process-and-link operation. World release versions and asset budgets remain
 independent of Roamgate's release bookkeeping. Herdr 0.9.5 remains the latest
 compatible setup target checked for this refresh.
+
+SSH and session fixes derived from Roamgate [#605](https://github.com/powerfooI/roamgate/pull/605) (`2ee77f7914437a7a96c75436d82cab402a1cc9ed`, multiplex refusals),
+  [#592](https://github.com/powerfooI/roamgate/pull/592) (`c2c754e599c4852d16b3d354e26fd67de752fdfb`, network wake only) and
+  [#600](https://github.com/powerfooI/roamgate/pull/600) (`37b7b8cb61e17e4556a63821691c7cadfef3e179`, session stat batching).
 
 ## Proposed outgoing contributions
 

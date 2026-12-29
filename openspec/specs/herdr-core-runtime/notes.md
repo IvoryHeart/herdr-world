@@ -42,6 +42,7 @@
   `server/src/herdr-core/client.ts`, `server/src/herdr-core/write-method.ts`,
   `server/src/herdr-core/observation-types.ts`
   (observation, document events, framed RPC and shared response/event types)
+- `server/src/herdr-core/host-exec.ts` and `host-exec.test.ts` share four concurrent `machine.exec` slots per core client across Library, harness, session and usage requests. Waiting consumes the command and RPC budgets. Closing the client prevents queued commands from starting. Native file and terminal calls use the connection independently.
 - `server/src/herdr-core/watch-params.ts` (the watch's observer attach and its
   reply check, the owner of the `core-watch-interactive` and
   `core-watch-unconfirmed` mutation controls)

@@ -1,3 +1,9 @@
+import {
+  folderPaths,
+  hostPaths,
+  folderVariables,
+} from "../agent/harness-folders";
+import { harnessEntry } from "../../../shared/harnessRegistry";
 import { nativeReadOnlyRequest } from "./windows";
 /**
  * The Library's file rules, run in World over a host's file port
@@ -274,23 +280,26 @@ async function environment(
   const folders = MEMORY_ADAPTERS.flatMap((adapter) =>
     adapter.folders ? [adapter.folders] : [],
   );
-  const variables = await files.variables([
-    ...new Set(["HOME", ...folders.flatMap((one) => one.variables)]),
-  ]);
+  const names = [
+    ...new Set([
+      "HOME",
+      ...folderVariables(MEMORY_ADAPTERS.map((a) => a.harness)),
+      ...folders.flatMap((one) => one.variables),
+    ]),
+  ];
+  // The core host bounds simultaneous machine.exec calls. A variable takes
+  // one such call. Leave capacity for other readers on the same connection.
+  const variables: Record<string, string | undefined> = {};
+  for (let i = 0; i < names.length; i += 4)
+    Object.assign(variables, await files.variables(names.slice(i, i + 4)));
   const declared = variables.HOME;
   if (!declared?.startsWith("/"))
     throw new MemoryError("unavailable", "This host has no home folder");
   const home = (await files.realpath(declared)) ?? path.normalize(declared);
   const host: FolderHost = {
     home,
+    root: home,
     variable: (name) => variables[name],
-    folder(variable, fallback) {
-      const raw = variables[variable];
-      if (!raw) return path.join(home, fallback);
-      const expanded =
-        raw === "~" || raw.startsWith("~/") ? home + raw.slice(1) : raw;
-      return path.resolve(home, expanded);
-    },
     readSmall: (file) => readSmall(files, file),
   };
   const found: Partial<HostEnvironment> = {
@@ -298,7 +307,28 @@ async function environment(
     claude_memory: null,
     claude_project_name: null,
   };
-  for (const one of folders) Object.assign(found, await one.discover(host));
+  const byHarness: NonNullable<HostEnvironment["folders"]> = {};
+  const ctx = { home, env: variables };
+  for (const adapter of MEMORY_ADAPTERS) {
+    const id = adapter.harness;
+    if (!harnessEntry(id).folders) continue;
+    const roots = files.folderShell
+      ? await hostPaths(files.folderShell, id, ctx)
+      : folderPaths(id, ctx);
+    const choices: Partial<HostEnvironment>[] = [];
+    for (const root of roots) {
+      const additional = await adapter.folders?.discover({ ...host, root });
+      choices.push({ root, [id]: root, ...additional });
+    }
+    byHarness[id] = choices;
+    const first = choices[0]!;
+    if (id in first) Object.assign(found, { [id]: roots[0] });
+  }
+  found.folders = byHarness;
+  found.config_home = variables.XDG_CONFIG_HOME?.startsWith("/")
+    ? variables.XDG_CONFIG_HOME
+    : undefined;
+
   return {
     ...found,
     contexts: await contexts(files, paths),

@@ -1,3 +1,6 @@
+import { accountHomes } from "./claude-codex-homes";
+import { readInventory } from "./harness-inventory";
+import { configuredHome } from "./harness-folders";
 /**
  * A host's harness files (agent-university D5, D7, D12), read and written
  * through the host's runtime (`harness-access.ts`: herdr-core's file API, or
@@ -26,6 +29,7 @@ export type { HarnessRunner };
 export type HarnessHostInput =
   | {
       mode: "read";
+      hostId?: string;
       /** The room's folder, for repository skills and servers at launch. */
       cwd?: string;
       /** Include each Pi skill's folder (launch only; never published). */
@@ -144,6 +148,7 @@ const launchFolder = (home: string) =>
 
 /** What one read of a host gathered: its files and skill folders. */
 type Gathered = {
+  roots: Record<string, string>;
   home: string;
   claudeHome: string;
   claudeJson: string;
@@ -160,36 +165,25 @@ type Gathered = {
 };
 
 /** Where each harness keeps its files, as it reads its environment. */
-async function hostFolders(runner: HarnessRunner, timeoutMs: number) {
+async function hostFolders(
+  runner: HarnessRunner,
+  timeoutMs: number,
+  roots: Record<string, string> = {},
+) {
   noWindows(runner);
-  const [home, claudeConfig, codexHome, uname] = await Promise.all([
+  const [home, accounts, uname] = await Promise.all([
     hostHome(runner, timeoutMs),
-    hostValue(runner, "CLAUDE_CONFIG_DIR", timeoutMs),
-    hostValue(runner, "CODEX_HOME", timeoutMs),
+    accountHomes(roots, (name) => hostValue(runner, name, timeoutMs)),
     runner
       .exec(["uname", "-s"], timeoutMs)
       .then((result) => (result.code === 0 ? result.stdout.trim() : "")),
   ]);
-  const claudeHome = claudeConfig || P.join(home, ".claude");
-  const folders = {
-    home,
-    claudeHome,
-    claudeJson: claudeConfig
-      ? P.join(claudeConfig, ".claude.json")
-      : P.join(home, ".claude.json"),
-    codexHome: codexHome || P.join(home, ".codex"),
-  };
+  const folders = accounts(home);
   if (!Object.values(folders).every(absolute))
     throw new HarnessHostError(
       "World could not read this host's harness files.",
     );
-  return {
-    home,
-    claudeHome: P.normalize(folders.claudeHome),
-    claudeJson: P.normalize(folders.claudeJson),
-    codexHome: P.normalize(folders.codexHome),
-    platform: platformOf(uname),
-  };
+  return { home, ...folders, platform: platformOf(uname) };
 }
 
 /**
@@ -289,8 +283,9 @@ async function codexList(
   home: string,
   cwd: string | null,
   timeoutMs: number,
+  folder?: string,
 ) {
-  const { probe } = harnessEntry("codex");
+  const { probe, folders } = harnessEntry("codex");
   for (const binary of [
     probe.binary,
     ...probe.paths.map((each) =>
@@ -298,9 +293,19 @@ async function codexList(
     ),
   ]) {
     const result = await runner
-      .exec([binary, "mcp", "list", "--json"], Math.min(timeoutMs, 8_000), {
-        cwd: cwd ?? home,
-      })
+      .exec(
+        [
+          ...(folder ? ["env", folders!.home.variables[0] + "=" + folder] : []),
+          binary,
+          "mcp",
+          "list",
+          "--json",
+        ],
+        Math.min(timeoutMs, 8_000),
+        {
+          cwd: cwd ?? home,
+        },
+      )
       .catch(() => null);
     if (!result) return null;
     if (result.code === 126 || result.code === 127) continue;
@@ -351,11 +356,12 @@ function claudePlugins(g: Gathered) {
  */
 async function gather(
   runner: HarnessRunner,
-  options: { cwd?: string; codex: boolean },
+  options: { cwd?: string; codex: boolean; roots?: Record<string, string> },
   timeoutMs: number,
 ): Promise<Gathered> {
   const g: Gathered = {
-    ...(await hostFolders(runner, timeoutMs)),
+    ...(await hostFolders(runner, timeoutMs, options.roots)),
+    roots: options.roots ?? {},
     files: new Map(),
     skills: new Map(),
     walk: [],
@@ -386,7 +392,9 @@ async function gather(
       parents.map((dir) => P.join(dir, ".git")),
       timeoutMs,
     ),
-    options.codex ? codexList(runner, g.home, cwd, timeoutMs) : null,
+    options.codex
+      ? codexList(runner, g.home, cwd, timeoutMs, g.roots.codex)
+      : null,
   ]);
   g.codex = codex;
   // From the room's folder up to the nearest repository root.
@@ -529,7 +537,13 @@ function skillDirs(g: Gathered, cwd: string | null) {
         { dir: P.join(dir, ".pi", "skills"), source: "repository" },
         { dir: P.join(dir, ".agents", "skills"), source: "repository" },
       ]),
-      { dir: P.join(g.home, ".pi", "agent", "skills"), source: "user" },
+      {
+        dir: P.join(
+          g.roots.pi ?? configuredHome("pi", { home: g.home, env: {} }),
+          "skills",
+        ),
+        source: "user",
+      },
       { dir: P.join(g.home, ".agents", "skills"), source: "shared" },
     ],
   } as Record<string, { dir: string; source: string }[]>;
@@ -540,7 +554,12 @@ function skillDirs(g: Gathered, cwd: string | null) {
     if (id in dirs || folder.path === null) continue;
     dirs[id] = [
       {
-        dir: userSkillFolder(g, folder.path),
+        dir:
+          !folder.shared &&
+          g.roots[id] &&
+          harnessEntry(id).folders?.parts.skills === "skills"
+            ? P.join(g.roots[id]!, "skills")
+            : userSkillFolder(g, folder.path),
         source: folder.shared ? "shared" : "user",
       },
     ];
@@ -616,10 +635,11 @@ async function readHost(
   runner: HarnessRunner,
   input: Extract<HarnessHostInput, { mode: "read" }>,
   timeoutMs: number,
+  roots?: Record<string, string>,
 ) {
   const cwd = resolved(input.cwd);
   const [g, swept] = await Promise.all([
-    gather(runner, { ...(cwd ? { cwd } : {}), codex: true }, timeoutMs),
+    gather(runner, { ...(cwd ? { cwd } : {}), codex: true, roots }, timeoutMs),
     input.live ? sweep(runner, input.live, timeoutMs) : 0,
   ]);
   const options = { all: input.all === true, paths: input.paths === true };
@@ -888,7 +908,11 @@ export async function runHarnessHost(
 ): Promise<Record<string, unknown>> {
   switch (input.mode) {
     case "read":
-      return readHost(runner, input, timeoutMs);
+      if (input.cwd || input.paths || input.all)
+        return readHost(runner, input, timeoutMs);
+      return readInventory(runner, input.hostId, timeoutMs, (roots, first) =>
+        readHost(runner, first ? input : { mode: "read" }, timeoutMs, roots),
+      );
     case "platform": {
       noWindows(runner);
       const result = await runner.exec(["uname", "-s"], timeoutMs);

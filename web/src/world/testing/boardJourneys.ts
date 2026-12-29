@@ -6,6 +6,7 @@ export const boardJourneys = {
     "folds and unfolds",
     "tidies and undoes",
     "overview",
+    "a small board fits one screen",
   ],
   work: [
     "Work stays labelled and note actions survive mobile overflow",
@@ -46,7 +47,7 @@ export const boardJourneys = {
 /** Files own bounded partitions; every independent scenario gets its own case. */
 export const boardJourneyParts = {
   layout: { family: "layout", from: 0, to: 3 },
-  arrangement: { family: "layout", from: 3, to: 5 },
+  arrangement: { family: "layout", from: 3, to: 6 },
   work: { family: "work", from: 0, to: 4 },
   appearance: { family: "appearance", from: 0, to: 3 },
   groups: { family: "groups", from: 0, to: 4 },
