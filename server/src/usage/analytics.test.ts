@@ -251,6 +251,26 @@ test("synthetic fixture exercises real aggregation, waits and a limit without I/
   expect(data.limits[0]?.windows[0]?.used_percent).toBe(100);
   expect(data.rows).toHaveLength(7);
 });
+test("synthetic fixture totals a host, room or pane from its retained rollups", async () => {
+  const host = { connection_id: "fixture", connection_generation: 1 };
+  for (const params of [
+    host,
+    { ...host, workspace_id: "room1" },
+    { ...host, workspace_id: "room1", pane_id: "p1" },
+    { ...host, window: "7d", workspace_id: "room1" },
+  ]) {
+    const data = await usageAnalyticsFixture(params);
+    expect(data.total).toMatchObject({
+      total_tokens: { value: 1700 },
+      unpriced_records: 1,
+    });
+  }
+  const other = await usageAnalyticsFixture({
+    ...host,
+    workspace_id: "elsewhere",
+  });
+  expect(other.total.total_tokens.value).toBeNull();
+});
 test("group clipping preserves totals before the response bound", async () => {
   const s = setup();
   const panes = Array.from({ length: 600 }, (_, n) => ({
