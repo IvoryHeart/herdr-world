@@ -20,11 +20,10 @@ World already has the pieces this design reuses:
 - one launcher for every view (`world.launch`, `server/src/rpc/world.ts`);
 - caller verification for local CLI callers (world-identity, "Local CLI
   caller verification on supported platforms");
-- checked, queueable, opaque answer delivery with per-attempt claims and
-  acknowledgement after output (ask-answer-delivery);
-- results kept in `world.sqlite` (`results`) and listed by `result ls`;
-- the outbox (`outbox`, `answer_attempts`, `effect_decisions`) for durable
-  effects with recovery.
+- checked answer delivery: the occupant and foreground-program checks and
+  the fixed plain-text prefix that `agent send` reuses (ask-answer-delivery);
+- `ask` and `result` with their stored rows, which this change keeps as they
+  work today.
 
 Earlier work this design replaces or narrows: #1386 and #1387 (agent CLI
 issues), #1389 (list and read), #1507 (send, wait, start), #1508 (Town master
@@ -38,9 +37,10 @@ Goals:
 - one grammar small enough to guess, used the same way by people and agents;
 - agent verbs that work on every runtime World is connected to, local and
   over SSH, without naming the runtime;
-- handing work over records who is owed the answer, and the answer comes back
-  by itself;
-- old names leave quickly and visibly.
+- old names leave quickly and visibly;
+- leave room for the extensions that come after the CLI (returns and the
+  wake rule, crews and seats, packs, harness adapters) without building any
+  of them here.
 
 Non-goals:
 
@@ -49,7 +49,10 @@ Non-goals:
 - `agent stop` (ending someone else's agent is the costliest mistake here; if
   it is ever added, only for agents the caller started);
 - a general `do`, `report` or `apply FILE` verb; an `admin` prefix;
-- new runtime powers in step 2; it only renames and regroups.
+- new runtime powers in step 2; it only renames and regroups;
+- returns and the wake rule, crews, seats, packs and per-harness adapters:
+  see [Later: extensions](#later-extensions). `ask` and `result` work as
+  they do today.
 
 ## The grammar
 
@@ -66,7 +69,7 @@ The six rules, plainly:
    every command takes them. See [Names](#names-one-form-for-every-thing).
 2. **Verbs every kind has come first; verbs one kind has come after the
    kind.** `show @me`, `set room:Ops colour=teal`, but `agent send` and
-   `crew start`. Listing works both ways: `ls agents` is `agent ls`, and
+   `memory search`. Listing works both ways: `ls agents` is `agent ls`, and
    `ls runtimes` is `runtime ls`.
 3. **You never type what World already knows.** No connection IDs,
    generations or terminal numbers: World looks them up when it accepts the
@@ -80,11 +83,12 @@ The six rules, plainly:
    agent guide and the permission check all read the verb registry, and help
    says in plain words what each verb and flag does, when to use it, and gives
    an example. `help ask` (or `ask --help`) prints only `ask`.
-6. **Some things only the owner may grant**: giving the Town master seat,
-   letting a rule press by itself, switching on a pack or a crew type. World
-   cannot tell the owner from an agent in a plain terminal, so these commands
-   record a request in Needs you, and the owner confirms it there. The
-   command returns the request's name and exits 0 with `pending: true`.
+6. **Some things only the owner may grant.** World cannot tell the owner
+   from an agent in a plain terminal, so a grant only the owner may give
+   becomes a request in Needs you that the owner confirms there. No verb in
+   steps 1 and 2 is such a grant; the first ones come with the extensions
+   (see [Later: extensions](#later-extensions)), and the reply shape leaves
+   room for them.
 
 ## Names: one form for every thing
 
@@ -96,21 +100,21 @@ canonical `agent://` URI so the two read the same way.
 ### The short form people type
 
 ```
-kind:name[@host]          agent:builder@mac   room:Ops@linux   project:herdr-world   crew:reviewers
+kind:name[@host]          agent:builder@mac   room:Ops@linux   project:herdr-world   group:reviewers
 @me                       the verified caller itself
 ```
 
 - **kind** is one of the kinds `ls` lists: `agent`, `desk`, `room`, `host`,
-  `runtime`, `project`, `crew`, `seat`, `ask`, `result`, `change`,
-  `assignment`, `card`, `memory`, `harness`, `profile`, and in step 5 `rule`,
-  `offer` and `pack`. The kind is always written, also after a kind verb
+  `runtime`, `project`, `group`, `ask`, `result`, `change`, `card`,
+  `memory`, `harness`, `profile`. Extensions add their own kinds to the same
+  form (see [Later: extensions](#later-extensions)). The kind is always written, also after a kind verb
   (`agent read agent:builder`): one form everywhere is easier to guess than a
   rule about when it may be dropped, and completion fills it in.
 - **name** is the thing's current name as World publishes it
   (`shared/worldNames.ts`), or its permanent ID. Things that only have an ID
-  use it as their name: `ask:q-7f3a`, `result:r-12`, `change:c-91`,
-  `assignment:as-4`. A crew seat is `seat:CREW/SEAT` (`seat:review/fixer`),
-  the Town master seat `seat:town-master`. A name with spaces or other
+  use it as their name: `ask:q-7f3a`, `result:r-12`, `change:c-91`. A name
+  may hold one `/` for a part of a thing (reserved for later kinds such as a
+  seat in a crew); no kind in steps 1 and 2 uses it. A name with spaces or other
   characters is quoted for the shell: `room:"Release prep"`.
 - **@host** is World's host label: the label of a connection World holds, as
   `ls hosts` prints it (`local`, `mac`, `linux`), chosen by the owner when the
@@ -118,8 +122,8 @@ kind:name[@host]          agent:builder@mac   room:Ops@linux   project:herdr-wor
   SSH target stays inside the connection profile and is never printed in a
   name, a URI or a record. `@host` is only for things that live on one
   computer (agents, desks, rooms, runtimes and a project's checkout there);
-  World-wide things (crews, seats, asks, results, changes, assignments, cards,
-  memory) refuse it.
+  World-wide things (groups, asks, results, changes, cards, memory) refuse
+  it.
 - **@me** is the verified caller: its agent, or its desk when no agent is
   running there. An unverified caller is refused, never guessed from the
   current directory or terminal.
@@ -130,7 +134,7 @@ command.
 
 ### The canonical form World stores
 
-Records (history, assignments, results, crews, Pods) keep the canonical form,
+Records (history, results, groups and Pods) keep the canonical form,
 never the short one, because names change and a host label means something
 only inside one World.
 
@@ -167,7 +171,7 @@ Mapping, both ways:
   looks up agent `a-7q2c`, takes its current published name and host label,
   and prints `agent:builder` if that name is unique in this World, otherwise
   `agent:builder@mac`, otherwise `agent:a-7q2c`.
-- An agent from another World (after World sync, step 6) prints with that
+- An agent from another World (after World sync, a later step) prints with that
   World's label as well; its form is part of that change.
 
 ### Ambiguous, renamed and missing names
@@ -202,43 +206,30 @@ number is the build step.
 ```
 Talk
 =    ask "QUESTION" [--options a,b] [--owner-only] [--wait] [--key CAUSE]
-+ 6    --to AGENT                       ask another agent, in any World
 =    ask answer ASK "TEXT"
 =    ask withdraw ASK | --key CAUSE
 ~ 2  ask wait ASK [--timeout 10m]       was: ask get ID --wait
 =    result "SUMMARY" --task ID [--status done|blocked|failed] [--pr N]
-+ 3    also goes back to whoever gave you the work
 =    open THING [--chat|--terminal|--files] [--all] [--print]
 
 Any thing
 ~ 2  ls [KIND]                          no kind: hosts, rooms, desks and agents
 ~ 2  show THING                         show @me · show ask:q-7f3a · show usage --by agent
-+ 3  why THING                          what caused this: which caller and task
-+ 5  explain RULE|CREW|PACK             what it would do now, and what it would refuse
 ~ 2  set THING FACT=VALUE ...           set @me doing="Checking the login fix"
 ~ 2  move THING --to ROOM | --onto DESK | --last
 =    undo CHANGE
-+ 5  press OFFER                        same as clicking its button; one press wins
-+ 5  pause [THING] · resume [THING]     no thing: everything World does by itself
 ~ 2  help [VERB | TOPIC]                what a verb, flag or word means; same as VERB --help
 
 Kinds
 + 1  agent read AGENT [--lines N]       its visible screen, as plain text
 + 1  agent wait AGENT [--until settled|ready|idle|done|output TEXT] [--timeout 180]
 + 1  agent send AGENT "TEXT"            one message, sent once, with your name on it
-+ 3    --task ID [--by 30m]             makes it an assignment: a result is owed to you
-+ 4  agent wait --children              every agent you started
 + 1  agent start (--room ROOM [--cwd DIR] | --connection ID (--project P | --cwd DIR))
                  [--name NAME] [--reason WHY] (HARNESS | --profile PROFILE) "TASK"
-+ 3    --task ID [--by 2h]              as for send
-+ 5    --seat seat:CREW/SEAT            start it in a crew's seat
 ~ 2  card put KIND ID --title T ... · card read ID · card rm ID
 ~ 2  card pin THING X,Y · unpin · move --by DX,DY · group THING --with THING · ungroup
 ~ 2  memory search "WORDS" · read · write · rm
-~ 2  crew new NAME [--from TEAM] · rm · queue CREW ITEM ...
-+ 5  crew start CREW --project P · crew stop CREW
-~ 2  seat give SEAT AGENT · seat free SEAT [AGENT]
-+ 5  pack check DIR · try DIR · add DIR|URL · rm PACK
+~ 2  group new NAME · rm · add AGENT [--role lead|reviewer] · remove AGENT · now · promote
 
 This computer
 ~ 2  serve [options]                    run the server; bare `herdr-world` still does this
@@ -254,8 +245,7 @@ This computer
 ```
 
 Kinds for `ls`: hosts, runtimes, rooms, desks, agents, cards, asks, results,
-changes, projects, memory, harnesses, profiles, crews, seats; step 3 adds
-assignments; step 5 adds rules, offers and packs.
+changes, projects, memory, harnesses, profiles and groups.
 
 Facts for `set`: name, colour, status text, pinned, look and interest (all
 already World commands, today used only by the browser), plus `doing`,
@@ -267,8 +257,9 @@ the new value. A runtime fact goes to its runtime on that entity's own
 connection and generation; nothing in the CLI writes around World again.
 
 `herdr-world --help` shows the four groups in about 25 lines; server options
-move to `serve --help`. An agent needs 20 of the 30 words (Talk, Any thing,
-Kinds); the rest are for running World on a computer.
+move to `serve --help`. An agent needs 13 of the 23 words (Talk, Any thing,
+Kinds); the rest are for running World on a computer. The extensions add
+their words to these groups later; none is reserved in the tree now.
 
 ## Reply shape and exit codes
 
@@ -277,7 +268,7 @@ line otherwise. Exit codes:
 
 | Code | Meaning | Repeat? |
 |---|---|---|
-| 0 | done (or recorded, for a pending owner grant) | — |
+| 0 | done | — |
 | 1 | unavailable: World or the runtime could not be reached; nothing happened | yes |
 | 2 | usage: unknown command, bad option, or a removed old name | fix the command |
 | 3 | refused: World checked and said no, with the reason | no, unless the reason changes |
@@ -290,11 +281,15 @@ not tell from a plain failure that is safe to retry. The JSON carries
 `outcome: "uncertain"` and the attempt ID, so `show` on that ID tells what
 World later observed.
 
+The envelope stays open for named fields that later verbs add (for example a
+task ID or `pending: true`); a caller ignores fields it does not know, and
+no exit code is added for them.
+
 ## The verb list
 
 Each CLI verb in `server/src/verbs/` gains: its group (Talk, Any thing, Kinds,
 This computer), a one-line synopsis, its completion values, whether it is in
-the agent guide, `ownerGrant: true` for rule 6, `oldNames` with a removal
+the agent guide, `oldNames` with a removal
 release, and its **help text**, written for someone who has never seen World:
 
 - `does`: one plain line saying what the verb does;
@@ -317,8 +312,7 @@ permissions and coverage records stay; only the typed words change.
 screen. `help` alone prints the four groups with each verb's `does` line.
 `help TOPIC` explains the shared words that are not verbs, from the same list:
 `help names` (the `kind:name@host` form, `@me`, the canonical URIs),
-`help replies` (the exit codes), `help grants` (rule 6: what only the owner
-may grant and where the owner confirms it) and `help kinds` (each kind with
+`help replies` (the exit codes) and `help kinds` (each kind with
 one line). An unknown word suggests the closest verb or topic.
 
 Proposed `herdr-world help ask`:
@@ -374,12 +368,13 @@ Two PRs. The first changes nothing: `ls agents` (also `agent ls`),
 `memory`, `usage` and `open` are, so it does not wait for step 2's renames.
 
 - **Who may.** Any agent World has verified (owner decision 12-14). An
-  unverified caller is refused with the reason. Holding the Town master seat
-  adds no power. The owner's own terminal is verified the same way.
+  unverified caller is refused with the reason. No role (the Town master
+  included) adds power. The owner's own terminal is verified the same way.
 - **Which runtimes.** Every connection World holds: the local Herdr TUI, local
   herdr-core and herdr-core or Herdr reached over SSH, as the browser's Start
   does today. An agent started on another computer runs on World's own
-  connection to it; its own `ask` and `result` reach home only after step 4.
+  connection to it; its own `ask` and `result` reach home only once #1647's
+  line exists (see Later).
 - **Binding.** World resolves the address once, records connection ID,
   generation and the agent's terminal at admission, and fences the effect on
   them. A changed generation, an offline host or a moved agent refuses; World
@@ -450,9 +445,9 @@ One PR, no new powers. The old-to-new map:
 | `board card pin`, `unpin`, `move`, `group`, `ungroup` | `card …` |
 | `board element put`, `read`, `delete`, `list`, `types` | `card put`, `read`, `rm` · `ls cards` · `ls card-kinds` |
 | `memory list`, `create`, `update`, `delete` | `memory ls`, `write`, `rm` (`search`, `read` stay) |
-| `group`/`pod`/`team` `create`, `list`, `show`, `delete` | `crew new` · `ls crews` · `show crew:X` · `crew rm` |
-| … `add`, `lead`, `reviewers` · `remove` | `seat give` · `seat free` |
-| … `now` · `promote` | `crew queue` · `crew new --from TEAM` |
+| `group`/`pod`/`team` `create`, `list`, `show`, `delete` | `group new` · `ls groups` · `show group:X` · `group rm` |
+| … `add`, `lead`, `reviewers` · `remove` | `group add AGENT` (`--role lead\|reviewer`) · `group remove` |
+| … `now` · `promote` | `group now` · `group promote` (same meaning as today) |
 | … `add` to a room or desk | `move AGENT --to ROOM` |
 | `connections list`, `add`, `discover`, `test`, `remove`, `set-default` | `host ls`, `add`, `scan`, `test`, `rm`, `default` |
 | `herdr setup`, `status`, `upgrade` | `runtime setup`, `status`, `upgrade` |
@@ -513,340 +508,62 @@ Names other programs call follow the same window; no name stays hidden:
 - **No aliases for guesses.** `list` for `ls` or `get` for `show` would be a
   second name forever; instead an unknown word exits 2 and suggests the
   closest listed verb.
-- The crew program and the World skill switch to the new names in the same
-  PR that adds them.
+- Today's crew dispatcher scripts and the World skill switch to the new
+  names in the same PR that adds them.
 
 *Passes when* every command in today's World skill still gives the same JSON
 under its new name, and `ask --help` fits on one screen.
 
-## Step 3: returns and the wake rule
+## Later: extensions
 
-### The assignment
+Each of these is its own OpenSpec change, written to this grammar after the
+CLI is done. Nothing here is a requirement of this change; each item says
+only what the CLI must leave room for.
 
-`--task ID` on `agent send` or `agent start` makes the handover an
-**assignment**: *this task, given to this agent, answer owed to the giver's
-seat, optionally by this time (`--by`)*. World records it in the same
-transaction as the send or launch history entry, before the effect. Fields:
-
-- `id` (`as-…`), the caller's task ID, the giver (agent URI plus the seat
-  binding: connection ID, generation, terminal, harness session evidence when
-  known), the taker (agent URI; for `start`, filled when launch is confirmed),
-  `by`, created time from the injected clock, and state.
-- States describe the handover, not the reading:
-  - `uncertain`: the send or launch may not have happened (exit 7). It is
-    shown, counts toward the cap and is never late.
-  - `open`: the handover happened and more is expected (no result yet, or
-    the latest result is `blocked`).
-  - `closed`: the latest result is `done` or `failed`.
-  - `withdrawn`: the giver or the owner closed it; later results are kept
-    as unassigned results and wake nobody.
-- A send or start that was refused records no assignment. One that is
-  uncertain records it as `uncertain`. For an uncertain `start` the taker is
-  not known yet; the launch carries the attempt ID, so when World later
-  observes the agent that attempt launched, it fills in the taker. A matching
-  result also proves the handover happened and moves the assignment to `open`
-  or `closed` by its status.
-- A giver may hold at most 64 `open` or `uncertain` assignments; the next
-  `--task` is refused with the count. Assignments are never trimmed automatically; the owner
-  clears closed ones from History like other ledger records.
-
-`why THING` (first version) answers for a result or agent: who handed it over,
-with which task, and when.
-
-### The result
-
-`result "SUMMARY" --task ID` is unchanged for the reporter. A result
-**matches** an assignment when the assignment has that task ID, is not
-`withdrawn`, and the reporter is its taker (for an uncertain `start`, the
-agent its launch attempt is later observed to have started). Matching does not
-depend on earlier results or on whether they were read, so `blocked` then
-`done` both match.
-
-Each matching result is either a repeat or a new **occurrence**. The result is
-keyed by (task, reporter): a repeat with the same status returns the recorded
-result and is not news; a changed status (`blocked` then `done`, or `done`
-then `failed`) is a new occurrence with its own ID (`r-…`) and is news. A new
-occurrence updates the assignment's state by its status (`blocked` keeps or
-makes it `open`; `done` and `failed` make it `closed`).
-
-Each occurrence has its own reading state, `unread` → `acknowledged`,
-separate from the assignment's state. Acknowledging one occurrence never
-acknowledges another, earlier or later. A result for a task nobody assigned
-is kept as today and wakes nobody.
-
-### The wake
-
-Every new occurrence that matches an assignment is owed to the giver's seat
-and starts `unread`. World commits one **wake intent** for the giver's seat in
-the outbox, covering the unread occurrences owed to that seat (by reference,
-not copying their text). Dispatch uses the same checked delivery owner answers
-use:
-
-- **Checked.** Before typing, World rechecks the giver's qualified terminal,
-  connection, generation and session evidence, and the current foreground
-  program (shells, editors and the other refused programs get nothing). The
-  message is a fixed plain-text line, for example `World: result for task
-  T-12 from reviewer-2 (done). Read it: herdr-world show r-…`, so result text
-  never becomes a command and the giver reads the full result through World.
-- **Kept until acted on.** An occurrence stays unread until the giver acts on
-  it: `show` on that result acknowledges that occurrence; `ls results --owed
-  @me` acknowledges each occurrence it printed; a blocking `agent wait` or
-  `ask wait` acknowledges each occurrence it wrote to stdout, after writing
-  it, as `ask --wait` acknowledges an answer. A wake settles when every
-  occurrence it covers is acknowledged. If all of them are read before
-  dispatch, it settles with no typing. An offline host keeps it pending; an
-  outage is not a refusal.
-- **Capped.** At most one wake is pending per giver seat. A new occurrence
-  that arrives before the pending wake is dispatched joins it, and the line
-  says how many (`3 results for you`). One that arrives after the wake was
-  typed waits, unread; when the pending wake settles and unread occurrences
-  remain, World commits the next wake for them. So the giver is told about
-  every occurrence, never more than one line at a time. Each wake is
-  attempted once; a possible send is never repeated.
-- **No news, no wake.** Only a new occurrence is news. A repeated result, a
-  result on a `withdrawn` assignment, an overdue `--by`, a status poll or an
-  empty interval wakes nobody; an overdue `open` assignment is shown as late
-  in `ls assignments` and on the giver's desk.
-- **Duplicate-safe.** Every dispatch attempt has its own ID, stored before
-  the send. A claim precedes the checks; a crash after the claim alone may be
-  reclaimed; any doubt after dispatching becomes `uncertain` and waits for an
-  authorized decision. A click on a "Deliver" button and an automatic press
-  race on the same claim, so the wake is sent once.
-- **No live seat: Needs you.** If the giver's seat has no live holder (the
-  terminal ended, the generation changed or the session differs), nothing is
-  typed anywhere else: the result waits in Needs you for the owner. When the
-  owner, or a seat command, gives that seat to a new holder, what waited is
-  released to the new holder as one wake covering every occurrence still
-  unread. A live seat never sends its results to Needs you.
-
-First the wake is pressed by a **Deliver** button on the result in Needs you
-and on the giver's desk; once that is used, World's own tick presses it under
-the same claim. This is build step 1 of the World primitives research
-(returns), with its pass test: a coordinating agent gets three results while
-idle; a `blocked` result read, then `done` for the same task, wakes it again;
-a service restart loses nothing; a click and the tick racing send once;
-a new holder of the seat gets what the old one missed.
-
-From step 5, a giver whose harness has a supported wake-in adapter gets the
-wake through that adapter instead of typed input, under the same claim and
-attempt ID; every other harness keeps the typed line (see
-[Harness adapters](#harness-adapters)).
-
-### What World publishes
-
-Assignments and pending wakes join the World object: derived on the service,
-published in `world.snapshot`, shown the same in Town, Desk, Board, Needs you
-and the CLI (`ls assignments`, `show @me`), and covered by a case in
-`server/src/world/world-cross-view.test.ts`. No view keeps its own copy.
-
-## Crews: launched through World, not by a rule
-
-Owner direction (12-29): a rule that asks an agent to remember how to launch
-a crew is not reliable. Starting a crew, or launching an agent into a crew,
-is a World mechanism: a CLI verb the World skill teaches, plus a small
-per-harness adapter that checks agent launches. A second decision (12-29)
-puts the crew's deterministic program inside World, not inside each harness:
-World ships the adapters next to the skill, and the loop itself runs once, in
-World. This is designed here so steps 1 to 3 leave room for it; it is built
-in step 5 and needs step 3's `--task`.
-
-### The verbs
-
-- `crew start crew:NAME --project project:P` starts a crew of a crew type the owner has
-  switched on. World launches each of the type's seats through `world.launch`
-  (the same launcher and admission as `agent start`), records each child as
-  its seat's holder and the caller as their parent and as the crew's starter,
-  and returns the crew's address and each seat's agent URI. `crew stop crew:NAME`
-  frees its seats; ending the agents stays with their runtimes (no
-  `agent stop`, see Non-goals).
-- `agent start --seat seat:NAME/SEAT "TASK" [--task ID]` fills one free seat.
-  The seat decides the harness or profile, room and project; giving another
-  harness or profile is refused. On confirmed launch the child holds the seat.
-- `seat:NAME/SEAT` is an address: it resolves to the seat's live holder, so
-  `agent send seat:review/lead "…" --task T-12` reaches whoever holds it.
-
-### How a lead hands work to a crew
-
-1. The lead (any verified agent, often the Town master) runs
-   `crew start crew:review --project project:herdr-world`, or `ls crews` to find a running one.
-2. It hands each piece of work with `--task`: to a held seat with
-   `agent send seat:review/SEAT "…" --task T-12`, to a free seat with
-   `agent start --seat seat:review/SEAT "…" --task T-12`, or to the crew's
-   queue with `crew queue crew:review ITEM` for whichever seat takes it next (the
-   seat that takes it is recorded as the taker).
-3. Each `result` comes back to the lead's seat through step 3's wake. The lead
-   never watches a screen and never needs another rule.
-
-The World skill teaches exactly these commands, generated from the verb list
-like the rest of its text.
-
-### One loop, in World's tick
-
-The deterministic part of running a crew lives in World's one tick, never in
-a harness, an adapter or a crew type:
-
-- **The queue**: `crew queue` items wait in World. The tick hands the next
-  item to a free seat (`agent start --seat` or `agent send` with a task ID,
-  so it is an assignment like any other).
-- **Who is owed what**: step 3's assignments and result occurrences.
-- **Retries**: an effect that was refused or could not start (a seat busy, a
-  host offline) is tried again when the fact that stopped it changes (the
-  seat is freed, the host comes back), never on a timer of its own. A
-  possible send or launch (exit 7) is never retried; it waits for an
-  authorized decision.
-- **Pacing**: the owner-set limits (crews at once, agents per crew, which
-  projects) and one pending wake per seat. The tick never starts more than
-  the limits allow, and holds the rest in the queue.
-- **The wake rule**: step 3's, unchanged.
-
-The tick is one loop in the service, driven by the injected scheduler. It
-runs when a published fact it depends on changes, or when a due time it
-recorded (a `--by`) passes; each action it takes is an outbox effect with its
-own attempt ID, so a restart resumes where it was and repeats nothing.
-`pause` stops it and `resume` starts it again. It is the same tick that
-presses Deliver in step 3.
-
-Today's terminal-run crew loop (the separate herdr-crew dispatcher) becomes
-part of this tick, and is retired once the tick does its work: its queue
-becomes `crew queue`; its per-item runs become assignments and results; what
-it waits on (a pull request's checks, a reviewer's result) are facts World
-already observes and publishes; its prompts to the next seat become wakes;
-its limit on work in progress becomes the crew's owner-set limits.
-
-**Crew types (packs) carry rules and seats only.** A seat says which harness
-or profile, room and project it uses and what its standing mandate is; a rule
-is data the tick evaluates. A pack never ships a loop, a timer, a schedule or
-a script of its own: `pack check` refuses one that does, naming the file.
-
-### Harness adapters
-
-World ships a small **adapter** per harness next to the World skill. `harness
-connect` and `harness sync` install it on each host where the harness runs,
-`harness disconnect` removes it, it carries the same marker lines and version
-as the skill, and it is chained with the user's own hooks and never replaces
-them (world-harness-integration, "Coexistence with Herdr and the user"). An
-adapter holds no rules, no state and no loop: each part passes its event to
-World (`herdr-world`, over the caller's verified identity) and does what
-World answers. It has three parts:
-
-- **Wake in**: how World wakes that harness. Where the harness has a way to
-  hand a session a message without typing into its input (a hook, a
-  notification or an inbox), the wake goes through it, under the same claim
-  and attempt ID as step 3's wake. Otherwise World types the wake line with
-  answer delivery's checks, including the occupant check; that fallback works
-  for every harness World can already deliver an answer to.
-- **Report out**: how the harness tells World it finished or is blocked.
-  Where the harness has a hook that runs when the agent stops, the adapter
-  asks World at each stop. If the agent holds an open assignment and has
-  reported nothing since it was handed the work, World answers "report
-  first", and, where the hook can keep the agent going, the agent is asked
-  once to run `herdr-world result "…" --task ID --status
-  done|blocked|failed`. If it stops again without a result, World records
-  one `blocked` occurrence, "stopped without a result", which wakes the giver
-  like any news. Without a stop hook, the agent reports with `result` through
-  the skill, as today.
-- **Launch guard**: routes or checks agent launches. Before the harness runs
-  a tool that would launch an agent (a shell command such as `herdr agent
-  start` or `hc`, or the harness's own subagent tool), the guard asks World:
-  - **Allow** a launch through World's own verbs (`agent start`, `crew start`).
-  - **Refuse, naming the World command**, when an agent that holds a crew
-    seat launches another way. The refusal text is the command to use
-    instead, for example `use: herdr-world agent start --seat
-    seat:review/fixer "…"`.
-  - **Allow** other launches by agents outside a crew, as in step 1.
-
-  An agent World launched into a seat carries the seat in its launch
-  environment, so the guard knows it is in a crew without asking World. When
-  World cannot be reached, the guard refuses launches from a seat (fail
-  closed) and allows the rest.
-
-Each harness's entry in `shared/harnessRegistry.ts` declares each part's
-support as it already does for skills and MCP servers: `supported` only after
-the part is checked with that harness in isolation (scratch home, fake
-World), otherwise planned or not supported, with the reason. `harness ls`
-and the guide show the three states per harness. The first plan, from each
-harness's public documentation and World's earlier checks, for every
-supported harness in `server/src/agent/chat-harnesses.ts`:
-
-| Harness | Wake in | Report out | Launch guard |
-| --- | --- | --- | --- |
-| Claude Code | planned: its cross-session message inbox; typed until checked | planned: its `Stop` hook, which can keep the agent going | planned: a `PreToolUse` hook on its shell and subagent tools |
-| Codex | planned: `codex queue` for its thread (a preview feature); typed until checked | planned: its `notify` program, run after each turn | planned: its pre-tool hook, if it covers every shell call; not checked |
-| Pi | planned: a World extension (Pi 1.x); typed until then | planned: the same extension | planned: the same extension; not supported on Pi 0.87, which has no extensions |
-| OMP | planned: a World extension, as for Pi; typed until then | planned: the same extension | planned: the same extension |
-| Kimi | typed delivery | `result` through the skill | not supported: World knows no pre-tool hook for Kimi yet |
-| Grok | typed delivery | `result` through the skill | not supported: World knows no pre-tool hook for Grok yet |
-| Muse | typed delivery | `result` through the skill | not supported: World knows no pre-tool hook for Muse yet |
-| Antigravity | typed delivery | `result` through the skill | not supported: World knows no pre-tool hook for Antigravity yet |
-
-A row moves to `supported` only with its isolated check, in the step that
-builds it. A harness that later documents a hook moves from not supported to
-planned the same way.
-
-A crew seat needs a current launch guard: `crew start` and `agent start
---seat` refuse a seat whose harness has none on that host (not supported,
-not connected or outdated), naming `harness connect` or the reason. Wake in
-and report out have working fallbacks, so they never block a seat. On a
-computer without World, an adapter has no World to ask until step 4's line
-exists, so seats there wait for step 4.
-
-### What World refuses
-
-Each with exit 3 and the reason, before any effect. Owner grants are not
-refusals: `seat give seat:town-master @me` (or any agent) records a Needs you
-request and exits 0 with `pending: true`, as rule 6 says, and the seat
-changes only when the owner confirms it; the same holds for switching on a
-crew type.
-
-- `crew start` for a crew type the owner has not switched on (the refusal
-  names the owner grant that would switch it on), or beyond the owner-set
-  limits: crews running at once, agents per crew, and which projects.
-- `agent start --seat` for an unknown crew or seat, a seat with a live holder
-  (free it first with `seat free`), or a harness or profile other than the
-  seat's.
-- `crew start` or `agent start --seat` for a seat whose harness has no
-  current launch guard on that host.
-- `agent start --seat seat:town-master`: a launch cannot wait for the owner,
-  so it is refused, naming `seat give seat:town-master AGENT`.
-- A launch by a crew seat's holder that would exceed its crew's agent limit.
-- Through the launch guard: a crew seat's holder launching an agent around World.
-- `pack check` or `pack add` for a pack that ships a loop, timer, schedule or
-  script.
-- An unverified caller, as for every agent verb.
-
-## Later steps (listed only)
-
-4. **Agents on computers without World**: #1647's line, so their `ask` and
-   `result` come home; then `agent wait --children` and the Town master guide
-   (reusing #1508's install and never-overwrite rules).
-5. **Rules, crews and packs**: `explain`, `press`, `pause`, `resume`,
-   `pack`, and the crews designed above: the verbs, the loop in World's tick
-   (retiring the terminal-run crew loop) and the harness adapters.
-6. **World sync**, then `ask --to` an agent in another World.
-
-Each is its own OpenSpec change, written to this grammar.
+- **Agents on computers without World**: #1647's line, so their `ask` and
+  `result` come home; then `agent wait --children` and the Town master guide
+  (reusing #1508's install and never-overwrite rules). Room: `@host` already
+  means a connection label, never a hostname, so such an agent gets a label
+  like any other host.
+- **Returns and the wake rule**: handing work over with a task ID, World
+  remembering who is owed the answer and waking that agent when a `result`
+  arrives. Room: `agent send` and `agent start` take flags from the verb
+  list, so a `--task` flag is one more entry; the reply envelope can carry a
+  task ID as a named field; exit 7 and the attempt ID already say "do not
+  repeat". `result` itself is unchanged.
+- **Crews and seats**: a lead starting a crew and handing work to its seats.
+  Room: the name form allows one `/` in a name (`seat:review/fixer`), so a
+  seat can be addressed and resolved to whoever holds it; `group` stays
+  today's concept until that change decides whether groups become crews.
+- **Owner grants**: giving a seat such as the Town master, switching on a
+  crew type or pack. Room: rule 6, and the reply envelope can carry
+  `pending: true` with the request's name and exit 0.
+- **Packs and rules** (`explain`, `press`, `pause`, `resume`, `pack`): new
+  words in the existing groups; kinds `rule`, `offer`, `pack` join the name
+  form.
+- **Harness adapters** (wake in, report out, launch guard) per supported
+  harness, installed by `harness connect`. Room: `harness ls` already lists
+  per-harness state; adapters call the same verbs as the skill.
+- **World sync**, then `ask --to` an agent in another World. Room: canonical
+  URIs carry the home World, so an agent from another World prints with that
+  World's label.
 
 ## Surfaces
 
 - **CLI**: every command in the tree; help (`help VERB`, `help TOPIC`),
   completion and errors from the verb list; names in the `kind:name@host`
   form with the canonical URI beside them in `--json`; exit codes above.
-- **Browser** (Town, Desk, Board, Spaces): assignments on the giver's and
-  taker's desks, late marks, the Deliver button, results waiting in Needs you,
-  owner-grant requests (rule 6) in Needs you; all read from `world.snapshot`.
+- **Browser** (Town, Desk, Board, Spaces, Needs you): no new controls. What
+  the CLI changes through `set`, `move` and `agent start` reaches every view
+  from the next `world.snapshot` revision, as browser edits do; agents a
+  caller starts show their parent as `stamp` shows it today.
 - **herdr-app view** (the Herdr desktop app, a peer view of each core's
   `herdr-app` document): `agent start` into a core room places the desk in
   that document as the browser's Start does, and `set name=…` and `move` on
-  core rooms and desks go through the same versioned document intents. The
-  app does not read World, so assignments and late marks are not shown there;
-  a wake is typed into the giver's terminal and so is visible in the app too.
+  core rooms and desks go through the same versioned document intents.
 - **Skills**: the World skill for every supported harness teaches Talk, `ls`,
-  `show`, `set` and `agent`, generated from the verb list, and points to
-  `--help` for the rest; the Town master guide comes in step 4. Step 5 adds
-  the crew handover commands to the skill and the three-part adapter (wake
-  in, report out, launch guard) beside it for every supported harness, both
-  installed through World's harness integration; `harness ls` shows each
-  part's state per harness.
+  `show`, `set` and `agent`, generated from the verb list in step 2, and
+  points to `--help` for the rest.
 
 ## Verification plan
 
@@ -859,57 +576,39 @@ This change is design only. When built:
   connection, generation and occupant fences; covered by unit tests with fake
   runtime ports, and the existing `quint/binding-resolution.qnt` and
   `quint/runtime-control.qnt` for binding and fencing.
-- Step 3 adds ordering and recovery (assignment before effect, claim before
-  checks, one pending wake per seat, seat hand-over releasing waited wakes,
-  click/tick race). It extends `quint/effect-recovery.qnt` with the wake
-  intent and seat hand-over, with an adapter case per scenario in the spec,
-  including a `blocked` occurrence acknowledged before a later `done`.
-- Step 5's crew launches reuse `world.launch` admission. The tick's actions
-  are outbox effects, so its ordering (queue hand-off within the limits, a
-  retry only after the blocking fact changes, never a retry after exit 7,
-  resume after restart) extends the same `quint/effect-recovery.qnt` work,
-  with an adapter case per tick scenario. Each adapter part's answers (seat
-  or not, World reachable or not, open assignment or not) are unit tests with
-  fake harness events per supported harness, and a part is marked
-  `supported` only after its isolated check with the real harness.
+- Step 2 adds no ordering: `set` and `move` are existing `world.command`
+  paths with their cross-view cases; the registry test covers reachability,
+  help lines and old names, and a test collects the updater's and
+  installers' commands.
 
 ## Open questions
 
+Only the questions the CLI itself needs answered; the extensions ask their
+own.
+
 1. **Release timing.** On 12-14 the rule was: the agent CLI, the Town master
-   guide and `ask --to` ship together once World sync exists. Steps 1 to 5 work
-   without sync. *Recommendation:* release each step once it has been used
-   internally, and hold only `ask --to` another World for sync. Until the
-   owner says so, the 12-14 rule stands and these builds stay internal.
-2. **Does `result` replace `agent report-parent`?** *Recommendation:* yes. An
-   agent reports once and World knows who is owed it; the 12-14 checks stay.
-   On a computer without World it reports "not confirmed" until step 4.
-3. **Do Pods and Teams become crews?** *Recommendation:* yes: a Pod is a crew
-   with seats and no rules yet, and one name ends the `group`/`pod`/`team`
-   split. The 12-26 crew study suggested keeping Pods separate; if the owner
-   prefers that, step 2 keeps `pod` as a kind and only renames the verbs.
-4. **May World store assignments in the existing `world.sqlite`?** Step 3
-   needs one new record (above). *Recommendation:* yes, one `assignments`
-   table in `world.sqlite` beside `results`, owned by the questions/results
-   store, listed in `server/src/storage/catalog.ts`, never trimmed
-   automatically; wake intents use the existing `outbox`. Step 3 is not built
-   without this approval.
-5. **May an agent start a crew on its own?** *Recommendation:* only crew
-   types the owner has switched on, within owner-set limits (crews at once,
-   agents per crew, which projects); switching a crew type on is an owner
-   grant (rule 6). An agent may start agents one at a time without this, as
-   in step 1. Either way the launch goes through `crew start` or
-   `agent start --seat`, and the launch guard refuses other routes from a
-   crew seat (see Crews).
-6. **How long is the phase-out?** *Recommendation:* one minor release with the
-   "use X instead" line, then exit 2 with the new name for one more, then
-   gone, for every old name including those the updater and installers call;
-   their callers switch to the new names in the same PR.
-7. **What is the canonical form for things other than agents?** The agent URI
-   draft covers agents only. *Recommendation:* `world://w-<world>.world.internal/<kind>/<id>`,
-   with the same authority and the same "ID only, never a name or host" rule
-   as the agent URI, so short and canonical forms read alike for every kind
-   (see Names). The short form `kind:name@host` does not depend on this
-   answer.
+   guide and `ask --to` ship together once World sync exists. Steps 1 and 2
+   work without sync. *Recommendation:* release each step once it has been
+   used internally, and hold only `ask --to` another World for sync. Until
+   the owner says so, the 12-14 rule stands and these builds stay internal.
+2. **Is `agent report-parent` (#1835) dropped?** *Recommendation:* yes.
+   `result` stays as it works today, and getting a result back to whoever
+   handed the work over is the returns extension, so the verb list gets no
+   second reporting verb now.
+3. **One word for groups, Pods and Teams?** *Recommendation:* `group`, with
+   today's meaning and subverbs, so step 2 ends the `group`/`pod`/`team`
+   split without deciding crews. Whether groups become crews is the crews
+   extension's question.
+4. **How long is the phase-out?** *Recommendation:* one minor release with
+   the "use X instead" line, then exit 2 with the new name for one more,
+   then gone, for every old name including those the updater and installers
+   call; their callers switch to the new names in the same PR.
+5. **What is the canonical form for things other than agents?** The agent
+   URI draft covers agents only. *Recommendation:*
+   `world://w-<world>.world.internal/<kind>/<id>`, with the same authority
+   and the same "ID only, never a name or host" rule as the agent URI, so
+   short and canonical forms read alike for every kind (see Names). The
+   short form `kind:name@host` does not depend on this answer.
 
 ## Considered and left out
 
@@ -920,9 +619,6 @@ This change is design only. When built:
   look; grouped help solves the same problem.
 - **`do send agent`**: `agent send` is easier to guess; `ask`, `result` and
   `set @me` cover what a `report` verb would.
-- **A crew loop per harness** (scripts that run the queue, retries and
-  pacing inside each harness): the same program eight times over, each
-  blind to the other harnesses' seats and lost when its session ends. The
-  loop runs once in World's tick; the per-harness adapters stay thin.
-- **Waking on lateness**: an overdue assignment is shown, not typed into a
-  terminal; a reminder that brings no news breaks "no news, no wake".
+- **Designing returns, crews and adapters in this change**: direction of
+  12-29 is to finish the CLI first and add those as extensions; this change
+  only leaves room for them.
