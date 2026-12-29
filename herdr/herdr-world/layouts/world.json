@@ -1,0 +1,68 @@
+{
+  "id": "root",
+  "type": "column",
+  "titlebar": "none",
+  "title": "World",
+  "preview": "layouts/world.svg",
+  "background": "#17120e",
+  "terminal_padding": [10, 8],
+  "traffic_lights": [14, 18],
+  "children": [
+    {
+      "id": "sign",
+      "type": "block",
+      "size": { "px": 52 },
+      "window_drag": true,
+      "content": { "mod": "world-office", "props": { "role": "sign" } }
+    },
+    {
+      "id": "buildings",
+      "type": "stack",
+      "active": "office",
+      "children": [
+        {
+          "id": "office",
+          "type": "row",
+          "gap": 8,
+          "padding": [0, 0],
+          "children": [
+            {
+              "id": "floor",
+              "type": "block",
+              "min": 320,
+              "content": { "mod": "world-office", "props": { "role": "floor" } }
+            },
+            {
+              "id": "desks",
+              "type": "row",
+              "gap": 8,
+              "padding": [8, 8],
+              "min": 360,
+              "hidden": true,
+              "children": [
+                {
+                  "id": "desk-none",
+                  "type": "block",
+                  "content": {
+                    "mod": "world-office",
+                    "props": { "role": "empty" }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "library",
+          "type": "block",
+          "content": { "mod": "world-library" }
+        },
+        {
+          "id": "warehouse",
+          "type": "block",
+          "content": { "mod": "world-warehouse" }
+        }
+      ]
+    }
+  ]
+}

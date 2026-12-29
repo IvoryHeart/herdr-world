@@ -7,6 +7,8 @@
 - Menu → Settings → Integrations lists runtimes, harness skills, Sources, metrics and vault status.
 - Hosts management and each source's settings remain the routes for actual changes.
 - Desktop and phone use the same settings screen.
+- The Herdr desktop app can show World's Office, Library and Warehouse as a layout
+  ([how to add it](../../../../herdr/README.md)). It reads World's command line only.
 - TUI/core runtime rows retain their own connection and generation; harness skills are local.
 
 **Code:**
@@ -17,6 +19,7 @@
 - `server/src/integrations/vault.ts`
 - `web/src/components/IntegrationsSettings.tsx`
 - `server/src/cli/integration.ts`
+- `herdr/herdr-world/`
 
 **Tests:**
 
@@ -25,12 +28,15 @@
 - `server/src/integrations/registry.test.ts`
 - `web/src/configuration.browser.tsx`
 - `server/src/cli/integration.test.ts`
+- `scripts/herdr-mod.test.ts`
 
 **Pitfalls:**
 
 - Opening the registry must not start runtimes, install skills or refresh Sources.
 - A failed provider must not hide healthy providers or supply fallback authority.
 - Vault status exposes names and consumers, never stored secret values.
+- The Herdr app layout shows World's names, states and order; a fact it lacks is
+  added to World's command line, never worked out in the layout.
 - CLI integration commands configure harness skills; they are not a second registry owner.
 
 ## Usage reference
