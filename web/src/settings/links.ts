@@ -3,6 +3,10 @@
  * page or category. The parameter is removed from the address at once, so a
  * reload does not open it again. `?settings=next`, the preview's old switch,
  * is removed too, so an old link still opens World cleanly.
+ *
+ * The Menu that opens Settings is remounted while World starts (its key
+ * follows the connection), so the link stays pending until Settings has
+ * moved on from it (#1918); reading it is not consuming it.
  */
 
 const LINK_PARAM = "setting";
@@ -22,17 +26,20 @@ function take(href: string) {
   return url;
 }
 
-/** The setting a link asked for, once; null after the first read. */
-export function takeSettingsLink() {
+/** The setting a link asked for, until Settings has moved on from it. */
+export function pendingSettingsLink() {
   if (!read && typeof location !== "undefined") {
     read = true;
     const cleaned = take(location.href);
     if (cleaned && typeof history !== "undefined")
       history.replaceState(history.state, "", cleaned);
   }
-  const link = pendingLink;
+  return pendingLink;
+}
+
+/** Settings closed or opened elsewhere: a remounted Menu opens nothing. */
+export function settleSettingsLink() {
   pendingLink = null;
-  return link;
 }
 
 /** The address that opens Settings at an entry or category. */
