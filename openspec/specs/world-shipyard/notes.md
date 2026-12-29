@@ -8,6 +8,7 @@
 
 **Code:**
 
+- `server/src/features/pulls/` (`herdr-world pulls`: open pull requests in the Warehouse's bays, from what World already read; no GitHub request of its own)
 - `web/src/world/shipyard/shipyardModel.ts`
 - `web/src/world/shipyard/ShipyardPipeline.tsx`
 - `web/src/world/town/TownShipyard.tsx`
@@ -25,8 +26,9 @@
   (`web/src/world/testing/shipyardPierCases.ts`)
 - `web/src/world/town/TownWarehouse.dom.test.ts`
 - `server/src/shipyard/service.ts`
-- `server/src/shipyard/projects.ts`
-- `server/src/shipyard/projects.test.ts`
+- `server/src/world/projects.ts` (the one project finder; the Library uses it too), `server/src/world/project-identity.ts` (naming rule, shared with usage)
+- `server/src/world/projects.test.ts`
+- `web/src/world/shipyard/ShipyardUnresolved.tsx` (red mark, reason, Retry or Open room), `web/src/world/worldOpenRequest.ts`
 - `server/src/shipyard/github.ts`
 - `server/src/shipyard/instances.ts`
 - `server/src/shipyard/github.test.ts`
@@ -66,7 +68,9 @@
   that repeat), named on a board with its flag at the pier's root. Projects are
   the ones open in World: each room or space (Herdr TUI or herdr-core, Unix or
   Windows) with a folder; a Git checkout's github.com remote (`origin` first)
-  gives its lane, one per repository; the one chosen in **Work → Releases** comes first. A project
+  gives its lane, one per repository. A plain folder gives the repositories
+  directly inside it (one level, never a home folder), and a room whose folder
+  was deleted those its terminals work in; the one chosen in **Work → Releases** comes first. A project
   that closes leaves within about fifteen seconds and one that opens joins,
   without a reload; each lane appears as soon as its own read lands. A project
   gets a lane once World's read of its
@@ -107,7 +111,8 @@
   hold it. Every drawn pier shows its full board (lane colour,
   main's tone, repository, the sign line and **Walk the pier**); the harbour
   master's hut on the promenade offers **Read GitHub again** for the chosen
-  repository (with GitHub off or signed out it opens Integrations in Town's
+  repository, and has a red mark while open projects have no GitHub repository,
+  listed on its card (with GitHub off or signed out it opens Integrations in Town's
   window instead); **Another repository…** under the last lane is the
   Releases tab's own form and validation. Walking a pier (`Town › Shipyard ›
   <repository>`) grows it upward from its lowest row over the sea, by at most
@@ -151,16 +156,17 @@
   and **Open** only for fresh loopback Worlds (usable on the service machine).
   Waiting changes list the merged pull requests the commit graph proves and
   the total commit count; World does not guess which commits were pushed
-  directly. The repository select lists the open projects;
-  under it, open folders without a GitHub remote (not a Git checkout yet, no
-  github.com remote, or unreadable, as on a host without Git: the remote is read
-  with `git` on the folder's own host) are named, and open folders past
-  World's bound (64) are counted. A repository typed in **Another repository…**
+  directly. The repository select lists the open projects
+  and starts at the first with a release; only repositories GitHub lists a
+  release for, and the chosen one, are read. Under it, each open project without
+  a GitHub repository has a small red mark, World's one-line reason and
+  **Retry** (its folder could not be read, or its host has no Git) or **Open
+  room**; folders past World's bounds (64 open, 128 inside one) are counted. A repository typed in **Another repository…**
   is one extra lane while it is chosen; the choice is remembered per browser. **Read GitHub again** forces one bounded refresh.
 - Testing only: `?shipyardFixture` (or `=failing|stale|limited|off|empty|offline|ship`)
   shows synthetic data without GitHub, three projects with releases and one
-  (`example-org/notes`) with none, so no lane, plus `scratch-notes` without a
-  GitHub remote; `=many` shows sixteen with releases, more lanes than a town's
+  (`example-org/notes`) with none, so no lane, plus `scratch-notes`, whose
+  folder could not be read; `=many` shows sixteen with releases, more lanes than a town's
   sea holds, and three open folders not read. The page drops the parameter at once.
   `offline` answers once, then fails every read as if World stopped answering.
   `ship` is `ready` until **Read GitHub again** on `example-org/widgets`, whose

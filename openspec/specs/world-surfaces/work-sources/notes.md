@@ -11,6 +11,8 @@
 
 **Code:**
 
+- `server/src/workspace/pull-request.ts` and `server/src/sources/links.ts` use Git push metadata for the source branch. Issue numbers still use fetched repositories. `server/src/workspace/forge-environment.ts` and `server/src/sources/composition.ts` scope CLI credentials by host.
+
 - `shared/worldSources.ts`
 - `server/src/sources/service.ts`
 - `server/src/sources/github.ts`

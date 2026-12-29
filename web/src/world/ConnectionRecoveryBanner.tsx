@@ -3,6 +3,7 @@ import { bridge, type ConnectionLifecycleState } from "../api";
 import { reconnectConnectionProfile } from "../connectionProfiles";
 import { store } from "../store";
 import { worldRuntimeStore } from "./runtimeStore";
+import { useHostConnectionNotice } from "./HostConnectionNotice";
 import "./connectionRecovery.css";
 
 /** Reuse the existing profile recovery verb, always on the captured host ID. */
@@ -27,6 +28,13 @@ export async function reconnectCachedHost(
   }
 }
 
+/**
+ * A stale host's recovery line on Town's building and reception and the
+ * Board's host zone. While World publishes the host as reconnecting or down
+ * it is the one connection-state notice (#1869): the state, the next try and
+ * Reconnect. Only a host World still publishes as connected whose view is
+ * stale (its last read failed) keeps the plain "Stale · Reconnect" line.
+ */
 export function ConnectionRecoveryBanner({
   connectionId,
   label,
@@ -36,6 +44,10 @@ export function ConnectionRecoveryBanner({
   label: string;
   state?: ConnectionLifecycleState;
 }) {
+  const notice = useHostConnectionNotice(connectionId, {
+    hostLabel: label,
+    compact: true,
+  });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const reconnect = async () => {
@@ -59,18 +71,24 @@ export function ConnectionRecoveryBanner({
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
     >
-      <span>{state && state !== "ready" ? "Disconnected" : "Stale"} ·</span>
-      <button
-        type="button"
-        disabled={busy}
-        aria-label={`Reconnect ${label}`}
-        onClick={() => void reconnect()}
-      >
-        {busy ? "Reconnecting…" : "Reconnect"}
-      </button>
-      {failed ? (
-        <small>Reconnect failed. Open Manage connections for details.</small>
-      ) : null}
+      {notice ?? (
+        <>
+          <span>{state && state !== "ready" ? "Disconnected" : "Stale"} ·</span>
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={`Reconnect ${label}`}
+            onClick={() => void reconnect()}
+          >
+            {busy ? "Reconnecting…" : "Reconnect"}
+          </button>
+          {failed ? (
+            <small>
+              Reconnect failed. Open Manage connections for details.
+            </small>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

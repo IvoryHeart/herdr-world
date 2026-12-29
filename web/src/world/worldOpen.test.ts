@@ -34,6 +34,7 @@ function page(view: WorldView = "town", library = true) {
       return true;
     },
     openQuestion: (askId) => calls.push(`question ${askId}`),
+    openSettings: (id) => calls.push(`settings ${id}`),
     openLibrary: (request) => {
       calls.push(`library ${JSON.stringify(request)}`);
       return library;
@@ -61,6 +62,20 @@ test("open names exactly World's views", () => {
   expect<string[]>([...WORLD_OPEN_VIEWS].sort()).toEqual(
     [...WORLD_VIEWS].sort(),
   );
+});
+
+test("a place's settings open in Settings, on every view", async () => {
+  const target = {
+    kind: "settings",
+    place: "observatory",
+    label: "for the observatory",
+  } as const;
+  for (const view of WORLD_VIEWS) {
+    const { calls, deps } = page(view);
+    expect(worldOpenReady(target, deps)).toBe(true);
+    expect(await openWorldTarget(target, deps)).toBe(true);
+    expect(calls).toEqual(["settings integrations.agents"]);
+  }
 });
 
 test("an agent opens where choosing it in search does, on the window view asked", async () => {

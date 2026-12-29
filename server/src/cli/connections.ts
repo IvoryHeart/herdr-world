@@ -68,6 +68,7 @@ Usage:
   herdr-world connections add <ssh destination> [--label <text>] [--windows] [--json]
   herdr-world connections add --local [--json]
   herdr-world connections discover <host id> [--json]
+  herdr-world connections reconnect <host id | connection id> [--json]
   herdr-world connections test [<id>...] [--json]
   herdr-world connections add <id> --ssh <destination> [ssh options] [common options]
   herdr-world connections add <id> --control-socket <path> --client-socket <path>
@@ -79,7 +80,9 @@ Usage:
 
 Adding a host needs no runtime choice. World finds every registered runtime
 (herdr-core and Herdr TUI today), connects each and reports its rooms. Discovery
-repeats when a host connects or with discover. With none installed, the saved
+repeats when a host connects or with discover. World keeps retrying a saved
+host that drops, with growing waits; reconnect tries it at once and resets the
+wait (the running World only). With none installed, the saved
 host lists installation choices; installation is always your action. Once any
 runtime is found, additional runtime choices belong to that host in Integrations.
 The host catalogue groups this computer and each exact SSH destination; runtime
@@ -285,7 +288,15 @@ export function createConnectionsCommand(
   return {
     name: "connections",
     summary: "list hosts, discover runtimes and edit connections",
-    actions: ["list", "test", "add", "discover", "remove", "set-default"],
+    actions: [
+      "list",
+      "test",
+      "add",
+      "discover",
+      "reconnect",
+      "remove",
+      "set-default",
+    ],
     flags: [
       "--json",
       "--ssh",
@@ -317,6 +328,7 @@ export function createConnectionsCommand(
       });
       if (
         action === "discover" ||
+        action === "reconnect" ||
         (action === "remove" && rest[0]?.startsWith("host-")) ||
         (action === "add" && !hostArgumentIsLegacy(rest))
       ) {
@@ -517,7 +529,7 @@ export function createConnectionsCommand(
               try {
                 if (isCoreProfile(profile))
                   throw new Error(
-                    "herdr-core connections are tested from the Connections page",
+                    `herdr-core connections are not tested here; run connections reconnect ${profile.id} to try it now`,
                   );
                 const result = await test(profile);
                 return {

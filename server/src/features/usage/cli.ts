@@ -5,11 +5,15 @@ import { usageAnalyticsFixture } from "../../usage/fixture";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import {
   usageFlagText,
+  usagePaceAt,
   usagePaceText,
+  usagePaceVerdict,
   usageReachText,
   usageRoleLabel,
 } from "../../../../shared/usageDerived";
 import { usageLimitText } from "../../../../shared/usageLimitText";
+import { USAGE_SUBSCRIBER_NOTE } from "../../../../shared/usageHarnesses";
+import { usagePriceText } from "../../../../shared/usagePrices";
 import { CliError } from "../../world/world-cli-errors";
 import type { FeatureCli } from "../cli-contract";
 import { usageKey } from "./register";
@@ -83,6 +87,13 @@ function usageHuman(result: unknown) {
         .map(([harness, count]) => `${harnessName(harness)} ${count}`)
         .join(", ") || "none"
     }`,
+    // The same price status City hall and Settings show.
+    ...(usage.prices
+      ? [
+          `Prices: ${usagePriceText(usage.prices)}`,
+          `Estimated USD: ${USAGE_SUBSCRIBER_NOTE}`,
+        ]
+      : []),
     ...(usage.limits ?? []).map((limit) => usageLimitText(limit, time)),
     ...(usage.paces ?? []).map(
       (p) =>
@@ -155,6 +166,21 @@ function usageHuman(result: unknown) {
   ].join("\n");
 }
 
+/** Each pace with the verdict every Observatory board shows for it. */
+export const withPaceWords = (usage: WorldUsageAnalytics) =>
+  usage.paces
+    ? {
+        ...usage,
+        paces: usage.paces.map((pace) => {
+          const { tone, text } = usagePaceVerdict(
+            usagePaceAt(pace, usage.observed_at),
+            usage.observed_at,
+          );
+          return { ...pace, tone, text };
+        }),
+      }
+    : usage;
+
 export const cli: readonly FeatureCli[] = [
   {
     before: "memory",
@@ -190,7 +216,7 @@ export const cli: readonly FeatureCli[] = [
       usage: async ({ get, params }) => {
         const usage = get(usageKey);
         try {
-          return await usage.analytics.get(params);
+          return withPaceWords(await usage.analytics.get(params));
         } catch (error) {
           if (error instanceof UsageQueryError)
             throw new CliError("usage", error.message);

@@ -40,6 +40,10 @@ async function dispatchConnectionsRpc(
         method === "connections.connect_host"
       ) {
         result = await connectionProfiles.hosts.connect(params?.host_id);
+      } else if (method === "connections.reconnect_host") {
+        result = await connectionProfiles.hosts.reconnect(
+          params?.host_id ?? params?.id,
+        );
       } else if (method === "connections.disconnect_host") {
         result = await connectionProfiles.hosts.disconnect(params?.host_id);
       } else if (method === "connections.remove_host") {

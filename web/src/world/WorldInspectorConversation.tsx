@@ -1,4 +1,6 @@
 import { inspectorFileEntry } from "../components/inspectorCheckout";
+import { useHostConnectionNotice } from "./HostConnectionNotice";
+import { emptyDiff, emptyFile } from "./inspectorEmptySelections";
 import { useInspectorFileIntent } from "./useInspectorFileIntent";
 import { useChatOpening } from "./useChatOpening";
 import { useCoreRuntimeConnection } from "./runtimeHooks";
@@ -88,24 +90,6 @@ const WorkspaceInspectorHost = lazyWithReload("workspace-inspector", () =>
     default: module.WorkspaceInspectorHost,
   })),
 );
-
-const emptyDiff = (): ActiveDiffSelection => ({
-  entry: null,
-  file: null,
-  loading: false,
-  error: null,
-  entries: [],
-  files: {},
-  fileErrors: {},
-  summaryLoading: false,
-});
-
-const emptyFile = (): ActiveFilePreviewSelection => ({
-  entry: null,
-  preview: null,
-  loading: false,
-  error: null,
-});
 
 export default function WorldInspectorConversationView(
   props: Parameters<typeof InspectorResources>[0],
@@ -551,6 +535,7 @@ function InspectorResources({
     onBind();
   }, [connectionStatus, onBind, scope, target]);
 
+  const hostNotice = useHostConnectionNotice(conversation.connectionId);
   const focusNotice = conversation.focusError ? (
     <p className="agent-chat-error" role="alert">
       Could not focus this agent. {conversation.focusError}
@@ -688,6 +673,7 @@ function InspectorResources({
                 chatPending={chatPending}
                 notice={
                   focusNotice ??
+                  hostNotice ??
                   (awaitingChat && !chatPending ? (
                     // One plain line; the bar's Chat and Terminal buttons
                     // are the choice, so it asks nothing.

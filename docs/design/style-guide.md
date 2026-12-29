@@ -20,6 +20,8 @@ World is one Bun service with a React web app. Its look comes from
 [`web/src/styles/base.css`](../../web/src/styles/base.css). World adds three
 views, Town, Board and Desk, beside Spaces, its terminal workspace, plus
 floating windows and trays. This guide says how they all look like one product.
+The [Herdr app view](../../herdr/README.md) draws Town natively in the Herdr desktop
+app, with Town's own art; its rules are in its recipe.
 
 - [Scope](#scope-every-surface) lists every surface, how it looks today and the
   rules that matter most there.

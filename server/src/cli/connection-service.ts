@@ -1,3 +1,4 @@
+import { localWorldRequest } from "../http/local-world";
 import { resolve } from "node:path";
 import { readRunningInstance } from "../config/instance-lock";
 import { readWorldCliToken, sessionSecretPath } from "../config/session-secret";
@@ -17,6 +18,7 @@ export interface ConnectionServiceTarget {
   access: Pick<ServiceAccessInfo, "host" | "port" | "tls">;
   /** A lock owner must never be treated as offline after a failed probe. */
   running: boolean;
+  cert?: string;
   managed: boolean;
 }
 
@@ -53,6 +55,9 @@ export function connectionServiceTarget(
     root,
     access,
     running: holder !== null,
+    cert:
+      context.runtime.env.HERDR_WORLD_TLS_CERT ??
+      (sameRoot ? setup.env.HERDR_WORLD_TLS_CERT : undefined),
     managed:
       sameRoot &&
       access.host === installed.host &&
@@ -90,17 +95,20 @@ export async function applyLiveConnectionChange(
     );
   let response: Response;
   try {
-    response = await fetch(new URL(CONNECTIONS_CLI_PATH, base), {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
+    response = await localWorldRequest(
+      new URL(CONNECTIONS_CLI_PATH, base),
+      target.cert,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ command, params }),
+
+        signal: AbortSignal.timeout(60_000),
       },
-      body: JSON.stringify({ command, params }),
-      tls: { rejectUnauthorized: false },
-      signal: AbortSignal.timeout(60_000),
-      redirect: "error",
-    });
+    );
   } catch (error) {
     throw new Error(
       `could not reach World at ${base.origin}: ${(error as Error).message}; check that this World is running at its recorded address`,

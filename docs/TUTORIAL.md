@@ -212,8 +212,8 @@ Around it you will find:
   are per host: each host shows its own account's limits. Hover a gauge for its
   reset time and source; **needs sign-in** means its login has to sign in again.
 - **The City expenses billboard.** Estimated cost for today and the last 7
-  days. Each building's reception board shows its own share. Costs need a
-  price table; see [harness usage](./usage.md).
+  days. Each building's reception board shows its own share. Dollars are
+  estimated from World's built-in prices; see [harness usage](./usage.md).
 
 After 30 minutes or more away, the board starts with **Since you left**: what
 is new for you, what finished and what merged.

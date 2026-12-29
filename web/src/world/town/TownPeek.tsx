@@ -24,6 +24,7 @@ import { CorePinButton } from "../CorePin";
 import { ContextFillBar } from "../../components/ContextFillBar";
 import { useAgentContextFill } from "../agentContextFill";
 import { AgentUsageLine } from "../usage/AgentUsageLine";
+import { HostConnectionNotice } from "../HostConnectionNotice";
 import { ColorSwatchButton } from "../../components/ColorSwatch";
 import {
   TERMINAL_COLOR_PALETTE,
@@ -188,6 +189,9 @@ export function TownPeek({
         <TownPortraitImage portrait={portrait(agent, 2.2)} />
         <div>
           <b>{agent.displayLabel}</b>
+          {agent.harnessFolder ? (
+            <small title="Harness folder">{agent.harnessFolder}</small>
+          ) : null}
           <small>
             <span className={`town-pill town-pill-${agent.semanticStatus}`}>
               {townStatusText(agent)}
@@ -198,6 +202,12 @@ export function TownPeek({
             ) : null}{" "}
             {where}
           </small>
+          {agent.stale ? (
+            <HostConnectionNotice
+              compact
+              connectionId={agent.currentPaneRef.connectionId}
+            />
+          ) : null}
         </div>
         {deskColor ? (
           <ColorSwatchButton

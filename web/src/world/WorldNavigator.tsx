@@ -18,6 +18,7 @@ import {
 import { usePlaceColorChoices } from "./useTerminalColors";
 import type { WorldTreeHost } from "./treeProjection";
 import { useHostGroupOf } from "./useHostGroups";
+import { HostConnectionNotice } from "./HostConnectionNotice";
 import type { ConnectionLifecycleState } from "../api";
 import { machineStatus } from "../worldHosts";
 import { navigatorHostGroups } from "./navigatorGroups";
@@ -113,6 +114,17 @@ export function WorldNavigator({
             })}
           />
         </div>
+        {/* The one connection-state notice (#1869): reconnecting with the
+            next try or down, and Reconnect; nothing while connected. */}
+        <HostConnectionNotice
+          connectionId={host.source.connectionId}
+          hostLabel={
+            runtimeTag
+              ? `${host.source.label} (${runtimeTag})`
+              : host.source.label
+          }
+          compact
+        />
         {!host.source.connection.snapshot ? (
           <p>Observation unavailable · counts unknown</p>
         ) : null}

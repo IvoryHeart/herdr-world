@@ -30,7 +30,7 @@ export function createShipyardHttp(service: ShipyardService) {
       });
     if (request.body !== null)
       return json(
-        { error: "Shipyard refresh takes a repo query parameter and no body" },
+        { error: "Shipyard refresh takes a repo parameter and no body" },
         400,
       );
     const params = new URL(request.url).searchParams;
@@ -39,7 +39,8 @@ export function createShipyardHttp(service: ShipyardService) {
       params.getAll("repo").length > 1
     )
       return json({ error: "Shipyard takes one repo parameter" }, 400);
-    if (!params.has("repo") && !refresh) return json(await service.catalog());
+    // Refreshing the catalog reads the folders World could not resolve again.
+    if (!params.has("repo")) return json(await service.catalog(refresh));
     let repo: string;
     try {
       repo = shipyardRepository(params.get("repo"));

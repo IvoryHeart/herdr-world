@@ -5,16 +5,17 @@
  * library's doors are. Its clock tower rises above the building into the
  * town's top margin, which is already taller than the tower (the city
  * billboard's rows, townCenter.ts), so making room for it moves nothing. The
- * library and the observatory stand TOWN_UNIVERSITY_ROOM tiles further right
+ * library and the observatory stand its columns further right
  * (townLibraryLot.ts, townObservatoryLot.ts) and the town grows by as many
  * columns (townLots.ts); a narrow (phone) town stands it in the same civic
  * row right of its column. Pure geometry with no layout import.
  */
 
+import { townCivicWidth, townCivicX } from "./townCivicRow";
 import type { TownCenterLot } from "./townCenter";
 
 /** The lot's width in tiles: the building and its forecourt share it. */
-export const TOWN_UNIVERSITY_WIDTH = 16;
+export const TOWN_UNIVERSITY_WIDTH = townCivicWidth("university");
 /** The building's rows, its doors on the bottom one. */
 export const TOWN_UNIVERSITY_HOUSE_ROWS = 7;
 /** The forecourt's rows, from the doors to the gate on the pavement. */
@@ -23,13 +24,6 @@ export const TOWN_UNIVERSITY_YARD_ROWS = 4;
 export const TOWN_UNIVERSITY_TOWER_ROWS = 5;
 /** The clock tower's width in tiles, centred on the building. */
 export const TOWN_UNIVERSITY_TOWER_WIDTH = 4;
-/**
- * Lawn between the center's east wing and the University.
- * @internal Exported for tests.
- */
-export const TOWN_UNIVERSITY_GAP = 2;
-/** Columns the civic row keeps right of the center for the lot and its lawn. */
-export const TOWN_UNIVERSITY_ROOM = TOWN_UNIVERSITY_GAP + TOWN_UNIVERSITY_WIDTH;
 
 export type TownUniversityLot = {
   /** Left column and the building's top row, in tiles. */
@@ -44,13 +38,13 @@ export type TownUniversityLot = {
 };
 
 /**
- * The lot right of the town center's east wing, its forecourt's front edge
+ * The lot at its place in the civic row, its forecourt's front edge
  * on the first street's pavement.
  */
 export function townUniversityLotBeside(
   center: TownCenterLot,
 ): TownUniversityLot {
-  const x = center.x + center.w + TOWN_UNIVERSITY_GAP;
+  const x = townCivicX(center, "university");
   const yardY = center.street - TOWN_UNIVERSITY_YARD_ROWS;
   const y = yardY - TOWN_UNIVERSITY_HOUSE_ROWS;
   return {

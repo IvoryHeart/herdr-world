@@ -173,6 +173,44 @@ describe("SSH tunnel readiness lifecycle", () => {
     expect(cancelledPolls).toBe(1);
   });
 
+  test("a local socket that never appears is a retryable tunnel failure (#1869)", async () => {
+    let time = 0;
+    const polls: Array<() => void> = [];
+    const manager = createSshTunnelManager({
+      config: config(),
+      runProcess: async () => ({ stdout: "/home/test-user", stderr: "" }),
+      dependencies: {
+        exists: () => false,
+        remove: () => undefined,
+        now: () => time,
+        socketWaitTimeoutMs: 100,
+        spawn: () => {
+          const exited = deferred<number>();
+          return { exited: exited.promise, kill: () => exited.resolve(143) };
+        },
+        schedulePoll: (callback) => {
+          polls.push(callback);
+          return { cancel: () => undefined };
+        },
+      },
+    });
+
+    const starting = manager.startAutoSshTunnel().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await waitUntil(() => polls.length === 1);
+    time = 101;
+    polls[0]();
+    const error = await starting;
+    expect(error).toBeInstanceOf(SshTunnelError);
+    expect(error).toMatchObject({ retryable: true, kind: "unreachable" });
+    expect((error as Error).message).toContain(
+      "ssh tunnel did not create local socket(s)",
+    );
+    await manager.cleanupAutoSshTunnel().catch(() => undefined);
+  });
+
   test("process exit cancels the outstanding readiness poll", async () => {
     const exited = deferred<number>();
     let cancelledPolls = 0;

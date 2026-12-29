@@ -50,6 +50,8 @@ export const herdrAdapter: HerdrAdapter = {
 
 /** Everything a World service takes from its process; nothing else is global. */
 export type WorldServiceDeps = {
+  /** Tests isolate startup cleanup from other instances on the machine. */
+  sshRuntimeRoot?: string;
   config: ServerConfig;
   /** The data folder this service owns from creation until stop. */
   paths: DataPaths;

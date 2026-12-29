@@ -3,6 +3,7 @@ import {
   type AgentArtefact,
   type ShelvedArtefact,
 } from "../../../../shared/agentArtefacts";
+import type { MemoryCatalog } from "../../../../shared/memory";
 import { harnessLabel, type MemoryReader } from "./memoryModel";
 
 /**
@@ -32,27 +33,55 @@ export function artefactMaker(
   return names[pane_id] ?? `${harnessLabel(agent)} ${pane_id}`;
 }
 
+/** The project an artefact was made in, as World names it, when known. */
+export type ArtefactProjects = (
+  artefact: Pick<ShelvedArtefact, "made_by" | "gone_maker">,
+) => { id: string; label: string } | null;
+
 /**
- * The project an artefact was made in: its room's name now, else the room's
- * name as a gone maker's record kept it.
+ * Projects from the host's memory catalog: a running maker's own, else its
+ * room's. A host whose memory is not read has only its rooms' names.
  */
-export function artefactProject(
-  artefact: Pick<ShelvedArtefact, "made_by" | "gone_room">,
-  project: (id: string | null) => string | null,
-) {
-  return project(artefact.made_by.workspace_id) ?? artefact.gone_room;
+export function artefactProjects(
+  catalog: Pick<MemoryCatalog, "agents" | "projects" | "room_projects"> | null,
+  rooms: Readonly<Record<string, string>> = {},
+): ArtefactProjects {
+  const agents = new Map(catalog?.agents.map((a) => [a.id, a.project_id]));
+  const labels = new Map(catalog?.projects.map((p) => [p.id, p.label]));
+  return ({ made_by: { pane_id, workspace_id }, gone_maker }) => {
+    const id =
+      (gone_maker ? undefined : agents.get(pane_id)) ??
+      catalog?.room_projects[workspace_id ?? ""];
+    if (id !== undefined) return { id, label: labels.get(id) ?? id };
+    const room = workspace_id === null ? undefined : rooms[workspace_id];
+    return room === undefined ? null : { id: workspace_id!, label: room };
+  };
 }
 
-/** The artefacts `reader` made: by agent (pane) or by the room it was in. */
-export function readerArtefacts<T extends Pick<AgentArtefact, "made_by">>(
+/**
+ * The project an artefact was made in, else the room's name as a gone
+ * maker's record kept it.
+ */
+export function artefactProject(
+  artefact: Pick<ShelvedArtefact, "made_by" | "gone_maker" | "gone_room">,
+  projects: ArtefactProjects,
+) {
+  return projects(artefact)?.label ?? artefact.gone_room;
+}
+
+/** The artefacts `reader` made: by agent (pane) or by project. */
+export function readerArtefacts<
+  T extends Pick<ShelvedArtefact, "made_by" | "gone_maker">,
+>(
   artefacts: readonly T[],
   reader: MemoryReader,
+  projects: ArtefactProjects,
 ): T[] {
   if (reader.kind === "all") return [...artefacts];
   return artefacts.filter((artefact) =>
     reader.kind === "agent"
       ? artefact.made_by.pane_id === reader.id
-      : artefact.made_by.workspace_id === reader.id,
+      : projects(artefact)?.id === reader.id,
   );
 }
 
@@ -64,7 +93,7 @@ export function searchArtefacts<T extends ShelvedArtefact>(
   artefacts: readonly T[],
   query: string,
   names: Readonly<Record<string, string>> = {},
-  project: (id: string | null) => string | null = () => null,
+  projects: ArtefactProjects = () => null,
 ): T[] {
   const words = query.toLowerCase().split(/\s+/u).filter(Boolean);
   if (!words.length) return [];
@@ -73,7 +102,8 @@ export function searchArtefacts<T extends ShelvedArtefact>(
       artefact.title,
       ARTEFACT_KIND_LABELS[artefact.kind],
       artefactMaker(artefact, names),
-      artefactProject(artefact, project) ?? "",
+      artefactProject(artefact, projects) ?? "",
+      artefact.gone_room ?? "",
       artefactPlace(artefact),
     ]
       .join("\n")

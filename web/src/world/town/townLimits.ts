@@ -1,4 +1,3 @@
-import { harnessName } from "../../../../shared/harnessLabels";
 import { clock } from "../../clock";
 import { useEffect } from "react";
 import {
@@ -9,6 +8,7 @@ import {
 } from "../../../../shared/usage";
 import {
   usageLimitReason,
+  usageLimitName,
   usageLimitSourceName,
 } from "../../../../shared/usageLimitText";
 import {
@@ -50,6 +50,7 @@ export type TownFuelWindow = {
 
 export type TownFuelGauge = {
   harness: UsageLimit["harness"];
+  folder?: UsageLimit["folder"];
   name: string;
   connectionId: string;
   connectionGeneration: number;
@@ -183,7 +184,8 @@ export function townFuelGauge(
         .map((minutes) => ({ label: townWindowLabel(minutes), minutes }));
   return {
     harness: limit.harness,
-    name: harnessName(limit.harness),
+    ...(limit.folder ? { folder: limit.folder } : {}),
+    name: usageLimitName(limit),
     connectionId: limit.connection_id,
     connectionGeneration: limit.connection_generation,
     stale,
@@ -227,7 +229,7 @@ const gaugeRank = (gauge: TownFuelGauge) =>
   gauge.stale ? 2 : gauge.aged ? 1 : 0;
 
 /**
- * The board's gauges: one per harness. With several hosts it shows the
+ * The board's gauges: one per harness and configuration folder. With several hosts it shows the
  * current observation with the least left, since that is the one that
  * stops the crew; aged ones show only when nothing current exists, and
  * stale ones only when nothing newer does.
@@ -240,14 +242,14 @@ export function townFuelGauges(
   for (const limit of limits) {
     const gauge = townFuelGauge(limit, now);
     if (!gauge) continue;
-    const prior = best.get(gauge.harness);
+    const prior = best.get(fuelKey(gauge));
     if (
       !prior ||
       gaugeRank(gauge) < gaugeRank(prior) ||
       (gaugeRank(gauge) === gaugeRank(prior) &&
         gauge.lowest.left < prior.lowest.left)
     )
-      best.set(gauge.harness, gauge);
+      best.set(fuelKey(gauge), gauge);
   }
   return [...best.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -261,6 +263,7 @@ export function townFuelGauges(
  */
 export type TownFuelNote = {
   harness: UsageLimit["harness"];
+  folder?: UsageLimit["folder"];
   name: string;
   kind: "unavailable" | "sign-in" | "no-reading";
   /** Why it is not available, what to sign in to, or what brings a reading. */
@@ -289,16 +292,18 @@ export function townFuelNotes(
   harnesses: readonly string[] = [],
 ): TownFuelNote[] {
   const notes = new Map<string, TownFuelNote>();
-  const gauged = (harness: string) => gauges.some((g) => g.harness === harness);
+  const gauged = (limit: UsageLimit) =>
+    gauges.some((g) => fuelKey(g) === fuelKey(limit));
   for (const limit of limits)
     if (
       limit.state === "unsupported" &&
-      !gauged(limit.harness) &&
-      !notes.has(limit.harness)
+      !gauged(limit) &&
+      !notes.has(fuelKey(limit))
     )
-      notes.set(limit.harness, {
+      notes.set(fuelKey(limit), {
         harness: limit.harness,
-        name: harnessName(limit.harness),
+        ...(limit.folder ? { folder: limit.folder } : {}),
+        name: usageLimitName(limit),
         kind: "unavailable",
         reason: limit.reason ?? "no source",
       });
@@ -307,24 +312,26 @@ export function townFuelNotes(
     if (
       limit.state === "missing" &&
       limit.needs_sign_in &&
-      !gauged(limit.harness) &&
-      !notes.has(limit.harness)
+      !gauged(limit) &&
+      !notes.has(fuelKey(limit))
     )
-      notes.set(limit.harness, {
+      notes.set(fuelKey(limit), {
         harness: limit.harness,
-        name: harnessName(limit.harness),
+        ...(limit.folder ? { folder: limit.folder } : {}),
+        name: usageLimitName(limit),
         kind: "sign-in",
         reason: usageLimitReason(limit)!,
       });
   for (const limit of limits)
     if (
       harnesses.includes(limit.harness) &&
-      !gauged(limit.harness) &&
-      !notes.has(limit.harness)
+      !gauged(limit) &&
+      !notes.has(fuelKey(limit))
     )
-      notes.set(limit.harness, {
+      notes.set(fuelKey(limit), {
         harness: limit.harness,
-        name: harnessName(limit.harness),
+        ...(limit.folder ? { folder: limit.folder } : {}),
+        name: usageLimitName(limit),
         kind: "no-reading",
         reason: townFuelRefreshText(limit.harness),
       });
@@ -402,4 +409,8 @@ export function townLimits(state: TownUsageState): readonly UsageLimit[] {
   return state.status === "ready" && Array.isArray(state.snapshot.limits)
     ? state.snapshot.limits
     : [];
+}
+
+function fuelKey(value: Pick<UsageLimit, "harness" | "folder">) {
+  return value.harness + "/" + (value.folder?.key ?? "");
 }

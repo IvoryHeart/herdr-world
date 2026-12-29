@@ -21,6 +21,7 @@ export type WorldLeafFacts = {
   /** Its title: an agent's name and harness ("reviewer · claude"), else its name. */
   title: string;
   agent_label?: string;
+  harness_folder?: { key: string; label: string };
   agent_name?: string;
   /** The harness title for its thread, from the terminal title. */
   terminal_title?: string;
@@ -77,6 +78,15 @@ export const WORLD_OBJECT_KINDS: readonly WorldObjectKind[] = [
  */
 export type WorldHostAuthority = {
   state: "ready" | "reconnecting" | "offline-stale";
+  /**
+   * While reconnecting: when World tries again by itself (epoch ms). Absent
+   * while an attempt is under way (openspec host-connection-state).
+   */
+  retry_at?: number;
+  /** Why the host is not ready, in the connection's own words. */
+  reason?: string;
+  /** The host is saved on World and Reconnect can try it at once. */
+  reconnect?: true;
   view_only?: string;
   actions?: Partial<Record<WorldObjectKind, WorldAction[]>>;
 };
@@ -344,6 +354,8 @@ export type HostLifecycle = {
   generation: number;
   snapshot_generation: number | null;
   runtime?: "herdr-core";
+  retry_at?: number;
+  error?: { message: string };
 };
 
 /** What World may do on a host now, from its connection's lifecycle. */
@@ -363,7 +375,19 @@ export function hostAuthority(host: HostLifecycle): WorldHostAuthority {
   // herdr-core: World starts, places and ends terminals there (coreControl),
   // while Chat uses its own core send route, without TUI authority.
   const viewOnly = ready && host.runtime === "herdr-core";
-  if (!ready) return { state };
+  if (!ready) {
+    // One published connection state for every view (#1869): when World
+    // tries again, why it is down, and that Reconnect can try it now.
+    const reason = host.error?.message.trim();
+    return {
+      state,
+      ...(state === "reconnecting" && host.retry_at !== undefined
+        ? { retry_at: host.retry_at }
+        : {}),
+      ...(reason ? { reason } : {}),
+      reconnect: true,
+    };
+  }
   const actions: Partial<Record<WorldObjectKind, WorldAction[]>> = {};
   for (const kind of WORLD_OBJECT_KINDS) {
     const capabilities = allowed(kind, ready, viewOnly);
@@ -398,11 +422,11 @@ export function publishedCapabilities(
  * nothing is actionable here until World publishes the host again.
  */
 export function unreachedAuthority(state: string): WorldHostAuthority {
-  return hostAuthority({
-    state,
-    actionable: false,
-    stale: true,
-    generation: 0,
-    snapshot_generation: null,
-  });
+  // This browser cannot reach World, so it cannot ask World to reconnect.
+  return {
+    state:
+      state === "connecting" || state === "reconnecting" || state === "stopping"
+        ? "reconnecting"
+        : "offline-stale",
+  };
 }

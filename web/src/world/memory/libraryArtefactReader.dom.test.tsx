@@ -163,6 +163,7 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
         projects: [
           { id: "w1", label: "Project Alpha", path: "/srv/example/alpha" },
         ],
+        room_projects: { w1: "w1" },
         agents: [],
         sources: [],
         entries: [],
@@ -299,6 +300,7 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
           ...target,
           observed_at: 0,
           projects: [],
+          room_projects: { w1: "w1" },
           agents: [],
           sources: [],
           entries: [],
