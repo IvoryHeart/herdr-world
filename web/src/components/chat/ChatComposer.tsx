@@ -28,6 +28,25 @@ export const chatComposerDraftKey = (
     fingerprint ?? null,
   ]);
 
+/** Retain selected files for explicit Retry on the same conversation.
+ * Drafts and acknowledged paths still belong to their runtime generation.
+ */
+export function chatAttachmentScope(
+  client: ConnectionClient,
+  pane: Pane,
+  fingerprint: string | null | undefined,
+) {
+  return fingerprint
+    ? JSON.stringify([
+        "chat-attachments",
+        client.connectionId,
+        pane.terminal_id,
+        pane.pane_id,
+        fingerprint,
+      ])
+    : chatComposerDraftKey(client, pane, fingerprint);
+}
+
 export function ChatComposer({
   client,
   pane,
@@ -59,6 +78,7 @@ export function ChatComposer({
   const keyRows = useMemo(() => (hasKeys ? chatKeyRows() : []), [hasKeys]);
   const composerRef = useRef<HTMLDivElement>(null);
   const draftKey = chatComposerDraftKey(client, pane, fingerprint);
+  const attachmentScope = chatAttachmentScope(client, pane, fingerprint);
   useEffect(() => {
     if (!active || !focusIntent) return;
     let cancelled = false;
@@ -85,6 +105,7 @@ export function ChatComposer({
         surface="chat"
         open={active}
         draftKey={draftKey}
+        attachmentScope={attachmentScope}
         paneId={pane.pane_id}
         recipient={recipient}
         agent={pane.agent}
