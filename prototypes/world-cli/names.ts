@@ -315,7 +315,7 @@ export function resolve(
         "usage",
         `${input} is a ${hit.kind}; this needs ${expect.map((k) => `${k}:`).join(" or ")}.`,
       );
-    return hit;
+    return withStale(hit, ctx);
   }
   const colon = input.indexOf(":");
   const kind = input.slice(0, colon);

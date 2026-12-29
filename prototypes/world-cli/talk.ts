@@ -35,9 +35,20 @@ function askThing(typed: string | undefined, ctx: Ctx, verb: string): Ask {
   return resolve(typed, ctx, ["ask"]).record as unknown as Ask;
 }
 
+/**
+ * The made-up answer. With offered options the answer is exactly one of them:
+ * the option the agent's usual reply mentions, else the first option.
+ */
 function simulatedAnswer(q: { to?: string; options?: string[] }): string {
-  if (q.to) return byId(q.to).answers;
-  return q.options?.[0] ?? "Yes.";
+  const said = q.to ? byId(q.to).answers : undefined;
+  if (q.options?.length) {
+    const lower = said?.toLowerCase() ?? "";
+    return (
+      q.options.find((o) => lower.includes(o.toLowerCase())) ??
+      (q.options[0] as string)
+    );
+  }
+  return said ?? "Yes.";
 }
 
 export function ask(rest: string[], ctx: Ctx): Reply {
@@ -213,10 +224,11 @@ export function ask(rest: string[], ctx: Ctx): Reply {
     `  [World question ask:${id} from ${short(agentThing(asker))}] ${question}${options ? ` (one of: ${options.join(", ")})` : ""}`,
     `  Answer with: herdr-world ask answer ask:${id} "TEXT"`,
   ];
-  if (wait)
-    lines.push(
-      `Answer from ${short(target)} (simulated): ${simulatedAnswer({ to: a.id, ...(options ? { options } : {}) })}`,
-    );
+  const answer = wait
+    ? simulatedAnswer({ to: a.id, ...(options ? { options } : {}) })
+    : undefined;
+  if (answer !== undefined)
+    lines.push(`Answer from ${short(target)} (simulated): ${answer}`);
   return {
     text: lines.join("\n"),
     result: {
@@ -224,7 +236,7 @@ export function ask(rest: string[], ctx: Ctx): Reply {
       to: short(target),
       recorded: true,
       delivered: true,
-      ...(wait ? { answer: a.answers } : {}),
+      ...(answer !== undefined ? { answer } : {}),
     },
   };
 }
