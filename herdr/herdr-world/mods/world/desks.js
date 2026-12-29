@@ -45,19 +45,25 @@ export const shows = (terminal, agent) =>
   agent.terminal === terminal || sits(at(terminal), agent);
 
 /**
- * Ends a helper, once the core says it still is one: a program put in its
- * place keeps its address and labels, and is not this view's to end.
+ * Whether this terminal still is a helper: a program put in its place keeps
+ * its address and labels, and is not this view's to end.
  */
-async function end(helper) {
-  const answer = await hc(["get", helper, "--json"]).catch(() => null);
-  const one = parse(answer?.stdout ?? "");
+function isHelper(one) {
   const [, , whose] = list(parse(one?.labels?.[HELPER] ?? ""));
   const runs = list(one?.argv);
-  if (whose && runs.includes("attach") && runs.includes(whose))
-    await hc(["kill", helper]).catch(() => null);
+  return Boolean(whose) && runs.includes("attach") && runs.includes(whose);
 }
-function endHelper(terminal) {
-  if (at(terminal)?.labels?.[HELPER]) end(terminal);
+/**
+ * Ends a helper. At once when this window sees it: closing a desk takes away
+ * the block that asked, and whatever it still waits for. Else the core is asked.
+ */
+async function end(terminal) {
+  let one = at(terminal);
+  if (!one) {
+    const answer = await hc(["get", terminal, "--json"]).catch(() => null);
+    one = parse(answer?.stdout ?? "");
+  }
+  if (isHelper(one)) await hc(["kill", terminal]).catch(() => null);
 }
 
 /** Whether these are the desks now: a moment later in `layout()`. */
@@ -66,7 +72,7 @@ function setDesks(list) {
   const next = withDesks(layout(), list);
   if (!next) return false;
   run("layout.set", { layout: next });
-  for (const one of before) if (!list.includes(one)) endHelper(one);
+  for (const one of before) if (!list.includes(one)) end(one);
   return true;
 }
 

@@ -290,11 +290,19 @@ async function block(role: string, more: object = {}) {
     await settle();
   };
   const draw = () => view.render().node as Node;
+  const press = (id: string) => find(draw(), id)!.clicks[0]!({}, cx);
   const click = async (id: string) => {
-    find(draw(), id)!.clicks[0]!({}, cx);
+    press(id);
     await settle();
   };
-  return { draw, click, opened, tick, text: () => words(draw()).join("\n") };
+  return {
+    draw,
+    press,
+    click,
+    opened,
+    tick,
+    text: () => words(draw()).join("\n"),
+  };
 }
 /** A window just opened on `place`, with nothing read yet. */
 function fresh(place: string, exec: typeof app.exec) {
@@ -560,8 +568,10 @@ test("a letter opens its agent's terminal here, whichever runtime has it", async
   // Its plate names the agent; Close ends the helper, and no other terminal.
   const plate = await block("plate", { terminal: helper });
   expect(plate.text()).toContain("Aspen");
-  await plate.click("close");
+  // Closing takes the plate away, so nothing it waits for later is done.
+  plate.press("close");
   expect(app.hc.at(-1)).toEqual(["kill", helper]);
+  await plate.tick();
   expect(office.openDesks(app.layout)).toEqual(["d2"]);
   await (await block("plate", { terminal: "d2" })).click("close");
   expect(app.hc).toHaveLength(2);
