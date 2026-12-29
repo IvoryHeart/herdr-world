@@ -1,3 +1,4 @@
+import { localWorldRequest } from "../http/local-world";
 import {
   SHIPYARD_LIMITS,
   shipyardRepository,
@@ -43,15 +44,14 @@ export const shipyardTransport: ShipyardTransport = async (
     url.password
   )
     throw new Error("Shipyard needs a plain loopback World URL");
-  const response = await fetch(url, {
+  const response = await localWorldRequest(url, endpoint.cert, {
     method: "POST",
     headers: {
       authorization: `Bearer ${endpoint.token}`,
       "content-type": "application/json",
     },
     body: JSON.stringify({ command, params }),
-    redirect: "error",
-    tls: { rejectUnauthorized: false },
+
     signal: AbortSignal.timeout(10_000),
   });
   const reply = (await response.json()) as Reply;

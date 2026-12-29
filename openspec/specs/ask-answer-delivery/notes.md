@@ -58,6 +58,7 @@
 - `server/src/config/data-paths.ts`
 - `server/src/config/data-paths.test.ts`
 - `server/src/world/ask-peers.ts`
+  HTTPS siblings publish their public leaf in the private expiring report. Missing or mismatched trust prevents forwarding. See `server/src/http/local-world.ts`.
 - `web/src/world/NeedsYouItem.tsx`
 - `server/src/service/world-ask-peers.test.ts`
 - `server/src/world/ask-peers.test.ts`
