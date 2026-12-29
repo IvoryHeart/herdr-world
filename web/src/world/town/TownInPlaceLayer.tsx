@@ -27,6 +27,7 @@ import {
   townInPlaceFrame,
   townInPlacePath,
   townInPlaceUpper,
+  townSheetKeep,
   TownInPlaceMotion,
   TownInPlaceState,
   type TownBox,
@@ -304,19 +305,14 @@ export class TownInPlaceController {
     this.moved();
   }
 
-  /**
-   * On a phone, the Close's room is above the building when its top is
-   * framed, else beside it (a focused floor of a tower: #1802).
-   */
-  private kept(frame: TownBox, building: TownBox, sheetOver = false) {
-    const { room, keep } = this;
-    // A place the sheet covers keeps its zoom; the sheet covers its foot.
-    const bottom = sheetOver ? keep.bottom : Math.max(this.below, keep.bottom);
-    const cover = sheetOver && this.below > 0 ? { cover: this.below } : {};
-    if (!room) return { ...keep, bottom, ...cover };
+  /** Phone: the Close's room is above a framed top, else beside (#1802). */
+  private kept(frame: TownBox, building: TownBox) {
+    const { room, keep, below } = this;
+    const base = townSheetKeep(keep, below, this.shape()?.shape.sheetOver);
+    if (!room) return base;
     return building.y0 >= frame.y0 - 0.5
-      ? { ...keep, top: keep.top + room.top, bottom, ...cover }
-      : { ...keep, right: keep.right + room.right, bottom, ...cover };
+      ? { ...base, top: keep.top + room.top }
+      : { ...base, right: keep.right + room.right };
   }
 
   /** After the open level changed: aim the motion and settle the camera. */
@@ -375,11 +371,7 @@ export class TownInPlaceController {
         frame,
         shape.artPixel,
         devicePixelRatio || 1,
-        this.kept(
-          frame,
-          townInPlaceBuilding(shape, open.level, aimed.part),
-          shape.sheetOver,
-        ),
+        this.kept(frame, townInPlaceBuilding(shape, open.level, aimed.part)),
       );
     } else camera.settleBack();
     renderer.invalidate("place");

@@ -543,3 +543,17 @@ export function townInPlaceScrollDrag(
   const to = from + (free > 0 ? (moved / free) * range : 0);
   return Math.min(range, Math.max(0, to));
 }
+
+/**
+ * The camera's keep for an open place over a phone's card sheet `below`
+ * pixels tall: most places stand above the sheet; a place with `sheetOver`
+ * keeps its zoom and lets the sheet cover its foot (#1918).
+ */
+export function townSheetKeep<K extends { bottom: number }>(
+  keep: K,
+  below: number,
+  sheetOver = false,
+): K & { cover?: number } {
+  if (sheetOver) return below > 0 ? { ...keep, cover: below } : keep;
+  return { ...keep, bottom: Math.max(below, keep.bottom) };
+}
