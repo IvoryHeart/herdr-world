@@ -82,7 +82,7 @@ export async function syncWorldIntegrations(
     }
   if (selector && !found) {
     context.error(
-      "Unknown folder. Run integration status to list discovered folders.",
+      "Unknown folder. Run integration status to list discovered folders, and pass its path or the key shown there.",
     );
     return EXIT_FAILURE;
   }

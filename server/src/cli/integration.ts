@@ -374,7 +374,7 @@ HERDR_WORLD_SKIP_INTEGRATIONS=1 skips sync. Uninstall stays removed until explic
     }
     if (folder && !matched)
       throw new UsageError(
-        "Unknown folder. Run integration status to list discovered folders.",
+        "Unknown folder. Run integration status to list discovered folders, and pass its path or the key shown there.",
       );
     if (!name && !folder) await herdrAppAction("status", context);
     return exit;

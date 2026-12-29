@@ -197,7 +197,10 @@ export function createLegacyConnectionRuntime(args: {
     shQuote,
   });
   const usage = createRuntimeUsage({
-    folderOptions: () => agentSessionFiles.folderCache?.options(),
+    // Keyed by this connection from the first read, as its harness folders
+    // are, so one login never shows under two folder keys (#1919).
+    folderOptions: () =>
+      agentSessionFiles.folderCache?.options() ?? { hostId: identity.id },
     host: sshUsageHost(config, remotePlatform, runBinaryProcessWithTimeout),
   });
   // These helper groups run Unix shell commands over SSH.
