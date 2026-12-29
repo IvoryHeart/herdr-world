@@ -343,3 +343,81 @@ test("skill guide changes require a version bump", () => {
   expect(WORLD_SKILL).toContain("World keeps a temporary copy");
   expect(WORLD_SKILL).toContain("Herdr pane or herdr-core terminal on");
 });
+
+test("discovers marked accounts, installs both taps and scopes removal and sync", async () => {
+  cli = createTestCli();
+  const roots = [
+    ".claude_work",
+    ".claude_personal",
+    ".claude_bak",
+    ".claude-code-router",
+    ".claude_old.2024",
+  ];
+  for (const name of roots) {
+    const root = join(cli.home, name);
+    mkdirSync(join(root, "projects"), { recursive: true });
+    writeFileSync(join(root, "settings.json"), "{}");
+  }
+  writeFileSync(join(cli.home, ".claude.json"), "{}");
+  const run = (...args: string[]) =>
+    runCli(["integration", ...args], cli.context);
+  expect(await run("install", "claude")).toBe(0);
+  const skill = (name: string) =>
+    existsSync(join(cli.home, name, "skills/herdr-world/SKILL.md"));
+  expect(roots.filter(skill)).toEqual(roots.slice(0, 2));
+  for (const root of roots.slice(0, 2))
+    expect(
+      readFileSync(join(cli.home, root, "settings.json"), "utf8"),
+    ).toContain("herdr-world-claude-tap");
+  cli.output.length = 0;
+  expect(await run("status", "claude")).toBe(0);
+  expect(cli.output).toHaveLength(2);
+  const key = cli.output
+    .find((row) => row.includes("work"))!
+    .match(/([a-f0-9]{12}) marker/)![1]!;
+  expect(await run("uninstall", "claude", "--folder", key)).toBe(0);
+  expect(await run("sync")).toBe(0);
+  expect(roots.filter(skill)).toEqual([".claude_personal"]);
+  expect(await run("install", "claude", "--folder", "~/.claude_work")).toBe(0);
+  expect(roots.filter(skill)).toEqual(roots.slice(0, 2));
+  expect(await run("install", "claude", "--folder", "~/.claude_bak")).toBe(2);
+});
+
+test("a harness opt-out covers future folders and a selected install restores just one", async () => {
+  cli = createTestCli();
+  const root = (name: string) => join(cli.home, name);
+  const skill = (name: string) => root(name + "/skills/herdr-world/SKILL.md");
+  const settings = (name: string) => root(name + "/settings.json");
+  const call = (...args: string[]) =>
+    runCli(["integration", ...args], cli.context);
+  mkdirSync(root(".claude"));
+  expect(await call("install", "claude")).toBe(0);
+  expect(await call("uninstall", "claude")).toBe(0);
+  for (const name of [".claude_work", ".claude_personal"]) {
+    mkdirSync(root(name + "/projects"), { recursive: true });
+    writeFileSync(settings(name), "{}");
+  }
+  expect(await call("sync")).toBe(0);
+  for (const name of [".claude_work", ".claude_personal"]) {
+    expect(existsSync(skill(name))).toBe(false);
+    expect(readFileSync(settings(name), "utf8")).toBe("{}");
+  }
+  expect(
+    await call("install", "claude", "--folder", root(".claude_work")),
+  ).toBe(0);
+  unlinkSync(skill(".claude_work"));
+  expect(await call("sync")).toBe(0);
+  expect(existsSync(skill(".claude_work"))).toBe(true);
+  expect(existsSync(skill(".claude"))).toBe(false);
+  expect(existsSync(skill(".claude_personal"))).toBe(false);
+  expect(await call("uninstall", "claude")).toBe(0);
+  expect(await call("sync")).toBe(0);
+  expect(existsSync(skill(".claude_work"))).toBe(false);
+  expect(await call("install", "claude")).toBe(0);
+  expect(await call("uninstall", "claude", "--folder", root(".claude"))).toBe(
+    0,
+  );
+  expect(await call("sync")).toBe(0);
+  expect(existsSync(skill(".claude"))).toBe(false);
+  expect(existsSync(skill(".claude_work"))).toBe(true);
+});

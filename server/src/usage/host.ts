@@ -56,6 +56,7 @@ export function createRuntimeUsage(args: {
   /** A remote host's runtime access; absent for this computer. */
   host?: UsageHost;
   collect?: typeof readHostUsage;
+  folderOptions?: () => import("./collector-types").FolderOptions | undefined;
 }) {
   const lifetime = new AbortController();
   const reader = args.collect ? null : usageReader(args.host);
@@ -156,6 +157,7 @@ export function createRuntimeUsage(args: {
         else if (session || path) bindings.push(binding);
       }
       const options: CollectorOptions = {
+        ...args.folderOptions?.(),
         now,
         files,
         codex_prefixes: [...prefixes],
