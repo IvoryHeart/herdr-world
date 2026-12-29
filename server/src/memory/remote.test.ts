@@ -16,7 +16,11 @@ import { dirname, join } from "node:path";
 import { coreTestHost, shTestHost } from "../host-access/testing/hosts";
 import type { HostShell } from "../host-access/host";
 import { localMemoryFiles, remoteMemoryFiles } from "./files";
-import { libraryCases, type LibraryHostFixture } from "./library.cases";
+import {
+  libraryCases,
+  prepareLibraryCases,
+  type LibraryHostFixture,
+} from "./library.cases";
 
 const cleanup: string[] = [];
 afterEach(() => {
@@ -83,15 +87,25 @@ describe("the Library on every route", () => {
     );
   });
 
-  test.each(["File exists", "Already exists"])(
-    "a Herdr-TUI-only host: one plain quoted command per fact (%s)",
-    async (message) => {
+  // Each scenario starts from a fresh host folder, as the live host checks do
+  // (`host-access/*-library-*.live.test.ts`), so one slow spawn route cannot
+  // push the whole journey past the test limit.
+  const scenarios = ["read", "update", "create", "remove"] as const;
+  const messages = ["File exists", "Already exists"];
+  const matrix = scenarios.flatMap((scenario) =>
+    messages.map((message) => [scenario, message] as const),
+  );
+
+  test.each(matrix)(
+    "a Herdr-TUI-only host: one plain quoted command per fact (%s, %s)",
+    async (scenario, message) => {
       const host = hostFolder();
       const remote = shTestHost({ HOME: join(host.root, "home") });
-      await libraryCases(
+      const cases = await prepareLibraryCases(
         remoteMemoryFiles(existenceMessage(remote.shell, message)),
         host,
       );
+      await cases[scenario]();
       expect(remote.lines.length).toBeGreaterThan(0);
       for (const line of remote.lines) {
         expect(line).not.toContain("\n");
@@ -103,15 +117,16 @@ describe("the Library on every route", () => {
     },
   );
 
-  test.each(["File exists", "Already exists"])(
-    "a herdr-core host: file.read, file.write and argv machine.exec (%s)",
-    async (message) => {
+  test.each(matrix)(
+    "a herdr-core host: file.read, file.write and argv machine.exec (%s, %s)",
+    async (scenario, message) => {
       const host = hostFolder();
       const remote = coreTestHost({ HOME: join(host.root, "home") });
-      await libraryCases(
+      const cases = await prepareLibraryCases(
         remoteMemoryFiles(existenceMessage(remote.shell, message)),
         host,
       );
+      await cases[scenario]();
       expect(remote.argvs.length).toBeGreaterThan(0);
       for (const argv of remote.argvs) {
         expect(["sh", "bash", "python3", "python"]).not.toContain(argv[0]);
