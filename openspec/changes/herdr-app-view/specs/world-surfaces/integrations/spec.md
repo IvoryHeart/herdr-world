@@ -54,6 +54,16 @@ World SHALL ship a view for the Herdr desktop app that shows World's town, Offic
 - **WHEN** World answered once and then stops answering
 - **THEN** every building and every open desk's plate keeps what World last said for as long as it is stopped, marked with how long ago World stopped answering and a Start World button
 
+#### Scenario: A runtime World cannot reach
+
+- **WHEN** World cannot reach one runtime of a building while another of it answers, as when the Herdr TUI stops while herdr-core runs
+- **THEN** that runtime's rooms are marked not reachable and counted so on the building, and an open desk whose terminal ends with it is put away with a word saying so
+
+#### Scenario: A narrow window
+
+- **WHEN** the Office floor is narrow, as with four desks open in a window 900 by 640
+- **THEN** reception's carpet ends inside the floor and still shows someone waiting, the rest as a number
+
 #### Scenario: An older World
 
 - **WHEN** the World it reads does not publish what the view is drawn from

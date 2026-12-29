@@ -148,4 +148,4 @@ for file in $owned; do
   among "$file" "$files" || rm -f "$file"
 done
 mv -f "$stage/$marker" "$marker"
-echo "Installed. In the Herdr app, press ctrl-shift-l until World shows."
+echo "Installed. In the Herdr app, press ctrl-shift-l until World shows; Herdr's own layouts come first."

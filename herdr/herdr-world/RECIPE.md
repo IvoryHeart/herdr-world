@@ -33,10 +33,14 @@ it comes from
   needs you. Offices wear their machine's color.
 - **Office:** World's buildings, below each other: one per machine, or per runtime
   when World groups them so.
-  - The roof has the building's name and "7 agents in 3 rooms".
+  - The roof has the building's name and "7 agents in 3 rooms". Rooms of a runtime
+    World cannot reach now (the Herdr TUI stopped while the core runs) stay as
+    World last saw them, paler, with "not reachable"; the roof adds "; 2 not
+    reachable, as World last saw them" and the town's building ", 2 not reachable".
   - Reception: a wall with windows, a counter, and a red carpet `#b44a3f` where
     blocked agents (`!`) and then finished ones (`✓`) stand in World's order.
-    Those that do not fit are a number, "+14".
+    Those that do not fit are a number, "+14". The carpet always ends inside the
+    floor: on a narrow one it moves left over the counter, so someone still shows.
   - Rooms on a plank floor, in the room's own color, rooms with agents first. Each
     desk is the person, a laptop, the name, and what the agent is doing. Plain
     terminals are small chips under the desks; a chip whose terminal asked
@@ -83,7 +87,8 @@ it comes from
 - **Click an agent anywhere** (a desk, a visitor, a chip, a letter in the Post
   office, a reader in the Library, a row in the City hall): its live terminal opens
   beside the Office floor and takes the keyboard. A seventh desk replaces the one
-  opened first.
+  opened first. A desk whose terminal ends (its program or its runtime stopped,
+  as the Herdr TUI's agents' viewers do with it) is put away with a word saying so.
 - **An agent in the Herdr TUI** opens the same way. The TUI shows a terminal to one
   such window at a time, so the desk takes it from World's page, and World's page can
   take it back; the desk then closes. The agent keeps working either way.

@@ -131,6 +131,8 @@ export function office(result, cores = {}) {
           generation: runtime.connection_generation,
           id: room.workspace_id,
           name: text(room.name) || text(room.label),
+          // World cannot reach its runtime now: this is what it last saw.
+          current: runtime.current === true,
           carpet: chosen ? null : CARPETS[hash(roomKey) % CARPETS.length],
           colour: COLOURS[own],
           agents,
@@ -146,6 +148,10 @@ export function office(result, cores = {}) {
       key: building.key,
       name: text(building.label),
       live: runtimes.some((one) => one.current),
+      // Its rooms World cannot reach now, while others of it answer.
+      away: rooms.filter(
+        (room) => !room.current && (room.agents.length || room.shells.length),
+      ).length,
       theme: themeOf(building),
       // Rooms with people first, then those with only terminals, each in
       // World's order.

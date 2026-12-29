@@ -13,7 +13,7 @@
 - [x] Keep the town's arrangement in one shared list, lay browser Town out by it, publish it in `ls` and stand the view's buildings by it.
 - [x] Give every building a link to its page of World's Settings, with `open settings <place>` owning which page that is.
 - [x] Update the integration guide, the README, the recipe and the capability notes.
-- [x] Fix forward from the 0.4.1 end-to-end test: install again after an uninstall of a view the app ran, a way back to this computer's World when the chosen machine is gone, and a letter with its age for every question World counts (`ls` lists `asks`).
+- [x] Fix forward from the 0.4.1 end-to-end test: install again after an uninstall of a view the app ran, a way back to this computer's World when the chosen machine is gone, and a letter with its age for every question World counts (`ls` lists `asks`), the last view kept while World is stopped, rooms of an unreachable runtime marked, and a carpet that fits a narrow window.
 
 ## Acceptance
 

@@ -31,6 +31,31 @@ const COUNTER = 250;
 const LOUNGE = 200;
 const CELL = 140;
 
+/** Where reception's carpet begins, right of the counter. */
+const CARPET_LEFT = 232;
+/** The carpet's border and padding, and room for the "+N" of the rest. */
+const CARPET_FRAME = 26;
+const CARPET_MORE = 36;
+
+/**
+ * Where reception's carpet begins and how wide it may be on a floor this
+ * wide, so it ends inside it, and how many of `queued` visitors stand on it;
+ * the rest are "+N". On a narrow floor it moves left over the counter, so
+ * someone still shows.
+ */
+export function carpetFor(width, queued) {
+  const one = CARPET_FRAME + VISITOR + (queued > 1 ? CARPET_MORE : 0);
+  const left = Math.max(
+    14,
+    Math.min(CARPET_LEFT, width - 14 - (queued ? one : 240)),
+  );
+  const room = Math.max(0, width - left - 14);
+  const fit = (space) => Math.max(0, Math.floor(space / VISITOR));
+  const all = fit(room - CARPET_FRAME);
+  const shown = queued <= all ? queued : fit(room - CARPET_FRAME - CARPET_MORE);
+  return { left, room, shown };
+}
+
 export const MOODS = {
   blocked: { bubble: "b-blocked", colour: "#ffb45c", word: "blocked" },
   ask: { bubble: "b-ask", colour: "#8fb0ea", word: "has a question" },
@@ -122,7 +147,7 @@ export class Office {
               .text_color(C.text)
               .child(
                 host.live
-                  ? `${people} ${people === 1 ? "agent" : "agents"} in ${host.rooms.length} ${host.rooms.length === 1 ? "room" : "rooms"}`
+                  ? `${people} ${people === 1 ? "agent" : "agents"} in ${host.rooms.length} ${host.rooms.length === 1 ? "room" : "rooms"}${host.away ? `; ${host.away} not reachable, as World last saw them` : ""}`
                   : "not reachable; this is what World last saw",
               ),
           ),
@@ -149,7 +174,7 @@ export class Office {
               .items_start()
               .p(14)
               .gap(14)
-              .children(host.rooms.map((room) => this.room(room))),
+              .children(host.rooms.map((room) => this.room(room, host.live))),
           ),
       )
       .when(!host.live, (el) => el.opacity(0.6));
@@ -159,7 +184,8 @@ export class Office {
   reception(host, theme) {
     // Who fits on the carpet; the rest are a number at its end.
     const room = this.width - COUNTER - 80;
-    const shown = host.queue.slice(0, Math.max(2, Math.floor(room / VISITOR)));
+    const carpet = carpetFor(this.width, host.queue.length);
+    const shown = host.queue.slice(0, carpet.shown);
     const more = host.queue.length - shown.length;
     const lounge = room - Math.max(3, shown.length) * VISITOR > LOUNGE;
     return div()
@@ -189,10 +215,12 @@ export class Office {
       .child(
         h_flex()
           .absolute()
-          .left(232)
+          .left(carpet.left)
           .top(78)
           .h(90)
-          .min_w(Math.min(240, this.width - COUNTER - 40))
+          .min_w(Math.min(240, carpet.room))
+          .max_w(carpet.room)
+          .overflow_hidden()
           .px(10)
           .gap(2)
           .bg("#b44a3f")
@@ -253,84 +281,97 @@ export class Office {
       );
   }
 
-  room(room) {
+  room(room, live = true) {
     const carpet = room.carpet ?? shade(room.colour, -0.38);
     const columns = Math.min(Math.max(room.agents.length, 2), 12);
     const urgent =
       room.agents.filter(
         (agent) => agent.mood === "blocked" || agent.mood === "ask",
       ).length + room.shells.filter((one) => one.asks).length;
-    return v_flex()
-      .flex_none()
-      .max_w_full()
-      .w(columns * CELL + 36)
-      .bg(carpet)
-      .border(6)
-      .border_color(shade(carpet, -0.3))
-      .rounded(2)
-      .shadow_sm()
-      .child(
-        v_flex()
-          .m(4)
-          .p(6)
-          .gap(4)
-          .border(2)
-          .border_color(shade(carpet, 0.26))
-          .child(
-            h_flex()
-              .id(`room-${room.key}`)
-              .self_start()
-              .max_w_full()
-              .px(10)
-              .py(4)
-              .gap(8)
-              .items_center()
-              .rounded(2)
-              .bg("#5a3d28")
-              .border(2)
-              .border_color("#2a1c12")
-              .cursor_pointer()
-              .hover((s) => s.bg("#7a5536"))
-              .tooltip("Open this room's desks")
-              .on_click((_event, cx) => openRoom(room, cx))
-              .child(
-                div()
-                  .truncate()
-                  .text_size(12)
-                  .font_semibold()
-                  .text_color(C.cream)
-                  .child(room.name),
-              )
-              .when(urgent > 0, (el) =>
-                el.child(
+    return (
+      v_flex()
+        .flex_none()
+        .max_w_full()
+        .w(columns * CELL + 36)
+        .bg(carpet)
+        .border(6)
+        .border_color(shade(carpet, -0.3))
+        .rounded(2)
+        .shadow_sm()
+        .child(
+          v_flex()
+            .m(4)
+            .p(6)
+            .gap(4)
+            .border(2)
+            .border_color(shade(carpet, 0.26))
+            .child(
+              h_flex()
+                .id(`room-${room.key}`)
+                .self_start()
+                .max_w_full()
+                .px(10)
+                .py(4)
+                .gap(8)
+                .items_center()
+                .rounded(2)
+                .bg("#5a3d28")
+                .border(2)
+                .border_color("#2a1c12")
+                .cursor_pointer()
+                .hover((s) => s.bg("#7a5536"))
+                .tooltip("Open this room's desks")
+                .on_click((_event, cx) => openRoom(room, cx))
+                .child(
                   div()
-                    .flex_none()
+                    .truncate()
                     .text_size(12)
                     .font_semibold()
-                    .text_color(C.gold)
-                    .child(`!${urgent}`),
+                    .text_color(C.cream)
+                    .child(room.name),
+                )
+                .when(urgent > 0, (el) =>
+                  el.child(
+                    div()
+                      .flex_none()
+                      .text_size(12)
+                      .font_semibold()
+                      .text_color(C.gold)
+                      .child(`!${urgent}`),
+                  ),
+                )
+                .when(!room.current, (el) =>
+                  el.child(
+                    div()
+                      .flex_none()
+                      .text_size(11)
+                      .text_color(C.dim)
+                      .child("not reachable"),
+                  ),
                 ),
+            )
+            .when(room.agents.length > 0, (el) =>
+              el.child(
+                h_flex()
+                  .w_full()
+                  .flex_wrap()
+                  .children(room.agents.map((agent) => this.desk(agent))),
               ),
-          )
-          .when(room.agents.length > 0, (el) =>
-            el.child(
-              h_flex()
-                .w_full()
-                .flex_wrap()
-                .children(room.agents.map((agent) => this.desk(agent))),
+            )
+            .when(room.shells.length > 0, (el) =>
+              el.child(
+                h_flex()
+                  .w_full()
+                  .flex_wrap()
+                  .gap(6)
+                  .pt(2)
+                  .children(room.shells.map((one) => this.shell(one, carpet))),
+              ),
             ),
-          )
-          .when(room.shells.length > 0, (el) =>
-            el.child(
-              h_flex()
-                .w_full()
-                .flex_wrap()
-                .gap(6)
-                .pt(2)
-                .children(room.shells.map((one) => this.shell(one, carpet))),
-            ),
-          ),
-      );
+        )
+        // A room World cannot reach while its building answers: as last seen.
+        .when(live && !room.current, (el) => el.opacity(0.6))
+    );
   }
 
   /** A desk: its chair, its person, the table and the laptop on it. */

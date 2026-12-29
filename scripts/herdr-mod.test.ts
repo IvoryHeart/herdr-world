@@ -1523,6 +1523,61 @@ test("an open desk's plate says World is not answering when it never did", async
   expect(plate.text()).not.toContain("does not list");
 });
 
+test("rooms of a runtime World cannot reach are marked, and a desk that ends says so", async () => {
+  // The Herdr TUI stopped while the core beside it runs: World keeps its
+  // rooms as last seen, and says its runtime is not current.
+  const world: any = demoWorld(NOW);
+  const tui = structuredClone(world.groups[0].runtimes[0]);
+  Object.assign(tui, {
+    connection_id: "demo-tui",
+    runtime: "herdr",
+    current: false,
+  });
+  tui.workspaces = [structuredClone(tui.workspaces[0])];
+  tui.workspaces[0].workspace_id = "tui-room";
+  world.groups[0].runtimes.push(tui);
+  world.town.buildings[0].connection_ids.push("demo-tui");
+  const [laptop] = office.office(world).hosts;
+  expect([laptop.live, laptop.away]).toEqual([true, 1]);
+  fresh("office", async (_program, args) =>
+    args[0] === "ls" ? said({ ok: true, result: world }) : said({}),
+  );
+  const floor = await block("office");
+  expect(floor.text()).toContain("in 4 rooms; 1 not reachable");
+  expect(floor.text()).toContain("not reachable");
+  feeds.show("town");
+  expect((await block("town")).text()).toContain(", 1 not reachable");
+  // Its open desk's viewer ends with it: the desk goes with a word.
+  app.terminals = [{ address: "d1" }, { address: "d6" }];
+  const sign = await block("sign");
+  app.layout = office.withDesks(app.layout, ["d1"]);
+  app.told = [];
+  await sign.tick();
+  expect(app.told).toEqual([]);
+  app.terminals = [{ address: "d6" }];
+  await sign.tick();
+  expect(office.openDesks(app.layout)).toEqual([]);
+  expect(app.told.join()).toContain("Its terminal ended");
+});
+
+test("reception's carpet ends inside a narrow Office, and still shows someone", async () => {
+  const { carpetFor } = await load("office.js");
+  // 900 by 640 with four desks open leaves the floor about 280 px wide.
+  for (const width of [200, 280, 400, 520, 700, 1200, 1600])
+    for (const queued of [0, 1, 2, 3, 9]) {
+      const { left, room, shown } = carpetFor(width, queued);
+      expect(left).toBeGreaterThanOrEqual(14);
+      expect(left + room).toBeLessThanOrEqual(width - 14);
+      // A visitor is 84 px; the frame 26 px, and "+N" 36 px more.
+      const rest = queued > shown ? 36 : 0;
+      expect(shown * 84 + 26 + rest).toBeLessThanOrEqual(room);
+      expect(shown).toBeLessThanOrEqual(queued);
+      if (queued) expect(shown).toBeGreaterThan(0);
+    }
+  // A wide floor keeps the carpet right of the counter, with everyone on it.
+  expect(carpetFor(1200, 3)).toMatchObject({ left: 232, shown: 3 });
+});
+
 test("a building whose command this World lacks says so, and the rest stay", async () => {
   fresh("university", async (_program, args) =>
     args[0] === "ls" || args[0] === "--version"
