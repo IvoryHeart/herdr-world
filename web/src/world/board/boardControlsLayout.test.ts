@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { boardControlsLayout, type BoardControl } from "./boardControlsLayout";
+import {
+  boardControlsClearance,
+  boardControlsLayout,
+  type BoardControl,
+} from "./boardControlsLayout";
 
 const widths: Record<BoardControl, number> = {
   work: 72,
@@ -103,4 +107,42 @@ test("every action remains reachable exactly once and the single row fits every 
         expect(occupied).toBeLessThanOrEqual(available);
         if (!count) expect(result.overflow).toContain("home");
       }
+});
+
+const box = (left: number, right: number, top: number, bottom: number) => ({
+  left,
+  right,
+  top,
+  bottom,
+});
+
+test("on a phone the row fills the width right of the Zen corner (#1918)", () => {
+  // A 390 px phone: the row spans 12–378; the views button and Needs you
+  // stand in its band at the left.
+  const row = box(12, 378, 776, 830);
+  const corner = [box(12, 64, 778, 830), box(72, 180, 786, 820)];
+  expect(boardControlsClearance(row, corner, 126, 12)).toEqual({
+    reserve: 180,
+    lift: 0,
+  });
+});
+
+test("the row rises above floats it can't fit Work and the menu beside (#1918)", () => {
+  // The bin's dock centred on a phone leaves less than Work and the menu.
+  const row = box(12, 378, 700, 754);
+  const dock = box(110, 280, 706, 750);
+  expect(boardControlsClearance(row, [dock], 126, 12)).toEqual({
+    reserve: 0,
+    lift: 754 - 706 + 12,
+  });
+  // A float above the risen row lifts it again; a float elsewhere takes
+  // nothing.
+  const higher = box(100, 300, 640, 690);
+  expect(boardControlsClearance(row, [dock, higher], 126, 12)).toEqual({
+    reserve: 0,
+    lift: 754 - 640 + 12,
+  });
+  expect(
+    boardControlsClearance(row, [box(100, 300, 100, 140)], 126, 12),
+  ).toEqual({ reserve: 0, lift: 0 });
 });
