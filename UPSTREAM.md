@@ -18,6 +18,9 @@ Current synchronization points:
   [DOMPurify 3.4.17](https://github.com/powerfooI/roamgate/commit/2c67731651ade2592c798687636cd0a486547fb4)
   and [undici 8.12.3](https://github.com/powerfooI/roamgate/commit/f428337b9ed6b85687d030a60a03adfab32651d8),
   are now inside the recorded source range.
+- Selective ports derived from Roamgate [#591](https://github.com/powerfooI/roamgate/pull/591) (`37f435d920b43b06a69cfb1d2fd63e88271322bf`, fork selection),
+  [#595](https://github.com/powerfooI/roamgate/pull/595) (`c440f2769544c69b93bea14c44ed6968a43822cf`, forge host guard only),
+  [#602](https://github.com/powerfooI/roamgate/pull/602) (`32a8b1874414d9f433c07314d5649c12421fe578`, repository settings).
 - Herdr compatibility: Herdr 0.9.5, terminal protocol 22. Windows SSH hosts
   additionally require a running Herdr 0.9.1+ session and Windows PowerShell.
 - herdr-core: compatible with 0.1.22 (protocol generation 1), also verified

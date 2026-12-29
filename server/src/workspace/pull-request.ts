@@ -1,3 +1,4 @@
+import { forgeEnvironment, forgeGuard } from "./forge-environment";
 import type {
   PullRequest,
   PullRequestStatus,
@@ -37,6 +38,76 @@ export function parseReviewRemote(
   } catch {
     return null;
   }
+}
+
+export const REVIEW_TRACKING_FORMAT =
+  "--format=%(refname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(push:remotename)%00%(push:remoteref)";
+export function reviewSource(
+  output: string,
+  branch: string,
+  tracking: string,
+  override?: unknown,
+) {
+  const branchRef = `refs/heads/${branch}`;
+  const remotes: ReviewRemote[] = [];
+  const pushes = new Map<string, ReviewRemote | null>();
+  const fetches = new Map<string, ReviewRemote | null>();
+  for (const line of output.split(/\r?\n/)) {
+    const match = line.match(/^(\S+)\s+(.+)\s+\((fetch|push)\)$/);
+    if (!match) continue;
+    const name = match[1]!;
+    const entries = match[3] === "push" ? pushes : fetches;
+    entries.set(
+      name,
+      entries.has(name) ? null : parseReviewRemote(name, match[2]!),
+    );
+  }
+  for (const name of new Set([...fetches.keys(), ...pushes.keys()])) {
+    const remote = pushes.has(name) ? pushes.get(name) : fetches.get(name);
+    if (remote) remotes.push(remote);
+  }
+  const upstream = tracking
+    .split(/\r?\n/)
+    .map((line) => line.split("\0"))
+    .find(([ref]) => ref === branchRef);
+  // Git resolves branch.pushRemote and remote.pushDefault, including
+  // triangular branches which track the parent but push to a fork.
+  const named = (name: unknown) =>
+    remotes.find((remote) => remote.name === name);
+  const refs = new Set(
+    tracking.split(/\r?\n/).map((line) => line.split("\0")[0]),
+  );
+  const published = remotes.filter((remote) =>
+    refs.has(`refs/remotes/${remote.name}/${branch}`),
+  );
+  const pushed = named(upstream?.[3]);
+  const tracked = named(upstream?.[1]);
+  const selected =
+    typeof override === "string"
+      ? named(override)
+      : upstream?.[3]
+        ? pushed
+        : published.length === 1
+          ? published[0]
+          : (tracked ??
+            named("origin") ??
+            (remotes.length === 1 ? remotes[0] : undefined));
+  if (!selected) return { remotes, fetches, selected: null };
+
+  const target = fetches.get(upstream?.[1] ?? "");
+  const sameProject =
+    target?.repository === selected.repository &&
+    target?.host === selected.host;
+  const ref =
+    pushed === selected && upstream?.[4]
+      ? upstream[4]
+      : sameProject && tracked === selected && !published.includes(selected)
+        ? upstream?.[2]
+        : undefined;
+  const sourceBranch = ref?.startsWith("refs/heads/")
+    ? ref.slice("refs/heads/".length)
+    : branch;
+  return { remotes, fetches, selected, sourceBranch, sameProject, target };
 }
 
 function object(value: unknown): Record<string, any> {
@@ -119,11 +190,13 @@ export async function readPullRequestStatus(
   };
   const deadline = Date.now() + 55_000;
   async function run(argv: string[]) {
+    const index = argv.indexOf("--hostname");
+    const host = index < 0 ? undefined : argv[index + 1];
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw new Error("Request timed out");
     const timeout = Math.min(15_000, remaining);
     if (context.host) {
-      const command = `cd ${context.shQuote(context.root)} && GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0 NO_COLOR=1 ${argv.map(context.shQuote).join(" ")}`;
+      const command = `${forgeGuard(host, context.shQuote)} cd ${context.shQuote(context.root)} && GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0 NO_COLOR=1 ${argv.map(context.shQuote).join(" ")}`;
       return context.runProcessWithCodeTimeout(
         sshCommandArgv(context.host, command),
         timeout,
@@ -133,7 +206,7 @@ export async function readPullRequestStatus(
       return await context.runProcessWithCodeTimeout(argv, timeout, {
         cwd: context.root,
         env: {
-          ...process.env,
+          ...forgeEnvironment(host),
           GH_PROMPT_DISABLED: "1",
           GIT_TERMINAL_PROMPT: "0",
           NO_COLOR: "1",
@@ -251,43 +324,31 @@ export async function readPullRequestStatus(
       );
     const remotes = await run(["git", "remote", "-v"]);
     if (remotes.code !== 0) throw new Error("Cannot read remotes");
-    for (const line of remotes.stdout.split(/\r?\n/)) {
-      const match = line.match(/^(\S+)\s+(.+)\s+\(fetch\)$/);
-      if (!match) continue;
-      const remote = parseReviewRemote(match[1], match[2]);
-      if (remote) result.remotes.push(remote);
-    }
+    const branchRef = `refs/heads/${result.branch}`;
+    const tracking = await run([
+      "git",
+      "for-each-ref",
+      REVIEW_TRACKING_FORMAT,
+      branchRef,
+      `refs/remotes/*/${result.branch}`,
+    ]);
+    if (tracking.code !== 0) throw new Error("Cannot read upstream branch");
+    const source = reviewSource(
+      remotes.stdout,
+      result.branch,
+      tracking.stdout,
+      params.remote,
+    );
+    result.remotes = source.remotes;
     if (!result.remotes.length)
       return finish("unsupported", "No supported network remote found.");
-    const selected =
-      typeof params.remote === "string"
-        ? result.remotes.find((r) => r.name === params.remote)
-        : (result.remotes.find((r) => r.name === "origin") ??
-          (result.remotes.length === 1 ? result.remotes[0] : undefined));
+    const { selected, sourceBranch, target, sameProject } = source;
     if (!selected)
       return finish(
         "select_remote",
         "Select the source repository remote to resolve this branch.",
       );
     result.remote = selected.name;
-    const branchRef = `refs/heads/${result.branch}`;
-    const tracking = await run([
-      "git",
-      "for-each-ref",
-      "--format=%(refname)%00%(upstream:remotename)%00%(upstream:remoteref)",
-      branchRef,
-    ]);
-    if (tracking.code !== 0) throw new Error("Cannot read upstream branch");
-    const upstream = tracking.stdout
-      .split(/\r?\n/)
-      .map((line) => line.split("\0"))
-      .find(([ref]) => ref === branchRef);
-    // A checkout may use a local alias (e.g. pr-299). Only its selected
-    // remote's upstream identifies the provider-side source branch.
-    const sourceBranch =
-      upstream?.[1] === selected.name && upstream[2]?.startsWith("refs/heads/")
-        ? upstream[2].slice("refs/heads/".length)
-        : result.branch;
     let provider: ReviewProvider | undefined =
       selected.host === "github.com"
         ? "github"
@@ -382,6 +443,8 @@ export async function readPullRequestStatus(
       const repositories = [sourceRepository];
       if (repo.fork && repo.parent?.full_name)
         repositories.push(text(repo.parent.full_name));
+      if (target?.host === selected.host && !sameProject)
+        repositories.push(target.repository);
       for (const repository of new Set(repositories)) {
         const query = new URLSearchParams({
           state: "all",
@@ -420,9 +483,15 @@ export async function readPullRequestStatus(
         await api(`projects/${encodeURIComponent(selected.repository)}`),
       );
       const sourceId = number(repo.id);
-      const projects = [sourceId];
+      const projects: (string | number)[] = [sourceId];
       if (repo.forked_from_project?.id)
         projects.push(number(repo.forked_from_project.id));
+      if (
+        target?.host === selected.host &&
+        !sameProject &&
+        !repo.forked_from_project?.id
+      )
+        projects.push(encodeURIComponent(target.repository));
       for (const project of new Set(projects)) {
         const query = new URLSearchParams({
           scope: "all",
