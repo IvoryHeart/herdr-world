@@ -1,3 +1,4 @@
+import { systemClock } from "../service/clock";
 import {
   existsSync,
   lstatSync,
@@ -113,6 +114,7 @@ export function createSshMaster(args: {
   let starting: Promise<boolean> | null = null;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
+  let recycleAfter = 0;
   let stopTask: Promise<void> | null = null;
 
   async function isAlive(wait: SshSessionWait = {}): Promise<boolean> {
@@ -220,6 +222,24 @@ export function createSshMaster(args: {
       controlPath: args.controlPath,
       isListening: () => proc === child && exists(args.controlPath),
       isAlive,
+      recycle() {
+        const now = systemClock.monotonic();
+        if (stopped || readyProc !== child || now < recycleAfter) return;
+        recycleAfter = now + 60000;
+        // No process is killed with a live session. The normal exit handler
+        // restarts this exact runtime unless it was disconnected meanwhile.
+        void muxSessionsIdle(args.controlPath)
+          .then(async () => {
+            if (stopped || readyProc !== child) return;
+            unregisterSshMaster(owner);
+            readyProc = null;
+            await drain(child);
+            if (!stopped && proc === child) await stopProcess(child);
+          })
+          .catch(() =>
+            logger.warn("SSH master recycle failed", { connection }),
+          );
+      },
     });
     logger.debug("SSH command master ready", { connection });
     return true;

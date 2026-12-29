@@ -1,4 +1,5 @@
 /** Chat's files through this generation's runtime; every command is one argv. */
+import { sessionStatBatch } from "./session-stat-batch";
 import { createHash } from "node:crypto";
 import { posix as path } from "node:path";
 import { hostFacts } from "../host-access/facts";
@@ -47,6 +48,7 @@ export function runtimeSessionFiles(args: {
   > {
   const { shell } = args;
   const facts = hostFacts(shell);
+  const stat = sessionStatBatch(facts.stat);
   const run = async (
     argv: string[],
     timeout = READ_TIMEOUT,
@@ -84,9 +86,12 @@ export function runtimeSessionFiles(args: {
           changeToken: digest(Buffer.from(text)),
         };
       }
-      const real = await facts.real(candidate);
-      if (!real) continue;
-      const info = (await facts.stat([real])).get(real);
+      let info = await stat(candidate);
+      if (info?.kind === "link") {
+        const real = await facts.real(candidate);
+        if (!real) continue;
+        info = await stat(real);
+      }
       if (info?.kind === "file") return metadata(candidate, info);
     }
     return null;
