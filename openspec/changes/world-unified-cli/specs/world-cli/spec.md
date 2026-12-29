@@ -6,7 +6,7 @@ Every command that acts on a thing SHALL take its name as `kind:name[@host]`,
 or `@me` for the verified caller, and `ls` SHALL print names in that form.
 `name` SHALL be the published name or the permanent ID; `@host` SHALL be the
 label of a connection World holds, only for things on one computer. World
-SHALL accept the canonical URI as input, SHALL NOT accept another short form,
+SHALL accept a canonical locator as input, SHALL NOT accept another short form,
 and SHALL refuse `@me` from an unverified caller.
 
 #### Scenario: Host optional when unique
@@ -24,19 +24,24 @@ and SHALL refuse `@me` from an unverified caller.
 - **WHEN** a caller names `group:reviewers@mac`
 - **THEN** World SHALL exit 2 saying groups are not on one host
 
-### Requirement: Canonical names and the mapping
+### Requirement: Canonical locators and the mapping
 
-World SHALL store canonical names only. An agent's SHALL be its agent URI,
-`agent://w-<world>.world.internal/a-<id>`, holding only its home World and
-permanent ID. Short to canonical SHALL resolve the name on the labelled
-connection (or all of them); canonical to short SHALL print the current name,
-adding `@host` only when needed, else the ID. A host label SHALL never carry
-a hostname, address, SSH alias or user name.
+Records SHALL keep canonical locators, never short names: an agent's agent
+URI, and for every other kind the locator its source of record gives it
+(design.md's table), with no scheme of World's own. Short to canonical SHALL
+resolve on the labelled connection or all; canonical to short SHALL print
+the current name, with `@host` only when needed, else the ID. A host label
+SHALL never carry a hostname, address, SSH alias or user name.
 
 #### Scenario: Short to canonical and back
 
 - **WHEN** a caller runs `show agent:builder@mac --json` and one agent named `builder` runs on the connection labelled `mac`
 - **THEN** the reply SHALL carry that agent's `agent://w-<world>.world.internal/a-<id>` URI, and printing that URI back SHALL give `agent:builder` when the name is unique in this World and `agent:builder@mac` otherwise
+
+#### Scenario: A pull request by its forge URL
+
+- **WHEN** a caller runs `set @me pr=pr:herdr-world#12` and later `show @me --json`
+- **THEN** World SHALL record the pull request's forge URL, print it as `pr:herdr-world#12`, and accept the forge URL itself in place of the short form
 
 #### Scenario: Records survive a rename
 
@@ -46,7 +51,7 @@ a hostname, address, SSH alias or user name.
 ### Requirement: Ambiguous and missing names are refused, never guessed
 
 A short name that matches several things SHALL exit 3 and list every match in
-its shortest unique form with its canonical URI. A name that matches one
+its shortest unique form with its canonical locator. A name that matches one
 thing while a connection that could hold another is unobserved SHALL be
 refused as incomplete. A name that matches nothing SHALL exit 3; if history
 shows a thing had that name, the reason SHALL give its current name, and
@@ -71,6 +76,20 @@ World SHALL NOT act.
 
 - **WHEN** a caller names `agent:builder` after the only agent with that name was renamed `fixer`
 - **THEN** World SHALL exit 3 with a reason naming `agent:fixer` and SHALL NOT act
+
+### Requirement: Local-only locators stay local
+
+A locator that can hold a private host, user name or path (a host's SSH
+target, a file or checkout path, a remote URL, a runtime socket) SHALL be
+kept in World's own stores and shown only to the local CLI caller. World
+SHALL NOT publish it, write it to shared or tracked files or logs, or send
+it to another service, World or forge. Short names, whose `@host` is World's
+label, and agent URIs MAY be shared.
+
+#### Scenario: Host shown locally, never sent out
+
+- **WHEN** a caller runs `show host:mac --json` and World later writes a PR body, a shared log line or a payload to another service naming that host
+- **THEN** the local reply MAY carry the host's SSH target, and everything that leaves World SHALL name it only as `host:mac`
 
 ### Requirement: One reply shape with an uncertain exit
 
@@ -128,7 +147,7 @@ names, replies and kinds from the same list.
 #### Scenario: Help on a shared word
 
 - **WHEN** a caller runs `herdr-world help names`
-- **THEN** it SHALL explain `kind:name@host`, `@me` and the canonical URIs with one example each
+- **THEN** it SHALL explain `kind:name@host`, `@me` and the canonical locators with one example each, and say which locators stay local
 
 ### Requirement: Agent discovery and screen reads on every connected runtime
 
@@ -275,11 +294,40 @@ form after the window.
 - **WHEN** a caller names `pane:3` or plain `me` in the release after the phase-out release
 - **THEN** the CLI SHALL exit 2 without acting and print the `kind:name@host` or `@me` form to use
 
+### Requirement: Ask an agent on a connected host
+
+`ask --to AGENT` SHALL record the ask as every ask is recorded and deliver
+the question once to that agent, on any connection World holds, through the
+checked delivery `agent send` uses, naming the asker, the ask ID and how to
+answer. Only that agent or the owner in Needs you SHALL answer it. `--to`
+with `--owner-only` SHALL exit 2. An undeliverable question SHALL exit 6 and
+stay open; a lost delivery reply SHALL exit 7; neither is retried.
+
+#### Scenario: Question to an agent over SSH
+
+- **WHEN** a verified agent runs `ask --to agent:reviewer@mac "Is the migration safe?"` and that agent runs on a host World holds over SSH
+- **THEN** World SHALL record the ask, deliver the prefixed question once on that connection and generation, and return the answer to the asker when `agent:reviewer@mac` runs `ask answer`
+
+#### Scenario: Another agent tries to answer
+
+- **WHEN** an agent other than the named one runs `ask answer` on that ask
+- **THEN** World SHALL refuse with exit 3 and keep the ask open
+
+#### Scenario: Target cannot take input
+
+- **WHEN** the named agent is waiting on a permission prompt
+- **THEN** the CLI SHALL exit 6 with the ask ID, deliver nothing, and the ask SHALL stay open in Needs you
+
+#### Scenario: Agent on a World that is not connected
+
+- **WHEN** a caller names an agent whose host this World holds no connection to
+- **THEN** World SHALL refuse with exit 3 and record nothing
+
 ### Requirement: Ask and result keep today's behaviour
 
 `ask`, `ask answer`, `ask withdraw` and `result` SHALL keep today's
 behaviour, options and replies, including exit 6 for an ask recorded but not
-delivered. This change SHALL only move `ask get` to `show ask:ID` and
+delivered, apart from the new `--to`. This change SHALL only move `ask get` to `show ask:ID` and
 `ask get --wait` to `ask wait ask:ID`, and `ask ls` and `result ls` to
 `ls asks` and `ls results`, under the phase-out of old names.
 

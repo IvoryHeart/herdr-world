@@ -21,9 +21,12 @@ World already has the pieces this design reuses:
 - caller verification for local CLI callers (world-identity, "Local CLI
   caller verification on supported platforms");
 - checked answer delivery: the occupant and foreground-program checks and
-  the fixed plain-text prefix that `agent send` reuses (ask-answer-delivery);
+  the fixed plain-text prefix that `agent send` and `ask --to` reuse
+  (ask-answer-delivery);
 - `ask` and `result` with their stored rows, which this change keeps as they
-  work today.
+  work today apart from the new `ask --to`;
+- SSH connect as it is today: World holds a connection to each added host and
+  reaches its runtimes over it.
 
 Earlier work this design replaces or narrows: #1386 and #1387 (agent CLI
 issues), #1389 (list and read), #1507 (send, wait, start), #1508 (Town master
@@ -52,7 +55,9 @@ Non-goals:
 - new runtime powers in step 2; it only renames and regroups;
 - returns and the wake rule, crews, seats, packs and per-harness adapters:
   see [Later: extensions](#later-extensions). `ask` and `result` work as
-  they do today.
+  they do today, plus `ask --to` an agent on a connected host;
+- World sync: deferred (owner 12-29). Only Worlds this World is not
+  connected to wait for it.
 
 ## The grammar
 
@@ -94,8 +99,9 @@ The six rules, plainly:
 
 Owner decisions (12-29): every thing uses one short form, `kind:name@host`,
 with `@host` optional when the name is unique; yourself is `@me`; there is no
-separate `@name` shorthand and no older prefix; and the short form mirrors the
-canonical `agent://` URI so the two read the same way.
+separate `@name` shorthand and no older prefix; the short form mirrors the
+canonical `agent://` URI so the two read the same way; and every other kind's
+canonical form is the locator its source already gives it (no `world://`).
 
 ### The short form people type
 
@@ -106,7 +112,9 @@ kind:name[@host]          agent:builder@mac   room:Ops@linux   project:herdr-wor
 
 - **kind** is one of the kinds `ls` lists: `agent`, `desk`, `room`, `host`,
   `runtime`, `project`, `group`, `ask`, `result`, `change`, `card`,
-  `memory`, `harness`, `profile`. Extensions add their own kinds to the same
+  `memory`, `harness`, `profile`, plus `pr`, `release`, `issue` and `file`,
+  which the [locator table](#the-canonical-form-the-sources-own-locator)
+  also maps. Extensions add their own kinds to the same
   form (see [Later: extensions](#later-extensions)). The kind is always written, also after a kind verb
   (`agent read agent:builder`): one form everywhere is easier to guess than a
   rule about when it may be dropped, and completion fills it in.
@@ -119,8 +127,8 @@ kind:name[@host]          agent:builder@mac   room:Ops@linux   project:herdr-wor
 - **@host** is World's host label: the label of a connection World holds, as
   `ls hosts` prints it (`local`, `mac`, `linux`), chosen by the owner when the
   host is added. It is never a hostname, address, SSH alias or user name; the
-  SSH target stays inside the connection profile and is never printed in a
-  name, a URI or a record. `@host` is only for things that live on one
+  SSH target is the host's canonical locator, which stays local (see
+  [Privacy of locators](#privacy-of-locators)). `@host` is only for things that live on one
   computer (agents, desks, rooms, runtimes and a project's checkout there);
   World-wide things (groups, asks, results, changes, cards, memory) refuse
   it.
@@ -129,34 +137,40 @@ kind:name[@host]          agent:builder@mac   room:Ops@linux   project:herdr-wor
   current directory or terminal.
 
 World prints every thing in this form, in plain output and in `--json`
-beside the canonical URI, so anything printed can be copied into the next
-command.
+beside its canonical locator (shown only to the local caller, see
+[Privacy of locators](#privacy-of-locators)), so anything printed can be
+copied into the next command.
 
-### The canonical form World stores
+### The canonical form: the source's own locator
 
-Records (history, results, groups and Pods) keep the canonical form,
-never the short one, because names change and a host label means something
-only inside one World.
+Owner decision (12-29): there is no new `world://` scheme. A thing's
+canonical form is the locator its source of record already gives it, since
+almost everything already has one (a pull request URL, a remote URL, an SSH
+target, a path). `agent://` stays for agents, the one kind no source names.
+Records (history, results, groups) keep the canonical locator, never the
+short name, because names change and a host label means something only
+inside one World.
 
-- **Agents** use #1647's agent URI, draft-narvaneni-agent-uri-04:
-  `agent://w-<world>.world.internal/a-<id>`. The authority is the agent's
-  home World, the path its permanent agent ID. It never contains a name, host,
-  connection or terminal.
-- **Other things** use the same authority with a scheme for World's own
-  things: `world://w-<world>.world.internal/<kind>/<id>`, for example
-  `world://w-k3m9p2xa.world.internal/room/r-4f2a`. Like the agent URI, its
-  path holds only the kind and the permanent ID, and `.internal` names never
-  resolve outside World.
-
-Both forms say the same three things in the same order: what kind, which one,
-and where. The short form says them in words for people; the canonical form
-in permanent IDs for records:
-
-| Part | Short form | Canonical form |
+| Kind | Short form | Canonical locator (its source of record) |
 |---|---|---|
-| kind | `agent:` | `agent://` (other kinds: `world://…/<kind>/`) |
-| which one | `builder`, the current name | `a-7q2c`, the permanent ID |
-| where | `@mac`, the host it runs on | `w-k3m9p2xa.world.internal`, its home World |
+| agent | `agent:builder@mac` | its agent URI, `agent://w-<world>.world.internal/a-<id>` (#1647, draft-narvaneni-agent-uri-04): home World and permanent agent ID, never a name, host, connection or terminal |
+| room | `room:Ops@mac` | the runtime's own identity: World's connection ID plus the Herdr workspace ID, or the herdr-core `herdr-app` space ID |
+| desk | `desk:review@mac` | the runtime's own identity: connection ID plus the Herdr tab or pane ID, or the herdr-core terminal ID |
+| runtime | `runtime:herdr@mac` | World's connection ID for that runtime (the generation is recorded beside it at admission, as a fence, not as part of the name) |
+| host | `host:mac` | its SSH target from the connection profile (an OpenSSH alias or `user@host`); `local` for this computer |
+| project | `project:herdr-world` | its repository's remote URL; a checkout on one host (`project:herdr-world@mac`) adds its path there |
+| pr | `pr:herdr-world#12` | its forge URL |
+| release | `release:herdr-world#v1.2.0` | its forge URL |
+| issue | `issue:ABC-12` | its Jira URL |
+| file | `file:docs/notes.md@mac` | its path on that host |
+| memory | `memory:review-notes@mac` | the harness memory file's path on its host |
+| harness | `harness:claude` | its ID in the harness registry (`server/src/agent/chat-harnesses.ts`) |
+| group, ask, result, change, card, profile | `group:reviewers`, `ask:q-7f3a` | World's existing ID for the thing it owns (`world.sqlite`, the Board document, `settings.json`) |
+
+A `file:` name is a path and may hold any number of `/`; for every other
+kind the one-`/` rule above applies. `pr`, `release`, `issue` and `file`
+are values in steps 1 and 2 (`set @me pr=…`, `--cwd`, `open`), so the table
+fixes their form now; their own verbs come with later changes.
 
 Mapping, both ways:
 
@@ -165,20 +179,38 @@ Mapping, both ways:
   and if exactly one matches (and every connection that could hold one is
   observed), returns `agent://w-k3m9p2xa.world.internal/a-7q2c`.
   `agent:builder` without `@mac` does the same across every host.
-  `agent:a-7q2c` names the ID directly and survives renames. A full canonical
-  URI is also accepted as it is.
-- **Canonical to short.** `agent://w-k3m9p2xa.world.internal/a-7q2c`: World
-  looks up agent `a-7q2c`, takes its current published name and host label,
-  and prints `agent:builder` if that name is unique in this World, otherwise
-  `agent:builder@mac`, otherwise `agent:a-7q2c`.
-- An agent from another World (after World sync, a later step) prints with that
-  World's label as well; its form is part of that change.
+  `agent:a-7q2c` names the ID directly and survives renames. Every other kind
+  resolves the same way to its locator in the table, from the thing World
+  publishes.
+- **A locator is accepted as it is.** A full agent URI, a pull request or
+  release URL, a remote URL, a Jira URL or a path may be typed where a name
+  is expected, and World resolves it to the thing it publishes; one it does
+  not know exits 3.
+- **Canonical to short.** World looks up the thing by its locator, takes its
+  current published name and host label, and prints `agent:builder` if that
+  name is unique in this World, otherwise `agent:builder@mac`, otherwise the
+  ID form (`agent:a-7q2c`).
+- An agent from another World (after World sync, a later step) prints with
+  that World's label as well; its form is part of that change.
+
+### Privacy of locators
+
+Some locators hold private hosts, user names or paths: a host's SSH target,
+a file or checkout path, a private repository's remote URL, a runtime's
+socket. They stay local. World keeps them in its own stores and prints them
+only to the local CLI caller (`--json`, `show`); it never publishes them,
+never writes them to shared or tracked files, logs or Herdr metadata that
+leaves the computer, and never sends them to another service, another World
+or a forge (PR bodies, comments). The short form is the shareable name: its
+`@host` is World's label, never the SSH target, so `agent:builder@mac` can be
+pasted anywhere. The agent URI is shareable by design: its authority and
+path hold only opaque IDs.
 
 ### Ambiguous, renamed and missing names
 
 - **Ambiguous: refuse and list, never guess.** A name that matches more than
   one thing exits 3 and lists every match in its shortest unique form with
-  its URI, for example `agent:builder@mac` and `agent:builder@linux`, or
+  its canonical locator, for example `agent:builder@mac` and `agent:builder@linux`, or
   `agent:a-7q2c` and `agent:a-9x1d` for two `builder`s on the same host. A
   connection that cannot be observed makes the answer incomplete, and an
   incomplete listing never proves a name is unique.
@@ -206,6 +238,7 @@ number is the build step.
 ```
 Talk
 =    ask "QUESTION" [--options a,b] [--owner-only] [--wait] [--key CAUSE]
++ 1  ask --to AGENT "QUESTION" [--options a,b] [--wait] [--key CAUSE]
 =    ask answer ASK "TEXT"
 =    ask withdraw ASK | --key CAUSE
 ~ 2  ask wait ASK [--timeout 10m]       was: ask get ID --wait
@@ -311,23 +344,28 @@ permissions and coverage records stay; only the typed words change.
 `help VERB` and `VERB --help` print the same text: that verb only, on one
 screen. `help` alone prints the four groups with each verb's `does` line.
 `help TOPIC` explains the shared words that are not verbs, from the same list:
-`help names` (the `kind:name@host` form, `@me`, the canonical URIs),
+`help names` (the `kind:name@host` form, `@me`, the canonical locators and
+which of them stay local),
 `help replies` (the exit codes) and `help kinds` (each kind with
 one line). An unknown word suggests the closest verb or topic.
 
 Proposed `herdr-world help ask`:
 
 ```
-ask: put a question to the owner and get the answer back.
+ask: put a question to the owner, or to another agent, and get the answer back.
 Use it when you need a decision you cannot make inside your task.
 Do not use it to report progress; use `set @me doing=…` or `result`.
 
-  herdr-world ask "QUESTION" [--options a,b] [--owner-only] [--wait] [--key CAUSE]
+  herdr-world ask "QUESTION" [--to AGENT] [--options a,b] [--owner-only] [--wait] [--key CAUSE]
   herdr-world ask answer ask:ID "TEXT"
   herdr-world ask withdraw ask:ID | --key CAUSE
   herdr-world ask wait ask:ID [--timeout 10m]
 
   "QUESTION"      What you need decided, in one or two plain sentences.
+  --to AGENT      Put the question to that agent (agent:name[@host]) instead
+                  of the owner, on any computer World is connected to. Use it
+                  when another agent knows the answer. Only that agent, or
+                  the owner in Needs you, may answer.
   --options a,b   Offer fixed answers as buttons. Use when the answer is one of
                   a few choices; the answer is then exactly one of them.
   --owner-only    Only the owner may answer, in Needs you. Use for decisions
@@ -346,7 +384,8 @@ Do not use it to report progress; use `set @me doing=…` or `result`.
   --timeout 10m   How long `--wait` or `ask wait` stays before giving up.
 
 Who answers: the owner in Needs you, or any other verified agent with
-`ask answer`; with --owner-only, only the owner.
+`ask answer`; with --to, only that agent or the owner; with --owner-only,
+only the owner.
 
 Example:
   herdr-world ask "Merge PR 12 now or after the release?" --options now,later --owner-only --wait
@@ -363,8 +402,8 @@ meaning and the one-screen limit.
 ## Step 1: agent verbs on every connected runtime
 
 Two PRs. The first changes nothing: `ls agents` (also `agent ls`),
-`runtime ls`, `agent read` and `agent wait`. The second adds `agent send` and
-`agent start`. `agent` is its own feature folder with its own help, as
+`runtime ls`, `agent read` and `agent wait`. The second adds `agent send`,
+`agent start` and `ask --to`. `agent` is its own feature folder with its own help, as
 `memory`, `usage` and `open` are, so it does not wait for step 2's renames.
 
 - **Who may.** Any agent World has verified (owner decision 12-14). An
@@ -404,7 +443,21 @@ Two PRs. The first changes nothing: `ls agents` (also `agent ls`),
   ready. World records the verified caller as the child's parent (the fact
   `stamp` and `spawned-by` set today). A lost launch reply is exit 7; World
   does not relaunch.
-- **Harnesses.** `agent read`, `wait`, `send` and `start` work for every
+- **`ask --to AGENT`** puts a question to another agent instead of the
+  owner, on any host this World is connected to (SSH connect as today; no
+  World sync). World records the ask as it records every ask (same row, ID,
+  `--options`, `--key` and `--wait`), then delivers the question once to the
+  target through the same checked delivery as `agent send`: the fixed
+  plain-text prefix names the asker, the ask ID and how to answer
+  (`herdr-world ask answer ask:ID "TEXT"`). Only the named agent, or the
+  owner in Needs you, may answer; the answer comes back to the asker exactly
+  as an owner's answer does today. `--to` with `--owner-only` exits 2. A
+  target World cannot deliver to now (blocked, a refused foreground program,
+  an offline host) gives exit 6, recorded but not delivered, and the ask
+  stays open in Needs you; World does not retry it. A lost delivery reply is
+  exit 7. An agent on a computer this World is not connected to is refused
+  (exit 3) until World sync, a later step.
+- **Harnesses.** `agent read`, `wait`, `send`, `start` and `ask --to` work for every
   supported harness in `server/src/agent/chat-harnesses.ts`. A harness whose
   status World cannot read gets `settled` and `output` only, with `ready`,
   `idle` and `done` refused as "not supported for this harness"; the guide
@@ -463,7 +516,8 @@ Disappears: `group import` (a one-time move from an old table); `--herdr` on
 desk moves (every change now goes to its source; closing a room with its last
 desk still needs `--allow-close-room`); `shipyard demo`, `memory demo` and
 `usage --fixture` leave the public help (test tools); `agent report-parent`
-from #1835, before it is built (`result` does its job, open question 2).
+from #1835, before it is built (`result` does its job; owner decision
+12-29).
 
 ### Phase-out of old names
 
@@ -544,24 +598,29 @@ only what the CLI must leave room for.
 - **Harness adapters** (wake in, report out, launch guard) per supported
   harness, installed by `harness connect`. Room: `harness ls` already lists
   per-harness state; adapters call the same verbs as the skill.
-- **World sync**, then `ask --to` an agent in another World. Room: canonical
-  URIs carry the home World, so an agent from another World prints with that
-  World's label.
+- **World sync** (deferred, owner 12-29), then `ask --to` an agent in a
+  World this one is not connected to. Room: agent URIs carry the home World,
+  so an agent from another World prints with that World's label, and
+  `ask --to` already takes any agent name.
 
 ## Surfaces
 
 - **CLI**: every command in the tree; help (`help VERB`, `help TOPIC`),
   completion and errors from the verb list; names in the `kind:name@host`
-  form with the canonical URI beside them in `--json`; exit codes above.
+  form with the canonical locator beside them in `--json` for the local
+  caller only; exit codes above.
 - **Browser** (Town, Desk, Board, Spaces, Needs you): no new controls. What
   the CLI changes through `set`, `move` and `agent start` reaches every view
   from the next `world.snapshot` revision, as browser edits do; agents a
-  caller starts show their parent as `stamp` shows it today.
+  caller starts show their parent as `stamp` shows it today. An `ask --to`
+  question shows in Needs you like every open ask, naming the agent it was
+  put to, and the owner may answer it there.
 - **herdr-app view** (the Herdr desktop app, a peer view of each core's
   `herdr-app` document): `agent start` into a core room places the desk in
   that document as the browser's Start does, and `set name=…` and `move` on
   core rooms and desks go through the same versioned document intents.
-- **Skills**: the World skill for every supported harness teaches Talk, `ls`,
+- **Skills**: the World skill for every supported harness teaches Talk
+  (including `ask --to` and how to answer a question put to you), `ls`,
   `show`, `set` and `agent`, generated from the verb list in step 2, and
   points to `--help` for the rest.
 
@@ -569,9 +628,15 @@ only what the CLI must leave room for.
 
 This change is design only. When built:
 
-- Name resolution (short to canonical and back, ambiguity, incomplete
-  listings, renames, `@host` labels never holding a hostname) is unit tests
-  over fake published snapshots; it adds no ordering.
+- Name resolution (short to canonical locator and back for every kind in the
+  table, ambiguity, incomplete listings, renames, `@host` labels never
+  holding a hostname) is unit tests over fake published snapshots; it adds no
+  ordering. A privacy test checks that local-only locators never reach
+  published snapshots, shared logs or outgoing payloads.
+- `ask --to` reuses the ask record and the checked delivery and fences of
+  ask-answer-delivery; its one new step (deliver the question to the target
+  once) is a fenced attempt like `agent send`, covered by unit tests with
+  fake runtime ports and `quint/binding-resolution.qnt`.
 - Step 1 adds no new ordering: each verb is one fenced attempt under existing
   connection, generation and occupant fences; covered by unit tests with fake
   runtime ports, and the existing `quint/binding-resolution.qnt` and
@@ -581,34 +646,32 @@ This change is design only. When built:
   help lines and old names, and a test collects the updater's and
   installers' commands.
 
-## Open questions
+## Owner decisions (12-29)
 
-Only the questions the CLI itself needs answered; the extensions ask their
-own.
+The open questions this design asked, with the owner's answers:
 
-1. **Release timing.** On 12-14 the rule was: the agent CLI, the Town master
-   guide and `ask --to` ship together once World sync exists. Steps 1 and 2
-   work without sync. *Recommendation:* release each step once it has been
-   used internally, and hold only `ask --to` another World for sync. Until
-   the owner says so, the 12-14 rule stands and these builds stay internal.
-2. **Is `agent report-parent` (#1835) dropped?** *Recommendation:* yes.
-   `result` stays as it works today, and getting a result back to whoever
-   handed the work over is the returns extension, so the verb list gets no
-   second reporting verb now.
-3. **One word for groups, Pods and Teams?** *Recommendation:* `group`, with
-   today's meaning and subverbs, so step 2 ends the `group`/`pod`/`team`
-   split without deciding crews. Whether groups become crews is the crews
-   extension's question.
-4. **How long is the phase-out?** *Recommendation:* one minor release with
-   the "use X instead" line, then exit 2 with the new name for one more,
-   then gone, for every old name including those the updater and installers
-   call; their callers switch to the new names in the same PR.
-5. **What is the canonical form for things other than agents?** The agent
-   URI draft covers agents only. *Recommendation:*
-   `world://w-<world>.world.internal/<kind>/<id>`, with the same authority
-   and the same "ID only, never a name or host" rule as the agent URI, so
-   short and canonical forms read alike for every kind (see Names). The
-   short form `kind:name@host` does not depend on this answer.
+1. **Release timing.** Accepted: each step is released once it has been used
+   internally. World sync is deferred; World reaches other computers with
+   SSH connect as it does today. `ask --to` reaches any agent on a host this
+   World is connected to and ships with step 1's second PR; only Worlds this
+   World is not connected to wait for sync. This replaces the 12-14 rule
+   (agent CLI, Town master guide and `ask --to` together once sync exists).
+2. **`agent report-parent` (#1835)** is dropped. `result` stays as it works
+   today; getting a result back to whoever handed the work over is the
+   returns extension.
+3. **Groups, Pods and Teams** become one word, `group`, with today's meaning
+   and subverbs. Whether groups become crews is the crews extension's
+   question.
+4. **Phase-out length**: one release with the "use X instead" line, one
+   that exits 2 naming the new command, then gone, for every old name
+   including those the updater and installers call.
+5. **Canonical form for things other than agents**: no new `world://`
+   scheme. Each thing's canonical form is the locator its source of record
+   already gives it, and `agent://` stays for agents; see
+   [the locator table](#the-canonical-form-the-sources-own-locator) and
+   [Privacy of locators](#privacy-of-locators).
+
+No open question remains for steps 1 and 2; the extensions ask their own.
 
 ## Considered and left out
 

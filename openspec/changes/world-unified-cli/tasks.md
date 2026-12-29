@@ -1,17 +1,18 @@
 ## 0. Design
 
 - [x] 0.1 Write the grammar, names, tree, steps 1 and 2, later extensions and open questions (this change)
-- [ ] 0.2 Owner answers the open questions in design.md; update this change to match
+- [x] 0.2 Owner answers the open questions (12-29); this change updated to match
 
 ## 1. Agent verbs on every connected runtime
 
 - [ ] 1.1 `server/src/features/agent/` feature folder with its own help; `ls agents` / `agent ls` and `runtime ls` from the published census, incomplete coverage reported
-- [ ] 1.2 Name resolution: `kind:name[@host]` and `@me` to the canonical URI and back (host = connection label, never a hostname); ambiguity listing every match, incomplete-listing and renamed-name refusals (reuse #1389's tests)
+- [ ] 1.2 Name resolution: `kind:name[@host]` and `@me` to each kind's canonical locator and back (agent URI for agents, the source's own locator otherwise; host = connection label, never a hostname); locators accepted as input; ambiguity listing every match, incomplete-listing and renamed-name refusals (reuse #1389's tests); test that local-only locators never reach published snapshots, shared logs or outgoing payloads
 - [ ] 1.3 `agent read` (visible screen only) and `agent wait` on runtime events with the `--until` words, 180 s default, exit 5; per-harness support marked in the guide
 - [ ] 1.4 Exit 7 and `outcome: "uncertain"` in the shared reply shape
 - [ ] 1.5 Second PR: `agent send` (history first, one attempt, plain-text prefix, refusals) and `agent start` through `world.launch` with the task in the start arguments, parent recorded
-- [ ] 1.6 Every supported harness covered or marked not supported with the reason; tests with fake runtime ports for local, core and SSH connections
-- [ ] 1.7 Close #1386, #1387 and #1389, #1507 when their replacements open
+- [ ] 1.6 Same PR: `ask --to AGENT` on any connected host: ask recorded as today, question delivered once through `agent send`'s checked delivery, only that agent or the owner may answer, exit 6 when undeliverable, exit 7 on a lost reply, exit 3 for an unconnected host; Needs you names the agent; ask-answer-delivery notes updated
+- [ ] 1.7 Every supported harness covered or marked not supported with the reason; tests with fake runtime ports for local, core and SSH connections
+- [ ] 1.8 Close #1386, #1387 and #1389, #1507 when their replacements open
 
 ## 2. One verb list, new names, short help
 
@@ -28,4 +29,4 @@
 - [ ] Crews, seats and owner grants
 - [ ] Packs and rules
 - [ ] Harness adapters (wake in, report out, launch guard)
-- [ ] World sync, then `ask --to` an agent in another World
+- [ ] World sync (deferred, owner 12-29), then `ask --to` an agent in a World this one is not connected to

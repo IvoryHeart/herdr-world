@@ -23,7 +23,10 @@ every runtime World is connected to, local or over SSH.
 
 - **One grammar.** A verb, then the thing, then any facts. Every thing has
   one short name, `kind:name@host` (`@host` only when needed; `@me` for
-  yourself), mirroring the canonical `agent://` URI World stores; an
+  yourself). Its canonical form is the locator its source of record already
+  gives it (a forge URL, a remote URL, an SSH target, a path, a runtime's own
+  ID, World's own IDs), and the `agent://` URI for agents; no new scheme.
+  Locators holding private hosts, user names or paths stay local. An
   ambiguous name is refused with the matches listed, never guessed. Verbs
   every kind has come first (`ls`, `show`, `set`, `move`), verbs only one
   kind has follow the kind (`agent send`). A command never asks for what
@@ -33,8 +36,9 @@ every runtime World is connected to, local or over SSH.
   plain words what each verb and flag means, when to use it, and gives an
   example (`help ask`).
 - **Step 1, agent verbs on every connected runtime.** `ls agents`,
-  `agent read` and `agent wait` (read-only), then `agent send` and
-  `agent start`. Any agent World has verified may use them; no role adds
+  `agent read` and `agent wait` (read-only), then `agent send`,
+  `agent start` and `ask --to` another agent on any host this World is
+  connected to (SSH connect as today). Any agent World has verified may use them; no role adds
   power. Each call is bound to one connection and generation and never falls
   back to another. Supersedes #1386 and #1387; keeps the parts of #1389 and
   #1507 that still fit.
@@ -44,21 +48,23 @@ every runtime World is connected to, local or over SSH.
   (`pane:`, bare names, plain `me`), is removed after a short phase-out
   that prints "use X instead" and the removal release; those callers switch
   to the new names in the same PR.
-- **`ask` and `result` work as they do today**; only `ask get` and the two
-  `ls` subcommands move under the new names.
+- **`ask` and `result` work as they do today**, plus `ask --to`; only
+  `ask get` and the two `ls` subcommands move under the new names.
 - **Later: extensions**, a few lines each with what the CLI leaves room for:
   agents on computers without World (#1647's line), returns and the wake
   rule, crews and seats, owner grants, packs and rules, harness adapters,
-  World sync.
-- **Open questions** the CLI needs answered, each with a recommendation, in
-  [design.md](design.md#open-questions).
+  World sync (deferred; only Worlds this World is not connected to wait for
+  it).
+- **Owner decisions (12-29)** on release timing, `agent report-parent`,
+  `group`, the phase-out and canonical locators, in
+  [design.md](design.md#owner-decisions-12-29).
 
 ## Capabilities
 
 ### New Capabilities
 
-- `world-cli`: the CLI grammar, the one name form and its canonical
-  mapping, help that explains meaning, reply shape and exit codes, the one
+- `world-cli`: the CLI grammar, the one name form and its mapping to each
+  source's own locator, privacy of locators, `ask --to`, help that explains meaning, reply shape and exit codes, the one
   verb list, the agent verbs and the phase-out of old names.
 
 ### Modified Capabilities
