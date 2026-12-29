@@ -1,9 +1,12 @@
 /**
  * Process-bound Chat evidence, parsed in World. Another host is read with
  * individual commands; World's own computer is read with Bun's file calls
- * (`localProcessFiles`), so polling its agents starts no program.
+ * (`localProcessFiles`), so polling its agents starts no program. Both keep
+ * the same 3000 ms deadline per read.
  */
+import { constants } from "node:fs";
 import { open, readdir, readlink, stat } from "node:fs/promises";
+import { systemScheduler, type Scheduler } from "../service/clock";
 import { posix } from "node:path";
 import type { HostShell } from "../host-access/host";
 import { hostReach } from "../host-access/host";
@@ -46,11 +49,53 @@ export type ProcessFiles = {
   paths(id: string, ctx: FolderContext): string[];
 };
 
-export const localProcessFiles: ProcessFiles = {
+/** @internal The deadline each evidence read had as a command, kept for file calls. */
+export const PROCESS_FILE_TIMEOUT_MS = 3000;
+
+/**
+ * @internal Exported for the stalled-read regression case.
+ * Each call answers "cannot read" once `timeoutMs` passes, as a command that
+ * timed out did, so a stalled file never leaves a poll in flight.
+ */
+export function boundedProcessFiles(
+  files: ProcessFiles,
+  scheduler: Scheduler,
+  timeoutMs = PROCESS_FILE_TIMEOUT_MS,
+): ProcessFiles {
+  const bounded = <T>(work: Promise<T>, fallback: T) =>
+    new Promise<T>((resolve) => {
+      const timer = scheduler.schedule(() => resolve(fallback), timeoutMs);
+      work.then(
+        (value) => {
+          timer.cancel();
+          resolve(value);
+        },
+        () => {
+          timer.cancel();
+          resolve(fallback);
+        },
+      );
+    });
+  return {
+    read: (file, limit) => bounded(files.read(file, limit), null),
+    descriptors: (pid) => bounded(files.descriptors(pid), null),
+    regular: (file) => bounded(files.regular(file), false),
+    link: (file) => bounded(files.link(file), null),
+    paths: (id, ctx) => files.paths(id, ctx),
+  };
+}
+
+/** Opening never waits for a FIFO's writer; only regular files are read. */
+const OPEN_FLAGS =
+  constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOCTTY;
+
+const ownComputerFiles: ProcessFiles = {
   async read(file, limit) {
     try {
-      const handle = await open(file, "r");
+      const handle = await open(file, OPEN_FLAGS);
       try {
+        // A FIFO, socket or device could block a read: `head` timed out there.
+        if (!(await handle.stat()).isFile()) return null;
         const buffer = Buffer.alloc(limit);
         let size = 0;
         // Short reads are normal for /proc files: read until end or limit.
@@ -94,8 +139,14 @@ export const localProcessFiles: ProcessFiles = {
   paths: (id, ctx) => folderPaths(id, ctx),
 };
 
+export const localProcessFiles = boundedProcessFiles(
+  ownComputerFiles,
+  systemScheduler,
+);
+
 export function processFileEvidence(shell: HostShell, files?: ProcessFiles) {
-  const exec = async (argv: string[]) => shell.exec(argv, 3000);
+  const exec = async (argv: string[]) =>
+    shell.exec(argv, PROCESS_FILE_TIMEOUT_MS);
   const head = async (file: string, limit: number) => {
     if (files) return (await files.read(file, limit)) ?? "";
     if (shell.readText) {
