@@ -381,7 +381,7 @@ describe("optional PIN login page", () => {
 
 describe("login page token help", () => {
   test("only token logins explain where to find the token", () => {
-    const command = 'Get-Content "$env:APPDATA\\herdr-world\\auth-token"';
+    const command = "herdr-world auth show --reveal";
     expect(LOGIN_HTML).not.toContain("token-cmd");
     for (const pinEnabled of [false, true]) {
       const page = loginPage(pinEnabled, command);
@@ -406,10 +406,7 @@ describe("login page token help", () => {
   test.each([false, true])(
     "phone help distinguishes the user service from foreground instances (PIN: %s)",
     (pinEnabled) => {
-      const page = loginPage(
-        pinEnabled,
-        "cat ~/.config/herdr-world/auth-token",
-      );
+      const page = loginPage(pinEnabled, "herdr-world auth show --reveal");
       if (pinEnabled) page.forceSwitch();
       const help = page.document.querySelector("#help")!;
       expect(help.hasAttribute("hidden")).toBe(false);
@@ -424,10 +421,7 @@ describe("login page token help", () => {
       );
       expect(phoneHelp.textContent).toContain("uses the service configuration");
       expect(phoneHelp.textContent).toContain(
-        "For a foreground instance, keep using this instance's address",
-      );
-      expect(phoneHelp.textContent).toContain(
-        "read its token on the host with the command above",
+        "For a foreground instance, use the address with the token it printed",
       );
     },
   );
@@ -442,11 +436,11 @@ describe("login page token help", () => {
     expect(
       loginPage(
         false,
-        "cat ~/.config/herdr-world/auth-token",
+        "herdr-world auth show --reveal",
       ).document.querySelector<HTMLButtonElement>("#copy")?.hidden,
     ).toBe(true);
     const copied: string[] = [];
-    const page = loginPage(false, "cat ~/.config/herdr-world/auth-token", {
+    const page = loginPage(false, "herdr-world auth show --reveal", {
       isSecureContext: true,
       navigator: {
         clipboard: { writeText: async (text: string) => copied.push(text) },
@@ -457,7 +451,7 @@ describe("login page token help", () => {
     const copy = page.document.querySelector<HTMLButtonElement>("#copy")!;
     expect(copy.hidden).toBe(false);
     await (copy.onclick as unknown as () => Promise<void>)();
-    expect(copied).toEqual(["cat ~/.config/herdr-world/auth-token"]);
+    expect(copied).toEqual(["herdr-world auth show --reveal"]);
     expect(copy.textContent).toBe("Copied");
   });
 });

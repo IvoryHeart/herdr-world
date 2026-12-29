@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+import { authTokenVaultPath, findAuthToken } from "./auth-token";
 import {
   launchdJobRunning,
   worldServiceStatus,
@@ -212,9 +213,9 @@ describe("service commands", () => {
     expect(readFileSync(configPath, "utf8")).toContain("HOST=0.0.0.0");
     expect(statSync(configPath).mode & 0o777).toBe(0o600);
     const tokenPath = join(homeDir, ".config", "herdr-world", "auth-token");
-    const token = readFileSync(tokenPath, "utf8").trim();
+    const token = findAuthToken(tokenPath)!;
     expect(token).toMatch(/^[a-f0-9]{64}$/);
-    expect(statSync(tokenPath).mode & 0o777).toBe(0o600);
+    expect(statSync(authTokenVaultPath(tokenPath)).mode & 0o777).toBe(0o600);
     expect(logs.join("\n")).toContain("Installed systemd service");
     // The token is a recovery key: never printed, only where it lives.
     expect(logs.join("\n")).not.toContain(token);
@@ -223,7 +224,9 @@ describe("service commands", () => {
     expect(logs).toContain(
       "Sign in: run `herdr-world open` on this computer, or `herdr-world pair` for a phone.",
     );
-    expect(logs).toContain(`Recovery key file: ${tokenPath}`);
+    expect(logs).toContain(
+      `Recovery key: in World's vault, ${authTokenVaultPath(tokenPath)}`,
+    );
   });
 
   test("creates the login token in the service's own data folder", () => {
@@ -254,12 +257,12 @@ describe("service commands", () => {
       log: (message) => logs.push(message),
     });
     expect(code).toBe(0);
-    const token = readFileSync(join(own, "auth-token"), "utf8").trim();
+    const token = findAuthToken(join(own, "auth-token"))!;
     expect(token).toMatch(/^[a-f0-9]{64}$/);
     expect(logs.join("\n")).toContain(
-      `Recovery key file: ${join(own, "auth-token")}`,
+      `Recovery key: in World's vault, ${join(own, "vault.json")}`,
     );
-    expect(existsSync(join(dirname(configPath), "auth-token"))).toBe(false);
+    expect(existsSync(join(dirname(configPath), "vault.json"))).toBe(false);
   });
 
   test("reloads the systemd definition before restarting", () => {
@@ -388,7 +391,7 @@ describe("service commands", () => {
       expect(statSync(configPath).mode & 0o777).toBe(0o600);
     }
     expect(
-      existsSync(join(homeDir, ".config", "herdr-world", "auth-token")),
+      existsSync(join(homeDir, ".config", "herdr-world", "vault.json")),
     ).toBe(false);
   });
 
@@ -578,13 +581,15 @@ describe("service commands", () => {
 
       expect(code).toBe(0);
       const tokenPath = join(homeDir, ".config", "herdr-world", "auth-token");
-      const token = readFileSync(tokenPath, "utf8").trim();
+      const token = findAuthToken(tokenPath)!;
       const output = logs.join("\n");
       expect(token).toMatch(/^[a-f0-9]{64}$/);
       expect(output).not.toContain(token);
       expect(output).not.toContain("Login token:");
       expect(output).not.toContain("token=");
-      expect(output).toContain(`Recovery key file: ${tokenPath}`);
+      expect(output).toContain(
+        `Recovery key: in World's vault, ${authTokenVaultPath(tokenPath)}`,
+      );
       expect(output).toContain("Open: http://localhost:8787\n");
       expect(logs).toContain("LAN: http://192.0.2.23:8787");
       expect(logs).toContain("LAN: http://192.0.2.24:8787");
@@ -818,10 +823,7 @@ describe("service commands", () => {
     expect(definition).toContain(`service run "${configPath}"`);
     expect(readFileSync(configPath, "utf8")).toContain("HOST=0.0.0.0");
     expect(
-      readFileSync(
-        join(appDataDir, "herdr-world", "auth-token"),
-        "utf8",
-      ).trim(),
+      findAuthToken(join(appDataDir, "herdr-world", "auth-token")),
     ).toMatch(/^[a-f0-9]{64}$/);
 
     expect(
@@ -1218,7 +1220,7 @@ test("invalid service passwords are rejected before rewriting a job or generatin
   expect(commands).toHaveLength(0);
   expect(readFileSync(paths.config, "utf8")).toBe(contents);
   expect(existsSync(paths.definition)).toBe(false);
-  expect(existsSync(join(dirname(paths.config), "auth-token"))).toBe(false);
+  expect(existsSync(join(dirname(paths.config), "vault.json"))).toBe(false);
 });
 
 test.each(["12345", "1234567890123", "12345a"])(

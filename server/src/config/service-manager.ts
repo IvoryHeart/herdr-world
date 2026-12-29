@@ -41,6 +41,7 @@ import { describeListenerStartError } from "../connections/startup";
 import {
   assertValidAuthPassword,
   assertValidAuthPin,
+  authTokenVaultPath,
   loadOrCreateAuthToken,
 } from "./auth-token";
 import {
@@ -474,7 +475,9 @@ function printServiceAccess(
   log(
     "Sign in: run `herdr-world open` on this computer, or `herdr-world pair` for a phone.",
   );
-  log(`Recovery key file: ${access.tokenPath}`);
+  log(
+    `Recovery key: in World's vault, ${authTokenVaultPath(access.tokenPath!)}`,
+  );
 }
 
 /**

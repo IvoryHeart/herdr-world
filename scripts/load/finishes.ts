@@ -22,7 +22,7 @@ import { parseArgs } from "node:util";
 import type { WorldSnapshotResult } from "../../server/src/world/snapshot-types";
 import {
   type Kit,
-  paths,
+  kitLoginToken,
   run,
   startKit,
   stopKit,
@@ -357,10 +357,7 @@ async function measureFinishes(options: {
       `${agents.length} working agents`,
       60_000,
     );
-    const password = readFileSync(
-      join(paths(kit).world, "auth-token"),
-      "utf8",
-    ).trim();
+    const password = kitLoginToken(kit);
     const login = await fetch(`${base}/api/login`, {
       method: "POST",
       body: JSON.stringify({ password }),

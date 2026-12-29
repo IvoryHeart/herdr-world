@@ -1,4 +1,4 @@
-import { authTokenPrintCommand } from "../config/auth-token";
+import { AUTH_TOKEN_PRINT_COMMAND } from "../config/auth-token";
 import type { DataPaths } from "../config/data-paths";
 import type { ServerConfig } from "../config/server-config";
 import { createAuthHandlers } from "../http/auth";
@@ -42,9 +42,7 @@ export function createServiceHttpHandlers(
     pin: config.pin,
     sessionSecret,
     urlLoginToken: config.generatedAuthToken,
-    tokenCommand:
-      config.generatedAuthTokenPath &&
-      authTokenPrintCommand(config.generatedAuthTokenPath),
+    tokenCommand: config.generatedAuthTokenPath && AUTH_TOKEN_PRINT_COMMAND,
     secureCookies: Boolean(config.tls),
     signIns,
     clock: signIn.clock,

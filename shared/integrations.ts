@@ -137,12 +137,20 @@ export type VaultSecretStatus = {
   usedBy: string;
 };
 
-/** Where World keeps the tokens integrations need; never their values. */
+/** Where World keeps every secret it holds; never their values. */
 export type VaultStatus = {
+  /** Where the vault's key is: the system keychain or a file beside it. */
   backend: "file" | "keychain";
   label: string;
+  /**
+   * `locked`: the keychain holding its key is out of reach now;
+   * `unreadable`: damaged or its key is gone, so the next write starts anew.
+   */
+  state?: "open" | "locked" | "unreadable";
   detail: string;
   secrets: VaultSecretStatus[];
+  /** Secrets this start moved in from an older release's files (labels). */
+  moved?: string[];
 };
 
 export type IntegrationsSnapshot = {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { findAuthToken } from "../config/auth-token";
 import { loadOrCreateSessionSecret } from "../config/session-secret";
 import { EXIT_FAILURE, EXIT_OK } from "./command";
 import { runCli } from "./index";
@@ -35,9 +36,12 @@ describe("herdr-world auth", () => {
     cli.writeConfig("HOST=127.0.0.1\n");
     writeFileSync(tokenPath(cli), `${TOKEN}\n`);
     expect(await runCli(["auth", "rotate"], cli.context)).toBe(EXIT_OK);
-    const rotated = readFileSync(tokenPath(cli), "utf8").trim();
+    // The older token file moved into the vault with the rotation.
+    expect(existsSync(tokenPath(cli))).toBe(false);
+    const rotated = findAuthToken(tokenPath(cli))!;
     expect(rotated).toMatch(/^[a-f0-9]{64}$/);
     expect(rotated).not.toBe(TOKEN);
+    expect(cli.output.join("\n")).not.toContain(TOKEN);
     expect(cli.output).toContain(
       `Open: http://localhost:8787/?token=${rotated}`,
     );
@@ -52,7 +56,7 @@ describe("herdr-world auth", () => {
     await runCli(["auth", "show", "--json", "--reveal"], cli.context);
     expect(JSON.parse(cli.output.join("\n"))).toMatchObject({
       token: TOKEN,
-      token_path: join(own, "auth-token"),
+      vault_path: join(own, "vault.json"),
     });
     cli.output.length = 0;
     expect(await runCli(["url"], cli.context)).toBe(EXIT_OK);
@@ -60,11 +64,14 @@ describe("herdr-world auth", () => {
     expect(await runCli(["auth", "rotate", "--no-restart"], cli.context)).toBe(
       EXIT_OK,
     );
-    const rotated = readFileSync(join(own, "auth-token"), "utf8").trim();
+    const rotated = findAuthToken(join(own, "auth-token"))!;
     expect(rotated).toMatch(/^[a-f0-9]{64}$/);
     expect(rotated).not.toBe(TOKEN);
     // The default folder's credential is never created or changed.
     expect(existsSync(tokenPath(cli))).toBe(false);
+    expect(
+      existsSync(join(cli.home, ".config", "herdr-world", "vault.json")),
+    ).toBe(false);
   });
 
   test("rotate refuses services that use a fixed password", async () => {
@@ -126,14 +133,13 @@ describe("herdr-world auth", () => {
     writeFileSync(tokenPath(cli), "truncated\n");
     expect(await runCli(["auth", "show"], cli.context)).toBe(EXIT_OK);
     expect(cli.output.find((line) => line.startsWith("Token:"))).toContain(
-      "invalid",
+      "invalid generated auth token",
     );
     expect(
       await runCli(["auth", "revoke-sessions", "--no-restart"], cli.context),
     ).toBe(EXIT_OK);
     expect(await runCli(["auth", "rotate"], cli.context)).toBe(EXIT_OK);
-    expect(readFileSync(tokenPath(cli), "utf8").trim()).toMatch(
-      /^[a-f0-9]{64}$/,
-    );
+    expect(existsSync(tokenPath(cli))).toBe(false);
+    expect(findAuthToken(tokenPath(cli))).toMatch(/^[a-f0-9]{64}$/);
   });
 });

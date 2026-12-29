@@ -271,11 +271,12 @@ const integrationsSnapshot = () => ({
   ],
   vault: {
     backend: "file",
-    label: "Private file",
-    detail: "Readable only by the user that runs World.",
+    label: "Encrypted file on this computer",
+    detail: "Secrets are encrypted in World's data folder.",
     secrets: [
       { name: "jira.token", label: "Jira API token", usedBy: "source:jira" },
     ],
+    moved: ["Jira API token"],
   },
 });
 let registryReads = 0;
@@ -740,8 +741,13 @@ async function integrationsScreen(dialog: Element) {
   check(
     !dialog.querySelector(".integration-row[data-integration]") &&
       !!token?.textContent?.includes("Jira API token") &&
-      token.textContent.includes("Used by Jira."),
-    "the Vault tab does not name what it holds",
+      token.textContent.includes("Used by Jira.") &&
+      !!dialog
+        .querySelector("[data-vault-backend]")
+        ?.textContent?.startsWith("Encrypted file on this computer.") &&
+      dialog.querySelector("[data-vault-moved]")?.textContent ===
+        "Moved in from older files: Jira API token.",
+    "the Vault tab does not name what it holds, where, and what moved in",
   );
   openKind("runtime");
   check(

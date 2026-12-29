@@ -143,8 +143,14 @@ function parseVault(value: unknown): VaultStatus {
   const vault = record(value);
   return {
     backend: vault?.backend === "keychain" ? "keychain" : "file",
-    label: text(vault?.label) || "Private file",
+    label: text(vault?.label) || "Encrypted file on this computer",
+    ...(vault?.state === "locked" || vault?.state === "unreadable"
+      ? { state: vault.state }
+      : {}),
     detail: text(vault?.detail),
+    ...(Array.isArray(vault?.moved) && vault.moved.some((item) => text(item))
+      ? { moved: vault.moved.map(text).filter(Boolean) }
+      : {}),
     secrets: Array.isArray(vault?.secrets)
       ? vault.secrets.flatMap((secret) => {
           const item = record(secret);

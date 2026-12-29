@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import type { WorldSnapshotResult } from "../server/src/world/snapshot-types";
 import {
   assertIsolation,
   type Kit,
-  paths,
+  kitLoginToken,
   processHelper,
   run,
   startKit,
@@ -13,10 +13,7 @@ import {
 /** Browser RPC, with a bounded event-driven snapshot wait instead of polling. */
 export async function worldProbe(kit: Kit) {
   const base = `http://127.0.0.1:${kit.port}`;
-  const password = readFileSync(
-    `${paths(kit).world}/auth-token`,
-    "utf8",
-  ).trim();
+  const password = kitLoginToken(kit);
   const login = await fetch(`${base}/api/login`, {
     method: "POST",
     body: JSON.stringify({ password }),

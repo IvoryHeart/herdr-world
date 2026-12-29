@@ -19,7 +19,8 @@
 - `server/src/features/integrations/`
 - `server/src/integrations/http.ts`
 - `server/src/integrations/registry.ts`
-- `server/src/integrations/vault.ts`
+- `server/src/vault/` (`vault.ts`: the one vault, key place, migration, status; `keychain.ts`: keychain backends whose probes never prompt)
+- `scripts/vault-legacy.fixture.ts` (an older data folder for trying the migration)
 - `web/src/components/IntegrationsSettings.tsx`
 - `server/src/cli/integration.ts`
 - `server/src/cli/integration-herdr-app.ts` (install, status, sync, export; `herdr-app-files.gen.ts` embeds the files)
@@ -31,6 +32,9 @@
 - `server/src/features/integrations/register.test.ts`
 - `server/src/features/integrations/rpc.test.ts`
 - `server/src/integrations/registry.test.ts`
+- `server/src/vault/vault.test.ts`
+- `server/src/vault/keychain.test.ts` (fake helpers; never the real keychain)
+- `scripts/vault-legacy-fixture.test.ts`
 - `web/src/configuration.browser.tsx`
 - `server/src/cli/integration.test.ts`
 - `server/src/cli/integration-herdr-app.test.ts`
@@ -103,9 +107,17 @@ service, never from the browser. A World element missing what it needs (the
 closed warehouse, Work's empty lens, Town with no hosts) offers **Connect**,
 which opens this screen at that row.
 
-The **Vault** tab shows where World keeps the tokens integrations need
-(today only the Jira API token): an owner-only file in World's data
-directory. It lists each token by name with the integration that uses it,
-never its value. A token is entered in its integration's settings and is
-write-only from the browser; links, symlinks or unreadable files are refused. There is no OS keychain backend yet. The registry is read-only
+The **Vault** tab shows where World keeps every secret: **System keychain**
+(macOS Keychain, Windows Credential Manager or Linux Secret Service holds the
+vault's key) or **Encrypted file on this computer** (no keychain reachable
+without a prompt: no screen, a locked keyring or `HERDR_WORLD_VAULT_KEYCHAIN=off`).
+Either way the secrets sit AES-256-GCM sealed in `vault.json` in World's data
+folder. It lists each secret by name with what uses it (the Jira API token, the
+sign-in recovery key), never a value, says when the keychain is locked or the
+vault can't be opened, and names the secrets moved in from older files
+(`source-secrets*.json`, `auth-token`) on first start. A token is entered in its
+integration's settings and is write-only from the browser; links, symlinks or
+unreadable files are refused. Try the migration with
+`bun scripts/vault-legacy.fixture.ts <new data folder>`, then a preview on that
+folder. The registry is read-only
 at `GET /api/world/integrations`; editors join it as they land.

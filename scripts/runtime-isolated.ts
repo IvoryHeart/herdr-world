@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import {
   assertIsolation,
   controlOperation,
@@ -72,7 +73,7 @@ async function main(args: string[]) {
           claude: kitEnv(kit).CLAUDE_CONFIG_DIR,
           codex: kitEnv(kit).CODEX_HOME,
         },
-        login: `bun run runtime:isolated exec --name ${name} -- cat ${paths(kit).world}/auth-token`,
+        login: `bun run runtime:isolated exec --name ${name} -- bun ${join(import.meta.dir, "..", "server/src/index.ts")} auth show --reveal`,
       },
       null,
       2,

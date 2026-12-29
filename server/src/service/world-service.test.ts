@@ -16,6 +16,7 @@ import { basename, dirname, join } from "node:path";
 import { readWorldCliToken } from "../config/session-secret";
 import { createLegacyConnectionRuntime } from "../connections/runtime";
 import { configureServerLogger } from "../utils/logger";
+import { readSourceSecrets } from "../sources/secrets";
 import { systemScheduler, type Scheduler } from "./ports";
 import { type OpenStorage, openStorage } from "./storage";
 import {
@@ -126,7 +127,11 @@ function expectOwnFolders(
     }
     expect(existsSync(join(root, "agent-profiles.json"))).toBeFalse();
     expect(read("connections.json")).toContain(marker);
-    expect(read("source-secrets.json")).toContain(`${marker}-jira-token`);
+    // The Jira token is sealed in this folder's own vault.
+    expect(read("vault.json")).not.toContain(`${marker}-jira-token`);
+    expect(readSourceSecrets(join(root, "source-secrets.json")).jiraToken).toBe(
+      `${marker}-jira-token`,
+    );
     expect(existsSync(join(root, "session-secret.json"))).toBeTrue();
     expect(existsSync(join(root, "web-push.json"))).toBeTrue();
     for (const path of files(root))

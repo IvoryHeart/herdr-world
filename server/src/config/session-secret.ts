@@ -173,10 +173,15 @@ export function revokeSessionSecret(path = sessionSecretPath()): boolean {
   }
 }
 
-/** Persist independent signing material, rotating it when login credentials change. */
+/**
+ * Persist independent signing material, rotating it when login credentials
+ * change. `keep`: a credential can't be read now (World's vault is locked),
+ * so an existing secret is kept rather than signing every browser out.
+ */
 export function loadOrCreateSessionSecret(
   credentials: readonly string[],
   path?: string,
+  keep = false,
 ): string {
   path = resolve(path ?? sessionSecretPath());
   assertSafeDataPath(path);
@@ -185,6 +190,7 @@ export function loadOrCreateSessionSecret(
   try {
     chmodSync(`${path}.lock`, 0o700);
     const state = readSessionSecret(path);
+    if (state && keep) return state.secret;
     if (
       state &&
       timingSafeEqual(
@@ -217,6 +223,8 @@ export function listenerSessionSecret(
     authRequired: boolean;
     password: string;
     pin?: string;
+    /** The recovery key is in a locked vault; `password` is a stand-in. */
+    generatedAuthTokenLocked?: boolean;
   },
   path: string,
 ): string {
@@ -225,6 +233,7 @@ export function listenerSessionSecret(
     return loadOrCreateSessionSecret(
       [config.password, ...(config.pin ? [config.pin] : [])],
       path,
+      config.generatedAuthTokenLocked === true,
     );
   } catch (cause) {
     throw new Error(

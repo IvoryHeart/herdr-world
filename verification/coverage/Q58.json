@@ -3,25 +3,27 @@
   "area": "Read-only integrations registry and private vault",
   "owner": "server/src/integrations/",
   "requirement": "openspec/specs/world-surfaces/integrations/spec.md",
-  "properties": "Existing owners retain control authority; owner failure is isolated; only supported secret names leave storage; private atomic publication and closure refusal",
+  "properties": "Existing owners retain control authority; owner failure is isolated; only supported secret names leave storage; secrets sealed with their key outside the vault; keychain probes never prompt; legacy files removed only after the vault returns their value; private atomic publication and closure refusal",
   "existingTests": [
     "server/src/integrations/registry.test.ts",
-    "server/src/integrations/vault.test.ts"
+    "server/src/vault/vault.test.ts",
+    "server/src/vault/keychain.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/1026",
   "status": "alternative-evidence",
   "technique": "direct-owner-and-filesystem-matrices",
-  "assessment": "Read-only owner projection plus synchronous in-service vault read/replace: no independent writer completion to permute. Real tests cover owner failures, named-secret privacy, legacy migration, unsafe targets and closed storage.",
-  "remaining": "Source refresh, connection authority and integration installation retain their own consumers. Independent-process filesystem and power-loss behavior are not proved.",
+  "assessment": "Read-only owner projection plus synchronous in-service vault read/replace: no independent writer completion to permute. Real tests cover owner failures, named-secret privacy, encryption and key place, locked and lost keys, legacy migration without loss, unsafe targets and closed storage; keychain helpers are driven through fake command runners.",
+  "remaining": "Source refresh, connection authority and integration installation retain their own consumers. Independent-process filesystem and power-loss behavior, and real macOS, Windows and Secret Service keychains, are not proved.",
   "requiredChecks": ["bun run check"],
   "partialEvidence": {
     "models": [],
     "contracts": ["verification/architecture-audit-2026-11.md"],
     "tests": [
       "server/src/integrations/registry.test.ts",
-      "server/src/integrations/vault.test.ts"
+      "server/src/vault/vault.test.ts",
+      "server/src/vault/keychain.test.ts"
     ],
-    "checks": ["bun run test server/src/integrations"],
+    "checks": ["bun run test server/src/integrations server/src/vault"],
     "review": "New audit mapping; independent PR review required. No inherited acceptance claim."
   }
 }

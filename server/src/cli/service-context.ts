@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { readAuthToken } from "../config/auth-token";
+import { findAuthToken } from "../config/auth-token";
 import { assertSafeDataPath, dataRoot } from "../config/data-paths";
 import { worldEnv } from "../config/environment";
 import {
@@ -148,9 +148,9 @@ export interface ServiceAccessInfo {
   port: number;
   tls: boolean;
   auth: "password" | "token";
-  /** Present when the generated token file exists and is valid. */
+  /** Present when the generated token exists and is valid. */
   token?: string;
-  /** Why an existing token file is unusable; the server would refuse to start. */
+  /** Why the token can't be read: invalid, or World's vault is locked. */
   tokenError?: string;
   tokenPath: string;
   pinEnabled: boolean;
@@ -177,11 +177,10 @@ export function readServiceAccess(setup: ServiceSetup): ServiceAccessInfo {
   const tokenPath = generatedTokenPath(setup);
   let token: string | undefined;
   let tokenError: string | undefined;
-  if (!access.usesFixedPassword && existsSync(tokenPath)) {
+  if (!access.usesFixedPassword) {
     // Report rather than throw, so `auth rotate` can replace a broken token.
     try {
-      assertSafeDataPath(tokenPath);
-      token = readAuthToken(tokenPath);
+      token = findAuthToken(tokenPath);
     } catch (error) {
       tokenError = (error as Error).message;
     }

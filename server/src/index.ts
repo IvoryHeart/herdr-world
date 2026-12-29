@@ -4,6 +4,7 @@ import { currentBuildVersion } from "../../scripts/build-version";
 import { cliCommands, runCli, topLevelHelp } from "./cli";
 import { CONTINUE_TO_SERVER, defaultCliContext } from "./cli/command";
 import {
+  authTokenVaultPath,
   isShortAuthPassword,
   RECOMMENDED_PASSWORD_LENGTH,
 } from "./config/auth-token";
@@ -189,8 +190,12 @@ function main() {
     if (config.generatedAuthTokenPath) {
       logger.info("authentication required", {
         mode: "generated token",
-        path: config.generatedAuthTokenPath,
+        vault: authTokenVaultPath(config.generatedAuthTokenPath),
       });
+      if (config.generatedAuthTokenLocked)
+        logger.warn(
+          "World's vault keeps its key in the system keychain, which is locked or out of reach. Sign-in links, codes and your own password still work; the recovery key works again when World restarts with the keychain unlocked.",
+        );
     } else {
       logger.info("authentication required", { mode: "password" });
     }
@@ -204,7 +209,7 @@ function main() {
 
   const browserUrl = withLoginToken(
     publicBrowserUrl,
-    config.generatedAuthToken,
+    config.generatedAuthTokenLocked ? undefined : config.generatedAuthToken,
   );
   if (isAnyHost(config.host)) {
     const lanUrls = getLanIPs().map((ip) =>

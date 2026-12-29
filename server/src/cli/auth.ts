@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { rotateAuthToken } from "../config/auth-token";
+import { authTokenVaultPath, rotateAuthToken } from "../config/auth-token";
 import {
   revokeSessionSecret,
   sessionSecretPath,
@@ -33,8 +33,8 @@ Usage:
   herdr-world auth rotate [--no-restart]
   herdr-world auth revoke-sessions [--no-restart]
 
-show             print the login method, token file and PIN state; the token
-                 is masked unless --reveal is given
+show             print the login method, where the token is kept and the PIN
+                 state; the token is masked unless --reveal is given
 rotate           replace the generated login token, which also signs out every
                  browser, then restart the running service and print new URLs
 revoke-sessions  sign out every browser without changing the token or password
@@ -100,7 +100,10 @@ export const authCommand: CliCommand = {
       if (values.json) {
         printJson(context, {
           method: access.auth,
-          token_path: access.auth === "token" ? access.tokenPath : undefined,
+          vault_path:
+            access.auth === "token"
+              ? authTokenVaultPath(access.tokenPath)
+              : undefined,
           token: access.auth === "token" ? (token ?? null) : undefined,
           token_error: access.tokenError,
           pin_enabled: access.pinEnabled,
@@ -116,12 +119,12 @@ export const authCommand: CliCommand = {
       } else {
         context.log("Login: generated token");
         context.log(
-          `Token file: ${displayPath(access.tokenPath, context.runtime)}`,
+          `Kept in: World's vault, ${displayPath(authTokenVaultPath(access.tokenPath), context.runtime)}`,
         );
         context.log(
           `Token: ${
             access.tokenError
-              ? `invalid (${access.tokenError}); run \`herdr-world auth rotate\``
+              ? `can't be read (${access.tokenError}); run \`herdr-world auth rotate\``
               : (token ?? "(not created yet)")
           }`,
         );
@@ -151,7 +154,7 @@ export const authCommand: CliCommand = {
       const tokenPath = generatedTokenPath(setup);
       const token = rotateAuthToken(tokenPath);
       context.log(
-        `Rotated the login token in ${displayPath(tokenPath, context.runtime)}.`,
+        `Rotated the login token in World's vault, ${displayPath(authTokenVaultPath(tokenPath), context.runtime)}.`,
       );
       context.log(
         "Every signed-in browser must sign in again with the new URL.",

@@ -102,7 +102,10 @@ pairing codes work once for two minutes, with per-client and global limits on
 wrong codes. A password chosen in Settings (15 characters or more) is stored
 as an Argon2id hash; choosing, changing or removing it signs every device out
 and the browser that made the change continues on a new session. The
-generated token remains a recovery key. Open World and IDE connections are
+generated token remains a recovery key; it and every integration token are
+kept encrypted in World's vault, whose key is in the system keychain when one
+answers without a prompt and otherwise in an owner-only file beside it (see
+[World's vault](docs/DEPLOYMENT.md#worlds-vault)). Open World and IDE connections are
 re-checked on each message, so a signed-out or expired device loses them too.
 Sign-in requests from another site are refused before any try is counted.
 

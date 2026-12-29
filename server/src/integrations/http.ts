@@ -12,7 +12,8 @@ import {
   integrationsSnapshot,
   type RuntimeInput,
 } from "./registry";
-import { fileVault, type Vault } from "./vault";
+import { sourceVault } from "../sources/secrets";
+import type { Vault } from "../vault/vault";
 
 type Profiles = Pick<
   // biome-ignore lint/suspicious/noExplicitAny: any runtime type lists alike.
@@ -108,7 +109,8 @@ export function withIntegrations(
   owners: {
     profiles: Profiles;
     metrics: Pick<OfficeObservabilityService, "configuration">;
-    vaultPath: string;
+    /** The instance's older Jira token file, which names its vault entries. */
+    sourceSecrets: string;
     now: () => number;
   },
 ) {
@@ -117,7 +119,7 @@ export function withIntegrations(
     serviceIntegrationsInputs({
       ...owners,
       sources,
-      vault: fileVault(owners.vaultPath),
+      vault: sourceVault(owners.sourceSecrets),
     }),
   );
   return async (request: Request, pathname: string) =>

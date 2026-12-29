@@ -894,10 +894,8 @@ Jira or SSH lookup finishes in the background.
 - **Jira Cloud** needs your site (`example.atlassian.net`), account email and an
   [API token](https://id.atlassian.com/manage-profile/security/api-tokens),
   entered in **Settings → Integrations**. The site and email are saved in
-  `settings.json` (`custom.world_sources`); the token is saved in World's vault, an owner-only
-  `source-secrets.json` (or `source-secrets-<hash>.json` beside a custom
-  `HERDR_WORLD_SETTINGS_PATH`) in World's data directory and is never sent to the
-  browser. Changing the site or email removes the saved token. The filter defaults to `(assignee = currentUser() OR watcher =
+  `settings.json` (`custom.world_sources`); the token is saved in World's vault (see
+  [World's vault](#worlds-vault)) and is never sent to the browser. Changing the site or email removes the saved token. The filter defaults to `(assignee = currentUser() OR watcher =
   currentUser()) AND (statusCategory != Done OR updated >= -7d) ORDER BY updated DESC`;
   up to 100 tickets are read.
 
@@ -1009,7 +1007,7 @@ add devices with **Settings → Add a device** or `herdr-world pair` (QR code an
 6-digit code, one use, two minutes). **Settings → Devices and password** lists
 devices, signs them out and sets your own password (15 characters or more);
 setting, changing or removing it signs every device out, and the browser you
-used continues on a new session. The generated token stays a recovery key (`herdr-world url`). A
+used continues on a new session. The generated token stays a recovery key, kept in World's vault (`herdr-world auth show --reveal`). A
 World started by hand listens only on 127.0.0.1 until **Let devices on my
 network connect** is on. A symlinked user configuration root (for example `.config`)
 is supported, while links inside World's own state directory remain rejected.
@@ -1032,6 +1030,37 @@ exposing the listener beyond loopback.
 
 World is a trusted single-user administration tool. It does not provide rate
 limiting, multi-user roles, or a sandbox.
+
+### World's vault
+
+World keeps its secrets (integration tokens such as the Jira API token, and the
+generated sign-in recovery key) in one vault: `vault.json` in its data folder,
+encrypted with AES-256-GCM and readable only by your user. **Settings →
+Integrations → Vault** says where its key is and lists the secrets by name,
+never their values; `herdr-world auth show --reveal` prints the recovery key.
+
+- **System keychain.** When the macOS Keychain, Windows Credential Manager or
+  Linux Secret Service answers without a prompt, the vault's key is kept there
+  (service `herdr-world-vault`). A copy of the data folder, a backup or a
+  synced folder alone reveals nothing. While the keychain is locked World keeps
+  running without waiting on it: integrations read their token again once it
+  is unlocked, and the recovery key works again after a restart. A user service
+  that starts before you sign in to the desktop waits the same way.
+- **Encrypted file on this computer.** With no keychain in reach (no screen, a
+  server, a locked keyring at the first start, or `HERDR_WORLD_VAULT_KEYCHAIN=off`),
+  the key is in `vault.key` beside the vault, also owner-only. That keeps
+  secrets out of logs, the browser and a copied `vault.json`, but anyone or
+  anything that can read your files (another process running as you, a full
+  copy of the folder) can read both.
+
+World picks the key's place when it first makes the vault and keeps it; set
+`HERDR_WORLD_VAULT_KEYCHAIN=off` before the first start to keep it in the file.
+On first start after an upgrade, World moves the older plain files
+(`source-secrets*.json`, `auth-token`) into the vault and removes each one only
+after the vault returns its value; while the keychain is locked it keeps
+reading the older files and moves them later. If the key is lost (the keychain
+item or `vault.key` is removed), World can't open the vault: enter the
+integration tokens again and run `herdr-world auth rotate`.
 
 ## Native HTTPS
 

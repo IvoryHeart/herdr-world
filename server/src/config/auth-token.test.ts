@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -9,10 +11,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { dirname, join } from "node:path";
+import { worldVault } from "../vault/vault";
 import {
   assertValidAuthPassword,
-  authTokenPrintCommand,
+  AUTH_TOKEN_PRINT_COMMAND,
+  authTokenVaultPath,
+  findAuthToken,
   isShortAuthPassword,
   defaultAuthTokenPath,
   loadOrCreateAuthToken,
@@ -80,174 +85,73 @@ describe("generated authentication token", () => {
     );
   });
 
-  test("prints the token without revealing the account name", () => {
-    const home = join("C:", "Users", "tester");
-    const appData = join(home, "AppData", "Roaming");
-    expect(
-      authTokenPrintCommand(
-        join(appData, "herdr-world", "auth-token"),
-        home,
-        "win32",
-        appData,
-      ),
-    ).toBe('Get-Content "$env:APPDATA\\herdr-world\\auth-token"');
-    expect(
-      authTokenPrintCommand(
-        join(home, ".config", "herdr-world", "auth-token"),
-        home,
-        "win32",
-        undefined,
-      ),
-    ).toBe('Get-Content "$HOME\\.config\\herdr-world\\auth-token"');
-    expect(
-      authTokenPrintCommand(
-        "/home/tester/.config/herdr-world/auth-token",
-        "/home/tester",
-        "linux",
-      ),
-    ).toBe("cat ~/.config/herdr-world/auth-token");
-    expect(
-      authTokenPrintCommand(
-        "/Users/tester/.config/herdr-world/auth-token",
-        "/Users/tester",
-        "darwin",
-      ),
-    ).toBe("cat ~/.config/herdr-world/auth-token");
+  test("points the login page at the CLI, never at a file", () => {
+    expect(AUTH_TOKEN_PRINT_COMMAND).toBe("herdr-world auth show --reveal");
   });
 
-  test("prints the default token command with trailing HOME separators", () => {
-    const home = tempHome();
-    for (const suffix of [sep, sep.repeat(2)]) {
-      const homeWithSeparator = home + suffix;
-      const path = defaultAuthTokenPath(
-        homeWithSeparator,
-        process.platform,
-        join(home, "AppData", "Roaming"),
-        {},
-      );
-      expect(
-        authTokenPrintCommand(path, homeWithSeparator, process.platform, ""),
-      ).toBe(
-        process.platform === "win32"
-          ? 'Get-Content "$HOME\\AppData\\Roaming\\herdr-world\\auth-token"'
-          : "cat ~/.config/herdr-world/auth-token",
-      );
-    }
-  });
-
-  test("handles filesystem-root HOME without losing the boundary", () => {
-    expect(
-      authTokenPrintCommand("/.config/herdr-world/auth-token", "/", "linux"),
-    ).toBe("cat ~/.config/herdr-world/auth-token");
-    expect(
-      authTokenPrintCommand("relative/auth-token", "/", "linux"),
-    ).toBeUndefined();
-  });
-
-  // These are command-string tests, not execution in a Windows shell.
-  test("prints Windows commands with trailing APPDATA or HOME separators", () => {
-    const home = "C:\\Users\\tester";
-    const appData = `${home}\\AppData\\Roaming`;
-    for (const suffix of ["\\", "\\\\", "/"]) {
-      expect(
-        authTokenPrintCommand(
-          `${appData}\\herdr-world\\auth-token`,
-          home,
-          "win32",
-          appData + suffix,
-        ),
-      ).toBe('Get-Content "$env:APPDATA\\herdr-world\\auth-token"');
-      expect(
-        authTokenPrintCommand(
-          `${home}\\.config\\herdr-world\\auth-token`,
-          home + suffix,
-          "win32",
-          "",
-        ),
-      ).toBe('Get-Content "$HOME\\.config\\herdr-world\\auth-token"');
-      expect(
-        authTokenPrintCommand(
-          `${appData}Extra\\auth-token`,
-          "C:\\OtherUser",
-          "win32",
-          appData + suffix,
-        ),
-      ).toBeUndefined();
-    }
-  });
-
-  test("keeps adjacent prefixes and unsafe shell paths omitted", () => {
-    expect(
-      authTokenPrintCommand(
-        "/home/tester-other/auth-token",
-        "/home/tester/",
-        "linux",
-      ),
-    ).toBeUndefined();
-    for (const name of ["token name", "token;echo", "token$HOME"]) {
-      expect(
-        authTokenPrintCommand(`/home/tester/${name}`, "/home/tester/", "linux"),
-      ).toBeUndefined();
-    }
-    for (const name of ['token"', "token`", "token$HOME"]) {
-      expect(
-        authTokenPrintCommand(
-          `C:\\Users\\tester\\${name}`,
-          "C:\\Users\\tester\\",
-          "win32",
-          "",
-        ),
-      ).toBeUndefined();
-    }
-  });
-
-  test("omits the token command outside the home directory", () => {
-    expect(
-      authTokenPrintCommand(
-        "/srv/herdr-world/auth-token",
-        "/home/tester",
-        "linux",
-      ),
-    ).toBeUndefined();
-    expect(
-      authTokenPrintCommand(
-        "/home/testerx/auth-token",
-        "/home/tester",
-        "linux",
-      ),
-    ).toBeUndefined();
-  });
-
-  test("creates a persistent random token with private permissions", () => {
+  test("keeps a persistent random token encrypted in World's vault", () => {
+    // Unit runs set HERDR_WORLD_VAULT_KEYCHAIN=off: never the real keychain.
+    expect(process.env.HERDR_WORLD_VAULT_KEYCHAIN).toBe("off");
     const path = tempAuthTokenPath();
     const first = loadOrCreateAuthToken(path);
     const second = loadOrCreateAuthToken(path);
 
     expect(first).toMatch(/^[a-f0-9]{64}$/);
     expect(second).toBe(first);
-    expect(readFileSync(path, "utf8")).toBe(`${first}\n`);
+    expect(findAuthToken(path)).toBe(first);
+    expect(existsSync(path)).toBe(false);
+    const vault = authTokenVaultPath(path);
+    expect(readFileSync(vault, "utf8")).not.toContain(first);
     if (process.platform !== "win32") {
-      expect(statSync(path).mode & 0o777).toBe(0o600);
+      expect(statSync(vault).mode & 0o777).toBe(0o600);
+      expect(statSync(join(dirname(path), "vault.key")).mode & 0o777).toBe(
+        0o600,
+      );
     }
+    expect(
+      worldVault(dirname(path))
+        .status()
+        .secrets.map((secret) => secret.name),
+    ).toEqual(["login.token"]);
   });
 
-  test("repairs permissions on an existing valid token", () => {
+  test("finds no token before one is made", () => {
+    expect(findAuthToken(tempAuthTokenPath())).toBeUndefined();
+  });
+
+  test("moves an older token file into the vault without changing it", () => {
     if (process.platform === "win32") return;
     const path = tempAuthTokenPath();
     const token = "a".repeat(64);
-    loadOrCreateAuthToken(path);
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, `${token}\n`);
     chmodSync(path, 0o644);
 
+    expect(findAuthToken(path)).toBe(token);
     expect(loadOrCreateAuthToken(path)).toBe(token);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(existsSync(path)).toBe(false);
+    expect(findAuthToken(path)).toBe(token);
+    expect(loadOrCreateAuthToken(path)).toBe(token);
   });
 
-  test("rejects a malformed persisted token", () => {
+  test("an older token file written later wins over the vault", () => {
+    const path = tempAuthTokenPath();
+    loadOrCreateAuthToken(path);
+    const token = "c".repeat(64);
+    writeFileSync(path, `${token}\n`, { mode: 0o600 });
+
+    expect(findAuthToken(path)).toBe(token);
+    expect(loadOrCreateAuthToken(path)).toBe(token);
+    expect(existsSync(path)).toBe(false);
+    expect(findAuthToken(path)).toBe(token);
+  });
+
+  test("rejects a malformed older token file", () => {
     const path = tempAuthTokenPath();
     loadOrCreateAuthToken(path);
     writeFileSync(path, "not-a-token\n");
 
+    expect(() => findAuthToken(path)).toThrow("invalid generated auth token");
     expect(() => loadOrCreateAuthToken(path)).toThrow(
       "invalid generated auth token",
     );
@@ -259,7 +163,7 @@ describe("generated authentication token", () => {
     const target = join(home, "shared-secret");
     loadOrCreateAuthToken(path);
     writeFileSync(target, `${"b".repeat(64)}\n`);
-    rmSync(path);
+    rmSync(path, { force: true });
     symlinkSync(target, path);
 
     expect(() => loadOrCreateAuthToken(path)).toThrow(
@@ -269,15 +173,26 @@ describe("generated authentication token", () => {
 });
 
 describe("rotateAuthToken", () => {
-  test("replaces the token atomically with private permissions", () => {
+  test("replaces the token in the vault", () => {
     const path = tempAuthTokenPath();
     const original = loadOrCreateAuthToken(path);
     const rotated = rotateAuthToken(path);
     expect(rotated).toMatch(/^[a-f0-9]{64}$/);
     expect(rotated).not.toBe(original);
-    expect(readFileSync(path, "utf8")).toBe(`${rotated}\n`);
-    if (process.platform !== "win32")
-      expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(loadOrCreateAuthToken(path)).toBe(rotated);
+    expect(readFileSync(authTokenVaultPath(path), "utf8")).not.toContain(
+      rotated,
+    );
+  });
+
+  test("replaces an older token file and removes it", () => {
+    const path = tempAuthTokenPath();
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${"d".repeat(64)}\n`, { mode: 0o600 });
+    const rotated = rotateAuthToken(path);
+    expect(rotated).not.toBe("d".repeat(64));
+    expect(existsSync(path)).toBe(false);
+    expect(findAuthToken(path)).toBe(rotated);
   });
 
   test("refuses symlinked token paths", () => {

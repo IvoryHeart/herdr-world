@@ -24,7 +24,7 @@ import {
   runtimeEntry,
   sourceEntry,
 } from "./registry";
-import { fileVault } from "./vault";
+import { worldVault } from "../vault/vault";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -392,7 +392,7 @@ test("a fresh install lists what it would add and needs nothing", async () => {
       },
       metrics: { configuration: () => metrics() },
       runtime: () => cli.context.runtime,
-      vault: fileVault(join(cli.home, "vault.json")),
+      vault: worldVault(cli.home, { keyStore: null }),
       now: () => 7,
     }),
   );

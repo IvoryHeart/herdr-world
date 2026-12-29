@@ -575,10 +575,21 @@ export function IntegrationsSettings({
 
   const vaultBody = vault ? (
     <>
-      <p className="integrations-help">
-        {vault.label}. {vault.detail} Each token is entered in its integration's
-        settings; World never shows one back.
+      <p className="integrations-help" data-vault-backend="">
+        {vault.label}
+        {vault.state === "locked"
+          ? " (locked)"
+          : vault.state === "unreadable"
+            ? " (can't be opened)"
+            : ""}
+        . {vault.detail} Each integration token is entered in its integration's
+        settings; World never shows a secret back.
       </p>
+      {vault.moved?.length ? (
+        <p className="integrations-help" data-vault-moved="">
+          Moved in from older files: {vault.moved.join(", ")}.
+        </p>
+      ) : null}
       {secrets.length ? (
         <ul className="integrations-list" aria-label="Tokens in the vault">
           {secrets.map((secret) => (

@@ -1,5 +1,6 @@
 import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { authTokenVaultPath } from "../config/auth-token";
 import { worldEnv } from "../config/environment";
 import { getLanIPs, isAnyHost } from "../config/server-config";
 import {
@@ -556,14 +557,14 @@ async function runDoctorChecks(
           ? {
               name: "Login",
               status: "fail",
-              detail: `invalid token file: ${access.tokenError}`,
-              hint: "The service refuses to start; run `herdr-world auth rotate`.",
+              detail: `can't read the login token: ${access.tokenError}`,
+              hint: "Unlock the system keychain if it is locked; otherwise run `herdr-world auth rotate`.",
             }
           : access.token
             ? {
                 name: "Login",
                 status: "ok",
-                detail: `generated token in ${displayPath(access.tokenPath, runtime)}`,
+                detail: `generated token in World's vault, ${displayPath(authTokenVaultPath(access.tokenPath), runtime)}`,
               }
             : {
                 name: "Login",
