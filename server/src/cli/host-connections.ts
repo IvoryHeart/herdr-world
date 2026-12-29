@@ -100,15 +100,29 @@ export function printHosts(
   for (const host of hosts) {
     context.log(`${host.label} (${host.host_id}) — ${host.state}`);
     if (host.discovery_error) context.log(`  ${host.discovery_error}`);
+    let reconnectable = false;
     for (const runtime of host.runtimes) {
       context.log(
         `  ${runtime.kind} ${runtime.version ?? "(version unknown)"} — ${runtime.state} [${runtime.connection_id}]`,
       );
-      for (const room of snapshot?.connections.find(
+      const published = snapshot?.connections.find(
         (connection) => connection.connection_id === runtime.connection_id,
-      )?.snapshot?.workspaces ?? [])
+      );
+      // The connection state World publishes to every view (#1869).
+      const authority = published?.authority;
+      if (authority && authority.state !== "ready") {
+        if (authority.retry_at !== undefined)
+          context.log(
+            `    next try at ${new Date(authority.retry_at).toISOString()}`,
+          );
+        if (authority.reason) context.log(`    ${authority.reason}`);
+        if (authority.reconnect) reconnectable = true;
+      }
+      for (const room of published?.snapshot?.workspaces ?? [])
         context.log(`    ${String(room.label ?? room.workspace_id)}`);
     }
+    if (reconnectable)
+      context.log(`  Run connections reconnect ${host.host_id} to try it now.`);
     if (host.state === "empty")
       context.log(
         `  No runtime installed. Install ${host.installable_runtimes.map((runtime) => runtime.label).join(" or ")}; then run connections discover ${host.host_id}.`,

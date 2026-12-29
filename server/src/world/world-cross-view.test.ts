@@ -100,7 +100,12 @@ import {
 } from "../../../web/src/world/town/townBuildings";
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
+import type { WorldHostAuthority } from "../../../shared/worldFacts";
 import { readWorldObject } from "../../../web/src/world/worldObject";
+import {
+  hostConnectionSentence,
+  hostConnectionView,
+} from "../../../web/src/world/hostConnection";
 import {
   publishedHost,
   publishedPanes,
@@ -443,6 +448,21 @@ function service(
   const start = ++serviceStarts;
   /** Connections that answer, with their runtime generation. */
   const live = new Map([...catalogue, ...core].map(({ id }) => [id, 1]));
+  // A host that is not live: retrying (when, and why) or in error (#1869).
+  const down = new Map<
+    string,
+    { state: "reconnecting" | "error"; retry_at?: number; message: string }
+  >();
+  const lifecycle = (id: string) => {
+    if (live.has(id)) return { state: "ready" as const };
+    const why = down.get(id);
+    if (!why) return { state: "error" as const };
+    return {
+      state: why.state,
+      ...(why.retry_at === undefined ? {} : { retry_at: why.retry_at }),
+      error: { message: why.message },
+    };
+  };
   /** Connections whose pane listing repeats a terminal. */
   const doubled = new Set<string>();
   /** Tab labels a `tab.rename` set, by `connection/tab`; the runtime calls it took. */
@@ -921,7 +941,7 @@ function service(
           label,
           source,
           is_default,
-          state: live.has(id) ? ("ready" as const) : ("error" as const),
+          ...lifecycle(id),
           generation: live.get(id) ?? 1,
         })),
         ...core.map(({ id, label, source, is_default }) => ({
@@ -930,7 +950,7 @@ function service(
           source,
           is_default,
           runtime: "herdr-core" as const,
-          state: live.has(id) ? ("ready" as const) : ("error" as const),
+          ...lifecycle(id),
           generation: live.get(id) ?? 1,
         })),
       ],
@@ -1267,8 +1287,19 @@ function service(
       live.delete(id);
       snapshots.invalidate(id);
     },
+    /** The host is down: World retries it at `retryAt`, or gave an error. */
+    retrying(id: string, message: string, retryAt?: number) {
+      live.delete(id);
+      down.set(id, {
+        state: retryAt === undefined ? "error" : "reconnecting",
+        ...(retryAt === undefined ? {} : { retry_at: retryAt }),
+        message,
+      });
+      snapshots.invalidate(id);
+    },
     reconnect(id: string, generation: number) {
       live.set(id, generation);
+      down.delete(id);
       snapshots.invalidate(id);
     },
     /** The host's next listing repeats a terminal: World cannot tell. */
@@ -2343,6 +2374,127 @@ test("published facts: room names, terminal titles and host state agree in every
   expect(down.published.rooms).toEqual(live.published.rooms);
   expect(down.published.titles).toEqual(live.published.titles);
   // Reading facts is not a command: no history.
+  expect(world.ledger.get().changes).toEqual([]);
+});
+
+// Connection state (#1869): a host that is down is one published state:
+// "Reconnecting" with the next try, or down with its reason, and whether
+// Reconnect can try it now. Every browser view and the CLI read the same,
+// and a host that comes back is connected everywhere without a reload.
+test("connection state: a down host shows the same next try, reason and Reconnect in every view and the CLI", async () => {
+  const world = service(twoMachines);
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const refresh = () => Promise.all(replicas.map((each) => each.refresh()));
+  await refresh();
+
+  async function seen() {
+    const reply = (await world.reply()) as {
+      connections: {
+        connection_id: string;
+        authority?: WorldHostAuthority;
+      }[];
+    };
+    const published = reply.connections.find(
+      (each) => each.connection_id === "box",
+    )?.authority;
+    const views = replicas.map((replica) => {
+      const object = readWorldObject(replica.get().connections);
+      const host = object.hosts.find((each) => each.connectionId === "box")!;
+      const leaves = host.spaces.flatMap((space) => space.children);
+      return {
+        hostState: host.hostState,
+        // Town, Board, Desk, Spaces and the agent window read the node's.
+        authority: host.hostAuthority,
+        leaves: [
+          ...new Set(leaves.map((leaf) => JSON.stringify(leaf.hostAuthority))),
+        ],
+        notice: hostConnectionView(host.hostLabel, host.hostAuthority, 0),
+        // Find and tooltips: the same state as one sentence.
+        find: hostConnectionSentence(host.hostLabel, host.hostAuthority, 0),
+        actionable: leaves.some((leaf) => leaf.actionable),
+      };
+    });
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      groups: {
+        runtimes: {
+          connection_id: string;
+          host_state?: string;
+          host_connection?: object;
+        }[];
+      }[];
+    };
+    const cli = listed.groups
+      .flatMap((group) => group.runtimes)
+      .find((each) => each.connection_id === "box")!;
+    expect(views[1]).toEqual(views[0]!);
+    return { published, view: views[0]!, cli };
+  }
+
+  const retryAt = 4_102_444_800_000;
+  world.retrying("box", "ssh tunnel did not create local socket(s)", retryAt);
+  await refresh();
+  const waiting = await seen();
+  expect(waiting.published).toEqual({
+    state: "reconnecting",
+    retry_at: retryAt,
+    reason: "ssh tunnel did not create local socket(s)",
+    reconnect: true,
+  });
+  expect(waiting.view.hostState).toBe("reconnecting");
+  expect(waiting.view.authority).toEqual(waiting.published!);
+  expect(waiting.view.leaves).toEqual([JSON.stringify(waiting.published)]);
+  expect(waiting.view.notice).toMatchObject({
+    state: "reconnecting",
+    title: "Reconnecting…",
+    reconnect: true,
+  });
+  expect(waiting.view.find).toContain("Box is reconnecting. Next try at ");
+  expect(waiting.view.find).toContain("choose Reconnect");
+  expect(waiting.view.actionable).toBe(false);
+  expect(waiting.cli).toMatchObject({
+    host_state: "reconnecting",
+    host_connection: {
+      retry_at: retryAt,
+      reason: "ssh tunnel did not create local socket(s)",
+      reconnect: true,
+    },
+  });
+
+  // In error: no retry time, its reason, and Reconnect.
+  world.retrying("box", "Permission denied (publickey)");
+  await refresh();
+  const failed = await seen();
+  expect(failed.published).toEqual({
+    state: "offline-stale",
+    reason: "Permission denied (publickey)",
+    reconnect: true,
+  });
+  expect(failed.view.authority).toEqual(failed.published!);
+  expect(failed.view.notice).toEqual({
+    state: "down",
+    title: "Can't reach Box",
+    detail: "Permission denied (publickey).",
+    reconnect: true,
+    tryingNow: false,
+  });
+  expect(failed.cli).toMatchObject({
+    host_state: "offline-stale",
+    host_connection: {
+      reason: "Permission denied (publickey)",
+      reconnect: true,
+    },
+  });
+
+  // It comes back: connected in every view and the CLI, no reload.
+  world.reconnect("box", 2);
+  await refresh();
+  const back = await seen();
+  expect(back.view.hostState).not.toBe("reconnecting");
+  expect(back.view.authority).toBeUndefined();
+  expect(back.view.notice).toBeNull();
+  expect(back.view.actionable).toBe(true);
+  expect(back.cli.host_connection).toBeUndefined();
+  // Reading connection state is not a command: no history.
   expect(world.ledger.get().changes).toEqual([]);
 });
 

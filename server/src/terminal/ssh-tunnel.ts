@@ -306,12 +306,7 @@ export function createSshTunnelManager(args: {
       });
     const home = stdout.trim();
     if (!home.startsWith("/")) {
-      throw new SshTunnelError(
-        `could not resolve remote HOME for ${host}`,
-        true,
-        "unreachable",
-        -1,
-      );
+      throw new Error(`could not resolve remote HOME for ${host}`);
     }
     cachedRemoteHome = { host, home };
     return home;

@@ -856,22 +856,16 @@ export class ConnectionProfileService<
     state.stableTimer?.cancel();
     state.retryTimer = null;
     state.stableTimer = null;
-    // Capped exponential backoff with jitter, for as long as the host stays
-    // saved and wanted (#1869); the attempt count only grows the window.
+    // Capped exponential backoff with jitter and no attempt limit (#1869).
     const windowMs = Math.min(
       this.retryMaxDelayMs,
       this.retryBaseDelayMs * 2 ** Math.min(state.attempt, 30),
     );
     const random = Math.max(0, Math.min(1, this.retryRandom()));
     const delayMs = Math.floor(windowMs / 2 + random * (windowMs / 2));
-    if (
-      !this.managerOf(connectionId).markReconnecting(
-        connectionId,
-        error,
-        this.retryNow() + delayMs,
-      )
-    )
-      return false;
+    const manager = this.managerOf(connectionId);
+    const retryAt = this.retryNow() + delayMs;
+    if (!manager.markReconnecting(connectionId, error, retryAt)) return false;
     state.attempt += 1;
     const token = state.token;
     const generation =

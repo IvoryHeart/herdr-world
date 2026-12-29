@@ -26,6 +26,7 @@ import {
   connectionTypeLabel,
   localConnectionProfilePayload,
   reconnectConnectionProfile,
+  tryConnectionNow,
   selectConnectionProfile,
   sshConnectionProfilePayload,
 } from "../connectionProfiles";
@@ -602,22 +603,30 @@ export function ConnectionManagerDialog({ onClose }: { onClose: () => void }) {
                       Connect
                     </button>
                   ) : null}
-                  {capabilities.canReconnect ? (
+                  {capabilities.canReconnect || capabilities.canTryNow ? (
                     <button
                       type="button"
                       disabled={!!pending}
-                      onClick={() =>
+                      onClick={() => {
+                        // Ready: restart it. Down: try it now (#1869).
+                        const args = {
+                          connectionId: connection.id,
+                          call: (
+                            method: string,
+                            params: Record<string, unknown>,
+                          ) => bridge.call(method, params),
+                        };
                         void performAction(
                           `reconnect-${connection.id}`,
                           () =>
-                            reconnectConnectionProfile({
-                              connectionId: connection.id,
-                              call: (method, params) =>
-                                bridge.call(method, params),
-                            }),
-                          "Connection restarted.",
-                        )
-                      }
+                            capabilities.canTryNow
+                              ? tryConnectionNow(args)
+                              : reconnectConnectionProfile(args),
+                          capabilities.canTryNow
+                            ? "Trying it now."
+                            : "Connection restarted.",
+                        );
+                      }}
                     >
                       Reconnect
                     </button>

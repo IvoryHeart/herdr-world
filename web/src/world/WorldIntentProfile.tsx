@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { AgentIcon } from "../components/AgentIcon";
+import { hostStateLabel } from "./hostConnection";
+import { HostConnectionNotice } from "./HostConnectionNotice";
 import type { WorldObjectNode } from "./worldObject";
 
 export function worldReadOnlyMessage(
@@ -35,6 +37,8 @@ export default function WorldIntentProfile({
   const [error, setError] = useState<string | null>(null);
   const leaf = node.kind === "agent" || node.kind === "terminal" ? node : null;
   const disabled = !currentGeneration || working;
+  const hostDown =
+    node.hostState === "reconnecting" || node.hostState === "offline-stale";
   const stateLabel = !currentGeneration
     ? "Stale"
     : leaf?.kind === "agent"
@@ -116,7 +120,13 @@ export default function WorldIntentProfile({
           </button>
         </div>
       ) : null}
-      {!currentGeneration || !node.actionable ? (
+      {currentGeneration && hostDown ? (
+        // One connection-state notice for every view (#1869).
+        <HostConnectionNotice
+          connectionId={node.connectionId}
+          hostLabel={node.hostLabel}
+        />
+      ) : !currentGeneration || !node.actionable ? (
         <p className="world-panel-warning">
           {worldReadOnlyMessage(
             currentGeneration,
@@ -136,17 +146,4 @@ export default function WorldIntentProfile({
       ) : null}
     </aside>
   );
-}
-
-function hostStateLabel(state: WorldObjectNode["hostState"]) {
-  switch (state) {
-    case "active":
-      return "Active";
-    case "ready-inactive":
-      return "Ready · inactive";
-    case "reconnecting":
-      return "Reconnecting";
-    case "offline-stale":
-      return "Offline · stale";
-  }
 }

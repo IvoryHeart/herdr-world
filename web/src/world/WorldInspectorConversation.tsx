@@ -1,4 +1,6 @@
 import { inspectorFileEntry } from "../components/inspectorCheckout";
+import { useHostConnectionNotice } from "./HostConnectionNotice";
+import { emptyDiff, emptyFile } from "./inspectorEmptySelections";
 import { useInspectorFileIntent } from "./useInspectorFileIntent";
 import { watchConversation } from "../conversationWatch";
 import { harnessLabel } from "./agentProfiles";
@@ -94,24 +96,6 @@ const WorkspaceInspectorHost = lazyWithReload("workspace-inspector", () =>
     default: module.WorkspaceInspectorHost,
   })),
 );
-
-const emptyDiff = (): ActiveDiffSelection => ({
-  entry: null,
-  file: null,
-  loading: false,
-  error: null,
-  entries: [],
-  files: {},
-  fileErrors: {},
-  summaryLoading: false,
-});
-
-const emptyFile = (): ActiveFilePreviewSelection => ({
-  entry: null,
-  preview: null,
-  loading: false,
-  error: null,
-});
 
 export default function WorldInspectorConversationView(
   props: Parameters<typeof InspectorResources>[0],
@@ -659,6 +643,7 @@ function InspectorResources({
     onBind();
   }, [connectionStatus, onBind, scope, target]);
 
+  const hostNotice = useHostConnectionNotice(conversation.connectionId);
   const focusNotice = conversation.focusError ? (
     <p className="agent-chat-error" role="alert">
       Could not focus this agent. {conversation.focusError}
@@ -787,6 +772,7 @@ function InspectorResources({
                 historySessionFingerprint={conversation.agentSessionFingerprint}
                 notice={
                   focusNotice ??
+                  hostNotice ??
                   (awaitingChat && awaitSince ? (
                     <WorldLoader
                       className="world-inspector-chat-wait"
