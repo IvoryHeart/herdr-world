@@ -180,6 +180,30 @@ export async function runInspectorChatAcceptance(
   }
   const button = (label: string) =>
     host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  // Session, transcript, export and refresh sit under Chat's ⋯ (#1847).
+  const menuItem = async (label: string) => {
+    const item = () =>
+      document.querySelector<HTMLButtonElement>(
+        `.agent-chat-tools-menu[data-state="open"] button[aria-label="${label}"]`,
+      );
+    if (!item()) {
+      button("More conversation tools").click();
+      await observeCondition(
+        () => !!item(),
+        `Conversation tools hold ${label}`,
+      );
+    }
+    return item()!;
+  };
+  // Choosing an item closes the menu; the next choice opens it afresh.
+  const pick = async (label: string) => {
+    (await menuItem(label)).click();
+    await observeCondition(
+      () =>
+        !document.querySelector('.agent-chat-tools-menu[data-state="open"]'),
+      `Conversation tools close after ${label}`,
+    );
+  };
   try {
     flushSync(() => root.render(<Fixture />));
     await observeCondition(
@@ -237,18 +261,24 @@ export async function runInspectorChatAcceptance(
         element.contains(document.elementFromPoint(x, y))
       );
     };
-    for (const label of ["Timeline", "Session stats"]) {
+    for (const label of ["Timeline", "More conversation tools"]) {
       const control = button(label);
-      const refresh = button("Refresh conversation").getBoundingClientRect();
+      const timelineRow = button("Timeline").getBoundingClientRect();
       const rect = control.getBoundingClientRect();
       check(visibleAtCenter(control), `${label} is hidden or covered`);
       check(
         Math.abs(
-          rect.top + rect.height / 2 - refresh.top - refresh.height / 2,
+          rect.top + rect.height / 2 - timelineRow.top - timelineRow.height / 2,
         ) < 1,
-        `${label} is not on the Refresh row`,
+        `${label} is not on the Timeline row`,
       );
     }
+    check(
+      !button("Session stats") &&
+        !button("Refresh conversation") &&
+        !button("Export raw session"),
+      "The rarer conversation tools wait under ⋯",
+    );
     button("Timeline").click();
     await observeCondition(
       () => !!host.querySelector('[aria-label="Conversation timeline"]'),
@@ -304,7 +334,7 @@ export async function runInspectorChatAcceptance(
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     );
-    button("Session stats").click();
+    await pick("Session stats");
     await observeCondition(
       () =>
         !!host.querySelector(
@@ -366,7 +396,7 @@ export async function runInspectorChatAcceptance(
         visibleAtCenter(composer!),
       "A short Chat window clips Timeline or the composer",
     );
-    button("Session stats").click();
+    await pick("Session stats");
     await observeCondition(
       () =>
         !!host.querySelector(
@@ -376,7 +406,7 @@ export async function runInspectorChatAcceptance(
     );
     host.style.maxHeight = "";
     check(
-      !button("Export raw session").disabled,
+      !(await menuItem("Export raw session")).disabled,
       "Raw export is unavailable for a readable session",
     );
     const anchorClick = HTMLAnchorElement.prototype.click;
@@ -385,7 +415,7 @@ export async function runInspectorChatAcceptance(
       download = this.href;
     };
     try {
-      button("Export raw session").click();
+      await pick("Export raw session");
     } finally {
       HTMLAnchorElement.prototype.click = anchorClick;
     }
@@ -395,7 +425,7 @@ export async function runInspectorChatAcceptance(
         download.includes("connection_generation=7"),
       `Raw export lost its captured session/runtime: ${download}`,
     );
-    button("Open transcript").click();
+    await pick("Open transcript");
     await observeCondition(
       () =>
         requests.some(
@@ -410,7 +440,7 @@ export async function runInspectorChatAcceptance(
         '[aria-label="Close Session Inspector"]',
       )
       ?.click();
-    button("Session stats").click();
+    await pick("Session stats");
     for (const core of [false, true]) {
       flushSync(() => selectRuntime(core));
       const picker = host.querySelector<HTMLButtonElement>(

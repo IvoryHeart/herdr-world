@@ -18,7 +18,7 @@
     "web/src/components/DiffViewerPanel.tsx": 2288,
     "web/src/components/FileExplorerDialog.tsx": 2453,
     "web/src/components/FilePreviewContent.tsx": 1179,
-    "web/src/components/TerminalComposer.tsx": 1217,
+    "web/src/components/TerminalComposer.tsx": 1066,
     "web/src/components/WorkspaceInspectorHost.tsx": 1205,
     "web/src/store.ts": 2864,
     "web/src/styles/layout/app.css": 1075,

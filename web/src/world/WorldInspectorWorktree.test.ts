@@ -199,7 +199,8 @@ if (process.env.INSPECTOR_WORKTREE_DOM_TEST !== "1") {
     try {
       await act(async () => root.render(createElement(View, props)));
       // The shell is the Inspector's own frame and bar, so World's window,
-      // Town and phone styles apply before and after the code arrives.
+      // Town and phone styles apply before and after the code arrives; an
+      // agent's shell shows the identity its bar will show (#1847).
       const shell = document.querySelector(
         'aside.workspace-inspector.workspace-inspector-right[aria-busy="true"]',
       );
@@ -208,7 +209,7 @@ if (process.env.INSPECTOR_WORKTREE_DOM_TEST !== "1") {
       ).not.toBeNull();
       expect(
         shell?.querySelector(
-          ".workspace-inspector-identity > .workspace-inspector-repo",
+          ".workspace-inspector-agent-identity > .workspace-inspector-checkout",
         )?.textContent,
       ).toBe("Example");
       shell
