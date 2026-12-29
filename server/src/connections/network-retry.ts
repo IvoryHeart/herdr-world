@@ -64,29 +64,7 @@ export function networkRetry(
   };
 }
 
-export function retryDelay(
-  base: number,
-  max: number,
-  attempt: number,
-  random: number,
-) {
-  const window = Math.min(max, base * 2 ** attempt);
-  return Math.floor(
-    window / 2 + Math.max(0, Math.min(1, random)) * (window / 2),
-  );
-}
-
 type RetryTimer = ReturnType<Scheduler["schedule"]>;
-
-export type ConnectionRetryOptions = {
-  baseDelayMs?: number;
-  maxDelayMs?: number;
-  /** Optional finite policy; ordinary transient recovery continues until stopped. */
-  maxAttempts?: number;
-  stableResetMs?: number;
-  random?: () => number;
-  schedule?: (callback: () => void, delayMs: number) => RetryTimer;
-};
 
 export type RetryState = {
   /** User connection intent survives a temporarily absent runtime. */

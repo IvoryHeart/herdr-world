@@ -1,4 +1,4 @@
-import { networkRetry, retryDelay } from "./network-retry";
+import { networkRetry, type RetryState } from "./network-retry";
 import { persistHostCatalogue } from "./host-persistence";
 import {
   ConnectionProbeError,
@@ -115,8 +115,17 @@ export type ConnectionProfileListItem = ReturnType<
 > &
   TuiConnectionProfile & { read_only: boolean };
 
-export type { ConnectionRetryOptions } from "./network-retry";
-import type { ConnectionRetryOptions, RetryState } from "./network-retry";
+type RetryTimer = ReturnType<Scheduler["schedule"]>;
+
+export type ConnectionRetryOptions = {
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  /** Optional finite policy; ordinary transient recovery continues until stopped. */
+  maxAttempts?: number;
+  stableResetMs?: number;
+  random?: () => number;
+  schedule?: (callback: () => void, delayMs: number) => RetryTimer;
+};
 
 export class ConnectionProfileService<
   Runtime extends ConnectionRuntime = ConnectionRuntime,
@@ -138,7 +147,10 @@ export class ConnectionProfileService<
   private readonly retryMaxAttempts: number;
   private readonly retryStableResetMs: number;
   private readonly retryRandom: () => number;
-  private readonly retrySchedule: Scheduler["schedule"];
+  private readonly retrySchedule: (
+    callback: () => void,
+    delayMs: number,
+  ) => RetryTimer;
   private supervisionStopped = false;
   private readonly wakeRetry = networkRetry();
   private mutationDisabledError: string | null;
@@ -843,12 +855,12 @@ export class ConnectionProfileService<
     if (!this.managerOf(connectionId).markReconnecting(connectionId, error))
       return false;
 
-    const delayMs = retryDelay(
-      this.retryBaseDelayMs,
+    const windowMs = Math.min(
       this.retryMaxDelayMs,
-      state.attempt,
-      this.retryRandom(),
+      this.retryBaseDelayMs * 2 ** state.attempt,
     );
+    const random = Math.max(0, Math.min(1, this.retryRandom()));
+    const delayMs = Math.floor(windowMs / 2 + random * (windowMs / 2));
     state.attempt += 1;
     const token = state.token;
     const generation =
