@@ -2,6 +2,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmdirSync,
@@ -31,6 +32,12 @@ const PREFERENCE = {
 };
 const MARKER = "mods/world/herdr-world.json";
 const LAYOUT = "layouts/world.json";
+/**
+ * What the app itself writes into every mod folder it runs. They are the
+ * app's, never the person's: uninstall takes them with World's files, and a
+ * folder holding only them is one World's view left behind.
+ */
+const APP_WRITES = ["mods/world/gpui-kit.d.ts", "mods/world/jsconfig.json"];
 
 type Marker = {
   managed_by: "herdr-world";
@@ -178,6 +185,21 @@ function claim(root: string, text: string) {
   }
 }
 
+/**
+ * A `mods/world` without a marker that holds only what the app writes: an
+ * uninstalled view the app ran once. The caller has read no marker there
+ * (`installed`), so the folders on the way are plain ones.
+ */
+function leftover(root: string) {
+  const folder = join(root, dirname(MARKER));
+  if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory())
+    return false;
+  const names = new Set(APP_WRITES.map((file) => basename(file)));
+  return readdirSync(folder).every(
+    (name) => names.has(name) && holds(root, `${dirname(MARKER)}/${name}`),
+  );
+}
+
 /** The caller has checked every file (`requirePlain`) before the first goes. */
 function remove(root: string, files: readonly string[]) {
   for (const file of files) {
@@ -210,14 +232,18 @@ export async function installHerdrApp(
   const before = installed(root);
   for (const file of [...Object.keys(files), ...(before?.files ?? [])])
     requirePlain(root, file);
+  const left = !before && leftover(root);
   // A release may bring a file the person already has under that name.
-  const taken = [...(before ? [] : ["mods/world"]), ...Object.keys(files)].find(
+  const free = before || left;
+  const taken = [...(free ? [] : ["mods/world"]), ...Object.keys(files)].find(
     (file) => !before?.files.includes(file) && existsSync(join(root, file)),
   );
   if (taken)
     throw new Error(
       `${displayPath(join(root, taken), runtime)} is already there and not World's. Rename it first.`,
     );
+  // The app's own files of a view removed before go with their folder.
+  if (left) remove(root, APP_WRITES);
   const { state } = await herdrAppStatus(runtime);
   if (state !== "current") {
     const keepLayout = sameLayout(root, before, files);
@@ -252,7 +278,13 @@ export async function uninstallHerdrApp(runtime: CliRuntime) {
   const before = installed(root);
   for (const file of before?.files ?? []) requirePlain(root, file);
   setIntegrationDisabled(PREFERENCE, runtime, true, false);
-  if (before) remove(root, [...before.files, MARKER]);
+  if (!before) return;
+  remove(root, [
+    ...before.files,
+    // The app's own, when they are plain files; a link there stays.
+    ...APP_WRITES.filter((file) => holds(root, file)),
+    MARKER,
+  ]);
 }
 
 /** An update refreshes the view where it is installed, and never adds it. */
