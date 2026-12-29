@@ -1,6 +1,8 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { dataRoot } from "../config/data-paths";
+import { worldEnv } from "../config/environment";
 import { rollbackSnapshot, worldMigrations } from "../storage/world-schema";
 import type { CliRuntime } from "./command";
 import { readServiceSetup, runtimeDataRoot } from "./service-context";
@@ -52,17 +54,8 @@ export interface WorldDataSchema {
   version: number;
 }
 
-/** The service's world.sqlite and its schema; undefined when absent or unreadable. */
-export function currentWorldDataSchema(
-  runtime: CliRuntime,
-): WorldDataSchema | undefined {
-  let env: Record<string, string> = {};
-  try {
-    env = readServiceSetup(runtime).env;
-  } catch {
-    /* An unreadable service file leaves the CLI's own data folder. */
-  }
-  const database = join(runtimeDataRoot(runtime, env), "world.sqlite");
+function readWorldDataSchema(folder: string): WorldDataSchema | undefined {
+  const database = join(folder, "world.sqlite");
   if (!existsSync(database)) return undefined;
   try {
     // Read-only, so a running service's WAL is read, never checkpointed.
@@ -78,6 +71,39 @@ export function currentWorldDataSchema(
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The newest world.sqlite the rolled-back executable would open; undefined
+ * when none is present or readable. Rollback restarts the managed service,
+ * which reads its own data folder whatever this shell sets, so that folder is
+ * always checked; a shell's own HERDR_WORLD_DATA_DIR is checked too.
+ */
+export function currentWorldDataSchema(
+  runtime: CliRuntime,
+): WorldDataSchema | undefined {
+  let serviceEnv: Record<string, string> = {};
+  try {
+    serviceEnv = readServiceSetup(runtime).env;
+  } catch {
+    /* An unreadable service file leaves the default data folder. */
+  }
+  const serviceFolder = dataRoot(
+    runtime.homeDir,
+    runtime.platform,
+    runtime.appDataDir,
+    { HERDR_WORLD_DATA_DIR: worldEnv("DATA_DIR", serviceEnv) },
+  );
+  const folders = new Set([
+    serviceFolder,
+    runtimeDataRoot(runtime, serviceEnv),
+  ]);
+  let newest: WorldDataSchema | undefined;
+  for (const folder of folders) {
+    const data = readWorldDataSchema(folder);
+    if (data && (!newest || data.version > newest.version)) newest = data;
+  }
+  return newest;
 }
 
 /** Why the target executable cannot start on this data, or undefined. */

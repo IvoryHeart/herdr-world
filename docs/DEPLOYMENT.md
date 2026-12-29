@@ -428,7 +428,9 @@ installer replaced, and restarts a running managed service that uses it. It
 first checks that the previous version can read World's data. A newer World
 upgrades `world.sqlite` when it starts (0.4.1 uses schema 20; 0.4.0 reads up
 to 19), and an older World refuses newer data and does not start. In that case
-rollback refuses, says which schema each side has and changes nothing.
+rollback refuses, says which schema each side has and changes nothing. It
+checks the data folder the managed service uses, whatever the calling shell's
+`HERDR_WORLD_DATA_DIR` says, and that folder too when it differs.
 
 To go back anyway, restore the snapshot World kept when it upgraded the data;
 the refusal names it. Changes made since that upgrade are lost.
@@ -438,6 +440,7 @@ the refusal names it. Changes made since that upgrade are lost.
    `world.sqlite-shm` aside.
 3. Copy the named `world.sqlite.v<schema>.<id>.bak` to `world.sqlite`.
 4. Run `herdr-world rollback` again.
+5. `herdr-world service start`; rollback restarts only a running service.
 
 When no matching snapshot exists, the data cannot go back to that version;
 stay on the current one.

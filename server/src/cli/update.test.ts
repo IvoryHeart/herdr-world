@@ -258,6 +258,35 @@ describe("herdr-world rollback", () => {
     expect(cli.output).toEqual([]);
   });
 
+  test("checks the managed service's data even when the shell names another folder", async () => {
+    // The service restarts on its own data; the shell's override is not it.
+    cli = createTestCli();
+    const shellFolder = join(cli.home, "shell-data");
+    cli.context.runtime.env.HERDR_WORLD_DATA_DIR = shellFolder;
+    const current = cli.context.runtime.execPath;
+    mkdirSync(join(cli.home, "bin"));
+    executable(current, "0.4.1");
+    executable(`${current}.previous`, "0.4.0");
+    const serviceFolder = join(cli.home, "service-data");
+    mkdirSync(dirname(cli.configPath), { recursive: true });
+    writeFileSync(cli.configPath, `HERDR_WORLD_DATA_DIR=${serviceFolder}\n`);
+    for (const [folder, schema] of [
+      [serviceFolder, 20],
+      [shellFolder, 19],
+    ] as const) {
+      mkdirSync(folder, { recursive: true });
+      const db = new Database(join(folder, "world.sqlite"));
+      db.exec(`PRAGMA user_version=${schema}`);
+      db.close();
+    }
+    expect(await rollbackCommand.run([], cli.context)).toBe(EXIT_FAILURE);
+    expect(readFileSync(current, "utf8")).toContain("herdr-world 0.4.1");
+    expect(cli.errors.join("\n")).toContain(
+      `${join(serviceFolder, "world.sqlite")}, schema 20) is newer than herdr-world 0.4.0`,
+    );
+    expect(cli.output).toEqual([]);
+  });
+
   test("rolls back when the previous executable reads the current schema", async () => {
     cli = createTestCli();
     const current = cli.context.runtime.execPath;
