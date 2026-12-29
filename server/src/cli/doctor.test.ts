@@ -47,6 +47,24 @@ describe("herdr-world doctor", () => {
     expect(JSON.stringify(result)).not.toContain("c".repeat(64));
   });
 
+  test("checks the World HERDR_WORLD_URL names, not the service's port (#1919)", async () => {
+    cli = createTestCli();
+    cli.writeConfig("PORT=8787\n");
+    cli.context.runtime.env.HERDR_WORLD_URL = "http://127.0.0.1:8799";
+    const probed: number[] = [];
+    const { check } = await doctor({
+      ...healthy,
+      probe: async (access) => {
+        probed.push(access.port);
+        return true;
+      },
+    });
+    expect(probed).toEqual([8799]);
+    expect(check("Listener").detail).toBe(
+      "Herdr World answers at http://127.0.0.1:8799",
+    );
+  });
+
   test("fails on an invalid service config with a fix", async () => {
     cli = createTestCli();
     cli.writeConfig("PORT=0\n");

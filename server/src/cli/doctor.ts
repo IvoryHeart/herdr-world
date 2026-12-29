@@ -187,6 +187,31 @@ function serviceChecks(context: CliContext): Check[] {
   return checks;
 }
 
+/**
+ * The World the CLI talks to: HERDR_WORLD_URL (a preview, say) replaces the
+ * service config's address, as it does for every other command (#1919).
+ */
+function atWorldUrl(
+  access: ServiceAccessInfo,
+  worldUrl: string | undefined,
+): ServiceAccessInfo {
+  if (!worldUrl) return access;
+  let url: URL;
+  try {
+    url = new URL(worldUrl);
+  } catch {
+    return access;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return access;
+  const tls = url.protocol === "https:";
+  return {
+    ...access,
+    host: url.hostname.replace(/^\[|\]$/g, ""),
+    port: Number(url.port) || (tls ? 443 : 80),
+    tls,
+  };
+}
+
 async function listenerCheck(
   context: CliContext,
   access: ServiceAccessInfo,
@@ -520,7 +545,7 @@ async function runDoctorChecks(
 
   let access: ServiceAccessInfo | null = null;
   try {
-    access = readServiceAccess(setup);
+    access = atWorldUrl(readServiceAccess(setup), runtime.env.HERDR_WORLD_URL);
     checks.push(
       setup.configExists
         ? {

@@ -89,6 +89,10 @@ The host catalogue groups this computer and each exact SSH destination; runtime
 connection IDs and generations remain separate. Offline discovery saves for the
 next start and cannot connect rooms until World runs.
 
+test checks saved Herdr TUI connections (every one without ids) and exits 1
+when one fails; it does not test herdr-core connections, which it skips
+without ids and fails when named. Use reconnect for those.
+
 Legacy runtime profile options (retained for existing scripts):
   --label <text>     display name (default: the id)
   --auto-connect     connect at startup and at once on a running World
@@ -526,6 +530,14 @@ export function createConnectionsCommand(
             : profiles;
           const results = await Promise.all(
             selected.map(async (profile) => {
+              // Without ids, a saved herdr-core connection is skipped, not
+              // failed: test checks Herdr TUI links only (#1919).
+              if (!positionals.length && isCoreProfile(profile))
+                return {
+                  id: profile.id,
+                  ok: true,
+                  skipped: `herdr-core connections are not tested here; run connections reconnect ${profile.id} to try it now`,
+                };
               try {
                 if (isCoreProfile(profile))
                   throw new Error(
@@ -551,9 +563,11 @@ export function createConnectionsCommand(
           else
             for (const result of results) {
               context.log(
-                result.ok
-                  ? `ok    ${result.id}  Herdr ${result.version ?? "(unknown version)"}, protocol ${result.protocol}`
-                  : `fail  ${result.id}  ${result.error}`,
+                "skipped" in result
+                  ? `skip  ${result.id}  ${result.skipped}`
+                  : result.ok
+                    ? `ok    ${result.id}  Herdr ${result.version ?? "(unknown version)"}, protocol ${result.protocol}`
+                    : `fail  ${result.id}  ${result.error}`,
               );
             }
           return results.every((result) => result.ok) ? EXIT_OK : EXIT_FAILURE;
