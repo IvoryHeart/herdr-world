@@ -1,9 +1,42 @@
+import type { RunProcessWithCodeTimeout } from "./file-types";
+import { GIT_DIFF_TIMEOUT_MS } from "./file-constants";
+import { gitShellCommandArgv } from "./git-shell";
+/** @internal */
+export async function snapshotWorktreeTree({
+  root,
+  host,
+  shQuote,
+  runProcessWithCodeTimeout,
+}: { root: string } & {
+  host?: string;
+  shQuote: (value: string) => string;
+  runProcessWithCodeTimeout: RunProcessWithCodeTimeout;
+}): Promise<string> {
+  const cooperative = !host && process.platform !== "win32";
+  const command = worktreeSnapshotCommand(root, shQuote, cooperative);
+  const result = await runProcessWithCodeTimeout(
+    gitShellCommandArgv(command, host),
+    GIT_DIFF_TIMEOUT_MS,
+    cooperative ? { timeoutSignal: "SIGUSR1" } : undefined,
+  );
+  const tree = result.stdout.trim();
+  if (result.code !== 0 || !/^[0-9a-f]{40,64}$/.test(tree)) {
+    throw new Error(
+      (result.stderr || result.stdout || `git write-tree exited ${result.code}`)
+        .trim()
+        .slice(0, 1000),
+    );
+  }
+  return tree;
+}
+
 // Git objects and index writes stay in one fixed, exclusively created quarantine.
 // Cross-filesystem source pins are briefly created beside their checkout files.
 // A killed shell must not unlink quarantine storage still used by its child.
-export function worktreeSnapshotCommand(
+function worktreeSnapshotCommand(
   root: string,
   quote: (value: string) => string,
+  cooperative: boolean,
 ) {
   return `
 set -eu
@@ -36,10 +69,16 @@ for directory in "$git_dir" "$(git rev-parse --git-common-dir)"; do
   esac
 done
 quarantine="$git_dir/herdr-world-last-step-capture"
+${cooperative ? "expired=false\ntrap 'expired=true' USR1" : ""}
 mkdir "$quarantine" 2>/dev/null || fail "capture locked at $quarantine; see docs/ARCHITECTURE.md"
-cleanup() { rm -rf "$quarantine"; }
+cleanup() {
+  ${cooperative ? 'trap "" USR1' : ""}
+  rm -rf "$quarantine" || exit 1
+}
 trap cleanup EXIT
 trap 'trap - EXIT; exit 1' HUP INT TERM
+# The local shell handles the timeout after the foreground writer exits.
+${cooperative ? "trap 'exit 1' USR1\n[ \"$expired\" = false ] || exit 1" : ""}
 printf '%s\\n' "$$" > "$quarantine/owner-pid"
 # Fail closed if this shell cannot enforce the per-file disk bound.
 ulimit -f 65536 || fail 'file size limits unavailable'
@@ -181,8 +220,6 @@ publish() {
 }
 if [ -f "$quarantine/hashes" ]; then publish < "$quarantine/hashes"; fi
 publish < "$quarantine/trees"
-cleanup
-trap - EXIT
 printf '%s\\n' "$tree"
 `;
 }

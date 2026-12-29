@@ -23,6 +23,12 @@ Current synchronization points:
   keep the reporting harness running and use Claude/Codex's `done` report for a
   completed answer; their `idle` report means ready without a result.
 
+Selective fixes are derived from Roamgate [#597](https://github.com/powerfooI/roamgate/pull/597) (`5bbb013a957289b99f6876d03f9d2321f69df133`, Ranger),
+[#621](https://github.com/powerfooI/roamgate/pull/621) (`0844664a3e27c23d593a429eda0d04cd7a03a66e`, Last Step),
+[#594](https://github.com/powerfooI/roamgate/pull/594) (`4ae2170f7267796e2d8080895ce910183bdb77d5`, editable rules),
+[#606](https://github.com/powerfooI/roamgate/pull/606) (`7d3b4d9eae5a3c6eb5f16858a47c4598dbad2e1f`, image paths),
+and the single storage scan in [#620](https://github.com/powerfooI/roamgate/pull/620) (`9456e81cf201e4238b7d1cf34fa299aefe74efe3`) following [#610](https://github.com/powerfooI/roamgate/pull/610) (`8cdffe6b6a11396ce3692fb1034c1f5b04786ac1`). World retains manual reload and draft handling.
+
 The integration adopts Ranger workspace chat, background and scheduled tasks,
 monitoring alerts, Git commit history and file-preview tabs, tab pinning and
 reordering, pane movement, terminal input/font/upload improvements, instance

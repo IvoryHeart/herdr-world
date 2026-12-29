@@ -10,6 +10,8 @@
 
 **Code:**
 
+- `web/src/connectionStorage.ts` takes one key snapshot when copying startup preferences. Existing keys and drafts stay in place.
+
 - `server/src/storage/catalog.ts`
 - `server/src/storage/catalog.test.ts`
 - `scripts/storage-catalog.ts`
