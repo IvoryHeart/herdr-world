@@ -15,9 +15,10 @@ import {
 } from "./townPlaceUsage";
 import {
   TOWN_WINDOW_LABEL,
-  townCityExpenses,
+  useCityExpenses,
   townCoverageCaveats,
   townExpenseText,
+  townExpenseHosts,
   townHostExpenses,
   townUsd,
   useTownExpensesUsage,
@@ -131,7 +132,9 @@ export function TownCityBillboard({
   stores?: (span: TownUsageWindow) => TownUsageStore;
 }) {
   const [span, setSpan] = useState<TownUsageWindow>("today");
-  const expenses = townCityExpenses(useTownExpensesUsage(stores(span)));
+  const state = useTownExpensesUsage(stores(span));
+  const { expenses, computers } = useCityExpenses(state);
+  const hosts = townExpenseHosts(computers);
   return (
     <Board
       label="City expenses"
@@ -162,15 +165,18 @@ export function TownCityBillboard({
         </span>
       </header>
       <Headline span={span} expenses={expenses} />
-      {expenses.status === "ready" ? (
-        <TownExpenseCaveats
-          caveats={townCoverageCaveats(
-            expenses.coverage,
-            expenses.unattributed,
-            "pane",
-          )}
-        />
-      ) : null}
+      <TownExpenseCaveats
+        hosts={hosts}
+        caveats={
+          expenses.status === "ready"
+            ? townCoverageCaveats(
+                expenses.coverage,
+                expenses.unattributed,
+                "pane",
+              )
+            : []
+        }
+      />
     </Board>
   );
 }
