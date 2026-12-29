@@ -499,7 +499,7 @@ async function setRuntimeGroupingThroughWorld(
 }
 
 /** Give the Settings control World's published grouping and its command. */
-export function installRuntimeGroupingControl() {
+function installRuntimeGroupingControl() {
   const published = () => worldRuntimeStore.get().hostGrouping?.grouping;
   provideRuntimeGroupingControl({
     get: () => published() ?? RUNTIME_GROUPING_DEFAULT,
@@ -545,7 +545,7 @@ async function setNetworkAccessThroughWorld(
 }
 
 /** Give the network switch World's published value and its command. */
-export function installNetworkAccessControl() {
+function installNetworkAccessControl() {
   const published = () => worldRuntimeStore.get().networkAccess ?? null;
   provideNetworkAccessControl({
     get: published,
@@ -559,7 +559,7 @@ export function installNetworkAccessControl() {
 }
 
 /** Give Settings' Vault tab World's published vault status (read only). */
-export function installVaultStatusControl() {
+function installVaultStatusControl() {
   provideVaultStatus({
     get: () => worldRuntimeStore.get().vault ?? null,
     subscribe: (listener) => {
@@ -567,6 +567,16 @@ export function installVaultStatusControl() {
       return () => void off();
     },
   });
+}
+
+/**
+ * Give Settings World's published values: "Group runtimes" and the network
+ * switch with their commands, and the vault's status (read only).
+ */
+export function installSettingsControls() {
+  installRuntimeGroupingControl();
+  installNetworkAccessControl();
+  installVaultStatusControl();
 }
 
 /**

@@ -273,7 +273,7 @@ const integrationsSnapshot = () => ({
   ],
 });
 // The Vault tab reads World's published status (world.snapshot `vault`),
-// handed over as the World app does (installVaultStatusControl).
+// handed over as the World app does (installSettingsControls).
 const publishedVault: VaultStatus = {
   backend: "file",
   label: "Encrypted file on this computer",

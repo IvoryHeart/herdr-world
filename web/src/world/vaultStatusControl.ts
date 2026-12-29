@@ -6,7 +6,7 @@ import type { VaultStatus } from "../../../shared/worldVault";
  * shared/worldVault.ts) and Settings › Integrations › Vault reads that one
  * value from the replica. Settings loads apart from the World views and does
  * not import the replica, so the World app hands over a reader
- * (world/worldCommands.ts `installVaultStatusControl`), as it does for the
+ * (world/worldCommands.ts `installSettingsControls`), as it does for the
  * network switch.
  */
 type VaultStatusReader = {

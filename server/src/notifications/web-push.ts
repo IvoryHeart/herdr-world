@@ -15,6 +15,7 @@ import {
   dataRoot,
   publishDataFile,
 } from "../config/data-paths";
+import type { DataPaths } from "../config/data-paths";
 import { worldEnv } from "../config/environment";
 import { readJsonBody } from "../http/json-body";
 import { type LegacySecret, type Vault, worldVault } from "../vault/vault";
@@ -345,12 +346,12 @@ export function createWebPushService(
     warn?: (message: string) => void;
     /** True while the owner's focus session holds notifications. */
     held?: () => boolean;
-    /** World's data folder, where the vault keeps the private key. */
-    vaultRoot?: string;
+    /** World's paths: the registry file, and the folder whose vault keeps the private key. */
+    paths?: Pick<DataPaths, "root" | "webPush">;
   } = {},
 ) {
   const subject = options.subject ?? webPushSubject();
-  const path = options.path ?? webPushPath();
+  const path = options.paths?.webPush ?? options.path ?? webPushPath();
   const send: typeof webpush.sendNotification = options.send ?? sendPushRequest;
   const warn = options.warn ?? (() => {});
   const held = options.held ?? (() => false);
@@ -376,7 +377,7 @@ export function createWebPushService(
     try {
       assertValidPushSubject(subject);
       assertSafeDataPath(path);
-      const vault = pushVault(path, options.vaultRoot);
+      const vault = pushVault(path, options.paths?.root);
       if (!existsSync(path)) {
         // The vault keeps the private key before the file names its pair.
         const keys = webpush.generateVAPIDKeys();

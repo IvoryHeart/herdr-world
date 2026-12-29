@@ -17,6 +17,7 @@ import { readWorldCliToken } from "../config/session-secret";
 import { createLegacyConnectionRuntime } from "../connections/runtime";
 import { configureServerLogger } from "../utils/logger";
 import { readSourceSecrets } from "../sources/secrets";
+import { openVault } from "../vault/vault";
 import { systemScheduler, type Scheduler } from "./ports";
 import { type OpenStorage, openStorage } from "./storage";
 import {
@@ -132,8 +133,13 @@ function expectOwnFolders(
     expect(readSourceSecrets(join(root, "source-secrets.json")).jiraToken).toBe(
       `${marker}-jira-token`,
     );
-    expect(existsSync(join(root, "session-secret.json"))).toBeTrue();
-    expect(existsSync(join(root, "web-push.json"))).toBeTrue();
+    // The session signing secret and the Web Push private key are in this
+    // folder's own vault, never in a plain file.
+    const vault = openVault({ path: join(root, "vault.json"), keyStore: null });
+    expect(vault.get("session.secret")).toEqual(expect.any(String));
+    expect(vault.get("push.vapid")).toEqual(expect.any(String));
+    expect(existsSync(join(root, "session-secret.json"))).toBeFalse();
+    expect(JSON.parse(read("web-push.json")).privateKey).toBeUndefined();
     for (const path of files(root))
       expect(read(path)).not.toContain(MARKERS[other]);
     expect(report.lockedWhileRunning[name]).toBeTrue();

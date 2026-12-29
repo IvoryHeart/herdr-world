@@ -1,7 +1,9 @@
 import { statSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { VaultStatus } from "../../../shared/worldVault";
+import type { DataPaths } from "../config/data-paths";
 import type { Scheduler } from "../service/ports";
+import { sourceVault } from "../sources/secrets";
 import { onVaultChange, type Vault } from "./vault";
 
 /**
@@ -13,6 +15,31 @@ import { onVaultChange, type Vault } from "./vault";
 export const VAULT_WATCH_MS = 5_000;
 /** While its keychain is locked, World asks it again every this many looks. */
 const LOCKED_LOOKS = 12;
+
+/** World's data paths a vault watch reads. */
+export type VaultPaths = Pick<
+  DataPaths,
+  "root" | "sourceSecrets" | "sessionSecret" | "webPush"
+>;
+
+/**
+ * The vault of the World using `paths`, and every file whose change can
+ * change its status: the vault, its key file and the older files it moves in.
+ */
+export function vaultFiles(paths: VaultPaths) {
+  return {
+    vault: sourceVault(paths.sourceSecrets),
+    path: join(paths.root, "vault.json"),
+    files: [
+      join(paths.root, "vault.json"),
+      join(paths.root, "vault.key"),
+      join(paths.root, "auth-token"),
+      paths.sourceSecrets,
+      paths.sessionSecret,
+      paths.webPush,
+    ],
+  };
+}
 
 const UNAVAILABLE: VaultStatus = {
   backend: "file",

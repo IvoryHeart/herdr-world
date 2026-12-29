@@ -1,4 +1,6 @@
+import { launchWorldKey } from "../agent/profile-attach";
 import type { Scheduler } from "../service/ports";
+import { VaultWatch, vaultFiles, type VaultPaths } from "../vault/vault-watch";
 import {
   HarnessWatch,
   hostHarnessReader,
@@ -24,9 +26,10 @@ type HarnessHosts = Parameters<typeof hostHarnessReader>[0];
  * (server/src/world/host-watch.ts), and each room's pull request, looked up on
  * the room's own host (server/src/world/pull-request-watch.ts, 10.2), and each
  * host's harnesses (server/src/world/harness-watch.ts) and Library shelves
- * (server/src/world/memory-watch.ts). They run only while
- * `watching()` holds and start or stop together; a new host generation's
- * harnesses are read at once.
+ * (server/src/world/memory-watch.ts), and World's vault
+ * (server/src/vault/vault-watch.ts). They run only while `watching()` holds
+ * and start or stop together; a new host generation's harnesses are read at
+ * once.
  */
 export function watchWorld<
   Runtime extends { operations: unknown },
@@ -40,8 +43,11 @@ export function watchWorld<
       RoomHosts<CoreLease>["tui"] &
       HarnessHosts["tui"];
     core: RoomHosts<CoreLease>["core"] & HarnessHosts["core"];
-    /** This World instance, whose per-launch files a host sweep may delete. */
-    world?: string;
+    /**
+     * This World's data paths: the instance whose per-launch files a host
+     * sweep may delete, and its vault.
+     */
+    paths?: VaultPaths;
     /** Tells every browser; a re-read that advanced the revision is announced. */
     broadcast(line: string, kind: "world-invalidation"): void;
     /** A published pull request changed: advance World's revision. */
@@ -64,6 +70,15 @@ export function watchWorld<
       | undefined;
   },
 ) {
+  const world = deps.paths && launchWorldKey(deps.paths.root);
+  const vault =
+    deps.paths &&
+    new VaultWatch({
+      scheduler: deps.scheduler,
+      watching: deps.watching,
+      publish: deps.publish,
+      ...vaultFiles(deps.paths),
+    });
   const hosts = watchPublishedHosts<Runtime>({
     ...deps,
     announce: (revision) =>
@@ -84,7 +99,7 @@ export function watchWorld<
     now: deps.now,
     watching: deps.watching,
     read: hostHarnessReader({
-      ...(deps.world ? { world: deps.world } : {}),
+      ...(world ? { world } : {}),
       tui: deps.hosts,
       core: deps.core,
       watching: deps.watching,
@@ -92,7 +107,7 @@ export function watchWorld<
     publish: deps.publish,
     ...(deps.connections ? { connections: deps.connections } : {}),
     sweep: hostLaunchSweeper({
-      ...(deps.world ? { world: deps.world } : {}),
+      ...(world ? { world } : {}),
       tui: deps.hosts,
       core: deps.core,
     }),
@@ -121,7 +136,12 @@ export function watchWorld<
     pullRequests,
     harnesses,
     /** What World publishes from these watches (towns-per-host 2.7). */
-    published: { pullRequests, harnesses, library },
+    published: {
+      pullRequests,
+      harnesses,
+      library,
+      ...(vault ? { vault } : {}),
+    },
     /** Teach a skill on a connection's own host (agent-university D12). */
     teach: hostSkillTeacher({ tui: deps.hosts, core: deps.core }),
     reconcile() {
@@ -129,12 +149,14 @@ export function watchWorld<
       pullRequests.reconcile();
       harnesses.reconcile();
       library.reconcile();
+      vault?.reconcile();
     },
     stop() {
       hosts.stop();
       pullRequests.stop();
       harnesses.stop();
       library.stop();
+      vault?.stop();
     },
   };
 }
