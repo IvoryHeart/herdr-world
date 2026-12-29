@@ -191,6 +191,7 @@ export function createLegacyConnectionRuntime(args: {
     shQuote,
   });
   const usage = createRuntimeUsage({
+    folderOptions: () => agentSessionFiles.folderCache?.options(),
     host: sshUsageHost(config, remotePlatform, runBinaryProcessWithTimeout),
   });
   // These helper groups run Unix shell commands over SSH.
@@ -904,6 +905,7 @@ export function createLegacyConnectionRuntime(args: {
             windows: process.platform === "win32",
           }),
     memoryHost: createMemoryHost({
+      folders: () => agentSessionFiles.folderCache,
       files: tuiMemoryFiles({
         shell: hostShell,
         sshHost,

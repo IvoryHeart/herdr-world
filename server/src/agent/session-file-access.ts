@@ -1,10 +1,16 @@
+import { withAgentFolders, preferredRoot } from "./harness-folders";
+import {
+  processFolderReader,
+  type ProcessFolderReader,
+} from "./process-folder";
+import type { HarnessFolderCache } from "../world/harness-folders";
 import { commandHostShell, type HostShell } from "../host-access/host";
 import { processFileEvidence } from "./process-file-evidence";
 import { runtimeSessionFiles } from "./runtime-session-files";
 import { systemClock } from "../service/clock";
 import { readdir, stat } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { sessionRoots } from "./harness-folders";
+import { basename, dirname, join } from "node:path";
 import { sshReadCommandArgv } from "../terminal/ssh-command";
 import type { SessionFile } from "./session-types";
 import { type CensusFile, listLocalCensusFiles } from "./session-census-files";
@@ -28,6 +34,8 @@ type RunBinaryProcessWithTimeout = (
 ) => Promise<{ code: number; stdout: Buffer; stderr: string }>;
 
 export type AgentSessionFileAccess = {
+  processFolders?: ProcessFolderReader;
+  folderCache?: HarnessFolderCache;
   remote: boolean;
   /**
    * The transcript host's clock minus this service's, within
@@ -102,20 +110,10 @@ export function validateCodexSessionId(id: string) {
   }
 }
 
-export function codexHome() {
-  const configured = process.env.CODEX_HOME?.trim();
-  if (!configured) return join(homedir(), ".codex");
-  if (configured === "~") return homedir();
-  return configured.startsWith("~/")
-    ? join(homedir(), configured.slice(2))
-    : resolve(configured);
-}
-
 async function findLocalCodexSessionByPrefix(prefix: string) {
   validateCodexSessionPrefix(prefix);
   const matches = new Set<string>();
-  for (const directory of ["sessions", "archived_sessions"]) {
-    const root = join(codexHome(), directory);
+  for (const root of sessionRoots("codex")) {
     try {
       for await (const path of new Bun.Glob(
         `**/*-${prefix}*.jsonl{,.zst}`,
@@ -138,8 +136,7 @@ async function findLocalCodexSessionByPrefix(prefix: string) {
 async function findLocalCodexSession(id: string) {
   validateCodexSessionId(id);
   let found: string | null = null;
-  for (const directory of ["sessions", "archived_sessions"]) {
-    const root = join(codexHome(), directory);
+  for (const root of sessionRoots("codex")) {
     try {
       for await (const path of new Bun.Glob("**/*.jsonl{,.zst}").scan({
         cwd: root,
@@ -155,6 +152,7 @@ async function findLocalCodexSession(id: string) {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
+    if (found && preferredRoot(found)) break;
   }
   return found ? localSessionFile(found) : null;
 }
@@ -194,14 +192,6 @@ export function piSessionDirectoryName(cwd: string): string | null {
   return `--${cwd.slice(1).replace(/\//g, "-")}--`;
 }
 
-function localPiDirectory() {
-  const configured = process.env.PI_CODING_AGENT_DIR?.trim();
-  if (!configured) return join(homedir(), ".pi", "agent");
-  if (configured === "~") return homedir();
-  if (configured.startsWith("~/")) return join(homedir(), configured.slice(2));
-  return resolve(configured);
-}
-
 type CompleteAgentSessionFileAccess = AgentSessionFileAccess &
   Required<
     Pick<
@@ -236,16 +226,19 @@ export const localAgentSessionFiles: CompleteAgentSessionFileAccess &
   async findPiSessionForCwd(cwd) {
     const name = piSessionDirectoryName(cwd);
     if (!name) return null;
-    const directory = join(localPiDirectory(), "sessions", name);
+
     let newest: SessionFile | null = null;
-    try {
-      for (const entry of await readdir(directory)) {
-        if (!entry.endsWith(".jsonl")) continue;
-        const file = await localSessionFile(join(directory, entry));
-        if (file && (!newest || file.mtimeMs > newest.mtimeMs)) newest = file;
+    for (const root of sessionRoots("pi")) {
+      const directory = join(root, name);
+      try {
+        for (const entry of await readdir(directory)) {
+          if (!entry.endsWith(".jsonl")) continue;
+          const file = await localSessionFile(join(directory, entry));
+          if (file && (!newest || file.mtimeMs > newest.mtimeMs)) newest = file;
+        }
+      } catch {
+        continue;
       }
-    } catch {
-      return null;
     }
     return newest;
   },
@@ -298,6 +291,9 @@ export function createAgentSessionFileAccess(args: {
       variables: async (names) =>
         Object.fromEntries(names.map((name) => [name, process.env[name]])),
     };
+    local.listCensusFiles = () =>
+      withAgentFolders(local.folderCache, undefined, listLocalCensusFiles);
+    local.processFolders = processFolderReader(localShell, true);
     const evidence = processFileEvidence(localShell);
     local.findClaudeSessionForProcess = async (pid) =>
       claudeProcessSession(pid, await evidence.claudeRecord(pid));

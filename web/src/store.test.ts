@@ -35,6 +35,7 @@ import {
 import { notifyWorldAsk } from "./store/notifications";
 import { resetFocusForTests } from "./world/focus";
 import { parseHerdrTaskNotification } from "./herdrTaskNotification";
+import { openRoomShell } from "./world/floatShell";
 import type { Pane } from "./types";
 import type { WorldAgentStatus } from "../../shared/agentStatus";
 import { removeTemporaryWorkspaceSafely } from "./worktreeLifecycle";
@@ -1181,10 +1182,56 @@ describe("independent qualified operational sessions", () => {
             ? "Action outcome is uncertain"
             : "Plugin action failed",
         );
-        expect(store.get().notice?.detail).toContain("Beta");
+        const notice = store.get().notice;
+        expect(
+          kind === "uncertain" ? notice?.detail : notice?.hostLabel,
+        ).toContain("Beta");
       });
     },
   );
+
+  test("opening a room shell without Herdr Float explains the unavailable action on its own host", async () => {
+    await withIndependentClients(async (calls) => {
+      const connection = bridge.connection;
+      bridge.connection = ((id, generation) => ({
+        ...connection(id, generation),
+        call: actingHost(async (method: string) => {
+          calls.push({ host: id!, method });
+          if (method === "popup.close") throw new Error("popup_not_open");
+          if (method === "plugin.action.invoke")
+            throw new Error("plugin_not_found: plugin not found");
+          return {};
+        }),
+      })) as typeof bridge.connection;
+      await openRoomShell({
+        connectionId: "beta",
+        generation: 1,
+        workspaceId: "same-workspace",
+        pane: { cwd: "/synthetic/room" },
+      } as Parameters<typeof openRoomShell>[0]);
+      expect(calls).toEqual([
+        { host: "beta", method: "terminal.watch_popup" },
+        { host: "beta", method: "popup.close" },
+        { host: "beta", method: "workspace.focus" },
+        { host: "beta", method: "plugin.action.invoke" },
+      ]);
+      expect(store.get().notice).toMatchObject({
+        kind: "error",
+        message: "Room shell unavailable",
+        hostLabel: "Beta",
+        rawDetail: "plugin_not_found: plugin not found",
+        detail:
+          "Herdr Float is not installed on this host. Install it to use Shell.",
+      });
+      expect(
+        operationalStore({ connectionId: "beta", runtimeGeneration: 1 }).get()
+          .error,
+      ).toBe(
+        "Herdr Float is not installed on this host. Install it to use Shell.",
+      );
+      expect(store.get().activeConnectionId).toBe("alpha");
+    });
+  });
 
   test.each(["skipped", "incomplete"])(
     "temporary workspace %s removal retains qualified cleanup failures",
@@ -1238,7 +1285,8 @@ describe("independent qualified operational sessions", () => {
         expect(store.get().notice).toMatchObject({
           kind: "error",
           message: "Command failed",
-          detail: "Beta: Synthetic workspace command failed",
+          detail: "Synthetic workspace command failed",
+          hostLabel: "Beta",
         });
         expect(store.get().error).toBeNull();
       }

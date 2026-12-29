@@ -8,6 +8,9 @@
 
 **Code:**
 
+- `server/src/connections/network-retry.ts` wakes scheduled SSH retries on external address changes. Disconnect cancels the wait. `server/src/terminal/ssh-sessions.ts` retries refused reads only, and `server/src/terminal/ssh-master.ts` drains a repeatedly refused master.
+- `server/src/agent/session-stat-batch.ts` batches concurrent Unix transcript checks within one runtime reader. Windows keeps its native text reader.
+
 - `server/src/host-access/` (shared file ports, TUI binding, parser/reach tests and isolated runtime fixtures)
 - `server/src/host-access/{host,stat,facts,reach}.ts` (one runtime route per generation, capability refusal with "update hc", GNU/BSD listing parser and reach publication)
 - `shared/hostGrouping.ts`, `server/src/service/world-commands.ts`, `server/src/world/world-cli-ls.ts` (stable machine keys, hello/linked-row aliases, first-runtime colour and published reach shared by every view and CLI)
@@ -187,7 +190,7 @@
   conversation. Directory discovery is marked as a possible guess. When none
   is readable, Chat shows **Conversation unavailable** with **Refresh** and
   **Open Terminal**; a Codex agent also offers **Link Codex session**, which
-  never changes where input goes. **Refresh conversation**
+  never changes where input goes. **⋯ → Refresh** (Refresh conversation)
   reads the latest 200 entries, with disclosed shortening above 16,000
   characters per entry or 256,000 total. A changed host, program, foreground
   or title discards the read. See the [harness inventory](../../../docs/core-harnesses.md).

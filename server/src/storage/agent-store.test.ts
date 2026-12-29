@@ -452,11 +452,14 @@ test("facts refuse undeclared fields and values over the limit", () => {
     "world",
     // A herdr-core turn World's own reads saw, kept across a restart (#1756).
     "world",
+    // A file the agent shared with the owner (#1837).
+    "world",
   ]);
-  expect(Object.keys(agentFields).slice(-3)).toEqual([
+  expect(Object.keys(agentFields).slice(-4)).toEqual([
     "name",
     "resume",
     "turn",
+    "share",
   ]);
 });
 

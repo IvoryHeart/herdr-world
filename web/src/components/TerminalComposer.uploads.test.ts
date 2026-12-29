@@ -419,17 +419,16 @@ async function registerDomTests() {
     },
   );
 
-  test("an open chooser with no current replacement still refuses its retired client before uploading", async () => {
+  test("four files selected during a socket outage still upload to their admitted HTTP runtime", async () => {
     const h = await pickerHarness();
     h.retire();
-    await h.choose();
-    expect(h.requests).toHaveLength(0);
-    expect(h.errors).toEqual(["connection changed during upload"]);
-    expect(
-      h.container.querySelector<HTMLElement>(".attachment-chip")?.dataset
-        .status,
-    ).toBe("failed");
-    expect(h.textarea().value).toBe("");
+    const files = sixFiles().slice(0, 4);
+    await h.choose(files);
+    expect(h.requests).toHaveLength(4);
+    expect(h.errors).toEqual([]);
+    for (const file of files)
+      expect(h.textarea().value).toContain("/synthetic/" + file.name);
+    expect(h.sent).toEqual([]);
   });
 
   const sixFiles = () =>
@@ -499,9 +498,17 @@ async function registerDomTests() {
       await h.continueBatch();
       expect(h.requests).toHaveLength(1);
       expect(h.dispatchedGenerations).toEqual([1]);
+      // Back on the original draft its failure row says why; elsewhere the
+      // composer says it, since that row is out of view.
       expect(h.errors).toEqual(
-        Array(5).fill("Upload target changed during upload"),
+        change === "away-and-back"
+          ? []
+          : Array(5).fill("Upload target changed during upload"),
       );
+      if (change === "away-and-back")
+        expect(h.container.textContent).toContain(
+          "5 images didn't upload. The window it was for changed.",
+        );
       expect(drafts.readTerminalComposerDraft(h.key)).toContain(
         "/synthetic/file-1.png",
       );
@@ -918,7 +925,9 @@ async function registerDomTests() {
     const chip = () =>
       h.container.querySelector<HTMLElement>(".attachment-chip");
     expect(chip()?.dataset.status).toBe("failed");
-    expect(chip()?.textContent).toContain("disk full");
+    expect(chip()?.textContent).toContain(
+      "retry.png didn't upload. Disk full.",
+    );
     await act(async () =>
       h.container
         .querySelector<HTMLButtonElement>('[aria-label="Retry retry.png"]')!
@@ -946,7 +955,7 @@ async function registerDomTests() {
     expect(drafts.terminalComposerUploadCount(h.key)).toBe(1);
     await act(async () => h.uploads[1].resolve("/B.png"));
     expect(drafts.readTerminalComposerDraft(h.key)).toBe("left /B.png  right");
-    expect(h.errors).toEqual(["Upload failed"]);
+    expect(h.errors).toEqual([]);
   });
 
   test("inverse UI scale min-height and empty placeholders do not falsely expand or retain inline height across mode switches", async () => {

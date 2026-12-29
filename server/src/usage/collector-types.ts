@@ -24,7 +24,7 @@ export type HostUsage = {
   }[];
   truncated: boolean;
   /** The newest subscription-limit observation per harness on this host. */
-  limits?: (LimitObservation & { harness: string })[];
+  limits?: (LimitObservation & { harness: string; folder?: UsageFolderRef })[];
   /** Each session's latest context size, newest first. */
   contexts?: (ContextObservation & {
     harness: string;
@@ -37,9 +37,14 @@ export type HostUsage = {
    * Account reads made this time (only for `options.accounts`): each
    * harness's limits read through its own login, numbers only.
    */
-  accounts?: AccountLimitRead[];
+  accounts?: (AccountLimitRead & { folder?: UsageFolderRef })[];
 };
-export type CollectorOptions = {
+export type UsageFolderRef = { key: string; label: string };
+export type FolderOptions = {
+  agentRoots?: Record<string, string[]>;
+  hostId?: string;
+};
+export type CollectorOptions = FolderOptions & {
   now: number;
   /** Exact paths resolved by this runtime, never supplied by the browser. */
   files?: { harness: string; path: string }[];
@@ -47,7 +52,17 @@ export type CollectorOptions = {
   /** Harnesses whose limits to read through their own login this time. */
   accounts?: UsageAccountHarness[];
 };
+export type UsageFolder = {
+  path: string;
+  default: boolean;
+  key: string;
+  label: string;
+  parts: readonly string[];
+};
 export type CollectorPorts = {
+  folders?(
+    options: FolderOptions,
+  ): Promise<Record<string, UsageFolder[]>> | Record<string, UsageFolder[]>;
   fs: typeof Fs;
   home: string;
   env: Record<string, string | undefined>;
@@ -71,6 +86,7 @@ export type CollectorPorts = {
     harness: UsageAccountHarness,
     root: string,
     now: number,
+    isDefault?: boolean,
   ): Promise<AccountLimitRead>;
 };
 export type CollectorCache = {

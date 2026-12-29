@@ -1,3 +1,4 @@
+import { certificate } from "./testing/certificate";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   existsSync,
@@ -155,6 +156,18 @@ test.each([
     fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({ ok: true }),
     );
+    if (tls) {
+      expect(await f.command(["add", "core-test", "--core"])).toBe(
+        EXIT_FAILURE,
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+      if (!Bun.which("openssl")) return;
+      cli.context.runtime.env.HERDR_WORLD_TLS_CERT = certificate(
+        cli.home,
+        "owner",
+        "IP:127.0.0.1",
+      ).cert;
+    }
     expect(await f.command(["add", "core-test", "--core"])).toBe(EXIT_OK);
     expect(String(fetchSpy.mock.calls[0]![0])).toBe(endpoint);
   },

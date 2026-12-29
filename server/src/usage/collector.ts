@@ -1,3 +1,4 @@
+import { usageFolders } from "./folders";
 import type {
   CollectorCache,
   CollectorOptions,
@@ -7,7 +8,7 @@ import type {
 import type * as Fs from "node:fs/promises";
 import type { createUsageProjection, LimitObservation } from "./projection";
 import type { UsageLogReach, UsageState } from "../../../shared/usage";
-import type { AccountLimitRead } from "./account";
+import type { UsageFolder, UsageFolderRef } from "./collector-types";
 export type {
   CollectorCache,
   CollectorOptions,
@@ -36,44 +37,35 @@ export async function collectHarnessUsage(
       : value.startsWith("~/")
         ? join(home, value.slice(2))
         : value;
-  const configured = (name: string, fallback: string) =>
-    resolve(expand(env[name]?.trim() || fallback));
-  const configuredRoots = [
-    [
-      "claude",
-      join(configured("CLAUDE_CONFIG_DIR", join(home, ".claude")), "projects"),
-    ],
-    ["codex", join(configured("CODEX_HOME", join(home, ".codex")), "sessions")],
-    [
-      "codex",
-      join(configured("CODEX_HOME", join(home, ".codex")), "archived_sessions"),
-    ],
-    [
-      "pi",
-      join(
-        configured("PI_CODING_AGENT_DIR", join(home, ".pi", "agent")),
-        "sessions",
-      ),
-    ],
-    ["gemini", join(home, ".gemini", "tmp")],
-  ];
-  // Account reads run beside the log walk and join its result at the end.
+  const folders = await (ports.folders?.(options) ??
+    usageFolders({
+      home,
+      env,
+      agentRoots: options.agentRoots,
+      hostId: options.hostId,
+    }));
+  const configuredRoots = Object.entries(folders).flatMap(([harness, rows]) =>
+    rows.flatMap((row) =>
+      row.parts.map((part) => [harness, join(row.path, part)]),
+    ),
+  );
+  const ref = (id: string, folder: UsageFolder): { folder?: UsageFolderRef } =>
+    folder.key && (!folder.default || folders[id]!.length > 1)
+      ? { folder: { key: folder.key, label: folder.label } }
+      : {};
+  // Exactly one scheduled batch per harness. Each login only speaks for itself.
   const accounts = Promise.all(
     [...new Set(options.accounts ?? [])]
       .filter((h) => h === "claude" || h === "codex")
-      .map(
-        async (harness): Promise<AccountLimitRead> =>
-          ports.account
+      .flatMap((harness) =>
+        folders[harness]!.map(async (folder) => {
+          const answer = ports.account
             ? await ports
-                .account(
-                  harness,
-                  harness === "claude"
-                    ? configured("CLAUDE_CONFIG_DIR", join(home, ".claude"))
-                    : configured("CODEX_HOME", join(home, ".codex")),
-                  options.now,
-                )
+                .account(harness, folder.path, options.now, folder.default)
                 .catch(() => ({ harness, state: "failed" as const }))
-            : { harness, state: "none" },
+            : { harness, state: "none" as const };
+          return { ...answer, ...ref(harness, folder) };
+        }),
       ),
   );
   const states = new Map<string, UsageState>(
@@ -726,71 +718,85 @@ export async function collectHarnessUsage(
     title_matches: [],
     accounts: await accounts,
   };
-  // Keep one observation per harness: the newest, whatever its source.
-  const newestLimit = (harness: string, value: LimitObservation) => {
-    const index = result.limits!.findIndex((l) => l.harness === harness);
-    if (index < 0) result.limits!.push({ harness, ...value });
-    else if (value.at > result.limits![index]!.at)
-      result.limits![index] = { harness, ...value };
+  const newestLimit = (
+    harness: string,
+    value: LimitObservation,
+    root: UsageFolder | undefined,
+  ) => {
+    const row = { harness, ...value, ...(root ? ref(harness, root) : {}) };
+    const index = result.limits!.findIndex(
+      (l) => l.harness === harness && l.folder?.key === row.folder?.key,
+    );
+    if (index < 0) result.limits!.push(row);
+    else if (value.at > result.limits![index]!.at) result.limits![index] = row;
   };
-  // The World status line tap's newest Claude reading (claude-tap.ts): a
+  // Each status line tap saves one window observation per login in a
   // small regular file of numbers, validated again here. Any file but a
-  // valid one marks Claude partial, so an earlier reading is kept as stale.
+  // valid one marks this source partial, so an earlier reading stays stale.
   if (ports.statusLine !== false)
-    try {
-      const path = join(
-        home,
-        ".cache",
-        "herdr-world",
-        "claude-status-line.json",
-      );
-      const info = await fs.lstat(path);
-      let valid = false;
-      if (info.isFile() && info.size <= 4096) {
-        const raw = JSON.parse(await fs.readFile(path, "utf8"));
-        const at = raw?.at,
-          windows = raw?.windows;
-        if (
-          raw?.version === 1 &&
-          Number.isSafeInteger(at) &&
-          at > 0 &&
-          at <= options.now + 300_000 &&
-          Array.isArray(windows) &&
-          windows.length >= 1 &&
-          windows.length <= 2 &&
-          windows.every(
-            (w: any, i: number) =>
-              (w?.window_minutes === 300 || w?.window_minutes === 10080) &&
-              windows.findIndex(
-                (o: any) => o?.window_minutes === w.window_minutes,
-              ) === i &&
-              typeof w.used_percent === "number" &&
-              Number.isFinite(w.used_percent) &&
-              w.used_percent >= 0 &&
-              w.used_percent <= 100 &&
-              (w.resets_at === null ||
-                (Number.isSafeInteger(w.resets_at) &&
-                  w.resets_at > 0 &&
-                  w.resets_at < 1e14)),
-          )
-        ) {
-          valid = true;
-          newestLimit("claude", {
-            at,
-            source: "claude-status-line",
-            windows: windows.map((w: any) => ({
-              window_minutes: w.window_minutes,
-              used_percent: w.used_percent,
-              resets_at: w.resets_at,
-            })),
-          });
+    for (const folder of folders.claude!)
+      try {
+        const path = join(
+          home,
+          ".cache",
+          "herdr-world",
+          "claude-status-line" +
+            (folder.default
+              ? ""
+              : "-" + hash("local" + folder.path).slice(0, 12)) +
+            ".json",
+        );
+        const info = await fs.lstat(path);
+        let valid = false;
+        if (info.isFile() && info.size <= 4096) {
+          const raw = JSON.parse(await fs.readFile(path, "utf8"));
+          const at = raw?.at,
+            windows = raw?.windows;
+          if (
+            raw?.version === 1 &&
+            Number.isSafeInteger(at) &&
+            at > 0 &&
+            at <= options.now + 300_000 &&
+            Array.isArray(windows) &&
+            windows.length >= 1 &&
+            windows.length <= 2 &&
+            windows.every(
+              (w: any, i: number) =>
+                (w?.window_minutes === 300 || w?.window_minutes === 10080) &&
+                windows.findIndex(
+                  (o: any) => o?.window_minutes === w.window_minutes,
+                ) === i &&
+                typeof w.used_percent === "number" &&
+                Number.isFinite(w.used_percent) &&
+                w.used_percent >= 0 &&
+                w.used_percent <= 100 &&
+                (w.resets_at === null ||
+                  (Number.isSafeInteger(w.resets_at) &&
+                    w.resets_at > 0 &&
+                    w.resets_at < 1e14)),
+            )
+          ) {
+            valid = true;
+            newestLimit(
+              "claude",
+              {
+                at,
+                source: "claude-status-line",
+                windows: windows.map((w: any) => ({
+                  window_minutes: w.window_minutes,
+                  used_percent: w.used_percent,
+                  resets_at: w.resets_at,
+                })),
+              },
+              folder,
+            );
+          }
         }
+        if (!valid) fail("claude");
+      } catch (error) {
+        // No reading yet is not a failure; transcripts may still have a refusal.
+        if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") fail("claude");
       }
-      if (!valid) fail("claude");
-    } catch (error) {
-      // No reading yet is not a failure; transcripts may still have a refusal.
-      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") fail("claude");
-    }
   for (const [sessionKey, session] of cache.sessions) {
     if (!session.files.size) {
       dropSession(sessionKey);
@@ -798,7 +804,20 @@ export async function collectHarnessUsage(
     }
     const projected = session.reader.finish();
     if (projected.partial) fail(session.harness);
-    if (projected.limits) newestLimit(session.harness, projected.limits);
+    if (projected.limits) {
+      const paths = [...session.files].map((key) => cache.files.get(key)?.path);
+      const matches =
+        folders[session.harness]?.filter((f) =>
+          paths.some((path) => path && inside(f.path, path)),
+        ) ?? [];
+      // A copied transcript cannot say which of two logins made the reading.
+      if (matches.length === 1 || folders[session.harness]?.length === 1)
+        newestLimit(
+          session.harness,
+          projected.limits,
+          matches[0] ?? folders[session.harness]?.[0],
+        );
+    }
     if (projected.context)
       result.contexts!.push({
         ...projected.context,

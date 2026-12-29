@@ -167,6 +167,7 @@ type UsagePaceVerdict =
 
 /** One limit window's pace on one host, judged when the read was made. */
 export type UsagePace = {
+  folder?: UsageLimit["folder"];
   connection_id: string;
   connection_generation: number;
   harness: UsageLimit["harness"];

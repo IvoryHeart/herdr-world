@@ -1,4 +1,5 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { localWorldRequest } from "../http/local-world";
+import { X509Certificate, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   closeSync,
   constants,
@@ -54,6 +55,8 @@ export const ASK_PEER_LIMITS = {
 export type AskPeerBlock = {
   name: string;
   token: string;
+  certificate?: string;
+  localhost?: true;
   runtimes: string[];
   /** Listens on every interface, so pages may link to it by their own host. */
   any: boolean;
@@ -113,6 +116,10 @@ function peerBlock(value: unknown): AskPeerBlock | null {
   return {
     name: row.name,
     token: row.token,
+    ...(row.localhost === true ? { localhost: true as const } : {}),
+    ...(typeof row.certificate === "string"
+      ? { certificate: row.certificate }
+      : {}),
     runtimes: row.runtimes as string[],
     any: row.any,
   };
@@ -159,6 +166,7 @@ export function readAskPeers(
           row.id === selfId ||
           file.name !== `${String(row.id)}.json` ||
           row.loopback !== true ||
+          typeof row.tls !== "boolean" ||
           !Number.isInteger(row.port) ||
           (row.port as number) < 1 ||
           (row.port as number) > 65535 ||
@@ -287,9 +295,12 @@ export function createAskPeers(deps: {
   /** The merged list changed: pages should fetch questions again. */
   changed(): void;
   fetch?: typeof fetch;
+  cert?: Buffer;
+  localhost?: boolean;
   log?(message: string): void;
 }) {
-  const send = deps.fetch ?? fetch;
+  const certificate =
+    deps.cert && new X509Certificate(deps.cert).raw.toString("base64");
   const token = randomBytes(32).toString("base64url");
   let homes = new Map<string, { at: number; home: AskHome; asks: PeerAsk[] }>();
   const alerts = new Map<string, PeerAsk>();
@@ -315,8 +326,13 @@ export function createAskPeers(deps: {
   };
 
   async function call(peer: Peer, body: Record<string, unknown>) {
-    const response = await send(
-      `${peer.tls ? "https" : "http"}://${peer.ipv6 ? "[::1]" : "127.0.0.1"}:${peer.port}${ASK_PEER_PATH}`,
+    const response = await localWorldRequest(
+      new URL(
+        `${peer.tls ? "https" : "http"}://${peer.asks.localhost ? "localhost" : peer.ipv6 ? "[::1]" : "127.0.0.1"}:${peer.port}${ASK_PEER_PATH}`,
+      ),
+      peer.asks.certificate
+        ? Buffer.from(peer.asks.certificate, "base64")
+        : undefined,
       {
         method: "POST",
         headers: {
@@ -324,11 +340,10 @@ export function createAskPeers(deps: {
           "content-type": "application/json",
         },
         body: JSON.stringify({ ...body, runtimes: own() }),
-        // Loopback only; a local World's certificate is often self-signed.
-        tls: { rejectUnauthorized: false },
-        redirect: "error",
+
         signal: AbortSignal.timeout(ASK_PEER_LIMITS.timeoutMs),
-      } as RequestInit,
+      },
+      deps.fetch,
     );
     let reply: Reply | null = null;
     try {
@@ -348,6 +363,8 @@ export function createAskPeers(deps: {
   const report = (): AskPeerBlock => ({
     name: deps.name().slice(0, ASK_PEER_LIMITS.name),
     token,
+    ...(deps.localhost ? { localhost: true as const } : {}),
+    ...(certificate ? { certificate } : {}),
     runtimes: [...new Set([...(deps.held?.() ?? []), ...own()])]
       .filter((entry) => FINGERPRINT.test(entry))
       .slice(0, ASK_PEER_LIMITS.runtimes),
