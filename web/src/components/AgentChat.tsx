@@ -560,6 +560,8 @@ export function AgentChat({
     usageStop && liveStatus !== "working"
       ? usageStopText(usageStop, appClock.now())
       : null;
+  const folder = pane.facts?.harness_folder?.label;
+  const task = fuel ?? titleTask(conversation?.terminal_title);
   const ticking = liveStatus === "working";
   const [clock, setClock] = useState(() => appClock.now());
   useEffect(() => {
@@ -696,20 +698,21 @@ export function AgentChat({
         refreshing={loading}
         renderToolbar={(tools) => (
           <div className="agent-chat-toolbar agent-chat-now">
-            {/* Only the status and task are announced; the clocks are not. */}
+            {/* Only the status, folder and task are announced; the clocks are not. */}
             <span className="agent-chat-now-live" aria-live="polite">
               {fuel ? (
                 <ChatStatusBadge status="fuel" label="Out of fuel" />
               ) : (
                 <ChatStatusBadge status={liveStatus} />
               )}
-              {/* No task, no empty slot: the badge stands alone. */}
-              {(fuel ?? titleTask(conversation?.terminal_title)) ? (
+              {folder || task ? (
                 <span
                   className="agent-chat-now-title"
-                  title={fuel ?? conversation?.terminal_title ?? ""}
+                  title={fuel ?? conversation?.terminal_title ?? folder}
                 >
-                  {fuel ?? titleTask(conversation?.terminal_title)}
+                  {folder}
+                  {folder && task ? " · " : null}
+                  {task}
                 </span>
               ) : null}
             </span>

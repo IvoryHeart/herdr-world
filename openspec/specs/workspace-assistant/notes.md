@@ -8,6 +8,8 @@
 
 **Code:**
 
+- `server/src/assistant/context-evidence.ts` keeps the newest whole messages that fit and warns about incomplete history.
+
 - `server/src/assistant/service.ts`
 - `server/src/assistant/service.test.ts`
 - `server/src/worktree/settings-key.ts` resolves the Git common directory when Herdr omits the repository key. Saved checkout overrides remain available until shared settings exist. `server/src/assistant/worktree-hook-state.ts`, `server/src/terminal/settings-rpc.ts` and `server/src/worktree/create.ts` share this lookup.

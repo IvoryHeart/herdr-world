@@ -12,6 +12,8 @@
 
 **Code:**
 
+- `server/src/agent/harness-folders.ts`, `server/src/memory/adapters.ts`, `server/src/memory/engine.ts` and `server/src/memory/files.ts` consider all detected user configurations, including native profiles. The Library groups shared project files by path.
+
 - `server/src/memory/`
 - `server/src/features/memory/` owns construction, RPC handlers and shared RPC/CLI verb declarations; the CLI resolves its service by typed feature key. Memory has no background lifecycle hooks.
 - `web/src/world/memory/`

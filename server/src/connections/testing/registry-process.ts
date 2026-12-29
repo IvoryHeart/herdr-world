@@ -62,6 +62,7 @@ prototype.acquireServiceOwnership = async function () {
 if (options.mode === "startup") {
   const ownerRoot = options.ownerRoot ?? options.root;
   const service = await createWorldService({
+    sshRuntimeRoot: ownerRoot,
     config: testServerConfig(ownerRoot, {
       hasExplicitSocketPath: false,
       hasExplicitClientSocketPath: false,

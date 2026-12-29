@@ -1,3 +1,4 @@
+import { editablePermissionRule } from "../../../shared/permissionRule";
 import type {
   ConversationSource,
   AnswerUnconfirmedReason,
@@ -143,11 +144,22 @@ export function createPromptActions(
         "changed",
         "The agent changed while Chat checked its question. Nothing was sent; check it and answer again.",
       );
+    const editor = prompt.options.findIndex(
+      (row) => row.cursor && editablePermissionRule(row.label),
+    );
+    const delta = prompt.options.indexOf(option) - editor;
+    const keys =
+      editor < 0
+        ? [option.key]
+        : [
+            ...Array<string>(Math.abs(delta)).fill(delta < 0 ? "up" : "down"),
+            "enter",
+          ];
     await withAgentInput(after, () =>
       args.herdrCall("pane.send_input", {
         pane_id,
         text: "",
-        keys: [option.key],
+        keys,
       }),
     );
     if (option.input) {

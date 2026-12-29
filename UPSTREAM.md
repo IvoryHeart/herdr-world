@@ -4,6 +4,9 @@ Herdr World derives its application foundation from
 [`powerfooI/roamgate`](https://github.com/powerfooI/roamgate) and connects to the
 separately installed [`herdrdev/herdr`](https://github.com/herdrdev/herdr) runtime.
 
+The local HTTPS credential checks are derived from [Roamgate #648](https://github.com/powerfooI/roamgate/pull/648)
+(`ea6b24414cf3cc815e2bbca8bb5727838afa6c52`). This selective port keeps the Bun service.
+
 Current synchronization points:
 
 - Roamgate source: main after v0.8.15,
@@ -25,6 +28,12 @@ Current synchronization points:
   unchanged between those releases: `blocked` still needs input. Smoke fixtures
   keep the reporting harness running and use Claude/Codex's `done` report for a
   completed answer; their `idle` report means ready without a result.
+
+Selective fixes are derived from Roamgate [#597](https://github.com/powerfooI/roamgate/pull/597) (`5bbb013a957289b99f6876d03f9d2321f69df133`, Ranger),
+[#621](https://github.com/powerfooI/roamgate/pull/621) (`0844664a3e27c23d593a429eda0d04cd7a03a66e`, Last Step),
+[#594](https://github.com/powerfooI/roamgate/pull/594) (`4ae2170f7267796e2d8080895ce910183bdb77d5`, editable rules),
+[#606](https://github.com/powerfooI/roamgate/pull/606) (`7d3b4d9eae5a3c6eb5f16858a47c4598dbad2e1f`, image paths),
+and the single storage scan in [#620](https://github.com/powerfooI/roamgate/pull/620) (`9456e81cf201e4238b7d1cf34fa299aefe74efe3`) following [#610](https://github.com/powerfooI/roamgate/pull/610) (`8cdffe6b6a11396ce3692fb1034c1f5b04786ac1`). World retains manual reload and draft handling.
 
 The integration adopts Ranger workspace chat, background and scheduled tasks,
 monitoring alerts, Git commit history and file-preview tabs, tab pinning and
@@ -217,6 +226,10 @@ runtime and foreground process; the external runtime does not offer an atomic
 process-and-link operation. World release versions and asset budgets remain
 independent of Roamgate's release bookkeeping. Herdr 0.9.5 remains the latest
 compatible setup target checked for this refresh.
+
+SSH and session fixes derived from Roamgate [#605](https://github.com/powerfooI/roamgate/pull/605) (`2ee77f7914437a7a96c75436d82cab402a1cc9ed`, multiplex refusals),
+  [#592](https://github.com/powerfooI/roamgate/pull/592) (`c2c754e599c4852d16b3d354e26fd67de752fdfb`, network wake only) and
+  [#600](https://github.com/powerfooI/roamgate/pull/600) (`37b7b8cb61e17e4556a63821691c7cadfef3e179`, session stat batching).
 
 ## Proposed outgoing contributions
 

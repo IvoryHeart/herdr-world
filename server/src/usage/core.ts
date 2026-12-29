@@ -1,3 +1,4 @@
+import { runtimeFolders } from "../world/harness-folders";
 import type { ReadyRuntimeLease } from "../connections/manager";
 import type { CoreConnectionRuntime } from "../herdr-core/runtime";
 import {
@@ -20,6 +21,7 @@ export function createCoreUsageRuntime(
   collect?: typeof readHostUsage,
 ) {
   const collector = createRuntimeUsage({
+    folderOptions: () => runtimeFolders(lease.runtime)?.options(),
     host: remote ? coreUsageHost(lease.runtime) : undefined,
     collect,
   });

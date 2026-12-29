@@ -411,6 +411,7 @@ export function createCoreHostRuntime(args: {
           : { route: "local" as const, windows: process.platform === "win32" },
       ),
     memoryHost: createMemoryHost({
+      folders: () => agentSessionFiles.folderCache,
       files: coreMemoryFiles(hostShell),
     }),
     operations,

@@ -1,3 +1,4 @@
+import { parseAgentPrompt } from "../agentPrompt";
 import { expect, test } from "bun:test";
 import { promptKeyInput } from "./promptKeys";
 
@@ -36,4 +37,23 @@ test("an answer of one's own is written in the message box", () => {
   expect(promptKeyInput(key("Backspace"), true)).toBeNull();
   expect(promptKeyInput(key("ArrowUp"), true)).toBe("\x1b[A");
   expect(promptKeyInput(key("Enter"), true)).toBe("\r");
+});
+
+test("numeric shortcuts navigate an editable rule and refuse ambiguous choices", () => {
+  const screen = [
+    "Proceed?",
+    "  1. Yes",
+    "❯ 2. Yes, and don't ask again for: echo *",
+    "  3. No",
+  ];
+  const prompt = parseAgentPrompt(screen);
+  expect(promptKeyInput(key("3"), false, prompt)).toBe("\x1b[B\r");
+  expect(promptKeyInput(key("4"), false, prompt)).toBeNull();
+  expect(
+    promptKeyInput(
+      key("1"),
+      false,
+      parseAgentPrompt(screen.map((line) => line.replace("❯", " "))),
+    ),
+  ).toBeNull();
 });

@@ -12,7 +12,7 @@ import {
 import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 import { sshCommandArgv } from "./ssh-command";
-import { bindSshCommand, holdSshSession } from "./ssh-sessions";
+import { bindSshCommand, holdSshSession, runSshCommand } from "./ssh-sessions";
 import {
   createSshMaster,
   type SshMaster,
@@ -42,6 +42,7 @@ function harness(
   } = {},
 ) {
   const controls: string[][] = [];
+  const killed = deferred<void>();
   const spawned: Array<{
     argv: string[];
     exit: (code: number) => void;
@@ -61,6 +62,7 @@ function harness(
           exited: exited.promise,
           kill: (signal) => {
             signals.push(signal);
+            killed.resolve();
             socket = false;
             exited.resolve(signal === 9 ? 137 : 143);
           },
@@ -88,6 +90,7 @@ function harness(
   return {
     master,
     spawned,
+    killed: killed.promise,
     removed,
     controls,
     listen: () => {
@@ -482,4 +485,23 @@ test("failed startup retains an unconfirmed child and refuses to replace or unli
   await expect(master.stop()).rejects.toThrow("did not exit");
   expect(master.isRunning()).toBe(true);
   expect(removals).toBe(1);
+});
+
+test("repeated refusals drain the runtime master before recycling", async () => {
+  const h = harness();
+  const ready = h.master.ensure();
+  h.listen();
+  expect(await ready).toBe(true);
+  const argv = bindSshCommand(sshCommandArgv("dev-box", "write"), CONTROL_PATH);
+  const held = await holdSshSession(argv);
+  for (let n = 0; n < 3; n++)
+    await runSshCommand(argv, async () => ({
+      code: 255,
+      stderr:
+        "mux_client_request_session: session request failed: Session open refused by peer",
+    }));
+  expect(h.spawned[0]!.signals).toEqual([]);
+  held.release();
+  await h.killed;
+  expect(h.spawned[0]!.signals).toHaveLength(1);
 });
