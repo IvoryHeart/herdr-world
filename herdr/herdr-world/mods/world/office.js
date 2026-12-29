@@ -6,7 +6,15 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
 import { C, shade, span } from "./colours.js";
-import { closeDesk, isHere, openDesk, openRoom, opened } from "./desks.js";
+import {
+  closeDesk,
+  isHere,
+  openDesk,
+  openRoom,
+  opened,
+  shownAt,
+  shows,
+} from "./desks.js";
 import { LS, harness, town } from "./facts.js";
 import {
   S,
@@ -18,7 +26,6 @@ import {
   pixel,
   settingsLink,
 } from "./kit.js";
-import { openInWorld } from "./world.js";
 
 const VISITOR = 84;
 const COUNTER = 250;
@@ -26,7 +33,7 @@ const LOUNGE = 200;
 const CELL = 140;
 
 export const MOODS = {
-  blocked: { bubble: "b-blocked", colour: C.blocked, word: "blocked" },
+  blocked: { bubble: "b-blocked", colour: "#ffb45c", word: "blocked" },
   ask: { bubble: "b-ask", colour: "#8fb0ea", word: "has a question" },
   done: { bubble: "b-done", colour: C.working, word: "finished" },
   working: { bubble: "b-typing1", colour: "#8fd0f2", word: "working" },
@@ -38,9 +45,7 @@ export const tip = (agent) =>
   [
     `${agent.name} · ${MOODS[agent.mood]?.word ?? "terminal"}`,
     agent.doing,
-    agent.terminal
-      ? "Click to open this desk's terminal"
-      : "Click to open in World",
+    "Click to open its terminal",
   ]
     .filter(Boolean)
     .join("\n");
@@ -99,9 +104,10 @@ export class Office {
           .px(14)
           .gap(10)
           .items_center()
-          .bg(theme.roof)
+          // Dark enough for the words on it, whichever colour was chosen.
+          .bg(shade(theme.roof, -0.25))
           .border_b(4)
-          .border_color(shade(theme.roof, -0.35))
+          .border_color(shade(theme.roof, -0.5))
           .child(
             div()
               .text_size(15)
@@ -112,7 +118,7 @@ export class Office {
           .child(
             div()
               .text_size(12)
-              .text_color(shade(theme.roof, 0.7))
+              .text_color(C.text)
               .child(
                 host.live
                   ? `${people} ${people === 1 ? "agent" : "agents"} in ${host.rooms.length} ${host.rooms.length === 1 ? "room" : "rooms"}`
@@ -396,11 +402,11 @@ export class Office {
                 .py(2)
                 .rounded(3)
                 .truncate()
-                .bg(this.open.has(agent.terminal) ? C.gold : "#17120eee")
+                .bg(this.open.has(shownAt(agent)) ? C.gold : "#17120eee")
                 .border(1)
                 .border_color(agent.colour)
                 .text_size(12)
-                .text_color(this.open.has(agent.terminal) ? C.ink : C.cream)
+                .text_color(this.open.has(shownAt(agent)) ? C.ink : C.cream)
                 .child(agent.name),
             )
             .when(Boolean(agent.doing), (el) =>
@@ -429,7 +435,7 @@ export class Office {
       .rounded(3)
       .bg(shade(carpet, -0.35))
       .border(1)
-      .border_color(this.open.has(one.terminal) ? C.gold : shade(carpet, -0.35))
+      .border_color(this.open.has(shownAt(one)) ? C.gold : shade(carpet, -0.35))
       .cursor_pointer()
       .hover((s) => s.bg(shade(carpet, -0.15)))
       .tooltip(tip(one))
@@ -462,7 +468,7 @@ export class Plate {
     const all = (town()?.hosts ?? []).flatMap((host) =>
       host.rooms.flatMap((room) => [...room.agents, ...room.shells]),
     );
-    const agent = all.find((one) => one.terminal === this.terminal);
+    const agent = all.find((one) => shows(this.terminal, one));
     const mood = MOODS[agent?.mood];
     const small = (id, label, hint, click) =>
       div()
@@ -532,21 +538,11 @@ export class Plate {
             .child(mood.word),
         ),
       )
-      .when(Boolean(agent?.current), (el) =>
-        el.child(
-          small("open", "World", "Open in World, in your browser", (cx) =>
-            openInWorld(
-              ["agent", `pane:${agent.pane}`, "--connection", agent.connection],
-              cx,
-            ),
-          ),
-        ),
-      )
       .child(
         small(
           "close",
           "Close",
-          "Put this desk away. Its terminal keeps running.",
+          "Put this desk away. The agent keeps running.",
           () => closeDesk(this.terminal),
         ),
       );

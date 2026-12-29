@@ -1,7 +1,8 @@
 // What several buildings are drawn from: Town's pixels, people, and the wall
 // and notices every building has.
 import { div, image, svg } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { Input, h_flex, v_flex } from "gpui-base";
+import { theme } from "herdr";
 import { clock } from "./clock.js";
 import { C, span } from "./colours.js";
 import { LS } from "./facts.js";
@@ -164,6 +165,21 @@ export const quiet = (words) =>
   div().text_size(13).text_color(C.dim).child(words);
 
 /** Something to choose from a row; the chosen one is gold. */
+/** Where to type a search; the app draws its hint in its own colours. */
+export const searchBox = (input, width) =>
+  div()
+    .w(width)
+    .flex_none()
+    .px(10)
+    .py(5)
+    .rounded(6)
+    .bg(theme().surface)
+    .border(1)
+    .border_color(C.brass)
+    .text_size(13)
+    .text_color(theme().foreground)
+    .child(Input.new(input).w_full());
+
 export function chip(id, label, on, click) {
   return div()
     .id(id)

@@ -6,6 +6,7 @@ import {
   type WorldOpenTarget,
 } from "../../../../shared/worldOpen";
 import type { FeatureCli } from "../cli-contract";
+import type { TerminalAttach } from "./attach";
 import { openKey } from "./register";
 import { openRequest, resolveOpen } from "./resolve";
 
@@ -17,6 +18,8 @@ element in the World browser page the owner used last (--all: every open
 page), in that view's own form, where choosing it in search lands. It also
 prints a link that does the same; --print prints only the link. open never
 changes anything. A caller World cannot verify gets the link only.
+With --json, "attach" is the program that shows a Herdr TUI agent's terminal
+inside another terminal, and whether it runs on World's computer.
 
 Kinds:
 ${WORLD_OPEN_KIND_NAMES.map((kind) => `  ${kind.padEnd(9)}${WORLD_OPEN_KINDS[kind].summary}\n           id: ${WORLD_OPEN_KINDS[kind].ids}`).join("\n")}
@@ -77,6 +80,8 @@ export type OpenResult = {
   opened: number;
   /** World browser pages open. */
   pages: number;
+  /** An agent on the Herdr TUI: what shows its terminal in another terminal. */
+  attach?: TerminalAttach;
   print_only?: "requested" | "unverified caller";
 };
 
@@ -136,6 +141,7 @@ export const cli: readonly FeatureCli[] = [
           open.sources,
         );
         const link = open.link(target);
+        const attach = await open.attach(target);
         const printOnly =
           params.print === true
             ? "requested"
@@ -151,6 +157,7 @@ export const cli: readonly FeatureCli[] = [
           network_links: open.networkLinks(target),
           opened: delivered.sessions,
           pages: delivered.of,
+          ...(attach ? { attach } : {}),
           ...(printOnly ? { print_only: printOnly } : {}),
         };
       },

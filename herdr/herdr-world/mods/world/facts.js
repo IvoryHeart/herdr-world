@@ -31,6 +31,15 @@ export function readCores(cx) {
   });
 }
 
+/**
+ * This Herdr's name for the machine a connection's host is ("" for this
+ * computer), or null when it is not connected to it.
+ */
+export function coreOf(connection) {
+  const known = list(hostOf(connection)?.aliases).find((id) => id in cores);
+  return known === undefined ? null : cores[known];
+}
+
 let made = null;
 /** World's answer as the Office draws it; null before the first one. */
 export function town() {

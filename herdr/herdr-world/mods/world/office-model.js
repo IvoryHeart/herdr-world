@@ -75,7 +75,7 @@ export function office(result, cores = {}) {
     );
     // A desk is this window's terminal only when World and this app name the
     // same core. Two cores on one machine share short terminal ids, so there
-    // a bare id could be either's: those desks open in World.
+    // a bare id could be either's: those desks do not open here.
     const known = list(machine?.aliases).find((id) => id in cores);
     const oneCore =
       list(machine?.runtimes).filter(
@@ -106,7 +106,9 @@ export function office(result, cores = {}) {
               colour:
                 COLOURS[pane.colour] ?? COLOURS[tab.colour] ?? COLOURS[own],
               mood: pane.agent ? moodOf(pane, waiting.has(key)) : "shell",
+              agentId: pane.agent_id ?? null,
               current: runtime.current === true,
+              core: runtime.runtime === "herdr-core",
               terminal:
                 reachable && runtime.runtime === "herdr-core"
                   ? qualified(cores[known], pane.pane_id)
@@ -155,6 +157,7 @@ export function office(result, cores = {}) {
   const queued = new Set(waits.map((one) => one.agent));
   return {
     hosts,
+    people: all,
     // What each machine's own places hold, however its runtimes are grouped.
     machines: machines.map((one) => ({
       name: text(one.label),

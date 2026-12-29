@@ -7,6 +7,7 @@ import { artefactsKey } from "../artefacts/register";
 import { defineFeature, featureKey } from "../contract";
 import { memoryKey } from "../memory/register";
 import { presenceKey } from "../presence/register";
+import { terminalAttach, type TerminalAttach } from "./attach";
 import type { OpenSources } from "./resolve";
 import { openVerbs } from "./verbs";
 
@@ -28,6 +29,8 @@ export type WorldOpenService = {
    * page.
    */
   deliver(target: WorldOpenTarget, all: boolean): OpenDelivery;
+  /** How another terminal shows the target's; null when none can. */
+  attach(target: WorldOpenTarget): Promise<TerminalAttach | null>;
   /** How many World browser pages are open. */
   pages(): number;
 };
@@ -139,6 +142,20 @@ export const feature = defineFeature({
           for (const page of chosen)
             if (kernel.send(page, line, "world open")) sessions++;
           return { sessions, of: pages.length };
+        },
+        async attach(target) {
+          if (target.kind !== "agent") return null;
+          const { findHerdrBinary } = await import("../../herdr/bootstrap");
+          return terminalAttach(
+            target,
+            kernel.profiles
+              .list()
+              .find((one) => one.id === target.connection_id),
+            {
+              platform: process.platform,
+              herdr: findHerdrBinary() ?? "herdr",
+            },
+          );
         },
         pages: () => [...kernel.clients].length,
       },

@@ -2,13 +2,14 @@
 // read one at. It only reads: World's Library in the browser is where files
 // are changed.
 import { div, image, svg } from "gpui-kit";
-import { Input, InputState, TextView, h_flex, v_flex } from "gpui-base";
+import { InputState, TextView, h_flex, v_flex } from "gpui-base";
+import { theme } from "herdr";
 import { clock } from "./clock.js";
 import { C, span } from "./colours.js";
 import { demoText } from "./demo.js";
 import { LS } from "./facts.js";
 import { feed, got, pull, source, state } from "./feeds.js";
-import { art, chip, counter, hall, person, quiet } from "./kit.js";
+import { art, chip, counter, hall, person, quiet, searchBox } from "./kit.js";
 import {
   KINDS,
   browse,
@@ -17,7 +18,8 @@ import {
   shelvesOf,
   sizeText,
 } from "./library-model.js";
-import { openInWorld, world } from "./world.js";
+import { openAgent } from "./desks.js";
+import { world } from "./world.js";
 
 const SPINES = 26;
 const READERS = 8;
@@ -187,17 +189,7 @@ export class Library {
     const many = shelves.length > 1;
     const bar = () => div().w(1).h(18).bg("#4a3d33");
     return counter(
-      div()
-        .w(240)
-        .flex_none()
-        .px(10)
-        .py(5)
-        .rounded(6)
-        .bg("#0f0c0a")
-        .border(1)
-        .border_color(C.brass)
-        .text_size(13)
-        .child(Input.new(this.search).w_full()),
+      searchBox(this.search, 240),
       ...(many
         ? shelves.map((one) =>
             chip(`host-${one.connection}`, one.label, one === shelf, (cx) =>
@@ -321,6 +313,12 @@ export class Library {
       .child(open ? "Show fewer" : `Show all ${count}`);
   }
 
+  visit(one, cx) {
+    if (state.example) return;
+    const { connection } = this.shelf();
+    openAgent((a) => a.connection === connection && a.pane === one.id, cx);
+  }
+
   reader(one) {
     const count = (kind) =>
       h_flex()
@@ -337,11 +335,15 @@ export class Library {
       .id(`reader-${one.id}`)
       .gap(8)
       .items_center()
+      .cursor_pointer()
+      .rounded(3)
+      .hover((s) => s.bg(C.woodDark))
       .tooltip(
-        Object.entries(KINDS)
+        `${Object.entries(KINDS)
           .map(([kind, { label }]) => `${label} ${one.counts?.[kind] ?? 0}`)
-          .join(" · "),
+          .join(" · ")}\nClick to open its terminal`,
       )
+      .on_click((_event, cx) => this.visit(one, cx))
       .child(person(one, "sit", 14))
       .child(div().flex_1().min_w(0).truncate().text_size(13).child(one.name))
       .child(count("instructions"))
@@ -498,16 +500,19 @@ export class Library {
       book.old ? "not touched for a month" : null,
     ].filter(Boolean);
     const page = this.page;
+    // Markdown is always written in the app's own light or dark colours, so
+    // the paper is too.
+    const { surface, border, foreground, muted } = theme();
     return side.child(
       v_flex()
         .flex_1()
         .min_h(0)
         .rounded(3)
-        .bg(C.paper)
+        .bg(surface)
         .border(3)
         .border_color("#7a3b2e")
         .shadow_md()
-        .text_color(C.ink)
+        .text_color(foreground)
         .child(
           h_flex()
             .flex_none()
@@ -517,7 +522,7 @@ export class Library {
             .gap(10)
             .items_start()
             .border_b(1)
-            .border_color(C.paperDim)
+            .border_color(border)
             .child(
               v_flex()
                 .flex_1()
@@ -533,43 +538,16 @@ export class Library {
                   div()
                     .truncate()
                     .text_size(12)
-                    .text_color(C.inkDim)
+                    .text_color(muted)
                     .child(book.folder),
                 )
                 .child(
                   div()
                     .pt(2)
                     .text_size(12)
-                    .text_color(C.inkDim)
+                    .text_color(muted)
                     .child(facts.join(" · ")),
                 ),
-            )
-            .when(!state.example, (el) =>
-              el.child(
-                div()
-                  .id("edit")
-                  .flex_none()
-                  .px(8)
-                  .py(4)
-                  .rounded(3)
-                  .cursor_pointer()
-                  .text_size(12)
-                  .text_color("#7a4f00")
-                  .hover((s) => s.bg(C.paperDim))
-                  .tooltip("Open this file in World, in your browser")
-                  .on_click((_event, cx) =>
-                    openInWorld(
-                      [
-                        "library",
-                        book.id,
-                        "--connection",
-                        this.home.connection,
-                      ],
-                      cx,
-                    ),
-                  )
-                  .child("Open in World"),
-              ),
             ),
         )
         .child(
@@ -581,13 +559,14 @@ export class Library {
             .px(20)
             .py(14)
             .text_size(13)
+            .text_color(foreground)
             .child(
               page?.text
                 ? TextView.markdown(`text-${book.id}`, page.text)
                     .raw_html(false)
                     .selectable(true)
                 : div()
-                    .text_color(C.inkDim)
+                    .text_color(muted)
                     .child(
                       page
                         ? (page.error ?? "This file is empty.")

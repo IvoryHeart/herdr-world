@@ -1,3 +1,4 @@
+import { terminalAttach } from "./attach";
 import { expect, test } from "bun:test";
 import {
   isWorldOpenNotification,
@@ -301,6 +302,61 @@ test("the CLI parses kinds, show flags and --print, refusing malformed commands"
     expect(() => parseWorldArgs("open", args)).toThrow();
 });
 
+const tui = {
+  id: "alpha",
+  label: "Alpha",
+  type: "local",
+  control_socket_path: "/run/example/herdr.sock",
+  client_socket_path: "/run/example/client.sock",
+  auto_connect: true,
+} as const;
+
+test("an agent on the Herdr TUI names the program that shows its terminal", async () => {
+  const { run } = handler(someone);
+  expect(
+    (await run({ kind: "agent", id: "Rowan", print: true })).attach,
+  ).toEqual({
+    on_world_host: true,
+    argv: [
+      "env",
+      "HERDR_SOCKET_PATH=/run/example/herdr.sock",
+      "HERDR_CLIENT_SOCKET_PATH=/run/example/client.sock",
+      "/opt/herdr",
+      ...["terminal", "attach", "term-1", "--takeover"],
+    ],
+  });
+  expect(
+    await run({ kind: "view", id: "desk", print: true }),
+  ).not.toHaveProperty("attach");
+  const target = await open({ kind: "agent", id: "Rowan" });
+  const here = { platform: "linux", herdr: "/opt/herdr" };
+  const ssh = {
+    id: "alpha",
+    label: "Alpha",
+    type: "ssh",
+    ssh_destination: "studio.example",
+    remote_control_socket_path: "",
+    remote_client_socket_path: "",
+    remote_session: "work",
+    auto_connect: true,
+  } as const;
+  expect(terminalAttach(target, ssh, here)).toEqual({
+    on_world_host: false,
+    argv: [
+      ...["env", "herdr", "--session", "work"],
+      ...["terminal", "attach", "term-1", "--takeover"],
+    ],
+  });
+  // herdr-core shows its own terminals; Windows has no such program.
+  expect(terminalAttach(target, undefined, here)).toBeNull();
+  expect(
+    terminalAttach(target, tui, { ...here, platform: "win32" }),
+  ).toBeNull();
+  expect(
+    terminalAttach(target, { ...ssh, remote_platform: "windows" }, here),
+  ).toBeNull();
+});
+
 const view = { kind: "view", view: "desk", label: "Desk" } as const;
 type Delivered = { target: unknown; all: boolean }[];
 function handler(actor: CliActor, pages = 2) {
@@ -316,6 +372,8 @@ function handler(actor: CliActor, pages = 2) {
       delivered.push({ target, all });
       return { sessions: all ? pages : 1, of: pages };
     },
+    attach: async (target: WorldOpenTarget) =>
+      terminalAttach(target, tui, { platform: "linux", herdr: "/opt/herdr" }),
     pages: () => pages,
   };
   const run = (params: Record<string, unknown>) =>

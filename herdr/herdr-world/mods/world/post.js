@@ -7,10 +7,8 @@ import { clock } from "./clock.js";
 import { C, plural, span } from "./colours.js";
 import { openDesk } from "./desks.js";
 import { LS, town } from "./facts.js";
-import { state } from "./feeds.js";
 import { counter, floor, hall, heading, person, pixel, quiet } from "./kit.js";
 import { MOODS, tip } from "./office.js";
-import { button, openInWorld } from "./world.js";
 
 export class Post {
   feeds() {
@@ -36,10 +34,9 @@ export class Post {
               div()
                 .flex_1()
                 .text_size(13)
-                .child(`${plural(needsYou, "thing")} for you in World`),
-              button("answer", "Answer in World", (cx) => {
-                if (!state.example) openInWorld(["view", "town"], cx);
-              }),
+                .child(
+                  `${plural(needsYou, "thing")} for you. Open a letter to go to its agent.`,
+                ),
             ),
           )
           .child(

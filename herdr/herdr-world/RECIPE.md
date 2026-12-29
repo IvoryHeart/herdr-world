@@ -42,7 +42,7 @@ it comes from
     terminals are small chips under the desks.
 - **Desks**, right of the floor, hidden until one opens: up to six live terminals,
   one column for one or two, two columns from three. Over each is a 40 px wooden
-  plate with name, room, state, **World** and **Close**.
+  plate with name, room, state and **Close**.
 - **The other buildings** share a frame: a band of the building's wall with its
   name plate, then its content.
   - **Post office:** who waits for you, and who finished.
@@ -52,7 +52,7 @@ it comes from
     says how main's checks are and how much waits to sail; its last releases are
     ships, a sloop for a pre-release. Last, the World services running beside this.
   - **Library:** the reading room, with a table per project; the stacks, with a
-    shelf per project; and the open book, on paper `#f4ecd6`.
+    shelf per project; and the open book, in the app's own light or dark colours.
   - **University:** the saved agents ready to hire, and each machine's harnesses
     with their sign-in, skills and MCP servers.
   - **Observatory:** each account's limits as bars, a light mark where even use
@@ -74,18 +74,27 @@ it comes from
 
 - **Nothing moves by itself.** Hover lightens what can be clicked, and a tooltip
   says what the click does.
-- **Click a desk, a visitor or a chip:** its live terminal opens beside the floor
-  and takes the keyboard. When the terminal is not one this app can show, World
-  opens at that agent in the browser. A seventh desk replaces the one opened first.
+- **Click an agent anywhere** (a desk, a visitor, a chip, a letter in the Post
+  office, a reader in the Library, a row in the City hall): its live terminal opens
+  beside the Office floor and takes the keyboard. A seventh desk replaces the one
+  opened first.
+- **An agent in the Herdr TUI** opens the same way. The TUI shows a terminal to one
+  such window at a time, so the desk takes it from World's page, and World's page can
+  take it back; the desk then closes. The agent keeps working either way.
+- **A terminal that cannot open** gives a notice that says why. It never opens a
+  browser instead.
 - **Click a room's plate:** its agents' desks open (its terminals', if it has no
   agents) in place of the open ones, up to six.
 - **Close** puts a desk away; the terminal keeps running. A desk whose terminal has
   ended puts itself away.
 - **Settings**, at the top right of every building, opens World's own settings page for
   it in the browser. World chooses the page; nothing is set or kept here.
-- **Questions** are read and answered in World: this window has the number and a
-  button, not the questions.
-- **Hiring, teaching, resuming and merging** are World's too: a button opens it.
+- **Questions** are answered in the agent's terminal, or in World: this window has
+  the number, not their text.
+- **Hiring, teaching, resuming and merging** are done in World. A finished agent in
+  the Apartments has no terminal; clicking it says so.
+- **The browser opens** only for Settings, **Open in browser** on the sign, and
+  links to GitHub.
 - **A machine that cannot be reached** stays, faded, and its desks do nothing.
 - **World is not installed:** the install command with a copy button, the guide,
   and **See an example**, made-up work under a bar that says so. **World is not
@@ -123,7 +132,10 @@ root (column)
 Every block is the one mod `world`, and its `role` prop says which. An open desk is
 a column in `desks`: a `{role: "plate", terminal}` block over a terminal block.
 Opening one rewrites the layout with `layout.set`, so open desks are still open
-after a restart. No shipped mod is used.
+after a restart. An agent in the Herdr TUI has no terminal in this app, so its desk
+holds a helper: a terminal that runs the TUI's own `herdr terminal attach`, labelled
+`world.desk` with the agent and `world.float` so World does not list it as a desk.
+**Close** ends the helper, never the agent. No shipped mod is used.
 
 - `main.js` picks the role; there is a file per building. `world.js` finds and asks
   World, `feeds.js` keeps its last answers for all blocks (only the building on show
@@ -149,7 +161,8 @@ after a restart. No shipped mod is used.
   | `herdr-world usage … --json` | in the Observatory and the City hall |
   | `herdr-world apartments … --json` | every 60 s in the Apartments, and on a search |
   | `herdr-world weather --json` | every 10 min in the Town |
-  | `herdr-world open … --print --json` | on a click that opens World; it returns the links |
+  | `herdr-world open … --print --json` | on a click that opens World, or an agent in the Herdr TUI; it returns the links and the program that shows the terminal |
+  | `hc run` / `hc kill` | when a desk of an agent in the Herdr TUI opens and closes; it runs `herdr terminal attach` on the computer World names |
   | `curl` (here) | on that click, to find the link this computer can reach |
   | `herdr-world service restart` | only on **Start World** |
 
@@ -173,7 +186,7 @@ itself asks GitHub for the Warehouse and the Shipyard.
   asks something counts in both.
 - A terminal id such as `t7` is only unique on one core. Match World's host to a
   Herdr machine by core id (`aliases` in `ls`, `id` in `hc machine ls`), never by
-  name; without a match open World. Rooms of the Herdr TUI are not terminals of this app: open World.
+  name; without a match say that the machine is not connected.
 - When another World is chosen, drop every answer of the last one, late ones too.
 - A mod may only use files in its own folder.
 - A read running while the layout changes can be cut off and never end. Time out the
@@ -189,6 +202,9 @@ itself asks GitHub for the Warehouse and the Shipyard.
 - The number for you equals `needs_you` in `herdr-world ls --json`.
 - Three desks opened by clicks stand in two columns, take typing, and **Close**
   leaves their terminals running. Ending a terminal removes its desk.
+- An agent in the Herdr TUI opens as a desk from the Post office, and is still
+  running after **Close**.
+- Every text reads clearly with the app in light and in dark.
 - With `herdr-world` off the `PATH` and out of `~/.local/bin`, and on no connected
   machine, each building shows the install command. With World's service stopped,
   **Start World** appears and nothing starts until it is clicked.

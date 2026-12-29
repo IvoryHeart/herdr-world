@@ -19,10 +19,25 @@ World SHALL ship a view for the Herdr desktop app that shows World's town, Offic
 - **WHEN** the person clicks a desk whose terminal the app can show
 - **THEN** that live terminal opens beside the floor and takes the keyboard, and closing it leaves the terminal running
 
+#### Scenario: Open an agent from any building
+
+- **WHEN** the person clicks a live agent in the Office, the Post office, the Library or the City hall
+- **THEN** that agent's terminal opens beside the floor, and no browser opens
+
+#### Scenario: An agent on the Herdr TUI
+
+- **WHEN** the person opens an agent whose terminal belongs to the Herdr TUI
+- **THEN** its live terminal opens beside the floor through the program World names, World lists no extra terminal for it, and closing it leaves the agent running
+
 #### Scenario: A terminal the app cannot show
 
-- **WHEN** the person clicks a desk whose terminal belongs to a runtime the app does not have
-- **THEN** World opens in the browser at that agent and no other terminal opens
+- **WHEN** the terminal is on a machine this Herdr is not connected to, or cannot be opened
+- **THEN** the view says why, and opens neither a browser nor another terminal
+
+#### Scenario: Text can be read
+
+- **WHEN** any building is shown, with the app in light or in dark
+- **THEN** its text has a contrast of at least 4.5 to 1 with what is behind it
 
 #### Scenario: World does not answer
 
@@ -42,7 +57,7 @@ World SHALL ship a view for the Herdr desktop app that shows World's town, Offic
 #### Scenario: Questions wait
 
 - **WHEN** questions wait for the owner
-- **THEN** the view shows how many and a way into World, not their text
+- **THEN** the view shows how many and opens the asking agent's terminal, and does not show their text
 
 ### Requirement: Herdr app view on another computer
 

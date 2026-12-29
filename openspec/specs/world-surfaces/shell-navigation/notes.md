@@ -91,6 +91,10 @@
     no token; `--print` prints only the link. An unverified caller gets the
     link only. With `--json`, `network_links` has the same link at each address
     World listens on for other computers; none when it is loopback only.
+  - **Outside the browser:** for an agent on the Herdr TUI, `--json` also has
+    `attach`: the program that shows its terminal in another terminal, and
+    whether it runs on World's computer (`server/src/features/open/attach.ts`).
+    The Herdr app view opens its desks with it. World never runs it.
   - **Refusals:** an unknown id exits 4; an ambiguous one exits 3 and lists
     its matches with `pane:`/`workspace:` IDs and `--connection`; an offline
     host exits 3.

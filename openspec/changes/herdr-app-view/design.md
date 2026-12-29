@@ -31,8 +31,21 @@ Rejected: opening World to the network for this, and a second World on the lapto
 
 A terminal's address is unique on one core only. World's host lists its core ids and
 Herdr lists each machine's; the view joins them by id, never by name. A terminal the
-app cannot show, such as a Herdr TUI pane, or one on a core the two do not both
-name, opens in World's page instead.
+app cannot reach, on a core the two do not both name, is reported; no browser opens.
+
+An agent on the Herdr TUI has no core terminal. Its desk is a helper: a core terminal
+that runs Herdr's own `terminal attach`. `herdr-world open agent … --json` names that
+program and which computer runs it, because World knows the connection's sockets and
+session; the view builds no Herdr command itself.
+
+- Herdr gives a terminal to one such viewer at a time. The desk takes over, as
+  World's page does, and either can take it back. A desk that loses it closes.
+- The helper carries the label World already hides (`world.float`), so it is never a
+  desk of its own. Closing the desk ends the helper only.
+- A Windows host gets no program, and the view says so.
+
+Rejected: opening World's page for these agents. Most agents run in the TUI, so most
+clicks left the app.
 
 ## D4. World's program carries the view
 
@@ -52,7 +65,9 @@ writes SVG, and a test fails when the pictures and Town differ.
 
 ## D6. What stays in World
 
-Answering questions, hiring, teaching, resuming, merging and settings open World.
+Hiring, teaching, resuming, merging and settings are done in World; a question is
+answered in its agent's terminal or in World. Only Settings, the sign's one link and
+GitHub links open a browser.
 The view shows how many questions wait, not their text.
 
 Every building has a Settings link. The view names the building; World's own list

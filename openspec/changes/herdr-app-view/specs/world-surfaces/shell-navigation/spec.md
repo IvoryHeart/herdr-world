@@ -22,3 +22,17 @@
 
 - **WHEN** the place is not one of the town's
 - **THEN** the command reports it as not found and lists the places
+
+### Requirement: Show a Herdr TUI terminal outside the browser
+
+For an agent on the Herdr TUI, `herdr-world open agent … --json` SHALL also give, as `attach`, the program that shows its terminal inside another terminal, qualified by that agent's own connection, and whether it runs on World's computer or on the agent's host. World SHALL NOT run it. The field SHALL be absent for a herdr-core terminal, which has its own address, and for a Windows host.
+
+#### Scenario: An agent in a room of the Herdr TUI
+
+- **WHEN** a caller asks for the link of that agent with `--json`
+- **THEN** the answer has `attach` with the program and where it runs, and nothing was started
+
+#### Scenario: An agent on herdr-core
+
+- **WHEN** the agent's terminal is herdr-core's
+- **THEN** the answer has no `attach`

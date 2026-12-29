@@ -43,7 +43,8 @@ runs World's command on the other computer, over Herdr's own connection.
 3. Press `ctrl-shift-l` until World shows. The sign says **on <machine>**; click it
    to go to the next computer that has World.
 
-Run step 2 again after World is updated there. **Browser** opens World's page only
+Run step 2 again after World is updated there. **Open in browser** and
+**Settings** open World's page only
 if this computer can reach it: when World listens on its own computer alone, the
 view says so.
 

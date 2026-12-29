@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SETTINGS_PLACES } from "../shared/placeSettings";
 import { TOWN_PLAN } from "../shared/townPlan";
+import { CORE_FLOAT_LABEL } from "../server/src/herdr-core/topology";
 import { defaultRoomColorFor } from "../shared/terminalColor";
 import { townCarpetFor, townHostTheme } from "../web/src/world/town/townPaint";
 import { townLookFor } from "../web/src/world/town/townSprites";
@@ -37,6 +38,8 @@ type Node = {
   id?: string;
   clicks: ((event: unknown, cx: unknown) => void)[];
   children: Node[];
+  bg?: string;
+  ink?: string;
 };
 const art = new Set<string>();
 function element(path?: unknown): any {
@@ -58,6 +61,8 @@ function element(path?: unknown): any {
             if (args[0]) args[1](self);
           } else if (name === "id") node.id = args[0];
           else if (name === "on_click") node.clicks.push(args[0]);
+          else if (name === "bg") node.bg = args[0];
+          else if (name === "text_color") node.ink = args[0];
           return self;
         };
       },
@@ -74,6 +79,38 @@ const find = (node: Node, id: string): Node | undefined =>
     ? node
     : node.children.map((child) => find(child, id)).find(Boolean);
 
+/** WCAG contrast of two `#rrggbb` colours. */
+function contrast(one: string, other: string) {
+  const light = (colour: string) => {
+    const [r, g, b] = [1, 3, 5].map((k) => {
+      const part = Number.parseInt(colour.slice(k, k + 2), 16) / 255;
+      return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  };
+  const [dark, bright] = [light(one), light(other)].sort((a, b) => a - b);
+  return bright! / dark!;
+}
+/** Every text a person could not read well, on the nearest colour behind it. */
+const faint = (node: Node, bg = "none", ink = "the app's own"): string[] => {
+  const behind = node.bg ?? bg;
+  const colour = node.ink ?? ink;
+  return [
+    ...node.words
+      .filter((word) => word.trim())
+      .flatMap((word) => {
+        const known = [behind, colour].every((one) => /^#\w{6}/.test(one));
+        const ratio = known ? contrast(behind, colour) : 0;
+        return ratio >= 4.5
+          ? []
+          : [
+              `${word.slice(0, 40)}: ${colour} on ${behind}, ${ratio.toFixed(1)}`,
+            ];
+      }),
+    ...node.children.flatMap((child) => faint(child, behind, colour)),
+  ];
+};
+
 type Exec = { code: number; stdout: string; stderr: string };
 const layoutFile = () =>
   JSON.parse(readFileSync(join(ROOT, "layouts/world.json"), "utf8"));
@@ -82,7 +119,11 @@ const app = {
     throw new Error("not installed");
   }) as (program: string, args: string[], on: string | null) => Promise<Exec>,
   props: null as unknown,
-  terminals: [] as { address: string }[],
+  terminals: [] as { address: string; labels?: Record<string, string> }[],
+  hc: [] as string[][],
+  told: [] as string[],
+  /** The terminal ends as soon as it starts: another window holds it. */
+  taken: false,
   layout: layoutFile(),
   ran: [] as [string, any][],
   machines: [{ name: null, layout: "ready" }] as {
@@ -91,6 +132,7 @@ const app = {
   }[],
   cores: "{}",
   visible: true,
+  theme: { surface: "#1a1d21", foreground: "#f4f5f6", muted: "#a0a4aa" },
   typed: "",
 };
 mock.module("gpui-kit", () => ({
@@ -105,22 +147,39 @@ mock.module("gpui-base", () => ({
   Input: { new: () => element() },
   InputState: { new: () => ({ value: () => app.typed, on: () => true }) },
   TextView: {
-    markdown: (_id: string, text: string) => element().child(text),
+    // The app writes it in its own colours, whatever is set around it.
+    markdown: (_id: string, text: string) =>
+      element().text_color(app.theme.foreground).child(text),
   },
 }));
 mock.module("herdr", () => ({
   checking: () => false,
   exec: (program: string, args: string[], options: any) =>
     app.exec(program, args, options?.on ?? null),
-  hc: async (args: string[]) => ({
-    code: 0,
-    stdout: args[0] === "server" ? '{"core":{"id":"core-here"}}' : app.cores,
-    stderr: "",
-  }),
+  hc: async (args: string[]) => {
+    const reply = (stdout: string) => ({ code: 0, stdout, stderr: "" });
+    if (args[0] === "server") return reply('{"core":{"id":"core-here"}}');
+    if (args[0] === "machine") return reply(app.cores);
+    app.hc.push(args);
+    if (args[0] === "kill")
+      app.terminals = app.terminals.filter((one) => one.address !== args[1]);
+    if (args[0] !== "run") return reply("{}");
+    const end = args.indexOf("--");
+    const on = args.indexOf("--on");
+    const address = `${on > 0 && on < end ? `${args[on + 1]}/` : ""}h${app.hc.length}`;
+    const labels = Object.fromEntries(
+      args
+        .slice(0, end)
+        .flatMap((word, k) => (args[k - 1] === "--label" ? [word] : []))
+        .map((word) => [word.split("=")[0], word.slice(word.indexOf("=") + 1)]),
+    );
+    app.terminals.push({ address, labels });
+    return reply(JSON.stringify({ address }));
+  },
   machines: () => app.machines,
   home: () => "/work",
   layout: () => structuredClone(app.layout),
-  notify() {},
+  notify: ({ body }: { body: string }) => app.told.push(body),
   props: () => app.props,
   run: (name: string, args: any) => {
     app.ran.push([name, args]);
@@ -128,6 +187,7 @@ mock.module("herdr", () => ({
     if (name === "layout.select") app.layout.children[1].active = args.child;
   },
   terminals: () => app.terminals,
+  theme: () => app.theme,
   window: () => ({ visible: app.visible }),
 }));
 
@@ -156,7 +216,9 @@ async function block(role: string, more: object = {}) {
     notify() {},
     open_url: (url: string) => opened.push(url),
     write_to_clipboard() {},
-    sleep: async () => {},
+    sleep: async (ms: number) => {
+      if (app.taken && ms > 500) app.terminals = [];
+    },
     timer: { every: (_ms: number, tick: any) => ticks.push(tick) },
     spawn: (body: (cx: unknown) => Promise<unknown>) => {
       tasks.push(body(cx));
@@ -188,6 +250,9 @@ function fresh(place: string, exec: typeof app.exec) {
   app.layout.children[1].active = place;
   app.ran = [];
   app.terminals = [];
+  app.hc = [];
+  app.told = [];
+  app.taken = false;
   app.machines = [{ name: null, layout: "ready" }];
   app.cores = "{}";
   app.typed = "";
@@ -348,17 +413,24 @@ test("desks open beside the floor and leave the layout as it was", () => {
   expect(row(shut).children).toEqual(row(asShipped).children);
 });
 
-test("a click opens a desk here, or in World when its terminal is not here", async () => {
+/** A live `ls` whose laptop is this computer's core, with a Herdr TUI beside. */
+function mixed() {
+  const result: any = demoWorld(now);
+  result.groups[0].aliases = ["core-here"];
+  const [studio] = result.groups[1].runtimes;
+  studio.runtime = "herdr";
+  return result;
+}
+const attach = { on_world_host: true, argv: ["env", "herdr", "terminal"] };
+
+test("a letter opens its agent's terminal here, whichever runtime has it", async () => {
   const calls: string[][] = [];
+  let how: object | undefined = attach;
   fresh("post", async (_program, args) => {
     calls.push(args);
-    if (args[0] === "ls") {
-      const result = demoWorld(now);
-      result.groups[0].aliases = ["core-here"];
-      return said({ ok: true, result });
-    }
+    if (args[0] === "ls") return said({ ok: true, result: mixed() });
     if (args[0] === "open")
-      return said({ ok: true, result: { link: "http://localhost:1/#go" } });
+      return said({ ok: true, result: { link: "http://x/", attach: how } });
     return said({});
   });
   app.terminals = [{ address: "d2" }];
@@ -374,8 +446,10 @@ test("a click opens a desk here, or in World when its terminal is not here", asy
     "pane.focus",
   ]);
   expect(app.layout.children[1].active).toBe("office");
-  await click('letter-["demo-studio","s1"]');
-  expect(office.openDesks(app.layout)).toEqual(["d2"]);
+  expect(app.hc).toEqual([]);
+  // The Herdr TUI's agent: World says how, a helper terminal shows it.
+  const letter = 'letter-["demo-studio","s1"]';
+  await click(letter);
   expect(calls.at(-1)).toEqual([
     "open",
     "agent",
@@ -385,11 +459,108 @@ test("a click opens a desk here, or in World when its terminal is not here", asy
     "--print",
     "--json",
   ]);
-  expect(opened).toEqual(["http://localhost:1/#go"]);
-  // Nothing it ran can change World.
-  expect(new Set(calls.map((args) => args[0]))).toEqual(
-    new Set(["--version", "ls", "open"]),
-  );
+  expect(app.hc).toEqual([
+    [
+      ...["run", "--bg", "--json", "--rm", "--no-parent", "--no-notify"],
+      // World's own word for a terminal that is nobody's desk.
+      ...["--label", `${CORE_FLOAT_LABEL}=desk`],
+      ...["--label", 'world.desk=["demo-studio","s1"]', "--"],
+      ...attach.argv,
+    ],
+  ]);
+  const helper = app.terminals.at(-1)!.address;
+  expect(office.openDesks(app.layout)).toEqual(["d2", helper]);
+  // Again: the same desk, not a second viewer.
+  await click(letter);
+  expect(app.hc).toHaveLength(1);
+  expect(office.openDesks(app.layout)).toEqual(["d2", helper]);
+  // Its plate names the agent; Close ends the helper, and no other terminal.
+  const plate = await block("plate", { terminal: helper });
+  expect(plate.text()).toContain("Aspen");
+  await plate.click("close");
+  expect(app.hc.at(-1)).toEqual(["kill", helper]);
+  expect(office.openDesks(app.layout)).toEqual(["d2"]);
+  await (await block("plate", { terminal: "d2" })).click("close");
+  expect(app.hc).toHaveLength(2);
+  // Nothing about an agent goes to the browser, not even when it fails.
+  how = undefined;
+  await click(letter);
+  how = attach;
+  app.taken = true;
+  await click(letter);
+  expect(office.openDesks(app.layout)).toEqual([]);
+  expect(app.told).toEqual([
+    "World knows no way to show this terminal here.",
+    "Aspen's terminal is in use in another window. Close it there and try again.",
+  ]);
+  expect(opened).toEqual([]);
+});
+
+test("a terminal on another computer is shown over Herdr's connection to it", async () => {
+  let known = false;
+  fresh("post", async (_program, args) => {
+    const result = mixed();
+    if (known) result.groups[1].aliases = ["core-b"];
+    if (args[0] === "ls") return said({ ok: true, result });
+    return said({
+      ok: true,
+      result: { attach: { ...attach, on_world_host: false } },
+    });
+  });
+  app.cores = '{"machines":[{"id":"core-b","name":"studio-mac"}]}';
+  now += 60_000;
+  await block("sign");
+  const place = await block("post");
+  const letter = 'letter-["demo-studio","s1"]';
+  await place.click(letter);
+  expect(app.hc).toEqual([]);
+  expect(app.told).toEqual([
+    "Connect this Herdr to studio to open its terminals here.",
+  ]);
+  known = true;
+  now += 60_000;
+  await place.tick();
+  await place.click(letter);
+  expect(app.hc[0]!.join(" ")).toContain("--on studio-mac -- env herdr");
+  expect(office.openDesks(app.layout)).toEqual(["studio-mac/h1"]);
+
+  // Out of reach, its desk waits; ended while the machine answers, it goes.
+  const sign = await block("sign");
+  app.terminals = [{ address: "here" }];
+  await sign.tick();
+  expect(office.openDesks(app.layout)).toEqual(["studio-mac/h1"]);
+  app.terminals = [{ address: "here" }, { address: "studio-mac/other" }];
+  await sign.tick();
+  expect(office.openDesks(app.layout)).toEqual([]);
+});
+
+test("a reader, a room and a row of the accounts lead to terminals; a finished agent says it has none", async () => {
+  fresh("library", async (_program, args) => {
+    if (args[0] === "ls") return said({ ok: true, result: mixed() });
+    if (args[0] === "open") return said({ ok: true, result: { attach } });
+    return said(demoReply(args, now));
+  });
+  app.terminals = ["d1", "d2", "d3"].map((address) => ({ address }));
+  await block("sign");
+  const library = await block("library");
+  await library.tick();
+  await library.click("reader-d1");
+  expect(office.openDesks(app.layout)).toEqual(["d1"]);
+  feeds.show("office");
+  const floor = await block("office");
+  const room = Object.values(
+    mixed().groups[1].runtimes[0].workspaces,
+  )[0] as any;
+  await floor.click(`room-demo-studio:${room.workspace_id}`);
+  expect(app.hc.filter(([verb]) => verb === "run").length).toBeGreaterThan(1);
+  expect(
+    office.openDesks(app.layout).every((one: string) => one[0] === "h"),
+  ).toBe(true);
+  feeds.show("apartments");
+  const flats = await block("apartments");
+  await flats.click("flat-r0");
+  expect(app.told.at(-1)).toContain("has left its terminal");
+  for (const one of [library, floor, flats]) expect(one.opened).toEqual([]);
 });
 
 test("only the building on show reads World, and the sign always counts", async () => {
@@ -984,6 +1155,59 @@ test("the town stands where World's plan puts it, whatever the plan says", () =>
       .flat()
       .map((one: any) => one.id),
   );
+});
+
+test("every text of every building can be read", async () => {
+  fresh("town", async () => said({}));
+  feeds.setExample(true);
+  const seen: Record<string, string[]> = {};
+  for (const place of [...PLACES, "sign"]) {
+    feeds.show(place);
+    const one = await block(place);
+    seen[place] = faint(one.draw());
+    if (place !== "library") continue;
+    await one.click("book-garden-gar");
+    const dark = app.theme;
+    seen["a book in the dark"] = faint(one.draw());
+    app.theme = { surface: "#ffffff", foreground: "#16181b", muted: "#5b6068" };
+    seen["a book in the light"] = faint(one.draw());
+    app.theme = dark;
+  }
+  feeds.setExample(false);
+  // Every colour a person can give a host or room, and a desk of every mood.
+  for (const colour of Object.keys(TERMINAL_COLOR_HEX)) {
+    fresh("office", async () => {
+      const result: any = demoWorld(now);
+      result.groups[0].aliases = ["core-here"];
+      for (const group of result.groups) {
+        group.colour = colour;
+        for (const room of group.runtimes[0].workspaces) room.colour = colour;
+      }
+      return said({ ok: true, result });
+    });
+    seen[`the Office in ${colour}`] = faint((await block("office")).draw());
+  }
+  for (const terminal of ["d1", "d2", "d3", "d5", "d9", "gone"]) {
+    const plate = await block("plate", { terminal });
+    seen[`the desk ${terminal}`] = faint(plate.draw());
+  }
+  // World missing, stopped, and too old.
+  for (const answer of [
+    null,
+    said({ ok: false, code: "unavailable", error: "not reachable" }),
+    said({ ok: true, result: {} }),
+  ]) {
+    fresh("office", async (_program, args) => {
+      if (!answer) throw new Error("not installed");
+      return args[0] === "ls" ? answer : said("0.4.0");
+    });
+    const one = await block("office");
+    expect(one.text()).not.toContain("laptop");
+    seen[one.text().slice(0, 60)] = faint(one.draw());
+  }
+  expect(
+    Object.fromEntries(Object.entries(seen).filter(([, all]) => all.length)),
+  ).toEqual({});
 });
 
 test("every place draws its example, and says it is one", async () => {

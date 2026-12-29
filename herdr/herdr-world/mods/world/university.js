@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { C, COLOURS, list, plural } from "./colours.js";
 import { LS, harness, hostName, onePerHost } from "./facts.js";
-import { feed, state } from "./feeds.js";
+import { feed } from "./feeds.js";
 import {
   counter,
   dot,
@@ -15,7 +15,6 @@ import {
   person,
   quiet,
 } from "./kit.js";
-import { button, openInWorld } from "./world.js";
 
 const HARNESSES = feed(["harnesses", "--json"], 120_000, (reply) =>
   Array.isArray(reply.result?.hosts),
@@ -62,9 +61,6 @@ export class University {
                 .flex_1()
                 .text_size(13)
                 .child(plural(profiles.length, "saved agent")),
-              button("hire", "Hire or teach in World", (cx) => {
-                if (!state.example) openInWorld(["view", "town"], cx);
-              }),
             ),
           )
           .child(

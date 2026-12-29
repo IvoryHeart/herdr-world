@@ -3,6 +3,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { C, list, many } from "./colours.js";
+import { openDesk, openRoom } from "./desks.js";
 import { LS, hostName, roomName, town } from "./facts.js";
 import { chip, counter, floor, gauge, hall, heading, quiet } from "./kit.js";
 import { usage } from "./observatory.js";
@@ -55,12 +56,27 @@ export class Center {
     if (this.by === "room") return roomName(connection, ids.workspace_id);
     if (this.by === "project")
       return projects.find((one) => one.id === ids.project_id)?.label;
-    const people = (town()?.hosts ?? []).flatMap((host) =>
-      host.rooms.flatMap((room) => room.agents),
+    return this.agent(row)?.name;
+  }
+
+  agent(row) {
+    const { connection_id: connection, pane_id: pane } = row.identity ?? {};
+    return town()?.people.find(
+      (one) => one.connection === connection && one.pane === pane,
     );
-    return people.find(
-      (one) => one.connection === connection && one.pane === ids.pane_id,
-    )?.name;
+  }
+
+  /** A row about an agent, or a room of them, leads to their terminals. */
+  open(row, cx) {
+    const { connection_id: connection, workspace_id: id } = row.identity ?? {};
+    const agent = this.by === "agent" && this.agent(row);
+    if (agent) openDesk(agent, cx);
+    const room =
+      this.by === "room" &&
+      town()
+        ?.hosts.flatMap((host) => host.rooms)
+        .find((one) => one.connection === connection && one.id === id);
+    if (room) openRoom(room, cx);
   }
 
   render() {
@@ -197,6 +213,14 @@ export class Center {
       .id(`row-${row.key}`)
       .flex_none()
       .w_full()
+      .when(this.by !== "project", (el) =>
+        el
+          .cursor_pointer()
+          .rounded(3)
+          .hover((s) => s.bg(C.woodDark))
+          .tooltip("Click to open its terminal")
+          .on_click((_event, cx) => this.open(row, cx)),
+      )
       .gap(12)
       .items_center()
       .child(

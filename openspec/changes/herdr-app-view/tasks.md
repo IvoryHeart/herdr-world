@@ -2,6 +2,8 @@
 
 - [x] Draw the town and its nine places from World's command line, with a built-in example.
 - [x] Open desks as live terminals, on this computer and on a connected machine, matched by core id.
+- [x] Open agents of the Herdr TUI as desks too, from every building, through the program `open --json` names; open the browser only for Settings and links.
+- [x] Keep every text readable in light and dark; a test measures it.
 - [x] Reuse Town's painters for the pictures; fail a test when they drift.
 - [x] Add `pulls`, `profiles` and `apartments`; add colours, looks, harness names and terminal ids to `ls`, pace words to `usage` and network links to `open`.
 - [x] Add `integration install|uninstall|status|sync|export` for `herdr-app`, refusing files World did not write.

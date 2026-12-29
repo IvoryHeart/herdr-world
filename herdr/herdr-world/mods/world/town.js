@@ -457,7 +457,7 @@ export class Town {
                         .bg(C.blocked)
                         .text_size(11)
                         .font_semibold()
-                        .text_color(C.cream)
+                        .text_color(C.ink)
                         .child(`!${needs}`),
                     ),
                   ),

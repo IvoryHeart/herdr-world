@@ -1,7 +1,7 @@
 // World's Apartments: agents that have finished and moved out of their desks,
 // newest first. World resumes one of them; this only shows who lives here.
 import { div, svg } from "gpui-kit";
-import { Input, InputState, h_flex, v_flex } from "gpui-base";
+import { InputState, h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
 import { C, COLOURS, list, many, plural, span } from "./colours.js";
 import { LS, harness } from "./facts.js";
@@ -17,8 +17,10 @@ import {
   person,
   pixel,
   quiet,
+  searchBox,
 } from "./kit.js";
-import { button, openInWorld, world } from "./world.js";
+import { gone } from "./desks.js";
+import { world } from "./world.js";
 
 const valid = (reply) => Array.isArray(reply.result?.residents);
 const RESIDENTS = feed(["apartments", "--json"], 60_000, valid);
@@ -92,17 +94,7 @@ export class Apartments {
           .size_full()
           .child(
             counter(
-              div()
-                .w(260)
-                .flex_none()
-                .px(10)
-                .py(5)
-                .rounded(6)
-                .bg("#0f0c0a")
-                .border(1)
-                .border_color(C.brass)
-                .text_size(13)
-                .child(Input.new(this.search).w_full()),
+              searchBox(this.search, 260),
               counts &&
                 div()
                   .text_size(13)
@@ -118,10 +110,6 @@ export class Apartments {
                     `${one.harness ? harness(one.harness).name : "Other"} ${many(one.total)}`,
                   ),
               ),
-              div().flex_1(),
-              button("resume", "Resume one in World", (cx) => {
-                if (!state.example) openInWorld(["view", "town"], cx);
-              }),
             ),
           )
           .child(
@@ -183,7 +171,9 @@ export class Apartments {
       .bg("#d9b27c")
       .border(2)
       .border_color("#8a5a34")
+      .cursor_pointer()
       .tooltip(one.summary || one.name)
+      .on_click(() => state.example || gone(one.name))
       .child(
         div()
           .relative()
@@ -222,14 +212,14 @@ export class Apartments {
             div()
               .truncate()
               .text_size(12)
-              .text_color(C.inkDim)
+              .text_color("#43392b")
               .child(one.summary || "left no summary"),
           )
           .child(
             div()
               .truncate()
               .text_size(11)
-              .text_color(C.inkDim)
+              .text_color("#43392b")
               .child(
                 [
                   one.room,

@@ -22,7 +22,7 @@ export const SHIPYARD = feed(
 );
 const SHIPS = 5;
 const SEA = "#2f6f9f";
-const FOAM = "#b9d4ff";
+const FOAM = "#d6e6ff";
 export const LAMPS = {
   ready: "#3fae5c",
   failing: "#d4252b",
@@ -195,7 +195,7 @@ export class Shipyard {
               .id(`waiting-${one.repo}`)
               .cursor_pointer()
               .text_size(12)
-              .text_color(C.dim)
+              .text_color(C.text)
               .hover((s) => s.text_color(C.gold))
               .tooltip("See them in the Warehouse")
               .on_click((_event, cx) => {
