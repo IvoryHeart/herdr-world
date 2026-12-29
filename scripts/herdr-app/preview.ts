@@ -1,0 +1,330 @@
+/**
+ * Draws herdr/herdr-world/preview.png, the layout's picture in Herdr's gallery:
+ * the Town over close-ups of the Office with an open desk, the Post office, the
+ * Warehouse, the Shipyard and the Observatory.
+ *
+ *   bun scripts/herdr-app/preview.ts [out.png]
+ *
+ * Every part is the shipped layout in the real Herdr app, photographed by
+ * `herdr-app shot`. The app runs on a screen of its own (Xvfb), with its own
+ * home, herdr-core and a stand-in `herdr-world` that answers with made-up work,
+ * so no real computer, project or agent can show. Needs Linux with `herdr-app`,
+ * `hc`, `Xvfb` and ImageMagick's `convert`.
+ */
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const LAYOUT = join(import.meta.dir, "../../herdr/herdr-world");
+const MOD = join(LAYOUT, "mods/world");
+const { demoReply } = await import(join(MOD, "demo.js"));
+const { withDesks } = await import(join(MOD, "office-model.js"));
+
+// ── The made-up work ──────────────────────────────────────────────────
+
+/** More people for the example's first room; "ask" works on, with a question. */
+const MORE = [
+  ["Tansy", "claude", "working", "Companion planting"],
+  ["Bryony", "codex", "working", "Watering reminders"],
+  ["Lovage", "claude", "ask", "Bed layout editor"],
+  ["Yarrow", "claude", "idle", "Import seed packets"],
+  ["Borage", "codex", "working", "Moon phase sowing"],
+] as const;
+
+/** The desk that is open, and what its terminal shows. */
+const AT_DESK = "d1";
+const SCREEN = `
+\x1b[1;33m●\x1b[0m \x1b[1mSeed calendar view\x1b[0m
+
+  I'll show what to sow each week,
+  from the frost dates we have.
+
+\x1b[32m✓\x1b[0m Read \x1b[36mfrost.json\x1b[0m
+\x1b[32m✓\x1b[0m Added \x1b[36mcalendar.tsx\x1b[0m
+\x1b[2m   12\x1b[0m \x1b[32m+ const weeks = sowingWeeks(\x1b[0m
+\x1b[2m   13\x1b[0m \x1b[32m+   garden.lastFrost,\x1b[0m
+\x1b[2m   14\x1b[0m \x1b[32m+   plants,\x1b[0m
+\x1b[2m   15\x1b[0m \x1b[32m+ );\x1b[0m
+\x1b[2m   16\x1b[0m \x1b[31m- const month = "April";\x1b[0m
+\x1b[32m✓\x1b[0m 24 tests pass
+
+\x1b[1;33m●\x1b[0m Now the hill garden, two weeks
+  behind the valley.
+
+\x1b[32m✓\x1b[0m Read \x1b[36mgardens.json\x1b[0m
+\x1b[32m✓\x1b[0m Changed \x1b[36mcalendar.tsx\x1b[0m
+\x1b[2m   21\x1b[0m \x1b[32m+ shift(weeks, garden.delay)\x1b[0m
+\x1b[32m✓\x1b[0m 26 tests pass
+
+  \x1b[1mWeek 14\x1b[0m  \x1b[33m■■■■\x1b[0m\x1b[2m■■■■\x1b[0m  peas, leeks
+  \x1b[1mWeek 16\x1b[0m  \x1b[33m■■■■■■\x1b[0m\x1b[2m■■\x1b[0m  beetroot
+  \x1b[1mWeek 19\x1b[0m  \x1b[33m■■■■■■■■\x1b[0m  beans, squash
+
+\x1b[33m◐\x1b[0m \x1b[2mDrawing the week view… 1m 12s\x1b[0m
+`;
+
+/** What the stand-in World prints; `core` and `terminal` are the desk's own. */
+function answer(args: string[], core: string, terminal: string) {
+  const reply = demoReply(args, Date.now());
+  if (args[0] !== "ls") return reply;
+  const { groups, town } = reply.result;
+  const [laptop] = groups;
+  laptop.aliases = [core];
+  const [runtime] = laptop.runtimes;
+  runtime.core_id = core;
+  const [garden] = runtime.workspaces;
+  for (const [name, agent, status, title] of MORE)
+    garden.tabs.push({
+      tab_id: name,
+      name,
+      panes: [
+        {
+          pane_id: name,
+          agent,
+          name,
+          status: status === "ask" ? "working" : status,
+          title,
+          needs_you: status === "ask",
+        },
+      ],
+    });
+  town.working += MORE.filter((one) => one[2] !== "idle").length;
+  reply.result.needs_you += MORE.filter((one) => one[2] === "ask").length;
+  for (const tab of garden.tabs)
+    for (const pane of tab.panes)
+      if (pane.pane_id === AT_DESK) pane.pane_id = terminal;
+  return reply;
+}
+
+if (process.argv[2] === "world") {
+  const [core, terminal, ...args] = process.argv.slice(3);
+  console.log(
+    args[0] === "--version"
+      ? "herdr-world 0.0.0"
+      : JSON.stringify(answer(args, core, terminal)),
+  );
+  process.exit(0);
+}
+
+// ── The collage ───────────────────────────────────────────────────────
+
+const WIDTH = 1600;
+const HEIGHT = 1000;
+/** Drawn this much larger, then made smaller, so small print stays clean. */
+const FINE = 2;
+/** Apps drawing at the same time. */
+const AT_ONCE = 3;
+/** The sign over every building is left out: each part has a name of its own. */
+const SIGN = 52;
+/** How wide the open desk is, in the app's pixels. */
+const DESK = 380;
+
+interface Part {
+  place: string;
+  /** Where it lies in the picture. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** The app's own zoom. */
+  zoom: number;
+}
+
+/** A third of the bytes; mixing dots of two colours would spoil the letters. */
+const SMALL = ["+dither", "-colors", "256"];
+
+const PARTS: Part[] = [
+  { place: "town", x: 12, y: 12, w: 1576, h: 446, zoom: 1 },
+  { place: "office", x: 12, y: 470, w: 860, h: 518, zoom: 0.78 },
+  { place: "post", x: 884, y: 470, w: 346, h: 253, zoom: 0.66 },
+  { place: "warehouse", x: 1242, y: 470, w: 346, h: 253, zoom: 0.66 },
+  { place: "shipyard", x: 884, y: 735, w: 346, h: 253, zoom: 0.66 },
+  { place: "observatory", x: 1242, y: 735, w: 346, h: 253, zoom: 0.66 },
+];
+
+const root = mkdtempSync(join(tmpdir(), "world-preview-"));
+const at = (...path: string[]) => join(root, ...path);
+/** Each part has an app of its own, so several can be drawn at once. */
+const home = (place: string, ...path: string[]) => at(`app-${place}`, ...path);
+const running: ChildProcess[] = [];
+
+const env: Record<string, string> = {
+  LANG: "C.UTF-8",
+  TERM: "xterm-256color",
+  SHELL: "/bin/sh",
+  USER: "demo",
+  // The sky follows the clock: whenever this runs, it is about noon.
+  TZ: noon(new Date().getUTCHours()),
+  HOME: at("home"),
+  TMPDIR: at("run"),
+  XDG_RUNTIME_DIR: at("run"),
+  PATH: `${at("bin")}:/usr/bin:/bin`,
+  HC_SESSION: "preview",
+  HERDR_APP_NO_UPDATE: "1",
+  HERDR_APP_NO_SOUND: "1",
+  HERDR_TELEMETRY: "0",
+};
+
+function noon(utc: number) {
+  const east = 12 - utc;
+  return `<noon>${east > 0 ? "-" : "+"}${Math.abs(east)}`;
+}
+
+const run = (program: string, args: string[], more = {}) =>
+  execFileSync(program, args, {
+    env: { ...env, ...more },
+    encoding: "utf8",
+    cwd: root,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+const program = (name: string) => {
+  const path = Bun.which(name);
+  if (!path) throw new Error(`${name} is not installed`);
+  return path;
+};
+
+/** A screen nobody sees; X picks a free number for it. */
+async function screen() {
+  const size = `${WIDTH * FINE}x${HEIGHT * FINE}x24`;
+  const server = spawn(
+    program("Xvfb"),
+    ["-displayfd", "3", "-screen", "0", size, "-nolisten", "tcp"],
+    { stdio: ["ignore", "ignore", "ignore", "pipe"] },
+  );
+  running.push(server);
+  const number = await new Promise<string>((done, fail) => {
+    server.stdio[3]?.once("data", (data) => done(String(data).trim()));
+    server.once("exit", () => fail(new Error("Xvfb did not start")));
+  });
+  env.DISPLAY = `:${number}`;
+}
+
+/** Its own core with the one live terminal, and the World that lists it. */
+function world() {
+  for (const folder of ["home", "run", "bin"])
+    mkdirSync(at(folder), { recursive: true, mode: 0o700 });
+  for (const name of ["hc", "herdr-core", "herdr-app"])
+    symlinkSync(program(name), at("bin", name));
+  writeFileSync(at("screen.txt"), SCREEN.trim());
+  const { address } = JSON.parse(
+    run("hc", [
+      ...["run", "--bg", "--json", "--no-parent", "--no-notify", "--"],
+      ...[
+        "sh",
+        "-c",
+        `printf '\\033[?25l'; cat ${at("screen.txt")}; sleep 9999`,
+      ],
+    ]),
+  );
+  const { core } = JSON.parse(run("hc", ["server", "status", "--json"]));
+  const self = [process.execPath, import.meta.path, "world", core.id, address];
+  const command = self.map((word) => `'${word}'`).join(" ");
+  writeFileSync(at("bin/herdr-world"), `#!/bin/sh\nexec ${command} "$@"\n`);
+  chmodSync(at("bin/herdr-world"), 0o755);
+  return address as string;
+}
+
+/** One building in a window of its part's shape, as a picture. */
+async function shoot(part: Part, terminal: string) {
+  const { place, w, h, zoom } = part;
+  const scale = zoom * FINE;
+  const top = Math.round(SIGN * scale);
+  const size = [w * FINE, h * FINE + top];
+  const layout = JSON.parse(
+    readFileSync(join(LAYOUT, "layouts/world.json"), "utf8"),
+  );
+  layout.children[1].active = place;
+  if (place === "office") {
+    withDesks(layout, [terminal]);
+    layout.children[1].children[1].children[1].size = { px: DESK };
+  }
+  const app = (file: string, value: unknown) =>
+    writeFileSync(home(place, file), JSON.stringify(value));
+  mkdirSync(home(place, "layouts"), { recursive: true });
+  cpSync(MOD, home(place, "mods/world"), { recursive: true });
+  app("shared.json", { layout: "world", "frame.welcomed": "skipped" });
+  // Else each new home says that the app was updated.
+  app("update-notes.json", { last_run: version, presented: [] });
+  app("layouts/world.json", layout);
+  app("settings.json", {
+    updates: "off",
+    telemetry: false,
+    sounds: { enabled: false },
+    appearance: "dark",
+    zoom: scale,
+  });
+  app("window.json", { state: "windowed", bounds: [0, 0, ...size] });
+
+  const mine = { HERDR_APP_HOME: home(place) };
+  const window = spawn(at("bin/herdr-app"), {
+    env: { ...env, ...mine },
+    stdio: "ignore",
+    cwd: root,
+  });
+  running.push(window);
+  const picture = at(`${place}.png`);
+  let last = "";
+  let same = 0;
+  for (let tries = 0; same < 3; tries += 1) {
+    if (tries > 120) throw new Error(`${place} never came to rest`);
+    await sleep(500);
+    try {
+      run("herdr-app", ["shot", picture], mine);
+    } catch {
+      continue; // Not open yet.
+    }
+    const now = Bun.hash(readFileSync(picture)).toString();
+    same = tries > 8 && now === last ? same + 1 : 0;
+    last = now;
+  }
+  const { errors } = JSON.parse(run("herdr-app", ["status"], mine));
+  if (errors.length) throw new Error(`${place}: ${JSON.stringify(errors)}`);
+  const closed = new Promise((done) => window.once("exit", done));
+  window.kill();
+  await closed;
+  return ["(", picture, "-crop", `${size[0]}x${h * FINE}+0+${top}`, "+repage"]
+    .concat("-filter", "Lanczos", "-resize", `${w}x${h}!`)
+    .concat("-bordercolor", "#7a5536", "-border", "3", ")")
+    .concat("-geometry", `+${part.x - 3}+${part.y - 3}`, "-composite");
+}
+
+const version = execFileSync("herdr-app", ["--version"], { encoding: "utf8" })
+  .trim()
+  .split(" ")
+  .at(-1);
+const out = resolve(process.argv[2] ?? join(LAYOUT, "preview.png"));
+try {
+  await screen();
+  const terminal = world();
+  const drawn: string[][] = [];
+  const queue = [...PARTS.entries()];
+  const draw = async () => {
+    for (let next = queue.shift(); next; next = queue.shift())
+      drawn[next[0]] = await shoot(next[1], terminal);
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, draw));
+  const canvas = ["-size", `${WIDTH}x${HEIGHT}`, "xc:#17120e", ...drawn.flat()];
+  run("convert", [...canvas, "-strip", ...SMALL, `PNG8:${out}`]);
+  console.log(out);
+} finally {
+  if (existsSync(at("bin/hc")))
+    try {
+      run("hc", ["server", "stop"]);
+    } catch {
+      // It never started.
+    }
+  for (const one of running) one.kill();
+  rmSync(root, { recursive: true, force: true });
+}

@@ -56,7 +56,12 @@ view says so.
 - `herdr-app check <mod folder>` is the app's own check. It writes type files into
   the folder it checks, so check a copy: set `HERDR_APP_HOME` to a scratch folder
   and run `herdr-world integration install herdr-app` with it.
-- Keep `RECIPE.md` in step with the files. `preview.png` shows the built-in
-  example only: never a real host, path, project or agent name.
+- Keep `RECIPE.md` in step with the files.
+- `bun scripts/herdr-app/preview.ts` draws `preview.png`, the picture in Herdr's
+  gallery, from the layout itself. Run it after changing how a building looks. It
+  needs Linux with the Herdr app, `hc`, `Xvfb` and ImageMagick, and runs an app of
+  its own on a screen of its own: your window, terminals and World are left alone.
+  The picture shows made-up work only: never a real host, path, project or agent
+  name.
 - The view shows what World decided. If it needs a fact World's command line does
   not give, add it to World, not here.
