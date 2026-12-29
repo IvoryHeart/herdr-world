@@ -10,6 +10,16 @@ type ShutdownControllerOptions = {
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 5_000;
 
+/**
+ * The exit code after a signal asked World to stop. SIGTERM is how a service
+ * manager stops World (`herdr-world service stop`, systemd, launchd), so a
+ * stop it asked for is a success, not a failed service. Ctrl-C keeps the
+ * shell's 130.
+ */
+export function signalExitCode(signal: "SIGINT" | "SIGTERM"): number {
+  return signal === "SIGINT" ? 130 : 0;
+}
+
 function scheduleForceExit(callback: () => void, timeoutMs: number) {
   const timer = setTimeout(callback, timeoutMs);
   return () => clearTimeout(timer);

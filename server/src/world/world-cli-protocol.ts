@@ -29,7 +29,12 @@ export type WorldCliResponse = (
   recorded?: boolean;
   command_evidence?: Evidence;
   retrying?: boolean;
-  notified?: { shown: boolean; reason: string } | null;
+  /**
+   * The owner alert's outcome. `available: false`: no Herdr connection can
+   * show an alert (herdr-core only), so World's Needs you is the only place
+   * the question appears; that is not a delivery failure.
+   */
+  notified?: { shown: boolean; reason: string; available?: false } | null;
 };
 
 /** The commands the endpoint accepts, as the CLI spells them. */

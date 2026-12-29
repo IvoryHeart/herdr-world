@@ -48,7 +48,9 @@ async function fixture() {
   };
   const record = () => storage.ledger.ask("q-attention")!;
   const entry = async () => (await storage.outbox.forRecord("q-attention"))[0]!;
-  const add = () =>
+  const add = (
+    target: { connection_id: string } | null = { connection_id: "studio" },
+  ) =>
     storage.ledger.update(
       (doc) =>
         doc.asks.push({
@@ -64,7 +66,7 @@ async function fixture() {
           kind: "ask.created",
           recovery: "repeatable",
           record_id: "q-attention",
-          target: { connection_id: "studio" },
+          target,
         },
       ],
     );
@@ -128,6 +130,25 @@ test("claim commits before Herdr; current generation on the original connection 
   expect(calls).toBe(1);
   expect((await f.entry()).state).toBe("delivered");
   expect(f.scheduled).toEqual([]);
+});
+
+test("herdr-core only: an alert with no Herdr connection is not pending; World shows the question", async () => {
+  const f = await fixture();
+  await f.add(null);
+  const dispatcher = createAttentionDispatcher({
+    ...base(f),
+    hasConnection: () => false,
+    lease: () => {
+      throw new Error("no Herdr connection to lease");
+    },
+  });
+  dispatchers.push(dispatcher);
+  expect(await dispatcher.notify("q-attention")).toEqual({
+    shown: false,
+    available: false,
+    reason: expect.stringContaining("No Herdr connection can show"),
+  });
+  expect((await f.entry()).state).toBe("refused");
 });
 
 for (const reason of ["disabled", "no_foreground_client", "unknown-reason"])

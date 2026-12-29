@@ -79,7 +79,7 @@ type Reply = {
    * `ask` only: what Herdr's alert to the owner reported; null when none was
    * sent, as for a repeated cause that returns its recorded question.
    */
-  notified?: { shown: boolean; reason: string } | null;
+  notified?: { shown: boolean; reason: string; available?: false } | null;
 };
 
 /** Shows the owner an alert; `shown` is false when no Herdr client got it. */
@@ -752,7 +752,12 @@ export async function runWorldCommand(
   if (command === "ask") {
     if (!reply.ok && reply.recorded !== true)
       reply = alertOwner(reply, String(params.question), context, alert);
-    if (reply.ok && reply.notified?.shown === false) {
+    // herdr-core only: no Herdr can alert, so the question waits in World.
+    if (
+      reply.ok &&
+      reply.notified?.shown === false &&
+      reply.notified.available !== false
+    ) {
       const id = String((reply.result as { id?: unknown }).id);
       reply = {
         ...reply,

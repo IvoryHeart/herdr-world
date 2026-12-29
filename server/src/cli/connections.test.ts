@@ -158,6 +158,52 @@ describe("herdr-world connections", () => {
       );
   });
 
+  test("test checks a herdr-core connection through its own endpoint and hello", async () => {
+    cli = createTestCli();
+    cli.writeConfig("");
+    expect(await connections(["add", "core-local", "--core"])).toBe(EXIT_OK);
+    cli.output.length = 0;
+    let running = true;
+    const tested: string[] = [];
+    const dependencies: ConnectionsDependencies = {
+      ...idle,
+      test: async () => ({ version: "0.9.0", protocol: 18 }) as never,
+      testCore: async (profile) => {
+        tested.push(profile.id);
+        if (!running) throw new Error("herdr-core is not running");
+        return { version: "0.1.23", protocol: 1 };
+      },
+    };
+    expect(
+      await connections(["test", "core-local", "--json"], dependencies),
+    ).toBe(EXIT_OK);
+    expect(JSON.parse(cli.output.join("\n"))).toEqual({
+      results: [
+        {
+          id: "core-local",
+          ok: true,
+          runtime: "herdr-core",
+          version: "0.1.23",
+          protocol: 1,
+        },
+      ],
+    });
+    cli.output.length = 0;
+    expect(await connections(["test", "core-local"], dependencies)).toBe(
+      EXIT_OK,
+    );
+    expect(cli.output).toEqual([
+      "ok    core-local  herdr-core 0.1.23, protocol 1",
+    ]);
+    cli.output.length = 0;
+    running = false;
+    expect(await connections(["test", "core-local"], dependencies)).toBe(
+      EXIT_FAILURE,
+    );
+    expect(cli.output).toEqual(["fail  core-local  herdr-core is not running"]);
+    expect(tested).toEqual(["core-local", "core-local", "core-local"]);
+  });
+
   test("the installers' core registration on a computer without the Herdr TUI saves core alone, as the default", async () => {
     // The exact arguments the standalone installer and Homebrew run (#935).
     const bootstrap = readFileSync(
