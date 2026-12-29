@@ -28,6 +28,7 @@ function world(addresses: string[] = []) {
       addresses: () => addresses,
       set: () => addresses,
     },
+    renew: () => [],
   });
   const server = Bun.serve({
     hostname: "127.0.0.1",

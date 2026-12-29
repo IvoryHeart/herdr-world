@@ -1007,8 +1007,9 @@ Startup warns for shorter configured passwords. With a generated token, sign in
 with `herdr-world open` (a one-time link, or a 6-digit code with no screen) and
 add devices with **Settings → Add a device** or `herdr-world pair` (QR code and
 6-digit code, one use, two minutes). **Settings → Devices and password** lists
-devices, signs them out and sets your own password; setting it signs other
-devices out. The generated token stays a recovery key (`herdr-world url`). A
+devices, signs them out and sets your own password (15 characters or more);
+setting, changing or removing it signs every device out, and the browser you
+used continues on a new session. The generated token stays a recovery key (`herdr-world url`). A
 World started by hand listens only on 127.0.0.1 until **Let devices on my
 network connect** is on. A symlinked user configuration root (for example `.config`)
 is supported, while links inside World's own state directory remain rejected.

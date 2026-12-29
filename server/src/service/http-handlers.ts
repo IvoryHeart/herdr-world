@@ -6,8 +6,14 @@ import { createSignIns } from "../http/sign-in";
 import { signInFileStorage, signInSecretId } from "../http/sign-in-store";
 import { createUpdateHandlers } from "../http/update";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
-import type { Clock } from "./clock";
-import type { NetworkListeners } from "./network-listeners";
+import type { Clock, Scheduler } from "./clock";
+import {
+  createNetworkAccess,
+  type NetworkListeners,
+} from "./network-listeners";
+
+/** How often expired and idle devices are signed out while World runs. */
+const SIGN_IN_SWEEP_MS = 60_000;
 
 /** Configure the listener's authentication and update handlers for one service. */
 export function createServiceHttpHandlers(
@@ -16,6 +22,7 @@ export function createServiceHttpHandlers(
   scheduleProcessExit: () => void,
   signIn: {
     clock: Clock;
+    scheduler: Scheduler;
     paths: Pick<DataPaths, "signIn">;
     log: (message: string) => void;
   },
@@ -48,6 +55,14 @@ export function createServiceHttpHandlers(
     shQuote,
     scheduleProcessExit,
   });
+  // Expired and idle devices are signed out on time, open sockets and all,
+  // not only when they next make a request.
+  let sweep = signIn.scheduler.schedule(function again() {
+    signIns.sweep();
+    sweep = signIn.scheduler.schedule(again, SIGN_IN_SWEEP_MS);
+    sweep.unref?.();
+  }, SIGN_IN_SWEEP_MS);
+  sweep.unref?.();
   // The network switch's extra listeners, once the listener has made them;
   // they close with the service even when the main listener stays.
   let listeners: NetworkListeners | null = null;
@@ -56,8 +71,11 @@ export function createServiceHttpHandlers(
       listeners = made;
     },
     stop() {
+      sweep.cancel();
       listeners?.stop();
     },
+    // "Let devices on my network connect" as a World setting.
+    ...createNetworkAccess({ config, signIns, listeners: () => listeners }),
   };
   return { auth, signIns, network, update };
 }

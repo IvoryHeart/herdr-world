@@ -380,7 +380,11 @@ export async function exerciseRuntime(
       );
     const login = await request("/api/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: base },
+      headers: {
+        "Content-Type": "application/json",
+        Origin: base,
+        "X-Herdr-World-Sign-In": "1",
+      },
       body: JSON.stringify({ password: env.HERDR_WORLD_PASSWORD }),
     });
     assert.equal(login.status, 200, "The configured password must survive");

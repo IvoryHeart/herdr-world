@@ -1,4 +1,8 @@
 import type { WorldShare } from "../../../shared/worldShares";
+import {
+  NETWORK_ACCESS_SETTING_KEY,
+  type PublishedNetworkAccess,
+} from "../../../shared/networkAccess";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { HostReachPublication } from "../host-access/reach";
 import type { PublishedHostReach } from "../../../shared/hostGrouping";
@@ -183,6 +187,16 @@ export function composeWorldPublication(
     } | null;
     /** Files agents shared with the owner, newest first (shared/worldShares.ts). */
     shares?(): readonly WorldShare[];
+    /**
+     * "Let devices on my network connect" (shared/networkAccess.ts): its
+     * published value, the stored switch, and the write a setting command
+     * makes; absent without sign-in.
+     */
+    networkAccess?: {
+      published(): PublishedNetworkAccess;
+      read(): boolean;
+      write(on: boolean): { before: boolean; value: boolean };
+    };
     /** Each host's Library shelves, as World last listed them (2.7, 3.1). */
     library?: Pick<MemoryWatch, "published">;
     /**
@@ -320,6 +334,10 @@ export function composeWorldPublication(
         commands: worldCommands.published(),
         // Files agents shared (#1837): Chat, Desk and Board read only these.
         shares: deps.shares?.() ?? [],
+        // One switch every browser shows (world-easy-sign-in).
+        ...(deps.networkAccess
+          ? { network_access: deps.networkAccess.published() }
+          : {}),
         // Apartments' counts by harness, so the sign, Board's hub and the
         // blocks show one count (shared/apartmentBlocks.ts).
         ...(apartments ? { apartments } : {}),
@@ -475,12 +493,19 @@ export function composeWorldPublication(
   const settingCommands = createSettingCommands({
     now: deps.now,
     async read(key) {
+      if (key === NETWORK_ACCESS_SETTING_KEY)
+        return deps.networkAccess?.read() ?? null;
       const current = (await uiSettings("bridge.ui_settings.get", {})) as {
         ui?: Record<string, unknown>;
       };
       return current?.ui?.[key];
     },
     async write(key, value) {
+      if (key === NETWORK_ACCESS_SETTING_KEY) {
+        if (!deps.networkAccess)
+          throw new Error("This World has no network switch.");
+        return deps.networkAccess.write(value as boolean);
+      }
       const result = (await uiSettings("bridge.ui_settings.update", {
         key,
         value,
@@ -508,8 +533,14 @@ export function composeWorldPublication(
    * unless the setting still holds the value the change set.
    */
   async function undoSetting(done: SettingCommandRecord, actor: CliActor) {
+    // Opening World to the network is a security choice: it is made only in
+    // a signed-in browser's Settings, never by an undo.
+    if (done.entity.key === NETWORK_ACCESS_SETTING_KEY)
+      throw new WorldCommandRefused(
+        "Network access changes only in Settings, in a signed-in browser.",
+      );
     const value = settingValue(done.entity.key, done.before);
-    if (done.state !== "stored" || !value)
+    if (done.state !== "stored" || value === null)
       throw new WorldCommandRefused("There is no earlier value to go back to.");
     const id = `cli-${randomUUID()}`;
     settingActors.set(id, actor);

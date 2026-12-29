@@ -41,8 +41,8 @@ function said(entry: SignInEvent): string {
     default:
       return (
         {
-          "password-set": "Password chosen; other devices signed out",
-          "password-removed": "Password removed; other devices signed out",
+          "password-set": "Password chosen; every device signed out",
+          "password-removed": "Password removed; every device signed out",
           "network-on": "Devices on the network may connect",
           "network-off": "Only this computer may connect",
         }[entry.reason] ?? entry.reason
@@ -204,8 +204,8 @@ export function DevicesSettings({
                   void change(
                     () => client.setPassword(draft),
                     password === "chosen"
-                      ? "Password changed. Devices that used the old one are signed out."
-                      : "Password saved.",
+                      ? "Password changed. Every other device is signed out; this one stays signed in."
+                      : "Password saved. Every other device is signed out; this one stays signed in.",
                   );
                 }}
               >
@@ -252,7 +252,7 @@ export function DevicesSettings({
                   onClick={() =>
                     void change(
                       () => client.removePassword(),
-                      "Password removed. Devices that used it are signed out.",
+                      "Password removed. Every other device is signed out; this one stays signed in.",
                     )
                   }
                 >

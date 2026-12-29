@@ -52,8 +52,8 @@ history.
 #### Scenario: Signing out another device
 
 - **WHEN** a person signs out a device in Settings
-- **THEN** that device's next request is refused and its notifications end,
-  and the person's own device stays signed in
+- **THEN** that device's next request is refused, its open connections close
+  and its notifications end, and the person's own device stays signed in
 
 #### Scenario: Credential change
 
@@ -66,19 +66,47 @@ history.
 - **THEN** it is listed as an earlier sign-in once, and stays signed out after
   it is signed out
 
+### Requirement: Open connections follow the device list
+
+An open live connection (World's socket or an IDE socket) SHALL be checked
+against its device's limits and the device list on each message, using World's
+injected clock, and SHALL close once its device is signed out or expired.
+World SHALL also sweep expired devices at least once a minute.
+
+#### Scenario: Expiry on an open connection
+
+- **WHEN** a device's live connection stays open past 30 days, or past 14 days
+  without use
+- **THEN** its next message is refused and the connection closes as signed out
+
 ### Requirement: Chosen password
 
 When World uses a generated token, a person SHALL be able to choose a password
-of 8–1024 characters in Settings. World SHALL store only its Argon2id hash in
-the owner-only sign-in store. Choosing, changing or removing it SHALL sign out
-every other device. The generated token SHALL remain a recovery key. A password
-from the service configuration SHALL take priority and disable the choice.
+of 15–1024 characters with at least 6 different characters in Settings. World
+SHALL store only its Argon2id hash in the owner-only sign-in store. The
+generated token SHALL remain a recovery key. A password from the service
+configuration SHALL take priority and disable the choice.
 
 #### Scenario: Choosing a password
 
 - **WHEN** a person chooses a password in Settings
-- **THEN** it signs in on the sign-in page, other devices are signed out, and
-  the recovery key still signs in
+- **THEN** it signs in on the sign-in page, every device is signed out, the
+  person's own browser continues on a new session, and the recovery key still
+  signs in
+
+### Requirement: A password change signs every device out
+
+Choosing, changing or removing the chosen password SHALL sign out every
+device, the one making the change included, and SHALL end any open sign-in
+link or pairing code. The device making the change SHALL receive a new session
+in the same response. A sign-in whose password check started before the
+change SHALL be refused.
+
+#### Scenario: Password changed during a sign-in
+
+- **WHEN** a password sign-in is being checked while the password is changed or
+  removed
+- **THEN** that sign-in is refused and adds no device
 
 ### Requirement: Network switch for a loopback World
 
@@ -93,16 +121,31 @@ close them. The switch SHALL persist across restarts.
 - **WHEN** the switch is on and a person shows Add a device
 - **THEN** the QR code and address use a network address the phone can reach
 
+### Requirement: The network switch is a World setting
+
+The switch's state SHALL be published in the World snapshot and SHALL change
+only through a World command from a signed-in browser, recorded in World's
+history; history undo SHALL NOT change it.
+
+#### Scenario: Two browsers
+
+- **WHEN** one signed-in browser turns the switch on
+- **THEN** every other browser shows it on from the same World revision, and
+  the history records the change
+
 ### Requirement: Protected sign-in actions
 
 Every sign-in and device action (link, code, password sign-in, pairing,
-signing out, password and network changes) SHALL require a World-specific
-request header and SHALL refuse requests marked cross-site, in addition to
-Origin and Host admission. Session cookies SHALL be HttpOnly and SameSite and
-SHALL be Secure under HTTPS. Device actions SHALL require a signed-in browser.
+signing out, password and network changes) SHALL pass World's Origin and Host
+admission, SHALL refuse requests marked cross-site and, from a browser, SHALL
+require a World-specific request header. A script without browser headers MAY
+still sign in with the password. Session cookies SHALL be HttpOnly and
+SameSite and SHALL be Secure under HTTPS. Device actions SHALL require a
+signed-in browser.
 
 #### Scenario: Cross-site request
 
 - **WHEN** another site submits a form or script request to a sign-in or
   device action
-- **THEN** World refuses it without spending a code try or changing a device
+- **THEN** World refuses it without spending a code or password try, signing
+  a browser in, or changing a device

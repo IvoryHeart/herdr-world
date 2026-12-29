@@ -1,5 +1,6 @@
 import { CORE_LOCAL_ADDRESS_PATTERN } from "../../../shared/coreAddress";
 import { RUNTIME_GROUPING_SETTING_KEY } from "../../../shared/hostGrouping";
+import { NETWORK_ACCESS_SETTING_KEY } from "../../../shared/networkAccess";
 import { Type } from "typebox";
 import {
   AGENT_ORDER_LIMITS,
@@ -716,6 +717,17 @@ export const rpcVerbs = [
         field: Type.Literal("value"),
         expected: Type.Union([agentOrder, Type.Null()]),
         value: agentOrder,
+      }),
+      // A World setting: "Let devices on my network connect" (world-easy-sign-in).
+      object({
+        id: text,
+        entity: object({
+          kind: Type.Literal("setting"),
+          key: Type.Literal(NETWORK_ACCESS_SETTING_KEY),
+        }),
+        field: Type.Literal("value"),
+        expected: Type.Union([Type.Boolean(), Type.Null()]),
+        value: Type.Boolean(),
       }),
       // Teach a skill at another harness (agent-university D12).
       object({

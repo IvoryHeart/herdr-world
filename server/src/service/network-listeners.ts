@@ -1,4 +1,5 @@
 import { deviceAddresses, isAnyHost } from "../config/server-config";
+import type { PublishedNetworkAccess } from "../../../shared/networkAccess";
 
 type Stoppable = { stop(closeActiveConnections?: boolean): unknown };
 
@@ -74,4 +75,37 @@ export function offersNetworkSwitch(config: {
 }): boolean {
   if (config.hostConfigured || isAnyHost(config.host)) return false;
   return config.host === "127.0.0.1" || config.host === "localhost";
+}
+
+/**
+ * The switch as a World setting (shared/networkAccess.ts): World publishes
+ * `published()` in `world.snapshot`, and its setting command reads the
+ * stored switch and writes it here, which also opens or closes the
+ * listeners. Without the switch, `on` says whether the service settings let
+ * other devices reach World, and a write is refused.
+ */
+export function createNetworkAccess(deps: {
+  config: { host: string; hostConfigured?: boolean };
+  signIns: { network(): boolean; setNetwork(on: boolean): void };
+  /** The listeners once the main listener has made them. */
+  listeners(): Pick<NetworkListeners, "set"> | null;
+}) {
+  const offered = offersNetworkSwitch(deps.config);
+  return {
+    published(): PublishedNetworkAccess {
+      return {
+        offered,
+        on: offered ? deps.signIns.network() : isAnyHost(deps.config.host),
+      };
+    },
+    read: () => deps.signIns.network(),
+    write(on: boolean): { before: boolean; value: boolean } {
+      if (!offered)
+        throw new Error("World's service settings decide network access.");
+      const before = deps.signIns.network();
+      deps.signIns.setNetwork(on);
+      deps.listeners()?.set(on);
+      return { before, value: deps.signIns.network() };
+    },
+  };
 }

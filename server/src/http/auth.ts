@@ -417,14 +417,21 @@ export function createAuthHandlers(args: {
     // leaves a current cookie and its expiry alone. A new sign-in always
     // gets a fresh token, never one the browser brought.
     const session = authedSession(req);
-    if (!session) {
-      const { token, exp } = signedToken();
-      signIns?.admit(token, how, req.headers.get("user-agent"), exp * 1000, ip);
-      return sessionCookieHeaders(req, token);
-    }
+    if (!session) return newSessionHeaders(req, how, ip);
     return currentCookie(req, session)
       ? []
       : sessionCookieHeaders(req, session.token);
+  }
+
+  /** A fresh session token for this browser, listed as a new device. */
+  function newSessionHeaders(
+    req: Request,
+    how: SignInHow,
+    ip?: string,
+  ): [string, string][] {
+    const { token, exp } = signedToken();
+    signIns?.admit(token, how, req.headers.get("user-agent"), exp * 1000, ip);
+    return sessionCookieHeaders(req, token);
   }
 
   function secretsEqual(actual: string, expected: string): boolean {
@@ -436,7 +443,7 @@ export function createAuthHandlers(args: {
     );
   }
 
-  function isValidSignedToken(token: string, req: Request): boolean {
+  function isValidSignedToken(token: string, req: Request | null): boolean {
     const [payload, signature, ...extra] = token.split(".");
     if (!payload || !signature || extra.length > 0) return false;
     const expected = sign(payload);
@@ -458,7 +465,7 @@ export function createAuthHandlers(args: {
             token,
             typeof iat === "number" ? iat * 1000 : 0,
             exp * 1000,
-            req.headers.get("user-agent"),
+            req?.headers.get("user-agent") ?? null,
           ))
       );
     } catch {
@@ -497,6 +504,15 @@ export function createAuthHandlers(args: {
 
   function isAuthed(req: Request): boolean {
     return !authRequired || authedSession(req) !== null;
+  }
+
+  /**
+   * Whether an open socket's session still signs in: unexpired and still on
+   * the device list. Each call counts as the device being used.
+   */
+  function sessionLive(token: string | null): boolean {
+    if (!authRequired || token === null) return true;
+    return isValidSignedToken(token, null);
   }
 
   function sessionToken(req: Request): string | null {
@@ -614,6 +630,10 @@ export function createAuthHandlers(args: {
   ): Promise<Response> {
     if (usePin && !args.pin) return new Response("not found", { status: 404 });
     if (!authRequired) return Response.json({ ok: true });
+    // Before any attempt counts: another site's page must neither guess
+    // here nor sign this browser into a session of its choosing.
+    const refused = signInRequestRefused(req, false);
+    if (refused) return refused;
     if (usePin) {
       const cooldown = checkPinCooldown();
       if (cooldown) return cooldown;
@@ -662,6 +682,7 @@ export function createAuthHandlers(args: {
             : "password"
         : null;
     if (!how && !usePin && signIns?.hasPassword()) {
+      const credentials = signIns.credentials();
       const checked = await signIns.checkPassword(
         supplied,
         () => !checkCooldown(attempts, clock.now()),
@@ -669,7 +690,9 @@ export function createAuthHandlers(args: {
       if (checked === "busy") return tooManyAttempts(LOGIN_WINDOW_MS);
       const cooldown = checkCooldown(attempts, clock.now());
       if (cooldown) return cooldown;
-      if (checked) how = "password";
+      // The password changed while it was checked: no session from the old
+      // one. Nothing awaits between here and the session below.
+      if (checked && signIns.credentials() === credentials) how = "password";
     }
     if (!how) {
       failLogin(attempts);
@@ -714,16 +737,25 @@ export function createAuthHandlers(args: {
   }
 
   /**
-   * Only World's own sign-in page may spend a link or code: it sends a
-   * header another site's page cannot send without a preflight this
-   * server never grants, so a page elsewhere cannot sign a browser into its
-   * own session or use up this browser's few tries.
+   * Only World's own sign-in pages may sign in from a browser: they send a
+   * header another site's page cannot send without a preflight this server
+   * never grants, so a page elsewhere cannot sign a browser into its own
+   * session or use up this browser's few tries. Browsers mark every POST
+   * with Origin or Sec-Fetch-Site; a request with neither is a native client
+   * (scripts, the installer's checks), which may use the password without
+   * it. Links and codes (`strict`) always need it.
    */
-  function crossSite(req: Request): Response | null {
-    return req.headers.get(SIGN_IN_HEADER) === "1" &&
-      req.headers.get("sec-fetch-site") !== "cross-site"
-      ? null
-      : new Response("forbidden", { status: 403 });
+  function signInRequestRefused(
+    req: Request,
+    strict: boolean,
+  ): Response | null {
+    const site = req.headers.get("sec-fetch-site");
+    const browser =
+      strict || site !== null || req.headers.get("origin") !== null;
+    return site === "cross-site" ||
+      (browser && req.headers.get(SIGN_IN_HEADER) !== "1")
+      ? new Response("forbidden", { status: 403 })
+      : null;
   }
 
   /**
@@ -735,7 +767,7 @@ export function createAuthHandlers(args: {
    */
   async function handleLinkLogin(req: Request, ip: string): Promise<Response> {
     if (!signIns) return new Response("not found", { status: 404 });
-    const refused = crossSite(req);
+    const refused = signInRequestRefused(req, true);
     if (refused) return refused;
     const body = (await readJsonBody(req, LOGIN_MAX_BODY_BYTES).catch(
       () => null,
@@ -756,7 +788,7 @@ export function createAuthHandlers(args: {
   /** Spend the six digits another device shows, under the login throttle. */
   async function handleCodeLogin(req: Request, ip: string): Promise<Response> {
     if (!signIns) return new Response("not found", { status: 404 });
-    const refused = crossSite(req);
+    const refused = signInRequestRefused(req, true);
     if (refused) return refused;
     const attempts = beginLogin(ip, codeAttempts);
     if (attempts instanceof Response) return attempts;
@@ -812,6 +844,8 @@ export function createAuthHandlers(args: {
 
   return {
     isAuthed,
+    sessionLive,
+    newSessionHeaders,
     bearerAuth,
     sessionToken,
     handleTokenLogin,

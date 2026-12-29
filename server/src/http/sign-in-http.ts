@@ -9,7 +9,12 @@ import type { NetworkListeners } from "../service/network-listeners";
 import { isLoopbackAddress } from "../workspace/file-manager";
 import type { WorldCliResponse } from "../world/world-cli";
 import { readJsonBody } from "./json-body";
-import { chosenPasswordProblem, SIGN_IN_HEADER, type SignIns } from "./sign-in";
+import {
+  chosenPasswordProblem,
+  SIGN_IN_HEADER,
+  type SignInHow,
+  type SignIns,
+} from "./sign-in";
 import { handleWorldCliEndpoint } from "./world-cli-endpoint";
 
 /** Signed-in browsers: add a device, list devices, choose a password. */
@@ -61,6 +66,8 @@ export function createSignInHttp(deps: {
   signIns: SignIns;
   network?: Pick<NetworkListeners, "offered" | "addresses" | "set">;
   addresses?: () => string[];
+  /** Cookie headers of a new session for the browser that asked. */
+  renew(req: Request, how: SignInHow): [string, string][];
 }) {
   const { config, signIns } = deps;
   const addresses = deps.addresses ?? deviceAddresses;
@@ -70,16 +77,6 @@ export function createSignInHttp(deps: {
     if (isAnyHost(config.host)) return addresses();
     if (deps.network?.offered) return deps.network.addresses();
     return [config.host];
-  }
-
-  function networkView() {
-    const offered = Boolean(deps.network?.offered);
-    return {
-      /** The switch is shown: a World started by hand on this computer. */
-      offered,
-      on: offered ? signIns.network() : isAnyHost(config.host),
-      addresses: listeningHosts().filter((host) => !isLoopbackAddress(host)),
-    };
   }
 
   function pairing(port: number, asking?: string) {
@@ -133,7 +130,6 @@ export function createSignInHttp(deps: {
               : "config",
             devices: signIns.list(session),
             history: signIns.history().slice(0, 50),
-            network: networkView(),
           });
         case "POST /pair":
           return json(pairing(port, askingOrigin(req)));
@@ -144,21 +140,6 @@ export function createSignInHttp(deps: {
           return json({ ok: true });
         case "DELETE /devices":
           return json({ ok: true, signed_out: signIns.remove(id, session) });
-        case "PUT /network": {
-          if (!deps.network?.offered)
-            return json(
-              { error: "World's service settings decide network access." },
-              409,
-            );
-          const body = (await readJsonBody(req, MAX_BODY_BYTES).catch(
-            () => null,
-          )) as { on?: unknown } | null;
-          if (typeof body?.on !== "boolean")
-            return json({ error: "on must be true or false" }, 400);
-          signIns.setNetwork(body.on);
-          const listening = deps.network.set(body.on);
-          return json({ ok: true, network: networkView(), listening });
-        }
         case "PUT /password":
         case "DELETE /password": {
           if (!config.generatedAuthToken)
@@ -178,8 +159,18 @@ export function createSignInHttp(deps: {
             if (problem) return json({ error: problem }, 400);
             password = body!.password as string;
           }
-          await signIns.setPassword(password, session);
-          return json({ ok: true });
+          // Every session ends, this browser's too; it gets a new one here,
+          // so the person who changed it stays signed in.
+          const how = await signIns.setPassword(password, session);
+          return Response.json(
+            { ok: true },
+            {
+              headers: [
+                ["cache-control", "no-store"],
+                ...deps.renew(req, how ?? (password ? "password" : "key")),
+              ],
+            },
+          );
         }
         default:
           return json({ error: "not found" }, 404);

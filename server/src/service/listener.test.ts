@@ -2,7 +2,8 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSignIns } from "../http/sign-in";
+import { createAuthHandlers } from "../http/auth";
+import { createSignIns, SIGN_IN_HEADER } from "../http/sign-in";
 import { memorySignInStorage } from "../http/sign-in-store";
 import { createTerminalUploadHandler } from "../http/terminal-upload";
 import { listen, type ListenerDeps } from "./listener";
@@ -35,7 +36,10 @@ async function scratch() {
 }
 
 /** One connection, `box`, whose runtime the test may replace mid-request. */
-async function listener(first: Runtime) {
+async function listener(
+  first: Runtime,
+  signedIn?: Pick<ListenerDeps, "auth" | "signIns" | "clock">,
+) {
   const root = await scratch();
   const slot = { runtime: first, generation: 1 };
   const registry = {
@@ -53,9 +57,10 @@ async function listener(first: Runtime) {
     },
   };
   const none = async () => undefined;
+  const rpcs: string[] = [];
   const deps = {
     serviceIncarnation: "listener-test",
-    config: testServerConfig(root, { authRequired: false }),
+    config: testServerConfig(root, { authRequired: Boolean(signedIn) }),
     clock: systemClock,
     logger: { warn: () => {}, info: () => {}, error: () => {} },
     auth: {
@@ -68,7 +73,24 @@ async function listener(first: Runtime) {
       storage: memorySignInStorage(),
       secretId: "listener-test",
     }),
-    browsers: {},
+    // Only what an open browser socket touches in these tests.
+    browsers: {
+      clients: new Set(),
+      clientSessions: new Map(),
+      conversationWatchers: new Map(),
+      webSocketCleanup: { cleanup: () => {} },
+      safeSend: (ws: { send(text: string): unknown }, text: string) =>
+        ws.send(text),
+      logOpened: () => {},
+      logClosed: () => {},
+      notifyBrowserClientCount: () => {},
+      takeRpcOutcome: () => undefined,
+      logRpc: () => {},
+      drained: () => {},
+    },
+    snapshotAdmission: { retire: () => {} },
+    handleRpc: async (_ws: unknown, text: string) => void rpcs.push(text),
+    webPush: { revokeBinding: () => {} },
     connectionManager: registry,
     legacyRoutingLogger: { http: () => {}, httpGeneration: () => {} },
     update: {},
@@ -78,6 +100,7 @@ async function listener(first: Runtime) {
     shipyard: { http: none },
     track: <T>(work: Promise<T>) => work,
     stopping: () => false,
+    ...signedIn,
   } as unknown as ListenerDeps;
   // Observe the idle timeouts the listener sets; the server stays Bun's own.
   const timeouts: number[] = [];
@@ -114,6 +137,7 @@ async function listener(first: Runtime) {
   return {
     root,
     timeouts,
+    rpcs,
     url: (path: string) => `http://127.0.0.1:${server.port}${path}`,
     replace(runtime: Runtime) {
       slot.runtime = runtime;
@@ -214,4 +238,87 @@ test("an upload whose connection is replaced mid-transfer is never sent to the o
       join(temp, `herdr-world-uploads-${process.getuid?.() ?? "user"}`),
     ),
   ).toEqual([]);
+});
+
+/** A listener behind real sign-in on a clock the test moves. */
+async function signedInListener() {
+  let time = 1_900_000_000_000;
+  const clock = { ...systemClock, now: () => time };
+  const signIns = createSignIns({
+    clock,
+    storage: memorySignInStorage(),
+    secretId: "listener-test",
+  });
+  const auth = createAuthHandlers({
+    authRequired: true,
+    password: "c".repeat(64),
+    urlLoginToken: "c".repeat(64),
+    sessionSecret: "d".repeat(64),
+    signIns,
+    clock,
+  });
+  const w = await listener(runtime(), {
+    auth,
+    signIns,
+    clock,
+  } as unknown as Pick<ListenerDeps, "auth" | "signIns" | "clock">);
+  async function signIn() {
+    const response = await fetch(w.url("/api/login/link"), {
+      method: "POST",
+      headers: { [SIGN_IN_HEADER]: "1", "content-type": "application/json" },
+      body: JSON.stringify({ secret: signIns.openLink().secret }),
+    });
+    expect(response.status).toBe(200);
+    return response.headers.get("set-cookie")!.split(";", 1)[0]!;
+  }
+  /** A socket that has had World's hello; resolves `closed` with its code. */
+  async function socket(cookie: string) {
+    const ws = new WebSocket(w.url("/ws").replace("http:", "ws:"), {
+      headers: { cookie },
+    } as never);
+    const hello = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<number>();
+    ws.onmessage = (event) => {
+      if (String(event.data).includes('"hello"')) hello.resolve();
+    };
+    ws.onclose = (event) => closed.resolve(event.code);
+    cleanups.push(() => ws.close());
+    await hello.promise;
+    return { ws, closed: closed.promise };
+  }
+  return { w, signIns, signIn, socket, pass: (ms: number) => (time += ms) };
+}
+
+test("a session past its 30 days ends at its socket's next message", async () => {
+  const world = await signedInListener();
+  const { ws, closed } = await world.socket(await world.signIn());
+  world.pass(30 * 86_400_000 + 1);
+  ws.send(JSON.stringify({ id: 1, method: "bridge.ping" }));
+  expect(await closed).toBe(4001);
+  // Refused before World handled it.
+  expect(world.w.rpcs).toEqual([]);
+  expect(world.signIns.list(null)).toEqual([]);
+});
+
+test("a socket's messages keep its device in use, and stop once it is signed out", async () => {
+  const world = await signedInListener();
+  const cookie = await world.signIn();
+  const { ws, closed } = await world.socket(cookie);
+  const [device] = world.signIns.list(null);
+  // Resolves when the listener asks whether the socket's session is live.
+  const allows = world.signIns.allows;
+  const asked = Promise.withResolvers<void>();
+  world.signIns.allows = (...args) => {
+    const live = allows(...args);
+    asked.resolve();
+    return live;
+  };
+  world.pass(86_400_000);
+  ws.send(JSON.stringify({ id: 1, method: "bridge.ping" }));
+  await asked.promise;
+  // The message itself counted as the device in use, now.
+  const [used] = world.signIns.list(null);
+  expect(used!.seen_at).toBe(device!.seen_at + 86_400_000);
+  world.signIns.remove(device!.id, null);
+  expect(await closed).toBe(4001);
 });

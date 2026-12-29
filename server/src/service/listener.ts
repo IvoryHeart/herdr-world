@@ -95,6 +95,18 @@ import { serveShare, type ShareCopies } from "../features/shares/serve";
 
 /** Why World closed a browser's IDE socket; the server may run on. */
 const IDE_SOCKET_CLOSED = "World disconnected from the IDE server";
+/**
+ * Close code for a page whose session the person just renewed (a password
+ * change): it reconnects with its new cookie instead of signing out.
+ */
+const SESSION_RENEWED = 4003;
+/** Sign-in routes, reachable signed out. */
+const LOGIN_ROUTES: Record<string, "password" | "pin" | "link" | "code"> = {
+  "/api/login": "password",
+  "/api/login/pin": "pin",
+  "/api/login/link": "link",
+  "/api/login/code": "code",
+};
 
 /** What the HTTP and WebSocket listener uses from its service. */
 export type ListenerDeps = {
@@ -180,6 +192,7 @@ export function listen(deps: ListenerDeps) {
     handlePinLogin,
     handleLinkLogin,
     handleCodeLogin,
+    sessionLive,
     handleLogout,
     loginPage,
     sessionCookieRefresh,
@@ -219,18 +232,23 @@ export function listen(deps: ListenerDeps) {
 
   /**
    * Close everything a signed-out device has open, and its alerts: by the
-   * digest of its session token, the only form the device list keeps.
+   * digest of its session token, the only form the device list keeps. A
+   * renewed session's pages reconnect (with the new cookie) instead of
+   * signing out.
    */
-  function dropSession(binding: string) {
+  function dropSession(binding: string, renewed = false) {
     const signedOut = (token: string | null) =>
       token !== null && pushSessionBinding(token) === binding;
+    const [code, reason] = renewed
+      ? [SESSION_RENEWED, "Session renewed"]
+      : [4001, "Logged out"];
     for (const client of clients) {
       if (!signedOut(clientSessions.get(client) ?? null)) continue;
       webSocketCleanup.cleanup(client);
-      client.close(4001, "Logged out");
+      client.close(code, reason);
     }
     for (const [socket, bridge] of ideBridges)
-      if (signedOut(socket.data.sessionToken)) bridge.close(4001, "Logged out");
+      if (signedOut(socket.data.sessionToken)) bridge.close(code, reason);
     try {
       webPush.revokeBinding(binding);
     } catch (error) {
@@ -436,25 +454,20 @@ export function listen(deps: ListenerDeps) {
       });
     }
 
-    // Auth endpoints are always reachable.
-    if (url.pathname === "/api/login/pin" && req.method === "POST") {
-      return handlePinLogin(req, clientIp);
-    }
-    if (url.pathname === "/api/login" && req.method === "POST") {
-      return handleLogin(req, clientIp);
-    }
-    if (
-      req.method === "POST" &&
-      (url.pathname === "/api/login/link" || url.pathname === "/api/login/code")
-    ) {
-      // Another site's page must not spend this browser's few tries.
+    // Auth endpoints are reachable signed out, but only from World's own
+    // origin: another site's page must neither guess a password, PIN or
+    // code here nor sign this browser into a session of its choosing.
+    const login = req.method === "POST" ? LOGIN_ROUTES[url.pathname] : null;
+    if (login)
       return (
         browserRequestAdmissionError(req, listenerHost, config.publicOrigin) ??
-        (url.pathname === "/api/login/link"
-          ? handleLinkLogin(req, clientIp)
-          : handleCodeLogin(req, clientIp))
+        {
+          password: handleLogin,
+          pin: handlePinLogin,
+          link: handleLinkLogin,
+          code: handleCodeLogin,
+        }[login](req, clientIp)
       );
-    }
     if (url.pathname === "/login") {
       return loginPage(req, onThisComputer(url, clientIp));
     }
@@ -709,6 +722,16 @@ export function listen(deps: ListenerDeps) {
       });
     },
     message(ws, message) {
+      // A session past its lifetime, or signed out, ends here even while
+      // its socket stays open; a live one counts as the device in use.
+      if (!sessionLive(ws.data.sessionToken)) {
+        if (isIdeSocket(ws)) ideBridges.get(ws)?.close(4001, "Logged out");
+        else {
+          webSocketCleanup.cleanup(ws);
+          ws.close(4001, "Logged out");
+        }
+        return;
+      }
       if (isIdeSocket(ws)) {
         ideBridges.get(ws)?.message(message);
         return;
@@ -815,6 +838,7 @@ export function listen(deps: ListenerDeps) {
     config,
     signIns: deps.signIns,
     network,
+    renew: (req, how) => deps.auth.newSessionHeaders(req, how),
   });
   const listening = signInHttp.applyNetwork();
   if (listening.length)

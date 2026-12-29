@@ -1,12 +1,8 @@
 import { Check } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { clock } from "../clock";
-import {
-  type Pairing,
-  signInClient,
-  type SignInClient,
-  type SignInNetwork,
-} from "../signIn";
+import { type Pairing, signInClient, type SignInClient } from "../signIn";
+import { networkAccessControl } from "../world/networkAccessControl";
 import "./SignIn.css";
 
 const CHECK_MS = 1_500;
@@ -46,31 +42,23 @@ type Shown =
   | { step: "used"; device: string }
   | { step: "expired" };
 
+/** The switch as World published it; every browser shows the same one. */
+const usePublishedNetworkAccess = () =>
+  useSyncExternalStore(
+    networkAccessControl.subscribe,
+    networkAccessControl.get,
+    networkAccessControl.get,
+  );
+
 /**
  * "Let devices on my network connect": only for a World started by hand,
- * which answers on this computer alone until it is on.
+ * which answers on this computer alone until it is on. The switch shows
+ * World's published value and changes it through a World command.
  */
-function NetworkSwitch({
-  client,
-  changed,
-}: {
-  client: SignInClient;
-  changed: () => void;
-}) {
-  const [network, setNetwork] = useState<SignInNetwork | null>(null);
+function NetworkSwitch() {
+  const network = usePublishedNetworkAccess();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    let open = true;
-    void client.overview().then(
-      (overview) => open && setNetwork(overview.network),
-      // Without it the switch stays hidden; the code still works.
-      () => {},
-    );
-    return () => {
-      open = false;
-    };
-  }, [client]);
   if (!network?.offered) return null;
   return (
     <div className="sign-in-network">
@@ -84,15 +72,9 @@ function NetworkSwitch({
             const on = event.target.checked;
             setBusy(true);
             setError("");
-            void client
-              .setNetwork(on)
-              .then(
-                (reply) => {
-                  setNetwork(reply.network);
-                  changed();
-                },
-                (cause: Error) => setError(cause.message),
-              )
+            void networkAccessControl
+              .set(on)
+              .then((problem) => setError(problem ?? ""))
               .finally(() => setBusy(false));
           }}
         />
@@ -113,12 +95,13 @@ export function AddDevice({
 }: {
   client?: SignInClient;
 }) {
-  // A new code after the switch: its addresses follow the listeners.
-  const [network, setNetwork] = useState(0);
+  // A new code once World publishes the switch changed: its addresses
+  // follow the listeners.
+  const on = usePublishedNetworkAccess()?.on ?? null;
   return (
     <div className="sign-in-step">
-      <NetworkSwitch client={client} changed={() => setNetwork((n) => n + 1)} />
-      <PairingCode key={network} client={client} />
+      <NetworkSwitch />
+      <PairingCode key={String(on)} client={client} />
     </div>
   );
 }

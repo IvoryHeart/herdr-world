@@ -1,4 +1,5 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
+import { parseNetworkAccess } from "../../../shared/networkAccess";
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
   WORLD_ACTIONS,
@@ -380,6 +381,7 @@ export function parseWorldSnapshotResult(
   // Kept as published; Chat checks each record when it reads them
   // (agentShares.ts), so first paint carries no share parser.
   const shares = Array.isArray(item.shares) ? item.shares : undefined;
+  const networkAccess = parseNetworkAccess(item.network_access);
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
@@ -410,6 +412,7 @@ export function parseWorldSnapshotResult(
     ...(harnesses ? { harnesses } : {}),
     ...(sections ? { sections } : {}),
     ...(shares ? { shares } : {}),
+    ...(networkAccess ? { networkAccess } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }
@@ -440,7 +443,8 @@ export function keepPublished(
       | "apartments"
       | "harnesses"
       | "sections"
-      | "shares",
+      | "shares"
+      | "networkAccess",
   >(
     key: K,
   ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
@@ -458,6 +462,7 @@ export function keepPublished(
     harnesses: keep("harnesses"),
     sections: keep("sections"),
     shares: keep("shares"),
+    networkAccess: keep("networkAccess"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
 }
@@ -477,4 +482,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.apartments === before.apartments &&
   next.harnesses === before.harnesses &&
   next.shares === before.shares &&
+  next.networkAccess === before.networkAccess &&
   next.sections === before.sections;

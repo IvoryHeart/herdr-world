@@ -26,21 +26,12 @@ export type SignInEvent = {
   count?: number;
 };
 
-export type SignInNetwork = {
-  /** The switch shows: World was started by hand, on this computer only. */
-  offered: boolean;
-  on: boolean;
-  /** Network addresses World answers on now. */
-  addresses: string[];
-};
-
 export type SignInOverview = {
   /** `config`: set in the service configuration, so not changed here. */
   password: "none" | "chosen" | "config";
   devices: SignInDevice[];
   /** Newest first. */
   history: SignInEvent[];
-  network: SignInNetwork;
 };
 
 export type Pairing = {
@@ -97,8 +88,6 @@ export const signInClient = {
   removeDevice: (id: string) => request(withId("/devices", id), "DELETE"),
   /** Every device but this browser. */
   signOutOthers: () => request(withId("/devices", "all"), "DELETE"),
-  setNetwork: (on: boolean) =>
-    request<{ network: SignInNetwork }>("/network", "PUT", { on }),
   setPassword: (password: string) => request("/password", "PUT", { password }),
   removePassword: () => request("/password", "DELETE"),
 };

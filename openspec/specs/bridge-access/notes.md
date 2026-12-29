@@ -17,14 +17,31 @@
   `/api/sign-in/cli` for `herdr-world open`/`pair`),
   `server/src/http/sign-in-page.ts` (the sign-in page; the PIN page stays in
   `auth.ts`), `server/src/http/auth.ts` (`/api/login/link`, `/api/login/code`,
-  device admission), `server/src/service/network-listeners.ts` (the network
-  switch's extra listeners), `server/src/cli/sign-in.ts`, and in the browser
-  `web/src/signIn.ts`, `web/src/components/AddDevice.tsx` and
+  device admission, `sessionLive` for open sockets),
+  `server/src/service/listener.ts` (login routes pass admission first; `/ws`
+  and IDE sockets re-check their session on each message and close with 4001,
+  or 4003 when the browser's own session was renewed),
+  `server/src/service/http-handlers.ts` (60-second device sweep on the injected
+  scheduler), `server/src/service/network-listeners.ts` (the network switch's
+  extra listeners and `createNetworkAccess`, its World setting),
+  `shared/networkAccess.ts` (the `networkAccess` setting key and the published
+  `network_access` shape), `server/src/cli/sign-in.ts`, and in the browser
+  `web/src/signIn.ts`, `web/src/components/AddDevice.tsx`,
+  `web/src/world/networkAccessControl.ts` (switch state from the replica,
+  written through `setNetworkAccessThroughWorld` in
+  `web/src/world/worldCommands.ts`) and
   `web/src/components/DevicesSettings.tsx` (**Settings → Add a device**,
-  **Devices and password**). Every change needs the `x-herdr-world-sign-in: 1`
-  header. Device lists and the password never enter `world.snapshot`: they are
-  credentials, so agents' CLI cannot read them. Tests sit beside each file;
-  two browsers pair and sign out in
+  **Devices and password**). Every browser sign-in or device change needs the
+  `x-herdr-world-sign-in: 1` header; a password change signs every device out
+  and renews the asking browser's cookie. The network switch is the only
+  sign-in fact in `world.snapshot` (`network_access`), changed by a
+  `world.command` and refused by history undo. Device lists and the password
+  never enter `world.snapshot`: they are credentials, so agents' CLI cannot
+  read them. Tests sit beside each file (`server/src/service/listener.test.ts`
+  socket expiry, `server/src/service/http-handlers.test.ts` sweep,
+  `server/src/http/auth-pin.test.ts` cross-site login); the switch's
+  cross-view case is in `server/src/world/world-cross-view.test.ts`; two
+  browsers pair and sign out in
   `server/src/service/sign-in.quick.browser.test.ts`.
 - `server/src/herdr/cli.ts`
 - `server/src/http/herdr-setup.test.ts`

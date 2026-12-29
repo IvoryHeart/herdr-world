@@ -159,7 +159,7 @@ async function compose(
     config,
     sessionSecret,
     deps.scheduleProcessExit,
-    { clock, paths, log: (message) => logger.info(message) },
+    { clock, scheduler, paths, log: (message) => logger.info(message) },
   );
   let connectionRevision = 0;
   let worldIde: IdeService | null = null;
@@ -522,6 +522,7 @@ async function compose(
     terminalProfiles: () => appearance().terminalSettings().get(),
     apartments: () => features?.get(apartmentsKey) ?? null,
     shares: () => features?.get(sharesKey).published() ?? [],
+    networkAccess: network,
   });
   late.world = publication;
 
@@ -986,8 +987,7 @@ async function compose(
       await drained();
     } finally {
       try {
-        // Finished agents seen so far are written before storage closes;
-        // a history census still reading stops.
+        // Write finished agents before storage closes; a reading census stops.
         await features!.stop("close");
         await closeTerminalMarks();
         storageOpen = false;

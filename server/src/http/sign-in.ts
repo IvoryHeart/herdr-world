@@ -151,7 +151,12 @@ export function createSignIns(deps: {
   log?: (entry: AuditEntry) => void;
 }) {
   const now = () => deps.clock.now();
-  const signedOut = new Set<(binding: string) => void>();
+  const signedOut = new Set<(binding: string, renewed: boolean) => void>();
+  /**
+   * Counts credential changes. A password check that began under an earlier
+   * count signs nobody in: its answer was about a password that is gone.
+   */
+  let credentials = 0;
   const links = new Map<string, number>();
   let pairing: Pairing | null = null;
   let checks: Promise<unknown> = Promise.resolve();
@@ -232,9 +237,13 @@ export function createSignIns(deps: {
     return full;
   }
 
-  function signOut(device: DeviceRecord, reason: string) {
+  /**
+   * `renewed`: the browser that asked gets a new session at once, so its
+   * open pages reconnect instead of signing out.
+   */
+  function signOut(device: DeviceRecord, reason: string, renewed = false) {
     byHash.delete(device.tokenHash);
-    for (const listener of signedOut) listener(device.tokenHash);
+    for (const listener of signedOut) listener(device.tokenHash, renewed);
     seenSaved.delete(device.id);
     if (device.legacy && state.legacyBefore) {
       tombstones.set(device.tokenHash, device.expiresAt);
@@ -495,9 +504,11 @@ export function createSignIns(deps: {
 
     /**
      * Run `listener` with the session digest of every device signed out,
-     * however it went, so its sockets and alerts end at once.
+     * however it went, so its sockets and alerts end at once. `renewed`
+     * marks the session of the browser that changed the password: it is
+     * signed out too, and signed in again with a new session.
      */
-    onSignedOut(listener: (binding: string) => void) {
+    onSignedOut(listener: (binding: string, renewed: boolean) => void) {
       signedOut.add(listener);
       return () => signedOut.delete(listener);
     },
@@ -549,28 +560,44 @@ export function createSignIns(deps: {
       save();
     },
 
-    /** Keep a new password (or none). Every other device is signed out. */
+    /**
+     * Keep a new password (or none). Every device is signed out, the asking
+     * browser's session too, so no copy of any earlier session still works;
+     * links and codes not yet used end as well. Returns how the asking
+     * browser had signed in, for the new session the caller then gives it.
+     */
     async setPassword(
       password: string | null,
       current: string | null,
-    ): Promise<void> {
+    ): Promise<SignInHow | null> {
       const hash =
         password === null
           ? null
           : await Bun.password.hash(password.normalize("NFC"), ARGON2 as never);
+      // From here on nothing waits: the change, the sign-outs and the new
+      // count land together, before any other request runs.
+      credentials++;
       state.password = hash === null ? null : { hash, setAt: now() };
+      links.clear();
+      pairing = null;
       const currentHash = current ? tokenHash(current) : null;
-      const out = [...byHash.values()].filter(
-        (device) => device.tokenHash !== currentHash,
-      );
-      for (const device of out) signOut(device, "password");
+      const asking = currentHash ? byHash.get(currentHash) : undefined;
+      for (const device of [...byHash.values()])
+        signOut(device, "password", device === asking);
       endAdoption();
       audit(state, {
         event: "changed",
         reason: hash ? "password-set" : "password-removed",
       });
       save();
+      return asking?.how ?? null;
     },
+
+    /**
+     * The credential count now. A sign-in that awaited a password check
+     * admits only while the count it read before the check is current.
+     */
+    credentials: () => credentials,
 
     /**
      * Check a typed password, one at a time, so a burst cannot outrun the
@@ -586,7 +613,12 @@ export function createSignIns(deps: {
       const check = checks.then(async () => {
         const stored = state.password;
         if (!admitted() || stored === null) return false;
-        return Bun.password.verify(password.normalize("NFC"), stored.hash);
+        const right = await Bun.password.verify(
+          password.normalize("NFC"),
+          stored.hash,
+        );
+        // Changed or removed while it was checked: the answer is stale.
+        return right && state.password === stored;
       });
       checks = check.catch(() => false);
       try {

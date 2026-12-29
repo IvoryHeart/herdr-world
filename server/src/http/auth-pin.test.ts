@@ -622,3 +622,76 @@ describe("PIN body limits and in-flight races", () => {
     },
   );
 });
+
+describe("another site's page", () => {
+  const from = (path: string, body: unknown, headers: HeadersInit) =>
+    new Request(`https://example.test${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+  const cases = [
+    ["/api/login", { password: PASSWORD }],
+    ["/api/login/pin", { pin: PIN }],
+  ] as const;
+  const signIn = (handlers: AuthHandlers, path: string, request: Request) =>
+    path === "/api/login"
+      ? handlers.handleLogin(request, "192.0.2.1")
+      : handlers.handlePinLogin(request, "192.0.2.1");
+
+  test("can neither sign this browser in nor spend its guesses", async () => {
+    const handlers = createAuthHandlers({
+      ...BASE_CONFIG,
+      clock: { now: () => NOW },
+    });
+    for (const [path, body] of cases) {
+      const wrong =
+        "password" in body ? { password: "wrong" } : { pin: "000000" };
+      const foreign: Record<string, string>[] = [
+        // A form or fetch from another site.
+        { "sec-fetch-site": "cross-site", "x-herdr-world-sign-in": "1" },
+        { "sec-fetch-site": "cross-site", origin: "https://elsewhere.example" },
+        // A browser that sends an Origin but not World's own header.
+        { origin: "https://elsewhere.example" },
+        { "sec-fetch-site": "same-site" },
+      ];
+      for (const headers of foreign) {
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const response = await signIn(
+            handlers,
+            path,
+            from(path, wrong, headers),
+          );
+          expect(response.status).toBe(403);
+          expect(response.headers.has("set-cookie")).toBe(false);
+        }
+        const right = await signIn(handlers, path, from(path, body, headers));
+        expect(right.status).toBe(403);
+        expect(right.headers.has("set-cookie")).toBe(false);
+      }
+      // None of those counted: World's own page still signs in at once.
+      const own = await signIn(
+        handlers,
+        path,
+        from(path, body, {
+          origin: "https://example.test",
+          "sec-fetch-site": "same-origin",
+          "x-herdr-world-sign-in": "1",
+        }),
+      );
+      expect(own.status).toBe(200);
+      expect(own.headers.has("set-cookie")).toBe(true);
+    }
+  });
+
+  test("a script on this computer without a browser's headers still signs in", async () => {
+    const handlers = createAuthHandlers({
+      ...BASE_CONFIG,
+      clock: { now: () => NOW },
+    });
+    for (const [path, body] of cases)
+      expect((await signIn(handlers, path, from(path, body, {}))).status).toBe(
+        200,
+      );
+  });
+});

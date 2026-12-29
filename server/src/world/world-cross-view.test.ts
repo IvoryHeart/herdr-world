@@ -169,6 +169,13 @@ import {
 } from "../../../shared/worldShares";
 import { agentAt, agentShares } from "../../../web/src/world/agentShares";
 import { feature as sharesFeature } from "../features/shares/register";
+import { createSignIns } from "../http/sign-in";
+import { memorySignInStorage } from "../http/sign-in-store";
+import {
+  createNetworkAccess,
+  createNetworkListeners,
+} from "../service/network-listeners";
+import { parseSettingCommand } from "./setting-commands";
 import { cli as sharesCli } from "../features/shares/cli";
 import { testFeatureKernel } from "../testing/features";
 import type { FeatureKernel } from "../features/contract";
@@ -452,6 +459,8 @@ function service(
   },
   /** Files agents shared, as the shares feature publishes them (#1837). */
   shares?: () => readonly WorldShare[],
+  /** "Let devices on my network connect", as sign-in keeps it. */
+  networkAccess?: ReturnType<typeof createNetworkAccess>,
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -1100,6 +1109,7 @@ function service(
     : undefined;
   const world = composeWorldPublication({
     ...(shares ? { shares } : {}),
+    ...(networkAccess ? { networkAccess } : {}),
     ...(branches ? { pullRequests } : {}),
     ...(library ? { library } : {}),
     ...(towns?.usage ? { usage: () => towns.usage! } : {}),
@@ -3193,6 +3203,106 @@ test("agent order: one World command reorders Spaces' agents; every browser and 
   await first.refresh();
   expect(spaces(first)).toEqual(reversed);
   // Topology itself was never written: the order is World's own fact.
+  expect(world.writes).toEqual([]);
+});
+
+// Network access (world-easy-sign-in): "Let devices on my network connect" is
+// World's own fact, kept in the sign-in store. World publishes it once as
+// `network_access`; one setting command turns it on or off, opening or
+// closing the network listeners, and every browser's switch shows the
+// result. It is recorded in the history, and `herdr-world undo` refuses it:
+// opening World to the network is chosen only in a signed-in browser.
+test("network access: one World command opens World to the network; every browser and the history show it", async () => {
+  const signIns = createSignIns({
+    clock: { now: () => 1_900_000_000_000 },
+    storage: memorySignInStorage(),
+    secretId: "cross-view",
+  });
+  const listening: string[] = [];
+  const listeners = createNetworkListeners({
+    offered: true,
+    addresses: () => ["192.0.2.20"],
+    open: (address) => {
+      listening.push(address);
+      return { stop: () => listening.splice(listening.indexOf(address), 1) };
+    },
+    log: () => {},
+  });
+  const access = createNetworkAccess({
+    config: { host: "127.0.0.1" },
+    signIns,
+    listeners: () => listeners,
+  });
+  const world = service(
+    sharedSocket,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    access,
+  );
+  const first = browser(world.reply);
+  const second = browser(world.reply);
+  await Promise.all([first.refresh(), second.refresh()]);
+  const shown = (replica: ReturnType<typeof browser>) =>
+    replica.get().networkAccess;
+  expect(shown(first)).toEqual({ offered: true, on: false });
+  expect(shown(second)).toEqual({ offered: true, on: false });
+
+  // The browser's command, as world.command receives it.
+  const on = await world.world.settingCommands.submit(
+    parseSettingCommand({
+      id: "net-1",
+      entity: { kind: "setting", key: "networkAccess" },
+      field: "value",
+      expected: false,
+      value: true,
+    })!,
+  );
+  expect(on).toMatchObject({ state: "stored", before: false, observed: true });
+  await Promise.all([first.refresh(), second.refresh()]);
+  expect(shown(first)).toEqual({ offered: true, on: true });
+  expect(shown(second)).toEqual({ offered: true, on: true });
+  expect(listening).toEqual(["192.0.2.20"]);
+  expect(signIns.network()).toBe(true);
+
+  const history = async () =>
+    JSON.parse(await world.cli(["history", "--json"])).result as {
+      id: string;
+      summary: string;
+    }[];
+  expect((await history()).map((change) => change.summary)).toEqual([
+    "Let devices on my network connect on",
+  ]);
+  // Undo from the CLI is refused; the switch stays on everywhere.
+  expect(
+    JSON.parse(await world.cli(["undo", (await history())[0]!.id, "--json"])),
+  ).toMatchObject({ ok: false });
+  await first.refresh();
+  expect(shown(first)).toEqual({ offered: true, on: true });
+  expect(listening).toEqual(["192.0.2.20"]);
+
+  // Off closes the listeners; both browsers follow.
+  const off = await world.world.settingCommands.submit(
+    parseSettingCommand({
+      id: "net-2",
+      entity: { kind: "setting", key: "networkAccess" },
+      field: "value",
+      expected: true,
+      value: false,
+    })!,
+  );
+  expect(off).toMatchObject({ state: "stored", before: true, observed: false });
+  await Promise.all([first.refresh(), second.refresh()]);
+  expect(shown(first)).toEqual({ offered: true, on: false });
+  expect(shown(second)).toEqual({ offered: true, on: false });
+  expect(listening).toEqual([]);
+  expect((await history()).map((change) => change.summary)).toEqual([
+    "Let devices on my network connect on",
+    "Let devices on my network connect off",
+  ]);
+  // Runtime topology was never written: the switch is World's own fact.
   expect(world.writes).toEqual([]);
 });
 

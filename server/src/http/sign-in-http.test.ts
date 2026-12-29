@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { createNetworkListeners } from "../service/network-listeners";
+import {
+  createNetworkAccess,
+  createNetworkListeners,
+} from "../service/network-listeners";
 import { createSignIns, SIGN_IN_HEADER } from "./sign-in";
 import {
   createSignInHttp,
@@ -31,6 +34,7 @@ function setup(
     },
     log: () => {},
   });
+  const renewed: string[] = [];
   const http = createSignInHttp({
     config: {
       host: options.host ?? "127.0.0.1",
@@ -40,6 +44,19 @@ function setup(
     signIns,
     network,
     addresses: () => LAN,
+    renew: (_req, how) => {
+      renewed.push(how);
+      return [["set-cookie", `session=renewed-${how}`]];
+    },
+  });
+  // The switch as World's setting command writes it.
+  const access = createNetworkAccess({
+    config: {
+      host: options.host ?? "127.0.0.1",
+      hostConfigured: options.offered === false,
+    },
+    signIns,
+    listeners: () => network,
   });
   const call = (
     method: string,
@@ -69,6 +86,8 @@ function setup(
     admit,
     opened,
     stopped,
+    renewed,
+    access,
     pass: (ms: number) => (time += ms),
   };
 }
@@ -80,7 +99,6 @@ describe("sign-in API", () => {
     const changes: [string, string, unknown][] = [
       ["POST", "/pair", undefined],
       ["DELETE", "/devices?id=all", undefined],
-      ["PUT", "/network", { on: true }],
       ["PUT", "/password", { password: "river lantern moss" }],
       ["DELETE", "/password", undefined],
     ];
@@ -100,17 +118,16 @@ describe("sign-in API", () => {
     expect(signIns.hasPassword()).toBe(false);
   });
 
-  test("lists devices, history and the network switch", async () => {
+  test("lists devices and history; the network switch is World's", async () => {
     const { call, admit } = setup();
     admit("token-a");
     admit("token-b");
     const response = await call("GET", "", undefined, {}, "token-b");
     expect(response.headers.get("cache-control")).toBe("no-store");
     const body = await response.json();
-    expect(body).toMatchObject({
-      password: "none",
-      network: { offered: true, on: false, addresses: [] },
-    });
+    expect(body).toMatchObject({ password: "none" });
+    // Published in world.snapshot and changed through world.command only.
+    expect(body.network).toBeUndefined();
     expect(body.devices.map((d: { current: boolean }) => d.current)).toEqual([
       true,
       false,
@@ -137,13 +154,12 @@ describe("sign-in API", () => {
   });
 
   test("the network switch listens on this computer's addresses, then stops", async () => {
-    const { call, signIns, opened, stopped, http } = setup();
+    const { call, signIns, opened, stopped, http, access } = setup();
     expect(http.applyNetwork()).toEqual([]);
-    const on = await call("PUT", "/network", { on: true });
-    expect(await on.json()).toMatchObject({
-      network: { on: true, addresses: LAN },
-      listening: LAN,
-    });
+    expect((await call("PUT", "/network", { on: true })).status).toBe(404);
+    expect(access.published()).toEqual({ offered: true, on: false });
+    expect(access.write(true)).toEqual({ before: false, value: true });
+    expect(access.published()).toEqual({ offered: true, on: true });
     expect(opened).toEqual(LAN);
     const pair = await (await call("POST", "/pair")).json();
     expect(pair.addresses.map((a: { origin: string }) => a.origin)).toEqual([
@@ -153,8 +169,7 @@ describe("sign-in API", () => {
     expect(pair.addresses[0].link).toBe(
       oneTimeLink("http://192.0.2.20:8790", pair.secret),
     );
-    expect((await call("PUT", "/network", { on: "yes" })).status).toBe(400);
-    await call("PUT", "/network", { on: false });
+    expect(access.write(false)).toEqual({ before: true, value: false });
     expect(stopped).toEqual(LAN);
     expect(signIns.network()).toBe(false);
     expect(
@@ -165,12 +180,17 @@ describe("sign-in API", () => {
     ).toEqual(["network-off", "network-on"]);
   });
 
-  test("a World whose host was set has no switch", async () => {
-    const { call, signIns } = setup({ host: "0.0.0.0", offered: false });
-    expect((await call("PUT", "/network", { on: true })).status).toBe(409);
+  test("a World whose host was set has no switch", () => {
+    const { access, signIns, opened } = setup({
+      host: "0.0.0.0",
+      offered: false,
+    });
+    expect(() => access.write(true)).toThrow(
+      "World's service settings decide network access.",
+    );
     expect(signIns.network()).toBe(false);
-    const body = await (await call("GET", "")).json();
-    expect(body.network).toEqual({ offered: false, on: true, addresses: LAN });
+    expect(opened).toEqual([]);
+    expect(access.published()).toEqual({ offered: false, on: true });
   });
 
   test("pairing offers no address when nothing beyond this computer can reach it", async () => {
@@ -187,8 +207,8 @@ describe("sign-in API", () => {
     });
   });
 
-  test("a chosen password must be long enough, and signs out the others", async () => {
-    const { call, admit, signIns } = setup();
+  test("a chosen password must be long enough, and signs out every device", async () => {
+    const { call, admit, signIns, renewed } = setup();
     admit("token-a");
     admit("token-b");
     const short = await call(
@@ -209,8 +229,24 @@ describe("sign-in API", () => {
     );
     expect(set.status).toBe(200);
     expect(signIns.hasPassword()).toBe(true);
-    expect(signIns.list("token-a").map((d) => d.current)).toEqual([true]);
+    // The asking browser's session ended too; it gets a new one at once.
+    expect(signIns.list("token-a")).toEqual([]);
+    expect(renewed).toEqual(["computer"]);
+    expect(set.headers.get("set-cookie")).toBe("session=renewed-computer");
+    expect(set.headers.get("cache-control")).toBe("no-store");
     expect((await (await call("GET", "")).json()).password).toBe("chosen");
+    // Removing it signs this browser out again and renews it the same way.
+    admit("token-c");
+    const removed = await call(
+      "DELETE",
+      "/password",
+      undefined,
+      { [SIGN_IN_HEADER]: "1" },
+      "token-c",
+    );
+    expect(removed.status).toBe(200);
+    expect(signIns.list(null)).toEqual([]);
+    expect(renewed).toEqual(["computer", "computer"]);
   });
 
   test("a password from the service configuration cannot be changed here", async () => {

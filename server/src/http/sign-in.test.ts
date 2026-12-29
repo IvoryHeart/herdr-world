@@ -412,7 +412,7 @@ describe("sessions signed before the device list", () => {
 });
 
 describe("chosen password", () => {
-  test("changing it signs out every other device", async () => {
+  test("changing it signs out every device, the asking one too", async () => {
     const { signIns, auth, post, page, authed, signInWithLink } = setup();
     await signIns.setPassword("river lantern moss", null);
     const login = (password: string) =>
@@ -421,21 +421,80 @@ describe("chosen password", () => {
     expect(signIns.list(null)[0]).toMatchObject({ how: "password" });
     const mine = await signInWithLink();
     const earlier = unlistedCookie();
-    await signIns.setPassword(
-      "copper violin tide",
-      auth.sessionToken(page(mine))!,
+    const ended: [string, boolean][] = [];
+    signIns.onSignedOut((binding, renewed) => ended.push([binding, renewed]));
+    const asking = auth.sessionToken(page(mine))!;
+    // The asking browser learns how it signed in, for its new session.
+    expect(await signIns.setPassword("copper violin tide", asking)).toBe(
+      "computer",
     );
     expect([authed(byPassword), authed(mine), authed(earlier)]).toEqual([
       false,
-      true,
+      false,
       false,
     ]);
+    // Only the asking browser's sockets are told it was renewed.
+    expect(ended).toContainEqual([pushSessionBinding(asking), true]);
+    expect(ended.filter(([, renewed]) => renewed)).toHaveLength(1);
+    expect(ended).toHaveLength(2);
     expect((await login("river lantern moss")).status).toBe(401);
     expect((await login("copper violin tide")).status).toBe(200);
     // The recovery key still works beside it.
     const byKey = await login(RECOVERY_KEY);
     expect(byKey.status).toBe(200);
     expect(signIns.history()[0]).toMatchObject({ event: "added", how: "key" });
+  });
+
+  test("changing or removing it ends waiting links and pairing codes", async () => {
+    const { signIns } = setup();
+    for (const password of ["river lantern moss", null]) {
+      const link = signIns.openLink();
+      const pairing = signIns.startPairing();
+      await signIns.setPassword(password, null);
+      expect(signIns.redeemLink(link.secret, "x")).toBeNull();
+      expect(signIns.redeemLink(pairing.secret, "x")).toBeNull();
+      expect(signIns.redeemCode(pairing.code, "x")).toBeNull();
+      expect(signIns.pairingState(pairing.id)).toEqual({ state: "expired" });
+    }
+  });
+
+  test("a password removed while it was being checked signs nobody in", async () => {
+    const { signIns, auth, post } = setup();
+    await signIns.setPassword("river lantern moss", null);
+    const before = signIns.credentials();
+    // The check runs on Argon2's own thread; the removal lands first.
+    const typed = auth.handleLogin(
+      post({ password: "river lantern moss" }),
+      "192.0.2.1",
+    );
+    await signIns.setPassword(null, null);
+    expect(signIns.credentials()).toBe(before + 1);
+    expect((await typed).status).toBe(401);
+    expect(signIns.list(null)).toEqual([]);
+  });
+
+  test("a password check that outlives a change gives a stale answer", async () => {
+    const { signIns } = setup();
+    await signIns.setPassword("river lantern moss", null);
+    const checked = signIns.checkPassword("river lantern moss", () => true);
+    await signIns.setPassword(null, null);
+    expect(await checked).toBe(false);
+  });
+
+  test("a sign-in racing a change never outlives it", async () => {
+    const { signIns, auth, post, authed } = setup();
+    await signIns.setPassword("river lantern moss", null);
+    // Whichever of the check and the new hash finishes first, the old
+    // password's session ends with the change.
+    const typed = auth.handleLogin(
+      post({ password: "river lantern moss" }),
+      "192.0.2.1",
+    );
+    await signIns.setPassword("copper violin tide", null);
+    const response = await typed;
+    if (response.status === 200) expect(authed(cookieOf(response))).toBe(false);
+    else expect(response.status).toBe(401);
+    expect(signIns.list(null)).toEqual([]);
   });
 
   test("only an Argon2id hash is stored", async () => {

@@ -21,6 +21,10 @@ import {
   type RuntimeGrouping,
 } from "../../../shared/hostGrouping";
 import {
+  NETWORK_ACCESS_SETTING_KEY,
+  parseNetworkAccessSetting,
+} from "../../../shared/networkAccess";
+import {
   AGENT_ORDER_SETTING_KEY,
   parseAgentOrderSetting,
 } from "../../../shared/worldAgentOrder";
@@ -36,7 +40,8 @@ type SettingCommandOf<Key extends string, Value> = {
 
 export type SettingCommandInput =
   | SettingCommandOf<typeof RUNTIME_GROUPING_SETTING_KEY, RuntimeGrouping>
-  | SettingCommandOf<typeof AGENT_ORDER_SETTING_KEY, string[]>;
+  | SettingCommandOf<typeof AGENT_ORDER_SETTING_KEY, string[]>
+  | SettingCommandOf<typeof NETWORK_ACCESS_SETTING_KEY, boolean>;
 
 /** Each setting a command may change, with its value's parser. */
 const SETTINGS: Record<
@@ -45,6 +50,7 @@ const SETTINGS: Record<
 > = {
   [RUNTIME_GROUPING_SETTING_KEY]: parseRuntimeGrouping,
   [AGENT_ORDER_SETTING_KEY]: parseAgentOrderSetting,
+  [NETWORK_ACCESS_SETTING_KEY]: parseNetworkAccessSetting,
 };
 
 const ORDER_CHANGED = "The agent order changed since you looked; look again.";
@@ -93,21 +99,22 @@ export function parseSettingCommand(
       : null;
   const key = entity.key as SettingCommandInput["entity"]["key"];
   const parse = Object.hasOwn(SETTINGS, String(key)) ? SETTINGS[key] : null;
-  const value = parse?.(input.value);
-  const expected = input.expected === null ? null : parse?.(input.expected);
+  const value = parse?.(input.value) ?? null;
+  const expected =
+    input.expected === null ? null : (parse?.(input.expected) ?? null);
   if (
     !id ||
     !parse ||
     input.field !== "value" ||
-    !value ||
-    (input.expected !== null && !expected)
+    value === null ||
+    (input.expected !== null && expected === null)
   )
     throw new Error("invalid World setting command");
   return {
     id,
     entity: { kind: "setting", key },
     field: "value",
-    expected: expected ?? null,
+    expected,
     value,
   } as SettingCommandInput;
 }
@@ -127,6 +134,8 @@ function changeOf(record: SettingCommandRecord) {
     const count = (record.value as string[]).length;
     return `Agent order (${count} agent${count === 1 ? "" : "s"})`;
   }
+  if (record.entity.key === NETWORK_ACCESS_SETTING_KEY)
+    return `Let devices on my network connect ${record.value ? "on" : "off"}`;
   return `Group runtimes ${named(record.before)} → ${NAMES[record.value as RuntimeGrouping]}`;
 }
 
