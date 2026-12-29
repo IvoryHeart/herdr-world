@@ -24,7 +24,7 @@ const HIDDEN = "world.float";
 /** The terminals on the open desks. */
 export const opened = () => new Set(state.example ? [] : openDesks(layout()));
 const at = (address) => terminals().find((one) => one.address === address);
-export const isHere = (terminal) => Boolean(terminal && at(terminal));
+const isHere = (terminal) => Boolean(terminal && at(terminal));
 
 /**
  * Whose terminal a helper shows: this World's connection and Herdr's own id
@@ -36,14 +36,35 @@ const seat = (agent) =>
 const sits = (one, agent) =>
   Boolean(one?.labels?.[HELPER]) && one.labels[HELPER] === seat(agent);
 
-/** The terminal of this app that shows this agent now, or null. */
-export const shownAt = (agent) =>
-  isHere(agent.terminal)
-    ? agent.terminal
-    : (terminals().find((one) => sits(one, agent))?.address ?? null);
-/** Whether this terminal shows that agent. */
-export const shows = (terminal, agent) =>
-  agent.terminal === terminal || sits(at(terminal), agent);
+/**
+ * Which terminal of this app shows an agent now, or null. The app makes its
+ * whole list anew each time it is asked, and cuts off a drawing that takes too
+ * long: what it drew before stays, and clicks there do nothing. So a drawing
+ * reads the list once for everyone in it, never once for each.
+ */
+export function seating() {
+  const here = new Set();
+  const helpers = new Map();
+  for (const { address, labels } of terminals()) {
+    here.add(address);
+    const whose = labels?.[HELPER];
+    if (whose && !helpers.has(whose)) helpers.set(whose, address);
+  }
+  return (agent) =>
+    here.has(agent.terminal)
+      ? agent.terminal
+      : (helpers.get(seat(agent)) ?? null);
+}
+/** Whether this terminal is here, and whom of these agents it shows. */
+export function occupant(terminal, agents) {
+  const one = at(terminal);
+  return {
+    here: Boolean(one),
+    agent: agents.find(
+      (agent) => agent.terminal === terminal || sits(one, agent),
+    ),
+  };
+}
 
 /**
  * Whether this terminal still is a helper: a program put in its place keeps
@@ -93,7 +114,7 @@ const soon = async (cx, ready) => {
  * This agent's terminal in this app: { terminal }, with `made` when a helper
  * was started for it, or why there is none. A helper that is not shown ends.
  */
-async function reach(agent, cx, wanted) {
+async function reach(agent, shownAt, cx, wanted) {
   const here = shownAt(agent);
   if (here) return { terminal: here };
   if (agent.core)
@@ -172,8 +193,9 @@ function openAll(agents, cx, desks) {
   const still = () => `${source()} ${chosen()}` === from;
   cx.spawn(async (cx) => {
     try {
+      const shownAt = seating();
       const found = await Promise.all(
-        wanted.map((one) => reach(one, cx, still)),
+        wanted.map((one) => reach(one, shownAt, cx, still)),
       );
       const made = found.flatMap((one) => (one.made ? one.terminal : []));
       if (!still()) {
@@ -254,10 +276,11 @@ const machineOf = (address) => address.split("/").slice(0, -1).join("/");
  * so it ends no terminal: one may run that this window has not seen yet.
  */
 export function clearEnded() {
-  const inReach = new Set(terminals().map((one) => machineOf(one.address)));
+  const here = new Set(terminals().map((one) => one.address));
+  const inReach = new Set([...here].map(machineOf));
   const open = openDesks(layout());
   const left = open.filter(
-    (one) => isHere(one) || !inReach.has(machineOf(one)),
+    (one) => here.has(one) || !inReach.has(machineOf(one)),
   );
   if (left.length < open.length) placed(left);
 }
