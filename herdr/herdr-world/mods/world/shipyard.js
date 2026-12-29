@@ -4,16 +4,18 @@
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
-import { C, plural, span } from "./colours.js";
+import { C, list, plural, span } from "./colours.js";
 import { goTo } from "./desks.js";
 import { feed, got, state } from "./feeds.js";
 import { art, dot, floor, hall, quiet } from "./kit.js";
 import {
   catalogReply,
+  connected,
   instances,
   named,
   pipelines,
   projectReply,
+  pullsReply,
   storey,
   unreleased,
 } from "./warehouse-model.js";
@@ -22,6 +24,11 @@ export const SHIPYARD = {
   ...feed(["shipyard", "list", "--json"], 120_000, catalogReply),
   soon: (reply) => reply.releasedPending === true,
 };
+export const PULLS = {
+  ...feed(["pulls", "--json"], 60_000, pullsReply),
+  soon: (reply) => reply.result.refreshing,
+};
+const pulls = () => got(PULLS).reply?.result;
 const SHIPS = 5;
 const SEA = "#2f6f9f";
 const FOAM = "#d6e6ff";
@@ -31,21 +38,40 @@ export const LAMPS = {
   waiting: "#e3aa3a",
   unknown: "#9aa0a8",
 };
+const hasShips = (reply) => list(reply?.data?.releases?.items).length > 0;
 const shows = new Map();
 export const showOf = (repo) => {
   if (!shows.has(repo))
     shows.set(repo, {
       ...feed(["shipyard", "show", repo, "--json"], 300_000, projectReply),
-      soon: (reply) => reply.refreshing && !reply.data,
+      soon: (reply) => reply.refreshing && !hasShips(reply),
+      few: true,
     });
   return shows.get(repo);
 };
 
+/** GitHub lists a release for it, whatever an older read of it held. */
+const released = (repo) => list(got(SHIPYARD).reply?.released).includes(repo);
+const shown = () => pipelines(got(SHIPYARD).reply, connected(pulls()));
+
 /** The pipelines a building shows, each its own read. */
-export const lanes = () => pipelines(got(SHIPYARD).reply).map(showOf);
+export const lanes = () =>
+  shown().map((repo) => {
+    const lane = showOf(repo);
+    const record = got(lane);
+    // Read before its first release: once more for each newer catalog.
+    if (
+      released(repo) &&
+      record.reply &&
+      !hasShips(record.reply) &&
+      record.readAt < got(SHIPYARD).readAt
+    )
+      record.nextAt = 0;
+    return lane;
+  });
 /** Their repositories in World's order, each with what its read holds. */
 export const piers = () =>
-  pipelines(got(SHIPYARD).reply).map((repo) => {
+  shown().map((repo) => {
     const { reply, problem } = got(showOf(repo));
     return storey(
       reply ?? {
@@ -64,7 +90,7 @@ export const shipOf = (ship) =>
 
 export class Shipyard {
   feeds() {
-    return [SHIPYARD, ...lanes()];
+    return [SHIPYARD, PULLS, ...lanes()];
   }
 
   render() {
@@ -81,15 +107,22 @@ export class Shipyard {
         const all = piers();
         const running = instances(yard);
         const calm = (one) =>
-          one.state === "open" && !one.ships.length && !one.crates.length;
+          one.state === "open" &&
+          !one.ships.length &&
+          !one.crates.length &&
+          !released(one.repo);
+        const github = pulls()?.github;
         const empty = [
           ...all.filter(calm).map((one) => one.repo),
-          ...unreleased(yard, all),
+          ...unreleased(yard, connected(pulls())),
         ];
         return floor("harbour", [
           yard.repositories.length
             ? null
             : quiet("No room in World is open on a GitHub repository."),
+          github && github.state !== "connected"
+            ? quiet(`GitHub: ${github.detail}`)
+            : null,
           yard.releasedPending
             ? quiet("World is asking GitHub which repositories have releases…")
             : null,
@@ -135,7 +168,11 @@ export class Shipyard {
                     .pb(10)
                     .text_size(12)
                     .text_color(FOAM)
-                    .child(one.note ?? "No release yet."),
+                    .child(
+                      released(one.repo) && one.state === "open"
+                        ? "World has not read its releases yet."
+                        : (one.note ?? "No release yet."),
+                    ),
                 ),
               ),
           )

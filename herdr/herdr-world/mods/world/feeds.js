@@ -18,6 +18,9 @@ let heldTurn = 0;
 /** Which World, or the example, everything on show came from. */
 export const source = () => (state.example ? "example" : site.turn);
 
+/** Reads marked `few`, one a repository, never run more than this at once. */
+const AT_ONCE = 4;
+
 /** One World command read again every `every` ms while something shows it. */
 export const feed = (args, every, valid) => ({ args, every, valid });
 
@@ -67,13 +70,21 @@ export function reloaded() {
 export function pull(cx, feeds, now = false) {
   if (state.example) return;
   const hidden = window()?.visible === false;
+  const busy = (record) => clock.now() - record.busySince < GIVE_UP_MS;
+  let few = [...held.values()].filter((one) => one.few && busy(one)).length;
   for (const one of feeds) {
     const record = got(one);
     if (now) record.nextAt = 0;
     if (clock.now() < record.nextAt) continue;
     const rests = record.whole && clock.now() - record.readAt < HIDDEN_MS;
     if (hidden && !now && rests) continue;
-    if (clock.now() - record.busySince < GIVE_UP_MS) continue;
+    if (busy(record)) continue;
+    if (one.few) {
+      // The next look, a moment later, takes those still due.
+      if (few >= AT_ONCE) continue;
+      few += 1;
+      record.few = true;
+    }
     record.busySince = clock.now();
     cx.spawn(async (cx) => {
       const { reply, problem } = await world(one.args, one.valid);

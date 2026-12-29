@@ -9,8 +9,7 @@ import { goTo } from "./desks.js";
 import { LS, town, townPlan } from "./facts.js";
 import { feed, got } from "./feeds.js";
 import { art, at, dot, framed, pixel, settingsLink } from "./kit.js";
-import { lanes, piers, SHIPYARD, shipOf } from "./shipyard.js";
-import { PULLS } from "./warehouse.js";
+import { lanes, PULLS, piers, SHIPYARD, shipOf } from "./shipyard.js";
 
 export const WEATHER = feed(["weather", "--json"], 600_000, (reply) =>
   Boolean(reply.weather),

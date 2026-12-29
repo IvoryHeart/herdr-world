@@ -154,8 +154,8 @@ holds a helper: a terminal that runs the TUI's own `herdr terminal attach`, labe
   | `herdr-world --version` | until World is found, on `PATH` or in `~/.local/bin` |
   | `herdr-world ls --json` | every 10 s |
   | `hc server status`, `hc machine ls` (here) | every 60 s, to match machines |
-  | `herdr-world pulls --json` | every 60 s in the Town and the Warehouse |
-  | `herdr-world shipyard list` / `show <repo>`, `--json` | every 2 / 5 min in the Town, the Warehouse and the Shipyard; `show` only for repositories with a release |
+  | `herdr-world pulls --json` | every 60 s in the Town, the Warehouse and the Shipyard |
+  | `herdr-world shipyard list` / `show <repo>`, `--json` | every 2 / 5 min in the Town, the Warehouse and the Shipyard; `show` only for repositories with a release, or when GitHub cannot say, four at a time |
   | `herdr-world memory list … --json` | every 60 s in the Library |
   | `herdr-world memory read … --json` | when a book is opened |
   | `herdr-world profiles`, `harnesses`, `--json` | every 1 / 2 min in the University |

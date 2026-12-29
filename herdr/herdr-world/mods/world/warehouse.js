@@ -6,21 +6,17 @@ import { h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
 import { C, span } from "./colours.js";
 import { LS } from "./facts.js";
-import { feed, got, state } from "./feeds.js";
+import { got, state } from "./feeds.js";
 import { art, floor, hall, link, quiet } from "./kit.js";
-import { LAMPS, lanes, SHIPYARD, showOf } from "./shipyard.js";
+import { LAMPS, lanes, PULLS, SHIPYARD, showOf } from "./shipyard.js";
 import {
+  connected,
   floors,
   named,
   pipelines,
-  pullsReply,
   storeys,
 } from "./warehouse-model.js";
 
-export const PULLS = {
-  ...feed(["pulls", "--json"], 60_000, pullsReply),
-  soon: (reply) => reply.result.refreshing,
-};
 const CRATES = 12;
 const CRATE_ART = {
   ready: "crate-ready",
@@ -48,7 +44,10 @@ export class Warehouse {
         const all = storeys(
           pulls.result,
           yard,
-          pipelines(yard).map((repo) => [repo, got(showOf(repo))]),
+          pipelines(yard, connected(pulls.result)).map((repo) => [
+            repo,
+            got(showOf(repo)),
+          ]),
         );
         const { stocked, bare } = floors(all);
         const { github, refreshing } = pulls.result;
@@ -56,7 +55,7 @@ export class Warehouse {
           github && github.state !== "connected"
             ? quiet(`GitHub: ${github.detail}`)
             : null,
-          all.length
+          yard.repositories.length || all.length
             ? null
             : quiet(
                 refreshing

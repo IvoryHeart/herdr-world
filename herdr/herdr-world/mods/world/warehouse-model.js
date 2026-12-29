@@ -8,31 +8,32 @@ export const pullsReply = (reply) => Array.isArray(reply.result?.projects);
 export const catalogReply = (reply) => Array.isArray(reply.repositories);
 export const projectReply = (reply) => typeof reply.state === "string";
 
-/** Whether World is still asking GitHub which repositories have releases. */
-const asking = (catalog) => catalog?.releasedPending === true;
+/** Whether World can ask GitHub, as its pull requests say. */
+export const connected = (pulls) => pulls?.github?.state === "connected";
+/** What the catalog still leaves open: which have releases. */
+const unsaid = (catalog) => list(catalog?.releasedUnknown);
+
 /**
  * The repositories whose pipeline is worth reading, in World's order: those
- * GitHub lists a release for, and those it could not say it about. With none,
- * the first, which tells how GitHub is. An older World names none: all.
+ * GitHub lists a release for and, when it could not say, the ones it may have
+ * one for. An older World names none: all.
  */
-export function pipelines(catalog) {
+export function pipelines(catalog, github) {
   const all = list(catalog?.repositories);
   if (!Array.isArray(catalog?.released)) return all;
-  const unknown = asking(catalog) ? [] : list(catalog.releasedUnknown);
-  const found = all.filter(
-    (repo) => catalog.released.includes(repo) || unknown.includes(repo),
+  const ask = github && !catalog.releasedPending ? unsaid(catalog) : [];
+  return all.filter(
+    (repo) => catalog.released.includes(repo) || ask.includes(repo),
   );
-  return found.length || asking(catalog) ? found : all.slice(0, 1);
 }
-/**
- * The other repositories: they have no release. None while that is not known,
- * which is also so when GitHub answered for none of those `read`.
- */
-export function unreleased(catalog, read) {
-  if (asking(catalog) || !read.some((one) => one.state === "open")) return [];
-  const asked = pipelines(catalog);
-  return list(catalog.repositories).filter((repo) => !asked.includes(repo));
-}
+/** The repositories GitHub says have no release; none while it cannot say. */
+export const unreleased = (catalog, github) =>
+  github && Array.isArray(catalog?.released) && !catalog.releasedPending
+    ? list(catalog.repositories).filter(
+        (repo) =>
+          !catalog.released.includes(repo) && !unsaid(catalog).includes(repo),
+      )
+    : [];
 
 const NAMED = 6;
 /** Repositories in one line: a folder may hold dozens. */
@@ -64,7 +65,7 @@ export function storeys(pulls, catalog, read) {
       ),
     ]),
   );
-  for (const repo of unreleased(catalog, [...shown.values()]))
+  for (const repo of unreleased(catalog, connected(pulls)))
     shown.set(
       repo,
       storey({ repo, data: { waiting: { state: "no_baseline" } } }),
