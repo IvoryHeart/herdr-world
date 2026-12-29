@@ -3,17 +3,21 @@
   "area": "Read-only integrations registry and private vault",
   "owner": "server/src/integrations/",
   "requirement": "openspec/specs/world-surfaces/integrations/spec.md",
-  "properties": "Existing owners retain control authority; owner failure is isolated; only supported secret names leave storage; secrets sealed with their key outside the vault; keychain probes never prompt; legacy files removed only after the vault returns their value; private atomic publication and closure refusal",
+  "properties": "Existing owners retain control authority; owner failure is isolated; only supported secret names leave storage; every World secret (Jira token, sign-in recovery key, session signing secret, Web Push private key) sealed with its key outside the vault; vault transactions serialized across processes; one published vault status; keychain probes never prompt; legacy files removed only after the vault returns their value; private atomic publication and closure refusal",
   "existingTests": [
     "server/src/integrations/registry.test.ts",
     "server/src/vault/vault.test.ts",
-    "server/src/vault/keychain.test.ts"
+    "server/src/vault/keychain.test.ts",
+    "server/src/vault/vault-watch.test.ts",
+    "server/src/config/session-secret.test.ts",
+    "server/src/notifications/web-push.test.ts",
+    "server/src/world/world-cross-view.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/1026",
   "status": "alternative-evidence",
   "technique": "direct-owner-and-filesystem-matrices",
-  "assessment": "Read-only owner projection plus synchronous in-service vault read/replace: no independent writer completion to permute. Real tests cover owner failures, named-secret privacy, encryption and key place, locked and lost keys, legacy migration without loss, unsafe targets and closed storage; keychain helpers are driven through fake command runners.",
-  "remaining": "Source refresh, connection authority and integration installation retain their own consumers. Independent-process filesystem and power-loss behavior, and real macOS, Windows and Secret Service keychains, are not proved.",
+  "assessment": "Read-only owner projection plus a vault whose every read/modify/write runs under one cross-process lock (vault.json.lock): the service, the CLI and a second service are independent writers, and their transactions are serialized rather than permuted. vault.test.ts races four real World processes writing different secrets and checks that every final value survives and no lock is left; replacing the lock with a no-op loses updates. Real tests also cover owner failures, named-secret privacy, encryption and key place, locked and lost keys, legacy migration without loss (auth-token, source secrets, session-secret.json, the web-push.json private key), unsafe targets, closed storage, and the published vault status reaching every browser after a service write and another process's write; keychain helpers are driven through fake command runners.",
+  "remaining": "Source refresh, connection authority and integration installation retain their own consumers. Power-loss behavior, a lock holder that stalls past the 60 s stale limit, and real macOS, Windows and Secret Service keychains are not proved.",
   "requiredChecks": ["bun run check"],
   "partialEvidence": {
     "models": [],
@@ -21,9 +25,15 @@
     "tests": [
       "server/src/integrations/registry.test.ts",
       "server/src/vault/vault.test.ts",
-      "server/src/vault/keychain.test.ts"
+      "server/src/vault/keychain.test.ts",
+      "server/src/vault/vault-watch.test.ts",
+      "server/src/config/session-secret.test.ts",
+      "server/src/notifications/web-push.test.ts",
+      "server/src/world/world-cross-view.test.ts"
     ],
-    "checks": ["bun run test server/src/integrations server/src/vault"],
+    "checks": [
+      "bun run test server/src/integrations server/src/vault server/src/config/session-secret.test.ts server/src/notifications/web-push.test.ts server/src/world/world-cross-view.test.ts"
+    ],
     "review": "New audit mapping; independent PR review required. No inherited acceptance claim."
   }
 }

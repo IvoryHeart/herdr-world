@@ -176,6 +176,8 @@ import {
   createNetworkListeners,
 } from "../service/network-listeners";
 import { parseSettingCommand } from "./setting-commands";
+import { openVault } from "../vault/vault";
+import { VaultWatch } from "../vault/vault-watch";
 import { cli as sharesCli } from "../features/shares/cli";
 import { testFeatureKernel } from "../testing/features";
 import type { FeatureKernel } from "../features/contract";
@@ -461,6 +463,8 @@ function service(
   shares?: () => readonly WorldShare[],
   /** "Let devices on my network connect", as sign-in keeps it. */
   networkAccess?: ReturnType<typeof createNetworkAccess>,
+  /** World's vault, as the service watches it (world-vault). */
+  vault?: VaultWatch,
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -1110,6 +1114,7 @@ function service(
   const world = composeWorldPublication({
     ...(shares ? { shares } : {}),
     ...(networkAccess ? { networkAccess } : {}),
+    ...(vault ? { vault } : {}),
     ...(branches ? { pullRequests } : {}),
     ...(library ? { library } : {}),
     ...(towns?.usage ? { usage: () => towns.usage! } : {}),
@@ -3304,6 +3309,108 @@ test("network access: one World command opens World to the network; every browse
   ]);
   // Runtime topology was never written: the switch is World's own fact.
   expect(world.writes).toEqual([]);
+});
+
+// The vault (world-vault): where World keeps every secret is World's own fact.
+// World publishes its status once as `vault` (the key's place and the
+// secrets' names, never values); every browser's Vault tab shows that one
+// value. A write by the service is published at once; a write by another
+// World process (the CLI rotating the sign-in recovery key) is seen on the
+// watch's next look, and every browser follows.
+test("vault: every browser shows the one published vault, after the service's write and another process's", async () => {
+  const root = mkdtempSync(join(tmpdir(), "world-cross-view-vault-"));
+  try {
+    const path = join(root, "vault.json");
+    const timers: (() => void)[] = [];
+    const late: { world?: ReturnType<typeof service> } = {};
+    const watch = new VaultWatch({
+      scheduler: {
+        schedule(callback) {
+          timers.push(callback);
+          return {
+            cancel: () => void timers.splice(timers.indexOf(callback), 1),
+          };
+        },
+      },
+      watching: () => true,
+      vault: openVault({ path, keyStore: null }),
+      path,
+      files: [path, join(root, "vault.key")],
+      publish: () => late.world?.world.publishWorld(),
+    });
+    const world = service(
+      sharedSocket,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      watch,
+    );
+    late.world = world;
+    watch.reconcile();
+    const fire = () => {
+      for (const timer of timers.splice(0)) timer();
+    };
+    const first = browser(world.reply);
+    const second = browser(world.reply);
+    await Promise.all([first.refresh(), second.refresh()]);
+    const shown = (replica: ReturnType<typeof browser>) => {
+      const vault = replica.get().vault;
+      return (
+        vault && {
+          backend: vault.backend,
+          state: vault.state,
+          secrets: vault.secrets.map((secret) => secret.name),
+        }
+      );
+    };
+    expect(shown(first)).toEqual({
+      backend: "file",
+      state: undefined,
+      secrets: [],
+    });
+    expect(shown(second)).toEqual(shown(first));
+    // A look that finds nothing changed publishes nothing.
+    const quiet = first.get().revision;
+    fire();
+    await first.refresh();
+    expect(first.get().revision).toBe(quiet);
+
+    // The service saves a Jira token: published at once, without a look.
+    openVault({ path, keyStore: null }).set("jira.token", "synthetic-token");
+    fire();
+    await Promise.all([first.refresh(), second.refresh()]);
+    expect(first.get().revision).toBeGreaterThan(quiet);
+    expect(shown(first)?.secrets).toEqual(["jira.token"]);
+    expect(shown(second)).toEqual(shown(first));
+
+    // Another World process writes; the next look sees the changed files.
+    const cli = Bun.spawnSync([
+      process.execPath,
+      "-e",
+      `import { openVault } from ${JSON.stringify(join(import.meta.dir, "../vault/vault.ts"))};
+       openVault({ path: process.argv[1], keyStore: null }).set("login.token", "a".repeat(64));`,
+      path,
+    ]);
+    expect(cli.stderr.toString()).toBe("");
+    expect(cli.exitCode).toBe(0);
+    const saved = first.get().revision;
+    fire();
+    await Promise.all([first.refresh(), second.refresh()]);
+    expect(first.get().revision).toBeGreaterThan(saved);
+    expect(shown(first)?.secrets).toEqual(["jira.token", "login.token"]);
+    expect(shown(second)).toEqual(shown(first));
+    // Names only: no view is ever given a secret's value.
+    expect(JSON.stringify(first.get().vault)).not.toContain("synthetic-token");
+    expect(JSON.stringify(first.get().vault)).not.toContain("a".repeat(64));
+    // Runtime topology was never written: the vault is World's own fact.
+    expect(world.writes).toEqual([]);
+    watch.stop();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 /**

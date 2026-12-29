@@ -91,12 +91,6 @@ if (process.env.HERDR_WEATHER_DOM !== "1") {
         Response.json({
           observedAt: 1,
           integrations: snapshot().sources.map(sourceEntry),
-          vault: {
-            backend: "file",
-            label: "Vault",
-            detail: "No tokens",
-            secrets: [],
-          },
         }),
       { preconnect: originalFetch.preconnect },
     );

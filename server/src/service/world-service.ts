@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { composeBoardData } from "./board-element-sources";
 import { weatherCliHandler } from "../weather/cli";
 import { composeFeatures } from "../features/compose";
@@ -50,6 +51,8 @@ import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
 import type { IdeService } from "../ide/service";
 import { createWorldIde } from "../ide/world-ide";
 import { createWebPushService } from "../notifications/web-push";
+import { sourceVault } from "../sources/secrets";
+import { VaultWatch } from "../vault/vault-watch";
 import { connectionTaskPush } from "../notifications/task-push";
 import type { ObservedSnapshots, RpcServices } from "../rpc/context";
 import { composeSources, runSourceProcess } from "../sources/composition";
@@ -150,8 +153,26 @@ async function compose(
   });
   const webPush = createWebPushService({
     path: paths.webPush,
+    vaultRoot: paths.root,
     warn: (message) => logger.warn(message),
     held: () => focus.held(),
+  });
+  // One vault status every browser shows (world-vault), read again when a
+  // write here or a changed file (another World process) can change it.
+  const vaultWatch = new VaultWatch({
+    scheduler: deps.scheduler,
+    watching: () => !stopping && clients.size > 0,
+    vault: sourceVault(paths.sourceSecrets),
+    path: join(paths.root, "vault.json"),
+    files: [
+      join(paths.root, "vault.json"),
+      join(paths.root, "vault.key"),
+      join(paths.root, "auth-token"),
+      paths.sourceSecrets,
+      paths.sessionSecret,
+      paths.webPush,
+    ],
+    publish: () => republishWorld(),
   });
   const { officeObservability, handleOfficeObservability } =
     await createUsageTelemetry(settings, () => clock.now(), logger);
@@ -166,6 +187,7 @@ async function compose(
   function publishConnectionsChanged() {
     if (stopping) return;
     watch.now?.reconcile();
+    vaultWatch.reconcile();
     // Detach IDEs from a replaced connection (they run on); reattach returns.
     void worldIde?.reconcile();
     broadcast(
@@ -523,6 +545,7 @@ async function compose(
     apartments: () => features?.get(apartmentsKey) ?? null,
     shares: () => features?.get(sharesKey).published() ?? [],
     networkAccess: network,
+    vault: vaultWatch,
   });
   late.world = publication;
 
@@ -961,6 +984,7 @@ async function compose(
     // Refuse requests (503), reconnects, pushes, Ranger starts and new answer waits.
     stopping = true;
     watch.now?.stop();
+    vaultWatch.stop();
     worldSources.close();
     shipyard.stop();
     askPeers.stop();

@@ -12,8 +12,6 @@ import {
   integrationsSnapshot,
   type RuntimeInput,
 } from "./registry";
-import { sourceVault } from "../sources/secrets";
-import type { Vault } from "../vault/vault";
 
 type Profiles = Pick<
   // biome-ignore lint/suspicious/noExplicitAny: any runtime type lists alike.
@@ -29,7 +27,6 @@ export function serviceIntegrationsInputs(args: {
   metrics: Pick<OfficeObservabilityService, "configuration">;
   /** Where harness configuration lives; the service user's by default. */
   runtime?: () => CliRuntime;
-  vault: Pick<Vault, "status">;
   now: () => number;
 }): IntegrationsInputs {
   return {
@@ -80,7 +77,6 @@ export function serviceIntegrationsInputs(args: {
         };
       });
     },
-    vault: () => args.vault.status(),
     now: args.now,
   };
 }
@@ -109,18 +105,12 @@ export function withIntegrations(
   owners: {
     profiles: Profiles;
     metrics: Pick<OfficeObservabilityService, "configuration">;
-    /** The instance's older Jira token file, which names its vault entries. */
-    sourceSecrets: string;
     now: () => number;
   },
 ) {
   const next = createSourcesHttpHandler(sources);
   const integrations = createIntegrationsHttpHandler(
-    serviceIntegrationsInputs({
-      ...owners,
-      sources,
-      vault: sourceVault(owners.sourceSecrets),
-    }),
+    serviceIntegrationsInputs({ ...owners, sources }),
   );
   return async (request: Request, pathname: string) =>
     (await integrations(request, pathname)) ?? next(request, pathname);

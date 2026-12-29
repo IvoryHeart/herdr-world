@@ -46,6 +46,7 @@ import { HostsControl, selectedHostCount } from "./HostsControl";
 import { useHostGrouping } from "./useHostGroups";
 import {
   installNetworkAccessControl,
+  installVaultStatusControl,
   installRuntimeGroupingControl,
   pinThroughWorld,
 } from "./worldCommands";
@@ -291,6 +292,7 @@ export default function WorldFoundationApp() {
     // Settings' "Group runtimes" reads and changes the published grouping.
     installRuntimeGroupingControl();
     installNetworkAccessControl();
+    installVaultStatusControl();
     // Pins this browser kept before World held them go to World once.
     const offLegacyPins = uploadLegacyPins(pinThroughWorld);
     // So does the manual agent order Spaces kept in this browser.

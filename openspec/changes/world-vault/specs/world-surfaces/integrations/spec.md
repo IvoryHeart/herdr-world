@@ -2,13 +2,11 @@
 
 ### Requirement: Private named integration vault
 
-Every World secret (integration tokens, the sign-in recovery key) SHALL stay
-in the service's one private vault, encrypted in World's data folder. Browser
-status SHALL show only the backend, its state, secret names, labels, consumers
-and secrets moved in, never values. Files SHALL be replaced atomically with
-private permissions and unsafe read targets refused. An unreadable vault SHALL
-report that secrets must be set again; a closed storage owner SHALL refuse
-writes.
+Every World secret SHALL stay in the service's one private vault, encrypted in
+World's data folder. Status SHALL show only the backend, its state, secret
+names, labels, consumers and secrets moved in, never values. Files SHALL be
+replaced atomically with private permissions and unsafe read targets refused. An unreadable vault SHALL report that secrets must
+be set again; a closed storage owner SHALL refuse writes.
 
 #### Scenario: Legacy token or unavailable vault
 
@@ -16,7 +14,38 @@ writes.
 - **THEN** the old supported token can be used and rewritten in the named format,
   or status explains unavailability without disclosing a token value
 
+#### Scenario: Every World secret in the vault
+
+- **WHEN** World keeps an integration token, the sign-in recovery key, the
+  session signing secret or the Web Push private key
+- **THEN** it is in the vault, and no World file outside it holds the value once
+  any older file has moved in
+
 ## ADDED Requirements
+
+### Requirement: Vault changes serialized across World processes
+
+Every change to the vault SHALL be one read/modify/write transaction
+serialized across World's processes, so no write is lost; a writer that can't
+take its turn SHALL fail without changing the vault.
+
+#### Scenario: Two World processes write at once
+
+- **WHEN** the service saves a Jira token while the CLI rotates the sign-in
+  recovery key
+- **THEN** the vault holds both new values
+
+### Requirement: One published vault status
+
+World SHALL publish the vault's status once in `world.snapshot`, and every view
+SHALL read that one value. A change by the service or by another World process
+SHALL reach every view without any secret value.
+
+#### Scenario: Every view shows one vault
+
+- **WHEN** a secret is saved by the service or by another World process
+- **THEN** every browser's Vault tab shows the same published status, without
+  any secret value
 
 ### Requirement: Vault key kept outside the vault without prompts
 
@@ -46,6 +75,10 @@ older release writes such a file again, the older file SHALL still be read.
 
 #### Scenario: Older data folder
 
-- **WHEN** World starts on a data folder with `source-secrets.json` and `auth-token`
-- **THEN** both secrets are in the vault, both files are gone, sign-in and the
-  integration keep working, and the Vault tab names what moved in
+- **WHEN** World starts on a data folder with `source-secrets.json`,
+  `auth-token`, `session-secret.json` and a `web-push.json` holding its private
+  key
+- **THEN** every secret is in the vault, the older secret files are gone,
+  `web-push.json` keeps its public key and devices without the private key,
+  sign-in, signed-in devices, notifications and the integration keep working,
+  and the Vault tab names what moved in

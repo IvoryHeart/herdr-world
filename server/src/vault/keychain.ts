@@ -46,6 +46,8 @@ export type RunCommand = (
 export const KEYCHAIN_SERVICE = "herdr-world-vault";
 
 const TIMEOUT_MS = 3_000;
+/** An account World never stores: the probe's harmless lookup. */
+const PROBE_ACCOUNT = "probe";
 /** PowerShell compiles its credential helper on each call. */
 const WINDOWS_TIMEOUT_MS = 10_000;
 
@@ -161,10 +163,19 @@ export function secretServiceKeyStore(
       if (locked === null) return "absent";
       if (locked) return "locked";
       // secret-tool does the reading and writing; without it, nothing can.
-      const tool = attempt(run, ["secret-tool", "--version"], {
-        timeoutMs: TIMEOUT_MS,
-      });
-      return tool?.exitCode === 0 ? "unlocked" : "absent";
+      // It has no --version (any other word prints its usage and exits 2),
+      // so look up an item that is never stored: a working helper finds
+      // nothing, exits 1 and says nothing. No item matches, so nothing is
+      // unlocked and nobody is asked.
+      const tool = attempt(
+        run,
+        ["secret-tool", "lookup", ...lookup(PROBE_ACCOUNT)],
+        { timeoutMs: TIMEOUT_MS },
+      );
+      return tool?.exitCode === 0 ||
+        (tool?.exitCode === 1 && !tool.stdout && !tool.stderr.trim())
+        ? "unlocked"
+        : "absent";
     },
     read(account) {
       assertAccount(account);

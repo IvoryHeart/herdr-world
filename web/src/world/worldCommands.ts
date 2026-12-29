@@ -21,6 +21,7 @@ import { bridge } from "../api";
 import { store } from "../store";
 import { provideRuntimeGroupingControl } from "./runtimeGrouping";
 import { provideNetworkAccessControl } from "./networkAccessControl";
+import { provideVaultStatus } from "./vaultStatusControl";
 import { NETWORK_ACCESS_SETTING_KEY } from "../../../shared/networkAccess";
 import { worldRuntimeStore } from "./runtimeStore";
 import { worldRoomPinned, worldTabPinned } from "./worldPins";
@@ -554,6 +555,17 @@ export function installNetworkAccessControl() {
     },
     set: (value) =>
       setNetworkAccessThroughWorld(published()?.on ?? null, value),
+  });
+}
+
+/** Give Settings' Vault tab World's published vault status (read only). */
+export function installVaultStatusControl() {
+  provideVaultStatus({
+    get: () => worldRuntimeStore.get().vault ?? null,
+    subscribe: (listener) => {
+      const off = worldRuntimeStore.subscribe(listener);
+      return () => void off();
+    },
   });
 }
 

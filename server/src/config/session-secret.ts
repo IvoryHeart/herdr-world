@@ -13,7 +13,18 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { lockSync } from "proper-lockfile";
-import { assertSafeDataPath, dataRoot, replaceDataFile } from "./data-paths";
+import { VaultUnavailableError, worldVault } from "../vault/vault";
+import { assertSafeDataPath, dataRoot } from "./data-paths";
+
+/**
+ * The session signing key lives in World's vault (server/src/vault/vault.ts)
+ * as `session.secret`: its state (the key and the fingerprint of the
+ * credentials it signs for) as JSON. Older releases kept that state in
+ * plain `session-secret.json`; a file still there is read first and moved
+ * into the vault, then removed. The file's lock (`session-secret.json.lock`)
+ * still keeps one rotation decision whole across processes; the vault takes
+ * its own lock inside it, never the other way round.
+ */
 
 const SECRET_PATTERN = /^[a-f0-9]{64}$/;
 const LOCK_WAIT_MS = 5_000;
@@ -37,7 +48,26 @@ function credentialFingerprint(
     .digest("hex");
 }
 
-function readSessionSecret(path: string): SessionSecretState | undefined {
+function parseSessionState(value: unknown, where: string): SessionSecretState {
+  const state = value as Record<string, unknown> | null;
+  if (
+    !state ||
+    typeof state !== "object" ||
+    Array.isArray(state) ||
+    Object.keys(state).length !== 3 ||
+    state.version !== 1 ||
+    typeof state.secret !== "string" ||
+    !SECRET_PATTERN.test(state.secret) ||
+    typeof state.credentialFingerprint !== "string" ||
+    !SECRET_PATTERN.test(state.credentialFingerprint)
+  ) {
+    throw new Error(`Invalid session signing state in ${where}`);
+  }
+  return state as SessionSecretState;
+}
+
+/** An older release's plain `session-secret.json`, if one is still there. */
+function readLegacySessionSecret(path: string): SessionSecretState | undefined {
   assertSafeDataPath(path);
   let fd: number;
   try {
@@ -64,27 +94,57 @@ function readSessionSecret(path: string): SessionSecretState | undefined {
         cause: error,
       });
     }
-    if (
-      !state ||
-      typeof state !== "object" ||
-      Array.isArray(state) ||
-      Object.keys(state).length !== 3 ||
-      !("version" in state) ||
-      state.version !== 1 ||
-      !("secret" in state) ||
-      typeof state.secret !== "string" ||
-      !SECRET_PATTERN.test(state.secret) ||
-      !("credentialFingerprint" in state) ||
-      typeof state.credentialFingerprint !== "string" ||
-      !SECRET_PATTERN.test(state.credentialFingerprint)
-    ) {
-      throw new Error(`Invalid session signing state in ${path}`);
-    }
+    const valid = parseSessionState(state, path);
     fchmodSync(fd, 0o600);
-    return state as SessionSecretState;
+    return valid;
   } finally {
     closeSync(fd);
   }
+}
+
+function removeLegacySessionSecret(path: string): void {
+  assertSafeDataPath(path);
+  rmSync(path, { force: true });
+}
+
+/** The vault of the data folder that holds `path`. */
+function sessionVault(path: string) {
+  return worldVault(dirname(path), {
+    legacy: {
+      "session.secret": {
+        read: () => {
+          const state = readLegacySessionSecret(path);
+          return state && JSON.stringify(state);
+        },
+        remove: () => removeLegacySessionSecret(path),
+      },
+    },
+  });
+}
+
+/**
+ * The signing state: an older file first (moved into the vault when it can
+ * be), then the vault. Invalid state fails closed, never replaced.
+ */
+function readSessionSecret(path: string): SessionSecretState | undefined {
+  const legacy = readLegacySessionSecret(path);
+  const vault = sessionVault(path);
+  if (legacy) {
+    // A locked vault leaves the file in place; it is moved on a later start.
+    vault.migrate();
+    return legacy;
+  }
+  const stored = vault.get("session.secret");
+  if (stored === undefined) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(stored);
+  } catch (error) {
+    throw new Error("Invalid session signing state in World's vault", {
+      cause: error,
+    });
+  }
+  return parseSessionState(value, "World's vault");
 }
 
 function acquireSessionLock(path: string): () => void {
@@ -122,8 +182,16 @@ function acquireSessionLock(path: string): () => void {
   }
 }
 
+/**
+ * Keep new signing state in the vault. With the vault locked it lives only
+ * in this process: browsers sign in again after the next restart.
+ */
 function writeSessionSecret(path: string, state: SessionSecretState): void {
-  replaceDataFile(path, `${JSON.stringify(state)}\n`);
+  try {
+    sessionVault(path).set("session.secret", JSON.stringify(state));
+  } catch (error) {
+    if (!(error instanceof VaultUnavailableError)) throw error;
+  }
 }
 
 /**
@@ -166,7 +234,8 @@ export function revokeSessionSecret(path = sessionSecretPath()): boolean {
   const release = acquireSessionLock(path);
   try {
     if (!readSessionSecret(path)) return false;
-    rmSync(path);
+    sessionVault(path).set("session.secret", undefined);
+    removeLegacySessionSecret(path);
     return true;
   } finally {
     release();

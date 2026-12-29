@@ -9,6 +9,7 @@ import type { PublishedHostReach } from "../../../shared/hostGrouping";
 import type { PullRequestWatch } from "../world/pull-request-watch";
 import type { HarnessWatch } from "../world/harness-watch";
 import type { MemoryWatch } from "../world/memory-watch";
+import type { VaultWatch } from "../vault/vault-watch";
 import {
   observatoryCountsKey,
   observatorySectionCounts,
@@ -199,6 +200,8 @@ export function composeWorldPublication(
     };
     /** Each host's Library shelves, as World last listed them (2.7, 3.1). */
     library?: Pick<MemoryWatch, "published">;
+    /** World's vault: where its key is and the secrets' names (world-vault). */
+    vault?: Pick<VaultWatch, "published">;
     /**
      * The account limits World last read, for the Observatory's sections
      * (3.2); null without usage.
@@ -338,6 +341,8 @@ export function composeWorldPublication(
         ...(deps.networkAccess
           ? { network_access: deps.networkAccess.published() }
           : {}),
+        // One vault status every browser shows (world-vault); never values.
+        ...(deps.vault ? { vault: deps.vault.published() } : {}),
         // Apartments' counts by harness, so the sign, Board's hub and the
         // blocks show one count (shared/apartmentBlocks.ts).
         ...(apartments ? { apartments } : {}),

@@ -75,19 +75,43 @@ describe("Secret Service", () => {
   });
 
   test("reads the lock state from D-Bus, which never prompts", () => {
+    // As libsecret's secret-tool answers: no --version (usage, exit 2); a
+    // lookup that finds nothing exits 1 and prints nothing.
     const unlocked = fakeRun({
       "busctl --user": ok("b false\n"),
-      "secret-tool --version": ok("secret-tool 0.21\n"),
+      "secret-tool --version": exit(
+        2,
+        "usage: secret-tool store --label='label' attribute value ...\n",
+      ),
+      "secret-tool lookup": exit(1),
     });
     expect(secretServiceKeyStore(unlocked, bus).probe()).toBe("unlocked");
     expect(unlocked.calls.every((call) => call.timeoutMs <= 3_000)).toBe(true);
+    expect(unlocked.calls.at(-1)!.cmd).toEqual([
+      "secret-tool",
+      "lookup",
+      "service",
+      KEYCHAIN_SERVICE,
+      "account",
+      "probe",
+    ]);
+    expect(unlocked.calls.some((call) => call.cmd.includes("--version"))).toBe(
+      false,
+    );
+
+    // A helper that fails its lookup can't keep a key either.
+    const broken = fakeRun({
+      "busctl --user": ok("b false\n"),
+      "secret-tool lookup": exit(1, "Cannot autolaunch D-Bus without X11"),
+    });
+    expect(secretServiceKeyStore(broken, bus).probe()).toBe("absent");
 
     const locked = fakeRun({ "busctl --user": ok("b true\n") });
     expect(secretServiceKeyStore(locked, bus).probe()).toBe("locked");
 
     const viaGdbus = fakeRun({
       "gdbus call": ok("(<false>,)\n"),
-      "secret-tool --version": ok(),
+      "secret-tool lookup": exit(1),
     });
     expect(secretServiceKeyStore(viaGdbus, bus).probe()).toBe("unlocked");
 

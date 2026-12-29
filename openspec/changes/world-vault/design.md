@@ -8,6 +8,18 @@ where the instance comes from a `source-secrets-<hash>.json` settings name.
 Writes replace the file atomically with mode 0600; links and non-regular files
 are refused.
 
+Every read/modify/write is one transaction under `vault.json.lock`
+(proper-lockfile, created atomically, stale after 60 s): the service, the CLI
+and a second service queue on it, so a Jira save racing `auth rotate` keeps
+both. A writer that can't take the lock within about 5 s fails with "busy" and
+changes nothing.
+
+Secrets: `jira.token@<instance>`, `login.token` (sign-in recovery key),
+`session.secret` (session signing state; rotating it signs devices out) and
+`push.vapid` (Web Push private key; `web-push.json` keeps the public key and
+devices). A new install's push key goes into the vault before `web-push.json`
+is published without it.
+
 The 32-byte key's id is a truncated SHA-256 of the key. It lives either in the
 keychain (service `herdr-world-vault`, account `vault-<id>`) or in `vault.key`
 (hex, 0600). The place is fixed when the vault is made: a later keychain does
@@ -17,7 +29,8 @@ of a keychain-kept key ever lands on disk.
 ## Backends never prompt
 
 - Linux: the Secret Service collection's `Locked` property over D-Bus
-  (`busctl`, else `gdbus`), then `secret-tool`; values go on stdin.
+  (`busctl`, else `gdbus`), then a `secret-tool lookup` of a probe item (exit 0,
+  or 1 with no output, means it answers); values go on stdin.
 - macOS: only in an Aqua session with a default keychain; `security -i` reads
   commands on stdin so values stay out of the process list.
 - Windows: `CredRead`/`CredWrite`/`CredDelete` through PowerShell, value on stdin.
@@ -31,7 +44,18 @@ error) is "absent" and the vault uses the file key.
 reads return nothing, writes refuse, the next access tries again) and
 `unreadable` (damaged file or lost key: status says so; the next write starts a
 new vault). At startup a locked vault gives the listener an in-memory stand-in
-recovery key and keeps the session secret, so devices stay signed in.
+recovery key and session secret (devices sign in again after a restart), and
+Web Push stays off unless an older `web-push.json` still holds its key.
+
+## Publication
+
+World publishes `vault` (status, never values) in `world.snapshot`;
+Settings › Integrations › Vault reads it from the browser's World replica.
+`server/src/vault/vault-watch.ts` rereads the status at once after a write in
+the service, and while a browser is connected looks every 5 s at the vault, its
+key file and the older files, rereading when one changed (a CLI write) and
+asking a locked keychain again every minute. Only a changed status advances
+the revision.
 
 ## Migration
 
@@ -48,9 +72,8 @@ protect against anything that reads the user's files, which can read
 `vault.key` too; the keychain backend closes that gap for copies of the data
 folder.
 
-## Not in the vault yet
+## Outside the vault
 
-The session signing secret (rotation signs devices out), sign-in digests (not
-secrets), Web Push VAPID keys and `HERDR_WORLD_PASSWORD`/`HERDR_WORLD_PIN`
-(configured by the user in the environment). Third-party vaults plug in as
-another `KeyStore` or `Vault`.
+Sign-in digests in `sign-in.json` (salted hashes, not secrets) and
+`HERDR_WORLD_PASSWORD`/`HERDR_WORLD_PIN` (configured by the user in the
+environment). Third-party vaults plug in as another `KeyStore` or `Vault`.

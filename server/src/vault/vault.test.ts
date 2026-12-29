@@ -335,6 +335,62 @@ describe("moving older files in", () => {
     expect(vault.get("jira.token")).toBe(JIRA_VALUE);
   });
 
+  test("keeps every update when World processes write at once", async () => {
+    const root = folder();
+    const path = join(root, "vault.json");
+    // Four processes (the service saving Jira, the CLI rotating sign-in, …)
+    // each rewrite their own secret many times, all starting together.
+    const names = [
+      "jira.token",
+      "login.token",
+      "session.secret",
+      "push.vapid",
+    ] as const;
+    const rounds = 25;
+    const script = `
+      import { openVault } from ${JSON.stringify(join(import.meta.dir, "vault.ts"))};
+      const [path, name, rounds] = process.argv.slice(1);
+      const vault = openVault({ path, keyStore: null });
+      console.log("ready");
+      for await (const _ of console) break;
+      for (let round = 1; round <= Number(rounds); round++)
+        vault.set(name, name + "-" + round);
+      console.log("done");
+    `;
+    const children = names.map((name) =>
+      Bun.spawn([process.execPath, "-e", script, path, name, String(rounds)], {
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+      }),
+    );
+    const lines = children.map((child) =>
+      child.stdout.pipeThrough(new TextDecoderStream()).getReader(),
+    );
+    // One vault file and key exist before the race, as on a running World.
+    openVault({ path, keyStore: null }).set("login.token", TOKEN);
+    for (const reader of lines)
+      expect((await reader.read()).value?.trim()).toBe("ready");
+    for (const child of children) {
+      child.stdin.write("go\n");
+      await child.stdin.end();
+    }
+    for (const [index, child] of children.entries()) {
+      expect(await new Response(child.stderr).text()).toBe("");
+      expect(await child.exited).toBe(0);
+      let rest = "";
+      for (;;) {
+        const { value, done } = await lines[index].read();
+        if (done) break;
+        rest += value;
+      }
+      expect(rest.trim()).toBe("done");
+    }
+    const vault = openVault({ path, keyStore: null });
+    for (const name of names) expect(vault.get(name)).toBe(`${name}-${rounds}`);
+    expect(existsSync(`${path}.lock`)).toBeFalse();
+  });
+
   test("keeps each instance's Jira token apart", () => {
     const root = folder();
     const first = join(root, `source-secrets-${"1".repeat(64)}.json`);

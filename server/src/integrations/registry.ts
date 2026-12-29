@@ -3,7 +3,6 @@ import {
   type IntegrationSetting,
   type IntegrationsSnapshot,
   sourceEntry,
-  type VaultStatus,
 } from "../../../shared/integrations";
 import { harnessName } from "../../../shared/harnessLabels";
 import type { WorldSourceStatus } from "../../../shared/worldSources";
@@ -43,7 +42,6 @@ export type IntegrationsInputs = {
   sources: () => Promise<WorldSourceStatus[]>;
   metrics: () => OfficeObservabilityConfiguration;
   harnesses: () => HarnessInput[];
-  vault: () => VaultStatus;
   now: () => number;
 };
 
@@ -230,11 +228,5 @@ export async function integrationsSnapshot(
         [],
       ),
     ],
-    vault: settle(inputs.vault, {
-      backend: "file",
-      label: "Private file",
-      detail: "World can't read its vault right now.",
-      secrets: [],
-    }),
   };
 }

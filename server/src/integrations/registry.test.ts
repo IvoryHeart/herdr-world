@@ -24,7 +24,6 @@ import {
   runtimeEntry,
   sourceEntry,
 } from "./registry";
-import { worldVault } from "../vault/vault";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -341,9 +340,6 @@ describe("the snapshot", () => {
       sources: async () => [github()],
       metrics: () => metrics(),
       harnesses: () => [],
-      vault: () => {
-        throw new Error("synthetic");
-      },
       now: () => 42,
     });
     expect(snapshot.observedAt).toBe(42);
@@ -351,7 +347,6 @@ describe("the snapshot", () => {
       "source:github",
       "source:metrics",
     ]);
-    expect(snapshot.vault.secrets).toEqual([]);
   });
 
   test("elements use a connected provider, else the row to connect", () => {
@@ -392,7 +387,6 @@ test("a fresh install lists what it would add and needs nothing", async () => {
       },
       metrics: { configuration: () => metrics() },
       runtime: () => cli.context.runtime,
-      vault: worldVault(cli.home, { keyStore: null }),
       now: () => 7,
     }),
   );
@@ -421,5 +415,6 @@ test("a fresh install lists what it would add and needs nothing", async () => {
     ["source:metrics", "needs_connect"],
     ["harness:claude", "available"],
   ]);
-  expect(body.vault).toMatchObject({ backend: "file", secrets: [] });
+  // The vault is World's published fact (world.snapshot `vault`), not this registry's.
+  expect(Object.keys(body).sort()).toEqual(["integrations", "observedAt"]);
 });

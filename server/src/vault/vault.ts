@@ -9,15 +9,18 @@ import {
   constants,
   fchmodSync,
   fstatSync,
+  lstatSync,
+  mkdirSync,
   openSync,
   readFileSync,
   rmSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { lockSync } from "proper-lockfile";
 import type {
   VaultSecretStatus,
   VaultStatus,
-} from "../../../shared/integrations";
+} from "../../../shared/worldVault";
 import {
   assertSafeDataPath,
   publishDataFile,
@@ -47,10 +50,17 @@ import { type KeyStore, systemKeyStore } from "./keychain";
  * vault wait (reads find nothing, writes are refused) and World tries
  * again on the next read; it never waits for an answer to a prompt.
  *
- * Older releases kept the Jira token in `source-secrets*.json` and the
- * sign-in recovery key in `auth-token`. Moving a secret in removes its old
- * file, so an old file still present was written later, by an older
- * release, and wins: it is read until it is moved in again.
+ * Every change is one transaction across processes: the service and a CLI
+ * command (`auth rotate`) each take `vault.json.lock` before they read the
+ * vault and hold it until the new file is in place, so neither can bring
+ * back the other's old value.
+ *
+ * Older releases kept the Jira token in `source-secrets*.json`, the sign-in
+ * recovery key in `auth-token`, the session signing key in
+ * `session-secret.json` and the Web Push private key in `web-push.json`.
+ * Moving a secret in removes it from its old file, so an old value still
+ * present was written later, by an older release, and wins: it is read
+ * until it is moved in again.
  */
 
 /**
@@ -67,6 +77,16 @@ const VAULT_SECRETS = {
   "login.token": {
     label: "Sign-in recovery key",
     usedBy: "sign-in",
+    perInstance: false,
+  },
+  "session.secret": {
+    label: "Session signing key",
+    usedBy: "sign-in",
+    perInstance: false,
+  },
+  "push.vapid": {
+    label: "Web Push private key",
+    usedBy: "notifications",
     perInstance: false,
   },
 } as const;
@@ -131,6 +151,59 @@ type Loaded =
 const keyCache = new Map<string, Key>();
 /** Entries this process moved in from older files, by vault file. */
 const movedIn = new Map<string, Set<string>>();
+
+const changeListeners = new Set<(path: string) => void>();
+
+/**
+ * Hear of every write this process makes to a vault (its `vault.json`
+ * path), so World publishes the new status at once; writes by another World
+ * process are seen by reading the files again (vault-watch.ts).
+ */
+export function onVaultChange(listener: (path: string) => void): () => void {
+  changeListeners.add(listener);
+  return () => void changeListeners.delete(listener);
+}
+
+/**
+ * A vault transaction waits this many times this long for another process's
+ * (`LOCK_PAUSE_MS`); each holds the lock only to read, change and replace one
+ * small file. A lock left by a process that died is taken over once it is
+ * `LOCK_STALE_MS` old, longer than any transaction with its keychain helpers.
+ */
+const LOCK_ATTEMPTS = 200;
+const LOCK_PAUSE_MS = 25;
+const LOCK_STALE_MS = 60_000;
+const lockPause = new Int32Array(new SharedArrayBuffer(4));
+
+/** Hold the vault's lock across processes; returns its release. */
+function lockVault(path: string): () => void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const lockPath = `${path}.lock`;
+  for (let attempt = 0; ; attempt++) {
+    assertSafeDataPath(path);
+    try {
+      const stat = lstatSync(lockPath);
+      if (stat.isSymbolicLink() || !stat.isDirectory())
+        throw new Error(`Invalid World vault lock: ${basename(lockPath)}`);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    try {
+      return lockSync(path, {
+        realpath: false,
+        retries: 0,
+        stale: LOCK_STALE_MS,
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ELOCKED") throw error;
+      if (attempt >= LOCK_ATTEMPTS)
+        throw new VaultUnavailableError(
+          "World's vault is busy with another World process; try again.",
+        );
+      Atomics.wait(lockPause, 0, 0, LOCK_PAUSE_MS);
+    }
+  }
+}
 
 const keyId = (key: Buffer) =>
   createHash("sha256")
@@ -378,8 +451,19 @@ export function openVault(options: VaultOptions): Vault {
       throw new Error("World storage is closed");
   }
 
+  /** One change, read and written under the vault's lock. */
   function write(change: (values: Values) => void) {
     assertWritable();
+    const release = lockVault(path);
+    try {
+      writeLocked(change);
+    } finally {
+      release();
+    }
+    for (const listener of changeListeners) listener(path);
+  }
+
+  function writeLocked(change: (values: Values) => void) {
     const loaded = load();
     if (loaded.state === "locked")
       throw new VaultUnavailableError(
@@ -395,17 +479,6 @@ export function openVault(options: VaultOptions): Vault {
     const values: Values = {};
     change(values);
     const made = makeKey();
-    if (loaded.state === "empty") {
-      try {
-        publishDataFile(path, seal(made.place, made.key, values));
-        return;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      }
-      // Another process made the vault first; write into theirs.
-      write(change);
-      return;
-    }
     replaceDataFile(path, seal(made.place, made.key, values));
   }
 

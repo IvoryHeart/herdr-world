@@ -19,7 +19,10 @@
 - `server/src/features/integrations/`
 - `server/src/integrations/http.ts`
 - `server/src/integrations/registry.ts`
-- `server/src/vault/` (`vault.ts`: the one vault, key place, migration, status; `keychain.ts`: keychain backends whose probes never prompt)
+- `server/src/vault/` (`vault.ts`: the one vault, key place, cross-process lock, migration, status; `keychain.ts`: keychain backends whose probes never prompt; `vault-watch.ts`: the status World publishes as `vault` in `world.snapshot`)
+- `shared/worldVault.ts` (the published vault status and its parser)
+- `server/src/config/session-secret.ts`, `server/src/notifications/web-push.ts` (the session signing secret and the Web Push private key in the vault)
+- `web/src/world/vaultStatusControl.ts` (the Vault tab reads the World replica's `vault`; installed by `web/src/world/worldCommands.ts`)
 - `scripts/vault-legacy.fixture.ts` (an older data folder for trying the migration)
 - `web/src/components/IntegrationsSettings.tsx`
 - `server/src/cli/integration.ts`
@@ -34,6 +37,9 @@
 - `server/src/integrations/registry.test.ts`
 - `server/src/vault/vault.test.ts`
 - `server/src/vault/keychain.test.ts` (fake helpers; never the real keychain)
+- `server/src/vault/vault-watch.test.ts`
+- `server/src/world/world-cross-view.test.ts` (every browser shows the one published vault)
+- `server/src/config/session-secret.test.ts`, `server/src/notifications/web-push.test.ts`, `server/src/cli/push.test.ts`
 - `scripts/vault-legacy-fixture.test.ts`
 - `web/src/configuration.browser.tsx`
 - `server/src/cli/integration.test.ts`
@@ -113,9 +119,14 @@ vault's key) or **Encrypted file on this computer** (no keychain reachable
 without a prompt: no screen, a locked keyring or `HERDR_WORLD_VAULT_KEYCHAIN=off`).
 Either way the secrets sit AES-256-GCM sealed in `vault.json` in World's data
 folder. It lists each secret by name with what uses it (the Jira API token, the
-sign-in recovery key), never a value, says when the keychain is locked or the
-vault can't be opened, and names the secrets moved in from older files
-(`source-secrets*.json`, `auth-token`) on first start. A token is entered in its
+sign-in recovery key, the session signing key, the Web Push private key), never
+a value, says when the keychain is locked or the vault can't be opened, and
+names the secrets moved in from older files (`source-secrets*.json`,
+`auth-token`, `session-secret.json`, the private key in `web-push.json`) on
+first start. The tab reads the status World publishes in `world.snapshot`, so
+every window agrees and a CLI change (`herdr-world auth rotate`) shows up within
+a few seconds; every vault change holds `vault.json.lock`, so the service and
+the CLI never lose each other's writes. A token is entered in its
 integration's settings and is write-only from the browser; links, symlinks or
 unreadable files are refused. Try the migration with
 `bun scripts/vault-legacy.fixture.ts <new data folder>`, then a preview on that

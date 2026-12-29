@@ -6,3 +6,6 @@
 - [x] 1.4 CLI, login page, doctor and service install name the vault and `herdr-world auth show --reveal`.
 - [x] 1.5 Vault tab shows backend, state, names and moved secrets; `web/src/configuration.browser.tsx`.
 - [x] 1.6 Storage catalog, capability notes, deployment and security guides; older-folder fixture `scripts/vault-legacy.fixture.ts`.
+- [x] 1.7 Session signing secret and Web Push private key in the vault, migrated from `session-secret.json` and `web-push.json`; `server/src/config/session-secret.test.ts`, `server/src/notifications/web-push.test.ts`, `server/src/cli/push.test.ts`.
+- [x] 1.8 Vault transactions serialized across processes; `server/src/vault/vault.test.ts` races four World processes.
+- [x] 1.9 Vault status published in `world.snapshot` and read from the World replica; `server/src/vault/vault-watch.test.ts`, `server/src/world/world-cross-view.test.ts`.

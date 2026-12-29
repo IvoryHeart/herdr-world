@@ -14,11 +14,16 @@ both in the clear, and every new secret would add another file (#1900).
 - Keychain probes never wait on a prompt: no screen, a locked keyring or
   `HERDR_WORLD_VAULT_KEYCHAIN=off` means the encrypted file. A locked keychain
   later leaves World running; reads retry on their own.
-- The Jira token and the sign-in recovery key live in the vault. On first start
-  World moves the older `source-secrets*.json` and `auth-token` in, removing
-  each file only after the vault returns its value.
-- Settings → Integrations → Vault shows the backend, whether it is locked, the
-  secrets by name and what uses them, and what moved in from older files.
+- The Jira token, the sign-in recovery key, the session signing secret and the
+  Web Push private key live in the vault. On first start World moves the older
+  `source-secrets*.json`, `auth-token` and `session-secret.json` in, and the
+  private key out of `web-push.json`, removing each only after the vault
+  returns its value.
+- Every vault change is one transaction serialized across World processes, so
+  the service and the CLI never lose each other's writes.
+- World publishes the vault's status in `world.snapshot`; Settings →
+  Integrations → Vault shows the backend, whether it is locked, the secrets by
+  name and what uses them, and what moved in from older files.
 - `herdr-world auth show --reveal` prints the recovery key; the login page,
   `auth`, `doctor` and service install name the vault instead of a token file.
 - `scripts/vault-legacy.fixture.ts` writes an older data folder for trying the
@@ -34,9 +39,12 @@ both in the clear, and every new secret would add another file (#1900).
 ## Impact
 
 New `server/src/vault/` (replaces `server/src/integrations/vault.ts`); the
-auth-token, sources, integrations HTTP, CLI auth/doctor/service-context,
+auth-token, session secret, Web Push, `herdr-world push`, World publication
+(`vault` in `world.snapshot`), sources, integrations HTTP, CLI
+auth/doctor/service-context,
 plugin command, service manager and server config callers; the Integrations
 Vault tab. New data files `vault.json` and `vault.key` and one keychain item
 (catalogued); `source-secrets*.json` and `auth-token` become legacy, read until
-moved. Session secret, sign-in digests, Web Push keys and the password/PIN
-environment variables are unchanged.
+moved; `session-secret.json` becomes legacy and `web-push.json` no longer holds
+the private key. Sign-in digests and the password/PIN environment variables are
+unchanged.

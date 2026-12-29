@@ -24,6 +24,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { bridge } from "../api";
@@ -60,6 +61,7 @@ import {
   WeatherConsent,
   WeatherSourceSettings,
 } from "../world/WeatherSourceSettings";
+import { vaultStatus } from "../world/vaultStatusControl";
 import type { AgentMatches } from "./AgentIntegrationsSettings";
 import { ConnectionManagerDialog } from "./ConnectionSwitcher";
 import "./IntegrationsSettings.css";
@@ -460,7 +462,8 @@ export function IntegrationsSettings({
   // Search always covers every integration and the vault; a tab only
   // narrows what is listed.
   const matching = rows.filter((entry) => integrationMatches(entry, terms));
-  const vault = snapshot?.vault;
+  // World's one published vault status, read from the replica (world-vault).
+  const vault = useSyncExternalStore(vaultStatus.subscribe, vaultStatus.get);
   const vaultMatches = vault
     ? matchesTerms(terms, [
         TAB_LABELS.vault,

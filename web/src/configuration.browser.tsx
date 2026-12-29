@@ -17,6 +17,8 @@ import type { AgentIntegration } from "./components/AgentIntegrationsSettings";
 import { GlobalTooltip } from "./components/GlobalTooltip";
 import { __storeTesting, OperationalContext, store } from "./store";
 import { worldSourcesStore } from "./world/worldSources";
+import { provideVaultStatus } from "./world/vaultStatusControl";
+import type { VaultStatus } from "../../shared/worldVault";
 import {
   integrationsFixtureEnabled,
   resetIntegrationsFixture,
@@ -269,15 +271,21 @@ const integrationsSnapshot = () => ({
       control: "metrics",
     },
   ],
-  vault: {
-    backend: "file",
-    label: "Encrypted file on this computer",
-    detail: "Secrets are encrypted in World's data folder.",
-    secrets: [
-      { name: "jira.token", label: "Jira API token", usedBy: "source:jira" },
-    ],
-    moved: ["Jira API token"],
-  },
+});
+// The Vault tab reads World's published status (world.snapshot `vault`),
+// handed over as the World app does (installVaultStatusControl).
+const publishedVault: VaultStatus = {
+  backend: "file",
+  label: "Encrypted file on this computer",
+  detail: "Secrets are encrypted in World's data folder.",
+  secrets: [
+    { name: "jira.token", label: "Jira API token", usedBy: "source:jira" },
+  ],
+  moved: ["Jira API token"],
+};
+provideVaultStatus({
+  get: () => publishedVault,
+  subscribe: () => () => {},
 });
 let registryReads = 0;
 const worldFetch = (url: string, init?: RequestInit) => {

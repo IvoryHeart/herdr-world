@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as webpush from "web-push";
 import { EXIT_FAILURE, EXIT_OK } from "./command";
+import { worldVault } from "../vault/vault";
 import { createPushCommand } from "./push";
 import { createTestCli, type TestCli } from "./test-context";
 
@@ -86,6 +87,36 @@ describe("herdr-world push test", () => {
       EXIT_FAILURE,
     );
     expect(cli.errors[2]).toContain("no devices are enrolled");
+  });
+
+  test("signs with the private key kept in World's vault", async () => {
+    cli = createTestCli();
+    cli.writeConfig("");
+    const root = join(cli.home, ".config", "herdr-world");
+    const path = join(root, "web-push.json");
+    const keys = webpush.generateVAPIDKeys();
+    writeFileSync(
+      path,
+      JSON.stringify({
+        version: 1,
+        publicKey: keys.publicKey,
+        devices: [device("https://fcm.googleapis.com/fcm/send/one")],
+      }),
+      { mode: 0o600 },
+    );
+    const signed: unknown[] = [];
+    const command = createPushCommand({
+      send: async (_subscription, _payload, settings) => {
+        signed.push(settings?.vapidDetails?.privateKey);
+        return { statusCode: 201, body: "", headers: {} };
+      },
+    });
+    expect(await command.run(["test"], cli.context)).toBe(EXIT_FAILURE);
+    expect(cli.errors[0]).toContain("not in World's vault");
+    expect(signed).toEqual([]);
+    worldVault(root, { keyStore: null }).set("push.vapid", keys.privateKey);
+    expect(await command.run(["test"], cli.context)).toBe(EXIT_OK);
+    expect(signed).toEqual([keys.privateKey]);
   });
 
   test("succeeds when every provider accepts", async () => {
