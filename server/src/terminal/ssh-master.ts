@@ -1,11 +1,13 @@
 import {
   existsSync,
   lstatSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
 } from "node:fs";
 import { join } from "node:path";
+import { worldEnv } from "../config/environment";
 import { type Logger, silentLogger } from "../utils/logger";
 import {
   sshMasterArgv,
@@ -345,9 +347,19 @@ export function createSshMaster(args: {
 
 export type SshMaster = ReturnType<typeof createSshMaster>;
 
-/** Where SSH profile runtimes create their private directories. */
-export const SSH_RUNTIME_DIRECTORY_ROOT = "/tmp";
-const SSH_RUNTIME_DIRECTORY_PATTERN = /^herdr-world-ssh-[A-Za-z0-9]{6}$/;
+// Allocation and startup cleanup share the runner's private directory, even
+// in service subprocesses. Leave room for OpenSSH's temporary socket suffix
+// under long macOS test roots. Regular Worlds keep their short /tmp paths.
+const testRoot = worldEnv("TEST_ISOLATION");
+const runtimeRoot = testRoot || "/tmp";
+function runtimePrefix(root: string) {
+  return root === testRoot ? "s-" : "herdr-world-ssh-";
+}
+
+export function createSshRuntimeDirectory() {
+  return mkdtempSync(join(runtimeRoot, runtimePrefix(runtimeRoot)));
+}
+
 /** Written into each runtime directory: the pid of the World that owns it. */
 export const SSH_RUNTIME_OWNER_FILE = "owner.pid";
 const MASTER_EXIT_TIMEOUT_MS = 5_000;
@@ -382,7 +394,8 @@ export async function sweepOrphanedSshMasters(
   } = {},
 ): Promise<number> {
   if (process.platform === "win32") return 0;
-  const root = args.root ?? SSH_RUNTIME_DIRECTORY_ROOT;
+  const root = args.root ?? runtimeRoot;
+  const prefix = runtimePrefix(root);
   const uid = args.uid ?? process.getuid?.();
   const logger = args.logger ?? silentLogger;
   const isProcessAlive = args.isProcessAlive ?? processAlive;
@@ -409,7 +422,11 @@ export async function sweepOrphanedSshMasters(
   }
   let swept = 0;
   for (const name of entries) {
-    if (!SSH_RUNTIME_DIRECTORY_PATTERN.test(name)) continue;
+    if (
+      !name.startsWith(prefix) ||
+      !/^[A-Za-z0-9]{6}$/.test(name.slice(prefix.length))
+    )
+      continue;
     const directory = join(root, name);
     try {
       const info = lstatSync(directory);
