@@ -1,3 +1,4 @@
+import { serializeEvidence } from "./context-evidence";
 import {
   workspaceIdentity,
   identifier,
@@ -1021,24 +1022,12 @@ export function createAssistantContext(args: {
       });
     }
     for (const lease of leases.values()) assertCurrent(lease, signal);
-    let serialized = JSON.stringify(output);
-    if (kind === "terminal" && serialized.length > MAX_TEXT) {
-      // JSON escaping and metadata count against the budget; retain the newest evidence.
-      const terminal = output[0]!;
-      terminal.truncated = true;
-      terminal.warning = INCOMPLETE_NOTICE;
-      const text = terminal.text as string;
-      let low = 0;
-      let high = text.length;
-      while (low < high) {
-        const length = Math.ceil((low + high) / 2);
-        terminal.text = text.slice(text.length - length);
-        if (JSON.stringify(output).length <= MAX_TEXT) low = length;
-        else high = length - 1;
-      }
-      terminal.text = text.slice(text.length - low);
-      serialized = JSON.stringify(output);
-    }
+    const serialized = serializeEvidence(
+      output,
+      kind,
+      MAX_TEXT,
+      INCOMPLETE_NOTICE,
+    );
     return {
       text:
         serialized.length > MAX_TEXT

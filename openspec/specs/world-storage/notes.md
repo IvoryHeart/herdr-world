@@ -10,6 +10,7 @@
 
 **Code:**
 
+- `web/src/connectionStorage.ts` takes one key snapshot when copying startup preferences. Existing keys and drafts stay in place.
 - `server/src/world/harness-folders.ts` holds live folder observations per connection generation and keeps idle folders for 24 hours. `server/src/usage/claude-tap.ts` owns the status line file family. The default filename is unchanged. Each other configuration gets its own file and lock.
 
 - `server/src/storage/catalog.ts`
@@ -110,7 +111,7 @@ Current limits describe existing behavior, including existing expiry; this step 
 | file: source-secrets*.json | Private integration credentials | integrations | source id | source | none — user decides | server/src/integrations/vault.ts |
 | file: session-secret.json | Private session signing secret | auth | instance | source | 1 | server/src/config/session-secret.ts |
 | file: auth-token | Private CLI authentication token | auth | instance | source | 1 | server/src/config/auth-token.ts |
-| file: instances/*.json | Expiring cross-instance discovery reports | shipyard | hash of data root | cache | SHIPYARD_LIMITS; expiring | server/src/shipyard/instances.ts |
+| file: instances/*.json | Expiring cross-instance discovery reports with public TLS leaf | shipyard | hash of data root | cache | SHIPYARD_LIMITS; expiring | server/src/shipyard/instances.ts |
 | file: instance.lock, instance.lock.claim/, connections.json.ownership.sqlite | Listener/registry ownership locks (no domain tables) | connections | data root / registry inode | derived | 1 per owner | server/src/connections/registry-ownership.ts |
 | file: $TMPDIR/herdr-world-uploads-<uid>/upload-*/ | The upload store, outside the data folder: owner uploads for terminals, Chat and answer attachments, and copies of files agents shared with the owner in Chat (herdr-world share, Share to Chat) | uploads | upload folder; a shared copy by its share ID (agent-shares.ts) | cache | UPLOAD_MAX_BYTES (100 MiB) per file; each folder removed UPLOAD_RETENTION_HOURS (24 h) after it was made, by the store's sweep on uploads and on World's own schedule (at start and hourly, features/shares); never the file at its source | server/src/http/terminal-upload.ts server/src/features/shares/store.ts |
 | file: world.sqlite, world.sqlite-* | World database and SQLite journal sidecars | storage | instance | source | none — user decides | server/src/storage/world-storage.ts |

@@ -11,6 +11,8 @@
 
 **Code:**
 
+- `web/src/agentPrompt.ts`, `web/src/components/promptKeys.ts` and `web/src/components/TerminalViewLayout.tsx` recheck editable permission choices. `web/src/chatImages.ts` recognizes World and legacy paths, including older remote uploads with repeated separators from `server/src/http/terminal-upload.ts`.
+
 - `web/src/components/ChatSessionTools.tsx` — reuses history cards, filters, statistics and transcript/export helpers inside Chat without a second composer.
 
 - `server/src/agent/session-history.ts`

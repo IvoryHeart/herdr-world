@@ -8,6 +8,8 @@
 
 **Code:**
 
+- `server/src/assistant/context-evidence.ts` keeps the newest whole messages that fit and warns about incomplete history.
+
 - `server/src/assistant/service.ts`
 - `server/src/assistant/service.test.ts`
 - `server/src/assistant/`

@@ -1,3 +1,4 @@
+import type { AgentPrompt } from "../agentPrompt";
 /**
  * The keys an agent's question takes in its chat card, as the terminal would
  * get them: what to send to the pane, "box" for a letter that belongs in the
@@ -13,6 +14,7 @@ export function promptKeyInput(
   },
   /** The cursor is on "Type something.": letters go to the message box. */
   typing: boolean,
+  prompt?: AgentPrompt | null,
 ): string | "box" | null {
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
   switch (event.key) {
@@ -45,5 +47,7 @@ export function promptKeyInput(
     case " ":
       return " ";
   }
+  if (prompt && /^[1-9]$/.test(event.key))
+    return prompt.options.find((row) => row.key === event.key)?.input ?? null;
   return /^[1-9]$/.test(event.key) ? event.key : null;
 }

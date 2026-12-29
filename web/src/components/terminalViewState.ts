@@ -67,7 +67,7 @@ export function trimCopiedLinePadding(text: string) {
 }
 
 /** The bottom screen of a terminal, as text, whatever is scrolled into view. */
-function terminalScreenLines(term: Terminal): string[] {
+export function terminalScreenLines(term: Terminal): string[] {
   const buffer = term.buffer.active;
   const lines: string[] = [];
   for (let row = 0; row < term.rows; row++)

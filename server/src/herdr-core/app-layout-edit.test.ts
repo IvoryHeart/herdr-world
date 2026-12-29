@@ -110,6 +110,56 @@ test("a tab-level float moves with its geometry and unknown wrapper fields", () 
   expect(document.tab("one")!.tab.floating).toEqual([]);
 });
 
+test("moving the last pane and removing a floated tab's main pane leave app-readable tabs", async () => {
+  const w = await setup();
+  const value = original();
+  const floating = [{ pane: block("t4"), rect: { x: 1 }, future: 9 }];
+  value.spaces[0]!.tabs.push({ id: "floats", root: block("gone"), floating });
+  w.fake.setDocument("herdr-app", value);
+  const result = await editAppDocument(w.lease(), () => (document) => {
+    document.movePane("t3", "two", "one", "row-2");
+    document.removeTerminal("gone");
+  });
+  const raw = result.raw as ReturnType<typeof original>;
+  expect(raw.spaces[1]!.tabs).toEqual([{ id: "two", name: "Two" }]);
+  expect(raw.spaces[0]!.tabs[1]).toEqual({ id: "floats", floating });
+  expect(result.spaces[0]!.tabs[0]!.terminals).toContain("t3");
+});
+
+test("legacy null roots are repaired only on a real edit and a concurrent replacement wins", async () => {
+  const w = await setup();
+  const value = original();
+  const tabs = value.spaces[0]!.tabs;
+  tabs.push(
+    { id: "empty", root: null, future: { root: null } },
+    { id: "other", root: null },
+  );
+  w.fake.setDocument("herdr-app", value);
+  await editAppDocument(w.lease(), () => () => {});
+  expect(writes(w)).toHaveLength(0);
+  expect(w.lease().runtime.appLayout.layout!.raw).toEqual(value);
+  w.fake.onCall = (method) => {
+    if (method !== "doc.set") return;
+    w.fake.onCall = null;
+    const concurrent = structuredClone(value);
+    concurrent.spaces[0]!.tabs[2].root = block("new");
+    w.fake.setDocument("herdr-app", concurrent);
+  };
+  await renameCoreRoom(w.lease(), w.topology, "hc:space:b", "Renamed");
+  const attempts = writes(w).map(
+    (c) =>
+      (c.params as { value: ReturnType<typeof original> }).value.spaces[0]!
+        .tabs,
+  );
+  expect(attempts).toHaveLength(2);
+  for (const attempt of attempts) {
+    expect(attempt[0]).toEqual(tabs[0]);
+    expect(attempt[1]).toEqual({ id: "empty", future: { root: null } });
+  }
+  expect(attempts[0]![2]).toEqual({ id: "other" });
+  expect(attempts[1]![2]).toEqual({ id: "other", root: block("new") });
+});
+
 test("a definite conflict rereads its version and preserves the simultaneous editor's change", async () => {
   const w = await setup();
   let conflict = true;
@@ -345,6 +395,9 @@ test("legacy and Crew import is idempotent across missing acknowledgement and re
   expect(initial.spaces.find((s) => s.id === "world-r2")!.tabs).toMatchObject([
     { id: "world-empty", name: "Notes", terminals: [] },
   ]);
+  expect(
+    new AppDocument(initial.raw, initial.version).tab("world-empty")!.tab,
+  ).toEqual({ id: "world-empty", name: "Notes" });
   const count = writes(w).length;
   await migrateCoreAppLayout(w.lease(), topology);
   expect(writes(w)).toHaveLength(count);
