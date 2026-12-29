@@ -12,6 +12,7 @@
  * `hc`, `Xvfb` and ImageMagick's `convert`.
  */
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   cpSync,
@@ -159,6 +160,7 @@ const at = (...path: string[]) => join(root, ...path);
 /** Each part has an app of its own, so several can be drawn at once. */
 const home = (place: string, ...path: string[]) => at(`app-${place}`, ...path);
 const running: ChildProcess[] = [];
+let corePid = 0;
 
 const env: Record<string, string> = {
   LANG: "C.UTF-8",
@@ -171,10 +173,12 @@ const env: Record<string, string> = {
   TMPDIR: at("run"),
   XDG_RUNTIME_DIR: at("run"),
   PATH: `${at("bin")}:/usr/bin:/bin`,
-  HC_SESSION: "preview",
+  // Short: a socket's whole path may be 107 letters long.
+  HC_SESSION: "p",
   HERDR_APP_NO_UPDATE: "1",
   HERDR_APP_NO_SOUND: "1",
   HERDR_TELEMETRY: "0",
+  XAUTHORITY: at("xauthority"),
 };
 
 function noon(utc: number) {
@@ -195,12 +199,27 @@ const program = (name: string) => {
   return path;
 };
 
-/** A screen nobody sees; X picks a free number for it. */
+/** An Xauthority entry for any host and display: family, two empty, name, key. */
+function ticket() {
+  const field = (value: Buffer) =>
+    Buffer.concat([Buffer.from([value.length >> 8, value.length]), value]);
+  return Buffer.concat([
+    Buffer.from([0xff, 0xff, 0, 0, 0, 0]),
+    field(Buffer.from("MIT-MAGIC-COOKIE-1")),
+    field(randomBytes(16)),
+  ]);
+}
+
+/** A screen nobody sees or may use but this script; X picks a free number. */
 async function screen() {
+  writeFileSync(env.XAUTHORITY, ticket(), { mode: 0o600 });
   const size = `${WIDTH * FINE}x${HEIGHT * FINE}x24`;
   const server = spawn(
     program("Xvfb"),
-    ["-displayfd", "3", "-screen", "0", size, "-nolisten", "tcp"],
+    [
+      ...["-displayfd", "3", "-screen", "0", size, "-nolisten", "tcp"],
+      ...["-auth", env.XAUTHORITY],
+    ],
     { stdio: ["ignore", "ignore", "ignore", "pipe"] },
   );
   running.push(server);
@@ -210,6 +229,9 @@ async function screen() {
   });
   env.DISPLAY = `:${number}`;
 }
+
+/** One word of a shell command, whatever is in it. */
+const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
 
 /** Its own core with the one live terminal, and the World that lists it. */
 function world() {
@@ -224,13 +246,16 @@ function world() {
       ...[
         "sh",
         "-c",
-        `printf '\\033[?25l'; cat ${at("screen.txt")}; sleep 9999`,
+        "printf '\\033[?25l'; cat \"$1\"; sleep 9999",
+        "desk",
+        at("screen.txt"),
       ],
     ]),
   );
-  const { core } = JSON.parse(run("hc", ["server", "status", "--json"]));
+  const { core, pid } = JSON.parse(run("hc", ["server", "status", "--json"]));
+  corePid = pid;
   const self = [process.execPath, import.meta.path, "world", core.id, address];
-  const command = self.map((word) => `'${word}'`).join(" ");
+  const command = self.map(quoted).join(" ");
   writeFileSync(at("bin/herdr-world"), `#!/bin/sh\nexec ${command} "$@"\n`);
   chmodSync(at("bin/herdr-world"), 0o755);
   return address as string;
@@ -300,31 +325,76 @@ async function shoot(part: Part, terminal: string) {
     .concat("-geometry", `+${part.x - 3}+${part.y - 3}`, "-composite");
 }
 
-const version = execFileSync("herdr-app", ["--version"], { encoding: "utf8" })
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+/** Ends everything this script started, and only then takes its folder away. */
+async function leave() {
+  const ended = running.map(
+    (one) =>
+      one.exitCode !== null ||
+      one.signalCode !== null ||
+      new Promise((done) => {
+        one.once("exit", done);
+        one.kill("SIGKILL");
+      }),
+  );
+  if (existsSync(at("bin/hc")))
+    try {
+      run("hc", ["server", "stop"]);
+    } catch {
+      // Never started, or it does not answer: ended below.
+    }
+  await Promise.all(ended);
+  for (let tries = 0; corePid && alive(corePid) && tries < 50; tries += 1)
+    await sleep(100);
+  if (corePid && alive(corePid)) process.kill(corePid, "SIGKILL");
+  rmSync(root, { recursive: true, force: true });
+}
+
+let leaving: Promise<never> | undefined;
+/** Once, however it ends: done, failed, or stopped by the person. */
+function finish(code: number) {
+  leaving ??= leave().then(() => process.exit(code));
+  return leaving;
+}
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+  ["SIGHUP", 129],
+] as const)
+  process.on(signal, () => finish(code));
+
+const version = run("herdr-app", ["--version"], { PATH: process.env.PATH })
   .trim()
   .split(" ")
   .at(-1);
 const out = resolve(process.argv[2] ?? join(LAYOUT, "preview.png"));
 try {
   await screen();
+  if (leaving) await leaving;
   const terminal = world();
   const drawn: string[][] = [];
   const queue = [...PARTS.entries()];
   const draw = async () => {
-    for (let next = queue.shift(); next; next = queue.shift())
+    for (let next = queue.shift(); next && !leaving; next = queue.shift())
       drawn[next[0]] = await shoot(next[1], terminal);
   };
   await Promise.all(Array.from({ length: AT_ONCE }, draw));
-  const canvas = ["-size", `${WIDTH}x${HEIGHT}`, "xc:#17120e", ...drawn.flat()];
-  run("convert", [...canvas, "-strip", ...SMALL, `PNG8:${out}`]);
-  console.log(out);
-} finally {
-  if (existsSync(at("bin/hc")))
-    try {
-      run("hc", ["server", "stop"]);
-    } catch {
-      // It never started.
-    }
-  for (const one of running) one.kill();
-  rmSync(root, { recursive: true, force: true });
+  if (!leaving) {
+    const size = `${WIDTH}x${HEIGHT}`;
+    const canvas = ["-size", size, "xc:#17120e", ...drawn.flat()];
+    run("convert", [...canvas, "-strip", ...SMALL, `PNG8:${out}`]);
+    console.log(out);
+  }
+  await finish(0);
+} catch (error) {
+  // Stopping takes the windows away, so what fails after that is no news.
+  if (!leaving) console.error(error);
+  await finish(1);
 }
