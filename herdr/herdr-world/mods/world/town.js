@@ -287,7 +287,7 @@ export class Town {
         "shipyard",
         "Shipyard",
         // The harbour of World's own Town counts the projects with a release.
-        projects === null ? "releases" : plural(projects, "project"),
+        projects,
         ["house-shipyard", 176, 96],
         0,
       ),

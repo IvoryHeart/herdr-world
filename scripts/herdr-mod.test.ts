@@ -1034,6 +1034,11 @@ test("a read World kept or is making again does not prove there is no release", 
     [{ state: "stale" }, "could not read its releases"],
     [{ state: "stale", refreshing: true }, "is reading this repository"],
     [{ refreshing: true }, "is reading this repository"],
+    // All GitHub gave of a longer list were drafts.
+    [
+      { data: { releases: { items: [], complete: false } } },
+      "could not read its releases",
+    ],
   ] as const)
     for (const place of ["town", "warehouse", "shipyard"]) {
       harbourOf(place, () => unknown, { show: () => reply });
@@ -1042,6 +1047,13 @@ test("a read World kept or is making again does not prove there is no release", 
       if (place !== "town") expect(one.text()).toContain(says);
       expect(one.text()).not.toMatch(/0 projects|demo\/r2, demo\/r3/);
     }
+  // What is known is counted, and not as if it were all.
+  harbourOf("town", () => ({ ...unknown, released: ["demo/r5"] }), {
+    show: (repo) => (repo === "demo/r5" ? { ships: 1 } : { state: "stale" }),
+  });
+  const street = await block("town");
+  for (let k = 0; k < 3; k += 1) await street.tick();
+  expect(street.text()).toContain("1+ projects");
   // Kept ships are still ships, marked as old.
   harbourOf("shipyard", () => unknown, {
     show: () => ({ ships: 1, state: "stale" }),

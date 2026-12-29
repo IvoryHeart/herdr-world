@@ -1,7 +1,7 @@
 // The Warehouse, from World's own reads: `herdr-world pulls` for the open pull
 // requests and their bays, `herdr-world shipyard list|show` for what waits for
 // a release. Nothing here asks GitHub or works any of it out again.
-import { list } from "./colours.js";
+import { list, plural } from "./colours.js";
 
 export const pullsReply = (reply) => Array.isArray(reply.result?.projects);
 
@@ -46,13 +46,15 @@ export const misses = (repo, reply, catalog) =>
 
 /**
  * Whether a read without a release proves nothing: the catalog names one, or
- * the read is an old one World kept, or is asking again to find out.
+ * the read is an old one World kept, holds only part of GitHub's list, or is
+ * being made again to find out.
  */
 const doubtful = (repo, reply, catalog) =>
   misses(repo, reply, catalog) ||
   (Boolean(reply?.data) &&
     !hasShips(reply) &&
     (reply.state === "stale" ||
+      reply.data.releases?.complete === false ||
       (reply.refreshing && list(catalog?.releasedUnknown).includes(repo))));
 
 /** A repository from its Shipyard read, given the catalog's own record. */
@@ -78,15 +80,15 @@ export function lane(
   );
 }
 
-/** How many repositories have a release; null while that is not known. */
+/** How many repositories have a release, in words; no number made up. */
 export function sailing(catalog, lanes) {
-  const found = lanes.filter(
-    (one) => one.ships.length || list(catalog?.released).includes(one.repo),
-  ).length;
+  const has = (one) =>
+    one.ships.length > 0 || list(catalog?.released).includes(one.repo);
+  const found = lanes.filter(has).length;
   const told = Array.isArray(catalog?.released) ? answered(catalog) : catalog;
-  return found || (told && lanes.every((one) => one.state === "open"))
-    ? found
-    : null;
+  if (told && lanes.every((one) => has(one) || one.state === "open"))
+    return plural(found, "project");
+  return found ? `${found}+ projects` : "releases";
 }
 
 const NAMED = 6;
