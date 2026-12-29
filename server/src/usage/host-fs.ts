@@ -1,3 +1,5 @@
+import { folderVariables } from "../agent/harness-folders";
+import { USAGE_TOKEN_HARNESSES } from "../../../shared/usageHarnesses";
 /**
  * A remote host's harness logs and logins through its runtime's own API
  * (#1734): the usage collector runs in World and reads the host with plain
@@ -165,7 +167,7 @@ const COMMAND_MS = 10_000;
 const RANGE = 4 << 20;
 const BLOCK = 4096;
 /** The environment values the collector resolves its roots from. */
-const ENV = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR"];
+const ENV = folderVariables(USAGE_TOKEN_HARNESSES);
 
 /**
  * `sh -c` script, every value a positional argument: path, expected

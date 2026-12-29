@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  openPullRequestsByRepo,
   withPullRequestBays,
   type WorkItem,
   type WorldSourcesSnapshot,
@@ -72,13 +73,16 @@ function snapshot(
   source: Partial<WorldSourceStatus> = {},
 ): WorldSourcesSnapshot {
   const status = github(source);
+  const published = withPullRequestBays(items, NOW, status.state === "error");
+  // As the service publishes it: the bays and World's project order.
   return {
     observedAt: NOW,
     refreshing: false,
     sources: [status],
-    items: withPullRequestBays(items, NOW, status.state === "error"),
+    items: published,
     links: [],
     actions: [],
+    pullRequestProjects: openPullRequestsByRepo(published),
   };
 }
 
@@ -403,28 +407,31 @@ const filtered = (filter: Partial<TownWarehouseFilter>) => ({
 });
 
 test("the filter selects among published facts; the floor counts n of m", () => {
-  const office = townWarehouse(
-    snapshot([
-      fixturePullRequest(1, {
-        checks: "fail",
-        repo: "example-org/web-app",
-        updatedAt: 4,
-      }),
-      fixturePullRequest(2, {
-        checks: "fail",
-        repo: "example-org/service",
-        key: "github:pr:example-org/service#2",
-        updatedAt: 3,
-      }),
-      fixturePullRequest(3, {
-        roles: ["reviewer"],
-        author: "synthetic-colleague",
-        title: "Synthetic search tweak",
-      }),
-      fixturePullRequest(4, { author: "synthetic-you", updatedAt: 9 }),
-    ]),
-  );
+  const published = snapshot([
+    fixturePullRequest(1, {
+      checks: "fail",
+      repo: "example-org/web-app",
+      updatedAt: 4,
+    }),
+    fixturePullRequest(2, {
+      checks: "fail",
+      repo: "example-org/service",
+      key: "github:pr:example-org/service#2",
+      updatedAt: 3,
+    }),
+    fixturePullRequest(3, {
+      roles: ["reviewer"],
+      author: "synthetic-colleague",
+      title: "Synthetic search tweak",
+    }),
+    fixturePullRequest(4, { author: "synthetic-you", updatedAt: 9 }),
+  ]);
+  const office = townWarehouse(published);
   if (office.status !== "open") throw new Error("expected an open office");
+  // World's published order of projects: the most recently updated pull
+  // request first.
+  const order = published.pullRequestProjects!.map((project) => project.repo);
+  expect(order).toEqual(["example-org/web-app", "example-org/service"]);
   const all = townWarehouseFloor(office.parcels, TOWN_WAREHOUSE_NO_FILTER);
   expect([all.shown, all.total, all.top?.number]).toEqual([4, 4, 4]);
   // One repository and Failing: the bay says "1 of 2".
@@ -464,33 +471,121 @@ test("the filter selects among published facts; the floor counts n of m", () => 
     repos: ["example-org/service", "example-org/web-app"],
     authors: ["synthetic-colleague"],
   });
-  // Grouped by project: a storey per repository, the six bays its lanes,
-  // filtered the same way; a storey the filter leaves nothing folds away.
+  // Grouped by project: a storey per repository in World's order, the six
+  // bays its lanes, filtered the same way; a storey the filter leaves
+  // nothing folds away, and the matching ones keep World's order.
   const storeys = townWarehouseStoreys(
     office.parcels,
     TOWN_WAREHOUSE_NO_FILTER,
+    order,
   );
   expect(storeys.map((storey) => [storey.repo, storey.total])).toEqual([
-    ["example-org/service", 1],
     ["example-org/web-app", 3],
+    ["example-org/service", 1],
   ]);
-  expect(storeys[0]!.lanes.map((lane) => lane.bay)).toEqual(
+  expect(storeys[1]!.lanes.map((lane) => lane.bay)).toEqual(
     one.bays.map((bay) => bay.bay),
   );
   expect(
-    townWarehouseStoreys(office.parcels, filtered({ checks: "fail" })).map(
-      (storey) => [storey.repo, storey.shown, storey.total],
-    ),
+    townWarehouseStoreys(
+      office.parcels,
+      filtered({ checks: "fail" }),
+      order,
+    ).map((storey) => [storey.repo, storey.shown, storey.total]),
   ).toEqual([
-    ["example-org/service", 1, 1],
     ["example-org/web-app", 1, 3],
+    ["example-org/service", 1, 1],
   ]);
   expect(
     townWarehouseStoreys(
       office.parcels,
       filtered({ repo: "example-org/service" }),
+      order,
     ).map((storey) => storey.repo),
   ).toEqual(["example-org/service"]);
+  // A repository World's order does not name yet follows, by name.
+  expect(
+    townWarehouseStoreys(office.parcels, TOWN_WAREHOUSE_NO_FILTER, [
+      "example-org/service",
+    ]).map((storey) => storey.repo),
+  ).toEqual(["example-org/service", "example-org/web-app"]);
+});
+
+test("projects with pull requests come newest first, and so do their crates", () => {
+  // docs' newest is the most recent; widgets has more but older ones; a
+  // repository with only an issue and a merged pull request has no storey.
+  const at = (hours: number) => NOW - hours * 3_600_000;
+  const pull = (n: number, repo: string, hours: number, fields = {}) =>
+    fixturePullRequest(n, {
+      key: `github:pr:${repo}#${n}`,
+      ref: `${repo}#${n}`,
+      repo,
+      url: `https://github.com/${repo}/pull/${n}`,
+      updatedAt: at(hours),
+      ...fields,
+    });
+  const published = snapshot([
+    pull(1, "example-org/widgets", 30),
+    pull(2, "example-org/widgets", 5),
+    pull(3, "example-org/widgets", 50),
+    pull(4, "example-org/docs", 1),
+    pull(5, "example-org/archive", 2, {
+      lane: "merged",
+      status: "merged",
+      finishedAt: at(2),
+    }),
+    {
+      ...pull(6, "example-org/archive", 1),
+      key: "github:issue:example-org/archive#6",
+      kind: "issue",
+      lane: "todo",
+    },
+    pull(7, "example-org/api", 9),
+  ]);
+  const order = published.pullRequestProjects!.map((project) => project.repo);
+  expect(order).toEqual([
+    "example-org/docs",
+    "example-org/widgets",
+    "example-org/api",
+  ]);
+  const office = townWarehouse(published);
+  if (office.status !== "open") throw new Error("expected an open office");
+  const storeys = townWarehouseStoreys(
+    office.parcels,
+    TOWN_WAREHOUSE_NO_FILTER,
+    order,
+  );
+  expect(storeys.map((storey) => storey.repo)).toEqual(order);
+  // No empty storey at all, so none ahead of a filled one.
+  expect(storeys.every((storey) => storey.shown > 0)).toBe(true);
+  // Inside a project, the newest first.
+  const ready = storeys[1]!.lanes.find((lane) => lane.bay === "ready")!;
+  expect(ready.matching.map((parcel) => parcel.number)).toEqual([2, 1, 3]);
+  // Sort still orders the crates; the projects keep World's order.
+  const byNumber = townWarehouseStoreys(
+    office.parcels,
+    filtered({ sort: "number" }),
+    order,
+  );
+  expect(byNumber.map((storey) => storey.repo)).toEqual(order);
+  expect(
+    byNumber[1]!.lanes
+      .find((lane) => lane.bay === "ready")!
+      .matching.map((parcel) => parcel.number),
+  ).toEqual([1, 2, 3]);
+  // With a filter, the matching projects stay first, in World's order.
+  expect(
+    townWarehouseStoreys(
+      office.parcels,
+      filtered({ search: "Synthetic" }),
+      order,
+    ).map((storey) => storey.repo),
+  ).toEqual(order);
+  expect(
+    townWarehouseStoreys(office.parcels, filtered({ search: "#7" }), order).map(
+      (storey) => storey.repo,
+    ),
+  ).toEqual(["example-org/api"]);
 });
 
 test("Merged this week groups merged pull requests by day, newest first", () => {

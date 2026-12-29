@@ -33,7 +33,7 @@ export function usageLimitText(
   limit: UsageLimit,
   time: (at: number) => string,
 ): string {
-  const head = `Limits ${harnessName(limit.harness)} on ${limit.connection_id}`;
+  const head = `Limits ${usageLimitName(limit)} on ${limit.connection_id}`;
   const reason = usageLimitReason(limit);
   if (limit.state === "unsupported")
     return `${head}: not available: ${reason ?? "no source"}`;
@@ -45,4 +45,11 @@ export function usageLimitText(
         (w) => `${w.window_minutes} min ${Math.round(w.used_percent)}% used`,
       );
   return `${head}: ${[...levels, `${limit.state === "stale" ? "stale, " : ""}from ${usageLimitSourceName(limit.source)} at ${time(limit.observed_at)}`].join(", ")}${reason ? `; ${reason}` : ""}`;
+}
+
+export function usageLimitName(limit: UsageLimit) {
+  return (
+    harnessName(limit.harness) +
+    (limit.folder ? " · " + limit.folder.label : "")
+  );
 }

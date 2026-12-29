@@ -188,6 +188,9 @@ export function TownPeek({
         <TownPortraitImage portrait={portrait(agent, 2.2)} />
         <div>
           <b>{agent.displayLabel}</b>
+          {agent.harnessFolder ? (
+            <small title="Harness folder">{agent.harnessFolder}</small>
+          ) : null}
           <small>
             <span className={`town-pill town-pill-${agent.semanticStatus}`}>
               {townStatusText(agent)}

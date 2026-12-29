@@ -218,6 +218,10 @@ process-and-link operation. World release versions and asset budgets remain
 independent of Roamgate's release bookkeeping. Herdr 0.9.5 remains the latest
 compatible setup target checked for this refresh.
 
+SSH and session fixes derived from Roamgate [#605](https://github.com/powerfooI/roamgate/pull/605) (`2ee77f7914437a7a96c75436d82cab402a1cc9ed`, multiplex refusals),
+  [#592](https://github.com/powerfooI/roamgate/pull/592) (`c2c754e599c4852d16b3d354e26fd67de752fdfb`, network wake only) and
+  [#600](https://github.com/powerfooI/roamgate/pull/600) (`37b7b8cb61e17e4556a63821691c7cadfef3e179`, session stat batching).
+
 ## Proposed outgoing contributions
 
 These are proposals World may send upstream. None is posted yet; each stays here

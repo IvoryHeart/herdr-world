@@ -120,6 +120,7 @@ export function composeCore(
     hostRuntime: coreHostRuntimes({
       host,
       conversations,
+      onHostFailure: (message) => args.logger.warn(message),
       onUploadCleanupError: (error) =>
         args.logger.warn("core upload cleanup failed", {
           error: (error as Error)?.message ?? String(error),
