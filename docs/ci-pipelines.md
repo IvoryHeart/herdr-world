@@ -472,7 +472,10 @@ failures locally without creating repository issues. No World preview is needed.
 Release/nightly infrastructure failures retain their separate one-time automatic
 failed-job retry. A job GitHub never gave a hosted runner (cancelled with the
 annotation "not acquired by Runner", common for macOS) ran nothing and may be
-rerun twice. Main's issue remains visible through its infrastructure retry.
+rerun twice. A retry reruns only those jobs and the jobs that need them: if any
+other job failed without needing one (read from the run's workflow), the run is
+not retried and keeps its evidence. Main's issue remains visible through its
+infrastructure retry.
 There are no automatic revert branches or PRs.
 
 ## Side workflows
@@ -501,8 +504,15 @@ GitHub refuses `pull_request_target` on public repositories by default; such a
 run ends in startup failure before any step. Labels, dependency maintenance and
 closed-PR cancellation therefore run on `pull_request`, which gives
 same-repository and Dependabot PRs the write token they ask for; fork PRs get a
-read-only token and are skipped (label them by hand). `scripts/workflow-startup.test.ts`
-fails any PR whose workflow GitHub would refuse to start.
+read-only token and are skipped (label them by hand).
+
+`bun run check:workflows` (a static repository check, so it runs on every PR
+that changes a workflow) validates every workflow file with a pinned,
+checksum-verified actionlint, after proving it refuses known-invalid workflows.
+Its settings are in `.github/actionlint.yaml`. `scripts/workflow-startup.test.ts`
+adds the repository's own rules: no `pull_request_target`, pinned actions, and
+local reusable workflows that resolve and ask for no more than their callers
+grant.
 
 ## Audited flaky cases
 

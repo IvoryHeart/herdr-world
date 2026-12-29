@@ -3,7 +3,10 @@
  * startup_failure before any step, often on an event the PR itself never
  * fires (pull_request_target, workflow_run, schedule), so nothing else in PR
  * CI notices. A change under .github/workflows/ selects the full unit gate,
- * so this runs on every PR that edits a workflow.
+ * so this runs on every PR that edits a workflow. Schema validation (keys,
+ * permission levels, expressions) is actionlint's job in `check:workflows`
+ * (scripts/check-workflows.ts); these cases cover what it cannot see: the
+ * repository's own policies and the grants between local workflows.
  */
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -70,10 +73,11 @@ function levels(permissions: Permissions): Record<string, number> | undefined {
   if (typeof permissions === "string")
     throw new Error(`unknown permissions ${permissions}`);
   return Object.fromEntries(
-    Object.entries(permissions).map(([scope, level]) => [
-      scope,
-      LEVEL[level] ?? Number.NaN,
-    ]),
+    Object.entries(permissions).map(([scope, level]) => {
+      if (!SCOPES.includes(scope) || !(level in LEVEL))
+        throw new Error(`invalid permission ${scope}: ${level}`);
+      return [scope, LEVEL[level]!];
+    }),
   );
 }
 
@@ -101,6 +105,10 @@ test("every workflow file parses with triggers and runnable jobs", () => {
         Boolean(job.uses) !== Boolean(job["runs-on"]),
         `${file}:${id}`,
       ).toBe(true);
+      if (job["runs-on"])
+        expect(job.steps?.length ?? 0, `${file}:${id} steps`).toBeGreaterThan(
+          0,
+        );
       levels(job.permissions);
       for (const need of [job.needs ?? []].flat())
         expect(Object.keys(workflow.jobs!), `${file}:${id} needs`).toContain(
@@ -167,12 +175,14 @@ test("local reusable workflows resolve, receive their inputs and ask for no more
   }
 });
 
-test("the permission comparison refuses a nested request above the caller's grant", () => {
+test("the permission comparison refuses a nested request above the caller's grant and invalid levels", () => {
   expect(excess({ contents: 1 }, { contents: "write" })).toEqual(["contents"]);
   expect(excess({ contents: 2 }, { contents: "read" })).toEqual([]);
   expect(excess({ contents: 1 }, { issues: "read" })).toEqual(["issues"]);
   expect(excess(levels("read-all"), { actions: "write" })).toEqual(["actions"]);
   expect(excess(undefined, { contents: "write" })).toEqual([]);
+  expect(() => levels({ contents: "banana" })).toThrow("contents: banana");
+  expect(() => levels({ content: "read" })).toThrow("content: read");
   expect(events("push")).toEqual({ push: null });
   expect(events(["push", "pull_request_target"])).toHaveProperty(
     "pull_request_target",
