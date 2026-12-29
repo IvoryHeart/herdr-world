@@ -378,7 +378,9 @@ export class Town {
             .items_center()
             .cursor_pointer()
             .hover((s) => s.bg("#ffffff14"))
-            .tooltip(`${one.repo}\n${one.health}`)
+            .tooltip(
+              `${one.repo}\n${one.old ? "GitHub out of date" : one.health}`,
+            )
             .on_click((_event, cx) => {
               goTo("shipyard");
               cx.notify();

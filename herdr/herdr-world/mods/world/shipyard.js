@@ -17,12 +17,13 @@ import {
   pipelines,
   projectReply,
   pullsReply,
+  unread,
   unreleased,
 } from "./warehouse-model.js";
 
 export const SHIPYARD = {
   ...feed(["shipyard", "list", "--json"], 120_000, catalogReply),
-  soon: (reply) => reply.releasedPending === true,
+  soon: (reply) => reply.releasedPending === true || reply.pending > 0,
 };
 export const PULLS = {
   ...feed(["pulls", "--json"], 60_000, pullsReply),
@@ -91,7 +92,7 @@ export class Shipyard {
         const all = piers();
         const running = instances(yard);
         const calm = (one) =>
-          one.state === "open" && !one.ships.length && !one.crates.length;
+          one.state === "open" && one.idle && !one.ships.length;
         const { github } = got(PULLS).reply?.result ?? {};
         const off = github && github.state !== "connected";
         const empty = [
@@ -99,7 +100,8 @@ export class Shipyard {
           ...unreleased(yard),
         ];
         return floor("harbour", [
-          yard.repositories.length
+          unread(yard) ? quiet(unread(yard)) : null,
+          yard.repositories.length || unread(yard)
             ? null
             : quiet("No room in World is open on a GitHub repository."),
           off ? quiet(`GitHub: ${github.detail}`) : null,

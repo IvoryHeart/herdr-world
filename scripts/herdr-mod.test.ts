@@ -918,7 +918,7 @@ function harbourOf(
     read.push(args[2]!);
     const { ships, ...more }: any = show(args[2]!);
     const items = ships ? [{ tag: "v1.0.0", channel: "stable" }] : [];
-    const waiting = { state: ships ? "ready" : "no_baseline" };
+    const waiting = { state: ships ? "ready" : "no_baseline", complete: true };
     return said({
       repo: args[2],
       state: "fresh",
@@ -1447,7 +1447,11 @@ test("the Warehouse keeps World's order and bays, then what waits for a release"
   ]);
   const reading = crates.storey({ repo: "a/b", refreshing: true, data: null });
   expect(reading.state).toBe("reading");
-  const bare = crates.storey({ repo: "a/c", state: "fresh", data: {} });
+  const bare = crates.storey({
+    repo: "a/c",
+    state: "fresh",
+    data: { waiting: { state: "ready" } },
+  });
   expect(crates.floors([bare, one, reading])).toEqual({
     stocked: [one, reading],
     bare: [bare],
@@ -1460,7 +1464,7 @@ test("the Warehouse keeps World's order and bays, then what waits for a release"
       ],
       projects: [
         { repo: "a/only-pulls", pulls: [{ number: 7, bay: "draft" }] },
-        { repo: "example-org/widgets", pulls: [{ number: 9, bay: "ready" }] },
+        { repo: "Example-Org/Widgets", pulls: [{ number: 9, bay: "ready" }] },
       ],
     },
     {
@@ -1471,7 +1475,8 @@ test("the Warehouse keeps World's order and bays, then what waits for a release"
   );
   expect(all.map((each: any) => each.repo)).toEqual([
     "a/only-pulls",
-    "example-org/widgets",
+    // One storey, under the name its owner gave it.
+    "Example-Org/Widgets",
     "a/c",
     "a/unreleased",
   ]);
@@ -1481,6 +1486,53 @@ test("the Warehouse keeps World's order and bays, then what waits for a release"
     { id: "draft", label: "Draft", pulls: [{ number: 7, bay: "draft" }] },
   ]);
   expect(all[1].crates).toHaveLength(1);
+});
+
+test("a storey says only what World is sure of", () => {
+  const storey = (state: string, waiting: object, data = {}) =>
+    crates.storey({
+      repo: "a/b",
+      state,
+      data: { main: { health: "pass" }, waiting, ...data },
+    });
+  const bare = (one: object) => crates.floors([one]).bare.length === 1;
+  // Prereleases only: there are ships, so it is not without a release.
+  const early = storey(
+    "fresh",
+    { state: "no_baseline", detail: "No stable release in what was read." },
+    { releases: { items: [{ tag: "v2.0.0-rc.1" }], complete: false } },
+  );
+  expect(early.note).toBe("No stable release in what was read.");
+  expect(bare(early)).toBe(false);
+  // The comparison failed: nothing known is not nothing stored.
+  for (const state of ["unavailable", "limited", "diverged"]) {
+    const one = storey("fresh", { state, complete: false });
+    expect([one.note?.length > 0, bare(one)]).toEqual([true, false]);
+  }
+  expect(bare(storey("fresh", { state: "ready" }))).toBe(true);
+  // An old read says nothing of main's checks now.
+  const old = storey("stale", { state: "ready" });
+  expect([old.lamp, old.old, bare(old)]).toEqual(["unknown", true, false]);
+});
+
+test("folders World has not read are said, and no number is exact without them", async () => {
+  const one = { ...none, released: ["demo/r3"] };
+  for (const [more, says] of [
+    [{ pending: 2 }, "still reading 2 folders"],
+    [{ omitted: 3 }, "left out 3"],
+  ] as const) {
+    for (const place of ["warehouse", "shipyard"]) {
+      harbourOf(place, () => ({ ...none, repositories: [], ...more }));
+      const hall = await block(place);
+      await hall.tick();
+      expect(hall.text()).toContain(says);
+      expect(hall.text()).not.toContain("No room in World");
+    }
+    harbourOf("town", () => ({ ...one, ...more }));
+    const street = await block("town");
+    for (let k = 0; k < 2; k += 1) await street.tick();
+    expect(street.text()).toContain("1+ projects");
+  }
 });
 
 test("the street's sky is World's weather, by the clock when it has none", () => {

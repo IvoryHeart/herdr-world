@@ -30,6 +30,14 @@ export function pipelines(catalog) {
     (repo) => catalog.released.includes(repo) || unknown.includes(repo),
   );
 }
+/** What World has not read of the open folders, in a line, or null. */
+export function unread(catalog) {
+  const { pending, omitted } = catalog;
+  if (pending) return `World is still reading ${plural(pending, "folder")}…`;
+  return omitted
+    ? `World reads only so many open folders: it left out ${omitted}.`
+    : null;
+}
 /** The repositories GitHub says have no release. */
 export function unreleased(catalog) {
   if (!answered(catalog)) return [];
@@ -86,8 +94,8 @@ export function sailing(catalog, lanes) {
     one.ships.length > 0 || list(catalog?.released).includes(one.repo);
   const found = lanes.filter(has).length;
   const told = Array.isArray(catalog?.released) ? answered(catalog) : catalog;
-  if (told && lanes.every((one) => has(one) || one.state === "open"))
-    return plural(found, "project");
+  const all = lanes.every((one) => has(one) || one.state === "open");
+  if (told && all && !unread(catalog)) return plural(found, "project");
   return found ? `${found}+ projects` : "releases";
 }
 
@@ -109,14 +117,17 @@ const HEALTH = {
  * World's order. `lanes` are those with a pipeline to show.
  */
 export function storeys(pulls, catalog, lanes) {
-  const shown = new Map(lanes.map((one) => [one.repo, one]));
+  // The Shipyard writes names in small letters, GitHub as their owners do.
+  const key = (repo) => repo.toLowerCase();
+  const shown = new Map(lanes.map((one) => [key(one.repo), one]));
   for (const repo of unreleased(catalog))
     shown.set(
-      repo,
+      key(repo),
       storey({ repo, data: { waiting: { state: "no_baseline" } } }),
     );
   const open = list(pulls.projects).map((project) => ({
-    ...(shown.get(project.repo) ?? storey({ repo: project.repo, data: {} })),
+    ...(shown.get(key(project.repo)) ?? storey({ data: {} })),
+    repo: project.repo,
     bays: list(pulls.bays)
       .map((bay) => ({
         ...bay,
@@ -124,10 +135,10 @@ export function storeys(pulls, catalog, lanes) {
       }))
       .filter((bay) => bay.pulls.length),
   }));
-  const first = new Set(open.map((one) => one.repo));
+  const first = new Set(open.map((one) => key(one.repo)));
   return [
     ...open,
-    ...[...shown.values()].filter((one) => !first.has(one.repo)),
+    ...[...shown.values()].filter((one) => !first.has(key(one.repo))),
   ];
 }
 
@@ -148,31 +159,39 @@ export function storey(reply) {
       lamp: null,
     };
   const waiting = data.waiting ?? {};
-  const [lamp, health] = HEALTH[data.main?.health] ?? [
+  const ships = list(data.releases?.items);
+  const crates = list(waiting.pullRequests);
+  const old = reply.state === "stale";
+  const [lamp, health] = (!old && HEALTH[data.main?.health]) || [
     "unknown",
-    "main's checks are not known",
+    "main's checks are not known now",
   ];
+  const none = waiting.state === "no_baseline" && !ships.length;
   return {
     repo,
     state: "open",
-    old: reply.state === "stale",
+    old,
     lamp: data.main ? lamp : null,
     health,
     mainUrl: data.main?.url ?? null,
     baseline: waiting.baseline?.tag ?? null,
     bays: [],
-    crates: list(waiting.pullRequests),
+    crates,
     complete: waiting.complete !== false,
+    // Nothing waits for a release, and World is sure of it.
+    idle: none || (waiting.state === "ready" && !crates.length && !old),
     compareUrl: waiting.compareUrl ?? null,
-    note: data.waiting
-      ? (NOTES[waiting.state] ?? null)
-      : "World has not read what is waiting.",
-    ships: list(data.releases?.items),
+    note: none
+      ? "No release yet, so nothing is waiting for one."
+      : waiting.state === "ready"
+        ? null
+        : waiting.detail || (NOTES[waiting.state] ?? NOTES.unavailable),
+    ships,
   };
 }
 
 const NOTES = {
-  no_baseline: "No release yet, so nothing is waiting for one.",
+  no_baseline: "World found no release that main can be compared with.",
   limited: "GitHub gave only part of what is waiting.",
   diverged: "main no longer follows the last release.",
   unavailable: "World could not read what is waiting.",
@@ -180,8 +199,7 @@ const NOTES = {
 
 /** Storeys with something on them first; the bare ones share one line. */
 export function floors(storeys) {
-  const bare = (one) =>
-    one.state === "open" && !one.bays.length && !one.crates.length;
+  const bare = (one) => one.state === "open" && one.idle && !one.bays.length;
   return {
     stocked: storeys.filter((one) => !bare(one)),
     bare: storeys.filter(bare),

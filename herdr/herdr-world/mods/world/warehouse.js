@@ -9,7 +9,7 @@ import { LS } from "./facts.js";
 import { state } from "./feeds.js";
 import { art, floor, hall, link, quiet } from "./kit.js";
 import { LAMPS, lanes, PULLS, piers, SHIPYARD } from "./shipyard.js";
-import { floors, named, storeys } from "./warehouse-model.js";
+import { floors, named, storeys, unread } from "./warehouse-model.js";
 
 const CRATES = 12;
 const CRATE_ART = {
@@ -42,7 +42,8 @@ export class Warehouse {
           github && github.state !== "connected"
             ? quiet(`GitHub: ${github.detail}`)
             : null,
-          all.length
+          unread(yard) ? quiet(unread(yard)) : null,
+          all.length || (unread(yard) && !yard.repositories.length)
             ? null
             : quiet(
                 refreshing || yard.releasedPending
