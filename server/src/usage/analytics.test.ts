@@ -11,6 +11,7 @@ import { UsageActivity, analyticsAgentId } from "./activity";
 import { agentSessionOf } from "../agent/checkout-context";
 import { agentCheckoutSessionFingerprint } from "../herdr/agent-checkout";
 import { emptyTokens } from "./totals";
+import { summarizeUsage } from "./summary";
 import { usageAnalyticsFixture } from "./fixture";
 const at = Date.parse("2026-11-19T12:00:00Z");
 function setup() {
@@ -90,7 +91,8 @@ function setup() {
     "project",
   );
   const service = new WorldUsageAnalyticsService({
-    usage: async () => usage,
+    // The usage service's summary of the rows as they are when read.
+    usage: async () => ({ ...usage, ...summarizeUsage(usage.entities) }),
     topology: async () => topology,
     sources: async () => sources,
     activity,
@@ -280,12 +282,20 @@ test("runs group one session's days and models, heaviest first, with role, PR an
     max_prompt_tokens: 300,
   };
   s.usage.entities = [
-    { ...s.row, ...run, id: "a1", total_tokens: 40, responses: 3 },
+    {
+      ...s.row,
+      ...run,
+      id: "a1",
+      tokens: { ...emptyTokens(), input: 40 },
+      total_tokens: 40,
+      responses: 3,
+    },
     {
       ...s.row,
       ...run,
       id: "a2",
       model: "other",
+      tokens: { ...emptyTokens(), input: 60 },
       total_tokens: 60,
       responses: 2,
       spans: [[at - 115 * 60_000, at - 110 * 60_000]] as [number, number][],
@@ -297,6 +307,7 @@ test("runs group one session's days and models, heaviest first, with role, PR an
       run_id: "run_b",
       role: null,
       branch: null,
+      tokens: { ...emptyTokens(), input: 5 },
       total_tokens: 5,
     },
   ];

@@ -1,5 +1,5 @@
 import { publishedAtWork } from "../../../shared/agentStatus";
-import type { WorldUsageSnapshot } from "../../../shared/usage";
+import type { UsageTotal, WorldUsageSnapshot } from "../../../shared/usage";
 import {
   USAGE_ANALYTICS_GROUPS,
   USAGE_RUN_GROUPINGS,
@@ -179,6 +179,88 @@ function metrics(facts: Fact[]): UsageAnalyticsMetrics {
     prs_merged: prs("merged"),
   };
 }
+/**
+ * The requested scope's usage from the read's retained summary, which the
+ * usage service computes before transport limits clip its detail rows: the
+ * city total, or the host, room or pane rollups in scope. Town's boards show
+ * the same summary, so `herdr-world usage` agrees with them even when detail
+ * was clipped (#1918). Null when the scope has no retained summary (a
+ * project, a room or pane whose rollup was clipped, or a read from before the
+ * UTC day turned); the total then counts the selected detail rows.
+ */
+function retainedTotal(
+  usage: WorldUsageSnapshot,
+  query: UsageAnalyticsQuery,
+  from: number,
+): UsageTotal | null {
+  if (query.project_id !== undefined || usage.window.from !== from) return null;
+  if (
+    query.connection_id === undefined &&
+    query.connection_ids === undefined &&
+    query.workspace_id === undefined &&
+    query.pane_id === undefined
+  )
+    return usage.total;
+  const level =
+    query.pane_id !== undefined
+      ? "pane"
+      : query.workspace_id !== undefined
+        ? "workspace"
+        : "host";
+  const rollups = usage.rollups.filter(
+    (r) =>
+      r.level === level &&
+      inConnectionScope(query, r.connection_id, r.connection_generation) &&
+      (query.workspace_id === undefined ||
+        r.workspace_id === query.workspace_id) &&
+      (query.pane_id === undefined || r.pane_id === query.pane_id),
+  );
+  if (!rollups.length) return null;
+  // Rollups of one level never overlap, so hosts (or rooms on several hosts)
+  // add up; an estimate is null only when none of them has one.
+  const total: UsageTotal = {
+    tokens: {
+      input: 0,
+      output: 0,
+      cache_read: 0,
+      cache_write: 0,
+      reasoning: 0,
+    },
+    total_tokens: 0,
+    estimated_cost_usd: null,
+    unpriced_records: 0,
+    records: 0,
+  };
+  for (const r of rollups) {
+    for (const k of Object.keys(total.tokens) as (keyof UsageTotal["tokens"])[])
+      total.tokens[k] += r.tokens[k];
+    total.total_tokens += r.total_tokens;
+    total.records += r.records;
+    total.unpriced_records += r.unpriced_records;
+    if (r.estimated_cost_usd !== null)
+      total.estimated_cost_usd =
+        (total.estimated_cost_usd ?? 0) + r.estimated_cost_usd;
+  }
+  return total;
+}
+
+/** Selected facts' metrics, with usage figures from the retained summary. */
+function totalMetrics(
+  selected: Fact[],
+  retained: UsageTotal | null,
+): UsageAnalyticsMetrics {
+  const counted = metrics(selected);
+  if (!retained) return counted;
+  const any = retained.records > 0;
+  return {
+    ...counted,
+    tokens: any ? { ...retained.tokens } : null,
+    total_tokens: metric(any ? retained.total_tokens : null),
+    estimated_cost_usd: metric(any ? retained.estimated_cost_usd : null),
+    unpriced_records: retained.unpriced_records,
+  };
+}
+
 const targetKey = (connection: string, generation: number, pane: string) =>
   JSON.stringify([connection, generation, pane]);
 
@@ -543,7 +625,7 @@ export class WorldUsageAnalyticsService {
       window: { kind: usage.window.kind, from, until },
       retention_days: 7,
       group_by: group,
-      total: metrics(selected),
+      total: totalMetrics(selected, retainedTotal(usage, query, from)),
       rows,
       // A run read's runs join these groups (shared/usageDerived.ts), whose
       // metrics count every fact of the group, pull requests included.

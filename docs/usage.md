@@ -340,6 +340,8 @@ city, reception, room/table and Town boards, including compact phone signs.
   row has a table version, otherwise "some models unpriced". When only some
   rows are priced, Town, the Board and the usage CLI show the priced rows'
   dollars with the same note, for example "$7.79 est., some models unpriced".
+  A phone's folded expenses sign and a room's row, with room for a few
+  characters, show "$7.79+"; their label and tooltip say the note in full.
 - After collection, a host with no available or partial source reads "no data", and the city
   board counts such hosts. A readable host with no records reads "none
   recorded". Neither is shown as zero.
