@@ -812,6 +812,12 @@ export class ConnectionProfileService<
     if (resetRetry) {
       this.enableRetry(connectionId);
     }
+    // An explicit Reconnect replaces a ready runtime that no longer answers.
+    if (
+      resetRetry &&
+      this.managerOf(connectionId).status(connectionId).state === "ready"
+    )
+      await this.managerOf(connectionId).retireUnanswering(connectionId);
     const token = this.retryStates.get(connectionId)?.token;
     const generationBeforeStart =
       this.managerOf(connectionId).status(connectionId).generation;

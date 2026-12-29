@@ -55,6 +55,18 @@ describe("published host connection state (#1869)", () => {
     });
   });
 
+  test("a connected host World could not read says why (#1919)", () => {
+    expect(
+      hostAuthority(
+        host({ stale: true, snapshot_error: "event subscription closed" }),
+      ),
+    ).toEqual({
+      state: "offline-stale",
+      reason: "World could not read it: event subscription closed",
+      reconnect: true,
+    });
+  });
+
   test("a ready host publishes actions and no connection fields", () => {
     const authority = hostAuthority(host({}));
     expect(authority.state).toBe("ready");
