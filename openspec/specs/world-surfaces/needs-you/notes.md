@@ -150,7 +150,9 @@ commands answer in JSON when piped, with stable exit codes:
   Each question names its agent as Town labels its desk, with **Open agent**
   (a shell pane without an agent opens its terminal),
   and **Dismiss** closes it without sending an answer (`--wait` then returns
-  `dismissed`). A caller World cannot verify is marked unverified; it still
+  `dismissed`). `--wait` keeps waiting while World restarts or stops
+  answering: it names the question on standard error and asks again every 2 s
+  until World answers or `--timeout` ends it (`server/src/cli/world.ts`). A caller World cannot verify is marked unverified; it still
   reaches reception when exactly one local Herdr has the pane it names. A new
   ask follows your chime, toast and OS notification preferences, naming its
   agent with the question's first line and **Open agent** for its exact
