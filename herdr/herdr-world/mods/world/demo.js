@@ -87,12 +87,19 @@ export const demoWorld = (now) => ({
     ],
     edge: ["shipyard"],
     buildings: [
-      { key: "demo", label: "laptop", host: "demo", connection_ids: ["demo"] },
+      {
+        key: "demo",
+        label: "laptop",
+        host: "demo",
+        connection_ids: ["demo"],
+        theme: 0,
+      },
       {
         key: "demo-studio",
         label: "studio",
         host: "demo-studio",
         connection_ids: ["demo-studio"],
+        theme: 1,
       },
     ],
     working: 4,
@@ -463,7 +470,11 @@ function demoUsage(now, by) {
     })),
     rows: DEMO_USE.map(([id, connection_id, tokens, minutes], k) => ({
       key: id,
-      identity: { connection_id, ...names[by](id, k) },
+      identity: {
+        connection_id,
+        connection_generation: 1,
+        ...names[by](id, k),
+      },
       ...measured(tokens, minutes),
     })),
     limits: [

@@ -33,10 +33,10 @@ function doingOf(pane, name) {
 const identityOf = (connection, pane) =>
   JSON.stringify([connection, "terminal", pane.terminal_id ?? pane.pane_id]);
 
-/** A host's building: its own walls, with its chosen colour as the roof. */
-export function themeOf(group) {
-  const number = hash(String(group.key)) % THEMES.length;
-  const chosen = COLOURS[group.colour];
+/** The building World gives it, with its chosen colour as the roof. */
+export function themeOf(building) {
+  const number = (Number(building.theme) || 0) % THEMES.length;
+  const chosen = COLOURS[building.colour];
   const theme = { ...THEMES[number], number };
   return chosen ? { ...theme, roof: shade(chosen, -0.15) } : theme;
 }
@@ -64,26 +64,16 @@ export function office(result, cores = {}) {
   );
   const people = new Map();
   const machines = list(result.groups);
-  const drawn = new Set(
-    result.town.buildings.flatMap((one) => one.connection_ids),
-  );
   const hosts = result.town.buildings.map((building) => {
-    const machine = machines.find((one) => one.key === building.host);
     const all = machines.flatMap((one) => list(one.runtimes));
     const runtimes = building.connection_ids.flatMap(
       (id) => all.find((one) => one.connection_id === id) ?? [],
     );
-    // A desk is this window's terminal only when World and this app name the
-    // same core. Two cores on one machine share short terminal ids, so there
-    // a bare id could be either's: those desks do not open here.
-    const known = list(machine?.aliases).find((id) => id in cores);
-    const oneCore =
-      list(machine?.runtimes).filter(
-        (one) => one.runtime === "herdr-core" && drawn.has(one.connection_id),
-      ).length === 1;
-    const reachable = oneCore && known !== undefined;
-    const rooms = runtimes.flatMap((runtime) =>
-      list(runtime.workspaces).map((room) => {
+    const rooms = runtimes.flatMap((runtime) => {
+      // A desk is this window's terminal only when World saw this very runtime
+      // to be a core this app knows: cores share short terminal ids.
+      const machine = cores[runtime.core_id];
+      return list(runtime.workspaces).map((room) => {
         const connection = runtime.connection_id;
         const roomKey = `${connection}:${room.workspace_id}`;
         const chosen = COLOURS[room.colour] ? room.colour : null;
@@ -109,9 +99,11 @@ export function office(result, cores = {}) {
               agentId: pane.agent_id ?? null,
               current: runtime.current === true,
               core: runtime.runtime === "herdr-core",
+              generation: runtime.connection_generation,
+              terminalId: pane.terminal_id ?? null,
               terminal:
-                reachable && runtime.runtime === "herdr-core"
-                  ? qualified(cores[known], pane.pane_id)
+                machine !== undefined && runtime.runtime === "herdr-core"
+                  ? qualified(machine, pane.pane_id)
                   : null,
               roomKey,
               room: text(room.name) || text(room.label),
@@ -123,6 +115,7 @@ export function office(result, cores = {}) {
         return {
           key: roomKey,
           connection,
+          generation: runtime.connection_generation,
           id: room.workspace_id,
           name: text(room.name) || text(room.label),
           carpet: chosen ? null : CARPETS[hash(roomKey) % CARPETS.length],
@@ -130,14 +123,14 @@ export function office(result, cores = {}) {
           agents,
           shells,
         };
-      }),
-    );
+      });
+    });
     const connections = new Set(runtimes.map((one) => one.connection_id));
     return {
       key: building.key,
       name: text(building.label),
       live: runtimes.some((one) => one.current),
-      theme: themeOf({ key: building.key, colour: machine?.colour }),
+      theme: themeOf(building),
       // Rooms with people first, then those with only terminals, each in
       // World's order.
       rooms: [

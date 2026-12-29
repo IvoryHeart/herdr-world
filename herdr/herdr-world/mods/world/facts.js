@@ -62,12 +62,6 @@ export function harness(id) {
   return { name: known?.name ?? id ?? "", colour: known?.colour ?? "#8f9ab8" };
 }
 
-/** World's name for a room, by its connection and id. */
-export const roomName = (connection, id) =>
-  town()
-    ?.hosts.flatMap((host) => host.rooms)
-    .find((room) => room.connection === connection && room.id === id)?.name;
-
 /**
  * One answer for each host, from rows of several connections: the connection
  * World shows that host's `place` from, else its first row.

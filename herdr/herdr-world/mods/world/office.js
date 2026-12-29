@@ -229,7 +229,7 @@ export class Office {
       .items_center()
       .cursor_pointer()
       .rounded(4)
-      .hover((s) => s.bg("#ffffff22"))
+      .hover((s) => s.bg("#00000026"))
       .tooltip(
         `${tip(agent)}${since ? `\nWaiting ${span(clock.now() - since)}` : ""}`,
       )

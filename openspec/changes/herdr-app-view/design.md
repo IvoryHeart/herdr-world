@@ -29,8 +29,9 @@ Rejected: opening World to the network for this, and a second World on the lapto
 
 ## D3. Terminals are matched by core
 
-A terminal's address is unique on one core only. World's host lists its core ids and
-Herdr lists each machine's; the view joins them by id, never by name. A terminal the
+A terminal's address is unique on one core only. `ls` names the core each
+runtime was seen to be (`core_id`), since one machine can have several, and Herdr lists
+each machine's; the view joins them by id, never by name. A terminal the
 app cannot reach, on a core the two do not both name, is reported; no browser opens.
 
 An agent on the Herdr TUI has no core terminal. Its desk is a helper: a core terminal
@@ -40,6 +41,10 @@ session; the view builds no Herdr command itself.
 
 - Herdr gives a terminal to one such viewer at a time. The desk takes over, as
   World's page does, and either can take it back. A desk that loses it closes.
+- A pane id can be another agent's later, or in another World. A helper is known by
+  World, connection and Herdr's own terminal id, and is started only when World still
+  resolves the pane to that terminal in the same generation.
+- A helper that is not shown, because it came late or another World was chosen, ends.
 - The helper carries the label World already hides (`world.float`), so it is never a
   desk of its own. Closing the desk ends the helper only.
 - A Windows host gets no program, and the view says so.
@@ -87,4 +92,6 @@ lies along the town's right edge.
 - Which runtimes stand in which building, under "Group runtimes", is World's too
   (`standingRuntimes` in `shared/hostGrouping.ts`), used by the browser's Town and
   published in `ls` with Town's counts of agents at work and finished.
+- A building's look and chosen colour are published too (`townThemeIndex`), so its roof
+  is the one browser Town draws.
 - Sizes, gaps and where a long row wraps belong to each view.

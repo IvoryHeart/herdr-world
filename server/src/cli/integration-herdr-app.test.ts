@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -293,6 +294,49 @@ test.each(INSTALLERS)(
     expect(one.output.at(-1)).toContain("herdr-app: current");
   },
 );
+
+test("the script takes a file for World's only from its marker's own list", async () => {
+  const one = app();
+  await put("install", one);
+  writeFileSync(join(one.root, "mods/world/mine.js"), "mine");
+  edit(join(one.root, MARKER), (marker) => {
+    marker.keep = ["mods/world/mine.js"];
+  });
+  const before = everything(one.root);
+  expect(await put("export", one)).toBe(false);
+  expect(everything(one.root)).toEqual(before);
+});
+
+test.each(INSTALLERS)(
+  "%s cut short on a first install is finished by the next one",
+  async (way) => {
+    // Nothing may be made in one of the folders: the first write there fails.
+    for (const folder of ["mods", "layouts"]) {
+      const one = app();
+      mkdirSync(join(one.root, folder));
+      chmodSync(join(one.root, folder), 0o555);
+      expect(await put(way, one)).toBe(false);
+      chmodSync(join(one.root, folder), 0o755);
+      expect(readdirSync(one.root)).not.toContain(".herdr-world");
+      expect(await put(way, one)).toBe(true);
+      expect(files(one.root)).toEqual(
+        [...Object.keys(HERDR_APP_FILES), MARKER].sort(),
+      );
+    }
+  },
+);
+
+test("status reads no file through a link", async () => {
+  const { root, run, output } = app();
+  await run("install", "herdr-app");
+  const file = join(root, "mods/world/main.js");
+  const twin = join(root, "twin.js");
+  writeFileSync(twin, readFileSync(file));
+  unlinkSync(file);
+  symlinkSync(twin, file);
+  await run("status", "herdr-app");
+  expect(output.at(-1)).toContain("outdated");
+});
 
 test("a script cut short before the layout is finished by the next one", async () => {
   const one = app();

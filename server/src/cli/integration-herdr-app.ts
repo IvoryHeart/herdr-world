@@ -5,11 +5,12 @@ import {
   readFileSync,
   renameSync,
   rmdirSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { type CliRuntime, displayPath } from "./command";
 import {
   integrationDisabled,
@@ -59,6 +60,17 @@ const markerOf = (files: Files): Marker => ({
 });
 const markerText = (files: Files) =>
   `${JSON.stringify(markerOf(files), null, 2)}\n`;
+
+/** Whether `file` is there as an ordinary one, with this text. */
+function holds(root: string, file: string, text: string) {
+  try {
+    requirePlain(root, file);
+  } catch {
+    return false;
+  }
+  const path = join(root, file);
+  return existsSync(path) && readFileSync(path, "utf8") === text;
+}
 
 /** Every folder and file on the way must be a plain one inside the app's. */
 function requirePlain(root: string, file: string) {
@@ -129,12 +141,9 @@ export async function herdrAppStatus(runtime: CliRuntime) {
   const files = await embedded();
   const current =
     sameLayout(root, before, files) &&
-    Object.entries(files).every(([file, text]) => {
-      const at = join(root, file);
-      return (
-        file === LAYOUT || (existsSync(at) && readFileSync(at, "utf8") === text)
-      );
-    });
+    Object.entries(files).every(
+      ([file, text]) => file === LAYOUT || holds(root, file, text),
+    );
   return {
     state: current ? ("current" as const) : ("outdated" as const),
     path,
@@ -150,6 +159,20 @@ function write(root: string, file: string, text: string) {
     renameSync(temporary, path);
   } finally {
     if (existsSync(temporary)) unlinkSync(temporary);
+  }
+}
+
+/** The first marker brings its folder: never one that looks like the person's. */
+function claim(root: string, text: string) {
+  const folder = join(root, dirname(MARKER));
+  const stage = join(root, `.herdr-world.${randomUUID()}`);
+  mkdirSync(dirname(folder), { recursive: true });
+  mkdirSync(stage);
+  try {
+    writeFileSync(join(stage, basename(MARKER)), text, { mode: 0o644 });
+    renameSync(stage, folder);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
   }
 }
 
@@ -197,21 +220,17 @@ export async function installHerdrApp(
   if (state !== "current") {
     const keepLayout = sameLayout(root, before, files);
     // The marker first: an install cut short is still World's to finish.
-    write(
-      root,
-      MARKER,
-      `${JSON.stringify(
-        {
-          ...markerOf(files),
-          layout: before?.layout ?? "",
-          files: [
-            ...new Set([...(before?.files ?? []), ...Object.keys(files)]),
-          ],
-        },
-        null,
-        2,
-      )}\n`,
-    );
+    const unfinished = `${JSON.stringify(
+      {
+        ...markerOf(files),
+        layout: before?.layout ?? "",
+        files: [...new Set([...(before?.files ?? []), ...Object.keys(files)])],
+      },
+      null,
+      2,
+    )}\n`;
+    if (before) write(root, MARKER, unfinished);
+    else claim(root, unfinished);
     // The mod before the layout that shows it.
     for (const file of Object.keys(files).sort().reverse())
       if (file !== LAYOUT) write(root, file, files[file]!);

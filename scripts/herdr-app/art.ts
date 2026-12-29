@@ -252,6 +252,8 @@ function layoutArt(): Map<string, string> {
     }),
   );
   outside("house-apartments", paintTownApartments());
+  // A host's office: one mask of all that wears the roof's colour, tinted by
+  // the layout, under a picture for each theme with the shading.
   TOWN_HOST_THEMES.forEach((theme, k) => {
     const building = {
       hostKey: `office ${k}`,
@@ -261,16 +263,47 @@ function layoutArt(): Map<string, string> {
       h: 4,
       barDoorX: 5.5,
     } as Parameters<typeof paintTownFacade>[0];
-    const roof = pixels(paintTownRoof(building, theme, false));
-    const front = pixels(paintTownFacade(building, theme));
-    save(
-      `house-office${k}`,
-      draw(roof.width, roof.height + front.height - 4, (_rect, on) => {
+    const house = (colour: string) => {
+      const look = { ...theme, roof: colour };
+      const roof = pixels(paintTownRoof(building, look, false));
+      const front = pixels(paintTownFacade(building, look));
+      return draw(roof.width, roof.height + front.height - 4, (_rect, on) => {
         on.getContext().drawImage(front, 4, roof.height - 4);
         on.getContext().drawImage(roof, 0, 0);
-      }),
-      2,
+      });
+    };
+    const [dark, lit, real] = [
+      house("#000000"),
+      house("#ffffff"),
+      house(theme.roof),
+    ];
+    const mask = new PixelCanvas(dark.width, dark.height);
+    const rest = new PixelCanvas(dark.width, dark.height);
+    const tint = [1, 3, 5].map((at) =>
+      Number.parseInt(theme.roof.slice(at, at + 2), 16),
     );
+    dark.pixels.forEach((pixel, i) => {
+      if (!pixel) return;
+      const gain = ((lit.pixels[i]?.[0] ?? 0) - pixel[0]) / 255;
+      if (gain <= 0.01) {
+        rest.pixels[i] = pixel;
+        return;
+      }
+      mask.pixels[i] = [0, 0, 0, 1];
+      const over = 1 - gain;
+      const colour = (n: 0 | 1 | 2) =>
+        over > 0.01 ? Math.min(255, pixel[n] / over) : 0;
+      if (over > 0.01) rest.pixels[i] = [colour(0), colour(1), colour(2), over];
+      for (const n of [0, 1, 2] as const) {
+        const seen = tint[n]! * gain + colour(n) * over;
+        if (Math.abs(seen - real.pixels[i]![n]) > 4)
+          throw new Error(`Town's roof is not its colour and a shade (${k})`);
+      }
+    });
+    if (k === 0) save("house-office-roof", mask, 2);
+    else if (art.get("house-office-roof") !== pixelSvg(mask, 2))
+      throw new Error("the offices' roofs differ in shape");
+    save(`house-office${k}`, rest, 2);
   });
   const plants = [
     ["tree0", "tree", 0],

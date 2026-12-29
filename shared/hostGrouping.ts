@@ -221,6 +221,8 @@ type HostGroupMember = {
   connection_id: string;
   runtime: GroupingRuntime;
   label: string;
+  /** The herdr-core it was seen to be; two on one machine differ. */
+  core_id?: string;
 };
 
 /** Runtimes shown together: a host (machine), or one building of one. */
@@ -316,6 +318,9 @@ function hostGroups(
       connection_id: host.id,
       runtime: host.runtime,
       label: host.label,
+      ...(host.runtime === "herdr-core" && host.aliases?.[0]
+        ? { core_id: host.aliases[0] }
+        : {}),
     });
     byKey.set(key, group);
   });
@@ -573,7 +578,16 @@ function parseGroup(value: unknown): HostGroup | null {
         id &&
         (member.runtime === "herdr" || member.runtime === "herdr-core") &&
         typeof member.label === "string"
-        ? [{ connection_id: id, runtime: member.runtime, label: member.label }]
+        ? [
+            {
+              connection_id: id,
+              runtime: member.runtime,
+              label: member.label,
+              ...(text(member.core_id)
+                ? { core_id: text(member.core_id)! }
+                : {}),
+            },
+          ]
         : [];
     });
   const aliases = Array.isArray(group.aliases)

@@ -1,3 +1,5 @@
+import { stableNumber } from "./stableNumber";
+
 /**
  * The arrangement of World's town: which places stand together and in what
  * order. Every view that draws the town reads it from here: the browser's Town
@@ -30,3 +32,10 @@ const CIVIC = TOWN_PLAN.rows[0].places;
 export const TOWN_CIVIC_EAST = CIVIC.slice(
   CIVIC.indexOf("center") + 1,
 ) as Exclude<(typeof CIVIC)[number], "post" | "center">[];
+
+/** How many looks a host's building has (TOWN_HOST_THEMES). */
+const TOWN_THEMES = 6;
+/** A host's building keeps the look its connection gives it. */
+export const townThemeIndex = (connectionId: string) =>
+  stableNumber(JSON.stringify([connectionId, "host", connectionId])) %
+  TOWN_THEMES;

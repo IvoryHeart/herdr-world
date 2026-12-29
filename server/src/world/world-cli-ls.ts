@@ -1,10 +1,17 @@
 import { publishedStatus } from "../../../shared/agentStatus";
 import { harnessColour, harnessName } from "../../../shared/harnessLabels";
 import { HARNESS_REGISTRY } from "../../../shared/harnessRegistry";
-import { standingRuntimes } from "../../../shared/hostGrouping";
-import { TOWN_PLAN } from "../../../shared/townPlan";
+import {
+  endpointAnchors,
+  standingRuntimes,
+} from "../../../shared/hostGrouping";
+import { TOWN_PLAN, townThemeIndex } from "../../../shared/townPlan";
 import { terminalKey } from "../../../shared/relations";
-import { cardKey, tabCardKey } from "../../../shared/terminalColor";
+import {
+  cardKey,
+  hostColorKey,
+  tabCardKey,
+} from "../../../shared/terminalColor";
 import {
   AGENT_ORDER_SETTING_KEY,
   agentOrderOf,
@@ -195,6 +202,8 @@ export function worldLs(snapshot: WorldSnapshotResult) {
   );
   const buildings = standing.buildings.map(({ key, runtimes }) => {
     const group = grouping?.groups.find((one) => one.key === key);
+    // A taken-over view stands, and looks, as its endpoint's anchor.
+    const first = endpointAnchors(grouping).get(runtimes[0]!) ?? runtimes[0]!;
     return {
       key,
       label:
@@ -203,6 +212,8 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         key,
       host: group?.host ?? null,
       connection_ids: runtimes,
+      theme: townThemeIndex(first),
+      colour: colours[hostColorKey(first)] ?? null,
     };
   });
   const drawn = new Set(buildings.flatMap((one) => one.connection_ids));

@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { C, list, many } from "./colours.js";
 import { openDesk, openRoom } from "./desks.js";
-import { LS, hostName, roomName, town } from "./facts.js";
+import { LS, hostName, town } from "./facts.js";
 import { chip, counter, floor, gauge, hall, heading, quiet } from "./kit.js";
 import { usage } from "./observatory.js";
 import { got } from "./feeds.js";
@@ -52,31 +52,44 @@ export class Center {
 
   /** The name World gives this row's room, project or agent. */
   name(row, projects) {
-    const { connection_id: connection, ...ids } = row.identity ?? {};
-    if (this.by === "room") return roomName(connection, ids.workspace_id);
     if (this.by === "project")
-      return projects.find((one) => one.id === ids.project_id)?.label;
-    return this.agent(row)?.name;
+      return projects.find((one) => one.id === row.identity?.project_id)?.label;
+    return (this.by === "room" ? this.room(row) : this.agent(row))?.name;
   }
 
+  /**
+   * Who or what of today's town the row is about. A row of an earlier run of
+   * its runtime is nobody's: the same id may be another's now.
+   */
+  now(row, all, isIt) {
+    const { connection_id: connection, connection_generation: generation } =
+      row.identity ?? {};
+    return list(all).find(
+      (one) =>
+        one.connection === connection &&
+        one.generation === generation &&
+        isIt(one),
+    );
+  }
   agent(row) {
-    const { connection_id: connection, pane_id: pane } = row.identity ?? {};
-    return town()?.people.find(
-      (one) => one.connection === connection && one.pane === pane,
+    return this.now(
+      row,
+      town()?.people,
+      (one) => one.pane === row.identity.pane_id,
+    );
+  }
+  room(row) {
+    return this.now(
+      row,
+      town()?.hosts.flatMap((host) => host.rooms),
+      (one) => one.id === row.identity.workspace_id,
     );
   }
 
   /** A row about an agent, or a room of them, leads to their terminals. */
   open(row, cx) {
-    const { connection_id: connection, workspace_id: id } = row.identity ?? {};
-    const agent = this.by === "agent" && this.agent(row);
-    if (agent) openDesk(agent, cx);
-    const room =
-      this.by === "room" &&
-      town()
-        ?.hosts.flatMap((host) => host.rooms)
-        .find((one) => one.connection === connection && one.id === id);
-    if (room) openRoom(room, cx);
+    if (this.by === "agent") openDesk(this.agent(row), cx);
+    if (this.by === "room") openRoom(this.room(row), cx);
   }
 
   render() {

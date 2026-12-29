@@ -63,7 +63,7 @@ function settle(found) {
 /** What the sign's props say about World. */
 const given = () => node(layout(), "sign")?.content?.props ?? {};
 /** The World the person chose; null: the nearest. */
-const chosen = () => given().world ?? null;
+export const chosen = () => given().world ?? null;
 
 const HOME_PROGRAM = [
   "-c",

@@ -29,6 +29,11 @@ World SHALL ship a view for the Herdr desktop app that shows World's town, Offic
 - **WHEN** the person opens an agent whose terminal belongs to the Herdr TUI
 - **THEN** its live terminal opens beside the floor through the program World names, World lists no extra terminal for it, and closing it leaves the agent running
 
+#### Scenario: The agent is no longer there
+
+- **WHEN** the pane holds another terminal, its runtime has begun again, or another World is chosen before the terminal opens
+- **THEN** no other agent's terminal opens, and no helper is left running
+
 #### Scenario: A terminal the app cannot show
 
 - **WHEN** the terminal is on a machine this Herdr is not connected to, or cannot be opened

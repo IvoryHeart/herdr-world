@@ -5,9 +5,10 @@
 // which World names. Closing the desk ends the helper, never the agent.
 import { hc, layout, notify, run, terminals } from "herdr";
 import { coreOf, town } from "./facts.js";
-import { showing, show, state } from "./feeds.js";
+import { hash } from "./colours.js";
+import { show, showing, source, state } from "./feeds.js";
 import { DESKS_AT_ONCE, openDesks, withDesks } from "./office-model.js";
-import { parse, site, world } from "./world.js";
+import { chosen, parse, site, world } from "./world.js";
 
 export function goTo(place) {
   if (showing() === place) return;
@@ -24,26 +25,38 @@ export const opened = () => new Set(state.example ? [] : openDesks(layout()));
 const at = (address) => terminals().find((one) => one.address === address);
 export const isHere = (terminal) => Boolean(terminal && at(terminal));
 
+/**
+ * Whose terminal a helper shows: this World's connection and Herdr's own id
+ * for the terminal. A pane's id may be another's later, or in another World.
+ */
+const seat = (agent) =>
+  agent.terminalId &&
+  JSON.stringify([hash(site.key ?? ""), agent.connection, agent.terminalId]);
+const sits = (one, agent) =>
+  Boolean(one?.labels?.[HELPER]) && one.labels[HELPER] === seat(agent);
+
 /** The terminal of this app that shows this agent now, or null. */
 export const shownAt = (agent) =>
   isHere(agent.terminal)
     ? agent.terminal
-    : (terminals().find((one) => one.labels?.[HELPER] === agent.key)?.address ??
-      null);
+    : (terminals().find((one) => sits(one, agent))?.address ?? null);
 /** Whether this terminal shows that agent. */
 export const shows = (terminal, agent) =>
-  agent.terminal === terminal || at(terminal)?.labels?.[HELPER] === agent.key;
+  agent.terminal === terminal || sits(at(terminal), agent);
 
+const end = (helper) => hc(["kill", helper]).catch(() => null);
 function endHelper(terminal) {
-  if (at(terminal)?.labels?.[HELPER]) hc(["kill", terminal]).catch(() => null);
+  if (at(terminal)?.labels?.[HELPER]) end(terminal);
 }
 
+/** Whether these are the desks now: a moment later in `layout()`. */
 function setDesks(list) {
   const before = openDesks(layout());
   const next = withDesks(layout(), list);
-  if (!next) return;
+  if (!next) return false;
   run("layout.set", { layout: next });
   for (const one of before) if (!list.includes(one)) endHelper(one);
+  return true;
 }
 
 const starting = new Set();
@@ -56,10 +69,10 @@ const soon = async (cx, ready) => {
 };
 
 /**
- * This agent's terminal in this app, started when it needs a helper:
- * { terminal }, or why there is none.
+ * This agent's terminal in this app: { terminal }, with `made` when a helper
+ * was started for it, or why there is none. A helper that is not shown ends.
  */
-async function reach(agent, cx) {
+async function reach(agent, cx, wanted) {
   const here = shownAt(agent);
   if (here) return { terminal: here };
   if (agent.core)
@@ -80,6 +93,13 @@ async function reach(agent, cx) {
     return {
       why: problem?.detail || "World knows no way to show this terminal here.",
     };
+  // World looked again: the pane may be somebody else's by now.
+  const { target } = reply.result;
+  if (
+    target?.terminal_id !== agent.terminalId ||
+    target?.generation !== agent.generation
+  )
+    return { why: `${agent.name} is no longer there. Try again in a moment.` };
   // Where that program runs: World's computer, or the agent's own.
   const on = attach.on_world_host
     ? (site.found?.on ?? "")
@@ -88,6 +108,7 @@ async function reach(agent, cx) {
     return {
       why: `Connect this Herdr to ${agent.host} to open its terminals here.`,
     };
+  if (!wanted()) return {};
   const started = await hc([
     "run",
     "--bg",
@@ -98,18 +119,21 @@ async function reach(agent, cx) {
     "--label",
     `${HIDDEN}=desk`,
     "--label",
-    `${HELPER}=${agent.key}`,
+    `${HELPER}=${seat(agent)}`,
     ...(on ? ["--on", on] : []),
     "--",
     ...attach.argv,
   ]).catch(() => null);
   const terminal = parse(started?.stdout ?? "")?.address;
-  if (started?.code !== 0 || !terminal || !(await soon(cx, () => at(terminal))))
+  if (!terminal || !(await soon(cx, () => at(terminal)))) {
+    // It may yet appear, and would hold the agent's terminal unseen.
+    if (terminal) end(terminal);
     return { why: `Herdr could not open a terminal on ${agent.host}.` };
+  }
   // Herdr gives a terminal to one viewer; World's page may take it back.
   await cx.sleep(600);
   return isHere(terminal)
-    ? { terminal }
+    ? { terminal, made: true }
     : {
         why: `${agent.name}'s terminal is in use in another window. Close it there and try again.`,
       };
@@ -120,9 +144,19 @@ function openAll(agents, cx, desks) {
   const wanted = agents.filter((one) => !starting.has(one.key));
   if (!wanted.length) return;
   for (const one of wanted) starting.add(one.key);
+  // Another World, or the example, chosen meanwhile: the click was not for it.
+  const from = `${source()} ${chosen()}`;
+  const still = () => `${source()} ${chosen()}` === from;
   cx.spawn(async (cx) => {
     try {
-      const found = await Promise.all(wanted.map((one) => reach(one, cx)));
+      const found = await Promise.all(
+        wanted.map((one) => reach(one, cx, still)),
+      );
+      const made = found.flatMap((one) => (one.made ? one.terminal : []));
+      if (!still()) {
+        made.map(end);
+        return;
+      }
       const ready = found.flatMap((one) => one.terminal ?? []);
       const failed = found.find((one) => one.why);
       if (failed)
@@ -132,10 +166,13 @@ function openAll(agents, cx, desks) {
           level: "warning",
         });
       if (!ready.length) return;
-      desks(ready);
+      if (!desks(ready)) {
+        made.map(end);
+        return;
+      }
       goTo("office");
       await cx.sleep(150);
-      run("pane.focus", { terminal: ready[0] });
+      if (still()) run("pane.focus", { terminal: ready[0] });
     } finally {
       for (const one of wanted) starting.delete(one.key);
     }
@@ -151,12 +188,14 @@ const away = (host) =>
 
 /** A live terminal beside the floor; a seventh desk takes the oldest's place. */
 export function openDesk(agent, cx) {
-  if (state.example) return;
+  if (state.example || !agent) return;
   if (!agent.current) return away(agent.host);
   openAll([agent], cx, ([terminal]) => {
     const open = openDesks(layout());
-    if (!open.includes(terminal))
-      setDesks([...open, terminal].slice(-DESKS_AT_ONCE));
+    return (
+      open.includes(terminal) ||
+      setDesks([...open, terminal].slice(-DESKS_AT_ONCE))
+    );
   });
 }
 
@@ -177,7 +216,7 @@ export const gone = (name) =>
 
 /** Everyone in a room, or its plain terminals when nobody works there. */
 export function openRoom(room, cx) {
-  if (state.example) return;
+  if (state.example || !room) return;
   const all = room.agents.length ? room.agents : room.shells;
   const live = all.filter((one) => one.current).slice(0, DESKS_AT_ONCE);
   if (live.length) openAll(live, cx, setDesks);

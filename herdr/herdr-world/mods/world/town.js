@@ -1,14 +1,14 @@
 // The town: every building World has, as its Town draws it and where World's
 // own plan puts it (`ls`), with what is going on inside on its sign. A click
 // goes in.
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
 import { C, list, many, plural, shade } from "./colours.js";
 import { goTo } from "./desks.js";
 import { LS, town, townPlan } from "./facts.js";
 import { feed, got } from "./feeds.js";
-import { at, dot, framed, pixel, settingsLink } from "./kit.js";
+import { art, at, dot, framed, pixel, settingsLink } from "./kit.js";
 import { piers, SHIPYARD, shipOf, showOf } from "./shipyard.js";
 import { PULLS } from "./warehouse.js";
 
@@ -421,7 +421,25 @@ export class Town {
         cx.notify();
       })
       .child(
-        pixel(house, w, h, scale).when(Boolean(dim), (el) => el.opacity(0.55)),
+        div()
+          .relative()
+          .flex_none()
+          .w(w * scale)
+          .h(h * scale)
+          .when(Boolean(dim), (el) => el.opacity(0.55))
+          // An office's roof, in the colour World gives its host.
+          .when(Boolean(roof), (el) =>
+            el.child(
+              svg(art("house-office-roof"))
+                .absolute()
+                .left(0)
+                .top(0)
+                .w(w * scale)
+                .h(h * scale)
+                .text_color(roof),
+            ),
+          )
+          .child(at(pixel(house, w, h, scale), 0, 0)),
       )
       .child(
         v_flex()

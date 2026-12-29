@@ -218,7 +218,7 @@ export class Shipyard {
       .px(8)
       .rounded(3)
       .cursor_pointer()
-      .hover((s) => s.bg("#3f7fb0"))
+      .hover((s) => s.bg("#1f5078"))
       .tooltip(`${ship.tag}\nOpen this release on GitHub`)
       .on_click((_event, cx) => {
         if (!state.example) cx.open_url(ship.url);

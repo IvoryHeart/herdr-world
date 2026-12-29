@@ -46,13 +46,29 @@ plain "$marker"
 owned=
 was=
 if [ -e "$marker" ]; then
-  { [ "$(sed -n 1p "$marker")" = '{' ] &&
-    grep -q '^  "managed_by": "herdr-world",$' "$marker" &&
-    grep -q '^  "files": \[$' "$marker" &&
-    [ "$(tail -n 1 "$marker")" = '}' ]; } ||
-    fail "$marker is not World's. Rename mods/world first."
-  owned=$(sed -n 's/^    "\([A-Za-z0-9_./-]*\)",\{0,1\}$/\1/p' "$marker" |
-    grep -E '^(layouts/world\.|mods/world/)' | grep -vF '..') || owned=
+  # Exactly what World writes, line by line; anything else is not World's.
+  owned=$(awk '
+    BEGIN { ok = 1 }
+    NR == 1 { ok = ok && $0 == "{"; next }
+    NR == 2 { ok = ok && $0 == "  \"managed_by\": \"herdr-world\","; next }
+    NR == 3 { ok = ok && $0 ~ /^  "layout": "[0-9a-f]*",$/; next }
+    NR == 4 { ok = ok && $0 == "  \"files\": ["; more = 1; next }
+    !shut && /^    "[^"\\]*",?$/ {
+      ok = ok && more
+      more = $0 ~ /,$/
+      sub(/^    "/, "")
+      sub(/",?$/, "")
+      print
+      next
+    }
+    !shut && $0 == "  ]" { ok = ok && !more; shut = NR; next }
+    shut && NR == shut + 1 && $0 == "}" { done = 1; next }
+    { ok = 0 }
+    END { exit !(ok && done) }
+  ' "$marker") || fail "$marker is not World's. Rename mods/world first."
+  owned=$(printf '%s\n' "$owned" |
+    grep -E '^(layouts/world\.|mods/world/)[A-Za-z0-9_./-]+$' |
+    grep -vF '..') || owned=
   was=$(sed -n 's/^  "layout": "\([0-9a-f]*\)",$/\1/p' "$marker")
 elif [ -e mods/world ]; then
   fail "A mod named world is already there and not World's. Rename it first."
@@ -79,8 +95,16 @@ mkdir -p "$stage/layouts" "$stage/mods/world/art"
   printf '%s\n' $owned $files | sort -u | sed -e 's/.*/    "&"/' -e '$!s/$/,/'
   printf '  ]\n}\n'
 } >"$stage/unfinished"
-mkdir -p layouts mods/world/art
-mv -f "$stage/unfinished" "$marker"
+mkdir -p layouts mods
+if [ -e "$marker" ]; then
+  mv -f "$stage/unfinished" "$marker"
+else
+  # The folder comes with its marker: never one that looks like the person's.
+  mkdir "$stage/first"
+  mv -f "$stage/unfinished" "$stage/first/${marker##*/}"
+  mv "$stage/first" mods/world
+fi
+mkdir -p mods/world/art
 for file in $files; do
   [ "$file" = "$layout" ] || mv -f "$stage/$file" "$file"
 done
