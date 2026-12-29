@@ -1,0 +1,89 @@
+/* Chat's loading placeholders (#1847): grey bubbles where the messages will
+   be. They sit over the list, not above it, so arriving messages never move
+   anything, and a quick read never shows them at all. */
+.chat-loading {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px 12px;
+  pointer-events: none;
+  animation: chat-loading-reveal 0s linear 200ms both;
+}
+
+.agent-chat-list > .chat-loading {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+.chat-loading-bubble {
+  display: block;
+  width: min(62%, 420px);
+  height: 34px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text, #e6edf3) 8%, transparent);
+}
+
+.chat-loading-bubble.is-you {
+  justify-self: end;
+  width: min(40%, 280px);
+}
+
+.chat-loading-bubble.is-long {
+  height: 58px;
+  width: min(78%, 560px);
+}
+
+@keyframes chat-loading-reveal {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-loading-bubble {
+    animation: chat-loading-breathe 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes chat-loading-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Chat's frame before it can read: the placeholders over the room the
+   messages take, and the composer's shape, disabled, where it will be. */
+.chat-loading-frame {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-loading-frame > .chat-loading {
+  flex: 1 1 auto;
+}
+
+.chat-loading-composer {
+  flex: 0 0 auto;
+  margin: 8px 10px 10px;
+  padding: 0 12px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border-soft, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  color: var(--muted, #9aa4b2);
+  font-size: 13px;
+  opacity: 0.6;
+}
+
+@media (pointer: coarse) {
+  .chat-loading-composer {
+    min-height: 44px;
+  }
+}

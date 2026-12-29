@@ -54,7 +54,8 @@ const maxHelpPictureBytes = 5 * 1024 * 1024;
 // default Town view (STARTUP_SOURCES); fonts load on first use of a glyph.
 // About 5 % above the 2026-11-22 measurement (#1230).
 const maxStartupJsBytes = 2870 * 1024;
-const maxStartupJsGzipBytes = 920 * 1024;
+// 2026-12-28 owner-approved headroom for #1851 and harness folders (#1862, #1865) with main at 919.6 KiB gzip.
+const maxStartupJsGzipBytes = 940 * 1024;
 const maxStartupCssBytes = 476 * 1024;
 
 /** @internal Follow eager imports only, from app entries or explicitly selected features. */
