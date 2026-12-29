@@ -84,6 +84,9 @@ test("a new host's shelves are read at once on its own connection, counted and n
     count: 2,
     unavailable: null,
     names: ["deploy notes.md", "runbook.md"],
+    // By path, so a machine's runtimes count a shared file once; never
+    // published (only the section's count and names are).
+    files: ["notes/deploy notes.md", "a/b/runbook.md"],
   });
   // No browser: nothing more is read.
   expect(h.scheduler.delays()).toEqual([]);

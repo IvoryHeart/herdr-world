@@ -284,13 +284,58 @@ export type TownSectionCounts = ReadonlyMap<
     not_read?: string | null;
     /** The names kept ready for search, as last read. */
     names?: readonly string[];
+    /**
+     * The files counted, by path: a machine's runtimes that found the same
+     * file count it once in the Library's section.
+     */
+    files?: readonly string[];
   }
 >;
 
 /**
+ * One machine's Library over its live runtimes' current reads: every file
+ * they found, a file two of them found counted once, with all their names.
+ * The runtime that found the most stands for it; it is as old as its oldest
+ * read and unavailable only when no read of it succeeded. Null while fewer
+ * than two runtimes have a count (the section shows its one runtime).
+ */
+function libraryOfMachine(
+  ids: readonly string[],
+  counts: TownSectionCounts,
+): SectionRead | null {
+  const read = ids.flatMap((id) => {
+    const count = counts.get(id);
+    return count && count.as_of !== null && count.count !== null
+      ? [{ id, ...count, as_of: count.as_of, count: count.count }]
+      : [];
+  });
+  if (read.length < 2) return null;
+  read.sort((a, b) => b.count - a.count);
+  const first = read[0]!;
+  const files = new Set<string>();
+  let unlisted = 0;
+  for (const each of read)
+    if (each.files) for (const path of each.files) files.add(path);
+    else unlisted += each.count;
+  const fine = read.find((each) => !each.unavailable);
+  return {
+    connection_id: first.id,
+    generation: first.generation,
+    as_of: Math.min(...read.map((each) => each.as_of)),
+    reading: false,
+    unavailable: fine ? null : (first.unavailable ?? null),
+    not_read: null,
+    count: files.size + unlisted,
+    needs_you: 0,
+    names: townSectionNames(read.flatMap((each) => each.names ?? [])),
+  };
+}
+
+/**
  * The Library's, Observatory's and Apartments' sections. Each host shows
- * its first current connection World has counts for (the Library: the one
- * with the most). A host World keeps no
+ * its first current connection World has counts for; the Library counts
+ * the files every live runtime on the machine found, each file once
+ * (#1919). A host World keeps no
  * counts for yet (the Library reads a host's shelves when its section opens)
  * is live with no count, as long as one of its connections is current.
  */
@@ -316,19 +361,15 @@ export function placeSectionsOf(
         count.generation === generation)
     );
   };
-  // A host's runtimes read its shelves from the agents each one runs, so
-  // the Library shows the live runtime that found the most (#1919).
-  const most = (ids: readonly string[]) =>
-    place === "library"
-      ? [...ids].sort(
-          (a, b) => (counts.get(b)?.count ?? -1) - (counts.get(a)?.count ?? -1),
-        )
-      : ids;
   return hostSections(place, grouping, connections, colours, (ids) => {
-    const id =
-      most(
-        ids.filter((each) => isCurrent(each) && !current.get(each)?.stale),
-      )[0] ?? ids.find((each) => isCurrent(each));
+    const live = ids.filter(
+      (each) => isCurrent(each) && !current.get(each)?.stale,
+    );
+    // A machine's runtimes each read its shelves from the agents they run,
+    // so the Library counts what all of them found (#1919).
+    const machine = place === "library" ? libraryOfMachine(live, counts) : null;
+    if (machine) return machine;
+    const id = live[0] ?? ids.find((each) => isCurrent(each));
     const counted = id === undefined ? undefined : counts.get(id);
     if (id !== undefined && counted)
       return {

@@ -2,6 +2,7 @@ import {
   type TownSectionCounts,
   townSectionNames,
 } from "../../../shared/townSections";
+import { MEMORY_LIMITS } from "../../../shared/memory";
 import type { Scheduler } from "../service/ports";
 
 /**
@@ -24,6 +25,8 @@ type Entry = {
   generation: number;
   count: number | null;
   names: string[];
+  /** The files counted, by path (bounded by MEMORY_LIMITS.entries). */
+  files: string[];
   /** When World last tried to read this host: schedules the next read. */
   readAt: number;
   /** When the count and names shown were read (published as as_of). */
@@ -116,6 +119,7 @@ export class MemoryWatch {
               count: entry.count,
               unavailable: entry.unavailable,
               names: entry.names,
+              files: entry.files,
             }
           : // The first read of this generation is under way.
             {
@@ -233,11 +237,15 @@ export class MemoryWatch {
                   names: townSectionNames(
                     shelves.entries.map((entry) => shelfName(entry.path)),
                   ),
+                  files: shelves.entries
+                    .slice(0, MEMORY_LIMITS.entries)
+                    .map((entry) => entry.path),
                   unavailable: null,
                 }
               : {
                   count: null,
                   names: [],
+                  files: [],
                   unavailable: "World keeps no Library here.",
                 };
           } catch (error) {
@@ -247,6 +255,7 @@ export class MemoryWatch {
             next = {
               count: before?.count ?? null,
               names: before?.names ?? [],
+              files: before?.files ?? [],
               unavailable:
                 `World could not read this host's memory files: ${message}`.slice(
                   0,
@@ -261,6 +270,7 @@ export class MemoryWatch {
             JSON.stringify([
               entry?.count ?? null,
               entry?.names ?? [],
+              entry?.files ?? [],
               entry?.unavailable ?? null,
             ]);
           if (!before || shown(next) !== shown(before)) changed = true;

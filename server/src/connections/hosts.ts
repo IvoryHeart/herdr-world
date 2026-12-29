@@ -36,8 +36,11 @@ export function defaultHostLabel(target: HostTarget): string {
 }
 
 /**
- * The names the user gave hosts, by each runtime connection on them: what
- * every view calls such a machine (shared/hostGrouping.ts).
+ * The names hosts go by, by each runtime connection on them: what every
+ * view calls such a machine (shared/hostGrouping.ts). A remote host goes by
+ * its catalogue name, the SSH destination until the user names it, never by
+ * a runtime's own label ("Herdr TUI"); this computer keeps its runtimes'
+ * name until the user names it.
  */
 export function hostNames(
   hosts: readonly Pick<
@@ -47,7 +50,11 @@ export function hostNames(
 ): Map<string, string> {
   return new Map(
     hosts
-      .filter((host) => host.label && host.label !== defaultHostLabel(host))
+      .filter(
+        (host) =>
+          host.label &&
+          (host.type === "ssh" || host.label !== defaultHostLabel(host)),
+      )
       .flatMap((host) => host.connection_ids.map((id) => [id, host.label])),
   );
 }

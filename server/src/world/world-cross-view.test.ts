@@ -1800,63 +1800,66 @@ test("grouping: two runtimes on one machine and a second machine are 2 hosts eve
   }
 });
 
-test("grouping: a host the user named shows that name in Town, its sections, the Hosts control and the CLI", async () => {
-  const world = service({
-    ...twoMachines,
-    harnesses: true,
-    hosts: [
-      // The default names (this computer, an SSH destination) are no names.
-      {
-        label: "This computer",
-        type: "local",
-        connection_ids: ["tui", "core"],
-      },
-      {
-        label: "Build Box",
-        type: "ssh",
-        ssh_destination: "dev.example.test",
-        connection_ids: ["box"],
-      },
-    ],
-  });
-  const replicas = [browser(world.reply), browser(world.reply)];
-  await Promise.all(replicas.map((replica) => replica.refresh()));
-  for (const replica of replicas) {
-    const grouping = replica.get().hostGrouping!;
-    expect(grouping.hosts.map(({ key, label }) => [key, label])).toEqual([
-      ["local", "Laptop"],
-      ["ssh:dev.example.test", "Build Box"],
-    ]);
-    // Its runtime keeps its own name.
-    expect(grouping.hosts[1]!.members[0]!.label).toBe("Box");
-    // Town's building sign.
-    const office = projectWorldOffice(
-      readWorldObject(replica.get().connections),
-      0,
-    );
-    const town = createTownBuildings()(office, grouping);
-    expect(
-      town.hosts.find((host) => host.connectionId === "box")!.displayLabel,
-    ).toBe("Build Box");
-    // Library, Observatory, University and Apartments sections.
-    const sections = (replica.get().sections ?? []).filter(
-      (section) => section.host === "ssh:dev.example.test",
-    );
-    expect(sections.length).toBeGreaterThan(0);
-    expect(new Set(sections.map((section) => section.label))).toEqual(
-      new Set(["Build Box"]),
-    );
-    // The Hosts control's machine row.
-    const catalogued = worldHosts({
-      connections: twoMachines.catalogue,
-      coreConnections: twoMachines.core as never,
+// A remote host goes by its catalogue name: the one the user gave it, else
+// its SSH destination; never its runtime's own label (#1919 R7).
+for (const name of ["Build Box", "dev.example.test"])
+  test(`grouping: a remote host called ${name} shows that name in Town, its sections, the Hosts control and the CLI`, async () => {
+    const world = service({
+      ...twoMachines,
+      harnesses: true,
+      hosts: [
+        // This computer's default name leaves it its runtimes' name.
+        {
+          label: "This computer",
+          type: "local",
+          connection_ids: ["tui", "core"],
+        },
+        {
+          label: name,
+          type: "ssh",
+          ssh_destination: "dev.example.test",
+          connection_ids: ["box"],
+        },
+      ],
     });
-    expect(hostGroupRows(catalogued, grouping).map((row) => row.label)).toEqual(
-      ["Laptop", "Build Box"],
-    );
-  }
-  expect(await world.cli(["ls"])).toContain("\nBuild Box\n");
-});
+    const replicas = [browser(world.reply), browser(world.reply)];
+    await Promise.all(replicas.map((replica) => replica.refresh()));
+    for (const replica of replicas) {
+      const grouping = replica.get().hostGrouping!;
+      expect(grouping.hosts.map(({ key, label }) => [key, label])).toEqual([
+        ["local", "Laptop"],
+        ["ssh:dev.example.test", name],
+      ]);
+      // Its runtime keeps its own name.
+      expect(grouping.hosts[1]!.members[0]!.label).toBe("Box");
+      // Town's building sign.
+      const office = projectWorldOffice(
+        readWorldObject(replica.get().connections),
+        0,
+      );
+      const town = createTownBuildings()(office, grouping);
+      expect(
+        town.hosts.find((host) => host.connectionId === "box")!.displayLabel,
+      ).toBe(name);
+      // Library, Observatory, University and Apartments sections.
+      const sections = (replica.get().sections ?? []).filter(
+        (section) => section.host === "ssh:dev.example.test",
+      );
+      expect(sections.length).toBeGreaterThan(0);
+      expect(new Set(sections.map((section) => section.label))).toEqual(
+        new Set([name]),
+      );
+      // The Hosts control's machine row.
+      const catalogued = worldHosts({
+        connections: twoMachines.catalogue,
+        coreConnections: twoMachines.core as never,
+      });
+      expect(
+        hostGroupRows(catalogued, grouping).map((row) => row.label),
+      ).toEqual(["Laptop", name]);
+    }
+    expect(await world.cli(["ls"])).toContain(`\n${name}\n`);
+  });
 
 // Fact 2. agents (world-agent-identity task 6.1): one record per agent, in
 // the same reply and revision as the terminal rows it sits in.
@@ -4103,10 +4106,14 @@ test("sections: each host's Library, Observatory and Apartments counts are its o
       }),
       async shelves(target) {
         return {
+          // The laptop's two runtimes run agents in different projects
+          // that share one file: its Library counts each file once (#1919).
           entries:
             target.connection_id === "box"
               ? [{ path: "notes/deploy notes.md" }]
-              : [{ path: "a.md" }, { path: "b.md" }, { path: "c.md" }],
+              : target.connection_id === "core"
+                ? [{ path: "b.md" }, { path: "c.md" }]
+                : [{ path: "a.md" }, { path: "b.md" }],
         };
       },
       usage: {
