@@ -19,10 +19,8 @@
 - `server/src/features/integrations/`
 - `server/src/integrations/http.ts`
 - `server/src/integrations/registry.ts`
-- `server/src/vault/` (`vault.ts`: the one vault, key place, cross-process lock, migration, status; `keychain.ts`: keychain backends whose probes never prompt; `vault-watch.ts`: the status World publishes as `vault` in `world.snapshot`)
-- `shared/worldVault.ts` (the published vault status and its parser)
-- `server/src/config/session-secret.ts`, `server/src/notifications/web-push.ts` (the session signing secret and the Web Push private key in the vault)
-- `web/src/world/vaultStatusControl.ts` (the Vault tab reads the World replica's `vault`; installed by `web/src/world/worldCommands.ts`)
+- `server/src/vault/` (`vault.ts`: the one vault, key place, cross-process lock, migration, status; `keychain.ts`: probes that never prompt; `vault-watch.ts`: `vault` in `world.snapshot`), `shared/worldVault.ts`; session and Web Push keys: `server/src/config/session-secret.ts`, `server/src/notifications/web-push.ts`
+- `web/src/world/vaultStatusControl.ts` (the Vault tab reads the replica's `vault`; installed by `web/src/world/worldCommands.ts`)
 - `scripts/vault-legacy.fixture.ts` (an older data folder for trying the migration)
 - `web/src/components/IntegrationsSettings.tsx`
 - `server/src/cli/integration.ts`
@@ -35,10 +33,7 @@
 - `server/src/features/integrations/register.test.ts`
 - `server/src/features/integrations/rpc.test.ts`
 - `server/src/integrations/registry.test.ts`
-- `server/src/vault/vault.test.ts`
-- `server/src/vault/keychain.test.ts` (fake helpers; never the real keychain)
-- `server/src/vault/vault-watch.test.ts`
-- `server/src/world/world-cross-view.test.ts` (every browser shows the one published vault)
+- `server/src/vault/vault.test.ts`, `vault-watch.test.ts`, `keychain.test.ts` (fake helpers; never the real keychain); `server/src/world/world-cross-view.test.ts` (one published vault)
 - `server/src/config/session-secret.test.ts`, `server/src/notifications/web-push.test.ts`, `server/src/cli/push.test.ts`
 - `scripts/vault-legacy-fixture.test.ts`
 - `web/src/configuration.browser.tsx`
