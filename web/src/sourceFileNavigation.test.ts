@@ -356,6 +356,10 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     const reads = calls.length;
     await act(async () => navigate?.("missing.md", "/project/demo/src"));
     failed("File not found: missing.md");
+    // Only the first line names the path that Files shows and Copy writes.
+    expect((selection as Selection | null)?.error?.split("\n")[0]).toBe(
+      "File not found: missing.md",
+    );
     expect((selection as Selection | null)?.error).toContain("src/missing.md");
     expect((selection as Selection | null)?.error).toContain(
       "/project/start/missing.md",

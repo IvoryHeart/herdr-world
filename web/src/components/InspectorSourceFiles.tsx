@@ -189,7 +189,7 @@ export function InspectorSourceFiles({
           ...pendingSelection(link),
           loading: false,
           unopened: true,
-          error: `File not found: ${parsed.path}. Looked for ${tried.join(", ")}.`,
+          error: `File not found: ${parsed.path}\nLooked for ${tried.join(", ")}.`,
         });
       });
   };
