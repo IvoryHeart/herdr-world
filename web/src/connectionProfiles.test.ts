@@ -8,6 +8,7 @@ import {
   connectionTypeLabel,
   localConnectionProfilePayload,
   reconnectConnectionProfile,
+  tryConnectionNow,
   selectConnectionProfile,
   sshConnectionProfilePayload,
   suggestConnectionId,
@@ -233,7 +234,26 @@ describe("local connection profile presentation", () => {
       canConnect: false,
       canDisconnect: true,
       canReconnect: false,
+      canTryNow: true,
     });
+    // An errored host is retried at once by Reconnect, not Connect (#1869).
+    expect(
+      connectionProfileCapabilities(connection({ state: "error" })),
+    ).toMatchObject({ canConnect: false, canTryNow: true });
+    expect(
+      connectionProfileCapabilities(connection({ state: "ready" })),
+    ).toMatchObject({ canReconnect: true, canTryNow: false });
+  });
+
+  test("Reconnect on a down host tries it now through World (#1869)", async () => {
+    const calls: string[] = [];
+    await tryConnectionNow({
+      connectionId: "alpha",
+      call: async (method, params) => {
+        calls.push(`${method}:${params.id}`);
+      },
+    });
+    expect(calls).toEqual(["connections.reconnect_host:alpha"]);
   });
 
   test("switches immediately and never switches back after async connect", async () => {

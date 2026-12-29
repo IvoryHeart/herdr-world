@@ -7,6 +7,13 @@ separately installed [`herdrdev/herdr`](https://github.com/herdrdev/herdr) runti
 The local HTTPS credential checks are derived from [Roamgate #648](https://github.com/powerfooI/roamgate/pull/648)
 (`ea6b24414cf3cc815e2bbca8bb5727838afa6c52`). This selective port keeps the Bun service.
 
+The built-in usage price list (`server/src/usage/prices-builtin.json`) is
+derived from [LiteLLM](https://github.com/BerriAI/litellm)'s MIT-licensed
+`model_prices_and_context_window.json` (main, downloaded 29 December 2026; Git
+blob `c43f7304edcd2e89414100f7f82961f8460623fc`), converted by
+`scripts/usage-prices-builtin.ts`. World's optional daily price download reads
+the same file.
+
 Current synchronization points:
 
 - Roamgate source: main after v0.8.15,

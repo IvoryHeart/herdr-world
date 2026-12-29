@@ -3,6 +3,7 @@ import type { PublishedNetworkAccess } from "../../../shared/networkAccess";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
+import type { UsagePriceStatus } from "../../../shared/usagePrices";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import {
   unreachedAuthority,
@@ -175,6 +176,8 @@ export type WorldRuntimeState = {
   shares?: unknown[];
   /** "Let devices on my network connect" as World published it (shared/networkAccess.ts). */
   networkAccess?: PublishedNetworkAccess;
+  /** What usage estimates are priced with (shared/usagePrices.ts). */
+  usagePrices?: UsagePriceStatus;
   error: string | null;
 };
 

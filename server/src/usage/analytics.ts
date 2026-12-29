@@ -564,6 +564,7 @@ export class WorldUsageAnalyticsService {
       limits: usage.limits.filter((l) =>
         inConnectionScope(query, l.connection_id, l.connection_generation),
       ),
+      ...(usage.prices ? { prices: usage.prices } : {}),
       // World's one at-work count over the hosts this read covers.
       at_work: publishedAtWork(
         (usage.at_work ?? [])

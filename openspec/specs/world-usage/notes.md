@@ -2,7 +2,8 @@
 
 [Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md),
 [account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md)
-and [remote runtime read delta](../../changes/usage-remote-runtime-read/specs/world-usage/spec.md).
+[remote runtime read delta](../../changes/usage-remote-runtime-read/specs/world-usage/spec.md)
+and [price list delta](../../changes/usage-price-list/specs/world-usage/spec.md).
 Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-usage/spec.md): limits through the host's own World where one runs there, and opaque account ids.
 
 **Surfaces:**
@@ -21,6 +22,25 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
   `world.usage.get` through it in `web/src/world/town/townPlaceUsage.ts`, with no
   cache of their own)
 - `server/src/usage/analytics.ts`
+- Prices (#1890): `server/src/usage/price-book.ts` (`UsagePriceBook`: the
+  built-in list `prices-builtin.json`, the opt-in daily download kept in
+  `usage-prices.json`, your own rates from World setting `usagePriceRates` or
+  the older `custom.world_usage_prices_v1`, and the status), `price-list.ts`
+  (the fixed LiteLLM URL, limits and converter), `totals.ts`
+  (`estimateUsage`: own rates, then the list), `shared/usagePrices.ts`
+  (rates, settings, name lookup, `usagePriceText`, the subscriber note) and
+  `scripts/usage-prices-builtin.ts` (regenerates the built-in list). World
+  publishes the status as `usage_prices` (`server/src/service/world-commands.ts`)
+  and on the usage read (`prices`); the settings change through
+  `server/src/world/setting-commands.ts`. Views: City hall's caveat and Price
+  settings button (`web/src/world/town/TownExpenseBoards.tsx`,
+  `townPriceCaveat` in `townExpenses.ts`), Settings → Integrations → Usage
+  prices (`web/src/world/usage/UsagePricesPage.tsx`,
+  `usagePriceCommands.ts`, `usagePrices.settings.tsx`) and the CLI's
+  `Prices:` line (`server/src/features/usage/cli.ts`). Tests:
+  `server/src/usage/price-book.test.ts`, the "usage prices" case in
+  `server/src/world/world-cross-view.test.ts`,
+  `web/src/world/usage/usagePrices.test.tsx`.
 - `shared/usageComputers.ts` combines the usage service's deduplicated
   rollups by published host for Town and Board. It sums current readings
   before rounding and keeps a missing price unknown for the whole computer.

@@ -286,3 +286,8 @@
 .keyboard-open .world-zen-search.is-phone {
   display: none;
 }
+
+/* A reconnecting host's notice under its row (#1869). */
+.world-view-picker-hosts .host-connection-notice {
+  margin: 0 12px;
+}

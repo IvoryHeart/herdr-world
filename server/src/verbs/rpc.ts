@@ -7,6 +7,12 @@ import {
   AGENT_ORDER_SETTING_KEY,
 } from "../../../shared/worldAgentOrder";
 import { WORLD_ACTIONS } from "../../../shared/worldActions";
+import {
+  USAGE_OWN_RATES_LIMIT,
+  USAGE_PRICE_RATES_SETTING_KEY,
+  USAGE_PRICE_REFRESH_SETTING_KEY,
+  USAGE_RATE_MAX,
+} from "../../../shared/usagePrices";
 import { declare, object, policies, text } from "./declaration";
 import { rpcInput, rpcOutput } from "./rpc-contracts";
 import { WORLD_COMMAND_LIMITS } from "../world/commands";
@@ -27,6 +33,21 @@ const agentOrder = Type.Array(
   Type.String({ minLength: 1, maxLength: AGENT_ORDER_LIMITS.ref }),
   { maxItems: AGENT_ORDER_LIMITS.entries },
 );
+/** Your own usage prices: USD per million tokens by model (shared/usagePrices.ts). */
+const usageRate = Type.Number({ minimum: 0, maximum: USAGE_RATE_MAX });
+const usagePriceRates = object({
+  models: Type.Record(
+    Type.String({ minLength: 1, maxLength: 160 }),
+    object({
+      input: usageRate,
+      output: usageRate,
+      cache_read: usageRate,
+      cache_write: usageRate,
+    }),
+    { maxProperties: USAGE_OWN_RATES_LIMIT },
+  ),
+});
+const usagePriceRefresh = Type.Union([Type.Literal("on"), Type.Literal("off")]);
 
 const browser = policies({ browser: "allow" });
 const rpc = (
@@ -166,6 +187,8 @@ export const rpcVerbs = [
   rpc("connections.connect_host", "reconcilable", "world"),
   rpc("connections.discover_host", "reconcilable", "world"),
   rpc("connections.disconnect_host", "reconcilable", "world"),
+  // Reconnect now with the backoff reset (#1869): a host or connection ID.
+  rpc("connections.reconnect_host", "reconcilable", "world"),
   rpc("connections.remove_host", "reconcilable", "world"),
   rpc("connections.host_integrations", "read", "world"),
   // Testing switch: the in-process herdr-core stand-in (start/kill/remove).
@@ -728,6 +751,27 @@ export const rpcVerbs = [
         field: Type.Literal("value"),
         expected: Type.Union([Type.Boolean(), Type.Null()]),
         value: Type.Boolean(),
+      }),
+      // World settings: your own usage prices and the daily price download.
+      object({
+        id: text,
+        entity: object({
+          kind: Type.Literal("setting"),
+          key: Type.Literal(USAGE_PRICE_RATES_SETTING_KEY),
+        }),
+        field: Type.Literal("value"),
+        expected: Type.Union([usagePriceRates, Type.Null()]),
+        value: usagePriceRates,
+      }),
+      object({
+        id: text,
+        entity: object({
+          kind: Type.Literal("setting"),
+          key: Type.Literal(USAGE_PRICE_REFRESH_SETTING_KEY),
+        }),
+        field: Type.Literal("value"),
+        expected: Type.Union([usagePriceRefresh, Type.Null()]),
+        value: usagePriceRefresh,
       }),
       // Teach a skill at another harness (agent-university D12).
       object({

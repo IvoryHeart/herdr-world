@@ -12,6 +12,8 @@ import {
   usageRoleLabel,
 } from "../../../../shared/usageDerived";
 import { usageLimitText } from "../../../../shared/usageLimitText";
+import { USAGE_SUBSCRIBER_NOTE } from "../../../../shared/usageHarnesses";
+import { usagePriceText } from "../../../../shared/usagePrices";
 import { CliError } from "../../world/world-cli-errors";
 import type { FeatureCli } from "../cli-contract";
 import { usageKey } from "./register";
@@ -85,6 +87,13 @@ function usageHuman(result: unknown) {
         .map(([harness, count]) => `${harnessName(harness)} ${count}`)
         .join(", ") || "none"
     }`,
+    // The same price status City hall and Settings show.
+    ...(usage.prices
+      ? [
+          `Prices: ${usagePriceText(usage.prices)}`,
+          `Estimated USD: ${USAGE_SUBSCRIBER_NOTE}`,
+        ]
+      : []),
     ...(usage.limits ?? []).map((limit) => usageLimitText(limit, time)),
     ...(usage.paces ?? []).map(
       (p) =>

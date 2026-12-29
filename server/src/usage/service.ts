@@ -13,7 +13,7 @@ import type { ConnectionStatus } from "../connections/types";
 import type { WorldSnapshotResult } from "../world/snapshot";
 import type { OfficeObservabilitySnapshot } from "../world/observability";
 import type { RuntimeUsage } from "./host";
-import { estimateUsage, parseUsagePrices, tokenTotal } from "./totals";
+import { estimateUsage, tokenTotal, type UsagePrices } from "./totals";
 import { usageDigest } from "./host";
 import { USAGE_TOKEN_HARNESSES } from "../../../shared/usageHarnesses";
 import { joinUsageSpans } from "../../../shared/usageSpans";
@@ -111,7 +111,8 @@ type Options = {
     readyRuntimeLease(id: string): Lease | null;
   };
   topology(): Promise<WorldSnapshotResult>;
-  prices(): Promise<unknown>;
+  /** The price book's table and status (price-book.ts). */
+  prices(): Promise<UsagePrices | null>;
   telemetry(): Promise<OfficeObservabilitySnapshot>;
   now(): number;
   scheduler: Scheduler;
@@ -576,7 +577,8 @@ export class WorldUsageService {
     }
     // Background failures must not become unhandled promises or raw-error logs.
     void refresh.catch(() => {});
-    const table = parseUsagePrices(await this.options.prices());
+    const prices = await this.options.prices();
+    const table = prices?.table ?? null;
     const telemetry = await this.options.telemetry();
     let entities: UsageEntity[] = [];
     const deduplication = new Map<string, string>();
@@ -857,6 +859,7 @@ export class WorldUsageService {
       entities,
       sources,
       price_table_version: table?.version ?? null,
+      ...(prices?.status ? { prices: prices.status } : {}),
       ...summarizeUsage(entities),
       ...(kind === "7d"
         ? {

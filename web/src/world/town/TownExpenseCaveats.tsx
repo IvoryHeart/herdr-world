@@ -13,10 +13,13 @@ export function TownExpenseCaveats({
   caveats,
   hosts = [],
   className = "town-expenses-notes",
+  action,
 }: {
   caveats: readonly TownExpenseCaveat[];
   hosts?: readonly { id: string; label: string; detail: string }[];
   className?: string;
+  /** A button under the explanations, as City hall's Price settings. */
+  action?: { label: string; run: () => void };
 }) {
   const [mode, setMode] = useState<"preview" | "pinned" | null>(null);
   if (!caveats.length && !hosts.length) return null;
@@ -85,6 +88,15 @@ export function TownExpenseCaveats({
             </div>
           ))}
         </dl>
+        {action ? (
+          <button
+            type="button"
+            className="town-expenses-action"
+            onClick={action.run}
+          >
+            {action.label}
+          </button>
+        ) : null}
       </PopoverContent>
     </Popover>
   );

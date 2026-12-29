@@ -8,7 +8,7 @@
   white-space: normal;
   pointer-events: auto;
 }
-.connection-recovery button {
+.connection-recovery > button {
   min-height: 40px;
   min-width: 88px;
   padding: 6px 10px;
@@ -19,17 +19,26 @@
   border-radius: 6px;
   cursor: pointer;
 }
-.connection-recovery button:disabled {
+.connection-recovery > button:disabled {
   cursor: wait;
 }
-.connection-recovery small {
+.connection-recovery > small {
   flex-basis: 100%;
 }
 .town-building-layer[data-stale="true"] .town-building-sign strong,
 .town-reception[data-stale="true"] {
   border-color: #879092;
 }
-.town-building-sign .connection-recovery span {
+.town-building-sign .connection-recovery > span {
   white-space: normal;
   background: none;
+}
+/* The one connection-state notice (#1869) inside a Town sign or Board zone. */
+.connection-recovery > .host-connection-notice {
+  margin: 0;
+}
+.town-building-sign .connection-recovery:has(> .host-connection-notice),
+.town-reception .connection-recovery:has(> .host-connection-notice) {
+  border-radius: 8px;
+  background: rgba(14, 17, 24, 0.9);
 }

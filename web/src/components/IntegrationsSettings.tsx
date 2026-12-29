@@ -270,7 +270,15 @@ function runtimeAction(entry: IntegrationEntry): Action | null {
   const connection = entry.connection;
   if (!connection) return null;
   const { lifecycle } = connection;
-  if (lifecycle === "disconnected" || lifecycle === "error")
+  if (lifecycle === "error")
+    // Try it now and reset the backoff (#1869).
+    return {
+      label: "Reconnect",
+      run: () =>
+        bridge.call("connections.reconnect_host", { id: connection.id }),
+      done: `Reconnecting ${entry.label}.`,
+    };
+  if (lifecycle === "disconnected")
     return {
       label: "Connect",
       run: () => bridge.call("connections.connect", { id: connection.id }),
