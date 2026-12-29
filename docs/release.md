@@ -43,9 +43,11 @@ the pinned release-please CLI's `release-pr` command. Automation never creates t
 These are the only owner steps. There are no run IDs, receipts, authorization
 inputs or copied values. GitHub generates release notes; release-please
 produces the release PR's changelog.
-For 0.4.0, replace its generated entries with the [curated stable changelog](changelog/v0.4.0.md)
-covering all changes since 0.3.7; do not append the old fragments. Use the
-[release notes](releases/v0.4.0.md) for the GitHub release.
+For each stable release since 0.4.0, replace its generated entries with the curated
+changelog in `docs/changelog/vX.Y.Z.md` covering all changes since the previous
+stable release, and use `docs/releases/vX.Y.Z.md` for the GitHub release. For 0.4.1:
+[changelog](changelog/v0.4.1.md) and [release notes](releases/v0.4.1.md). The curated
+notes consume any leftover `changes/*.md` fragments, and the same PR deletes them.
 
 For `vX.Y.Z-rc.N`, GitHub marks a prerelease, npm uses `next`, and Homebrew uses
 `herdr-world-rc`; stable Latest stays unchanged. Rehearse with `0.3.8-rc.1`.
