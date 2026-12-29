@@ -174,6 +174,7 @@ function metrics(facts: Fact[]): UsageAnalyticsMetrics {
         ? priced.reduce((s, r) => s + r.estimated_cost_usd!, 0)
         : null,
     ),
+    unpriced_records: usage.length - priced.length,
     prs_opened: prs("opened"),
     prs_merged: prs("merged"),
   };

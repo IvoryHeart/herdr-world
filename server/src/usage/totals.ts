@@ -100,8 +100,9 @@ export function usageTotal(entities: UsageEntity[]): UsageTotal {
     else priced += e.estimated_cost_usd;
   }
   total.total_tokens = tokenTotal(total.tokens);
-  if (total.records > 0 && total.unpriced_records === 0)
-    total.estimated_cost_usd = priced;
+  // The priced rows' estimate; `unpriced_records` says it leaves some out,
+  // and every view and the CLI say "some models unpriced" with it (#1918).
+  if (total.records > total.unpriced_records) total.estimated_cost_usd = priced;
   return total;
 }
 

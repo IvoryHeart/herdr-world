@@ -6,6 +6,7 @@ import { townUsageFixture, usageFixture } from "../testing/usageFixture";
 import {
   townCityExpenses,
   townCaveatLine,
+  townCostText,
   townCoverageCaveats,
   townExpenseText,
   townHostExpenses,
@@ -15,6 +16,7 @@ import {
 import { type WorldRuntimeState, worldRuntimeStore } from "../runtimeStore";
 import type { UsagePriceStatus } from "../../../../shared/usagePrices";
 import { TownCityBillboard, TownReceptionExpenses } from "./TownExpenseBoards";
+import { boardTotalText } from "../board/boardFactsText";
 import { TOWN_CITY_BOARD_GAP } from "./townCenter";
 import {
   TOWN_USAGE_MAX_AGE_MS,
@@ -169,7 +171,8 @@ test("a null cost stays null and says why; it is never $0", () => {
     "gamma",
   ]);
 
-  // A table without one of the models: the total is unpriced, not partial.
+  // A table without one of the models: the estimate covers the priced
+  // model and says some are unpriced, as the usage CLI does (#1918).
   const partlyPriced = usageFixture({
     rows: [
       { connection: "studio", workspace: "alpha", input: 10_000 },
@@ -184,11 +187,24 @@ test("a null cost stays null and says why; it is never $0", () => {
   });
   const host = townHostExpenses(ready(partlyPriced), "studio");
   if (host.status !== "ready") throw new Error(host.status);
-  expect(host.total.costUsd).toBeNull();
+  const priced = partlyPriced.entities.find(
+    (entity) => entity.estimated_cost_usd !== null,
+  )!.estimated_cost_usd!;
+  expect(priced).toBeGreaterThan(0);
+  expect(partlyPriced.total.estimated_cost_usd).toBeCloseTo(priced);
+  expect(partlyPriced.total.unpriced_records).toBe(1);
+  expect(host.total.costUsd).toBeCloseTo(priced);
   expect(host.total.price).toBe("unpriced");
   expect(townExpenseText(host.total)).toBe(
-    "151.7k tokens · some models unpriced",
+    `151.7k tokens · ${townUsd(priced)} est., some models unpriced`,
   );
+  // The city, the Board's host line and the Hosts panel say the same.
+  const partCity = townCityExpenses(ready(partlyPriced));
+  if (partCity.status !== "ready") throw new Error(partCity.status);
+  expect(townCostText(partCity.total)).toBe(
+    `${townUsd(priced)} est., some models unpriced`,
+  );
+  expect(boardTotalText(host)).toBe(townCostText(host.total)!);
 });
 
 test("missing, partial and failed reads say so instead of zero", () => {
