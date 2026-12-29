@@ -14,7 +14,7 @@
 
 - `server/src/agent/harness-folders.ts`, `server/src/memory/adapters.ts`, `server/src/memory/engine.ts` and `server/src/memory/files.ts` consider all detected user configurations, including native profiles. The Library groups shared project files by path.
 
-- `server/src/memory/`
+- `server/src/memory/`; projects come from `server/src/world/projects.ts` (with `server/src/world/project-identity.ts`)
 - `server/src/features/memory/` owns construction, RPC handlers and shared RPC/CLI verb declarations; the CLI resolves its service by typed feature key. Memory has no background lifecycle hooks.
 - `web/src/world/memory/`
 - `web/src/world/memory/memoryModel.ts` (an agent's label is its pane's published World `name`, else its pane ID), `web/src/world/memory/memoryTargets.ts`
@@ -118,7 +118,9 @@ isolated synthetic fixture for sharing, old memory, CRUD, refusals and limits.
   underneath and closes only through Close (the shared in-place `stepTo(0)`).
 - The **circulation desk** holds search and the project chips (the first
   five, then **More projects**; **All** shows every one). A chip narrows the
-  readers, cases and lines to that project.
+  readers, cases and lines to that project. A project is World's
+  (`server/src/world/projects.ts`): the agent's own folder's repository, its
+  worktrees included, else the plain folder; never the room's name.
 - The **Reading room** has one table per project, the most recently active
   project first, each reader most recently active first. Every reader is
   listed; a table's art draws at most 12 lamps. A name tag shows the reader's

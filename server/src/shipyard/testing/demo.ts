@@ -62,7 +62,15 @@ export async function demoShipyard(scenario: (typeof SHIPYARD_DEMOS)[number]) {
         : fixture.run(argv, timeout),
     source: () => ({ enabled: true, generation: 0 }),
     projects: async () => ({
-      projects: [{ repo: "example-org/widgets", name: "widgets", rooms: 1 }],
+      projects: [
+        {
+          repo: "example-org/widgets",
+          name: "widgets",
+          rooms: 1,
+          within: null,
+          problem: null,
+        },
+      ],
       pending: 0,
       omitted: 0,
     }),

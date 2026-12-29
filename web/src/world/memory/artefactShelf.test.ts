@@ -9,6 +9,7 @@ import {
 import {
   artefactMaker,
   artefactProject,
+  artefactProjects,
   artefactReadable,
   madeSummary,
   readerArtefacts,
@@ -50,18 +51,27 @@ const shelf = artefactFixtureShelf(host(), Date.parse("2026-01-02T00:00:00Z"));
 const titles = (list: readonly { title: string }[]) =>
   list.map((one) => one.title);
 
-test("readers pick an agent's or a room's artefacts, everything by default", () => {
+/** World's catalog: which project each room and agent works in. */
+const projects = artefactProjects({
+  agents: [
+    { id: "p3", project_id: "docs", harness: "codex", path: "/srv/docs" },
+  ],
+  projects: [
+    { id: "web", label: "web-app", path: "/srv/web" },
+    { id: "docs", label: "docs-site", path: "/srv/docs" },
+  ],
+  room_projects: { w1: "web", w2: "web" },
+});
+
+test("readers pick an agent's or a project's artefacts, everything by default", () => {
   const list = shelf.artefacts;
-  expect(readerArtefacts(list, { kind: "all" })).toHaveLength(5);
-  expect(titles(readerArtefacts(list, { kind: "agent", id: "p3" }))).toEqual([
-    "docs.example.com/guide",
-    "draft-plan.md",
-  ]);
-  expect(titles(readerArtefacts(list, { kind: "project", id: "w1" }))).toEqual([
-    "release-report.md",
-    "example/web-app#12",
-    "architecture.png",
-  ]);
+  expect(readerArtefacts(list, { kind: "all" }, projects)).toHaveLength(5);
+  expect(
+    titles(readerArtefacts(list, { kind: "agent", id: "p3" }, projects)),
+  ).toEqual(["docs.example.com/guide", "draft-plan.md"]);
+  expect(
+    titles(readerArtefacts(list, { kind: "project", id: "web" }, projects)),
+  ).toEqual(["release-report.md", "example/web-app#12", "architecture.png"]);
 });
 
 test("the maker is World's name, a gone agent's name as it was, or the harness", () => {
@@ -74,9 +84,8 @@ test("the maker is World's name, a gone agent's name as it was, or the harness",
 test("search matches every word over title, kind, maker, project and place", () => {
   const list = shelf.artefacts;
   const names = { "w1:p1": "builder" };
-  const project = (id: string | null) => (id === "w2" ? "docs-site" : null);
   const find = (query: string) =>
-    titles(searchArtefacts(list, query, names, project));
+    titles(searchArtefacts(list, query, names, projects));
   expect(find("release")).toEqual(["release-report.md"]);
   expect(find("REPORT builder")).toEqual(["release-report.md"]);
   expect(find("docs-site")).toEqual([
@@ -89,20 +98,26 @@ test("search matches every word over title, kind, maker, project and place", () 
   expect(find("   ")).toEqual([]);
 });
 
-test("a gone maker's room is found by its name now, else as it was kept", () => {
-  const gone = shelf.artefacts[shelf.artefacts.length - 1]!;
-  const moved = {
-    ...gone,
-    made_by: { ...gone.made_by, workspace_id: null },
-    where: { type: "file" as const, path: "/srv/example/diagram.png" },
-    gone_room: "Project Alpha",
-  };
-  const rooms = (id: string | null) => (id === "w1" ? "Renamed room" : null);
-  expect(artefactProject(gone, rooms)).toBe("Renamed room");
-  expect(artefactProject(moved, rooms)).toBe("Project Alpha");
-  expect(titles(searchArtefacts([moved], "project alpha", {}, rooms))).toEqual([
-    "architecture.png",
-  ]);
+test("a maker's own project comes before its room's; a gone maker has its room's", () => {
+  const made = (
+    pane_id: string,
+    workspace_id: string | null,
+    gone = false,
+  ) => ({
+    ...shelf.artefacts[0]!,
+    made_by: { ...shelf.artefacts[0]!.made_by, pane_id, workspace_id },
+    gone_maker: gone ? "old-writer" : null,
+    gone_room: gone ? "Old room" : null,
+  });
+  expect(artefactProject(made("p3", "w2"), projects)).toBe("docs-site");
+  expect(artefactProject(made("p3", "w2", true), projects)).toBe("web-app");
+  expect(artefactProject(made("p9", null, true), projects)).toBe("Old room");
+  // A host whose memory is not read has only its rooms' names.
+  const rooms = artefactProjects(null, { w1: "Room one" });
+  expect(artefactProject(made("p1", "w1"), rooms)).toBe("Room one");
+  expect(
+    titles(searchArtefacts([made("p9", null, true)], "old room", {}, rooms)),
+  ).toEqual(["release-report.md"]);
 });
 
 test("a Made summary counts and names the latest two", () => {

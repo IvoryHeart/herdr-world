@@ -17,6 +17,10 @@ export const SHIPYARD_LIMITS = {
   prsPerCommit: 5,
   instances: 64,
   refreshMs: 60_000,
+  /** A repository with no published release is read again this seldom. */
+  unreleasedRefreshMs: 30 * 60_000,
+  /** How often GitHub is asked which open repositories have releases. */
+  releasedRefreshMs: 5 * 60_000,
   forcedRefreshMs: 5_000,
   deadlineMs: 60_000,
   requestMs: 10_000,
@@ -137,22 +141,53 @@ export type ShipyardSnapshot = {
   limits: typeof SHIPYARD_LIMITS;
 };
 /**
- * A project open in a current runtime: one or more rooms or spaces on one
- * folder or Git checkout. `repo` is its GitHub repository, or null when the
- * folder has none (not a checkout, no GitHub remote, or unreadable).
+ * Why an open project has no GitHub repository, in one plain line, with the
+ * room it is open in so a view can take the user there.
+ */
+export type ShipyardProblem = {
+  kind:
+    | "folder_missing"
+    | "not_git"
+    | "no_github"
+    | "git_missing"
+    | "unreadable";
+  reason: string;
+  /** The first room open on it, as `herdr-world open` targets a room. */
+  room: {
+    connection_id: string;
+    generation: number;
+    workspace_id: string;
+    /** World's published name for it. */
+    name: string;
+  } | null;
+};
+/**
+ * A project open in a current runtime: a GitHub repository some room's
+ * folder is a checkout of, or holds directly inside it. A folder that
+ * resolves to none is a project with `repo` null and its `problem`.
  */
 export type ShipyardProject = {
   repo: string | null;
-  /** The repository's name, or the checkout folder's name without one. */
+  /** The repository's name, or the folder's name without one. */
   name: string;
-  /** Rooms and spaces open on it, across runtimes. */
+  /** Rooms and spaces open on it, or on the folder holding it. */
   rooms: number;
+  /** The open folder holding it, or null when a room is open on it. */
+  within: string | null;
+  problem: ShipyardProblem | null;
 };
 export type ShipyardCatalog = {
   observedAt: number;
   /** The GitHub repositories of the open projects, one each, sorted. */
   repositories: string[];
-  /** Every open project read, with or without a GitHub remote. */
+  /**
+   * Those GitHub lists a release for: only these can have a lane, so clients
+   * read only their pipelines (and the one the user chose).
+   */
+  released: string[];
+  /** Whether GitHub is still being asked for `released`; ask again shortly. */
+  releasedPending: boolean;
+  /** Every open project read; one without a repository says its problem. */
   projects: ShipyardProject[];
   /** Open folders still being read; ask again shortly. */
   pending: number;

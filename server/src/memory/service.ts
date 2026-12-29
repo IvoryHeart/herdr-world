@@ -27,6 +27,8 @@ import {
 } from "./adapters";
 import type { MemoryHost } from "./host";
 import { memoryLoadEvidence } from "./load-evidence";
+import { folderProject, type WorldProject } from "../world/project-identity";
+import type { WorldProjects } from "../world/projects";
 
 export type MemoryLease = {
   generation: number;
@@ -85,6 +87,9 @@ export function memoryTarget(params: Record<string, unknown>): MemoryTarget {
 }
 
 /** No persisted content cache. Every call resolves the exact live owner anew. */
+/** Holds every folder when no caller reads projects: no limit leaves one out. */
+const UNNAMED_PROJECT: WorldProject = { id: "all", name: "", path: "" };
+
 export class MemoryService {
   private tails = new Map<string, Promise<unknown>>();
   private active = 0;
@@ -94,6 +99,8 @@ export class MemoryService {
       now?(): number;
       /** Apartments residents (past readers); none when Apartments is off. */
       residents?(): readonly MemoryResident[];
+      /** World's project finder; without it each folder is its own project. */
+      projects?: Pick<WorldProjects, "of">;
     },
   ) {}
 
@@ -101,6 +108,8 @@ export class MemoryService {
     action: MemoryAction,
     params: Record<string, unknown>,
     recheck: () => void = () => {},
+    /** `projects: false`: a list whose projects nobody reads (a count). */
+    options: { projects?: boolean } = {},
   ): Promise<unknown> {
     if (!MEMORY_ACTIONS.includes(action))
       throw new MemoryError("invalid", "Unknown memory action");
@@ -144,7 +153,12 @@ export class MemoryService {
       );
     this.active++;
     try {
-      const execute = () => this.execute(action, params, where, recheck);
+      // Finding projects asks the host's Git, so only a list that shows them
+      // and a filter by one do it; a file is found by its agents' folders.
+      const named =
+        params.project_id !== undefined ||
+        (action === "list" && options.projects !== false);
+      const execute = () => this.execute(action, params, where, recheck, named);
       if (!mutation) return await execute();
       const previous = this.tails.get(where.connection_id) ?? Promise.resolve();
       const result = previous.catch(() => {}).then(execute);
@@ -165,6 +179,7 @@ export class MemoryService {
     params: Record<string, unknown>,
     where: MemoryTarget,
     recheck: () => void,
+    named: boolean,
   ) {
     let lease: MemoryLease | null;
     try {
@@ -205,60 +220,100 @@ export class MemoryService {
     current();
     const workspaceRows = workspaceResult.workspaces ?? [];
     const paneRows = paneResult.panes ?? [];
-    let truncated =
-      workspaceRows.length > MEMORY_LIMITS.projects ||
-      paneRows.length > MEMORY_LIMITS.agents;
-    const projects: MemoryProject[] = workspaceRows
-      .slice(0, MEMORY_LIMITS.projects)
-      .flatMap((row) => {
-        const pane = paneRows.find(
-          (pane) =>
-            pane.workspace_id === row.workspace_id &&
-            (absolute(pane.foreground_cwd) || absolute(pane.cwd)),
-        );
-        const root =
-          row.worktree?.checkout_path ||
+    // Where each room and agent works; a room without a folder of its own
+    // takes its first terminal's.
+    const folder = (value: unknown) =>
+      absolute(value) ? path.normalize(value.replace(/\\/g, "/")) : null;
+    const rooms = new Map<string, string>();
+    for (const row of workspaceRows) {
+      if (typeof row.workspace_id !== "string") continue;
+      const pane = paneRows.find(
+        (pane) =>
+          pane.workspace_id === row.workspace_id &&
+          (absolute(pane.foreground_cwd) || absolute(pane.cwd)),
+      );
+      const root = folder(
+        row.worktree?.checkout_path ||
           row.cwd ||
           pane?.foreground_cwd ||
-          pane?.cwd;
-        return typeof row.workspace_id === "string" && absolute(root)
-          ? [
-              {
-                id: row.workspace_id,
-                label: String(row.label ?? row.name ?? row.workspace_id).slice(
-                  0,
-                  200,
-                ),
-                path: path.normalize(root.replace(/\\/g, "/")),
-              },
-            ]
-          : [];
-      });
-    const agents: MemoryAgent[] = paneRows
-      .slice(0, MEMORY_LIMITS.agents)
-      .flatMap((row) => {
-        const project = projects.find(
-          (project) => project.id === row.workspace_id,
-        );
-        const cwd = row.foreground_cwd || row.cwd || project?.path;
-        const id = row.pane_id ?? row.terminal_id;
-        return project && typeof id === "string" && absolute(cwd)
-          ? [
-              {
-                id,
-                project_id: project.id,
-                path: path.normalize(cwd.replace(/\\/g, "/")),
-                harness:
-                  harnessName(
-                    row.agent_type ?? row.agent ?? row.harness ?? row.app,
-                  ) ?? harnessOfArgv(row.command ?? row.argv),
-              },
-            ]
-          : [];
-      });
+          pane?.cwd,
+      );
+      if (root) rooms.set(row.workspace_id, root);
+    }
+    const seated = paneRows.slice(0, MEMORY_LIMITS.agents).flatMap((row) => {
+      const id = row.pane_id ?? row.terminal_id;
+      const cwd = folder(
+        row.foreground_cwd || row.cwd || rooms.get(String(row.workspace_id)),
+      );
+      return typeof id === "string" && cwd
+        ? [
+            {
+              id,
+              workspace: row.workspace_id,
+              path: cwd,
+              harness:
+                harnessName(
+                  row.agent_type ?? row.agent ?? row.harness ?? row.app,
+                ) ?? harnessOfArgv(row.command ?? row.argv),
+            },
+          ]
+        : [];
+    });
+    // The project each works in, as World names it for every view: the
+    // agent's own folder decides, not the room it sits in.
+    const folders = [
+      ...new Set([...seated.map((agent) => agent.path), ...rooms.values()]),
+    ];
+    const found = named
+      ? await this.deps.projects?.of(
+          where.connection_id,
+          captured.generation,
+          folders,
+        )
+      : undefined;
+    current();
+    const projectOf = (at: string) =>
+      named ? (found?.get(at) ?? folderProject(at)) : UNNAMED_PROJECT;
+    const projects: MemoryProject[] = [];
+    const projectIds = new Map<string, string>();
+    let truncated = paneRows.length > MEMORY_LIMITS.agents;
+    for (const at of folders) {
+      const { id, name, path } = projectOf(at);
+      if (!projects.some((project) => project.id === id)) {
+        if (projects.length >= MEMORY_LIMITS.projects) {
+          truncated = true;
+          continue;
+        }
+        projects.push({ id, label: name.slice(0, 200), path });
+      }
+      projectIds.set(at, id);
+    }
+    const agents: MemoryAgent[] = seated.flatMap(({ id, path, harness }) => {
+      const project = projectIds.get(path);
+      return project ? [{ id, project_id: project, path, harness }] : [];
+    });
+    const room_projects = Object.fromEntries(
+      [...rooms].flatMap(([id, at]) => {
+        const project = projectIds.get(at);
+        return project ? [[id, project]] : [];
+      }),
+    );
+    const inRoom = new Set(
+      seated
+        .filter((agent) => agent.workspace === params.workspace_id)
+        .map((agent) => agent.id),
+    );
     if (
       params.workspace_id !== undefined &&
-      !projects.some((project) => project.id === params.workspace_id)
+      !rooms.has(String(params.workspace_id))
+    )
+      throw new MemoryError(
+        "not_found",
+        "Room is not in current bounded topology",
+      );
+    if (
+      params.project_id !== undefined &&
+      !projects.some((project) => project.id === params.project_id)
     )
       throw new MemoryError(
         "not_found",
@@ -274,12 +329,7 @@ export class MemoryService {
       );
     const env = await run<HostEnvironment>({
       action: "environment",
-      paths: [
-        ...new Set([
-          ...projects.map((p) => p.path),
-          ...agents.map((a) => a.path),
-        ]),
-      ],
+      paths: folders,
     });
     const all = memorySources(projects, agents, env);
     // Links are followed only inside these projects (engine.ts).
@@ -292,7 +342,9 @@ export class MemoryService {
       .filter(
         (source) =>
           (params.workspace_id === undefined ||
-            source.project_ids.includes(String(params.workspace_id))) &&
+            source.agent_ids.some((id) => inRoom.has(id))) &&
+          (params.project_id === undefined ||
+            source.project_ids.includes(String(params.project_id))) &&
           (params.agent_id === undefined ||
             source.agent_ids.includes(String(params.agent_id))) &&
           (params.harness === undefined ||
@@ -343,6 +395,7 @@ export class MemoryService {
         ...where,
         observed_at: now,
         projects,
+        room_projects,
         agents,
         sources,
         entries,

@@ -134,7 +134,8 @@ describe("memory on its real owning filesystem", () => {
     const source = result.sources.find((s) => s.path === memory)!;
     expect(source).toMatchObject({
       state: "available",
-      project_ids: ["w1", "w2"],
+      // Two rooms on one folder are one project, never one each.
+      project_ids: [`folder:${f.repo}`],
       agent_ids: ["p1", "p2"],
     });
     expect(
@@ -270,7 +271,10 @@ describe("memory on its real owning filesystem", () => {
     ]);
     expect(catalog.past_readers.map((r) => r.id)).toEqual(["gone", "porter"]);
     const porter = catalog.past_readers.find((r) => r.id === "porter")!;
-    expect(porter).toMatchObject({ harness: "claude", project_id: "w1" });
+    expect(porter).toMatchObject({
+      harness: "claude",
+      project_id: `folder:${f.repo}`,
+    });
     const scopes = (ids: string[]) =>
       ids.map((id) => catalog.sources.find((s) => s.id === id)!.scope);
     // The user's, its project's and that project's subagent memory.
@@ -537,6 +541,91 @@ describe("memory on its real owning filesystem", () => {
         path: "invalid.md",
       }),
     ).rejects.toMatchObject({ code: "refused" });
+  });
+
+  test("an agent's project is its own folder's, as World finds it; the room only filters", async () => {
+    const f = fixture();
+    const other = join(f.root, "other");
+    mkdirSync(join(other, ".git"), { recursive: true });
+    f.write(join(other, "AGENTS.md"), "Other");
+    f.write(join(f.repo, "CLAUDE.md"), "Project");
+    f.operations.listTerminals = async () => ({
+      panes: [
+        { pane_id: "p1", workspace_id: "w1", cwd: f.repo, agent: "claude" },
+        // Sits in the first room, works in another repository.
+        { pane_id: "p2", workspace_id: "w1", cwd: other, agent: "codex" },
+      ],
+    });
+    const asked: unknown[] = [];
+    const lease = {
+      generation: 3,
+      isCurrent: () => true,
+      runtime: { operations: f.operations, memoryHost: f.host },
+    };
+    const service = new MemoryService({
+      lease: () => lease,
+      projects: {
+        of: async (connection, generation, paths) => {
+          asked.push([connection, generation, [...paths].sort()]);
+          return new Map(
+            paths.map((path) => [
+              path,
+              path === other
+                ? { id: "github:example-org/gears", name: "gears", path }
+                : { id: "github:example-org/widgets", name: "widgets", path },
+            ]),
+          );
+        },
+      },
+    });
+    const list = (filter: object = {}) =>
+      service.call("list", {
+        ...f.target,
+        ...filter,
+      }) as Promise<MemoryCatalog>;
+    const catalog = await list();
+    expect(asked).toEqual([["box", 3, [other, f.repo].sort()]]);
+    expect(catalog.projects.map((p) => [p.id, p.label])).toEqual([
+      ["github:example-org/widgets", "widgets"],
+      ["github:example-org/gears", "gears"],
+    ]);
+    expect(catalog.agents.map((a) => [a.id, a.project_id])).toEqual([
+      ["p1", "github:example-org/widgets"],
+      ["p2", "github:example-org/gears"],
+    ]);
+    expect(catalog.room_projects).toEqual({
+      w1: "github:example-org/widgets",
+      w2: "github:example-org/widgets",
+    });
+    // Each agent's own folder's instructions, in its own project.
+    const paths = (one: MemoryCatalog) => one.sources.map((s) => s.path);
+    const gears = await list({ project_id: "github:example-org/gears" });
+    expect(paths(gears)).toContain(join(other, "AGENTS.md"));
+    expect(paths(gears)).not.toContain(join(f.repo, "CLAUDE.md"));
+    // A room's filter is what its agents read; no agent, nothing.
+    expect(paths(await list({ workspace_id: "w1" }))).toEqual(paths(catalog));
+    expect(paths(await list({ workspace_id: "w2" }))).toEqual([]);
+    await expect(list({ workspace_id: "w9" })).rejects.toThrow("Room is not");
+    await expect(list({ project_id: "w1" })).rejects.toThrow("Project is not");
+    // A count, a search and a file ask the host for no projects.
+    asked.length = 0;
+    const counted = (await service.call("list", f.target, undefined, {
+      projects: false,
+    })) as MemoryCatalog;
+    const ids = (one: MemoryCatalog) => one.entries.map((entry) => entry.id);
+    expect(ids(counted)).toEqual(ids(catalog));
+    await service.call("search", { ...f.target, query: "Other" });
+    const book = gears.sources.find(
+      (s) => s.path === join(other, "AGENTS.md"),
+    )!;
+    expect(
+      await service.call("read", {
+        ...f.target,
+        source_id: book.id,
+        path: "AGENTS.md",
+      }),
+    ).toMatchObject({ content: "Other" });
+    expect(asked).toEqual([]);
   });
 
   test("user-configured Claude memory and worktrees use the same project source", async () => {

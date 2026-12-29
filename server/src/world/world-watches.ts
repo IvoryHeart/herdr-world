@@ -55,6 +55,8 @@ export function watchWorld<
             call(
               action: "list",
               params: Record<string, unknown>,
+              recheck: undefined,
+              options: { projects: false },
             ): Promise<unknown>;
           };
         }
@@ -102,10 +104,16 @@ export function watchWorld<
     async list(target) {
       const memory = deps.features?.()?.get(memoryKey);
       if (!memory) return null;
-      return (await memory.call("list", {
-        connection_id: target.connection_id,
-        connection_generation: target.generation,
-      })) as MemoryShelves;
+      return (await memory.call(
+        "list",
+        {
+          connection_id: target.connection_id,
+          connection_generation: target.generation,
+        },
+        undefined,
+        // Only the count and file names are published: no project lookups.
+        { projects: false },
+      )) as MemoryShelves;
     },
     publish: deps.publish,
   });

@@ -13,7 +13,11 @@ import {
   requestArtefactShelf,
   useArtefactShelves,
 } from "./artefactShelfClient";
-import { readerArtefacts, searchArtefacts } from "./artefactShelfModel";
+import {
+  artefactProjects,
+  readerArtefacts,
+  searchArtefacts,
+} from "./artefactShelfModel";
 import {
   hostHasMemory,
   libraryHosts,
@@ -153,18 +157,30 @@ export function useLibrary(request: MemoryLibraryRequest, active = true) {
   // the testing switch maps any agent to its first one. One that made things
   // on this host's shelf stays (#1327), so it is kept until the shelf is read.
   const shelfStatus = host ? artefactShelfState(host)?.status : "none";
+  const projects = useMemo(
+    () => artefactProjects(catalog, host?.rooms),
+    [catalog, host?.rooms],
+  );
   const shelfRead =
     shelfStatus === "ready" ||
     shelfStatus === "failed" ||
     shelfStatus === "none";
   useEffect(() => {
     if (reader.kind === "all" || !shelfRead) return;
-    if (readerArtefacts(shelf?.artefacts ?? [], reader).length) return;
+    if (readerArtefacts(shelf?.artefacts ?? [], reader, projects).length)
+      return;
     if (!hasMemory) {
       setReader(ALL_READERS);
       return;
     }
     if (!catalog) return;
+    // Opened on a room: its project, which other rooms may share.
+    const own =
+      reader.kind === "project" ? catalog.room_projects[reader.id] : undefined;
+    if (own && own !== reader.id) {
+      setReader({ kind: "project", id: own });
+      return;
+    }
     const known =
       reader.kind === "project"
         ? catalog.agents.some(
@@ -180,7 +196,7 @@ export function useLibrary(request: MemoryLibraryRequest, active = true) {
         ? { kind: "agent", id: first.id }
         : ALL_READERS,
     );
-  }, [catalog, reader, shelf, shelfRead, hasMemory]);
+  }, [catalog, reader, shelf, shelfRead, hasMemory, projects]);
 
   // A book whose file left the catalog (deleted elsewhere) closes.
   const live = useMemo(() => {
@@ -198,19 +214,14 @@ export function useLibrary(request: MemoryLibraryRequest, active = true) {
     void requestArtefactShelf(host, { force: true });
   };
   const reading = (hasMemory ? state?.status : shelfStatus) === "loading";
-  // World's room name; the catalog's label only for a project World no
-  // longer has (a past reader's, say).
-  const project = (id: string | null) =>
-    id === null
-      ? null
-      : (host?.rooms?.[id] ??
-        catalog?.projects.find((p) => p.id === id)?.label ??
-        null);
-  const shelved = readerArtefacts(shelf?.artefacts ?? [], reader);
+  // A project's name is World's (server/src/world/projects.ts), not a room's.
+  const project = (id: string) =>
+    catalog?.projects.find((p) => p.id === id)?.label ?? null;
+  const shelved = readerArtefacts(shelf?.artefacts ?? [], reader, projects);
   const madeMatches =
     madeFound === null
       ? []
-      : searchArtefacts(shelved, madeFound, host?.names, project);
+      : searchArtefacts(shelved, madeFound, host?.names, projects);
   // The agents reading here that the settled search names: however many
   // read here, any one is found by its name, harness or project.
   const agentMatches =
@@ -265,7 +276,7 @@ export function useLibrary(request: MemoryLibraryRequest, active = true) {
         reader.kind === "agent"
           ? { agent_id: reader.id }
           : reader.kind === "project"
-            ? { workspace_id: reader.id }
+            ? { project_id: reader.id }
             : {};
       setSearching(true);
       memoryClient()
@@ -365,6 +376,7 @@ export function useLibrary(request: MemoryLibraryRequest, active = true) {
     refresh,
     reading,
     project,
+    projects,
     chooseHost,
     apply,
   };

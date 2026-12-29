@@ -35,7 +35,7 @@ afterAll(() => setMemoryFixtureForTests(undefined));
 const source = (id: string) => catalog.sources.find((s) => s.id === id)!;
 
 test("readers: each agent that reads memory sits at its project's table", () => {
-  const seats = hallReaders(catalog, {}, {}, {});
+  const seats = hallReaders(catalog, {}, {});
   expect(seats.map((seat) => seat.agent.id)).toEqual([
     "w1:p1",
     "p2",
@@ -68,18 +68,12 @@ test("shells read nothing and never sit", () => {
     ],
   };
   expect(
-    hallReaders(withShell, {}, {}, { t9: 9 }).map((seat) => seat.agent.id),
+    hallReaders(withShell, {}, { t9: 9 }).map((seat) => seat.agent.id),
   ).not.toContain("t9");
 });
 
 test("cases go yours, projects, agents; instructions first, the index first", () => {
-  const cases = hallCases(
-    catalog,
-    hallReaders(catalog, {}, {}, {}),
-    {},
-    "h",
-    "all",
-  );
+  const cases = hallCases(catalog, hallReaders(catalog, {}, {}), "h", "all");
   expect(cases.map((c) => c.title)).toEqual([
     "Yours",
     "web-app",
@@ -103,7 +97,7 @@ test("cases go yours, projects, agents; instructions first, the index first", ()
 });
 
 test("a reader reads only its shelves; a project shows only its own cases", () => {
-  const docs = hallReaders(catalog, {}, {}, {}).find((r) => r.id === "p3")!;
+  const docs = hallReaders(catalog, {}, {}).find((r) => r.id === "p3")!;
   const read = LIBRARY_KINDS.flatMap((kind) =>
     hallReads(catalog, docs, kind).map((item) => item.source.id),
   );
@@ -113,13 +107,7 @@ test("a reader reads only its shelves; a project shows only its own cases", () =
     "fx-docs-agents",
     "fx-docs-memory",
   ]);
-  const web = hallCases(
-    catalog,
-    hallReaders(catalog, {}, {}, {}),
-    {},
-    "h",
-    "w1",
-  );
+  const web = hallCases(catalog, hallReaders(catalog, {}, {}), "h", "w1");
   expect(
     web
       .filter((c) => c.id !== "yours")
@@ -135,7 +123,7 @@ test("a reader reads only its shelves; a project shows only its own cases", () =
 });
 
 test("an agent's load: start, when needed and skipped by its harness", () => {
-  const seats = hallReaders(catalog, {}, {}, {});
+  const seats = hallReaders(catalog, {}, {});
   const reads = (id: string) =>
     LIBRARY_KINDS.flatMap((kind) =>
       hallReads(catalog, seats.find((r) => r.id === id)!, kind),
@@ -303,7 +291,7 @@ test("unsupported-only projects and unsupported agents have no seat or bookcase"
     ],
   };
   const activity = { plain: 9, p4: 9 };
-  const seats = hallReaders(unsupported, {}, {}, activity);
+  const seats = hallReaders(unsupported, {}, activity);
   expect(seats.some((seat) => ["p4", "plain"].includes(seat.agent.id))).toBe(
     false,
   );
@@ -313,7 +301,7 @@ test("unsupported-only projects and unsupported agents have no seat or bookcase"
 });
 
 test("OpenCode fixture describes project and user instructions loaded at start", () => {
-  const opencode = hallReaders(catalog, {}, {}, {}).find((r) => r.id === "p5")!;
+  const opencode = hallReaders(catalog, {}, {}).find((r) => r.id === "p5")!;
   const reads = LIBRARY_KINDS.flatMap((kind) =>
     hallReads(catalog, opencode, kind),
   );

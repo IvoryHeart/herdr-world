@@ -62,11 +62,15 @@ afterEach(() => {
 });
 
 describe("shipyard store", () => {
-  test("reads the catalog, then every suggested repository, the chosen first", async () => {
+  test("reads the catalog, then every repository with a release, the chosen first", async () => {
     const calls = service();
     await shipyardStore.read();
-    const repos = shipyardFixtureCatalog("ready", NOW).repositories;
+    const { released: repos, repositories } = shipyardFixtureCatalog(
+      "ready",
+      NOW,
+    );
     expect(repos[0]).toBe(FIXTURE_REPO);
+    expect(repos.length).toBeLessThan(repositories.length);
     expect(calls).toEqual([
       { path: "/api/world/shipyard", method: "GET" },
       ...repos.map((repo) => ({
@@ -79,6 +83,44 @@ describe("shipyard store", () => {
     expect(state.snapshot?.repo).toBe(FIXTURE_REPO);
     expect(Object.keys(state.snapshots).sort()).toEqual([...repos].sort());
     expect(state.error).toBeNull();
+  });
+
+  test("the default is the first with a release, once GitHub has said; a choice stays", async () => {
+    let released: string[] = [];
+    const calls: string[] = [];
+    const answer = () => ({
+      ...shipyardFixtureCatalog("ready", NOW),
+      repositories: ["example-org/a", "example-org/b"],
+      released,
+      releasedPending: !released.length,
+    });
+    shipyardStore.useFetch(async (input) => {
+      const url = new URL(String(input), "http://fixture.invalid");
+      const repo = url.searchParams.get("repo");
+      calls.push(repo ?? "catalog");
+      return Response.json(
+        repo ? shipyardFixtureSnapshot("ready", NOW, repo) : answer(),
+      );
+    });
+    await shipyardStore.read();
+    expect(shipyardStore.state().repo).toBe("example-org/a");
+    released = ["example-org/b"];
+    await shipyardStore.read();
+    expect(shipyardStore.state().repo).toBe("example-org/b");
+    await shipyardStore.choose("example-org/a");
+    await shipyardStore.read();
+    expect(shipyardStore.state().repo).toBe("example-org/a");
+  });
+
+  test("Retry asks World for the unresolved folders again, then reads the catalog", async () => {
+    const calls = service();
+    await shipyardStore.read();
+    calls.length = 0;
+    await shipyardStore.retryProjects();
+    expect(calls.slice(0, 2)).toEqual([
+      { path: "/api/world/shipyard/refresh", method: "POST" },
+      { path: "/api/world/shipyard", method: "GET" },
+    ]);
   });
 
   test("a lane whose read fails keeps its last answer; the chosen one decides", async () => {

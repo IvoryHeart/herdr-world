@@ -18,8 +18,8 @@ import {
  * - (none) or `ready`: passing main, four changes waiting, five releases
  *   (one a prerelease), three running Worlds (one stopped reporting). Three
  *   open projects with releases, each a lane in Town, a fourth with none
- *   yet (example-org/notes), which has no lane, and a fifth with no GitHub
- *   remote (scratch-notes), listed as such in the Releases tab.
+ *   yet (example-org/notes), which has no lane, and a fifth whose folder
+ *   could not be read (scratch-notes), marked red with Retry.
  * - `failing`: main's latest checks failed.
  * - `stale`: GitHub's last refresh failed; the old pipeline stays, labelled.
  * - `limited`: more changes than one read proves; the list is partial.
@@ -129,7 +129,7 @@ export const FIXTURE_REPOS = [
   "example-org/flywheels",
   "example-org/bearings",
 ] as const;
-/** An open project whose checkout has no GitHub remote. */
+/** An open project whose folder World could not read. */
 export const FIXTURE_LOCAL_PROJECT = "scratch-notes";
 /** `many`: open folders past the limit, which World did not read. */
 export const FIXTURE_OMITTED = 3;
@@ -253,6 +253,11 @@ export function shipyardFixtureCatalog(
   return {
     observedAt: now,
     repositories,
+    released:
+      mode === "off"
+        ? []
+        : repositories.filter((repo) => repo !== FIXTURE_UNRELEASED),
+    releasedPending: false,
     projects:
       mode === "empty"
         ? []
@@ -261,8 +266,20 @@ export function shipyardFixtureCatalog(
               repo,
               name: repo.slice(repo.indexOf("/") + 1),
               rooms: 1,
+              within: repo === FIXTURE_UNRELEASED ? "workbench" : null,
+              problem: null,
             })),
-            { repo: null, name: FIXTURE_LOCAL_PROJECT, rooms: 1 },
+            {
+              repo: null,
+              name: FIXTURE_LOCAL_PROJECT,
+              rooms: 1,
+              within: null,
+              problem: {
+                kind: "unreadable",
+                reason: "World could not read its folder.",
+                room: null,
+              },
+            },
           ],
     pending: 0,
     omitted: mode === "many" ? FIXTURE_OMITTED : 0,

@@ -8,8 +8,8 @@ import {
   type ShipyardWindow,
 } from "../../../shared/shipyard";
 import type { RunProcess } from "../sources/github";
-import { readShipyardGitHub } from "./github";
-import type { OpenProjects } from "./projects";
+import { readReleasedRepositories, readShipyardGitHub } from "./github";
+import type { OpenProjects } from "../world/projects";
 
 type Entry = {
   data: ShipyardPipeline | null;
@@ -21,12 +21,18 @@ type Entry = {
 export type ShipyardServiceOptions = {
   run: RunProcess;
   source(): { enabled: boolean; generation: number };
-  /** The projects open in World's runtimes: the catalog's lanes (#1226). */
-  projects(): Promise<OpenProjects>;
+  /**
+   * The projects open in World's runtimes (#1226), from World's one project
+   * finder; `retry` reads the unresolved ones again.
+   */
+  projects(retry?: boolean): Promise<OpenProjects>;
   instances(): ShipyardWindow<ShipyardInstance>;
   now?: () => number;
   waitMs?: number;
 };
+
+/** Repositories whose release answer is held, in memory only. */
+const RELEASED_HELD = 4_096;
 
 export class ShipyardService {
   #cache = new Map<string, Entry>();
@@ -34,6 +40,10 @@ export class ShipyardService {
   #reads = new Map<string, Promise<void>>();
   #running = 0;
   #queue: (() => void)[] = [];
+  /** Whether GitHub lists a release, by repository, and when it said so. */
+  #released = new Map<string, { at: number; has: boolean }>();
+  #releasedFailedAt = Number.NEGATIVE_INFINITY;
+  #releasedRead: Promise<void> | null = null;
   #generation: number | null = null;
   #closed = false;
   #now: () => number;
@@ -45,6 +55,9 @@ export class ShipyardService {
     if (source.generation !== this.#generation || !source.enabled) {
       this.#generation = source.generation;
       this.#cache.clear();
+      this.#released.clear();
+      this.#releasedFailedAt = Number.NEGATIVE_INFINITY;
+      this.#releasedRead = null;
     }
     return source;
   }
@@ -52,20 +65,97 @@ export class ShipyardService {
    * The open projects, one per GitHub repository, every one of them: a
    * folder past the limit is counted in `omitted`, never dropped silently.
    */
-  async catalog(): Promise<ShipyardCatalog> {
-    const open = await this.options.projects();
+  async catalog(retry = false): Promise<ShipyardCatalog> {
+    const open = await this.options.projects(retry);
     const repositories = new Set<string>();
     for (const project of open.projects)
       if (project.repo) repositories.add(shipyardRepository(project.repo));
+    const names = [...repositories].sort();
+    await this.#askReleased(names);
     return {
       observedAt: this.#now(),
-      repositories: [...repositories].sort(),
+      repositories: names,
+      released: names.filter((repo) => this.#released.get(repo)?.has),
+      releasedPending:
+        this.#releasedRead !== null &&
+        names.some((repo) => !this.#released.has(repo)),
       projects: open.projects,
       pending: open.pending,
       omitted: open.omitted,
       instances: this.options.instances(),
       limits: L,
     };
+  }
+  /**
+   * Ask GitHub which repositories have releases when some are new or their
+   * answer is old, in one shared read. Waits only for new ones.
+   */
+  async #askReleased(repositories: readonly string[]) {
+    const source = this.#source();
+    if (!source.enabled || this.#closed) return;
+    const now = this.#now();
+    const unknown = repositories.some((repo) => !this.#released.has(repo));
+    const due = repositories.filter((repo) => {
+      const known = this.#released.get(repo);
+      return !known || now - known.at >= L.releasedRefreshMs;
+    });
+    if (
+      !this.#releasedRead &&
+      due.length &&
+      now - this.#releasedFailedAt >= L.refreshMs
+    ) {
+      const { generation } = source;
+      const task: Promise<void> = readReleasedRepositories(
+        this.options.run,
+        due,
+      ).then((answer) => {
+        const current = this.#source();
+        if (
+          this.#closed ||
+          !current.enabled ||
+          current.generation !== generation ||
+          this.#releasedRead !== task
+        )
+          return;
+        this.#releasedRead = null;
+        if (!answer) {
+          this.#releasedFailedAt = this.#now();
+          return;
+        }
+        for (const [repo, has] of answer) {
+          this.#released.delete(repo);
+          this.#released.set(repo, { at: this.#now(), has });
+        }
+        while (this.#released.size > RELEASED_HELD)
+          this.#released.delete(this.#released.keys().next().value!);
+      });
+      this.#releasedRead = task;
+    }
+    if (unknown && this.#releasedRead) await this.#within(this.#releasedRead);
+  }
+  /** Waits for `task`, at most the service's wait. */
+  async #within(task: Promise<void>) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      task,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, this.options.waitMs ?? L.waitMs);
+      }),
+    ]);
+    clearTimeout(timer);
+  }
+  /**
+   * How long a read stays fresh. A repository whose read lists no release is
+   * read seldom, until GitHub lists one: a folder can hold dozens of them.
+   */
+  #freshFor(repo: string, entry: Entry) {
+    const releases = entry.data?.releases;
+    return entry.state === "fresh" &&
+      releases?.complete &&
+      !releases.items.length &&
+      !this.#released.get(repo)?.has
+      ? L.unreleasedRefreshMs
+      : L.refreshMs;
   }
   async #slot() {
     if (this.#running >= L.concurrentReads)
@@ -111,7 +201,7 @@ export class ShipyardService {
         this.#cache.delete(repo);
         this.#cache.set(repo, entry);
       }
-      const interval = force ? L.forcedRefreshMs : L.refreshMs;
+      const interval = force ? L.forcedRefreshMs : this.#freshFor(repo, entry);
       if (
         !this.#reads.has(repo) &&
         (entry.checkedAt === null || this.#now() - entry.checkedAt >= interval)
@@ -155,16 +245,7 @@ export class ShipyardService {
         });
       }
       const running = this.#reads.get(repo);
-      if (running) {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([
-          running,
-          new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, this.options.waitMs ?? L.waitMs);
-          }),
-        ]);
-        clearTimeout(timer);
-      }
+      if (running) await this.#within(running);
     }
     return this.current(repo);
   }
@@ -177,7 +258,7 @@ export class ShipyardService {
     const stale =
       !!data &&
       (entry?.state !== "fresh" ||
-        this.#now() - entry.lastSuccessAt! >= L.refreshMs);
+        this.#now() - entry.lastSuccessAt! >= this.#freshFor(repo, entry));
     const instances = this.options.instances();
     for (const instance of instances.items) {
       instance.releaseId =
@@ -217,5 +298,6 @@ export class ShipyardService {
   close() {
     this.#closed = true;
     this.#cache.clear();
+    this.#released.clear();
   }
 }

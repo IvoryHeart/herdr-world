@@ -40,7 +40,8 @@ herdr-world memory read --connection CONNECTION_ID --generation GENERATION --sou
 Use the `connection_id` and `connection_generation` from a `current:true` entry
 in `ls`, then a `source.id` and entry `path` from memory list. A workspace's ID
 is the existing World workspace/room ID; an agent's ID is its pane/terminal ID.
-`--workspace ID`, `--agent ID` and `--harness NAME` filter list/search. Harness
+`--workspace ID` (what that room's agents read), `--agent ID` and
+`--harness NAME` filter list/search; RPC callers can also send `project_id`. Harness
 names are listed in `herdr-world memory --help` and the adapter table below.
 Filters preserve the source's full sharing associations within the bounded view.
 
@@ -61,9 +62,13 @@ The error text begins with the memory error code.
 
 ## Discovery and load evidence
 
-Sources come from fresh live workspace/terminal topology. A project's path is
-its checkout/cwd, or its first terminal's cwd when a room has no checkout; each
-agent's own foreground cwd overrides that project's path for its candidates.
+Sources come from fresh live workspace/terminal topology. `projects` come from
+World's one project finder (`server/src/world/projects.ts`), as in Shipyard: a
+repository (`github:<owner/repository>`), its linked worktrees included, or a
+plain folder (`folder:<path>`). An agent's `project_id` is its own foreground
+folder's project, and `room_projects` gives each room's (its checkout/cwd, or
+its first terminal's cwd); two rooms in one repository are one project. Each
+agent's own foreground cwd, not the project's path, decides its candidates.
 Sharing means sources have the same absolute path **on this connection**.
 Source IDs hash that path and are stable across reads; qualify them with the
 connection ID. IDs are not capabilities: each call discovers ownership anew.
@@ -188,14 +193,15 @@ source, including missing sources that can be created):
 ```json
 {
   "connection_id":"box", "connection_generation":7, "observed_at":1800000000000,
-  "projects":[{"id":"w1","label":"Example","path":"/workspace/example"}],
-  "agents":[{"id":"p1","project_id":"w1","harness":"codex","path":"/workspace/example"}],
+  "projects":[{"id":"github:example-org/example","label":"example","path":"/workspace/example"}],
+  "room_projects":{"w1":"github:example-org/example"},
+  "agents":[{"id":"p1","project_id":"github:example-org/example","harness":"codex","path":"/workspace/example"}],
   "sources":[{
     "id":"111111111111111111111111", "harnesses":["codex"],
     "kind":"memory", "scope":"user", "path":"/users/example/.codex/memories",
     "shape":"directory", "load":"on-demand", "description":"Generated v1 recall",
     "details":{"codex":"Generated v1 recall; per-chat controls decide use"},
-    "project_ids":["w1"], "agent_ids":["p1"], "state":"available"
+    "project_ids":["github:example-org/example"], "agent_ids":["p1"], "state":"available"
   }],
   "entries":[{
     "id":"222222222222222222222222", "source_id":"111111111111111111111111",
@@ -209,8 +215,8 @@ source, including missing sources that can be created):
     "files":[{"entry_id":"222222222222222222222222","kind":"memory","mode":"on-demand"}],
     "missing_source_ids":[]}],
   "fixes":[],
-  "past_readers":[{"id":"r1","name":"porter","harness":"codex","project_id":"w1",
-    "project_label":"Example","moved_out_at":1799990000000,
+  "past_readers":[{"id":"r1","name":"porter","harness":"codex","project_id":"github:example-org/example",
+    "project_label":"example","moved_out_at":1799990000000,
     "source_ids":["111111111111111111111111"]}],
   "warnings":["Candidates are not loaded-context receipts"],
   "truncated":false,
