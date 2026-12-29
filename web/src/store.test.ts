@@ -1218,8 +1218,10 @@ describe("independent qualified operational sessions", () => {
       expect(store.get().notice).toMatchObject({
         kind: "error",
         message: "Room shell unavailable",
+        hostLabel: "Beta",
+        rawDetail: "plugin_not_found: plugin not found",
         detail:
-          "Beta: Herdr Float is not installed on this host. Install it to use Shell.",
+          "Herdr Float is not installed on this host. Install it to use Shell.",
       });
       expect(
         operationalStore({ connectionId: "beta", runtimeGeneration: 1 }).get()

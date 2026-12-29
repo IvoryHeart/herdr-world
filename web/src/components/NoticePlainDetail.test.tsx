@@ -24,6 +24,28 @@ test("a toast shows plain words and keeps the code and host behind Details", () 
   );
 });
 
+test("the room shell explanation keeps the host and original refusal in Details", () => {
+  const html = renderToStaticMarkup(
+    <NoticePlainDetail
+      notice={{
+        kind: "error",
+        message: "Room shell unavailable",
+        detail:
+          "Herdr Float is not installed on this host. Install it to use Shell.",
+        hostLabel: "Beta",
+        rawDetail: "plugin_not_found: plugin not found",
+      }}
+    />,
+  );
+  expect(html).toContain(
+    "<p>Herdr Float is not installed on this host. Install it to use Shell.</p>",
+  );
+  expect(html).toContain("<summary>Details</summary>");
+  expect(html).toContain(
+    "<code>Beta: plugin_not_found: plugin not found</code>",
+  );
+});
+
 test("a plain detail with no host has no Details", () => {
   const html = renderToStaticMarkup(
     <NoticePlainDetail

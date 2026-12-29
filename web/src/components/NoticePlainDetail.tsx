@@ -19,13 +19,12 @@ export default function NoticePlainDetail({ notice }: { notice: Notice }) {
     );
   }
   const plain = plainError(notice.detail ?? "");
-  const raw = notice.hostLabel
-    ? `${notice.hostLabel}: ${notice.detail}`
-    : (notice.detail ?? "");
+  const original = notice.rawDetail ?? notice.detail ?? "";
+  const raw = notice.hostLabel ? `${notice.hostLabel}: ${original}` : original;
   return (
     <>
       <p>{plain.text}</p>
-      {plain.hidden || notice.hostLabel ? (
+      {plain.hidden || notice.hostLabel || notice.rawDetail ? (
         <details className="toast-raw">
           <summary>Details</summary>
           <code>{raw}</code>
