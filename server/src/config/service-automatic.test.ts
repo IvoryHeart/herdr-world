@@ -215,12 +215,12 @@ test.each(["linux", "darwin"])(
       else Reflect.deleteProperty(process.stdout, "isTTY");
     }
     expect(readFileSync(tokenPath, "utf8").trim()).toBe(token);
-    expect(cli.output.join("\n")).toContain(`Token file: ${tokenPath}`);
+    expect(cli.output.join("\n")).toContain(`Recovery key file: ${tokenPath}`);
     expect(cli.output.join("\n")).toContain("Open: http://localhost:45678");
     expect(cli.output.join("\n")).not.toContain(token);
     expect(cli.output.join("\n")).not.toContain("?token=");
     expect(cli.output.join("\n")).toContain(
-      "Run `herdr-world url` in a terminal for a link that signs in.",
+      "Sign in: run `herdr-world open` on this computer, or `herdr-world pair` for a phone.",
     );
     expect(
       cli.commands.some((args) =>

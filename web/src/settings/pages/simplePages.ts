@@ -17,6 +17,14 @@ export const worldNamePage = {
     })),
 };
 
+export const devicesPage = {
+  load: () =>
+    import("../../components/DevicesSettings").then((module) => ({
+      default: ({ focus }: { focus?: string }) =>
+        createElement(module.DevicesSettings, { focus }),
+    })),
+};
+
 export const worktreeCommandPage = {
   load: () =>
     import("../../components/WorktreeCommandSettings").then((module) => ({

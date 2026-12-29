@@ -155,10 +155,11 @@ async function compose(
   });
   const { officeObservability, handleOfficeObservability } =
     await createUsageTelemetry(settings, () => clock.now(), logger);
-  const { auth, update } = createServiceHttpHandlers(
+  const { auth, signIns, network, update } = createServiceHttpHandlers(
     config,
     sessionSecret,
     deps.scheduleProcessExit,
+    { clock, paths, log: (message) => logger.info(message) },
   );
   let connectionRevision = 0;
   let worldIde: IdeService | null = null;
@@ -867,6 +868,8 @@ async function compose(
             clock,
             logger,
             auth,
+            signIns,
+            networkReady: network.ready,
             browsers,
             connectionManager,
             core: coreRpc,
@@ -929,6 +932,7 @@ async function compose(
     async stop(options: { keepListener?: boolean } = {}): Promise<void> {
       stopTask ??= stopService();
       await stopTask;
+      network.stop();
       if (!options.keepListener) await server?.stop(true);
     },
     /** For a dying process: release the data folder without draining. */

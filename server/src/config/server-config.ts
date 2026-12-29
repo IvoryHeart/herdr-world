@@ -48,6 +48,8 @@ type CliArgs = Partial<{
 export type ServerConfig = {
   appVersion: string;
   host: string;
+  /** The host came from --host or HOST, not the 127.0.0.1 default. */
+  hostConfigured?: boolean;
   port: number;
   password: string;
   authRequired: boolean;
@@ -316,6 +318,7 @@ export function loadServerConfig(
   return {
     appVersion,
     host,
+    hostConfigured: (args.host ?? process.env.HOST) !== undefined,
     port,
     password,
     authRequired,
@@ -459,6 +462,30 @@ export function getLanIPs(): string[] {
     .flatMap((ifaces) => ifaces ?? [])
     .filter(({ family, internal }) => family === "IPv4" && !internal)
     .map(({ address }) => address);
+}
+
+/** Bridges and tunnels of this machine; no other device answers on them. */
+const LOCAL_ONLY_INTERFACE =
+  /^(docker|br-|veth|virbr|vmnet|vboxnet|cni|flannel|podman|lxc|lxdbr|vEthernet)/i;
+
+/**
+ * Addresses another device can try, best first: the home or office network,
+ * then a private network such as Tailscale's shared address range.
+ */
+export function deviceAddresses(interfaces = networkInterfaces()): string[] {
+  const shared = (address: string) => {
+    const [first, second] = address.split(".").map(Number);
+    return first === 100 && second! >= 64 && second! <= 127;
+  };
+  return Object.entries(interfaces)
+    .filter(([name]) => !LOCAL_ONLY_INTERFACE.test(name))
+    .flatMap(([, entries]) => entries ?? [])
+    .filter(
+      ({ family, internal, address }) =>
+        family === "IPv4" && !internal && !address.startsWith("169.254."),
+    )
+    .map(({ address }) => address)
+    .sort((left, right) => Number(shared(left)) - Number(shared(right)));
 }
 
 export function isAnyHost(host: string): boolean {

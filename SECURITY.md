@@ -95,6 +95,13 @@ storage. Changing the password, generated token or configured PIN rotates that
 key and invalidates existing sessions; ordinary restarts preserve sessions.
 Repeated login failures receive a cooldown.
 
+Each signed-in device gets its own session; World stores only its digest, signs
+it out after 14 idle days or 30 days, and **Settings → Devices and password**
+signs one or all other devices out at once. One-time sign-in links and 6-digit
+pairing codes work once for two minutes, with per-client and global limits on
+wrong codes. A password chosen in Settings is stored as an Argon2id hash and
+signs other devices out; the generated token remains a recovery key.
+
 `HERDR_WORLD_PIN` optionally enables a 6–12 digit convenience login for trusted
 private networks or VPNs. It does not replace the password or generated token.
 PIN failures have separate per-client limits and a global one-hour cooldown;

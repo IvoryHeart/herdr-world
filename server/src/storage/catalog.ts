@@ -98,6 +98,7 @@ file|agent-profiles.json|Retained pre-SQLite profiles input|profiles|profile id|
 file|web-push.json|Private VAPID keys and push devices/preferences|notifications|device endpoint|source|none — user decides|server/src/notifications/web-push.ts
 file|source-secrets*.json|Private integration credentials|integrations|source id|source|none — user decides|server/src/integrations/vault.ts
 file|session-secret.json|Private session signing secret|auth|instance|source|1|server/src/config/session-secret.ts
+file|sign-in.json|Signed-in devices (digests of their session tokens, never the tokens), the chosen password's Argon2id hash, the network-access switch and the sign-in history; owner-only (0600), replaced atomically|auth|instance; one device per session token digest; bound to session-secret.json, whose rotation signs every device out|source|64 devices (least recently seen signed out first), 256 signed-out earlier sessions until their expiry, 200 history entries (refusals coalesce), 512 KiB read cap; devices end after 30 days or 14 idle days|server/src/http/sign-in-store.ts
 file|auth-token|Private CLI authentication token|auth|instance|source|1|server/src/config/auth-token.ts
 file|instances/*.json|Expiring cross-instance discovery reports with public TLS leaf|shipyard|hash of data root|cache|SHIPYARD_LIMITS; expiring|server/src/shipyard/instances.ts
 file|instance.lock instance.lock.claim/ connections.json.ownership.sqlite|Listener/registry ownership locks (no domain tables)|connections|data root / registry inode|derived|1 per owner|server/src/connections/registry-ownership.ts
@@ -113,7 +114,7 @@ file|assistant/durable/*/execution.sqlite assistant/durable/*/execution.sqlite-*
 file|*.sqlite-import.bak *.runtime-status-import.bak world.sqlite.v*.bak|Exact import backups and pre-upgrade VACUUM INTO snapshots; the release a snapshot came from names it when it refuses the newer schema|storage|content hash / schema version + snapshot id|source|none — user decides|server/src/storage/world-schema.ts
 file|agent-profiles.json.before-terminal-settings connections.json.bak-*|Retained manual/upgrade configuration backups|storage|original file + backup suffix|source|none — user decides|server/src/config/data-paths.ts
 file|<config>/integrations/*.disabled herdr-world.env|Integration opt-outs and installed service environment|installation|integration id with optional folder key or selected install exceptions / environment key|source|64 KiB per preference, no environment limit, never trimmed|server/src/cli/integration-preferences.ts
-browser|herdr_world_auth_* herdr_world_auth|Signed login session cookie, one per World; the legacy shared name is read once and moved|auth|host + digest of session-secret.json; signed by it|source|one per World; 30-day Max-Age; a login clears expired World cookies and keeps 48 live other ones, least recently set go first|server/src/http/auth.ts
+browser|herdr_world_auth_* herdr_world_auth|Signed login session cookie, one per World; the legacy shared name is read once and moved; it signs in only while its digest is a device in sign-in.json|auth|host + digest of session-secret.json; signed by it|source|one per World; 30-day Max-Age; a login clears expired World cookies and keeps 48 live other ones, least recently set go first|server/src/http/auth.ts
 browser|agentChatVimKeys|Vim editing preference for agent chats|pane-chat|World origin + browser profile|source|one boolean; browser quota|web/src/composerVim.ts
 browser|paneViewDefault|Default terminal or chat presentation|pane-chat|World origin + browser profile|source|one terminal/chat value|web/src/paneView.ts
 browser|paneViews|Remembered explicit terminal or chat choices|pane-chat|World origin + browser profile + connection id + pane id|source|200 most recent choices; existing presentation preference limit|web/src/paneView.ts
@@ -225,5 +226,6 @@ export const dataPathCatalog = {
   sourceSecrets: "source-secrets*.json",
   instanceRegistry: "instances/*.json",
   sessionSecret: sessionSecretFileName,
+  signIn: "sign-in.json",
   assistant: "assistant/",
 } satisfies Record<keyof DataPaths, string>;

@@ -176,7 +176,6 @@ describe("service commands", () => {
       },
       getLanIPs: () => ["192.0.2.23"],
       log: (message) => logs.push(message),
-      interactive: true,
     });
 
     expect(code).toBe(0);
@@ -217,13 +216,14 @@ describe("service commands", () => {
     expect(token).toMatch(/^[a-f0-9]{64}$/);
     expect(statSync(tokenPath).mode & 0o777).toBe(0o600);
     expect(logs.join("\n")).toContain("Installed systemd service");
-    expect(logs.join("\n")).toContain(`Login token: ${token}`);
-    expect(logs.join("\n")).toContain(
-      `Open: http://localhost:8787/?token=${token}`,
+    // The token is a recovery key: never printed, only where it lives.
+    expect(logs.join("\n")).not.toContain(token);
+    expect(logs).toContain("Open: http://localhost:8787");
+    expect(logs).toContain("LAN: http://192.0.2.23:8787");
+    expect(logs).toContain(
+      "Sign in: run `herdr-world open` on this computer, or `herdr-world pair` for a phone.",
     );
-    expect(logs.join("\n")).toContain(
-      `LAN: http://192.0.2.23:8787/?token=${token}`,
-    );
+    expect(logs).toContain(`Recovery key file: ${tokenPath}`);
   });
 
   test("creates the login token in the service's own data folder", () => {
@@ -256,7 +256,9 @@ describe("service commands", () => {
     expect(code).toBe(0);
     const token = readFileSync(join(own, "auth-token"), "utf8").trim();
     expect(token).toMatch(/^[a-f0-9]{64}$/);
-    expect(logs.join("\n")).toContain(`Token file: ${join(own, "auth-token")}`);
+    expect(logs.join("\n")).toContain(
+      `Recovery key file: ${join(own, "auth-token")}`,
+    );
     expect(existsSync(join(dirname(configPath), "auth-token"))).toBe(false);
   });
 
@@ -545,7 +547,7 @@ describe("service commands", () => {
     expect(errors.join("\n")).toContain("rerun with --force");
   });
 
-  test("an install without a terminal never logs the login token", () => {
+  test("an install never logs the login token, even without a terminal", () => {
     if (process.platform === "win32") return;
     // launchd, systemd, Homebrew and a self-repair send stdout to log files.
     for (const runtime of [
@@ -572,7 +574,6 @@ describe("service commands", () => {
         runCommand: (argv) => (argv[1] === "print" ? 1 : 0),
         getLanIPs: () => ["192.0.2.23", "192.0.2.24"],
         log: (message) => logs.push(message),
-        interactive: false,
       });
 
       expect(code).toBe(0);
@@ -583,12 +584,12 @@ describe("service commands", () => {
       expect(output).not.toContain(token);
       expect(output).not.toContain("Login token:");
       expect(output).not.toContain("token=");
-      expect(output).toContain(`Token file: ${tokenPath}`);
+      expect(output).toContain(`Recovery key file: ${tokenPath}`);
       expect(output).toContain("Open: http://localhost:8787\n");
       expect(logs).toContain("LAN: http://192.0.2.23:8787");
       expect(logs).toContain("LAN: http://192.0.2.24:8787");
       expect(logs).toContain(
-        "Run `herdr-world url` in a terminal for a link that signs in.",
+        "Sign in: run `herdr-world open` on this computer, or `herdr-world pair` for a phone.",
       );
     }
   });
@@ -628,7 +629,6 @@ describe("service commands", () => {
           return argv[1] === "print" ? 1 : 0;
         },
         getLanIPs: () => [],
-        interactive: false,
         log: () => undefined,
         error: () => undefined,
       });

@@ -414,7 +414,7 @@ test("PIN endpoint is disabled by default", async () => {
     expect(response.status).toBe(404);
     expect(response.headers.has("set-cookie")).toBe(false);
     expect(await (await fetch(`${base}/login`)).text()).not.toContain(
-      'inputmode="numeric"',
+      "/api/login/pin",
     );
   }, {});
 });

@@ -674,10 +674,30 @@ case "$integration_help" in
   ;;
 esac
 
+# Last: sign this computer's browser in with a one-time link, or with no screen
+# print World's address and a 6-digit code. The service may still be starting,
+# so a few tries. Older releases have no sign-in link (no `pair` command).
+open_world() {
+  "$target" pair --help >/dev/null 2>&1 || return 0
+  printf '\nHerdr World is running.\n'
+  open_attempt=1
+  while ! "$target" open; do
+    if [ "$open_attempt" -ge 5 ]; then
+      printf 'Open it later with `%s open`; add your phone with `%s pair`.\n' "$target" "$target"
+      return 0
+    fi
+    open_attempt=$((open_attempt + 1))
+    sleep 1
+  done
+  printf 'Add your phone: %s pair\n' "$target"
+}
+
 # Install through the new binary's ownership checks; preserve config and data.
 # The service opt-out is independent of the runtime/integration opt-outs.
 if [ "${HERDR_WORLD_NO_SERVICE:-}" != "1" ]; then
-  if ! "$target" service install --automatic; then
+  if "$target" service install --automatic; then
+    open_world
+  else
     printf 'World is installed, but service setup failed; run `%s service install` to retry.\n' "$target" >&2
   fi
 fi

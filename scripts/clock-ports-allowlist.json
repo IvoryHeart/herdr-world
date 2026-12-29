@@ -371,12 +371,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/http/auth.ts": {
-      "counts": {
-        "Date.now": 12
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "server/src/http/herdr-info.ts": {
       "counts": {
         "Date.now": 1

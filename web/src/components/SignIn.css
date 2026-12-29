@@ -1,0 +1,160 @@
+.sign-in-page {
+  display: grid;
+  gap: 16px;
+  padding: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.sign-in-step {
+  display: grid;
+  gap: 16px;
+}
+
+.sign-in-page p,
+.sign-in-page h3,
+.sign-in-page ul {
+  margin: 0;
+}
+
+.sign-in-page h3 {
+  font-size: 14px;
+}
+
+.sign-in-page section,
+.sign-in-page form {
+  display: grid;
+  gap: 10px;
+}
+
+.sign-in-page button,
+.sign-in-page input,
+.sign-in-page select {
+  min-height: 36px;
+}
+
+.sign-in-step > button {
+  justify-self: start;
+}
+
+.sign-in-page input {
+  width: 100%;
+  min-width: 0;
+}
+
+.sign-in-page [role="alert"] {
+  color: var(--danger-text);
+}
+
+.sign-in-muted {
+  color: var(--muted);
+}
+
+.sign-in-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: center;
+}
+
+.sign-in-qr {
+  flex: none;
+  width: min(232px, 100%);
+  height: auto;
+  border-radius: 10px;
+}
+
+.sign-in-steps {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 10px;
+}
+
+.sign-in-address {
+  font-weight: 600;
+  user-select: all;
+}
+
+.sign-in-code {
+  font-size: 34px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  user-select: all;
+}
+
+.sign-in-other {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.sign-in-done {
+  justify-items: center;
+  padding: 32px 8px;
+  text-align: center;
+}
+
+.sign-in-step.sign-in-done > button {
+  justify-self: center;
+}
+
+.sign-in-heading,
+.sign-in-devices li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sign-in-devices {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+
+.sign-in-devices li {
+  padding: 10px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.sign-in-devices li > div {
+  display: grid;
+  min-width: 0;
+}
+
+.sign-in-devices li > button {
+  flex: none;
+}
+
+.sign-in-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sign-in-network {
+  display: grid;
+  gap: 4px;
+}
+
+.sign-in-network label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+}
+
+.sign-in-network input {
+  width: auto;
+  min-height: 0;
+}
+
+.sign-in-history ul {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0 0;
+  list-style: none;
+}

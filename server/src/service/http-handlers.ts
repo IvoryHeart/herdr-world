@@ -1,15 +1,34 @@
 import { authTokenPrintCommand } from "../config/auth-token";
+import type { DataPaths } from "../config/data-paths";
 import type { ServerConfig } from "../config/server-config";
 import { createAuthHandlers } from "../http/auth";
+import { createSignIns } from "../http/sign-in";
+import { signInFileStorage, signInSecretId } from "../http/sign-in-store";
 import { createUpdateHandlers } from "../http/update";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
+import type { Clock } from "./clock";
+import type { NetworkListeners } from "./network-listeners";
 
 /** Configure the listener's authentication and update handlers for one service. */
 export function createServiceHttpHandlers(
   config: ServerConfig,
   sessionSecret: string,
   scheduleProcessExit: () => void,
+  signIn: {
+    clock: Clock;
+    paths: Pick<DataPaths, "signIn">;
+    log: (message: string) => void;
+  },
 ) {
+  const signIns = createSignIns({
+    clock: signIn.clock,
+    storage: signInFileStorage(signIn.paths.signIn),
+    secretId: signInSecretId(sessionSecret),
+    log: (entry) =>
+      signIn.log(
+        `sign-in ${entry.event} ${entry.reason}${entry.device ? ` (${entry.device})` : ""}${entry.address ? ` from ${entry.address}` : ""}`,
+      ),
+  });
   const auth = createAuthHandlers({
     authRequired: config.authRequired,
     password: config.password,
@@ -20,6 +39,8 @@ export function createServiceHttpHandlers(
       config.generatedAuthTokenPath &&
       authTokenPrintCommand(config.generatedAuthTokenPath),
     secureCookies: Boolean(config.tls),
+    signIns,
+    clock: signIn.clock,
   });
   const update = createUpdateHandlers({
     appVersion: config.appVersion,
@@ -27,5 +48,16 @@ export function createServiceHttpHandlers(
     shQuote,
     scheduleProcessExit,
   });
-  return { auth, update };
+  // The network switch's extra listeners, once the listener has made them;
+  // they close with the service even when the main listener stays.
+  let listeners: NetworkListeners | null = null;
+  const network = {
+    ready(made: NetworkListeners) {
+      listeners = made;
+    },
+    stop() {
+      listeners?.stop();
+    },
+  };
+  return { auth, signIns, network, update };
 }

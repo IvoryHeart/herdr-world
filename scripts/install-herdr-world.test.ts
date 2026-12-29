@@ -92,6 +92,15 @@ if [ "$*" = "service install --automatic" ]; then
   echo "$*" >> "$WORLD_SERVICE_LOG"
   exit "\${SERVICE_STEP_CODE:-0}"
 fi
+if [ "$*" = "pair --help" ]; then
+  [ "${version}" != 0.2.7 ] || exit 2
+  exit 0
+fi
+if [ "$*" = "open" ]; then
+  echo "$*" >> "$WORLD_SERVICE_LOG"
+  echo "World is open in your browser."
+  exit 0
+fi
 if [ "$*" = "herdr status" ]; then
   if [ "\${HERDR_FIXTURE_STATE:-missing}" = missing ]; then echo 'Herdr is not installed.';
   elif [ "$HERDR_FIXTURE_STATE" = running ]; then echo 'Herdr is running (version 0.9.5, protocol 22).';
@@ -243,11 +252,24 @@ describe("release installer", () => {
       expect(result.exitCode).toBe(0);
       expect(existsSync(fixture.serviceLog)).toBe(skip !== "1");
       if (!skip)
+        // The installer ends by signing this computer's browser in.
         expect(readFileSync(fixture.serviceLog, "utf8")).toBe(
-          "service install --automatic\n",
+          "service install --automatic\nopen\n",
         );
     },
   );
+
+  test("a release without sign-in links ends after its service starts", () => {
+    const fixture = createInstallerFixture(undefined, "0.2.7");
+    const result = runInstaller(fixture, undefined, {
+      HERDR_WORLD_SKIP_HERDR: "1",
+    });
+    expect(result.exitCode).toBe(0);
+    expect(readFileSync(fixture.serviceLog, "utf8")).toBe(
+      "service install --automatic\n",
+    );
+    expect(result.stdout.toString()).not.toContain("Herdr World is running.");
+  });
 
   test("service setup failure preserves the install and reports the exact retry", () => {
     const fixture = createInstallerFixture();

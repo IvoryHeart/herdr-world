@@ -7,6 +7,7 @@ import {
   MessagesSquare,
   Search,
   Settings,
+  Smartphone,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -184,6 +185,13 @@ export function ShortMenu({
       />
       {signedIn ? (
         <>
+          <ConfigMenuItem
+            icon={<Smartphone size={15} />}
+            label="Add a device"
+            description="Sign in your phone or another computer"
+            className="config-menu-item-row"
+            onClick={() => onSettings("system.add-device")}
+          />
           <ConfigMenuItem
             icon={<LogOut size={15} />}
             label={loggingOut ? "Logging out..." : "Log out"}

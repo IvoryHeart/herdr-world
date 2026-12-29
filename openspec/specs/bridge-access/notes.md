@@ -10,6 +10,22 @@
 
 - `server/src/http/local-world.ts` verifies the configured leaf and loopback address for World, Shipyard, live connection edits and sibling asks. Use a certificate with the loopback IP or localhost in its subject alternative names. Wildcard binds use 127.0.0.1 or ::1. Set `HERDR_WORLD_TLS_CERT` with an HTTPS `HERDR_WORLD_URL` override or a separate foreground listener. Redirects are refused. See `server/src/cli/local-world.test.ts`.
 
+- Sign-in (#1895, change `world-easy-sign-in`): `server/src/http/sign-in.ts`
+  (one-time links, pairing codes, device records, chosen password, audit),
+  `server/src/http/sign-in-store.ts` (owner-only `sign-in.json`),
+  `server/src/http/sign-in-http.ts` (`/api/sign-in/*` for signed-in browsers,
+  `/api/sign-in/cli` for `herdr-world open`/`pair`),
+  `server/src/http/sign-in-page.ts` (the sign-in page; the PIN page stays in
+  `auth.ts`), `server/src/http/auth.ts` (`/api/login/link`, `/api/login/code`,
+  device admission), `server/src/service/network-listeners.ts` (the network
+  switch's extra listeners), `server/src/cli/sign-in.ts`, and in the browser
+  `web/src/signIn.ts`, `web/src/components/AddDevice.tsx` and
+  `web/src/components/DevicesSettings.tsx` (**Settings → Add a device**,
+  **Devices and password**). Every change needs the `x-herdr-world-sign-in: 1`
+  header. Device lists and the password never enter `world.snapshot`: they are
+  credentials, so agents' CLI cannot read them. Tests sit beside each file;
+  two browsers pair and sign out in
+  `server/src/service/sign-in.quick.browser.test.ts`.
 - `server/src/herdr/cli.ts`
 - `server/src/http/herdr-setup.test.ts`
 - `server/src/verbs/registry.ts`

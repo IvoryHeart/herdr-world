@@ -2,6 +2,8 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createSignIns } from "../http/sign-in";
+import { memorySignInStorage } from "../http/sign-in-store";
 import { createTerminalUploadHandler } from "../http/terminal-upload";
 import { listen, type ListenerDeps } from "./listener";
 import { testServerConfig } from "./testing/services";
@@ -61,6 +63,11 @@ async function listener(first: Runtime) {
       sessionToken: () => null,
       handleTokenLogin: () => undefined,
     },
+    signIns: createSignIns({
+      clock: systemClock,
+      storage: memorySignInStorage(),
+      secretId: "listener-test",
+    }),
     browsers: {},
     connectionManager: registry,
     legacyRoutingLogger: { http: () => {}, httpGeneration: () => {} },
