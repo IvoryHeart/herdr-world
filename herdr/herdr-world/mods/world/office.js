@@ -8,12 +8,11 @@ import { clock } from "./clock.js";
 import { C, shade, span } from "./colours.js";
 import {
   closeDesk,
-  isHere,
+  occupant,
   openDesk,
   openRoom,
   opened,
-  shownAt,
-  shows,
+  seating,
 } from "./desks.js";
 import { LS, harness, town } from "./facts.js";
 import {
@@ -58,7 +57,9 @@ export class Office {
   }
 
   render() {
-    this.open = opened();
+    const open = opened();
+    const seat = seating();
+    this.isOpen = (agent) => open.has(seat(agent));
     const page = v_flex()
       .size_full()
       .bg("#4a7d3b")
@@ -402,11 +403,11 @@ export class Office {
                 .py(2)
                 .rounded(3)
                 .truncate()
-                .bg(this.open.has(shownAt(agent)) ? C.gold : "#17120eee")
+                .bg(this.isOpen(agent) ? C.gold : "#17120eee")
                 .border(1)
                 .border_color(agent.colour)
                 .text_size(12)
-                .text_color(this.open.has(shownAt(agent)) ? C.ink : C.cream)
+                .text_color(this.isOpen(agent) ? C.ink : C.cream)
                 .child(agent.name),
             )
             .when(Boolean(agent.doing), (el) =>
@@ -435,7 +436,7 @@ export class Office {
       .rounded(3)
       .bg(shade(carpet, -0.35))
       .border(1)
-      .border_color(this.open.has(shownAt(one)) ? C.gold : shade(carpet, -0.35))
+      .border_color(this.isOpen(one) ? C.gold : shade(carpet, -0.35))
       .cursor_pointer()
       .hover((s) => s.bg(shade(carpet, -0.15)))
       .tooltip(tip(one))
@@ -468,7 +469,7 @@ export class Plate {
     const all = (town()?.hosts ?? []).flatMap((host) =>
       host.rooms.flatMap((room) => [...room.agents, ...room.shells]),
     );
-    const agent = all.find((one) => shows(this.terminal, one));
+    const { here, agent } = occupant(this.terminal, all);
     const mood = MOODS[agent?.mood];
     const small = (id, label, hint, click) =>
       div()
@@ -523,7 +524,7 @@ export class Plate {
               .child(
                 agent
                   ? [agent.room, agent.doing].filter(Boolean).join(" · ")
-                  : isHere(this.terminal)
+                  : here
                     ? "World does not list this terminal"
                     : "This terminal has ended",
               ),
