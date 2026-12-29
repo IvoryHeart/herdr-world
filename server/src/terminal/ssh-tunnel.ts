@@ -306,7 +306,12 @@ export function createSshTunnelManager(args: {
       });
     const home = stdout.trim();
     if (!home.startsWith("/")) {
-      throw new Error(`could not resolve remote HOME for ${host}`);
+      throw new SshTunnelError(
+        `could not resolve remote HOME for ${host}`,
+        true,
+        "unreachable",
+        -1,
+      );
     }
     cachedRemoteHome = { host, home };
     return home;
@@ -357,9 +362,14 @@ export function createSshTunnelManager(args: {
         return;
       }
       if (now() - started > socketWaitTimeoutMs) {
+        // A socket that never appears is transient (a slow or dropped
+        // remote, #1869): a saved host keeps retrying it.
         finish(
-          new Error(
+          new SshTunnelError(
             `ssh tunnel did not create local socket(s): ${paths.join(", ")}`,
+            true,
+            "unreachable",
+            -1,
           ),
         );
         return;
@@ -426,8 +436,11 @@ export function createSshTunnelManager(args: {
         });
       }
       if (!(await processExitedWithin(proc, processForceKillTimeoutMs))) {
-        throw new Error(
+        throw new SshTunnelError(
           `SSH tunnel did not exit after forced termination ${connectionDetail}`,
+          true,
+          "exited",
+          -1,
         );
       }
     })();

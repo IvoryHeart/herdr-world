@@ -118,7 +118,7 @@ export function printHosts(
 
 /** New host verbs; runtime-specific legacy add flags remain compatible. */
 export async function runHostConnectionCommand(args: {
-  action: "add" | "discover" | "remove";
+  action: "add" | "discover" | "reconnect" | "remove";
   rest: string[];
   context: CliContext;
   setup: ServiceSetup;
@@ -179,6 +179,35 @@ export async function runHostConnectionCommand(args: {
     if (values.json) printJson(context, { ok: true });
     else context.log(`Removed host ${positionals[0]}.`);
     return EXIT_OK;
+  }
+  if (action === "reconnect") {
+    if (!positionals[0])
+      throw new UsageError(
+        "connections reconnect needs a host id or connection id",
+      );
+    if (!serving || !supportsLiveConnectionChanges(target))
+      throw new UsageError(
+        "reconnect needs the running World on loopback; World connects saved hosts when it starts",
+      );
+    const reply = await (args.apply ?? applyLiveConnectionChange)(
+      context,
+      target,
+      "reconnect",
+      { registry_path: store.path, host_id: positionals[0] },
+    );
+    if (!reply.ok) {
+      if (reply.code === "usage")
+        throw new UsageError(reply.error ?? "reconnect refused");
+      context.error(reply.error ?? "reconnect refused");
+      return EXIT_FAILURE;
+    }
+    const result = reply.result as {
+      host: WorldHost;
+      snapshot?: WorldSnapshotResult;
+    };
+    if (values.json) printJson(context, result);
+    else printHosts(context, [result.host], result.snapshot);
+    return result.host.state === "ready" ? EXIT_OK : EXIT_FAILURE;
   }
   if (action === "add" && !values.local && !positionals[0])
     throw new UsageError("connections add needs an SSH destination or --local");

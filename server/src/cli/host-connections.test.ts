@@ -131,3 +131,69 @@ test("startup between a host command's probe and snapshot refuses offline mutati
     release();
   }
 });
+
+test("connections reconnect asks the running World to try a host now (#1869)", async () => {
+  cli = createTestCli();
+  cli.writeConfig("");
+  const calls: Array<{ command: string; params: unknown }> = [];
+  const command = createConnectionsCommand({
+    probe: async () => true,
+    apply: async (_context, _target, command, params) => {
+      calls.push({ command, params });
+      return {
+        ok: true,
+        result: {
+          host: {
+            host_id: "host-sample",
+            label: "laptop",
+            type: "ssh",
+            auto_connect: true,
+            connection_ids: ["laptop-core"],
+            state: "ready",
+            discovery: "complete",
+            runtimes: [
+              {
+                connection_id: "laptop-core",
+                kind: "herdr-core",
+                version: "0.1.0",
+                installed: true,
+                state: "ready",
+                generation: 2,
+              },
+            ],
+            installable_runtimes: [],
+          },
+        },
+      };
+    },
+  });
+  expect(
+    await runCli(["connections", "reconnect", "laptop-core"], cli.context, [
+      command,
+    ]),
+  ).toBe(0);
+  expect(calls).toEqual([
+    {
+      command: "reconnect",
+      params: expect.objectContaining({ host_id: "laptop-core" }),
+    },
+  ]);
+  expect(cli.output.join("\n")).toContain("laptop (host-sample) — ready");
+});
+
+test("connections reconnect needs a running World and never edits offline", async () => {
+  cli = createTestCli();
+  cli.writeConfig("");
+  const command = createConnectionsCommand({ probe: async () => false });
+  expect(
+    await runCli(["connections", "reconnect", "host-sample"], cli.context, [
+      command,
+    ]),
+  ).toBe(2);
+  expect(cli.errors.join("\n")).toContain("reconnect needs the running World");
+  expect(
+    new ConnectionProfileStore({
+      path: join(cli.home, ".config", "herdr-world", "connections.json"),
+    }).load(),
+  ).toBeNull();
+});

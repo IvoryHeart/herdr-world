@@ -859,3 +859,34 @@ test("a disconnect queued before startup discovery cannot be undone by startup's
   expect(coreManager.status("core-old").state).toBe("disconnected");
   expect(service.willRetry("core-old", { retryable: true })).toBeFalse();
 });
+
+test("Reconnect brings an errored host back at once, by host or connection ID (#1869)", async () => {
+  const destination = "sample@laptop.example";
+  const { service, manager, coreManager, failures, starts } = await fixture(
+    [tui("laptop-tui", destination), core("laptop-core", destination)],
+    async (_host, profiles) =>
+      profiles.map((profile) => ({ profile, version: "0.9.5" })),
+  );
+  failures.add("laptop-tui");
+  failures.add("laptop-core");
+  await service.startConfigured();
+  expect(manager.status("laptop-tui").state).toBe("error");
+  expect(coreManager.status("laptop-core").state).toBe("error");
+
+  // The host is back; World tries every runtime now, not on a later timer.
+  failures.clear();
+  starts.length = 0;
+  const host = await service.hosts.reconnect("laptop-core");
+  expect(host).toMatchObject({ state: "ready", discovery: "complete" });
+  expect(starts.sort()).toEqual(["laptop-core", "laptop-tui"]);
+  expect(manager.readyRuntimeLease("laptop-tui")?.isCurrent()).toBeTrue();
+  expect(coreManager.readyRuntimeLease("laptop-core")?.isCurrent()).toBeTrue();
+
+  // A ready host is left as it is; an unknown name is refused.
+  starts.length = 0;
+  expect((await service.hosts.reconnect(host.host_id)).state).toBe("ready");
+  expect(starts).toEqual([]);
+  await expect(service.hosts.reconnect("host-missing")).rejects.toThrow(
+    "unknown host",
+  );
+});

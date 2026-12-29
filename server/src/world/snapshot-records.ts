@@ -163,6 +163,7 @@ export function fallbackConnection(
     stale: Boolean(cached),
     actionable: false,
     ...(status.error ? { error: status.error } : {}),
+    ...(status.retry_at !== undefined ? { retry_at: status.retry_at } : {}),
     ...(snapshotError ? { snapshot_error: snapshotError } : {}),
     snapshot: cached?.snapshot ?? null,
   };
