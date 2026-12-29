@@ -44,16 +44,29 @@ export const misses = (repo, reply, catalog) =>
   list(catalog?.released).includes(repo) &&
   !hasShips(reply);
 
+/**
+ * Whether a read without a release proves nothing: the catalog names one, or
+ * the read is an old one World kept, or is asking again to find out.
+ */
+const doubtful = (repo, reply, catalog) =>
+  misses(repo, reply, catalog) ||
+  (Boolean(reply?.data) &&
+    !hasShips(reply) &&
+    (reply.state === "stale" ||
+      (reply.refreshing && list(catalog?.releasedUnknown).includes(repo))));
+
 /** A repository from its Shipyard read, given the catalog's own record. */
 export function lane(
   repo,
   { reply, problem, readAt },
   { reply: catalog, ...at },
 ) {
-  if (misses(repo, reply, catalog))
+  if (doubtful(repo, reply, catalog))
     return storey({
       repo,
-      refreshing: reply.refreshing || readAt < at.readAt,
+      refreshing:
+        reply.refreshing ||
+        (misses(repo, reply, catalog) && readAt < at.readAt),
       detail: "World could not read its releases.",
     });
   return storey(

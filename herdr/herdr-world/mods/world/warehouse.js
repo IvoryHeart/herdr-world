@@ -45,7 +45,7 @@ export class Warehouse {
           all.length
             ? null
             : quiet(
-                refreshing
+                refreshing || yard.releasedPending
                   ? "World is reading GitHub…"
                   : yard.repositories.length
                     ? "World lists nothing to store now."

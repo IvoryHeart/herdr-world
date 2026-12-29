@@ -930,6 +930,7 @@ function harbourOf(
 }
 const none = { released: [], releasedPending: false, releasedUnknown: [] };
 const NO_RELEASE = /No release yet|Nothing stored yet|0 projects/;
+const NO_PULLS = "0 open pull requests";
 
 test("only the pipelines of repositories with a release are read", async () => {
   const seen = async (place: string, catalog: object, more = {}) => {
@@ -965,6 +966,10 @@ test("only the pipelines of repositories with a release are read", async () => {
       expect(text).not.toContain("No room in World");
     }
   expect((await seen("shipyard", asking)).text).toContain("asking GitHub");
+  expect((await seen("warehouse", asking)).text).toContain("reading GitHub");
+  // The Warehouse's sign counts pull requests only when GitHub can be asked.
+  expect((await seen("town", none)).text).toContain(NO_PULLS);
+  expect((await seen("town", none, off)).text).not.toContain(NO_PULLS);
   for (const place of ["warehouse", "shipyard"])
     expect((await seen(place, none, off)).text).toContain("turned off");
   expect((await seen("shipyard", none)).text).toContain("lists no release");
@@ -1021,6 +1026,30 @@ test("when GitHub cannot say which have releases, pipelines are read a few at a 
   const street = await block("town");
   for (let k = 0; k < 2; k += 1) await street.tick();
   expect(street.text()).not.toMatch(NO_RELEASE);
+});
+
+test("a read World kept or is making again does not prove there is no release", async () => {
+  const unknown = { ...none, releasedUnknown: ["demo/r3"] };
+  for (const [reply, says] of [
+    [{ state: "stale" }, "could not read its releases"],
+    [{ state: "stale", refreshing: true }, "is reading this repository"],
+    [{ refreshing: true }, "is reading this repository"],
+  ] as const)
+    for (const place of ["town", "warehouse", "shipyard"]) {
+      harbourOf(place, () => unknown, { show: () => reply });
+      const one = await block(place);
+      for (let k = 0; k < 3; k += 1) await one.tick();
+      if (place !== "town") expect(one.text()).toContain(says);
+      expect(one.text()).not.toMatch(/0 projects|demo\/r2, demo\/r3/);
+    }
+  // Kept ships are still ships, marked as old.
+  harbourOf("shipyard", () => unknown, {
+    show: () => ({ ships: 1, state: "stale" }),
+  });
+  const yard = await block("shipyard");
+  for (let k = 0; k < 3; k += 1) await yard.tick();
+  expect(yard.text()).toContain("v1.0.0");
+  expect(yard.text()).toContain("GitHub out of date");
 });
 
 test("a first release is known as soon as the catalog names it", async () => {

@@ -277,7 +277,7 @@ export class Town {
       warehouse: place(
         "warehouse",
         "Warehouse",
-        open || (pulls && !pulls.refreshing)
+        open || (pulls?.github?.state === "connected" && !pulls.refreshing)
           ? plural(open, "open pull request")
           : "pull requests",
         ["house-warehouse", 192, 96],
