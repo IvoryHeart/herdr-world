@@ -4,6 +4,9 @@ Herdr World derives its application foundation from
 [`powerfooI/roamgate`](https://github.com/powerfooI/roamgate) and connects to the
 separately installed [`herdrdev/herdr`](https://github.com/herdrdev/herdr) runtime.
 
+The local HTTPS credential checks are derived from [Roamgate #648](https://github.com/powerfooI/roamgate/pull/648)
+(`ea6b24414cf3cc815e2bbca8bb5727838afa6c52`). This selective port keeps the Bun service.
+
 Current synchronization points:
 
 - Roamgate source: main after v0.8.15,

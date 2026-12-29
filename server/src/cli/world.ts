@@ -1,3 +1,4 @@
+import { localWorldRequest } from "../http/local-world";
 import { harnessName } from "../../../shared/harnessLabels";
 import {
   harnessInstalled,
@@ -19,6 +20,7 @@ import {
 import { readWorldCliToken, sessionSecretPath } from "../config/session-secret";
 import { isLoopbackAddress } from "../workspace/file-manager";
 import {
+  probeUrl,
   readServiceAccess,
   readServiceSetup,
   runtimeDataRoot,
@@ -178,17 +180,12 @@ export function serviceEndpoint(context: CliContext) {
   let base = env.HERDR_WORLD_URL?.replace(/\/+$/, "");
   let token = env.HERDR_WORLD_TOKEN;
   let secretPath: string | undefined;
+  let cert = env.HERDR_WORLD_TLS_CERT;
   if (!base || !token) {
     const setup = readServiceSetup(context.runtime);
-    const access = readServiceAccess(setup);
     if (!base) {
-      const wildcard = access.host === "0.0.0.0" || access.host === "::";
-      const host = wildcard
-        ? "127.0.0.1"
-        : access.host.includes(":")
-          ? `[${access.host}]`
-          : access.host;
-      base = `${access.tls ? "https" : "http"}://${host}:${access.port}`;
+      cert ??= setup.env.HERDR_WORLD_TLS_CERT;
+      base = new URL(probeUrl(readServiceAccess(setup))).origin;
     }
     if (!token) {
       secretPath = sessionSecretPath(
@@ -207,7 +204,7 @@ export function serviceEndpoint(context: CliContext) {
     throw new Error(
       `no World CLI token in ${secretPath} for ${base}: start the World service once, or set HERDR_WORLD_TOKEN`,
     );
-  return { url: `${base}/api/world/cli`, token, secretPath };
+  return { url: `${base}/api/world/cli`, token, secretPath, cert };
 }
 
 export function httpTransport(
@@ -233,7 +230,7 @@ export function httpTransport(
     const paneId = context.runtime.env.HERDR_PANE_ID;
     let response: Response;
     try {
-      response = await fetch(new URL(path, url), {
+      response = await localWorldRequest(new URL(path, url), endpoint.cert, {
         method: "POST",
         headers: {
           authorization: `Bearer ${token}`,
@@ -249,8 +246,7 @@ export function httpTransport(
               : {}),
           },
         }),
-        // The service is on this machine; its certificate is often self-signed.
-        tls: { rejectUnauthorized: false },
+
         signal: AbortSignal.timeout(60_000),
       });
     } catch (error) {

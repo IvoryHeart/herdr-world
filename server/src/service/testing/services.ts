@@ -56,6 +56,7 @@ export async function startTestService(
 ) {
   const service = await createWorldService({
     config: testServerConfig(root, overrides),
+    sshRuntimeRoot: root,
     paths: testServicePaths(root, environment),
     clock: systemClock,
     scheduler: systemScheduler,
