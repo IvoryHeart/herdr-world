@@ -36,6 +36,7 @@ export {
   CoreIncompatibleError,
 } from "./errors";
 import type { CoreByteStream } from "./stream";
+import { coreExecQueue, type CoreExecTiming } from "./host-exec";
 import {
   coreCancelFrame,
   coreSendRequest,
@@ -182,7 +183,7 @@ export type CoreWatch = {
   detach(): void;
 };
 
-export type CoreClientOptions = {
+export type CoreClientOptions = CoreExecTiming & {
   /** Called once when the stream ends or the protocol fails. */
   onClosed?(error: Error): void;
   /** Recording hook: every inbound byte slice, before decoding. */
@@ -198,6 +199,7 @@ export type CoreClientOptions = {
  * (`runShell`, `attach`).
  */
 export class CoreClient {
+  private readonly exec: ReturnType<typeof coreExecQueue>;
   private readonly decoder = new FrameDecoder();
   private readonly pending = new Map<number, Pending>();
   private readonly sinks = new Map<number, ChannelSink>();
@@ -215,7 +217,11 @@ export class CoreClient {
     private readonly stream: CoreByteStream,
     readonly hello: CoreHello,
     private readonly options: CoreClientOptions,
-  ) {}
+  ) {
+    this.exec = coreExecQueue(options, (params, timeout) =>
+      this.call("machine.exec", params, timeout),
+    );
+  }
 
   /** Plain-mode `hello {framed:true}`, then framed mode on the same stream. */
   static open(
@@ -394,8 +400,12 @@ export class CoreClient {
       return Promise.reject(
         new CoreUnsupportedError(this.hello.version, method),
       );
-    if (method === "machine.exec" && !Array.isArray(params.argv))
-      return Promise.reject(new Error("machine.exec takes an argv only"));
+    if (method === "machine.exec") {
+      if (!Array.isArray(params.argv))
+        return Promise.reject(new Error("machine.exec takes an argv only"));
+      if (this.closedError) return Promise.reject(this.closedError);
+      return this.exec(params, timeoutMs);
+    }
     return this.call(method, params, timeoutMs);
   }
 

@@ -22,6 +22,35 @@
   grid-column: 3;
 }
 
+/* On a phone's Terminal the glyph gives way to Back to chat, and the title
+   takes back its own two columns; the pane strip below still switches
+   panes (useInspectorBarFit). The head's attribute outranks the rules above
+   whichever sheet loads last. */
+.workspace-inspector-head[data-pane-map-hidden]
+  .workspace-inspector-agent-identity[data-pane-map] {
+  grid-template-columns: 30px minmax(0, 1fr);
+}
+.is-town-skin
+  .workspace-inspector-head[data-pane-map-hidden]
+  .workspace-inspector-agent-identity[data-pane-map] {
+  grid-template-columns: 32px minmax(0, 1fr);
+}
+.workspace-inspector-head[data-pane-map-hidden]
+  .workspace-inspector-agent-identity[data-pane-map]
+  > .inspector-pane-map-glyph {
+  display: none;
+}
+.workspace-inspector-head[data-pane-map-hidden]
+  .workspace-inspector-agent-identity[data-pane-map]
+  > .workspace-inspector-agent-avatar {
+  grid-column: 1;
+}
+.workspace-inspector-head[data-pane-map-hidden]
+  .workspace-inspector-agent-identity[data-pane-map]
+  > :not(.inspector-pane-map-glyph, .workspace-inspector-agent-avatar) {
+  grid-column: 2;
+}
+
 /* The tab's split as a small glyph, first in the window title: the shown
    pane in the accent colour, a pane that needs you in yellow. */
 .inspector-pane-map-glyph {

@@ -1,3 +1,4 @@
+import type { WorldShare } from "../../../shared/worldShares";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { HostReachPublication } from "../host-access/reach";
 import type { PublishedHostReach } from "../../../shared/hostGrouping";
@@ -180,6 +181,8 @@ export function composeWorldPublication(
         names?: Record<string, string[]>;
       } | null;
     } | null;
+    /** Files agents shared with the owner, newest first (shared/worldShares.ts). */
+    shares?(): readonly WorldShare[];
     /** Each host's Library shelves, as World last listed them (2.7, 3.1). */
     library?: Pick<MemoryWatch, "published">;
     /**
@@ -315,6 +318,8 @@ export function composeWorldPublication(
         file_reach,
         ui_settings: await uiSettings("bridge.ui_settings.get", {}),
         commands: worldCommands.published(),
+        // Files agents shared (#1837): Chat, Desk and Board read only these.
+        shares: deps.shares?.() ?? [],
         // Apartments' counts by harness, so the sign, Board's hub and the
         // blocks show one count (shared/apartmentBlocks.ts).
         ...(apartments ? { apartments } : {}),
