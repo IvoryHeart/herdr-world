@@ -555,7 +555,8 @@ test("a letter opens its agent's terminal here, whichever runtime has it", async
       ...["run", "--bg", "--json", "--rm", "--no-parent", "--no-notify"],
       // World's own word for a terminal that is nobody's desk.
       ...["--label", `${CORE_FLOAT_LABEL}=desk`],
-      ...["--label", expect.stringContaining('"demo-studio","term-s1"]'), "--"],
+      ...["--label", expect.stringContaining('"demo-studio","term-s1"]')],
+      ...["--label", `world.runs=${JSON.stringify(attach.argv)}`, "--"],
       ...attach.argv,
     ],
   ]);
@@ -617,12 +618,15 @@ test("a terminal on another computer is shown over Herdr's connection to it", as
 
   // Out of reach, its desk waits; ended while the machine answers, it goes.
   const sign = await block("sign");
+  app.unseen = app.terminals;
   app.terminals = [{ address: "here" }];
   await sign.tick();
   expect(office.openDesks(app.layout)).toEqual(["studio-mac/h1"]);
   app.terminals = [{ address: "here" }, { address: "studio-mac/other" }];
   await sign.tick();
   expect(office.openDesks(app.layout)).toEqual([]);
+  // This window only missed it: what nobody closed is not ended.
+  expect(app.hc.some(([verb]) => verb === "kill")).toBe(false);
 });
 
 test("a click opens only the terminal it was meant for, and leaves no helper behind", async () => {
@@ -664,7 +668,8 @@ test("a click opens only the terminal it was meant for, and leaves no helper beh
   // labels, and is not this view's to end.
   delete app.layout.children[0].content.props.world;
   app.starts = () => {
-    app.terminals.at(-1)!.argv = ["sh"];
+    // Another session's viewer of a terminal with the same id.
+    app.terminals.at(-1)!.argv!.splice(2, 0, "--session", "other");
     app.layout.children[0].content.props.world = "studio-mac";
   };
   await place.click(letter);

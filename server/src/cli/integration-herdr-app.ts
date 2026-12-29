@@ -110,7 +110,7 @@ function installed(root: string): Marker | null {
 }
 
 const sameLayout = (root: string, before: Marker | null, files: Files) =>
-  before?.layout === markerOf(files).layout && existsSync(join(root, LAYOUT));
+  before?.layout === markerOf(files).layout && holds(root, LAYOUT);
 
 type Sign = { id?: string; content?: { props?: Record<string, unknown> } };
 const signOf = (layout: { children?: Sign[] }) =>

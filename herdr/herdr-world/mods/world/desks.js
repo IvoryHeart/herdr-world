@@ -5,7 +5,6 @@
 // which World names. Closing the desk ends the helper, never the agent.
 import { hc, layout, notify, run, terminals } from "herdr";
 import { coreOf, town } from "./facts.js";
-import { list } from "./colours.js";
 import { show, showing, source, state } from "./feeds.js";
 import { DESKS_AT_ONCE, openDesks, withDesks } from "./office-model.js";
 import { chosen, parse, site, world } from "./world.js";
@@ -18,6 +17,8 @@ export function goTo(place) {
 
 /** On a helper: whose terminal it shows, and World's word for "not a desk". */
 export const HELPER = "world.desk";
+/** The very program a helper was started with. */
+const RUNS = "world.runs";
 const HIDDEN = "world.float";
 
 /** The terminals on the open desks. */
@@ -48,11 +49,9 @@ export const shows = (terminal, agent) =>
  * Whether this terminal still is a helper: a program put in its place keeps
  * its address and labels, and is not this view's to end.
  */
-function isHelper(one) {
-  const [, , whose] = list(parse(one?.labels?.[HELPER] ?? ""));
-  const runs = list(one?.argv);
-  return Boolean(whose) && runs.includes("attach") && runs.includes(whose);
-}
+const isHelper = (one) =>
+  Boolean(one?.labels?.[HELPER]) &&
+  one.labels[RUNS] === JSON.stringify(one.argv);
 /**
  * Ends a helper. At once when this window sees it: closing a desk takes away
  * the block that asked, and whatever it still waits for. Else the core is asked.
@@ -67,11 +66,16 @@ async function end(terminal) {
 }
 
 /** Whether these are the desks now: a moment later in `layout()`. */
+function placed(desks) {
+  const next = withDesks(layout(), desks);
+  if (next) run("layout.set", { layout: next });
+  return Boolean(next);
+}
+
+/** As the person asked, so the helpers of the desks that go end too. */
 function setDesks(list) {
   const before = openDesks(layout());
-  const next = withDesks(layout(), list);
-  if (!next) return false;
-  run("layout.set", { layout: next });
+  if (!placed(list)) return false;
   for (const one of before) if (!list.includes(one)) end(one);
   return true;
 }
@@ -137,6 +141,8 @@ async function reach(agent, cx, wanted) {
     `${HIDDEN}=desk`,
     "--label",
     `${HELPER}=${seat(agent)}`,
+    "--label",
+    `${RUNS}=${JSON.stringify(attach.argv)}`,
     ...(on ? ["--on", on] : []),
     "--",
     ...attach.argv,
@@ -244,7 +250,8 @@ const machineOf = (address) => address.split("/").slice(0, -1).join("/");
 
 /**
  * Puts away desks whose terminal has ended. A machine that lists no terminal
- * at all may only be out of reach, so its desks stay.
+ * at all may only be out of reach, so its desks stay. Nobody asked for this,
+ * so it ends no terminal: one may run that this window has not seen yet.
  */
 export function clearEnded() {
   const inReach = new Set(terminals().map((one) => machineOf(one.address)));
@@ -252,7 +259,7 @@ export function clearEnded() {
   const left = open.filter(
     (one) => isHere(one) || !inReach.has(machineOf(one)),
   );
-  if (left.length < open.length) setDesks(left);
+  if (left.length < open.length) placed(left);
 }
 
 export const closeDesk = (terminal) =>
