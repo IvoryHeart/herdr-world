@@ -373,8 +373,10 @@ async function leave() {
     ),
   );
   // A core that had to be killed leaves the process that holds its terminals.
-  // Both were started with this run's own folder, whose name no other has.
-  spawnSync("pkill", ["-KILL", "-f", basename(root)]);
+  // It is known by this run's own folder, whose name no other has.
+  const holder = `herdr-core hold .*/${basename(root)}/`;
+  const { error } = spawnSync("pkill", ["-KILL", "-f", holder]);
+  if (error) console.error(`Look for a process left behind: ${holder}`, error);
   rmSync(root, { recursive: true, force: true });
 }
 
