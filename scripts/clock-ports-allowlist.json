@@ -463,13 +463,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/shipyard/projects.ts": {
-      "counts": {
-        "Date.now": 1,
-        "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "server/src/shipyard/service.ts": {
       "counts": {
         "Date.now": 1,

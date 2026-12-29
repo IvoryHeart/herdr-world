@@ -222,6 +222,30 @@ export class HostConnectionService {
     });
   }
 
+  /**
+   * Reconnect now (#1869): every runtime of the host (named by its host ID,
+   * SSH destination or one of its connection IDs) tries at once with its
+   * backoff reset, then World discovers the host again. A ready runtime is
+   * left as it is.
+   */
+  reconnect(id: unknown): Promise<WorldHost> {
+    return this.ports.mutate(async () => {
+      if (this.stopped) throw new Error("host discovery is stopping");
+      const owner = this.ports.profiles().find((profile) => profile.id === id);
+      const host = this.require(owner ? hostId(owner) : id);
+      const profiles = this.ports
+        .profiles()
+        .filter((profile) => hostId(profile) === host.id);
+      const attempted = new Set(profiles.map((profile) => profile.id));
+      await Promise.allSettled(
+        profiles.map((profile) => this.ports.start(profile.id, true)),
+      );
+      if (profiles.some((profile) => this.ports.readOnly?.(profile.id)))
+        return this.item(host.id);
+      return this.discoverAndConnect(host.id, () => true, attempted);
+    });
+  }
+
   disconnect(id: unknown): Promise<WorldHost> {
     return this.ports.mutate(async () => {
       const host = this.require(id);

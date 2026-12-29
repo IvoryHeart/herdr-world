@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { AgentIcon } from "../components/AgentIcon";
+import { hostStateLabel } from "./hostConnection";
+import { useHostConnectionNotice } from "./HostConnectionNotice";
 import type { WorldObjectNode } from "./worldObject";
 
 export function worldReadOnlyMessage(
@@ -35,6 +37,12 @@ export default function WorldIntentProfile({
   const [error, setError] = useState<string | null>(null);
   const leaf = node.kind === "agent" || node.kind === "terminal" ? node : null;
   const disabled = !currentGeneration || working;
+  // The host's current published connection state (#1869), read by its
+  // connection ID: an item kept from an earlier generation still shows the
+  // host reconnecting with Reconnect, while its own actions stay fenced.
+  const hostNotice = useHostConnectionNotice(node.connectionId, {
+    hostLabel: node.hostLabel,
+  });
   const stateLabel = !currentGeneration
     ? "Stale"
     : leaf?.kind === "agent"
@@ -116,14 +124,15 @@ export default function WorldIntentProfile({
           </button>
         </div>
       ) : null}
-      {!currentGeneration || !node.actionable ? (
-        <p className="world-panel-warning">
-          {worldReadOnlyMessage(
-            currentGeneration,
-            node.capabilities.activateHost,
-          )}
-        </p>
-      ) : null}
+      {hostNotice ??
+        (!currentGeneration || !node.actionable ? (
+          <p className="world-panel-warning">
+            {worldReadOnlyMessage(
+              currentGeneration,
+              node.capabilities.activateHost,
+            )}
+          </p>
+        ) : null)}
       {intentOpening ? (
         <p className="world-intent-loading" role="status">
           Opening intent…
@@ -136,17 +145,4 @@ export default function WorldIntentProfile({
       ) : null}
     </aside>
   );
-}
-
-function hostStateLabel(state: WorldObjectNode["hostState"]) {
-  switch (state) {
-    case "active":
-      return "Active";
-    case "ready-inactive":
-      return "Ready · inactive";
-    case "reconnecting":
-      return "Reconnecting";
-    case "offline-stale":
-      return "Offline · stale";
-  }
 }

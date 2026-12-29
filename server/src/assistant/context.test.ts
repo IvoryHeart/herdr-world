@@ -1765,3 +1765,23 @@ test.each(["status", "terminal"] as const)(
     expect(f.readGitDiffFile).not.toHaveBeenCalled();
   },
 );
+
+test("Ranger keeps the newest whole history turns within the escaped JSON budget", async () => {
+  const f = fixture();
+  const captured = await f.context.captureScope([first]);
+  const latest = { role: "assistant", text: "newest answer" };
+  f.readHistory.mockResolvedValue({
+    ...(await f.readHistory()),
+    messages: [{ role: "user", text: "\u0001".repeat(50000) }, latest],
+  });
+  const { text } = await f.context.read("history", captured, {
+    ...first,
+    pane_id: "w1:p1",
+  });
+  expect(text.length).toBeLessThanOrEqual(32000);
+  expect(JSON.parse(text)[0]).toMatchObject({
+    messages: [latest],
+    truncated: true,
+    warning: expect.any(String),
+  });
+});

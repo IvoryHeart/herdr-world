@@ -209,6 +209,11 @@
   white-space: nowrap;
 }
 
+.town-expenses-caveats b {
+  flex: none;
+  color: #ffd166;
+}
+
 .town-expenses-caveats svg {
   flex: none;
   opacity: 0.8;
@@ -235,13 +240,39 @@
   color: var(--town-glass-muted, #c9b79a);
 }
 
-.town-expenses-explain {
+.town-expenses-panel.town-expenses-explain {
   margin: 0;
-  max-width: 260px;
-  padding-left: 22px;
-  list-style: disc;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
   font-size: 11px;
-  line-height: 1.35;
+  line-height: 1.5;
+}
+
+.town-expenses-explain div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.town-expenses-explain dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #ffd166;
+  font-weight: 600;
+}
+
+.town-expenses-explain dd {
+  margin: 0;
+  text-align: right;
+}
+
+.town-expenses-host + div:not(.town-expenses-host) {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed #4b5568;
 }
 
 /* Folded: a wooden plate that opens the board. */
@@ -299,4 +330,11 @@
   background: transparent;
   border: 0;
   box-shadow: none;
+}
+
+/* City hall's Price settings button under the price explanations (#1890). */
+.town-expenses-action {
+  display: block;
+  margin: 6px 0 0 auto;
+  font-size: 11px;
 }

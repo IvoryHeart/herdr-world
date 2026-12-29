@@ -144,3 +144,16 @@ test("malformed, future and symlinked records are bounded and non-actionable", (
   expect(registry.read().complete).toBe(false);
   registry.stop();
 });
+
+test("an oversized public leaf does not hide a TLS instance", () => {
+  const { registry, directory } = setup();
+  registry.start(identity, 19091, "localhost", true, () => ({
+    asks: { certificate: "x".repeat(4096) },
+  }));
+  const report = JSON.parse(
+    readFileSync(join(directory, registry.id + ".json"), "utf8"),
+  );
+  expect(report.tls).toBe(true);
+  expect(report.asks.certificate).toBeUndefined();
+  registry.stop();
+});

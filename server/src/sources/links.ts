@@ -8,7 +8,10 @@ import {
   agentSessionOf,
   parseAgentCheckoutTokens,
 } from "../agent/checkout-context";
-import { parseReviewRemote } from "../workspace/pull-request";
+import {
+  reviewSource,
+  REVIEW_TRACKING_FORMAT,
+} from "../workspace/pull-request";
 import { shQuote } from "../utils/process-utils";
 import { record, type RunProcess } from "./github";
 
@@ -40,7 +43,11 @@ export type TopologyConnection = {
 export type CheckoutHost =
   { kind: "local" } | { kind: "ssh"; destination: string };
 
-export type Checkout = { branch: string; repos: string[] };
+export type Checkout = {
+  branch: string;
+  repos: string[];
+  source?: { repo: string; branch: string } | null;
+};
 
 const MAX_LOOKUPS = 32;
 const CONCURRENCY = 4;
@@ -121,7 +128,8 @@ export class CheckoutResolver {
   ): Promise<Checkout | null> {
     if (!host) return null;
     const quoted = shQuote(path);
-    const command = `GIT_TERMINAL_PROMPT=0 git -C ${quoted} symbolic-ref --quiet --short HEAD && GIT_TERMINAL_PROMPT=0 git -C ${quoted} remote -v`;
+    const git = `GIT_TERMINAL_PROMPT=0 git -C ${quoted}`;
+    const command = `branch=$(${git} symbolic-ref --quiet --short HEAD) && printf '%s\\n' "$branch" && ${git} remote -v && ${git} for-each-ref ${shQuote(REVIEW_TRACKING_FORMAT)} "refs/heads/$branch" "refs/remotes/*/$branch"`;
     const argv =
       host.kind === "ssh"
         ? sshCommandArgv(host.destination, command)
@@ -137,14 +145,17 @@ export function parseCheckout(output: string): Checkout | null {
   const [first, ...rest] = output.split(/\r?\n/u);
   const branch = first?.trim();
   if (!branch) return null;
+  const tracking = rest.filter((line) => line.includes("\0")).join("\n");
+  const info = reviewSource(rest.join("\n"), branch, tracking);
   const repos = new Set<string>();
-  for (const line of rest) {
-    const match = line.match(/^(\S+)\s+(.+)\s+\(fetch\)$/u);
-    if (!match) continue;
-    const remote = parseReviewRemote(match[1]!, match[2]!);
+  for (const remote of info.fetches.values())
     if (remote?.host === "github.com") repos.add(remote.repository);
-  }
-  return { branch, repos: [...repos] };
+  if (!tracking) return { branch, repos: [...repos] };
+  const source =
+    info.selected?.host === "github.com"
+      ? { repo: info.selected.repository, branch: info.sourceBranch ?? branch }
+      : null;
+  return { branch, repos: [...repos], source };
 }
 
 /** Agent panes and where their checkout is, at most MAX_LOOKUPS distinct paths. */
@@ -349,9 +360,12 @@ export async function linkWorkItems(
     const matches = pullRequests
       .filter(
         (item) =>
-          item.branch === checkout.branch &&
           item.headRepo !== undefined &&
-          checkout.repos.includes(item.headRepo),
+          (checkout.source === undefined
+            ? item.branch === checkout.branch &&
+              checkout.repos.includes(item.headRepo)
+            : item.branch === checkout.source?.branch &&
+              item.headRepo === checkout.source?.repo),
       )
       .sort(
         (a, b) =>

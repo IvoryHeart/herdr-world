@@ -1,3 +1,4 @@
+import { snapshotWorktreeTree } from "./git-snapshot";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmod,
@@ -25,7 +26,6 @@ import {
   parseStatusSummary,
   readDiffFile,
   readDiffSummary,
-  snapshotWorktreeTree,
   statusLabel,
   type LastStepBaselineStore,
 } from "./git-diff";
@@ -773,6 +773,7 @@ describe("last-step worktree snapshots", () => {
     expect(command).toContain("hash-object -w --no-filters");
     expect(command).toContain("write-tree");
     expect(command).toContain("trap cleanup EXIT");
+    expect(command).not.toContain("USR1");
   });
 
   test("tracks worktree changes across bounded snapshots", async () => {
@@ -1876,3 +1877,48 @@ describe("last-step worktree snapshots", () => {
     }
   });
 });
+
+test.skipIf(process.platform === "win32")(
+  "a timed out local capture drains its writer before releasing the lock",
+  async () => {
+    const root = await initRepository();
+    const args = { root, shQuote, runProcessWithCodeTimeout };
+    try {
+      await writeFile(join(root, "test.txt"), "new");
+      await snapshotWorktreeTree({
+        ...args,
+        runProcessWithCodeTimeout: async (argv, _, options) => {
+          expect(options?.timeoutSignal).toBe("SIGUSR1");
+          const command = argv
+            .at(-1)!
+            .replace(
+              "ulimit -f",
+              `sh -c 'echo ready; read release'\nulimit -f`,
+            );
+          const proc = Bun.spawn(["sh", "-c", command], {
+            stdin: "pipe",
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+          const reader = proc.stdout.getReader();
+          try {
+            expect(
+              new TextDecoder().decode((await reader.read()).value),
+            ).toContain("ready");
+            proc.kill(options!.timeoutSignal);
+            await expect(snapshotWorktreeTree(args)).rejects.toThrow(
+              "capture locked",
+            );
+          } finally {
+            proc.stdin.write("release\n");
+            await proc.stdin.end();
+          }
+          expect(await proc.exited).not.toBe(0);
+          return runProcessWithCodeTimeout(argv, 10000);
+        },
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);

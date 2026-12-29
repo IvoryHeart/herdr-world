@@ -61,7 +61,8 @@ test("one synthetic feature adds an API, CLI and Town panel through generated in
   };
   try {
     // Production features can import service code and shared dependencies.
-    for (const directory of ["server/src", "shared", "web/src"])
+    // The program also carries the Herdr app view's files (herdr/).
+    for (const directory of ["server/src", "shared", "web/src", "herdr"])
       await cp(resolve(directory), join(source, directory), {
         recursive: true,
       });

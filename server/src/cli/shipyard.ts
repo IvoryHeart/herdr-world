@@ -1,3 +1,4 @@
+import { localWorldRequest } from "../http/local-world";
 import {
   SHIPYARD_LIMITS,
   shipyardRepository,
@@ -43,15 +44,14 @@ export const shipyardTransport: ShipyardTransport = async (
     url.password
   )
     throw new Error("Shipyard needs a plain loopback World URL");
-  const response = await fetch(url, {
+  const response = await localWorldRequest(url, endpoint.cert, {
     method: "POST",
     headers: {
       authorization: `Bearer ${endpoint.token}`,
       "content-type": "application/json",
     },
     body: JSON.stringify({ command, params }),
-    redirect: "error",
-    tls: { rejectUnauthorized: false },
+
     signal: AbortSignal.timeout(10_000),
   });
   const reply = (await response.json()) as Reply;
@@ -78,7 +78,8 @@ Usage:
   herdr-world shipyard show <owner/repository> [--refresh] [--json]
   herdr-world shipyard demo [--scenario ${SHIPYARD_DEMOS.join("|")}] [--json]
 
-list shows the projects open in World's rooms and spaces, by GitHub repository.
+list shows the projects open in World's rooms and spaces, by GitHub repository,
+a folder's own or those directly inside it, and why a folder has none.
 show uses the running local World, its GitHub source switch and gh sign-in.
 --refresh requests a read now (at least ${SHIPYARD_LIMITS.forcedRefreshMs / 1000}s between reads).
 The CLI uses HERDR_WORLD_URL and the matching HERDR_WORLD_DATA_DIR/token, as
@@ -161,7 +162,9 @@ export function shipyardHuman(
       "Shipyard projects (open in World)",
       ...value.projects.map(
         (project) =>
-          `  ${project.repo ?? `${project.name} (no GitHub remote)`}`,
+          `  ${project.repo ?? project.name}${
+            project.within ? ` (in ${project.within})` : ""
+          }${project.problem ? `: ${project.problem.reason}` : ""}`,
       ),
     );
     if (value.pending)
@@ -170,7 +173,7 @@ export function shipyardHuman(
       );
     if (value.omitted)
       lines.push(
-        `${value.omitted} open folder(s) past the limit of ${value.limits.repositories} were not read; use show <owner/repository>.`,
+        `${value.omitted} more folder(s) past World's limits were not read; use show <owner/repository>.`,
       );
   } else {
     lines.push(

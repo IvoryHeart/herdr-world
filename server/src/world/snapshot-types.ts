@@ -146,6 +146,8 @@ export type WorldConnectionSnapshot = {
   stale: boolean;
   actionable: boolean;
   error?: { message: string };
+  /** Epoch ms of the next automatic attempt, while reconnecting (#1869). */
+  retry_at?: number;
   snapshot_error?: string;
   snapshot: WorldSnapshot | null;
   /** What World may do on this host, as published (shared/worldFacts.ts). */
@@ -158,6 +160,7 @@ export type WorldConnectionSnapshot = {
  * in the store and are not published.
  */
 export type WorldAgentEntry = {
+  harness_folder?: string | null;
   agent_id: string;
   state: "live" | "away" | "unresolved" | "ended";
   harness: string;

@@ -209,7 +209,7 @@ test.skipIf(process.platform === "win32")(
     const proc = Bun.spawn(
       ["sh", "-c", remoteTerminalUploadScript("a_file.txt", 60)],
       {
-        env: { ...process.env, TMPDIR: temp },
+        env: { ...process.env, TMPDIR: temp + "//" },
         stdin: Bun.file(source),
         stdout: "pipe",
         stderr: "pipe",
@@ -222,6 +222,7 @@ test.skipIf(process.platform === "win32")(
     ]);
     expect(code).toBe(0);
     expect(stderr).toBe("");
+    expect(path).not.toContain("//herdr-world-uploads-");
     expect(await readFile(path, "utf8")).toBe("remote bytes");
     expect((await stat(path)).mode & 0o777).toBe(0o600);
 

@@ -31,6 +31,7 @@ import {
   shipyardShipTag,
   shipyardShipWords,
   shipyardSignText,
+  shipyardUnresolvedWords,
   shipyardWaitingLabel,
   shipyardWorldsLabel,
   workflowWords,
@@ -38,6 +39,8 @@ import {
   type ShipyardView,
 } from "../shipyard/shipyardModel";
 import { shipyardStore } from "../shipyard/shipyardStore";
+import { ShipyardUnresolved } from "../shipyard/ShipyardUnresolved";
+import type { ShipyardCatalog } from "../../../../shared/shipyard";
 import type { TownHarbourLot } from "./townHarbour";
 import {
   TOWN_IN_PLACE_DENSITY as D,
@@ -337,6 +340,7 @@ export function useTownShipyardPier({
   drawn,
   rest,
   chosen,
+  catalog,
   now,
   crates,
 }: {
@@ -348,6 +352,8 @@ export function useTownShipyardPier({
   rest: readonly TownShipyardLane[];
   /** The chosen repository's pipeline, for the hut. */
   chosen: ShipyardView;
+  /** The open projects, for the hut: those without a repository. */
+  catalog: ShipyardCatalog | null;
   now: number;
   /** The Warehouse's open pull requests in `repo`. */
   crates: (repo: string) => number;
@@ -451,6 +457,11 @@ export function useTownShipyardPier({
       ? shipyardReadWords(chosen, now)
       : shipyardSignText(chosen);
 
+  const unresolved = shipyardUnresolvedWords(catalog);
+  const hutLabel = [`${W.harbourMaster}: ${hutWords}`, unresolved]
+    .filter(Boolean)
+    .join(". ");
+
   const level1 = (): TownInPlaceControl[] => {
     const controls: TownInPlaceControl[] = drawn.map((entry, index) => {
       const words = shipyardSignText(entry.view);
@@ -528,7 +539,9 @@ export function useTownShipyardPier({
     }
     const hutPlate = (
       <Plate at="below">
-        <b>{W.harbourMaster}</b>
+        <b className={unresolved ? "town-pier-unresolved" : undefined}>
+          {W.harbourMaster}
+        </b>
         {hutWords ? <small>{hutWords}</small> : null}
       </Plate>
     );
@@ -536,7 +549,7 @@ export function useTownShipyardPier({
       connect
         ? {
             id: "hut",
-            label: `${W.harbourMaster}: ${hutWords}`,
+            label: hutLabel,
             box: hut,
             hit: harbour.hutHit,
             look: "hut",
@@ -545,7 +558,7 @@ export function useTownShipyardPier({
           }
         : {
             id: "hut",
-            label: `${W.harbourMaster}: ${hutWords}`,
+            label: hutLabel,
             box: hut,
             hit: harbour.hutHit,
             look: "hut",
@@ -558,6 +571,7 @@ export function useTownShipyardPier({
                   {chosen.status === "open" ? (
                     <ReadAgain view={chosen} repo={chosen.repo} />
                   ) : null}
+                  {catalog ? <ShipyardUnresolved catalog={catalog} /> : null}
                 </Card>
               ),
             },

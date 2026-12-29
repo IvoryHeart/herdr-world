@@ -3,7 +3,6 @@
 [Contract](spec.md). Navigation guidance only; OpenSpec ignores this file. **World facts:** this view only displays World's publication and derives no fact. Read each fact from the browser replica ([world-model notes](../../world-model/notes.md), [`web/src/world/worldObject.ts`](../../../../web/src/world/worldObject.ts)); send every change through [`web/src/world/worldCommands.ts`](../../../../web/src/world/worldCommands.ts) (`world.command`), `world.act`, `world.launch` or `world.create`. A missing fact joins World, not this view. Inspector reads: its title `shared/worldNames.ts`; status `shared/agentStatus.ts`; colour and look `shared/worldAppearance.ts` (`WorkspaceInspectorAgentIdentity.tsx`); task summary, kind and allowed actions `shared/worldFacts.ts`.
 
 **Surfaces:**
-
 - Town/Board/Desk selection, common navigator/tab strip and Actions open the shared Inspector.
 - Headers offer dock/undock, resource tabs, worktree chooser and pane selection; Settings controls opening mode.
 - Phones use the same resources through a compact full-screen window and Back.
@@ -17,6 +16,7 @@ Superseded or aborted focus clears its own window's pending state even when anot
 A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI panes and core terminals placed in the same tab. Missing TUI layout keeps a list of the published members available; admitted layout draws the actual split, including vertical splits. Core uses the member list. This is presentation of World's tab membership, never a second topology store. The glyph's title columns must outrank the title's own column rules, because the built app can load `WorkspaceInspectorHost.css` after `InspectorPaneMap.css`; an equal rule once put the glyph under the avatar on every path (#1845).
 
 **Code:**
+- `server/src/workspace/git-snapshot.ts` and `server/src/utils/process-utils.ts` release a timed-out local Unix Last Step lock after the writer exits. Retry after it finishes. SSH termination remains separate.
 
 - `web/src/components/WorktreeLifecycleDialog.tsx`, `web/src/components/WorktreeLifecycleDialog.test.ts`
 - `server/src/workspace/files.ts`, `server/src/workspace/files.test.ts`

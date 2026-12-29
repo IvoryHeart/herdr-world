@@ -3,7 +3,6 @@
 [Contract](spec.md). Navigation guidance only; OpenSpec ignores this file. **World facts:** this view only displays World's publication and derives no fact. Read each fact from the browser replica ([world-model notes](../../world-model/notes.md), [`web/src/world/worldObject.ts`](../../../../web/src/world/worldObject.ts)); send every change through [`web/src/world/worldCommands.ts`](../../../../web/src/world/worldCommands.ts) (`world.command`), `world.act`, `world.launch` or `world.create`. A missing fact joins World, not this view. Chat's window takes the agent's name from `shared/worldNames.ts`, its colour and look from `shared/worldAppearance.ts` and its target's facts from `shared/worldFacts.ts`. The conversation, its status badge and receipts are the service's reading of the harness transcript (`server/src/agent/`), never a browser copy; typed input travels on the terminal session tier, not as a World fact.
 
 **Surfaces:**
-
 - Inspector Chat opens from agent activation, Needs you, peek Open chat and resource tabs.
 - The composer offers attachments, slash commands, explicit Send and harness menu/key controls. Attachments use the captured host and runtime generation over HTTP, even during a browser socket reconnect. If the host really changes generation, reopen the same conversation and use **Retry** on a failed attachment. Its file is retained for the same connection, terminal, pane and session, while the draft and successful paths remain generation-qualified.
 - Phone Chat uses the same draft and captured prompt flows without a second terminal key bar.
@@ -14,6 +13,7 @@ Chat keeps the conversation and one composer mounted. Its bar says the agent's s
 The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600 px of conversation width, a horizontal rail below it on phones. Selecting a mark jumps to that message in the bounded loaded window; older history remains explicitly loaded. A long local JSONL transcript is read as it grows (#1668): World reads only the bytes appended since the last read and keeps the last 6–10 MiB parsed; older records are folded into a small summary, so the quest, artefacts, title, commands, statistics and token totals still cover the whole session. Chat's older history therefore reaches back to the start of that kept window. The ATIF download and a summary with the trajectory read the whole file once more, in chunks. Remote, `.zst` and Antigravity transcripts are still read whole. For testing, `HERDR_WORLD_TEST_TAIL_KIB=<n>` keeps about n KiB (at least 64) so an ordinary session crosses the kept window.
 
 **Code:**
+- `server/src/agent/pending-prompt.ts` and `server/src/agent/prompt-answer.ts` use arrows and Enter when the selected permission rule is editable. A changed prompt refuses the answer.
 
 - `web/src/components/TerminalComposer.tsx`, `web/src/components/TerminalComposer.css` (shared editor and styles, including desktop answer recovery)
 - `web/src/world/terminalComposerRequest.ts`, `web/src/world/CoreTerminalComposer.tsx`

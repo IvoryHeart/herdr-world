@@ -124,7 +124,7 @@ The response is typed by `shared/usage.ts`:
   `unsupported`, with check/success times and `refreshing`. Missing records
   (`records: 0`, null cost) do not establish measured zero usage. Partial and
   truncated responses are lower-coverage observations, not complete expenses.
-- `limits`: subscription limits per host and harness, independent of `window`;
+- `limits`: subscription limits per host, harness and configuration, independent of `window`.
   see [Subscription limits](#subscription-limits).
 - `contexts`: how full each attributed agent pane's context is, independent of
   `window`; see [Context fill](#context-fill).
@@ -148,6 +148,13 @@ or host balance. No reported monetary metric is used as the token estimate.
 
 ## Subscription limits
 
+With several configurations, `herdr-world usage`, Town and Board show separate
+rows labelled by folder. The `folder` field carries the key and label. The host
+asks for logins in one scheduled batch per harness. A refusal or sign-in
+request affects only its own configuration. On macOS a custom configuration
+without readable credentials has an unknown login state. Check the folder
+using `herdr-world integration status`.
+
 Each `limits` entry names a host (`connection_id`, `connection_generation`), a
 harness and a `state`, with `windows` of `window_minutes`, `used_percent` (0–100)
 and `resets_at` (milliseconds, or null), plus `observed_at` and `source`. When
@@ -158,8 +165,8 @@ that host must sign in again (below); `reason` then says what to sign in to.
 
 | Harness | Source | What World reads |
 | --- | --- | --- |
-| Codex | Codex session log (`codex-session-log`) | The `rate_limits` object on rollout `token_count` events: the `primary` and `secondary` windows (`secondary` may be null). Only the account-wide limit (`limit_id` absent or `codex`) counts. The newest observation across that host's admitted rollouts wins. |
-| Claude Code | World status line tap (`claude-status-line`) | Claude Code passes `rate_limits` (`five_hour` and `seven_day`, each `used_percentage` and `resets_at`) only to its status line, and saves no limit levels to disk. When World starts a Claude agent from its launcher, it adds `--settings` with a status line command for that launch only: the tap. The tap writes the two windows' numbers and the time to `~/.cache/herdr-world/claude-status-line.json` on that host (every Claude session writes the same file; Claude supplies no per-reading timestamp, so the tap captures its receive time before waiting for the process-owned `claude-status-line.json.lock` directory and compares it under that lock; the newest reading wins, including a lower percentage after a manual reset or credits with the same `resets_at`; an older received reading cannot replace newer values or their observation time, equal millisecond receive times follow lock order, and a later `resets_at` starts fresh while an earlier one never restores an old window), then runs your own status line command, if any, with the same input and prints its output unchanged. It finds yours by Claude Code's precedence below the flag: `.claude/settings.local.json`, then the launch directory's `.claude/settings.json`, then `settings.json` in `CLAUDE_CONFIG_DIR` (default `~/.claude`). Like Claude Code, it reads the local file at the canonical Git root (a linked worktree's main checkout) when you own that root, its `.git` and `.claude` on a host with user IDs, and otherwise in the launch directory. The per-launch tap only reads those files; explicit integration installation changes the user setting as described in the [integration guide](harness-integrations.md#claude-limits-tap). On World's own host the tap runs on World's executable (as Bun), so neither Bun nor Node is needed. On an SSH host World first asks for Bun, then Node; with neither, that launch gets no tap and your status line stays exactly as configured. The runtime starts from the root directory, so a project's `.env` or `bunfig.toml` never loads, and your command runs in the session's directory without the tap's own variables. Claude Code runs status lines with `sh`, or Git Bash on Windows; on Windows the tap runs yours with `bash` too. After `herdr-world integration install claude`, sessions started outside World (including Ranger) also use the tap unless a project or explicit setting overrides it. Without installation, only World-launched sessions have the tap. |
+| Codex | Codex session log (`codex-session-log`) | The `rate_limits` object on rollout `token_count` events: the `primary` and `secondary` windows (`secondary` may be null). Only the account-wide limit (`limit_id` absent or `codex`) counts. The newest observation in each configuration's admitted rollouts wins. |
+| Claude Code | World status line tap (`claude-status-line`) | Claude Code passes `rate_limits` (`five_hour` and `seven_day`, each `used_percentage` and `resets_at`) only to its status line, and saves no limit levels to disk. When World starts a Claude agent from its launcher, it adds `--settings` with a status line command for that launch only: the tap. The tap writes the two windows' numbers and the time to `~/.cache/herdr-world/claude-status-line.json` for the default configuration or `claude-status-line-<key>.json` in the same directory for another configuration on that host (every Claude session writes the same file; Claude supplies no per-reading timestamp, so the tap captures its receive time before waiting for the process-owned `claude-status-line.json.lock` directory and compares it under that lock; the newest reading wins, including a lower percentage after a manual reset or credits with the same `resets_at`; an older received reading cannot replace newer values or their observation time, equal millisecond receive times follow lock order, and a later `resets_at` starts fresh while an earlier one never restores an old window), then runs your own status line command, if any, with the same input and prints its output unchanged. It finds yours by Claude Code's precedence below the flag: `.claude/settings.local.json`, then the launch directory's `.claude/settings.json`, then `settings.json` in `CLAUDE_CONFIG_DIR` (default `~/.claude`). Like Claude Code, it reads the local file at the canonical Git root (a linked worktree's main checkout) when you own that root, its `.git` and `.claude` on a host with user IDs, and otherwise in the launch directory. The per-launch tap only reads those files; explicit integration installation changes the user setting as described in the [integration guide](harness-integrations.md#claude-limits-tap). On World's own host the tap runs on World's executable (as Bun), so neither Bun nor Node is needed. On an SSH host World first asks for Bun, then Node; with neither, that launch gets no tap and your status line stays exactly as configured. The runtime starts from the root directory, so a project's `.env` or `bunfig.toml` never loads, and your command runs in the session's directory without the tap's own variables. Claude Code runs status lines with `sh`, or Git Bash on Windows; on Windows the tap runs yours with `bash` too. After `herdr-world integration install claude`, sessions started outside World (including Ranger) also use the tap unless a project or explicit setting overrides it. Without installation, only World-launched sessions have the tap. |
 | Codex | Codex account (`codex-account`) | The same request Codex makes for its own status view: `GET https://chatgpt.com/backend-api/wham/usage` with the access token and account ID from Codex's own login (`auth.json` in `CODEX_HOME`, default `~/.codex`). World keeps `used_percent`, `limit_window_seconds` (as minutes) and the reset time of `rate_limit.primary_window` and `secondary_window`. An API-key login has no subscription windows and is skipped. See [Account reads](#account-reads). |
 | Claude Code | Claude account (`claude-account`) | The same request Claude Code makes for `/usage`: `GET https://api.anthropic.com/api/oauth/usage` with the access token from Claude Code's own login (`.credentials.json` in `CLAUDE_CONFIG_DIR`, default `~/.claude`; on macOS without `CLAUDE_CONFIG_DIR`, its `Claude Code-credentials` keychain item). World keeps `utilization` and `resets_at` of `five_hour` and `seven_day`. See [Account reads](#account-reads). |
 | Claude Code | Claude transcript (`claude-transcript`) | A refusal: an assistant record with `apiError: "usage_limit_reached"`, read from `apiErrorParams.rate_limit_info` (`resetsAt`, and `rateLimitType` as the window). A later answer in the same session cancels it. It reads "limit reached, resets …", never a percent. |
@@ -321,14 +328,17 @@ city, reception, room/table and Town boards, including compact phone signs.
   window's current figures. A limited detail list says so without reducing totals.
 - A reception's expenses use the connection's newest runtime generation in the read
   and never another connection's numbers.
-- Stale entities stay out of the figures; the board says "stale left out". A
-  partial source or a truncated read says "partial", and hosts with no data
-  "1 host missing". Each Town expense figure prints these as one short caveat
-  line; its tooltip (a tap on a phone) explains each in full, including the
-  unattributed subtotal and a limited detail list, which are not printed.
+- **Stale** means old counts were excluded. **Partial** means a source was
+  incomplete or a read was cut short. Hover or focus **Hosts**
+  on City expenses to see one row per computer for Today or 7 days.
+  Each row uses Town's host name and combines usage across its connections.
+  Click or tap to keep the panel open. **Updating** means a host read is in
+  progress. **Missing** means World has no current data for that computer.
+  The total includes tokens **not tied to an agent** or room and entries
+  hidden from the detail list.
 - A null cost stays null: "no price table" when no counted row has a table
   version, otherwise "some models unpriced".
-- A host with no available or partial source reads "no data", and the city
+- After collection, a host with no available or partial source reads "no data", and the city
   board counts such hosts. A readable host with no records reads "none
   recorded". Neither is shown as zero.
 - A failed re-read keeps the last read for at most five minutes, and never
@@ -350,30 +360,37 @@ data. Seven days is twice today's usage, and all estimates use the same
 synthetic price table. No live usage read supplies these figures. Remove
 `scene=town-scale` and reload to return to the connected hosts and their usage.
 
-## Optional local price table
+## Prices
 
-In the instance's settings `custom` object, `world_usage_prices_v1` may contain
-an operator-maintained exact-model price table. Rates are USD per million tokens
-for the four disjoint categories; this example uses synthetic models and rates:
+Estimated dollars use one price list, in this order per model:
 
-```json
-{
-  "world_usage_prices_v1": {
-    "version": "example-2026-11",
-    "models": {
-      "example-model": {"input": 2, "cache_read": 0.2, "cache_write": 2.5, "output": 10}
-    }
-  }
-}
-```
+1. **Your own rates**, set in Settings → Integrations → Usage prices (City
+   hall's expenses board links there from its (i) button). Rates are USD per
+   million tokens for input, cache read, cache write and output. An older
+   `world_usage_prices_v1` entry in the settings `custom` object still works
+   until rates are saved in Settings, which then replace it.
+2. **The daily price list**, when switched on in the same page: once a day
+   World downloads LiteLLM's public price file from GitHub (a fixed address,
+   no credentials, nothing about you sent). It is off by default; leave it off
+   to stay offline. A download is limited to 16 MiB and 60 seconds and must be
+   a price list naming Claude or GPT models. A failed download keeps the last
+   good list and says when it failed; it is tried again after an hour. The
+   kept list is `usage-prices.json` in the data folder.
+3. **The built-in list**, shipped with each release from the same public file,
+   so a fresh World shows estimated dollars at once.
 
-World estimates each row with that version of the table. There is no implicit
-model alias or current-price lookup. Missing/invalid tables and unknown models
-leave estimated cost null while retaining tokens. Aggregate estimated cost is
-null if any included row is unpriced; `unpriced_records` explains the gap.
-This estimates token consumption at supplied rates, not subscription charges,
-discounts, taxes, invoices or the amount a provider will bill. Updating a table
-reprices the retained observations and reports the new version.
+A model is looked up as recorded, in lower case, without a provider prefix and
+without a trailing release date. Unknown models leave estimated cost null
+while retaining tokens; aggregate estimated cost is null if any included row
+is unpriced, and `unpriced_records` explains the gap. Each row reports the
+price table version it was estimated with; changing prices reprices the
+retained observations. City hall, the usage CLI (`Prices:` line) and Settings
+show the same list and its date.
+
+These are estimates at API prices, never a provider's reported cost, and the
+two are never added. On a flat plan (Claude Max, ChatGPT Pro) the dollars are
+what this use would cost at API prices, not what you pay. Discounts, taxes and
+invoices are not included.
 
 ## Privacy, limits and lifetime
 

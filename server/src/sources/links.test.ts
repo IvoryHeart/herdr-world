@@ -399,3 +399,19 @@ describe("work links", () => {
     ]);
   });
 });
+
+test("checkout links distinguish the push fork from the tracked issue repository", () => {
+  const git = [
+    "feature/card",
+    "origin https://github.com/team/project.git (fetch)",
+    "origin https://github.com/alice/project.git (push)",
+    ["refs/heads/feature/card", "origin", "refs/heads/main", "origin", ""].join(
+      "\0",
+    ),
+  ].join("\n");
+  expect(parseCheckout(git)).toEqual({
+    branch: "feature/card",
+    repos: ["team/project"],
+    source: { repo: "alice/project", branch: "feature/card" },
+  });
+});

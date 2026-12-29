@@ -4,6 +4,13 @@ import type {
   UsageTokens,
   UsageTotal,
 } from "../../../shared/usage";
+import {
+  parseUsageRateMap,
+  USAGE_OWN_RATES_LIMIT,
+  usageRatesFor,
+  type UsagePriceStatus,
+  type UsageRates,
+} from "../../../shared/usagePrices";
 
 export const emptyTokens = (): UsageTokens => ({
   input: 0,
@@ -14,60 +21,53 @@ export const emptyTokens = (): UsageTokens => ({
 });
 export const tokenTotal = (t: UsageTokens) =>
   t.input + t.cache_read + t.cache_write + t.output;
+/**
+ * The prices estimates use: your own rates (`models`) over a price list
+ * (`list`), each model looked up under every name it may be listed by.
+ */
 export type UsagePriceTable = {
   version: string;
-  models: Record<string, Omit<UsageTokens, "reasoning">>;
+  models: Readonly<Record<string, UsageRates>>;
+  list?: Readonly<Record<string, UsageRates>>;
 };
 
-/** An explicit operator-maintained table, never a claim of current provider prices. */
+/** The table estimates use now and the status every view shows of it. */
+export type UsagePrices = {
+  table: UsagePriceTable | null;
+  status: UsagePriceStatus | null;
+};
+
+const VERSION_RE = /^[a-zA-Z0-9_.-]{1,80}$/;
+const usagePriceVersionValid = (version: unknown): version is string =>
+  typeof version === "string" && VERSION_RE.test(version);
+
+/**
+ * The older hand-edited table (`custom.world_usage_prices_v1` in the settings
+ * file): a version and up to 128 models' own rates. Still read until your
+ * own rates are saved in Settings.
+ */
 export function parseUsagePrices(value: unknown): UsagePriceTable | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const table = value as UsagePriceTable;
-  if (
-    typeof table.version !== "string" ||
-    !/^[a-zA-Z0-9_.-]{1,80}$/.test(table.version) ||
-    !table.models ||
-    typeof table.models !== "object" ||
-    Array.isArray(table.models) ||
-    Object.keys(table.models).length > 128
-  )
-    return null;
-  const models: UsagePriceTable["models"] = Object.create(null);
-  for (const [model, rates] of Object.entries(table.models)) {
-    if (
-      !/^[a-zA-Z0-9_.:/@+-]{1,160}$/.test(model) ||
-      !rates ||
-      typeof rates !== "object"
-    )
-      return null;
-    const row = {
-      input: rates.input,
-      output: rates.output,
-      cache_read: rates.cache_read,
-      cache_write: rates.cache_write,
-    };
-    if (
-      Object.values(row).some(
-        (rate) =>
-          typeof rate !== "number" ||
-          !Number.isFinite(rate) ||
-          rate < 0 ||
-          rate > 1e6,
-      )
-    )
-      return null;
-    models[model] = row;
-  }
-  return { version: table.version, models };
+  const table = value as { version?: unknown; models?: unknown };
+  if (!usagePriceVersionValid(table.version)) return null;
+  const models = parseUsageRateMap(table.models, USAGE_OWN_RATES_LIMIT);
+  return models ? { version: table.version, models } : null;
 }
 
+/**
+ * List prices times tokens in USD, or null when no rate is known for the
+ * model. A row with no priced tokens costs nothing whatever its model.
+ */
 export function estimateUsage(
   tokens: UsageTokens,
   model: string,
   table: UsagePriceTable | null,
 ) {
-  const rates =
-    table && Object.hasOwn(table.models, model) ? table.models[model] : null;
+  if (tokenTotal(tokens) === 0) return 0;
+  const rates = table
+    ? (usageRatesFor(table.models, model) ??
+      (table.list ? usageRatesFor(table.list, model) : null))
+    : null;
   return rates
     ? (tokens.input * rates.input +
         tokens.output * rates.output +

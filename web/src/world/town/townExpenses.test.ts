@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { WorldUsageSnapshot } from "../../../../shared/usage";
@@ -9,8 +9,11 @@ import {
   townCoverageCaveats,
   townExpenseText,
   townHostExpenses,
+  townPriceCaveat,
   townUsd,
 } from "./townExpenses";
+import { type WorldRuntimeState, worldRuntimeStore } from "../runtimeStore";
+import type { UsagePriceStatus } from "../../../../shared/usagePrices";
 import { TownCityBillboard, TownReceptionExpenses } from "./TownExpenseBoards";
 import { TOWN_CITY_BOARD_GAP } from "./townCenter";
 import {
@@ -454,4 +457,71 @@ test("a read kept through failed refreshes goes stale, and never past UTC midnig
   expect(townCityExpenses(townUsageCurrent(store.get(), now)).status).not.toBe(
     "stale",
   );
+});
+
+const priceStatus = (
+  over: Partial<UsagePriceStatus> = {},
+): UsagePriceStatus => ({
+  list: "built-in",
+  list_date: "2026-12-01",
+  refresh: "off",
+  last_attempt_at: null,
+  failure: null,
+  own: { count: 0, from: null, models: {} },
+  version: "builtin-2026-12-01",
+  ...over,
+});
+
+const restores: Array<{ mockRestore(): void }> = [];
+afterEach(() => {
+  for (const each of restores.splice(0)) each.mockRestore();
+});
+
+test("City hall says what its dollars are priced with, as World publishes it", async () => {
+  const listed =
+    "Built-in price list from 2026-12-01. On a flat plan (Claude Max, ChatGPT Pro), the dollars are what this use would cost at API prices, not what you pay.";
+  expect(townPriceCaveat(priceStatus())).toEqual({
+    short: null,
+    label: "Prices",
+    detail: listed,
+    explain: listed,
+  });
+  // A failed download says so on the board, and when the kept list is from.
+  const failed = townPriceCaveat(
+    priceStatus({
+      refresh: "on",
+      failure: "no answer in time",
+      last_attempt_at: Date.UTC(2026, 11, 2),
+    }),
+  );
+  expect(failed.short).toBe("prices not updated");
+  expect(failed.label).toBe("Prices not updated");
+  expect(failed.explain).toContain(
+    "Last download failed on 2026-12-02 (no answer in time); the list from 2026-12-01 is kept.",
+  );
+
+  restores.push(
+    spyOn(worldRuntimeStore, "get").mockImplementation(
+      () =>
+        ({
+          status: "ready",
+          connections: [],
+          usagePrices: priceStatus({
+            own: { count: 1, from: "settings", models: {} },
+          }),
+        }) as unknown as WorldRuntimeState,
+    ),
+  );
+  const today = await storeWith(townUsageFixture());
+  const billboard = renderToStaticMarkup(
+    createElement(TownCityBillboard, {
+      center: { x: 40, y: 14, w: 34, h: 15, street: 34 },
+      stores: () => today,
+    }),
+  );
+  expect(billboard).toMatch(
+    /title="[^"]*\nBuilt-in price list from 2026-12-01 · 1 own rate\. On a flat plan [^"]+"/,
+  );
+  // The estimate stays apart from any reported cost: one "est." figure.
+  expect(billboard).toMatch(/\$[\d.]+ est\./);
 });

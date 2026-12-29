@@ -12,6 +12,7 @@ import {
   type WorkspaceInspectorRequest,
 } from "../workspaceResource";
 import { type WorldRuntimePriority } from "./runtimeStore";
+import { hostStateLabel } from "./hostConnection";
 import { readOfficePreferences, type TownOpens } from "./officePreferences";
 import { worldLocalStorage } from "../browserStorage";
 import {
@@ -276,19 +277,6 @@ export function selectedHostStatusLabel(
   return host
     ? `${host.label} · ${hostStateLabel(host.hostState)}`
     : "No host selected";
-}
-
-function hostStateLabel(state: WorldObjectNode["hostState"]) {
-  switch (state) {
-    case "active":
-      return "Active";
-    case "ready-inactive":
-      return "Ready · inactive";
-    case "reconnecting":
-      return "Reconnecting";
-    case "offline-stale":
-      return "Offline · stale";
-  }
 }
 
 function workspaceTarget(node: WorldObjectNode) {

@@ -10,6 +10,8 @@ import type {
 export type HostEnvironment = {
   /** Native reads only: no environment or directory API is available yet. */
   project_only?: boolean;
+  folders?: Record<string, Partial<HostEnvironment>[]>;
+  root?: string;
   read_only_reason?: string;
   home: string;
   codex: string;
@@ -43,8 +45,7 @@ export type FolderHost = {
   /** The real home folder. */
   home: string;
   variable(name: string): string | undefined;
-  /** A folder variable, `~` expanded and absolute, else `fallback` in home. */
-  folder(variable: string, fallback: string): string;
+  root: string;
   /** A small file's text (64 KB at most); "" when it is unreadable. */
   readSmall(path: string): Promise<string>;
 };
@@ -60,15 +61,6 @@ export type MemoryAdapter = {
   folders?: HarnessFolders;
   candidates(context: Context): Candidate[];
 };
-/** One folder variable and its default under home. */
-const folderVariable = (
-  variable: string,
-  fallback: string,
-  field: keyof HostEnvironment,
-): HarnessFolders => ({
-  variables: [variable],
-  discover: (host) => ({ [field]: host.folder(variable, fallback) }),
-});
 const file = (
   value: string,
   scope: Candidate["scope"],
@@ -115,9 +107,9 @@ const context = ({ project, agent, env }: Context) =>
 const claude: MemoryAdapter = {
   harness: "claude",
   folders: {
-    variables: ["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PROJECT_DIR_NAME"],
+    variables: ["CLAUDE_CODE_PROJECT_DIR_NAME"],
     async discover(host) {
-      const claude = host.folder("CLAUDE_CONFIG_DIR", ".claude");
+      const claude = host.root;
       let settings: unknown;
       try {
         settings = JSON.parse(
@@ -227,7 +219,6 @@ const claude: MemoryAdapter = {
 // https://developers.openai.com/codex/guides/agents-md/
 const codex: MemoryAdapter = {
   harness: "codex",
-  folders: folderVariable("CODEX_HOME", ".codex", "codex"),
   candidates(c) {
     const at = context(c);
     const instructions = (root: string, scope: Candidate["scope"]) => [
@@ -265,7 +256,6 @@ const codex: MemoryAdapter = {
 // https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent#context-files
 const pi: MemoryAdapter = {
   harness: "pi",
-  folders: folderVariable("PI_CODING_AGENT_DIR", ".pi/agent", "pi"),
   candidates(c) {
     const at = context(c);
     return [
@@ -301,13 +291,15 @@ const configHome = (env: HostEnvironment) =>
 // https://opencode.ai/docs/instructions/
 const opencode: MemoryAdapter = {
   harness: "opencode",
-  folders: folderVariable("XDG_CONFIG_HOME", ".config", "config_home"),
   candidates(c) {
     const at = context(c);
     const stop = at.path.startsWith(`${c.env.home}/`) ? c.env.home : at.root;
     return [
       file(
-        path.join(configHome(c.env), "opencode/AGENTS.md"),
+        path.join(
+          c.env.root ?? path.join(configHome(c.env), "opencode"),
+          "AGENTS.md",
+        ),
         "user",
         "OpenCode user instructions",
       ),
@@ -335,10 +327,10 @@ const opencode: MemoryAdapter = {
 // https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions
 const copilot: MemoryAdapter = {
   harness: "copilot",
-  folders: folderVariable("COPILOT_HOME", ".copilot", "copilot"),
   candidates(c) {
     const at = context(c);
-    const user = c.env.copilot ?? path.join(c.env.home, ".copilot");
+    const user =
+      c.env.root ?? c.env.copilot ?? path.join(c.env.home, ".copilot");
     return [
       file(
         path.join(user, "copilot-instructions.md"),
@@ -401,12 +393,14 @@ const cursor: MemoryAdapter = {
 // The documented per-project auto-memory key is opaque; do not guess it.
 const qwen: MemoryAdapter = {
   harness: "qwen",
-  folders: folderVariable("QWEN_HOME", ".qwen", "qwen"),
   candidates(c) {
     const at = context(c);
     return [
       file(
-        path.join(c.env.qwen ?? path.join(c.env.home, ".qwen"), "QWEN.md"),
+        path.join(
+          c.env.root ?? c.env.qwen ?? path.join(c.env.home, ".qwen"),
+          "QWEN.md",
+        ),
         "user",
         "Qwen Code user instructions",
       ),
@@ -417,7 +411,10 @@ const qwen: MemoryAdapter = {
         "Qwen Code project instructions; local instructions supplement shared guidance",
       ),
       rules(
-        path.join(c.env.qwen ?? path.join(c.env.home, ".qwen"), "rules"),
+        path.join(
+          c.env.root ?? c.env.qwen ?? path.join(c.env.home, ".qwen"),
+          "rules",
+        ),
         "user",
         "Qwen Code rules; baseline rules load at start, paths frontmatter defers matching rules",
       ),
@@ -428,7 +425,10 @@ const qwen: MemoryAdapter = {
       ),
       {
         ...directory(
-          path.join(c.env.qwen ?? path.join(c.env.home, ".qwen"), "memories"),
+          path.join(
+            c.env.root ?? c.env.qwen ?? path.join(c.env.home, ".qwen"),
+            "memories",
+          ),
           "user",
           "memory",
           "Qwen Code user memory; MEMORY.md is the startup index when memory is enabled",
@@ -479,12 +479,11 @@ const droid: MemoryAdapter = {
 // https://moonshotai.github.io/kimi-code/en/customization/agents#instruction-files
 const kimi: MemoryAdapter = {
   harness: "kimi",
-  folders: folderVariable("KIMI_CODE_HOME", ".kimi-code", "kimi"),
   candidates(c) {
     const at = context(c);
     return [
       ...files(
-        c.env.kimi ?? path.join(c.env.home, ".kimi-code"),
+        c.env.root ?? c.env.kimi ?? path.join(c.env.home, ".kimi-code"),
         ["AGENTS.md", "SYSTEM.md"],
         "user",
         "Kimi Code user instructions or default-agent system prompt override; version and template decide loading",
@@ -511,7 +510,7 @@ const omp: MemoryAdapter = {
   harness: "omp",
   candidates(c) {
     const at = context(c);
-    const user = path.join(c.env.home, ".omp/agent");
+    const user = c.env.root ?? path.join(c.env.home, ".omp/agent");
     const native = (root: string, scope: Candidate["scope"]) => [
       ...files(
         root,
@@ -578,10 +577,9 @@ const kilo: MemoryAdapter = {
 // https://hermes-agent.nousresearch.com/docs/user-guide/which-file-does-what
 const hermes: MemoryAdapter = {
   harness: "hermes",
-  folders: folderVariable("HERMES_HOME", ".hermes", "hermes"),
   candidates(c) {
     const at = context(c);
-    const user = c.env.hermes ?? path.join(c.env.home, ".hermes");
+    const user = c.env.root ?? c.env.hermes ?? path.join(c.env.home, ".hermes");
     return [
       file(
         path.join(user, "SOUL.md"),
@@ -613,7 +611,7 @@ const qoder: MemoryAdapter = {
     const at = context(c);
     return [
       file(
-        path.join(c.env.home, ".qoder/AGENTS.md"),
+        path.join(c.env.root ?? path.join(c.env.home, ".qoder"), "AGENTS.md"),
         "user",
         "Qoder CLI user instructions; custom filenames are not expanded",
       ),
@@ -634,7 +632,7 @@ const qoder: MemoryAdapter = {
       ),
       {
         ...directory(
-          path.join(c.env.home, ".qoder/memory"),
+          path.join(c.env.root ?? path.join(c.env.home, ".qoder"), "memory"),
           "user",
           "memory",
           "Qoder CLI user auto-memory when enabled; MEMORY.md is the startup index",
@@ -653,12 +651,21 @@ const antigravity: MemoryAdapter = {
     return [
       ...files(
         path.join(c.env.home, ".gemini"),
-        ["AGENTS.md", "GEMINI.md", "config/AGENTS.md", "config/GEMINI.md"],
+        ["AGENTS.md", "GEMINI.md"],
+        "user",
+        "Antigravity CLI global instructions",
+      ),
+      ...files(
+        c.env.root ?? path.join(c.env.home, ".gemini/config"),
+        ["AGENTS.md", "GEMINI.md"],
         "user",
         "Antigravity CLI global instructions",
       ),
       rules(
-        path.join(c.env.home, ".gemini/config/rules"),
+        path.join(
+          c.env.root ?? path.join(c.env.home, ".gemini/config"),
+          "rules",
+        ),
         "user",
         "Antigravity CLI rules; trigger and prompt budget decide startup or on-demand loading",
       ),
@@ -699,9 +706,9 @@ const grok: MemoryAdapter = {
         "Grok instructions; gitignore and session settings may exclude candidates",
       );
     return [
-      ...named(path.join(c.env.home, ".grok"), "user"),
+      ...named(c.env.root ?? path.join(c.env.home, ".grok"), "user"),
       directory(
-        path.join(c.env.home, ".grok/rules"),
+        path.join(c.env.root ?? path.join(c.env.home, ".grok"), "rules"),
         "user",
         "rules",
         "Grok global Markdown rules",
@@ -828,30 +835,36 @@ export function memorySources(
       );
     for (const { agent, adapter } of contexts) {
       if (!env.contexts[agent?.path ?? project.path]) continue;
-      for (const candidate of adapter.candidates({ project, agent, env })) {
-        if (env.project_only && candidate.scope !== "project") continue;
-        const key = candidate.path;
-        let source = sources.get(key);
-        if (!source) {
-          source = {
-            ...candidate,
-            id: createHash("sha256").update(key).digest("hex").slice(0, 24),
-            harnesses: [],
-            details: {},
-            project_ids: [],
-            agent_ids: [],
-            state: "missing",
-          };
-          sources.set(key, source);
+      const roots = env.folders?.[adapter.harness] ?? [{}];
+      for (const root of roots)
+        for (const candidate of adapter.candidates({
+          project,
+          agent,
+          env: { ...env, ...root },
+        })) {
+          if (env.project_only && candidate.scope !== "project") continue;
+          const key = candidate.path;
+          let source = sources.get(key);
+          if (!source) {
+            source = {
+              ...candidate,
+              id: createHash("sha256").update(key).digest("hex").slice(0, 24),
+              harnesses: [],
+              details: {},
+              project_ids: [],
+              agent_ids: [],
+              state: "missing",
+            };
+            sources.set(key, source);
+          }
+          if (!source.harnesses.includes(adapter.harness))
+            source.harnesses.push(adapter.harness);
+          source.details[adapter.harness] = candidate.description;
+          if (!source.project_ids.includes(project.id))
+            source.project_ids.push(project.id);
+          if (agent && !source.agent_ids.includes(agent.id))
+            source.agent_ids.push(agent.id);
         }
-        if (!source.harnesses.includes(adapter.harness))
-          source.harnesses.push(adapter.harness);
-        source.details[adapter.harness] = candidate.description;
-        if (!source.project_ids.includes(project.id))
-          source.project_ids.push(project.id);
-        if (agent && !source.agent_ids.includes(agent.id))
-          source.agent_ids.push(agent.id);
-      }
     }
   }
   return [...sources.values()];

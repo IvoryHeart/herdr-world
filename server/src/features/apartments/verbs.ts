@@ -1,5 +1,11 @@
 import { Type } from "typebox";
-import { declare, object, policies, text } from "../../verbs/declaration";
+import {
+  declare,
+  object,
+  policies,
+  result,
+  text,
+} from "../../verbs/declaration";
 import { rpcInput, rpcOutput } from "../../verbs/rpc-contracts";
 import type { Recovery } from "../../verbs/types";
 
@@ -24,4 +30,14 @@ export const apartmentsVerbs = [
   ),
   rpc("world.apartments.history", "read", object({ id: text })),
   rpc("world.apartments.list", "read"),
+  declare(
+    "cli",
+    "apartments",
+    object({}),
+    result,
+    "read",
+    policies({ cli_verified: "allow", cli_unverified: "allow" }),
+    ["world"],
+    ["World's Apartments list"],
+  ),
 ];

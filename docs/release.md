@@ -188,3 +188,12 @@ Update World's verified runtime version, target checksums and compatibility
 record together. Herdr remains separately installed and retains its installation
 owner. Follow [packaging](packaging.md) and [UPSTREAM](../UPSTREAM.md); verify real
 runtime journeys with the matching package. Signing/notarization is separate work.
+
+## Refreshing the built-in price list
+
+Before a release, refresh the usage prices World ships, in a reviewed PR:
+download LiteLLM's public `model_prices_and_context_window.json` into a new
+empty folder, run `bun scripts/usage-prices-builtin.ts <that file>` and record
+the file's Git blob and date in [UPSTREAM](../UPSTREAM.md). The script keeps
+chat models of the providers World reads usage for and refuses a file without
+Claude or GPT prices.

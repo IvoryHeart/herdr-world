@@ -3,10 +3,11 @@
   "area": "Claude limits stale-lock ownership",
   "owner": "server/src/usage/claude-tap.ts",
   "requirement": "openspec/changes/claude-usage-reset/specs/world-usage/spec.md",
-  "properties": "Committed receive times must not decrease after stale-lock recovery; newer same-window resets replace old maxima; a retired holder must not publish",
+  "properties": "Within each configuration folder, committed receive times must not decrease after stale-lock recovery; newer same-window resets replace old maxima; a retired holder must not publish",
   "existingTests": [
     "quint/claude-tap-lock.test.ts",
-    "server/src/usage/claude-tap.test.ts"
+    "server/src/usage/claude-tap.test.ts",
+    "server/src/usage/service.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/853",
   "status": "pending",

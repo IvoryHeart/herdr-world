@@ -30,6 +30,7 @@
 
 - `web/src/world/BoardView.quick.browser.test.ts`, `web/src/world/BoardView.{work,appearance,groups,notes,drawings,lifecycle,arrangement,sharing,followups}.quick.browser.test.ts`, `web/src/world/BoardView.capture-{views,rejection,recovery}.quick.browser.test.ts`
 - `web/src/world/board/boardModel.test.ts`
+- `web/src/world/board/boardPlacement.test.ts` (packing for the screen's shape, Tidy equals a first layout, joining machines move nothing)
 - `web/src/world/board/boardZones.test.ts`
 - `web/src/world/board/boardSketchGeometry.test.ts`
 - `server/src/service/board-storage.test.ts`
@@ -50,6 +51,21 @@
   pans the board, as in Town) and settle within a second; workspaces fold into a count and open
   into free space; Tidy (with Undo) rearranges a workspace or the board and
   carries strung notes along. Zoomed out, workspaces show a square per pane.
+  - **Compact placement.** A first placement and a whole-board Tidy (nothing
+    selected; phone: **⋮ → Tidy**) pack each machine's workspaces, with their
+    tabs, into columns on shared centre lines with even gaps, choosing the
+    columns so the whole board nears the Board pane's shape (`chooseColumns`
+    / `pack` in `boardPlacement.ts`, aspect from `boardAspect` in
+    `BoardView.tsx`). A small board (about three projects and eight agents)
+    then fits a 1440×900 screen at about 0.9 zoom; a large board still
+    spreads out and pans. Each workspace keeps room for its larger overview
+    card (`OVERVIEW_WORKSPACE`), so zoomed-out cards never overlap. A board
+    past Board's culling threshold (`CULL_ABOVE`, 300 workspace and tab
+    cards) keeps the roomy two-column grid (`spreadCell` / `fillCells`), so
+    its overview mounts as few cards as before. Placed and pinned cards stay
+    put, so saved layouts change only when you tidy the whole board. Preview
+    fixtures: `?mode=preview&fixture=small` or `fixture=large` on the Board
+    browser fixture (`BoardView.browser.tsx`).
   - **Zones follow Group runtimes** (Settings → This World). With **One per
     machine**, this computer's Herdr TUI and herdr-core share one zone that
     names the machine once, with a row per runtime (colour, counts, its own
@@ -58,7 +74,7 @@
     (`groupBoardZones` / `zoneHostKeys` in `boardModel.ts`, over World's
     published buildings through `buildingGroupOf`), so switching the
     setting moves no card; a runtime that joins later is placed under its
-    machine's cards (`boardPlacement.ts`).
+    machine's cards (right of them on a phone; `boardPlacement.ts`).
   - **Town's facts on Board.** Board reads the same read models as Town, so
     each number matches Town's for the same thing. The chip at the top left
     counts **Busy**, **Waiting** (including open questions), **Done** (finished
