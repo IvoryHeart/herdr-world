@@ -30,7 +30,7 @@ import { WORLD_SKILL } from "./world-skill";
 import { changeClaudeTap, claudeTapCurrent } from "./integration-claude";
 import { setIntegrationDisabled } from "./integration-preferences";
 
-export const WORLD_SKILL_VERSION = 14;
+export const WORLD_SKILL_VERSION = 15;
 
 function stat(path: string) {
   try {
@@ -89,10 +89,7 @@ function installedState(
 }
 
 export type WorldIntegrationState =
-  | "current"
-  | "outdated"
-  | "not_installed"
-  | "unsupported";
+  "current" | "outdated" | "not_installed" | "unsupported";
 
 /** One harness's World skill, as the CLI and Settings report it. */
 export interface WorldIntegrationStatus {

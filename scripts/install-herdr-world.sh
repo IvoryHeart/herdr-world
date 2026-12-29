@@ -673,3 +673,11 @@ case "$integration_help" in
   printf 'This World release does not support automatic World integrations.\n'
   ;;
 esac
+
+# Install through the new binary's ownership checks; preserve config and data.
+# The service opt-out is independent of the runtime/integration opt-outs.
+if [ "${HERDR_WORLD_NO_SERVICE:-}" != "1" ]; then
+  if ! "$target" service install --automatic; then
+    printf 'World is installed, but service setup failed; run `%s service install` to retry.\n' "$target" >&2
+  fi
+fi

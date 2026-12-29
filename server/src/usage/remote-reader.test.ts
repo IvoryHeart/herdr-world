@@ -191,7 +191,7 @@ function argvHost(
           env: host.env,
         });
         return {
-          code: proc.exitCode,
+          code: proc.exitCode ?? 1,
           stdout: Buffer.from(proc.stdout),
           stderr: proc.stderr.toString(),
         };
@@ -206,7 +206,7 @@ function argvHost(
         env: { ...host.env, LC_ALL: "C" },
       });
       return {
-        code: proc.exitCode,
+        code: proc.exitCode ?? 1,
         stdout: Buffer.from(proc.stdout),
         stderr: proc.stderr.toString(),
       };
@@ -636,7 +636,7 @@ test("BSD stat's dialect reads the same numbers; a Windows host is not read", as
         env: host.env,
       });
       return {
-        code: proc.exitCode,
+        code: proc.exitCode ?? 1,
         stdout: Buffer.from(proc.stdout),
         stderr: proc.stderr.toString(),
       };

@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Download, Eye, Info, ListTree } from "lucide-react";
+import {
+  Download,
+  Ellipsis,
+  Eye,
+  Info,
+  ListTree,
+  RefreshCw,
+} from "lucide-react";
 import type { ConnectionClient } from "../api";
 import type { Pane } from "../types";
 import { useWorldRoomName } from "../world/runtimeHooks";
@@ -15,15 +22,23 @@ import {
 } from "./agentHistory";
 import { downloadSession, type AgentSessionSummary } from "./agentSession";
 import type { useAgentHistoryWindow } from "./useAgentHistoryWindow";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import "./AgentHistoryDrawer.css";
 
-/** Session inspection stays inside Chat; its composer and conversation stay mounted. */
+/**
+ * Session inspection stays inside Chat; its composer and conversation stay
+ * mounted. Timeline, the tool used most, stays in the bar; the rarer ones
+ * (session statistics, transcript, export and refresh) sit under one ⋯
+ * button (#1847).
+ */
 export function ChatSessionTools({
   pane,
   client,
   active,
   history,
   onOpen,
+  onRefresh,
+  refreshing,
   renderToolbar,
 }: {
   pane: Pane;
@@ -31,8 +46,14 @@ export function ChatSessionTools({
   active: boolean;
   history: ReturnType<typeof useAgentHistoryWindow>;
   onOpen(entry: HistoryEntry): void;
+  onRefresh(): void;
+  refreshing: boolean;
   renderToolbar(tools: ReactNode): ReactNode;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  // The menu renders outside the window, so it takes the Town skin of the
+  // window its button is in.
+  const [town, setTown] = useState(false);
   // The room's name as World publishes it, as Town shows it.
   const workspaceLabel =
     useWorldRoomName(client.connectionId, pane.workspace_id) ?? "Workspace";
@@ -115,35 +136,83 @@ export function ChatSessionTools({
           >
             <ListTree size={14} /> Timeline
           </button>
-          <button
-            type="button"
-            aria-label="Session stats"
-            aria-expanded={panel === "stats"}
-            onClick={() => setPanel(panel === "stats" ? null : "stats")}
-            title="Tokens, session file and records"
-          >
-            <Info size={14} /> Session
-          </button>
-          <button
-            type="button"
-            aria-label="Open transcript"
-            title="Open transcript"
-            disabled={session?.status !== "ok"}
-            onClick={() => setPreview(true)}
-          >
-            <Eye size={14} />
-          </button>
-          <button
-            type="button"
-            aria-label="Export raw session"
-            title="Export raw session"
-            disabled={session?.status !== "ok" || !session.session?.value}
-            onClick={() =>
-              downloadSession(pane, client, session?.session?.value)
-            }
-          >
-            <Download size={14} />
-          </button>
+          <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="agent-chat-tools-more"
+                aria-label="More conversation tools"
+                title="Session, transcript, export and refresh"
+                onClick={(event) =>
+                  setTown(!!event.currentTarget.closest(".is-town-skin"))
+                }
+              >
+                <Ellipsis size={16} aria-hidden="true" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              className={`chat-composer-tools-popover agent-chat-tools-menu${
+                town ? " is-town-skin town-skin-portal theme-scope-dark" : ""
+              }`}
+              aria-label="Conversation tools"
+              side="bottom"
+              align="end"
+              sideOffset={6}
+            >
+              <button
+                type="button"
+                aria-label="Session stats"
+                aria-pressed={panel === "stats"}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setPanel(panel === "stats" ? null : "stats");
+                }}
+              >
+                <span>
+                  <Info size={14} aria-hidden="true" /> Session
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="Open transcript"
+                disabled={session?.status !== "ok"}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setPreview(true);
+                }}
+              >
+                <span>
+                  <Eye size={14} aria-hidden="true" /> Open transcript
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="Export raw session"
+                disabled={session?.status !== "ok" || !session.session?.value}
+                onClick={() => {
+                  setMenuOpen(false);
+                  downloadSession(pane, client, session?.session?.value);
+                }}
+              >
+                <span>
+                  <Download size={14} aria-hidden="true" /> Export raw session
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="Refresh conversation"
+                disabled={refreshing}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onRefresh();
+                }}
+              >
+                <span>
+                  <RefreshCw size={14} aria-hidden="true" /> Refresh
+                </span>
+              </button>
+            </PopoverContent>
+          </Popover>
         </>,
       )}
       {panel ? (
@@ -196,6 +265,13 @@ export function ChatSessionTools({
             </>
           ) : (
             <>
+              <button
+                type="button"
+                className="agent-chat-session-close"
+                onClick={() => setPanel(null)}
+              >
+                Close session details
+              </button>
               {error ? (
                 <p role="alert">Could not read session statistics. {error}</p>
               ) : session?.status !== "ok" ? (

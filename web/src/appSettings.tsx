@@ -111,11 +111,7 @@ export function FloatShellOverlay(props: {
 
 export type Theme = ThemePreference;
 export type MobileView =
-  | "workspaces"
-  | "session"
-  | "annotations"
-  | "assistant"
-  | InspectorView;
+  "workspaces" | "session" | "annotations" | "assistant" | InspectorView;
 
 export function normalizeSidebarWidth(value: number): number {
   return Number.isFinite(value) && value >= MIN_SIDEBAR && value <= MAX_SIDEBAR
