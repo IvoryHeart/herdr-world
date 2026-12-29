@@ -662,23 +662,39 @@ test("a drawing the app cut off is tried again, a finished one is left alone", a
   expect(asked()).toBe(before);
   const { terminals } = app;
   // As when the app stops the script halfway.
-  Object.defineProperty(app, "terminals", {
-    configurable: true,
-    get: () => {
-      throw new Error("interrupted");
-    },
-  });
+  const stop = () =>
+    Object.defineProperty(app, "terminals", {
+      configurable: true,
+      get: () => {
+        throw new Error("interrupted");
+      },
+    });
+  const go = () =>
+    Object.defineProperty(app, "terminals", {
+      configurable: true,
+      writable: true,
+      value: terminals,
+    });
+  stop();
   expect(draw).toThrow("interrupted");
-  Object.defineProperty(app, "terminals", {
-    configurable: true,
-    writable: true,
-    value: terminals,
-  });
+  go();
   await tick();
   expect(asked()).toBe(before + 1);
   draw();
   await tick();
   expect(asked()).toBe(before + 1);
+  // One that never finishes is not drawn for ever, until there is news.
+  stop();
+  for (let k = 0; k < 6; k += 1) {
+    expect(draw).toThrow("interrupted");
+    await tick();
+  }
+  const tired = asked();
+  expect(tired).toBeLessThanOrEqual(before + 4);
+  go();
+  feeds.changed();
+  await tick();
+  expect(asked()).toBe(tired + 1);
 });
 
 test("a terminal on another computer is shown over Herdr's connection to it", async () => {
@@ -832,6 +848,16 @@ test("a reader, a room and a row of the accounts lead to terminals; a finished a
   expect(
     office.openDesks(app.layout).every((one: string) => one[0] === "h"),
   ).toBe(true);
+  // A room whose terminals are all here: the list is read to draw the floor
+  // for the click, and once more for everyone in the room.
+  app.listed = 0;
+  await floor.click(
+    `room-demo:${mixed().groups[0].runtimes[0].workspaces[0].workspace_id}`,
+  );
+  expect(office.openDesks(app.layout)).toEqual(["d1", "d2"]);
+  expect(
+    app.listed - app.hc.filter(([verb]) => verb === "kill").length,
+  ).toBeLessThanOrEqual(2);
   feeds.show("apartments");
   const flats = await block("apartments");
   await flats.click("flat-r0");

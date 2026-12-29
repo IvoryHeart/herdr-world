@@ -180,7 +180,8 @@ itself asks GitHub for the Warehouse and the Shipyard.
 - **A drawing has about 50 ms.** The app stops a slower one, keeps the old picture
   under a notice ("interrupted"), and clicks on that picture do nothing. `terminals()`
   and `layout()` build their whole answer on every call: read them once for a
-  drawing, never once for each agent. The view tries a stopped drawing again.
+  drawing, never once for each agent. The view tries a stopped drawing
+  again, three times at most.
 - **A terminal has one size everywhere.** Opening a desk resizes that terminal in
   every other window that shows it. Never open one unasked.
 - The first link opened in a browser asks you to log in. `herdr-world url` prints the

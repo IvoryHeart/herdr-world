@@ -16,6 +16,8 @@ import { University } from "./university.js";
 import { Warehouse } from "./warehouse.js";
 
 const TICK_MS = 500;
+/** How often one picture that did not finish is tried again. */
+const TRIES = 3;
 /** The blocks this window has started; one that starts again was reloaded. */
 const started = new Set();
 
@@ -72,7 +74,8 @@ export default class World extends View {
     place.tick?.(cx);
     if (here) pull(cx, place.feeds());
     const same = this.seen === state.revision && this.shown === shown;
-    if (same && !this.cutOff) return;
+    if (same && !(this.cutOff && this.tries < TRIES)) return;
+    this.tries = same ? this.tries + 1 : 0;
     this.seen = state.revision;
     this.shown = shown;
     if (here) cx.notify();
@@ -80,8 +83,8 @@ export default class World extends View {
 
   render() {
     // The app stops a drawing that takes too long, as on a busy computer, and
-    // keeps the old picture with clicks that do nothing: the next tick tries
-    // again, rather than the next news from World.
+    // keeps the old picture with clicks that do nothing: the next ticks try
+    // again, a few times, rather than wait for news from World.
     this.cutOff = true;
     const drawn = this.places
       ? div().children(this.places.map((place) => place.render()))

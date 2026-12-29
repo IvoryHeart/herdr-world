@@ -114,8 +114,8 @@ const soon = async (cx, ready) => {
  * This agent's terminal in this app: { terminal }, with `made` when a helper
  * was started for it, or why there is none. A helper that is not shown ends.
  */
-async function reach(agent, cx, wanted) {
-  const here = seating()(agent);
+async function reach(agent, shownAt, cx, wanted) {
+  const here = shownAt(agent);
   if (here) return { terminal: here };
   if (agent.core)
     return {
@@ -193,8 +193,9 @@ function openAll(agents, cx, desks) {
   const still = () => `${source()} ${chosen()}` === from;
   cx.spawn(async (cx) => {
     try {
+      const shownAt = seating();
       const found = await Promise.all(
-        wanted.map((one) => reach(one, cx, still)),
+        wanted.map((one) => reach(one, shownAt, cx, still)),
       );
       const made = found.flatMap((one) => (one.made ? one.terminal : []));
       if (!still()) {
