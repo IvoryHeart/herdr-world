@@ -108,7 +108,9 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
   command per fact over the TUI connection's SSH; one `find … -exec stat`
   listing per root, GNU/busybox and BSD `stat`; byte ranges of at most 4 MiB
   through the fixed `READ_VERIFIED` script, which opens the file once and runs
-  `dd` only when that descriptor is the verified file);
+  `dd` only when that descriptor is the verified file. BSD `stat` checks the
+  descriptor on standard input because a macOS `/dev/fd` path can have a
+  different identity. GNU and BusyBox `stat` use the descriptor path);
   `server/src/usage/host-account.ts` makes the account request on the host
   (fixed `ACCOUNT_REQUEST` script: token from the login into `curl -H @-`),
   World's `fetch` only where the host has no `curl`. Both reuse
