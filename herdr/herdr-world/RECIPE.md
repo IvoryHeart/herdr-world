@@ -48,7 +48,8 @@ it comes from
   - **Post office:** who waits for you, and who finished.
   - **Warehouse:** a storey per GitHub repository. Its open pull requests are crates
     in World's six bays, then what is merged and waits for a release.
-  - **Shipyard:** a pier per GitHub repository on blue water `#2f6f9f`. Its board
+  - **Shipyard:** a pier per GitHub repository with a release, on blue water
+    `#2f6f9f`; one line names those without. Its board
     says how main's checks are and how much waits to sail; its last releases are
     ships, a sloop for a pre-release. Last, the World services running beside this.
   - **Library:** the reading room, with a table per project; the stacks, with a
@@ -154,7 +155,7 @@ holds a helper: a terminal that runs the TUI's own `herdr terminal attach`, labe
   | `herdr-world ls --json` | every 10 s |
   | `hc server status`, `hc machine ls` (here) | every 60 s, to match machines |
   | `herdr-world pulls --json` | every 60 s in the Town and the Warehouse |
-  | `herdr-world shipyard list` / `show <repo>`, `--json` | every 2 / 5 min in the Town, the Warehouse and the Shipyard |
+  | `herdr-world shipyard list` / `show <repo>`, `--json` | every 2 / 5 min in the Town, the Warehouse and the Shipyard; `show` only for repositories with a release |
   | `herdr-world memory list … --json` | every 60 s in the Library |
   | `herdr-world memory read … --json` | when a book is opened |
   | `herdr-world profiles`, `harnesses`, `--json` | every 1 / 2 min in the University |
@@ -162,7 +163,7 @@ holds a helper: a terminal that runs the TUI's own `herdr terminal attach`, labe
   | `herdr-world apartments … --json` | every 60 s in the Apartments, and on a search |
   | `herdr-world weather --json` | every 10 min in the Town |
   | `herdr-world open … --print --json` | on a click that opens World, or an agent in the Herdr TUI; it returns the links and the program that shows the terminal |
-  | `hc run` / `hc kill` | when a desk of an agent in the Herdr TUI opens and closes; it runs `herdr terminal attach` on the computer World names |
+  | `hc run` / `hc get` / `hc kill` | when a desk of an agent in the Herdr TUI opens and closes; it runs `herdr terminal attach` on the computer World names |
   | `curl` (here) | on that click, to find the link this computer can reach |
   | `herdr-world service restart` | only on **Start World** |
 

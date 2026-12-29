@@ -8,8 +8,14 @@ import { C, span } from "./colours.js";
 import { LS } from "./facts.js";
 import { feed, got, state } from "./feeds.js";
 import { art, floor, hall, link, quiet } from "./kit.js";
-import { LAMPS, SHIPYARD, showOf } from "./shipyard.js";
-import { floors, pullsReply, storeys } from "./warehouse-model.js";
+import { LAMPS, lanes, SHIPYARD, showOf } from "./shipyard.js";
+import {
+  floors,
+  named,
+  pipelines,
+  pullsReply,
+  storeys,
+} from "./warehouse-model.js";
 
 export const PULLS = {
   ...feed(["pulls", "--json"], 60_000, pullsReply),
@@ -25,8 +31,7 @@ export class Warehouse {
   all = {};
 
   feeds() {
-    const repos = got(SHIPYARD).reply?.repositories ?? [];
-    return [LS, PULLS, SHIPYARD, ...repos.map(showOf)];
+    return [LS, PULLS, SHIPYARD, ...lanes()];
   }
 
   render() {
@@ -42,7 +47,8 @@ export class Warehouse {
       (pulls, yard) => {
         const all = storeys(
           pulls.result,
-          yard.repositories.map((repo) => [repo, got(showOf(repo))]),
+          yard,
+          pipelines(yard).map((repo) => [repo, got(showOf(repo))]),
         );
         const { stocked, bare } = floors(all);
         const { github, refreshing } = pulls.result;
@@ -59,9 +65,7 @@ export class Warehouse {
               ),
           ...stocked.map((one) => this.storey(one)),
           bare.length
-            ? quiet(
-                `Nothing stored yet: ${bare.map((one) => one.repo).join(", ")}`,
-              )
+            ? quiet(`Nothing stored yet: ${named(bare.map((one) => one.repo))}`)
             : null,
         ]);
       },

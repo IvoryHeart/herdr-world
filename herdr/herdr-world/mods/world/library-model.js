@@ -46,12 +46,6 @@ export function shelvesOf(result) {
               text(pane.name) || text(pane.agent),
             ]),
           ),
-          rooms: Object.fromEntries(
-            list(one.workspaces).map((room) => [
-              room.workspace_id,
-              text(room.name) || text(room.label),
-            ]),
-          ),
         };
       }),
   );
@@ -77,7 +71,6 @@ export function library(catalog, shelf) {
     for (const file of list(reader.files))
       if (file.mode === "startup-candidate" || file.mode === "on-demand")
         readersOf.set(file.entry_id, (readersOf.get(file.entry_id) ?? 0) + 1);
-  const label = (project) => shelf.rooms[project.id] || project.label;
   const books = (source) =>
     (entries.get(source.id) ?? []).map((entry) => ({
       id: entry.id,
@@ -111,7 +104,7 @@ export function library(catalog, shelf) {
     tables: projects
       .map((project) => ({
         id: project.id,
-        name: label(project),
+        name: project.label,
         readers: list(catalog.readers)
           .filter((one) => agents.get(one.agent_id)?.project_id === project.id)
           .map((one) => ({
@@ -139,7 +132,7 @@ export function library(catalog, shelf) {
       ...projects.map((project) =>
         shelve(
           project.id,
-          label(project),
+          project.label,
           sources.filter(
             (source) =>
               source.scope === "project" &&

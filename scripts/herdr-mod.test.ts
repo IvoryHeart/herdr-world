@@ -889,6 +889,70 @@ test("the harbour's sign counts the projects with a release, as World's Town doe
   expect(await shown([])).toContain("0 projects");
 });
 
+test("only the pipelines of repositories with a release are read", async () => {
+  const repositories = Array.from({ length: 12 }, (_, k) => `demo/r${k}`);
+  /** What a building shows and which pipelines it read, for this catalog. */
+  const seen = async (place: string, catalog: object, state = "fresh") => {
+    const read = new Set<string>();
+    fresh(place, async (_program, args) => {
+      const reply: any = demoReply(args, NOW);
+      if (args[0] !== "shipyard") return said(reply ?? { ok: true });
+      if (args[1] === "list")
+        return said({ ...reply, repositories, ...catalog });
+      read.add(args[2]!);
+      return said({
+        repo: args[2],
+        state,
+        detail: "GitHub is turned off.",
+        data:
+          state === "fresh"
+            ? { releases: { items: [{ tag: "v1.0.0", channel: "stable" }] } }
+            : null,
+      });
+    });
+    const one = await block(place);
+    await one.tick();
+    return { read: [...read], text: one.text() };
+  };
+  const known = { released: ["demo/r3"], releasedUnknown: [] };
+  const asked = { ...known, releasedPending: false };
+  for (const place of ["town", "warehouse", "shipyard"])
+    expect((await seen(place, asked)).read).toEqual(["demo/r3"]);
+  // The others are named without a read, and never by the dozen.
+  const yard = await seen("shipyard", asked);
+  expect(yard.text).toContain("v1.0.0");
+  expect(yard.text).toContain("No release yet: demo/r0, demo/r1");
+  expect(yard.text).toContain("and 5 more");
+  // In the Warehouse the released one holds nothing either.
+  expect((await seen("warehouse", asked)).text).toContain("and 6 more");
+
+  // GitHub is still being asked: nobody is said to have no release.
+  const early = await seen("shipyard", {
+    released: [],
+    releasedPending: true,
+    releasedUnknown: repositories,
+  });
+  expect(early.read).toEqual([]);
+  expect(early.text).toContain("asking GitHub which");
+  expect(early.text).not.toContain("No release yet");
+  // It could not say: the pipelines tell.
+  const failed = { released: [], releasedPending: false };
+  expect(
+    (await seen("shipyard", { ...failed, releasedUnknown: ["demo/r5"] })).read,
+  ).toEqual(["demo/r5"]);
+  // It is off: the first one says why, and nothing is made up of the rest.
+  const off = await seen(
+    "shipyard",
+    { ...failed, releasedUnknown: [] },
+    "disabled",
+  );
+  expect(off.read).toEqual(["demo/r0"]);
+  expect(off.text).toContain("GitHub is turned off.");
+  expect(off.text).not.toContain("No release yet");
+  // A World that does not say which have releases has them all read.
+  expect((await seen("shipyard", {})).read).toEqual(repositories);
+});
+
 test("two configurations of one harness keep their own limits", async () => {
   const folders = [
     { key: "a".repeat(12), label: "work" },
@@ -1121,8 +1185,10 @@ test("the Library shelves World's catalogue and reads a book on a click", async 
     return said({
       ok: true,
       result: {
-        projects: [{ id: "garden", label: "old name" }],
-        agents: [{ id: "d1", project_id: "garden" }],
+        // A project is its folder's repository, not the room the agent sits in.
+        projects: [{ id: "github:example-org/widgets", label: "widgets" }],
+        room_projects: { garden: "github:example-org/widgets" },
+        agents: [{ id: "d1", project_id: "github:example-org/widgets" }],
         sources: [
           {
             id: "s",
@@ -1131,7 +1197,7 @@ test("the Library shelves World's catalogue and reads a book on a click", async 
             shape: "file",
             path: "/work/AGENTS.md",
             state: "available",
-            project_ids: ["garden"],
+            project_ids: ["github:example-org/widgets"],
           },
         ],
         entries: [
@@ -1160,11 +1226,11 @@ test("the Library shelves World's catalogue and reads a book on a click", async 
   const { click, text, tick } = await block("library");
   // Whose books to read comes from the first answer.
   await tick();
-  // World's room name, its agent's name and the readers World lists.
-  for (const seen of ["garden-planner", "Juniper", "1 reader"])
+  // World's project name, its agent's name and the readers World lists.
+  for (const seen of ["widgets", "Juniper", "1 reader"])
     expect(text()).toContain(seen);
   expect(calls.some((args) => args[1] === "read")).toBe(false);
-  await click("book-garden-e");
+  await click("book-github:example-org/widgets-e");
   expect(text()).toContain("Water at dawn.");
   expect(books.browse({ tables: [], cases: [] }, { query: "x" }).cases).toEqual(
     [],
@@ -1257,6 +1323,10 @@ test("the Warehouse keeps World's order and bays, then what waits for a release"
         { repo: "example-org/widgets", pulls: [{ number: 9, bay: "ready" }] },
       ],
     },
+    {
+      repositories: ["a/c", "a/unreleased", "example-org/widgets"],
+      released: ["a/c", "example-org/widgets"],
+    },
     [
       ["a/c", { reply: { repo: "a/c", data: {} } }],
       ["example-org/widgets", { reply }],
@@ -1266,7 +1336,10 @@ test("the Warehouse keeps World's order and bays, then what waits for a release"
     "a/only-pulls",
     "example-org/widgets",
     "a/c",
+    "a/unreleased",
   ]);
+  // Its pipeline was not read, so nothing is said of main's checks.
+  expect(all[3].lamp).toBe(null);
   expect(all[0].bays).toEqual([
     { id: "draft", label: "Draft", pulls: [{ number: 7, bay: "draft" }] },
   ]);

@@ -9,7 +9,7 @@ import { goTo } from "./desks.js";
 import { LS, town, townPlan } from "./facts.js";
 import { feed, got } from "./feeds.js";
 import { art, at, dot, framed, pixel, settingsLink } from "./kit.js";
-import { piers, SHIPYARD, shipOf, showOf } from "./shipyard.js";
+import { lanes, piers, SHIPYARD, shipOf } from "./shipyard.js";
 import { PULLS } from "./warehouse.js";
 
 export const WEATHER = feed(["weather", "--json"], 600_000, (reply) =>
@@ -112,8 +112,7 @@ export class Town {
   width = 1400;
 
   feeds() {
-    const repos = got(SHIPYARD).reply?.repositories ?? [];
-    return [LS, WEATHER, PULLS, SHIPYARD, ...repos.map(showOf)];
+    return [LS, WEATHER, PULLS, SHIPYARD, ...lanes()];
   }
 
   render() {
@@ -225,7 +224,9 @@ export class Town {
     });
     const harbour = piers();
     const sailing = harbour.filter((one) => one.ships.length).length;
-    const reading = harbour.some((one) => one.state === "reading");
+    const reading =
+      got(SHIPYARD).reply?.releasedPending ||
+      harbour.some((one) => one.state === "reading");
     return {
       hosts: hosts.map((host) => {
         const people = host.rooms.flatMap((room) => room.agents);

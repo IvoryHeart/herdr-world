@@ -1,6 +1,6 @@
-// World's Shipyard: a pier for every repository open in World's rooms, with its
-// releases as ships, main's checks in the lighthouse and what waits to sail,
-// then the Worlds running on this computer. It only reads.
+// World's Shipyard: a pier for every repository open in World's rooms that has a
+// release, with its releases as ships, main's checks in the lighthouse and what
+// waits to sail, then the Worlds running on this computer. It only reads.
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
@@ -11,15 +11,17 @@ import { art, dot, floor, hall, quiet } from "./kit.js";
 import {
   catalogReply,
   instances,
+  named,
+  pipelines,
   projectReply,
   storey,
+  unreleased,
 } from "./warehouse-model.js";
 
-export const SHIPYARD = feed(
-  ["shipyard", "list", "--json"],
-  120_000,
-  catalogReply,
-);
+export const SHIPYARD = {
+  ...feed(["shipyard", "list", "--json"], 120_000, catalogReply),
+  soon: (reply) => reply.releasedPending === true,
+};
 const SHIPS = 5;
 const SEA = "#2f6f9f";
 const FOAM = "#d6e6ff";
@@ -39,9 +41,11 @@ export const showOf = (repo) => {
   return shows.get(repo);
 };
 
-/** World's repositories in its order, each with what its Shipyard read holds. */
+/** The pipelines a building shows, each its own read. */
+export const lanes = () => pipelines(got(SHIPYARD).reply).map(showOf);
+/** Their repositories in World's order, each with what its read holds. */
 export const piers = () =>
-  (got(SHIPYARD).reply?.repositories ?? []).map((repo) => {
+  pipelines(got(SHIPYARD).reply).map((repo) => {
     const { reply, problem } = got(showOf(repo));
     return storey(
       reply ?? {
@@ -60,8 +64,7 @@ export const shipOf = (ship) =>
 
 export class Shipyard {
   feeds() {
-    const repos = got(SHIPYARD).reply?.repositories ?? [];
-    return [SHIPYARD, ...repos.map(showOf)];
+    return [SHIPYARD, ...lanes()];
   }
 
   render() {
@@ -79,17 +82,19 @@ export class Shipyard {
         const running = instances(yard);
         const calm = (one) =>
           one.state === "open" && !one.ships.length && !one.crates.length;
-        const empty = all.filter(calm);
+        const empty = [
+          ...all.filter(calm).map((one) => one.repo),
+          ...unreleased(yard, all),
+        ];
         return floor("harbour", [
-          all.length
+          yard.repositories.length
             ? null
             : quiet("No room in World is open on a GitHub repository."),
-          ...all.filter((one) => !calm(one)).map((one) => this.pier(one)),
-          empty.length
-            ? quiet(
-                `No release yet: ${empty.map((one) => one.repo).join(", ")}`,
-              )
+          yard.releasedPending
+            ? quiet("World is asking GitHub which repositories have releases…")
             : null,
+          ...all.filter((one) => !calm(one)).map((one) => this.pier(one)),
+          empty.length ? quiet(`No release yet: ${named(empty)}`) : null,
           running.length ? this.dock(running) : null,
         ]);
       },

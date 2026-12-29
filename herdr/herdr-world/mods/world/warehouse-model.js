@@ -8,6 +8,39 @@ export const pullsReply = (reply) => Array.isArray(reply.result?.projects);
 export const catalogReply = (reply) => Array.isArray(reply.repositories);
 export const projectReply = (reply) => typeof reply.state === "string";
 
+/** Whether World is still asking GitHub which repositories have releases. */
+const asking = (catalog) => catalog?.releasedPending === true;
+/**
+ * The repositories whose pipeline is worth reading, in World's order: those
+ * GitHub lists a release for, and those it could not say it about. With none,
+ * the first, which tells how GitHub is. An older World names none: all.
+ */
+export function pipelines(catalog) {
+  const all = list(catalog?.repositories);
+  if (!Array.isArray(catalog?.released)) return all;
+  const unknown = asking(catalog) ? [] : list(catalog.releasedUnknown);
+  const found = all.filter(
+    (repo) => catalog.released.includes(repo) || unknown.includes(repo),
+  );
+  return found.length || asking(catalog) ? found : all.slice(0, 1);
+}
+/**
+ * The other repositories: they have no release. None while that is not known,
+ * which is also so when GitHub answered for none of those `read`.
+ */
+export function unreleased(catalog, read) {
+  if (asking(catalog) || !read.some((one) => one.state === "open")) return [];
+  const asked = pipelines(catalog);
+  return list(catalog.repositories).filter((repo) => !asked.includes(repo));
+}
+
+const NAMED = 6;
+/** Repositories in one line: a folder may hold dozens. */
+export const named = (repos) =>
+  repos.length > NAMED + 1
+    ? `${repos.slice(0, NAMED).join(", ")} and ${repos.length - NAMED} more`
+    : repos.join(", ");
+
 const HEALTH = {
   pass: ["ready", "main is passing"],
   fail: ["failing", "main is failing"],
@@ -16,11 +49,11 @@ const HEALTH = {
 
 /**
  * Every repository World knows, the ones with open pull requests first in
- * World's order. `yard` pairs a repository with what its Shipyard read holds.
+ * World's order. `read` pairs a repository with what its Shipyard read holds.
  */
-export function storeys(pulls, yard) {
+export function storeys(pulls, catalog, read) {
   const shown = new Map(
-    yard.map(([repo, { reply, problem }]) => [
+    read.map(([repo, { reply, problem }]) => [
       repo,
       storey(
         reply ?? {
@@ -31,6 +64,11 @@ export function storeys(pulls, yard) {
       ),
     ]),
   );
+  for (const repo of unreleased(catalog, [...shown.values()]))
+    shown.set(
+      repo,
+      storey({ repo, data: { waiting: { state: "no_baseline" } } }),
+    );
   const open = list(pulls.projects).map((project) => ({
     ...(shown.get(project.repo) ?? storey({ repo: project.repo, data: {} })),
     bays: list(pulls.bays)
@@ -72,7 +110,7 @@ export function storey(reply) {
     repo,
     state: "open",
     old: reply.state === "stale",
-    lamp,
+    lamp: data.main ? lamp : null,
     health,
     mainUrl: data.main?.url ?? null,
     baseline: waiting.baseline?.tag ?? null,
@@ -80,7 +118,9 @@ export function storey(reply) {
     crates: list(waiting.pullRequests),
     complete: waiting.complete !== false,
     compareUrl: waiting.compareUrl ?? null,
-    note: NOTES[waiting.state] ?? null,
+    note: data.waiting
+      ? (NOTES[waiting.state] ?? null)
+      : "World has not read what is waiting.",
     ships: list(data.releases?.items),
   };
 }
