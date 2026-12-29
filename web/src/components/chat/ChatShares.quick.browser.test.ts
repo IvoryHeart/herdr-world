@@ -264,16 +264,35 @@ for (const [layout, viewport] of [
           }
           if (url.pathname === "/pdf-check") {
             // Chrome's PDF viewer opened for the frame and read the document.
+            // The browser endpoint sees every case sharing this Chrome, so
+            // only this case's own context counts.
             const main = await devtools(browser!.browserEndpoint);
-            type Info = { targetInfo: { targetId: string; url: string } };
+            type Info = {
+              targetInfo: {
+                targetId: string;
+                url: string;
+                browserContextId?: string;
+              };
+            };
             const isViewer = ({ targetInfo }: Info) =>
+              targetInfo.browserContextId === browser!.contextId &&
               targetInfo.url.startsWith(PDF_VIEWER);
             const found = Promise.race([
               main.event<Info>("Target.targetCreated", isViewer),
               main.event<Info>("Target.targetInfoChanged", isViewer),
             ]);
             await main.call("Target.setDiscoverTargets", { discover: true });
-            const { targetInfo } = await found;
+            // Discovery announces a viewer created from now on, but not
+            // always one that already exists: the target list has that one.
+            const listed = (await main.call("Target.getTargets")).result as {
+              targetInfos: Info["targetInfo"][];
+            };
+            const existing = listed.targetInfos.find((targetInfo) =>
+              isViewer({ targetInfo }),
+            );
+            const { targetInfo } = existing
+              ? { targetInfo: existing }
+              : await found;
             const viewer = await devtools(
               endpointForTarget(browser!.browserEndpoint, targetInfo.targetId),
             );
