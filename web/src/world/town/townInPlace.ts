@@ -92,6 +92,13 @@ export type TownInPlaceShape = {
    */
   first?: TownBox;
   /**
+   * On a phone, its card's bottom sheet covers the building's foot instead
+   * of shrinking it: the camera keeps the zoom it frames without the sheet,
+   * the building's top in view (the warehouse, whose text fits its boxes
+   * only near that zoom: #1918).
+   */
+  sheetOver?: boolean;
+  /**
    * Where the second level stands when it opens on `target`, if not on the
    * whole building: it grows upward from this box's top edge, as wide as
    * the box (a harbour's walked pier, from its lane's lowest berth row).
