@@ -10,6 +10,7 @@
 
 **Code:**
 
+- `web/src/connectionStorage.ts` takes one key snapshot when copying startup preferences. Existing keys and drafts stay in place.
 - `server/src/world/harness-folders.ts` holds live folder observations per connection generation and keeps idle folders for 24 hours. `server/src/usage/claude-tap.ts` owns the status line file family. The default filename is unchanged. Each other configuration gets its own file and lock.
 
 - `server/src/storage/catalog.ts`
