@@ -221,6 +221,8 @@ type HostGroupMember = {
   connection_id: string;
   runtime: GroupingRuntime;
   label: string;
+  /** The herdr-core it was seen to be; two on one machine differ. */
+  core_id?: string;
 };
 
 /** Runtimes shown together: a host (machine), or one building of one. */
@@ -316,6 +318,9 @@ function hostGroups(
       connection_id: host.id,
       runtime: host.runtime,
       label: host.label,
+      ...(host.runtime === "herdr-core" && host.aliases?.[0]
+        ? { core_id: host.aliases[0] }
+        : {}),
     });
     byKey.set(key, group);
   });
@@ -386,6 +391,64 @@ export function deriveHostGrouping(
       host: hostOf.get(group.members[0]!.connection_id)!,
     })),
     endpoints,
+  };
+}
+
+/** Town's buildings with the runtimes that stand in them. */
+export type StandingRuntimes = {
+  /** Second views of an endpoint, whose rooms are not drawn again. */
+  hidden: Set<string>;
+  /** A view shown in its endpoint's anchor's place: the anchor. */
+  standsFor: Map<string, string>;
+  /** The runtimes drawn, in the order given. */
+  shown: string[];
+  /** Each building's of them. */
+  buildings: { key: string; runtimes: string[] }[];
+};
+
+/**
+ * Which of these runtimes Town draws, and in which building: the view World
+ * shows of each endpoint (else the anchor, else the first present), standing
+ * where the anchor would. A runtime World has not grouped (yet) stands alone.
+ */
+export function standingRuntimes(
+  present: readonly string[],
+  grouping: Pick<HostGrouping, "groups" | "endpoints"> | undefined,
+): StandingRuntimes {
+  const hidden = new Set<string>();
+  const standsFor = new Map<string, string>();
+  const here = new Set(present);
+  for (const endpoint of grouping?.endpoints ?? []) {
+    const views = endpoint.views.filter((id) => here.has(id));
+    if (views.length < 2) continue;
+    const anchor = here.has(endpoint.anchor) ? endpoint.anchor : undefined;
+    const kept = here.has(endpoint.shown)
+      ? endpoint.shown
+      : (anchor ?? views[0]!);
+    for (const id of views) if (id !== kept) hidden.add(id);
+    if (anchor && kept !== anchor) standsFor.set(kept, anchor);
+  }
+  const groupOf = new Map(
+    (grouping?.groups ?? []).flatMap((group) =>
+      group.members.map((one) => [one.connection_id, group.key] as const),
+    ),
+  );
+  const standIn = new Map([...standsFor].map(([kept, at]) => [at, kept]));
+  const drawn: string[] = [];
+  const buildings = new Map<string, string[]>();
+  for (const id of present) {
+    if (standsFor.has(id)) continue;
+    const shown = standIn.get(id) ?? (hidden.has(id) ? null : id);
+    if (!shown) continue;
+    drawn.push(shown);
+    const key = groupOf.get(id) ?? `runtime:${id}`;
+    buildings.set(key, [...(buildings.get(key) ?? []), shown]);
+  }
+  return {
+    hidden,
+    standsFor,
+    shown: drawn,
+    buildings: [...buildings].map(([key, runtimes]) => ({ key, runtimes })),
   };
 }
 
@@ -515,7 +578,16 @@ function parseGroup(value: unknown): HostGroup | null {
         id &&
         (member.runtime === "herdr" || member.runtime === "herdr-core") &&
         typeof member.label === "string"
-        ? [{ connection_id: id, runtime: member.runtime, label: member.label }]
+        ? [
+            {
+              connection_id: id,
+              runtime: member.runtime,
+              label: member.label,
+              ...(text(member.core_id)
+                ? { core_id: text(member.core_id)! }
+                : {}),
+            },
+          ]
         : [];
     });
   const aliases = Array.isArray(group.aliases)

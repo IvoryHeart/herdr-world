@@ -57,6 +57,7 @@ import {
   type WorldApartmentCounts,
 } from "../../../shared/apartmentBlocks";
 import { harnessColour, harnessName } from "../../../shared/harnessLabels";
+import { TOWN_PLAN } from "../../../shared/townPlan";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -77,7 +78,10 @@ import {
   resolveTerminalByKeys,
   terminalColor,
 } from "../../../web/src/world/terminalColor";
-import { townDeskColors } from "../../../web/src/world/town/townModel";
+import {
+  townDeskColors,
+  townPlaceColors,
+} from "../../../web/src/world/town/townModel";
 import { createTownLookResolver } from "../../../web/src/world/town/townAppearance";
 import { townLookOf } from "../../../web/src/world/agentProfiles";
 import { townLookFor } from "../../../web/src/world/town/townSprites";
@@ -135,7 +139,7 @@ import type { LedgerAsk } from "./world-ledger";
 import type { Pane } from "../../../web/src/types";
 import { pinnedRoomIds, pinnedTabIds } from "../../../web/src/world/worldPins";
 import { deskPinsOf, leafPinnedBy } from "../../../web/src/world/deskPins";
-import { cardKey } from "../../../shared/terminalColor";
+import { cardKey, hostColorKey } from "../../../shared/terminalColor";
 import { relationsView } from "../../../web/src/world/relations";
 import { withGroupWork } from "../../../shared/groupViews";
 import {
@@ -1405,6 +1409,16 @@ function views(replica: WorldRuntimeStore, fixture: Fixture = sharedSocket) {
   };
 }
 
+/** Town's buildings as the CLI lists them, for the Herdr app's Town. */
+async function listedTown(world: ReturnType<typeof service>) {
+  const { town } = JSON.parse(await world.cli(["ls", "--json"])).result;
+  return town.buildings
+    .map((one: { key: string; connection_ids: string[] }) =>
+      townBuilding(one.key, one.connection_ids[0]!, one.connection_ids),
+    )
+    .sort(byKey);
+}
+
 /** The published machines, by connection (all, or those a view shows). */
 function published(grouping: HostGrouping, shows?: readonly string[]) {
   return partitionOf(grouping.hosts, shows);
@@ -1497,6 +1511,9 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
   // `herdr-world ls` lists the same groups, JSON and human.
   const listed = JSON.parse(await world.cli(["ls", "--json"])).result;
   expect(listed.grouping).toBe("machine");
+  // The arrangement browser Town is laid out by (townCivicRow.test.ts).
+  expect(listed.town).toMatchObject(TOWN_PLAN);
+  expect(await listedTown(world)).toEqual(machine.town);
   expect(
     listed.groups.map(
       (group: { key: string; runtimes: { connection_id: string }[] }) => [
@@ -1551,6 +1568,7 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
   expect(await world.cli(["ls"])).toStartWith(
     "Group runtimes: one per runtime (3 Town buildings)\nStudio\n",
   );
+  expect(await listedTown(world)).toEqual(views(first).town);
   const history = JSON.parse(await world.cli(["history", "--json"])).result;
   expect(
     history.map((change: { summary: string; world_command: unknown }) => [
@@ -1595,6 +1613,13 @@ test("host aliases, first colour and generation reach are one published fact for
   expect(first.get().hostGrouping).toEqual(published);
   expect(second.get().hostGrouping).toEqual(published);
   expect(published.hosts[0]!.aliases).toEqual(["example-core"]);
+  // Which runtime is that core, so a view opens a terminal on no other.
+  expect(
+    published.hosts[0]!.members.map((one) => [one.runtime, one.core_id]),
+  ).toEqual([
+    ["herdr", undefined],
+    ["herdr-core", "example-core"],
+  ]);
   const listed = JSON.parse(await world.cli(["ls", "--json"])).result.groups;
   expect(
     listed.map(({ key, aliases, reach, colour }: Record<string, unknown>) => ({
@@ -1639,6 +1664,7 @@ test("grouping: offline and stale hosts, a reconnect and a late reply change no 
   expect(down.townRooms.filter((room) => room.endsWith(":Web"))).toEqual([
     "tui-profile:Web",
   ]);
+  expect(await listedTown(world)).toEqual(down.town);
   const newer = replica.get().revision;
   expect(late.revision).toBeLessThan(newer);
   const replies = [await world.reply(), late];
@@ -3736,18 +3762,25 @@ test("sections: World publishes each per-host building's section per host once; 
     const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
       groups: {
         key: string;
-        sections: { id: string; state: string; count: number | null }[];
+        sections: {
+          id: string;
+          state: string;
+          count: number | null;
+          connection_id: string;
+        }[];
       }[];
     };
     return listed.groups.flatMap((group) =>
       group.sections.map(
-        (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+        (section) =>
+          `${section.id} ${section.state} ${section.count ?? "-"} ${section.connection_id}`,
       ),
     );
   };
   const published = () =>
     every().map(
-      (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+      (section) =>
+        `${section.id} ${section.state} ${section.count ?? "-"} ${section.connection_id}`,
     );
   expect((await cliSections()).sort()).toEqual(published().sort());
   expect(published()).toHaveLength(8);
@@ -5003,6 +5036,33 @@ test("colours and looks: one published appearance shows alike in Town, Board and
     (agent) => agent.currentTerminalRef.connectionId === "tui",
   )!;
   expect(looks.tui).toEqual(townLookFor(tui.key));
+
+  // A host's building: the look and colour browser Town gives it are the ones
+  // `ls` names for the Herdr app's Town.
+  world.board.patch([
+    { op: "card.color", key: hostColorKey("tui"), color: "teal" },
+  ]);
+  world.boardChanged();
+  await replica.refresh();
+  const { hostGrouping, connections, appearance } = replica.get();
+  const town = createTownBuildings()(
+    projectWorldOffice(readWorldObject(connections), 0),
+    hostGrouping!,
+  );
+  const roofs = townPlaceColors(town, appearance!.colours).hosts;
+  const { town: listed } = JSON.parse(await world.cli(["ls", "--json"])).result;
+  expect(
+    listed.buildings.map((one: { colour: unknown }) => one.colour),
+  ).toEqual(expect.arrayContaining(["teal", null]));
+  for (const building of listed.buildings) {
+    const host = town.hosts.find(
+      (one) => one.connectionId === building.connection_ids[0],
+    )!;
+    expect([building.theme, building.colour]).toEqual([
+      host.deterministicSkin.themeIndex,
+      roofs.get(host.key) ?? null,
+    ]);
+  }
   expect(world.writes).toEqual([]);
 });
 

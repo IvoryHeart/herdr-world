@@ -27,7 +27,7 @@
 - One search: `web/src/world/worldFinder.ts`, `web/src/world/WorldViewToolbar.tsx`, `web/src/world/viewSearchShortcut.ts`, `web/src/commandBoxKey.ts`, `web/src/world/town/useTownSearch.ts`, `web/src/world/board/useBoardSearch.ts`
 - Find any agent: `web/src/world/worldCommandBox.tsx`, `web/src/components/CommandCombobox.tsx`, `web/src/components/CommandActionItem.tsx`, `shared/harnessLabels.ts`
 - herdr-core terminal in Spaces and its strip (#1390): `web/src/world/SpacesCoreTerminal.tsx`, `web/src/world/SpacesCoreStrip.tsx`, `web/src/world/spacesCore.ts`, `web/src/world/useSpacesCore.ts`, `web/src/world/spacesCoreTerminal.css`, `spacesSurface.tabs` in `web/src/appShellLayout.tsx`, `selectTab` in `web/src/appShellState.ts` (prop type in `web/src/appProps.ts`), `selectOnly` in `web/src/components/WorkspaceTree.tsx`
-- `herdr-world open` (#1383): `shared/worldOpen.ts` (kinds, link), `server/src/features/open/` (resolve, CLI, delivery), last sighting in `server/src/features/presence/register.ts`, `web/src/world/worldOpen.ts` through `openFound` in `WorldFoundationApp.tsx`, links via `listenForTaskNotificationActivation` in `web/src/taskNotifications.ts`, `entryId` in `web/src/world/town/TownLibraryHall.tsx`
+- `herdr-world open` (#1383): `shared/worldOpen.ts` (kinds, link), `shared/placeSettings.ts` (the Settings page of each place), `server/src/features/open/` (resolve, CLI, delivery), last sighting in `server/src/features/presence/register.ts`, `web/src/world/worldOpen.ts` through `openFound` in `WorldFoundationApp.tsx`, links via `listenForTaskNotificationActivation` in `web/src/taskNotifications.ts`, `entryId` in `web/src/world/town/TownLibraryHall.tsx`
 - `web/src/layerStack.ts`
 - Runtime groups and the navigator: `web/src/world/runtimeGrouping.ts`, `web/src/world/runtimeGrouping.settings.tsx`, `web/src/world/useHostGroups.ts`, `web/src/world/navigatorGroups.ts`, `web/src/world/WorldNavigator.tsx`
 - Spaces rows read World's published names (#1525): `usePublishedPaneName` and `AgentRow` in `web/src/components/WorkspaceAgentRows.tsx` (agent and terminal titles, context-menu header), `nestedAgentPaneIds` in `web/src/components/WorkspaceRows.tsx`, the tab chips' desk name in `web/src/workspaceTabChips.ts` and server-session tab labels in `web/src/useAllServerAgentSessions.ts`
@@ -83,12 +83,19 @@
   - **Kinds:** an agent (`--chat`, `--terminal` or `--files`; plain opens
     Chat, or the terminal when its harness has no Chat), a room
     (`workspace:<ID>` or its name), a question (its ask ID), a Library entry
-    (a memory entry ID or path, or an artefact ID) and a view.
+    (a memory entry ID or path, or an artefact ID), a view, and the Settings
+    page of a place of the town (`settings observatory`; `shared/placeSettings.ts`).
   - **Where it opens:** the World page that saw the owner last; with `--all`,
     every open page. It lands where choosing the element in search lands.
   - **The link:** printed every time, in the notification link format, with
-    no token; `--print` prints only the link. An unverified caller gets the
-    link only.
+    no token; `--print` prints only the link. An unverified caller opens
+    nothing: it gets the link and, with `--json`, the facts below. There, `network_links` has the same link at each address
+    World listens on for other computers; none when it is loopback only.
+  - **Outside the browser:** for an agent on the Herdr TUI, `--json` also has
+    `attach`: the program that shows its terminal in another terminal, and
+    whether it runs on World's computer (`server/src/features/open/attach.ts`).
+    The Herdr app view opens its desks with it, after comparing the answer's
+    terminal and generation with what it showed. World never runs it.
   - **Refusals:** an unknown id exits 4; an ambiguous one exits 3 and lists
     its matches with `pane:`/`workspace:` IDs and `--connection`; an offline
     host exits 3.

@@ -246,7 +246,8 @@ or, with explicit consent, its room.
 herdr-world open <kind> <id> shows the owner one part of World in the World
 page they used last (--all: every page) and prints a link that does the
 same; --print prints only the link. It never changes anything. Kinds: agent
-(--chat, --terminal or --files), room, question, library, view. Name the
+(--chat, --terminal or --files), room, question, library, view, settings
+(of a place of the town, such as observatory). Name the
 element as World does, or by pane:ID, tab:ID, workspace:ID, an ask ID or a
 Library entry ID; an ambiguous name is refused with its matches.
 

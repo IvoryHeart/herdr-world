@@ -122,6 +122,7 @@ unchanged. See [deployment](./docs/DEPLOYMENT.md) for upgrades, services and SSH
 | **Board** | Arrange cards and notes, and follow pull requests in the Work lens. |
 | **Desk** | Work through Needs you, To review and In flight. |
 | **Spaces** | Focus one Herdr TUI workspace's terminals and repository tools. |
+| **Herdr app** | Walk the same town in the [Herdr desktop app](herdr/README.md), with desks that open as its own terminals. |
 
 **Hosts** filters the overview. It never disconnects a host or redirects an
 open terminal. **/**, **Ctrl+F** or **Ctrl+K** (**Cmd+K** on Mac) opens

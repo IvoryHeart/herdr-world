@@ -5,6 +5,7 @@ import {
   installFolder,
   type WorldIntegrationInstall,
 } from "./integration";
+import { HERDR_APP, syncHerdrApp } from "./integration-herdr-app";
 import {
   integrationFolders,
   evidence,
@@ -13,10 +14,10 @@ import {
 import { integrationDisabled } from "./integration-preferences";
 
 /** Discover by existing harness config roots, without launching a harness or service. */
-export function syncWorldIntegrations(
+export async function syncWorldIntegrations(
   context: CliContext,
   selector?: string,
-): number {
+): Promise<number> {
   if (context.runtime.env.HERDR_WORLD_SKIP_INTEGRATIONS === "1") {
     context.log(
       "Skipped World's harness integrations (HERDR_WORLD_SKIP_INTEGRATIONS=1).",
@@ -63,6 +64,22 @@ export function syncWorldIntegrations(
       }
     }
   }
+  // A chosen folder is a harness's: the Herdr app has none to choose.
+  if (!selector)
+    try {
+      const view = await syncHerdrApp(context.runtime);
+      if (view) {
+        found = true;
+        context.log(
+          `${HERDR_APP}: ${installedMessage(view)}. Remove: herdr-world integration uninstall ${HERDR_APP}`,
+        );
+      }
+    } catch (error) {
+      context.error(
+        `${HERDR_APP}: World's view failed: ${(error as Error).message}`,
+      );
+      code = EXIT_FAILURE;
+    }
   if (selector && !found) {
     context.error(
       "Unknown folder. Run integration status to list discovered folders.",
