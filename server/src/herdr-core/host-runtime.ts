@@ -91,6 +91,7 @@ export function createCoreHostRuntime(args: {
   processes?: Partial<CoreHostProcesses>;
   /** A sweep of expired uploads failed. */
   onUploadCleanupError?(error: unknown): void;
+  onHostFailure?(message: string): void;
   /** Test seam: where local uploads are staged (the system temp directory). */
   uploadTempRoot?: () => string;
   /** Test seam: agents' transcripts (production: read on the core's host). */
@@ -332,6 +333,7 @@ export function createCoreHostRuntime(args: {
     ? coreHostShell(
         {
           hostMethods: () => lease.runtime.hostMethods(),
+          onFailure: args.onHostFailure,
           hostFiles: (method, params, timeout) =>
             guarded(() => lease.runtime.hostFiles(method, params, timeout)),
         },
@@ -446,6 +448,7 @@ export function coreHostRuntimes(args: {
   readSettings(connectionId: string): Promise<GuiSettings>;
   processes?: Partial<CoreHostProcesses>;
   onUploadCleanupError?(error: unknown): void;
+  onHostFailure?(message: string): void;
   agentSessionFiles?(connectionId: string): AgentSessionFileAccess | undefined;
   /** World's published conversations, which Chat reads. */
   conversations?: PublishedConversations;
@@ -465,6 +468,7 @@ export function coreHostRuntimes(args: {
       readSettings: () => args.readSettings(lease.connectionId),
       ...(args.processes ? { processes: args.processes } : {}),
       onUploadCleanupError: args.onUploadCleanupError,
+      onHostFailure: args.onHostFailure,
       agentSessionFiles: args.agentSessionFiles?.(lease.connectionId),
       ...(args.conversations ? { conversations: args.conversations } : {}),
     });
