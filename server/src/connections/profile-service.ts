@@ -1,3 +1,4 @@
+import { networkRetry, type RetryState } from "./network-retry";
 import { persistHostCatalogue } from "./host-persistence";
 import {
   ConnectionProbeError,
@@ -126,16 +127,6 @@ export type ConnectionRetryOptions = {
   schedule?: (callback: () => void, delayMs: number) => RetryTimer;
 };
 
-type RetryState = {
-  /** User connection intent survives a temporarily absent runtime. */
-  wanted: boolean;
-  enabled: boolean;
-  attempt: number;
-  token: number;
-  retryTimer: RetryTimer | null;
-  stableTimer: RetryTimer | null;
-};
-
 export class ConnectionProfileService<
   Runtime extends ConnectionRuntime = ConnectionRuntime,
   CoreRuntime extends ConnectionRuntime = ConnectionRuntime,
@@ -161,6 +152,7 @@ export class ConnectionProfileService<
     delayMs: number,
   ) => RetryTimer;
   private supervisionStopped = false;
+  private readonly wakeRetry = networkRetry();
   private mutationDisabledError: string | null;
 
   constructor(
@@ -873,7 +865,11 @@ export class ConnectionProfileService<
     const token = state.token;
     const generation =
       this.managerOf(connectionId).status(connectionId).generation;
-    state.retryTimer = this.retrySchedule(() => {
+    const schedule =
+      this.profiles.get(connectionId)?.profile.type === "ssh"
+        ? this.wakeRetry.bind(null, this.retrySchedule)
+        : this.retrySchedule;
+    state.retryTimer = schedule(() => {
       if (!this.retryCurrent(connectionId, state, token, generation)) return;
       state.retryTimer = null;
       void this.runScheduledRetry(connectionId, state, token, generation);
