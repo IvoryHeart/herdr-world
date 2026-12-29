@@ -571,11 +571,10 @@ test("an older World asks to be updated in every building, and names both versio
     expect(text).toContain("It has 0.4.0 now.");
   }
   // The recipe names the same release.
-  expect(
-    await Bun.file(
-      new URL("../herdr/herdr-world/RECIPE.md", import.meta.url),
-    ).text(),
-  ).toContain(`Herdr World ${NEEDS_WORLD} or later`);
+  const recipe = await Bun.file(
+    new URL("../herdr/herdr-world/RECIPE.md", import.meta.url),
+  ).text();
+  expect(recipe.match(/\d+\.\d+\.\d+(?= or later)/g)).toEqual([NEEDS_WORLD]);
 });
 
 test("the Library shelves World's catalogue and reads a book on a click", async () => {

@@ -156,7 +156,7 @@ itself asks GitHub for the Warehouse and the Shipyard.
 
 ## Watch out
 
-- **Install World first,** 0.4.1 or later. An older World is known by its `ls --json`,
+- **Install World first.** An older World is known by its `ls --json`,
   which has no `town`; `NEEDS_WORLD` in `world.js` is only the number shown.
   World's service listens on your network by default, behind a login token; its
   [guide](https://github.com/IvoryHeart/herdr-world#quick-start) says how to change

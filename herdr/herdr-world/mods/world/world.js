@@ -9,6 +9,7 @@ import { node } from "./tree.js";
 /**
  * The first release with everything this view asks for. An older one is known
  * by what its `ls` leaves out, so a build without a number is never refused.
+ * The one place to change it; a test holds RECIPE.md to the same number.
  */
 export const NEEDS_WORLD = "0.4.1";
 const START_MS = 45_000;
