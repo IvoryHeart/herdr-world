@@ -45,7 +45,8 @@ reads return nothing, writes refuse, the next access tries again) and
 `unreadable` (damaged file or lost key: status says so; the next write starts a
 new vault). At startup a locked vault gives the listener an in-memory stand-in
 recovery key and session secret (devices sign in again after a restart), and
-Web Push stays off unless an older `web-push.json` still holds its key.
+Web Push stays off unless an older `web-push.json` still holds its key; a
+device change rewrites that file with the key until the vault takes it.
 
 ## Publication
 

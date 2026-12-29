@@ -263,8 +263,11 @@ export function readPushRegistry(path: string): Registry {
   return { version, publicKey, devices };
 }
 
-/** Replace the registry file whole; the private key is never written. */
-function writeRegistry(path: string, next: Registry) {
+/**
+ * Replace the registry file whole. The private key is written only as
+ * `legacyKey`: an older file's copy kept until World's vault holds it.
+ */
+function writeRegistry(path: string, next: Registry, legacyKey?: string) {
   assertSafeDataPath(path);
   const temporary = join(dirname(path), `.web-push-${randomUUID()}.tmp`);
   try {
@@ -273,6 +276,7 @@ function writeRegistry(path: string, next: Registry) {
       `${JSON.stringify({
         version: next.version,
         publicKey: next.publicKey,
+        ...(legacyKey ? { privateKey: legacyKey } : {}),
         devices: next.devices,
       })}\n`,
     );
@@ -369,7 +373,15 @@ export function createWebPushService(
   function save(next: Registry) {
     // A stopped service no longer owns its data folder.
     if (stopped) throw new Error("World storage is closed");
-    writeRegistry(path, next);
+    // Until the vault has taken the older file's private key (a locked
+    // keychain or a busy vault leaves it there), that copy is the only one
+    // that lasts: keep it, and the next start moves it in.
+    const stored = existsSync(path) ? readStoredRegistry(path) : null;
+    writeRegistry(
+      path,
+      next,
+      stored?.publicKey === next.publicKey ? stored.privateKey : undefined,
+    );
     registry = next;
   }
 

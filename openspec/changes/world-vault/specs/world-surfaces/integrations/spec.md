@@ -71,7 +71,9 @@ SHALL leave World running and be retried.
 
 On start World SHALL move supported older secret files into the vault, removing
 each only after the vault returns its value. While the vault is locked, or an
-older release writes such a file again, the older file SHALL still be read.
+older release writes such a file again, the older file SHALL still be read, and
+World SHALL keep its secret in every rewrite of that file until the vault
+returns it.
 
 #### Scenario: Older data folder
 
@@ -82,3 +84,10 @@ older release writes such a file again, the older file SHALL still be read.
   `web-push.json` keeps its public key and devices without the private key,
   sign-in, signed-in devices, notifications and the integration keep working,
   and the Vault tab names what moved in
+
+#### Scenario: Locked vault and an older push key
+
+- **WHEN** World starts with the vault locked and a `web-push.json` holding its
+  private key, and a device then enrols or is removed
+- **THEN** Web Push works, the rewritten `web-push.json` still holds the private
+  key, and after a restart Web Push still works with the same public key

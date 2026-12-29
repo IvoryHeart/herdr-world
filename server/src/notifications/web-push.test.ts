@@ -3,6 +3,7 @@ import { memoryRuntimeStatus } from "../storage/testing/runtime-status";
 import { expect, mock, test } from "bun:test";
 import { createECDH, randomBytes } from "node:crypto";
 import {
+  copyFileSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -581,6 +582,60 @@ test("moves an older registry's private key into the vault and keeps its devices
       ).vapidDetails.privateKey,
     ).toBe(keys.privateKey);
     expect(warn).not.toHaveBeenCalled();
+  } finally {
+    service.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an older registry keeps its private key until the vault takes it", async () => {
+  // A vault whose key is in a keychain this World can't reach (unit runs keep
+  // the keychain off), sealed elsewhere so no key is cached for its path.
+  const sealed = mkdtempSync(join(tmpdir(), "herdr-world-push-sealed-"));
+  const items = new Map<string, string>();
+  openVault({
+    path: join(sealed, "vault.json"),
+    keyStore: {
+      label: "the test keychain",
+      probe: () => "unlocked",
+      read: (account) => items.get(account) ?? null,
+      write: (account, value) => void items.set(account, value),
+      remove: (account) => void items.delete(account),
+    },
+  }).set("jira.token", "synthetic-jira-token");
+  const dir = mkdtempSync(join(tmpdir(), "herdr-world-push-locked-"));
+  copyFileSync(join(sealed, "vault.json"), join(dir, "vault.json"));
+  rmSync(sealed, { recursive: true, force: true });
+  const path = join(dir, "web-push.json");
+  const keys = webpush.generateVAPIDKeys();
+  writeFileSync(path, JSON.stringify({ version: 1, ...keys, devices: [] }), {
+    mode: 0o600,
+  });
+  const options = {
+    path,
+    subject: "mailto:operator@example.com",
+    send: mock(async () => ({ statusCode: 201, body: "", headers: {} })),
+    warn: mock(),
+  };
+  const service = createWebPushService(options);
+  try {
+    expect(vaultBeside(path).state()).toBe("locked");
+    // The older file still signs pushes while the vault is locked.
+    expect((await (await service.handle(request())).json()).available).toBe(
+      true,
+    );
+    expect((await service.handle(request("POST", device()))).status).toBe(200);
+    // Saving the device keeps the only durable copy of the private key.
+    const stored = JSON.parse(readFileSync(path, "utf8"));
+    expect(stored.privateKey).toBe(keys.privateKey);
+    expect(stored.devices).toHaveLength(1);
+    service.stop();
+    const restarted = createWebPushService(options);
+    expect(await (await restarted.handle(request())).json()).toEqual({
+      available: true,
+      publicKey: keys.publicKey,
+    });
+    restarted.stop();
   } finally {
     service.stop();
     rmSync(dir, { recursive: true, force: true });
