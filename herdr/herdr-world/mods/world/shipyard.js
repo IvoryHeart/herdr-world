@@ -4,19 +4,19 @@
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
-import { C, list, plural, span } from "./colours.js";
+import { C, plural, span } from "./colours.js";
 import { goTo } from "./desks.js";
 import { feed, got, state } from "./feeds.js";
 import { art, dot, floor, hall, quiet } from "./kit.js";
 import {
   catalogReply,
-  connected,
   instances,
+  lane,
+  misses,
   named,
   pipelines,
   projectReply,
   pullsReply,
-  storey,
   unreleased,
 } from "./warehouse-model.js";
 
@@ -28,7 +28,6 @@ export const PULLS = {
   ...feed(["pulls", "--json"], 60_000, pullsReply),
   soon: (reply) => reply.result.refreshing,
 };
-const pulls = () => got(PULLS).reply?.result;
 const SHIPS = 5;
 const SEA = "#2f6f9f";
 const FOAM = "#d6e6ff";
@@ -38,49 +37,34 @@ export const LAMPS = {
   waiting: "#e3aa3a",
   unknown: "#9aa0a8",
 };
-const hasShips = (reply) => list(reply?.data?.releases?.items).length > 0;
 const shows = new Map();
 export const showOf = (repo) => {
   if (!shows.has(repo))
     shows.set(repo, {
       ...feed(["shipyard", "show", repo, "--json"], 300_000, projectReply),
-      soon: (reply) => reply.refreshing && !hasShips(reply),
+      soon: (reply) => reply.refreshing && !reply.data?.releases?.items?.length,
       few: true,
     });
   return shows.get(repo);
 };
 
-/** GitHub lists a release for it, whatever an older read of it held. */
-const released = (repo) => list(got(SHIPYARD).reply?.released).includes(repo);
-const shown = () => pipelines(got(SHIPYARD).reply, connected(pulls()));
-
 /** The pipelines a building shows, each its own read. */
-export const lanes = () =>
-  shown().map((repo) => {
-    const lane = showOf(repo);
-    const record = got(lane);
+export const lanes = () => {
+  const { reply: catalog, readAt } = got(SHIPYARD);
+  return pipelines(catalog).map((repo) => {
+    const one = showOf(repo);
+    const record = got(one);
     // Read before its first release: once more for each newer catalog.
-    if (
-      released(repo) &&
-      record.reply &&
-      !hasShips(record.reply) &&
-      record.readAt < got(SHIPYARD).readAt
-    )
+    if (misses(repo, record.reply, catalog) && record.readAt < readAt)
       record.nextAt = 0;
-    return lane;
+    return one;
   });
+};
 /** Their repositories in World's order, each with what its read holds. */
 export const piers = () =>
-  shown().map((repo) => {
-    const { reply, problem } = got(showOf(repo));
-    return storey(
-      reply ?? {
-        repo,
-        refreshing: !problem || problem.kind === "loading",
-        detail: problem?.detail,
-      },
-    );
-  });
+  pipelines(got(SHIPYARD).reply).map((repo) =>
+    lane(repo, got(showOf(repo)), got(SHIPYARD)),
+  );
 
 export const shipOf = (ship) =>
   image(art(ship.channel === "stable" ? "ship" : "ship-next"))
@@ -107,21 +91,23 @@ export class Shipyard {
         const all = piers();
         const running = instances(yard);
         const calm = (one) =>
-          one.state === "open" &&
-          !one.ships.length &&
-          !one.crates.length &&
-          !released(one.repo);
-        const github = pulls()?.github;
+          one.state === "open" && !one.ships.length && !one.crates.length;
+        const { github } = got(PULLS).reply?.result ?? {};
+        const off = github && github.state !== "connected";
         const empty = [
           ...all.filter(calm).map((one) => one.repo),
-          ...unreleased(yard, connected(pulls())),
+          ...unreleased(yard),
         ];
         return floor("harbour", [
           yard.repositories.length
             ? null
             : quiet("No room in World is open on a GitHub repository."),
-          github && github.state !== "connected"
-            ? quiet(`GitHub: ${github.detail}`)
+          off ? quiet(`GitHub: ${github.detail}`) : null,
+          !off &&
+          !all.length &&
+          yard.repositories.length &&
+          !yard.releasedPending
+            ? quiet("World lists no release of these repositories now.")
             : null,
           yard.releasedPending
             ? quiet("World is asking GitHub which repositories have releases…")
@@ -168,11 +154,7 @@ export class Shipyard {
                     .pb(10)
                     .text_size(12)
                     .text_color(FOAM)
-                    .child(
-                      released(one.repo) && one.state === "open"
-                        ? "World has not read its releases yet."
-                        : (one.note ?? "No release yet."),
-                    ),
+                    .child(one.note ?? "No release yet."),
                 ),
               ),
           )

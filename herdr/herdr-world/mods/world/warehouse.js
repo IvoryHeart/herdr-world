@@ -6,16 +6,10 @@ import { h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
 import { C, span } from "./colours.js";
 import { LS } from "./facts.js";
-import { got, state } from "./feeds.js";
+import { state } from "./feeds.js";
 import { art, floor, hall, link, quiet } from "./kit.js";
-import { LAMPS, lanes, PULLS, SHIPYARD, showOf } from "./shipyard.js";
-import {
-  connected,
-  floors,
-  named,
-  pipelines,
-  storeys,
-} from "./warehouse-model.js";
+import { LAMPS, lanes, PULLS, piers, SHIPYARD } from "./shipyard.js";
+import { floors, named, storeys } from "./warehouse-model.js";
 
 const CRATES = 12;
 const CRATE_ART = {
@@ -41,26 +35,21 @@ export class Warehouse {
         feeds: this.feeds(),
       },
       (pulls, yard) => {
-        const all = storeys(
-          pulls.result,
-          yard,
-          pipelines(yard, connected(pulls.result)).map((repo) => [
-            repo,
-            got(showOf(repo)),
-          ]),
-        );
+        const all = storeys(pulls.result, yard, piers());
         const { stocked, bare } = floors(all);
         const { github, refreshing } = pulls.result;
         return floor("loading-floor", [
           github && github.state !== "connected"
             ? quiet(`GitHub: ${github.detail}`)
             : null,
-          yard.repositories.length || all.length
+          all.length
             ? null
             : quiet(
                 refreshing
                   ? "World is reading GitHub…"
-                  : "No room in World is open on a GitHub repository.",
+                  : yard.repositories.length
+                    ? "World lists nothing to store now."
+                    : "No room in World is open on a GitHub repository.",
               ),
           ...stocked.map((one) => this.storey(one)),
           bare.length

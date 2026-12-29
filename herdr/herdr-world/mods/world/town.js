@@ -10,6 +10,7 @@ import { LS, town, townPlan } from "./facts.js";
 import { feed, got } from "./feeds.js";
 import { art, at, dot, framed, pixel, settingsLink } from "./kit.js";
 import { lanes, PULLS, piers, SHIPYARD, shipOf } from "./shipyard.js";
+import { sailing } from "./warehouse-model.js";
 
 export const WEATHER = feed(["weather", "--json"], 600_000, (reply) =>
   Boolean(reply.weather),
@@ -222,10 +223,7 @@ export class Town {
       needs,
     });
     const harbour = piers();
-    const sailing = harbour.filter((one) => one.ships.length).length;
-    const reading =
-      got(SHIPYARD).reply?.releasedPending ||
-      harbour.some((one) => one.state === "reading");
+    const projects = sailing(got(SHIPYARD).reply, harbour);
     return {
       hosts: hosts.map((host) => {
         const people = host.rooms.flatMap((room) => room.agents);
@@ -289,9 +287,7 @@ export class Town {
         "shipyard",
         "Shipyard",
         // The harbour of World's own Town counts the projects with a release.
-        sailing || (got(SHIPYARD).reply && !reading)
-          ? plural(sailing, "project")
-          : "releases",
+        projects === null ? "releases" : plural(projects, "project"),
         ["house-shipyard", 176, 96],
         0,
       ),

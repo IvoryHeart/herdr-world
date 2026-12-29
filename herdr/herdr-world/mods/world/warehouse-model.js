@@ -8,32 +8,73 @@ export const pullsReply = (reply) => Array.isArray(reply.result?.projects);
 export const catalogReply = (reply) => Array.isArray(reply.repositories);
 export const projectReply = (reply) => typeof reply.state === "string";
 
-/** Whether World can ask GitHub, as its pull requests say. */
-export const connected = (pulls) => pulls?.github?.state === "connected";
-/** What the catalog still leaves open: which have releases. */
-const unsaid = (catalog) => list(catalog?.releasedUnknown);
+/**
+ * Whether the catalog says which repositories have releases. With GitHub off
+ * World lists none at all, as it does when none has one: that says nothing.
+ * An older World never says it.
+ */
+export const answered = (catalog) =>
+  !catalog?.releasedPending &&
+  list(catalog?.released).length + list(catalog?.releasedUnknown).length > 0;
 
 /**
  * The repositories whose pipeline is worth reading, in World's order: those
- * GitHub lists a release for and, when it could not say, the ones it may have
- * one for. An older World names none: all.
+ * GitHub lists a release for and, once it was asked, those it could not say it
+ * about. An older World names none: all.
  */
-export function pipelines(catalog, github) {
+export function pipelines(catalog) {
   const all = list(catalog?.repositories);
   if (!Array.isArray(catalog?.released)) return all;
-  const ask = github && !catalog.releasedPending ? unsaid(catalog) : [];
+  const unknown = catalog.releasedPending ? [] : list(catalog.releasedUnknown);
   return all.filter(
-    (repo) => catalog.released.includes(repo) || ask.includes(repo),
+    (repo) => catalog.released.includes(repo) || unknown.includes(repo),
   );
 }
-/** The repositories GitHub says have no release; none while it cannot say. */
-export const unreleased = (catalog, github) =>
-  github && Array.isArray(catalog?.released) && !catalog.releasedPending
-    ? list(catalog.repositories).filter(
-        (repo) =>
-          !catalog.released.includes(repo) && !unsaid(catalog).includes(repo),
-      )
-    : [];
+/** The repositories GitHub says have no release. */
+export function unreleased(catalog) {
+  if (!answered(catalog)) return [];
+  const read = pipelines(catalog);
+  return list(catalog.repositories).filter((repo) => !read.includes(repo));
+}
+
+const hasShips = (reply) => list(reply?.data?.releases?.items).length > 0;
+/** The catalog names a release for it that this read does not hold. */
+export const misses = (repo, reply, catalog) =>
+  Boolean(reply?.data) &&
+  list(catalog?.released).includes(repo) &&
+  !hasShips(reply);
+
+/** A repository from its Shipyard read, given the catalog's own record. */
+export function lane(
+  repo,
+  { reply, problem, readAt },
+  { reply: catalog, ...at },
+) {
+  if (misses(repo, reply, catalog))
+    return storey({
+      repo,
+      refreshing: reply.refreshing || readAt < at.readAt,
+      detail: "World could not read its releases.",
+    });
+  return storey(
+    reply ?? {
+      repo,
+      refreshing: !problem || problem.kind === "loading",
+      detail: problem?.detail,
+    },
+  );
+}
+
+/** How many repositories have a release; null while that is not known. */
+export function sailing(catalog, lanes) {
+  const found = lanes.filter(
+    (one) => one.ships.length || list(catalog?.released).includes(one.repo),
+  ).length;
+  const told = Array.isArray(catalog?.released) ? answered(catalog) : catalog;
+  return found || (told && lanes.every((one) => one.state === "open"))
+    ? found
+    : null;
+}
 
 const NAMED = 6;
 /** Repositories in one line: a folder may hold dozens. */
@@ -50,22 +91,11 @@ const HEALTH = {
 
 /**
  * Every repository World knows, the ones with open pull requests first in
- * World's order. `read` pairs a repository with what its Shipyard read holds.
+ * World's order. `lanes` are those with a pipeline to show.
  */
-export function storeys(pulls, catalog, read) {
-  const shown = new Map(
-    read.map(([repo, { reply, problem }]) => [
-      repo,
-      storey(
-        reply ?? {
-          repo,
-          refreshing: !problem || problem.kind === "loading",
-          detail: problem?.detail,
-        },
-      ),
-    ]),
-  );
-  for (const repo of unreleased(catalog, connected(pulls)))
+export function storeys(pulls, catalog, lanes) {
+  const shown = new Map(lanes.map((one) => [one.repo, one]));
+  for (const repo of unreleased(catalog))
     shown.set(
       repo,
       storey({ repo, data: { waiting: { state: "no_baseline" } } }),

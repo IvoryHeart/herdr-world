@@ -895,7 +895,10 @@ const twelve = Array.from({ length: 12 }, (_, k) => `demo/r${k}`);
 function harbourOf(
   place: string,
   catalog: () => object,
-  { github = "connected", ships = (repo: string) => Boolean(repo) } = {},
+  {
+    github = () => "connected",
+    show = () => ({ ships: 1 }),
+  }: { github?: () => string; show?: (repo: string) => object } = {},
 ) {
   const read: string[] = [];
   fresh(place, async (_program, args) => {
@@ -904,23 +907,29 @@ function harbourOf(
       return said({
         ...reply,
         result: {
-          ...reply.result,
-          github: { state: github, detail: "GitHub is turned off." },
+          bays: [],
+          projects: [],
+          github: { state: github(), detail: "GitHub is turned off." },
         },
       });
     if (args[0] !== "shipyard") return said(reply ?? { ok: true });
     if (args[1] === "list")
       return said({ ...reply, repositories: twelve, ...catalog() });
     read.push(args[2]!);
-    const items = ships(args[2]!) ? [{ tag: "v1.0.0", channel: "stable" }] : [];
+    const { ships, ...more }: any = show(args[2]!);
+    const items = ships ? [{ tag: "v1.0.0", channel: "stable" }] : [];
+    const waiting = { state: ships ? "ready" : "no_baseline" };
     return said({
       repo: args[2],
       state: "fresh",
-      data: { releases: { items } },
+      data: { releases: { items }, waiting },
+      ...more,
     });
   });
   return read;
 }
+const none = { released: [], releasedPending: false, releasedUnknown: [] };
+const NO_RELEASE = /No release yet|Nothing stored yet|0 projects/;
 
 test("only the pipelines of repositories with a release are read", async () => {
   const seen = async (place: string, catalog: object, more = {}) => {
@@ -929,10 +938,10 @@ test("only the pipelines of repositories with a release are read", async () => {
     for (let k = 0; k < 4; k += 1) await one.tick();
     return { read, text: one.text() };
   };
-  const none = { released: [], releasedPending: false, releasedUnknown: [] };
   const one = { ...none, released: ["demo/r3"] };
   for (const place of ["town", "warehouse", "shipyard"])
     expect((await seen(place, one)).read).toEqual(["demo/r3"]);
+  expect((await seen("town", one)).text).toContain("1 project");
   // The others are named without a read, and never by the dozen.
   const yard = await seen("shipyard", one);
   expect(yard.text).toContain("v1.0.0");
@@ -940,34 +949,58 @@ test("only the pipelines of repositories with a release are read", async () => {
   expect(yard.text).toContain("and 5 more");
   // In the Warehouse the released one holds nothing either.
   expect((await seen("warehouse", one)).text).toContain("and 6 more");
-  // GitHub knows of no release at all: that is an answer, and costs no read.
-  const bare = await seen("shipyard", none);
-  expect(bare.read).toEqual([]);
-  expect(bare.text).toContain("No release yet: demo/r0");
 
-  // It is still being asked, or is off: nobody is said to have no release.
+  // Still being asked, off, or none at all: World's lists say nothing of any
+  // repository, so neither does the view, and it reads none to find out.
   const asking = { ...none, releasedPending: true, releasedUnknown: twelve };
-  const early = await seen("shipyard", asking);
-  expect(early.read).toEqual([]);
-  expect(early.text).toContain("asking GitHub which");
-  expect(early.text).not.toContain("No release yet");
-  for (const place of ["shipyard", "warehouse"]) {
-    const off = await seen(place, none, { github: "disabled" });
-    expect(off.read).toEqual([]);
-    expect(off.text).toContain("GitHub is turned off.");
-    expect(off.text).not.toContain(" yet: ");
-    expect(off.text).not.toContain("No room in World");
-  }
+  const off = { github: () => "disabled" };
+  for (const place of ["town", "warehouse", "shipyard"])
+    for (const [catalog, more] of [[asking], [none, off], [none]] as [
+      object,
+      object?,
+    ][]) {
+      const { read, text } = await seen(place, catalog, more);
+      expect(read).toEqual([]);
+      expect(text).not.toMatch(NO_RELEASE);
+      expect(text).not.toContain("No room in World");
+    }
+  expect((await seen("shipyard", asking)).text).toContain("asking GitHub");
+  for (const place of ["warehouse", "shipyard"])
+    expect((await seen(place, none, off)).text).toContain("turned off");
+  expect((await seen("shipyard", none)).text).toContain("lists no release");
+  expect((await seen("warehouse", none)).text).toContain("nothing to store");
   // A World that does not say which have releases has them all read.
   expect((await seen("shipyard", {})).read).toEqual(twelve);
+});
+
+test("GitHub coming on makes no older answer mean more than it did", async () => {
+  let github = "disabled";
+  let catalog = none as object;
+  harbourOf("shipyard", () => catalog, { github: () => github });
+  const yard = await block("shipyard");
+  await yard.tick();
+  // The pull requests know first; the catalog is still the old one.
+  github = "connected";
+  catalog = { ...none, released: ["demo/r3"] };
+  now += 61_000;
+  await yard.tick();
+  expect(yard.text()).not.toContain("turned off");
+  expect(yard.text()).not.toMatch(NO_RELEASE);
+  now += 60_000;
+  for (let k = 0; k < 2; k += 1) await yard.tick();
+  expect(yard.text()).toContain("v1.0.0");
 });
 
 test("when GitHub cannot say which have releases, pipelines are read a few at a time", async () => {
   const unknown = twelve.filter((repo) => repo !== "demo/r0");
   const read = harbourOf(
     "shipyard",
-    () => ({ released: [], releasedPending: false, releasedUnknown: unknown }),
-    { ships: (repo) => repo === "demo/r11" },
+    () => ({ ...none, releasedUnknown: unknown }),
+    {
+      // Only the search for pull requests failed: a pipeline may still answer.
+      github: () => "error",
+      show: (repo) => ({ ships: repo === "demo/r11" }),
+    },
   );
   const yard = await block("shipyard");
   const after: number[] = [];
@@ -981,33 +1014,42 @@ test("when GitHub cannot say which have releases, pipelines are read a few at a 
   expect(after).toEqual([0, 4, 8, 11, 11]);
   expect(read).toEqual(unknown);
   expect(yard.text()).toContain("v1.0.0");
+  // None could be read: no number is made up for the Town.
+  harbourOf("town", () => ({ ...none, releasedUnknown: ["demo/r3"] }), {
+    show: () => ({ state: "error", data: null, detail: "No answer." }),
+  });
+  const street = await block("town");
+  for (let k = 0; k < 2; k += 1) await street.tick();
+  expect(street.text()).not.toMatch(NO_RELEASE);
 });
 
-test("a first release is read as soon as the catalog names it", async () => {
-  let released: string[] = [];
-  let out = false;
-  const read = harbourOf(
-    "shipyard",
-    () => ({
-      released,
-      releasedPending: false,
-      releasedUnknown: released.length ? [] : ["demo/r3"],
-    }),
-    { ships: () => out },
-  );
-  const yard = await block("shipyard");
-  for (let k = 0; k < 3; k += 1) await yard.tick();
-  expect(read).toEqual(["demo/r3"]);
-  expect(yard.text()).toContain("demo/r3");
-  released = ["demo/r3"];
-  now += 121_000;
-  await yard.tick();
-  // GitHub's word beats the older read.
-  expect(yard.text()).toContain("World has not read its releases yet.");
-  out = true;
-  for (let k = 0; k < 3; k += 1) await yard.tick();
-  expect(read).toEqual(["demo/r3", "demo/r3"]);
-  expect(yard.text()).toContain("v1.0.0");
+test("a first release is known as soon as the catalog names it", async () => {
+  for (const place of ["town", "warehouse", "shipyard"]) {
+    let catalog: object = { ...none, releasedUnknown: ["demo/r3"] };
+    let shown: object = {};
+    const read = harbourOf(place, () => catalog, { show: () => shown });
+    const one = await block(place);
+    for (let k = 0; k < 3; k += 1) await one.tick();
+    expect(read).toEqual(["demo/r3"]);
+    expect(one.text()).toMatch(NO_RELEASE);
+    catalog = { ...none, released: ["demo/r3"] };
+    // World answers with what it held while it reads GitHub again.
+    shown = { refreshing: true };
+    now += 121_000;
+    for (let k = 0; k < 2; k += 1) {
+      await one.tick();
+      if (place === "town") expect(one.text()).toContain("1 project");
+      else {
+        expect(one.text()).toContain("World is reading this repository");
+        expect(one.text()).not.toMatch(/No release yet, so|demo\/r2, demo\/r3/);
+      }
+    }
+    shown = { ships: 1 };
+    now += 7_000;
+    for (let k = 0; k < 2; k += 1) await one.tick();
+    expect(read).toHaveLength(3);
+    if (place !== "warehouse") expect(one.text()).toContain("v1.0.0");
+  }
 });
 
 test("two configurations of one harness keep their own limits", async () => {
@@ -1371,7 +1413,6 @@ test("the Warehouse keeps World's order and bays, then what waits for a release"
   });
   const all = crates.storeys(
     {
-      github: { state: "connected" },
       bays: [
         { id: "ready", label: "Ready" },
         { id: "draft", label: "Draft" },
@@ -1385,10 +1426,7 @@ test("the Warehouse keeps World's order and bays, then what waits for a release"
       repositories: ["a/c", "a/unreleased", "example-org/widgets"],
       released: ["a/c", "example-org/widgets"],
     },
-    [
-      ["a/c", { reply: { repo: "a/c", data: {} } }],
-      ["example-org/widgets", { reply }],
-    ],
+    [crates.storey({ repo: "a/c", data: {} }), crates.storey(reply)],
   );
   expect(all.map((each: any) => each.repo)).toEqual([
     "a/only-pulls",
