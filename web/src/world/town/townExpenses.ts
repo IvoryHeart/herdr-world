@@ -368,6 +368,17 @@ export function townCostText(total: TownExpenseTotal) {
   return `${townUsd(total.costUsd)} est.${note ? `, ${note}` : ""}`;
 }
 
+/**
+ * A cost in few characters, for a folded sign or a room's row: "$3.40", or
+ * "$3.40+" when the estimate leaves some models out, since the true cost is
+ * at least that (#1918); null when there is no estimate. Its full words are
+ * `townCostText`.
+ */
+export function townShortCost(total: TownExpenseTotal) {
+  if (total.costUsd === null || total.price === "no-table") return null;
+  return `${townUsd(total.costUsd)}${total.price === "unpriced" ? "+" : ""}`;
+}
+
 /** "1.2M tokens · $3.40 est.", or "none recorded" for no records. */
 export function townExpenseText(total: TownExpenseTotal) {
   const cost = townCostText(total);

@@ -312,6 +312,56 @@ async function storeWith(snapshot: WorldUsageSnapshot) {
   return store;
 }
 
+test("partly priced usage shows its dollars on a folded sign and a mixed room's row", async () => {
+  // One priced and one unlisted model in the same room (#1918 review).
+  const snapshot = usageFixture({
+    rows: [
+      { connection: "studio", workspace: "alpha", input: 10_000 },
+      {
+        connection: "studio",
+        workspace: "alpha",
+        model: "example-unlisted",
+        input: 10_000,
+      },
+    ],
+    sources: [{ connection: "studio", state: "available" }],
+  });
+  const store = await storeWith(snapshot);
+  const host = townHostExpenses(ready(snapshot), "studio");
+  if (host.status !== "ready") throw new Error(host.status);
+  const dollars = townUsd(host.total.costUsd!);
+  expect(host.total.costUsd).toBeGreaterThan(0);
+  const words = `${dollars} est., some models unpriced`;
+
+  const sign = renderToStaticMarkup(
+    createElement(TownReceptionExpenses, {
+      connectionId: "studio",
+      hostLabel: "Studio",
+      roomLabel: (id) => id.toUpperCase(),
+      folded: true,
+      store,
+    }),
+  );
+  // The sign shows the priced dollars, "+" for the models left out, and
+  // says so in words; never only the tokens.
+  expect(sign).toContain(`<span>${dollars}+</span>`);
+  expect(sign).not.toContain(" tok</span>");
+  expect(sign).toContain(`Studio expenses: 151.7k tokens · ${words}. Open`);
+
+  const board = renderToStaticMarkup(
+    createElement(TownReceptionExpenses, {
+      connectionId: "studio",
+      hostLabel: "Studio",
+      roomLabel: (id) => id.toUpperCase(),
+      folded: false,
+      store,
+    }),
+  );
+  expect(board).toContain(`<b>151.7k tokens · ${words}</b>`);
+  // The mixed room's row: its dollars with "+", and the words as its title.
+  expect(board).toContain(`<b title="${words}">151.7k · ${dollars}+</b>`);
+});
+
 test("the boards render the figures, rooms and what they leave out", async () => {
   const today = await storeWith(townUsageFixture());
   const center = { x: 40, y: 14, w: 34, h: 15, street: 34 };
