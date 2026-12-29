@@ -9,13 +9,7 @@
 import { titleTask } from "../../components/chat/blocks/now";
 
 export type TownStepKind =
-  | "edit"
-  | "test"
-  | "command"
-  | "read"
-  | "web"
-  | "think"
-  | "agent";
+  "edit" | "test" | "command" | "read" | "web" | "think" | "agent";
 
 export const TOWN_STEP_KINDS: readonly TownStepKind[] = [
   "edit",

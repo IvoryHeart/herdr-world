@@ -38,8 +38,7 @@ export type TopologyConnection = {
 
 /** How to run git for a connection's checkouts; null when World cannot. */
 export type CheckoutHost =
-  | { kind: "local" }
-  | { kind: "ssh"; destination: string };
+  { kind: "local" } | { kind: "ssh"; destination: string };
 
 export type Checkout = { branch: string; repos: string[] };
 

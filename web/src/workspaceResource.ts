@@ -6,11 +6,7 @@ import type { Workspace } from "./types";
 import { connectionStorageKey } from "./connectionStorage";
 
 export type InspectorView =
-  | "files"
-  | "changes"
-  | "commits"
-  | "history"
-  | "terminal";
+  "files" | "changes" | "commits" | "history" | "terminal";
 
 export interface WorkspaceInspectorContext {
   kind: "space" | "agent" | "terminal";

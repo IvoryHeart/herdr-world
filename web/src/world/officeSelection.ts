@@ -37,10 +37,7 @@ export type OfficeSelection =
     };
 
 export type OfficeSeatAvailabilityReason =
-  | "host"
-  | "workspace"
-  | "capability"
-  | null;
+  "host" | "workspace" | "capability" | null;
 
 export function officeSeatAvailability(
   hasSelectedHost: boolean,

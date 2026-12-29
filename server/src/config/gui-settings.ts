@@ -21,10 +21,7 @@ export type GuiRepoSettings = {
 };
 
 export type WorkspaceAutoSyncStatus =
-  | "updated"
-  | "up_to_date"
-  | "skipped"
-  | "failed";
+  "updated" | "up_to_date" | "skipped" | "failed";
 
 export type GuiWorkspaceAutoSyncSettings = {
   enabled: boolean;
