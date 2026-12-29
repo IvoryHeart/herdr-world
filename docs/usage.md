@@ -321,14 +321,15 @@ city, reception, room/table and Town boards, including compact phone signs.
   window's current figures. A limited detail list says so without reducing totals.
 - A reception's expenses use the connection's newest runtime generation in the read
   and never another connection's numbers.
-- Stale entities stay out of the figures; the board says "stale left out". A
-  partial source or a truncated read says "partial", and hosts with no data
-  "1 host missing". Each Town expense figure prints these as one short caveat
-  line; its tooltip (a tap on a phone) explains each in full, including the
-  unattributed subtotal and a limited detail list, which are not printed.
+- **Stale** means old counts were excluded. **Partial** means a source was
+  incomplete or a read was cut short. Hover or focus **Hosts**
+  on City expenses to see each host's figures for Today or 7 days and one
+  line per notice. Click or tap to keep the panel open. **Updating** means
+  a host read is in progress. **Missing** means World has no current data.
+  **Unlinked** shows the tokens already counted without a known agent or room.
 - A null cost stays null: "no price table" when no counted row has a table
   version, otherwise "some models unpriced".
-- A host with no available or partial source reads "no data", and the city
+- After collection, a host with no available or partial source reads "no data", and the city
   board counts such hosts. A readable host with no records reads "none
   recorded". Neither is shown as zero.
 - A failed re-read keeps the last read for at most five minutes, and never

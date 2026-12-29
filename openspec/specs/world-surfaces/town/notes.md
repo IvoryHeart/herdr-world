@@ -253,9 +253,15 @@
     show tokens and say "no price table" (or "some models unpriced"); a host
     whose harness logs cannot be read says "no data"; a quiet host says
     "none recorded". Each figure has at most one short caveat line, such as
-    "partial · stale left out · 1 host missing"; hovering it, or tapping it on
-    a phone, explains each caveat in full, including usage tied to no pane or
-    room ("unattributed", already in the totals) and a limited detail list. The boards re-read usage about once a minute and when the page
+    "Partial · Stale · Missing". Hover or focus the line for one short
+    explanation per notice. Click or tap to keep it open. **Hosts** on City
+    expenses lists the named host readings for the selected window.
+    **Updating** means World is still reading a host. **Unlinked** tokens
+    have no known agent or room and are already counted. A limited detail
+    list leaves the total intact. `web/src/world/town/TownExpenseBoards.tsx`
+    and `TownExpenseCaveats.tsx` display the usage rollups and published
+    host labels through `townExpenses.ts` and `useHostGrouping`.
+    The boards re-read usage about once a minute and when the page
     regains focus; when re-reads fail, the last figures stay for at most five
     minutes and never past UTC midnight, then the boards read "out of date". On a phone the billboard stands above the town center as
     on a wide screen; each reception's expenses fold to a sign in its title

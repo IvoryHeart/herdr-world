@@ -6,6 +6,7 @@ import {
   PopoverTrigger,
 } from "../../components/ui/popover";
 import { formatOfficeUsage } from "../officeObservability";
+import { useHostGrouping } from "../useHostGroups";
 import { TOWN_TILE as T } from "./townLayout";
 import { TOWN_CITY_BOARD_GAP, type TownCenterLot } from "./townCenter";
 import {
@@ -18,6 +19,7 @@ import {
   townCityExpenses,
   townCoverageCaveats,
   townExpenseText,
+  townExpenseHosts,
   townHostExpenses,
   townUsd,
   useTownExpensesUsage,
@@ -131,7 +133,9 @@ export function TownCityBillboard({
   stores?: (span: TownUsageWindow) => TownUsageStore;
 }) {
   const [span, setSpan] = useState<TownUsageWindow>("today");
-  const expenses = townCityExpenses(useTownExpensesUsage(stores(span)));
+  const state = useTownExpensesUsage(stores(span));
+  const expenses = townCityExpenses(state);
+  const hosts = townExpenseHosts(state, useHostGrouping());
   return (
     <Board
       label="City expenses"
@@ -162,15 +166,18 @@ export function TownCityBillboard({
         </span>
       </header>
       <Headline span={span} expenses={expenses} />
-      {expenses.status === "ready" ? (
-        <TownExpenseCaveats
-          caveats={townCoverageCaveats(
-            expenses.coverage,
-            expenses.unattributed,
-            "pane",
-          )}
-        />
-      ) : null}
+      <TownExpenseCaveats
+        hosts={hosts}
+        caveats={
+          expenses.status === "ready"
+            ? townCoverageCaveats(
+                expenses.coverage,
+                expenses.unattributed,
+                "pane",
+              )
+            : []
+        }
+      />
     </Board>
   );
 }
