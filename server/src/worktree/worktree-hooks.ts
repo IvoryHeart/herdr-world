@@ -68,13 +68,15 @@ export function createWorktreeHookRunner(args: {
   connectionId?: string;
   resources: HostResources;
   sshHost: () => string | undefined;
+  resolveSettingsKey?: (workspace: any) => Promise<string | null>;
   runProcess: RunProcess;
   runProcessWithCode: RunProcessWithCode;
   shQuote: (value: string) => string;
   /** Whether the owning service's settings enable hooks for a repository. */
   hooksEnabled: (repoKey?: string | null) => Promise<boolean>;
 }) {
-  function repoSettingsKey(workspace: any): string | null {
+  async function repoSettingsKey(workspace: any) {
+    if (args.resolveSettingsKey) return args.resolveSettingsKey(workspace);
     return workspaceRepoSettingsKey(
       workspace,
       args.sshHost(),
@@ -285,7 +287,7 @@ export function createWorktreeHookRunner(args: {
     return {
       checkoutPath: workspaceCheckoutPath(workspace),
       sourceCheckoutPath: workspaceSourceCheckoutPath(workspace),
-      repoSettingsKey: repoSettingsKey(workspace),
+      repoSettingsKey: await repoSettingsKey(workspace),
     };
   }
 
@@ -317,7 +319,7 @@ export function createWorktreeHookRunner(args: {
       sourceCheckoutPath:
         workspaceCheckoutPath(sourceWorkspace) ||
         workspaceSourceCheckoutPath(workspace),
-      repoSettingsKey: repoSettingsKey(workspace),
+      repoSettingsKey: await repoSettingsKey(workspace),
     });
   }
 
@@ -370,6 +372,7 @@ export function createWorktreeHookRunner(args: {
     sourceWorkspace: any | null,
     expected?: WorktreeHookExpectation,
     isCurrent?: () => boolean,
+    sourceKey?: string | null,
   ): Promise<WorktreeHookRunResult> {
     const workspace = await resolveCreatedWorktreeWorkspace(result);
     if (isCurrent && !isCurrent())
@@ -383,7 +386,8 @@ export function createWorktreeHookRunner(args: {
       sourceCheckoutPath: sourceWorkspace
         ? workspaceCheckoutPath(sourceWorkspace)
         : workspaceSourceCheckoutPath(workspace),
-      repoSettingsKey: repoSettingsKey(workspace),
+      repoSettingsKey:
+        sourceKey === undefined ? await repoSettingsKey(workspace) : sourceKey,
       expected,
       isCurrent,
     });

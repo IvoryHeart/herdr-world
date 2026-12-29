@@ -10,6 +10,7 @@
 
 - `server/src/assistant/service.ts`
 - `server/src/assistant/service.test.ts`
+- `server/src/worktree/settings-key.ts` resolves the Git common directory when Herdr omits the repository key. Saved checkout overrides remain available until shared settings exist. `server/src/assistant/worktree-hook-state.ts`, `server/src/terminal/settings-rpc.ts` and `server/src/worktree/create.ts` share this lookup.
 - `server/src/assistant/`
 - `server/src/assistant/action-observation.ts` — unchanged pane occupant and process identity checks extracted from action preparation.
 - `web/src/assistant.ts`, `web/src/components/AssistantTasks.tsx`

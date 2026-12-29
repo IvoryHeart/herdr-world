@@ -1,7 +1,5 @@
-import {
-  workspaceRepoSettingsKey,
-  worktreeCommandFor,
-} from "../config/gui-settings";
+import { resolveRepoSettingsKey } from "../worktree/settings-key";
+import { worktreeCommandFor } from "../config/gui-settings";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
 import { checkoutPath } from "../workspace/utils";
 
@@ -14,7 +12,7 @@ import { checkoutPath } from "../workspace/utils";
 export async function readWorktreeHookState(
   runtime: Pick<
     LegacyConnectionRuntime,
-    "worktreeHooks" | "readSettings" | "sshHost"
+    "worktreeHooks" | "readSettings" | "sshHost" | "runProcessWithCodeTimeout"
   >,
   read: <T>(operation: () => Promise<T>) => Promise<T>,
   connectionId: string,
@@ -31,12 +29,18 @@ export async function readWorktreeHookState(
     (typeof command !== "string" || command.length > 20_000)
   )
     throw new Error("Cannot preview this setup hook");
-  const key = workspaceRepoSettingsKey(source, runtime.sshHost(), connectionId);
-  const enabled = await read(() => runtime.worktreeHooks.hooksEnabled(key));
-  // The repository's worktree location decides the new checkout's path,
-  // and the configured command, if any, creates it instead of Herdr. Both
-  // come from the owning runtime's settings, read once.
   const settings = await read(() => runtime.readSettings());
+  const key = await read(() =>
+    resolveRepoSettingsKey(
+      source,
+      runtime.sshHost(),
+      connectionId,
+      settings,
+      runtime.runProcessWithCodeTimeout,
+      root,
+    ),
+  );
+  const enabled = await read(() => runtime.worktreeHooks.hooksEnabled(key));
   const directory =
     (key ? settings.repositories[key]?.worktree_directory : undefined) ?? null;
   const worktreeCommand = worktreeCommandFor(settings, key) ?? null;
