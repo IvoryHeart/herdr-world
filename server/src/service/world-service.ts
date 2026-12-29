@@ -54,7 +54,7 @@ import { connectionTaskPush } from "../notifications/task-push";
 import type { ObservedSnapshots, RpcServices } from "../rpc/context";
 import { composeSources, runSourceProcess } from "../sources/composition";
 import { composeShipyard } from "../shipyard/composition";
-import { profileCheckoutHost, ShipyardProjects } from "../shipyard/projects";
+import { profileCheckoutHost, WorldProjects } from "../world/projects";
 import { integrationsKey } from "../features/integrations/register";
 import { createIntegrations } from "../features/integrations/service";
 import { herdrEventName } from "../utils/herdr-events";
@@ -711,8 +711,8 @@ async function compose(
     scheduler,
     notify: (line) => stopping || broadcast(line, "world-sources-changed"),
   });
-  // Shipyard's lanes are the projects open in the runtimes (#1226).
-  const shipyardProjects = new ShipyardProjects({
+  // Which project a folder belongs to, once for every view.
+  const worldProjects = new WorldProjects({
     run: runSourceProcess,
     topology: async () =>
       worldSnapshots ? (await worldSnapshots.snapshot()).connections : [],
@@ -721,6 +721,7 @@ async function compose(
         ? { kind: "ssh", destination: config.sshHost }
         : profileCheckoutHost(connectionProfiles.profilesById().get(id)),
     now: () => clock.now(),
+    scheduler,
   });
   const shipyard = await composeShipyard({
     directory: paths.instanceRegistry,
@@ -729,7 +730,7 @@ async function compose(
     version: config.appVersion,
     run: runSourceProcess,
     source: () => worldSources.shipyardSource(),
-    projects: () => shipyardProjects.read(),
+    projects: (retry) => worldProjects.open(retry),
     now: () => clock.now(),
     scheduler,
   });
@@ -809,6 +810,7 @@ async function compose(
       republishingProfileServices(() => republishWorld()),
       createArtefactShelf,
       createIntegrations,
+      worldProjects,
     ),
   );
   const handleWorldSources = features.get(integrationsKey).http;

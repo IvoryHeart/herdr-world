@@ -6,12 +6,14 @@ export function createRuntimeMemoryService(
   args: Pick<
     FeatureKernel,
     "connections" | "core" | "coreHostRuntime" | "clock"
-  >,
+  > &
+    Partial<Pick<FeatureKernel, "projects">>,
   residents?: () => readonly MemoryResident[],
 ) {
   return new MemoryService({
     now: () => args.clock.now(),
     residents,
+    projects: args.projects,
     lease(id) {
       if (args.connections().has(id))
         return args.connections().readyRuntimeLease(id);

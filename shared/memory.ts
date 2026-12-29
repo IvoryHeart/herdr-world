@@ -87,6 +87,11 @@ export type MemoryTarget = {
   connection_id: string;
   connection_generation: number;
 };
+/**
+ * A project agents work in, from World's one project finder
+ * (server/src/world/projects.ts): a repository, linked worktrees included,
+ * or a plain folder. Never a room: a room's agents can work in several.
+ */
 export type MemoryProject = { id: string; label: string; path: string };
 export type MemoryAgent = {
   id: string;
@@ -192,6 +197,8 @@ export type MemoryCatalog = MemoryTarget & {
   read_only_reason?: string;
   observed_at: number;
   projects: MemoryProject[];
+  /** Each room's (workspace's) project, by its own folder. */
+  room_projects: Record<string, string>;
   agents: MemoryAgent[];
   sources: MemorySource[];
   entries: MemoryEntry[];

@@ -16,7 +16,7 @@ import type {
 import type { TownPlaceEconomy, TownUsageStore } from "./townPlaceUsage";
 import {
   townPriceNote,
-  townCityExpenses,
+  useCityExpenses,
   townExpenseText,
   townCoverageCaveats,
   TOWN_PARTIAL_CAVEAT,
@@ -89,7 +89,7 @@ export function TownBoard({
   /** "Since you left" after a return: on the sign, and under the phone chip. */
   sinceYouLeft?: { board: ReactNode; chip: ReactNode };
 }) {
-  const expenses = townCityExpenses(useTownExpensesUsage(usageStore));
+  const { expenses } = useCityExpenses(useTownExpensesUsage(usageStore));
   // One compact indicator; the board is its popover: a tap or click pins
   // it open, a mouse over the indicator shows it, and Escape or a tap
   // outside closes it (#1006).

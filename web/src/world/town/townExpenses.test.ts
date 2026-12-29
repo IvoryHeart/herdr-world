@@ -478,10 +478,13 @@ afterEach(() => {
 });
 
 test("City hall says what its dollars are priced with, as World publishes it", async () => {
+  const listed =
+    "Built-in price list from 2026-12-01. On a flat plan (Claude Max, ChatGPT Pro), the dollars are what this use would cost at API prices, not what you pay.";
   expect(townPriceCaveat(priceStatus())).toEqual({
     short: null,
-    explain:
-      "Built-in price list from 2026-12-01. On a flat plan (Claude Max, ChatGPT Pro), the dollars are what this use would cost at API prices, not what you pay.",
+    label: "Prices",
+    detail: listed,
+    explain: listed,
   });
   // A failed download says so on the board, and when the kept list is from.
   const failed = townPriceCaveat(
@@ -492,6 +495,7 @@ test("City hall says what its dollars are priced with, as World publishes it", a
     }),
   );
   expect(failed.short).toBe("prices not updated");
+  expect(failed.label).toBe("Prices not updated");
   expect(failed.explain).toContain(
     "Last download failed on 2026-12-02 (no answer in time); the list from 2026-12-01 is kept.",
   );

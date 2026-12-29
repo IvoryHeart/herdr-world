@@ -12,7 +12,12 @@ import {
 } from "../../../../shared/usagePrices";
 import { formatOfficeUsage } from "../officeObservability";
 import {
-  townHostHasData,
+  usageComputers,
+  usageConnectionState,
+  usageGeneration,
+} from "../../../../shared/usageComputers";
+import { useHostGrouping } from "../useHostGroups";
+import {
   townHostPartial,
   townUsageCounted,
   townUsagePrice,
@@ -60,6 +65,7 @@ export type TownExpenseCoverage = {
   stale: boolean;
   /** Hosts with no readable harness: no data, not zero. */
   noDataHosts: number;
+  refreshingHosts?: number;
   /** Detail is bounded separately; totals still include all collected rows. */
   detailsLimited?: boolean;
   testData?: boolean;
@@ -135,8 +141,28 @@ function entityFigure(entities: readonly UsageEntity[]): TownExpenseTotal {
   };
 }
 
-const hostKey = (connectionId: string, generation: number) =>
-  JSON.stringify([connectionId, generation]);
+type UsageComputers = ReturnType<typeof usageComputers>;
+
+/** A single reception desk, or a usage read before the host list arrives. */
+function connectionCoverage(
+  snapshot: WorldUsageSnapshot,
+  sources: WorldUsageSnapshot["sources"],
+) {
+  const states = new Map<string, ReturnType<typeof usageConnectionState>>();
+  for (const {
+    connection_id: id,
+    connection_generation: generation,
+  } of sources) {
+    const key = JSON.stringify([id, generation]);
+    if (!states.has(key))
+      states.set(key, usageConnectionState(snapshot, id, generation));
+  }
+  return [...states.values()].map((state) => ({
+    loading: state === "loading",
+    missing: state === "no-data",
+    partial: false,
+  }));
+}
 
 function coverage(
   snapshot: WorldUsageSnapshot,
@@ -144,26 +170,26 @@ function coverage(
     connection_id: string;
     connection_generation: number;
   }) => boolean,
+  computers?: UsageComputers,
 ): TownExpenseCoverage {
   const sources = snapshot.sources.filter(owns);
   const entities = snapshot.entities.filter(owns);
-  const hosts = new Set(
-    sources.map((s) => hostKey(s.connection_id, s.connection_generation)),
-  );
-  let noDataHosts = 0;
-  for (const key of hosts) {
-    const [connectionId, generation] = JSON.parse(key) as [string, number];
-    if (!townHostHasData(snapshot, connectionId, generation)) noDataHosts++;
-  }
+  const hosts = computers?.length
+    ? computers
+    : connectionCoverage(snapshot, sources);
+  const noDataHosts = hosts.filter((row) => row.missing).length;
+  const refreshingHosts = hosts.filter((row) => row.loading).length;
   return {
     partial:
       snapshot.truncated ||
+      hosts.some((row) => row.partial) ||
       sources.some((s) => s.state === "partial") ||
       entities.some((e) => e.state === "partial"),
     stale:
       sources.some((s) => s.state === "stale") ||
       entities.some((e) => e.state === "stale"),
     noDataHosts,
+    ...(refreshingHosts ? { refreshingHosts } : {}),
     ...(snapshot.details_truncated ? { detailsLimited: true } : {}),
     ...(snapshot.incarnation === "town-economy-preview" ||
     snapshot.incarnation === "town-scale"
@@ -179,8 +205,11 @@ const waiting = (state: TownCurrentUsage): Waiting | null => {
   return { status: "loading" };
 };
 
-/** The whole World's expenses, for the city billboard. */
-export function townCityExpenses(state: TownCurrentUsage): TownCityExpenses {
+/** @internal Pure city totals for useCityExpenses and its fixture checks. */
+export function townCityExpenses(
+  state: TownCurrentUsage,
+  computers?: UsageComputers,
+): TownCityExpenses {
   const pending = waiting(state);
   if (pending || state.status !== "ready") return pending!;
   const { snapshot } = state;
@@ -189,7 +218,11 @@ export function townCityExpenses(state: TownCurrentUsage): TownCityExpenses {
       (s) => s.state === "available" || s.state === "partial",
     )
   )
-    return { status: "no-data" };
+    return {
+      status: snapshot.sources.some((s) => s.refreshing)
+        ? "loading"
+        : "no-data",
+    };
   const counted = snapshot.entities.filter(townUsageCounted);
   return {
     status: "ready",
@@ -200,23 +233,34 @@ export function townCityExpenses(state: TownCurrentUsage): TownCityExpenses {
       counted.filter((e) => !e.pane_id),
       snapshot.price_table_version,
     ),
-    coverage: coverage(snapshot, () => true),
+    coverage: coverage(snapshot, () => true, computers),
   };
 }
 
-/**
- * A host's runtime generation in the read: the newest the service reports
- * for that connection. Another connection's numbers are never used.
- */
-function hostGeneration(snapshot: WorldUsageSnapshot, connectionId: string) {
-  let generation: number | null = null;
-  for (const source of snapshot.sources)
-    if (
-      source.connection_id === connectionId &&
-      (generation === null || source.connection_generation > generation)
-    )
-      generation = source.connection_generation;
-  return generation;
+/** City notices and the Hosts panel use the same computer boundaries. */
+export function useCityExpenses(state: TownCurrentUsage) {
+  const grouping = useHostGrouping();
+  const computers =
+    state.status === "ready" && grouping
+      ? usageComputers(state.snapshot, grouping)
+      : [];
+  return { expenses: townCityExpenses(state, computers), computers };
+}
+
+export function townExpenseHosts(computers: UsageComputers) {
+  return computers.map(
+    ({ id, label, tokens, records, costUsd, loading, missing }) => ({
+      id,
+      label,
+      detail: records
+        ? `${formatOfficeUsage(tokens)} tokens${costUsd === null ? "" : ` · ${townUsd(costUsd)} est.`}`
+        : loading
+          ? "Updating…"
+          : missing
+            ? "No data"
+            : "None recorded",
+    }),
+  );
 }
 
 const spend = (a: TownExpenseRoom, b: TownExpenseRoom, byCost: boolean) =>
@@ -231,12 +275,10 @@ export function townHostExpenses(
   const pending = waiting(state);
   if (pending || state.status !== "ready") return pending!;
   const { snapshot } = state;
-  const generation = hostGeneration(snapshot, connectionId);
-  if (
-    generation === null ||
-    !townHostHasData(snapshot, connectionId, generation)
-  )
-    return { status: "no-data" };
+  const generation = usageGeneration(snapshot, connectionId);
+  if (generation === null) return { status: "no-data" };
+  const status = usageConnectionState(snapshot, connectionId, generation);
+  if (status !== "ready") return { status };
   const owns = (target: {
     connection_id: string;
     connection_generation: number;
@@ -338,6 +380,7 @@ export function townCoverageNotes(
   if (coverage.detailsLimited)
     notes.push("detail list limited; totals include all collected usage");
   if (coverage.stale) notes.push("stale data left out");
+  if (coverage.refreshingHosts) notes.push("updating host usage");
   if (coverage.noDataHosts)
     notes.push(
       `no data from ${coverage.noDataHosts} ${coverage.noDataHosts === 1 ? "host" : "hosts"}`,
@@ -350,7 +393,12 @@ export function townCoverageNotes(
  * caveat line (null when it only needs explaining) and the full explanation
  * for its tooltip.
  */
-export type TownExpenseCaveat = { short: string | null; explain: string };
+export type TownExpenseCaveat = {
+  short: string | null;
+  label: string;
+  detail: string;
+  explain: string;
+};
 
 const PARTIAL_EXPLAIN =
   "Partial: a harness was read only in part, or the read was cut short, so the figures may be low.";
@@ -358,6 +406,8 @@ const PARTIAL_EXPLAIN =
 /** A place's partial read, as on the expense boards. */
 export const TOWN_PARTIAL_CAVEAT: TownExpenseCaveat = {
   short: "partial",
+  label: "Partial",
+  detail: "Some usage may be missing",
   explain: PARTIAL_EXPLAIN,
 };
 
@@ -374,6 +424,8 @@ export function townCoverageCaveats(
   if (coverage.testData)
     caveats.push({
       short: "TEST DATA",
+      label: "Preview",
+      detail: "Sample figures",
       explain:
         "Test data: a synthetic economy for this preview, not your harness logs.",
     });
@@ -381,19 +433,32 @@ export function townCoverageCaveats(
   if (coverage.stale)
     caveats.push({
       short: "stale left out",
+      label: "Stale",
+      detail: "Old counts excluded",
       explain:
         "Stale data left out: numbers that could not be refreshed are not in the totals.",
+    });
+  if (coverage.refreshingHosts)
+    caveats.push({
+      short: "updating",
+      label: "Updating",
+      detail: "Waiting for host logs",
+      explain: "Waiting for host logs.",
     });
   if (coverage.noDataHosts) {
     const hosts = `${coverage.noDataHosts} ${coverage.noDataHosts === 1 ? "host" : "hosts"}`;
     caveats.push({
       short: `${hosts} missing`,
+      label: "Missing",
+      detail: `No data from ${hosts}`,
       explain: `No data from ${hosts}: harness logs could not be read there. Missing, not zero.`,
     });
   }
   if (unattributed.records)
     caveats.push({
       short: null,
+      label: scope === "pane" ? "Not tied to an agent" : "Not tied to a room",
+      detail: `${formatOfficeUsage(unattributed.tokens)} already counted`,
       explain: `${formatOfficeUsage(unattributed.tokens)} tokens unattributed: usage not tied to ${
         scope === "pane" ? "an agent's pane" : "one of its rooms"
       }. Already included in the total, not another charge.`,
@@ -401,6 +466,8 @@ export function townCoverageCaveats(
   if (coverage.detailsLimited)
     caveats.push({
       short: null,
+      label: "Some entries hidden",
+      detail: "Still in the total",
       explain:
         "Detail list limited: fewer entries were listed, but the totals include all collected usage.",
     });
@@ -413,10 +480,13 @@ export function townCoverageCaveats(
  * subscribers on a flat plan. A failed download also says so on the board.
  */
 export function townPriceCaveat(status: UsagePriceStatus): TownExpenseCaveat {
+  const failed = status.refresh === "on" && Boolean(status.failure);
+  const explain = `${usagePriceText(status)}. ${USAGE_SUBSCRIBER_NOTE}`;
   return {
-    short:
-      status.refresh === "on" && status.failure ? "prices not updated" : null,
-    explain: `${usagePriceText(status)}. ${USAGE_SUBSCRIBER_NOTE}`,
+    short: failed ? "prices not updated" : null,
+    label: failed ? "Prices not updated" : "Prices",
+    detail: explain,
+    explain,
   };
 }
 

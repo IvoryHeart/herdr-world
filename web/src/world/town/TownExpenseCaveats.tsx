@@ -1,4 +1,5 @@
 import { Info } from "lucide-react";
+import { useState } from "react";
 import {
   Popover,
   PopoverContent,
@@ -7,33 +8,62 @@ import {
 import { townCaveatLine, type TownExpenseCaveat } from "./townExpenses";
 import "./townExpenses.css";
 
-/**
- * An expense figure's caveats (#811): one short line under it, at most a few
- * words each, with the full explanations on hover (its tooltip) or, on a
- * phone, a tap that opens them. Nothing is drawn when there is nothing to say.
- */
+/** A hover previews the same rows a click or tap pins open. */
 export function TownExpenseCaveats({
   caveats,
+  hosts = [],
   className = "town-expenses-notes",
   action,
 }: {
   caveats: readonly TownExpenseCaveat[];
+  hosts?: readonly { id: string; label: string; detail: string }[];
   className?: string;
   /** A button under the explanations, as City hall's Price settings. */
   action?: { label: string; run: () => void };
 }) {
-  if (!caveats.length) return null;
-  const line = townCaveatLine(caveats);
-  const explanations = caveats.map((caveat) => caveat.explain);
+  const [mode, setMode] = useState<"preview" | "pinned" | null>(null);
+  if (!caveats.length && !hosts.length) return null;
+  const line = hosts.length
+    ? caveats
+        .filter((note) => note.short)
+        .map((note) => note.label)
+        .join(" · ")
+    : townCaveatLine(caveats);
+  const open = mode !== null;
+  const preview = () => setMode((current) => current ?? "preview");
+  const leave = () =>
+    setMode((current) => (current === "preview" ? null : current));
   return (
-    <Popover>
+    <Popover
+      open={open}
+      onOpenChange={(next) => setMode(next ? "pinned" : null)}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
           className={`town-expenses-caveats ${className}`}
-          title={explanations.join("\n")}
-          aria-label={`${line ? `${line}. ` : ""}About these figures`}
+          title={
+            open || hosts.length
+              ? undefined
+              : caveats.map((caveat) => caveat.explain).join("\n")
+          }
+          aria-label={`${hosts.length ? "By host. " : ""}${line ? `${line}. ` : ""}About these figures`}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse") preview();
+          }}
+          onPointerLeave={leave}
+          onFocus={(event) => {
+            if (event.currentTarget.matches(":focus-visible")) preview();
+          }}
+          onBlur={leave}
+          onClick={(event) => {
+            if (mode === "preview") {
+              event.preventDefault();
+              setMode("pinned");
+            }
+          }}
         >
+          {hosts.length ? <b>Hosts</b> : null}
           {line ? <span>{line}</span> : null}
           <Info size={10} aria-hidden="true" />
         </button>
@@ -42,12 +72,22 @@ export function TownExpenseCaveats({
         className="town-expenses-popover"
         collisionPadding={8}
         aria-label="About these figures"
+        onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <ul className="town-expenses-panel town-expenses-explain">
-          {explanations.map((text) => (
-            <li key={text}>{text}</li>
+        <dl className="town-expenses-panel town-expenses-explain">
+          {hosts.map(({ id, label, detail }) => (
+            <div key={id} className="town-expenses-host">
+              <dt>{label}</dt>
+              <dd>{detail}</dd>
+            </div>
           ))}
-        </ul>
+          {caveats.map(({ label, detail }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{detail}</dd>
+            </div>
+          ))}
+        </dl>
         {action ? (
           <button
             type="button"

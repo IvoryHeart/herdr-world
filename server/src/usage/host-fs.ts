@@ -181,7 +181,8 @@ export const READ_VERIFIED = [
   "p=$1 want=$2 skip=$3 count=$4; shift 4",
   '[ -f "$p" ] && [ ! -h "$p" ] || exit 3',
   'exec 3<"$p" || exit 3',
-  '[ "$("$@" /dev/fd/3)" = "$want" ] || exit 3',
+  'got=$("$@" <&3) || exit 3',
+  '[ "$got" = "$want" ] || exit 3',
   'exec dd bs=4096 skip="$skip" count="$count" <&3',
 ].join("\n");
 
@@ -478,6 +479,9 @@ export function usageHostFs(
               "-L",
               facts.stat[1]!,
               "%d %i",
+              // BSD stat with no path checks stdin directly. On macOS
+              // /dev/fd/3 can identify the device entry instead of the log.
+              ...(facts.stat[1] === "-c" ? ["/dev/fd/3"] : []),
             ]);
             if (result.code !== 0) throw unreadable();
             window = { start: first * BLOCK, bytes: result.stdout };

@@ -18,7 +18,7 @@ import {
 import type { WorldLeafObject, WorldAgentStatus } from "../worldObject";
 import {
   TOWN_WINDOW_LABEL,
-  townCityExpenses,
+  useCityExpenses,
   townCoverageNotes,
   townExpenseText,
   townHostExpenses,
@@ -99,8 +99,8 @@ export const BoardSummary = memo(function BoardSummary({
   // Read usage while Board is shown, as Town's board does.
   useTownExpensesUsage(townUsageStore("7d"));
   const usage = useTownLimits();
-  const today = townCityExpenses(useBoardUsage("today"));
-  const week = townCityExpenses(useBoardUsage("7d"));
+  const { expenses: today } = useCityExpenses(useBoardUsage("today"));
+  const { expenses: week } = useCityExpenses(useBoardUsage("7d"));
   const now = useBoardNow();
   const limits = townLimits(usage);
   const gauges = townFuelGauges(limits, now);
