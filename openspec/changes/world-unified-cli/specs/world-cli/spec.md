@@ -171,11 +171,13 @@ store around World.
 
 ### Requirement: Short phase-out of old names
 
-A typed old name SHALL keep working for one minor release with one stderr line
-naming the new command and the release that removes it; stdout SHALL be
-unchanged. After that it SHALL exit 2 and print the new command. Names that
-installers or the updater call SHALL stay hidden from help until no supported
-release calls them. There SHALL be no other aliases.
+Every old name, typed or called by a program, SHALL work only in the release
+that ships the new names, with one stderr line naming the new command and its
+removal release, and stdout unchanged. In the next release it SHALL exit 2
+without acting and print the new command; in the one after, it SHALL be an
+unknown word. No old name SHALL stay hidden beyond this, and there SHALL be no
+other aliases. The updater and install scripts SHALL call only new names on a
+program that has them.
 
 #### Scenario: Old name in its phase-out release
 
@@ -187,18 +189,29 @@ release calls them. There SHALL be no other aliases.
 - **WHEN** a caller runs a removed old name
 - **THEN** the CLI SHALL exit 2 and print the new command, without acting
 
-#### Scenario: Updater calls an old name
+#### Scenario: Callers switched with the rename
 
-- **WHEN** an older World updating itself runs `herdr upgrade` or `integration sync` on the new program
-- **THEN** the command SHALL work without a stderr notice
+- **WHEN** the release that ships the new names is built
+- **THEN** a test SHALL collect every `herdr-world` command the updater, the install script and the Homebrew scripts run on that release, and SHALL fail if any is an old name
+
+#### Scenario: Older updater during the phase-out release
+
+- **WHEN** a World from before the rename updates itself to the phase-out release and runs `herdr upgrade` and `integration sync` on it
+- **THEN** both SHALL act as `runtime upgrade` and `harness sync` and print the stderr notice with the removal release
+
+#### Scenario: Older updater skips the phase-out release
+
+- **WHEN** a World from before the rename updates straight to a later release and runs `herdr upgrade` on it
+- **THEN** the program SHALL exit 2 without acting and print `runtime upgrade`, and `doctor` SHALL report the out-of-date runtime and harness integration with the commands that update them
 
 ### Requirement: Assignments recorded at handover
 
 `--task ID` on `agent send` or `agent start` SHALL record an assignment (task,
-giver's seat binding, taker, optional `--by`) in the same transaction as the
-history entry, before the effect. A refused handover SHALL record none; an
-uncertain one SHALL be marked uncertain. A giver SHALL hold at most 64 open
-assignments. Assignments SHALL be published in `world.snapshot`.
+giver's seat, taker, optional `--by`) with the history entry, before the
+effect; a refused handover records none. Its state SHALL be `uncertain`
+(handover exited 7), `open` (no result, or latest `blocked`), `closed`
+(latest `done` or `failed`) or `withdrawn`. A giver SHALL hold at most 64
+`open` or `uncertain` ones. Assignments SHALL be in `world.snapshot`.
 
 #### Scenario: Handover with a task
 
@@ -207,16 +220,47 @@ assignments. Assignments SHALL be published in `world.snapshot`.
 
 #### Scenario: Too many open assignments
 
-- **WHEN** a giver with 64 open assignments hands over another task
+- **WHEN** a giver with 64 `open` or `uncertain` assignments hands over another task
 - **THEN** World SHALL refuse with exit 3 and the count, before any effect
+
+### Requirement: Results match assignments by occurrence
+
+A result SHALL match a non-withdrawn assignment with its task ID when the
+reporter is the taker or, for an uncertain `start`, the agent World later
+sees that attempt start. Matching SHALL NOT depend on earlier results or
+their reading. Same task, reporter and status as a recorded result is a
+repeat; any other match SHALL be a new `unread` occurrence with its own ID
+that sets the state by its status. Acknowledging one occurrence SHALL NOT
+acknowledge another.
+
+#### Scenario: Blocked, read, then done
+
+- **WHEN** a taker reports `blocked`, the giver runs `show` on that result, and the taker then reports `done` for the same task
+- **THEN** the `done` result SHALL be a new unread occurrence, the assignment SHALL become `closed`, and World SHALL commit a wake for it while the `blocked` occurrence stays acknowledged
+
+#### Scenario: Reading one occurrence leaves the other unread
+
+- **WHEN** two occurrences for one giver are unread and the giver runs `show` on only one of them
+- **THEN** only that occurrence SHALL be acknowledged and the other SHALL remain owed to the giver's seat
+
+#### Scenario: Result answers an uncertain handover
+
+- **WHEN** an `agent start --task T-12` exited 7 and the agent that launch attempt started later reports `done` for T-12
+- **THEN** World SHALL record that agent as the taker, set the assignment to `closed`, and treat the result as a new occurrence that wakes the giver
+
+#### Scenario: Result after withdrawal
+
+- **WHEN** the giver withdraws an assignment and its taker then reports a result for that task
+- **THEN** World SHALL keep the result as an unassigned result and SHALL NOT wake anyone
 
 ### Requirement: Results wake the giver through checked delivery
 
-When a `result` answers an open assignment, World SHALL commit one wake intent
-for the giver's seat referencing the result. Dispatch SHALL use answer
-delivery's checks (qualified terminal, generation, session, foreground
-program, plain-text prefix, claim before checks, attempt ID before send). At
-most one wake SHALL be pending per seat; later results SHALL join it.
+A new occurrence SHALL commit a wake intent for the giver's seat referencing
+its unread occurrences. Dispatch SHALL use answer delivery's checks (qualified
+terminal, generation, session, foreground program, plain-text prefix, claim
+before checks, attempt ID before send). At most one wake SHALL be pending per
+seat: occurrences arriving before dispatch SHALL join it; later ones SHALL get
+the next wake once it settles.
 
 #### Scenario: Several results while idle
 
@@ -228,6 +272,11 @@ most one wake SHALL be pending per seat; later results SHALL join it.
 - **WHEN** the owner presses Deliver while World's tick dispatches the same wake
 - **THEN** only one claim SHALL win and the line SHALL be typed once
 
+#### Scenario: Result after the wake was typed
+
+- **WHEN** a second occurrence arrives after the wake for the first was typed, and the giver then acknowledges the first
+- **THEN** World SHALL type nothing more until that wake settles, then commit and send one wake for the second occurrence
+
 #### Scenario: Restart before dispatch
 
 - **WHEN** the service restarts after a result is recorded but before the wake is sent
@@ -235,11 +284,13 @@ most one wake SHALL be pending per seat; later results SHALL join it.
 
 ### Requirement: Wakes are kept until acted on, and only for news
 
-A wake SHALL stay pending until the giver acts on it: `show` on the result,
-`ls results --owed me`, or a blocking wait that writes it to stdout and then
-acknowledges it. Acting before dispatch SHALL settle it without typing. Only a
-new result occurrence SHALL be news; a repeat, an overdue `--by` or time
-passing SHALL wake nobody. A possible send SHALL NOT be repeated.
+An occurrence SHALL stay unread until the giver acts on it: `show` on it,
+`ls results --owed me` printing it, or a blocking wait writing it to stdout.
+A wake SHALL stay pending until every occurrence it covers is acknowledged;
+if that happens before dispatch, nothing SHALL be typed. Only a new
+occurrence SHALL be news; a repeat, a result on a withdrawn assignment, an
+overdue `--by` or time passing SHALL wake nobody. A possible send SHALL NOT be
+repeated.
 
 #### Scenario: Giver reads before the wake
 
@@ -260,8 +311,8 @@ passing SHALL wake nobody. A possible send SHALL NOT be repeated.
 
 If the giver's seat has no live holder (terminal ended, generation or session
 changed), World SHALL type nothing into any other terminal and SHALL show the
-result in Needs you. Giving that seat to a new holder SHALL release what
-waited as one wake. A result owed to a live seat SHALL NOT go to Needs you.
+result in Needs you. Giving that seat to a new holder SHALL release every
+occurrence still unread as one wake. A result owed to a live seat SHALL NOT go to Needs you.
 
 #### Scenario: Giver ended
 
@@ -272,3 +323,68 @@ waited as one wake. A result owed to a live seat SHALL NOT go to Needs you.
 
 - **WHEN** a seat whose results waited in Needs you is given to a new holder
 - **THEN** World SHALL send the new holder one wake for what waited
+
+### Requirement: Crew launches go through World's verbs
+
+Starting a crew or launching an agent into one SHALL be a World verb, never a
+rule an agent must remember. `crew start CREW --project P` SHALL launch each
+seat of a switched-on crew type through `world.launch`, record each child as
+its seat's holder and the caller as parent, and return the addresses.
+`agent start --seat crew:NAME/SEAT` SHALL fill one free seat with the seat's
+harness or profile, room and project. `crew:NAME/SEAT` SHALL resolve to the
+seat's live holder.
+
+#### Scenario: Lead hands work to a crew seat
+
+- **WHEN** a verified lead runs `agent start --seat crew:review/fixer "Fix the login test" --task T-12` on a free seat of a running crew
+- **THEN** World SHALL launch one agent with the seat's harness, room and project, record it as the seat's holder and the taker of T-12, and wake the lead when its result arrives
+
+### Requirement: Crew launch refusals
+
+World SHALL refuse with exit 3, before any effect: `crew start` for a crew
+type the owner has not switched on or beyond owner-set limits (crews at once,
+agents per crew, projects); `agent start --seat` for an unknown crew or seat,
+a seat with a live holder, or a harness or profile other than the seat's;
+and the Town master seat. Switching a crew type on SHALL be an owner grant.
+
+#### Scenario: Crew type not switched on
+
+- **WHEN** an agent runs `crew start` for a crew type the owner has not switched on
+- **THEN** World SHALL refuse with exit 3, launch nothing, and name the owner grant that would allow it
+
+#### Scenario: Seat already held
+
+- **WHEN** a caller runs `agent start --seat` for a seat whose holder is live
+- **THEN** World SHALL refuse with exit 3 and name the holder, and SHALL NOT launch a second agent
+
+### Requirement: Launch hook installed through harness integration
+
+World's harness integration SHALL install a launch hook into each supported
+harness that can run one before a tool call, through `harness connect` and
+`harness sync`, chained with the user's hooks and removed by `harness
+disconnect`; a harness that cannot SHALL be marked not supported with the
+reason. The hook SHALL hold no rules: it SHALL ask World and follow the
+answer.
+
+#### Scenario: Hook beside the user's hooks
+
+- **WHEN** `harness sync` installs the launch hook where the user already has their own hook for the same event
+- **THEN** both hooks SHALL run, and `harness disconnect` SHALL remove only World's
+
+### Requirement: Launch hook decisions
+
+World SHALL refuse a launch made around World (a runtime's own launch command
+or the harness's hidden subagent tool) by a crew seat's holder, naming the
+World command to use instead. It SHALL allow launches through World's verbs
+and launches by agents outside a crew. When World cannot be reached, the hook
+SHALL refuse launches from a crew seat and allow the rest.
+
+#### Scenario: Crew agent launches around World
+
+- **WHEN** an agent holding a crew seat runs `herdr agent start` or its harness's hidden subagent tool
+- **THEN** the hook SHALL refuse the tool call with a message naming the `herdr-world agent start --seat` command to use
+
+#### Scenario: World unreachable
+
+- **WHEN** World cannot be reached and an agent holding a crew seat tries to launch an agent
+- **THEN** the hook SHALL refuse the launch, and the same tool call from an agent outside a crew SHALL be allowed

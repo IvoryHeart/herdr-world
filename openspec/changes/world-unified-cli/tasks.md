@@ -18,23 +18,23 @@
 - [ ] 2.1 Verb registry fields: group, synopsis, short help, completion values, guide inclusion, owner-grant flag, old names with removal release
 - [ ] 2.2 Help, completion, agent guide section and permission check read only the registry; registry reachability test
 - [ ] 2.3 New names per the old-to-new map; `set`/`move` through `world.command`; remove `task-summary`, `stamp`, `spawned-by`, `agent-checkout` runtime writes
-- [ ] 2.4 Phase-out notices for typed old names; program-called names kept hidden; test collecting names from the installers and updater
+- [ ] 2.4 Phase-out for every old name (notice in R, exit 2 with the new command in R+1, gone in R+2); updater, install script and Homebrew scripts switched to the new names; test collecting their commands fails on an old name; `doctor` reports an out-of-date runtime or harness integration
 - [ ] 2.5 Owner grants recorded as Needs you requests
 - [ ] 2.6 World skill, crew program, `docs/agent-development.md` and `docs/DEPLOYMENT.md` switched to the new names in the same PR
 
 ## 3. Returns and the wake rule (needs the owner's storage approval, question 4)
 
 - [ ] 3.1 Assignment record in `world.sqlite`, listed in `server/src/storage/catalog.ts`; recorded with the handover history entry
-- [ ] 3.2 `result` links to the open assignment; (task, reporter) duplicate rule
-- [ ] 3.3 Wake intent in the outbox through answer delivery's checks; one pending wake per seat; acknowledgement after output
+- [ ] 3.2 `result` matching (task, taker or observed launch of an uncertain start, not withdrawn); (task, reporter, status) repeat rule; each new occurrence its own ID, `unread` until acknowledged on its own; assignment state `uncertain`/`open`/`closed`/`withdrawn`
+- [ ] 3.3 Wake intent in the outbox through answer delivery's checks; one pending wake per seat, settled when every covered occurrence is acknowledged, then the next wake for later occurrences; acknowledgement after output
 - [ ] 3.4 Seat without a live holder: result in Needs you; seat hand-over releases one wake
 - [ ] 3.5 Deliver button in Needs you and on the giver's desk, then the tick presses it under the same claim
 - [ ] 3.6 Assignments and pending wakes in `world.snapshot` with a case in `server/src/world/world-cross-view.test.ts`; `why` first version
 - [ ] 3.7 Extend `quint/effect-recovery.qnt` with the wake intent and seat hand-over
-- [ ] 3.8 Pass test: three results while idle, restart loses nothing, click and tick send once, a new holder gets what the old one missed
+- [ ] 3.8 Pass test: three results while idle, `blocked` read then `done` wakes again, restart loses nothing, click and tick send once, a new holder gets what the old one missed
 
 ## Later (own changes)
 
 - [ ] 4 Agents on computers without World (#1647's line), `agent wait --children`, Town master guide
-- [ ] 5 Rules, crews and packs: `explain`, `press`, `pause`, `resume`, `crew start`, `agent start --seat`, `pack`
+- [ ] 5 Rules, crews and packs: `explain`, `press`, `pause`, `resume`, `pack`; crews as designed here: `crew start`, `agent start --seat`, `crew:NAME/SEAT` addresses, the refusals, and the launch hook installed through harness integration (with a `world-harness-integration` delta)
 - [ ] 6 World sync, then `ask --to` an agent in another World

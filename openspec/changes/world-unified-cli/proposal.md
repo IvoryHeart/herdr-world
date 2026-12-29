@@ -2,7 +2,9 @@
 
 Design only. Nothing in this change is built. Steps 1 to 3 below are ready to
 build once the design is merged; steps 4 to 6 are listed so the grammar leaves
-room for them, and get their own changes.
+room for them, and get their own changes. Step 5's crew launches and launch
+hook are designed here already, because the owner asked for them to be a
+World mechanism rather than a rule.
 
 ## Why
 
@@ -33,18 +35,24 @@ over and get the answer back without watching a screen.
   generation and never falls back to another. Supersedes #1386 and #1387;
   keeps the parts of #1389 and #1507 that still fit.
 - **Step 2, one verb list, new names, short help.** 29 words in four groups
-  (Talk, Any thing, Kinds, This computer). Old names are removed after a short
-  phase-out that prints "use X instead" and the removal release; names that
-  installers and the updater call stay, hidden.
+  (Talk, Any thing, Kinds, This computer). Every old name, including those
+  the installers and the updater call, is removed after a short phase-out
+  that prints "use X instead" and the removal release; those callers switch
+  to the new names in the same PR.
 - **Step 3, returns and the wake rule.** `--task` on `agent send` and
   `agent start` records an assignment: who is owed the answer. When a
   `result` for that task arrives, World wakes the agent that handed the work
   over through the same checked delivery that owner answers use. A wake is
   kept until acted on, capped, sent only when there is news, duplicate-safe by
   per-attempt IDs, and waits in Needs you only when the owed seat has no live
-  holder.
+  holder. Matching works per result occurrence, so `blocked` then `done`
+  wakes twice, and a result also answers an uncertain handover.
+- **Crews through World, not a rule.** `crew start` and
+  `agent start --seat CREW/SEAT` are how a lead starts a crew or hands it
+  work; a launch hook installed through World's harness integration refuses
+  other launch routes from a crew seat. Designed here, built in step 5.
 - **Later steps, listed only.** Agents on computers without World (#1647's
-  line), rules, crews and packs, World sync.
+  line), rules and packs, World sync.
 - **Open questions** for the owner, each with a recommendation, in
   [design.md](design.md#open-questions).
 
@@ -60,7 +68,8 @@ over and get the answer back without watching a screen.
 
 None in this change. Delivering step 3 will add a delta to
 `ask-answer-delivery` only if the wake shares its stored rows rather than only
-its delivery checks; the design keeps them separate.
+its delivery checks; the design keeps them separate. Delivering step 5 adds a
+`world-harness-integration` delta for the launch hook.
 
 ## Impact
 
