@@ -1,3 +1,4 @@
+import { resolveRepoSettingsKey } from "../worktree/settings-key";
 import { createRuntimeEventSubscription } from "./event-subscription";
 import { herdrAdapter } from "../adapters/herdr";
 import { createMemoryHost, tuiMemoryFiles } from "../memory/host";
@@ -321,6 +322,14 @@ export function createLegacyConnectionRuntime(args: {
     remotePlatform,
     "Worktree hook access",
     createWorktreeHookRunner({
+      resolveSettingsKey: async (workspace) =>
+        resolveRepoSettingsKey(
+          workspace,
+          sshHost(),
+          identity.id,
+          await readSettings(),
+          runProcessWithCodeTimeout,
+        ),
       connectionId: identity.id,
       resources,
       sshHost,
@@ -362,6 +371,8 @@ export function createLegacyConnectionRuntime(args: {
     onUnexpectedExit: args.onTransportExit,
   });
   const handleSettingsRpc = createSettingsRpcHandler({
+    runGit:
+      remotePlatform === "windows" ? undefined : runProcessWithCodeTimeout,
     runtimeStatus: args.runtimeStatus,
     connectionId: identity.id,
     connectionGeneration: args.connectionGeneration,

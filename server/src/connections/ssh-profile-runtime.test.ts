@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { lstatSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname } from "node:path";
+import { sweepOrphanedSshMasters } from "../terminal/ssh-master";
 import {
   createSshProfileRuntimeConfig as createPlatformSshProfileRuntimeConfig,
   type SshRuntimeConfigDependencies,
@@ -38,6 +40,23 @@ afterEach(() => {
 });
 
 describe("SSH profile runtime socket allocation", () => {
+  test("allocation and the startup sweep share the test sandbox", async () => {
+    if (process.platform === "win32") return;
+    const directory = createSshProfileRuntimeConfig(profile())
+      .ownedRuntimeDirectory!;
+    directories.push(directory);
+    expect(dirname(directory)).toBe(tmpdir());
+
+    // Simulate owner exit without stopping or removing any parallel fixture.
+    const swept: string[] = [];
+    await sweepOrphanedSshMasters({
+      isProcessAlive: (pid) => pid !== process.pid,
+      runExit: async () => 0,
+      remove: (path) => swept.push(path),
+    });
+    expect(swept).toContain(directory);
+  });
+
   test("selects Windows bridges and passes the explicit binary and session", () => {
     if (process.platform === "win32") return;
     const config = createSshProfileRuntimeConfig({

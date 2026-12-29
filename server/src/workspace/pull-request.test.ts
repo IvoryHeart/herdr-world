@@ -11,6 +11,7 @@ import {
   gitlabApprovals,
   parseReviewRemote,
   readPullRequestStatus,
+  reviewSource,
 } from "./pull-request";
 
 const ok = (value: unknown) => ({
@@ -926,4 +927,46 @@ describe("PR/MR status", () => {
       "Approved (provider-reported); 0 approver(s)",
     );
   });
+});
+
+for (const provider of ["github", "gitlab"] as const) {
+  test(`${provider} uses the fork push remote instead of the tracked parent branch`, async () => {
+    for (const ssh of [true, false]) {
+      const status = fixture(provider, {
+        ssh,
+        remoteOutput: `origin git@${provider}.com:team/project.git (fetch)\nfork git@${provider}.com:alice/project.git (push)\n`,
+        override: (command) =>
+          command.includes("'for-each-ref'")
+            ? ok(
+                [
+                  "refs/heads/feature/card",
+                  "origin",
+                  "refs/heads/main",
+                  "fork",
+                  "",
+                ].join("\0"),
+              )
+            : undefined,
+      });
+      expect(await status.read()).toMatchObject({
+        state: "ready",
+        remote: "fork",
+        request: { number: provider === "github" ? 12 : 7 },
+      });
+    }
+  });
+}
+
+test("Git's push destination wins over stale refs and a published topic wins over upstream main", () => {
+  const remotes =
+    "origin https://github.com/team/project.git (fetch)\nfork https://github.com/alice/project.git (fetch)";
+  for (const published of ["origin", "fork"]) {
+    const tracking =
+      ["refs/heads/topic", "origin", "refs/heads/main", "origin", ""].join(
+        "\0",
+      ) + `\nrefs/remotes/${published}/topic\n`;
+    const source = reviewSource(remotes, "topic", tracking);
+    expect(source.selected?.name).toBe("origin");
+    if (published === "origin") expect(source.sourceBranch).toBe("topic");
+  }
 });
