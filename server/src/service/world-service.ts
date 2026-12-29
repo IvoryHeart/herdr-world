@@ -903,6 +903,8 @@ async function compose(
       publishInstanceAddress(releaseDataFolder, config, server);
       const listenPort = server.port ?? config.port;
       const asksReport = askPeers.start(listenPort, {
+        cert: config.tls?.cert,
+        localhost: config.host === "localhost",
         directory: paths.instanceRegistry,
         selfId: shipyard.id,
         now: () => clock.now(),
@@ -932,7 +934,7 @@ async function compose(
   };
 
   async function startConnections() {
-    await sweepOrphanedSshMasters();
+    await sweepOrphanedSshMasters({ root: deps.sshRuntimeRoot });
     if (stopping) return;
     await connectionProfiles.startConfigured();
     // Stopping fences startup: Ranger must not start after stop began.

@@ -88,10 +88,16 @@ export class ShipyardInstances {
     report.reportedAt = this.now();
     report.expiresAt = report.reportedAt + L.instanceLeaseMs;
     try {
-      replaceDataFile(
-        join(this.directory, `${this.#id}.json`),
-        `${JSON.stringify({ ...this.#extra?.(), ...report })}\n`,
-      );
+      const entry = { ...this.#extra?.(), ...report };
+      let json = JSON.stringify(entry);
+      // A large leaf must not hide an otherwise readable instance. Without
+      // it a sibling still sees the home but cannot send HTTPS credentials.
+      if (Buffer.byteLength(json) >= 4096) {
+        json = JSON.stringify(entry, (key, value) =>
+          key === "certificate" ? undefined : value,
+        );
+      }
+      replaceDataFile(join(this.directory, `${this.#id}.json`), `${json}\n`);
     } catch {
       /* Observation failure must not break the World listener. */
     }
