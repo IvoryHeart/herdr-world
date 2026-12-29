@@ -9,46 +9,47 @@ prepared.
 
 ## [0.4.1](https://github.com/IvoryHeart/herdr-world/compare/v0.4.0...v0.4.1) (2026-12-29)
 
+### Changes you may notice
 
-### Features
+- The HTTPS CLI checks World's certificate and refuses redirects. With a custom certificate, set `HERDR_WORLD_TLS_CERT`.
+- Library project IDs are no longer room IDs; the new `room_projects` field links rooms to projects. This only matters to scripts reading the Library API.
+- Linux and macOS installs start World as your user service, and upgrades restart it on the new release. Set `HERDR_WORLD_NO_SERVICE=1` to keep it manual; for Homebrew upgrades, use `HOMEBREW_HERDR_WORLD_NO_SERVICE=1 brew upgrade herdr-world`, because Homebrew drops the plain variable.
 
-* calmer agent window: Chat opens on placeholders, quiet toolbar, plain errors ([#1851](https://github.com/IvoryHeart/herdr-world/issues/1851)) ([1a4e74b](https://github.com/IvoryHeart/herdr-world/commit/1a4e74bd44f9bd6127071d1c36f10fb6b492fc2f))
-* discover harness configuration folders across World ([#1862](https://github.com/IvoryHeart/herdr-world/issues/1862)) ([468baf6](https://github.com/IvoryHeart/herdr-world/commit/468baf6ed62b0ca9aa5d90c3b49a59ebce9e89db))
-* follow running harness configurations and show per-folder limits ([#1865](https://github.com/IvoryHeart/herdr-world/issues/1865)) ([92ff590](https://github.com/IvoryHeart/herdr-world/commit/92ff5903b02dce0b626a984600a1fdd00ffe21f4))
-* price City expenses from a built-in list, an optional daily download and your own rates ([#1893](https://github.com/IvoryHeart/herdr-world/issues/1893)) ([6984722](https://github.com/IvoryHeart/herdr-world/commit/6984722be83b574e5483c986015c8add17d3678a))
-* the website film shows Town's buildings ([#1789](https://github.com/IvoryHeart/herdr-world/issues/1789)) ([fd77a3c](https://github.com/IvoryHeart/herdr-world/commit/fd77a3c3fbdee2f21ecd2f47a3b5b17aceeb74bd))
-* World's town as a view in the Herdr desktop app ([#1888](https://github.com/IvoryHeart/herdr-world/issues/1888)) ([b100e29](https://github.com/IvoryHeart/herdr-world/commit/b100e29c7bfa76c64abb2e6096f54f7aa870a35b))
+### Added
 
+- World's town as a view in the Herdr desktop app: `herdr-world integration install herdr-app`.
+- City expenses show estimated dollars from a built-in price list, with an optional daily download and your own rates in Settings → Integrations → Usage prices.
+- World finds harness settings folders across profiles and marked folders, with sign-in and usage limits for each; `integration status` lists them.
+- Reconnect a saved host from Town, Board or Hosts, or with `herdr-world connections reconnect`.
+- `herdr-world pulls --json` lists pull requests; `herdr-world open settings` opens a place's settings.
 
-### Bug Fixes
+### Changed
 
-* a desk started in a herdr-core room is a desk of that room ([#1841](https://github.com/IvoryHeart/herdr-world/issues/1841)) ([#1842](https://github.com/IvoryHeart/herdr-world/issues/1842)) ([d988dfd](https://github.com/IvoryHeart/herdr-world/commit/d988dfd765aeee2fbb2c91c4b80aa4b495627d0e))
-* a small Board fits one screen; projects pack for the screen's shape ([#1820](https://github.com/IvoryHeart/herdr-world/issues/1820)) ([2edfbd3](https://github.com/IvoryHeart/herdr-world/commit/2edfbd32bcd2dabd2c7f3322f5adfb0ac9fc7f77))
-* bound refused SSH reads, wake network retries and batch session file checks ([#1884](https://github.com/IvoryHeart/herdr-world/issues/1884)) ([58a6ce6](https://github.com/IvoryHeart/herdr-world/commit/58a6ce6a8df96175500fc10f2b268a19f7f1fdc2))
-* document and verify Homebrew formula trust ([#1826](https://github.com/IvoryHeart/herdr-world/issues/1826)) ([c85371e](https://github.com/IvoryHeart/herdr-world/commit/c85371e5179db2cb2816dd008ad1274e8c31ce4f))
-* explain when the room shell plugin is unavailable ([#1850](https://github.com/IvoryHeart/herdr-world/issues/1850)) ([30b17eb](https://github.com/IvoryHeart/herdr-world/commit/30b17eba04c87178e5b534ffc431d65d062b1f98))
-* find every open room's project once, for Shipyard and the Library ([#1892](https://github.com/IvoryHeart/herdr-world/issues/1892)) ([719c6c5](https://github.com/IvoryHeart/herdr-world/commit/719c6c53a8f872fa587e9bbcc24e11ddf667d9a9))
-* isolate App shell from agent status revisions ([#1778](https://github.com/IvoryHeart/herdr-world/issues/1778)) ([812a3da](https://github.com/IvoryHeart/herdr-world/commit/812a3da405d2c9f4755154af061d8d1a318bdaf0))
-* keep an agent window's name readable and size the City expenses board to its text ([#1855](https://github.com/IvoryHeart/herdr-world/issues/1855)) ([be7cf8b](https://github.com/IvoryHeart/herdr-world/commit/be7cf8b2710a621d1ab2efb56bac406d88a1b626))
-* keep empty tabs readable in Herdr app ([#1877](https://github.com/IvoryHeart/herdr-world/issues/1877)) ([6721cd2](https://github.com/IvoryHeart/herdr-world/commit/6721cd286465c04b7412a1fb29c08018ed47922f))
-* keep recent Ranger history and recover local Last Step captures, permission choices and upload previews ([#1880](https://github.com/IvoryHeart/herdr-world/issues/1880)) ([bb1ad10](https://github.com/IvoryHeart/herdr-world/commit/bb1ad10e224ec017913ee608a31de5dec159dca7))
-* keep SSH master startup cleanup inside the test sandbox ([#1881](https://github.com/IvoryHeart/herdr-world/issues/1881)) ([8f32580](https://github.com/IvoryHeart/herdr-world/commit/8f32580c9016745c3f4c72545442e87265cf1009))
-* keep the login token out of service logs; iPhone keyboard crash over a terminal ([#1861](https://github.com/IvoryHeart/herdr-world/issues/1861)) ([afa6f97](https://github.com/IvoryHeart/herdr-world/commit/afa6f97a92c4c177037ce385f32084da352588e1))
-* mark cached topology stale when event subscriptions close ([#1781](https://github.com/IvoryHeart/herdr-world/issues/1781)) ([a912ff2](https://github.com/IvoryHeart/herdr-world/commit/a912ff2f38423f335eeb18977404a6f97654e671))
-* never give up on a saved host and show one reconnecting state with Reconnect ([#1871](https://github.com/IvoryHeart/herdr-world/issues/1871)) ([c6d7d82](https://github.com/IvoryHeart/herdr-world/commit/c6d7d82b6500eff67a3588c7f56f345141c7ad81))
-* open agents' terminals again from a crowded Herdr app view ([#1914](https://github.com/IvoryHeart/herdr-world/issues/1914)) ([2beaba0](https://github.com/IvoryHeart/herdr-world/commit/2beaba07cea89b2782f0bf5bb41e8bc707ee1968))
-* open the relative file link that exists (recorded folder, repository root, starting folder) ([#1882](https://github.com/IvoryHeart/herdr-world/issues/1882)) ([d760138](https://github.com/IvoryHeart/herdr-world/commit/d760138d6cc1e905f67ed1ceefe247fffd4fa767))
-* recover Library reads when herdr-core command slots are full ([#1870](https://github.com/IvoryHeart/herdr-world/issues/1870)) ([0a2f3c7](https://github.com/IvoryHeart/herdr-world/commit/0a2f3c73c709e39156a124efe2c18d253cffa810))
-* redraw the Town golden images for the text-sized City expenses board ([#1887](https://github.com/IvoryHeart/herdr-world/issues/1887)) ([967620a](https://github.com/IvoryHeart/herdr-world/commit/967620a67d583507394d5ddcb0f6bb38ac4d90b5))
-* redraw Town after the browser loses its GPU context ([#1816](https://github.com/IvoryHeart/herdr-world/issues/1816)) ([adc546e](https://github.com/IvoryHeart/herdr-world/commit/adc546e83f15fb456872c88e1392adc66002b9a4))
-* remove Ranger catalogue highlight.js deprecations ([#1828](https://github.com/IvoryHeart/herdr-world/issues/1828)) ([0bd50ff](https://github.com/IvoryHeart/herdr-world/commit/0bd50ffb7a7025fb0ab776a76ff8594bf96bf67c))
-* resolve fork requests by push destination and share repository settings across worktrees ([#1883](https://github.com/IvoryHeart/herdr-world/issues/1883)) ([9bcdb6c](https://github.com/IvoryHeart/herdr-world/commit/9bcdb6cae4cd9598b18c978fef4833f0f579320c))
-* run managed World on the installed release across channels ([#1827](https://github.com/IvoryHeart/herdr-world/issues/1827)) ([cc44bd3](https://github.com/IvoryHeart/herdr-world/commit/cc44bd3598e4433cfd10993c379e36f7dfb7aca3))
-* show expenses by host and resume usage reads on remote Macs ([#1873](https://github.com/IvoryHeart/herdr-world/issues/1873)) ([676273f](https://github.com/IvoryHeart/herdr-world/commit/676273fec03cefa0122e69e29fe2562f72c5785d))
-* show the pane switcher in a multi-pane window's title ([#1846](https://github.com/IvoryHeart/herdr-world/issues/1846)) ([bc7713b](https://github.com/IvoryHeart/herdr-world/commit/bc7713bfba13f16a8d2cacd857a8cb48b802e79b)), closes [#1845](https://github.com/IvoryHeart/herdr-world/issues/1845)
-* size local model checks to the machine's CPUs and memory ([#1843](https://github.com/IvoryHeart/herdr-world/issues/1843)) ([1b75e45](https://github.com/IvoryHeart/herdr-world/commit/1b75e45d6435590e073c2416d82e4c5f80309de1))
-* **town:** the Warehouse lists projects with open pull requests first, newest first ([#1813](https://github.com/IvoryHeart/herdr-world/issues/1813)) ([28312a6](https://github.com/IvoryHeart/herdr-world/commit/28312a67c9989726a4a6d3bc4bb69255c2f013c3))
-* verify the local World HTTPS listener before sending credentials ([#1878](https://github.com/IvoryHeart/herdr-world/issues/1878)) ([f1dc24d](https://github.com/IvoryHeart/herdr-world/commit/f1dc24db4b4bb4c97a163d8cc383a3d9102dce85))
+- The agent window is calmer: it opens on placeholders, shows its state in words and keeps Session, transcript, export and Refresh under ⋯.
+- City expenses show totals for each computer, including Macs.
+- Shipyard and the Library list your real projects, including folders that hold several repositories.
+- Saved hosts keep trying to reconnect, and every view shows the same reconnecting state.
+- The Warehouse lists projects with open pull requests first, newest first.
+- A small Board fits one screen, and Tidy packs projects for the screen's shape.
+- Homebrew instructions trust only World's two formulas before installing.
+- The built-in Codex Reviewer starts without the code-review skill.
+
+### Fixed
+
+- Chat file links open the file that exists.
+- The Library recovers when herdr-core is busy and explains when it stays busy.
+- World reconnects after sleep and network changes.
+- Empty tabs no longer break the layout in the Herdr app.
+- A desk started in a herdr-core room stays in that room.
+- Town redraws after the browser loses its graphics.
+- A host whose updates stop shows its last state as stale until World reads it again.
+- Multi-pane windows show the pane switcher, and an agent's name stays readable in its window.
+- Shell explains when a host lacks the room shell plugin.
+- The iPhone keyboard over a terminal no longer crashes World.
+- The login token no longer appears in service logs.
+- Pull request lookup follows where you push, and forge commands send credentials only to their own host.
+- Linked worktrees share their repository's settings.
+- Ranger keeps its newest messages when a long history fills up, and starts without warnings.
 
 ## [0.4.0](https://github.com/IvoryHeart/herdr-world/compare/v0.3.8-rc.1...v0.4.0) (2026-12-07)
 
