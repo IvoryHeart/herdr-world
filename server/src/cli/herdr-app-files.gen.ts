@@ -37,361 +37,370 @@ import f10 from "../../../herdr/herdr-world/mods/world/art/band-observatory.svg"
 import f11 from "../../../herdr/herdr-world/mods/world/art/band-post.svg" with {
   type: "text",
 };
-import f12 from "../../../herdr/herdr-world/mods/world/art/band-university.svg" with {
+import f12 from "../../../herdr/herdr-world/mods/world/art/band-shipyard.svg" with {
   type: "text",
 };
-import f13 from "../../../herdr/herdr-world/mods/world/art/band-warehouse.svg" with {
+import f13 from "../../../herdr/herdr-world/mods/world/art/band-university.svg" with {
   type: "text",
 };
-import f14 from "../../../herdr/herdr-world/mods/world/art/bed.svg" with {
+import f14 from "../../../herdr/herdr-world/mods/world/art/band-warehouse.svg" with {
   type: "text",
 };
-import f15 from "../../../herdr/herdr-world/mods/world/art/blanket.svg" with {
+import f15 from "../../../herdr/herdr-world/mods/world/art/bed.svg" with {
   type: "text",
 };
-import f16 from "../../../herdr/herdr-world/mods/world/art/book-line.svg" with {
+import f16 from "../../../herdr/herdr-world/mods/world/art/blanket.svg" with {
   type: "text",
 };
-import f17 from "../../../herdr/herdr-world/mods/world/art/book.svg" with {
+import f17 from "../../../herdr/herdr-world/mods/world/art/book-line.svg" with {
   type: "text",
 };
-import f18 from "../../../herdr/herdr-world/mods/world/art/cactus.svg" with {
+import f18 from "../../../herdr/herdr-world/mods/world/art/book.svg" with {
   type: "text",
 };
-import f19 from "../../../herdr/herdr-world/mods/world/art/chair.svg" with {
+import f19 from "../../../herdr/herdr-world/mods/world/art/cactus.svg" with {
   type: "text",
 };
-import f20 from "../../../herdr/herdr-world/mods/world/art/coffee.svg" with {
+import f20 from "../../../herdr/herdr-world/mods/world/art/chair.svg" with {
   type: "text",
 };
-import f21 from "../../../herdr/herdr-world/mods/world/art/cooler.svg" with {
+import f21 from "../../../herdr/herdr-world/mods/world/art/coffee.svg" with {
   type: "text",
 };
-import f22 from "../../../herdr/herdr-world/mods/world/art/counter.svg" with {
+import f22 from "../../../herdr/herdr-world/mods/world/art/cooler.svg" with {
   type: "text",
 };
-import f23 from "../../../herdr/herdr-world/mods/world/art/crate-draft.svg" with {
+import f23 from "../../../herdr/herdr-world/mods/world/art/counter.svg" with {
   type: "text",
 };
-import f24 from "../../../herdr/herdr-world/mods/world/art/crate-failing.svg" with {
+import f24 from "../../../herdr/herdr-world/mods/world/art/crate-draft.svg" with {
   type: "text",
 };
-import f25 from "../../../herdr/herdr-world/mods/world/art/crate-ready.svg" with {
+import f25 from "../../../herdr/herdr-world/mods/world/art/crate-failing.svg" with {
   type: "text",
 };
-import f26 from "../../../herdr/herdr-world/mods/world/art/crate-unknown.svg" with {
+import f26 from "../../../herdr/herdr-world/mods/world/art/crate-ready.svg" with {
   type: "text",
 };
-import f27 from "../../../herdr/herdr-world/mods/world/art/crate-waiting.svg" with {
+import f27 from "../../../herdr/herdr-world/mods/world/art/crate-unknown.svg" with {
   type: "text",
 };
-import f28 from "../../../herdr/herdr-world/mods/world/art/desk-line.svg" with {
+import f28 from "../../../herdr/herdr-world/mods/world/art/crate-waiting.svg" with {
   type: "text",
 };
-import f29 from "../../../herdr/herdr-world/mods/world/art/desk.svg" with {
+import f29 from "../../../herdr/herdr-world/mods/world/art/desk-line.svg" with {
   type: "text",
 };
-import f30 from "../../../herdr/herdr-world/mods/world/art/house-apartments.svg" with {
+import f30 from "../../../herdr/herdr-world/mods/world/art/desk.svg" with {
   type: "text",
 };
-import f31 from "../../../herdr/herdr-world/mods/world/art/house-center.svg" with {
+import f31 from "../../../herdr/herdr-world/mods/world/art/house-apartments.svg" with {
   type: "text",
 };
-import f32 from "../../../herdr/herdr-world/mods/world/art/house-library.svg" with {
+import f32 from "../../../herdr/herdr-world/mods/world/art/house-center.svg" with {
   type: "text",
 };
-import f33 from "../../../herdr/herdr-world/mods/world/art/house-observatory.svg" with {
+import f33 from "../../../herdr/herdr-world/mods/world/art/house-library.svg" with {
   type: "text",
 };
-import f34 from "../../../herdr/herdr-world/mods/world/art/house-office0.svg" with {
+import f34 from "../../../herdr/herdr-world/mods/world/art/house-observatory.svg" with {
   type: "text",
 };
-import f35 from "../../../herdr/herdr-world/mods/world/art/house-office1.svg" with {
+import f35 from "../../../herdr/herdr-world/mods/world/art/house-office0.svg" with {
   type: "text",
 };
-import f36 from "../../../herdr/herdr-world/mods/world/art/house-office2.svg" with {
+import f36 from "../../../herdr/herdr-world/mods/world/art/house-office1.svg" with {
   type: "text",
 };
-import f37 from "../../../herdr/herdr-world/mods/world/art/house-office3.svg" with {
+import f37 from "../../../herdr/herdr-world/mods/world/art/house-office2.svg" with {
   type: "text",
 };
-import f38 from "../../../herdr/herdr-world/mods/world/art/house-office4.svg" with {
+import f38 from "../../../herdr/herdr-world/mods/world/art/house-office3.svg" with {
   type: "text",
 };
-import f39 from "../../../herdr/herdr-world/mods/world/art/house-office5.svg" with {
+import f39 from "../../../herdr/herdr-world/mods/world/art/house-office4.svg" with {
   type: "text",
 };
-import f40 from "../../../herdr/herdr-world/mods/world/art/house-post.svg" with {
+import f40 from "../../../herdr/herdr-world/mods/world/art/house-office5.svg" with {
   type: "text",
 };
-import f41 from "../../../herdr/herdr-world/mods/world/art/house-university.svg" with {
+import f41 from "../../../herdr/herdr-world/mods/world/art/house-post.svg" with {
   type: "text",
 };
-import f42 from "../../../herdr/herdr-world/mods/world/art/house-warehouse.svg" with {
+import f42 from "../../../herdr/herdr-world/mods/world/art/house-shipyard.svg" with {
   type: "text",
 };
-import f43 from "../../../herdr/herdr-world/mods/world/art/laptop-shell.svg" with {
+import f43 from "../../../herdr/herdr-world/mods/world/art/house-university.svg" with {
   type: "text",
 };
-import f44 from "../../../herdr/herdr-world/mods/world/art/laptop.svg" with {
+import f44 from "../../../herdr/herdr-world/mods/world/art/house-warehouse.svg" with {
   type: "text",
 };
-import f45 from "../../../herdr/herdr-world/mods/world/art/letter.svg" with {
+import f45 from "../../../herdr/herdr-world/mods/world/art/laptop-shell.svg" with {
   type: "text",
 };
-import f46 from "../../../herdr/herdr-world/mods/world/art/mark.svg" with {
+import f46 from "../../../herdr/herdr-world/mods/world/art/laptop.svg" with {
   type: "text",
 };
-import f47 from "../../../herdr/herdr-world/mods/world/art/mug.svg" with {
+import f47 from "../../../herdr/herdr-world/mods/world/art/letter.svg" with {
   type: "text",
 };
-import f48 from "../../../herdr/herdr-world/mods/world/art/p-sit0-hair.svg" with {
+import f48 from "../../../herdr/herdr-world/mods/world/art/mark.svg" with {
   type: "text",
 };
-import f49 from "../../../herdr/herdr-world/mods/world/art/p-sit0-line.svg" with {
+import f49 from "../../../herdr/herdr-world/mods/world/art/mug.svg" with {
   type: "text",
 };
-import f50 from "../../../herdr/herdr-world/mods/world/art/p-sit0-shirt.svg" with {
+import f50 from "../../../herdr/herdr-world/mods/world/art/p-sit0-hair.svg" with {
   type: "text",
 };
-import f51 from "../../../herdr/herdr-world/mods/world/art/p-sit0-skin.svg" with {
+import f51 from "../../../herdr/herdr-world/mods/world/art/p-sit0-line.svg" with {
   type: "text",
 };
-import f52 from "../../../herdr/herdr-world/mods/world/art/p-sit1-hair.svg" with {
+import f52 from "../../../herdr/herdr-world/mods/world/art/p-sit0-shirt.svg" with {
   type: "text",
 };
-import f53 from "../../../herdr/herdr-world/mods/world/art/p-sit1-line.svg" with {
+import f53 from "../../../herdr/herdr-world/mods/world/art/p-sit0-skin.svg" with {
   type: "text",
 };
-import f54 from "../../../herdr/herdr-world/mods/world/art/p-sit1-shirt.svg" with {
+import f54 from "../../../herdr/herdr-world/mods/world/art/p-sit1-hair.svg" with {
   type: "text",
 };
-import f55 from "../../../herdr/herdr-world/mods/world/art/p-sit1-skin.svg" with {
+import f55 from "../../../herdr/herdr-world/mods/world/art/p-sit1-line.svg" with {
   type: "text",
 };
-import f56 from "../../../herdr/herdr-world/mods/world/art/p-sit2-line.svg" with {
+import f56 from "../../../herdr/herdr-world/mods/world/art/p-sit1-shirt.svg" with {
   type: "text",
 };
-import f57 from "../../../herdr/herdr-world/mods/world/art/p-sit2-shirt.svg" with {
+import f57 from "../../../herdr/herdr-world/mods/world/art/p-sit1-skin.svg" with {
   type: "text",
 };
-import f58 from "../../../herdr/herdr-world/mods/world/art/p-sit2-skin.svg" with {
+import f58 from "../../../herdr/herdr-world/mods/world/art/p-sit2-line.svg" with {
   type: "text",
 };
-import f59 from "../../../herdr/herdr-world/mods/world/art/p-sit3-hair.svg" with {
+import f59 from "../../../herdr/herdr-world/mods/world/art/p-sit2-shirt.svg" with {
   type: "text",
 };
-import f60 from "../../../herdr/herdr-world/mods/world/art/p-sit3-line.svg" with {
+import f60 from "../../../herdr/herdr-world/mods/world/art/p-sit2-skin.svg" with {
   type: "text",
 };
-import f61 from "../../../herdr/herdr-world/mods/world/art/p-sit3-shirt.svg" with {
+import f61 from "../../../herdr/herdr-world/mods/world/art/p-sit3-hair.svg" with {
   type: "text",
 };
-import f62 from "../../../herdr/herdr-world/mods/world/art/p-sit3-skin.svg" with {
+import f62 from "../../../herdr/herdr-world/mods/world/art/p-sit3-line.svg" with {
   type: "text",
 };
-import f63 from "../../../herdr/herdr-world/mods/world/art/p-sit4-hair.svg" with {
+import f63 from "../../../herdr/herdr-world/mods/world/art/p-sit3-shirt.svg" with {
   type: "text",
 };
-import f64 from "../../../herdr/herdr-world/mods/world/art/p-sit4-line.svg" with {
+import f64 from "../../../herdr/herdr-world/mods/world/art/p-sit3-skin.svg" with {
   type: "text",
 };
-import f65 from "../../../herdr/herdr-world/mods/world/art/p-sit4-shirt.svg" with {
+import f65 from "../../../herdr/herdr-world/mods/world/art/p-sit4-hair.svg" with {
   type: "text",
 };
-import f66 from "../../../herdr/herdr-world/mods/world/art/p-sit4-skin.svg" with {
+import f66 from "../../../herdr/herdr-world/mods/world/art/p-sit4-line.svg" with {
   type: "text",
 };
-import f67 from "../../../herdr/herdr-world/mods/world/art/p-stand0-hair.svg" with {
+import f67 from "../../../herdr/herdr-world/mods/world/art/p-sit4-shirt.svg" with {
   type: "text",
 };
-import f68 from "../../../herdr/herdr-world/mods/world/art/p-stand0-line.svg" with {
+import f68 from "../../../herdr/herdr-world/mods/world/art/p-sit4-skin.svg" with {
   type: "text",
 };
-import f69 from "../../../herdr/herdr-world/mods/world/art/p-stand0-pants.svg" with {
+import f69 from "../../../herdr/herdr-world/mods/world/art/p-stand0-hair.svg" with {
   type: "text",
 };
-import f70 from "../../../herdr/herdr-world/mods/world/art/p-stand0-shirt.svg" with {
+import f70 from "../../../herdr/herdr-world/mods/world/art/p-stand0-line.svg" with {
   type: "text",
 };
-import f71 from "../../../herdr/herdr-world/mods/world/art/p-stand0-skin.svg" with {
+import f71 from "../../../herdr/herdr-world/mods/world/art/p-stand0-pants.svg" with {
   type: "text",
 };
-import f72 from "../../../herdr/herdr-world/mods/world/art/p-stand1-hair.svg" with {
+import f72 from "../../../herdr/herdr-world/mods/world/art/p-stand0-shirt.svg" with {
   type: "text",
 };
-import f73 from "../../../herdr/herdr-world/mods/world/art/p-stand1-line.svg" with {
+import f73 from "../../../herdr/herdr-world/mods/world/art/p-stand0-skin.svg" with {
   type: "text",
 };
-import f74 from "../../../herdr/herdr-world/mods/world/art/p-stand1-pants.svg" with {
+import f74 from "../../../herdr/herdr-world/mods/world/art/p-stand1-hair.svg" with {
   type: "text",
 };
-import f75 from "../../../herdr/herdr-world/mods/world/art/p-stand1-shirt.svg" with {
+import f75 from "../../../herdr/herdr-world/mods/world/art/p-stand1-line.svg" with {
   type: "text",
 };
-import f76 from "../../../herdr/herdr-world/mods/world/art/p-stand1-skin.svg" with {
+import f76 from "../../../herdr/herdr-world/mods/world/art/p-stand1-pants.svg" with {
   type: "text",
 };
-import f77 from "../../../herdr/herdr-world/mods/world/art/p-stand2-line.svg" with {
+import f77 from "../../../herdr/herdr-world/mods/world/art/p-stand1-shirt.svg" with {
   type: "text",
 };
-import f78 from "../../../herdr/herdr-world/mods/world/art/p-stand2-pants.svg" with {
+import f78 from "../../../herdr/herdr-world/mods/world/art/p-stand1-skin.svg" with {
   type: "text",
 };
-import f79 from "../../../herdr/herdr-world/mods/world/art/p-stand2-shirt.svg" with {
+import f79 from "../../../herdr/herdr-world/mods/world/art/p-stand2-line.svg" with {
   type: "text",
 };
-import f80 from "../../../herdr/herdr-world/mods/world/art/p-stand2-skin.svg" with {
+import f80 from "../../../herdr/herdr-world/mods/world/art/p-stand2-pants.svg" with {
   type: "text",
 };
-import f81 from "../../../herdr/herdr-world/mods/world/art/p-stand3-hair.svg" with {
+import f81 from "../../../herdr/herdr-world/mods/world/art/p-stand2-shirt.svg" with {
   type: "text",
 };
-import f82 from "../../../herdr/herdr-world/mods/world/art/p-stand3-line.svg" with {
+import f82 from "../../../herdr/herdr-world/mods/world/art/p-stand2-skin.svg" with {
   type: "text",
 };
-import f83 from "../../../herdr/herdr-world/mods/world/art/p-stand3-pants.svg" with {
+import f83 from "../../../herdr/herdr-world/mods/world/art/p-stand3-hair.svg" with {
   type: "text",
 };
-import f84 from "../../../herdr/herdr-world/mods/world/art/p-stand3-shirt.svg" with {
+import f84 from "../../../herdr/herdr-world/mods/world/art/p-stand3-line.svg" with {
   type: "text",
 };
-import f85 from "../../../herdr/herdr-world/mods/world/art/p-stand3-skin.svg" with {
+import f85 from "../../../herdr/herdr-world/mods/world/art/p-stand3-pants.svg" with {
   type: "text",
 };
-import f86 from "../../../herdr/herdr-world/mods/world/art/p-stand4-hair.svg" with {
+import f86 from "../../../herdr/herdr-world/mods/world/art/p-stand3-shirt.svg" with {
   type: "text",
 };
-import f87 from "../../../herdr/herdr-world/mods/world/art/p-stand4-line.svg" with {
+import f87 from "../../../herdr/herdr-world/mods/world/art/p-stand3-skin.svg" with {
   type: "text",
 };
-import f88 from "../../../herdr/herdr-world/mods/world/art/p-stand4-pants.svg" with {
+import f88 from "../../../herdr/herdr-world/mods/world/art/p-stand4-hair.svg" with {
   type: "text",
 };
-import f89 from "../../../herdr/herdr-world/mods/world/art/p-stand4-shirt.svg" with {
+import f89 from "../../../herdr/herdr-world/mods/world/art/p-stand4-line.svg" with {
   type: "text",
 };
-import f90 from "../../../herdr/herdr-world/mods/world/art/p-stand4-skin.svg" with {
+import f90 from "../../../herdr/herdr-world/mods/world/art/p-stand4-pants.svg" with {
   type: "text",
 };
-import f91 from "../../../herdr/herdr-world/mods/world/art/papers.svg" with {
+import f91 from "../../../herdr/herdr-world/mods/world/art/p-stand4-shirt.svg" with {
   type: "text",
 };
-import f92 from "../../../herdr/herdr-world/mods/world/art/pine.svg" with {
+import f92 from "../../../herdr/herdr-world/mods/world/art/p-stand4-skin.svg" with {
   type: "text",
 };
-import f93 from "../../../herdr/herdr-world/mods/world/art/planks.svg" with {
+import f93 from "../../../herdr/herdr-world/mods/world/art/papers.svg" with {
   type: "text",
 };
-import f94 from "../../../herdr/herdr-world/mods/world/art/plant.svg" with {
+import f94 from "../../../herdr/herdr-world/mods/world/art/pine.svg" with {
   type: "text",
 };
-import f95 from "../../../herdr/herdr-world/mods/world/art/ship-next.svg" with {
+import f95 from "../../../herdr/herdr-world/mods/world/art/planks.svg" with {
   type: "text",
 };
-import f96 from "../../../herdr/herdr-world/mods/world/art/ship.svg" with {
+import f96 from "../../../herdr/herdr-world/mods/world/art/plant.svg" with {
   type: "text",
 };
-import f97 from "../../../herdr/herdr-world/mods/world/art/shrub.svg" with {
+import f97 from "../../../herdr/herdr-world/mods/world/art/ship-next.svg" with {
   type: "text",
 };
-import f98 from "../../../herdr/herdr-world/mods/world/art/sofa.svg" with {
+import f98 from "../../../herdr/herdr-world/mods/world/art/ship.svg" with {
   type: "text",
 };
-import f99 from "../../../herdr/herdr-world/mods/world/art/table1.svg" with {
+import f99 from "../../../herdr/herdr-world/mods/world/art/shrub.svg" with {
   type: "text",
 };
-import f100 from "../../../herdr/herdr-world/mods/world/art/table2.svg" with {
+import f100 from "../../../herdr/herdr-world/mods/world/art/sofa.svg" with {
   type: "text",
 };
-import f101 from "../../../herdr/herdr-world/mods/world/art/table3.svg" with {
+import f101 from "../../../herdr/herdr-world/mods/world/art/table1.svg" with {
   type: "text",
 };
-import f102 from "../../../herdr/herdr-world/mods/world/art/table4.svg" with {
+import f102 from "../../../herdr/herdr-world/mods/world/art/table2.svg" with {
   type: "text",
 };
-import f103 from "../../../herdr/herdr-world/mods/world/art/table6.svg" with {
+import f103 from "../../../herdr/herdr-world/mods/world/art/table3.svg" with {
   type: "text",
 };
-import f104 from "../../../herdr/herdr-world/mods/world/art/tiles.svg" with {
+import f104 from "../../../herdr/herdr-world/mods/world/art/table4.svg" with {
   type: "text",
 };
-import f105 from "../../../herdr/herdr-world/mods/world/art/tree0.svg" with {
+import f105 from "../../../herdr/herdr-world/mods/world/art/table6.svg" with {
   type: "text",
 };
-import f106 from "../../../herdr/herdr-world/mods/world/art/tree1.svg" with {
+import f106 from "../../../herdr/herdr-world/mods/world/art/tiles.svg" with {
   type: "text",
 };
-import f107 from "../../../herdr/herdr-world/mods/world/art/wall.svg" with {
+import f107 from "../../../herdr/herdr-world/mods/world/art/tree0.svg" with {
   type: "text",
 };
-import f108 from "../../../herdr/herdr-world/mods/world/center.js" with {
+import f108 from "../../../herdr/herdr-world/mods/world/art/tree1.svg" with {
   type: "text",
 };
-import f109 from "../../../herdr/herdr-world/mods/world/colours.js" with {
+import f109 from "../../../herdr/herdr-world/mods/world/art/wall.svg" with {
   type: "text",
 };
-import f110 from "../../../herdr/herdr-world/mods/world/demo.js" with {
+import f110 from "../../../herdr/herdr-world/mods/world/center.js" with {
   type: "text",
 };
-import f111 from "../../../herdr/herdr-world/mods/world/desks.js" with {
+import f111 from "../../../herdr/herdr-world/mods/world/colours.js" with {
   type: "text",
 };
-import f112 from "../../../herdr/herdr-world/mods/world/facts.js" with {
+import f112 from "../../../herdr/herdr-world/mods/world/demo.js" with {
   type: "text",
 };
-import f113 from "../../../herdr/herdr-world/mods/world/feeds.js" with {
+import f113 from "../../../herdr/herdr-world/mods/world/desks.js" with {
   type: "text",
 };
-import f114 from "../../../herdr/herdr-world/mods/world/kit.js" with {
+import f114 from "../../../herdr/herdr-world/mods/world/facts.js" with {
   type: "text",
 };
-import f115 from "../../../herdr/herdr-world/mods/world/library-model.js" with {
+import f115 from "../../../herdr/herdr-world/mods/world/feeds.js" with {
   type: "text",
 };
-import f116 from "../../../herdr/herdr-world/mods/world/library.js" with {
+import f116 from "../../../herdr/herdr-world/mods/world/kit.js" with {
   type: "text",
 };
-import f117 from "../../../herdr/herdr-world/mods/world/look.js" with {
+import f117 from "../../../herdr/herdr-world/mods/world/library-model.js" with {
   type: "text",
 };
-import f118 from "../../../herdr/herdr-world/mods/world/main.js" with {
+import f118 from "../../../herdr/herdr-world/mods/world/library.js" with {
   type: "text",
 };
-import f119 from "../../../herdr/herdr-world/mods/world/mod.json" with {
+import f119 from "../../../herdr/herdr-world/mods/world/look.js" with {
   type: "text",
 };
-import f120 from "../../../herdr/herdr-world/mods/world/observatory.js" with {
+import f120 from "../../../herdr/herdr-world/mods/world/main.js" with {
   type: "text",
 };
-import f121 from "../../../herdr/herdr-world/mods/world/office-model.js" with {
+import f121 from "../../../herdr/herdr-world/mods/world/mod.json" with {
   type: "text",
 };
-import f122 from "../../../herdr/herdr-world/mods/world/office.js" with {
+import f122 from "../../../herdr/herdr-world/mods/world/observatory.js" with {
   type: "text",
 };
-import f123 from "../../../herdr/herdr-world/mods/world/post.js" with {
+import f123 from "../../../herdr/herdr-world/mods/world/office-model.js" with {
   type: "text",
 };
-import f124 from "../../../herdr/herdr-world/mods/world/sign.js" with {
+import f124 from "../../../herdr/herdr-world/mods/world/office.js" with {
   type: "text",
 };
-import f125 from "../../../herdr/herdr-world/mods/world/town.js" with {
+import f125 from "../../../herdr/herdr-world/mods/world/post.js" with {
   type: "text",
 };
-import f126 from "../../../herdr/herdr-world/mods/world/tree.js" with {
+import f126 from "../../../herdr/herdr-world/mods/world/shipyard.js" with {
   type: "text",
 };
-import f127 from "../../../herdr/herdr-world/mods/world/university.js" with {
+import f127 from "../../../herdr/herdr-world/mods/world/sign.js" with {
   type: "text",
 };
-import f128 from "../../../herdr/herdr-world/mods/world/warehouse-model.js" with {
+import f128 from "../../../herdr/herdr-world/mods/world/town.js" with {
   type: "text",
 };
-import f129 from "../../../herdr/herdr-world/mods/world/warehouse.js" with {
+import f129 from "../../../herdr/herdr-world/mods/world/tree.js" with {
   type: "text",
 };
-import f130 from "../../../herdr/herdr-world/mods/world/world.js" with {
+import f130 from "../../../herdr/herdr-world/mods/world/university.js" with {
+  type: "text",
+};
+import f131 from "../../../herdr/herdr-world/mods/world/warehouse-model.js" with {
+  type: "text",
+};
+import f132 from "../../../herdr/herdr-world/mods/world/warehouse.js" with {
+  type: "text",
+};
+import f133 from "../../../herdr/herdr-world/mods/world/world.js" with {
   type: "text",
 };
 
@@ -409,123 +418,126 @@ export const HERDR_APP_FILES: Readonly<Record<string, string>> = {
   "mods/world/art/band-library.svg": f9,
   "mods/world/art/band-observatory.svg": f10,
   "mods/world/art/band-post.svg": f11,
-  "mods/world/art/band-university.svg": f12,
-  "mods/world/art/band-warehouse.svg": f13,
-  "mods/world/art/bed.svg": f14,
-  "mods/world/art/blanket.svg": f15,
-  "mods/world/art/book-line.svg": f16,
-  "mods/world/art/book.svg": f17,
-  "mods/world/art/cactus.svg": f18,
-  "mods/world/art/chair.svg": f19,
-  "mods/world/art/coffee.svg": f20,
-  "mods/world/art/cooler.svg": f21,
-  "mods/world/art/counter.svg": f22,
-  "mods/world/art/crate-draft.svg": f23,
-  "mods/world/art/crate-failing.svg": f24,
-  "mods/world/art/crate-ready.svg": f25,
-  "mods/world/art/crate-unknown.svg": f26,
-  "mods/world/art/crate-waiting.svg": f27,
-  "mods/world/art/desk-line.svg": f28,
-  "mods/world/art/desk.svg": f29,
-  "mods/world/art/house-apartments.svg": f30,
-  "mods/world/art/house-center.svg": f31,
-  "mods/world/art/house-library.svg": f32,
-  "mods/world/art/house-observatory.svg": f33,
-  "mods/world/art/house-office0.svg": f34,
-  "mods/world/art/house-office1.svg": f35,
-  "mods/world/art/house-office2.svg": f36,
-  "mods/world/art/house-office3.svg": f37,
-  "mods/world/art/house-office4.svg": f38,
-  "mods/world/art/house-office5.svg": f39,
-  "mods/world/art/house-post.svg": f40,
-  "mods/world/art/house-university.svg": f41,
-  "mods/world/art/house-warehouse.svg": f42,
-  "mods/world/art/laptop-shell.svg": f43,
-  "mods/world/art/laptop.svg": f44,
-  "mods/world/art/letter.svg": f45,
-  "mods/world/art/mark.svg": f46,
-  "mods/world/art/mug.svg": f47,
-  "mods/world/art/p-sit0-hair.svg": f48,
-  "mods/world/art/p-sit0-line.svg": f49,
-  "mods/world/art/p-sit0-shirt.svg": f50,
-  "mods/world/art/p-sit0-skin.svg": f51,
-  "mods/world/art/p-sit1-hair.svg": f52,
-  "mods/world/art/p-sit1-line.svg": f53,
-  "mods/world/art/p-sit1-shirt.svg": f54,
-  "mods/world/art/p-sit1-skin.svg": f55,
-  "mods/world/art/p-sit2-line.svg": f56,
-  "mods/world/art/p-sit2-shirt.svg": f57,
-  "mods/world/art/p-sit2-skin.svg": f58,
-  "mods/world/art/p-sit3-hair.svg": f59,
-  "mods/world/art/p-sit3-line.svg": f60,
-  "mods/world/art/p-sit3-shirt.svg": f61,
-  "mods/world/art/p-sit3-skin.svg": f62,
-  "mods/world/art/p-sit4-hair.svg": f63,
-  "mods/world/art/p-sit4-line.svg": f64,
-  "mods/world/art/p-sit4-shirt.svg": f65,
-  "mods/world/art/p-sit4-skin.svg": f66,
-  "mods/world/art/p-stand0-hair.svg": f67,
-  "mods/world/art/p-stand0-line.svg": f68,
-  "mods/world/art/p-stand0-pants.svg": f69,
-  "mods/world/art/p-stand0-shirt.svg": f70,
-  "mods/world/art/p-stand0-skin.svg": f71,
-  "mods/world/art/p-stand1-hair.svg": f72,
-  "mods/world/art/p-stand1-line.svg": f73,
-  "mods/world/art/p-stand1-pants.svg": f74,
-  "mods/world/art/p-stand1-shirt.svg": f75,
-  "mods/world/art/p-stand1-skin.svg": f76,
-  "mods/world/art/p-stand2-line.svg": f77,
-  "mods/world/art/p-stand2-pants.svg": f78,
-  "mods/world/art/p-stand2-shirt.svg": f79,
-  "mods/world/art/p-stand2-skin.svg": f80,
-  "mods/world/art/p-stand3-hair.svg": f81,
-  "mods/world/art/p-stand3-line.svg": f82,
-  "mods/world/art/p-stand3-pants.svg": f83,
-  "mods/world/art/p-stand3-shirt.svg": f84,
-  "mods/world/art/p-stand3-skin.svg": f85,
-  "mods/world/art/p-stand4-hair.svg": f86,
-  "mods/world/art/p-stand4-line.svg": f87,
-  "mods/world/art/p-stand4-pants.svg": f88,
-  "mods/world/art/p-stand4-shirt.svg": f89,
-  "mods/world/art/p-stand4-skin.svg": f90,
-  "mods/world/art/papers.svg": f91,
-  "mods/world/art/pine.svg": f92,
-  "mods/world/art/planks.svg": f93,
-  "mods/world/art/plant.svg": f94,
-  "mods/world/art/ship-next.svg": f95,
-  "mods/world/art/ship.svg": f96,
-  "mods/world/art/shrub.svg": f97,
-  "mods/world/art/sofa.svg": f98,
-  "mods/world/art/table1.svg": f99,
-  "mods/world/art/table2.svg": f100,
-  "mods/world/art/table3.svg": f101,
-  "mods/world/art/table4.svg": f102,
-  "mods/world/art/table6.svg": f103,
-  "mods/world/art/tiles.svg": f104,
-  "mods/world/art/tree0.svg": f105,
-  "mods/world/art/tree1.svg": f106,
-  "mods/world/art/wall.svg": f107,
-  "mods/world/center.js": f108,
-  "mods/world/colours.js": f109,
-  "mods/world/demo.js": f110,
-  "mods/world/desks.js": f111,
-  "mods/world/facts.js": f112,
-  "mods/world/feeds.js": f113,
-  "mods/world/kit.js": f114,
-  "mods/world/library-model.js": f115,
-  "mods/world/library.js": f116,
-  "mods/world/look.js": f117,
-  "mods/world/main.js": f118,
-  "mods/world/mod.json": f119,
-  "mods/world/observatory.js": f120,
-  "mods/world/office-model.js": f121,
-  "mods/world/office.js": f122,
-  "mods/world/post.js": f123,
-  "mods/world/sign.js": f124,
-  "mods/world/town.js": f125,
-  "mods/world/tree.js": f126,
-  "mods/world/university.js": f127,
-  "mods/world/warehouse-model.js": f128,
-  "mods/world/warehouse.js": f129,
-  "mods/world/world.js": f130,
+  "mods/world/art/band-shipyard.svg": f12,
+  "mods/world/art/band-university.svg": f13,
+  "mods/world/art/band-warehouse.svg": f14,
+  "mods/world/art/bed.svg": f15,
+  "mods/world/art/blanket.svg": f16,
+  "mods/world/art/book-line.svg": f17,
+  "mods/world/art/book.svg": f18,
+  "mods/world/art/cactus.svg": f19,
+  "mods/world/art/chair.svg": f20,
+  "mods/world/art/coffee.svg": f21,
+  "mods/world/art/cooler.svg": f22,
+  "mods/world/art/counter.svg": f23,
+  "mods/world/art/crate-draft.svg": f24,
+  "mods/world/art/crate-failing.svg": f25,
+  "mods/world/art/crate-ready.svg": f26,
+  "mods/world/art/crate-unknown.svg": f27,
+  "mods/world/art/crate-waiting.svg": f28,
+  "mods/world/art/desk-line.svg": f29,
+  "mods/world/art/desk.svg": f30,
+  "mods/world/art/house-apartments.svg": f31,
+  "mods/world/art/house-center.svg": f32,
+  "mods/world/art/house-library.svg": f33,
+  "mods/world/art/house-observatory.svg": f34,
+  "mods/world/art/house-office0.svg": f35,
+  "mods/world/art/house-office1.svg": f36,
+  "mods/world/art/house-office2.svg": f37,
+  "mods/world/art/house-office3.svg": f38,
+  "mods/world/art/house-office4.svg": f39,
+  "mods/world/art/house-office5.svg": f40,
+  "mods/world/art/house-post.svg": f41,
+  "mods/world/art/house-shipyard.svg": f42,
+  "mods/world/art/house-university.svg": f43,
+  "mods/world/art/house-warehouse.svg": f44,
+  "mods/world/art/laptop-shell.svg": f45,
+  "mods/world/art/laptop.svg": f46,
+  "mods/world/art/letter.svg": f47,
+  "mods/world/art/mark.svg": f48,
+  "mods/world/art/mug.svg": f49,
+  "mods/world/art/p-sit0-hair.svg": f50,
+  "mods/world/art/p-sit0-line.svg": f51,
+  "mods/world/art/p-sit0-shirt.svg": f52,
+  "mods/world/art/p-sit0-skin.svg": f53,
+  "mods/world/art/p-sit1-hair.svg": f54,
+  "mods/world/art/p-sit1-line.svg": f55,
+  "mods/world/art/p-sit1-shirt.svg": f56,
+  "mods/world/art/p-sit1-skin.svg": f57,
+  "mods/world/art/p-sit2-line.svg": f58,
+  "mods/world/art/p-sit2-shirt.svg": f59,
+  "mods/world/art/p-sit2-skin.svg": f60,
+  "mods/world/art/p-sit3-hair.svg": f61,
+  "mods/world/art/p-sit3-line.svg": f62,
+  "mods/world/art/p-sit3-shirt.svg": f63,
+  "mods/world/art/p-sit3-skin.svg": f64,
+  "mods/world/art/p-sit4-hair.svg": f65,
+  "mods/world/art/p-sit4-line.svg": f66,
+  "mods/world/art/p-sit4-shirt.svg": f67,
+  "mods/world/art/p-sit4-skin.svg": f68,
+  "mods/world/art/p-stand0-hair.svg": f69,
+  "mods/world/art/p-stand0-line.svg": f70,
+  "mods/world/art/p-stand0-pants.svg": f71,
+  "mods/world/art/p-stand0-shirt.svg": f72,
+  "mods/world/art/p-stand0-skin.svg": f73,
+  "mods/world/art/p-stand1-hair.svg": f74,
+  "mods/world/art/p-stand1-line.svg": f75,
+  "mods/world/art/p-stand1-pants.svg": f76,
+  "mods/world/art/p-stand1-shirt.svg": f77,
+  "mods/world/art/p-stand1-skin.svg": f78,
+  "mods/world/art/p-stand2-line.svg": f79,
+  "mods/world/art/p-stand2-pants.svg": f80,
+  "mods/world/art/p-stand2-shirt.svg": f81,
+  "mods/world/art/p-stand2-skin.svg": f82,
+  "mods/world/art/p-stand3-hair.svg": f83,
+  "mods/world/art/p-stand3-line.svg": f84,
+  "mods/world/art/p-stand3-pants.svg": f85,
+  "mods/world/art/p-stand3-shirt.svg": f86,
+  "mods/world/art/p-stand3-skin.svg": f87,
+  "mods/world/art/p-stand4-hair.svg": f88,
+  "mods/world/art/p-stand4-line.svg": f89,
+  "mods/world/art/p-stand4-pants.svg": f90,
+  "mods/world/art/p-stand4-shirt.svg": f91,
+  "mods/world/art/p-stand4-skin.svg": f92,
+  "mods/world/art/papers.svg": f93,
+  "mods/world/art/pine.svg": f94,
+  "mods/world/art/planks.svg": f95,
+  "mods/world/art/plant.svg": f96,
+  "mods/world/art/ship-next.svg": f97,
+  "mods/world/art/ship.svg": f98,
+  "mods/world/art/shrub.svg": f99,
+  "mods/world/art/sofa.svg": f100,
+  "mods/world/art/table1.svg": f101,
+  "mods/world/art/table2.svg": f102,
+  "mods/world/art/table3.svg": f103,
+  "mods/world/art/table4.svg": f104,
+  "mods/world/art/table6.svg": f105,
+  "mods/world/art/tiles.svg": f106,
+  "mods/world/art/tree0.svg": f107,
+  "mods/world/art/tree1.svg": f108,
+  "mods/world/art/wall.svg": f109,
+  "mods/world/center.js": f110,
+  "mods/world/colours.js": f111,
+  "mods/world/demo.js": f112,
+  "mods/world/desks.js": f113,
+  "mods/world/facts.js": f114,
+  "mods/world/feeds.js": f115,
+  "mods/world/kit.js": f116,
+  "mods/world/library-model.js": f117,
+  "mods/world/library.js": f118,
+  "mods/world/look.js": f119,
+  "mods/world/main.js": f120,
+  "mods/world/mod.json": f121,
+  "mods/world/observatory.js": f122,
+  "mods/world/office-model.js": f123,
+  "mods/world/office.js": f124,
+  "mods/world/post.js": f125,
+  "mods/world/shipyard.js": f126,
+  "mods/world/sign.js": f127,
+  "mods/world/town.js": f128,
+  "mods/world/tree.js": f129,
+  "mods/world/university.js": f130,
+  "mods/world/warehouse-model.js": f131,
+  "mods/world/warehouse.js": f132,
+  "mods/world/world.js": f133,
 };

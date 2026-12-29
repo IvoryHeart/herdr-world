@@ -2,8 +2,9 @@
 
 The Herdr app view is one of World's views, next to Town, Board and Desk. It
 draws World's town in the [Herdr desktop app](https://herdr.dev/gallery/): the
-street, the Office with desks that open as live terminals, and the Post office,
-Warehouse, Library, University, Observatory, Apartments and City hall.
+town itself, arranged as World arranges it, the Office with desks that open as live
+terminals, and the Post office, Warehouse, Shipyard, Library, University,
+Observatory, Apartments and City hall.
 [`RECIPE.md`](herdr-world/RECIPE.md) says what it shows, what it runs and how it
 is built.
 

@@ -3,9 +3,10 @@
 A window drawn as a small pixel-art town, with your coding agents in it. Every
 machine is an office building, every room a carpet and every agent a person at a
 desk; click a desk and its live terminal opens beside the floor. Around the offices
-stand a post office for what waits for you, a warehouse of pull requests, a library
-of what your agents read, a university, an observatory for limits, apartments for
-finished agents and a city hall for what it all used. All of it comes from
+stand a post office for what waits for you, a warehouse of pull requests, a shipyard
+of releases, a library of what your agents read, a university, an observatory for
+limits, apartments for finished agents and a city hall for what it all used. All of
+it comes from
 [Herdr World](https://herdr.world/), a separate program that must be installed.
 
 ![Herdr World](preview.png)
@@ -17,9 +18,16 @@ finished agents and a city hall for what it all used. All of it comes from
   and "3 finished", each with Town's speech bubble; which computer's World this is,
   when there is a choice; **Open in browser**. Under 1240 px the counts lose their
   words, and then the tabs scroll.
-- **Town:** the sky by the hour and the weather, grass, and streets with one
-  building per lot. Each has a wooden sign with its name, what is in it, and "!3"
-  in orange when something there needs you. Offices wear their machine's color.
+- **Town:** the sky by the hour and the weather, then grass and streets with World's
+  buildings where World's own Town has them. World sends the arrangement (`town` in
+  `ls`): rows of places, what stands at a row's right end, and what lies along the
+  right edge. Today that is Post office, City hall, University, Library and
+  Observatory with the Warehouse at the right end; the machines' offices in the
+  middle of the second row; Apartments below; and the Shipyard's sea, 216 px, down
+  the right side, with the newest ship of up to four repositories. A row too long
+  for the window goes on in a second street, in the same order. Each building has a
+  wooden sign with its name, what is in it, and "!3" in orange when something there
+  needs you. Offices wear their machine's color.
 - **Office:** one building per machine, below each other.
   - The roof has the machine's name and "7 agents in 3 rooms".
   - Reception: a wall with windows, a counter, and a red carpet `#b44a3f` where
@@ -35,8 +43,10 @@ finished agents and a city hall for what it all used. All of it comes from
   name plate, then its content.
   - **Post office:** who waits for you, and who finished.
   - **Warehouse:** a storey per GitHub repository. Its open pull requests are crates
-    in World's six bays, then what is merged and waits for a release, and the last
-    releases as ships on blue water. Last, the World services running beside this.
+    in World's six bays, then what is merged and waits for a release.
+  - **Shipyard:** a pier per GitHub repository on blue water `#2f6f9f`. Its board
+    says how main's checks are and how much waits to sail; its last releases are
+    ships, a sloop for a pre-release. Last, the World services running beside this.
   - **Library:** the reading room, with a table per project; the stacks, with a
     shelf per project; and the open book, on paper `#f4ecd6`.
   - **University:** the saved agents ready to hire, and each machine's harnesses
@@ -99,8 +109,8 @@ root (column)
    ├─ office (row)
    │  ├─ floor    {role: "office"}
    │  └─ desks    (row, hidden while empty)
-   └─ post, warehouse, library, university,
-      observatory, apartments, center
+   └─ post, warehouse, shipyard, library,
+      university, observatory, apartments, center
 ```
 
 Every block is the one mod `world`, and its `role` prop says which. An open desk is
@@ -124,8 +134,8 @@ after a restart. No shipped mod is used.
   | `herdr-world --version` | until World is found, on `PATH` or in `~/.local/bin` |
   | `herdr-world ls --json` | every 10 s |
   | `hc server status`, `hc machine ls` (here) | every 60 s, to match machines |
-  | `herdr-world pulls --json` | every 60 s in the Warehouse |
-  | `herdr-world shipyard list` / `show <repo>`, `--json` | every 2 / 5 min in the Warehouse |
+  | `herdr-world pulls --json` | every 60 s in the Town and the Warehouse |
+  | `herdr-world shipyard list` / `show <repo>`, `--json` | every 2 / 5 min in the Town, the Warehouse and the Shipyard |
   | `herdr-world memory list … --json` | every 60 s in the Library |
   | `herdr-world memory read … --json` | when a book is opened |
   | `herdr-world profiles`, `harnesses`, `--json` | every 1 / 2 min in the University |
@@ -137,7 +147,7 @@ after a restart. No shipped mod is used.
   | `herdr-world service restart` | only on **Start World** |
 
 The mod reads no files, asks for no password and saves nothing but the layout. World
-itself asks GitHub for the Warehouse.
+itself asks GitHub for the Warehouse and the Shipyard.
 
 ## Watch out
 

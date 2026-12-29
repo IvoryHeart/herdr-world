@@ -2,12 +2,17 @@
 
 ### Requirement: Herdr app view
 
-World SHALL ship a view for the Herdr desktop app that shows World's street, Office, Post office, Warehouse, Library, University, Observatory, Apartments and City hall. It SHALL read World only through World's own command line, SHALL display World's published names, colours, looks, order, states and counts without deriving them, and SHALL keep no copy of World facts beyond the last answer it shows.
+World SHALL ship a view for the Herdr desktop app that shows World's town, Office, Post office, Warehouse, Shipyard, Library, University, Observatory, Apartments and City hall. It SHALL read World only through World's own command line, SHALL display World's published names, colours, looks, order, states and counts without deriving them, and SHALL keep no copy of World facts beyond the last answer it shows.
 
 #### Scenario: Same facts as Town
 
 - **WHEN** World publishes a room's colour, an agent's look or the number that needs the owner
 - **THEN** the view shows that same value at its next read
+
+#### Scenario: Same arrangement as Town
+
+- **WHEN** the view shows the town
+- **THEN** every place stands in the row, order and side World publishes, and a window too narrow for a row continues it below in the same order
 
 #### Scenario: Open a desk
 

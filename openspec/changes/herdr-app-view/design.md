@@ -50,3 +50,16 @@ writes SVG, and a test fails when the pictures and Town differ.
 
 Answering questions, hiring, teaching, resuming, merging and settings open World.
 The view shows how many questions wait, not their text.
+
+## D7. The town's arrangement is World's
+
+Which places stand together, and in what order, was arithmetic spread over the
+browser's lot files: no other view could read it. It is now one list
+(`shared/townPlan.ts`): rows of places, what stands at a row's right end, and what
+lies along the town's right edge.
+
+- The browser's civic row takes its order from the list; a test lays out real towns
+  and checks the other rows and the edge against it.
+- `ls` publishes the list, and the Herdr app view stands its buildings by it. That
+  view has no order of its own, so changing the list changes both.
+- Sizes, gaps and where a long row wraps belong to each view.

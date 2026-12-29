@@ -57,6 +57,7 @@ import {
   type WorldApartmentCounts,
 } from "../../../shared/apartmentBlocks";
 import { harnessColour, harnessName } from "../../../shared/harnessLabels";
+import { TOWN_PLAN } from "../../../shared/townPlan";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -1487,6 +1488,8 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
   // `herdr-world ls` lists the same groups, JSON and human.
   const listed = JSON.parse(await world.cli(["ls", "--json"])).result;
   expect(listed.grouping).toBe("machine");
+  // The arrangement browser Town is laid out by (townCivicRow.test.ts).
+  expect(listed.town).toEqual(TOWN_PLAN);
   expect(
     listed.groups.map(
       (group: { key: string; runtimes: { connection_id: string }[] }) => [

@@ -7,7 +7,7 @@
 - Menu → Settings → Integrations lists runtimes, harness skills, Sources, metrics and vault status.
 - Hosts management and each source's settings remain the routes for actual changes.
 - Desktop and phone use the same settings screen.
-- The Herdr app view: Town's street, the Office and the other buildings in the Herdr
+- The Herdr app view: the town, the Office and the other buildings in the Herdr
   desktop app ([how to add it](../../../../herdr/README.md)). It is a view like Town
   and Board, and reads World's command line only, here or on a connected machine.
 - `herdr-world integration install|uninstall|status herdr-app` manages it; `export`

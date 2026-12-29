@@ -15,6 +15,7 @@ const PLACES = [
   ["office", "Office"],
   ["post", "Post office"],
   ["warehouse", "Warehouse"],
+  ["shipyard", "Shipyard"],
   ["library", "Library"],
   ["university", "University"],
   ["observatory", "Observatory"],

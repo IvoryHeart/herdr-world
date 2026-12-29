@@ -95,10 +95,7 @@ const NOTES = {
 /** Storeys with something on them first; the bare ones share one line. */
 export function floors(storeys) {
   const bare = (one) =>
-    one.state === "open" &&
-    !one.bays.length &&
-    !one.crates.length &&
-    !one.ships.length;
+    one.state === "open" && !one.bays.length && !one.crates.length;
   return {
     stocked: storeys.filter((one) => !bare(one)),
     bare: storeys.filter(bare),

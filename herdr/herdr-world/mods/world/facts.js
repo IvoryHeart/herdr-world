@@ -37,6 +37,9 @@ export function town() {
   return made.view;
 }
 
+/** How World arranges its town (`ls`); null from a World too old to say. */
+export const townPlan = () => got(LS).reply?.result?.town ?? null;
+
 /** World's one name and colour for each harness. */
 export function harness(id) {
   const known = got(LS).reply?.result?.harnesses?.[id];

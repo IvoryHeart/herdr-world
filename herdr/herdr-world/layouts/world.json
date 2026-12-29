@@ -97,6 +97,16 @@
           }
         },
         {
+          "id": "shipyard",
+          "type": "block",
+          "content": {
+            "mod": "world",
+            "props": {
+              "role": "shipyard"
+            }
+          }
+        },
+        {
           "id": "library",
           "type": "block",
           "content": {

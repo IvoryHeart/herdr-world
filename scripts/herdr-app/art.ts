@@ -240,6 +240,17 @@ function layoutArt(): Map<string, string> {
   outside("house-post", post.paintTownPostHouse());
   outside("house-library", library.paintTownLibraryHouse());
   outside("house-warehouse", harbour.paintTownWarehouseHouse());
+  // The Shipyard: a ship at its pier under the lighthouse.
+  outside(
+    "house-shipyard",
+    draw(176, 96, (_rect, on) => {
+      const g = on.getContext();
+      const pier = harbour.paintTownPier(176, { x: 4, w: 40 }, [66, 104]);
+      g.drawImage(pixels(pier), 0, 40);
+      g.drawImage(pixels(harbour.paintTownLighthouse()), 144, 44);
+      g.drawImage(pixels(harbour.paintShip("stable", "#5f80a3")), 54, 22);
+    }),
+  );
   outside("house-apartments", paintTownApartments());
   TOWN_HOST_THEMES.forEach((theme, k) => {
     const building = {
@@ -405,6 +416,19 @@ function layoutArt(): Map<string, string> {
       }
     }
     R("#9a8a6c", 0, 36, 368, 4);
+  });
+  band("band-shipyard", 368, (R, on) => {
+    R("#8fc7ea", 0, 0, 368, 40);
+    for (let x = 20; x < 368; x += 92) {
+      R("#ffffffcc", x, 7, 26, 4);
+      R("#ffffffcc", x + 6, 4, 13, 4);
+    }
+    R("#2f6f9f", 0, 22, 368, 18);
+    R("#7fb3d9", 0, 22, 368, 1);
+    for (let x = 0; x < 368; x += 23)
+      R("#7fb3d9", x, 26 + ((x * 7) % 11), 9, 1);
+    const g = on.getContext();
+    g.drawImage(pixels(harbour.paintTownLighthouse()), 64, 8);
   });
   save(
     "band-warehouse",

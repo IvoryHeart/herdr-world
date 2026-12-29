@@ -1,49 +1,25 @@
 // World's Warehouse: a storey for every repository open in World's rooms, with
-// its open pull requests in World's bays, the merged work waiting for a
-// release, and the releases already out as ships. It only reads.
+// its open pull requests in World's bays and the merged work waiting for a
+// release. It only reads.
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { C, span } from "./colours.js";
 import { LS } from "./facts.js";
 import { feed, got, state } from "./feeds.js";
 import { art, floor, hall, link, quiet } from "./kit.js";
-import {
-  catalogReply,
-  floors,
-  instances,
-  projectReply,
-  pullsReply,
-  storeys,
-} from "./warehouse-model.js";
+import { LAMPS, SHIPYARD, showOf } from "./shipyard.js";
+import { floors, pullsReply, storeys } from "./warehouse-model.js";
 
-const SHIPYARD = feed(["shipyard", "list", "--json"], 120_000, catalogReply);
 export const PULLS = {
   ...feed(["pulls", "--json"], 60_000, pullsReply),
   soon: (reply) => reply.result.refreshing,
 };
 const CRATES = 12;
-const SHIPS = 3;
-const LAMPS = {
-  ready: "#3fae5c",
-  failing: "#d4252b",
-  waiting: "#e3aa3a",
-  unknown: "#9aa0a8",
-};
 const CRATE_ART = {
   ready: "crate-ready",
   failing: "crate-failing",
   draft: "crate-draft",
 };
-const shows = new Map();
-const showOf = (repo) => {
-  if (!shows.has(repo))
-    shows.set(repo, {
-      ...feed(["shipyard", "show", repo, "--json"], 300_000, projectReply),
-      soon: (reply) => reply.refreshing && !reply.data,
-    });
-  return shows.get(repo);
-};
-
 export class Warehouse {
   all = {};
 
@@ -68,7 +44,6 @@ export class Warehouse {
         );
         const { stocked, bare } = floors(all);
         const { github, refreshing } = pulls.result;
-        this.running = instances(yard);
         return floor("loading-floor", [
           github && github.state !== "connected"
             ? quiet(`GitHub: ${github.detail}`)
@@ -86,7 +61,6 @@ export class Warehouse {
                 `Nothing stored yet: ${bare.map((one) => one.repo).join(", ")}`,
               )
             : null,
-          this.running.length ? this.dock() : null,
         ]);
       },
     );
@@ -200,8 +174,7 @@ export class Warehouse {
                     el.child(this.more(one.repo, one.crates.length)),
                   ),
               ),
-          )
-          .when(one.ships.length > 0, (el) => el.child(this.harbour(one))),
+          ),
       )
       .child(div().w_full().h(8).flex_none().bg("#9b6a3f"));
   }
@@ -316,125 +289,6 @@ export class Warehouse {
           )
           .child(
             div().truncate().text_size(11).text_color(C.inkDim).child(one.note),
-          ),
-      );
-  }
-
-  /** The releases already out: a ship each, the newest first. */
-  harbour(one) {
-    return v_flex()
-      .flex_none()
-      .w(310)
-      .p(14)
-      .gap(8)
-      .bg("#1d3a5c")
-      .border_l(3)
-      .border_color(C.outline)
-      .child(div().text_size(12).text_color("#b9d4ff").child("Shipped"))
-      .children(
-        one.ships.slice(0, SHIPS).map((ship) =>
-          h_flex()
-            .id(`ship-${one.repo}-${ship.id}`)
-            .gap(10)
-            .items_center()
-            .rounded(3)
-            .cursor_pointer()
-            .hover((s) => s.bg("#2a4d77"))
-            .tooltip("Open this release on GitHub")
-            .on_click((_event, cx) => {
-              if (!state.example) cx.open_url(ship.url);
-            })
-            .child(
-              image(art(ship.channel === "stable" ? "ship" : "ship-next"))
-                .flex_none()
-                .w(68)
-                .h(52),
-            )
-            .child(
-              v_flex()
-                .min_w(0)
-                .child(
-                  div()
-                    .truncate()
-                    .text_size(13)
-                    .font_semibold()
-                    .text_color(C.cream)
-                    .child(ship.tag),
-                )
-                .child(
-                  div()
-                    .text_size(11)
-                    .text_color("#b9d4ff")
-                    .child(
-                      `${ship.channel === "stable" ? "" : "pre-release, "}${span(Date.now() - ship.publishedAt)} ago`,
-                    ),
-                ),
-            ),
-        ),
-      );
-  }
-
-  /** World itself, running on this computer. */
-  dock() {
-    return v_flex()
-      .flex_none()
-      .gap(8)
-      .child(
-        div()
-          .text_size(13)
-          .font_semibold()
-          .text_color(C.text)
-          .child("World running beside this one"),
-      )
-      .child(
-        h_flex()
-          .w_full()
-          .flex_wrap()
-          .gap(8)
-          .children(
-            this.running.map((one) =>
-              h_flex()
-                .id(`instance-${one.id}`)
-                .px(12)
-                .py(8)
-                .gap(8)
-                .items_center()
-                .rounded(3)
-                .bg("#3a3f4a")
-                .border(2)
-                .border_color(C.outline)
-                .text_size(12)
-                .when(Boolean(one.url) && !state.example, (el) =>
-                  el
-                    .cursor_pointer()
-                    .hover((s) => s.bg("#4d5362"))
-                    .tooltip("Open in your browser")
-                    .on_click((_event, cx) => cx.open_url(one.url)),
-                )
-                .child(
-                  div()
-                    .w(8)
-                    .h(8)
-                    .rounded(4)
-                    .bg(one.fresh ? LAMPS.ready : LAMPS.unknown),
-                )
-                .child(
-                  div()
-                    .font_semibold()
-                    .child(
-                      one.source ? "from source" : `release ${one.version}`,
-                    ),
-                )
-                .child(
-                  div()
-                    .text_color(C.dim)
-                    .child(
-                      one.fresh
-                        ? `port ${one.port}, up ${span(Date.now() - one.startedAt)}`
-                        : `port ${one.port}, not answering`,
-                    ),
-                ),
-            ),
           ),
       );
   }

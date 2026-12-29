@@ -4,17 +4,20 @@ import { View, div } from "gpui-kit";
 import { checking, props } from "herdr";
 import { Apartments } from "./apartments.js";
 import { Center } from "./center.js";
-import { pull, setExample, showing, state } from "./feeds.js";
+import { pull, reloaded, setExample, showing, state } from "./feeds.js";
 import { Library } from "./library.js";
 import { Observatory } from "./observatory.js";
 import { Office, Plate } from "./office.js";
 import { Post } from "./post.js";
+import { Shipyard } from "./shipyard.js";
 import { Sign } from "./sign.js";
 import { Town } from "./town.js";
 import { University } from "./university.js";
 import { Warehouse } from "./warehouse.js";
 
 const TICK_MS = 500;
+/** The blocks this window has started; one that starts again was reloaded. */
+const started = new Set();
 
 class Empty {
   feeds() {
@@ -31,6 +34,7 @@ export const PLACES = {
   office: Office,
   post: Post,
   warehouse: Warehouse,
+  shipyard: Shipyard,
   library: Library,
   university: University,
   observatory: Observatory,
@@ -51,6 +55,9 @@ export default class World extends View {
       this.places = Object.values(PLACES).map((Place) => new Place({}));
       return;
     }
+    const block = `${role} ${given.terminal ?? ""}`;
+    if (started.has(block)) reloaded();
+    started.add(block);
     this.place = new PLACES[role](given);
     this.seen = -1;
     this.shown = null;

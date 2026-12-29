@@ -87,10 +87,15 @@ const candidates = () => [
     .map((one) => one.name),
 ];
 
+/** Longer than any look for World takes, unless the app dropped it. */
+const LOOK_MS = 45_000;
 let finding = null;
+let lookingSince = 0;
 function find() {
   if (site.found) return site.found;
-  finding ??= (async () => {
+  if (finding && Date.now() - lookingSince < LOOK_MS) return finding;
+  lookingSince = Date.now();
+  const look = (async () => {
     const wanted = chosen();
     const order = candidates();
     // The chosen World is never swapped for another one behind your back.
@@ -101,9 +106,10 @@ function find() {
     }
     return null;
   })().finally(() => {
-    finding = null;
+    if (finding === look) finding = null;
   });
-  return finding;
+  finding = look;
+  return look;
 }
 
 /** The next machine that has World; the choice stays with the layout. */
@@ -130,18 +136,24 @@ export const otherWorlds = () => candidates().length > 1;
 
 /** Herdr lends every program on it the same few places on a machine. */
 const AT_ONCE = { here: 4, away: 2 };
-let running = 0;
-const queue = [];
+let turns = { running: 0, queue: [] };
 async function inTurn(work) {
+  const mine = turns;
   const most = site.found?.on ? AT_ONCE.away : AT_ONCE.here;
-  if (running >= most) await new Promise((next) => queue.push(next));
-  running += 1;
+  if (mine.running >= most) await new Promise((next) => mine.queue.push(next));
+  mine.running += 1;
   try {
     return await work();
   } finally {
-    running -= 1;
-    queue.shift()?.();
+    mine.running -= 1;
+    mine.queue.shift()?.();
   }
+}
+
+/** Forgets commands the app dropped: they never answer, nor free a turn. */
+export function dropped() {
+  finding = null;
+  turns = { running: 0, queue: [] };
 }
 
 /** Runs one World command: its JSON, or a problem naming what is wrong. */

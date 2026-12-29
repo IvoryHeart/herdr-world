@@ -74,6 +74,17 @@ export const demoWorld = (now) => ({
     codex: { name: "Codex", colour: "#56b4e9" },
     pi: { name: "Pi", colour: "#009e73" },
   },
+  town: {
+    rows: [
+      {
+        places: ["post", "center", "university", "library", "observatory"],
+        right: ["warehouse"],
+      },
+      { places: ["hosts"], right: [] },
+      { places: ["apartments"], right: [] },
+    ],
+    edge: ["shipyard"],
+  },
   needs_you: 3,
   reception: [
     wait("blocked", "demo", "d2", 4, now),

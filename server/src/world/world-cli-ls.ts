@@ -1,6 +1,7 @@
 import { publishedStatus } from "../../../shared/agentStatus";
 import { harnessColour, harnessName } from "../../../shared/harnessLabels";
 import { HARNESS_REGISTRY } from "../../../shared/harnessRegistry";
+import { TOWN_PLAN } from "../../../shared/townPlan";
 import { terminalKey } from "../../../shared/relations";
 import { cardKey, tabCardKey } from "../../../shared/terminalColor";
 import {
@@ -214,6 +215,8 @@ export function worldLs(snapshot: WorldSnapshotResult) {
           ? {
               grouping: grouping.grouping,
               buildings: grouping.groups.length,
+              // How World's town arranges its places (shared/townPlan.ts).
+              town: TOWN_PLAN,
               groups,
               // Each harness's one name and colour (shared/harnessLabels.ts).
               harnesses: Object.fromEntries(

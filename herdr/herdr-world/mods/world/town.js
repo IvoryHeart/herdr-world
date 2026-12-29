@@ -1,12 +1,14 @@
-// Town's street: every building World has, as its Town draws it, with what is
-// going on inside on its sign. A click goes in.
+// The town: every building World has, as its Town draws it and where World's
+// own plan puts it (`ls`), with what is going on inside on its sign. A click
+// goes in.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { C, list, many, plural, shade } from "./colours.js";
 import { goTo } from "./desks.js";
-import { LS, town } from "./facts.js";
+import { LS, town, townPlan } from "./facts.js";
 import { feed, got } from "./feeds.js";
 import { at, dot, framed, pixel } from "./kit.js";
+import { piers, SHIPYARD, shipOf, showOf } from "./shipyard.js";
 import { PULLS } from "./warehouse.js";
 
 export const WEATHER = feed(["weather", "--json"], 600_000, (reply) =>
@@ -14,6 +16,10 @@ export const WEATHER = feed(["weather", "--json"], 600_000, (reply) =>
 );
 const PLANTS = ["tree0", "shrub", "pine", "tree1"];
 const ROAD = "#8f8a7d";
+const SEA = "#2f6f9f";
+const EDGE = 216;
+/** Repositories whose newest ship lies off the town. */
+const MOORED = 4;
 const SKIES = {
   day: { sky: "#8fc7ea", grass: "#5c9a48", cloud: "#ffffffdd" },
   dusk: { sky: "#e2a27c", grass: "#4d7f45", cloud: "#ffe2c8cc" },
@@ -54,29 +60,90 @@ export function perHost(hosts, place) {
   return counts.map((one) => `${one.host} ${many(one.count)}`).join(", ");
 }
 
+const PLOT = 16;
+/** Room for a sign of two lines under its building. */
+const SIGN = 84;
+export const plotWidth = ({ picture }) => Math.max(picture[1] + PLOT, 188);
+
+/**
+ * World's plan with this window's buildings on it: each row's streets, as many
+ * plots to a street as `width` holds, and the places along the edge. `lots`
+ * has the buildings of each place World names; one it does not know, or that
+ * has none, takes no room. Without a plan they all share one row.
+ */
+export function streets(plan, lots, width) {
+  const of = (places) => list(places).flatMap((place) => lots[place] ?? []);
+  const rows = plan?.rows ?? [{ places: Object.keys(lots) }];
+  const total = (all) => all.reduce((sum, one) => sum + plotWidth(one), 0);
+  return {
+    edge: of(plan?.edge),
+    streets: rows.flatMap((row) => {
+      const right = of(row.right);
+      // What stands at the right end stands on the row's first street.
+      const lines = [{ middle: [], right }];
+      for (const lot of of(row.places)) {
+        const last = lines.at(-1);
+        const room = width - total(last.right) - total(last.middle);
+        if (last.middle.length && plotWidth(lot) > room)
+          lines.push({ middle: [lot], right: [] });
+        else last.middle.push(lot);
+      }
+      return lines.filter((one) => one.middle.length + one.right.length);
+    }),
+  };
+}
+
 export class Town {
+  width = 1400;
+
   feeds() {
-    return [LS, WEATHER, PULLS];
+    const repos = got(SHIPYARD).reply?.repositories ?? [];
+    return [
+      LS,
+      WEATHER,
+      PULLS,
+      SHIPYARD,
+      ...repos.slice(0, MOORED).map(showOf),
+    ];
   }
 
   render() {
     const sky = skyNow(got(WEATHER).reply?.weather, new Date().getHours());
     const light = SKIES[sky.light];
     const page = v_flex().size_full().bg(light.grass);
-    return framed(page, { needs: [LS], feeds: this.feeds() }, () =>
-      v_flex()
+    return framed(page, { needs: [LS], feeds: this.feeds() }, () => {
+      const plan = townPlan();
+      const edged = list(plan?.edge).length > 0;
+      const { streets: lines, edge } = streets(
+        plan,
+        this.lots(town()),
+        this.width - (edged ? EDGE : 0),
+      );
+      return v_flex()
         .id("town")
         .size_full()
         .overflow_y_scrollbar()
+        .on_size_change((size, cx) => {
+          if (Math.abs(size.width - this.width) < 8) return;
+          this.width = size.width;
+          cx.notify();
+        })
         .child(this.sky(sky, light))
         .child(
           h_flex()
+            .flex_grow_1()
+            .flex_shrink_0()
             .w_full()
-            .flex_wrap()
-            .items_end()
-            .children(this.lots(town()).map((lot, k) => this.lot(lot, k))),
-        ),
-    );
+            .items_stretch()
+            .child(
+              v_flex()
+                .flex_1()
+                .min_w(0)
+                .children(lines.map((line, k) => this.street(line, k))),
+            )
+            .when(edge.length > 0, (el) => el.child(this.sea(edge))),
+        );
+    });
   }
 
   sky({ light, condition, words }, { sky, cloud }) {
@@ -125,7 +192,7 @@ export class Town {
       );
   }
 
-  /** Every building with its sign, the hosts' offices first. */
+  /** The buildings of each place in World's plan, with their signs. */
   lots(view) {
     const { hosts } = view;
     const need = (place) =>
@@ -143,8 +210,9 @@ export class Town {
       picture,
       needs,
     });
-    return [
-      ...hosts.map((host) => {
+    const known = got(SHIPYARD).reply?.repositories.length;
+    return {
+      hosts: hosts.map((host) => {
         const people = host.rooms.flatMap((room) => room.agents);
         return {
           id: "office",
@@ -159,119 +227,86 @@ export class Town {
           dim: !host.live,
         };
       }),
-      place(
+      post: place(
         "post",
         "Post office",
         `${many(view.needsYou)} for you, ${many(view.finished)} finished`,
         ["house-post", 192, 96],
         view.needsYou,
       ),
-      place(
-        "warehouse",
-        "Warehouse",
-        pulls ? plural(open, "open pull request") : "pull requests",
-        ["house-warehouse", 192, 96],
-        0,
-      ),
-      place("library", "Library", "what your agents read", [
-        "house-library",
-        192,
-        96,
+      center: place("center", "City hall", "what the town used", [
+        "house-center",
+        224,
+        240,
       ]),
-      place(
+      university: place(
         "university",
         "University",
         `ready to hire: ${perHost(hosts, "university") || "none read"}`,
         ["house-university", 256, 192],
       ),
-      place("observatory", "Observatory", "limits and pace", [
+      library: place("library", "Library", "what your agents read", [
+        "house-library",
+        192,
+        96,
+      ]),
+      observatory: place("observatory", "Observatory", "limits and pace", [
         "house-observatory",
         160,
         192,
       ]),
-      place(
+      apartments: place(
         "apartments",
         "Apartments",
         `finished: ${perHost(hosts, "apartments") || "none read"}`,
         ["house-apartments", 128, 96],
       ),
-      place("center", "City hall", "what the town used", [
-        "house-center",
-        224,
-        240,
-      ]),
-    ];
+      warehouse: place(
+        "warehouse",
+        "Warehouse",
+        open || (pulls && !pulls.refreshing)
+          ? plural(open, "open pull request")
+          : "pull requests",
+        ["house-warehouse", 192, 96],
+        0,
+      ),
+      shipyard: place(
+        "shipyard",
+        "Shipyard",
+        known === undefined
+          ? "releases"
+          : plural(known, "repository", "repositories"),
+        ["house-shipyard", 176, 96],
+        0,
+      ),
+    };
   }
 
-  /** A building on its plot; the plots' roads join into one street. */
-  lot({ id, key, name, line, picture, needs, dim, roof }, k) {
-    const [house, w, h] = picture;
+  /** One street: its row's plots in the middle, its right end, and the road. */
+  street({ middle, right }, k) {
+    const green = (side) =>
+      h_flex()
+        .flex_1()
+        .min_w(0)
+        .h(64)
+        .mb(SIGN)
+        .overflow_hidden()
+        .justify_around()
+        .children(
+          PLANTS.map((_, n) => pixel(PLANTS[(k + n + side) % 4], 48, 64, 1)),
+        );
     return v_flex()
-      .id(`lot-${key}`)
-      .flex_grow_1()
-      .min_w(Math.max(w + 60, line.length > 34 ? 340 : 0))
-      .items_center()
-      .cursor_pointer()
-      .hover((s) => s.bg("#ffffff14"))
-      .tooltip(`Go into ${name}`)
-      .on_click((_event, cx) => {
-        goTo(id);
-        cx.notify();
-      })
+      .flex_none()
+      .w_full()
       .child(
         h_flex()
+          .w_full()
           .pt(16)
           .items_end()
-          .justify_center()
-          .child(
-            pixel(house, w, h, 1).when(Boolean(dim), (el) => el.opacity(0.55)),
-          )
-          .child(pixel(PLANTS[k % 4], 48, 64, 1)),
-      )
-      .child(
-        v_flex()
-          .mt(6)
-          .mb(8)
-          .max_w(330)
-          .px(12)
-          .py(5)
-          .items_center()
-          .rounded(3)
-          .bg("#5a3d28")
-          .border(2)
-          .border_color(roof ? shade(roof, 0.1) : "#2a1c12")
-          .child(
-            h_flex()
-              .gap(8)
-              .items_center()
-              .child(
-                div()
-                  .text_size(14)
-                  .font_semibold()
-                  .text_color(C.cream)
-                  .child(name),
-              )
-              .when(needs > 0, (el) =>
-                el.child(
-                  div()
-                    .px(6)
-                    .rounded(8)
-                    .bg(C.blocked)
-                    .text_size(11)
-                    .font_semibold()
-                    .text_color(C.cream)
-                    .child(`!${needs}`),
-                ),
-              ),
-          )
-          .child(
-            div()
-              .max_w_full()
-              .truncate()
-              .text_size(12)
-              .text_color(C.paperDim)
-              .child(line),
-          ),
+          .child(green(0))
+          .children(middle.map((lot) => this.lot(lot)))
+          .child(green(1))
+          .children(right.map((lot) => this.lot(lot))),
       )
       .child(
         div()
@@ -289,9 +324,135 @@ export class Town {
               .top(9)
               .gap(18)
               .children(
-                Array.from({ length: 40 }, () =>
+                Array.from({ length: 80 }, () =>
                   div().flex_none().w(20).h(3).bg("#e9dfb8"),
                 ),
+              ),
+          ),
+      );
+  }
+
+  /** The town's right edge: a promenade, then open water with its places. */
+  sea(places) {
+    const moored = piers()
+      .filter((one) => one.ships.length)
+      .slice(0, MOORED);
+    return v_flex()
+      .relative()
+      .flex_none()
+      .w(EDGE)
+      .pt(16)
+      .items_center()
+      .overflow_hidden()
+      .bg(SEA)
+      .border_l(10)
+      .border_color("#b7b09c")
+      .children(
+        Array.from({ length: 34 }, (_, n) =>
+          at(div(), (n * 83) % 190, 20 + n * 41)
+            .w(12 + ((n * 7) % 14))
+            .h(2)
+            .bg("#7fb3d966"),
+        ),
+      )
+      .children(places.map((lot) => this.lot(lot)))
+      .children(
+        moored.map((one) =>
+          v_flex()
+            .id(`moored-${one.repo}`)
+            .flex_none()
+            .w_full()
+            .py(8)
+            .items_center()
+            .cursor_pointer()
+            .hover((s) => s.bg("#ffffff14"))
+            .tooltip(`${one.repo}\n${one.health}`)
+            .on_click((_event, cx) => {
+              goTo("shipyard");
+              cx.notify();
+            })
+            .child(shipOf(one.ships[0]))
+            .child(
+              div()
+                .max_w(190)
+                .truncate()
+                .px(6)
+                .bg(SEA)
+                .text_size(12)
+                .font_semibold()
+                .text_color(C.cream)
+                .child(`${one.repo.split("/").at(-1)} ${one.ships[0].tag}`),
+            ),
+        ),
+      );
+  }
+
+  /** A building on its plot, over its sign. */
+  lot(one) {
+    const { id, key, name, line, picture, needs, dim, roof } = one;
+    const [house, w, h] = picture;
+    const width = plotWidth(one);
+    return v_flex()
+      .id(`lot-${key}`)
+      .flex_none()
+      .w(width)
+      .items_center()
+      .cursor_pointer()
+      .hover((s) => s.bg("#ffffff14"))
+      .tooltip(`Go into ${name}`)
+      .on_click((_event, cx) => {
+        goTo(id);
+        cx.notify();
+      })
+      .child(pixel(house, w, h, 1).when(Boolean(dim), (el) => el.opacity(0.55)))
+      .child(
+        v_flex()
+          .h(SIGN)
+          .pt(6)
+          .items_center()
+          .child(
+            v_flex()
+              .max_w(width - 8)
+              .px(10)
+              .py(5)
+              .items_center()
+              .rounded(3)
+              .bg("#5a3d28")
+              .border(2)
+              .border_color(roof ? shade(roof, 0.1) : "#2a1c12")
+              .child(
+                h_flex()
+                  .gap(8)
+                  .items_center()
+                  .child(
+                    div()
+                      .text_size(14)
+                      .font_semibold()
+                      .text_color(C.cream)
+                      .child(name),
+                  )
+                  .when(needs > 0, (el) =>
+                    el.child(
+                      div()
+                        .px(6)
+                        .rounded(8)
+                        .bg(C.blocked)
+                        .text_size(11)
+                        .font_semibold()
+                        .text_color(C.cream)
+                        .child(`!${needs}`),
+                    ),
+                  ),
+              )
+              .child(
+                div()
+                  .max_w_full()
+                  .text_center()
+                  .max_h(34)
+                  .overflow_hidden()
+                  .text_size(12)
+                  .text_color(C.paperDim)
+                  .child(line),
               ),
           ),
       );

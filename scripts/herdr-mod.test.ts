@@ -1,6 +1,7 @@
 import { expect, mock, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { TOWN_PLAN } from "../shared/townPlan";
 import { defaultRoomColorFor } from "../shared/terminalColor";
 import { townCarpetFor, townHostTheme } from "../web/src/world/town/townPaint";
 import { townLookFor } from "../web/src/world/town/townSprites";
@@ -22,6 +23,7 @@ const PLACES = [
   "office",
   "post",
   "warehouse",
+  "shipyard",
   "library",
   "university",
   "observatory",
@@ -135,7 +137,7 @@ const books = await load("library-model.js");
 const crates = await load("warehouse-model.js");
 const feeds = await load("feeds.js");
 const { site } = await load("world.js");
-const { skyNow, perHost } = await load("town.js");
+const { skyNow, perHost, streets } = await load("town.js");
 const { default: World } = await load("main.js");
 
 /** One block of the layout; `settle` waits for everything it started. */
@@ -389,6 +391,30 @@ test("without World here, a connected machine's World is asked through Herdr", a
   expect(sign.opened).toEqual(["http://192.0.2.7:8787/#go"]);
 });
 
+test.each(["--version", "ls"])(
+  "a window reloaded while %s was under way asks again",
+  async (under) => {
+    const never = new Promise<Exec>(() => {});
+    let dropping = true;
+    fresh("town", async (_program, args) =>
+      dropping && args[0] === under
+        ? never
+        : args[0] === "ls"
+          ? ls()
+          : said({ ok: true, result: {} }),
+    );
+    // The app drops these blocks' work: nothing they asked ever answers.
+    void block("sign");
+    void block("town");
+    await Bun.sleep(0);
+    dropping = false;
+    const sign = await block("sign");
+    const town = await block("town");
+    expect(town.text()).toContain("laptop");
+    expect(find(sign.draw(), "count-b-blocked")).toBeDefined();
+  },
+);
+
 test("a chosen World is never swapped for another", async () => {
   fresh("town", async (_program, _args, on) => {
     if (on === "desk") throw new Error("asleep");
@@ -619,6 +645,56 @@ test("the street's sky is World's weather, by the clock when it has none", () =>
   const { hosts } = office.office(demoWorld(NOW));
   expect(perHost(hosts, "apartments")).toBe("laptop 128, studio 41");
   expect(perHost(hosts, "library")).toBe("");
+});
+
+test("the town stands where World's plan puts it, whatever the plan says", () => {
+  expect(demoWorld(NOW).town).toEqual(TOWN_PLAN as never);
+  const lot = (id: string) => ({ id, picture: ["", 184, 96] });
+  const names = [
+    ...TOWN_PLAN.rows.flatMap((row) => [...row.places, ...row.right]),
+    ...TOWN_PLAN.edge,
+  ].filter((id) => id !== "hosts");
+  const lots: Record<string, unknown[]> = {
+    ...Object.fromEntries(names.map((id) => [id, [lot(id)]])),
+    hosts: [lot("one"), lot("two")],
+  };
+  const ids = (plan: unknown, width: number) => {
+    const { streets: all, edge } = streets(plan, lots, width);
+    return [
+      ...all.map((one: any) =>
+        [one.middle, one.right].map((side) =>
+          side.map((each: any) => each.id).join(" "),
+        ),
+      ),
+      edge.map((one: any) => one.id).join(" "),
+    ];
+  };
+  expect(ids(TOWN_PLAN, 1400)).toEqual([
+    ["post center university library observatory", "warehouse"],
+    ["one two", ""],
+    ["apartments", ""],
+    "shipyard",
+  ]);
+  // A narrow window breaks a row where it must, and keeps its order.
+  expect(ids(TOWN_PLAN, 700)).toEqual([
+    ["post center", "warehouse"],
+    ["university library observatory", ""],
+    ["one two", ""],
+    ["apartments", ""],
+    "shipyard",
+  ]);
+  // Another plan is another town: nothing here knows the order.
+  const other = {
+    rows: [{ places: ["library", "hosts", "new-place"], right: ["shipyard"] }],
+    edge: ["post"],
+  };
+  expect(ids(other, 1400)).toEqual([["library one two", "shipyard"], "post"]);
+  // A World too old to say still shows every place.
+  expect(ids(null, 4000).flat().join(" ").split(" ").filter(Boolean)).toEqual(
+    Object.values(lots)
+      .flat()
+      .map((one: any) => one.id),
+  );
 });
 
 test("every place draws its example, and says it is one", async () => {

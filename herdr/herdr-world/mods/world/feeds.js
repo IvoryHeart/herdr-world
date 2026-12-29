@@ -3,7 +3,7 @@
 import { layout, window } from "herdr";
 import { demoReply } from "./demo.js";
 import { node } from "./tree.js";
-import { site, world } from "./world.js";
+import { dropped, site, world } from "./world.js";
 
 /** A read whose block went away never ends; after this long, start another. */
 const GIVE_UP_MS = 45_000;
@@ -44,6 +44,18 @@ export function setExample(on) {
 export function forget() {
   held.clear();
   changed();
+}
+
+/**
+ * The app reloads the mod when its files or the layout change, and drops what
+ * the old blocks had asked. What was answered stays; the rest is asked again.
+ */
+export function reloaded() {
+  dropped();
+  for (const record of held.values()) {
+    if (record.busySince) record.nextAt = 0;
+    record.busySince = 0;
+  }
 }
 
 /** Reads every feed that is due; `now` reads them all. */

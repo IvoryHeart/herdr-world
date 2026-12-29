@@ -1,12 +1,13 @@
 ## Implementation and focused evidence
 
-- [x] Draw the street and the eight buildings from World's command line, with a built-in example.
+- [x] Draw the town and its nine places from World's command line, with a built-in example.
 - [x] Open desks as live terminals, on this computer and on a connected machine, matched by core id.
 - [x] Reuse Town's painters for the pictures; fail a test when they drift.
 - [x] Add `pulls`, `profiles` and `apartments`; add colours, looks, harness names and terminal ids to `ls`, pace words to `usage` and network links to `open`.
 - [x] Add `integration install|uninstall|status|sync|export` for `herdr-app`, refusing files World did not write.
 - [x] Read World on a connected machine, checked with two isolated cores.
 - [x] Say plainly when World is missing, stopped, too old or out of reach.
+- [x] Keep the town's arrangement in one shared list, lay browser Town out by it, publish it in `ls` and stand the view's buildings by it.
 - [x] Update the integration guide, the README, the recipe and the capability notes.
 
 ## Acceptance
