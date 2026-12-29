@@ -28,14 +28,7 @@ export type BoardPoint = { x: number; y: number };
 export type NoteColor = "yellow" | "pink" | "blue" | "green";
 /** Colours the user gives workspace and tab cards; status colours are separate. */
 export type CardColor =
-  | "red"
-  | "orange"
-  | "yellow"
-  | "green"
-  | "teal"
-  | "blue"
-  | "purple"
-  | "pink";
+  "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
 export const CARD_COLORS: readonly CardColor[] = [
   "red",
   "orange",

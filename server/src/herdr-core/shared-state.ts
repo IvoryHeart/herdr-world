@@ -22,8 +22,7 @@ const PINNED_LABEL = "herdr.pinned";
 
 /** The shared-state changes; launch and explicit moves also set placement. */
 export type SharedLabelChange =
-  | { readonly [SEEN_LABEL]: string }
-  | { readonly [PINNED_LABEL]: "1" | "" };
+  { readonly [SEEN_LABEL]: string } | { readonly [PINNED_LABEL]: "1" | "" };
 
 const SHARED_KEYS: ReadonlySet<string> = new Set([SEEN_LABEL, PINNED_LABEL]);
 

@@ -28,10 +28,6 @@
   border-color: color-mix(in srgb, #57ab5a 60%, transparent);
 }
 
-.attachment-chip[data-status="failed"] {
-  border-color: color-mix(in srgb, #e5534b 70%, transparent);
-}
-
 .attachment-chip-name {
   min-width: 0;
   max-width: 14em;
@@ -47,10 +43,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted, #9aa4b2);
-}
-
-.attachment-chip[data-status="failed"] .attachment-chip-state {
-  color: #f08c86;
 }
 
 .attachment-chip-bar {
@@ -79,4 +71,116 @@
 .attachment-chip button:hover,
 .attachment-chip button:focus-visible {
   background: rgba(255, 255, 255, 0.1);
+}
+
+/* Failed uploads: one row per reason that wraps, never wider than the
+   composer, with its buttons always in view (#1847). */
+.attachment-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid color-mix(in srgb, #e5534b 70%, transparent);
+  border-radius: 8px;
+  background: var(--panel-2, rgba(255, 255, 255, 0.06));
+  color: var(--text-strong, #e6edf3);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.attachment-failure-text {
+  flex: 1 1 14em;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.attachment-failure-text b {
+  font-weight: 600;
+}
+
+.attachment-failure-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.attachment-failure-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.attachment-failure-actions .attachment-failure-more {
+  border-color: transparent;
+  color: var(--muted, #9aa4b2);
+}
+
+.attachment-failure-files {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment-failure-files li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.attachment-failure-files span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted, #9aa4b2);
+}
+
+.attachment-failure-files button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.attachment-failure button:hover,
+.attachment-failure button:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+@media (pointer: coarse) {
+  .attachment-failure-actions button,
+  .attachment-failure-files button {
+    min-height: 40px;
+  }
+
+  .attachment-failure-files button {
+    width: 40px;
+    height: 40px;
+  }
 }

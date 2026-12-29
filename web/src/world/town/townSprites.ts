@@ -151,12 +151,7 @@ const PANTS = ["#2e3447", "#4a3b2f", "#30404a", "#3b3247"];
 
 export type TownOutfit = "shirt" | "hoodie" | "coat" | "dress" | "captain";
 export type TownAccessory =
-  | "none"
-  | "glasses"
-  | "headset"
-  | "scarf"
-  | "badge"
-  | "pencil";
+  "none" | "glasses" | "headset" | "scarf" | "badge" | "pencil";
 
 /**
  * A character's appearance. `style` is the hair: 0 short, 1 long, 2 cap,

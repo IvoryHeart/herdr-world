@@ -257,7 +257,14 @@
     a phone, explains each caveat in full, including usage tied to no pane or
     room ("unattributed", already in the totals) and a limited detail list. The boards re-read usage about once a minute and when the page
     regains focus; when re-reads fail, the last figures stay for at most five
-    minutes and never past UTC midnight, then the boards read "out of date". On a phone the billboard stands above the town center as
+    minutes and never past UTC midnight, then the boards read "out of date".
+    The billboard is as wide as its text: its figures and caveat line keep
+    one line each inside its frame at real lengths ("232.0M tokens · no price
+    table", every caveat at once), within the height the camera keeps for it
+    (`TOWN_CITY_BOARD_HEIGHT`; `TownCityBillboard.browser.tsx`). When the
+    top bar floats over Town (Zen, a view's Back), the camera keeps its
+    height clear at the top (`townHostRect.ts` `clientSize().cover`, `townViewport`),
+    so the billboard opens below it. On a phone the billboard stands above the town center as
     on a wide screen; each reception's expenses fold to a sign in its title
     (a phone keeps only a few rows of yard above each building for its
     reception board); tap one to open it. Zoomed in to desks, the boards are put away with
@@ -763,10 +770,11 @@
     queue. Reopening or redocking the window keeps the
     conversation. A new agent without a session shows **No messages yet**;
     missing or unreadable reported transcripts still show their error. A window
-    opens on Terminal whenever Chat cannot show its conversation, including
+    opens on Chat's placeholders while it reads the conversation, then on Chat,
+    or on Terminal whenever Chat cannot show its conversation, including
     when a reported record cannot be read. It switches once Chat is available,
-    unless you choose a view by hand. While a new window waits, a line under its
-    header says Chat is not available yet and offers **Stay on Terminal**. Unavailable messages appear when you
+    unless you choose a view by hand. While it waits on Terminal, one plain line
+    under its header says so; choosing **Terminal** in the header keeps it there. Unavailable messages appear when you
     pick Chat yourself. Chat describes startup
     or a question plainly and offers Open Terminal; integration guidance waits
     while the agent is starting or waiting for you in Terminal. In Town it

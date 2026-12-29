@@ -409,10 +409,19 @@ try {
   // A new session retires the card's notice; its keys go to that session.
   session = "b".repeat(64);
   await chat("chat-2");
+  // Refresh sits under Chat's ⋯ (#1847).
   await act(async () =>
     document
       .querySelector<HTMLButtonElement>(
-        'button[aria-label="Refresh conversation"]',
+        'button[aria-label="More conversation tools"]',
+      )!
+      .click(),
+  );
+  await advance();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '.agent-chat-tools-menu button[aria-label="Refresh conversation"]',
       )!
       .click(),
   );

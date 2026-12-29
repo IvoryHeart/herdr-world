@@ -159,9 +159,7 @@ const painter =
 
 /** A hall agent to draw: its look and harness, or the + New agent spot. */
 export type TownUniversityHallAgent =
-  | { look: TownLook; harness: string }
-  | "new"
-  | null;
+  { look: TownLook; harness: string } | "new" | null;
 
 /**
  * The lift as the spec-stage screens drew it: a dark shaft behind a brass
