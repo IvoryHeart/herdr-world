@@ -6,6 +6,7 @@ import {
   USAGE_PRICE_REFRESH_DEFAULT,
   usageModelNameValid,
   usagePriceText,
+  type UsagePriceRatesSetting,
   type UsageRates,
 } from "../../../../shared/usagePrices";
 import {
@@ -25,6 +26,13 @@ const RATE_FIELDS = [
 ] as const;
 
 type Row = { model: string } & Record<keyof UsageRates, string>;
+
+/**
+ * An edit in progress, with the stored setting it started from. Saving names
+ * that setting, so World refuses the save when another view or browser
+ * changed your rates while you edited, instead of overwriting them.
+ */
+type Draft = { rows: Row[]; expected: UsagePriceRatesSetting | null };
 
 const rowsOf = (models: Record<string, UsageRates>): Row[] =>
   Object.entries(models).map(([model, rates]) => ({
@@ -83,12 +91,15 @@ export default function UsagePricesPage() {
   const storedRates = useStoredUsagePriceRates();
   const storedRefresh = useStoredUsagePriceRefresh();
   const published = status?.own.models;
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string }>();
 
   // An unedited table is World's own rates; edits start from them.
-  const shown = rows ?? rowsOf(published ?? {});
+  const shown = draft?.rows ?? rowsOf(published ?? {});
+  // The first edit fixes what the save expects; later publications don't move it.
+  const setRows = (rows: Row[]) =>
+    setDraft({ rows, expected: draft ? draft.expected : storedRates });
 
   const refresh =
     status?.refresh ?? storedRefresh ?? USAGE_PRICE_REFRESH_DEFAULT;
@@ -102,18 +113,19 @@ export default function UsagePricesPage() {
     setRows(shown.map((row, i) => (i === index ? { ...row, ...change } : row)));
 
   const save = async () => {
-    const parsed = modelsOf(shown);
+    if (!draft) return;
+    const parsed = modelsOf(draft.rows);
     if ("error" in parsed) {
       setMessage({ error: true, text: parsed.error });
       return;
     }
     setSaving(true);
     setMessage(undefined);
-    const failed = await saveUsagePriceRates(storedRates, parsed);
+    const failed = await saveUsagePriceRates(draft.expected, parsed);
     setSaving(false);
     if (failed) setMessage({ error: true, text: failed });
     else {
-      setRows(null);
+      setDraft(null);
       setMessage({ error: false, text: "Saved." });
     }
   };
@@ -217,13 +229,13 @@ export default function UsagePricesPage() {
         </button>
         <button
           type="button"
-          disabled={!status || saving || rows === null}
+          disabled={!status || saving || draft === null}
           onClick={() => void save()}
         >
           {saving ? "Saving…" : "Save"}
         </button>
-        {rows !== null ? (
-          <button type="button" onClick={() => setRows(null)}>
+        {draft !== null ? (
+          <button type="button" onClick={() => setDraft(null)}>
             Undo edits
           </button>
         ) : null}
