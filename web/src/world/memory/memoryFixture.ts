@@ -541,6 +541,7 @@ function catalog(target: MemoryTarget): MemoryCatalog {
       { id: "w3", label: "opencode-app", path: "/workspace/opencode-app" },
       { id: "w4", label: "no-memory-app", path: "/workspace/no-memory-app" },
     ],
+    room_projects: { w1: "w1", w2: "w2", w3: "w3", w4: "w4" },
     agents: [
       {
         id: "w1:p1",
@@ -650,8 +651,7 @@ export function memoryFixtureClient(): MemoryClient {
           .filter(
             (s) =>
               (!filter.agent_id || s.agent_ids.includes(filter.agent_id)) &&
-              (!filter.workspace_id ||
-                s.project_ids.includes(filter.workspace_id)),
+              (!filter.project_id || s.project_ids.includes(filter.project_id)),
           )
           .map((s) => s.id),
       );

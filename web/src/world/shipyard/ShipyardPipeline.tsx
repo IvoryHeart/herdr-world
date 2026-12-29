@@ -16,6 +16,7 @@ import {
   type ShipyardView,
 } from "./shipyardModel";
 import { shipyardLanes, shipyardStore, useShipyard } from "./shipyardStore";
+import { ShipyardUnresolved } from "./ShipyardUnresolved";
 import "./shipyard.css";
 
 /**
@@ -137,7 +138,7 @@ function ShipyardHead({
             ))}
             {local.map((project) => (
               <option key={`local:${project.name}`} disabled>
-                {`${project.name} (no GitHub remote)`}
+                {`${project.name} (no GitHub repository)`}
               </option>
             ))}
             <option value={"\u0000other"}>{W.anotherRepository}</option>
@@ -222,28 +223,28 @@ export function ShipyardRepoForm({
 
 /**
  * What the lanes leave out, said rather than dropped (#1226): open
- * projects without a GitHub remote, and open folders past World's limit.
+ * projects without a GitHub repository, and folders past World's limits.
  */
 function ProjectsNote({ state }: { state: ReturnType<typeof useShipyard> }) {
   const catalog = state.catalog;
   if (!catalog) return null;
-  const local = catalog.projects.filter((project) => !project.repo);
   const parts: string[] = [];
-  if (local.length)
-    parts.push(
-      `No GitHub remote: ${local.map((project) => project.name).join(", ")}.`,
-    );
   if (catalog.omitted)
     parts.push(
-      `${catalog.omitted} more open folder${catalog.omitted === 1 ? " was" : "s were"} not read (World reads ${catalog.limits.repositories}); choose Another repository… to see one.`,
+      `${catalog.omitted} more folder${catalog.omitted === 1 ? " was" : "s were"} not read; choose Another repository… to see one.`,
     );
   if (catalog.pending)
     parts.push(
       `Reading ${catalog.pending} open folder${catalog.pending === 1 ? "" : "s"}…`,
     );
-  return parts.length ? (
-    <p className="shipyard-projects-note">{parts.join(" ")}</p>
-  ) : null;
+  return (
+    <>
+      <ShipyardUnresolved catalog={catalog} />
+      {parts.length ? (
+        <p className="shipyard-projects-note">{parts.join(" ")}</p>
+      ) : null}
+    </>
+  );
 }
 
 /** A link that opens in a new tab. */

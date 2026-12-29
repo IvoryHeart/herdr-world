@@ -109,9 +109,19 @@ function memoryPastReaders(
   connectionId: string,
   residents: readonly MemoryResident[],
   projects: readonly MemoryProject[],
+  folders: readonly { path: string; project_id: string }[],
   sources: readonly MemorySource[],
   supported: (harness: MemoryHarness) => boolean,
 ): MemoryPastReader[] {
+  // A project is found by its main folder or any folder now worked in: a
+  // linked worktree or a second clone usually lies outside the main one.
+  const places = [
+    ...projects.map((project) => ({ path: project.path, project })),
+    ...folders.flatMap(({ path, project_id }) => {
+      const project = projects.find((one) => one.id === project_id);
+      return project ? [{ path, project }] : [];
+    }),
+  ].sort((a, b) => b.path.length - a.path.length);
   return residents
     .filter((resident) => resident.connection_id === connectionId)
     .flatMap((resident) => {
@@ -119,9 +129,7 @@ function memoryPastReaders(
       if (!harness || !supported(harness)) return [];
       const cwd = resident.cwd;
       const project = cwd
-        ? projects
-            .filter((project) => inside(cwd, project.path))
-            .sort((a, b) => b.path.length - a.path.length)[0]
+        ? places.find((place) => inside(cwd, place.path))?.project
         : undefined;
       const mine = sources.filter((source) =>
         source.harnesses.includes(harness),
@@ -272,6 +280,8 @@ export function memoryReadings(
   >,
   residents: readonly MemoryResident[],
   supported: (harness: MemoryHarness) => boolean,
+  /** Folders worked in now, with their projects; the agents' by default. */
+  folders: readonly { path: string; project_id: string }[] = catalog.agents,
 ): Pick<MemoryCatalog, "readers" | "past_readers" | "fixes"> {
   const readers = memoryReadingLists(
     catalog.agents,
@@ -292,6 +302,7 @@ export function memoryReadings(
       catalog.connection_id,
       residents,
       catalog.projects,
+      folders,
       catalog.sources,
       supported,
     ),

@@ -39,9 +39,8 @@ import {
  *   host's shelves or search show;
  * - a search reply arriving while a book is open keeps the book and its
  *   unsaved draft; going back from the book shows the results;
- * - a room World renames while the Library is open is renamed on its
- *   reading-room table, its case and the reader's card (World's name, not
- *   the catalog's).
+ * - a room renamed while the Library is open changes no project: its table,
+ *   its case and the reader's card keep World's project name, never a room's.
  * Limits: one desktop viewport, a scripted client rather than the service
  * (the service's own refusals are covered by server/src/memory tests).
  * Every name is invented.
@@ -130,6 +129,7 @@ function catalog(target: MemoryTarget): MemoryCatalog {
     ...target,
     observed_at: now,
     projects: [{ id: "w1", label: "example-app", path: "/workspace/app" }],
+    room_projects: { w1: "w1" },
     agents: ["p1", "p2"].map((id) => ({
       id,
       project_id: "w1",
@@ -587,29 +587,34 @@ async function searchReplyKeepsDraft() {
 
 async function roomRenamed() {
   await open({ connectionId: "host-a", agentId: "p1" });
-  // The project's table and case carry World's room name.
+  // The project's table and case carry World's project name.
   const named = (label: string) =>
     $(`.lamp-table[aria-label="${label} table"]`) &&
     $(`.lamp-case[aria-label="${label} case"]`);
-  check(named("example-app"), "the project is not named by its room");
+  await waitFor(() => named("example-app"), "the project is not named");
   publishMemoryHosts([
-    { ...A, label: "Host A", names, rooms: { w1: "Renamed project" } },
+    {
+      ...A,
+      label: "Host A",
+      names: { ...names, p1: "renamed-agent" },
+      rooms: { w1: "example-app 42" },
+    },
     { ...B, label: "Host B", names },
   ]);
   await waitFor(
-    () => named("Renamed project"),
-    "a renamed room kept its old name in the Library",
+    () => card()?.textContent?.includes("renamed-agent"),
+    "the published change did not reach the Library",
+  );
+  check(named("example-app"), "a room's rename changed its project's name");
+  check(
+    !document.querySelector('[aria-label^="example-app 42"]'),
+    "a table or case is named by its room",
   );
   check(
-    !$('.lamp-table[aria-label="example-app table"]') &&
-      !$('.lamp-case[aria-label="example-app case"]'),
-    "the old room name stayed on a table or case",
-  );
-  check(
-    card()
+    !card()
       ?.querySelector(".lamp-who-sub")
-      ?.textContent?.includes("Renamed project"),
-    "the reader's card kept the old room name",
+      ?.textContent?.includes("example-app 42"),
+    "the reader's card names its room as its project",
   );
 }
 
