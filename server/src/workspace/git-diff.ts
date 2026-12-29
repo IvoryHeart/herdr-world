@@ -2,7 +2,7 @@ import { collectUntrackedStats } from "./git-untracked-stats";
 import { randomUUID } from "node:crypto";
 import { selectDiffBase } from "./diff-base";
 import { LARGE_DIFF_PATCH_BYTES } from "../../../shared/gitDiffLimits";
-import { worktreeSnapshotCommand } from "./git-snapshot";
+import { snapshotWorktreeTree } from "./git-snapshot";
 import { gitShellCommandArgv } from "./git-shell";
 import { collectWorktreeFingerprints } from "./git-actions";
 import {
@@ -421,29 +421,6 @@ exit "$git_code"
     deferred: automatic && patchSize >= LARGE_DIFF_PATCH_BYTES,
   };
 }
-/** @internal */
-export async function snapshotWorktreeTree({
-  root,
-  host,
-  shQuote,
-  runProcessWithCodeTimeout,
-}: { root: string } & GitCommandContext): Promise<string> {
-  const command = worktreeSnapshotCommand(root, shQuote);
-  const result = await runProcessWithCodeTimeout(
-    gitShellCommandArgv(command, host),
-    GIT_DIFF_TIMEOUT_MS,
-  );
-  const tree = result.stdout.trim();
-  if (result.code !== 0 || !/^[0-9a-f]{40,64}$/.test(tree)) {
-    throw new Error(
-      (result.stderr || result.stdout || `git write-tree exited ${result.code}`)
-        .trim()
-        .slice(0, 1000),
-    );
-  }
-  return tree;
-}
-
 export function createLastStepBaselineStore(
   context: GitCommandContext,
 ): LastStepBaselineStore {

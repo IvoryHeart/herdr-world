@@ -336,7 +336,7 @@ export function usePaneChat({
     > & { nativeEvent: KeyboardEvent },
   ) => {
     if (!paneChat || event.nativeEvent.isComposing) return;
-    const input = promptKeyInput(event, promptTyping);
+    const input = promptKeyInput(event, promptTyping, paneChat.prompt);
     if (input === null) return;
     event.preventDefault();
     event.stopPropagation();

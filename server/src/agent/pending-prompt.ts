@@ -1,3 +1,4 @@
+import { editablePermissionRule } from "../../../shared/permissionRule";
 import { createHash } from "node:crypto";
 import type { AskedQuestions } from "./asked-questions";
 import type { TrustChoice } from "./trust-prompt";
@@ -8,7 +9,7 @@ import type { TrustChoice } from "./trust-prompt";
  * those menus accept:
  *
  * - Claude Code: a whole permission box whose question ends in "?", with
- *   numbered options and the ❯ cursor on exactly one. A digit selects.
+ *   numbered options and one ❯ cursor. On a rule editor use arrows and Enter.
  * - Claude Code's questions and plan approval: a numbered menu below a rule,
  *   above its footer of controls ("Enter to select · … · Esc to cancel", or
  *   the plan's "ctrl+g to edit"), with the ❯ cursor on exactly one option.
@@ -208,6 +209,7 @@ function claudePrompt(lines: string[]): Parsed | "incomplete" | null {
   // further continues the label of the option above it.
   const options: PromptOption[] = [];
   let menuStart = inner.length;
+  let selected: PromptOption | undefined;
   let cursor = 0;
   let continued: string[] = [];
   for (let index = inner.length - 1; index >= 0; index -= 1) {
@@ -221,6 +223,7 @@ function claudePrompt(lines: string[]): Parsed | "incomplete" | null {
         label: [match[3]!.trim(), ...continued].join(" "),
         key: match[2]!,
       });
+      if (match[1]) selected = options[0];
       continued = [];
       menuStart = index;
       continue;
@@ -231,6 +234,8 @@ function claudePrompt(lines: string[]): Parsed | "incomplete" | null {
     }
     break;
   }
+  if (selected && editablePermissionRule(selected.label))
+    selected.cursor = true;
   const above = paragraphs(inner.slice(0, menuStart));
   const question = above[above.length - 1] ?? [];
   const valid =
@@ -381,6 +386,8 @@ function claudeMenuPrompt(lines: string[]): Parsed | null {
       option !== textSlot &&
       !(option === chat && textSlot),
   );
+  if (selected && editablePermissionRule(selected.label))
+    selected.cursor = true;
   const readableEditor =
     !draft && !unknownEditor && !unmappedText && feedback.length <= 1;
   return {

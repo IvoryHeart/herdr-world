@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { configuredHome } from "./harness-folders";
+import { basename, dirname, join, resolve } from "node:path";
 import { localAgentSessionFiles } from "./session-file-access";
 import type { SessionFile } from "./session-types";
 import { isRecord, stringValue } from "./session-utils";
@@ -14,14 +14,7 @@ export type MuseMetadataCache = Map<
 >;
 
 export function museSessionsRoot() {
-  const configured = process.env.XDG_DATA_HOME?.trim();
-  return join(
-    configured && isAbsolute(configured)
-      ? configured
-      : join(homedir(), ".local", "share"),
-    "muse",
-    "sessions",
-  );
+  return join(configuredHome("muse"), "sessions");
 }
 
 function canonicalDirectory(path: string) {

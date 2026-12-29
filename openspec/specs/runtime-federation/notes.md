@@ -8,6 +8,9 @@
 
 **Code:**
 
+- `server/src/connections/network-retry.ts` wakes scheduled SSH retries on external address changes. Disconnect cancels the wait. `server/src/terminal/ssh-sessions.ts` retries refused reads only, and `server/src/terminal/ssh-master.ts` drains a repeatedly refused master.
+- `server/src/agent/session-stat-batch.ts` batches concurrent Unix transcript checks within one runtime reader. Windows keeps its native text reader.
+
 - `server/src/host-access/` (shared file ports, TUI binding, parser/reach tests and isolated runtime fixtures)
 - `server/src/host-access/{host,stat,facts,reach}.ts` (one runtime route per generation, capability refusal with "update hc", GNU/BSD listing parser and reach publication)
 - `shared/hostGrouping.ts`, `server/src/service/world-commands.ts`, `server/src/world/world-cli-ls.ts` (stable machine keys, hello/linked-row aliases, first-runtime colour and published reach shared by every view and CLI)

@@ -256,7 +256,14 @@ function fixture(paneId = "w1:p1") {
     identity: { id: ref.connection_id },
     runProcessWithCodeTimeout: (
       ...args: Parameters<typeof processUtils.runProcessWithCodeTimeout>
-    ) => processUtils.runProcessWithCodeTimeout(...args),
+    ) =>
+      args[0].includes("--git-common-dir")
+        ? Promise.resolve({
+            code: 0,
+            stdout: join(fixtureDirectory, ".git") + "\n",
+            stderr: "",
+          })
+        : processUtils.runProcessWithCodeTimeout(...args),
     ...herdrRuntimeFixture({ call }),
     files: { resolveWorkspaceGitRoot },
     worktreeHooks: { readWorktreeHooks, hooksEnabled: async () => true },

@@ -542,3 +542,30 @@ test("prefix-shaped native drafts receive no menu digit or appended Chat text", 
     expect(h.writes).toHaveLength(1);
   }
 });
+
+test("permission pattern answers use a checked cursor, never a digit", async () => {
+  const h = harness();
+  h.state.screen = [
+    "╭────────────────────╮",
+    "│ Proceed? │",
+    "│   1. Yes │",
+    "│ ❯ 2. Yes, and don't ask again for: echo * │",
+    "│   3. No │",
+    "╰────────────────────╯",
+  ].join("\n");
+  const captured = h.read()!.fingerprint;
+  await h.answer({ pane_id: "w1:p1", key: "3", prompt_fingerprint: captured });
+  expect(h.writes.map((w) => w.params.keys)).toEqual([["down", "enter"]]);
+  h.state.status = "blocked";
+  h.state.screen = h.state.screen.replace("echo", "other");
+  expect(
+    (
+      await h.answer({
+        pane_id: "w1:p1",
+        key: "3",
+        prompt_fingerprint: captured,
+      })
+    ).status,
+  ).toBe("refused");
+  expect(h.writes).toHaveLength(1);
+});

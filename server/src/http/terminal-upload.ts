@@ -111,6 +111,7 @@ export function remoteTerminalCleanupScript(retentionMinutes: number) {
   return `set -eu
 umask 077
 case "\${TMPDIR:-/tmp}" in /*) temp_root="\${TMPDIR:-/tmp}" ;; *) temp_root=/tmp ;; esac
+while [ "\${temp_root%/}" != "$temp_root" ]; do temp_root=\${temp_root%/}; done
 root="$temp_root/herdr-world-uploads-$(id -u)"
 [ ! -L "$root" ] || exit 1
 mkdir -m 700 -p "$root"

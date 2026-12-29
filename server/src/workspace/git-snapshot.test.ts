@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
 import type { RunProcessWithCodeTimeout } from "./file-types";
-import { snapshotWorktreeTree } from "./git-diff";
+import { snapshotWorktreeTree } from "./git-snapshot";
 
 // Budget the complete integration scenario, not one capture. The production
 // 9s publication deadline and 10s caller timeout remain independently enforced.
