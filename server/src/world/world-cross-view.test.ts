@@ -317,6 +317,13 @@ type Fixture = {
    * fresh mirror numbers it, so it differs on every service start.
    */
   occupants?: Record<string, string>;
+  /** The host catalogue: the names hosts were given (`connections add --label`). */
+  hosts?: {
+    label: string;
+    type: "local" | "ssh";
+    ssh_destination?: string;
+    connection_ids: string[];
+  }[];
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -427,6 +434,7 @@ function service(
     folders,
     occupants,
     fileReach,
+    hosts,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
   /** Apartments' counts by harness, as the service publishes them. */
@@ -1148,7 +1156,11 @@ function service(
     settings,
     broadcast: (line) =>
       notices.push(JSON.parse(line).control.revision as number),
-    profiles: () => ({ list: () => catalogue, coreList: () => core }),
+    profiles: () => ({
+      list: () => catalogue,
+      coreList: () => core,
+      hosts: { list: () => hosts ?? [] },
+    }),
     ...(agents ? { agents: records, agentStore: () => agents } : {}),
     // The open questions World holds (world-cli-service.ts openAsks).
     asks: () => ledger.openAsks().asks,
@@ -1786,6 +1798,64 @@ test("grouping: two runtimes on one machine and a second machine are 2 hosts eve
       `Group runtimes: one per ${setting} (${town.length} Town buildings)\nLaptop\n`,
     );
   }
+});
+
+test("grouping: a host the user named shows that name in Town, its sections, the Hosts control and the CLI", async () => {
+  const world = service({
+    ...twoMachines,
+    harnesses: true,
+    hosts: [
+      // The default names (this computer, an SSH destination) are no names.
+      {
+        label: "This computer",
+        type: "local",
+        connection_ids: ["tui", "core"],
+      },
+      {
+        label: "Build Box",
+        type: "ssh",
+        ssh_destination: "dev.example.test",
+        connection_ids: ["box"],
+      },
+    ],
+  });
+  const replicas = [browser(world.reply), browser(world.reply)];
+  await Promise.all(replicas.map((replica) => replica.refresh()));
+  for (const replica of replicas) {
+    const grouping = replica.get().hostGrouping!;
+    expect(grouping.hosts.map(({ key, label }) => [key, label])).toEqual([
+      ["local", "Laptop"],
+      ["ssh:dev.example.test", "Build Box"],
+    ]);
+    // Its runtime keeps its own name.
+    expect(grouping.hosts[1]!.members[0]!.label).toBe("Box");
+    // Town's building sign.
+    const office = projectWorldOffice(
+      readWorldObject(replica.get().connections),
+      0,
+    );
+    const town = createTownBuildings()(office, grouping);
+    expect(
+      town.hosts.find((host) => host.connectionId === "box")!.displayLabel,
+    ).toBe("Build Box");
+    // Library, Observatory, University and Apartments sections.
+    const sections = (replica.get().sections ?? []).filter(
+      (section) => section.host === "ssh:dev.example.test",
+    );
+    expect(sections.length).toBeGreaterThan(0);
+    expect(new Set(sections.map((section) => section.label))).toEqual(
+      new Set(["Build Box"]),
+    );
+    // The Hosts control's machine row.
+    const catalogued = worldHosts({
+      connections: twoMachines.catalogue,
+      coreConnections: twoMachines.core as never,
+    });
+    expect(hostGroupRows(catalogued, grouping).map((row) => row.label)).toEqual(
+      ["Laptop", "Build Box"],
+    );
+  }
+  expect(await world.cli(["ls"])).toContain("\nBuild Box\n");
 });
 
 // Fact 2. agents (world-agent-identity task 6.1): one record per agent, in

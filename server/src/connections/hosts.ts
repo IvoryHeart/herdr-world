@@ -15,6 +15,7 @@ import type {
   HostTarget,
   HostDiscoveryRecord,
   HostProfile,
+  WorldHost,
 } from "../../../shared/hosts";
 
 export function hostId(target: HostTarget): string {
@@ -27,13 +28,34 @@ export function runtimeKind(profile: ConnectionProfile): string {
   return isCoreProfile(profile) ? "herdr-core" : "herdr";
 }
 
+/** The name a host has until the user names it. */
+export function defaultHostLabel(target: HostTarget): string {
+  return target.type === "local"
+    ? "This computer"
+    : String(target.ssh_destination).slice(0, 80);
+}
+
+/**
+ * The names the user gave hosts, by each runtime connection on them: what
+ * every view calls such a machine (shared/hostGrouping.ts).
+ */
+export function hostNames(
+  hosts: readonly Pick<
+    WorldHost,
+    "label" | "connection_ids" | keyof HostTarget
+  >[],
+): Map<string, string> {
+  return new Map(
+    hosts
+      .filter((host) => host.label && host.label !== defaultHostLabel(host))
+      .flatMap((host) => host.connection_ids.map((id) => [id, host.label])),
+  );
+}
+
 export function hostForProfile(profile: ConnectionProfile): HostProfile {
   return {
     id: hostId(profile),
-    label:
-      profile.type === "local"
-        ? "This computer"
-        : profile.ssh_destination!.slice(0, 80),
+    label: defaultHostLabel(profile),
     type: profile.type,
     ...(profile.type === "ssh"
       ? { ssh_destination: profile.ssh_destination }
