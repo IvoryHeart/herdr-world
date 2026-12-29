@@ -124,6 +124,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `version.txt`
 - `scripts/release-plan.ts`
 - `scripts/release-pr.test.ts` (actual workflow shell/config and ephemeral CLI version override; automatic same-repository CI dispatch)
+- `scripts/release-pr-notes.ts`, `scripts/release-pr-notes.test.ts` (curated notes: `docs/changelog/vX.Y.Z.md` becomes the release PR's `CHANGELOG.md` section, `docs/releases/vX.Y.Z.md` the GitHub release text in `release.yml`; a stable release without them keeps the generated notes and its release PR description says so)
 - `scripts/release-validation.test.ts` (publisher ordering and tag-only Homebrew release environment; npm keeps OIDC)
 - `scripts/ci-merge-queue.test.ts` (merge-group trigger, Linux graph and queue checkout, exact Delivery checks name, full validation without PR reuse, side-workflow event audit, and static ratchet targets bound to the actual immutable merge parent)
 - `scripts/file-size-ratchet.ts`, `scripts/file-size-ratchet.test.ts` (proposed integration sizes, unchanged ceilings, immutable PR merge-parent targets despite stale stacked metadata, working edits and conflict rejection)
