@@ -485,6 +485,46 @@ test("real folders: a bare repository beside its worktrees is that repository", 
   expect([...of.values()].map((one) => one.path)).toEqual([parent, parent]);
 });
 
+test("real folders: a dot-named submodule or bare repository does not make its parent the project", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "world-projects-")));
+  cleanup.push(root);
+  const git = (...args: string[]) =>
+    expect(
+      Bun.spawnSync(
+        [
+          "git",
+          "-c",
+          "user.name=Example",
+          "-c",
+          "user.email=example@example.invalid",
+          "-c",
+          "protocol.file.allow=always",
+          ...args,
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      ).exitCode,
+    ).toBe(0);
+  const source = join(root, "source");
+  git("init", "-q", source);
+  git("-C", source, "commit", "-q", "--allow-empty", "-m", "start");
+  const outer = join(root, "outer");
+  git("init", "-q", outer);
+  git("-C", outer, "submodule", "add", "-q", source, ".deps");
+  const home = join(root, "home");
+  git("clone", "-q", "--bare", source, join(home, ".dotfiles"));
+  const tree = join(home, "tree");
+  git("-C", join(home, ".dotfiles"), "worktree", "add", "-q", "-b", "t", tree);
+  const projects = new WorldProjects({
+    ...time,
+    run: (argv, timeout) => runProcessWithCodeTimeout(argv, timeout, {}),
+    hostOf: local,
+    topology: async () => [],
+  });
+  const deps = join(outer, ".deps");
+  const of = await projects.of("local", 3, [deps, tree]);
+  expect([...of.values()].map((one) => one.path)).toEqual([deps, tree]);
+});
+
 test("one failed read keeps a recent answer, not an old one", async () => {
   let now = 100_000;
   let failing = false;

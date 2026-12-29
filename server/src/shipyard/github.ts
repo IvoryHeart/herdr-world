@@ -194,7 +194,7 @@ export async function readReleasedRepositories(
         .map(shipyardRepository);
       const fields = batch.map((repo, index) => {
         const [owner, name] = repo.split("/");
-        return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { releases(first: 10) { nodes { isDraft } } }`;
+        return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { releases(first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { isDraft } } }`;
       });
       const answer = await run(
         [

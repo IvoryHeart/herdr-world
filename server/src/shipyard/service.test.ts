@@ -171,7 +171,7 @@ function releasesOf(released: Set<string>, hidden = new Set<string>()) {
   let down = false;
   const run: RunProcess = async (argv, timeout) => {
     const query = argv.at(-1)!;
-    if (!query.includes("releases(first: 10)")) {
+    if (!query.includes("releases(first: 10,")) {
       const answer = await fixture.run(argv, timeout);
       if ([...released].some((repo) => query.includes(`repos/${repo}/`)))
         return answer;

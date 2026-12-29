@@ -369,7 +369,8 @@ function projectOfReading(path: string, reading?: FolderReading): WorldProject {
  * Reads one folder with read-only Git. The answer is lines: `missing`,
  * `no-git`, `unreadable`, or `checkout <top folder>` and `common <Git
  * folder>` with its `git remote -v` (a bare repository, or a folder whose
- * `.git` names one beside its worktrees, is its own top folder), or a `child <folder>` with its remotes
+ * `.git` names one beside its worktrees, is its own top folder; a worktree of
+ * the latter adds `main <that folder>`, once Git confirms it), or a `child <folder>` with its remotes
  * per repository directly inside, then `more <count>` past the limit.
  */
 function posixScript(path: string) {
@@ -379,7 +380,13 @@ if [ ! -d "$p" ]; then echo missing
 elif ! command -v git >/dev/null 2>&1; then echo no-git
 elif t=$(git -C "$p" rev-parse --show-toplevel 2>/dev/null); then
   printf 'checkout %s\n' "$t"
-  printf 'common %s\n' "$(git -C "$p" rev-parse --git-common-dir 2>/dev/null)"
+  c=$(git -C "$p" rev-parse --git-common-dir 2>/dev/null)
+  printf 'common %s\n' "$c"
+  m=\${c%/*}
+  case "$c" in
+  */.git) ;;
+  /*/*) [ "$(git -C "$m" rev-parse --git-common-dir 2>/dev/null)" != "$c" ] || printf 'main %s\n' "$m" ;;
+  esac
   git -C "$p" remote -v
 elif c=$(git -C "$p" rev-parse --git-common-dir 2>/dev/null); then
   printf 'checkout %s\ncommon %s\n' "$p" "$c"
@@ -419,7 +426,7 @@ function windowsScript(path: string) {
     "if (-not (Test-Path -LiteralPath $p -PathType Container)) { 'missing'; exit 0 }",
     "if (-not (Get-Command git)) { 'no-git'; exit 0 }",
     "$top = git -C $p rev-parse --show-toplevel 2>$null",
-    'if ($LASTEXITCODE -eq 0 -and $top) { "checkout $top"; "common $(git -C $p rev-parse --git-common-dir 2>$null)"; git -C $p remote -v 2>$null; exit 0 }',
+    'if ($LASTEXITCODE -eq 0 -and $top) { "checkout $top"; $c = git -C $p rev-parse --git-common-dir 2>$null; "common $c"; $m = $c -replace "/[^/]+$", ""; if ($c -match "^([A-Za-z]:)?/" -and $c -notmatch "/\\.git$" -and (git -C $m rev-parse --git-common-dir 2>$null) -eq $c) { "main $m" }; git -C $p remote -v 2>$null; exit 0 }',
     "$common = git -C $p rev-parse --git-common-dir 2>$null",
     'if ($LASTEXITCODE -eq 0 -and $common) { "checkout $p"; "common $common"; git -C $p remote -v 2>$null; exit 0 }',
     // Windows PowerShell may drop a program's errors under SilentlyContinue.
@@ -526,15 +533,17 @@ export function openFolders(
 export function parseFolderReading(output: string): FolderReading {
   const blocks: { word: string; path: string; lines: string[] }[] = [];
   let common = "";
+  let holder = "";
   let more = 0;
   for (const line of output.split(/\r?\n/u)) {
     if (line === "missing") return unresolved("folder_missing");
     if (line === "no-git") return unresolved("git_missing");
     if (line === "unreadable") return unresolved("unreadable");
     // Remotes separate their name with a tab, so none reads as one of these.
-    const match = line.match(/^(checkout|common|child|more) (.*)$/u);
+    const match = line.match(/^(checkout|common|main|child|more) (.*)$/u);
     if (!match) blocks.at(-1)?.lines.push(line);
     else if (match[1] === "common") common = match[2]!.trim();
+    else if (match[1] === "main") holder = match[2]!.trim();
     else if (match[1] === "more") more = Number(match[2]) || 0;
     else if (absolute(match[2]!.trim()))
       blocks.push({ word: match[1]!, path: match[2]!.trim(), lines: [] });
@@ -542,10 +551,12 @@ export function parseFolderReading(output: string): FolderReading {
   const own = blocks.find((block) => block.word === "checkout");
   if (own) {
     // A linked worktree belongs to its repository's main folder: the one
-    // that holds `.git`, or a bare repository kept as `.bare` or the like.
-    const main = absolute(common)
-      ? common.match(/^(.+)[\\/]\.[^\\/]+[\\/]?$/u)?.[1]
-      : undefined;
+    // that holds `.git`, whether that is the repository or names a bare one.
+    const main = absolute(holder)
+      ? holder
+      : absolute(common)
+        ? common.match(/^(.+)[\\/]\.git[\\/]?$/u)?.[1]
+        : undefined;
     const checkout = checkoutOf(main ?? own.path, own.lines);
     return {
       checkout,
