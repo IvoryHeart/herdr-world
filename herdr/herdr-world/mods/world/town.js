@@ -7,7 +7,7 @@ import { C, list, many, plural, shade } from "./colours.js";
 import { goTo } from "./desks.js";
 import { LS, town, townPlan } from "./facts.js";
 import { feed, got } from "./feeds.js";
-import { at, dot, framed, pixel } from "./kit.js";
+import { at, dot, framed, pixel, settingsLink } from "./kit.js";
 import { piers, SHIPYARD, shipOf, showOf } from "./shipyard.js";
 import { PULLS } from "./warehouse.js";
 
@@ -63,19 +63,32 @@ export function perHost(hosts, place) {
 const PLOT = 16;
 /** Room for a sign of two lines under its building. */
 const SIGN = 84;
-export const plotWidth = ({ picture }) => Math.max(picture[1] + PLOT, 188);
+/** A plot is as wide as its building, or its sign when that says much. */
+const plotWidth = ({ picture, line = "" }, scale) =>
+  Math.floor(Math.max(picture[1] + PLOT, line.length > 30 ? 264 : 188) * scale);
+/** The smallest the town is drawn to keep its longest row on one street. */
+const SMALLEST = 0.75;
 
 /**
  * World's plan with this window's buildings on it: each row's streets, as many
- * plots to a street as `width` holds, and the places along the edge. `lots`
+ * plots to a street as `width` holds, and the places along the edge. The whole
+ * town is drawn a little smaller when that keeps every row whole. `lots`
  * has the buildings of each place World names; one it does not know, or that
  * has none, takes no room. Without a plan they all share one row.
  */
 export function streets(plan, lots, width) {
   const of = (places) => list(places).flatMap((place) => lots[place] ?? []);
   const rows = plan?.rows ?? [{ places: Object.keys(lots) }];
-  const total = (all) => all.reduce((sum, one) => sum + plotWidth(one), 0);
+  const total = (all, by) =>
+    all.reduce((sum, one) => sum + plotWidth(one, by), 0);
+  const longest = Math.max(
+    1,
+    ...rows.map((row) => total([...of(row.places), ...of(row.right)], 1)),
+  );
+  const fit = Math.min(1, width / longest);
+  const scale = fit < SMALLEST ? 1 : fit;
   return {
+    scale,
     edge: of(plan?.edge),
     streets: rows.flatMap((row) => {
       const right = of(row.right);
@@ -83,8 +96,9 @@ export function streets(plan, lots, width) {
       const lines = [{ middle: [], right }];
       for (const lot of of(row.places)) {
         const last = lines.at(-1);
-        const room = width - total(last.right) - total(last.middle);
-        if (last.middle.length && plotWidth(lot) > room)
+        const room =
+          width - total(last.right, scale) - total(last.middle, scale);
+        if (last.middle.length && plotWidth(lot, scale) > room)
           lines.push({ middle: [lot], right: [] });
         else last.middle.push(lot);
       }
@@ -114,11 +128,11 @@ export class Town {
     return framed(page, { needs: [LS], feeds: this.feeds() }, () => {
       const plan = townPlan();
       const edged = list(plan?.edge).length > 0;
-      const { streets: lines, edge } = streets(
-        plan,
-        this.lots(town()),
-        this.width - (edged ? EDGE : 0),
-      );
+      const {
+        streets: lines,
+        edge,
+        scale,
+      } = streets(plan, this.lots(town()), this.width - (edged ? EDGE : 0));
       return v_flex()
         .id("town")
         .size_full()
@@ -139,7 +153,7 @@ export class Town {
               v_flex()
                 .flex_1()
                 .min_w(0)
-                .children(lines.map((line, k) => this.street(line, k))),
+                .children(lines.map((line, k) => this.street(line, k, scale))),
             )
             .when(edge.length > 0, (el) => el.child(this.sea(edge))),
         );
@@ -180,6 +194,7 @@ export class Town {
             .bg(condition === "snow" ? "#ffffffdd" : "#dbe9ff99"),
         );
     return box
+      .child(settingsLink("town").absolute().right(14).top(24))
       .child(at(dot(light === "night" ? "#f4ecd6" : "#ffd166", 34), 40, 14))
       .when(Boolean(words), (el) =>
         el.child(
@@ -283,7 +298,7 @@ export class Town {
   }
 
   /** One street: its row's plots in the middle, its right end, and the road. */
-  street({ middle, right }, k) {
+  street({ middle, right }, k, scale) {
     const green = (side) =>
       h_flex()
         .flex_1()
@@ -304,9 +319,9 @@ export class Town {
           .pt(16)
           .items_end()
           .child(green(0))
-          .children(middle.map((lot) => this.lot(lot)))
+          .children(middle.map((lot) => this.lot(lot, scale)))
           .child(green(1))
-          .children(right.map((lot) => this.lot(lot))),
+          .children(right.map((lot) => this.lot(lot, scale))),
       )
       .child(
         div()
@@ -355,7 +370,7 @@ export class Town {
             .bg("#7fb3d966"),
         ),
       )
-      .children(places.map((lot) => this.lot(lot)))
+      .children(places.map((lot) => this.lot(lot, 1)))
       .children(
         moored.map((one) =>
           v_flex()
@@ -388,10 +403,10 @@ export class Town {
   }
 
   /** A building on its plot, over its sign. */
-  lot(one) {
+  lot(one, scale) {
     const { id, key, name, line, picture, needs, dim, roof } = one;
     const [house, w, h] = picture;
-    const width = plotWidth(one);
+    const width = plotWidth(one, scale);
     return v_flex()
       .id(`lot-${key}`)
       .flex_none()
@@ -404,7 +419,9 @@ export class Town {
         goTo(id);
         cx.notify();
       })
-      .child(pixel(house, w, h, 1).when(Boolean(dim), (el) => el.opacity(0.55)))
+      .child(
+        pixel(house, w, h, scale).when(Boolean(dim), (el) => el.opacity(0.55)),
+      )
       .child(
         v_flex()
           .h(SIGN)

@@ -67,6 +67,7 @@ export class Shipyard {
     return hall(
       {
         name: "SHIPYARD",
+        place: "shipyard",
         wall: ["band-shipyard", 368, 40],
         ground: SEA,
         needs: [SHIPYARD],

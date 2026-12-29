@@ -20,6 +20,7 @@ export class Post {
     return hall(
       {
         name: "POST OFFICE",
+        place: "post",
         wall: ["band-post", 368, 40],
         ground: "#2a1f1b",
         needs: [LS],

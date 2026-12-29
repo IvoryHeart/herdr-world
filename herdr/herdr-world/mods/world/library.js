@@ -125,6 +125,7 @@ export class Library {
     return hall(
       {
         name: "LIBRARY",
+        place: "library",
         wall: ["band-library", 368, 40],
         needs: shelf ? [LS, booksOf(shelf)] : [LS],
         feeds: this.feeds(),

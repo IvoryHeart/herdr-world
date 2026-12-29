@@ -46,6 +46,7 @@ export class University {
     return hall(
       {
         name: "UNIVERSITY",
+        place: "university",
         wall: ["band-university", 368, 40],
         ground: "#2a2019",
         needs: [HARNESSES, PROFILES],

@@ -51,6 +51,9 @@ writes SVG, and a test fails when the pictures and Town differ.
 Answering questions, hiring, teaching, resuming, merging and settings open World.
 The view shows how many questions wait, not their text.
 
+Every building has a Settings link. The view names the building; World's own list
+(`shared/placeSettings.ts`) names the page, and a test checks that Settings has it.
+
 ## D7. The town's arrangement is World's
 
 Which places stand together, and in what order, was arithmetic spread over the

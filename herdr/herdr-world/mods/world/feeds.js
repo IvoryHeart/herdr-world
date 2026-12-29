@@ -7,6 +7,8 @@ import { dropped, site, world } from "./world.js";
 
 /** A read whose block went away never ends; after this long, start another. */
 const GIVE_UP_MS = 45_000;
+/** A window nobody can see asks again only when an answer is this old. */
+const HIDDEN_MS = 5 * 60_000;
 const LOADING = { kind: "loading", detail: "" };
 
 export const state = { example: false, revision: 0 };
@@ -60,11 +62,14 @@ export function reloaded() {
 
 /** Reads every feed that is due; `now` reads them all. */
 export function pull(cx, feeds, now = false) {
-  if (state.example || window()?.visible === false) return;
+  if (state.example) return;
+  const hidden = window()?.visible === false;
   for (const one of feeds) {
     const record = got(one);
     if (now) record.nextAt = 0;
     if (Date.now() < record.nextAt) continue;
+    const rests = record.whole && Date.now() - record.readAt < HIDDEN_MS;
+    if (hidden && !now && rests) continue;
     if (Date.now() - record.busySince < GIVE_UP_MS) continue;
     record.busySince = Date.now();
     cx.spawn(async (cx) => {
@@ -75,7 +80,8 @@ export function pull(cx, feeds, now = false) {
           Object.assign(record, { reply, problem: null, late: false });
           record.readAt = Date.now();
           // World answers at once while it is still reading its own source.
-          if (one.soon?.(reply)) every = Math.min(every, 6_000);
+          record.whole = !one.soon?.(reply);
+          if (!record.whole) every = Math.min(every, 6_000);
         } else if (record.reply && !record.late && problem.kind === "stopped") {
           // One missed answer keeps the building on screen, marked as old.
           record.late = true;

@@ -76,6 +76,7 @@ export class Center {
     return hall(
       {
         name: "CITY HALL",
+        place: "center",
         wall: ["band-center", 368, 40],
         ground: "#231d1a",
         needs: known || got(LS).problem ? [now] : [LS],

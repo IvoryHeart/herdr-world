@@ -1,6 +1,7 @@
 import { expect, mock, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { SETTINGS_PLACES } from "../shared/placeSettings";
 import { TOWN_PLAN } from "../shared/townPlan";
 import { defaultRoomColorFor } from "../shared/terminalColor";
 import { townCarpetFor, townHostTheme } from "../web/src/world/town/townPaint";
@@ -89,6 +90,7 @@ const app = {
     layout: string;
   }[],
   cores: "{}",
+  visible: true,
 };
 mock.module("gpui-kit", () => ({
   View: class {},
@@ -125,14 +127,14 @@ mock.module("herdr", () => ({
     if (name === "layout.select") app.layout.children[1].active = args.child;
   },
   terminals: () => app.terminals,
-  window: () => ({ visible: true }),
+  window: () => ({ visible: app.visible }),
 }));
 
 // Fixed order: the first import of the mod evaluates against the stand-ins.
 const load = (file: string) => import(join(MOD, file)) as Promise<any>;
 const office = await load("office-model.js");
 const look = await load("look.js");
-const { demoWorld } = await load("demo.js");
+const { demoReply, demoWorld } = await load("demo.js");
 const books = await load("library-model.js");
 const crates = await load("warehouse-model.js");
 const feeds = await load("feeds.js");
@@ -350,6 +352,35 @@ test("only the building on show reads World, and the sign always counts", async 
   expect(reads).toContain("memory");
 });
 
+test("a hidden window gets its first answers, then rests", async () => {
+  let asked = 0;
+  fresh("office", async (_program, args) => {
+    if (args[0] === "ls") asked += 1;
+    return ls();
+  });
+  app.visible = false;
+  const now = Date.now;
+  try {
+    const place = await block("office");
+    expect(place.text()).toContain("laptop");
+    const start = now();
+    Date.now = () => start + 60_000;
+    await place.tick();
+    expect(asked).toBe(1);
+    Date.now = () => start + 6 * 60_000;
+    await place.tick();
+    expect(asked).toBe(2);
+    // In sight again, it reads as often as before.
+    app.visible = true;
+    Date.now = () => start + 7 * 60_000;
+    await place.tick();
+    expect(asked).toBe(3);
+  } finally {
+    Date.now = now;
+    app.visible = true;
+  }
+});
+
 test("without World here, a connected machine's World is asked through Herdr", async () => {
   const asked: [string | null, string][] = [];
   fresh("town", async (program, args, on) => {
@@ -414,6 +445,27 @@ test.each(["--version", "ls"])(
     expect(find(sign.draw(), "count-b-blocked")).toBeDefined();
   },
 );
+
+test("every building leads to its own page of World's settings", async () => {
+  for (const place of PLACES) {
+    const asked: string[] = [];
+    fresh(place, async (_program, args) => {
+      if (args[0] !== "open")
+        return said({ ok: true, ...demoReply(args, NOW) });
+      asked.push(args.slice(1, 3).join(" "));
+      return said({
+        ok: true,
+        result: { link: "http://localhost:8787/?setting=example" },
+      });
+    });
+    const one = await block(place);
+    const id = place === "office" ? "hosts" : place;
+    expect(SETTINGS_PLACES as string[]).toContain(id);
+    await one.click(`settings-${id}`);
+    expect(asked).toEqual([`settings ${id}`]);
+    expect(one.opened).toEqual(["http://localhost:8787/?setting=example"]);
+  }
+});
 
 test("a chosen World is never swapped for another", async () => {
   fresh("town", async (_program, _args, on) => {
@@ -675,6 +727,9 @@ test("the town stands where World's plan puts it, whatever the plan says", () =>
     ["apartments", ""],
     "shipyard",
   ]);
+  // A little too narrow, the town is drawn smaller and no row breaks.
+  expect(ids(TOWN_PLAN, 1000)).toEqual(ids(TOWN_PLAN, 1400));
+  expect(streets(TOWN_PLAN, lots, 1000).scale).toBeLessThan(1);
   // A narrow window breaks a row where it must, and keeps its order.
   expect(ids(TOWN_PLAN, 700)).toEqual([
     ["post center", "warehouse"],

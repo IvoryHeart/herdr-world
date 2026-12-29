@@ -8,6 +8,7 @@
 - [x] Read World on a connected machine, checked with two isolated cores.
 - [x] Say plainly when World is missing, stopped, too old or out of reach.
 - [x] Keep the town's arrangement in one shared list, lay browser Town out by it, publish it in `ls` and stand the view's buildings by it.
+- [x] Give every building a link to its page of World's Settings, with `open settings <place>` owning which page that is.
 - [x] Update the integration guide, the README, the recipe and the capability notes.
 
 ## Acceptance

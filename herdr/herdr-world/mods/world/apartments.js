@@ -65,6 +65,7 @@ export class Apartments {
     return hall(
       {
         name: "APARTMENTS",
+        place: "apartments",
         wall: ["band-apartments", 368, 40],
         ground: "#2b211a",
         needs: [RESIDENTS],

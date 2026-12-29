@@ -251,6 +251,23 @@ test("a Library entry resolves on its host: the caller's first, else every curre
   ).toMatchObject({ connection_id: "beta" });
 });
 
+test("a place's settings resolve by World's name for the place", async () => {
+  const target = await open({ kind: "settings", id: "Observatory" });
+  expect(target).toEqual({
+    kind: "settings",
+    place: "observatory",
+    label: "for the observatory",
+  });
+  expect(isWorldOpenTarget(target)).toBe(true);
+  expect(worldOpenLink("http://localhost:8787/", target)).toBe(
+    "http://localhost:8787/?setting=integrations.agents",
+  );
+  expect((await failure(open({ kind: "settings", id: "cellar" }))).code).toBe(
+    "not_found",
+  );
+  expect(isWorldOpenTarget({ ...target, place: "cellar" })).toBe(false);
+});
+
 test("a view resolves by its name", async () => {
   expect(await open({ kind: "view", id: "Board" })).toEqual({
     kind: "view",

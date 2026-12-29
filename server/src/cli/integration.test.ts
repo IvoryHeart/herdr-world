@@ -335,10 +335,11 @@ test("skill guide changes require a version bump", () => {
     13: "21da77cc794b7f7aecc06cde95f724a816c01cfb14a0017b125e8acdac4f440e",
     14: "e0282c8359294c8a2dfb60c73c7438e053b5b7979e5d43bd15d3413ede2e4dcd",
     15: "a79402d151667c314419168a24f37d229d313d78a89e0ab053593b2b4bff5215",
+    16: "67d138f9ac86467da2ae40b03aed1c6a47c907c5b01282615139457c316a286e",
   };
   expect(createHash("sha256").update(WORLD_SKILL).digest("hex")).toBe(
     digests[WORLD_SKILL_VERSION]!,
-  ); // Version 15 (#1837): sharing makes a copy the owner can open where a
+  ); // Version 16: open settings <place>. Version 15 (#1837): sharing makes a copy the owner can open where a
   // path doesn't reach, from a Herdr pane or a herdr-core terminal alike.
   expect(WORLD_SKILL).not.toContain("only text");
   expect(WORLD_SKILL).toContain("World keeps a temporary copy");

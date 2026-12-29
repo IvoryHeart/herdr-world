@@ -3,9 +3,9 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { C, span } from "./colours.js";
-import { got, pull, setExample } from "./feeds.js";
+import { got, pull, setExample, state } from "./feeds.js";
 import { lookOf } from "./look.js";
-import { notice, strip } from "./world.js";
+import { notice, openInWorld, strip } from "./world.js";
 
 export const art = (name) => `mods/world/art/${name}.svg`;
 /** One of Town's pixels is this many of the window's. */
@@ -61,11 +61,32 @@ const sign = (name) =>
     .font_semibold()
     .child(name);
 
+/** The way to World's settings for a place, by World's name for it. */
+export const settingsLink = (place) =>
+  div()
+    .id(`settings-${place}`)
+    .px(10)
+    .py(4)
+    .rounded(3)
+    .cursor_pointer()
+    .bg("#17120ecc")
+    .text_size(12)
+    .text_color(C.cream)
+    .hover((s) => s.bg(C.wood).text_color(C.gold))
+    .tooltip("Open World's settings for this place in your browser")
+    .on_click((_event, cx) => {
+      if (!state.example) openInWorld(["settings", place], cx);
+    })
+    .child("Settings");
+
 /**
  * A building's inside: its wall with its name, then what `body` draws once
  * every feed in `needs` has an answer; else what is wrong and what to do.
  */
-export function hall({ name, wall, needs, ground = "#17120e", feeds }, body) {
+export function hall(
+  { name, place, wall, needs, ground = "#17120e", feeds },
+  body,
+) {
   const [picture, w, h] = wall;
   const page = v_flex()
     .size_full()
@@ -89,7 +110,8 @@ export function hall({ name, wall, needs, ground = "#17120e", feeds }, body) {
             .bottom(10)
             .justify_center()
             .child(sign(name)),
-        ),
+        )
+        .child(settingsLink(place).absolute().right(14).bottom(12)),
     );
   return framed(page, { needs, feeds }, body);
 }

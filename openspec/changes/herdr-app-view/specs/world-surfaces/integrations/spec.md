@@ -29,6 +29,11 @@ World SHALL ship a view for the Herdr desktop app that shows World's town, Offic
 - **WHEN** World is missing, stopped, out of reach or too old for a building's command
 - **THEN** the view says which and what to do, starts nothing by itself, and buildings whose commands work keep working
 
+#### Scenario: Change a setting
+
+- **WHEN** the person presses Settings in a building
+- **THEN** World's Settings opens in the browser at the page World names for that building, and the view itself changes and stores no setting
+
 #### Scenario: Questions wait
 
 - **WHEN** questions wait for the owner

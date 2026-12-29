@@ -23,7 +23,7 @@ const PLACES = [
   ["center", "City hall"],
 ];
 /** Below this the counts lose their words, and then the tabs scroll. */
-const WIDE = 1240;
+const WIDE = 1500;
 
 export class Sign {
   always = true;

@@ -8,6 +8,7 @@ import {
   type WorldOpenTarget,
   type WorldOpenView,
 } from "../../../../shared/worldOpen";
+import { SETTINGS_PLACES } from "../../../../shared/placeSettings";
 import type { CliActor, LedgerAsk } from "../../world/world-ledger";
 import type { WorldSnapshotResult } from "../../world/snapshot";
 import { CliError } from "../../world/world-cli-errors";
@@ -98,6 +99,15 @@ export async function resolveOpen(
         `No view "${id}". Views: ${WORLD_OPEN_VIEWS.join(", ")}`,
       );
     return { kind, view: view as WorldOpenView, label: viewLabel(view) };
+  }
+  if (kind === "settings") {
+    const place = SETTINGS_PLACES.find((name) => same(name, id));
+    if (!place)
+      throw new CliError(
+        "not_found",
+        `No place "${id}". Places: ${SETTINGS_PLACES.join(", ")}`,
+      );
+    return { kind, place, label: `for the ${place}` };
   }
   if (kind === "question") {
     const ask = sources.ask(id);

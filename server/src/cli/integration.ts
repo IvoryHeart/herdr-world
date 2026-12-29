@@ -38,7 +38,7 @@ import {
 } from "./integration-herdr-app";
 import { setIntegrationDisabled } from "./integration-preferences";
 
-export const WORLD_SKILL_VERSION = 15;
+export const WORLD_SKILL_VERSION = 16;
 
 function stat(path: string) {
   try {

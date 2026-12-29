@@ -7,7 +7,16 @@ import { h_flex, v_flex } from "gpui-base";
 import { C, shade, span } from "./colours.js";
 import { closeDesk, isHere, openDesk, openRoom, opened } from "./desks.js";
 import { LS, harness, town } from "./facts.js";
-import { S, across, art, at, framed, person, pixel } from "./kit.js";
+import {
+  S,
+  across,
+  art,
+  at,
+  framed,
+  person,
+  pixel,
+  settingsLink,
+} from "./kit.js";
 import { openInWorld } from "./world.js";
 
 const VISITOR = 84;
@@ -59,6 +68,13 @@ export class Office {
         .overflow_y_scrollbar()
         .p(14)
         .gap(18)
+        .child(
+          h_flex()
+            .flex_none()
+            .w_full()
+            .justify_end()
+            .child(settingsLink("hosts")),
+        )
         .children(town().hosts.map((host) => this.building(host))),
     );
   }

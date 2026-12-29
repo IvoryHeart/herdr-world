@@ -32,6 +32,7 @@ export class Warehouse {
     return hall(
       {
         name: "WAREHOUSE",
+        place: "warehouse",
         wall: ["band-warehouse", 460, 44],
         ground: "#2b2228",
         needs: [PULLS, SHIPYARD],

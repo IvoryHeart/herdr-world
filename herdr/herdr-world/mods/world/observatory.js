@@ -52,6 +52,7 @@ export class Observatory {
     return hall(
       {
         name: "OBSERVATORY",
+        place: "observatory",
         wall: ["band-observatory", 368, 40],
         ground: "#10162c",
         needs: [USAGE],

@@ -16,7 +16,7 @@ it comes from
 - **Sign**, across the top, 52 px, `#3a2f2b`: World's ram mark in gold `#ffd166`; a
   tab per building (the one showing is gold); on the right "3 for you", "3 working"
   and "3 finished", each with Town's speech bubble; which computer's World this is,
-  when there is a choice; **Open in browser**. Under 1240 px the counts lose their
+  when there is a choice; **Open in browser**. Under 1500 px the counts lose their
   words, and then the tabs scroll.
 - **Town:** the sky by the hour and the weather, then grass and streets with World's
   buildings where World's own Town has them. World sends the arrangement (`town` in
@@ -24,8 +24,9 @@ it comes from
   right edge. Today that is Post office, City hall, University, Library and
   Observatory with the Warehouse at the right end; the machines' offices in the
   middle of the second row; Apartments below; and the Shipyard's sea, 216 px, down
-  the right side, with the newest ship of up to four repositories. A row too long
-  for the window goes on in a second street, in the same order. Each building has a
+  the right side, with the newest ship of up to four repositories. When
+  a row is a little too long the whole town is drawn smaller, down to three
+  quarters; longer than that, it goes on in a second street, in the same order. Each building has a
   wooden sign with its name, what is in it, and "!3" in orange when something there
   needs you. Offices wear their machine's color.
 - **Office:** one building per machine, below each other.
@@ -77,6 +78,8 @@ it comes from
   agents) in place of the open ones, up to six.
 - **Close** puts a desk away; the terminal keeps running. A desk whose terminal has
   ended puts itself away.
+- **Settings**, at the top right of every building, opens World's own settings page for
+  it in the browser. World chooses the page; nothing is set or kept here.
 - **Questions** are read and answered in World: this window has the number and a
   button, not the questions.
 - **Hiring, teaching, resuming and merging** are World's too: a button opens it.
