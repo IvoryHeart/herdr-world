@@ -363,8 +363,9 @@ export async function collectHarnessUsage(
     }
     return buffer;
   };
+  const sampleSize = 4096;
   const samples = async (handle: Fs.FileHandle, offset: number) => {
-    const length = Math.min(offset, 4096);
+    const length = Math.min(offset, sampleSize);
     return {
       head: hash((await readAt(handle, 0, length)).toString("base64")),
       tail: hash(
@@ -507,7 +508,12 @@ export async function collectHarnessUsage(
           ? id
           : null;
       };
-      const scan = async (consume: (record: any) => boolean, from: number) => {
+      let streamed: { head: string; tail: string } | undefined;
+      const scan = async (
+        consume: (record: any) => boolean,
+        from: number,
+        numeric = false,
+      ) => {
         let stopped = false,
           position = from,
           committed = from,
@@ -577,6 +583,26 @@ export async function collectHarnessUsage(
               tail: false,
             };
           }
+          // A slow remote read can consume the remaining time. Build the
+          // continuity samples as records commit, without a seek at the end.
+          // Only digests survive this scan. Overlap covers a short append.
+          const streaming = numeric && ports.streamSamples;
+          const overlap = streaming ? Math.min(from, sampleSize) : 0;
+          let tail: Buffer = overlap
+            ? await readAt(handle, from - overlap, overlap)
+            : Buffer.alloc(0);
+          let head = tail;
+          const capture = (consumed: Buffer) => {
+            if (head.length < sampleSize)
+              head = Buffer.concat([
+                head,
+                consumed.subarray(0, sampleSize - head.length),
+              ]);
+            tail =
+              consumed.length >= sampleSize
+                ? consumed.subarray(-sampleSize)
+                : Buffer.concat([tail, consumed]).subarray(-sampleSize);
+          };
           const buffer = Buffer.alloc(64 * 1024);
           while (!stopped && position < file.size) {
             if (
@@ -603,6 +629,7 @@ export async function collectHarnessUsage(
             fileBytes += bytesRead;
             bytes += bytesRead;
             pending = Buffer.concat([pending, buffer.subarray(0, bytesRead)]);
+            const chunk = pending;
             let end;
             while (!stopped && (end = pending.indexOf(10)) >= 0) {
               const boundary = position - pending.length + end + 1;
@@ -621,6 +648,20 @@ export async function collectHarnessUsage(
               permanent = true;
               committed = position;
             }
+            if (streaming && chunk.length > pending.length)
+              capture(chunk.subarray(0, chunk.length - pending.length));
+          }
+          if (streaming) {
+            // A skipped oversized line advances to position. A normal
+            // unfinished line resumes at the last complete record.
+            if (skipping && pending.length) capture(pending);
+            streamed = {
+              head:
+                from >= sampleSize
+                  ? cursor.head
+                  : hash(head.toString("base64")),
+              tail: hash(tail.toString("base64")),
+            };
           }
           return {
             offset: skipping ? position : committed,
@@ -679,16 +720,20 @@ export async function collectHarnessUsage(
         }
         if (!unchanged || !old || newSession) {
           session.reader.context(cursor.model);
-          const next = await scan((record) => {
-            const id = identity(record);
-            if (id && hash(`${file.harness}\0${id}`) !== cursor.session) {
-              permanent = true;
-              identityComplete = false;
-              return false;
-            }
-            session.reader.accept(record);
-            return true;
-          }, cursor.offset);
+          const next = await scan(
+            (record) => {
+              const id = identity(record);
+              if (id && hash(`${file.harness}\0${id}`) !== cursor.session) {
+                permanent = true;
+                identityComplete = false;
+                return false;
+              }
+              session.reader.accept(record);
+              return true;
+            },
+            cursor.offset,
+            true,
+          );
           cursor.offset = next.offset;
           cursor.complete = next.complete;
           cursor.skip = next.skip;
@@ -704,7 +749,10 @@ export async function collectHarnessUsage(
       cursor.mtime = file.mtime;
       cursor.identity = file.identity;
       if (!unchanged && !metadataOnly && cursor.offset > 0 && handle)
-        Object.assign(cursor, await samples(handle, cursor.offset));
+        Object.assign(
+          cursor,
+          streamed ?? (await samples(handle, cursor.offset)),
+        );
       cursor.verified_day = day;
       cache.files.set(key, cursor);
       const session = cache.sessions.get(cursor.session);

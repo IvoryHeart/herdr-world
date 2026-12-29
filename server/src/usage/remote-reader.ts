@@ -107,6 +107,7 @@ export class RemoteUsageReader {
           account: (harness, root, now) =>
             readAccountLimits(harness, root, account, now),
           prepare: fs.prepare,
+          streamSamples: true,
           statusLine: false,
         },
         cache,

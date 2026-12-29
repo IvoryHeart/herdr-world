@@ -55,6 +55,8 @@ export type CollectorPorts = {
   resolve?(path: string): string;
   hash(value: string): string;
   clock?(): number;
+  /** Fingerprint parsed JSONL bytes in flight when seeking costs a remote read. */
+  streamSamples?: boolean;
   decompress?(value: Uint8Array): Uint8Array | Promise<Uint8Array>;
   /**
    * Called once with the resolved log roots before they are walked: a

@@ -102,7 +102,13 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
   proof under Bun and Node)
 - Remote hosts (#1734): `server/src/usage/remote-reader.ts` runs the collector
   and account read in World, with World's own parser cache per runtime
-  generation and the status-line cache off (`statusLine: false`);
+  generation and the status-line cache off (`statusLine: false`).
+  For remote JSONL logs, `server/src/usage/collector.ts` fingerprints the
+  start and last committed bytes while parsing. Saving the partial count at
+  the deadline needs no extra host read. The next pass reads up to 4 KiB of
+  overlap before continuing at the next record. A changed log still needs
+  matching samples before an append can reuse the count. The slow-read and
+  rewrite cases in `server/src/usage/collector.test.ts` cover this.
   `server/src/usage/host-fs.ts` is the host file port (`coreUsageHost`:
   `machine.exec` argv and `file.read`; `commandUsageHost`: one quoted `sh`
   command per fact over the TUI connection's SSH; one `find … -exec stat`
