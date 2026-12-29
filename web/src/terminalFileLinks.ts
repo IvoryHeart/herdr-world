@@ -86,16 +86,30 @@ export function findTerminalFileLinkCandidates(
   return candidates;
 }
 
+/** Where a terminal's relative paths may be relative to (#1875). */
+export type TerminalFileScope = SourceFileFolders & {
+  /**
+   * The workspace checkout `file.resolve` and Files read under. Candidates
+   * inside it stay checkout-relative, so the existence check applies the same
+   * canonical-path confinement as the read that opens the winner.
+   */
+  root?: string;
+};
+
 /**
  * A relative terminal path resolves like an agent's Chat link (#1875): under
  * the pane's folder, that folder's repository root, then the pane's starting
  * folder, and last under the workspace root as before. Each path maps to the
- * first candidate that exists. `resolve` answers at most
+ * first candidate that exists. A candidate inside the checkout is asked as a
+ * checkout-relative path, never as an absolute one: an absolute path would skip
+ * the checkout confinement that opening it applies, so an escaping candidate
+ * could win over a valid later one. Without a known checkout only the
+ * workspace-root path is tried. `resolve` answers at most
  * MAX_CANDIDATES_PER_LINE paths per call with the existing ones.
  */
 export async function resolveTerminalFileCandidates(
   paths: readonly string[],
-  folders: SourceFileFolders,
+  scope: TerminalFileScope,
   resolve: (candidates: string[]) => Promise<Map<string, string>>,
 ): Promise<Map<string, string>> {
   const lookup = async (asked: readonly string[]) => {
@@ -107,13 +121,15 @@ export async function resolveTerminalFileCandidates(
     }
     return found;
   };
-  const bases = paths.some((path) => !ABSOLUTE_PATH_RE.test(path))
-    ? await sourceFileBases(
-        undefined,
-        folders,
-        async (asked) => new Set((await lookup(asked)).keys()),
-      )
-    : [];
+  const root = scope.root?.trim() || undefined;
+  const bases =
+    root && paths.some((path) => !ABSOLUTE_PATH_RE.test(path))
+      ? await sourceFileBases(
+          root,
+          scope,
+          async (asked) => new Set((await lookup(asked)).keys()),
+        )
+      : [];
   const tries = new Map(
     paths.map((path) => [
       path,
@@ -121,7 +137,7 @@ export async function resolveTerminalFileCandidates(
         ? [path]
         : [
             ...new Set([
-              ...sourceFileCandidates(undefined, { path }, bases).map(
+              ...sourceFileCandidates(root, { path }, bases).map(
                 (file) => file.path,
               ),
               path,

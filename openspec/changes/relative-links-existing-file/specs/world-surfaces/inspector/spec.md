@@ -34,6 +34,7 @@ Chat, Ranger and terminal local file links SHALL open Inspector Files at the ref
 - **WHEN** an agent's message or terminal output has a relative file reference and its folder is known (the message's recorded folder, or the terminal pane's folder)
 - **THEN** the reference opens the first file that exists on that agent's host and connection under, in order: that folder, its repository root (the nearest folder at or above it holding `.git`), then the agent's starting folder when it differs; the terminal tries its workspace root last, as before
 - **AND** the same shared resolver decides this for Chat, History, the Inspector conversation and terminal link detection
+- **AND** a candidate inside the checkout is checked as a checkout-relative path, under the same canonical-path confinement as the read that opens it, so a candidate that escapes the checkout is skipped and the next candidate can win
 - **AND** existence checks are read-only and bounded (at most 16 repository markers and one candidate per base for a link) on the originating connection and runtime generation, and a late answer from a replaced binding is discarded
 - **AND** when no candidate exists, Files says “File not found” with the requested path and each place looked, and no missing file is read; the terminal shows no link
 - **AND** a message with no known folder stays unavailable; no other folder replaces it

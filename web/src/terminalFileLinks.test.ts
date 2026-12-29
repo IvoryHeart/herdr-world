@@ -1,4 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  readLocalFile,
+  resolveLocalFilePaths,
+} from "../../server/src/workspace/local-files";
 import {
   findTerminalFileLinkCandidates,
   MAX_CANDIDATES_PER_LINE,
@@ -7,12 +14,14 @@ import {
 } from "./terminalFileLinks";
 
 test("terminal paths resolve through the shared link resolver (#1875)", async () => {
+  // The workspace checkout is /project; the agent works in its repository.
   const existing = new Set([
-    "/project/repo/.git",
-    "/project/repo/.agents/notes/design.md",
-    "/project/repo/.agents/notes/local.md",
+    "repo/.git",
+    "repo/.agents/notes/design.md",
+    "repo/.agents/notes/local.md",
     "workspace-only.md",
     "/tmp/report.txt",
+    "/elsewhere/started.md",
   ]);
   const batches: string[][] = [];
   const resolve = async (candidates: string[]) => {
@@ -29,37 +38,93 @@ test("terminal paths resolve through the shared link resolver (#1875)", async ()
       ".agents/notes/design.md",
       "local.md",
       "workspace-only.md",
+      "started.md",
       "gone.md",
       "/tmp/report.txt",
     ],
-    { cwd: "/project/repo/.agents/notes", startCwd: "/project/repo" },
+    {
+      root: "/project",
+      cwd: "/project/repo/.agents/notes",
+      startCwd: "/elsewhere",
+    },
     resolve,
   );
   expect(Object.fromEntries(resolved)).toEqual({
     // Repository root, not the pane folder joined twice.
-    ".agents/notes/design.md": "/project/repo/.agents/notes/design.md",
+    ".agents/notes/design.md": "repo/.agents/notes/design.md",
     // The pane folder first.
-    "local.md": "/project/repo/.agents/notes/local.md",
+    "local.md": "repo/.agents/notes/local.md",
     // The workspace root stays the last fallback.
     "workspace-only.md": "workspace-only.md",
+    // A starting folder outside the checkout keeps its absolute path, as an
+    // absolute path printed in the terminal would.
+    "started.md": "/elsewhere/started.md",
     "/tmp/report.txt": "/tmp/report.txt",
   });
+  // Candidates inside the checkout are asked checkout-relative, never absolute.
+  expect(batches.flat().filter((path) => path.startsWith("/project/"))).toEqual(
+    [],
+  );
   // Only absolute paths: no repository lookup at all.
   batches.length = 0;
   await resolveTerminalFileCandidates(
     ["/tmp/report.txt"],
-    { cwd: "/project/repo" },
+    { root: "/project", cwd: "/project/repo" },
     resolve,
   );
   expect(batches).toEqual([["/tmp/report.txt"]]);
-  // No pane folder: the workspace root as before.
-  batches.length = 0;
-  expect(
-    Object.fromEntries(
-      await resolveTerminalFileCandidates(["workspace-only.md"], {}, resolve),
-    ),
-  ).toEqual({ "workspace-only.md": "workspace-only.md" });
-  expect(batches).toEqual([["workspace-only.md"]]);
+  // No pane folder, or no known checkout: the workspace root as before.
+  for (const scope of [
+    { root: "/project" },
+    { cwd: "/project/repo/.agents/notes" },
+  ]) {
+    batches.length = 0;
+    expect(
+      Object.fromEntries(
+        await resolveTerminalFileCandidates(
+          ["workspace-only.md"],
+          scope,
+          resolve,
+        ),
+      ),
+    ).toEqual({ "workspace-only.md": "workspace-only.md" });
+    expect(batches).toEqual([["workspace-only.md"]]);
+  }
+});
+
+test("a terminal candidate that escapes the checkout never wins over a valid one (#1875)", async () => {
+  const base = await mkdtemp(join(tmpdir(), "terminal-links-"));
+  try {
+    const root = join(base, "repo");
+    const outside = join(base, "outside");
+    await mkdir(join(root, ".git"), { recursive: true });
+    await mkdir(join(root, "src"), { recursive: true });
+    await mkdir(join(root, "escape"), { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await writeFile(join(outside, "report.ts"), "outside\n");
+    await writeFile(join(root, "escape", "report.ts"), "inside\n");
+    // The pane folder's `escape` leaves the checkout.
+    await symlink(outside, join(root, "src", "escape"));
+    const resolved = await resolveTerminalFileCandidates(
+      ["escape/report.ts"],
+      { root, cwd: join(root, "src"), startCwd: root },
+      async (candidates) => {
+        const found = await resolveLocalFilePaths(root, candidates);
+        return new Map(found.map((path) => [path, path]));
+      },
+    );
+    const path = resolved.get("escape/report.ts");
+    // The repository fallback wins, and the opening read admits it.
+    expect(path).toBe("escape/report.ts");
+    const preview = await readLocalFile(root, path!);
+    expect(preview.text).toBe("inside\n");
+    // The rejected candidate really is inadmissible for that read.
+    await expect(readLocalFile(root, "src/escape/report.ts")).rejects.toThrow(
+      "file explorer path escaped the workspace checkout",
+    );
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
 });
 
 describe("terminal file links", () => {

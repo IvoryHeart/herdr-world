@@ -499,9 +499,16 @@ export function useTerminalViewSession(ctx: TerminalViewSessionScope) {
     async (paths: string[]) => {
       const workspaceId = previewWorkspaceIdRef.current;
       if (!workspaceId) return new Map<string, string>();
+      // The checkout `file.resolve` reads under (the server's checkoutPath).
+      const workspace = applicationStore
+        .getConnection(connectionClient.connectionId)
+        .workspaces.find((item) => item.workspace_id === workspaceId);
       const resolved = await resolveTerminalFileCandidates(
         paths,
-        paneFoldersRef.current,
+        {
+          ...paneFoldersRef.current,
+          root: workspace?.worktree?.checkout_path || workspace?.cwd,
+        },
         (candidates) =>
           terminalFileResolutionCache.resolve(
             connectionScopeKey,
