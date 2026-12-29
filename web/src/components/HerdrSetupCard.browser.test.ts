@@ -54,7 +54,13 @@ for (const backend of ["chrome", "webkit"] as const) {
           // Never connect tests to the user's existing Chrome session.
           backend:
             backend === "chrome"
-              ? { type: "chrome", path: chrome!, url: false }
+              ? {
+                  type: "chrome",
+                  path: chrome!,
+                  url: false,
+                  // Match the shared launcher so a desktop keyring cannot stall navigation.
+                  argv: ["--password-store=basic"],
+                }
               : "webkit",
           // Keep Chrome's profile inside the directory removed in finally.
           // Bun's ephemeral store otherwise leaves a separate .bun-chrome cache.
