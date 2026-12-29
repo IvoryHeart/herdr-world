@@ -323,10 +323,12 @@ city, reception, room/table and Town boards, including compact phone signs.
   and never another connection's numbers.
 - **Stale** means old counts were excluded. **Partial** means a source was
   incomplete or a read was cut short. Hover or focus **Hosts**
-  on City expenses to see each host's figures for Today or 7 days and one
-  line per notice. Click or tap to keep the panel open. **Updating** means
-  a host read is in progress. **Missing** means World has no current data.
-  **Unlinked** shows the tokens already counted without a known agent or room.
+  on City expenses to see one row per computer for Today or 7 days.
+  Each row uses Town's host name and combines usage across its connections.
+  Click or tap to keep the panel open. **Updating** means a host read is in
+  progress. **Missing** means World has no current data for that computer.
+  The total includes tokens **not tied to an agent** or room and entries
+  hidden from the detail list.
 - A null cost stays null: "no price table" when no counted row has a table
   version, otherwise "some models unpriced".
 - After collection, a host with no available or partial source reads "no data", and the city

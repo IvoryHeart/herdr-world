@@ -16,6 +16,9 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
   `world.usage.get` through it in `web/src/world/town/townPlaceUsage.ts`, with no
   cache of their own)
 - `server/src/usage/analytics.ts`
+- `shared/usageComputers.ts` combines the usage service's deduplicated
+  rollups by published host for Town and Board. It sums current readings
+  before rounding and keeps a missing price unknown for the whole computer.
 - `shared/usageDerived.ts`, `shared/usageDerived.test.ts`: what World derives
   once from the read for every view and the CLI (`usageDerive` in
   `analytics.ts`, before rows are clipped): each limit window's pace

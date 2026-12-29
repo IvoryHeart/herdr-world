@@ -6,7 +6,6 @@ import {
   PopoverTrigger,
 } from "../../components/ui/popover";
 import { formatOfficeUsage } from "../officeObservability";
-import { useHostGrouping } from "../useHostGroups";
 import { TOWN_TILE as T } from "./townLayout";
 import { TOWN_CITY_BOARD_GAP, type TownCenterLot } from "./townCenter";
 import {
@@ -16,7 +15,7 @@ import {
 } from "./townPlaceUsage";
 import {
   TOWN_WINDOW_LABEL,
-  townCityExpenses,
+  useCityExpenses,
   townCoverageCaveats,
   townExpenseText,
   townExpenseHosts,
@@ -134,8 +133,8 @@ export function TownCityBillboard({
 }) {
   const [span, setSpan] = useState<TownUsageWindow>("today");
   const state = useTownExpensesUsage(stores(span));
-  const expenses = townCityExpenses(state);
-  const hosts = townExpenseHosts(state, useHostGrouping());
+  const { expenses, computers } = useCityExpenses(state);
+  const hosts = townExpenseHosts(computers);
   return (
     <Board
       label="City expenses"

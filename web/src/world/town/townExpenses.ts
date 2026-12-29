@@ -6,9 +6,13 @@ import type {
   WorldUsageSnapshot,
 } from "../../../../shared/usage";
 import { formatOfficeUsage } from "../officeObservability";
-import type { HostGrouping } from "../../../../shared/hostGrouping";
 import {
-  townHostHasData,
+  usageComputers,
+  usageConnectionState,
+  usageGeneration,
+} from "../../../../shared/usageComputers";
+import { useHostGrouping } from "../useHostGroups";
+import {
   townHostPartial,
   townUsageCounted,
   townUsagePrice,
@@ -132,8 +136,28 @@ function entityFigure(entities: readonly UsageEntity[]): TownExpenseTotal {
   };
 }
 
-const hostKey = (connectionId: string, generation: number) =>
-  JSON.stringify([connectionId, generation]);
+type UsageComputers = ReturnType<typeof usageComputers>;
+
+/** A single reception desk, or a usage read before the host list arrives. */
+function connectionCoverage(
+  snapshot: WorldUsageSnapshot,
+  sources: WorldUsageSnapshot["sources"],
+) {
+  const states = new Map<string, ReturnType<typeof usageConnectionState>>();
+  for (const {
+    connection_id: id,
+    connection_generation: generation,
+  } of sources) {
+    const key = JSON.stringify([id, generation]);
+    if (!states.has(key))
+      states.set(key, usageConnectionState(snapshot, id, generation));
+  }
+  return [...states.values()].map((state) => ({
+    loading: state === "loading",
+    missing: state === "no-data",
+    partial: false,
+  }));
+}
 
 function coverage(
   snapshot: WorldUsageSnapshot,
@@ -141,23 +165,19 @@ function coverage(
     connection_id: string;
     connection_generation: number;
   }) => boolean,
+  computers?: UsageComputers,
 ): TownExpenseCoverage {
   const sources = snapshot.sources.filter(owns);
   const entities = snapshot.entities.filter(owns);
-  const hosts = new Set(
-    sources.map((s) => hostKey(s.connection_id, s.connection_generation)),
-  );
-  let noDataHosts = 0,
-    refreshingHosts = 0;
-  for (const key of hosts) {
-    const [connectionId, generation] = JSON.parse(key) as [string, number];
-    if (townHostHasData(snapshot, connectionId, generation)) continue;
-    if (hostRefreshing(snapshot, connectionId, generation)) refreshingHosts++;
-    else noDataHosts++;
-  }
+  const hosts = computers?.length
+    ? computers
+    : connectionCoverage(snapshot, sources);
+  const noDataHosts = hosts.filter((row) => row.missing).length;
+  const refreshingHosts = hosts.filter((row) => row.loading).length;
   return {
     partial:
       snapshot.truncated ||
+      hosts.some((row) => row.partial) ||
       sources.some((s) => s.state === "partial") ||
       entities.some((e) => e.state === "partial"),
     stale:
@@ -180,8 +200,11 @@ const waiting = (state: TownCurrentUsage): Waiting | null => {
   return { status: "loading" };
 };
 
-/** The whole World's expenses, for the city billboard. */
-export function townCityExpenses(state: TownCurrentUsage): TownCityExpenses {
+/** @internal Pure city totals for useCityExpenses and its fixture checks. */
+export function townCityExpenses(
+  state: TownCurrentUsage,
+  computers?: UsageComputers,
+): TownCityExpenses {
   const pending = waiting(state);
   if (pending || state.status !== "ready") return pending!;
   const { snapshot } = state;
@@ -205,82 +228,34 @@ export function townCityExpenses(state: TownCurrentUsage): TownCityExpenses {
       counted.filter((e) => !e.pane_id),
       snapshot.price_table_version,
     ),
-    coverage: coverage(snapshot, () => true),
+    coverage: coverage(snapshot, () => true, computers),
   };
 }
 
-/**
- * A host's runtime generation in the read: the newest the service reports
- * for that connection. Another connection's numbers are never used.
- */
-function hostGeneration(snapshot: WorldUsageSnapshot, connectionId: string) {
-  let generation: number | null = null;
-  for (const source of snapshot.sources)
-    if (
-      source.connection_id === connectionId &&
-      (generation === null || source.connection_generation > generation)
-    )
-      generation = source.connection_generation;
-  return generation;
+/** City notices and the Hosts panel use the same computer boundaries. */
+export function useCityExpenses(state: TownCurrentUsage) {
+  const grouping = useHostGrouping();
+  const computers =
+    state.status === "ready" && grouping
+      ? usageComputers(state.snapshot, grouping)
+      : [];
+  return { expenses: townCityExpenses(state, computers), computers };
 }
 
-const hostRefreshing = (
-  snapshot: WorldUsageSnapshot,
-  id: string,
-  generation: number,
-) =>
-  snapshot.sources.some(
-    (s) =>
-      s.connection_id === id &&
-      s.connection_generation === generation &&
-      s.refreshing,
+export function townExpenseHosts(computers: UsageComputers) {
+  return computers.map(
+    ({ id, label, tokens, records, costUsd, loading, missing }) => ({
+      id,
+      label,
+      detail: records
+        ? `${formatOfficeUsage(tokens)} tokens${costUsd === null ? "" : ` · ${townUsd(costUsd)} est.`}`
+        : loading
+          ? "Updating…"
+          : missing
+            ? "No data"
+            : "None recorded",
+    }),
   );
-
-/** Keep each published host rollup separate. A shared log may be assigned
- * to just one runtime on a machine, so omit its empty siblings. */
-export function townExpenseHosts(
-  state: TownCurrentUsage,
-  grouping?: HostGrouping,
-) {
-  if (state.status !== "ready" || !grouping) return [];
-  const { snapshot } = state;
-  return grouping.hosts.flatMap((host) => {
-    const rows = host.members.flatMap((member) => {
-      const id = member.connection_id;
-      const generation = hostGeneration(snapshot, id);
-      if (generation === null) return [];
-      const total = snapshot.rollups.find(
-        (row) =>
-          row.level === "host" &&
-          row.connection_id === id &&
-          row.connection_generation === generation,
-      );
-      const readable = townHostHasData(snapshot, id, generation);
-      const refreshing = hostRefreshing(snapshot, id, generation);
-      const detail =
-        readable && total?.records
-          ? `${formatOfficeUsage(total.total_tokens)} tokens${total.estimated_cost_usd === null ? "" : ` · ${townUsd(total.estimated_cost_usd)} est.`}`
-          : refreshing
-            ? "Updating…"
-            : readable
-              ? "None recorded"
-              : "No data";
-      return [
-        {
-          id,
-          label: member.label,
-          detail,
-          quiet: readable && !total?.records && !refreshing,
-        },
-      ];
-    });
-    const shown = rows.filter((row) => !row.quiet);
-    const visible = shown.length ? shown : rows.slice(0, 1);
-    return visible.map((row) => ({
-      ...row,
-      label: visible.length === 1 ? host.label : row.label,
-    }));
-  });
 }
 
 const spend = (a: TownExpenseRoom, b: TownExpenseRoom, byCost: boolean) =>
@@ -295,14 +270,10 @@ export function townHostExpenses(
   const pending = waiting(state);
   if (pending || state.status !== "ready") return pending!;
   const { snapshot } = state;
-  const generation = hostGeneration(snapshot, connectionId);
+  const generation = usageGeneration(snapshot, connectionId);
   if (generation === null) return { status: "no-data" };
-  if (!townHostHasData(snapshot, connectionId, generation))
-    return {
-      status: hostRefreshing(snapshot, connectionId, generation)
-        ? "loading"
-        : "no-data",
-    };
+  const status = usageConnectionState(snapshot, connectionId, generation);
+  if (status !== "ready") return { status };
   const owns = (target: {
     connection_id: string;
     connection_generation: number;
@@ -481,8 +452,8 @@ export function townCoverageCaveats(
   if (unattributed.records)
     caveats.push({
       short: null,
-      label: "Unlinked",
-      detail: `${formatOfficeUsage(unattributed.tokens)} included · no ${scope === "pane" ? "agent" : "room"}`,
+      label: scope === "pane" ? "Not tied to an agent" : "Not tied to a room",
+      detail: `${formatOfficeUsage(unattributed.tokens)} already counted`,
       explain: `${formatOfficeUsage(unattributed.tokens)} tokens unattributed: usage not tied to ${
         scope === "pane" ? "an agent's pane" : "one of its rooms"
       }. Already included in the total, not another charge.`,
@@ -490,8 +461,8 @@ export function townCoverageCaveats(
   if (coverage.detailsLimited)
     caveats.push({
       short: null,
-      label: "Limited",
-      detail: "Full total, fewer rows",
+      label: "Some entries hidden",
+      detail: "Still in the total",
       explain:
         "Detail list limited: fewer entries were listed, but the totals include all collected usage.",
     });

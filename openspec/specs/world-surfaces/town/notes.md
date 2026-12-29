@@ -255,12 +255,13 @@
     "none recorded". Each figure has at most one short caveat line, such as
     "Partial · Stale · Missing". Hover or focus the line for one short
     explanation per notice. Click or tap to keep it open. **Hosts** on City
-    expenses lists the named host readings for the selected window.
-    **Updating** means World is still reading a host. **Unlinked** tokens
-    have no known agent or room and are already counted. A limited detail
-    list leaves the total intact. `web/src/world/town/TownExpenseBoards.tsx`
-    and `TownExpenseCaveats.tsx` display the usage rollups and published
-    host labels through `townExpenses.ts` and `useHostGrouping`.
+    expenses lists one row per computer for the selected window, even when
+    Town draws a building per runtime. **Updating** means World is still
+    reading a host. The total includes tokens **not tied to an agent** or
+    room and entries hidden from the detail list.
+    `web/src/world/town/TownExpenseBoards.tsx` and `TownExpenseCaveats.tsx`
+    display the host labels and totals through `townExpenses.ts`,
+    `useHostGrouping` and `shared/usageComputers.ts`.
     The boards re-read usage about once a minute and when the page
     regains focus; when re-reads fail, the last figures stay for at most five
     minutes and never past UTC midnight, then the boards read "out of date". On a phone the billboard stands above the town center as
