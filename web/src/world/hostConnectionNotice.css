@@ -1,4 +1,8 @@
-/* One connection-state notice for every view (#1869). */
+/*
+ * One connection-state notice for every view (#1869). Its parts are scoped
+ * under the notice so a host menu, Town sign or phone menu rule for plain
+ * spans or buttons does not restyle them.
+ */
 .host-connection-notice {
   display: flex;
   flex-wrap: wrap;
@@ -22,8 +26,9 @@
   padding: 3px 6px;
   font-size: 11px;
 }
-.host-connection-notice-dot {
+.host-connection-notice .host-connection-notice-dot {
   flex: none;
+  padding: 0;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -35,15 +40,23 @@
 .host-connection-notice[data-state="down"] .host-connection-notice-dot {
   background: #ef9b85;
 }
-.host-connection-notice-text {
+.host-connection-notice .host-connection-notice-text {
   flex: 1 1 10em;
   min-width: 0;
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
-.host-connection-notice-text span {
+.host-connection-notice .host-connection-notice-text span {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  white-space: normal;
   color: var(--muted, #9da7b4);
 }
-.host-connection-notice button {
+.host-connection-notice button.host-connection-notice-action {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -55,13 +68,17 @@
   color: var(--accent, #7daaff);
   font: inherit;
   font-weight: 650;
+  text-align: center;
   cursor: pointer;
 }
-.host-connection-notice button:disabled {
+.host-connection-notice button.host-connection-notice-action:disabled {
   opacity: 0.55;
   cursor: progress;
 }
-.host-connection-notice-error {
+.host-connection-notice .host-connection-notice-error {
+  padding: 0;
+  background: none;
+  white-space: normal;
   flex-basis: 100%;
   color: #ef9b85;
 }

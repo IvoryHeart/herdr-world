@@ -14,15 +14,25 @@ async function reconnectHost(connectionId: string): Promise<void> {
 
 /**
  * The notice for a host World publishes as not connected, else null; for
- * surfaces that fall back to another notice when the host is fine.
+ * surfaces that fall back to another notice when the host is fine. It reads
+ * the host's current published state by its connection ID, so a view still
+ * showing an item from an earlier generation of that connection gets the
+ * current state and Reconnect too.
  */
-export function useHostConnectionNotice(connectionId: string) {
+export function useHostConnectionNotice(
+  connectionId: string,
+  options: { hostLabel?: string; compact?: boolean } = {},
+) {
   const host = useWorldPublishedHost(connectionId);
   const state = host
     ? (host.authority ?? unreachedAuthority(host.state)).state
     : "ready";
   return state === "ready" ? null : (
-    <HostConnectionNotice connectionId={connectionId} />
+    <HostConnectionNotice
+      connectionId={connectionId}
+      hostLabel={options.hostLabel}
+      compact={options.compact}
+    />
   );
 }
 
@@ -42,7 +52,10 @@ export function HostConnectionNotice({
   connectionId: string;
   /** The host's name as the view shows it; else World's published label. */
   hostLabel?: string;
-  /** One line (Board cards, peeks); the detail moves to the tooltip. */
+  /**
+   * One line (host list, navigator, Town, Board cards, peeks): the title and
+   * the next try; the full detail moves to the tooltip.
+   */
   compact?: boolean;
   /** @internal Test seam for the Reconnect call. */
   reconnect?: (connectionId: string) => Promise<void>;
@@ -80,11 +93,18 @@ export function HostConnectionNotice({
       <span className="host-connection-notice-dot" aria-hidden="true" />
       <span className="host-connection-notice-text">
         <b>{view.title}</b>
-        {compact ? null : <span> {view.detail}</span>}
+        {compact ? (
+          view.short ? (
+            <span> {view.short}</span>
+          ) : null
+        ) : (
+          <span> {view.detail}</span>
+        )}
       </span>
       {view.reconnect ? (
         <button
           type="button"
+          className="host-connection-notice-action"
           disabled={working}
           aria-label={`Reconnect ${label}`}
           onClick={(event) => {

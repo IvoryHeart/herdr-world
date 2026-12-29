@@ -44,6 +44,11 @@ if (process.env.HERDR_WORLD_HOST_NOTICE_DOM_TEST !== "1") {
   const { spyOn } = await import("bun:test");
   const { worldRuntimeStore } = await import("./runtimeStore");
   const { HostConnectionNotice } = await import("./HostConnectionNotice");
+  const { HostsFilterOptions } = await import("./HostsControl");
+  const { ConnectionRecoveryBanner } = await import(
+    "./ConnectionRecoveryBanner"
+  );
+  const { default: WorldIntentProfile } = await import("./WorldIntentProfile");
   type Connection = import("./runtimeStore").WorldRuntimeConnection;
   type Authority = import("../../../shared/worldFacts").WorldHostAuthority;
 
@@ -144,10 +149,129 @@ if (process.env.HERDR_WORLD_HOST_NOTICE_DOM_TEST !== "1") {
       );
     });
     expect(container.querySelector("button")).toBeNull();
-    expect(container.textContent).toBe("Reconnecting…");
+    expect(container.textContent).toBe("Reconnecting… Trying now.");
     expect(
       container.querySelector(".host-connection-notice")?.getAttribute("title"),
     ).toBe("Trying now.");
     await act(async () => root.unmount());
+  });
+
+  const reconnecting = () =>
+    host("reconnecting", {
+      state: "reconnecting",
+      retry_at: 4_102_444_800_000,
+      reason: "ssh tunnel did not create local socket(s)",
+      reconnect: true,
+    });
+  const mount = async (element: React.ReactElement) => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container as unknown as Element);
+    await act(async () => root.render(element));
+    return {
+      container,
+      unmount: async () => {
+        await act(async () => root.unmount());
+        container.remove();
+      },
+    };
+  };
+
+  test("the Hosts list shows a reconnecting host's next try and Reconnect", async () => {
+    await publish(reconnecting());
+    const view = await mount(
+      React.createElement(HostsFilterOptions, {
+        connections: [
+          {
+            id: "ssh:buildbox",
+            label: "buildbox",
+            runtime: "herdr-core",
+            state: "error",
+            generation: 1,
+          },
+        ],
+        ids: null,
+        onChange: () => {},
+        onManage: () => {},
+      }),
+    );
+    const notice = view.container.querySelector(".host-connection-notice");
+    expect(notice?.getAttribute("data-state")).toBe("reconnecting");
+    expect(notice?.textContent).toMatch(/^Reconnecting… Next try at .+\./);
+    expect(
+      view.container
+        .querySelector("button.host-connection-notice-action")
+        ?.getAttribute("aria-label"),
+    ).toBe("Reconnect buildbox");
+    // Connected again: the row keeps only its filter checkbox.
+    await publish(host("ready", { state: "ready", actions: {} }));
+    expect(view.container.querySelector(".host-connection-notice")).toBeNull();
+    await view.unmount();
+  });
+
+  test("Town's and the Board's host line is the one notice while World retries", async () => {
+    await publish(reconnecting());
+    const view = await mount(
+      React.createElement(ConnectionRecoveryBanner, {
+        connectionId: "ssh:buildbox",
+        label: "buildbox",
+        state: "error",
+      }),
+    );
+    expect(view.container.textContent).not.toContain("Disconnected");
+    expect(view.container.textContent).toMatch(
+      /^Reconnecting… Next try at .+\.Reconnect$/,
+    );
+    expect(
+      view.container
+        .querySelector(".host-connection-notice")
+        ?.getAttribute("data-compact"),
+    ).toBe("true");
+    await view.unmount();
+  });
+
+  test("a profile kept from an earlier generation shows the host's current state and Reconnect", async () => {
+    // Selected while ready; SSH dropped and the connection moved to a new
+    // generation, so the kept selection is no longer current.
+    await publish({ ...reconnecting(), generation: 2 });
+    const node = {
+      kind: "host",
+      connectionId: "ssh:buildbox",
+      label: "buildbox",
+      hostLabel: "buildbox",
+      hostState: "active",
+      actionable: true,
+      capabilities: { activateHost: false },
+    } as unknown as import("./worldObject").WorldObjectNode;
+    const view = await mount(
+      React.createElement(WorldIntentProfile, {
+        node,
+        currentGeneration: false,
+        inspectorOpen: false,
+        intentOpening: false,
+        resourceError: null,
+        onActivateHost: async () => {},
+        onClose: () => {},
+      }),
+    );
+    const notice = view.container.querySelector(".host-connection-notice");
+    expect(notice?.getAttribute("data-state")).toBe("reconnecting");
+    expect(
+      view.container
+        .querySelector("button.host-connection-notice-action")
+        ?.getAttribute("aria-label"),
+    ).toBe("Reconnect buildbox");
+    // The kept item itself stays fenced.
+    expect(view.container.textContent).toContain("host · Stale");
+    // The host is back: the earlier-connection warning returns.
+    await publish({
+      ...host("ready", { state: "ready", actions: {} }),
+      generation: 2,
+    });
+    expect(view.container.querySelector(".host-connection-notice")).toBeNull();
+    expect(view.container.textContent).toContain(
+      "This view belongs to an earlier connection.",
+    );
+    await view.unmount();
   });
 }

@@ -37,12 +37,13 @@ no view keeps its own copy, so nothing needs a reload.
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-Compact form (Board cards and peeks, Town peek and section strip): one
-line, the detail in the tooltip.
+Compact form (Hosts list, navigator, Town signs, Board cards and peeks,
+Town peek and section strip): one line with the next try, the full detail
+in the tooltip.
 
 ```
- ● Reconnecting…                 [⟳ Reconnect]
- ● Can't reach buildbox          [⟳ Reconnect]
+ ● Reconnecting… Next try at 14:05:30.   [⟳ Reconnect]
+ ● Can't reach buildbox                  [⟳ Reconnect]
 ```
 
 Amber with a slow pulse while reconnecting (still under reduced motion), red
@@ -54,11 +55,15 @@ error in the notice.
 
 | Surface | What changes |
 | --- | --- |
+| Hosts list (top bar Hosts menu, phone Hosts panel) | compact notice under each reconnecting or down runtime |
+| Navigator (Spaces) | compact notice under the host row |
+| Town building sign and reception | compact notice instead of "Disconnected · Reconnect" |
+| Board host zone heading | compact notice instead of "Disconnected · Reconnect" |
 | Town section strip (host tab) | offline note plus compact notice |
 | Town peek (agent on a down host) | compact notice under the head |
 | Board host list | " · last known state" plus compact notice |
 | Board peek (stale leaf) | compact notice |
-| Profile (Town/Board/Desk/Spaces inspector) | full notice instead of the old warning |
+| Profile (Town/Board/Desk/Spaces inspector) | full notice instead of the old warning, also for an item kept from an earlier generation of the connection (its own actions stay off) |
 | Agent window (Chat/Terminal/Code) on a stale host | full notice instead of the Chat wait |
 | Find (open / here refused) | one sentence: "buildbox is reconnecting. Next try at 14:05:30. Select the host and choose Reconnect to try now." |
 | Settings › Connections (SSH profile) | Reconnect for `error`/`reconnecting`; Connect only for `disconnected` |
@@ -67,7 +72,9 @@ error in the notice.
 | CLI `connections` host list | "next try at <ISO>", the reason, "Run connections reconnect <id> to try it now." |
 | CLI `ls --json` | `host_connection: {retry_at, reason, reconnect}` |
 
-Phone and desktop use the same component; nothing is phone-only.
+Phone and desktop use the same component; nothing is phone-only. Only a
+host World still publishes as connected whose last read failed keeps the
+plain "Stale · Reconnect" line on Town and the Board.
 
 ## Reconnect
 

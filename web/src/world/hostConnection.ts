@@ -19,6 +19,12 @@ export type HostConnectionView = {
   title: string;
   /** When World tries again, or why it is down; one plain sentence. */
   detail: string;
+  /**
+   * What a one-line (compact) notice shows after the title: the next try
+   * while reconnecting ("Next try at 14:05:30."), else nothing, since the
+   * title already names the host that is down.
+   */
+  short: string;
   /** World published that Reconnect can try this host now. */
   reconnect: boolean;
   /** World is trying it right now (no later retry is scheduled yet). */
@@ -76,6 +82,7 @@ export function hostConnectionView(
       detail: authority.reason
         ? `${when} Last error: ${sentence(authority.reason)}`
         : when,
+      short: when,
       reconnect,
       tryingNow,
     };
@@ -86,6 +93,7 @@ export function hostConnectionView(
     detail: authority.reason
       ? sentence(authority.reason)
       : "World shows what it last saw there.",
+    short: "",
     reconnect,
     tryingNow: false,
   };

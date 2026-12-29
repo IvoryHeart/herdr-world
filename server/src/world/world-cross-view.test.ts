@@ -2474,6 +2474,7 @@ test("connection state: a down host shows the same next try, reason and Reconnec
     state: "down",
     title: "Can't reach Box",
     detail: "Permission denied (publickey).",
+    short: "",
     reconnect: true,
     tryingNow: false,
   });

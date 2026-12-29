@@ -99,6 +99,8 @@ describe("one treatment for every view", () => {
     expect(view!.detail).toMatch(
       /^Next try at .+\. Last error: Connection timed out\.$/,
     );
+    // One-line notices (host list, navigator, Town, Board) keep the next try.
+    expect(view!.short).toMatch(/^Next try at .+\.$/);
     expect(
       hostConnectionSentence(
         "buildbox",
@@ -120,6 +122,7 @@ describe("one treatment for every view", () => {
       state: "reconnecting",
       title: "Reconnecting…",
       detail: "Trying now.",
+      short: "Trying now.",
       reconnect: true,
       tryingNow: true,
     });
@@ -143,6 +146,7 @@ describe("one treatment for every view", () => {
       state: "down",
       title: "Can't reach buildbox",
       detail: "Host key changed!",
+      short: "",
       reconnect: true,
       tryingNow: false,
     });
