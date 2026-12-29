@@ -331,3 +331,10 @@
   border: 0;
   box-shadow: none;
 }
+
+/* City hall's Price settings button under the price explanations (#1890). */
+.town-expenses-action {
+  display: block;
+  margin: 6px 0 0 auto;
+  font-size: 11px;
+}

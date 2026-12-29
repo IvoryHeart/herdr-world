@@ -8,6 +8,7 @@ import type { SourcesService } from "../sources/service";
 import type { OfficeObservabilityService } from "../world/observability";
 import type { Clock, Scheduler } from "./ports";
 import { WorldUsageService } from "../usage/service";
+import { UsagePriceBook } from "../usage/price-book";
 import { UsageActivity } from "../usage/activity";
 import { WorldUsageAnalyticsService } from "../usage/analytics";
 import { createCoreUsageRuntime } from "../usage/core";
@@ -54,6 +55,14 @@ export function composeWorldUsage(args: {
   const usageActivity = new UsageActivity(
     join(args.dataRoot, "usage-activity.json"),
   );
+  // The prices every estimate uses: built-in list, optional daily download
+  // and your own rates (#1890).
+  const prices = new UsagePriceBook({
+    settings,
+    clock,
+    scheduler,
+    path: join(args.dataRoot, "usage-prices.json"),
+  });
   const coreUsage = new WeakMap<
     import("../herdr-core/runtime").CoreConnectionRuntime,
     ReturnType<typeof createCoreUsageRuntime>
@@ -126,7 +135,7 @@ export function composeWorldUsage(args: {
     connections: usageConnections,
     hostScope: usageHostScope,
     topology: usageTopology,
-    prices: async () => (await settings.read()).custom.world_usage_prices_v1,
+    prices: () => prices.current(),
     telemetry: () => officeObservability.snapshot(),
     now: () => clock.now(),
     scheduler,
@@ -179,8 +188,10 @@ export function composeWorldUsage(args: {
   return Object.assign(worldUsage, {
     analytics,
     activity: usageActivity,
+    prices,
     close: async () => {
       usageActivity.close(clock.now());
+      await prices.close();
       await closeUsage();
     },
   });

@@ -5,6 +5,11 @@ import type {
   UsageTotal,
   WorldUsageSnapshot,
 } from "../../../../shared/usage";
+import { USAGE_SUBSCRIBER_NOTE } from "../../../../shared/usageHarnesses";
+import {
+  usagePriceText,
+  type UsagePriceStatus,
+} from "../../../../shared/usagePrices";
 import { formatOfficeUsage } from "../officeObservability";
 import {
   usageComputers,
@@ -467,6 +472,22 @@ export function townCoverageCaveats(
         "Detail list limited: fewer entries were listed, but the totals include all collected usage.",
     });
   return caveats;
+}
+
+/**
+ * What the city's dollars are priced with (#1890), as World publishes it:
+ * the list and its date, your own rates, a failed download and the note for
+ * subscribers on a flat plan. A failed download also says so on the board.
+ */
+export function townPriceCaveat(status: UsagePriceStatus): TownExpenseCaveat {
+  const failed = status.refresh === "on" && Boolean(status.failure);
+  const explain = `${usagePriceText(status)}. ${USAGE_SUBSCRIBER_NOTE}`;
+  return {
+    short: failed ? "prices not updated" : null,
+    label: failed ? "Prices not updated" : "Prices",
+    detail: explain,
+    explain,
+  };
 }
 
 /** The board's one caveat line: a few words each, or "" for none. */

@@ -1211,6 +1211,8 @@ function service(
     ledger,
     notices,
     world,
+    /** World's settings file (settings.json). */
+    settings,
     /** The Herdr connections World runs commands on, each on its own lease. */
     connections: {
       defaultId: () => catalogue[0]!.id,
@@ -7454,4 +7456,191 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
   );
   expect(failed[0]!.floor.waiting).toHaveLength(4);
   expect(failed[0]!.sign).toMatchObject({ unknown: 4, failing: 0, ready: 0 });
+});
+
+// usage-price-list (#1890): World prices usage once. The price status it
+// publishes (`usage_prices`) is what City hall's expenses board, Settings →
+// Usage prices (both read the browser replica) and `herdr-world usage` say;
+// your own rates and the daily download change through World's setting
+// command, and a failed download reaches every view with the kept list.
+test("usage prices: City hall, Settings and the CLI's usage say World's one price list", async () => {
+  const { UsagePriceBook } = await import("../usage/price-book");
+  const { WorldUsageAnalyticsService } = await import("../usage/analytics");
+  const { UsageActivity } = await import("../usage/activity");
+  const { townPriceCaveat } = await import(
+    "../../../web/src/world/town/townExpenses"
+  );
+  const { usagePriceText } = await import("../../../shared/usagePrices");
+  type Book = InstanceType<typeof UsagePriceBook>;
+  // Filled in once the service exists (it reads its settings file).
+  const made: { book?: Book } = {};
+  const heard: (() => void)[] = [];
+  const world = service(twoMachines, undefined, undefined, undefined, {
+    usage: {
+      lastLimits: () => null,
+      onLimits: () => () => {},
+      prices: {
+        status: () =>
+          made.book ? made.book.status() : Promise.reject(new Error("not yet")),
+        onChange(listener) {
+          heard.push(listener);
+          return () => {};
+        },
+      },
+    },
+  });
+  const tasks: (() => void)[] = [];
+  const requests: string[] = [];
+  const pricesDir = mkdtempSync(join(tmpdir(), "world-prices-"));
+  const rates = (input: number) => ({
+    input,
+    output: input * 5,
+    cache_read: input / 10,
+    cache_write: input * 1.25,
+  });
+  const book = new UsagePriceBook({
+    settings: world.settings,
+    clock: { now: () => Date.UTC(2026, 11, 20), monotonic: () => 0 } as never,
+    scheduler: {
+      schedule(run: () => void) {
+        tasks.push(run);
+        return { cancel() {} };
+      },
+    } as never,
+    path: join(pricesDir, "usage-prices.json"),
+    // The download fails: no network in this World.
+    fetch: async (url) => {
+      requests.push(url);
+      throw new Error("offline");
+    },
+    builtin: {
+      version: "builtin-2026-12-01",
+      date: "2026-12-01",
+      models: { "claude-test-1": rates(3) },
+    },
+  });
+  made.book = book;
+  book.onChange(() => {
+    for (const listener of heard) listener();
+  });
+  world.world.publishWorld();
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const cliPrices = async () => {
+    const status = (await book!.current()).status;
+    const analytics = new WorldUsageAnalyticsService({
+      usage: async () =>
+        ({
+          version: 1,
+          incarnation: "usage-prices-cross-view",
+          observed_at: 1,
+          window: { kind: "today", from: 0, until: 1 },
+          retention_days: 7,
+          truncated: false,
+          entities: [],
+          sources: [],
+          limits: [],
+          prices: status,
+        }) as unknown as WorldUsageSnapshot,
+      topology: async () => (await world.reply()) as WorldSnapshotResult,
+      sources: async () => ({
+        observedAt: 1,
+        refreshing: false,
+        sources: [],
+        links: [],
+        actions: [],
+        items: [],
+      }),
+      activity: new UsageActivity(),
+      project: async () => null,
+      current: () => true,
+    });
+    const data = await analytics.get({});
+    const out: string[] = [];
+    await runWorldCommand(
+      "usage",
+      [],
+      {
+        version: "0.0.0-test",
+        runtime: { env: {} },
+        log: (line: string) => out.push(line),
+        error: (line: string) => out.push(line),
+      } as unknown as CliContext,
+      async () => ({ ok: true, result: data }),
+      true,
+    );
+    return out
+      .join("\n")
+      .split("\n")
+      .filter((line) => /^(Prices|Estimated USD): /.test(line));
+  };
+  /** What every view says: each browser's City hall and Settings, and the CLI. */
+  const agree = async (want: string) => {
+    for (const replica of replicas) await replica.refresh();
+    const published = ((await world.reply()) as { usage_prices?: unknown })
+      .usage_prices;
+    for (const replica of replicas) {
+      const status = replica.get().usagePrices!;
+      expect(status).toEqual(published as typeof status);
+      // Settings → Usage prices shows this line; City hall explains with it.
+      expect(usagePriceText(status)).toBe(want);
+      expect(townPriceCaveat(status).explain.startsWith(`${want}. `)).toBe(
+        true,
+      );
+    }
+    const cli = await cliPrices();
+    expect(cli[0]).toBe(`Prices: ${want}`);
+    expect(cli[1]).toContain("what this use would cost at API prices");
+  };
+
+  // A fresh World: the built-in list, no download asked for.
+  await agree("Built-in price list from 2026-12-01");
+  expect(requests).toEqual([]);
+
+  // Your own rate, set once through World, shows in every view.
+  const own = { models: { "claude-test-1": rates(9) } };
+  expect(
+    await world.world.settingCommands.submit({
+      id: "price-1",
+      entity: { kind: "setting", key: "usagePriceRates" },
+      field: "value",
+      expected: null,
+      value: own,
+    }),
+  ).toMatchObject({ state: "stored" });
+  await agree("Built-in price list from 2026-12-01 · 1 own rate");
+  for (const replica of replicas)
+    expect(replica.get().usagePrices?.own).toEqual({
+      count: 1,
+      from: "settings",
+      models: own.models,
+    });
+
+  // The daily download switched on fails: every view keeps the list and
+  // says why and when.
+  await world.world.settingCommands.submit({
+    id: "price-2",
+    entity: { kind: "setting", key: "usagePriceRefresh" },
+    field: "value",
+    expected: null,
+    value: "on",
+  });
+  await agree("Built-in price list from 2026-12-01 · 1 own rate");
+  const downloaded = new Promise<void>((done) => book!.onChange(done));
+  tasks.shift()!();
+  await downloaded;
+  await agree(
+    "Built-in price list from 2026-12-01 · 1 own rate. Last download failed on 2026-12-20 (could not reach the price list); the list from 2026-12-01 is kept",
+  );
+  expect(requests).toEqual([
+    "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+  ]);
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary).sort()).toEqual([
+    "Daily price download on",
+    "Own prices (1 model)",
+  ]);
+  await book.close();
+  rmSync(pricesDir, { recursive: true, force: true });
 });
