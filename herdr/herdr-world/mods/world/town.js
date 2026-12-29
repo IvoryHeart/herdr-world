@@ -236,7 +236,7 @@ export class Town {
             : "not reachable",
           picture: [`house-office${host.theme.number}`, 200, 104],
           roof: host.theme.roof,
-          needs: host.queue.filter((one) => one.kind === "blocked").length,
+          needs: host.needs,
           dim: !host.live,
         };
       }),

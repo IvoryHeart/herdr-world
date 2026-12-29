@@ -42,7 +42,7 @@ export const MOODS = {
 
 export const tip = (agent) =>
   [
-    `${agent.name} · ${MOODS[agent.mood]?.word ?? "terminal"}`,
+    `${agent.name} · ${MOODS[agent.mood]?.word ?? (agent.asks ? "terminal with a question" : "terminal")}`,
     agent.doing,
     "Click to open its terminal",
   ]
@@ -256,9 +256,10 @@ export class Office {
   room(room) {
     const carpet = room.carpet ?? shade(room.colour, -0.38);
     const columns = Math.min(Math.max(room.agents.length, 2), 12);
-    const urgent = room.agents.filter(
-      (agent) => agent.mood === "blocked" || agent.mood === "ask",
-    ).length;
+    const urgent =
+      room.agents.filter(
+        (agent) => agent.mood === "blocked" || agent.mood === "ask",
+      ).length + room.shells.filter((one) => one.asks).length;
     return v_flex()
       .flex_none()
       .max_w_full()
@@ -426,30 +427,36 @@ export class Office {
   }
 
   shell(one, carpet) {
-    return h_flex()
-      .id(`shell-${one.key}`)
-      .max_w(180)
-      .h(26)
-      .px(7)
-      .gap(6)
-      .items_center()
-      .rounded(3)
-      .bg(shade(carpet, -0.35))
-      .border(1)
-      .border_color(this.isOpen(one) ? C.gold : shade(carpet, -0.35))
-      .cursor_pointer()
-      .hover((s) => s.bg(shade(carpet, -0.15)))
-      .tooltip(tip(one))
-      .on_click((_event, cx) => openDesk(one, cx))
-      .child(pixel("laptop-shell", 16, 9, 1).flex_none())
-      .child(
-        div()
-          .min_w(0)
-          .truncate()
-          .text_size(11)
-          .text_color("#ffffffcc")
-          .child(one.name || "terminal"),
-      );
+    return (
+      h_flex()
+        .id(`shell-${one.key}`)
+        .max_w(180)
+        .h(26)
+        .px(7)
+        .gap(6)
+        .items_center()
+        .rounded(3)
+        .bg(shade(carpet, -0.35))
+        .border(1)
+        .border_color(this.isOpen(one) ? C.gold : shade(carpet, -0.35))
+        .cursor_pointer()
+        .hover((s) => s.bg(shade(carpet, -0.15)))
+        .tooltip(tip(one))
+        .on_click((_event, cx) => openDesk(one, cx))
+        .child(pixel("laptop-shell", 16, 9, 1).flex_none())
+        .child(
+          div()
+            .min_w(0)
+            .truncate()
+            .text_size(11)
+            .text_color("#ffffffcc")
+            .child(one.name || "terminal"),
+        )
+        // A question asked from this plain terminal waits in the Post office.
+        .when(one.asks, (el) =>
+          el.child(pixel(MOODS.ask.bubble, 13, 14, 1).flex_none()),
+        )
+    );
   }
 }
 

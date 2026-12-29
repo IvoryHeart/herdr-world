@@ -39,13 +39,18 @@ it comes from
     Those that do not fit are a number, "+14".
   - Rooms on a plank floor, in the room's own color, rooms with agents first. Each
     desk is the person, a laptop, the name, and what the agent is doing. Plain
-    terminals are small chips under the desks.
+    terminals are small chips under the desks; a chip whose terminal asked
+    something has the blue `?`.
 - **Desks**, right of the floor, hidden until one opens: up to six live terminals,
   one column for one or two, two columns from three. Over each is a 40 px wooden
   plate with name, room, state and **Close**.
 - **The other buildings** share a frame: a band of the building's wall with its
   name plate, then its content.
-  - **Post office:** who waits for you, and who finished.
+  - **Post office:** who waits for you, and who finished. There is a letter
+    for every blocked agent and every question World counts, also one asked
+    from a plain terminal (drawn as its laptop) or from no terminal here
+    ("A question for you", which opens at that question in World), each with
+    how long it has waited.
   - **Warehouse:** a storey per GitHub repository. Its open pull requests are crates
     in World's six bays, then what is merged and waits for a release.
   - **Shipyard:** a pier per GitHub repository with a release, on blue water

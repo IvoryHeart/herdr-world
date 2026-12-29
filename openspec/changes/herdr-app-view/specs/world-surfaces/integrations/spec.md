@@ -64,6 +64,11 @@ World SHALL ship a view for the Herdr desktop app that shows World's town, Offic
 - **WHEN** questions wait for the owner
 - **THEN** the view shows how many and opens the asking agent's terminal, and does not show their text
 
+#### Scenario: A question from a plain terminal
+
+- **WHEN** World counts a question asked from a terminal with no recognised agent, or one it placed on no terminal
+- **THEN** the view shows a letter for every blocked agent and every question World counts, each with its age, marks the asking terminal, counts it on its building, and opens a question placed on no terminal at that question in World
+
 ### Requirement: Herdr app view on another computer
 
 The view SHALL use World on this computer when it is there, and otherwise on a machine this Herdr is connected to, by running World's command line over Herdr's own connection. World SHALL open no port and issue no token for it, and the view SHALL store no login. The person's choice of computer SHALL be kept and never replaced by another.
@@ -77,6 +82,11 @@ The view SHALL use World on this computer when it is there, and otherwise on a m
 
 - **WHEN** the chosen machine is disconnected
 - **THEN** the view says so and offers another, and does not show another World unasked
+
+#### Scenario: The chosen machine is gone
+
+- **WHEN** the chosen machine is no longer one this Herdr is connected to and no other machine has World
+- **THEN** every building still offers this computer's World
 
 #### Scenario: Bounded reading of a connected machine
 

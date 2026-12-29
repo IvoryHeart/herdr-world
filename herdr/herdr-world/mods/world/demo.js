@@ -105,7 +105,24 @@ export const demoWorld = (now) => ({
     working: 4,
     finished: 3,
   },
-  needs_you: 3,
+  needs_you: 5,
+  // Oldest first: one World placed on no terminal here, one from a plain
+  // terminal (a watcher's `herdr-world ask`), one from an agent.
+  asks: [
+    { ask_id: "ask-demo-1", at: now - 40 * MINUTE },
+    {
+      ask_id: "ask-demo-2",
+      at: now - 12 * MINUTE,
+      connection_id: "demo",
+      pane_id: "d6",
+    },
+    {
+      ask_id: "ask-demo-3",
+      at: now - 7 * MINUTE,
+      connection_id: "demo",
+      pane_id: "d4",
+    },
+  ],
   reception: [
     wait("blocked", "demo", "d2", 4, now),
     wait("blocked", "demo-studio", "s1", 2, now),

@@ -4282,6 +4282,7 @@ test("needs you: one set places each question and blocked agent alike in every v
     const office = projectWorldOffice(worldObject, 0);
     const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
       needs_you?: number;
+      asks?: { ask_id: string; connection_id?: string; pane_id?: string }[];
       groups: {
         runtimes: {
           connection_id: string;
@@ -4340,6 +4341,13 @@ test("needs you: one set places each question and blocked agent alike in every v
         marked: [...asksForWorld(asks, worldObject, published)].map(
           ([leaf, each]) => [where(leaf), each.id],
         ),
+        // `ls` lists every question it counts, where World placed it.
+        cli: Object.fromEntries(
+          (listed.asks ?? []).map((each) => [
+            each.ask_id,
+            each.connection_id ? `${each.connection_id}/${each.pane_id}` : null,
+          ]),
+        ),
       },
       blocked: items
         .filter((item) => item.kind === "needs")
@@ -4379,6 +4387,7 @@ test("needs you: one set places each question and blocked agent alike in every v
       needsYou: { "q-placed": "tui/w1:p1", "q-bare": null },
       town: { "q-placed": "tui/w1:p1", "q-bare": null },
       marked: [["tui/w1:p1", "q-placed"]],
+      cli: { "q-placed": "tui/w1:p1", "q-bare": null },
     },
     blocked: ["box/w1:p1"],
     cli: ["box/w1:p1", "tui/w1:p1"],
@@ -4405,6 +4414,7 @@ test("needs you: one set places each question and blocked agent alike in every v
     needsYou: { "q-placed": null, "q-bare": null },
     town: { "q-placed": null, "q-bare": null },
     marked: [],
+    cli: { "q-placed": null, "q-bare": null },
   });
   expect([away.blocked, away.cli]).toEqual([[], []]);
 

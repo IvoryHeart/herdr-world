@@ -30,7 +30,8 @@ import { worldReception } from "../../../shared/worldFinished";
  * `herdr-world ls`: each connection's rooms, tabs and panes; the hosts World
  * holds; and the hosts (machines) World published, the ones every view
  * lists, with how many Town buildings "Group runtimes" draws. A pane World
- * says needs you is marked, and World's count of what needs you is shown;
+ * says needs you is marked, and World's count of what needs you is shown
+ * with its open questions (`asks`), placed or not;
  * so is an agent World says finished and not yet reviewed, and reception's
  * queue in World's order with when each began waiting or finished
  * (`reception`, shared/worldFinished.ts), as Town ranks it.
@@ -263,7 +264,30 @@ export function worldLs(snapshot: WorldSnapshotResult) {
   }));
   return snapshot.hosts || grouping
     ? {
-        ...(snapshot.needs_you ? { needs_you: snapshot.needs_you.count } : {}),
+        ...(snapshot.needs_you
+          ? {
+              needs_you: snapshot.needs_you.count,
+              // Its open questions, oldest first, each on the pane World
+              // placed it on or on none: with the blocked agents in
+              // `reception`, every entry the count counts.
+              asks: snapshot.needs_you.entries.flatMap((entry) =>
+                entry.kind === "ask"
+                  ? [
+                      {
+                        ask_id: entry.ask_id,
+                        at: entry.at,
+                        ...(entry.connection_id && entry.pane_id
+                          ? {
+                              connection_id: entry.connection_id,
+                              pane_id: entry.pane_id,
+                            }
+                          : {}),
+                      },
+                    ]
+                  : [],
+              ),
+            }
+          : {}),
         ...(snapshot.needs_you || snapshot.finished
           ? { reception: worldReception(snapshot.needs_you, snapshot.finished) }
           : {}),

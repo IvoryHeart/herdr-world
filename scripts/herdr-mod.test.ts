@@ -346,7 +346,7 @@ const ls = () => said({ ok: true, result: demoWorld(now) });
 test("the Office repeats World's count, order, names and hosts", () => {
   const view = office.office(demoWorld(NOW));
   // One of the four at work also waits for an answer: she counts in both.
-  expect([view.needsYou, view.working, view.finished]).toEqual([3, 4, 3]);
+  expect([view.needsYou, view.working, view.finished]).toEqual([5, 4, 3]);
   expect(view.hosts.map((host: any) => host.name)).toEqual([
     "laptop",
     "studio",
@@ -359,9 +359,73 @@ test("the Office repeats World's count, order, names and hosts", () => {
     ["done", "Fern"],
   ]);
   // The Post office has the same people: World's queue, then questions.
-  const names = (rows: any[]) => rows.map((one) => one.agent.name);
-  expect(names(view.letters)).toEqual(["Rowan", "Aspen", "Hazel"]);
+  const names = (rows: any[]) => rows.map((one) => one.agent?.name ?? null);
+  expect(names(view.letters)).toEqual([
+    "Rowan",
+    "Aspen",
+    null,
+    "dev server",
+    "Hazel",
+  ]);
   expect(names(view.parcels)).toEqual(["Maple", "Fern", "Willow"]);
+});
+
+test("every question World counts is a letter, also one from a plain terminal", () => {
+  const world: any = demoWorld(NOW);
+  const view = office.office(world);
+  // As many letters as World counts, each question with its age.
+  expect(view.letters).toHaveLength(world.needs_you);
+  expect(
+    view.letters
+      .filter((one: any) => one.kind === "ask")
+      .map((one: any) => [one.askId, (NOW - one.at) / 60_000]),
+  ).toEqual([
+    ["ask-demo-1", 40],
+    ["ask-demo-2", 12],
+    ["ask-demo-3", 7],
+  ]);
+  // The terminal that asked is marked, and its building counts it with the
+  // blocked agent and the agent's question.
+  const [laptop, studio] = view.hosts;
+  const shells = laptop.rooms.flatMap((room: any) => room.shells);
+  expect(shells.map((one: any) => [one.name, one.asks])).toEqual([
+    ["dev server", true],
+    ["tests", false],
+  ]);
+  expect([laptop.needs, studio.needs]).toEqual([3, 1]);
+  // A World before it listed its questions: its agents' marks stand for them.
+  delete world.asks;
+  const before = office.office(world);
+  expect(
+    before.letters.map((one: any) => [one.kind, one.agent.name, one.at]),
+  ).toEqual([
+    ["blocked", "Rowan", NOW - 4 * 60_000],
+    ["blocked", "Aspen", NOW - 2 * 60_000],
+    ["ask", "Hazel", null],
+  ]);
+  expect(before.hosts.map((host: any) => host.needs)).toEqual([2, 1]);
+});
+
+test("the Post office shows every question with its age, and opens it", async () => {
+  const calls: string[][] = [];
+  fresh("post", async (_program, args) => {
+    calls.push(args);
+    return args[0] === "ls" ? ls() : said({});
+  });
+  const { click, text } = await block("post");
+  expect(text()).toContain("5 things for you");
+  // A plain terminal's question, and one World placed on no terminal here.
+  expect(text()).toContain("dev server");
+  expect(text()).toContain("A question for you");
+  for (const age of ["\n40m", "· 12m", "· 7m"]) expect(text()).toContain(age);
+  await click("letter-ask-demo-1");
+  expect(calls.at(-1)).toEqual([
+    "open",
+    "question",
+    "ask-demo-1",
+    "--print",
+    "--json",
+  ]);
 });
 
 test("people, carpets and roofs are the ones World published, else Town's", () => {

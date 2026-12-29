@@ -62,7 +62,17 @@ export function office(result, cores = {}) {
       .filter((entry) => entry.kind === "blocked")
       .map((entry) => paneKey(entry.connection_id, entry.pane_id)),
   );
+  // World's open questions, each on the pane it placed it on, or on none. A
+  // World before 0.4.2 lists none: its agents' marks stand for them.
+  const asks = Array.isArray(result.asks) ? list(result.asks) : null;
+  const asked = new Set(
+    list(asks)
+      .filter((one) => one.connection_id && one.pane_id)
+      .map((one) => paneKey(one.connection_id, one.pane_id)),
+  );
   const people = new Map();
+  // Every agent and terminal, for the questions asked from a plain one.
+  const everyone = new Map();
   const machines = list(result.groups);
   const hosts = result.town.buildings.map((building) => {
     const all = machines.flatMap((one) => list(one.runtimes));
@@ -108,9 +118,12 @@ export function office(result, cores = {}) {
               roomKey,
               room: text(room.name) || text(room.label),
               host: text(building.label),
+              // A plain terminal that asked something is marked too.
+              asks: asks ? asked.has(key) : pane.needs_you === true,
             };
             (pane.agent ? agents : shells).push(one);
             if (pane.agent) people.set(key, one);
+            everyone.set(key, one);
           }
         return {
           key: roomKey,
@@ -126,6 +139,9 @@ export function office(result, cores = {}) {
       });
     });
     const connections = new Set(runtimes.map((one) => one.connection_id));
+    const mine = (one) =>
+      connections.has(one.connection_id) &&
+      everyone.has(paneKey(one.connection_id, one.pane_id));
     return {
       key: building.key,
       name: text(building.label),
@@ -143,6 +159,15 @@ export function office(result, cores = {}) {
           : null;
         return agent ? [{ kind: entry.kind, at: entry.at ?? null, agent }] : [];
       }),
+      // What needs you here: its blocked agents and the questions asked here.
+      needs:
+        reception.filter((entry) => entry.kind === "blocked" && mine(entry))
+          .length +
+        (asks
+          ? asks.filter(mine).length
+          : rooms
+              .flatMap((room) => room.agents)
+              .filter((agent) => agent.mood === "ask").length),
     };
   });
   const all = [...people.values()];
@@ -158,11 +183,22 @@ export function office(result, cores = {}) {
     })),
     // The Post office: who waits for an answer, and who has finished, in
     // World's order; a question from someone still working comes after.
+    // Each question is a letter of its own, also one from a plain terminal
+    // or one World placed on no terminal here (`agent` null): as many as
+    // World counts.
     letters: [
       ...waits.filter((one) => one.kind === "blocked"),
-      ...all
-        .filter((one) => one.mood === "ask" && !queued.has(one))
-        .map((agent) => ({ kind: "ask", at: null, agent })),
+      ...(asks
+        ? asks.map((one) => ({
+            kind: "ask",
+            at: Number(one.at) || null,
+            askId: text(one.ask_id),
+            agent:
+              everyone.get(paneKey(one.connection_id, one.pane_id)) ?? null,
+          }))
+        : all
+            .filter((one) => one.mood === "ask" && !queued.has(one))
+            .map((agent) => ({ kind: "ask", at: null, agent }))),
     ],
     parcels: waits.filter((one) => one.kind !== "blocked"),
     needsYou: Number(result.needs_you) || 0,
