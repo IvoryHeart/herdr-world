@@ -186,7 +186,7 @@ export const BoardSummary = memo(function BoardSummary({
               <ul className="board-facts-list">
                 {gauges.map((gauge) => (
                   <li
-                    key={gauge.harness}
+                    key={gauge.harness + ("/" + (gauge.folder?.key ?? ""))}
                     data-stale={gauge.stale || undefined}
                     data-aged={gauge.aged || undefined}
                     data-low={
@@ -199,7 +199,10 @@ export const BoardSummary = memo(function BoardSummary({
                   </li>
                 ))}
                 {notes.map((note) => (
-                  <li key={note.harness} data-stale>
+                  <li
+                    key={note.harness + ("/" + (note.folder?.key ?? ""))}
+                    data-stale
+                  >
                     {townFuelNoteText(note)}
                   </li>
                 ))}
@@ -287,7 +290,7 @@ function BoardHostLines({ host }: { host: TownSummaryHost }) {
       </small>
       {gauges.map((gauge) => (
         <small
-          key={gauge.harness}
+          key={gauge.harness + ("/" + (gauge.folder?.key ?? ""))}
           className="board-facts-host-line"
           data-stale={gauge.stale || undefined}
           data-aged={gauge.aged || undefined}
@@ -298,7 +301,7 @@ function BoardHostLines({ host }: { host: TownSummaryHost }) {
       ))}
       {notes.map((note) => (
         <small
-          key={note.harness}
+          key={note.harness + ("/" + (note.folder?.key ?? ""))}
           className="board-facts-host-line"
           data-missing
           title={note.reason}
@@ -351,7 +354,7 @@ export const BoardZoneFacts = memo(function BoardZoneFacts({
       </span>
       {gauges.map((gauge) => (
         <span
-          key={gauge.harness}
+          key={gauge.harness + ("/" + (gauge.folder?.key ?? ""))}
           data-stale={gauge.stale || undefined}
           data-aged={gauge.aged || undefined}
           title={gauge.refresh}
@@ -360,7 +363,11 @@ export const BoardZoneFacts = memo(function BoardZoneFacts({
         </span>
       ))}
       {notes.map((note) => (
-        <span key={note.harness} data-missing title={note.reason}>
+        <span
+          key={note.harness + ("/" + (note.folder?.key ?? ""))}
+          data-missing
+          title={note.reason}
+        >
           {boardFuelNoteText(note)}
         </span>
       ))}

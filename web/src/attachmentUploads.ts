@@ -4,8 +4,8 @@ import type { UploadProgress } from "./terminalImageUpload";
 /**
  * Attachment uploads a composer shows as chips: one per file, uploading with
  * its byte progress, then done or failed. A failed file can be retried or
- * removed. Uploads are kept per scope (a composer's draft key) in memory, so a
- * remounted composer shows the same chips. Picking a file again while it is
+ * removed. Uploads are kept per composer scope in memory, so a remounted
+ * composer shows the same pending or failed files. Picking a file again while it is
  * still uploading does not upload it twice, and picking a failed file again
  * retries it.
  *
@@ -21,6 +21,7 @@ export type AttachmentUpload = {
   loaded: number;
   status: "uploading" | "done" | "failed";
   error: string | null;
+  draftKey?: string;
 };
 
 /**
@@ -33,6 +34,8 @@ export type AttachmentTask = (
   onProgress: UploadProgress,
   /** True only for an explicit Retry, never automatic queue continuation. */
   retry?: boolean,
+  /** Draft receiving an explicit retry when a conversation was reopened. */
+  retryDraftKey?: string,
 ) => Promise<string | void>;
 
 type Job = AttachmentUpload & {
@@ -81,7 +84,12 @@ export function dismissAttachmentUpload(scope: string, id: string) {
   );
 }
 
-async function run(scope: string, id: string, retry = false) {
+async function run(
+  scope: string,
+  id: string,
+  retry = false,
+  retryDraftKey?: string,
+) {
   const job = jobs.get(scope)?.find((candidate) => candidate.id === id);
   if (!job) return;
   patch(scope, id, { status: "uploading", loaded: 0, error: null });
@@ -89,7 +97,7 @@ async function run(scope: string, id: string, retry = false) {
     const progress: UploadProgress = (loaded, total) =>
       patch(scope, id, { loaded, size: total || job.size });
     const text = await (retry
-      ? job.task(job.file, progress, true)
+      ? job.task(job.file, progress, true, retryDraftKey)
       : job.task(job.file, progress));
     // Kept before the chip says done, so a done chip's path always lands.
     if (text) {
@@ -97,7 +105,11 @@ async function run(scope: string, id: string, retry = false) {
       for (const listener of [...(deliveryListeners.get(scope) ?? [])])
         listener();
     }
-    patch(scope, id, { status: "done", loaded: job.size });
+    patch(scope, id, {
+      status: "done",
+      loaded: job.size,
+      draftKey: retryDraftKey ?? job.draftKey,
+    });
     setTimeout(() => dismissAttachmentUpload(scope, id), DONE_VISIBLE_MS);
   } catch (error) {
     patch(scope, id, {
@@ -117,6 +129,7 @@ export async function startAttachmentUploads(
   scope: string,
   files: readonly File[],
   task: AttachmentTask,
+  draftKey?: string,
 ) {
   const added: string[] = [];
   for (const file of files) {
@@ -132,6 +145,7 @@ export async function startAttachmentUploads(
       patch(scope, same.id, {
         file,
         task,
+        draftKey,
         status: "uploading",
         loaded: 0,
         error: null,
@@ -153,16 +167,21 @@ export async function startAttachmentUploads(
         file,
         fingerprint: print,
         task,
+        draftKey,
       },
     ]);
   }
   for (const id of added) await run(scope, id);
 }
 
-export function retryAttachmentUpload(scope: string, id: string) {
+export function retryAttachmentUpload(
+  scope: string,
+  id: string,
+  retryDraftKey?: string,
+) {
   const job = jobs.get(scope)?.find((candidate) => candidate.id === id);
   // run marks it uploading before it yields, so a second Retry is refused.
-  if (job?.status === "failed") void run(scope, id, true);
+  if (job?.status === "failed") void run(scope, id, true, retryDraftKey);
 }
 
 export function attachmentUploads(scope: string): readonly AttachmentUpload[] {
@@ -185,11 +204,19 @@ function subscribe(scope: string, listener: () => void) {
 
 export function useAttachmentUploads(
   scope: string | null,
+  draftKey?: string,
 ): readonly AttachmentUpload[] {
-  return useSyncExternalStore(
+  const current = useSyncExternalStore(
     (listener) => (scope ? subscribe(scope, listener) : () => {}),
     () => (scope ? attachmentUploads(scope) : NONE),
   );
+  // A completed upload's path belongs to the draft it entered. Only unfinished
+  // jobs follow the same Chat conversation across a runtime replacement.
+  return draftKey
+    ? current.filter(
+        (job) => job.status !== "done" || job.draftKey === draftKey,
+      )
+    : current;
 }
 
 /**

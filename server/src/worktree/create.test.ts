@@ -396,6 +396,7 @@ describe("shared worktree creation pipeline", () => {
       },
       { command: "printf approved", enabled: true },
       fixture.isCurrent,
+      "connection:remote-a:ssh:host:/source/checkout",
     ]);
     expect(result.base_sync.commit).toBe(commit);
     expect(result.setup_hook).toBe(fixture.setupHook);
@@ -583,6 +584,8 @@ describe("configured worktree command", () => {
           {
             readSettings: fixture.readSettings,
             runProcess: async (argv, timeout) => {
+              if (argv.at(-1)!.includes("--git-common-dir"))
+                return { code: 0, stdout: "/source/.git\n", stderr: "" };
               if (argv.at(-1)!.includes("command -v")) {
                 probes.push(argv);
                 fixture.calls.push("probe");
@@ -772,7 +775,9 @@ describe("configured worktree command", () => {
         undefined,
         {
           readSettings: fixture.readSettings,
-          runProcess: async () => {
+          runProcess: async (argv) => {
+            if (argv.at(-1)!.includes("--git-common-dir"))
+              return { code: 0, stdout: "/source/.git\n", stderr: "" };
             current = false;
             return { code: 0, stdout: "", stderr: "" };
           },
@@ -890,6 +895,8 @@ test("a command changed while its install probe runs is not dispatched", async (
       {
         readSettings: f.readSettings,
         runProcess: async (argv) => {
+          if (argv.at(-1)!.includes("--git-common-dir"))
+            return { code: 0, stdout: "/source/.git\n", stderr: "" };
           if (argv.at(-1)!.includes("command -v")) {
             settings.worktree_command = "different-command {path}";
             return { code: 0, stdout: "", stderr: "" };

@@ -492,10 +492,10 @@ async function run() {
   )
     await act(async () => frame());
   check(
-    textOf(".agent-chat-error").includes(
-      "Messages could not be read. Use Refresh to try again.",
-    ) && document.querySelector(".agent-chat .agent-chat-ask"),
-    "a history error stays visible beside a question card",
+    textOf(".agent-chat-error").includes("Messages could not be read.") &&
+      document.querySelector(".agent-chat-error .agent-chat-try-again") &&
+      document.querySelector(".agent-chat .agent-chat-ask"),
+    "a history error stays visible, with Try again, beside a question card",
   );
   const errorNote = document.querySelector<HTMLElement>(".agent-chat-error")!;
   const errorCard = document.querySelector<HTMLElement>(

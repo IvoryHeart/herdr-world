@@ -73,6 +73,17 @@
   opacity: 0.85;
 }
 
+/* A red mark: an open project World found no repository for. */
+.town-world .town-pier-unresolved::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: #ff6b6f;
+}
+
 .town-world .town-pier-in em {
   font-size: 11px;
   font-style: normal;
@@ -293,6 +304,8 @@
 }
 
 .town-pier-card .town-pier-read {
+  width: fit-content;
+  padding: 0 12px;
   margin-top: 8px;
 }
 

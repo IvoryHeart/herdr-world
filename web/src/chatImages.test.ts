@@ -84,3 +84,12 @@ describe("attachedImagePieces", () => {
     ]);
   });
 });
+
+test("World upload previews include older macOS remote paths and Windows paths", () => {
+  for (const image of [
+    "/var/folders/x/T//herdr-world-uploads-501/upload-a/file.png",
+    "C:\\Temp\\herdr-world-uploads-user\\upload-b\\file.PNG",
+  ]) {
+    expect(messageImagePieces(image)).toEqual([{ image }]);
+  }
+});

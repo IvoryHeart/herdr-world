@@ -476,7 +476,7 @@
     "server/src/shipyard/github.test.ts": 25,
     "server/src/shipyard/http.test.ts": 14,
     "server/src/shipyard/instances.test.ts": 28,
-    "server/src/shipyard/projects.test.ts": 23,
+    "server/src/world/projects.test.ts": 23,
     "server/src/shipyard/service.test.ts": 45,
     "server/src/sources/actions.test.ts": 67,
     "server/src/sources/github-budget.test.ts": 29,

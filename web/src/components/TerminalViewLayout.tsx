@@ -1,3 +1,5 @@
+import { terminalScreenLines } from "./terminalViewState";
+import { permissionPromptCurrent } from "../agentPrompt";
 import { HerdrSetupCard } from "./HerdrSetupCard";
 import {
   terminalComposerCloseWarning,
@@ -536,6 +538,16 @@ export function renderTerminalView(ctx: TerminalViewLayoutScope) {
                     focusTerminalSoon();
                   },
                   onKeys: (text) => {
+                    if (
+                      agentPrompt &&
+                      !permissionPromptCurrent(
+                        agentPrompt,
+                        termRef.current
+                          ? terminalScreenLines(termRef.current)
+                          : [],
+                      )
+                    )
+                      return;
                     void connectionClient
                       .call("pane.send_text", { pane_id: pane.pane_id, text })
                       .catch((error) =>

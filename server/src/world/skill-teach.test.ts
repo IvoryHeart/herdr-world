@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
+import { skillCopyTargets } from "../../../shared/harnessAttachments";
 import {
   type HostHarness,
   harnessSupports,
-  skillCopyTargets,
 } from "../../../shared/hostHarnesses";
 import {
   createSkillTeach,

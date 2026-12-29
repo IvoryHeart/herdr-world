@@ -1,4 +1,6 @@
 import type {
+  ShipyardCatalog,
+  ShipyardProblem,
   ShipyardInstance,
   ShipyardPipeline,
   ShipyardPullRequest,
@@ -410,6 +412,9 @@ export const SHIPYARD_WORDS = {
   noReleases: "No published releases yet.",
   noWorlds: "Worlds on this computer show here while they run.",
   openWorks: "Open works on the computer running World.",
+  unresolved: "Projects without a GitHub repository",
+  retry: "Retry",
+  openRoom: "Open room",
   walkThePier: "Walk the pier",
   harbourMaster: "Harbour master",
   inTheWarehouse: "in the Warehouse",
@@ -423,6 +428,26 @@ export const SHIPYARD_WORDS = {
   harbourIntro:
     "Each pier shows its releases, what waits since the last release, main's checks and running Worlds.",
 } as const;
+
+/** What the user can do here about an unresolved project, if anything. */
+export function shipyardProblemAction({
+  kind,
+  room,
+}: ShipyardProblem): "retry" | "room" | null {
+  if (kind === "unreadable" || kind === "git_missing") return "retry";
+  return room ? "room" : null;
+}
+
+/** "3 projects without a GitHub repository"; null when every one has one. */
+export function shipyardUnresolvedWords(
+  catalog: Pick<ShipyardCatalog, "projects"> | null,
+) {
+  const count =
+    catalog?.projects.filter((project) => project.problem).length ?? 0;
+  return count
+    ? `${count} project${count === 1 ? "" : "s"} without a GitHub repository`
+    : null;
+}
 
 /** "Read 4 min ago", "Out of date · last read 2 h ago", "Reading GitHub…". */
 export function shipyardReadWords(view: ShipyardView, now: number) {

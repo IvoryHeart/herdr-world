@@ -30,6 +30,7 @@ test("root opens independent SQLite families before listening and close releases
   const second = root();
   const create = async (directory: string) => {
     const service = await createWorldService({
+      sshRuntimeRoot: directory,
       config: testServerConfig(directory),
       paths: resolveDataPaths({ HERDR_WORLD_DATA_DIR: directory }),
       ...ports,

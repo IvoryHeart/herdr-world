@@ -1,3 +1,4 @@
+import { forgeEnvironment } from "../workspace/forge-environment";
 import type { DataPaths } from "../config/data-paths";
 import type { GuiSettingsStore } from "../config/gui-settings";
 import { runProcessWithCodeTimeout } from "../utils/process-utils";
@@ -11,7 +12,9 @@ export async function runSourceProcess(argv: string[], timeoutMs: number) {
   try {
     return await runProcessWithCodeTimeout(argv, timeoutMs, {
       env: {
-        ...process.env,
+        ...(argv[0] === "gh"
+          ? { ...forgeEnvironment("github.com"), GH_HOST: "github.com" }
+          : process.env),
         GH_PROMPT_DISABLED: "1",
         GIT_TERMINAL_PROMPT: "0",
         NO_COLOR: "1",

@@ -13,6 +13,13 @@ readings may be skipped after bounded contention, but the user's status command
 still runs. A dead owner's recovery cannot enable that owner to publish later
 or remove a replacement owner's lock.
 
+The [configuration folder delta](../../openspec/changes/harness-agent-folders/specs/world-usage/spec.md)
+applies this protocol independently to each configuration. The default
+retains its filename. Each other configuration owns a keyed file and its
+own lock. The model represents one such file. The two-writer test in
+`server/src/usage/claude-tap.test.ts` checks isolation across files and
+`server/src/usage/service.test.ts` checks independent sign-in outcomes.
+
 Issue #1086 retains the audit's counterexample: A prepares 22 from stored 20,
 passes its ownership check, pauses, B reclaims by age and commits 23, then A
 renames 22. A second ownership check cannot close this interval.

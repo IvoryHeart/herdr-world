@@ -1,10 +1,10 @@
 import type { ConnectionClient } from "./api";
 import { connectionHttpPath } from "./connectionHttp";
 
-/** What an upload needs of a connection: its identity and whether it is current. */
+/** Uploads use the captured HTTP runtime identity, independently of WebSocket leases. */
 export type UploadTarget = Pick<
   ConnectionClient,
-  "connectionId" | "serverRuntimeGeneration" | "isCurrent"
+  "connectionId" | "serverRuntimeGeneration"
 >;
 
 /**
@@ -104,13 +104,16 @@ async function uploadTerminalPayload(
   headers?: Record<string, string>,
   onProgress?: UploadProgress,
 ): Promise<string> {
-  if (!client.isCurrent()) throw new Error("connection changed during upload");
+  const { connectionId, serverRuntimeGeneration } = client;
+  if (serverRuntimeGeneration === null) {
+    throw new Error(
+      "Upload host is unavailable. Reopen the terminal and retry.",
+    );
+  }
+  // The HTTP endpoint independently admits this exact runtime generation.
+  // A transport reconnect does not invalidate the captured upload destination.
   const uploadUrl = new URL(
-    connectionHttpPath(
-      client.connectionId,
-      endpoint,
-      client.serverRuntimeGeneration,
-    ),
+    connectionHttpPath(connectionId, endpoint, serverRuntimeGeneration),
     window.location.origin,
   );
   if (endpoint === "/terminal-upload") {
@@ -128,9 +131,6 @@ async function uploadTerminalPayload(
       });
   if (!res.ok) {
     const body = (await res.text()).trim();
-    if (!client.isCurrent()) {
-      throw new Error("connection changed during upload");
-    }
     let detail = body;
     if (body) {
       try {
@@ -152,8 +152,8 @@ async function uploadTerminalPayload(
   const replyConnection = res.headers.get("X-Herdr-Connection-Id");
   const replyGeneration = res.headers.get("X-Herdr-Connection-Generation");
   if (
-    replyConnection !== client.connectionId ||
-    replyGeneration !== String(client.serverRuntimeGeneration)
+    replyConnection !== connectionId ||
+    replyGeneration !== String(serverRuntimeGeneration)
   ) {
     await res.body?.cancel();
     throw new Error("response connection identity mismatch");

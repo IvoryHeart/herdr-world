@@ -1,3 +1,4 @@
+import { systemScheduler, type Scheduler } from "../service/clock";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { annotateSshArgv, copySshAnnotation } from "./ssh-metrics";
 
@@ -80,6 +81,7 @@ export type SshSessionHold = {
 export type SshMasterRegistration = {
   destination: string;
   controlPath: string;
+  recycle?(): void;
   /** Cheap per-command test: the process runs and its socket exists. */
   isListening: () => boolean;
   /** Confirms the master still serves sessions (process alive, `-O check`). */
@@ -207,7 +209,7 @@ export function bindSshCommand(
   }
   const owned = sshMasterControlPath(route.destination, controlPath);
   const bound = owned
-    ? ["ssh", "-S", owned, ...route.cold.slice(1)]
+    ? ["ssh", "-S", owned, "-o", "ProxyCommand=false", ...route.cold.slice(1)]
     : route.cold;
   routes.set(bound, { ...route, controlPath: owned });
   const original = runtimeSignals.get(argv);
@@ -417,6 +419,30 @@ function withinWait<T>(
   });
 }
 
+// A mux-only client cannot silently start a login when sshd has no slots.
+// Never treat output from a separate login or remote command as a refusal.
+const refused =
+  /^mux_client_request_session: session request failed:[^\n]*(?:\r?\n(?:kex_exchange_identification: [^\n]*|Connection closed by UNKNOWN port \d+))*\s*$/;
+const failures = new WeakMap<SshMasterRegistration, number>();
+
+async function backoff(wait: SshSessionWait, ms: number, scheduler: Scheduler) {
+  await withinWait(
+    wait,
+    ({ signal }) =>
+      new Promise<void>((resolve, reject) => {
+        const abort = () => {
+          timer.cancel();
+          reject(signal!.reason);
+        };
+        const timer = scheduler.schedule(() => {
+          signal?.removeEventListener("abort", abort);
+          resolve();
+        }, ms);
+        signal?.addEventListener("abort", abort, { once: true });
+      }),
+  );
+}
+
 async function masterDied(
   controlPath: string,
   wait: SshSessionWait,
@@ -453,6 +479,7 @@ export async function runSshCommand<T extends { code: number; stderr: string }>(
     signal?: AbortSignal,
   ) => Promise<T>,
   wait: SshSessionWait = {},
+  scheduler: Scheduler = systemScheduler,
 ): Promise<T> {
   wait = scopedWait(argv, wait);
   wait.signal?.throwIfAborted();
@@ -469,8 +496,38 @@ export async function runSshCommand<T extends { code: number; stderr: string }>(
   const releaseMux = holdMuxSession(route.controlPath);
   try {
     wait.signal?.throwIfAborted();
-    const result = await run(argv, remaining(), wait.signal);
+    const master = route.controlPath
+      ? [...masters.values()].find(
+          (item) => item.controlPath === route.controlPath,
+        )
+      : undefined;
+    let result = await run(argv, remaining(), wait.signal);
     wait.signal?.throwIfAborted();
+    if (master && argv.includes("ProxyCommand=false")) {
+      const rejected = () => result.code === 255 && refused.test(result.stderr);
+      if (route.retrySafe && rejected()) {
+        for (const delay of [200, 500]) {
+          await backoff(
+            { timeoutMs: remaining(), signal: wait.signal },
+            delay,
+            scheduler,
+          );
+          wait.signal?.throwIfAborted();
+          if (!master.isListening() || ![...masters.values()].includes(master))
+            return result;
+          result = await run(argv, remaining(), wait.signal);
+          wait.signal?.throwIfAborted();
+          if (!rejected()) break;
+        }
+      }
+      if (rejected()) {
+        const count = (failures.get(master) ?? 0) + 1;
+        failures.set(master, count);
+        if (count >= 3) master.recycle?.();
+        return result;
+      }
+      if (result.code !== 255) failures.delete(master);
+    }
     if (
       route.retrySafe &&
       route.controlPath &&
