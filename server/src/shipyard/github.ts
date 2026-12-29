@@ -174,6 +174,60 @@ export async function readShipyardGitHub(
   }
 }
 
+/** Repositories asked about in one GraphQL request. */
+const RELEASED_BATCH = 100;
+
+/**
+ * Which of these repositories GitHub lists a release for, in one small
+ * request per hundred. One GitHub will not show this sign-in has none here.
+ * A repository GitHub gave no answer about is left out.
+ */
+export async function readReleasedRepositories(
+  run: RunProcess,
+  repositories: readonly string[],
+): Promise<Map<string, boolean>> {
+  const released = new Map<string, boolean>();
+  try {
+    for (let at = 0; at < repositories.length; at += RELEASED_BATCH) {
+      const batch = repositories
+        .slice(at, at + RELEASED_BATCH)
+        .map(shipyardRepository);
+      const fields = batch.map((repo, index) => {
+        const [owner, name] = repo.split("/");
+        return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { releases(first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { isDraft } } }`;
+      });
+      const answer = await run(
+        [
+          "gh",
+          "api",
+          "--hostname",
+          "github.com",
+          "graphql",
+          "-f",
+          `query=query { ${fields.join(" ")} }`,
+        ],
+        L.requestMs,
+      );
+      // `gh` fails when any repository is hidden, with the rest in `data`.
+      if (Buffer.byteLength(answer.stdout) > L.outputBytes) return released;
+      const data = record(JSON.parse(answer.stdout)).data;
+      if (!data || typeof data !== "object") return released;
+      batch.forEach((repo, index) => {
+        const { nodes } = record(record(record(data)[`r${index}`]).releases);
+        released.set(
+          repo,
+          // A draft is seen by its writers and is not a release.
+          Array.isArray(nodes) &&
+            nodes.some((release) => record(release).isDraft === false),
+        );
+      });
+    }
+  } catch {
+    // The batches that answered still count.
+  }
+  return released;
+}
+
 async function optional<T>(
   read: () => Promise<ShipyardWindow<T>>,
   detail: string,

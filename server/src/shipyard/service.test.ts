@@ -3,13 +3,21 @@ import { SHIPYARD_LIMITS as L } from "../../../shared/shipyard";
 import { ShipyardService } from "./service";
 import { githubFixture } from "./testing/fixture";
 import type { RunProcess } from "../sources/github";
-import type { OpenProjects } from "./projects";
+import type { OpenProjects } from "../world/projects";
+
+const open = (repo: string, name = repo.split("/")[1]!) => ({
+  repo,
+  name,
+  rooms: 1,
+  within: null,
+  problem: null,
+});
 
 function setup(
   run?: RunProcess,
   waitMs?: number,
   projects: OpenProjects = {
-    projects: [{ repo: "example-org/widgets", name: "widgets", rooms: 1 }],
+    projects: [open("example-org/widgets")],
     pending: 0,
     omitted: 0,
   },
@@ -126,16 +134,20 @@ test("reads run several at once, within the bound, and disabled generations fenc
 });
 
 test("the catalog is the open projects, every one, with no silent cut-off", async () => {
-  const many = Array.from({ length: 15 }, (_, index) => ({
-    repo: `example-org/project-${String(index).padStart(2, "0")}`,
-    name: `project-${index}`,
-    rooms: 1,
-  }));
+  const many = Array.from({ length: 15 }, (_, index) =>
+    open(`example-org/project-${String(index).padStart(2, "0")}`),
+  );
   const { service } = setup(undefined, undefined, {
     projects: [
       ...many,
-      { repo: null, name: "scratch", rooms: 2 },
-      { repo: "Example-Org/Zebra", name: "Zebra", rooms: 1 },
+      {
+        repo: null,
+        name: "scratch",
+        rooms: 2,
+        within: null,
+        problem: { kind: "no_github", reason: "No remote.", room: null },
+      },
+      open("Example-Org/Zebra"),
     ],
     pending: 1,
     omitted: 3,
@@ -149,6 +161,179 @@ test("the catalog is the open projects, every one, with no silent cut-off", asyn
   expect(catalog.projects.find((p) => !p.repo)?.name).toBe("scratch");
   expect(catalog.pending).toBe(1);
   expect(catalog.omitted).toBe(3);
+  service.close();
+});
+
+/** GitHub that lists releases for `released` and hides `hidden`. */
+function releasesOf(released: Set<string>, hidden = new Set<string>()) {
+  const fixture = githubFixture();
+  const batches: string[][] = [];
+  let down = false;
+  const run: RunProcess = async (argv, timeout) => {
+    const query = argv.at(-1)!;
+    if (!query.includes("releases(first: 10,")) {
+      const answer = await fixture.run(argv, timeout);
+      if ([...released].some((repo) => query.includes(`repos/${repo}/`)))
+        return answer;
+      if (query.endsWith("/releases/latest"))
+        return { code: 1, stdout: "", stderr: "HTTP 404" };
+      return query.includes("/releases?")
+        ? { ...answer, stdout: "[]" }
+        : answer;
+    }
+    const asked = [
+      ...query.matchAll(
+        /(r\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\)/gu,
+      ),
+    ].map(([, key, owner, name]) => [key!, `${owner}/${name}`] as const);
+    batches.push(asked.map(([, repo]) => repo));
+    if (down) return { code: 1, stdout: "", stderr: "down" };
+    return {
+      // `gh` exits 1 when any repository is hidden, with the rest answered.
+      code: asked.some(([, repo]) => hidden.has(repo)) ? 1 : 0,
+      stdout: JSON.stringify({
+        data: Object.fromEntries(
+          asked.map(([key, repo]) => [
+            key,
+            hidden.has(repo)
+              ? null
+              : {
+                  releases: {
+                    // A draft alone is no release.
+                    nodes: [
+                      { isDraft: true },
+                      ...(released.has(repo) ? [{ isDraft: false }] : []),
+                    ],
+                  },
+                },
+          ]),
+        ),
+      }),
+      stderr: "",
+    };
+  };
+  return {
+    run,
+    batches,
+    fixture,
+    fail: (value: boolean) => {
+      down = value;
+    },
+  };
+}
+
+test("the catalog says which projects have releases, asked in one request and kept a while", async () => {
+  const released = new Set(["example-org/widgets"]);
+  const github = releasesOf(released, new Set(["example-org/hidden"]));
+  const projects = {
+    projects: [
+      open("example-org/gears"),
+      open("example-org/hidden"),
+      open("example-org/widgets"),
+    ],
+    pending: 0,
+    omitted: 0,
+  };
+  const { service, advance, disable } = setup(github.run, undefined, projects);
+  const first = await service.catalog();
+  expect(first.released).toEqual(["example-org/widgets"]);
+  expect(first.releasedPending).toBe(false);
+  expect(first.releasedUnknown).toEqual([]);
+  expect(github.batches).toEqual([first.repositories]);
+  await service.catalog();
+  expect(github.batches).toHaveLength(1);
+  // One that opens is asked about alone.
+  projects.projects.push(open("example-org/zebra"));
+  await service.catalog();
+  expect(github.batches[1]).toEqual(["example-org/zebra"]);
+  // Old answers stand while they are asked again, and when GitHub is down.
+  github.fail(true);
+  advance(L.releasedRefreshMs);
+  expect((await service.catalog()).released).toEqual(["example-org/widgets"]);
+  await Promise.resolve();
+  expect((await service.catalog()).released).toEqual(["example-org/widgets"]);
+  expect(github.batches).toHaveLength(3);
+  disable();
+  expect((await service.catalog()).released).toEqual([]);
+  expect(github.batches).toHaveLength(3);
+  service.close();
+});
+
+test("a slow release check is pending, never waited out", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const github = releasesOf(new Set(["example-org/widgets"]));
+  const { service } = setup(async (argv, timeout) => {
+    await gate;
+    return github.run(argv, timeout);
+  }, 0);
+  expect(await service.catalog()).toMatchObject({
+    released: [],
+    releasedPending: true,
+  });
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(await service.catalog()).toMatchObject({
+    released: ["example-org/widgets"],
+    releasedPending: false,
+  });
+  service.close();
+});
+
+test("a failed release check says so, keeps the batches that answered and is asked again", async () => {
+  const many = Array.from({ length: 101 }, (_, index) =>
+    open(`example-org/p-${String(index).padStart(3, "0")}`),
+  );
+  const github = releasesOf(new Set([many[0]!.repo, many[100]!.repo]));
+  const { service, advance } = setup(
+    (argv, timeout) => {
+      github.fail(github.batches.length === 1);
+      return github.run(argv, timeout);
+    },
+    undefined,
+    { projects: many, pending: 0, omitted: 0 },
+  );
+  expect(await service.catalog()).toMatchObject({
+    released: [many[0]!.repo],
+    releasedPending: false,
+    releasedUnknown: [many[100]!.repo],
+  });
+  // Not hammered; asked again after a minute, for that one alone.
+  await service.catalog();
+  expect(github.batches).toHaveLength(2);
+  advance(L.refreshMs);
+  expect(await service.catalog()).toMatchObject({
+    released: [many[0]!.repo, many[100]!.repo],
+    releasedUnknown: [],
+  });
+  expect(github.batches[2]).toEqual([many[100]!.repo]);
+  service.close();
+});
+
+test("a repository without a release is read seldom, until GitHub lists one", async () => {
+  const released = new Set<string>();
+  const github = releasesOf(released);
+  const { service, advance } = setup(github.run);
+  const reads = () =>
+    github.fixture.calls.filter((argv) => argv[1] === "auth").length;
+  expect(
+    (await service.snapshot("example-org/widgets")).data!.releases.items,
+  ).toEqual([]);
+  expect(reads()).toBe(1);
+  advance(L.refreshMs * 2);
+  expect((await service.snapshot("example-org/widgets")).state).toBe("fresh");
+  expect(reads()).toBe(1);
+  // Asked by hand, it is read now.
+  await service.snapshot("example-org/widgets", true);
+  expect(reads()).toBe(2);
+  released.add("example-org/widgets");
+  advance(L.refreshMs);
+  await service.catalog();
+  const now = await service.snapshot("example-org/widgets");
+  expect(now.data!.releases.items.length).toBeGreaterThan(0);
+  expect(reads()).toBe(3);
   service.close();
 });
 

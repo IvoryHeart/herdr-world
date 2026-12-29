@@ -623,10 +623,11 @@ test("BSD stat's dialect reads the same numbers; a Windows host is not read", as
     async exec(argv) {
       let args = argv;
       if (argv[2] === READ_VERIFIED) {
-        // An open descriptor's identity: `stat -L -f '%d %i'` on BSD.
+        // With no path BSD stat inspects stdin. GNU stat spells that "-".
+        // A named /dev/fd entry can have its own identity on macOS.
         used.push(argv.slice(9).join(" "));
         expect(argv.slice(8)).toEqual(["stat", "-L", "-f", "%d %i"]);
-        args = [...argv.slice(0, 10), "-c", "%d %i"];
+        args = [...argv.slice(0, 10), "-c", "%d %i", "-"];
       } else if (argv.includes("stat")) {
         const at = argv.indexOf("stat");
         used.push(argv[at + 1]!);
@@ -655,6 +656,19 @@ test("BSD stat's dialect reads the same numbers; a Windows host is not read", as
   expect(sorted(result.rows)).toEqual(sorted((await local(host.home)).rows));
   expect(used).toContain("-f");
   expect(used).toContain("-L -f %d %i");
+
+  // A different regular file after verification must still fail closed.
+  const swapped = await read({
+    ...bsd,
+    exec(argv, timeout) {
+      if (argv[2] === READ_VERIFIED) argv[5] = "0 0";
+      return bsd.exec(argv, timeout);
+    },
+  });
+  expect(swapped.rows).toEqual([]);
+  expect(swapped.sources.find((s) => s.harness === "claude")?.state).toBe(
+    "partial",
+  );
 
   let runs = 0;
   const windows = commandUsageHost({

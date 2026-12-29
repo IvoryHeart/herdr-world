@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { usageConnectionState } from "../../../../shared/usageComputers";
 import { bridge } from "../../api";
 import { clock as webClock } from "../../clock";
 import { townEconomyPreviewClient } from "./townEconomyPreview";
@@ -88,24 +89,6 @@ export function townUsagePrice(
   )
     ? "unpriced"
     : "no-table";
-}
-
-/**
- * Whether any harness on a host could be read: available or partial. A host
- * with none (no source, or only missing, unavailable, stale or unsupported
- * ones) has no data, which is not zero usage.
- */
-export function townHostHasData(
-  snapshot: WorldUsageSnapshot,
-  connectionId: string,
-  generation: number,
-) {
-  return snapshot.sources.some(
-    (source) =>
-      source.connection_id === connectionId &&
-      source.connection_generation === generation &&
-      (source.state === "available" || source.state === "partial"),
-  );
 }
 
 /**
@@ -378,11 +361,11 @@ export function townPlaceEconomy(
   );
   if (!usage && state.snapshot.details_truncated) return { status: "limited" };
   if (!usage || usage.rollup.records === 0)
-    return townHostHasData(
+    return usageConnectionState(
       state.snapshot,
       target.connectionId,
       target.generation,
-    )
+    ) === "ready"
       ? { status: "none" }
       : { status: "no-data" };
   const counted = usage.entities.filter(townUsageCounted);

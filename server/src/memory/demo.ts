@@ -7,7 +7,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   MEMORY_LIMITS,
   MemoryError,
@@ -106,6 +106,16 @@ export async function memoryDemo() {
           connection_id: "memory-fixture",
           moved_out_at: index + 1,
         })),
+      // Stands in for World's project finder: each folder by its name.
+      projects: {
+        of: async (_connection, _generation, paths) =>
+          new Map(
+            paths.map((path) => [
+              path,
+              { id: basename(path), name: basename(path), path },
+            ]),
+          ),
+      },
       lease: (id) =>
         id === "memory-fixture"
           ? {

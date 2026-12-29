@@ -15,6 +15,7 @@ import { PLACE_SETTINGS } from "../../../shared/placeSettings";
 import type { MemoryLibraryRequest } from "./memory/memoryEvents";
 import { worldIntentViews } from "./worldInspectorSelection";
 import type { WorldObject, WorldObjectNode } from "./worldObject";
+import { listenForWorldOpenRequests } from "./worldOpenRequest";
 import type { WorldView } from "./worldViewRouting";
 
 /**
@@ -214,7 +215,11 @@ export function useWorldOpen(deps: WorldOpenDeps) {
           new CustomEvent(TASK_NOTIFICATION_ACTIVATE_EVENT, { detail: target }),
         );
     });
+    const stopRequests = listenForWorldOpenRequests((target) =>
+      open.current(target),
+    );
     return () => {
+      stopRequests();
       stopControl();
       stopLinks();
     };
