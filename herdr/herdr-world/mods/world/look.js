@@ -24,9 +24,13 @@ const SHIRTS = [
 ];
 const PANTS = ["#2e3447", "#4a3b2f", "#30404a", "#3b3247"];
 
-/** Town's default look for an identity: the same person in both places. */
+/**
+ * Town's default look for an identity, or for the number World made of it: the
+ * same person in both places.
+ */
 export function lookFor(identity) {
-  let a = (hash(identity) * 7 + 1) | 0;
+  const seed = typeof identity === "number" ? identity : hash(identity);
+  let a = (seed * 7 + 1) | 0;
   const random = () => {
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);

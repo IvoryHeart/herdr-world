@@ -334,73 +334,76 @@ import f109 from "../../../herdr/herdr-world/mods/world/art/wall.svg" with {
 import f110 from "../../../herdr/herdr-world/mods/world/center.js" with {
   type: "text",
 };
-import f111 from "../../../herdr/herdr-world/mods/world/colours.js" with {
+import f111 from "../../../herdr/herdr-world/mods/world/clock.js" with {
   type: "text",
 };
-import f112 from "../../../herdr/herdr-world/mods/world/demo.js" with {
+import f112 from "../../../herdr/herdr-world/mods/world/colours.js" with {
   type: "text",
 };
-import f113 from "../../../herdr/herdr-world/mods/world/desks.js" with {
+import f113 from "../../../herdr/herdr-world/mods/world/demo.js" with {
   type: "text",
 };
-import f114 from "../../../herdr/herdr-world/mods/world/facts.js" with {
+import f114 from "../../../herdr/herdr-world/mods/world/desks.js" with {
   type: "text",
 };
-import f115 from "../../../herdr/herdr-world/mods/world/feeds.js" with {
+import f115 from "../../../herdr/herdr-world/mods/world/facts.js" with {
   type: "text",
 };
-import f116 from "../../../herdr/herdr-world/mods/world/kit.js" with {
+import f116 from "../../../herdr/herdr-world/mods/world/feeds.js" with {
   type: "text",
 };
-import f117 from "../../../herdr/herdr-world/mods/world/library-model.js" with {
+import f117 from "../../../herdr/herdr-world/mods/world/kit.js" with {
   type: "text",
 };
-import f118 from "../../../herdr/herdr-world/mods/world/library.js" with {
+import f118 from "../../../herdr/herdr-world/mods/world/library-model.js" with {
   type: "text",
 };
-import f119 from "../../../herdr/herdr-world/mods/world/look.js" with {
+import f119 from "../../../herdr/herdr-world/mods/world/library.js" with {
   type: "text",
 };
-import f120 from "../../../herdr/herdr-world/mods/world/main.js" with {
+import f120 from "../../../herdr/herdr-world/mods/world/look.js" with {
   type: "text",
 };
-import f121 from "../../../herdr/herdr-world/mods/world/mod.json" with {
+import f121 from "../../../herdr/herdr-world/mods/world/main.js" with {
   type: "text",
 };
-import f122 from "../../../herdr/herdr-world/mods/world/observatory.js" with {
+import f122 from "../../../herdr/herdr-world/mods/world/mod.json" with {
   type: "text",
 };
-import f123 from "../../../herdr/herdr-world/mods/world/office-model.js" with {
+import f123 from "../../../herdr/herdr-world/mods/world/observatory.js" with {
   type: "text",
 };
-import f124 from "../../../herdr/herdr-world/mods/world/office.js" with {
+import f124 from "../../../herdr/herdr-world/mods/world/office-model.js" with {
   type: "text",
 };
-import f125 from "../../../herdr/herdr-world/mods/world/post.js" with {
+import f125 from "../../../herdr/herdr-world/mods/world/office.js" with {
   type: "text",
 };
-import f126 from "../../../herdr/herdr-world/mods/world/shipyard.js" with {
+import f126 from "../../../herdr/herdr-world/mods/world/post.js" with {
   type: "text",
 };
-import f127 from "../../../herdr/herdr-world/mods/world/sign.js" with {
+import f127 from "../../../herdr/herdr-world/mods/world/shipyard.js" with {
   type: "text",
 };
-import f128 from "../../../herdr/herdr-world/mods/world/town.js" with {
+import f128 from "../../../herdr/herdr-world/mods/world/sign.js" with {
   type: "text",
 };
-import f129 from "../../../herdr/herdr-world/mods/world/tree.js" with {
+import f129 from "../../../herdr/herdr-world/mods/world/town.js" with {
   type: "text",
 };
-import f130 from "../../../herdr/herdr-world/mods/world/university.js" with {
+import f130 from "../../../herdr/herdr-world/mods/world/tree.js" with {
   type: "text",
 };
-import f131 from "../../../herdr/herdr-world/mods/world/warehouse-model.js" with {
+import f131 from "../../../herdr/herdr-world/mods/world/university.js" with {
   type: "text",
 };
-import f132 from "../../../herdr/herdr-world/mods/world/warehouse.js" with {
+import f132 from "../../../herdr/herdr-world/mods/world/warehouse-model.js" with {
   type: "text",
 };
-import f133 from "../../../herdr/herdr-world/mods/world/world.js" with {
+import f133 from "../../../herdr/herdr-world/mods/world/warehouse.js" with {
+  type: "text",
+};
+import f134 from "../../../herdr/herdr-world/mods/world/world.js" with {
   type: "text",
 };
 
@@ -517,27 +520,28 @@ export const HERDR_APP_FILES: Readonly<Record<string, string>> = {
   "mods/world/art/tree1.svg": f108,
   "mods/world/art/wall.svg": f109,
   "mods/world/center.js": f110,
-  "mods/world/colours.js": f111,
-  "mods/world/demo.js": f112,
-  "mods/world/desks.js": f113,
-  "mods/world/facts.js": f114,
-  "mods/world/feeds.js": f115,
-  "mods/world/kit.js": f116,
-  "mods/world/library-model.js": f117,
-  "mods/world/library.js": f118,
-  "mods/world/look.js": f119,
-  "mods/world/main.js": f120,
-  "mods/world/mod.json": f121,
-  "mods/world/observatory.js": f122,
-  "mods/world/office-model.js": f123,
-  "mods/world/office.js": f124,
-  "mods/world/post.js": f125,
-  "mods/world/shipyard.js": f126,
-  "mods/world/sign.js": f127,
-  "mods/world/town.js": f128,
-  "mods/world/tree.js": f129,
-  "mods/world/university.js": f130,
-  "mods/world/warehouse-model.js": f131,
-  "mods/world/warehouse.js": f132,
-  "mods/world/world.js": f133,
+  "mods/world/clock.js": f111,
+  "mods/world/colours.js": f112,
+  "mods/world/demo.js": f113,
+  "mods/world/desks.js": f114,
+  "mods/world/facts.js": f115,
+  "mods/world/feeds.js": f116,
+  "mods/world/kit.js": f117,
+  "mods/world/library-model.js": f118,
+  "mods/world/library.js": f119,
+  "mods/world/look.js": f120,
+  "mods/world/main.js": f121,
+  "mods/world/mod.json": f122,
+  "mods/world/observatory.js": f123,
+  "mods/world/office-model.js": f124,
+  "mods/world/office.js": f125,
+  "mods/world/post.js": f126,
+  "mods/world/shipyard.js": f127,
+  "mods/world/sign.js": f128,
+  "mods/world/town.js": f129,
+  "mods/world/tree.js": f130,
+  "mods/world/university.js": f131,
+  "mods/world/warehouse-model.js": f132,
+  "mods/world/warehouse.js": f133,
+  "mods/world/world.js": f134,
 };

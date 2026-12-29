@@ -69,8 +69,8 @@ export default class World extends View {
     const place = this.place;
     const shown = showing();
     const here = place.always || shown === role;
-    if (here) pull(cx, place.feeds());
     place.tick?.(cx);
+    if (here) pull(cx, place.feeds());
     if (this.seen === state.revision && this.shown === shown) return;
     this.seen = state.revision;
     this.shown = shown;

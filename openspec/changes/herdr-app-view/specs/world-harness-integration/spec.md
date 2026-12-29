@@ -17,8 +17,13 @@
 
 #### Scenario: Files World did not write
 
-- **WHEN** a layout or mod with World's name exists without World's marker, or is a link
-- **THEN** install and uninstall change nothing and name it
+- **WHEN** a layout or mod with World's name exists without World's marker, is a link, or has the name of a file a newer release brings
+- **THEN** install, update and uninstall change nothing and name it
+
+#### Scenario: An install cut short
+
+- **WHEN** an install stops before its last file
+- **THEN** the files stay marked as World's and the next install finishes it, a changed layout included
 
 #### Scenario: Uninstall
 

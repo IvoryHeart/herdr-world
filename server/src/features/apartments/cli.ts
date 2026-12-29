@@ -2,6 +2,7 @@ import type { ApartmentResident } from "../../../../shared/apartments";
 import type { WorldApartmentCounts } from "../../../../shared/apartmentBlocks";
 import { parseApartmentPageQuery } from "../../../../shared/apartmentPages";
 import { harnessName } from "../../../../shared/harnessLabels";
+import { hash } from "../../../../shared/terminalColor";
 import { parseCommandArgs, UsageError } from "../../cli/command";
 import type { FeatureCli } from "../cli-contract";
 import { apartmentsKey } from "./register";
@@ -23,12 +24,19 @@ export type ListedResident = Pick<
   | "tab"
   | "connection_id"
   | "connection_label"
-  | "terminal_id"
   | "first_seen_at"
   | "moved_out_at"
   | "move_out"
   | "summary"
-> & { look: NonNullable<ApartmentResident["shown_look"]>["look"] };
+> & {
+  look: NonNullable<ApartmentResident["shown_look"]>["look"];
+  /**
+   * With no look, Town draws one from this number: the hash of the terminal's
+   * key, never the key, which holds the session ID of a resident World found
+   * in a host's history.
+   */
+  look_seed: number;
+};
 export type ListedApartments = {
   counts: WorldApartmentCounts | null;
   found: number;
@@ -45,12 +53,14 @@ export const listedResident = (one: ApartmentResident): ListedResident => ({
   tab: one.tab,
   connection_id: one.connection_id,
   connection_label: one.connection_label,
-  terminal_id: one.terminal_id,
   first_seen_at: one.first_seen_at,
   moved_out_at: one.moved_out_at,
   move_out: one.move_out,
   summary: one.summary,
   look: one.shown_look?.look ?? null,
+  look_seed: hash(
+    JSON.stringify([one.connection_id, "terminal", one.terminal_id]),
+  ),
 });
 
 function apartmentsHuman(value: unknown) {

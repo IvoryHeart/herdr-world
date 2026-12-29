@@ -3,6 +3,7 @@
 // read and answered in World; here is who asks, and since when.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { clock } from "./clock.js";
 import { C, plural, span } from "./colours.js";
 import { openDesk } from "./desks.js";
 import { LS, town } from "./facts.js";
@@ -116,7 +117,7 @@ export class Post {
                 [
                   agent.room,
                   agent.host,
-                  since ? span(Date.now() - since) : null,
+                  since ? span(clock.now() - since) : null,
                 ]
                   .filter(Boolean)
                   .join(" · "),

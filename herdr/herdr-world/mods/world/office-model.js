@@ -51,17 +51,11 @@ function moodOf(pane, blocked) {
 }
 
 /**
- * World's hosts as buildings: rooms, desks and who stands at reception.
- * `cores` maps a herdr-core id to the name this Herdr app has for its machine
- * ("" for this computer's own core), so a desk can show its live terminal in
- * this window. `on` is the machine World itself runs on, null when it is here.
+ * World's buildings: rooms, desks and who stands at reception. `cores` maps a
+ * herdr-core id to the name this Herdr app has for its machine ("" for this
+ * computer's own core), so a desk can show its live terminal in this window.
  */
-export function office(result, cores = {}, on = null) {
-  const local = new Set(
-    list(result.hosts)
-      .filter((host) => host.type === "local")
-      .flatMap((host) => list(host.connection_ids)),
-  );
+export function office(result, cores = {}) {
   const reception = list(result.reception);
   const waiting = new Set(
     reception
@@ -69,17 +63,25 @@ export function office(result, cores = {}, on = null) {
       .map((entry) => paneKey(entry.connection_id, entry.pane_id)),
   );
   const people = new Map();
-  const hosts = list(result.groups).map((group) => {
-    const runtimes = list(group.runtimes);
-    const here = runtimes.some((one) => local.has(one.connection_id));
-    const known = list(group.aliases).find((id) => id in cores);
-    // Two cores on one host share short terminal ids, so a bare id could be
-    // either's: such a host's desks open in World, which keeps them apart.
+  const machines = list(result.groups);
+  const drawn = new Set(
+    result.town.buildings.flatMap((one) => one.connection_ids),
+  );
+  const hosts = result.town.buildings.map((building) => {
+    const machine = machines.find((one) => one.key === building.host);
+    const all = machines.flatMap((one) => list(one.runtimes));
+    const runtimes = building.connection_ids.flatMap(
+      (id) => all.find((one) => one.connection_id === id) ?? [],
+    );
+    // A desk is this window's terminal only when World and this app name the
+    // same core. Two cores on one machine share short terminal ids, so there
+    // a bare id could be either's: those desks open in World.
+    const known = list(machine?.aliases).find((id) => id in cores);
     const oneCore =
-      runtimes.filter((one) => one.runtime === "herdr-core").length === 1;
-    // World calls its own computer "local"; from here it may be another one.
-    const machine = known === undefined ? on : cores[known];
-    const reachable = oneCore && (here || known !== undefined);
+      list(machine?.runtimes).filter(
+        (one) => one.runtime === "herdr-core" && drawn.has(one.connection_id),
+      ).length === 1;
+    const reachable = oneCore && known !== undefined;
     const rooms = runtimes.flatMap((runtime) =>
       list(runtime.workspaces).map((room) => {
         const connection = runtime.connection_id;
@@ -107,11 +109,11 @@ export function office(result, cores = {}, on = null) {
               current: runtime.current === true,
               terminal:
                 reachable && runtime.runtime === "herdr-core"
-                  ? qualified(machine, pane.pane_id)
+                  ? qualified(cores[known], pane.pane_id)
                   : null,
               roomKey,
               room: text(room.name) || text(room.label),
-              host: text(group.label),
+              host: text(building.label),
             };
             (pane.agent ? agents : shells).push(one);
             if (pane.agent) people.set(key, one);
@@ -130,11 +132,10 @@ export function office(result, cores = {}, on = null) {
     );
     const connections = new Set(runtimes.map((one) => one.connection_id));
     return {
-      key: group.key,
-      name: text(group.label),
+      key: building.key,
+      name: text(building.label),
       live: runtimes.some((one) => one.current),
-      theme: themeOf(group),
-      sections: list(group.sections),
+      theme: themeOf({ key: building.key, colour: machine?.colour }),
       // Rooms with people first, then those with only terminals, each in
       // World's order.
       rooms: [
@@ -154,6 +155,11 @@ export function office(result, cores = {}, on = null) {
   const queued = new Set(waits.map((one) => one.agent));
   return {
     hosts,
+    // What each machine's own places hold, however its runtimes are grouped.
+    machines: machines.map((one) => ({
+      name: text(one.label),
+      sections: list(one.sections),
+    })),
     // The Post office: who waits for an answer, and who has finished, in
     // World's order; a question from someone still working comes after.
     letters: [
@@ -164,8 +170,8 @@ export function office(result, cores = {}, on = null) {
     ],
     parcels: waits.filter((one) => one.kind !== "blocked"),
     needsYou: Number(result.needs_you) || 0,
-    working: all.filter((one) => one.mood === "working").length,
-    finished: all.filter((one) => one.mood === "done").length,
+    working: result.town.working,
+    finished: result.town.finished,
   };
 }
 

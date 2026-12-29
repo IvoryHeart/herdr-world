@@ -3,6 +3,7 @@
 // then the Worlds running on this computer. It only reads.
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { clock } from "./clock.js";
 import { C, plural, span } from "./colours.js";
 import { goTo } from "./desks.js";
 import { feed, got, state } from "./feeds.js";
@@ -236,7 +237,7 @@ export class Shipyard {
           .text_size(11)
           .text_color(FOAM)
           .child(
-            `${ship.channel === "stable" ? "" : "pre-release, "}${span(Date.now() - ship.publishedAt)} ago`,
+            `${ship.channel === "stable" ? "" : "pre-release, "}${span(clock.now() - ship.publishedAt)} ago`,
           ),
       )
       .child(shipOf(ship));
@@ -298,7 +299,7 @@ export class Shipyard {
                     .text_color(C.dim)
                     .child(
                       one.fresh
-                        ? `port ${one.port}, up ${span(Date.now() - one.startedAt)}`
+                        ? `port ${one.port}, up ${span(clock.now() - one.startedAt)}`
                         : `port ${one.port}, not answering`,
                     ),
                 ),

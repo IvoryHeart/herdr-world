@@ -1406,6 +1406,16 @@ function views(replica: WorldRuntimeStore, fixture: Fixture = sharedSocket) {
   };
 }
 
+/** Town's buildings as the CLI lists them, for the Herdr app's Town. */
+async function listedTown(world: ReturnType<typeof service>) {
+  const { town } = JSON.parse(await world.cli(["ls", "--json"])).result;
+  return town.buildings
+    .map((one: { key: string; connection_ids: string[] }) =>
+      townBuilding(one.key, one.connection_ids[0]!, one.connection_ids),
+    )
+    .sort(byKey);
+}
+
 /** The published machines, by connection (all, or those a view shows). */
 function published(grouping: HostGrouping, shows?: readonly string[]) {
   return partitionOf(grouping.hosts, shows);
@@ -1499,7 +1509,8 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
   const listed = JSON.parse(await world.cli(["ls", "--json"])).result;
   expect(listed.grouping).toBe("machine");
   // The arrangement browser Town is laid out by (townCivicRow.test.ts).
-  expect(listed.town).toEqual(TOWN_PLAN);
+  expect(listed.town).toMatchObject(TOWN_PLAN);
+  expect(await listedTown(world)).toEqual(machine.town);
   expect(
     listed.groups.map(
       (group: { key: string; runtimes: { connection_id: string }[] }) => [
@@ -1554,6 +1565,7 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
   expect(await world.cli(["ls"])).toStartWith(
     "Group runtimes: one per runtime (3 Town buildings)\nStudio\n",
   );
+  expect(await listedTown(world)).toEqual(views(first).town);
   const history = JSON.parse(await world.cli(["history", "--json"])).result;
   expect(
     history.map((change: { summary: string; world_command: unknown }) => [
@@ -1642,6 +1654,7 @@ test("grouping: offline and stale hosts, a reconnect and a late reply change no 
   expect(down.townRooms.filter((room) => room.endsWith(":Web"))).toEqual([
     "tui-profile:Web",
   ]);
+  expect(await listedTown(world)).toEqual(down.town);
   const newer = replica.get().revision;
   expect(late.revision).toBeLessThan(newer);
   const replies = [await world.reply(), late];

@@ -31,15 +31,19 @@ Rejected: opening World to the network for this, and a second World on the lapto
 
 A terminal's address is unique on one core only. World's host lists its core ids and
 Herdr lists each machine's; the view joins them by id, never by name. A terminal the
-app cannot show, such as a Herdr TUI pane, opens in World's page instead.
+app cannot show, such as a Herdr TUI pane, or one on a core the two do not both
+name, opens in World's page instead.
 
 ## D4. World's program carries the view
 
 The files are embedded in the program, so view and command line are the same
 version. The installer writes only its own `layouts/world.*` and `mods/world/`,
-marks them, and refuses to replace a file it did not write. Updating World refreshes
+marks them, and refuses to replace a file it did not write. It looks at every file
+before it changes one. Updating World refreshes
 the view only where it is installed. `export` prints the same files as a shell
-script, so a laptop without World can take them over the same connection.
+script, so a laptop without World can take them over the same connection. One set of
+tests holds both installers to the same rules. The script puts its marker in place
+first and finishes it last, so one cut short is finished by the next.
 
 ## D5. Town's art, drawn once
 
@@ -65,4 +69,7 @@ lies along the town's right edge.
   and checks the other rows and the edge against it.
 - `ls` publishes the list, and the Herdr app view stands its buildings by it. That
   view has no order of its own, so changing the list changes both.
+- Which runtimes stand in which building, under "Group runtimes", is World's too
+  (`standingRuntimes` in `shared/hostGrouping.ts`), used by the browser's Town and
+  published in `ls` with Town's counts of agents at work and finished.
 - Sizes, gaps and where a long row wraps belong to each view.

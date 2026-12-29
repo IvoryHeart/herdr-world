@@ -1,18 +1,22 @@
 // What World last answered, read once for every block of this window. Only the
 // building on show reads, and a linked machine is asked half as often.
 import { layout, window } from "herdr";
+import { clock } from "./clock.js";
 import { demoReply } from "./demo.js";
 import { node } from "./tree.js";
-import { dropped, site, world } from "./world.js";
+import { LOADING, dropped, site, world } from "./world.js";
 
 /** A read whose block went away never ends; after this long, start another. */
 const GIVE_UP_MS = 45_000;
 /** A window nobody can see asks again only when an answer is this old. */
 const HIDDEN_MS = 5 * 60_000;
-const LOADING = { kind: "loading", detail: "" };
 
 export const state = { example: false, revision: 0 };
 const held = new Map();
+let heldTurn = 0;
+
+/** Which World, or the example, everything on show came from. */
+export const source = () => (state.example ? "example" : site.turn);
 
 /** One World command read again every `every` ms while something shows it. */
 export const feed = (args, every, valid) => ({ args, every, valid });
@@ -23,10 +27,15 @@ export function changed() {
 
 /** The feed's record: its last good `reply`, what is wrong, and how old. */
 export function got({ args }) {
+  if (heldTurn !== site.turn) {
+    heldTurn = site.turn;
+    held.clear();
+    changed();
+  }
   const key = args.join("\n");
   if (!held.has(key))
     held.set(key, {
-      reply: state.example ? demoReply(args, Date.now()) : null,
+      reply: state.example ? demoReply(args, clock.now()) : null,
       problem: state.example ? null : LOADING,
       late: false,
       readAt: 0,
@@ -38,12 +47,6 @@ export function got({ args }) {
 
 export function setExample(on) {
   state.example = on;
-  held.clear();
-  changed();
-}
-
-/** Another World is chosen: what the last one said is not its answer. */
-export function forget() {
   held.clear();
   changed();
 }
@@ -67,31 +70,33 @@ export function pull(cx, feeds, now = false) {
   for (const one of feeds) {
     const record = got(one);
     if (now) record.nextAt = 0;
-    if (Date.now() < record.nextAt) continue;
-    const rests = record.whole && Date.now() - record.readAt < HIDDEN_MS;
+    if (clock.now() < record.nextAt) continue;
+    const rests = record.whole && clock.now() - record.readAt < HIDDEN_MS;
     if (hidden && !now && rests) continue;
-    if (Date.now() - record.busySince < GIVE_UP_MS) continue;
-    record.busySince = Date.now();
+    if (clock.now() - record.busySince < GIVE_UP_MS) continue;
+    record.busySince = clock.now();
     cx.spawn(async (cx) => {
+      const { reply, problem } = await world(one.args, one.valid);
+      // The example came on, or took its place: this answer is not for it.
+      if (state.example) return;
+      // The read may have been the one to find another World: it answers there.
+      const record = got(one);
+      record.busySince = 0;
       let every = one.every;
-      try {
-        const { reply, problem } = await world(one.args, one.valid);
-        if (reply) {
-          Object.assign(record, { reply, problem: null, late: false });
-          record.readAt = Date.now();
-          // World answers at once while it is still reading its own source.
-          record.whole = !one.soon?.(reply);
-          if (!record.whole) every = Math.min(every, 6_000);
-        } else if (record.reply && !record.late && problem.kind === "stopped") {
-          // One missed answer keeps the building on screen, marked as old.
-          record.late = true;
-        } else Object.assign(record, { reply: null, problem, late: false });
-      } finally {
-        record.busySince = 0;
-        record.nextAt = Date.now() + every * (site.found?.on ? 2 : 1);
-        changed();
-        cx.notify();
-      }
+      if (reply) {
+        Object.assign(record, { reply, problem: null, late: false });
+        record.readAt = clock.now();
+        // World answers at once while it is still reading its own source.
+        record.whole = !one.soon?.(reply);
+        if (!record.whole) every = Math.min(every, 6_000);
+      } else if (problem === LOADING) every = 0;
+      else if (record.reply && !record.late && problem.kind === "stopped") {
+        // One missed answer keeps the building on screen, marked as old.
+        record.late = true;
+      } else Object.assign(record, { reply: null, problem, late: false });
+      record.nextAt = clock.now() + every * (site.found?.on ? 2 : 1);
+      changed();
+      cx.notify();
     });
   }
 }
@@ -100,13 +105,13 @@ let shown = "town";
 let lookedAt = 0;
 /** The building on show. */
 export function showing() {
-  if (Date.now() - lookedAt > 400) {
-    lookedAt = Date.now();
+  if (clock.now() - lookedAt > 400) {
+    lookedAt = clock.now();
     shown = node(layout(), "buildings")?.active ?? shown;
   }
   return shown;
 }
 export function show(place) {
   shown = place;
-  lookedAt = Date.now();
+  lookedAt = clock.now();
 }

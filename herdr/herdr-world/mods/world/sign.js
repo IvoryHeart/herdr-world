@@ -6,7 +6,7 @@ import { run, window } from "herdr";
 import { C } from "./colours.js";
 import { clearEnded, goTo } from "./desks.js";
 import { LS, readCores, town } from "./facts.js";
-import { forget, pull, showing, state } from "./feeds.js";
+import { changed, pull, showing, state } from "./feeds.js";
 import { art, pixel } from "./kit.js";
 import { nextWorld, openInWorld, otherWorlds, site } from "./world.js";
 
@@ -89,7 +89,7 @@ export class Sign {
             (cx) =>
               cx.spawn(async (cx) => {
                 if (!(await nextWorld())) return;
-                forget();
+                changed();
                 pull(cx, [LS], true);
                 cx.notify();
               }),

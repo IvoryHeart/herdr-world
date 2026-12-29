@@ -15,7 +15,7 @@ it comes from
 ## What you see
 
 - **Sign**, across the top, 52 px, `#3a2f2b`: World's ram mark in gold `#ffd166`; a
-  tab per building (the one showing is gold); on the right "3 for you", "3 working"
+  tab per building (the one showing is gold); on the right "3 for you", "4 working"
   and "3 finished", each with Town's speech bubble; which computer's World this is,
   when there is a choice; **Open in browser**. Under 1500 px the counts lose their
   words, and then the tabs scroll.
@@ -25,13 +25,15 @@ it comes from
   right edge. Today that is Post office, City hall, University, Library and
   Observatory with the Warehouse at the right end; the machines' offices in the
   middle of the second row; Apartments below; and the Shipyard's sea, 216 px, down
-  the right side, with the newest ship of up to four repositories. When
+  the right side, with how many projects have a release, and the newest
+  ship of up to four of them. When
   a row is a little too long the whole town is drawn smaller, down to three
   quarters; longer than that, it goes on in a second street, in the same order. Each building has a
   wooden sign with its name, what is in it, and "!3" in orange when something there
   needs you. Offices wear their machine's color.
-- **Office:** one building per machine, below each other.
-  - The roof has the machine's name and "7 agents in 3 rooms".
+- **Office:** World's buildings, below each other: one per machine, or per runtime
+  when World groups them so.
+  - The roof has the building's name and "7 agents in 3 rooms".
   - Reception: a wall with windows, a counter, and a red carpet `#b44a3f` where
     blocked agents (`!`) and then finished ones (`✓`) stand in World's order.
     Those that do not fit are a number, "+14".
@@ -167,9 +169,12 @@ itself asks GitHub for the Warehouse and the Shipyard.
   login link; the view never shows or stores it.
 - Names, colors, states, order and who needs you are World's. Do not work them out
   from the app's own `agents()`: World covers machines the app does not show.
+- Buildings and the counts at the top are `town` in `ls`: an agent at work that also
+  asks something counts in both.
 - A terminal id such as `t7` is only unique on one core. Match World's host to a
   Herdr machine by core id (`aliases` in `ls`, `id` in `hc machine ls`), never by
-  name. Rooms of the Herdr TUI are not terminals of this app: open World.
+  name; without a match open World. Rooms of the Herdr TUI are not terminals of this app: open World.
+- When another World is chosen, drop every answer of the last one, late ones too.
 - A mod may only use files in its own folder.
 - A read running while the layout changes can be cut off and never end. Time out the
   "already reading" mark (45 s here).

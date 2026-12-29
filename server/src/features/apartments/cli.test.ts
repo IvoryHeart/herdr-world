@@ -29,6 +29,9 @@ test("apartments shows a resident without its report, session and folder", () =>
   const listed = listedResident(resident);
   expect(listed).toMatchObject({ name: "Maple", room: "garden", look: null });
   expect(JSON.stringify(listed)).not.toContain("private");
+  // Found in a host's history: its terminal is named after the session.
+  const found = { ...resident, terminal_id: "session:private-session" };
+  expect(JSON.stringify(listedResident(found))).not.toContain("private");
 });
 
 test("apartments pages with --offset and says how to read on", async () => {

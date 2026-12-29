@@ -4,6 +4,7 @@
 // part of this layout.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { clock } from "./clock.js";
 import { C, shade, span } from "./colours.js";
 import { closeDesk, isHere, openDesk, openRoom, opened } from "./desks.js";
 import { LS, harness, town } from "./facts.js";
@@ -224,7 +225,7 @@ export class Office {
       .rounded(4)
       .hover((s) => s.bg("#ffffff22"))
       .tooltip(
-        `${tip(agent)}${since ? `\nWaiting ${span(Date.now() - since)}` : ""}`,
+        `${tip(agent)}${since ? `\nWaiting ${span(clock.now() - since)}` : ""}`,
       )
       .on_click((_event, cx) => openDesk(agent, cx))
       .child(

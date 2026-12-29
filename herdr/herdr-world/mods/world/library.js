@@ -3,10 +3,11 @@
 // are changed.
 import { div, image, svg } from "gpui-kit";
 import { Input, InputState, TextView, h_flex, v_flex } from "gpui-base";
+import { clock } from "./clock.js";
 import { C, span } from "./colours.js";
 import { demoText } from "./demo.js";
 import { LS } from "./facts.js";
-import { feed, got, pull, state } from "./feeds.js";
+import { feed, got, pull, source, state } from "./feeds.js";
 import { art, chip, counter, hall, person, quiet } from "./kit.js";
 import {
   KINDS,
@@ -49,12 +50,38 @@ function booksOf({ connection, generation }) {
 export class Library {
   constructor() {
     this.connection = null;
-    this.project = null;
-    this.book = null;
-    this.page = null;
-    this.all = {};
+    this.from = source();
+    this.clear();
     this.search = InputState.new({ placeholder: "Find a book" });
     this.search.on("change", (_event, cx) => cx.notify());
+  }
+
+  clear() {
+    this.project = null;
+    this.book = null;
+    /** The shelf the open book is from: its host and generation. */
+    this.home = null;
+    this.page = null;
+    this.all = {};
+  }
+
+  /** A book is one World's, on one host as it was read: else it is put back. */
+  tick(cx) {
+    const { reply } = got(LS);
+    const away = this.from !== source();
+    const lost =
+      this.home &&
+      reply &&
+      !this.shelves().some(
+        (one) =>
+          one.connection === this.home.connection &&
+          one.generation === this.home.generation,
+      );
+    if (!away && !lost) return;
+    if (away) this.connection = null;
+    this.from = source();
+    this.clear();
+    cx.notify();
   }
 
   shelves() {
@@ -76,15 +103,17 @@ export class Library {
 
   choose(shelf, cx) {
     this.connection = shelf.connection;
-    this.project = null;
-    this.book = null;
-    this.page = null;
+    this.clear();
     pull(cx, this.feeds());
     cx.notify();
   }
 
   /** World reads one file, only when someone opens it. */
   open(book, cx) {
+    const { connection, generation } = this.shelf();
+    // The shelf stays the chosen one while its book is open.
+    this.connection = connection;
+    this.home = { connection, generation };
     this.book = book;
     this.page = null;
     cx.notify();
@@ -92,7 +121,7 @@ export class Library {
       this.page = { text: demoText(book.id) };
       return;
     }
-    const { connection, generation } = this.shelf();
+    const { from } = this;
     cx.spawn(async (cx) => {
       const { reply, problem } = await world(
         [
@@ -109,7 +138,7 @@ export class Library {
         ],
         (one) => typeof one.result?.content === "string",
       );
-      if (this.book !== book) return;
+      if (this.book !== book || this.from !== from || from !== source()) return;
       this.page = reply
         ? { text: reply.result.content }
         : { error: problem.detail || "World could not read this file." };
@@ -464,7 +493,7 @@ export class Library {
       KINDS[book.kind]?.label,
       sizeText(book.size),
       book.modifiedAt
-        ? `changed ${span(Date.now() - book.modifiedAt)} ago`
+        ? `changed ${span(clock.now() - book.modifiedAt)} ago`
         : null,
       book.old ? "not touched for a month" : null,
     ].filter(Boolean);
@@ -534,7 +563,7 @@ export class Library {
                         "library",
                         book.id,
                         "--connection",
-                        this.shelf().connection,
+                        this.home.connection,
                       ],
                       cx,
                     ),

@@ -3,6 +3,7 @@
 // goes in.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { clock } from "./clock.js";
 import { C, list, many, plural, shade } from "./colours.js";
 import { goTo } from "./desks.js";
 import { LS, town, townPlan } from "./facts.js";
@@ -50,8 +51,8 @@ export function skyNow(weather, hour) {
 }
 
 /** A place's count on each host, as World's own buildings show it. */
-export function perHost(hosts, place) {
-  const counts = hosts.flatMap((host) =>
+export function perHost(machines, place) {
+  const counts = machines.flatMap((host) =>
     list(host.sections)
       .filter((one) => one.place === place && one.count !== null)
       .map((one) => ({ host: host.name, count: one.count })),
@@ -112,17 +113,14 @@ export class Town {
 
   feeds() {
     const repos = got(SHIPYARD).reply?.repositories ?? [];
-    return [
-      LS,
-      WEATHER,
-      PULLS,
-      SHIPYARD,
-      ...repos.slice(0, MOORED).map(showOf),
-    ];
+    return [LS, WEATHER, PULLS, SHIPYARD, ...repos.map(showOf)];
   }
 
   render() {
-    const sky = skyNow(got(WEATHER).reply?.weather, new Date().getHours());
+    const sky = skyNow(
+      got(WEATHER).reply?.weather,
+      new Date(clock.now()).getHours(),
+    );
     const light = SKIES[sky.light];
     const page = v_flex().size_full().bg(light.grass);
     return framed(page, { needs: [LS], feeds: this.feeds() }, () => {
@@ -209,10 +207,10 @@ export class Town {
 
   /** The buildings of each place in World's plan, with their signs. */
   lots(view) {
-    const { hosts } = view;
+    const { hosts, machines } = view;
     const need = (place) =>
-      hosts
-        .flatMap((host) => list(host.sections))
+      machines
+        .flatMap((host) => host.sections)
         .filter((one) => one.place === place)
         .reduce((sum, one) => sum + (one.needs_you ?? 0), 0);
     const pulls = got(PULLS).reply?.result;
@@ -225,7 +223,9 @@ export class Town {
       picture,
       needs,
     });
-    const known = got(SHIPYARD).reply?.repositories.length;
+    const harbour = piers();
+    const sailing = harbour.filter((one) => one.ships.length).length;
+    const reading = harbour.some((one) => one.state === "reading");
     return {
       hosts: hosts.map((host) => {
         const people = host.rooms.flatMap((room) => room.agents);
@@ -257,7 +257,7 @@ export class Town {
       university: place(
         "university",
         "University",
-        `ready to hire: ${perHost(hosts, "university") || "none read"}`,
+        `ready to hire: ${perHost(machines, "university") || "none read"}`,
         ["house-university", 256, 192],
       ),
       library: place("library", "Library", "what your agents read", [
@@ -273,7 +273,7 @@ export class Town {
       apartments: place(
         "apartments",
         "Apartments",
-        `finished: ${perHost(hosts, "apartments") || "none read"}`,
+        `finished: ${perHost(machines, "apartments") || "none read"}`,
         ["house-apartments", 128, 96],
       ),
       warehouse: place(
@@ -288,9 +288,10 @@ export class Town {
       shipyard: place(
         "shipyard",
         "Shipyard",
-        known === undefined
-          ? "releases"
-          : plural(known, "repository", "repositories"),
+        // The harbour of World's own Town counts the projects with a release.
+        sailing || (got(SHIPYARD).reply && !reading)
+          ? plural(sailing, "project")
+          : "releases",
         ["house-shipyard", 176, 96],
         0,
       ),

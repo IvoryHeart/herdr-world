@@ -1,21 +1,25 @@
 // The one read most of the window shares: `ls`, as buildings, rooms and people.
 import { hc } from "herdr";
+import { clock } from "./clock.js";
 import { list } from "./colours.js";
-import { feed, got, state } from "./feeds.js";
+import { changed, feed, got, state } from "./feeds.js";
 import { coreNames, office } from "./office-model.js";
-import { site } from "./world.js";
 
 /** A World too old for this view names no arrangement of its town. */
 const lsReply = (reply) =>
-  Array.isArray(reply.result?.groups) && Array.isArray(reply.result.town?.rows);
+  [
+    reply.result?.groups,
+    reply.result?.town?.rows,
+    reply.result?.town?.buildings,
+  ].every(Array.isArray);
 export const LS = feed(["ls", "--json"], 10_000, lsReply);
 
 let cores = {};
 let askedAt = 0;
 /** Which machine each herdr-core is, asked again as machines come and go. */
 export function readCores(cx) {
-  if (state.example || Date.now() - askedAt < 60_000) return;
-  askedAt = Date.now();
+  if (state.example || clock.now() - askedAt < 60_000) return;
+  askedAt = clock.now();
   cx.spawn(async () => {
     const [status, machines] = await Promise.all([
       hc(["server", "status", "--json"]).catch(() => null),
@@ -23,6 +27,7 @@ export function readCores(cx) {
     ]);
     cores = coreNames(status?.stdout, machines?.stdout);
     made = null;
+    changed();
   });
 }
 
@@ -34,7 +39,7 @@ export function town() {
   if (made?.reply !== reply)
     made = {
       reply,
-      view: office(reply.result, cores, site.found?.on ?? null),
+      view: office(reply.result, cores),
     };
   return made.view;
 }
@@ -59,13 +64,10 @@ export const roomName = (connection, id) =>
  * World shows that host's `place` from, else its first row.
  */
 export function onePerHost(place, rows, connectionOf) {
-  const groups = list(got(LS).reply?.result?.groups);
   const taken = new Map();
   for (const row of rows) {
     const connection = connectionOf(row);
-    const group = groups.find((one) =>
-      list(one.runtimes).some((each) => each.connection_id === connection),
-    );
+    const group = hostOf(connection);
     const key = group?.key ?? connection;
     const chosen = list(group?.sections).find(
       (one) => one.place === place,
@@ -75,8 +77,12 @@ export function onePerHost(place, rows, connectionOf) {
   return [...taken.values()];
 }
 
-/** World's label for the host a connection is on. */
-export const hostName = (connection) =>
+/** The host a connection is on, as World published it. */
+const hostOf = (connection) =>
   list(got(LS).reply?.result?.groups).find((group) =>
     list(group.runtimes).some((one) => one.connection_id === connection),
-  )?.label ?? "";
+  );
+/** Two hosts may share a name, never a key. */
+export const hostKey = (connection) => hostOf(connection)?.key ?? connection;
+/** World's label for the host a connection is on. */
+export const hostName = (connection) => hostOf(connection)?.label ?? "";

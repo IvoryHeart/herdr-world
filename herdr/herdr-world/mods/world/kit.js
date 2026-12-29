@@ -2,6 +2,7 @@
 // and notices every building has.
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { clock } from "./clock.js";
 import { C, span } from "./colours.js";
 import { LS } from "./facts.js";
 import { got, pull, setExample, state } from "./feeds.js";
@@ -132,7 +133,7 @@ export function framed(page, { needs, feeds }, body) {
   if (late)
     page.child(
       strip(
-        `World stopped answering ${span(Date.now() - late.readAt)} ago. This is what it last said.`,
+        `World stopped answering ${span(clock.now() - late.readAt)} ago. This is what it last said.`,
       ),
     );
   // A World too old for the town is too old for every building.

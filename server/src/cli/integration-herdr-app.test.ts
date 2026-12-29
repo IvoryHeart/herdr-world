@@ -1,10 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -127,33 +130,242 @@ test("what the app saved in the layout outlives an update", async () => {
   expect(next.children[1].active).toBe("town");
 });
 
-test("the exported script installs the same files, and refuses the same", async () => {
-  const { root, run, output } = app();
-  const other = app();
-  await run("install", "herdr-app");
-  output.length = 0;
-  await run("export", "herdr-app");
-  const install = () =>
-    Bun.spawnSync(["sh"], {
-      stdin: Buffer.from(`${output[0]}\n`),
-      env: { PATH: process.env.PATH, HOME: other.home },
-    });
-  expect(install().exitCode).toBe(0);
-  expect(files(other.root)).toEqual(files(root));
-  for (const file of files(root))
-    expect(readFileSync(join(other.root, file), "utf8")).toBe(
-      readFileSync(join(root, file), "utf8"),
+/** The two installers: World's own, and the script for another computer. */
+const INSTALLERS = ["install", "export"] as const;
+/** Installs into `one`'s app the given way; false when it refused. */
+async function put(
+  way: (typeof INSTALLERS)[number],
+  one: ReturnType<typeof app>,
+  env: Record<string, string> = {},
+  cwd = one.home,
+) {
+  if (way === "install")
+    return one.run("install", "herdr-app").then(
+      () => true,
+      () => false,
     );
-  // Run again, it leaves the layout the app has saved into.
-  const saved = join(other.root, "layouts/world.json");
-  writeFileSync(saved, `${readFileSync(saved, "utf8")}\n`);
-  const kept = readFileSync(saved, "utf8");
-  expect(install().exitCode).toBe(0);
-  expect(readFileSync(saved, "utf8")).toBe(kept);
-  // World there can take over what the script put there.
+  one.output.length = 0;
+  await one.run("export", "herdr-app");
+  const { exitCode } = Bun.spawnSync(["sh"], {
+    stdin: Buffer.from(`${one.output[0]}\n`),
+    env: { PATH: process.env.PATH, HOME: one.home, ...env },
+    cwd,
+    stderr: "ignore",
+  });
+  return exitCode === 0;
+}
+const everything = (root: string) =>
+  Object.fromEntries(
+    files(root).map((file) => [file, readFileSync(join(root, file), "utf8")]),
+  );
+const MARKER = "mods/world/herdr-world.json";
+const LAYOUT = "layouts/world.json";
+const edit = (path: string, change: (value: any) => void) => {
+  const value = JSON.parse(readFileSync(path, "utf8"));
+  change(value);
+  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
+};
+
+test("the exported script installs the same files, and World can take over", async () => {
+  const ours = app();
+  const other = app();
+  await ours.run("install", "herdr-app");
+  expect(await put("export", other)).toBe(true);
+  expect(everything(other.root)).toEqual(everything(ours.root));
+  expect(readdirSync(other.root).sort()).toEqual(["layouts", "mods"]);
   await other.run("status", "herdr-app");
   expect(other.output.at(-1)).toContain("herdr-app: current");
-  await other.run("uninstall", "herdr-app");
-  mkdirSync(join(other.root, "mods/world"), { recursive: true });
-  expect(install().exitCode).toBe(1);
+});
+
+test.each(INSTALLERS)(
+  "%s refuses what is not World's before it writes anything",
+  async (way) => {
+    const cases: ((root: string, outside: string) => void)[] = [
+      // Somebody's own mod, with or without a file World would write.
+      (root) => {
+        mkdirSync(join(root, "mods/world"), { recursive: true });
+        writeFileSync(join(root, "mods/world/mine.js"), "mine");
+      },
+      (root) => {
+        mkdirSync(join(root, "layouts"));
+        writeFileSync(join(root, LAYOUT), "mine");
+      },
+      // A marker of somebody else's, or half of one.
+      ...["{}", '{\n  "managed_by": "herdr-world",\n  "files": [\n'].map(
+        (text) => (root: string) => {
+          mkdirSync(join(root, "mods/world"), { recursive: true });
+          writeFileSync(join(root, MARKER), text);
+          writeFileSync(join(root, "mods/world/main.js"), "mine");
+        },
+      ),
+      (root, outside) => symlinkSync(outside, join(root, "mods")),
+    ];
+    for (const prepare of cases) {
+      const one = app();
+      const outside = join(one.home, "outside");
+      mkdirSync(outside);
+      prepare(one.root, outside);
+      const before = everything(one.root);
+      expect(await put(way, one)).toBe(false);
+      expect(everything(one.root)).toEqual(before);
+      expect(readdirSync(outside)).toEqual([]);
+    }
+  },
+);
+
+test.each(INSTALLERS)(
+  "%s updates World's files only: links, and a file the person added, stop it",
+  async (way) => {
+    for (const file of ["mods/world/main.js", MARKER, LAYOUT]) {
+      const one = app();
+      expect(await put("install", one)).toBe(true);
+      const target = join(one.home, "target");
+      writeFileSync(target, readFileSync(join(one.root, file)));
+      const kept = readFileSync(target, "utf8");
+      unlinkSync(join(one.root, file));
+      symlinkSync(target, join(one.root, file));
+      writeFileSync(join(one.root, "mods/world/kit.js"), "old");
+      expect(await put(way, one)).toBe(false);
+      expect(readFileSync(target, "utf8")).toBe(kept);
+      expect(readFileSync(join(one.root, "mods/world/kit.js"), "utf8")).toBe(
+        "old",
+      );
+    }
+    // The release before had no kit.js; the person made one.
+    const one = app();
+    await put("install", one);
+    edit(join(one.root, MARKER), (marker) => {
+      marker.files = marker.files.filter(
+        (file: string) => file !== "mods/world/kit.js",
+      );
+    });
+    writeFileSync(join(one.root, "mods/world/kit.js"), "mine");
+    expect(await put(way, one)).toBe(false);
+    expect(readFileSync(join(one.root, "mods/world/kit.js"), "utf8")).toBe(
+      "mine",
+    );
+    // A second name for one of World's files keeps what it had.
+    const linked = app();
+    await put("install", linked);
+    const main = join(linked.root, "mods/world/main.js");
+    writeFileSync(main, "old");
+    linkSync(main, join(linked.home, "second"));
+    expect(await put(way, linked)).toBe(true);
+    expect(readFileSync(join(linked.home, "second"), "utf8")).toBe("old");
+    expect(readFileSync(main, "utf8")).toBe(
+      HERDR_APP_FILES["mods/world/main.js"]!,
+    );
+  },
+);
+
+test.each(INSTALLERS)(
+  "%s keeps a layout in use, and the chosen World in a new one",
+  async (way) => {
+    const one = app();
+    await put("install", one);
+    const at = join(one.root, LAYOUT);
+    edit(at, (layout) => {
+      layout.children[0].content.props.world = 'desk "\\ & $HOME';
+      layout.children[0].content.props.program = "/opt/world";
+      layout.children[1].active = "office";
+    });
+    const used = readFileSync(at, "utf8");
+    expect(await put(way, one)).toBe(true);
+    expect(readFileSync(at, "utf8")).toBe(used);
+    // A release with another layout, and a file it no longer has.
+    writeFileSync(join(one.root, "mods/world/retired.js"), "old");
+    edit(join(one.root, MARKER), (marker) => {
+      marker.layout = "0abc";
+      marker.files.push("mods/world/retired.js");
+    });
+    expect(await put(way, one)).toBe(true);
+    const next = JSON.parse(readFileSync(at, "utf8"));
+    expect(next.children[0].content.props).toEqual({
+      role: "sign",
+      world: 'desk "\\ & $HOME',
+      program: "/opt/world",
+    });
+    expect(next.children[1].active).toBe("town");
+    expect(files(one.root)).toEqual(
+      [...Object.keys(HERDR_APP_FILES), MARKER].sort(),
+    );
+    await one.run("status", "herdr-app");
+    expect(one.output.at(-1)).toContain("herdr-app: current");
+  },
+);
+
+test("a script cut short before the layout is finished by the next one", async () => {
+  const one = app();
+  await put("install", one);
+  edit(join(one.root, LAYOUT), (layout) => {
+    layout.children[0].content.props.world = "desk";
+    layout.old = true;
+  });
+  edit(join(one.root, MARKER), (marker) => {
+    marker.layout = "0abc";
+  });
+  // This computer's mv stops at the layout.
+  const bin = join(one.home, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "mv"),
+    `#!/bin/sh\nfor to; do :; done\n[ "$to" != ${LAYOUT} ] || exit 1\nexec ${Bun.which("mv")} "$@"\n`,
+    { mode: 0o755 },
+  );
+  const cut = { PATH: `${bin}:${process.env.PATH}` };
+  expect(await put("export", one, cut)).toBe(false);
+  expect(JSON.parse(readFileSync(join(one.root, LAYOUT), "utf8")).old).toBe(
+    true,
+  );
+  expect(await put("export", one)).toBe(true);
+  const next = JSON.parse(readFileSync(join(one.root, LAYOUT), "utf8"));
+  expect(next.old).toBeUndefined();
+  expect(next.children[0].content.props.world).toBe("desk");
+  expect(readdirSync(one.root).sort()).toEqual(["layouts", "mods"]);
+});
+
+test("both installers read HERDR_APP_HOME alike", async () => {
+  for (const [set, folder] of [
+    ["~/app", "app"],
+    ["~other", "~other"],
+    ["app", "app"],
+  ] as const) {
+    const one = app(false);
+    const cwd = realpathSync(one.home);
+    mkdirSync(join(cwd, folder));
+    // A search path of the shell's never leads the script elsewhere.
+    mkdirSync(join(cwd, "decoy/app"), { recursive: true });
+    const env = { HERDR_APP_HOME: set, CDPATH: join(cwd, "decoy") };
+    expect(await put("export", one, env, cwd)).toBe(true);
+    expect(files(join(cwd, folder))).toContain(LAYOUT);
+    expect(files(join(cwd, "decoy"))).toEqual([]);
+    const before = process.cwd();
+    process.chdir(cwd);
+    try {
+      one.context.runtime.env.HERDR_APP_HOME = set;
+      await one.run("status", "herdr-app");
+    } finally {
+      process.chdir(before);
+    }
+    expect(one.output.at(-1)).toContain("herdr-app: current");
+  }
+});
+
+test("removing the view takes all of it, or nothing", async () => {
+  const one = app();
+  await put("install", one);
+  const last = JSON.parse(
+    readFileSync(join(one.root, MARKER), "utf8"),
+  ).files.at(-1);
+  const target = join(one.home, "target");
+  writeFileSync(target, "mine");
+  unlinkSync(join(one.root, last));
+  symlinkSync(target, join(one.root, last));
+  const before = everything(one.root);
+  await expect(one.run("uninstall", "herdr-app")).rejects.toThrow("refusing");
+  expect(everything(one.root)).toEqual(before);
+  // Updates still look after it.
+  unlinkSync(join(one.root, last));
+  await syncWorldIntegrations(one.context);
+  expect(files(one.root)).toContain(last);
 });

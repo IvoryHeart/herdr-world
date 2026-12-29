@@ -3,6 +3,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, home, layout, machines, notify, run } from "herdr";
+import { clock } from "./clock.js";
 import { C } from "./colours.js";
 import { node } from "./tree.js";
 
@@ -16,6 +17,9 @@ const START_MS = 45_000;
 const GUIDE = "https://github.com/IvoryHeart/herdr-world#quick-start";
 const INSTALL =
   "curl -fsSL https://github.com/IvoryHeart/herdr-world/releases/latest/download/install-herdr-world.sh | HERDR_WORLD_VERSION= sh";
+
+/** Nothing is known yet. */
+export const LOADING = { kind: "loading", detail: "" };
 
 /** The JSON a World command printed, or null. */
 export function parse(stdout) {
@@ -45,7 +49,16 @@ export function problemOf(reply, valid = () => true) {
  * machine Herdr is connected to. There the same program runs over Herdr's own
  * connection, so World needs no open port, login or token here.
  */
-export const site = { found: null };
+export const site = { found: null, turn: 0, key: null };
+
+/** What was read from another World is not this one's: `turn` tells them apart. */
+function settle(found) {
+  const key = `${found.on ?? ""} ${found.program}`;
+  if (site.key !== null && site.key !== key) site.turn += 1;
+  site.key = key;
+  site.found = found;
+  return found;
+}
 
 /** What the sign's props say about World. */
 const given = () => node(layout(), "sign")?.content?.props ?? {};
@@ -105,8 +118,8 @@ let finding = null;
 let lookingSince = 0;
 function find() {
   if (site.found) return site.found;
-  if (finding && Date.now() - lookingSince < LOOK_MS) return finding;
-  lookingSince = Date.now();
+  if (finding && clock.now() - lookingSince < LOOK_MS) return finding;
+  lookingSince = clock.now();
   const look = (async () => {
     const wanted = chosen();
     const order = candidates();
@@ -114,7 +127,7 @@ function find() {
     const tried = wanted === null ? order : [wanted || null];
     for (const on of tried) {
       const found = await probe(on);
-      if (found) return (site.found = found);
+      if (found) return settle(found);
     }
     return null;
   })().finally(() => {
@@ -133,7 +146,7 @@ export async function nextWorld() {
   for (const on of [...others.slice(next), ...others.slice(0, next)]) {
     const found = await probe(on);
     if (!found) continue;
-    site.found = found;
+    settle(found);
     const tree = layout();
     const sign = node(tree, "sign");
     if (sign?.content) {
@@ -177,6 +190,7 @@ export async function world(args, valid) {
         ? { kind: "away", detail: "" }
         : { kind: "missing", detail: "" },
     };
+  const { turn } = site;
   const answer = await inTurn(() =>
     exec(at.program, [...at.first, ...args], {
       timeout: 30_000,
@@ -184,9 +198,11 @@ export async function world(args, valid) {
     }).catch(() => null),
   );
   if (!answer) {
-    site.found = null;
+    if (site.turn === turn) site.found = null;
     return { problem: { kind: "stopped", detail: "World did not answer." } };
   }
+  // Another World was chosen meanwhile: this is not its answer.
+  if (site.turn !== turn) return { problem: LOADING };
   const reply = parse(answer.stdout);
   const problem = problemOf(reply, valid);
   return problem ? { problem } : { reply };
@@ -239,8 +255,8 @@ export function openInWorld(args, cx) {
 let startingUntil = 0;
 /** Starts World's own service again; only ever from a click. */
 function start(cx, again) {
-  if (Date.now() < startingUntil) return;
-  startingUntil = Date.now() + START_MS;
+  if (clock.now() < startingUntil) return;
+  startingUntil = clock.now() + START_MS;
   cx.notify();
   cx.spawn(async (cx) => {
     const at = await find();
@@ -312,7 +328,7 @@ export function notice(problem, { again, example }) {
   const help =
     (problem.kind === "refused" && problem.detail) ||
     (has ? `${usual} It has ${has} now.` : usual);
-  const starting = Date.now() < startingUntil;
+  const starting = clock.now() < startingUntil;
   const buttons = h_flex().flex_wrap().gap(8).pt(6);
   if (problem.kind === "missing")
     buttons

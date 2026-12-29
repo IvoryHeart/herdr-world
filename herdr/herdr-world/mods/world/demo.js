@@ -1,6 +1,8 @@
 // Made-up work for "See an example": the shape World answers with, none of it
 // real. Times are relative, so the example always reads as recent.
 
+import { hash } from "./colours.js";
+
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 const url = "https://example.com/";
@@ -84,6 +86,17 @@ export const demoWorld = (now) => ({
       { places: ["apartments"], right: [] },
     ],
     edge: ["shipyard"],
+    buildings: [
+      { key: "demo", label: "laptop", host: "demo", connection_ids: ["demo"] },
+      {
+        key: "demo-studio",
+        label: "studio",
+        host: "demo-studio",
+        connection_ids: ["demo-studio"],
+      },
+    ],
+    working: 4,
+    finished: 3,
   },
   needs_you: 3,
   reception: [
@@ -629,7 +642,7 @@ function demoApartments(now) {
         room,
         connection_label,
         connection_id: "demo",
-        terminal_id: `old-${k}`,
+        look_seed: hash(`old-${k}`),
         harness,
         summary,
         moved_out_at: now - hours * 60 * MINUTE,

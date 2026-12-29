@@ -91,6 +91,7 @@ const app = {
   }[],
   cores: "{}",
   visible: true,
+  typed: "",
 };
 mock.module("gpui-kit", () => ({
   View: class {},
@@ -102,7 +103,7 @@ mock.module("gpui-base", () => ({
   h_flex: () => element(),
   v_flex: () => element(),
   Input: { new: () => element() },
-  InputState: { new: () => ({ value: () => "", on: () => true }) },
+  InputState: { new: () => ({ value: () => app.typed, on: () => true }) },
   TextView: {
     markdown: (_id: string, text: string) => element().child(text),
   },
@@ -135,6 +136,10 @@ const load = (file: string) => import(join(MOD, file)) as Promise<any>;
 const office = await load("office-model.js");
 const look = await load("look.js");
 const { demoReply, demoWorld } = await load("demo.js");
+const { clock } = await load("clock.js");
+/** The window's clock stands still until a test moves it. */
+let now = NOW;
+clock.now = () => now;
 const books = await load("library-model.js");
 const crates = await load("warehouse-model.js");
 const feeds = await load("feeds.js");
@@ -185,7 +190,9 @@ function fresh(place: string, exec: typeof app.exec) {
   app.terminals = [];
   app.machines = [{ name: null, layout: "ready" }];
   app.cores = "{}";
+  app.typed = "";
   site.found = null;
+  now = NOW;
   feeds.setExample(false);
   feeds.show(place);
 }
@@ -195,11 +202,12 @@ const said = (value: unknown): Exec => ({
   stderr: "",
 });
 
-const ls = (now = Date.now()) => said({ ok: true, result: demoWorld(now) });
+const ls = () => said({ ok: true, result: demoWorld(now) });
 
 test("the Office repeats World's count, order, names and hosts", () => {
   const view = office.office(demoWorld(NOW));
-  expect([view.needsYou, view.working, view.finished]).toEqual([3, 3, 3]);
+  // One of the four at work also waits for an answer: she counts in both.
+  expect([view.needsYou, view.working, view.finished]).toEqual([3, 4, 3]);
   expect(view.hosts.map((host: any) => host.name)).toEqual([
     "laptop",
     "studio",
@@ -247,41 +255,84 @@ test("people, carpets and roofs are the ones World published, else Town's", () =
 });
 
 test("a desk names this window's terminal only when it can be no other", () => {
-  const terminals = (result: any, cores = {}, on: string | null = null) =>
+  const terminals = (result: any, cores = {}) =>
     office
-      .office(result, cores, on)
+      .office(result, cores)
       .hosts.map((host: any) => host.rooms[0].agents[0].terminal);
   const result: any = demoWorld(NOW);
-  // The other machine is not one this Herdr app knows.
-  expect(terminals(result)).toEqual(["d1", null]);
+  // Neither machine's core is one this app knows, by name or by place: a
+  // terminal here may have the same short id and be another one.
+  expect(terminals(result)).toEqual([null, null]);
+  result.groups[0].aliases = ["core-a"];
   result.groups[1].aliases = ["core-b"];
-  expect(terminals(result, { "core-b": "studio-mac" })).toEqual([
+  expect(terminals(result, { "core-c": "" })).toEqual([null, null]);
+  expect(terminals(result, { "core-a": "", "core-b": "studio-mac" })).toEqual([
     "d1",
     "studio-mac/s1",
   ]);
-  // World on another machine: its own computer is that machine from here, and
-  // this computer's core is the bare one, by core id and never by name.
-  expect(terminals(result, { "core-b": "" }, "desk")).toEqual([
-    "desk/d1",
-    "s1",
-  ]);
+  // World on another machine: this computer's core is the bare one.
+  const away = { "core-a": "desk", "core-b": "" };
+  expect(terminals(result, away)).toEqual(["desk/d1", "s1"]);
   expect(
     office.coreNames(
       '{"core":{"id":"core-b"}}',
       '{"machines":[{"id":"core-a","name":"desk"},{"id":"x","name":"t","temporary":true}]}',
     ),
-  ).toEqual({ "core-a": "desk", "core-b": "" });
+  ).toEqual(away);
   // Two cores on one host share short terminal ids.
-  result.groups[0].runtimes.push({
-    ...result.groups[0].runtimes[0],
-    connection_id: "demo-second",
-  });
-  expect(terminals(result)[0]).toBeNull();
+  const [first] = result.groups[0].runtimes;
+  result.groups[0].runtimes.push({ ...first, connection_id: "demo-second" });
+  result.town.buildings[0].connection_ids.push("demo-second");
+  expect(terminals(result, away)[0]).toBeNull();
   // The Herdr TUI's panes are not the app's terminals.
-  result.groups[0].runtimes = [
-    { ...result.groups[0].runtimes[0], runtime: "herdr" },
+  result.groups[0].runtimes = [{ ...first, runtime: "herdr" }];
+  expect(terminals(result, away)[0]).toBeNull();
+});
+
+test("the Office's buildings and counts are the ones World published", () => {
+  const result: any = demoWorld(NOW);
+  const [home] = result.groups;
+  const [first] = home.runtimes;
+  // The Herdr TUI and herdr-core on one computer, and a second view of the TUI.
+  home.runtimes = [
+    first,
+    { ...first, connection_id: "tui", runtime: "herdr", workspaces: [] },
+    { ...first, connection_id: "tui-again", runtime: "herdr" },
   ];
-  expect(terminals(result)[0]).toBeNull();
+  const buildings = (published: object[]) => {
+    result.town.buildings = published;
+    return office.office(result).hosts.map((one: any) => [one.key, one.name]);
+  };
+  const one = (key: string, label: string, connection_ids: string[]) => ({
+    key,
+    label,
+    host: "demo",
+    connection_ids,
+  });
+  // "One per runtime", then "One per machine": World's order and names.
+  expect(
+    buildings([
+      one("r:tui", "laptop TUI", ["tui"]),
+      one("r:c", "laptop", ["demo"]),
+    ]),
+  ).toEqual([
+    ["r:tui", "laptop TUI"],
+    ["r:c", "laptop"],
+  ]);
+  expect(buildings([one("m", "laptop", ["demo", "tui"])])).toEqual([
+    ["m", "laptop"],
+  ]);
+  // The second view is World's to leave out: nobody is drawn twice.
+  const agents = office
+    .office(result)
+    .hosts.flatMap((host: any) =>
+      host.rooms.flatMap((room: any) => room.agents),
+    )
+    .map((agent: any) => agent.key);
+  expect(new Set(agents).size).toBe(agents.length);
+  result.town.working = 7;
+  result.town.finished = 5;
+  expect(office.office(result)).toMatchObject({ working: 7, finished: 5 });
 });
 
 test("desks open beside the floor and leave the layout as it was", () => {
@@ -301,12 +352,18 @@ test("a click opens a desk here, or in World when its terminal is not here", asy
   const calls: string[][] = [];
   fresh("post", async (_program, args) => {
     calls.push(args);
-    if (args[0] === "ls") return ls();
+    if (args[0] === "ls") {
+      const result = demoWorld(now);
+      result.groups[0].aliases = ["core-here"];
+      return said({ ok: true, result });
+    }
     if (args[0] === "open")
       return said({ ok: true, result: { link: "http://localhost:1/#go" } });
     return said({});
   });
   app.terminals = [{ address: "d2" }];
+  // The sign learns which herdr-core is this computer's.
+  await block("sign");
   const { click, text, opened } = await block("post");
   expect(text()).toContain("Rowan");
   await click('letter-["demo","d2"]');
@@ -359,85 +416,86 @@ test("a hidden window gets its first answers, then rests", async () => {
     return ls();
   });
   app.visible = false;
-  const now = Date.now;
   try {
     const place = await block("office");
     expect(place.text()).toContain("laptop");
-    const start = now();
-    Date.now = () => start + 60_000;
+    now = NOW + 60_000;
     await place.tick();
     expect(asked).toBe(1);
-    Date.now = () => start + 6 * 60_000;
+    now = NOW + 6 * 60_000;
     await place.tick();
     expect(asked).toBe(2);
     // In sight again, it reads as often as before.
     app.visible = true;
-    Date.now = () => start + 7 * 60_000;
+    now = NOW + 7 * 60_000;
     await place.tick();
     expect(asked).toBe(3);
   } finally {
-    Date.now = now;
     app.visible = true;
   }
 });
 
-test("without World here, a connected machine's World is asked through Herdr", async () => {
-  const asked: [string | null, string][] = [];
-  fresh("town", async (program, args, on) => {
-    asked.push([on, args[0]!]);
-    if (program === "curl")
-      return {
-        code: args.at(-1)!.includes("192.0.2.7") ? 0 : 7,
-        stdout: "",
-        stderr: "",
-      };
-    if (on !== "desk") throw new Error("not installed");
-    if (program !== "sh") return { code: 127, stdout: "", stderr: "" };
-    const command = args.slice(3);
-    if (command[0] === "ls") return ls();
-    if (command[0] === "open")
-      return said({
-        ok: true,
-        result: {
-          link: "http://localhost:8787/#go",
-          network_links: [
-            "http://198.51.100.1:8787/#go",
-            "http://192.0.2.7:8787/#go",
-          ],
-        },
-      });
-    return said({ ok: true });
-  });
-  app.machines = [
-    { name: null, layout: "ready" },
-    { name: "asleep", layout: "unavailable" },
-    { name: "desk", layout: "ready" },
-  ];
-  const sign = await block("sign");
-  expect(site.found.on).toBe("desk");
-  expect(asked.some(([on]) => on === "asleep")).toBe(false);
-  expect(sign.text()).toContain("on desk");
-  // localhost would be this computer: the link is one it can reach.
-  await sign.click("browser");
-  expect(sign.opened).toEqual(["http://192.0.2.7:8787/#go"]);
-});
+test.each(["localhost", "127.0.0.1", "[::1]"])(
+  "without World here, a connected machine's World is asked through Herdr, never at %s",
+  async (host) => {
+    const asked: [string | null, string][] = [];
+    fresh("town", async (program, args, on) => {
+      asked.push([on, args[0]!]);
+      if (program === "curl")
+        return {
+          code: args.at(-1)!.includes("192.0.2.7") ? 0 : 7,
+          stdout: "",
+          stderr: "",
+        };
+      if (on !== "desk") throw new Error("not installed");
+      if (program !== "sh") return { code: 127, stdout: "", stderr: "" };
+      const command = args.slice(3);
+      if (command[0] === "ls") return ls();
+      if (command[0] === "open")
+        return said({
+          ok: true,
+          result: {
+            link: `http://${host}:8787/#go`,
+            network_links: [
+              "http://198.51.100.1:8787/#go",
+              "http://192.0.2.7:8787/#go",
+            ],
+          },
+        });
+      return said({ ok: true });
+    });
+    app.machines = [
+      { name: null, layout: "ready" },
+      { name: "asleep", layout: "unavailable" },
+      { name: "desk", layout: "ready" },
+    ];
+    const sign = await block("sign");
+    expect(site.found.on).toBe("desk");
+    expect(asked.some(([on]) => on === "asleep")).toBe(false);
+    expect(sign.text()).toContain("on desk");
+    // That address would be this computer: the link is one it can reach.
+    await sign.click("browser");
+    expect(sign.opened).toEqual(["http://192.0.2.7:8787/#go"]);
+  },
+);
 
 test.each(["--version", "ls"])(
   "a window reloaded while %s was under way asks again",
   async (under) => {
     const never = new Promise<Exec>(() => {});
+    const asked = Promise.withResolvers<void>();
     let dropping = true;
-    fresh("town", async (_program, args) =>
-      dropping && args[0] === under
-        ? never
-        : args[0] === "ls"
-          ? ls()
-          : said({ ok: true, result: {} }),
-    );
+    fresh("town", async (_program, args) => {
+      if (dropping && args[0] === under) {
+        asked.resolve();
+        return never;
+      }
+      return args[0] === "ls" ? ls() : said({ ok: true, result: {} });
+    });
     // The app drops these blocks' work: nothing they asked ever answers.
     void block("sign");
     void block("town");
-    await Bun.sleep(0);
+    await asked.promise;
     dropping = false;
     const sign = await block("sign");
     const town = await block("town");
@@ -445,6 +503,35 @@ test.each(["--version", "ls"])(
     expect(find(sign.draw(), "count-b-blocked")).toBeDefined();
   },
 );
+
+test("the harbour's sign counts the projects with a release, as World's Town does", async () => {
+  const repositories = ["a", "b", "c", "d", "e", "f"].map((id) => `demo/${id}`);
+  const shown = async (withRelease: string[]) => {
+    fresh("town", async (_program, args) => {
+      const reply: any = demoReply(args, NOW);
+      if (args[0] !== "shipyard") return said(reply ?? { ok: true });
+      if (args[1] === "list") return said({ ...reply, repositories });
+      const items = withRelease.includes(args[2]!)
+        ? [{ tag: "v1.0.0", channel: "stable" }]
+        : [];
+      return said({
+        repo: args[2],
+        state: "fresh",
+        data: { releases: { items } },
+      });
+    });
+    const town = await block("town");
+    // The list first, then each project.
+    await town.tick();
+    return town.text();
+  };
+  // The one with a release comes last: it is counted and moored all the same.
+  const one = await shown(["demo/f"]);
+  expect(one).toContain("1 project");
+  expect(one).not.toContain("1 projects");
+  expect(one).toContain("f v1.0.0");
+  expect(await shown([])).toContain("0 projects");
+});
 
 test("two configurations of one harness keep their own limits", async () => {
   const folders = [
@@ -478,6 +565,34 @@ test("two configurations of one harness keep their own limits", async () => {
   expect(text).toContain("Claude Code · personal on laptop (needs a login)");
 });
 
+test("two hosts of one name each say what was not read there", async () => {
+  fresh("observatory", async (_program, args) => {
+    const result: any = demoReply(args, NOW)?.result;
+    if (args[0] === "ls") for (const one of result.groups) one.label = "studio";
+    if (args[0] !== "usage") return said({ ok: true, result });
+    const pace = { ...result.paces[0], connection_id: "demo" };
+    const limit = { ...result.limits[0], connection_id: "demo" };
+    return said({
+      ok: true,
+      result: {
+        ...result,
+        paces: [pace],
+        limits: [
+          limit,
+          {
+            ...limit,
+            connection_id: "demo-studio",
+            state: "missing",
+            reason: "needs a login",
+          },
+        ],
+      },
+    });
+  });
+  const text = (await block("observatory")).text();
+  expect(text).toContain("on studio (needs a login)");
+});
+
 test("every building leads to its own page of World's settings", async () => {
   for (const place of PLACES) {
     const asked: string[] = [];
@@ -497,6 +612,69 @@ test("every building leads to its own page of World's settings", async () => {
     expect(asked).toEqual([`settings ${id}`]);
     expect(one.opened).toEqual(["http://localhost:8787/?setting=example"]);
   }
+});
+
+test("another World's book and people are put away, and its late answers too", async () => {
+  const late = Promise.withResolvers<Exec>();
+  const reading = Promise.withResolvers<void>();
+  fresh("library", async (program, args) => {
+    if (args[1] === "read" && program === "/one/world") {
+      reading.resolve();
+      return late.promise;
+    }
+    return args[0] === "ls" ? ls() : said(demoReply(args, now));
+  });
+  const choose = async (program: string) => {
+    app.layout.children[0].content.props.program = program;
+    now += 10 * 60_000;
+    site.found = null;
+  };
+  await choose("/one/world");
+  const library = await block("library", { program: "/one/world" });
+  await library.tick();
+  const opening = library.click("book-garden-gar");
+  await reading.promise;
+  // Another World answers from here on, before the first one's page came.
+  await choose("/two/world");
+  const sign = await block("sign", { program: "/two/world" });
+  late.resolve(
+    said({ ok: true, result: { content: "The first World's page." } }),
+  );
+  await opening;
+  await sign.tick();
+  await library.tick();
+  expect(library.text()).not.toContain("The first World's page.");
+  expect(find(library.draw(), "book-garden-gar")).toBeDefined();
+});
+
+test("a search is asked again of the World now chosen", async () => {
+  fresh("apartments", async (program, args) => {
+    const reply: any = demoReply(args, now);
+    if (args.includes("--search"))
+      reply.result.residents = [
+        { ...reply.result.residents[0], name: `Found in ${program}` },
+      ];
+    return said(reply);
+  });
+  const choose = (program: string) => {
+    app.layout.children[0].content.props.program = program;
+    now += 10 * 60_000;
+    site.found = null;
+  };
+  choose("/one/world");
+  const place = await block("apartments");
+  app.typed = "found";
+  await place.tick();
+  // Typing starts the search; here the next World's arrival does.
+  choose("/two/world");
+  await place.tick();
+  await place.tick();
+  expect(place.text()).toContain("Found in /two/world");
+  choose("/three/world");
+  await place.tick();
+  expect(place.text()).not.toContain("Found in /two/world");
+  await place.tick();
+  expect(place.text()).toContain("Found in /three/world");
 });
 
 test("a chosen World is never swapped for another", async () => {
@@ -638,7 +816,7 @@ test("the Library shelves World's catalogue and reads a book on a click", async 
 });
 
 test("the City hall lists who used most, and says what its list leaves out", async () => {
-  const world = demoWorld(Date.now());
+  const world = demoWorld(now);
   const [first, second] = world.groups.flatMap((group: any) =>
     group.runtimes.flatMap((runtime: any) =>
       runtime.workspaces.map((room: any) => ({
@@ -750,13 +928,13 @@ test("the street's sky is World's weather, by the clock when it has none", () =>
     condition: "clear",
     words: "",
   });
-  const { hosts } = office.office(demoWorld(NOW));
-  expect(perHost(hosts, "apartments")).toBe("laptop 128, studio 41");
-  expect(perHost(hosts, "library")).toBe("");
+  const { machines } = office.office(demoWorld(NOW));
+  expect(perHost(machines, "apartments")).toBe("laptop 128, studio 41");
+  expect(perHost(machines, "library")).toBe("");
 });
 
 test("the town stands where World's plan puts it, whatever the plan says", () => {
-  expect(demoWorld(NOW).town).toEqual(TOWN_PLAN as never);
+  expect(demoWorld(NOW).town).toMatchObject(TOWN_PLAN);
   const lot = (id: string) => ({ id, picture: ["", 184, 96] });
   const names = [
     ...TOWN_PLAN.rows.flatMap((row) => [...row.places, ...row.right]),

@@ -2,8 +2,9 @@
 // pace lasts to the reset, and who is at work. The verdicts are World's.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { clock } from "./clock.js";
 import { C, list, plural, span } from "./colours.js";
-import { LS, harness, hostName, onePerHost } from "./facts.js";
+import { LS, harness, hostKey, hostName, onePerHost } from "./facts.js";
 import { feed } from "./feeds.js";
 import { counter, dot, floor, gauge, hall, heading, quiet } from "./kit.js";
 
@@ -73,10 +74,10 @@ export class Observatory {
             onePerHost("observatory", some, (one) => one.connection);
           const read = each(rows.filter((one) => one.windows.length));
           // A runtime with no reading never hides its host's other one.
-          const hosts = new Set(read.map((one) => hostName(one.connection)));
+          const hosts = new Set(read.map((one) => hostKey(one.connection)));
           return [
             ...read,
-            ...each(rows.filter((one) => !hosts.has(hostName(one.connection)))),
+            ...each(rows.filter((one) => !hosts.has(hostKey(one.connection)))),
           ];
         });
         const read = all.filter((one) => one.windows.length);
@@ -210,13 +211,13 @@ export class Observatory {
                     .text_color(TONES[window.tone] ?? TONES.unknown)
                     .child(one.stale ? "Out of date" : (window.text ?? "")),
                 )
-                .when(window.resets_at > Date.now(), (el) =>
+                .when(window.resets_at > clock.now(), (el) =>
                   el.child(
                     div()
                       .flex_none()
                       .text_color(C.dim)
                       .child(
-                        `resets in ${span(window.resets_at - Date.now())}`,
+                        `resets in ${span(window.resets_at - clock.now())}`,
                       ),
                   ),
                 ),

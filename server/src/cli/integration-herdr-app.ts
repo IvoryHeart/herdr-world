@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { type CliRuntime, displayPath } from "./command";
 import {
   integrationDisabled,
@@ -47,7 +47,9 @@ function herdrAppHome(runtime: CliRuntime) {
   const home = runtime.env.HOME || runtime.homeDir;
   const set = runtime.env.HERDR_APP_HOME;
   if (!set) return join(home, ".config/herdr-app");
-  return set.startsWith("~") ? join(home, set.slice(1)) : set;
+  return set === "~" || set.startsWith("~/")
+    ? join(home, set.slice(1))
+    : resolve(set);
 }
 
 const markerOf = (files: Files): Marker => ({
@@ -151,9 +153,9 @@ function write(root: string, file: string, text: string) {
   }
 }
 
+/** The caller has checked every file (`requirePlain`) before the first goes. */
 function remove(root: string, files: readonly string[]) {
   for (const file of files) {
-    requirePlain(root, file);
     const path = join(root, file);
     if (existsSync(path)) unlinkSync(path);
   }
@@ -181,16 +183,16 @@ export async function installHerdrApp(
     );
   const files = await embedded();
   const before = installed(root);
-  for (const file of Object.keys(files)) requirePlain(root, file);
-  if (!before) {
-    const taken = Object.keys(files).find((file) =>
-      existsSync(join(root, file)),
+  for (const file of [...Object.keys(files), ...(before?.files ?? [])])
+    requirePlain(root, file);
+  // A release may bring a file the person already has under that name.
+  const taken = [...(before ? [] : ["mods/world"]), ...Object.keys(files)].find(
+    (file) => !before?.files.includes(file) && existsSync(join(root, file)),
+  );
+  if (taken)
+    throw new Error(
+      `${displayPath(join(root, taken), runtime)} is already there and not World's. Rename it first.`,
     );
-    if (taken)
-      throw new Error(
-        `${displayPath(join(root, taken), runtime)} is already there and not World's. Rename it first.`,
-      );
-  }
   const { state } = await herdrAppStatus(runtime);
   if (state !== "current") {
     const keepLayout = sameLayout(root, before, files);
@@ -227,6 +229,7 @@ export async function installHerdrApp(
 export async function uninstallHerdrApp(runtime: CliRuntime) {
   const root = herdrAppHome(runtime);
   const before = installed(root);
+  for (const file of before?.files ?? []) requirePlain(root, file);
   setIntegrationDisabled(PREFERENCE, runtime, true, false);
   if (before) remove(root, [...before.files, MARKER]);
 }
@@ -241,41 +244,26 @@ export async function syncHerdrApp(runtime: CliRuntime) {
 
 const END = "END_OF_HERDR_WORLD_FILE";
 /**
- * The same install as a shell script, for a computer whose Herdr app is
- * connected to this one and has no World: it runs there, over Herdr's own
- * connection, and writes only World's files.
+ * The same install as a shell script (herdr-app-install.sh), for a computer
+ * whose Herdr app is connected to this one and has no World: it runs there,
+ * over Herdr's own connection, and writes only World's files.
  */
 export async function herdrAppScript() {
   const files = await embedded();
+  const { default: script } = await import("./herdr-app-install.sh", {
+    with: { type: "text" },
+  });
   const all = { ...files, [MARKER]: markerText(files) };
-  return `#!/bin/sh
-# Herdr World's view for the Herdr app. Writes layouts/world.* and mods/world
-# into the app's folder, and nothing else.
-set -eu
-cd "\${HERDR_APP_HOME:-$HOME/.config/herdr-app}" || {
-  echo "Open the Herdr app once to create its folder." >&2
-  exit 1
-}
-if [ -L mods ] || [ -L layouts ] || [ -L mods/world ] || [ -L mods/world/art ]; then
-  echo "Refusing to write through a link." >&2
-  exit 1
-fi
-if [ ! -f ${MARKER} ] && { [ -e mods/world ] || [ -e ${LAYOUT} ]; }; then
-  echo "A layout or mod named world is already there and not World's. Rename it first." >&2
-  exit 1
-fi
-mkdir -p layouts mods/world/art
-# The app saves its state in the layout: an unchanged one stays as it is.
-layout=${LAYOUT}
-if [ -f ${LAYOUT} ] && grep -q '${markerOf(files).layout}' ${MARKER} 2>/dev/null; then
-  layout=/dev/null
-fi
-${Object.entries(all)
-  .sort(([a], [b]) => (a < b ? 1 : -1))
-  .map(
-    ([file, text]) =>
-      `cat > ${file === LAYOUT ? '"$layout"' : `'${file}'`} <<'${END}'\n${text}${END}`,
-  )
-  .join("\n")}
-echo "Installed. In the Herdr app, press ctrl-shift-l until World shows."`;
+  const parts: Record<string, string> = {
+    HASH: markerOf(files).layout,
+    FILES: Object.keys(files).join("\n"),
+    WRITE: Object.entries(all)
+      .map(
+        ([file, text]) => `cat >"$stage/${file}" <<'${END}'\n${text}${END}\n`,
+      )
+      .join(""),
+  };
+  return script
+    .trimEnd()
+    .replace(/@(HASH|FILES|WRITE)@/g, (_, part) => parts[part]!);
 }

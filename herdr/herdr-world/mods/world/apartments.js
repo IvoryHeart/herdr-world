@@ -2,9 +2,10 @@
 // newest first. World resumes one of them; this only shows who lives here.
 import { div, svg } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
+import { clock } from "./clock.js";
 import { C, COLOURS, list, many, plural, span } from "./colours.js";
 import { LS, harness } from "./facts.js";
-import { feed, state } from "./feeds.js";
+import { feed, source, state } from "./feeds.js";
 import {
   art,
   at,
@@ -28,6 +29,7 @@ export class Apartments {
   constructor() {
     this.words = "";
     this.answer = null;
+    this.from = source();
     this.shown = PAGE;
     this.search = InputState.new({
       placeholder: "Find an agent, room or work",
@@ -37,6 +39,15 @@ export class Apartments {
 
   feeds() {
     return [LS, RESIDENTS];
+  }
+
+  /** Another World is asked the same words again, not shown the last answer. */
+  tick(cx) {
+    if (this.from === source()) return;
+    this.from = source();
+    this.words = "";
+    this.answer = null;
+    this.look(cx);
   }
 
   /** World searches everyone who lives here, not only those on screen. */
@@ -50,12 +61,13 @@ export class Apartments {
     if (!words || state.example) return;
     cx.spawn(async (cx) => {
       await cx.sleep(400);
-      if (this.words !== words) return;
+      const from = source();
+      if (this.words !== words || this.from !== from) return;
       const { reply } = await world(
         ["apartments", "--search", words, "--json"],
         valid,
       );
-      if (this.words !== words) return;
+      if (this.words !== words || this.from !== source()) return;
       this.answer = reply?.result ?? { residents: [], found: 0, failed: true };
       cx.notify();
     });
@@ -73,7 +85,8 @@ export class Apartments {
       },
       ({ result }) => {
         const { counts } = result;
-        const found = this.words ? this.answer : result;
+        const mine = this.from === source();
+        const found = this.words ? mine && this.answer : result;
         const people = list(found?.residents);
         return v_flex()
           .size_full()
@@ -155,11 +168,7 @@ export class Apartments {
   flat(one) {
     const who = {
       look: one.look,
-      identity: JSON.stringify([
-        one.connection_id,
-        "terminal",
-        one.terminal_id,
-      ]),
+      identity: one.look_seed,
     };
     const blanket = BLANKETS[one.name.length % BLANKETS.length];
     return h_flex()
@@ -225,7 +234,7 @@ export class Apartments {
                 [
                   one.room,
                   one.connection_label,
-                  `${span(Date.now() - one.moved_out_at)} ago`,
+                  `${span(clock.now() - one.moved_out_at)} ago`,
                 ]
                   .filter(Boolean)
                   .join(" · "),

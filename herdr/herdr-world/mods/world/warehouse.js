@@ -3,6 +3,7 @@
 // release. It only reads.
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { clock } from "./clock.js";
 import { C, span } from "./colours.js";
 import { LS } from "./facts.js";
 import { feed, got, state } from "./feeds.js";
@@ -167,7 +168,7 @@ export class Warehouse {
                       this.crate(one.repo, {
                         ...crate,
                         picture: "crate-ready",
-                        note: `merged ${span(Date.now() - crate.mergedAt)} ago`,
+                        note: `merged ${span(clock.now() - crate.mergedAt)} ago`,
                       }),
                     ),
                   )

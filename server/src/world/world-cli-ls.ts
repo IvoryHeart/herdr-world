@@ -1,6 +1,7 @@
 import { publishedStatus } from "../../../shared/agentStatus";
 import { harnessColour, harnessName } from "../../../shared/harnessLabels";
 import { HARNESS_REGISTRY } from "../../../shared/harnessRegistry";
+import { standingRuntimes } from "../../../shared/hostGrouping";
 import { TOWN_PLAN } from "../../../shared/townPlan";
 import { terminalKey } from "../../../shared/relations";
 import { cardKey, tabCardKey } from "../../../shared/terminalColor";
@@ -182,6 +183,29 @@ export function worldLs(snapshot: WorldSnapshotResult) {
       group.members.map((member) => [member.connection_id, group.key] as const),
     ),
   );
+  // Town's buildings in World's order, each with the runtimes drawn in it.
+  const standing = standingRuntimes(
+    [
+      ...new Set([
+        ...buildingOf.keys(),
+        ...connections.map((connection) => connection.connection_id),
+      ]),
+    ],
+    grouping,
+  );
+  const buildings = standing.buildings.map(({ key, runtimes }) => {
+    const group = grouping?.groups.find((one) => one.key === key);
+    return {
+      key,
+      label:
+        group?.label ??
+        connections.find((one) => one.connection_id === runtimes[0])?.label ??
+        key,
+      host: group?.host ?? null,
+      connection_ids: runtimes,
+    };
+  });
+  const drawn = new Set(buildings.flatMap((one) => one.connection_ids));
   const groups = grouping?.hosts.map((group) => ({
     key: group.key,
     label: group.label,
@@ -221,8 +245,22 @@ export function worldLs(snapshot: WorldSnapshotResult) {
           ? {
               grouping: grouping.grouping,
               buildings: grouping.groups.length,
-              // How World's town arranges its places (shared/townPlan.ts).
-              town: TOWN_PLAN,
+              // How World's town arranges its places (shared/townPlan.ts),
+              // its buildings, and its agents counted as Town counts them.
+              town: {
+                ...TOWN_PLAN,
+                buildings,
+                working: connections
+                  .filter((one) => drawn.has(one.connection_id))
+                  .flatMap((one) => one.workspaces)
+                  .flatMap((room) => room.tabs)
+                  .flatMap((tab) => tab.panes)
+                  .filter((pane) => pane.agent && pane.status === "working")
+                  .length,
+                finished: (snapshot.finished?.entries ?? []).filter((entry) =>
+                  drawn.has(entry.connection_id),
+                ).length,
+              },
               groups,
               // Each harness's one name and colour (shared/harnessLabels.ts).
               harnesses: Object.fromEntries(

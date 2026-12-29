@@ -96,7 +96,7 @@ names the other two that also lose the file.
 name. With a World too old for it, the view says which
 version it needs (`NEEDS_WORLD` in the mod's `world.js`). Updates and `integration sync` refresh it where it is installed and never add
 it. Files World did not write are left alone, and so are open desks and the chosen
-World unless a release changes the layout. `herdr-world integration export
+World; a release with a new layout keeps the chosen World. `herdr-world integration export
 herdr-app` prints an installer for a computer that has the app and no World.
 
 ## IDE integrations
