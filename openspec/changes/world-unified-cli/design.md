@@ -53,29 +53,146 @@ Non-goals:
 
 ## The grammar
 
-1. **Everything has an address.** `ls` prints it and every command takes it.
-   Agents print as #1647's agent URI (`agent://w-<world>.world.internal/a-<id>`).
-   Also accepted: `me`; a name when exactly one thing has it; and the typed
-   prefixes `desk:`, `room:`, `project:`, `crew:`, `rule:`, `q-…` (asks) and
-   `c-…` (changes). Today's `pane:`, `tab:` and `workspace:` keep working as
-   input. A name that matches several things is refused with the candidates;
-   an incomplete listing never proves a name is unique.
-2. **Shared verbs first, kind verbs after the kind.** `show me`, but
-   `agent send`. Listing works both ways: `ls agents` is `agent ls`, and
+**In one sentence:** you type a verb, then the thing it acts on, then any
+facts: `herdr-world VERB THING [FACT=VALUE | --flag value ...]`, for example
+`herdr-world agent send agent:builder@mac "Rebase on main"` or
+`herdr-world set @me doing="Checking the login fix"`.
+
+The six rules, plainly:
+
+1. **Everything has a name you can type.** It is always `kind:name`, with
+   `@host` added when the name alone could mean things on two computers
+   (`agent:builder@mac`), and `@me` for yourself. `ls` prints these names and
+   every command takes them. See [Names](#names-one-form-for-every-thing).
+2. **Verbs every kind has come first; verbs one kind has come after the
+   kind.** `show @me`, `set room:Ops colour=teal`, but `agent send` and
+   `crew start`. Listing works both ways: `ls agents` is `agent ls`, and
    `ls runtimes` is `runtime ls`.
-3. **A command never asks for what World knows.** World records the
-   connection and generation when it accepts a call and refuses if they change
-   before the effect. `--connection` stays only to disambiguate a short name.
-4. **One reply shape.** The same JSON envelope and exit codes as today, plus
-   exit **7: uncertain** (see below).
-5. **One verb list drives everything.** Help, completion, the agent guide and
-   the permission check all read the verb registry. `ask --help` prints only
-   `ask`.
-6. **Some grants are only the owner's**: giving the Town master seat, letting
-   a rule press by itself, switching on a pack. World cannot tell the owner
-   from an agent in a plain terminal, so these commands record a request in
-   Needs you, and the owner confirms it there. The command returns the request
-   ID and exits 0 with `pending: true`.
+3. **You never type what World already knows.** No connection IDs,
+   generations or terminal numbers: World looks them up when it accepts the
+   call and refuses if they change before it acts. `--connection` stays only
+   to pick between things with the same name.
+4. **Every command answers the same way.** One plain line, or the same JSON
+   envelope with `--json`, and one exit code from a short table; exit
+   **7 means "uncertain: it may have happened, read before repeating"**
+   (see below).
+5. **One list of verbs explains everything.** Help, shell completion, the
+   agent guide and the permission check all read the verb registry, and help
+   says in plain words what each verb and flag does, when to use it, and gives
+   an example. `help ask` (or `ask --help`) prints only `ask`.
+6. **Some things only the owner may grant**: giving the Town master seat,
+   letting a rule press by itself, switching on a pack or a crew type. World
+   cannot tell the owner from an agent in a plain terminal, so these commands
+   record a request in Needs you, and the owner confirms it there. The
+   command returns the request's name and exits 0 with `pending: true`.
+
+## Names: one form for every thing
+
+Owner decisions (12-29): every thing uses one short form, `kind:name@host`,
+with `@host` optional when the name is unique; yourself is `@me`; there is no
+separate `@name` shorthand and no older prefix; and the short form mirrors the
+canonical `agent://` URI so the two read the same way.
+
+### The short form people type
+
+```
+kind:name[@host]          agent:builder@mac   room:Ops@linux   project:herdr-world   crew:reviewers
+@me                       the verified caller itself
+```
+
+- **kind** is one of the kinds `ls` lists: `agent`, `desk`, `room`, `host`,
+  `runtime`, `project`, `crew`, `seat`, `ask`, `result`, `change`,
+  `assignment`, `card`, `memory`, `harness`, `profile`, and in step 5 `rule`,
+  `offer` and `pack`. The kind is always written, also after a kind verb
+  (`agent read agent:builder`): one form everywhere is easier to guess than a
+  rule about when it may be dropped, and completion fills it in.
+- **name** is the thing's current name as World publishes it
+  (`shared/worldNames.ts`), or its permanent ID. Things that only have an ID
+  use it as their name: `ask:q-7f3a`, `result:r-12`, `change:c-91`,
+  `assignment:as-4`. A crew seat is `seat:CREW/SEAT` (`seat:review/fixer`),
+  the Town master seat `seat:town-master`. A name with spaces or other
+  characters is quoted for the shell: `room:"Release prep"`.
+- **@host** is World's host label: the label of a connection World holds, as
+  `ls hosts` prints it (`local`, `mac`, `linux`), chosen by the owner when the
+  host is added. It is never a hostname, address, SSH alias or user name; the
+  SSH target stays inside the connection profile and is never printed in a
+  name, a URI or a record. `@host` is only for things that live on one
+  computer (agents, desks, rooms, runtimes and a project's checkout there);
+  World-wide things (crews, seats, asks, results, changes, assignments, cards,
+  memory) refuse it.
+- **@me** is the verified caller: its agent, or its desk when no agent is
+  running there. An unverified caller is refused, never guessed from the
+  current directory or terminal.
+
+World prints every thing in this form, in plain output and in `--json`
+beside the canonical URI, so anything printed can be copied into the next
+command.
+
+### The canonical form World stores
+
+Records (history, assignments, results, crews, Pods) keep the canonical form,
+never the short one, because names change and a host label means something
+only inside one World.
+
+- **Agents** use #1647's agent URI, draft-narvaneni-agent-uri-04:
+  `agent://w-<world>.world.internal/a-<id>`. The authority is the agent's
+  home World, the path its permanent agent ID. It never contains a name, host,
+  connection or terminal.
+- **Other things** use the same authority with a scheme for World's own
+  things: `world://w-<world>.world.internal/<kind>/<id>`, for example
+  `world://w-k3m9p2xa.world.internal/room/r-4f2a`. Like the agent URI, its
+  path holds only the kind and the permanent ID, and `.internal` names never
+  resolve outside World.
+
+Both forms say the same three things in the same order: what kind, which one,
+and where. The short form says them in words for people; the canonical form
+in permanent IDs for records:
+
+| Part | Short form | Canonical form |
+|---|---|---|
+| kind | `agent:` | `agent://` (other kinds: `world://…/<kind>/`) |
+| which one | `builder`, the current name | `a-7q2c`, the permanent ID |
+| where | `@mac`, the host it runs on | `w-k3m9p2xa.world.internal`, its home World |
+
+Mapping, both ways:
+
+- **Short to canonical.** `agent:builder@mac`: World takes the connection
+  labelled `mac`, finds every agent published there whose name is `builder`,
+  and if exactly one matches (and every connection that could hold one is
+  observed), returns `agent://w-k3m9p2xa.world.internal/a-7q2c`.
+  `agent:builder` without `@mac` does the same across every host.
+  `agent:a-7q2c` names the ID directly and survives renames. A full canonical
+  URI is also accepted as it is.
+- **Canonical to short.** `agent://w-k3m9p2xa.world.internal/a-7q2c`: World
+  looks up agent `a-7q2c`, takes its current published name and host label,
+  and prints `agent:builder` if that name is unique in this World, otherwise
+  `agent:builder@mac`, otherwise `agent:a-7q2c`.
+- An agent from another World (after World sync, step 6) prints with that
+  World's label as well; its form is part of that change.
+
+### Ambiguous, renamed and missing names
+
+- **Ambiguous: refuse and list, never guess.** A name that matches more than
+  one thing exits 3 and lists every match in its shortest unique form with
+  its URI, for example `agent:builder@mac` and `agent:builder@linux`, or
+  `agent:a-7q2c` and `agent:a-9x1d` for two `builder`s on the same host. A
+  connection that cannot be observed makes the answer incomplete, and an
+  incomplete listing never proves a name is unique.
+- **Renamed.** The short form is looked up when World accepts the call and
+  recorded as the canonical form, so a rename afterwards changes nothing
+  already done. A name that matches nothing now exits 3; if history shows one
+  thing had that name, the reason says what it is called now, and World still
+  does not act.
+- **Typos.** An unknown kind exits 2 and suggests the closest kind.
+
+### Old address forms
+
+`pane:`, `tab:`, `workspace:`, `terminal:`, `CONNECTION/ADDRESS`, bare names
+and bare IDs (`q-7f3a`), the old Pod form `agent://<connection>/<name>` and
+plain `me` follow the same phase-out as old command names (below): one
+release that acts and names the new form, one that exits 2 naming it, then
+gone. Old Pod addresses already stored are rewritten by #1647's lossless
+migration; that is data, not a typed form.
 
 ## The tree
 
@@ -86,23 +203,24 @@ number is the build step.
 Talk
 =    ask "QUESTION" [--options a,b] [--owner-only] [--wait] [--key CAUSE]
 + 6    --to AGENT                       ask another agent, in any World
-=    ask answer ID "TEXT"
-=    ask withdraw ID | --key CAUSE
-~ 2  ask wait ID [--timeout 10m]        was: ask get ID --wait
+=    ask answer ASK "TEXT"
+=    ask withdraw ASK | --key CAUSE
+~ 2  ask wait ASK [--timeout 10m]       was: ask get ID --wait
 =    result "SUMMARY" --task ID [--status done|blocked|failed] [--pr N]
 + 3    also goes back to whoever gave you the work
 =    open THING [--chat|--terminal|--files] [--all] [--print]
 
 Any thing
 ~ 2  ls [KIND]                          no kind: hosts, rooms, desks and agents
-~ 2  show THING                         show me · show q-… · show usage --by agent
+~ 2  show THING                         show @me · show ask:q-7f3a · show usage --by agent
 + 3  why THING                          what caused this: which caller and task
 + 5  explain RULE|CREW|PACK             what it would do now, and what it would refuse
-~ 2  set THING FACT=VALUE ...           set me doing="Checking the login fix"
+~ 2  set THING FACT=VALUE ...           set @me doing="Checking the login fix"
 ~ 2  move THING --to ROOM | --onto DESK | --last
 =    undo CHANGE
 + 5  press OFFER                        same as clicking its button; one press wins
 + 5  pause [THING] · resume [THING]     no thing: everything World does by itself
+~ 2  help [VERB | TOPIC]                what a verb, flag or word means; same as VERB --help
 
 Kinds
 + 1  agent read AGENT [--lines N]       its visible screen, as plain text
@@ -113,7 +231,7 @@ Kinds
 + 1  agent start (--room ROOM [--cwd DIR] | --connection ID (--project P | --cwd DIR))
                  [--name NAME] [--reason WHY] (HARNESS | --profile PROFILE) "TASK"
 + 3    --task ID [--by 2h]              as for send
-+ 5    --seat CREW/SEAT                 start it in a crew's seat
++ 5    --seat seat:CREW/SEAT            start it in a crew's seat
 ~ 2  card put KIND ID --title T ... · card read ID · card rm ID
 ~ 2  card pin THING X,Y · unpin · move --by DX,DY · group THING --with THING · ungroup
 ~ 2  memory search "WORDS" · read · write · rm
@@ -149,7 +267,7 @@ the new value. A runtime fact goes to its runtime on that entity's own
 connection and generation; nothing in the CLI writes around World again.
 
 `herdr-world --help` shows the four groups in about 25 lines; server options
-move to `serve --help`. An agent needs 19 of the 29 words (Talk, Any thing,
+move to `serve --help`. An agent needs 20 of the 30 words (Talk, Any thing,
 Kinds); the rest are for running World on a computer.
 
 ## Reply shape and exit codes
@@ -175,13 +293,78 @@ World later observed.
 ## The verb list
 
 Each CLI verb in `server/src/verbs/` gains: its group (Talk, Any thing, Kinds,
-This computer), a one-line synopsis, short help (one screen at most), its
-completion values, whether it is in the agent guide, `ownerGrant: true` for
-rule 6, and `oldNames` with a removal release. Help, shell completion, the
-generated agent guide section and the permission check read only this list.
-A registry test fails when a command is reachable but not listed, or listed
-but not reachable. Verb names already stored in history, permissions and
-coverage records stay; only the typed words change.
+This computer), a one-line synopsis, its completion values, whether it is in
+the agent guide, `ownerGrant: true` for rule 6, `oldNames` with a removal
+release, and its **help text**, written for someone who has never seen World:
+
+- `does`: one plain line saying what the verb does;
+- `when`: one plain line saying when to use it (and, if it matters, when not);
+- `example`: one real command with synthetic values;
+- for each flag and argument: one plain line saying what it means and when to
+  use it, and who can act on it when that is not the caller (for example who
+  may answer an `--owner-only` ask);
+- `replies`: the exit codes the verb can return, from the shared table.
+
+Help, shell completion, the generated agent guide section and the permission
+check read only this list. A registry test fails when a command is reachable
+but not listed, or listed but not reachable, and when a verb or flag has no
+`does` line or a verb has no example. Verb names already stored in history,
+permissions and coverage records stay; only the typed words change.
+
+### Help that explains meaning
+
+`help VERB` and `VERB --help` print the same text: that verb only, on one
+screen. `help` alone prints the four groups with each verb's `does` line.
+`help TOPIC` explains the shared words that are not verbs, from the same list:
+`help names` (the `kind:name@host` form, `@me`, the canonical URIs),
+`help replies` (the exit codes), `help grants` (rule 6: what only the owner
+may grant and where the owner confirms it) and `help kinds` (each kind with
+one line). An unknown word suggests the closest verb or topic.
+
+Proposed `herdr-world help ask`:
+
+```
+ask: put a question to the owner and get the answer back.
+Use it when you need a decision you cannot make inside your task.
+Do not use it to report progress; use `set @me doing=…` or `result`.
+
+  herdr-world ask "QUESTION" [--options a,b] [--owner-only] [--wait] [--key CAUSE]
+  herdr-world ask answer ask:ID "TEXT"
+  herdr-world ask withdraw ask:ID | --key CAUSE
+  herdr-world ask wait ask:ID [--timeout 10m]
+
+  "QUESTION"      What you need decided, in one or two plain sentences.
+  --options a,b   Offer fixed answers as buttons. Use when the answer is one of
+                  a few choices; the answer is then exactly one of them.
+  --owner-only    Only the owner may answer, in Needs you. Use for decisions
+                  that are the owner's: merging, spending, scope, anything
+                  outside your mandate. Without it, any other verified agent
+                  may also answer; the asker never may.
+  --wait          Stay until the question is answered, then print the answer.
+                  Use when you cannot go on without it. Without it, the answer
+                  is typed into your terminal when it comes.
+  --key CAUSE     Name the reason for asking. Asking again with the same key
+                  updates the one open question instead of adding another.
+                  Use it in loops and retries.
+  answer          Answer someone else's question (not one with --owner-only).
+  withdraw        Close your own question when you no longer need it.
+  wait            Wait for an answer to a question you asked earlier.
+  --timeout 10m   How long `--wait` or `ask wait` stays before giving up.
+
+Who answers: the owner in Needs you, or any other verified agent with
+`ask answer`; with --owner-only, only the owner.
+
+Example:
+  herdr-world ask "Merge PR 12 now or after the release?" --options now,later --owner-only --wait
+
+Replies: 0 asked (with --wait: answered) · 3 refused, with the reason ·
+5 timed out · 6 recorded but not delivered yet · 7 uncertain, read first.
+See also: help names, help replies, show ask:ID.
+```
+
+The text above is the proposal for `ask`'s `does`, `when`, flag lines and
+example in the verb list; the build may tighten wording but keeps each line's
+meaning and the one-screen limit.
 
 ## Step 1: agent verbs on every connected runtime
 
@@ -204,7 +387,7 @@ Two PRs. The first changes nothing: `ls agents` (also `agent ls`),
   stale and are never actionable.
 - **`ls agents`** returns the census World already publishes in
   `world.snapshot` (names, status through `publishedStatus`, room, harness),
-  with the agent URI as the target. A connection that cannot be observed is
+  each agent as `agent:name[@host]` with its agent URI beside it. A connection that cannot be observed is
   reported as incomplete coverage.
 - **`agent read`** returns the visible screen only, bounded by `--lines`,
   through the runtime's read port. It never reads scrollback or transcripts.
@@ -251,17 +434,17 @@ One PR, no new powers. The old-to-new map:
 | Today | Becomes |
 |---|---|
 | `ask`, `ask answer`, `ask withdraw`, `result`, `open`, `undo`, `ls` | same |
-| `ask get ID` · with `--wait` | `show ID` · `ask wait ID` |
+| `ask get ID` · with `--wait` | `show ask:ID` · `ask wait ask:ID` |
 | `ask ls`, `result ls` | `ls asks`, `ls results` |
-| `whoami` | `show me` |
+| `whoami` | `show @me` |
 | `history --actor A` | `ls changes --by A` |
 | `harnesses` | `ls harnesses` |
 | `usage --group-by agent` | `show usage --by agent` |
 | `shipyard list` · `show REPO` | `ls projects` · `show project:REPO` |
 | `weather` · `location` · `on`/`off` | `show weather` · `config set weather.place=…` · `weather.on=yes` |
-| `task-summary "TEXT"` | `set me doing="TEXT"` |
-| `spawned-by P` · `stamp C P` | `set me parent=P` · `set C parent=P` |
-| `agent-checkout PATH --pr URL` | `set me checkout=PATH pr=URL` |
+| `task-summary "TEXT"` | `set @me doing="TEXT"` |
+| `spawned-by P` · `stamp C P` | `set @me parent=P` · `set C parent=P` |
+| `agent-checkout PATH --pr URL` | `set @me checkout=PATH pr=URL` |
 | `colour set T teal` · `colour reset` · `board card colour` | `set T colour=teal` · `colour=default` |
 | `town desk move T --onto D --herdr` | `move T --onto D` |
 | `board card pin`, `unpin`, `move`, `group`, `ungroup` | `card …` |
@@ -278,6 +461,8 @@ One PR, no new powers. The old-to-new map:
 | `rollback` · `push test` | `update --undo` · `doctor --push` |
 | `service reload` | `service restart` (always re-reads the definition) |
 | `config`, `doctor`, `update`, `completion`, other `service` verbs | same |
+| `--help` on 14 commands printing one long page | `help VERB` or `VERB --help`, that verb only |
+| `pane:`, `tab:`, `workspace:`, `terminal:`, `CONNECTION/ADDRESS`, bare names and IDs, `me` | `kind:name[@host]`, `@me` (see Names) |
 
 Disappears: `group import` (a one-time move from an old table); `--herdr` on
 desk moves (every change now goes to its source; closing a room with its last
@@ -293,7 +478,7 @@ another program, gets the same bounded window. Call R the release that ships
 the new names:
 
 - **R: notice.** Old names act as their new command, with one stderr line:
-  `herdr-world: "task-summary" is now "set me doing=…"; the old name stops
+  `herdr-world: "task-summary" is now "set @me doing=…"; the old name stops
   working in R+1.` Stdout and its JSON do not change.
 - **R+1: refusal.** Old names exit 2 without acting and print the new command,
   so an old prompt or script gets corrected rather than failing silently.
@@ -405,7 +590,7 @@ use:
   never becomes a command and the giver reads the full result through World.
 - **Kept until acted on.** An occurrence stays unread until the giver acts on
   it: `show` on that result acknowledges that occurrence; `ls results --owed
-  me` acknowledges each occurrence it printed; a blocking `agent wait` or
+  @me` acknowledges each occurrence it printed; a blocking `agent wait` or
   `ask wait` acknowledges each occurrence it wrote to stdout, after writing
   it, as `ask --wait` acknowledges an answer. A wake settles when every
   occurrence it covers is acknowledged. If all of them are read before
@@ -446,7 +631,7 @@ a new holder of the seat gets what the old one missed.
 
 Assignments and pending wakes join the World object: derived on the service,
 published in `world.snapshot`, shown the same in Town, Desk, Board, Needs you
-and the CLI (`ls assignments`, `show me`), and covered by a case in
+and the CLI (`ls assignments`, `show @me`), and covered by a case in
 `server/src/world/world-cross-view.test.ts`. No view keeps its own copy.
 
 ## Crews: launched through World, not by a rule
@@ -459,27 +644,27 @@ for it; it is built in step 5 and needs step 3's `--task`.
 
 ### The verbs
 
-- `crew start CREW --project P` starts a crew of a crew type the owner has
+- `crew start crew:NAME --project project:P` starts a crew of a crew type the owner has
   switched on. World launches each of the type's seats through `world.launch`
   (the same launcher and admission as `agent start`), records each child as
   its seat's holder and the caller as their parent and as the crew's starter,
-  and returns the crew's address and each seat's agent URI. `crew stop CREW`
+  and returns the crew's address and each seat's agent URI. `crew stop crew:NAME`
   frees its seats; ending the agents stays with their runtimes (no
   `agent stop`, see Non-goals).
-- `agent start --seat crew:NAME/SEAT "TASK" [--task ID]` fills one free seat.
+- `agent start --seat seat:NAME/SEAT "TASK" [--task ID]` fills one free seat.
   The seat decides the harness or profile, room and project; giving another
   harness or profile is refused. On confirmed launch the child holds the seat.
-- `crew:NAME/SEAT` is an address: it resolves to the seat's live holder, so
-  `agent send crew:review/lead "…" --task T-12` reaches whoever holds it.
+- `seat:NAME/SEAT` is an address: it resolves to the seat's live holder, so
+  `agent send seat:review/lead "…" --task T-12` reaches whoever holds it.
 
 ### How a lead hands work to a crew
 
 1. The lead (any verified agent, often the Town master) runs
-   `crew start review --project P`, or `ls crews` to find a running one.
+   `crew start crew:review --project project:herdr-world`, or `ls crews` to find a running one.
 2. It hands each piece of work with `--task`: to a held seat with
-   `agent send crew:review/SEAT "…" --task T-12`, to a free seat with
-   `agent start --seat crew:review/SEAT "…" --task T-12`, or to the crew's
-   queue with `crew queue review ITEM` for whichever seat takes it next (the
+   `agent send seat:review/SEAT "…" --task T-12`, to a free seat with
+   `agent start --seat seat:review/SEAT "…" --task T-12`, or to the crew's
+   queue with `crew queue crew:review ITEM` for whichever seat takes it next (the
    seat that takes it is recorded as the taker).
 3. Each `result` comes back to the lead's seat through step 3's wake. The lead
    never watches a screen and never needs another rule.
@@ -507,7 +692,7 @@ answers:
   launches an agent another way: a runtime's own tool (`herdr agent start`,
   `hc` and the like) or the harness's hidden subagent tool. The refusal text
   is the command to use instead, for example `use: herdr-world agent start
-  --seat crew:review/fixer "…"`.
+  --seat seat:review/fixer "…"`.
 - **Allow** other launches by agents outside a crew, as in step 1.
 
 An agent World launched into a seat carries the seat in its launch
@@ -517,15 +702,21 @@ and allows the rest.
 
 ### What World refuses
 
-Each with exit 3 and the reason, before any effect:
+Each with exit 3 and the reason, before any effect. Owner grants are not
+refusals: `seat give seat:town-master @me` (or any agent) records a Needs you
+request and exits 0 with `pending: true`, as rule 6 says, and the seat
+changes only when the owner confirms it; the same holds for switching on a
+crew type.
 
-- `crew start` for a crew type the owner has not switched on (switching one on
-  is an owner grant, rule 6, and goes to Needs you), or beyond the owner-set
+
+- `crew start` for a crew type the owner has not switched on (the refusal
+  names the owner grant that would switch it on), or beyond the owner-set
   limits: crews running at once, agents per crew, and which projects.
 - `agent start --seat` for an unknown crew or seat, a seat with a live holder
   (free it first with `seat free`), or a harness or profile other than the
   seat's.
-- `--seat` or `seat give` for the Town master seat: an owner grant (rule 6).
+- `agent start --seat seat:town-master`: a launch cannot wait for the owner,
+  so it is refused, naming `seat give seat:town-master AGENT`.
 - A launch by a crew seat's holder that would exceed its crew's agent limit.
 - Through the hook: a crew seat's holder launching an agent around World.
 - An unverified caller, as for every agent verb.
@@ -543,8 +734,9 @@ Each is its own OpenSpec change, written to this grammar.
 
 ## Surfaces
 
-- **CLI**: every command in the tree; help, completion and errors from the
-  verb list; exit codes above.
+- **CLI**: every command in the tree; help (`help VERB`, `help TOPIC`),
+  completion and errors from the verb list; names in the `kind:name@host`
+  form with the canonical URI beside them in `--json`; exit codes above.
 - **Browser** (Town, Desk, Board, Spaces): assignments on the giver's and
   taker's desks, late marks, the Deliver button, results waiting in Needs you,
   owner-grant requests (rule 6) in Needs you; all read from `world.snapshot`.
@@ -564,6 +756,9 @@ Each is its own OpenSpec change, written to this grammar.
 
 This change is design only. When built:
 
+- Name resolution (short to canonical and back, ambiguity, incomplete
+  listings, renames, `@host` labels never holding a hostname) is unit tests
+  over fake published snapshots; it adds no ordering.
 - Step 1 adds no new ordering: each verb is one fenced attempt under existing
   connection, generation and occupant fences; covered by unit tests with fake
   runtime ports, and the existing `quint/binding-resolution.qnt` and
@@ -608,6 +803,12 @@ This change is design only. When built:
    "use X instead" line, then exit 2 with the new name for one more, then
    gone, for every old name including those the updater and installers call;
    their callers switch to the new names in the same PR.
+7. **What is the canonical form for things other than agents?** The agent URI
+   draft covers agents only. *Recommendation:* `world://w-<world>.world.internal/<kind>/<id>`,
+   with the same authority and the same "ID only, never a name or host" rule
+   as the agent URI, so short and canonical forms read alike for every kind
+   (see Names). The short form `kind:name@host` does not depend on this
+   answer.
 
 ## Considered and left out
 
@@ -617,6 +818,6 @@ This change is design only. When built:
 - **An `admin` prefix**: `update`, `service` and `doctor` are where people
   look; grouped help solves the same problem.
 - **`do send agent`**: `agent send` is easier to guess; `ask`, `result` and
-  `set me` cover what a `report` verb would.
+  `set @me` cover what a `report` verb would.
 - **Waking on lateness**: an overdue assignment is shown, not typed into a
   terminal; a reminder that brings no news breaks "no news, no wake".

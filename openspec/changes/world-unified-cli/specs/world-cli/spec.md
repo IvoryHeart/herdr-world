@@ -1,22 +1,76 @@
 ## ADDED Requirements
 
-### Requirement: Addresses for every thing
+### Requirement: One short name form for every thing
 
-Every CLI command that acts on a thing SHALL take its address, and `ls` SHALL
-print it. Agents SHALL print as their agent URI. Input SHALL also accept `me`,
-a name that exactly one thing has, and typed prefixes (`desk:`, `room:`,
-`project:`, `crew:`, `q-`, `c-`, `pane:`, `tab:`, `workspace:`). World SHALL
-refuse a name that several things share and list the candidates.
+Every command that acts on a thing SHALL take its name as `kind:name[@host]`,
+or `@me` for the verified caller, and `ls` SHALL print names in that form.
+`name` SHALL be the published name or the permanent ID; `@host` SHALL be the
+label of a connection World holds, only for things on one computer. World
+SHALL accept the canonical URI as input, SHALL NOT accept another short form,
+and SHALL refuse `@me` from an unverified caller.
 
-#### Scenario: Ambiguous name
+#### Scenario: Host optional when unique
 
-- **WHEN** a caller names an agent by a name two agents share, on the same or different connections
-- **THEN** World SHALL refuse with exit 3 and list each candidate's address, without choosing one
+- **WHEN** exactly one agent is named `builder`, every connection is observed, and a caller runs `agent read agent:builder`
+- **THEN** World SHALL resolve it exactly as `agent:builder@HOST` for that agent's host
+
+#### Scenario: Yourself
+
+- **WHEN** a verified agent runs `set @me doing="Testing"`
+- **THEN** World SHALL act on the caller's own agent, and the same command from an unverified caller SHALL exit 3 without acting
+
+#### Scenario: World-wide thing with a host
+
+- **WHEN** a caller names `crew:reviewers@mac`
+- **THEN** World SHALL exit 2 saying crews are not on one host
+
+### Requirement: Canonical names and the mapping
+
+World SHALL store canonical names only. An agent's SHALL be its agent URI,
+`agent://w-<world>.world.internal/a-<id>`, holding only its home World and
+permanent ID. Short to canonical SHALL resolve the name on the labelled
+connection (or all of them); canonical to short SHALL print the current name,
+adding `@host` only when needed, else the ID. A host label SHALL never carry
+a hostname, address, SSH alias or user name.
+
+#### Scenario: Short to canonical and back
+
+- **WHEN** a caller runs `show agent:builder@mac --json` and one agent named `builder` runs on the connection labelled `mac`
+- **THEN** the reply SHALL carry that agent's `agent://w-<world>.world.internal/a-<id>` URI, and printing that URI back SHALL give `agent:builder` when the name is unique in this World and `agent:builder@mac` otherwise
+
+#### Scenario: Records survive a rename
+
+- **WHEN** an assignment was recorded for `agent:builder@mac` and the agent is then renamed `fixer`
+- **THEN** the assignment SHALL still name the same agent URI and SHALL print as `agent:fixer`
+
+### Requirement: Ambiguous and missing names are refused, never guessed
+
+A short name that matches several things SHALL exit 3 and list every match in
+its shortest unique form with its canonical URI. A name that matches one
+thing while a connection that could hold another is unobserved SHALL be
+refused as incomplete. A name that matches nothing SHALL exit 3; if history
+shows a thing had that name, the reason SHALL give its current name, and
+World SHALL NOT act.
+
+#### Scenario: Same name on two hosts
+
+- **WHEN** agents named `builder` run on hosts `mac` and `linux` and a caller runs `agent send agent:builder "Hi"`
+- **THEN** World SHALL exit 3, send nothing, and list `agent:builder@mac` and `agent:builder@linux` with their URIs
+
+#### Scenario: Same name on one host
+
+- **WHEN** two agents named `builder` run on host `mac` and a caller names `agent:builder@mac`
+- **THEN** World SHALL exit 3 and list both as `agent:a-<id>` with their URIs
 
 #### Scenario: Incomplete listing
 
 - **WHEN** a name matches one agent but a connection that could hold another match cannot be observed
 - **THEN** World SHALL refuse with an incomplete-inventory reason rather than treat the name as unique
+
+#### Scenario: Renamed thing
+
+- **WHEN** a caller names `agent:builder` after the only agent with that name was renamed `fixer`
+- **THEN** World SHALL exit 3 with a reason naming `agent:fixer` and SHALL NOT act
 
 ### Requirement: One reply shape with an uncertain exit
 
@@ -39,15 +93,10 @@ the attempt ID, and World SHALL NOT repeat the effect by itself.
 ### Requirement: One verb list drives help, completion, guide and permissions
 
 Each CLI command SHALL be declared once in the verb registry with its group,
-synopsis, short help, completion values, guide inclusion, owner-grant flag
-and old names. Help, shell completion, the agent guide section and the
-permission check SHALL read only that list. `COMMAND --help` SHALL print only
-that command.
-
-#### Scenario: Short help
-
-- **WHEN** a caller runs `herdr-world ask --help`
-- **THEN** the output SHALL describe only `ask` and its subcommands and fit on one screen
+synopsis, completion values, guide inclusion, owner-grant flag, old names and
+help text. Help, shell completion, the agent guide section and the permission
+check SHALL read only that list. `help VERB` and `VERB --help` SHALL print
+the same text for that verb only.
 
 #### Scenario: Unlisted command
 
@@ -56,8 +105,31 @@ that command.
 
 #### Scenario: Top-level help
 
-- **WHEN** a caller runs `herdr-world --help`
-- **THEN** it SHALL show the four groups (Talk, Any thing, Kinds, This computer) and leave server options to `serve --help`
+- **WHEN** a caller runs `herdr-world help` or `herdr-world --help`
+- **THEN** it SHALL show the four groups (Talk, Any thing, Kinds, This computer) with one line per verb and leave server options to `serve --help`
+
+### Requirement: Help explains meaning in plain words
+
+Each verb SHALL have a plain line saying what it does, one saying when to use
+it, and one example; each flag and argument SHALL have a plain line saying
+what it means and when to use it, and who may act on it when that is not the
+caller. A verb's help SHALL fit on one screen. `help TOPIC` SHALL explain
+names, replies, owner grants and kinds from the same list.
+
+#### Scenario: What --owner-only means
+
+- **WHEN** a caller runs `herdr-world help ask`
+- **THEN** the output SHALL describe only `ask`, say that `--owner-only` means only the owner may answer, in Needs you, and that otherwise any other verified agent but never the asker may answer, give one example command, and fit on one screen
+
+#### Scenario: Missing help line
+
+- **WHEN** a verb or flag in the verb list has no plain meaning line, or a verb has no example
+- **THEN** the registry test SHALL fail
+
+#### Scenario: Help on a shared word
+
+- **WHEN** a caller runs `herdr-world help names`
+- **THEN** it SHALL explain `kind:name@host`, `@me` and the canonical URIs with one example each
 
 ### Requirement: Owner grants become Needs you requests
 
@@ -69,8 +141,8 @@ the owner confirms it there.
 
 #### Scenario: Agent asks for the Town master seat
 
-- **WHEN** an agent runs `seat give town-master me`
-- **THEN** World SHALL record a Needs you request and SHALL NOT change the seat until the owner confirms
+- **WHEN** an agent runs `seat give seat:town-master @me`
+- **THEN** World SHALL record a Needs you request, return its name with `pending: true` and exit 0, and SHALL NOT change the seat until the owner confirms
 
 ### Requirement: Agent discovery and screen reads on every connected runtime
 
@@ -166,7 +238,7 @@ store around World.
 
 #### Scenario: Set what you are doing
 
-- **WHEN** an agent runs `set me doing="Checking the login fix"`
+- **WHEN** an agent runs `set @me doing="Checking the login fix"`
 - **THEN** World SHALL record the command, send it on that agent's own connection and generation, and every view and the CLI SHALL show the new value from the next World revision
 
 ### Requirement: Short phase-out of old names
@@ -175,14 +247,14 @@ Every old name, typed or called by a program, SHALL work only in the release
 that ships the new names, with one stderr line naming the new command and its
 removal release, and stdout unchanged. In the next release it SHALL exit 2
 without acting and print the new command; in the one after, it SHALL be an
-unknown word. No old name SHALL stay hidden beyond this, and there SHALL be no
-other aliases. The updater and install scripts SHALL call only new names on a
+unknown word. No old name SHALL stay hidden beyond this, and there SHALL be no other
+aliases. The updater and install scripts SHALL call only new names on a
 program that has them.
 
 #### Scenario: Old name in its phase-out release
 
 - **WHEN** a caller runs `herdr-world task-summary "Testing"` during the phase-out release
-- **THEN** it SHALL act as `set me doing="Testing"`, print one stderr line naming the new command and removal release, and keep stdout unchanged
+- **THEN** it SHALL act as `set @me doing="Testing"`, print one stderr line naming the new command and removal release, and keep stdout unchanged
 
 #### Scenario: Old name after removal
 
@@ -203,6 +275,19 @@ program that has them.
 
 - **WHEN** a World from before the rename updates straight to a later release and runs `herdr upgrade` on it
 - **THEN** the program SHALL exit 2 without acting and print `runtime upgrade`, and `doctor` SHALL report the out-of-date runtime and harness integration with the commands that update them
+
+### Requirement: Old address forms leave with the old names
+
+Old address forms (`pane:`, `tab:`, `workspace:`, `terminal:`,
+`CONNECTION/ADDRESS`, bare names and IDs, the old Pod `agent://` form typed as
+input, and plain `me`) SHALL follow the same window as old command names.
+Stored old Pod addresses SHALL be migrated as data, not accepted as a typed
+form after the window.
+
+#### Scenario: Old address form after the phase-out release
+
+- **WHEN** a caller names `pane:3` or plain `me` in the release after the phase-out release
+- **THEN** the CLI SHALL exit 2 without acting and print the `kind:name@host` or `@me` form to use
 
 ### Requirement: Assignments recorded at handover
 
@@ -285,7 +370,7 @@ the next wake once it settles.
 ### Requirement: Wakes are kept until acted on, and only for news
 
 An occurrence SHALL stay unread until the giver acts on it: `show` on it,
-`ls results --owed me` printing it, or a blocking wait writing it to stdout.
+`ls results --owed @me` printing it, or a blocking wait writing it to stdout.
 A wake SHALL stay pending until every occurrence it covers is acknowledged;
 if that happens before dispatch, nothing SHALL be typed. Only a new
 occurrence SHALL be news; a repeat, a result on a withdrawn assignment, an
@@ -327,30 +412,37 @@ occurrence still unread as one wake. A result owed to a live seat SHALL NOT go t
 ### Requirement: Crew launches go through World's verbs
 
 Starting a crew or launching an agent into one SHALL be a World verb, never a
-rule an agent must remember. `crew start CREW --project P` SHALL launch each
-seat of a switched-on crew type through `world.launch`, record each child as
-its seat's holder and the caller as parent, and return the addresses.
-`agent start --seat crew:NAME/SEAT` SHALL fill one free seat with the seat's
-harness or profile, room and project. `crew:NAME/SEAT` SHALL resolve to the
+rule an agent must remember. `crew start crew:NAME --project project:P`
+SHALL launch each seat of a switched-on crew type through `world.launch`,
+record each child as its seat's holder and the caller as parent, and return
+the names.
+`agent start --seat seat:NAME/SEAT` SHALL fill one free seat with the seat's
+harness or profile, room and project. `seat:NAME/SEAT` SHALL resolve to the
 seat's live holder.
 
 #### Scenario: Lead hands work to a crew seat
 
-- **WHEN** a verified lead runs `agent start --seat crew:review/fixer "Fix the login test" --task T-12` on a free seat of a running crew
+- **WHEN** a verified lead runs `agent start --seat seat:review/fixer "Fix the login test" --task T-12` on a free seat of a running crew
 - **THEN** World SHALL launch one agent with the seat's harness, room and project, record it as the seat's holder and the taker of T-12, and wake the lead when its result arrives
 
 ### Requirement: Crew launch refusals
 
 World SHALL refuse with exit 3, before any effect: `crew start` for a crew
-type the owner has not switched on or beyond owner-set limits (crews at once,
-agents per crew, projects); `agent start --seat` for an unknown crew or seat,
-a seat with a live holder, or a harness or profile other than the seat's;
-and the Town master seat. Switching a crew type on SHALL be an owner grant.
+type not switched on or beyond owner-set limits (crews at once, agents per
+crew, projects); `agent start --seat` for an unknown crew or seat, a held
+seat, another harness or profile than the seat's, or `seat:town-master`.
+Owner grants (`seat give seat:town-master`, switching a crew type on) SHALL
+NOT be refusals: they become Needs you requests.
 
 #### Scenario: Crew type not switched on
 
 - **WHEN** an agent runs `crew start` for a crew type the owner has not switched on
 - **THEN** World SHALL refuse with exit 3, launch nothing, and name the owner grant that would allow it
+
+#### Scenario: Launch into the Town master seat
+
+- **WHEN** an agent runs `agent start --seat seat:town-master claude "Run the Town"`
+- **THEN** World SHALL refuse with exit 3, launch nothing, and name `seat give seat:town-master AGENT`, the owner grant that records a Needs you request
 
 #### Scenario: Seat already held
 

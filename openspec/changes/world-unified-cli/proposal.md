@@ -22,21 +22,26 @@ over and get the answer back without watching a screen.
 
 ## What Changes
 
-- **One grammar.** Every thing has an address; verbs every kind has come
-  first (`ls`, `show`, `set`, `move`), verbs only one kind has follow the kind
+- **One grammar.** A verb, then the thing, then any facts. Every thing has
+  one short name, `kind:name@host` (`@host` only when needed; `@me` for
+  yourself), mirroring the canonical `agent://` URI World stores; an
+  ambiguous name is refused with the matches listed, never guessed. Verbs
+  every kind has come first (`ls`, `show`, `set`, `move`), verbs only one kind has follow the kind
   (`agent send`). A command never asks for what World knows. One reply shape,
   with a new exit code 7 for "uncertain: it may have happened, read before
   repeating". One verb list drives help, completion, the agent guide and the
-  permission check. Some grants are owner-only and become a Needs you request.
+  permission check, and help says in plain words what each verb and flag
+  means, when to use it, and gives an example (`help ask`). Some grants are owner-only and become a Needs you request.
 - **Step 1, agent verbs on every connected runtime.** `ls agents`,
   `agent read` and `agent wait` (read-only), then `agent send` and
   `agent start`. Any agent World has verified may use them; holding the Town
   master seat adds no power. Each call is bound to one connection and
   generation and never falls back to another. Supersedes #1386 and #1387;
   keeps the parts of #1389 and #1507 that still fit.
-- **Step 2, one verb list, new names, short help.** 29 words in four groups
+- **Step 2, one verb list, new names, short help.** 30 words in four groups
   (Talk, Any thing, Kinds, This computer). Every old name, including those
-  the installers and the updater call, is removed after a short phase-out
+  the installers and the updater call, and every old address form
+  (`pane:`, bare names, plain `me`), is removed after a short phase-out
   that prints "use X instead" and the removal release; those callers switch
   to the new names in the same PR.
 - **Step 3, returns and the wake rule.** `--task` on `agent send` and
@@ -48,7 +53,7 @@ over and get the answer back without watching a screen.
   holder. Matching works per result occurrence, so `blocked` then `done`
   wakes twice, and a result also answers an uncertain handover.
 - **Crews through World, not a rule.** `crew start` and
-  `agent start --seat CREW/SEAT` are how a lead starts a crew or hands it
+  `agent start --seat seat:CREW/SEAT` are how a lead starts a crew or hands it
   work; a launch hook installed through World's harness integration refuses
   other launch routes from a crew seat. Designed here, built in step 5.
 - **Later steps, listed only.** Agents on computers without World (#1647's
@@ -60,7 +65,8 @@ over and get the answer back without watching a screen.
 
 ### New Capabilities
 
-- `world-cli`: the CLI grammar, addresses, reply shape and exit codes, the one
+- `world-cli`: the CLI grammar, the one name form and its canonical
+  mapping, help that explains meaning, reply shape and exit codes, the one
   verb list, the agent verbs, the phase-out of old names, and assignments with
   the wake rule.
 

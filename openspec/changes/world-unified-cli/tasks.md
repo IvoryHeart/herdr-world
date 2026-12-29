@@ -6,7 +6,7 @@
 ## 1. Agent verbs on every connected runtime
 
 - [ ] 1.1 `server/src/features/agent/` feature folder with its own help; `ls agents` / `agent ls` and `runtime ls` from the published census, incomplete coverage reported
-- [ ] 1.2 Address resolution: agent URI, `me`, unique names, typed prefixes; ambiguity and incomplete-listing refusals (reuse #1389's tests)
+- [ ] 1.2 Name resolution: `kind:name[@host]` and `@me` to the canonical URI and back (host = connection label, never a hostname); ambiguity listing every match, incomplete-listing and renamed-name refusals (reuse #1389's tests)
 - [ ] 1.3 `agent read` (visible screen only) and `agent wait` on runtime events with the `--until` words, 180 s default, exit 5; per-harness support marked in the guide
 - [ ] 1.4 Exit 7 and `outcome: "uncertain"` in the shared reply shape
 - [ ] 1.5 Second PR: `agent send` (history first, one attempt, plain-text prefix, refusals) and `agent start` through `world.launch` with the task in the start arguments, parent recorded
@@ -15,10 +15,10 @@
 
 ## 2. One verb list, new names, short help
 
-- [ ] 2.1 Verb registry fields: group, synopsis, short help, completion values, guide inclusion, owner-grant flag, old names with removal release
-- [ ] 2.2 Help, completion, agent guide section and permission check read only the registry; registry reachability test
+- [ ] 2.1 Verb registry fields: group, synopsis, help text (`does`, `when`, example, one meaning line per flag and argument, replies), completion values, guide inclusion, owner-grant flag, old names with removal release
+- [ ] 2.2 Help (`help`, `help VERB` = `VERB --help`, `help names|replies|grants|kinds`), completion, agent guide section and permission check read only the registry; registry test for reachability and missing meaning lines or examples
 - [ ] 2.3 New names per the old-to-new map; `set`/`move` through `world.command`; remove `task-summary`, `stamp`, `spawned-by`, `agent-checkout` runtime writes
-- [ ] 2.4 Phase-out for every old name (notice in R, exit 2 with the new command in R+1, gone in R+2); updater, install script and Homebrew scripts switched to the new names; test collecting their commands fails on an old name; `doctor` reports an out-of-date runtime or harness integration
+- [ ] 2.4 Phase-out for every old name and old address form (notice in R, exit 2 with the new command in R+1, gone in R+2); updater, install script and Homebrew scripts switched to the new names; test collecting their commands fails on an old name; `doctor` reports an out-of-date runtime or harness integration
 - [ ] 2.5 Owner grants recorded as Needs you requests
 - [ ] 2.6 World skill, crew program, `docs/agent-development.md` and `docs/DEPLOYMENT.md` switched to the new names in the same PR
 
@@ -36,5 +36,5 @@
 ## Later (own changes)
 
 - [ ] 4 Agents on computers without World (#1647's line), `agent wait --children`, Town master guide
-- [ ] 5 Rules, crews and packs: `explain`, `press`, `pause`, `resume`, `pack`; crews as designed here: `crew start`, `agent start --seat`, `crew:NAME/SEAT` addresses, the refusals, and the launch hook installed through harness integration (with a `world-harness-integration` delta)
+- [ ] 5 Rules, crews and packs: `explain`, `press`, `pause`, `resume`, `pack`; crews as designed here: `crew start`, `agent start --seat`, `seat:CREW/SEAT` names, the refusals, and the launch hook installed through harness integration (with a `world-harness-integration` delta)
 - [ ] 6 World sync, then `ask --to` an agent in another World
