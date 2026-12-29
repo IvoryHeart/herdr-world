@@ -2,6 +2,7 @@ import {
   worldOpenLink,
   type WorldOpenTarget,
 } from "../../../../shared/worldOpen";
+import { getLanIPs, isAnyHost } from "../../config/server-config";
 import { artefactsKey } from "../artefacts/register";
 import { defineFeature, featureKey } from "../contract";
 import { memoryKey } from "../memory/register";
@@ -16,6 +17,11 @@ export type WorldOpenService = {
   sources: OpenSources;
   /** The link to the target on this World (no login token). */
   link(target: WorldOpenTarget): string;
+  /**
+   * The same link at each address another device on this network can use;
+   * none when World listens on this computer only or has a public origin.
+   */
+  networkLinks(target: WorldOpenTarget): string[];
   /**
    * Show the target in the browser page the owner used last (presence), or
    * in the newest page when none has seen them yet; `all` shows it in every
@@ -110,6 +116,15 @@ export const feature = defineFeature({
         },
         link: (target) =>
           worldOpenLink(worldOrigin(kernel.config, port), target),
+        networkLinks: (target) =>
+          kernel.config.publicOrigin || !isAnyHost(kernel.config.host ?? "")
+            ? []
+            : getLanIPs().map((host) =>
+                worldOpenLink(
+                  worldOrigin({ ...kernel.config, host }, port),
+                  target,
+                ),
+              ),
         deliver(target, all) {
           const pages = [...kernel.clients];
           const chosen = all

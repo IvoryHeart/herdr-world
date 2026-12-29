@@ -43,12 +43,13 @@ const paths = {
 test("status lists exactly Herdr's harnesses and writes nothing", async () => {
   cli = createTestCli();
   expect(await runCli(["integration", "status"], cli.context)).toBe(0);
-  expect(cli.output).toEqual(
-    Object.entries(paths).map(
+  expect(cli.output).toEqual([
+    ...Object.entries(paths).map(
       ([name, path]) =>
         `${name}: ${path ? `not installed (~/${path}/herdr-world/SKILL.md)` : "unsupported (no documented skill folder)"}`,
     ),
-  );
+    "herdr-app: not installed (~/.config/herdr-app/layouts/world.json)",
+  ]);
   expect(readdirSync(cli.home)).toEqual([]);
 });
 

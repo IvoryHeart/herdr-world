@@ -292,6 +292,9 @@ function handler(actor: CliActor, pages = 2) {
     sources,
     link: (target: unknown) =>
       worldOpenLink("http://localhost:8080", target as typeof view),
+    networkLinks: (target: unknown) => [
+      worldOpenLink("http://192.0.2.7:8080", target as typeof view),
+    ],
     deliver: (target: unknown, all: boolean) => {
       delivered.push({ target, all });
       return { sessions: all ? pages : 1, of: pages };
@@ -317,7 +320,11 @@ test("a verified agent opens it; an unverified caller and --print only get the l
   ).toMatchObject({ opened: 2 });
   expect(
     await verified.run({ kind: "view", id: "desk", print: true }),
-  ).toMatchObject({ opened: 0, print_only: "requested" });
+  ).toMatchObject({
+    opened: 0,
+    print_only: "requested",
+    network_links: [worldOpenLink("http://192.0.2.7:8080", view)],
+  });
   expect(verified.delivered).toHaveLength(2);
 
   const unverified = handler({ label: "terminal", verified: false });

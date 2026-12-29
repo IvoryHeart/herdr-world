@@ -1,4 +1,7 @@
 import { publishedStatus } from "../../../shared/agentStatus";
+import { harnessColour, harnessName } from "../../../shared/harnessLabels";
+import { HARNESS_REGISTRY } from "../../../shared/harnessRegistry";
+import { terminalKey } from "../../../shared/relations";
 import { cardKey, tabCardKey } from "../../../shared/terminalColor";
 import {
   AGENT_ORDER_SETTING_KEY,
@@ -6,6 +9,10 @@ import {
   parseAgentOrderSetting,
 } from "../../../shared/worldAgentOrder";
 import { isTownMaster, profileOf } from "../../../shared/worldProfiles";
+import type {
+  TerminalAppearance,
+  WorldAppearance,
+} from "../../../shared/worldAppearance";
 import type { WorldLeafFacts } from "../../../shared/worldFacts";
 import type { WorldSnapshotResult } from "./snapshot";
 import { worldReception } from "../../../shared/worldFinished";
@@ -26,7 +33,9 @@ import { worldReception } from "../../../shared/worldFinished";
  * or reason (world-agent-identity 2.3), and the earlier agent World offers
  * it as ("Same agent as …?", 9.1). Each host lists its sections in the
  * per-host buildings (towns-per-host D1) with their status, as Town shows
- * them, beside each runtime's state on it.
+ * them, beside each runtime's state on it. Rooms, tabs and terminals carry
+ * the colours and looks World resolved (shared/worldAppearance.ts), each only
+ * when it has one: without, a view draws World's default for its key.
  */
 export function worldLs(snapshot: WorldSnapshotResult) {
   // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
@@ -45,6 +54,8 @@ export function worldLs(snapshot: WorldSnapshotResult) {
   );
   const pins = snapshot.pins;
   const profiles = snapshot.profiles;
+  const colours = snapshot.appearance?.colours ?? {};
+  const terminals = snapshot.appearance?.terminals ?? {};
   const agents = new Map(
     (snapshot.agents ?? []).map((agent) => [agent.agent_id, agent]),
   );
@@ -80,6 +91,7 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         ...(pins?.rooms.includes(cardKey(id, String(ws.workspace_id)))
           ? { pinned: true }
           : {}),
+        ...colourField(colours, cardKey(id, String(ws.workspace_id))),
         tabs: (connection.snapshot?.tabs ?? [])
           .filter((tab) => tab.workspace_id === ws.workspace_id)
           .map((tab) => ({
@@ -91,6 +103,10 @@ export function worldLs(snapshot: WorldSnapshotResult) {
             ...(pins?.tabs[tabCardKey(id, String(tab.tab_id), workspaceIds)]
               ? { pinned: true }
               : {}),
+            ...colourField(
+              colours,
+              tabCardKey(id, String(tab.tab_id), workspaceIds),
+            ),
             panes: (connection.snapshot?.panes ?? [])
               .filter((pane) => pane.tab_id === tab.tab_id)
               .map((pane) => ({
@@ -111,6 +127,19 @@ export function worldLs(snapshot: WorldSnapshotResult) {
                     }
                   : {}),
                 name: pane.name,
+                ...(typeof pane.terminal_id === "string"
+                  ? {
+                      terminal_id: pane.terminal_id,
+                      ...lookFields(
+                        terminals[
+                          terminalKey({
+                            connection_id: id,
+                            terminal_id: pane.terminal_id,
+                          })
+                        ],
+                      ),
+                    }
+                  : {}),
                 ...(pane.agent ? { agent: pane.agent } : {}),
                 // Its title and task summary, as every view shows them
                 // (shared/worldFacts.ts).
@@ -164,6 +193,8 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         ...(section.reason ? { reason: section.reason } : {}),
         ...(section.fix ? { fix: section.fix } : {}),
         actions: section.actions,
+        // Whose facts the section shows, of a host with several runtimes.
+        connection_id: section.connection_id,
       })),
     runtimes: group.members.map((member) => ({
       ...member,
@@ -184,6 +215,13 @@ export function worldLs(snapshot: WorldSnapshotResult) {
               grouping: grouping.grouping,
               buildings: grouping.groups.length,
               groups,
+              // Each harness's one name and colour (shared/harnessLabels.ts).
+              harnesses: Object.fromEntries(
+                HARNESS_REGISTRY.map(({ id }) => [
+                  id,
+                  { name: harnessName(id), colour: harnessColour(id) },
+                ]),
+              ),
             }
           : {}),
         hosts: (snapshot.hosts ?? []).map((host) => ({
@@ -207,6 +245,20 @@ function leafFields(facts: WorldLeafFacts | undefined) {
   return {
     title: facts.title,
     ...(facts.task_summary ? { task_summary: facts.task_summary } : {}),
+  };
+}
+
+/** A room's or tab's chosen colour, or the one a spawned tab inherits. */
+function colourField(colours: WorldAppearance["colours"], key: string) {
+  const colour = colours[key] ?? colours[`~${key}`];
+  return colour ? { colour } : {};
+}
+
+/** A terminal's colour and look, each only when World resolved one. */
+function lookFields(appearance: TerminalAppearance | undefined) {
+  return {
+    ...(appearance?.colour ? { colour: appearance.colour } : {}),
+    ...(appearance?.look ? { look: appearance.look } : {}),
   };
 }
 

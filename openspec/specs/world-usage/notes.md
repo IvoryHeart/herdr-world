@@ -79,7 +79,7 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
 - `server/src/usage/analytics.test.ts`
 - `server/src/usage/activity.test.ts`
 - `server/src/rpc/usage.test.ts`
-- `server/src/features/usage/cli.ts`, `server/src/features/usage/cli.test.ts` (feature-owned parsing, fixture, presentation and admitted analytics endpoint)
+- `server/src/features/usage/cli.ts`, `server/src/features/usage/cli.test.ts` (feature-owned parsing, fixture, presentation and admitted analytics endpoint); `withPaceWords` adds the Observatory's words and tone to each pace
 - `server/src/usage/collector.ts` (generation-owned host cache; unchanged
   numeric results leave each refresh's parsing slots for the remaining week)
 - `server/src/usage/collector.test.ts` (seven-day backfill across all token

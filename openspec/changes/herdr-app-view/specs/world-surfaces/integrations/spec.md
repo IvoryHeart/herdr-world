@@ -1,0 +1,49 @@
+## ADDED Requirements
+
+### Requirement: Herdr app view
+
+World SHALL ship a view for the Herdr desktop app that shows World's street, Office, Post office, Warehouse, Library, University, Observatory, Apartments and City hall. It SHALL read World only through World's own command line, SHALL display World's published names, colours, looks, order, states and counts without deriving them, and SHALL keep no copy of World facts beyond the last answer it shows.
+
+#### Scenario: Same facts as Town
+
+- **WHEN** World publishes a room's colour, an agent's look or the number that needs the owner
+- **THEN** the view shows that same value at its next read
+
+#### Scenario: Open a desk
+
+- **WHEN** the person clicks a desk whose terminal the app can show
+- **THEN** that live terminal opens beside the floor and takes the keyboard, and closing it leaves the terminal running
+
+#### Scenario: A terminal the app cannot show
+
+- **WHEN** the person clicks a desk whose terminal belongs to a runtime the app does not have
+- **THEN** World opens in the browser at that agent and no other terminal opens
+
+#### Scenario: World does not answer
+
+- **WHEN** World is missing, stopped, out of reach or too old for a building's command
+- **THEN** the view says which and what to do, starts nothing by itself, and buildings whose commands work keep working
+
+#### Scenario: Questions wait
+
+- **WHEN** questions wait for the owner
+- **THEN** the view shows how many and a way into World, not their text
+
+### Requirement: Herdr app view on another computer
+
+The view SHALL use World on this computer when it is there, and otherwise on a machine this Herdr is connected to, by running World's command line over Herdr's own connection. World SHALL open no port and issue no token for it, and the view SHALL store no login. The person's choice of computer SHALL be kept and never replaced by another.
+
+#### Scenario: World is on a connected machine
+
+- **WHEN** only a connected machine has World
+- **THEN** the view shows that World and names the machine, and its desks open as that machine's terminals, matched by core ID
+
+#### Scenario: The chosen World is out of reach
+
+- **WHEN** the chosen machine is disconnected
+- **THEN** the view says so and offers another, and does not show another World unasked
+
+#### Scenario: Bounded reading of a connected machine
+
+- **WHEN** the view reads World on a connected machine
+- **THEN** it runs at most two commands at once and refreshes half as often as on this computer, and only the place on show reads

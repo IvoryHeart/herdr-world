@@ -6,10 +6,13 @@ import {
   type WorldIntegrationInstall,
 } from "./integration";
 import { integrationPaths, WORLD_HARNESSES } from "./integration-paths";
+import { HERDR_APP, syncHerdrApp } from "./integration-herdr-app";
 import { integrationDisabled } from "./integration-preferences";
 
 /** Discover by existing harness config roots, without launching a harness or service. */
-export function syncWorldIntegrations(context: CliContext): number {
+export async function syncWorldIntegrations(
+  context: CliContext,
+): Promise<number> {
   if (context.runtime.env.HERDR_WORLD_SKIP_INTEGRATIONS === "1") {
     context.log(
       "Skipped World's harness integrations (HERDR_WORLD_SKIP_INTEGRATIONS=1).",
@@ -51,6 +54,20 @@ export function syncWorldIntegrations(context: CliContext): number {
       );
       code = EXIT_FAILURE;
     }
+  }
+  try {
+    const view = await syncHerdrApp(context.runtime);
+    if (view) {
+      found = true;
+      context.log(
+        `${HERDR_APP}: ${installedMessage(view)}. Remove: herdr-world integration uninstall ${HERDR_APP}`,
+      );
+    }
+  } catch (error) {
+    context.error(
+      `${HERDR_APP}: World's view failed: ${(error as Error).message}`,
+    );
+    code = EXIT_FAILURE;
   }
   if (!found)
     context.log(

@@ -3723,18 +3723,25 @@ test("sections: World publishes each per-host building's section per host once; 
     const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
       groups: {
         key: string;
-        sections: { id: string; state: string; count: number | null }[];
+        sections: {
+          id: string;
+          state: string;
+          count: number | null;
+          connection_id: string;
+        }[];
       }[];
     };
     return listed.groups.flatMap((group) =>
       group.sections.map(
-        (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+        (section) =>
+          `${section.id} ${section.state} ${section.count ?? "-"} ${section.connection_id}`,
       ),
     );
   };
   const published = () =>
     every().map(
-      (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+      (section) =>
+        `${section.id} ${section.state} ${section.count ?? "-"} ${section.connection_id}`,
     );
   expect((await cliSections()).sort()).toEqual(published().sort());
   expect(published()).toHaveLength(8);

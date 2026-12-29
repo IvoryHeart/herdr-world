@@ -88,7 +88,8 @@
     every open page. It lands where choosing the element in search lands.
   - **The link:** printed every time, in the notification link format, with
     no token; `--print` prints only the link. An unverified caller gets the
-    link only.
+    link only. With `--json`, `network_links` has the same link at each address
+    World listens on for other computers; none when it is loopback only.
   - **Refusals:** an unknown id exits 4; an ambiguous one exits 3 and lists
     its matches with `pane:`/`workspace:` IDs and `--connection`; an offline
     host exits 3.

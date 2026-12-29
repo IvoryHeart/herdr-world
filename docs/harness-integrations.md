@@ -58,6 +58,16 @@ Codex, Pi and Kimi share one file whose marker ID is `shared`: status for all
 three agrees even if only one harness is configured. Uninstalling any one
 names the other two that also lose the file.
 
+## The Herdr app view
+
+`herdr-world integration install herdr-app` adds World's town to the
+[Herdr desktop app](../herdr/README.md): `layouts/world.*` and `mods/world/` in
+`~/.config/herdr-app` (or `HERDR_APP_HOME`). `status` and `uninstall` take the same
+name. Updates and `integration sync` refresh it where it is installed and never add
+it. Files World did not write are left alone, and so are open desks and the chosen
+World unless a release changes the layout. `herdr-world integration export
+herdr-app` prints an installer for a computer that has the app and no World.
+
 ## IDE integrations
 
 The [Code view](../openspec/specs/world-code-view/notes.md#code-view) adds a distinct IDE kind beside these

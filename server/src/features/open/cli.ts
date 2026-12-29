@@ -71,6 +71,8 @@ function parseOpenArgs(args: string[]) {
 export type OpenResult = {
   target: WorldOpenTarget;
   link: string;
+  /** The same link for other devices on the network; none when World listens here only. */
+  network_links: string[];
   /** Browser pages it opened in; 0 with --print or for an unverified caller. */
   opened: number;
   /** World browser pages open. */
@@ -146,6 +148,7 @@ export const cli: readonly FeatureCli[] = [
         return {
           target,
           link,
+          network_links: open.networkLinks(target),
           opened: delivered.sessions,
           pages: delivered.of,
           ...(printOnly ? { print_only: printOnly } : {}),

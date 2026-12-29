@@ -7,8 +7,11 @@
 - Menu → Settings → Integrations lists runtimes, harness skills, Sources, metrics and vault status.
 - Hosts management and each source's settings remain the routes for actual changes.
 - Desktop and phone use the same settings screen.
-- The Herdr desktop app can show World's Office, Library and Warehouse as a layout
-  ([how to add it](../../../../herdr/README.md)). It reads World's command line only.
+- The Herdr app view: Town's street, the Office and the other buildings in the Herdr
+  desktop app ([how to add it](../../../../herdr/README.md)). It is a view like Town
+  and Board, and reads World's command line only, here or on a connected machine.
+- `herdr-world integration install|uninstall|status herdr-app` manages it; `export`
+  prints an installer for a computer without World.
 - TUI/core runtime rows retain their own connection and generation; harness skills are local.
 
 **Code:**
@@ -19,7 +22,9 @@
 - `server/src/integrations/vault.ts`
 - `web/src/components/IntegrationsSettings.tsx`
 - `server/src/cli/integration.ts`
-- `herdr/herdr-world/`
+- `server/src/cli/integration-herdr-app.ts` (install, status, sync, export; `herdr-app-files.gen.ts` embeds the files)
+- `herdr/herdr-world/` (the layout and its one mod, `mods/world/`: `world.js` finds and asks World, `feeds.js` and `facts.js` hold its last answers, a file per building)
+- `scripts/herdr-app/` (`bun run herdr-app:build`: pictures from Town's painters, and the file list)
 
 **Tests:**
 
@@ -28,15 +33,20 @@
 - `server/src/integrations/registry.test.ts`
 - `web/src/configuration.browser.tsx`
 - `server/src/cli/integration.test.ts`
-- `scripts/herdr-mod.test.ts`
+- `server/src/cli/integration-herdr-app.test.ts`
+- `scripts/herdr-mod.test.ts` (the view against a fake app; the pictures and file list are current)
 
 **Pitfalls:**
 
 - Opening the registry must not start runtimes, install skills or refresh Sources.
 - A failed provider must not hide healthy providers or supply fallback authority.
 - Vault status exposes names and consumers, never stored secret values.
-- The Herdr app layout shows World's names, states and order; a fact it lacks is
-  added to World's command line, never worked out in the layout.
+- The Herdr app view shows World's names, colours, looks, states and order; a fact it
+  lacks is added to World's command line, never worked out in the view.
+- The app saves open desks and the chosen World in `layouts/world.json`. The marker
+  records which release's layout it came from, so an update rewrites it only when the
+  release changed it.
+- A terminal's address is unique on one core: match by core ID, never by name.
 - CLI integration commands configure harness skills; they are not a second registry owner.
 
 ## Usage reference

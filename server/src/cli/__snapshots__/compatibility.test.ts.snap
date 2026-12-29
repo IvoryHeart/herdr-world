@@ -9,7 +9,7 @@ Usage: herdr-world [options]              run the server
 Commands:
   service      install and manage the Herdr World user service
   herdr        install, start and check the local Herdr server
-  integration  install, remove or check the World skill for an agent harness
+  integration  add World to an agent harness or the Herdr app, or remove it
   stamp        record that one agent's pane spawned another
   doctor       diagnose the installation and suggest fixes
   url          print login URLs, optionally as a QR code
@@ -21,6 +21,9 @@ Commands:
   shipyard     read releases, waiting changes and local World instances
   update       update herdr-world to the latest release
   rollback     restore the executable replaced by the last update
+  apartments   list finished agents, newest first
+  profiles     list the saved agents World launches from
+  pulls        list the open pull requests World reads, by project
   usage        read local effort, token, cost and pull request analytics
   memory       inspect and explicitly manage harness memory on one connection
   group        list Groups and edit World-owned Teams and Pods
@@ -105,10 +108,11 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
       "uninstall",
       "status",
       "sync",
+      "export",
     ],
     "flags": undefined,
     "name": "integration",
-    "summary": "install, remove or check the World skill for an agent harness",
+    "summary": "add World to an agent harness or the Herdr app, or remove it",
   },
   {
     "actions": undefined,
@@ -249,6 +253,32 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
     "flags": undefined,
     "name": "rollback",
     "summary": "restore the executable replaced by the last update",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+      "--search",
+      "--offset",
+    ],
+    "name": "apartments",
+    "summary": "list finished agents, newest first",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+    ],
+    "name": "profiles",
+    "summary": "list the saved agents World launches from",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+    ],
+    "name": "pulls",
+    "summary": "list the open pull requests World reads, by project",
   },
   {
     "actions": undefined,
@@ -530,7 +560,10 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
   "whoami",
   "ls",
   "harnesses",
+  "apartments",
   "open",
+  "profiles",
+  "pulls",
   "share",
   "share ls",
   "usage",
@@ -575,16 +608,22 @@ exports[`every command retains its full help bytes and help-topic route 2`] = `
 
 exports[`every command retains its full help bytes and help-topic route 3`] = `
 [
-  "VXNhZ2U6IGhlcmRyLXdvcmxkIGludGVncmF0aW9uIGluc3RhbGx8dW5pbnN0YWxsIDxoYXJuZXNzPgogICAgICAgaGVyZHItd29y",
-  "bGQgaW50ZWdyYXRpb24gc3RhdHVzIFs8aGFybmVzcz5dCiAgICAgICBoZXJkci13b3JsZCBpbnRlZ3JhdGlvbiBzeW5jCgpIYXJu",
-  "ZXNzZXM6IHBpLCBvbXAsIGNsYXVkZSwgY29kZXgsIGNvcGlsb3QsIGRldmluLCBkcm9pZCwga2ltaSwgb3BlbmNvZGUsIGtpbG8s",
-  "IGhlcm1lcywgcW9kZXJjbGksIHF3ZW4sIGxldHRhLCBjdXJzb3IsIG1hc3RyYWNvZGUsIGFudGlncmF2aXR5LWNsaSwgZ3JvawoK",
-  "SW5zdGFsbHMgdGhlIHJlbGVhc2UncyBXb3JsZCBza2lsbCBvbiB0aGlzIGhvc3QsIHBsdXMgQ2xhdWRlJ3MgY2hhaW5lZCBsaW1p",
-  "dHMgdGFwLgpUaGUgaGFybmVzcydzIGNvbmZpZwpmb2xkZXIgbXVzdCBhbHJlYWR5IGV4aXN0LiBDb2RleCwgUGkgYW5kIEtpbWkg",
-  "c2hhcmUgfi8uYWdlbnRzL3NraWxscy9oZXJkci13b3JsZC9TS0lMTC5tZDsKcmVtb3ZpbmcgYW55IG9mIHRoZW0gcmVtb3ZlcyB0",
-  "aGF0IGZpbGUgZm9yIGFsbCB0aHJlZS4gTm8gc2VydmljZSBpcyByZXF1aXJlZC4KSW5zdGFsbGVycyBhbmQgdXBkYXRlcyB1c2Ug",
-  "c3luYyB0byBkaXNjb3ZlciBjb25maWcgZm9sZGVycyBhbmQgcmVmcmVzaCBpbnRlZ3JhdGlvbnMuCkhFUkRSX1dPUkxEX1NLSVBf",
-  "SU5URUdSQVRJT05TPTEgc2tpcHMgc3luYy4gVW5pbnN0YWxsIHN0YXlzIHJlbW92ZWQgdW50aWwgZXhwbGljaXQgaW5zdGFsbC4=",
+  "VXNhZ2U6IGhlcmRyLXdvcmxkIGludGVncmF0aW9uIGluc3RhbGx8dW5pbnN0YWxsIDxoYXJuZXNzPnxoZXJkci1hcHAKICAgICAg",
+  "IGhlcmRyLXdvcmxkIGludGVncmF0aW9uIHN0YXR1cyBbPGhhcm5lc3M+fGhlcmRyLWFwcF0KICAgICAgIGhlcmRyLXdvcmxkIGlu",
+  "dGVncmF0aW9uIGV4cG9ydCBoZXJkci1hcHAKICAgICAgIGhlcmRyLXdvcmxkIGludGVncmF0aW9uIHN5bmMKCkhhcm5lc3Nlczog",
+  "cGksIG9tcCwgY2xhdWRlLCBjb2RleCwgY29waWxvdCwgZGV2aW4sIGRyb2lkLCBraW1pLCBvcGVuY29kZSwga2lsbywgaGVybWVz",
+  "LCBxb2RlcmNsaSwgcXdlbiwgbGV0dGEsIGN1cnNvciwgbWFzdHJhY29kZSwgYW50aWdyYXZpdHktY2xpLCBncm9rCmhlcmRyLWFw",
+  "cDogV29ybGQncyB2aWV3IGZvciB0aGUgSGVyZHIgZGVza3RvcCBhcHAgb24gdGhpcyBjb21wdXRlciAoVG93biwgdGhlCk9mZmlj",
+  "ZSB3aXRoIGxpdmUgZGVza3MsIGFuZCBldmVyeSBvdGhlciBidWlsZGluZykuIEluIHRoZSBhcHAsIGN0cmwtc2hpZnQtbCBnb2Vz",
+  "CnRocm91Z2ggdGhlIGxheW91dHMuIGV4cG9ydCBwcmludHMgYSBzY3JpcHQgdGhhdCBpbnN0YWxscyB0aGUgdmlldyBvbiBhbm90",
+  "aGVyCmNvbXB1dGVyIHdob3NlIEhlcmRyIGFwcCBpcyBjb25uZWN0ZWQgdG8gdGhpcyBvbmU7IHJ1biB0aGlzIHRoZXJlOgogIGhj",
+  "IGV4ZWMgLS1vbiA8dGhpcyBtYWNoaW5lPiAtLSBoZXJkci13b3JsZCBpbnRlZ3JhdGlvbiBleHBvcnQgaGVyZHItYXBwIHwgc2gK",
+  "Ckluc3RhbGxzIHRoZSByZWxlYXNlJ3MgV29ybGQgc2tpbGwgb24gdGhpcyBob3N0LCBwbHVzIENsYXVkZSdzIGNoYWluZWQgbGlt",
+  "aXRzIHRhcC4KVGhlIGhhcm5lc3MncyBjb25maWcKZm9sZGVyIG11c3QgYWxyZWFkeSBleGlzdC4gQ29kZXgsIFBpIGFuZCBLaW1p",
+  "IHNoYXJlIH4vLmFnZW50cy9za2lsbHMvaGVyZHItd29ybGQvU0tJTEwubWQ7CnJlbW92aW5nIGFueSBvZiB0aGVtIHJlbW92ZXMg",
+  "dGhhdCBmaWxlIGZvciBhbGwgdGhyZWUuIE5vIHNlcnZpY2UgaXMgcmVxdWlyZWQuCkluc3RhbGxlcnMgYW5kIHVwZGF0ZXMgdXNl",
+  "IHN5bmMgdG8gZGlzY292ZXIgY29uZmlnIGZvbGRlcnMgYW5kIHJlZnJlc2ggaW50ZWdyYXRpb25zLgpIRVJEUl9XT1JMRF9TS0lQ",
+  "X0lOVEVHUkFUSU9OUz0xIHNraXBzIHN5bmMuIFVuaW5zdGFsbCBzdGF5cyByZW1vdmVkIHVudGlsIGV4cGxpY2l0IGluc3RhbGwu",
 ]
 `;
 
@@ -798,6 +837,34 @@ exports[`every command retains its full help bytes and help-topic route 14`] = `
 
 exports[`every command retains its full help bytes and help-topic route 15`] = `
 [
+  "VXNhZ2U6IGhlcmRyLXdvcmxkIGFwYXJ0bWVudHMgWy0tc2VhcmNoIFRFWFRdIFstLW9mZnNldCBOXSBbLS1qc29uXQoKTGlzdCBm",
+  "aW5pc2hlZCBhZ2VudHMsIG5ld2VzdCBmaXJzdCwgYXMgQXBhcnRtZW50cyBzaG93cyB0aGVtOiBhdCBtb3N0IDIwMCBhdCBhCnRp",
+  "bWUgKC0tb2Zmc2V0IHJlYWRzIG9uKSwgYW5kIGhvdyBtYW55IGxpdmUgdGhlcmUgYnkgaGFybmVzcy4gLS1zZWFyY2ggbWF0Y2hl",
+  "cwpuYW1lLCBoYXJuZXNzLCBmb2xkZXIsIHJvb20sIGhvc3QgYW5kIHN1bW1hcnkuIFJlYWQtb25seTogcmVzdW1pbmcgb3IgZXZp",
+  "Y3RpbmcKb25lIHN0YXlzIGluIFdvcmxkLiBMYXN0IHJlcG9ydHMgYW5kIHNlc3Npb24gSURzIGFyZSBub3Qgc2hvd24u",
+]
+`;
+
+exports[`every command retains its full help bytes and help-topic route 16`] = `
+[
+  "VXNhZ2U6IGhlcmRyLXdvcmxkIHByb2ZpbGVzIFstLWpzb25dCgpMaXN0IHRoZSBzYXZlZCBhZ2VudHMsIHRoZSBVbml2ZXJzaXR5",
+  "J3MgZGlwbG9tYXM6IGVhY2ggb25lJ3MgbmFtZSwgaGFybmVzcywKbW9kZWwsIGVmZm9ydCwgc2tpbGxzIGFuZCBsb29rLiBSZWFk",
+  "LW9ubHkuIFJvbGVzIGFuZCBicmllZnMgc3RheSBpbiBXb3JsZC4=",
+]
+`;
+
+exports[`every command retains its full help bytes and help-topic route 17`] = `
+[
+  "VXNhZ2U6IGhlcmRyLXdvcmxkIHB1bGxzIFstLWpzb25dCgpMaXN0IHRoZSBvcGVuIHB1bGwgcmVxdWVzdHMgV29ybGQgcmVhZHMg",
+  "ZnJvbSBHaXRIdWIsIGJ5IHByb2plY3QsIGFzIHRoZQpXYXJlaG91c2Ugc2hvd3MgdGhlbTogV29ybGQncyBiYXkgZm9yIGVhY2gg",
+  "KFJlYWR5LCBZb3VyIHJldmlldywgRmFpbGluZywKV2FpdGluZywgQ2hhbmdlcywgRHJhZnQpIGFuZCB3aHkuIFJlYWQtb25seTog",
+  "aXQgbmV2ZXIgY2hhbmdlcyBHaXRIdWIsIGFuZApXb3JsZCBhc2tzIEdpdEh1YiBubyBtb3JlIG9mdGVuIHRoYW4gaXRzIHZpZXdz",
+  "IGRvLiAicmVmcmVzaGluZyIgbWVhbnMgV29ybGQgaXMKc3RpbGwgcmVhZGluZzsgcnVuIGFnYWluIHNob3J0bHku",
+]
+`;
+
+exports[`every command retains its full help bytes and help-topic route 18`] = `
+[
   "VXNhZ2U6IGhlcmRyLXdvcmxkIHVzYWdlIFstLXdpbmRvdyB0b2RheXw3ZF0gWy0tZ3JvdXAtYnkgYWdlbnR8cHJvamVjdHxyb29t",
   "fGRheXxydW5dCiAgWy0tY29ubmVjdGlvbiBJRCAtLWdlbmVyYXRpb24gTl0gWy0tcGFuZSBJRF0gWy0tcm9vbSBJRF0gWy0tcHJv",
   "amVjdCBJRF0gWy0tanNvbl0KClJlYWQgb2JzZXJ2ZWQgbG9jYWwgdXNhZ2UgdGhyb3VnaCB0aGUgcnVubmluZyBXb3JsZCdzIGF1",
@@ -808,7 +875,7 @@ exports[`every command retains its full help bytes and help-topic route 15`] = `
 ]
 `;
 
-exports[`every command retains its full help bytes and help-topic route 16`] = `
+exports[`every command retains its full help bytes and help-topic route 19`] = `
 [
   "aGVyZHItd29ybGQgbWVtb3J5IGxpc3R8c2VhcmNofHJlYWR8Y3JlYXRlfHVwZGF0ZXxkZWxldGUgW29wdGlvbnNdCmhlcmRyLXdv",
   "cmxkIG1lbW9yeSBkZW1vIFstLWpzb25dICB0ZXN0aW5nLW9ubHkgc3ludGhldGljIGZpbGVzLCBjbGVhbmVkIHVwIGFmdGVyd2Fy",
@@ -826,7 +893,7 @@ exports[`every command retains its full help bytes and help-topic route 16`] = `
 ]
 `;
 
-exports[`every command retains its full help bytes and help-topic route 17`] = `
+exports[`every command retains its full help bytes and help-topic route 20`] = `
 [
   "IyBoZXJkci13b3JsZDogY2hhbmdlIEhlcmRyIFdvcmxkIGZyb20gYW4gYWdlbnQKCkhlcmRyIFdvcmxkIHNob3dzIHlvdXIgSGVy",
   "ZHIgcGFuZXMgYXMgVG93biBkZXNrcyBhbmQgQm9hcmQgY2FyZHMuIFRoZXNlCmNvbW1hbmRzIGxldCB5b3UgYXJyYW5nZSB0aGVt",
@@ -1082,7 +1149,7 @@ exports[`every command retains its full help bytes and help-topic route 17`] = `
 ]
 `;
 
-exports[`every command retains its full help bytes and help-topic route 18`] = `
+exports[`every command retains its full help bytes and help-topic route 21`] = `
 [
   "VXNhZ2U6IGhlcmRyLXdvcmxkIG9wZW4gPGtpbmQ+IDxpZD4gWy0tY2hhdHwtLXRlcm1pbmFsfC0tZmlsZXNdIFstLWFsbF0gWy0t",
   "cHJpbnRdCiAgWy0tY29ubmVjdGlvbiBJRF0gWy0tanNvbl0KClNob3cgdGhlIG93bmVyIG9uZSBwYXJ0IG9mIFdvcmxkOiBXb3Js",
@@ -1103,7 +1170,7 @@ exports[`every command retains its full help bytes and help-topic route 18`] = `
 ]
 `;
 
-exports[`every command retains its full help bytes and help-topic route 19`] = `
+exports[`every command retains its full help bytes and help-topic route 22`] = `
 [
   "VXNhZ2U6IGhlcmRyLXdvcmxkIHNoYXJlIEZJTEUuLi4gWy0tY2FwdGlvbiBURVhUXSBbLS1qc29uXQogICAgICAgaGVyZHItd29y",
   "bGQgc2hhcmUgbHMgWy0tanNvbl0KClNob3cgdGhlIG93bmVyIGZpbGVzIGluIHlvdXIgY29udmVyc2F0aW9uIGluIFdvcmxkJ3Mg",
@@ -1123,7 +1190,7 @@ exports[`every command retains its full help bytes and help-topic route 19`] = `
 ]
 `;
 
-exports[`every command retains its full help bytes and help-topic route 20`] = `
+exports[`every command retains its full help bytes and help-topic route 23`] = `
 [
   "UHJpbnQgYSBzaGVsbCBjb21wbGV0aW9uIHNjcmlwdC4KClVzYWdlOgogIGhlcmRyLXdvcmxkIGNvbXBsZXRpb24gPGJhc2h8enNo",
   "fGZpc2g+CgpJbnN0YWxsIGl0IHdpdGggb25lIG9mOgogIGJhc2g6IGhlcmRyLXdvcmxkIGNvbXBsZXRpb24gYmFzaCA+IH4vLmxv",
@@ -1134,7 +1201,7 @@ exports[`every command retains its full help bytes and help-topic route 20`] = `
 ]
 `;
 
-exports[`every command retains its full help bytes and help-topic route 21`] = `
+exports[`every command retains its full help bytes and help-topic route 24`] = `
 [
   [
     "service",
@@ -1193,80 +1260,92 @@ exports[`every command retains its full help bytes and help-topic route 21`] = `
     13,
   ],
   [
-    "usage",
+    "apartments",
     14,
   ],
   [
-    "memory",
+    "profiles",
     15,
   ],
   [
-    "group",
+    "pulls",
     16,
   ],
   [
-    "pod",
-    16,
-  ],
-  [
-    "team",
-    16,
-  ],
-  [
-    "board",
-    16,
-  ],
-  [
-    "town",
-    16,
-  ],
-  [
-    "colour",
-    16,
-  ],
-  [
-    "ask",
-    16,
-  ],
-  [
-    "result",
-    16,
-  ],
-  [
-    "spawned-by",
-    16,
-  ],
-  [
-    "open",
+    "usage",
     17,
   ],
   [
-    "share",
+    "memory",
     18,
   ],
   [
+    "group",
+    19,
+  ],
+  [
+    "pod",
+    19,
+  ],
+  [
+    "team",
+    19,
+  ],
+  [
+    "board",
+    19,
+  ],
+  [
+    "town",
+    19,
+  ],
+  [
+    "colour",
+    19,
+  ],
+  [
+    "ask",
+    19,
+  ],
+  [
+    "result",
+    19,
+  ],
+  [
+    "spawned-by",
+    19,
+  ],
+  [
+    "open",
+    20,
+  ],
+  [
+    "share",
+    21,
+  ],
+  [
     "whoami",
-    16,
+    19,
   ],
   [
     "ls",
-    16,
+    19,
   ],
   [
     "harnesses",
-    16,
+    19,
   ],
   [
     "history",
-    16,
+    19,
   ],
   [
     "undo",
-    16,
+    19,
   ],
   [
     "completion",
-    19,
+    22,
   ],
 ]
 `;
