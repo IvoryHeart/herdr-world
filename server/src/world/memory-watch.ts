@@ -35,8 +35,13 @@ type PublishedConnection = {
   connection_id: string;
   generation: number;
   stale?: boolean;
+  actionable?: boolean;
   snapshot: unknown;
 };
+
+/** A published connection World can read now: not a stale, cached row. */
+const isLive = (connection: PublishedConnection) =>
+  connection.stale !== true && connection.actionable !== false;
 
 /** A memory file's name as search finds it: its file name. */
 const shelfName = (path: string) =>
@@ -45,14 +50,15 @@ const shelfName = (path: string) =>
 /**
  * Each connection's Library shelves for its section: World lists every
  * published connection's memory files on its own host once when its
- * generation first appears, then every five minutes while a browser is
+ * generation is first live (a reconnecting host's cached row is not: its
+ * read would only be refused), then every five minutes while a browser is
  * connected, and publishes the count and the files' names (kept ready for
  * search, bounded per host) as the Library's section counts. A failed read
  * keeps the last count and names, and says why the host is unavailable;
  * only a changed count, name or reason advances World's revision.
  */
 export class MemoryWatch {
-  private targets = new Map<string, MemoryTarget>();
+  private targets = new Map<string, MemoryTarget & { live: boolean }>();
   private readonly entries = new Map<string, Entry>();
   private timer: { cancel(): void } | undefined;
   private running = false;
@@ -77,13 +83,18 @@ export class MemoryWatch {
 
   /** Every published connection's shelves as World last read them. */
   published(connections: readonly PublishedConnection[]): TownSectionCounts {
-    const targets = new Map<string, MemoryTarget>();
+    const targets = new Map<string, MemoryTarget & { live: boolean }>();
     let fresh = false;
     for (const connection of connections) {
       if (!connection.snapshot) continue;
       const id = connection.connection_id;
-      targets.set(id, { connection_id: id, generation: connection.generation });
-      if (this.entries.get(id)?.generation !== connection.generation)
+      const live = isLive(connection);
+      targets.set(id, {
+        connection_id: id,
+        generation: connection.generation,
+        live,
+      });
+      if (live && this.entries.get(id)?.generation !== connection.generation)
         fresh = true;
     }
     this.targets = targets;
@@ -140,8 +151,16 @@ export class MemoryWatch {
     this.timer = undefined;
   }
 
-  /** Whether a host is due now; a new generation is due without a browser too. */
-  private isDue(id: string, target: MemoryTarget, now: number) {
+  /**
+   * Whether a host is due now; a new generation is due without a browser
+   * too. A host World cannot read now waits until it is live again.
+   */
+  private isDue(
+    id: string,
+    target: MemoryTarget & { live: boolean },
+    now: number,
+  ) {
+    if (!target.live) return false;
     const entry = this.entries.get(id);
     if (!entry || entry.generation !== target.generation) return true;
     return this.deps.watching() && now - entry.readAt >= MEMORY_WATCH_MS;
@@ -152,6 +171,7 @@ export class MemoryWatch {
     const now = this.deps.now();
     let delay: number | null = null;
     for (const [id, target] of this.targets) {
+      if (!target.live) continue;
       if (this.isDue(id, target, now)) return 0;
       const wait = Math.max(
         0,
@@ -203,7 +223,10 @@ export class MemoryWatch {
           let next: Omit<Entry, "readAt" | "observedAt" | "generation">;
           let read = true;
           try {
-            const shelves = await this.deps.list(target);
+            const shelves = await this.deps.list({
+              connection_id: target.connection_id,
+              generation: target.generation,
+            });
             next = shelves
               ? {
                   count: shelves.entries.length,
