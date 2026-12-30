@@ -6,6 +6,7 @@
  * keeps the cursors and moves the camera.
  */
 
+import { binEntryOf, type WorldBin } from "../bin/binStore";
 import { needsYouItems } from "../needsYou";
 import { awaitsReviewNow } from "../useReviewedWork";
 import { publishedNeedsYou } from "../useWorldNeedsYou";
@@ -37,13 +38,16 @@ export type SpatialQueues = Record<SpatialQueue, readonly SpatialQueueItem[]>;
 /**
  * What each find key steps through, from the World as presented: N the
  * questions and blocked agents, `,` finished work to review, `.` the agents
- * published idle and B those published working, in published order. The
- * counts beside the keys are these lists' lengths, so a count and its key
- * never disagree.
+ * published idle and B those published working, in published order. Those in
+ * the bin are left out of the last two: they are leaving, and wait at a bus
+ * stop or ride, not at a desk the camera could go to. What waits for the user
+ * stays in the first two, in the bin or not. The counts beside the keys are
+ * these lists' lengths, so a count and its key never disagree.
  */
 export function spatialQueues(
   presented: WorldObject,
   asks: readonly WorldAsk[],
+  bin: WorldBin,
 ): SpatialQueues {
   const waiting = spatialNextOrder(presented, asks);
   const item = ({ key, leaf }: (typeof waiting)[number]) => ({
@@ -54,7 +58,10 @@ export function spatialQueues(
     presented.leaves
       .filter(
         (leaf) =>
-          leaf.kind === "agent" && isLiveNode(leaf) && leaf.status === status,
+          leaf.kind === "agent" &&
+          isLiveNode(leaf) &&
+          leaf.status === status &&
+          !binEntryOf(bin, leaf),
       )
       .map(({ id }) => ({ key: id, leafId: id }));
   return {

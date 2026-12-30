@@ -279,6 +279,65 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
         "Nothing needs you",
       );
     });
+    test("B and full stop never stop at an agent in the bin, and their counts leave it out", async () => {
+      const { EMPTY_BIN } = await import("../../../../../shared/bin");
+      const { worldBinStore } = await import("../../bin/useWorldBin");
+      let held: string[] = [];
+      let binRevision = 0;
+      const call = bridge.call;
+      bridge.call = (async (method: string, params: Record<string, string>) =>
+        method === "world.bin.list"
+          ? {
+              ...EMPTY_BIN,
+              epoch: "play",
+              revision: (binRevision += 1),
+              entries: held.map((id) => ({
+                id: `bin-${id}`,
+                connection_id: "local",
+                connection_generation: 1,
+                workspace_id: "w1",
+                tab_id: "w1:t1",
+                pane_id: `w1:${id}`,
+                terminal_id: `terminal-${id}`,
+              })),
+            }
+          : call.call(bridge, method, params)) as unknown as typeof bridge.call;
+      const bin = (ids: string[]) => {
+        held = ids;
+        return act(() => worldBinStore().refresh());
+      };
+      const count = (queue: string) =>
+        host.querySelector(`[data-queue="${queue}"] b`)?.textContent;
+      asks = [];
+      try {
+        for (const [key, queue, status] of [
+          ["b", "busy", "working"],
+          [".", "quiet", "idle"],
+        ] as const) {
+          leaves = NAMES.map((name) => ({ ...leaf(name), status }) as Leaf);
+          await bin(["beacon"]);
+          await draw();
+          expect(count(queue)).toBe("2");
+          calls = [];
+          for (let presses = 0; presses < 3; presses += 1) await press(key);
+          expect(calls).toEqual(["goTo atlas", "goTo comet", "goTo atlas"]);
+          // Put back, it is a stop again.
+          await bin([]);
+          await press(key);
+          expect(calls.at(-1)).toBe("goTo beacon");
+          await act(async () => spatialSelection.set([]));
+          // All in the bin: the key says so and moves nothing.
+          await bin(NAMES);
+          calls = [];
+          await press(key);
+          expect(calls).toEqual([]);
+          expect(card()?.className).toContain("play-finder");
+        }
+      } finally {
+        await bin([]);
+        bridge.call = call;
+      }
+    });
     test("Enter with nothing chosen sends nothing, and digits recall no number", async () => {
       playNumbers.assign(2, {
         kind: "agent",
