@@ -353,6 +353,8 @@ Change: [usage-ping](../../changes/usage-ping/proposal.md) (#1936).
 - At most one attempt a day: the first within an hour of the yes, then at least
   24 h after the last attempt plus up to an hour's random delay. The attempt
   is saved before the request; a failure is silent and waits for the next day.
+  If that save fails (full or read-only disk), nothing is sent and the next
+  try is a day later (kept in memory, never a tight loop).
 - Stored in `settings.json`: `ui.usagePing` and `custom.world_usage_ping`
   (days active, last attempt time), listed in `server/src/storage/catalog.ts`.
 

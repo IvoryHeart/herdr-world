@@ -24,6 +24,9 @@ as the updater already does (`server/src/http/update.ts`,
   once. The attempt time is saved before the request, so a crash or restart
   never sends twice in a day. A failure (no answer in 10 s, any error or
   status) is not retried until the next day and is not shown as an error.
+  If the attempt time cannot be saved (a full or read-only disk), nothing is
+  sent and the next try is a day later, so a failing disk is never retried in
+  a loop.
 - **Days active.** While the ping is on, World notes each UTC day it runs
   (the last seven, in `custom.world_usage_ping` beside the attempt time).
   Before a yes it notes nothing; the preview counts today.

@@ -194,6 +194,12 @@ export class UsagePing {
   #jitter: number | null = null;
   /** The UTC day last noted as active, so a day is written once. */
   #notedDay: string | null = null;
+  /**
+   * After settings could not be written for an attempt, none is due before
+   * this time. Kept in memory only, so a full or read-only disk is tried
+   * again a day later, never in a loop.
+   */
+  #deferredUntil: number | null = null;
   #timer: { cancel(): void } | null = null;
   #sending: Promise<void> | null = null;
   #abort: AbortController | null = null;
@@ -291,7 +297,7 @@ export class UsagePing {
       state.last_attempt_at === null
         ? (this.#onSince ?? this.#options.clock.now())
         : state.last_attempt_at + USAGE_PING_INTERVAL_MS;
-    return from + this.#jitter;
+    return Math.max(from + this.#jitter, this.#deferredUntil ?? 0);
   }
 
   #arm(state: PingState) {
@@ -319,7 +325,12 @@ export class UsagePing {
     try {
       noted = await this.#noteToday(attempt);
     } catch {
-      // Settings could not be written: no ping without a saved attempt.
+      // Settings could not be written: no ping without a saved attempt, and
+      // no new write until the next day, so a failing disk is not retried in
+      // a loop.
+      const now = this.#options.clock.now();
+      this.#notedDay = dayOf(now);
+      if (attempt) this.#deferredUntil = now + USAGE_PING_INTERVAL_MS;
       noted = { state: await this.#saved(), attempted: false };
     }
     const { state, attempted } = noted;
@@ -378,6 +389,7 @@ export class UsagePing {
         : [...state.days, today].slice(-DAYS_KEPT);
       next = { days, last_attempt_at: attempt ? now : state.last_attempt_at };
       attempted = attempt;
+      if (attempt) this.#deferredUntil = null;
       return {
         ...current,
         custom: { ...current.custom, [USAGE_PING_STATE_KEY]: next },

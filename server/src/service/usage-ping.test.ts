@@ -313,6 +313,89 @@ test("a failed ping is silent and waits for the next day", async () => {
   expect(w.time.pending()).toBe(1);
 });
 
+test("a settings file that cannot be written is tried again a day later, never in a loop", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "usage-ping-test-"));
+  folders.push(folder);
+  const store = createGuiSettingsStore(join(folder, "settings.json"));
+  await store.update((current) => ({
+    ...current,
+    ui: { ...current.ui, [USAGE_PING_SETTING_KEY]: "on" },
+  }));
+  let failing = true;
+  let writes = 0;
+  const time = manualTime();
+  const delays: number[] = [];
+  const requests: string[] = [];
+  const ping = new UsagePing({
+    settings: {
+      read: () => store.read(),
+      update: async (change) => {
+        if (!failing) return store.update(change);
+        writes += 1;
+        await store.read().then(change);
+        throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
+      },
+    },
+    clock: time.clock,
+    scheduler: {
+      schedule(run, delayMs) {
+        delays.push(delayMs);
+        return time.scheduler.schedule(run, delayMs);
+      },
+    },
+    version: "0.4.2",
+    os: "linux",
+    arch: "x64",
+    channel: "npm",
+    env: ENDPOINT,
+    random: () => 0,
+    fetch: async (url) => {
+      requests.push(url);
+      return new Response(null, { status: 204 });
+    },
+  });
+  closers.push(() => ping.close());
+  await ping.start();
+  // Due at once: the attempt's write fails, so nothing is sent.
+  const armed = time.armed();
+  time.advance(0);
+  await armed;
+  expect(writes).toBe(1);
+  expect(requests).toEqual([]);
+  const hours = async (count: number) => {
+    for (let hour = 0; hour < count; hour++) {
+      const next = time.armed();
+      time.advance(HOUR);
+      await next;
+    }
+  };
+  // No zero-delay rewrite: the rest of the UTC day passes with no new write.
+  await hours(15);
+  expect(writes).toBe(1);
+  // The new UTC day is noted once, and that failed write is not repeated.
+  await hours(8);
+  expect(writes).toBe(2);
+  expect(requests).toEqual([]);
+  expect(delays.slice(1).every((delay) => delay > 0)).toBe(true);
+  // A day later the disk has room again: the attempt is saved, then sent.
+  failing = false;
+  const sent = new Promise<void>((resolve) => {
+    const off = ping.onChange(() => {
+      off();
+      resolve();
+    });
+  });
+  await hours(1);
+  // A day after the failed attempt it is due again.
+  time.advance(0);
+  await sent;
+  expect(writes).toBe(2);
+  expect(requests).toEqual([ENDPOINT.HERDR_WORLD_USAGE_PING_URL]);
+  expect((await store.read()).custom[USAGE_PING_STATE_KEY]).toMatchObject({
+    last_attempt_at: DAY0 + USAGE_PING_INTERVAL_MS,
+  });
+});
+
 test("the environment override turns it off and stops asking", async () => {
   const w = world({
     env: { ...ENDPOINT, HERDR_WORLD_USAGE_PING: "off" },
