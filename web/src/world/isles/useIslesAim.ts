@@ -223,6 +223,7 @@ const OVER_PLACE: ReadonlySet<IslesTarget["kind"]> = new Set([
   "agent",
   "desk",
   "seat",
+  "robot",
 ]);
 
 /**

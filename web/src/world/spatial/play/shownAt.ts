@@ -11,7 +11,14 @@
  */
 
 type GroundSpot = { x: number; z: number };
-type GroundBox = { x0: number; x1: number; z0: number; z1: number };
+type GroundBox = {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  /** The spot it belongs to, when that is not its middle: a chair's. */
+  at?: GroundSpot;
+};
 
 /**
  * Where the spot moves to. The rule finds what a spot stands on itself: one
@@ -44,15 +51,19 @@ export function shownAt<T extends GroundSpot>(spot: T): T {
 export const shownFloor = (spot: GroundSpot): GroundBox | null =>
   makeRoom?.floor?.(spot) ?? null;
 
-/** `box` where it is drawn: it moves whole, by its middle. */
+/** `box` where it is drawn: it moves whole, by its spot, else its middle. */
 export function shownBox<T extends GroundBox>(box: T): T {
   if (!makeRoom) return box;
-  const middle = { x: (box.x0 + box.x1) / 2, z: (box.z0 + box.z1) / 2 };
-  const at = makeRoom(middle);
-  const dx = at.x - middle.x;
-  const dz = at.z - middle.z;
+  const from = box.at ?? {
+    x: (box.x0 + box.x1) / 2,
+    z: (box.z0 + box.z1) / 2,
+  };
+  const at = makeRoom(from);
+  const dx = at.x - from.x;
+  const dz = at.z - from.z;
   return {
     ...box,
+    ...(box.at ? { at } : {}),
     x0: box.x0 + dx,
     x1: box.x1 + dx,
     z0: box.z0 + dz,

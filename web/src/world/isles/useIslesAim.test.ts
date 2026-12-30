@@ -24,9 +24,9 @@ test("while a place is open, a press on it or on nothing is the place's own, the
   );
 });
 
-test("while a place is open, a desk, agent or seat opens over it, and anything else closes it first", () => {
+test("while a place is open, a desk, agent, seat or robot opens over it, and anything else closes it first", () => {
   const library = open("library");
-  for (const kind of ["agent", "desk", "seat"] as const)
+  for (const kind of ["agent", "desk", "seat", "robot"] as const)
     expect(islesPlaceTap(target(kind, `${kind}:a`, "room-a"), library)).toBe(
       "keep",
     );

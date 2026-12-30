@@ -66,7 +66,9 @@ export type IslesTargetKind =
   | "truck"
   | "pier"
   | "rider"
-  | "stop";
+  | "stop"
+  /** A program that runs by itself (islesRobots.ts): never an agent, so it carries no `agent`. */
+  | "robot";
 
 /** A box in world metres: what a press on the stage lands on (islesSight.ts). */
 export type IslesShape = {
@@ -76,6 +78,8 @@ export type IslesShape = {
   x1: number;
   y1: number;
   z1: number;
+  /** The spot it belongs to: it moves as that does (spatial/play/shownAt.ts). */
+  at?: { x: number; z: number };
 };
 
 /**
@@ -91,6 +95,7 @@ function bodyShape(
 ): IslesShape {
   const half = desk ? ISLES_DESK_HALF : 0.3;
   return {
+    at: { x: at.x, z: at.z },
     x0: span?.x0 ?? at.x - half,
     y0: at.y,
     // Seated: its desk's back edge 0.56 m behind the chair, its chair's
@@ -154,7 +159,7 @@ export type IslesTarget = {
   detail?: string;
   /**
    * A truck's work item key; a pier's repository; a rider's bin entry; a
-   * desk's key.
+   * desk's key; a robot's machine or checker.
    */
   item?: string;
   /** A working agent's current step, its bubble over its desk. */
@@ -217,7 +222,7 @@ export type IslesTarget = {
   number?: number;
   /** A room's apartment block's height: the camera sees it from the front. */
   tower?: number;
-  /** An agent's figure (and its desk) or a desk: where a press lands. */
+  /** An agent's figure (and its desk), a desk or a robot: where a press lands. */
   shape?: IslesShape;
 };
 
@@ -265,6 +270,8 @@ const PRIORITY: Record<IslesTargetKind, number> = {
   rider: 6,
   // A stop is named as its island's gate is.
   stop: 3,
+  // Its look tells it from an agent; its name comes last, close up.
+  robot: 6,
 };
 
 /**
@@ -896,6 +903,7 @@ const PICK_ORDER: Record<IslesTargetKind, number> = {
   pier: 2,
   truck: 0,
   rider: 0,
+  robot: 0,
   stop: 1,
   island: 3,
 };
@@ -911,6 +919,7 @@ const REACH: Record<IslesTargetKind, number> = {
   place: 40,
   pier: 34,
   truck: 18,
+  robot: 18,
   rider: 22,
   stop: 26,
   island: 56,

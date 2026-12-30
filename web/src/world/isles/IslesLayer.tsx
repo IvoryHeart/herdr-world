@@ -104,7 +104,7 @@ export function IslesLayer(props: Props) {
     () => islesBeaches(layout, scene.bridges),
     [layout, scene.bridges],
   );
-  const delivery = useIslesDelivery(stage, layout);
+  const delivery = useIslesDelivery(stage, layout, scene);
   const floors = useMemo(() => {
     const names = new Map(
       office.rooms.map((room) => [room.key, room.displayLabel]),
@@ -146,6 +146,7 @@ export function IslesLayer(props: Props) {
     delivery,
     bus,
     carrying,
+    placeOpen: openKey,
   });
   const minimap = useMemo(
     () =>
@@ -297,7 +298,7 @@ export function IslesLayer(props: Props) {
   });
 
   const cards = useIslesDeliveryCard(delivery, bus, show);
-  const robotCards = useIslesRobotCard();
+  const robotCards = useIslesRobotCard(delivery, office);
   const card = cards.card ?? robotCards.card;
   const closeCard = () => {
     cards.setCard(null);
