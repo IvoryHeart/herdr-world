@@ -1731,8 +1731,9 @@ and never for a guess: a command line does not prove that a program is a tick.
 - **Visible controls.** Every gesture has a visible control: zoom in and out,
   turn left and right, frame all, and the island chooser (on a desktop, zoom
   and the islands are in the dock's More).
-- **Shortcuts.** Q, E, N, 1–9, + and − work only while the stage has focus,
-  never while typing. They are registered in the shortcut editor
+- **Shortcuts.** Q, E, N, L, 1–9, + and − work from anywhere in the view as
+  soon as it shows, never while typing, in a terminal, a menu or a dialog.
+  They are registered in the shortcut editor
   (`keyboard.shortcuts`), where they can be remapped or cleared.
 - **Closing the command box** returns focus to the stage.
 - **Pressing what you see** (decided on 2026-12-09 after a desktop try,
@@ -1801,6 +1802,24 @@ and never for a guess: a command line does not prove that a program is a tick.
   - Before any room is known (startup, a reconnect) the camera frames the
     empty archipelago, and frames once more when the first rooms arrive,
     unless you have moved it.
+
+- **As built (game UX, groundwork).** The view's keys are one list of
+  actions (`useIslesKeys.ts`: name, shortcut, why it can't run now) under
+  one handler on the page (`spatial/play/keys.ts`), so they work on load
+  and from an open place's own panels, and stay out of fields, terminals,
+  menus, dialogs and an agent's question. A chat's question that answers
+  keys typed on the page holds them (`web/src/pageKeys.ts`), so the map
+  waits whichever listens first. A question out of sight, its terminal
+  parked, neither holds nor answers them. N leaves an open place and goes; lenses and island
+  keys still wait there. What a press lands on is the shared selection
+  (`spatial/play/selection.ts`), held in the page's memory with its
+  connection and generation and checked again before an action.
+  Everything drawn or pressed asks one function where its spot of the
+  layout is drawn (`spatial/play/shownAt.ts`): figures, screens, the bus,
+  trucks, bridges, labels, presses, the cutaway, the minimap and the
+  camera's aim. It
+  returns the spot unchanged until buildings make room for each other
+  (`islesShownAt.test.ts` moves the world and fails on one that skips it).
 
 ### D12. Presentation state and storage
 

@@ -154,6 +154,10 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.73 Item 16: Put in bin asks first for the Town master and an agent whose chat is open, else goes in at once with a toast and Take out; Needs you lists who is in the bin and, for an hour, where each closed one was, when and who put it there; History keeps it; the finder shows an agent in the bin as in the bin, and readers see who by device and browser only (port-71, X34) (design: as built, owner try 6).
 - [ ] 7b.75 Game UX, package 5a: robots. A checker beside each truck with checks, a tick's robot that brings its handler tea in the preview scene alone, and three looks to choose from (`&robots=crate|tin|trolley|all`, design D9b).
 
+## 7c. Game UX
+
+- [x] 7c.1 Groundwork: the World view's keys work on load and N from an open place; the Find button shows its real key; one position function, selection and action list in `web/src/world/spatial/play/`; `IslesLayer.tsx` and `islesStage.ts` split (design: as built, game UX, groundwork).
+
 ## 8. Merge readiness (checkpoint 8, owner)
 
 - [ ] 8.1 Parity checklist (design D13) passes, including frame time on the owner's GPU machine; places not yet adopted and the D17 follow-ups do not block it.

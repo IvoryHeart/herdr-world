@@ -16,7 +16,7 @@
 - `web/src/world/spatial/peek/TownPeek.tsx`, `web/src/world/spatial/peek/peekActions.ts` (the state's action; usage warning for ⋯)
 - `web/src/world/spatial/press.ts` (`openPeekTerminal`: the peek's Terminal in Town and the World view; a stale agent never opens, a finished one's work is marked reviewed, one Town only watches opens as it is; `townDeskMates` and `openTownDeskMate`: the peek's "Also here" lines for the other panes at the agent's desk, agents and shells in tab order, each with its state, opening its terminal)
 - `web/src/world/spatial/peek/usePeekPlacement.ts` (where a card stands beside its anchor, inside the window and its own layer, re-placed when it grows; Town's peek and the World view's cards, `web/src/world/isles/IslesCard.tsx`)
-- `web/src/world/spatial/peek/useAgentPeek.ts` (the peek's pane, message, report, question and answers, the reply and the desk colour: Town and the World view, `web/src/world/isles/IslesLayer.tsx`, show the same peek)
+- `web/src/world/spatial/peek/useAgentPeek.ts` (the peek's pane, message, report, question and answers, the reply and the desk colour: Town and the World view, `web/src/world/isles/IslesPeekPanel.tsx`, show the same peek)
 - `web/src/world/board/BoardPeek.tsx`
 - `web/src/world/WorldInspectorConversation.tsx`
 - `web/src/components/WorkspaceInspectorHost.tsx` (top selector; folds the tabs into the view menu when they do not fit)

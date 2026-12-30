@@ -1,0 +1,51 @@
+/**
+ * Where a spot of World's layout is drawn now. World's layout never changes
+ * when a building opens: what is drawn makes room instead, and everything
+ * drawn or pressed asks here where its spot has moved to (figures, screens,
+ * the bus, trucks, bridges, labels, press targets, the minimap, a camera's
+ * aim). Layout spots go in and drawn spots come out, once each, where a
+ * mesh is placed, a label projected or a press judged; what a module hands
+ * to another stays in the layout, so nothing moves twice.
+ *
+ * Nothing makes room yet, so each spot is drawn where the layout has it.
+ */
+
+type GroundSpot = { x: number; z: number };
+type GroundBox = { x0: number; x1: number; z0: number; z1: number };
+
+/**
+ * Where the spot moves to. The rule finds what a spot stands on itself: one
+ * inside a building's plot moves as the building does, so its desks, its
+ * figures and its walls stay together.
+ */
+type MakeRoom = (spot: GroundSpot) => GroundSpot;
+
+let makeRoom: MakeRoom | null = null;
+
+/** @internal Sets the rule, or null for the layout as it is. */
+export function setMakeRoom(rule: MakeRoom | null) {
+  makeRoom = rule;
+}
+
+/** `spot` where it is drawn: itself, unless something made room. */
+export function shownAt<T extends GroundSpot>(spot: T): T {
+  if (!makeRoom) return spot;
+  const { x, z } = makeRoom(spot);
+  return { ...spot, x, z };
+}
+
+/** `box` where it is drawn: it moves whole, by its middle. */
+export function shownBox<T extends GroundBox>(box: T): T {
+  if (!makeRoom) return box;
+  const middle = { x: (box.x0 + box.x1) / 2, z: (box.z0 + box.z1) / 2 };
+  const at = makeRoom(middle);
+  const dx = at.x - middle.x;
+  const dz = at.z - middle.z;
+  return {
+    ...box,
+    x0: box.x0 + dx,
+    x1: box.x1 + dx,
+    z0: box.z0 + dz,
+    z1: box.z1 + dz,
+  };
+}

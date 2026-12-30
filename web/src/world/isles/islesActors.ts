@@ -23,6 +23,7 @@ import {
   islesScreenKey,
 } from "./islesScreens";
 import { type ArchipelagoLayout, type IslandLayout } from "../spatial/islands";
+import { shownAt } from "../spatial/play/shownAt";
 import { AGENT_MARK_COLORS, TOWN_STATE_COLORS } from "../spatial/stateColors";
 import { createTownFrameCache } from "../town/townCloseup";
 import { type IslesFigurePose, islesFigure } from "./islesFigure";
@@ -268,6 +269,7 @@ export class IslesActors {
   private readonly screens = new IslesScreens();
   /** The houses are open close up: their window panes are down. */
   private housesOpen = false;
+  /** The figures where they are drawn now (spatial/play/shownAt.ts). */
   private figures: PlacedFigure[] = [];
   /** The figures as placed, before any walk moves one (setFigures). */
   private placed: PlacedFigure[] = [];
@@ -347,17 +349,17 @@ export class IslesActors {
   }
 
   /** The figures at `now`, a walking one where its walk has it. */
-  private walked(now: number) {
-    if (!this.walks.size) return this.placed;
+  private walked(now: number): PlacedFigure[] {
     return this.placed.map((figure) => {
       const walk = this.walks.get(figure.agent.key);
-      if (!walk || now >= walk.end) return figure;
+      if (!walk || now >= walk.end)
+        return { ...figure, spot: shownAt(figure.spot) };
       const length = islesWalkLength(walk.path);
       const share = Math.max(0, now - walk.begin) / (walk.end - walk.begin);
       const at = islesWalkPose(walk.path, length * Math.min(1, share));
       return {
         ...figure,
-        spot: { ...figure.spot, x: at.x, y: at.y, z: at.z, face: at.face },
+        spot: shownAt({ ...figure.spot, ...at }),
         seated: false,
         enclosed: false,
         walking: true,
@@ -422,8 +424,13 @@ export class IslesActors {
    * Every desk's screen and window: a lit screen while its agent works, and
    * its window in its most urgent agent's mark colour, else dark glass.
    */
-  setLights(lights: readonly IslesDeskLight[]) {
-    this.lastLights = lights;
+  setLights(desks: readonly IslesDeskLight[]) {
+    this.lastLights = desks;
+    const lights = desks.map((desk) => ({
+      ...desk,
+      window: shownAt(desk.window),
+      seat: shownAt(desk.seat),
+    }));
     // An offline desk's screen says so (port-54).
     this.screens.set(
       lights.flatMap(({ seat, face, monitor }) =>
