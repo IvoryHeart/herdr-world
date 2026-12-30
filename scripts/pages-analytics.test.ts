@@ -188,7 +188,6 @@ test("shipping client sends only fixed path/referrer counts with no credentials 
     credentials: "omit",
     referrerPolicy: "no-referrer",
     cache: "no-store",
-    redirect: "error",
     keepalive: true,
   });
 });

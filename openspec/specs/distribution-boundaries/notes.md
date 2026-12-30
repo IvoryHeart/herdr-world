@@ -102,6 +102,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `server/src/cli/compatibility.test.ts`, `server/src/features/cli.test.ts`, `scripts/features.test.ts` (pre-migration full/per-command help and inventory, API admission and combined API/CLI/Town index-only/source-free discovery evidence)
 - `scripts/build-pages.ts`
 - `scripts/pages-analytics.ts`, `site/analytics.js`, `scripts/pages-analytics.test.ts` (site-only opt-in counting, privacy text, DNT and credential-free page/event requests; film CSP adds only the configured counting endpoint)
+- `scripts/pages-analytics.quick.browser.test.ts` (native cross-origin request delivery, ignored counter cookies, empty storage and disabled/DNT builds against an isolated loopback counter)
 - `scripts/pages-features.ts`
 - `scripts/openspec-notes.ts`
 - `scripts/openspec-check.test.ts` (strict requirement lengths and archived-task gate)

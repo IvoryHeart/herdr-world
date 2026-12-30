@@ -33,13 +33,13 @@
     }).toString();
     // Omit credentials on both request and response, including Set-Cookie.
     // Keepalive permits counting outbound clicks without delaying navigation.
+    // Cross-origin no-cors requests require the default redirect mode (follow).
     try {
       void fetch(url, {
         mode: "no-cors",
         credentials: "omit",
         referrerPolicy: "no-referrer",
         cache: "no-store",
-        redirect: "error",
         keepalive: true,
       }).catch(() => {});
     } catch {

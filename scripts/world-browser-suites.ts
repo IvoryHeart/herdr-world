@@ -107,6 +107,7 @@ export const worldBrowserIgnorePattern = ignorePattern([
  * validation, where they took about half of the unit-test time.
  */
 export const webBrowserSuites = [
+  "scripts/pages-analytics.quick.browser.test.ts",
   "scripts/pages-film.quick.browser.test.ts",
   "web/src/features/index.quick.browser.test.ts",
   "web/src/appStartup.quick.browser.test.ts",
