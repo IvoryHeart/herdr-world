@@ -8,6 +8,7 @@ import {
 import type { TownDomeGauge } from "../places/observatory/model";
 import type { IslesInPlaceControl } from "./islesPlaceController";
 import { islesSkyline, islesSkylineBoard } from "./islesSkyline";
+import { townLookFor } from "../spatial/look";
 
 type Rect = IslesInPlaceControl["rect"];
 
@@ -159,6 +160,7 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
     tone: "none" as const,
   });
   const gauge = (harness: string): TownDomeGauge => ({
+    key: harness,
     harness,
     name: harness,
     covered: true,
@@ -247,6 +249,42 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
             });
       }
     });
+
+  test("a harness with two configuration folders has a dial for each, its agents and switch at the first only", () => {
+    const place = islesObservatoryPlace(
+      {
+        ...facts({ ...atOnce, harnesses: ["claude"] }),
+        gauges: [
+          { ...gauge("claude"), name: "Claude Code" },
+          {
+            ...gauge("claude"),
+            key: "claude/work",
+            name: "Claude Code (work)",
+          },
+        ],
+        agents: new Map([
+          ["claude", [{ id: "a1", name: "Ada", look: townLookFor("a1") }]],
+        ]),
+      },
+      { x: 0, y: 0, z: 0 },
+      { w: 4, h: 3, d: 4 },
+      0,
+      false,
+    );
+    const labels = place.labels?.(1, null) ?? [];
+    const ids = [...labels, ...place.controls(1, null)].map((one) => one.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter((id) => id.startsWith("plate:"))).toEqual([
+      "plate:claude",
+      "plate:claude/work",
+    ]);
+    expect(ids.filter((id) => id.startsWith("agent:"))).toEqual(["agent:a1"]);
+    const first = labels.find((one) => one.id === "plate:claude")!;
+    expect(
+      place.controls(2, null).find((one) => one.id === "at-once:claude")!.rect
+        .x,
+    ).toBeCloseTo(first.rect.x, 9);
+  });
 
   test("a phone's chart crowds nothing: names in one row, each on its own dial, wrapped to fit, days by one letter, its key on the screen, Back under the switches, its cards apart (X28)", () => {
     const place = islesObservatoryPlace(

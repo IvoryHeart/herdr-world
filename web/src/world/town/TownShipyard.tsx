@@ -132,6 +132,7 @@ export const TownShipyard = memo(function TownShipyard({
     drawn: lanes.slice(0, shown),
     rest,
     chosen,
+    catalog: state.catalog,
     now,
     warehouse: office,
   });

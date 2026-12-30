@@ -29,6 +29,7 @@ import "./boardPeek.css";
 import { Terminal as ShellIcon } from "lucide-react";
 import { store } from "../../store";
 import { canOpenRoomShell, openRoomShell } from "../floatShell";
+import { HostConnectionNotice } from "../HostConnectionNotice";
 
 /** The agent being peeked at and where its card sits on screen. */
 export type BoardPeekTarget = {
@@ -164,6 +165,13 @@ export function BoardPeek({
             {" · "}
             {where}
           </small>
+          {leaf.stale ? (
+            <HostConnectionNotice
+              compact
+              connectionId={leaf.connectionId}
+              hostLabel={leaf.hostLabel}
+            />
+          ) : null}
         </div>
         {coreShared ? (
           <CorePinButton

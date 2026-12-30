@@ -234,7 +234,7 @@
     "server/src/service/world-service.test.ts": 5375,
     "server/src/shipyard/http.test.ts": 29,
     "server/src/shipyard/instances.test.ts": 38,
-    "server/src/shipyard/projects.test.ts": 25,
+    "server/src/world/projects.test.ts": 25,
     "server/src/shipyard/service.test.ts": 127,
     "server/src/sources/actions.test.ts": 172,
     "server/src/sources/github-budget.test.ts": 93,

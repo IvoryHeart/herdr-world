@@ -104,6 +104,8 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
   let down = false;
   /** Repositories whose reads fail while the others answer. */
   const broken = new Set<string>();
+  /** Repositories GitHub now lists a first release for. */
+  const firstReleases: string[] = [];
   /** The Shipyard service, answering from the testing fixture. */
   function serve(mode: Mode) {
     // Each test starts with no project chosen on this browser.
@@ -113,6 +115,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     edit = (snapshot) => snapshot;
     down = false;
     broken.clear();
+    firstReleases.length = 0;
     shipyardStore.useFetch(async (input, init) => {
       const path = String(input);
       calls.push({ path, method: init?.method ?? "GET" });
@@ -124,10 +127,13 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
       return Response.json(
         repo
           ? edit(shipyardFixtureSnapshot(mode, now, repo))
-          : shipyardFixtureCatalog(mode, now),
+          : withFirstReleases(shipyardFixtureCatalog(mode, now)),
       );
     });
   }
+  const withFirstReleases = (
+    catalog: ReturnType<typeof shipyardFixtureCatalog>,
+  ) => ({ ...catalog, released: [...catalog.released, ...firstReleases] });
   const flushTasks = () => act(async () => shipyardStore.read());
 
   const town = (narrow: boolean) =>
@@ -332,8 +338,18 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     expect(board.textContent).toContain("Walk the pier");
     expect(board.textContent).toContain("v1.5.0-rc.1 · 4 waiting");
     // The harbour master reads the chosen repository again.
+    // Its plate shows the mark alone, so it stays off the first pier.
+    expect(
+      harbour.control("hut")!.querySelector("b.town-pier-unresolved"),
+    ).not.toBeNull();
+    expect(harbour.control("hut")!.getAttribute("aria-label")).toContain(
+      "1 project without a GitHub repository",
+    );
     await harbour.press(harbour.control("hut"));
     const hut = harbour.card()!;
+    expect(hut.querySelector(".shipyard-unresolved")!.textContent).toContain(
+      "scratch-notes",
+    );
     expect(hut.getAttribute("aria-label")).toBe("Harbour master");
     calls.length = 0;
     await harbour.press(
@@ -361,6 +377,68 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     await harbour.escape();
     expect(harbour.controller.state.open).toBeNull();
     await harbour.close();
+  });
+
+  test("a project without a repository: a red mark on the hut, World's reason and one button", async () => {
+    serve("ready");
+    const { ShipyardUnresolved } = await import(
+      "../shipyard/ShipyardUnresolved"
+    );
+    const { listenForWorldOpenRequests } = await import("../worldOpenRequest");
+    const catalog = shipyardFixtureCatalog("ready", Date.now());
+    const room = {
+      connection_id: "local",
+      generation: 3,
+      workspace_id: "w4",
+    };
+    const local = catalog.projects.find((project) => project.problem)!;
+    const box = document.createElement("div");
+    document.body.append(box);
+    const root = createRoot(box);
+    await act(async () =>
+      root.render(
+        createElement(ShipyardUnresolved, {
+          catalog: {
+            projects: [
+              ...catalog.projects,
+              {
+                ...local,
+                name: "plain",
+                problem: {
+                  kind: "not_git",
+                  reason: "No repository.",
+                  room: { ...room, name: "Plain" },
+                },
+              },
+            ],
+          },
+        }),
+      ),
+    );
+    const rows = [...box.querySelectorAll("li")].map((row) => [
+      row.querySelector("b")!.textContent,
+      row.querySelector("span")!.textContent,
+      [...row.querySelectorAll("button")].map((one) => one.textContent),
+    ]);
+    expect(rows).toEqual([
+      ["scratch-notes", "World could not read its folder.", [W.retry]],
+      ["plain", "No repository.", [W.openRoom]],
+    ]);
+    const opened: unknown[] = [];
+    const stop = listenForWorldOpenRequests((target) => opened.push(target));
+    const [retry, open] = box.querySelectorAll("button");
+    await act(async () => open!.click());
+    stop();
+    expect(opened).toEqual([{ kind: "room", ...room, label: "Plain" }]);
+    calls.length = 0;
+    await act(async () => retry!.click());
+    await flushTasks();
+    expect(calls[0]).toEqual({
+      path: "/api/world/shipyard/refresh",
+      method: "POST",
+    });
+    await act(async () => root.unmount());
+    box.remove();
   });
 
   test("walking a pier: stations in tab order, cards in the model's words, Escape twice", async () => {
@@ -734,6 +812,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
               },
             },
           };
+    firstReleases.push(FIXTURE_UNRELEASED);
     await flushTasks();
     expect(harbour.lanes().length).toBe(repos.length + 1);
     expect(harbour.ships(FIXTURE_UNRELEASED).map((s) => s.textContent)).toEqual(

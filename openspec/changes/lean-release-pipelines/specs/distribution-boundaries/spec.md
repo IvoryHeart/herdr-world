@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Reviewed release identity
-Release-please SHALL keep one reviewed release PR current using the simple strategy in PR-only mode (`release-pr`). It SHALL update CHANGELOG from squash-merged fix/feat titles and the plugin version through its generic marker updater. Only the owner SHALL create a release tag on the merged version commit; no automation SHALL create tags. The owner SHALL only merge the release PR, create its tag and merge the automatic tap PR.
+Release-please SHALL keep one reviewed release PR current using the simple strategy in PR-only mode (`release-pr`). It SHALL update CHANGELOG from squash-merged fix/feat titles and the plugin version through its generic marker updater. Only the owner SHALL create a release tag on the merged version commit; no automation SHALL create tags. The owner SHALL only merge the release PR and create its tag; Release SHALL merge the automatic tap PR once its macOS checks pass.
 
 #### Scenario: Release preparation
 - **WHEN** scheduled or dispatched release-please runs
@@ -149,6 +149,12 @@ Publication SHALL use standard GitHub Release actions, npm publish with provenan
 - **WHEN** a tag run stops after GitHub publication
 - **THEN** rerunning failed jobs or all jobs consumes its retained tested artifact, retains matching existing publications and completes npm, the same tap PR and the exact merged release PR's tagged label without duplication
 - **AND** skipping a publisher or label completion is reported as incomplete rather than successful
+
+#### Scenario: Tap PR merges after its macOS checks
+- **WHEN** Release has proposed or reused the tap PR for a stable or RC Formula that is not yet merged
+- **THEN** it waits a bounded time for the tap's `Herdr reuse` check on both macOS runners at the PR head and squash-merges that exact head with the tap token only when both pass, no other check failed and the head's Formula and tap check files are byte-identical to the tested ones
+- **AND** a failed, cancelled or never-finished check, a different head or a missing proposal leaves the PR open and fails the Homebrew job with a message naming the PR, so label completion waits for the owner's decision or a rerun
+- **AND** a rerun reuses the same proposal and an already merged Formula skips the merge
 
 #### Scenario: Tap credentials are scoped to release tags
 - **WHEN** an owner-created release tag reaches Homebrew publication

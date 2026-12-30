@@ -9,7 +9,7 @@ The [configuration](../release-please-config.json) and
 [workflow](../.github/workflows/release-pr.yml) run in PR-only mode:
 the pinned release-please CLI's `release-pr` command. Automation never creates tags.
 
-## Three owner steps
+## Two owner steps
 
 1. **Merge the release PR.** Review the version/changelog and merge after
    **Delivery checks** and independent review. Automation opens or refreshes it
@@ -31,26 +31,35 @@ the pinned release-please CLI's `release-pr` command. Automation never creates t
    **Release**, validates main ancestry and the version commit, builds each
    native package once, runs the channel contracts below and seals the bytes.
    It publishes GitHub with `softprops/action-gh-release`, npm with
-   `npm publish --provenance` (OIDC), and proposes the tap PR automatically.
-3. **Merge the Homebrew tap PR.** `mislav/bump-homebrew-formula-action` opens it
-   with `create-pullrequest: true` and `HOMEBREW_TAP_TOKEN`, stored in the tag-only
-   `release` environment used by the `homebrew-pr` job. npm uses OIDC trusted
-   publishing without that environment. The action updates
-   one URL; `peter-evans/create-pull-request` completes that same PR with our
-   generated four-platform Formula and the tap's own macOS install check.
-   An existing proposal is reused on reruns. Pages deploys independently of tap.
+   `npm publish --provenance` (OIDC), then proposes and merges the Homebrew tap PR.
+
+**Homebrew needs no owner step.** `mislav/bump-homebrew-formula-action` opens the
+tap PR (`herdr-world X.Y.Z`, or `herdr-world-rc` for a candidate) with
+`create-pullrequest: true` and `HOMEBREW_TAP_TOKEN`, stored in the tag-only
+`release` environment used by the `homebrew-pr` job. npm uses OIDC trusted
+publishing without that environment. The action updates one URL;
+`peter-evans/create-pull-request` completes that same PR with our generated
+four-platform Formula and the tap's own macOS install check. An existing proposal
+is reused on reruns, and an already merged Formula skips the tap entirely.
+Release then waits up to 60 minutes for the tap's **Herdr reuse** check on
+`macos-15` and `macos-15-intel` and squash-merges the PR when both pass. It merges
+only that run's proposal, only at a head whose Formula and tap check files are
+byte-identical to the tested ones, and only at that head commit. Release has
+already installed and tested the same Formula on both Mac architectures, so the
+tap check is a confirmation, not the first test. Pages deploys independently of tap.
 
 These are the only owner steps. There are no run IDs, receipts, authorization
-inputs or copied values. GitHub generates release notes; release-please
-produces the release PR's changelog.
-For 0.4.0, replace its generated entries with the [curated stable changelog](changelog/v0.4.0.md)
-covering all changes since 0.3.7; do not append the old fragments. Use the
-[release notes](releases/v0.4.0.md) for the GitHub release.
+inputs or copied values.
+Write the short notes in `docs/changelog/vX.Y.Z.md` and `docs/releases/vX.Y.Z.md`
+before merging the release PR.
+Release PR puts the changelog file in `CHANGELOG.md` and Release publishes the
+release file; without them the generated notes stay, and a stable release PR says so.
 
 For `vX.Y.Z-rc.N`, GitHub marks a prerelease, npm uses `next`, and Homebrew uses
 `herdr-world-rc`; stable Latest stays unchanged. Rehearse with `0.3.8-rc.1`.
-After the tap merge, upgrade on a Mac with the prior service running and confirm
-the new served version, preserved data and a healthy restart after keg cleanup.
+Recommended after-release check: once Release merges the tap PR, upgrade on a Mac
+with the prior service running and confirm the new served version, preserved data
+and a healthy restart after keg cleanup.
 
 The pinned v4 action reads `release-as` but omits it from its manifest-mode
 [`Manifest.fromManifest` call](https://github.com/googleapis/release-please-action/blob/5c625bfb5d1ff62eadeeb3772007f7f66fdcf071/src/index.ts#L89-L140).
@@ -121,8 +130,13 @@ The failed run summary names one stage and what rerunning does.
   the same open tap PR is completed without another proposal. Label completion
   is retried too, using the PR merged at that exact tag commit. A skipped publisher
   or label job is an incomplete release, never a successful summary.
-- **Tap check:** repair the existing tap PR and review it. GitHub/npm and Pages
-  do not wait for the tap merge.
+- **Tap check:** if a tap check fails, is cancelled or does not finish within
+  60 minutes, or the tap PR's files differ from the tested ones, Release leaves
+  the PR open, fails `homebrew-pr` with a message naming the PR and skips label
+  completion. Repair or re-run the tap check, then either merge the PR yourself
+  or re-run failed jobs: the rerun reuses the same PR, merges it once its checks
+  pass (or skips it when the Formula is already merged) and completes the label.
+  GitHub/npm and Pages do not wait for the tap merge.
 
 ## Real-runtime release walk
 
@@ -188,3 +202,12 @@ Update World's verified runtime version, target checksums and compatibility
 record together. Herdr remains separately installed and retains its installation
 owner. Follow [packaging](packaging.md) and [UPSTREAM](../UPSTREAM.md); verify real
 runtime journeys with the matching package. Signing/notarization is separate work.
+
+## Refreshing the built-in price list
+
+Before a release, refresh the usage prices World ships, in a reviewed PR:
+download LiteLLM's public `model_prices_and_context_window.json` into a new
+empty folder, run `bun scripts/usage-prices-builtin.ts <that file>` and record
+the file's Git blob and date in [UPSTREAM](../UPSTREAM.md). The script keeps
+chat models of the providers World reads usage for and refuses a file without
+Claude or GPT prices.

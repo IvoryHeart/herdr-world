@@ -132,6 +132,7 @@ function useIslesShipyard(
     drawn,
     rest,
     chosen,
+    catalog: state.catalog,
     now,
     warehouse,
     hold: ISLES_SHIPYARD_HOLD,

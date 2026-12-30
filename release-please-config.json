@@ -11,7 +11,7 @@
         }
       ],
       "include-component-in-tag": false,
-      "pull-request-footer": "Merge this PR, create its vX.Y.Z tag on the merge commit, then merge the automatic Homebrew tap PR. Tag before the next Release PR run.\n\nSpec impact: none \u2014 release metadata only.\nVerification impact: none \u2014 release metadata only."
+      "pull-request-footer": "Merge this PR, then create its vX.Y.Z tag on the merge commit; Release merges the Homebrew tap PR once its macOS checks pass. Tag before the next Release PR run.\n\nSpec impact: none \u2014 release metadata only.\nVerification impact: none \u2014 release metadata only."
     }
   }
 }

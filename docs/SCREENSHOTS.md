@@ -99,6 +99,24 @@ palette. The linux-wide, mac-laptop and seven laptop weather references were
 redrawn for that change; only the Observatory's windows differ (2,077–2,126
 pixels per laptop image, 6,316 at linux-wide). The narrow references are unchanged.
 
+Since [#1855](https://github.com/IvoryHeart/herdr-world/pull/1855) the City
+expenses board above the Town center is as wide as its text
+(`web/src/world/town/townExpenses.css`), so its frame is one or two pixels wider
+and its "Today" and "7 days" toggles sit a pixel over. Eighteen references were
+redrawn for that change ([#1879](https://github.com/IvoryHeart/herdr-world/issues/1879));
+only the board differs, within a 231 × 76 pixel box: 2,900 phone, 2,552
+mac-laptop, 2,845 linux-wide, 1,262 portrait, 2,550–2,558 per laptop weather
+scene and 2,859–2,910 per phone weather scene. linux-half is unchanged.
+
+Since [#1918](https://github.com/IvoryHeart/herdr-world/issues/1918) the
+Shipyard pier's version and check labels use the monospace face with lining
+figures instead of the pixel face, because "v1.2.0" read as "v1.8.0"
+(`web/src/world/town/townShipyardPier.css`, `townHarbour.css`). Nine wide
+references were redrawn for that change; only the pier labels differ: 571 pixels
+within a 113 × 117 box at mac-laptop and each laptop weather scene, and 484
+within 115 × 199 at linux-wide. The local refresh matches CI's current images
+pixel for pixel; the narrow references are unchanged.
+
 The fixture fixes its random seed, wall clock, 16 ms frame clock, dark theme,
 100% interface scale and DPR 1. Motion stays enabled. Fonts load before layout;
 WebGL initializes before mounting, then the production scene runs for 6,000 ms of

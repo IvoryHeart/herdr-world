@@ -13,6 +13,7 @@ The factory Codex Reviewer includes review instructions and requires no skills. 
 
 **Code:**
 
+- `server/src/features/profiles/` (`herdr-world profiles`: the saved agents, without role or instructions)
 - `shared/agentProfile.ts`
 - `server/src/storage/reviewer-profile-upgrade.ts`, `server/src/storage/world-schema.ts`, `server/src/storage/profile-import.ts` (one-time refresh of the former factory Reviewer in SQLite and legacy imports)
 - `server/src/usage/claude-launch-settings.ts`

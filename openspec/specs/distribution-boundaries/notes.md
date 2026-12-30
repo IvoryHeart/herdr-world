@@ -4,7 +4,7 @@
 
 **Surfaces:**
 
-- [Three owner release steps](../../../docs/release.md#three-owner-steps) and the native walk cover tested packages and automatic recovery.
+- [Two owner release steps](../../../docs/release.md#two-owner-steps) and the native walk cover tested packages and automatic recovery.
 - Installers, updates, releases, contributor delivery and the public documentation site.
 - [Homebrew first install](../../../README.md#quick-start): explicitly trust only
   `IvoryHeart/tap/herdr-world` and `IvoryHeart/tap/herdr-world-rc` before installing.
@@ -17,6 +17,13 @@
   The public site's Homebrew box displays and copies the same two-command
   sequence, with the consent explanation and a link to the full trust guidance.
 - Server feature wiring and presence composition: [contributor guide](../../../docs/development.md#verification).
+- `herdr-world service install` prints the login token and tokenized local/LAN
+  URLs only when stdout is a TTY. Redirected installs, Homebrew's post-install
+  finish and the Homebrew self-repair print the token-file path, plain URLs and
+  a pointer to `herdr-world url`. Install creates the macOS and Windows
+  stdout/stderr logs owner-only before the service starts and tightens existing
+  logs without clearing them. Logs written by older installs may hold the token:
+  `herdr-world auth rotate` replaces it.
 
 For ordinary build/fix rounds, every harness runs affected tests,
 `typecheck:quick`, `check:changed` and the formatting/privacy pre-push hook; PR CI
@@ -117,13 +124,14 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `version.txt`
 - `scripts/release-plan.ts`
 - `scripts/release-pr.test.ts` (actual workflow shell/config and ephemeral CLI version override; automatic same-repository CI dispatch)
+- `scripts/release-pr-notes.ts`, `scripts/release-pr-notes.test.ts` (curated notes: `docs/changelog/vX.Y.Z.md` becomes the release PR's `CHANGELOG.md` section, `docs/releases/vX.Y.Z.md` the GitHub release text in `release.yml`; a stable release without them keeps the generated notes and its release PR description says so)
 - `scripts/release-validation.test.ts` (publisher ordering and tag-only Homebrew release environment; npm keeps OIDC)
 - `scripts/ci-merge-queue.test.ts` (merge-group trigger, Linux graph and queue checkout, exact Delivery checks name, full validation without PR reuse, side-workflow event audit, and static ratchet targets bound to the actual immutable merge parent)
 - `scripts/file-size-ratchet.ts`, `scripts/file-size-ratchet.test.ts` (proposed integration sizes, unchanged ceilings, immutable PR merge-parent targets despite stale stacked metadata, working edits and conflict rejection)
 - `scripts/dependabot-event.ts` (GitHub event sender and PR author identity gate)
 - `scripts/check-privacy.ts`, `scripts/check-privacy.test.ts`, `scripts/check-privacy-identity.test.ts` (commit identities, Roamgate exemptions), `scripts/check-privacy-metadata.test.ts` (commit messages, PR titles and bodies, pre-push hook), shared `scripts/check-privacy.fixture.ts` (introduced-commit and metadata scanning; PR events exclude published main history even when the event base is stale, retaining deleted-leak checks and strict fallback without the main ref)
 - `scripts/dependabot-policy.test.ts` (bot impact-line exemption, exact metadata identities, retained privacy and test scope)
-- `scripts/release-publication.test.ts`
+- `scripts/release-publication.test.ts` (publication recovery; `release.yml`'s `homebrew-pr` tap merge: waits up to 60 minutes for both `Herdr reuse` macOS checks on the head whose tap files match the tested ones, squash-merges at that head commit, leaves the PR open on failure, cancellation, timeout or drift, reuses the proposal on reruns and skips an already merged Formula; driven by a test clock)
 - `scripts/release-seal.ts` (seal record of every contract job's result; Release reuses retained bytes only from an all-green record of the same run)
 - `herdr-plugin.toml`
 - `scripts/install-plugin.ps1`
@@ -152,9 +160,16 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/local-unit-capacity.ts`, `scripts/check-delivery.ts`, `scripts/run-tests-performance.test.ts` (local delivery browser exclusion, shared eight-worker default and explicit overrides retained until complete mixed-delivery capacity acceptance)
 - `scripts/ci-unit-shards.ts`, `scripts/ci-unit-timings.json`, `scripts/ci-unit-timings.ts` (four timed unit partitions, build consumers and JUnit timing refresh)
 - `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls partitioned five per existing runner over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
-- `scripts/pipeline-retry.ts`
+- `scripts/pipeline-retry.ts`, `scripts/pipeline-retry.test.ts`, `.github/workflows/pipeline-retry.yml` (release/nightly infrastructure retry: one rerun for failed setup/download signatures; up to two for jobs GitHub cancelled because no hosted runner was acquired, read from the check-run annotation; reruns only admitted jobs and their dependants, read from the run's workflow graph, and refuses when another failure needs none of them)
 - `server/src/config/service-executable.ts`
+- `scripts/generate-homebrew-formula.ts`, `scripts/generate-homebrew-formula.test.ts` (Homebrew upgrade opt-out forwarding through its filtered environment)
+- `server/src/config/service-install-admission.ts` (automatic service ownership, loaded-job refusal and inactive/opt-out preservation)
+- `server/src/config/service-automatic.test.ts`, `scripts/npm-postinstall.mjs`, `scripts/npm-postinstall.test.js`, `scripts/stage-npm-release.ts`, `scripts/stage-npm-release.test.ts` (automatic global package service lifecycle, opt-out and exact generated-service ownership)
+- `scripts/release-channel-upgrade.py`, `scripts/release-walk/channel_upgrade_test.py` (independent fresh standalone/Homebrew/npm journeys, running upgrades, authenticated served-version checks, preserved data and persisted service paths)
+- `server/src/config/service-manager.ts`, `server/src/config/service-manager.test.ts`
+  (TTY-gated access output, owner-only service log preparation)
 - `server/src/cli/update-finish.ts`
+- `server/src/cli/rollback-schema.ts`, `server/src/cli/update.ts`, `server/src/cli/update.test.ts` (rollback schema probe, frozen release schemas and refusal)
 - `server/src/config/homebrew-handoff.ts` (Homebrew upgrade restart from the post-install sandbox, signalling only the launchd job for World's label or the systemd unit's main process; startup move of a keg-pinned definition)
 - `scripts/release-walk/`
 - `server/src/config/service-discovery.ts`
@@ -162,7 +177,9 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/`
 - `.github/workflows/behavioral-verification.yml`, `scripts/ci-workflow.test.ts` (current-tree type/notices checks on group 1, complete model evidence, and the sixteen-job full graph budget)
 - `scripts/ci-model-plan.ts`, `scripts/ci-model-plan.test.ts`, `scripts/ci-model-groups.ts`, `scripts/ci-model-groups.test.ts` (memory-safe pools packed by recorded memory and time, diagnostic allowance on runner 1, complete cache-subset inventory and failure/cancellation admission)
-- `.github/workflows/cancel-closed.yml` (trusted base-only cancellation, no PR checkout or test execution)
+- `.github/workflows/cancel-closed.yml`, `.github/workflows/label-pull-requests.yml`, `.github/workflows/dependency-maintenance.yml` (on `pull_request`, since GitHub refuses `pull_request_target` on public repositories by default; same-repository and Dependabot PRs only; no PR code executed)
+- `scripts/check-workflows.ts`, `scripts/check-workflows.test.ts`, `.github/actionlint.yaml` (`check:workflows` static check: pinned, checksum-verified actionlint schema validation of every workflow, after refusing invalid negative controls)
+- `scripts/workflow-startup.test.ts` (repository rules for workflows GitHub would refuse to start: `pull_request_target`, unpinned actions, unresolved local reusable workflows or inputs, nested permissions above the caller's grant, invalid permission levels, jobs without steps, unknown `needs`)
 - `.github/workflows/discord-release.yml`, `scripts/discord-release-workflow.test.ts` (called by `release.yml`'s `discord` job once `publish` succeeds, also after retained-byte recovery skips `candidate`, since its token-published releases start no release event; `release: published` covers releases a person publishes; only this repository's release or `v*` tag push; a rerun skips when an earlier attempt's send step succeeded; posts only the tag and release URL, prereleases marked; send step skipped without the secret; sender has no permissions or checkout)
 - `.github/workflows/`
 - `.githooks/`
@@ -288,4 +305,27 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
   or why it did not.
   `HERDR_WORLD_SKIP_HERDR=1` skips Herdr and its integration/plugin changes while
   keeping the World restart. `herdr-world rollback` restores the previous World
-  binary, leaving Herdr and integrations as they are.
+  binary, leaving Herdr and integrations as they are. It first asks that binary
+  which data schema it reads (`--world-schema`; `server/src/cli/rollback-schema.ts`
+  holds a frozen table for releases without the flag) and refuses, changing
+  nothing, when `world.sqlite` is newer, naming the matching
+  `world.sqlite.v<schema>.<id>.bak` snapshot to restore. `service install` on
+  systemd refuses a port another program holds (World's own active unit
+  excepted); SIGTERM from a service stop exits 0.
+- **Managed installs and upgrades.** Standalone fresh installs and global npm
+  lifecycle scripts start and enable World's user service on Linux/macOS.
+  The documented Homebrew one-liner runs service setup in the user's terminal
+  after installation; bare formula caveats print `herdr-world service install`.
+  Bare Homebrew upgrades retain the sandboxed handoff. No `brew services` job
+  is added. Automatic setup preserves configuration, tokens and data, refuses
+  another installation's or an unmarked service, and leaves stopped services
+  stopped. `HERDR_WORLD_NO_SERVICE=1` leaves service management manual,
+  independently of runtime/integration opt-outs. Homebrew formula upgrades use
+  `HOMEBREW_HERDR_WORLD_NO_SERVICE=1` instead, since Homebrew filters unprefixed
+  variables; fresh terminal setup keeps the unprefixed option. npm's
+  `--foreground-scripts` shows the login URL and token-file guidance;
+  `herdr-world url` retrieves it later. Disabled scripts require explicit service
+  setup or upgrade restart.
+  Local npm installs and Windows keep explicit startup. Verify authenticated
+  `/api/health`, since `--version` only identifies the installed binary. See the
+  [commands and browser verification](../../../docs/DEPLOYMENT.md#upgrade-an-npm-managed-service).

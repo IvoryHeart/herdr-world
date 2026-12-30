@@ -1,8 +1,11 @@
 import type { TownSectionCounts } from "../../../shared/townSections";
 import type { UsageLimit } from "../../../shared/usage";
-import { harnessName } from "../../../shared/harnessLabels";
+
 import { usagePaces } from "../../../shared/usageDerived";
-import { usageLimitReason } from "../../../shared/usageLimitText";
+import {
+  usageLimitName,
+  usageLimitReason,
+} from "../../../shared/usageLimitText";
 
 type Counted =
   TownSectionCounts extends ReadonlyMap<string, infer V> ? V : never;
@@ -51,7 +54,7 @@ export function observatorySectionCounts(
       count: seen.length,
       needs_you: short.size,
       ...(notRead ? { not_read: notRead } : {}),
-      names: seen.map((limit) => harnessName(limit.harness)),
+      names: seen.map((limit) => usageLimitName(limit)),
     });
   }
   return counts;
@@ -72,7 +75,7 @@ function observatoryNotRead(
     if (!why && !none) return [];
     const sentence = why ?? "none recorded on this host yet.";
     return [
-      `${harnessName(limit.harness)} limits not read: ${sentence}${/[.!?]$/u.test(sentence) ? "" : "."}`,
+      `${usageLimitName(limit)} limits not read: ${sentence}${/[.!?]$/u.test(sentence) ? "" : "."}`,
     ];
   });
   return lines.length ? lines.join(" ") : null;

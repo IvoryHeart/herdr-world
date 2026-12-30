@@ -121,6 +121,7 @@ test("with nothing observed, an agent at work still shows its harness as unknown
   if (observatory.status !== "ready") throw new Error("expected a reading");
   expect(observatory.dials).toEqual([
     {
+      key: "claude",
       harness: "claude",
       name: "Claude Code",
       colour: "#e69f00",

@@ -30,6 +30,7 @@ import {
   shipyardShipTag,
   shipyardShipWords,
   shipyardSignText,
+  shipyardUnresolvedWords,
   shipyardWaitingLabel,
   shipyardWorldsLabel,
   workflowWords,
@@ -37,6 +38,8 @@ import {
   type ShipyardView,
 } from "../../shipyard/shipyardModel";
 import { shipyardStore } from "../../shipyard/shipyardStore";
+import { ShipyardUnresolved } from "../../shipyard/ShipyardUnresolved";
+import type { ShipyardCatalog } from "../../../../../shared/shipyard";
 import type {
   InPlaceControl,
   InPlaceDriver,
@@ -72,13 +75,7 @@ const NONE: ReadonlySet<number> = new Set();
 
 /** A walked pier's stations. */
 export type ShipyardStation =
-  | "board"
-  | "checks"
-  | "lighthouse"
-  | "mast"
-  | "slipway"
-  | "crates"
-  | "worlds";
+  "board" | "checks" | "lighthouse" | "mast" | "slipway" | "crates" | "worlds";
 
 /** Where a control or label stands; each view places it. */
 export type ShipyardSpot =
@@ -306,6 +303,7 @@ export function useShipyardInPlace({
   drawn,
   rest,
   chosen,
+  catalog,
   now,
   warehouse,
   hold,
@@ -320,6 +318,8 @@ export function useShipyardInPlace({
   rest: readonly ShipyardLane[];
   /** The chosen repository's pipeline, for the hut. */
   chosen: ShipyardView;
+  /** The open projects, for the hut: those without a repository. */
+  catalog: ShipyardCatalog | null;
   now: number;
   /** The Warehouse: its crates for the walked pier's repository. */
   warehouse: TownWarehouse;
@@ -393,6 +393,11 @@ export function useShipyardInPlace({
     chosen.status === "open"
       ? shipyardReadWords(chosen, now)
       : shipyardSignText(chosen);
+
+  const unresolved = shipyardUnresolvedWords(catalog);
+  const hutLabel = [`${W.harbourMaster}: ${hutWords}`, unresolved]
+    .filter(Boolean)
+    .join(". ");
 
   const level1 = (): ShipyardControl[] => {
     const controls: ShipyardControl[] = drawn.map((entry, index) => {
@@ -470,7 +475,9 @@ export function useShipyardInPlace({
     }
     const hutPlate = (
       <Plate at="below">
-        <b>{W.harbourMaster}</b>
+        <b className={unresolved ? "town-pier-unresolved" : undefined}>
+          {W.harbourMaster}
+        </b>
         {hutWords ? <small>{hutWords}</small> : null}
       </Plate>
     );
@@ -478,7 +485,7 @@ export function useShipyardInPlace({
       off
         ? {
             id: "hut",
-            label: `${W.harbourMaster}: ${hutWords}`,
+            label: hutLabel,
             spot: { at: "hut" },
             look: "hut",
             content: hutPlate,
@@ -486,7 +493,7 @@ export function useShipyardInPlace({
           }
         : {
             id: "hut",
-            label: `${W.harbourMaster}: ${hutWords}`,
+            label: hutLabel,
             spot: { at: "hut" },
             look: "hut",
             content: hutPlate,
@@ -498,6 +505,7 @@ export function useShipyardInPlace({
                   {chosen.status === "open" ? (
                     <ReadAgain view={chosen} repo={chosen.repo} />
                   ) : null}
+                  {catalog ? <ShipyardUnresolved catalog={catalog} /> : null}
                 </Card>
               ),
             },

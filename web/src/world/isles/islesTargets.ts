@@ -226,12 +226,7 @@ export type IslesTarget = {
  * offline machine, and an idle one.
  */
 export type IslesPinMark =
-  | "blocked"
-  | "ask"
-  | "fuel"
-  | "done"
-  | "stale"
-  | "idle";
+  "blocked" | "ask" | "fuel" | "done" | "stale" | "idle";
 
 /** The pins that only show who is where; an attention pin outranks them. */
 export const CALM_PINS: ReadonlySet<IslesPinMark> = new Set(["stale", "idle"]);

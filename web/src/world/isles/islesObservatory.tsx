@@ -10,11 +10,11 @@ import {
 import { harnessColour } from "../../../../shared/harnessLabels";
 import type { UsageRunsAtOnce } from "../../../../shared/usageAnalytics";
 import { usagePaceVerdict } from "../../../../shared/usageDerived";
-import { townResetTime } from "../places/limits";
-import type { TownDomeGauge, TownDomeRing } from "../places/observatory/model";
+import type { TownDomeGauge } from "../places/observatory/model";
 import type { ObservatoryGrouping } from "../places/observatory/runGroups";
 import type { TownInPlaceLevel, TownInPlaceStep } from "../spatial/inPlace";
 import type { TownLook } from "../spatial/look";
+import { BudgetCard, reset, ringColour, used } from "./IslesBudgetCard";
 import { islesFigure } from "./islesFigure";
 import {
   gableGeo,
@@ -84,8 +84,6 @@ const WHITE = new Color(0xffffff);
 /** At most this many stars, the newest. */
 const STARS = 240;
 
-const EARLY = "#f39a2e";
-const LOW = "#e5483d";
 const ROLE = ISLES_RUN_ROLES;
 const NO_ROLE = "#d8dce8";
 
@@ -143,25 +141,6 @@ const tok = (n: number | null) =>
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, v));
 
-/** The ring's colour: red when reached or low, orange when early. */
-function ringColour(ring: TownDomeRing, harness: string) {
-  if (ring.tone === "reached" || ring.tone === "low") return LOW;
-  if (ring.tone === "early") return EARLY;
-  return harnessColour(harness);
-}
-
-const used = (ring: TownDomeRing) =>
-  ring.cell.kind === "used"
-    ? ring.cell.used
-    : ring.cell.kind === "reached"
-      ? 100
-      : 0;
-
-const reset = (ring: TownDomeRing) =>
-  "resetsAt" in ring.cell && ring.cell.resetsAt !== null
-    ? townResetTime(ring.cell.resetsAt)
-    : null;
-
 /** The gauges on the wall: those read first, then by agents at work. */
 function shownGauges(facts: IslesObservatoryFacts) {
   return [...facts.gauges]
@@ -171,7 +150,12 @@ function shownGauges(facts: IslesObservatoryFacts) {
         b.atWork - a.atWork ||
         a.harness.localeCompare(b.harness),
     )
-    .slice(0, 3);
+    .slice(0, 3)
+    .map((g, i, all) => ({
+      ...g,
+      // A harness has a gauge per folder; its agents stand at its first.
+      stands: all.findIndex((one) => one.harness === g.harness) === i,
+    }));
 }
 
 /** An arc from twelve o'clock clockwise to `pct`. */
@@ -346,7 +330,7 @@ function hall(k: IslesKit, facts: IslesObservatoryFacts, phone: boolean) {
   shownGauges(facts).forEach((g, i, all) => {
     const x = islesGaugeX(i, all.length, phone);
     gauge(k, g, x);
-    (facts.agents.get(g.harness) ?? [])
+    ((g.stands && facts.agents.get(g.harness)) || [])
       .slice(0, AX.length)
       .forEach((agent, n) =>
         islesFigure(
@@ -555,80 +539,6 @@ function sky(
   });
 }
 
-/** A gauge's budget card: each window's use, its even-use tick and pace. */
-function BudgetCard({
-  gauge: g,
-  agents,
-  now,
-}: {
-  gauge: TownDomeGauge;
-  agents: readonly IslesObservatoryAgent[];
-  now: number;
-}) {
-  return (
-    <div className="isles-library-card">
-      {g.covered ? (
-        <p className="isles-library-card-sub">
-          {g.why ?? "No reading."} The gauge is covered: it is never shown as
-          0%.
-        </p>
-      ) : (
-        g.rings
-          .filter((ring) => ring.cell.kind !== "none")
-          .map((ring) => {
-            const verdict = usagePaceVerdict(ring.pace, now, g.stale);
-            const when = reset(ring);
-            return (
-              <div key={ring.label} className="isles-obs-bar">
-                <b>
-                  {ring.label} <span>{used(ring)}% used</span>
-                </b>
-                <div
-                  className="isles-obs-track"
-                  role="img"
-                  aria-label={`${used(ring)}% used${ring.even === null ? "" : `; even use would be ${ring.even}% now`}`}
-                >
-                  <i
-                    style={{
-                      width: `${used(ring)}%`,
-                      background: ringColour(ring, g.harness),
-                    }}
-                  />
-                  {ring.even === null ? null : (
-                    <span style={{ left: `calc(${ring.even}% - 1px)` }} />
-                  )}
-                </div>
-                <small>
-                  {when ? `Resets ${when}` : "Reset unknown"}
-                  {ring.even === null
-                    ? ""
-                    : " · the white tick is even use now"}
-                </small>
-                <small data-tone={verdict.tone}>{verdict.text}</small>
-              </div>
-            );
-          })
-      )}
-      <h5>At work now</h5>
-      {agents.length ? (
-        <ul>
-          {agents.map((agent) => (
-            <li key={agent.id}>{agent.name}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="isles-library-card-sub">
-          Nobody is at work on this harness.
-        </p>
-      )}
-      <p className="isles-library-card-sub">
-        On the dial the inner ring is the 5-hour window and the outer ring is
-        the week.
-      </p>
-    </div>
-  );
-}
-
 /** The heaviest runs of the week, for the sky chart's table card. */
 function RunsCard({ facts }: { facts: IslesObservatoryFacts }) {
   const heaviest = [...facts.runs]
@@ -710,7 +620,7 @@ export function islesObservatoryPlace(
       body: <BudgetCard gauge={g} agents={agents} now={facts.now} />,
     };
     firstLabels.push({
-      id: `plate:${g.harness}`,
+      id: `plate:${g.key}`,
       look: "obs-plate",
       rect: rect(x, GY + 1.0, GZ + 0.1, 1.15, 0.24),
       content: <span>{g.name}</span>,
@@ -718,7 +628,7 @@ export function islesObservatoryPlace(
     const [five, week] = g.rings;
     if (!g.covered)
       firstLabels.push({
-        id: `dial:${g.harness}`,
+        id: `dial:${g.key}`,
         look: "obs-dial",
         rect: rect(x, GY, GZ + 0.1, 0.9, 0.9),
         content: (
@@ -735,7 +645,7 @@ export function islesObservatoryPlace(
       ? null
       : usagePaceVerdict(five.pace ?? week.pace, facts.now, g.stale);
     firstControls.push({
-      id: `budget:${g.harness}`,
+      id: `budget:${g.key}`,
       label: `${g.name} budget: ${g.covered ? "no reading" : `5 hours ${used(five)}% used, week ${used(week)}% used`}, ${g.atWork} at work`,
       look: "obs-tag",
       rect: rect(x, 0.2, 2.9, phone ? 2.6 : 2.85, phone ? 0.95 : 1.12),
@@ -771,7 +681,8 @@ export function islesObservatoryPlace(
         </span>
       ),
     });
-    agents.slice(0, AX.length).forEach((agent, n) =>
+    const standing = g.stands ? agents : [];
+    standing.slice(0, AX.length).forEach((agent, n) =>
       firstLabels.push({
         id: `agent:${agent.id}`,
         look: "obs-agent",
@@ -791,9 +702,9 @@ export function islesObservatoryPlace(
         ),
       }),
     );
-    if (agents.length > AX.length)
+    if (standing.length > AX.length)
       firstControls.push({
-        id: `more:${g.harness}`,
+        id: `more:${g.key}`,
         label: `${agents.length - AX.length} more ${g.name} agents at work`,
         look: "post-more",
         text: `+${agents.length - AX.length} more`,
@@ -912,7 +823,11 @@ export function islesObservatoryPlace(
     up: UP,
     xs: XS,
     dials: new Map(
-      gauges.map((g, i) => [g.harness, islesGaugeX(i, gauges.length, phone)]),
+      gauges.flatMap((g, i) =>
+        g.stands
+          ? [[g.harness, islesGaugeX(i, gauges.length, phone)] as const]
+          : [],
+      ),
     ),
     dialY: GY,
     at: (x, y, w, h) => rect(x, y, DZ + 0.1, w, h),
@@ -961,7 +876,7 @@ export function islesObservatoryPlace(
       civic: true,
       facts: JSON.stringify([
         gauges.map((g) => [
-          g.harness,
+          g.key,
           g.covered,
           g.rings.map((r) => [used(r), r.even, r.tone]),
         ]),

@@ -194,23 +194,31 @@ export function useWarehouseInPlace({
     },
   );
   const parcels = office.status === "open" ? office.parcels : [];
+  // World's published order of projects with open pull requests, newest
+  // first; the stripe colours keep to names, so a project keeps its colour
+  // as it moves.
+  const order = (snapshot.pullRequestProjects ?? []).map(
+    (project) => project.repo,
+  );
   const floor = townWarehouseFloor(parcels, filter);
-  const storeys = townWarehouseStoreys(parcels, filter);
+  const storeys = townWarehouseStoreys(parcels, filter, order);
   const { atOnce } = fit;
   const merged = townWarehouseMerged(snapshot);
   const stripe = warehouseRepoColors(snapshot);
   // The docked card shows the pull request pressed last while GitHub still
-  // lists it; else (and after the filter changes) the first that matches.
+  // lists it; else (and after the filter changes) the top one of the first
+  // storey, the newest project's (#1803).
   const dockedKey =
     chosen && snapshot.items.some((item) => item.key === chosen)
       ? chosen
-      : (floor.top?.key ?? null);
+      : (storeys[0]?.top?.key ?? null);
   const docked = dockedKey
     ? snapshot.items.find((item) => item.key === dockedKey)
     : undefined;
 
   // On arrival the top pull request (or the crate's) is already open, on the
-  // floors that hold its storey.
+  // floors that hold its storey: the first floors from the sign or the
+  // building, the crate's own from a crate.
   const before = useRef(0);
   useEffect(() => {
     const was = before.current;

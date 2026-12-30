@@ -141,7 +141,7 @@ function SignBody({ observatory }: { observatory: Observatory }) {
       <span className="town-observatory-head">week</span>
       {observatory.dials.map((dial) => (
         <span
-          key={dial.harness}
+          key={dial.key}
           className="town-observatory-row"
           data-stale={dial.stale || undefined}
         >

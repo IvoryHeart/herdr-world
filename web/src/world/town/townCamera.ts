@@ -14,9 +14,7 @@ import { townHarbourLot } from "./townHarbour";
 import type { TownBox } from "./townInPlaceBox";
 import { TOWN_TILE, type TownLayout } from "./townLayout";
 import { TOWN_RECEPTION_LIFT } from "./townBoardPlacement";
-import { TOWN_LIBRARY_ROOM } from "./townLibraryLot";
-import { TOWN_OBSERVATORY_ROOM } from "./townObservatoryLot";
-import { TOWN_UNIVERSITY_ROOM } from "./townUniversityLot";
+import { townCivicRoom } from "./townCivicRow";
 import { TOWN_POST_ROOM } from "./townPostLot";
 import { townEase } from "./townTransition";
 
@@ -53,11 +51,8 @@ export type TownZoomLimits = {
  */
 export function townHostsWidth(layout: TownLayout) {
   if (!layout.buildings.length) return layout.width;
-  // The University stands right of the center (townUniversityLot.ts), the
-  // library right of it (townLibraryLot.ts) and the observatory right of the
-  // library (townObservatoryLot.ts).
-  const civic =
-    TOWN_UNIVERSITY_ROOM + TOWN_LIBRARY_ROOM + TOWN_OBSERVATORY_ROOM;
+  // The civic places right of the center, in the plan's order.
+  const civic = townCivicRoom();
   const right = Math.max(
     layout.center.x + layout.center.w + civic,
     ...layout.buildings.map((b) => b.x + b.w),
@@ -438,17 +433,25 @@ export class TownCamera {
    * where one of its art pixels (`artPixel` Town pixels) lands on whole
    * canvas pixels at `resolution` (townCrispZoom), else at the zoom that
    * fits. The camera may go above the town to frame a place grown over its
-   * top. Returns the zoom it settles on.
+   * top. A sheet `cover` screen pixels high over the bottom does not shrink
+   * the zoom: the area stays centred above it if it fits there, else its top
+   * stands at the top and the sheet covers its foot (#1918). Returns the
+   * zoom it settles on.
    */
   settleOn(
     area: TownBox,
     artPixel: number,
     resolution: number,
-    keep: { top?: number; right?: number; bottom?: number } = {},
+    keep: {
+      top?: number;
+      right?: number;
+      bottom?: number;
+      cover?: number;
+    } = {},
     duration = 0.6,
   ) {
     const { width, height, inset } = this.viewport;
-    const { top = 0, right = 0, bottom: below = 0 } = keep;
+    const { top = 0, right = 0, bottom: below = 0, cover = 0 } = keep;
     const usable = {
       w: Math.max(
         1,
@@ -473,8 +476,18 @@ export class TownCamera {
       fit;
     // The area's middle left of what is kept clear on the right.
     const wx = (area.x0 + area.x1) / 2 + right / 2 / z;
-    // The area's middle between what is kept clear above and below it.
-    const wy = (area.y0 + area.y1) / 2 + (below - top) / 2 / z;
+    // The area's middle between what is kept clear above and below it; over
+    // a sheet taller than that, its top under what is kept clear above when
+    // it does not fit above the sheet.
+    const band = height - inset.top - inset.bottom;
+    const tall = (area.y1 - area.y0) * z;
+    const shift =
+      cover <= below
+        ? (below - top) / 2
+        : tall <= band - top - cover - 2 * SETTLE_MARGIN
+          ? (cover - top) / 2
+          : band / 2 - top - SETTLE_MARGIN - tall / 2;
+    const wy = (area.y0 + area.y1) / 2 + shift / z;
     // The camera's centre there, which may lie above the town's top.
     const centre = this.centreFor(wx, wy, z);
     this.leaving = false;

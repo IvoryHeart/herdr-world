@@ -191,7 +191,7 @@ function argvHost(
           env: host.env,
         });
         return {
-          code: proc.exitCode,
+          code: proc.exitCode ?? 1,
           stdout: Buffer.from(proc.stdout),
           stderr: proc.stderr.toString(),
         };
@@ -206,7 +206,7 @@ function argvHost(
         env: { ...host.env, LC_ALL: "C" },
       });
       return {
-        code: proc.exitCode,
+        code: proc.exitCode ?? 1,
         stdout: Buffer.from(proc.stdout),
         stderr: proc.stderr.toString(),
       };
@@ -405,7 +405,16 @@ test("a remote host keeps its parser cache between reads, reads appended bytes, 
     expect(await total()).toBe(10);
     // Host facts are read once per reader; each read lists each root once.
     const facts = commands.filter((c) => c[0] === "printenv").length;
-    expect(facts).toBe(4);
+    expect(facts).toBe(5);
+    expect(
+      commands.filter((c) => c[0] === "printenv").map((c) => c[1]),
+    ).toEqual([
+      "HOME",
+      "CLAUDE_CONFIG_DIR",
+      "CODEX_HOME",
+      "PI_CODING_AGENT_DIR",
+      "GEMINI_HOME",
+    ]);
     commands.length = 0;
     await fs.appendFile(path, lines([assistant("b")]));
     expect(await total()).toBe(20);
@@ -614,10 +623,11 @@ test("BSD stat's dialect reads the same numbers; a Windows host is not read", as
     async exec(argv) {
       let args = argv;
       if (argv[2] === READ_VERIFIED) {
-        // An open descriptor's identity: `stat -L -f '%d %i'` on BSD.
+        // With no path BSD stat inspects stdin. GNU stat spells that "-".
+        // A named /dev/fd entry can have its own identity on macOS.
         used.push(argv.slice(9).join(" "));
         expect(argv.slice(8)).toEqual(["stat", "-L", "-f", "%d %i"]);
-        args = [...argv.slice(0, 10), "-c", "%d %i"];
+        args = [...argv.slice(0, 10), "-c", "%d %i", "-"];
       } else if (argv.includes("stat")) {
         const at = argv.indexOf("stat");
         used.push(argv[at + 1]!);
@@ -636,7 +646,7 @@ test("BSD stat's dialect reads the same numbers; a Windows host is not read", as
         env: host.env,
       });
       return {
-        code: proc.exitCode,
+        code: proc.exitCode ?? 1,
         stdout: Buffer.from(proc.stdout),
         stderr: proc.stderr.toString(),
       };
@@ -646,6 +656,19 @@ test("BSD stat's dialect reads the same numbers; a Windows host is not read", as
   expect(sorted(result.rows)).toEqual(sorted((await local(host.home)).rows));
   expect(used).toContain("-f");
   expect(used).toContain("-L -f %d %i");
+
+  // A different regular file after verification must still fail closed.
+  const swapped = await read({
+    ...bsd,
+    exec(argv, timeout) {
+      if (argv[2] === READ_VERIFIED) argv[5] = "0 0";
+      return bsd.exec(argv, timeout);
+    },
+  });
+  expect(swapped.rows).toEqual([]);
+  expect(swapped.sources.find((s) => s.harness === "claude")?.state).toBe(
+    "partial",
+  );
 
   let runs = 0;
   const windows = commandUsageHost({

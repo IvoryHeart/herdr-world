@@ -42,7 +42,7 @@ import {
   setOfficeReadModel,
   withOfficeReadModel,
 } from "./officeReadModel";
-import { stableNumber } from "./stableNumber";
+import { townThemeIndex } from "../../../shared/townPlan";
 import { yieldWorldTask } from "./worldObject";
 import { tabCardKey } from "../../../shared/terminalColor";
 import {
@@ -367,7 +367,7 @@ export function projectWorldOffice(
         ? host.connectionId === selection.connectionId
         : host.selectedHost,
       deterministicSkin: {
-        themeIndex: stableNumber(host.id) % 6,
+        themeIndex: townThemeIndex(host.connectionId),
         badge: `HOST ${String(displayOrder + 1).padStart(2, "0")}`,
       },
     }),
@@ -780,7 +780,7 @@ export async function prepareWorldOffice(
         compatibleWithSpaces: host.actionable,
         selected: host.selectedHost,
         deterministicSkin: {
-          themeIndex: stableNumber(host.id) % 6,
+          themeIndex: townThemeIndex(host.connectionId),
           badge: `HOST ${String(displayOrder + 1).padStart(2, "0")}`,
         },
       },

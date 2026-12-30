@@ -32,10 +32,10 @@ beforeAll(async () => {
 
 afterAll(() => setMemoryFixtureForTests(undefined));
 
-const readers = () => hallReaders(catalog, {}, {}, {});
+const readers = () => hallReaders(catalog, {}, {});
 const reader = (id: string) => readers().find((one) => one.id === id)!;
 const past = (id: string) =>
-  hallPastReaders(catalog, {}).find((one) => one.id === id)!;
+  hallPastReaders(catalog).find((one) => one.id === id)!;
 const entry = (id: string) => catalog.entries.find((one) => one.id === id)!;
 const source = (id: string) => catalog.sources.find((one) => one.id === id)!;
 
@@ -123,7 +123,7 @@ test("compare splits two readers' books into only A, only B and both", () => {
 });
 
 test("past readers sign the Visitors' book and read only shelves the catalog holds", () => {
-  const book = hallPastReaders(catalog, {});
+  const book = hallPastReaders(catalog);
   expect(book.map((one) => [one.id, one.project, one.live])).toEqual([
     ["r-porter", "web-app", false],
     ["r-archivist", "old-site", false],
@@ -137,13 +137,11 @@ test("past readers sign the Visitors' book and read only shelves the catalog hol
   // Archivist's project is gone: only the user's shelves.
   expect([...hallLit(catalog, past("r-archivist"))]).toEqual(["fx-3"]);
   expect(hallModeOf(past("r-archivist"), entry("fx-8"))).toBeNull();
-  // Room names are World's, the catalog's label stands only for a gone project.
-  expect(hallPastReaders(catalog, { w1: "Web" })[0]!.project).toBe("Web");
 });
 
 test("an open book's readers: live readers that count it, then past readers of its shelf", () => {
   const all = readers();
-  const book = hallPastReaders(catalog, {});
+  const book = hallPastReaders(catalog);
   const agents = bookReaders(all, book, entry("fx-7"));
   expect(agents.live.map((one) => one.id)).toEqual(["p2"]);
   expect(agents.past.map((one) => one.id)).toEqual(["r-porter"]);
@@ -161,7 +159,7 @@ test("project chips count readers per project in seat order", () => {
 });
 
 test("the Stacks: Yours, projects with readers first, then Agents; a chip narrows them", () => {
-  const cases = hallCases(catalog, readers(), {}, "example-host", "all");
+  const cases = hallCases(catalog, readers(), "example-host", "all");
   expect(cases.map((one) => one.id)).toEqual([
     "yours",
     "project:w1",
@@ -179,15 +177,11 @@ test("the Stacks: Yours, projects with readers first, then Agents; a chip narrow
     "memory",
   ]);
   expect(
-    hallCases(catalog, readers(), {}, "example-host", "w2").map(
-      (one) => one.id,
-    ),
+    hallCases(catalog, readers(), "example-host", "w2").map((one) => one.id),
   ).toEqual(["yours", "project:w2"]);
   expect(
-    hallCases(catalog, readers(), { w1: "Web" }, "h", "w1").map(
-      (one) => one.title,
-    ),
-  ).toEqual(["Yours", "Web", "Agents"]);
+    hallCases(catalog, readers(), "h", "w1").map((one) => one.title),
+  ).toEqual(["Yours", "web-app", "Agents"]);
 });
 
 test("with more than four projects every case after the first project starts shut", () => {

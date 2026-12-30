@@ -221,13 +221,16 @@ type HostGroupMember = {
   connection_id: string;
   runtime: GroupingRuntime;
   label: string;
+  /** The herdr-core it was seen to be; two on one machine differ. */
+  core_id?: string;
 };
 
 /** Runtimes shown together: a host (machine), or one building of one. */
 type HostGroup = {
   key: string;
   /**
-   * Its name in every view: its first runtime's that stands for an endpoint
+   * Its name in every view: for a whole machine, the name the user gave
+   * that host; otherwise its first runtime's that stands for an endpoint
    * (a second view of an endpoint stands behind its anchor, whose name it
    * shows even while taking over), else its first runtime's.
    */
@@ -316,6 +319,9 @@ function hostGroups(
       connection_id: host.id,
       runtime: host.runtime,
       label: host.label,
+      ...(host.runtime === "herdr-core" && host.aliases?.[0]
+        ? { core_id: host.aliases[0] }
+        : {}),
     });
     byKey.set(key, group);
   });
@@ -357,6 +363,7 @@ export function deriveHostGrouping(
   input: readonly GroupingHost[],
   setting: unknown,
   stale: (connectionId: string) => boolean,
+  hostNames: ReadonlyMap<string, string> = new Map(),
 ): HostGrouping {
   const hosts = joinMachines(input);
   const grouping = parseRuntimeGrouping(setting) ?? RUNTIME_GROUPING_DEFAULT;
@@ -369,23 +376,93 @@ export function deriveHostGrouping(
     ),
   );
   const hostOf = new Map(hosts.map((host) => [host.id, host.machine]));
+  // A host the user named is called by that name wherever a group stands
+  // for the whole machine; its runtimes keep their own names.
+  const named = <Group extends HostGroup>(group: Group): Group => {
+    const name = group.members
+      .map(({ connection_id }) => hostNames.get(connection_id))
+      .find((label) => label !== undefined);
+    return name === undefined ? group : { ...group, label: name };
+  };
   return {
     grouping,
-    hosts: hostGroups(hosts, "machine", behind).map((group) => {
-      const aliases = [
-        ...new Set(
-          hosts
-            .filter((host) => host.machine === group.key)
-            .flatMap((host) => host.aliases ?? []),
-        ),
-      ];
-      return { ...group, ...(aliases.length ? { aliases } : {}) };
-    }),
-    groups: hostGroups(hosts, grouping, behind).map((group) => ({
-      ...group,
-      host: hostOf.get(group.members[0]!.connection_id)!,
-    })),
+    hosts: hostGroups(hosts, "machine", behind)
+      .map(named)
+      .map((group) => {
+        const aliases = [
+          ...new Set(
+            hosts
+              .filter((host) => host.machine === group.key)
+              .flatMap((host) => host.aliases ?? []),
+          ),
+        ];
+        return { ...group, ...(aliases.length ? { aliases } : {}) };
+      }),
+    groups: hostGroups(hosts, grouping, behind)
+      .map((group) => (grouping === "machine" ? named(group) : group))
+      .map((group) => ({
+        ...group,
+        host: hostOf.get(group.members[0]!.connection_id)!,
+      })),
     endpoints,
+  };
+}
+
+/** Town's buildings with the runtimes that stand in them. */
+export type StandingRuntimes = {
+  /** Second views of an endpoint, whose rooms are not drawn again. */
+  hidden: Set<string>;
+  /** A view shown in its endpoint's anchor's place: the anchor. */
+  standsFor: Map<string, string>;
+  /** The runtimes drawn, in the order given. */
+  shown: string[];
+  /** Each building's of them. */
+  buildings: { key: string; runtimes: string[] }[];
+};
+
+/**
+ * Which of these runtimes Town draws, and in which building: the view World
+ * shows of each endpoint (else the anchor, else the first present), standing
+ * where the anchor would. A runtime World has not grouped (yet) stands alone.
+ */
+export function standingRuntimes(
+  present: readonly string[],
+  grouping: Pick<HostGrouping, "groups" | "endpoints"> | undefined,
+): StandingRuntimes {
+  const hidden = new Set<string>();
+  const standsFor = new Map<string, string>();
+  const here = new Set(present);
+  for (const endpoint of grouping?.endpoints ?? []) {
+    const views = endpoint.views.filter((id) => here.has(id));
+    if (views.length < 2) continue;
+    const anchor = here.has(endpoint.anchor) ? endpoint.anchor : undefined;
+    const kept = here.has(endpoint.shown)
+      ? endpoint.shown
+      : (anchor ?? views[0]!);
+    for (const id of views) if (id !== kept) hidden.add(id);
+    if (anchor && kept !== anchor) standsFor.set(kept, anchor);
+  }
+  const groupOf = new Map(
+    (grouping?.groups ?? []).flatMap((group) =>
+      group.members.map((one) => [one.connection_id, group.key] as const),
+    ),
+  );
+  const standIn = new Map([...standsFor].map(([kept, at]) => [at, kept]));
+  const drawn: string[] = [];
+  const buildings = new Map<string, string[]>();
+  for (const id of present) {
+    if (standsFor.has(id)) continue;
+    const shown = standIn.get(id) ?? (hidden.has(id) ? null : id);
+    if (!shown) continue;
+    drawn.push(shown);
+    const key = groupOf.get(id) ?? `runtime:${id}`;
+    buildings.set(key, [...(buildings.get(key) ?? []), shown]);
+  }
+  return {
+    hidden,
+    standsFor,
+    shown: drawn,
+    buildings: [...buildings].map(([key, runtimes]) => ({ key, runtimes })),
   };
 }
 
@@ -398,6 +475,8 @@ export function publishedHostGrouping(
   catalogue: {
     connections: readonly GroupingProfile[];
     core: readonly GroupingProfile[];
+    /** The names the user gave hosts, by each runtime connection ID on them. */
+    hostNames?: ReadonlyMap<string, string>;
   },
   setting: unknown,
   connections: readonly { connection_id: string; stale: boolean }[],
@@ -409,6 +488,7 @@ export function publishedHostGrouping(
     groupingHosts(catalogue.connections, catalogue.core),
     setting,
     (id) => stale.get(id) ?? true,
+    catalogue.hostNames,
   );
 }
 
@@ -515,7 +595,16 @@ function parseGroup(value: unknown): HostGroup | null {
         id &&
         (member.runtime === "herdr" || member.runtime === "herdr-core") &&
         typeof member.label === "string"
-        ? [{ connection_id: id, runtime: member.runtime, label: member.label }]
+        ? [
+            {
+              connection_id: id,
+              runtime: member.runtime,
+              label: member.label,
+              ...(text(member.core_id)
+                ? { core_id: text(member.core_id)! }
+                : {}),
+            },
+          ]
         : [];
     });
   const aliases = Array.isArray(group.aliases)

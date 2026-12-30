@@ -1,3 +1,4 @@
+import { terminalAttach, type TerminalAttach } from "./attach";
 import { expect, test } from "bun:test";
 import {
   isWorldOpenNotification,
@@ -251,6 +252,23 @@ test("a Library entry resolves on its host: the caller's first, else every curre
   ).toMatchObject({ connection_id: "beta" });
 });
 
+test("a place's settings resolve by World's name for the place", async () => {
+  const target = await open({ kind: "settings", id: "Observatory" });
+  expect(target).toEqual({
+    kind: "settings",
+    place: "observatory",
+    label: "for the observatory",
+  });
+  expect(isWorldOpenTarget(target)).toBe(true);
+  expect(worldOpenLink("http://localhost:8787/", target)).toBe(
+    "http://localhost:8787/?setting=integrations.agents",
+  );
+  expect((await failure(open({ kind: "settings", id: "cellar" }))).code).toBe(
+    "not_found",
+  );
+  expect(isWorldOpenTarget({ ...target, place: "cellar" })).toBe(false);
+});
+
 test("a view resolves by its name", async () => {
   expect(await open({ kind: "view", id: "Board" })).toEqual({
     kind: "view",
@@ -284,6 +302,64 @@ test("the CLI parses kinds, show flags and --print, refusing malformed commands"
     expect(() => parseWorldArgs("open", args)).toThrow();
 });
 
+const tui = {
+  id: "alpha",
+  label: "Alpha",
+  type: "local",
+  control_socket_path: "/run/example/herdr.sock",
+  client_socket_path: "/run/example/client.sock",
+  auto_connect: true,
+} as const;
+
+test("an agent on the Herdr TUI names the program that shows its terminal", async () => {
+  const { run } = handler(someone);
+  // Which Herdr it finds is the machine's; the terminal is the agent's.
+  const { attach } = await run({ kind: "agent", id: "Rowan", print: true });
+  expect((attach as TerminalAttach).argv.slice(-4)).toEqual([
+    ...["terminal", "attach", "term-1", "--takeover"],
+  ]);
+  expect(
+    await run({ kind: "view", id: "desk", print: true }),
+  ).not.toHaveProperty("attach");
+  const target = await open({ kind: "agent", id: "Rowan" });
+  const here = { platform: "linux", herdr: "/opt/herdr" };
+  expect(terminalAttach(target, tui, here)).toEqual({
+    on_world_host: true,
+    argv: [
+      "env",
+      "HERDR_SOCKET_PATH=/run/example/herdr.sock",
+      "HERDR_CLIENT_SOCKET_PATH=/run/example/client.sock",
+      "/opt/herdr",
+      ...["terminal", "attach", "term-1", "--takeover"],
+    ],
+  });
+  const ssh = {
+    id: "alpha",
+    label: "Alpha",
+    type: "ssh",
+    ssh_destination: "studio.example",
+    remote_control_socket_path: "",
+    remote_client_socket_path: "",
+    remote_session: "work",
+    auto_connect: true,
+  } as const;
+  expect(terminalAttach(target, ssh, here)).toEqual({
+    on_world_host: false,
+    argv: [
+      ...["env", "herdr", "--session", "work"],
+      ...["terminal", "attach", "term-1", "--takeover"],
+    ],
+  });
+  // herdr-core shows its own terminals; Windows has no such program.
+  expect(terminalAttach(target, undefined, here)).toBeNull();
+  expect(
+    terminalAttach(target, tui, { ...here, platform: "win32" }),
+  ).toBeNull();
+  expect(
+    terminalAttach(target, { ...ssh, remote_platform: "windows" }, here),
+  ).toBeNull();
+});
+
 const view = { kind: "view", view: "desk", label: "Desk" } as const;
 type Delivered = { target: unknown; all: boolean }[];
 function handler(actor: CliActor, pages = 2) {
@@ -292,10 +368,14 @@ function handler(actor: CliActor, pages = 2) {
     sources,
     link: (target: unknown) =>
       worldOpenLink("http://localhost:8080", target as typeof view),
+    networkLinks: (target: unknown) => [
+      worldOpenLink("http://192.0.2.7:8080", target as typeof view),
+    ],
     deliver: (target: unknown, all: boolean) => {
       delivered.push({ target, all });
       return { sessions: all ? pages : 1, of: pages };
     },
+    profile: () => tui,
     pages: () => pages,
   };
   const run = (params: Record<string, unknown>) =>
@@ -317,7 +397,11 @@ test("a verified agent opens it; an unverified caller and --print only get the l
   ).toMatchObject({ opened: 2 });
   expect(
     await verified.run({ kind: "view", id: "desk", print: true }),
-  ).toMatchObject({ opened: 0, print_only: "requested" });
+  ).toMatchObject({
+    opened: 0,
+    print_only: "requested",
+    network_links: [worldOpenLink("http://192.0.2.7:8080", view)],
+  });
   expect(verified.delivered).toHaveLength(2);
 
   const unverified = handler({ label: "terminal", verified: false });
@@ -325,6 +409,12 @@ test("a verified agent opens it; an unverified caller and --print only get the l
     opened: 0,
     pages: 2,
     print_only: "unverified caller",
+  });
+  // How to show a terminal opens nothing, so this caller may know it too.
+  expect(await unverified.run({ kind: "agent", id: "Rowan" })).toMatchObject({
+    opened: 0,
+    target: { terminal_id: "term-1", generation: expect.any(Number) },
+    attach: { on_world_host: true },
   });
   expect(unverified.delivered).toEqual([]);
 

@@ -1,4 +1,6 @@
+import type { WorldShare } from "../../../shared/worldShares";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
+import { hostNames } from "../connections/hosts";
 import { HostReachPublication } from "../host-access/reach";
 import type { PublishedHostReach } from "../../../shared/hostGrouping";
 import type { PullRequestWatch } from "../world/pull-request-watch";
@@ -10,6 +12,7 @@ import {
 } from "../world/observatory-sections";
 import type { UsageLimit } from "../../../shared/usage";
 import { roomName } from "../../../shared/worldFacts";
+import type { UsagePriceStatus } from "../../../shared/usagePrices";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
@@ -135,6 +138,8 @@ export function composeWorldPublication(
     profiles?(): {
       list(): readonly GroupingProfile[];
       coreList(): readonly GroupingProfile[];
+      /** The host catalogue: a host the user named is called by that name. */
+      hosts?: { list(): Parameters<typeof hostNames>[0] };
     };
     /** World's agents, attributed in each reply (world-agent-identity). */
     agents?: Pick<ReturnType<typeof createAgentRecords>, "publish">;
@@ -181,6 +186,8 @@ export function composeWorldPublication(
         names?: Record<string, string[]>;
       } | null;
     } | null;
+    /** Files agents shared with the owner, newest first (shared/worldShares.ts). */
+    shares?(): readonly WorldShare[];
     /** Each host's Library shelves, as World last listed them (2.7, 3.1). */
     library?: Pick<MemoryWatch, "published">;
     /**
@@ -190,6 +197,11 @@ export function composeWorldPublication(
     usage?(): {
       lastLimits(): { at: number; limits: readonly UsageLimit[] } | null;
       onLimits(listener: () => void): () => void;
+      /** The prices estimates use (server/src/usage/price-book.ts). */
+      prices?: {
+        status(): Promise<UsagePriceStatus>;
+        onChange(listener: () => void): () => void;
+      };
     } | null;
   },
 ) {
@@ -266,8 +278,21 @@ export function composeWorldPublication(
     observatoryKey = observatoryCountsKey(counts);
     return counts;
   };
+  /** The price status, published so every view shows the same (#1890). */
+  let pricesHeard = false;
+  const usagePrices = async () => {
+    const prices = deps.usage?.()?.prices;
+    if (!prices) return null;
+    if (!pricesHeard) {
+      pricesHeard = true;
+      // A finished download changes the status; publish it at once.
+      prices.onChange(publishWorld);
+    }
+    return prices.status().catch(() => null);
+  };
   deps.snapshots.publishWith({
     values: async () => {
+      const usage_prices = await usagePrices();
       const apartments = deps.apartments?.()?.counts() ?? null;
       const file_reach: PublishedHostReach[] = [];
       const core = deps.core?.();
@@ -316,9 +341,12 @@ export function composeWorldPublication(
         file_reach,
         ui_settings: await uiSettings("bridge.ui_settings.get", {}),
         commands: worldCommands.published(),
+        // Files agents shared (#1837): Chat, Desk and Board read only these.
+        shares: deps.shares?.() ?? [],
         // Apartments' counts by harness, so the sign, Board's hub and the
         // blocks show one count (shared/apartmentBlocks.ts).
         ...(apartments ? { apartments } : {}),
+        ...(usage_prices ? { usage_prices } : {}),
       };
     },
     derive: (published, connections) => {
@@ -327,6 +355,7 @@ export function composeWorldPublication(
             {
               connections: profiles().list(),
               core: profiles().coreList(),
+              hostNames: hostNames(profiles().hosts?.list() ?? []),
             },
             (published.ui_settings as { ui?: Record<string, unknown> })?.ui?.[
               RUNTIME_GROUPING_SETTING_KEY

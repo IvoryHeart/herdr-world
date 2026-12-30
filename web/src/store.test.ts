@@ -1182,7 +1182,10 @@ describe("independent qualified operational sessions", () => {
             ? "Action outcome is uncertain"
             : "Plugin action failed",
         );
-        expect(store.get().notice?.detail).toContain("Beta");
+        const notice = store.get().notice;
+        expect(
+          kind === "uncertain" ? notice?.detail : notice?.hostLabel,
+        ).toContain("Beta");
       });
     },
   );
@@ -1215,8 +1218,10 @@ describe("independent qualified operational sessions", () => {
       expect(store.get().notice).toMatchObject({
         kind: "error",
         message: "Room shell unavailable",
+        hostLabel: "Beta",
+        rawDetail: "plugin_not_found: plugin not found",
         detail:
-          "Beta: Herdr Float is not installed on this host. Install it to use Shell.",
+          "Herdr Float is not installed on this host. Install it to use Shell.",
       });
       expect(
         operationalStore({ connectionId: "beta", runtimeGeneration: 1 }).get()
@@ -1280,7 +1285,8 @@ describe("independent qualified operational sessions", () => {
         expect(store.get().notice).toMatchObject({
           kind: "error",
           message: "Command failed",
-          detail: "Beta: Synthetic workspace command failed",
+          detail: "Synthetic workspace command failed",
+          hostLabel: "Beta",
         });
         expect(store.get().error).toBeNull();
       }

@@ -265,18 +265,17 @@ function HallBody({
       ) ?? null)
     : null;
   const names = host?.names ?? {};
-  const rooms = host?.rooms;
   const agents = host?.agents;
   const activity = useMemo(() => libraryActivity({ agents }), [agents]);
   const readers = useMemo(
-    () => (catalog ? hallReaders(catalog, names, rooms ?? {}, activity) : []),
+    () => (catalog ? hallReaders(catalog, names, activity) : []),
     // `names` is the host's, as published.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [catalog, host?.names, rooms, activity],
+    [catalog, host?.names, activity],
   );
   const past = useMemo(
-    () => (catalog ? hallPastReaders(catalog, rooms ?? {}) : []),
-    [catalog, rooms],
+    () => (catalog ? hallPastReaders(catalog) : []),
+    [catalog],
   );
   const chip = lib.reader.kind === "project" ? lib.reader.id : "all";
 
@@ -337,11 +336,8 @@ function HallBody({
   const searching = lib.query.trim().length >= 2;
 
   const cases = useMemo(
-    () =>
-      catalog
-        ? hallCases(catalog, readers, rooms ?? {}, host?.label ?? "", chip)
-        : [],
-    [catalog, readers, rooms, host?.label, chip],
+    () => (catalog ? hallCases(catalog, readers, host?.label ?? "", chip) : []),
+    [catalog, readers, host?.label, chip],
   );
   const shut = shutSet ?? hallShutAtFirst(cases);
 
@@ -710,7 +706,7 @@ function HallBody({
         target={host}
         artefact={lib.made}
         names={names}
-        project={lib.project}
+        projects={lib.projects}
         route={route ?? NO_ROUTE}
         onBack={lib.closeMade}
       />

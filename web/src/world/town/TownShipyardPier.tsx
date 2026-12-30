@@ -20,6 +20,7 @@ import {
   type ShipyardShip,
   type ShipyardView,
 } from "../shipyard/shipyardModel";
+import type { ShipyardCatalog } from "../../../../shared/shipyard";
 import type { TownHarbourLot } from "./townHarbour";
 import {
   TOWN_IN_PLACE_DENSITY as D,
@@ -124,6 +125,7 @@ export function useTownShipyardPier({
   drawn,
   rest,
   chosen,
+  catalog,
   now,
   warehouse,
 }: {
@@ -135,6 +137,8 @@ export function useTownShipyardPier({
   rest: readonly TownShipyardLane[];
   /** The chosen repository's pipeline, for the hut. */
   chosen: ShipyardView;
+  /** The open projects, for the hut: those without a repository. */
+  catalog: ShipyardCatalog | null;
   now: number;
   /** The Warehouse, for a walked pier's crates. */
   warehouse: TownWarehouse;
@@ -162,6 +166,7 @@ export function useTownShipyardPier({
     drawn,
     rest,
     chosen,
+    catalog,
     now,
     warehouse,
     hold: {

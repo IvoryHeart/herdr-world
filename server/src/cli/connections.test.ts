@@ -158,6 +158,52 @@ describe("herdr-world connections", () => {
       );
   });
 
+  test("test checks a herdr-core connection through its own endpoint and hello", async () => {
+    cli = createTestCli();
+    cli.writeConfig("");
+    expect(await connections(["add", "core-local", "--core"])).toBe(EXIT_OK);
+    cli.output.length = 0;
+    let running = true;
+    const tested: string[] = [];
+    const dependencies: ConnectionsDependencies = {
+      ...idle,
+      test: async () => ({ version: "0.9.0", protocol: 18 }) as never,
+      testCore: async (profile) => {
+        tested.push(profile.id);
+        if (!running) throw new Error("herdr-core is not running");
+        return { version: "0.1.23", protocol: 1 };
+      },
+    };
+    expect(
+      await connections(["test", "core-local", "--json"], dependencies),
+    ).toBe(EXIT_OK);
+    expect(JSON.parse(cli.output.join("\n"))).toEqual({
+      results: [
+        {
+          id: "core-local",
+          ok: true,
+          runtime: "herdr-core",
+          version: "0.1.23",
+          protocol: 1,
+        },
+      ],
+    });
+    cli.output.length = 0;
+    expect(await connections(["test", "core-local"], dependencies)).toBe(
+      EXIT_OK,
+    );
+    expect(cli.output).toEqual([
+      "ok    core-local  herdr-core 0.1.23, protocol 1",
+    ]);
+    cli.output.length = 0;
+    running = false;
+    expect(await connections(["test", "core-local"], dependencies)).toBe(
+      EXIT_FAILURE,
+    );
+    expect(cli.output).toEqual(["fail  core-local  herdr-core is not running"]);
+    expect(tested).toEqual(["core-local", "core-local", "core-local"]);
+  });
+
   test("the installers' core registration on a computer without the Herdr TUI saves core alone, as the default", async () => {
     // The exact arguments the standalone installer and Homebrew run (#935).
     const bootstrap = readFileSync(
@@ -437,6 +483,42 @@ describe("herdr-world connections", () => {
       { id: "box", ok: false, error: "ssh: connection refused" },
     ]);
     expect(await connections(["test", "nope"])).toBe(EXIT_USAGE);
+  });
+
+  test("test without ids skips a saved herdr-core connection instead of failing (#1919)", async () => {
+    cli = createTestCli();
+    cli.writeConfig("");
+    await connections([
+      "add",
+      "core-dev",
+      "--core",
+      "--ssh",
+      "dev.example.com",
+    ]);
+    cli.output.length = 0;
+    const tested: string[] = [];
+    const ok: ConnectionsDependencies = {
+      ...idle,
+      test: async () => ({ ok: true as const, version: "0.9.4", protocol: 7 }),
+      testCore: async (profile) => {
+        tested.push(profile.id);
+        return { version: "0.1.23", protocol: 1 };
+      },
+    };
+    expect(await connections(["test", "--json"], ok)).toBe(EXIT_OK);
+    expect(JSON.parse(cli.output.join("\n")).results).toEqual([
+      { id: "local", ok: true, version: "0.9.4", protocol: 7 },
+      {
+        id: "core-dev",
+        ok: true,
+        skipped:
+          "run connections test core-dev to check this herdr-core connection",
+      },
+    ]);
+    expect(tested).toEqual([]);
+    // Named, it is checked through its own endpoint and hello.
+    expect(await connections(["test", "core-dev"], ok)).toBe(EXIT_OK);
+    expect(tested).toEqual(["core-dev"]);
   });
 
   test.each([false, true])(

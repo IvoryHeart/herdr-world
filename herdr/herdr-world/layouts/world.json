@@ -1,0 +1,162 @@
+{
+  "id": "root",
+  "type": "column",
+  "titlebar": "none",
+  "title": "World",
+  "preview": "layouts/world.svg",
+  "background": "#17120e",
+  "terminal_padding": [10, 8],
+  "traffic_lights": [14, 18],
+  "children": [
+    {
+      "id": "sign",
+      "type": "block",
+      "size": {
+        "px": 52
+      },
+      "window_drag": true,
+      "content": {
+        "mod": "world",
+        "props": {
+          "role": "sign"
+        }
+      }
+    },
+    {
+      "id": "buildings",
+      "type": "stack",
+      "active": "town",
+      "children": [
+        {
+          "id": "town",
+          "type": "block",
+          "content": {
+            "mod": "world",
+            "props": {
+              "role": "town"
+            }
+          }
+        },
+        {
+          "id": "office",
+          "type": "row",
+          "gap": 8,
+          "padding": [0, 0],
+          "children": [
+            {
+              "id": "floor",
+              "type": "block",
+              "min": 320,
+              "content": {
+                "mod": "world",
+                "props": {
+                  "role": "office"
+                }
+              }
+            },
+            {
+              "id": "desks",
+              "type": "row",
+              "gap": 8,
+              "padding": [8, 8],
+              "min": 360,
+              "hidden": true,
+              "children": [
+                {
+                  "id": "desk-none",
+                  "type": "block",
+                  "content": {
+                    "mod": "world",
+                    "props": {
+                      "role": "empty"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "post",
+          "type": "block",
+          "content": {
+            "mod": "world",
+            "props": {
+              "role": "post"
+            }
+          }
+        },
+        {
+          "id": "warehouse",
+          "type": "block",
+          "content": {
+            "mod": "world",
+            "props": {
+              "role": "warehouse"
+            }
+          }
+        },
+        {
+          "id": "shipyard",
+          "type": "block",
+          "content": {
+            "mod": "world",
+            "props": {
+              "role": "shipyard"
+            }
+          }
+        },
+        {
+          "id": "library",
+          "type": "block",
+          "content": {
+            "mod": "world",
+            "props": {
+              "role": "library"
+            }
+          }
+        },
+        {
+          "id": "university",
+          "type": "block",
+          "content": {
+            "mod": "world",
+            "props": {
+              "role": "university"
+            }
+          }
+        },
+        {
+          "id": "observatory",
+          "type": "block",
+          "content": {
+            "mod": "world",
+            "props": {
+              "role": "observatory"
+            }
+          }
+        },
+        {
+          "id": "apartments",
+          "type": "block",
+          "content": {
+            "mod": "world",
+            "props": {
+              "role": "apartments"
+            }
+          }
+        },
+        {
+          "id": "center",
+          "type": "block",
+          "content": {
+            "mod": "world",
+            "props": {
+              "role": "center"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

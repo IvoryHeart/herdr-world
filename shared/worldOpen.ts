@@ -9,6 +9,12 @@
  * (web/src/world/worldSearch.ts maps each search kind to one of these).
  */
 
+import {
+  PLACE_SETTINGS,
+  SETTINGS_PLACES,
+  type SettingsPlace,
+} from "./placeSettings";
+
 /** The views a `view` target can name: web/src/world/worldViewRouting.ts. */
 export const WORLD_OPEN_VIEWS = [
   "town",
@@ -46,6 +52,10 @@ export const WORLD_OPEN_KINDS = {
     summary: "one of World's views",
     ids: WORLD_OPEN_VIEWS.join(", "),
   },
+  settings: {
+    summary: "the page of World's Settings for a place of the town",
+    ids: SETTINGS_PLACES.join(", "),
+  },
 } as const;
 export type WorldOpenKind = keyof typeof WORLD_OPEN_KINDS;
 export const WORLD_OPEN_KIND_NAMES = Object.keys(
@@ -80,7 +90,8 @@ export type WorldOpenTarget =
       entry_id: string;
       label: string;
     }
-  | { kind: "view"; view: WorldOpenView; label: string };
+  | { kind: "view"; view: WorldOpenView; label: string }
+  | { kind: "settings"; place: SettingsPlace; label: string };
 
 /** The notification target that carries an open target in a link. */
 export type WorldOpenNotification = {
@@ -127,6 +138,8 @@ export function isWorldOpenTarget(value: unknown): value is WorldOpenTarget {
       );
     case "view":
       return oneOf(WORLD_OPEN_VIEWS, t.view);
+    case "settings":
+      return oneOf(SETTINGS_PLACES, t.place);
     default:
       return false;
   }
@@ -146,12 +159,16 @@ export const WORLD_LINK_HASH = "#herdr-world-task=";
 /**
  * The link that opens a target in World: World's origin, its root (which
  * shows the browser's view) and the target in the notification hash. It
- * never carries a login token.
+ * never carries a login token. A page of Settings has its own link already
+ * (web/src/settings/links.ts).
  */
 export function worldOpenLink(origin: string, target: WorldOpenTarget) {
+  const root = `${origin.replace(/\/+$/, "")}/`;
+  if (target.kind === "settings")
+    return `${root}?setting=${PLACE_SETTINGS[target.place]}`;
   const notification: WorldOpenNotification = {
     type: "world_open",
     open: target,
   };
-  return `${origin.replace(/\/+$/, "")}/${WORLD_LINK_HASH}${encodeURIComponent(JSON.stringify(notification))}`;
+  return `${root}${WORLD_LINK_HASH}${encodeURIComponent(JSON.stringify(notification))}`;
 }

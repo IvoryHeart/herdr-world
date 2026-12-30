@@ -1,3 +1,4 @@
+import { networkRetry, type RetryState } from "./network-retry";
 import { persistHostCatalogue } from "./host-persistence";
 import {
   ConnectionProbeError,
@@ -15,7 +16,7 @@ import {
   localMigrationSeed,
 } from "./profile-creation";
 import { SshTunnelError } from "../terminal/ssh-tunnel";
-import { systemScheduler, type Scheduler } from "../service/ports";
+import { systemClock, systemScheduler, type Scheduler } from "../service/ports";
 import type {
   CoreConnectionListItem,
   CoreConnectionSupport,
@@ -119,21 +120,11 @@ type RetryTimer = ReturnType<Scheduler["schedule"]>;
 export type ConnectionRetryOptions = {
   baseDelayMs?: number;
   maxDelayMs?: number;
-  /** Optional finite policy; ordinary transient recovery continues until stopped. */
-  maxAttempts?: number;
   stableResetMs?: number;
+  /** Wall time for the published next attempt; defaults to the system clock. */
+  now?: () => number;
   random?: () => number;
   schedule?: (callback: () => void, delayMs: number) => RetryTimer;
-};
-
-type RetryState = {
-  /** User connection intent survives a temporarily absent runtime. */
-  wanted: boolean;
-  enabled: boolean;
-  attempt: number;
-  token: number;
-  retryTimer: RetryTimer | null;
-  stableTimer: RetryTimer | null;
 };
 
 export class ConnectionProfileService<
@@ -153,14 +144,15 @@ export class ConnectionProfileService<
   private readonly retryStates = new Map<string, RetryState>();
   private readonly retryBaseDelayMs: number;
   private readonly retryMaxDelayMs: number;
-  private readonly retryMaxAttempts: number;
   private readonly retryStableResetMs: number;
   private readonly retryRandom: () => number;
+  private readonly retryNow: () => number;
   private readonly retrySchedule: (
     callback: () => void,
     delayMs: number,
   ) => RetryTimer;
   private supervisionStopped = false;
+  private readonly wakeRetry = networkRetry();
   private mutationDisabledError: string | null;
 
   constructor(
@@ -187,12 +179,9 @@ export class ConnectionProfileService<
       this.retryBaseDelayMs,
       args.retry?.maxDelayMs ?? 30_000,
     );
-    this.retryMaxAttempts = Math.max(
-      1,
-      args.retry?.maxAttempts ?? Number.POSITIVE_INFINITY,
-    );
     this.retryStableResetMs = Math.max(1, args.retry?.stableResetMs ?? 30_000);
     this.retryRandom = args.retry?.random ?? Math.random;
+    this.retryNow = args.retry?.now ?? systemClock.now;
     this.retrySchedule = args.retry?.schedule ?? systemScheduler.schedule;
     for (const registration of args.bootstrap.registrations) {
       this.profiles.set(registration.profile.id, registration);
@@ -334,7 +323,6 @@ export class ConnectionProfileService<
       !this.supervisionStopped &&
         entry &&
         state?.enabled &&
-        state.attempt < this.retryMaxAttempts &&
         ((entry.profile.type === "ssh" &&
           error instanceof SshTunnelError &&
           error.retryable) ||
@@ -824,6 +812,12 @@ export class ConnectionProfileService<
     if (resetRetry) {
       this.enableRetry(connectionId);
     }
+    // An explicit Reconnect replaces a ready runtime that no longer answers.
+    if (
+      resetRetry &&
+      this.managerOf(connectionId).status(connectionId).state === "ready"
+    )
+      await this.managerOf(connectionId).retireUnanswering(connectionId);
     const token = this.retryStates.get(connectionId)?.token;
     const generationBeforeStart =
       this.managerOf(connectionId).status(connectionId).generation;
@@ -860,20 +854,25 @@ export class ConnectionProfileService<
     state.stableTimer?.cancel();
     state.retryTimer = null;
     state.stableTimer = null;
-    if (!this.managerOf(connectionId).markReconnecting(connectionId, error))
-      return false;
-
+    // Capped exponential backoff with jitter and no attempt limit (#1869).
     const windowMs = Math.min(
       this.retryMaxDelayMs,
-      this.retryBaseDelayMs * 2 ** state.attempt,
+      this.retryBaseDelayMs * 2 ** Math.min(state.attempt, 30),
     );
     const random = Math.max(0, Math.min(1, this.retryRandom()));
     const delayMs = Math.floor(windowMs / 2 + random * (windowMs / 2));
+    const manager = this.managerOf(connectionId);
+    const retryAt = this.retryNow() + delayMs;
+    if (!manager.markReconnecting(connectionId, error, retryAt)) return false;
     state.attempt += 1;
     const token = state.token;
     const generation =
       this.managerOf(connectionId).status(connectionId).generation;
-    state.retryTimer = this.retrySchedule(() => {
+    const schedule =
+      this.profiles.get(connectionId)?.profile.type === "ssh"
+        ? this.wakeRetry.bind(null, this.retrySchedule)
+        : this.retrySchedule;
+    state.retryTimer = schedule(() => {
       if (!this.retryCurrent(connectionId, state, token, generation)) return;
       state.retryTimer = null;
       void this.runScheduledRetry(connectionId, state, token, generation);

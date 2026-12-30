@@ -24,11 +24,7 @@ import type { IslesStageHandle } from "./islesStage";
 
 /** A place the Buildings ring offers, by Town's key (townPlaces.ts). */
 type CenterPlace =
-  | "apartments"
-  | "library"
-  | "post"
-  | "observatory"
-  | "warehouse";
+  "apartments" | "library" | "post" | "observatory" | "warehouse";
 
 /** Town's place keys as the World view's plots. */
 const PLOTS: Record<CenterPlace, string> = {

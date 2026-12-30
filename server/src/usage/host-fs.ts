@@ -1,3 +1,5 @@
+import { folderVariables } from "../agent/harness-folders";
+import { USAGE_TOKEN_HARNESSES } from "../../../shared/usageHarnesses";
 /**
  * A remote host's harness logs and logins through its runtime's own API
  * (#1734): the usage collector runs in World and reads the host with plain
@@ -165,7 +167,7 @@ const COMMAND_MS = 10_000;
 const RANGE = 4 << 20;
 const BLOCK = 4096;
 /** The environment values the collector resolves its roots from. */
-const ENV = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR"];
+const ENV = folderVariables(USAGE_TOKEN_HARNESSES);
 
 /**
  * `sh -c` script, every value a positional argument: path, expected
@@ -179,7 +181,8 @@ export const READ_VERIFIED = [
   "p=$1 want=$2 skip=$3 count=$4; shift 4",
   '[ -f "$p" ] && [ ! -h "$p" ] || exit 3',
   'exec 3<"$p" || exit 3',
-  '[ "$("$@" /dev/fd/3)" = "$want" ] || exit 3',
+  'got=$("$@" <&3) || exit 3',
+  '[ "$got" = "$want" ] || exit 3',
   'exec dd bs=4096 skip="$skip" count="$count" <&3',
 ].join("\n");
 
@@ -476,6 +479,9 @@ export function usageHostFs(
               "-L",
               facts.stat[1]!,
               "%d %i",
+              // BSD stat with no path checks stdin directly. On macOS
+              // /dev/fd/3 can identify the device entry instead of the log.
+              ...(facts.stat[1] === "-c" ? ["/dev/fd/3"] : []),
             ]);
             if (result.code !== 0) throw unreadable();
             window = { start: first * BLOCK, bytes: result.stdout };

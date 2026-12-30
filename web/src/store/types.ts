@@ -93,6 +93,10 @@ export interface Notice {
   kind: "info" | "success" | "error";
   message: string;
   detail?: string;
+  /** Original error for Details and Copy when detail explains how to recover. */
+  rawDetail?: string;
+  /** The host the failed action ran on; shown with the raw detail. */
+  hostLabel?: string;
   detailMode?: "text" | "output";
   detailTitle?: string;
   loading?: boolean;

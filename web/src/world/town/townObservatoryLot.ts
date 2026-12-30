@@ -11,19 +11,13 @@
 
 import type { TownCenterLot } from "./townCenter";
 import type { TownLayout } from "./townLayout";
-import { TOWN_LIBRARY_ROOM } from "./townLibraryLot";
 import type { TownObservatoryLights } from "../places/observatory/model";
-import { TOWN_UNIVERSITY_ROOM } from "./townUniversityLot";
+import { townCivicWidth, townCivicX } from "./townCivicRow";
 
 /** The observatory's width in tiles. */
-export const TOWN_OBSERVATORY_WIDTH = 10;
+export const TOWN_OBSERVATORY_WIDTH = townCivicWidth("observatory");
 /** Its rows, the dome on top and the door on the bottom one. */
 export const TOWN_OBSERVATORY_ROWS = 12;
-/** Lawn between the library's lot and the observatory. */
-export const TOWN_OBSERVATORY_GAP = 2;
-/** Columns a wide town keeps right of the library for the lot and its verge. */
-export const TOWN_OBSERVATORY_ROOM =
-  TOWN_OBSERVATORY_GAP + TOWN_OBSERVATORY_WIDTH + 1;
 
 export type TownObservatoryLot = {
   /** Left column and top row, in tiles. */
@@ -34,7 +28,7 @@ export type TownObservatoryLot = {
 };
 
 /**
- * The lot right of the library's, standing on the first street's pavement.
+ * The lot at its place in the civic row, standing on the first street's pavement.
  * A wide town grows rightwards to keep it (townLots.ts), so it never makes
  * anything already standing move.
  */
@@ -42,12 +36,7 @@ export function townObservatoryLotBeside(
   center: TownCenterLot,
 ): TownObservatoryLot {
   return {
-    x:
-      center.x +
-      center.w +
-      TOWN_UNIVERSITY_ROOM +
-      TOWN_LIBRARY_ROOM +
-      TOWN_OBSERVATORY_GAP,
+    x: townCivicX(center, "observatory"),
     y: center.street - TOWN_OBSERVATORY_ROWS,
     w: TOWN_OBSERVATORY_WIDTH,
     h: TOWN_OBSERVATORY_ROWS,

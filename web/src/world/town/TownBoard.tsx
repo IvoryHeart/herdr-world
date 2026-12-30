@@ -16,12 +16,12 @@ import type {
 import type { TownPlaceEconomy, TownUsageStore } from "../places/usage";
 import {
   townPriceNote,
-  townCityExpenses,
+  useCityExpenses,
   townExpenseText,
   townCoverageCaveats,
   TOWN_PARTIAL_CAVEAT,
   type TownExpenseCaveat,
-  townCostText,
+  townUsd,
   useTownExpensesUsage,
 } from "./townExpenses";
 import {
@@ -89,7 +89,7 @@ export function TownBoard({
   /** "Since you left" after a return: on the sign, and under the phone chip. */
   sinceYouLeft?: { board: ReactNode; chip: ReactNode };
 }) {
-  const expenses = townCityExpenses(useTownExpensesUsage(usageStore));
+  const { expenses } = useCityExpenses(useTownExpensesUsage(usageStore));
   // One compact indicator; the board is its popover: a tap or click pins
   // it open, a mouse over the indicator shows it, and Escape or a tap
   // outside closes it (#1006).
@@ -280,8 +280,10 @@ export function TownBoard({
               : "ECONOMY TODAY · UTC · HARNESS LOGS"
           }
           cost={
-            expenses.status === "ready" && expenses.total.price === "priced"
-              ? (townCostText(expenses.total) ?? undefined)
+            expenses.status === "ready" &&
+            expenses.total.records &&
+            expenses.total.costUsd !== null
+              ? `${townUsd(expenses.total.costUsd)} est.`
               : undefined
           }
           caveats={
@@ -295,8 +297,12 @@ export function TownBoard({
           }
           detail={
             expenses.status === "ready"
-              ? expenses.total.price === "priced"
-                ? `${formatOfficeUsage(expenses.total.tokens)} tokens`
+              ? expenses.total.records && expenses.total.costUsd !== null
+                ? `${formatOfficeUsage(expenses.total.tokens)} tokens${
+                    expenses.total.price === "priced"
+                      ? ""
+                      : ` · ${townPriceNote(expenses.total.price)}`
+                  }`
                 : townExpenseText(expenses.total)
               : expenses.status === "loading"
                 ? "Reading usage…"
@@ -420,7 +426,7 @@ export function TownPlaceSummaryCard({
         <TownBoardEconomy
           label="ECONOMY TODAY"
           cost={
-            economy.price === "priced"
+            economy.costUsd !== null
               ? formatOfficeCost(economy.costUsd, "estimated")
               : undefined
           }

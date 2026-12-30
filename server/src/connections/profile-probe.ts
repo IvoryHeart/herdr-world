@@ -7,6 +7,7 @@ import { createSshTunnelManager } from "../terminal/ssh-tunnel";
 import { ThinClient } from "../terminal/thin-client";
 import { runProcess } from "../utils/process-utils";
 import { createSshProfileRuntimeConfig } from "./ssh-profile-runtime";
+import type { ConnectionRuntimeContext } from "./manager";
 import type { LocalConnectionProfile } from "./profiles";
 import type { StartupLocalProfile, TuiManagedProfile } from "./profile-service";
 
@@ -34,6 +35,66 @@ export function retryableLocalSocketError(error: unknown): boolean {
       error.message,
     )
   );
+}
+
+/**
+ * A local Herdr whose socket refuses or is gone, in plain words: the reason
+ * World shows while it tries again. The native code is kept, so it is still
+ * retried; any other failure is kept as it is.
+ * @internal Exported for its wording test.
+ */
+export function localHerdrLost(error: Error): Error {
+  const code =
+    (error as NodeJS.ErrnoException).code ??
+    /^(ENOENT|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE):/.exec(
+      error.message,
+    )?.[1];
+  if (!code || !retryableLocalSocketError(error)) return error;
+  return Object.assign(
+    new Error(`Herdr stopped answering on this computer (${code})`),
+    { code },
+  );
+}
+
+/**
+ * A runtime's transport is gone while it was running (an SSH link that
+ * exited, a local Herdr whose server stopped): the runtime is replaced under
+ * a new generation, never ended, and retried as at startup, with the reason
+ * and the next try published (#1919).
+ */
+export function reportTransportLost(
+  profiles: {
+    willRetry(connectionId: string, error: unknown): boolean;
+    runtimeFailed(connectionId: string, error: unknown): void;
+  },
+  connectionId: string,
+  context: Pick<ConnectionRuntimeContext, "isCurrent" | "reportError">,
+  error: unknown,
+): void {
+  if (!context.isCurrent()) return;
+  const reconnecting = profiles.willRetry(connectionId, error);
+  context.reportError(error, { reconnecting });
+  profiles.runtimeFailed(connectionId, error);
+}
+
+/** A runtime's lost-transport handlers: SSH exits, or a local socket refused or gone. */
+export function transportLossHandlers(
+  profiles: Parameters<typeof reportTransportLost>[0],
+  connectionId: string,
+  context: Parameters<typeof reportTransportLost>[2],
+  ssh: boolean,
+): {
+  onTransportExit?: (error: Error) => void;
+  onTransportLost?: (error: Error) => void;
+} {
+  const lost = (error: unknown) =>
+    reportTransportLost(profiles, connectionId, context, error);
+  if (ssh) return { onTransportExit: lost };
+  return {
+    onTransportLost: (error) => {
+      if (retryableLocalSocketError(error)) lost(localHerdrLost(error));
+    },
+  };
 }
 
 export async function testConnectionSockets(

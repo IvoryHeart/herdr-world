@@ -208,8 +208,9 @@ function pennant(R: Rect, x: number, y: number, color: string) {
  * A released ship, `TOWN_SHIP` in size: a two-masted brig for a stable
  * release, a sloop for a prerelease. Its body and pennant are the project's
  * colour; the running pennant is the DOM layer's, so it can fly.
+ * @internal Exported for the Herdr app's art.
  */
-function paintShip(kind: "stable" | "prerelease", color: string) {
+export function paintShip(kind: "stable" | "prerelease", color: string) {
   return townSprite(66, 50, (R) => {
     // The water it lies in: a darker ring and two ripples at the waterline.
     R(4, 47, 60, 2, SEA_SHADOW);
@@ -379,11 +380,7 @@ function paintFlag(color: string, shape: "flag" | "pennant") {
 /* ---------- crates ---------- */
 
 export type TownCrateState =
-  | "ready"
-  | "failing"
-  | "waiting"
-  | "unknown"
-  | "draft";
+  "ready" | "failing" | "waiting" | "unknown" | "draft";
 
 const CRATE_WOOD = "#c8915a";
 const CRATE_LID = "#dcae7a";

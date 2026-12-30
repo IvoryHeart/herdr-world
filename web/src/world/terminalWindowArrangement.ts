@@ -5,11 +5,7 @@ import {
 } from "./floatingTerminalGeometry";
 
 export type TerminalWindowArrangementPreset =
-  | "single"
-  | "cascade"
-  | "columns"
-  | "rows"
-  | "grid";
+  "single" | "cascade" | "columns" | "rows" | "grid";
 
 export type TerminalWindowArrangementStage = FloatingTerminalGeometry;
 

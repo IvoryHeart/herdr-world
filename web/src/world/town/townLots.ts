@@ -13,11 +13,9 @@ import {
   type TownCenterLot,
 } from "./townCenter";
 import { TOWN_DESK_COLUMNS } from "../spatial/roomDesks";
+import { townCivicRoom } from "./townCivicRow";
 import type { TownShape } from "./townShape";
-import { TOWN_LIBRARY_ROOM } from "./townLibraryLot";
-import { TOWN_OBSERVATORY_ROOM } from "./townObservatoryLot";
 import { TOWN_POST_ROOM } from "./townPostLot";
-import { TOWN_UNIVERSITY_ROOM } from "./townUniversityLot";
 
 export const ROOM_TOP = 9;
 /** The bar's height with the wall row under it, and the lobby's height. */
@@ -238,7 +236,7 @@ export function townPlaceLots(
   // (#1351).
   width = Math.max(
     width,
-    center.x + center.w + TOWN_LIBRARY_ROOM + TOWN_OBSERVATORY_ROOM + MARGIN,
+    center.x + center.w + townCivicRoom(["library", "observatory"]) + MARGIN,
   );
   // The plaza and the park's houses are placed on that width.
   const parkWidth = width;
@@ -247,15 +245,7 @@ export function townPlaceLots(
   // columns further right, and the town grows by as many where they reach
   // past its edge. The park keeps its width, so the plaza and Apartments
   // stand where they stood before the University.
-  width = Math.max(
-    width,
-    center.x +
-      center.w +
-      TOWN_UNIVERSITY_ROOM +
-      TOWN_LIBRARY_ROOM +
-      TOWN_OBSERVATORY_ROOM +
-      MARGIN,
-  );
+  width = Math.max(width, center.x + center.w + townCivicRoom() + MARGIN);
   return {
     buildings: placed,
     verticalRoads,

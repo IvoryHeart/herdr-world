@@ -65,6 +65,22 @@ jobs:
     outputs:
       url: ${{ steps.release.outputs.url }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/releases
+      # The curated docs/releases/vX.Y.Z.md is the release text when the tagged
+      # commit has it; otherwise GitHub generates the notes.
+      - name: Use the curated release notes when present
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          path="docs/releases/$TAG.md"
+          if [ -f "$path" ]; then
+            echo "path=$path" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: verified-release
@@ -88,13 +104,14 @@ jobs:
               done
             fi
           fi
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         id: release
         with:
           files: candidate/github/*
           fail_on_unmatched_files: true
           overwrite_files: false
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.path }}
+          generate_release_notes: ${{ steps.notes.outputs.path == '' }}
           prerelease: ${{ contains(github.ref_name, '-rc.') }}
           make_latest: ${{ !contains(github.ref_name, '-rc.') }}
 
@@ -126,7 +143,7 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.validate.outputs.version }}
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
@@ -220,7 +237,7 @@ jobs:
       - name: Apply the exact tested product Formula and tap check
         if: steps.tap.outputs.merged != 'true'
         run: cp -R candidate/tap/. tap/
-      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         if: steps.tap.outputs.merged != 'true'
         with:
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -229,7 +246,70 @@ jobs:
           base: main
           title: "${{ steps.tap.outputs.formula }} ${{ needs.validate.outputs.version }}"
           commit-message: "${{ steps.tap.outputs.formula }} ${{ needs.validate.outputs.version }}"
-          body: Update the four native URLs and digests to the tested release bytes, retaining the tap's own macOS install check. Merge to publish Homebrew.
+          body: Update the four native URLs and digests to the tested release bytes, retaining the tap's own macOS install check. Release squash-merges this PR once that check passes on both Macs.
+      # Release already installed and tested these exact bytes on both Macs.
+      # Merge only this run's proposal, at the head whose tap files match the
+      # tested ones, after the tap's own macOS check passes there. A failed,
+      # cancelled or never-started check leaves the PR open for the owner.
+      - name: Merge the tap PR once its macOS checks pass
+        if: steps.tap.outputs.merged != 'true'
+        timeout-minutes: 70
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          FORMULA: ${{ steps.tap.outputs.formula }}
+          BRANCH: ${{ steps.proposal.outputs.branch }}
+          TAP_CHECK_WAIT_SECONDS: "3600"
+          TAP_CHECK_POLL_SECONDS: "30"
+        run: |
+          set -euo pipefail
+          tap=IvoryHeart/homebrew-tap
+          required='["Herdr reuse (macos-15)","Herdr reuse (macos-15-intel)"]'
+          stop() {
+            echo "::error::$1"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$1" >> "$GITHUB_STEP_SUMMARY"; fi
+            exit 1
+          }
+          gh api "repos/$tap/pulls?state=open&base=main&head=IvoryHeart:$BRANCH&per_page=100" > pulls.json
+          proposal="$(jq -er --arg title "$FORMULA $RELEASE_VERSION" --arg branch "$BRANCH" --arg tap "$tap" \
+            '[.[] | select(.title == $title and .head.ref == $branch and .head.repo.full_name == $tap and .base.ref == "main")]
+             | if length == 1 then "\(.[0].number) \(.[0].head.sha) \(.[0].html_url)" else empty end' pulls.json)" ||
+            stop "No single open Homebrew tap PR '$FORMULA $RELEASE_VERSION' on $tap branch '$BRANCH'; nothing merged."
+          read -r number sha url <<< "$proposal"
+          while IFS= read -r -d '' tested; do
+            path="${tested#candidate/tap/}"
+            if ! gh api "repos/$tap/contents/$path?ref=$sha" --jq .content | base64 -d > head-file ||
+              ! cmp -s head-file "$tested"; then
+              stop "Homebrew tap PR $url: $path at $sha is not the file this release tested; not merged."
+            fi
+          done < <(find candidate/tap -type f -print0 | sort -z)
+          deadline=$(( $(date +%s) + TAP_CHECK_WAIT_SECONDS ))
+          while :; do
+            gh api "repos/$tap/commits/$sha/check-runs?per_page=100" > runs.json
+            verdict="$(jq -r --argjson required "$required" '
+              .check_runs as $runs
+              | [$runs[] | select(.status == "completed")
+                 | select((.conclusion | IN("success", "neutral", "skipped") | not)
+                          or (.name | IN($required[])) and .conclusion != "success")
+                 | "\(.name) concluded \(.conclusion)"] as $bad
+              | ([$required[] | select(. as $name | any($runs[]; .name == $name) | not) | "\(.) has not started"]
+                 + [$runs[] | select(.status != "completed") | "\(.name) is \(.status)"]) as $waiting
+              | if ($bad | length) > 0 then "failed\t" + ($bad | join(", "))
+                elif ($waiting | length) > 0 then "waiting\t" + ($waiting | join(", "))
+                else "passed\t" end' runs.json)"
+            state="${verdict%%$'\t'*}"
+            detail="${verdict#*$'\t'}"
+            case "$state" in
+              passed) break ;;
+              failed) stop "Homebrew tap PR $url: $detail; not merged. Repair or re-run its checks, then merge it or re-run this job." ;;
+            esac
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              stop "Homebrew tap PR $url: macOS checks did not finish within $(( TAP_CHECK_WAIT_SECONDS / 60 )) minutes ($detail); not merged."
+            fi
+            sleep "$TAP_CHECK_POLL_SECONDS"
+          done
+          gh pr merge "$number" -R "$tap" --squash --match-head-commit "$sha" ||
+            stop "Homebrew tap PR $url passed its macOS checks, but GitHub refused the squash merge at $sha; not merged."
+          echo "Merged Homebrew tap PR $url at $sha."
 
   release-label:
     name: Complete release-please lifecycle
@@ -269,7 +349,7 @@ jobs:
           import json, os
           jobs = json.loads(os.environ['RESULTS'])
           failed = [name for name, job in jobs.items() if job['result'] != 'success' and not (name == 'candidate' and job['result'] == 'skipped')]
-          line = ('Release complete; merge the Homebrew tap PR.' if not failed else
+          line = ('Release complete on every channel, including the merged Homebrew tap PR.' if not failed else
                   'Release stopped at ' + failed[0] + '; re-run failed jobs to resume the tested bytes and finish remaining channels.')
           print(line)
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary: summary.write(line + '\n')

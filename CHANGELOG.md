@@ -7,6 +7,78 @@ are optional because the merged PR history records their source. New entries arr
 fragments under [changes/](changes/README.md) and are added here when a stable release is
 prepared.
 
+## [0.4.2](https://github.com/IvoryHeart/herdr-world/compare/v0.4.1...v0.4.2) (2026-12-30)
+
+### Changes you may notice
+
+- As in 0.4.1, the World service stays reachable from other devices on your network by default. They need your password or sign-in link to get in. To keep World on this computer only, run `herdr-world config set HOST=localhost --restart`.
+- `herdr-world rollback` checks that the previous version can read your data before replacing World. If it can't, nothing changes. Going back to 0.4.0 requires restoring a backup from before the upgrade. You'll lose changes made since that backup.
+
+### Added
+
+- `herdr-world ls --json` lists open questions, oldest first, and shows how many items need you in each room and building.
+
+### Changed
+
+- Town, Board and the CLI show the cost of the models World could price and say when some prices are missing. A `+` after an amount marks a partial total.
+- `herdr-world connections test` skips herdr-core connections unless you name them. Use `herdr-world connections test <id>` to check one.
+
+### Fixed
+
+- The Herdr app's Post office shows a letter for every question and every blocked agent. When World stops answering, the last view stays visible with a **Start World** button.
+- You can reinstall the Herdr app view after removing it and switch back to this computer's World when another computer goes offline.
+- Settings links open the right page at startup. Opening Price settings closes the City expenses card.
+- On phones, the Warehouse stays readable when you open a card. Board controls stay clear of floating buttons.
+- World shows your host names and explains when Herdr stops answering. Reconnect replaces a frozen connection.
+- The Library refreshes when a host reconnects. If Herdr TUI and herdr-core find the same file on that computer, it counts once.
+- Each login shows one set of usage limits.
+- With herdr-core alone, you can ask questions and use `me` to set a colour, pin a card or move a desk. `ask --wait` keeps waiting through a World restart.
+- On Linux, service installation warns when another program holds the port, and stopping World normally no longer looks like a failure.
+
+## [0.4.1](https://github.com/IvoryHeart/herdr-world/compare/v0.4.0...v0.4.1) (2026-12-29)
+
+### Changes you may notice
+
+- The HTTPS CLI checks World's certificate and refuses redirects. With a custom certificate, set `HERDR_WORLD_TLS_CERT`.
+- Library project IDs are no longer room IDs; the new `room_projects` field links rooms to projects. This only matters to scripts reading the Library API.
+- Linux and macOS installs start World as your user service, and upgrades restart it on the new release. Set `HERDR_WORLD_NO_SERVICE=1` to keep it manual; for Homebrew upgrades, use `HOMEBREW_HERDR_WORLD_NO_SERVICE=1 brew upgrade herdr-world`, because Homebrew drops the plain variable.
+
+### Added
+
+- World's town as a view in the Herdr desktop app: `herdr-world integration install herdr-app`.
+- City expenses show estimated dollars from a built-in price list, with an optional daily download and your own rates in Settings → Integrations → Usage prices.
+- World finds harness settings folders across profiles and marked folders, with sign-in and usage limits for each; `integration status` lists them.
+- Reconnect a saved host from Town, Board or Hosts, or with `herdr-world connections reconnect`.
+- `herdr-world pulls --json` lists pull requests; `herdr-world open settings` opens a place's settings.
+
+### Changed
+
+- The agent window is calmer: it opens on placeholders, shows its state in words and keeps Session, transcript, export and Refresh under ⋯.
+- City expenses show totals for each computer, including Macs.
+- Shipyard and the Library list your real projects, including folders that hold several repositories.
+- Saved hosts keep trying to reconnect, and every view shows the same reconnecting state.
+- The Warehouse lists projects with open pull requests first, newest first.
+- A small Board fits one screen, and Tidy packs projects for the screen's shape.
+- Homebrew instructions trust only World's two formulas before installing.
+- The built-in Codex Reviewer starts without the code-review skill.
+
+### Fixed
+
+- Chat file links open the file that exists.
+- The Library recovers when herdr-core is busy and explains when it stays busy.
+- World reconnects after sleep and network changes.
+- Empty tabs no longer break the layout in the Herdr app.
+- A desk started in a herdr-core room stays in that room.
+- Town redraws after the browser loses its graphics.
+- A host whose updates stop shows its last state as stale until World reads it again.
+- Multi-pane windows show the pane switcher, and an agent's name stays readable in its window.
+- Shell explains when a host lacks the room shell plugin.
+- The iPhone keyboard over a terminal no longer crashes World.
+- The login token no longer appears in service logs.
+- Pull request lookup follows where you push, and forge commands send credentials only to their own host.
+- Linked worktrees share their repository's settings.
+- Ranger keeps its newest messages when a long history fills up, and starts without warnings.
+
 ## [0.4.0](https://github.com/IvoryHeart/herdr-world/compare/v0.3.8-rc.1...v0.4.0) (2026-12-07)
 
 ### Added

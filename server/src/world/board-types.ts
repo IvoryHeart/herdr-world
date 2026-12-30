@@ -54,14 +54,7 @@ export type BoardString = {
 };
 /** Colours the user gives workspace and tab cards; status colours are separate. */
 export type CardColor =
-  | "red"
-  | "orange"
-  | "yellow"
-  | "green"
-  | "teal"
-  | "blue"
-  | "purple"
-  | "pink";
+  "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
 export type BoardLayoutDocument = {
   anchors: Record<string, BoardPoint>;
   offsets: Record<string, BoardPoint>;

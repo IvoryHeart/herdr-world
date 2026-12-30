@@ -12,7 +12,9 @@
 
 **Code:**
 
-- `server/src/memory/`
+- `server/src/agent/harness-folders.ts`, `server/src/memory/adapters.ts`, `server/src/memory/engine.ts` and `server/src/memory/files.ts` consider all detected user configurations, including native profiles. The Library groups shared project files by path.
+
+- `server/src/memory/`; projects come from `server/src/world/projects.ts` (with `server/src/world/project-identity.ts`)
 - `server/src/features/memory/` owns construction, RPC handlers and shared RPC/CLI verb declarations; the CLI resolves its service by typed feature key. Memory has no background lifecycle hooks.
 - `web/src/world/memory/`
 - `web/src/world/memory/memoryModel.ts` (an agent's label is its pane's published World `name`, else its pane ID), `web/src/world/memory/memoryTargets.ts`
@@ -27,7 +29,8 @@
 - `server/src/memory/service.ts`
 - `server/src/memory/engine.ts`, `files.ts`, `windows.ts` (Bun file checks, runtime file ports and native Windows reads); `adapters.ts` owns harness folder discovery
 - `server/src/host-access/{host,stat,facts,reach}.ts` (generation-bound routes, capability gate, shared GNU/BSD parser and published reach)
-- `server/src/memory/remote.test.ts`, `windows.test.ts`, `library.cases.ts`; `server/src/host-access/{core,tui}-{library-read,library-update,library-create,host-operations}.live.test.ts`, `scripts/test-hosts.ts`, `scripts/test-hosts/suites.ts`, `.github/workflows/host-files.yml` (both minimal runtime hosts)
+- `server/src/host-access/host.test.ts` covers Library reads on a busy macOS core. World limits concurrent environment lookups and retries a read up to twice when core explicitly refuses to start it because all command slots are full. Persistent failures show the operation and safe reason in the Library and service log. Writes are never retried.
+- `server/src/memory/remote.test.ts`, `remote-tui-{gnu,uutils}.test.ts`, `remote.cases.ts`, `windows.test.ts`, `library.cases.ts`; `server/src/host-access/{core,tui}-{library-read,library-update,library-create,host-operations}.live.test.ts`, `scripts/test-hosts.ts`, `scripts/test-hosts/suites.ts`, `.github/workflows/host-files.yml` (both minimal runtime hosts)
 - `server/src/features/memory/cli.ts`, `server/src/features/memory/cli-args.ts`, `server/src/features/memory/cli-handler.ts` (CLI parsing, help, demo and admitted endpoint dispatch)
 - `web/src/world/memory/LibraryArtefacts.tsx`, `artefactShelfClient.ts`, `artefactShelfModel.ts`, `artefactFixture.ts` (the "Made by agents" wing; see world-artefacts notes)
 - `web/src/world/memory/memoryFixtureSwitch.ts` (the `?memoryFixture` switch and the services the Library and its shelf read through while it is on; the synthetic host, `memoryFixture.ts` and `artefactFixture.ts`, loads with its first read, keeping it out of World's startup load), `web/src/world/testing/memoryFixtureNames.ts` (the synthetic agents' names)
@@ -119,7 +122,9 @@ isolated synthetic fixture for sharing, old memory, CRUD, refusals and limits.
   underneath and closes only through Close (the shared in-place `stepTo(0)`).
 - The **circulation desk** holds search and the project chips (the first
   five, then **More projects**; **All** shows every one). A chip narrows the
-  readers, cases and lines to that project.
+  readers, cases and lines to that project. A project is World's
+  (`server/src/world/projects.ts`): the agent's own folder's repository, its
+  worktrees included, else the plain folder; never the room's name.
 - The **Reading room** has one table per project, the most recently active
   project first, each reader most recently active first. Every reader is
   listed; a table's art draws at most 12 lamps. A name tag shows the reader's

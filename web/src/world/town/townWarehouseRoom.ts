@@ -115,6 +115,9 @@ export function townWarehouseInside(
     artPixel: 1 / D,
     door: { x: (house.x0 + house.x1) / 2, y: house.y1 },
     room: phone ? { top: T } : { top: BOARD_ROOM, right: CARD_ROOM },
+    // Its phone measures fit near the zoom that frames it whole, so the
+    // docked card's sheet covers its foot rather than shrinking it (#1918).
+    ...(phone ? { sheetOver: true } : {}),
   };
   return {
     shape,

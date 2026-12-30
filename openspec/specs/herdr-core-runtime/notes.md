@@ -8,6 +8,12 @@
 
 **Code:**
 
+- `server/src/herdr-core/transport.ts` (`testCoreConnectionProfile`),
+  `server/src/cli/connections.ts`, `server/src/cli/doctor.ts` and their tests
+  (`connections test` and `doctor` open the core endpoint and read its hello;
+  never start a core)
+- `server/src/world/world-cli.ts`, `server/src/world/world-cli-core-address.test.ts`
+  (World commands naming `me` act on the caller's current core host)
 - `server/src/herdr-core/topology.ts`, `server/src/herdr-core/room-identity.ts`,
   `server/src/herdr-core/topology.test.ts`,
   `server/src/herdr-core/world-read-model.test.ts` (shared room/tab projection:
@@ -42,6 +48,7 @@
   `server/src/herdr-core/client.ts`, `server/src/herdr-core/write-method.ts`,
   `server/src/herdr-core/observation-types.ts`
   (observation, document events, framed RPC and shared response/event types)
+- `server/src/herdr-core/host-exec.ts` and `host-exec.test.ts` share four concurrent `machine.exec` slots per core client across Library, harness, session and usage requests. Waiting consumes the command and RPC budgets. Closing the client prevents queued commands from starting. Native file and terminal calls use the connection independently.
 - `server/src/herdr-core/watch-params.ts` (the watch's observer attach and its
   reply check, the owner of the `core-watch-interactive` and
   `core-watch-unconfirmed` mutation controls)
@@ -197,6 +204,9 @@ no control for it. Platform and harness limits apply across the table.
   releases for drift without changing your installed runtime.
   Release-walk acceptance pins **0.1.22** for repeatable runtime downloads and
   receipts; install previews and fake release fixtures use the same baseline.
+  A real install (the installer or World's own core setup) fetches
+  the newest core release instead: **0.1.23** when World 0.4.1 shipped, whose
+  file, exec and `terminal.put` methods World uses when offered.
 
 ### Shared Herdr app layout
 
@@ -246,6 +256,14 @@ the new desk never lands in a second room of the same name. A resident another
 editor placed meanwhile stays where that editor put it. World's float shell
 alone stays unplaced and not kept. Folder-derived rooms cannot be renamed;
 create a named shared space first.
+
+For a tab with no root pane, World omits `root` so [Herdr app's
+`SharedTab`](https://github.com/herdrdev/herdr-app/blob/4e6c8b3b3a146925aeae9069d4c06d328c2c44a1/src/mirror.rs#L27-L42)
+supplies its empty row. Older World builds could write `root: null`, which
+blocks the app from loading the entire layout. The next layout change through
+World removes those null fields and keeps the tabs, their floats and other
+fields. Reading the layout or making a change that has no effect writes nothing.
+
 Every `doc.set` uses the version just read. Only definite conflicts are retried,
 with the original targets and programs, at most eight attempts within five seconds.
 Missing or changed targets refuse; an unknown result rereads without replay.
@@ -337,7 +355,7 @@ real timers and draw/revision checks remain enabled.
   World can install core on local Windows x64; Windows SSH setup is manual.
   Windows hosts support terminals and native runtime controls, but not the
   Unix-based file, Git, worktree, transcript-history or usage tools.
-- **Core releases:** unreleased changes after **0.1.22** wait for the next
+- **Core releases:** unreleased changes after **0.1.23** wait for the next
   core release. Released versions retain read-write support; the smoke flags
   drift. The [protocol questions](spec.md#upstream-questions-q1q11)
   record the remaining upstream boundaries.

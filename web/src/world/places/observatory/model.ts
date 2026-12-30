@@ -49,6 +49,8 @@ export type TownObservatoryCell =
   | { kind: "none"; label: string };
 
 type TownObservatoryDial = {
+  /** Its harness and configuration folder: one dial each. */
+  key: string;
   harness: string;
   name: string;
   /** Its one colour (shared/harnessLabels.ts): the at-work badge's. */
@@ -153,6 +155,7 @@ export function townObservatoryFrom(
   const dials: TownObservatoryDial[] = gauges.map((gauge) => {
     const reached = gauge.windows.find((w) => w.reached);
     return {
+      key: dialKey(gauge),
       harness: gauge.harness,
       name: gauge.name,
       colour: harnessColour(gauge.harness),
@@ -190,6 +193,10 @@ export function townObservatoryFrom(
   return { status: "ready", dials, atWork };
 }
 
+/** A harness's limits are one dial per configuration folder (#1865). */
+const dialKey = (of: Pick<UsagePace, "harness" | "folder">) =>
+  of.folder ? `${of.harness}/${of.folder.key}` : of.harness;
+
 function noReading(
   harness: string,
   atWork: TownObservatoryLights,
@@ -197,6 +204,7 @@ function noReading(
   signIn: boolean,
 ): TownObservatoryDial {
   return {
+    key: harness,
     harness,
     name: harnessName(harness),
     colour: harnessColour(harness),
@@ -297,6 +305,8 @@ export type TownDomeRing = {
 };
 
 export type TownDomeGauge = {
+  /** Its harness and configuration folder: one dial each. */
+  key: string;
   harness: string;
   name: string;
   /** No reading of either window: a covered gauge. */
@@ -370,9 +380,14 @@ export function townDomeGauges(
   const observatory = townObservatoryFrom(data, working, now);
   if (observatory.status !== "ready") return [];
   return observatory.dials.map((dial: TownObservatoryDial) => {
-    const hosts = data.paces.filter((p) => p.harness === dial.harness);
+    const hosts = data.paces.filter(
+      (p) =>
+        p.harness === dial.harness &&
+        (!dial.reading || dialKey(p) === dial.key),
+    );
     const covered = dial.cells.every((c) => c.kind === "none");
     return {
+      key: dial.key,
       harness: dial.harness,
       name: dial.name,
       covered,

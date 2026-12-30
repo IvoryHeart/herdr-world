@@ -1,3 +1,4 @@
+import { runtimeFolders } from "../world/harness-folders";
 import type { ReadyRuntimeLease } from "../connections/manager";
 import type { CoreConnectionRuntime } from "../herdr-core/runtime";
 import {
@@ -20,6 +21,12 @@ export function createCoreUsageRuntime(
   collect?: typeof readHostUsage,
 ) {
   const collector = createRuntimeUsage({
+    // Keyed by this connection from the first read, as its harness folders
+    // are, so one login never shows under two folder keys (#1919).
+    folderOptions: () =>
+      runtimeFolders(lease.runtime)?.options() ?? {
+        hostId: lease.connectionId,
+      },
     host: remote ? coreUsageHost(lease.runtime) : undefined,
     collect,
   });

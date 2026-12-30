@@ -14,6 +14,8 @@ import {
 } from "./townInPlaceBox";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import type { TownRendererHandle } from "./townRendererHandle";
+import { townWarehouseLot } from "./townWarehouseYard";
+import { townWarehouseInside } from "./townWarehouseRoom";
 
 let restore = () => {};
 const globals = globalThis as { devicePixelRatio?: number };
@@ -53,19 +55,19 @@ const place: TownInPlacePlace = {
 };
 
 /** A renderer stand-in: a real camera at rest, and every settle it gets. */
-function renderer() {
+function renderer(width = 1440, height = 900) {
   const { layout } = layoutTown(
     {
       hosts: [{ key: "a", displayOrder: 0 }],
       rooms: [{ key: "a/0", hostKey: "a", order: 0, deskKeys: ["a/0/0"] }],
     },
-    TOWN_SHAPES.wide,
+    width < 640 ? TOWN_SHAPES.phone : TOWN_SHAPES.wide,
   );
   const camera = new TownCamera();
   camera.reducedMotion = true;
   camera.configure(layout, {
-    width: 1440,
-    height: 900,
+    width,
+    height,
     inset: { top: 0, right: 0, bottom: 0, left: 0 },
   });
   camera.jumpTo(layout.width * 8, layout.height * 8, camera.limits!.home);
@@ -83,6 +85,7 @@ function renderer() {
     camera,
     settled,
     kept,
+    layout,
   };
 }
 
@@ -275,5 +278,32 @@ test("on a phone the camera keeps the Close's room above a building whose top it
   controller.cover(0);
   controller.reserve({ top: 0, right: 62, bottom: 0 });
   expect(kept.at(-1)).toEqual({ top: 0, right: 62, bottom: 0 });
+  detach();
+});
+
+test("on a phone the warehouse's card sheet covers its foot and never shrinks it (#1918)", () => {
+  // A phone's Town under World's header: 390 by 788 screen pixels.
+  const { handle, camera, layout } = renderer(390, 788);
+  const controller = new TownInPlaceController({ current: handle });
+  const detach = controller.attach();
+  const inside = townWarehouseInside(townWarehouseLot(layout), true);
+  controller.define({ ...place, key: "warehouse", shape: inside.shape });
+  // More in the top-right corner, the floating controls below, and the
+  // Close's room above the building.
+  controller.reserve({ top: 60, right: 0, bottom: 76 }, { top: 60, right: 60 });
+  controller.enter("warehouse", { from: "sign" });
+  const whole = camera.z;
+  // Its phone measures are sized for a zoom of 1.3 or more.
+  expect(whole).toBeGreaterThanOrEqual(1.3);
+  const top = () => camera.toScreen(inside.house.x0, inside.shape.box.y0).y;
+  // The docked card opens as a sheet over 45% of Town and its band.
+  controller.cover(Math.round(0.45 * 788) + 76);
+  expect(camera.z).toBe(whole);
+  // The building's top stays in view under the Close's room.
+  expect(top()).toBeGreaterThanOrEqual(120);
+  expect(top()).toBeLessThan(788 - (Math.round(0.45 * 788) + 76));
+  // The sheet gone, the camera frames it whole again at the same zoom.
+  controller.cover(0);
+  expect(camera.z).toBe(whole);
   detach();
 });

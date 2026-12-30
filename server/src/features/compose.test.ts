@@ -201,6 +201,9 @@ test("every discovered feature implements exactly its registered RPC declaration
     "memory",
     "open",
     "presence",
+    "profiles",
+    "pulls",
+    "shares",
     "usage",
   ]);
   const composed = composeFeatures(kernel);

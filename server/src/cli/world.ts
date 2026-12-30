@@ -1,3 +1,4 @@
+import { localWorldRequest } from "../http/local-world";
 import { harnessName } from "../../../shared/harnessLabels";
 import {
   harnessInstalled,
@@ -19,6 +20,7 @@ import {
 import { readWorldCliToken, sessionSecretPath } from "../config/session-secret";
 import { isLoopbackAddress } from "../workspace/file-manager";
 import {
+  probeUrl,
   readServiceAccess,
   readServiceSetup,
   runtimeDataRoot,
@@ -30,6 +32,7 @@ import { renderGroupMarkdown } from "../../../shared/groupMarkdown";
 import type { GroupView } from "../../../shared/groupViews";
 import { readFileSync } from "node:fs";
 import { askQuestionHint } from "../../../shared/askCommands";
+import { systemClock, systemScheduler } from "../service/clock";
 
 /**
  * The agent CLI: `herdr-world board|town|colour|ask|result|spawned-by|whoami|
@@ -38,7 +41,9 @@ import { askQuestionHint } from "../../../shared/askCommands";
  * caller's HERDR_PANE_ID; the service checks that claim and records the change.
  */
 
-/** Exit codes agents can rely on (also in `herdr-world --skill`). */
+/** Exit codes agents can rely on (also in `herdr-world --skill`).
+ * @internal Exported for CLI tests.
+ */
 export const WORLD_EXIT = {
   ok: EXIT_OK,
   failure: EXIT_FAILURE,
@@ -52,6 +57,20 @@ export const WORLD_EXIT = {
 
 /** One held `ask get` call; the service holds at most 20 s. */
 const POLL_MS = 20_000;
+/** How soon --wait asks a World that stopped answering again (#1919). */
+const UNREACHABLE_RETRY_MS = 2_000;
+
+/** Time for --wait: elapsed milliseconds and a pause between tries. */
+export type CliWaitTime = {
+  monotonic(): number;
+  pause(ms: number): Promise<void>;
+};
+
+const systemWaitTime: CliWaitTime = {
+  monotonic: () => systemClock.monotonic(),
+  pause: (ms) =>
+    new Promise((resolve) => systemScheduler.schedule(resolve, ms)),
+};
 
 const CODE_EXIT: Record<string, number> = {
   usage: WORLD_EXIT.usage,
@@ -75,7 +94,7 @@ type Reply = {
    * `ask` only: what Herdr's alert to the owner reported; null when none was
    * sent, as for a repeated cause that returns its recorded question.
    */
-  notified?: { shown: boolean; reason: string } | null;
+  notified?: { shown: boolean; reason: string; available?: false } | null;
 };
 
 /** Shows the owner an alert; `shown` is false when no Herdr client got it. */
@@ -88,7 +107,7 @@ export type OwnerAlert = (
  * Herdr's own path to the owner: `herdr notification show` in the asking
  * pane's Herdr reaches its clients, every World connected to it and Web Push.
  */
-export function herdrAlert(context: CliContext): OwnerAlert {
+function herdrAlert(context: CliContext): OwnerAlert {
   return (title, body) => {
     const herdr = context.runtime.env.HERDR_BIN_PATH?.trim() || "herdr";
     let output: { code: number; stdout: string };
@@ -176,17 +195,12 @@ export function serviceEndpoint(context: CliContext) {
   let base = env.HERDR_WORLD_URL?.replace(/\/+$/, "");
   let token = env.HERDR_WORLD_TOKEN;
   let secretPath: string | undefined;
+  let cert = env.HERDR_WORLD_TLS_CERT;
   if (!base || !token) {
     const setup = readServiceSetup(context.runtime);
-    const access = readServiceAccess(setup);
     if (!base) {
-      const wildcard = access.host === "0.0.0.0" || access.host === "::";
-      const host = wildcard
-        ? "127.0.0.1"
-        : access.host.includes(":")
-          ? `[${access.host}]`
-          : access.host;
-      base = `${access.tls ? "https" : "http"}://${host}:${access.port}`;
+      cert ??= setup.env.HERDR_WORLD_TLS_CERT;
+      base = new URL(probeUrl(readServiceAccess(setup))).origin;
     }
     if (!token) {
       secretPath = sessionSecretPath(
@@ -205,7 +219,7 @@ export function serviceEndpoint(context: CliContext) {
     throw new Error(
       `no World CLI token in ${secretPath} for ${base}: start the World service once, or set HERDR_WORLD_TOKEN`,
     );
-  return { url: `${base}/api/world/cli`, token, secretPath };
+  return { url: `${base}/api/world/cli`, token, secretPath, cert };
 }
 
 export function httpTransport(
@@ -231,7 +245,7 @@ export function httpTransport(
     const paneId = context.runtime.env.HERDR_PANE_ID;
     let response: Response;
     try {
-      response = await fetch(new URL(path, url), {
+      response = await localWorldRequest(new URL(path, url), endpoint.cert, {
         method: "POST",
         headers: {
           authorization: `Bearer ${token}`,
@@ -247,8 +261,7 @@ export function httpTransport(
               : {}),
           },
         }),
-        // The service is on this machine; its certificate is often self-signed.
-        tls: { rejectUnauthorized: false },
+
         signal: AbortSignal.timeout(60_000),
       });
     } catch (error) {
@@ -288,7 +301,9 @@ const pair = (value: string | undefined, what: string) => {
   return { x: x!, y: y! };
 };
 
-/** Parse argv into the service's command name and parameters. */
+/** Parse argv into the service's command name and parameters.
+ * @internal Exported for CLI tests.
+ */
 export function parseWorldArgs(
   word: string,
   args: string[],
@@ -602,8 +617,11 @@ export function parseWorldArgs(
 
 /** One line per result for people; agents should prefer --json. */
 function human(command: string, reply: Reply): string {
-  const format = featureCli.find((entry) => entry.command.name === command)
-    ?.agent?.human;
+  // A feature formats its own commands, `share ls` as well as `share`.
+  const format = featureCli.find(
+    (entry) =>
+      entry.command.name === command || Object.hasOwn(entry.handlers, command),
+  )?.agent?.human;
   if (format) return format(reply.result);
   if (command.startsWith("group ")) return groupHuman(reply.result);
   const result = reply.result as Record<string, unknown> | unknown[] | null;
@@ -653,15 +671,19 @@ function harnessesHuman(hosts: WorldHostHarnesses[]) {
         .filter((row) => harnessInstalled(row.state))
         .map((hostHarness) => {
           const skills = hostHarness.skills
-            .map((skill) => skill.name)
+            .map(
+              (skill) =>
+                skill.name +
+                (skill.folder ? " [" + skill.folder.label + "]" : ""),
+            )
             .join(", ");
           const servers = hostHarness.servers
             .map(
               (server) =>
-                `${server.name} (${server.transport}, ${server.state})`,
+                `${server.name} (${server.transport}, ${server.state})${server.folder ? " [" + server.folder.label + "]" : ""}`,
             )
             .join(", ");
-          return `  ${harnessName(hostHarness.harness)} (${harnessStatusText(hostHarness)}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
+          return `  ${harnessName(hostHarness.harness)} (${harnessStatusText(hostHarness)}): skills ${skills || "none"}; MCP servers ${servers || "none"}${hostHarness.folders?.length ? " · folders " + hostHarness.folders.map((f) => f.label + (f.signed_in === "yes" ? " (signed in)" : f.signed_in === "no" ? " (signed out)" : "")).join(", ") : ""}`;
         }),
       ...[...rest].map(([status, names]) => `  ${status}: ${names.join(", ")}`),
     ];
@@ -676,6 +698,7 @@ export async function runWorldCommand(
   transport: WorldCliTransport = httpTransport(context),
   isTty = Boolean(process.stdout.isTTY),
   alert: OwnerAlert = herdrAlert(context),
+  time: CliWaitTime = systemWaitTime,
 ): Promise<number> {
   if (wantsHelp(args) && !(word === "ask" && args[0] === "help")) {
     context.log(
@@ -745,7 +768,12 @@ export async function runWorldCommand(
   if (command === "ask") {
     if (!reply.ok && reply.recorded !== true)
       reply = alertOwner(reply, String(params.question), context, alert);
-    if (reply.ok && reply.notified?.shown === false) {
+    // herdr-core only: no Herdr can alert, so the question waits in World.
+    if (
+      reply.ok &&
+      reply.notified?.shown === false &&
+      reply.notified.available !== false
+    ) {
       const id = String((reply.result as { id?: unknown }).id);
       reply = {
         ...reply,
@@ -761,35 +789,61 @@ export async function runWorldCommand(
     };
   }
   // --wait: ask again until the owner (or an agent) answers.
+  let waitingFor: string | undefined;
   if (reply.ok && wait && (command === "ask" || command === "ask get")) {
     const id = String((reply.result as { id?: unknown }).id);
-    const started = Date.now();
+    waitingFor = id;
+    const started = time.monotonic();
+    let unreachable = false;
     for (;;) {
-      const left = timeoutMs ? timeoutMs - (Date.now() - started) : POLL_MS;
-      reply = {
-        ...(await transport("ask get", {
-          id,
-          wait_ms: Math.max(0, Math.min(POLL_MS, left)),
-        })),
-        ...outcome,
-      };
-      const answered = Boolean(
-        reply.ok && (reply.result as { answer?: unknown })?.answer,
-      );
-      const closed = reply.result as {
-        withdrawn?: unknown;
-        dismissed?: unknown;
-      };
-      if (!reply.ok || answered || closed?.withdrawn || closed?.dismissed)
-        break;
-      if (timeoutMs && Date.now() - started >= timeoutMs) {
+      const left = timeoutMs
+        ? timeoutMs - (time.monotonic() - started)
+        : POLL_MS;
+      const polled = await transport("ask get", {
+        id,
+        wait_ms: Math.max(0, Math.min(POLL_MS, left)),
+      });
+      // World stopped answering (a restart, say). The question is stored in
+      // World, so keep waiting for its answer rather than failing (#1919).
+      const lost = !polled.ok && polled.code === "unavailable";
+      if (lost && !unreachable)
+        context.error(
+          `${id}: World is not answering (${polled.error ?? "unavailable"}); still waiting for the answer`,
+        );
+      unreachable = lost;
+      if (!lost) {
+        reply = { ...polled, ...outcome };
+        const answered = Boolean(
+          reply.ok && (reply.result as { answer?: unknown })?.answer,
+        );
+        const closed = reply.result as {
+          withdrawn?: unknown;
+          dismissed?: unknown;
+        };
+        if (!reply.ok || answered || closed?.withdrawn || closed?.dismissed)
+          break;
+      }
+      if (timeoutMs && time.monotonic() - started >= timeoutMs) {
         (asJson ? context.log : context.error)(
           asJson
-            ? JSON.stringify({ ...reply, timed_out: true })
+            ? JSON.stringify({
+                ...(lost ? { ...polled, ...outcome } : reply),
+                id,
+                timed_out: true,
+              })
             : `${id}: no answer yet`,
         );
         return WORLD_EXIT.timeout;
       }
+      if (lost)
+        await time.pause(
+          timeoutMs
+            ? Math.min(
+                UNREACHABLE_RETRY_MS,
+                Math.max(0, timeoutMs - (time.monotonic() - started)),
+              )
+            : UNREACHABLE_RETRY_MS,
+        );
     }
   }
   const line =
@@ -808,7 +862,10 @@ export async function runWorldCommand(
       context.error("herdr-world: could not write standard output");
       return EXIT_FAILURE;
     }
-  } else context.error(`herdr-world ${word}: ${reply.error ?? "failed"}`);
+  } else
+    context.error(
+      `herdr-world ${word}: ${reply.error ?? "failed"}${waitingFor ? ` (question ${waitingFor})` : ""}`,
+    );
   if (
     reply.ok &&
     reply.actor?.verified &&

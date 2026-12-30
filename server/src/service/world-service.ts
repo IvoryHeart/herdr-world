@@ -37,6 +37,7 @@ import {
   connectionIdentityForProfile,
   type StartupLocalProfile,
 } from "../connections/profile-service";
+import { transportLossHandlers } from "../connections/profile-probe";
 import { bootstrapConnectionProfiles } from "../connections/first-run";
 import { connectionFailureReporters } from "../connections/failure-reporters";
 import { type TuiConnectionProfile } from "../connections/profiles";
@@ -54,13 +55,15 @@ import { connectionTaskPush } from "../notifications/task-push";
 import type { ObservedSnapshots, RpcServices } from "../rpc/context";
 import { composeSources, runSourceProcess } from "../sources/composition";
 import { composeShipyard } from "../shipyard/composition";
-import { profileCheckoutHost, ShipyardProjects } from "../shipyard/projects";
+import { profileCheckoutHost, WorldProjects } from "../world/projects";
 import { integrationsKey } from "../features/integrations/register";
 import { createIntegrations } from "../features/integrations/service";
 import { herdrEventName } from "../utils/herdr-events";
 import { serverLogger } from "../utils/logger";
 import { afterHerdrClose } from "../world/board-closing";
 import { apartmentsKey } from "../features/apartments/register";
+import { sharesKey } from "../features/shares/register";
+import { logHerdrReachable } from "./herdr-reachable";
 import { republishingApartmentsService } from "../features/apartments/service";
 import { createArtefactShelf } from "../world/artefact-shelf";
 import { createBinService } from "./bin-service";
@@ -518,6 +521,7 @@ async function compose(
     agentProfiles: () => storage.profiles().get(),
     terminalProfiles: () => appearance().terminalSettings().get(),
     apartments: () => features?.get(apartmentsKey) ?? null,
+    shares: () => features?.get(sharesKey).published() ?? [],
   });
   late.world = publication;
 
@@ -633,17 +637,12 @@ async function compose(
               context.generation,
             );
           },
-          onTransportExit: profileConfig.sshHost
-            ? (error) => {
-                if (!context.isCurrent()) return;
-                const reconnecting = connectionProfiles.willRetry(
-                  profile.id,
-                  error,
-                );
-                context.reportError(error, { reconnecting });
-                connectionProfiles.runtimeFailed(profile.id, error);
-              }
-            : undefined,
+          ...transportLossHandlers(
+            connectionProfiles,
+            profile.id,
+            context,
+            Boolean(profileConfig.sshHost),
+          ),
         });
       } catch (error) {
         if (profileConfig.ownedRuntimeDirectory) {
@@ -708,8 +707,8 @@ async function compose(
     scheduler,
     notify: (line) => stopping || broadcast(line, "world-sources-changed"),
   });
-  // Shipyard's lanes are the projects open in the runtimes (#1226).
-  const shipyardProjects = new ShipyardProjects({
+  // Which project a folder belongs to, once for every view.
+  const worldProjects = new WorldProjects({
     run: runSourceProcess,
     topology: async () =>
       worldSnapshots ? (await worldSnapshots.snapshot()).connections : [],
@@ -718,6 +717,7 @@ async function compose(
         ? { kind: "ssh", destination: config.sshHost }
         : profileCheckoutHost(connectionProfiles.profilesById().get(id)),
     now: () => clock.now(),
+    scheduler,
   });
   const shipyard = await composeShipyard({
     directory: paths.instanceRegistry,
@@ -726,7 +726,7 @@ async function compose(
     version: config.appVersion,
     run: runSourceProcess,
     source: () => worldSources.shipyardSource(),
-    projects: () => shipyardProjects.read(),
+    projects: (retry) => worldProjects.open(retry),
     now: () => clock.now(),
     scheduler,
   });
@@ -806,12 +806,15 @@ async function compose(
       republishingProfileServices(() => republishWorld()),
       createArtefactShelf,
       createIntegrations,
+      worldProjects,
     ),
   );
   const handleWorldSources = features.get(integrationsKey).http;
   worldUsage = features.get(usageKey);
   rpcServices.apartments = features.get(apartmentsKey);
   rpcServices.featureRpc = features.rpc;
+  const shares = features.get(sharesKey);
+  shares.onChange(() => republishWorld()); // to every view
   const handleRpc = createRpcDispatcher(rpcServices, legacyRoutingLogger);
 
   const { track, drained } = inFlightWork(scheduler, (requests) =>
@@ -878,6 +881,7 @@ async function compose(
             herdrSetup,
             officeObservability: handleOfficeObservability,
             sources: handleWorldSources,
+            shares,
             ide,
             weatherCli: weatherCliHandler(worldSources),
             shipyard,
@@ -897,6 +901,8 @@ async function compose(
       publishInstanceAddress(releaseDataFolder, config, server);
       const listenPort = server.port ?? config.port;
       const asksReport = askPeers.start(listenPort, {
+        cert: config.tls?.cert,
+        localhost: config.host === "localhost",
         directory: paths.instanceRegistry,
         selfId: shipyard.id,
         now: () => clock.now(),
@@ -926,7 +932,7 @@ async function compose(
   };
 
   async function startConnections() {
-    await sweepOrphanedSshMasters();
+    await sweepOrphanedSshMasters({ root: deps.sshRuntimeRoot });
     if (stopping) return;
     await connectionProfiles.startConfigured();
     // Stopping fences startup: Ranger must not start after stop began.
@@ -935,25 +941,11 @@ async function compose(
     await assistant.get();
     assistant.resumeIfLoaded();
     browsers.notifyBrowserClientCount();
-    const runtime = connectionManager.defaultReadyRuntime();
-    // Stopping the runtime fails this call, so stop can wait for it.
-    await runtime?.herdr
-      .ping()
-      .then((ping) =>
-        logger.info("Herdr reachable", {
-          connection: runtime.identity.id,
-          version: ping.version,
-          protocol: ping.protocol,
-        }),
-      )
-      .catch((error) => {
-        if (stopping) return;
-        logger.warn("Herdr not reachable yet", {
-          connection: runtime.identity.id,
-          error: sanitizeConnectionError(error),
-          action: "run `herdr-world herdr setup`; RPCs retry per request",
-        });
-      });
+    await logHerdrReachable(
+      connectionManager.defaultReadyRuntime(),
+      logger,
+      () => stopping,
+    );
   }
 
   async function stopService() {

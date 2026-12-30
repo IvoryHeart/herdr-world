@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
-import { homedir } from "node:os";
+import { configuredHome, sessionRoots } from "./harness-folders";
 import { basename, dirname, join, resolve } from "node:path";
 import type { SessionFile } from "./session-types";
 import {
@@ -24,18 +24,8 @@ export type GrokSessionDescriptor = {
   file: SessionFile;
 };
 
-// Respect Grok's supported home override while keeping the default colocated
-// with the CLI installation in the current user's home directory.
-function grokHome() {
-  const configured = process.env.GROK_HOME?.trim();
-  if (!configured) return join(homedir(), ".grok");
-  if (configured === "~") return homedir();
-  if (configured.startsWith("~/")) return join(homedir(), configured.slice(2));
-  return resolve(configured);
-}
-
 export function grokSessionsRoot() {
-  return join(grokHome(), "sessions");
+  return join(configuredHome("grok"), "sessions");
 }
 
 function safeSessionId(value: string) {
@@ -118,8 +108,15 @@ async function newestDescriptor(sessionDirs: string[], cwd?: string) {
 // with respect to unrelated sessions and remains cheap when Session Inspect polls.
 export async function findGrokSessionForCwd(
   cwd: string,
-  root = grokSessionsRoot(),
-) {
+  root?: string,
+): Promise<GrokSessionDescriptor | null> {
+  if (root === undefined) {
+    for (const dir of sessionRoots("grok")) {
+      const match = await findGrokSessionForCwd(cwd, dir);
+      if (match) return match;
+    }
+    return null;
+  }
   if (!cwd) return null;
   const cwdRoot = join(root, encodeURIComponent(resolve(cwd)));
   let entries;
@@ -141,8 +138,15 @@ export async function findGrokSessionForCwd(
 export async function findGrokSessionById(
   id: string,
   cwd = "",
-  root = grokSessionsRoot(),
-) {
+  root?: string,
+): Promise<GrokSessionDescriptor | null> {
+  if (root === undefined) {
+    for (const dir of sessionRoots("grok")) {
+      const match = await findGrokSessionById(id, cwd, dir);
+      if (match) return match;
+    }
+    return null;
+  }
   if (!safeSessionId(id)) return null;
   if (cwd) {
     const direct = await describeSessionDirectory(

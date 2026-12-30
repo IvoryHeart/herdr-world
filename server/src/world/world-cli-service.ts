@@ -572,6 +572,9 @@ export function createWorldCliService(deps: {
             notified: {
               shown: notification.shown,
               reason: notification.reason,
+              ...(notification.available === false
+                ? { available: false as const }
+                : {}),
             },
             ...(notification.retrying ? { retrying: true } : {}),
           };

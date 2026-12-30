@@ -1,3 +1,5 @@
+import { candidateFolders, localContext } from "../agent/harness-folders";
+import { harnessEntry } from "../../../shared/harnessRegistry";
 import {
   accessSync,
   constants,
@@ -65,6 +67,7 @@ type HerdrServerOutcome =
   | "skipped";
 
 interface HerdrStepReport {
+  folder?: string;
   target: string;
   action: "installed" | "updated" | "current" | "skipped" | "failed";
   detail?: string;
@@ -91,6 +94,7 @@ export interface HerdrUpgradeDeps
     Pick<HerdrBootstrapDeps, "pathEnv" | "binPathEnv"> {
   /** This Herdr World's version; the World plugin follows it. */
   worldVersion: string;
+  folderEnv?: NodeJS.ProcessEnv;
   /** Install Herdr when none is found (installers and first run). */
   installMissing?: boolean;
   /** Unix automatic bootstrap: never upgrade or refresh an existing runtime. */
@@ -382,7 +386,13 @@ type HarnessPlan =
   | { failed: true }
   | {
       failed: false;
-      present: { target: string; state?: string; install: boolean }[];
+      present: {
+        target: string;
+        state?: string;
+        install: boolean;
+        env?: NodeJS.ProcessEnv;
+        folder?: string;
+      }[];
     };
 
 /** Which present harnesses need `herdr integration install`. */
@@ -396,22 +406,39 @@ async function planHarnessIntegrations(
   );
   if (!present.length) return { failed: false, present: [] };
   const run = deps.run ?? runProcessWithCodeTimeout;
-  const status = await run(
-    [binaryPath, "integration", "status"],
-    CLI_TIMEOUT_MS,
-  );
-  if (status.code !== 0) return { failed: true };
-  const states = parseIntegrationStates(status.stdout);
-  return {
-    failed: false,
-    present: present.map(({ target }) => {
+  const ctx = localContext();
+  ctx.home = deps.homeDir ?? ctx.home;
+  ctx.env = deps.folderEnv ?? ctx.env;
+  const rows: Extract<HarnessPlan, { failed: false }>["present"] = [];
+  let base: Map<string, string> | undefined;
+  for (const { target } of present) {
+    const variable = harnessEntry(target).folders!.home.variables[0]!;
+    const folders = candidateFolders(target, ctx);
+    for (const folder of folders.length ? folders : [undefined]) {
+      const env = folder ? { ...ctx.env, [variable]: folder.path } : undefined;
+      let states = env ? undefined : base;
+      if (!states) {
+        const status = await run(
+          [binaryPath, "integration", "status"],
+          CLI_TIMEOUT_MS,
+          env ? { env } : undefined,
+        );
+        if (status.code !== 0) return { failed: true };
+        states = parseIntegrationStates(status.stdout);
+        if (!env) base = states;
+      }
       const state = states.get(target);
-      // A new Herdr can change what an integration installs without changing
-      // its reported version (0.9.5 removed Codex turn hooks), so every
-      // present harness is reinstalled after an upgrade.
-      return { target, state, install: upgraded || state !== "current" };
-    }),
-  };
+      // Even an unchanged integration version can install different hooks after an upgrade.
+      rows.push({
+        target,
+        state,
+        install: upgraded || state !== "current",
+        env,
+        folder: folder?.label,
+      });
+    }
+  }
+  return { failed: false, present: rows };
 }
 
 async function updateHarnessIntegrations(
@@ -431,19 +458,25 @@ async function updateHarnessIntegrations(
   }
   const run = deps.run ?? runProcessWithCodeTimeout;
   const reports: HerdrStepReport[] = [];
-  for (const { target, state, install } of plan.present) {
+  for (const { target, state, install, env, folder } of plan.present) {
     if (!install) {
-      reports.push({ target, action: "current" });
+      reports.push({
+        target,
+        action: "current",
+        ...(folder ? { folder } : {}),
+      });
       continue;
     }
     const result = await run(
       [binaryPath, "integration", "install", target],
       CLI_TIMEOUT_MS,
+      env ? { env } : undefined,
     );
     reports.push(
       result.code === 0
         ? {
             target,
+            ...(folder ? { folder } : {}),
             action: state === "not installed" ? "installed" : "updated",
           }
         : {

@@ -1,6 +1,8 @@
+import type { WorldRuntimeCoverage } from "./runtimeCoverage";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
+import type { UsagePriceStatus } from "../../../shared/usagePrices";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import {
   unreachedAuthority,
@@ -63,33 +65,6 @@ import type { WorldGroups } from "../../../shared/worldGroups";
 const INVALIDATION_DEBOUNCE_MS = 80;
 const FALLBACK_REFRESH_MS = 15_000;
 const MAX_PRIORITIES = 8;
-
-export type WorldRuntimeStatusCounts = {
-  working: number;
-  idle: number;
-  blocked: number;
-  done: number;
-  unknown: number;
-};
-
-export type WorldRuntimeWorkspaceCoverage = {
-  workspaceId: string;
-  tabs: number;
-  panes: number;
-  agentPanes: number;
-  status: WorldRuntimeStatusCounts;
-};
-
-export type WorldRuntimeCoverage = {
-  workspaces: number;
-  tabs: number;
-  panes: number;
-  agentPanes: number;
-  status: WorldRuntimeStatusCounts;
-  /** Agents at work by harness, as the service counted them (`at_work`). */
-  atWork?: Record<string, number>;
-  byWorkspace: WorldRuntimeWorkspaceCoverage[];
-};
 
 export type WorldRuntimePriority = {
   connectionId: string;
@@ -197,6 +172,10 @@ export type WorldRuntimeState = {
   harnesses?: WorldHostHarnesses[];
   /** Each per-host building's section per host (shared/townSections.ts). */
   sections?: TownSection[];
+  /** Files agents shared with the owner, newest first (shared/worldShares.ts). */
+  shares?: unknown[];
+  /** What usage estimates are priced with (shared/usagePrices.ts). */
+  usagePrices?: UsagePriceStatus;
   error: string | null;
 };
 

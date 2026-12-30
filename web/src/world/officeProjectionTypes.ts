@@ -39,6 +39,7 @@ export type OfficeAgent = {
   agentName?: string;
   /** Its harness ("claude", "codex"), which picks its artwork. */
   harness?: string;
+  harnessFolder?: string;
   taskSummary?: string;
   semanticStatus: WorldAgentStatus;
   /**

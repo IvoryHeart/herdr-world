@@ -1,6 +1,6 @@
 import { readRuntimeSnapshot } from "../adapters/runtime-ports";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { harnessSupports } from "../../../shared/hostHarnesses";
@@ -57,6 +57,7 @@ import {
   type WorldApartmentCounts,
 } from "../../../shared/apartmentBlocks";
 import { harnessColour, harnessName } from "../../../shared/harnessLabels";
+import { TOWN_PLAN } from "../../../shared/townPlan";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -77,7 +78,10 @@ import {
   resolveTerminalByKeys,
   terminalColor,
 } from "../../../web/src/world/terminalColor";
-import { townDeskColors } from "../../../web/src/world/town/townModel";
+import {
+  townDeskColors,
+  townPlaceColors,
+} from "../../../web/src/world/town/townModel";
 import { createTownLookResolver } from "../../../web/src/world/spatial/look";
 import { townLookOf } from "../../../web/src/world/agentProfiles";
 import { townLookFor } from "../../../web/src/world/spatial/look";
@@ -104,7 +108,12 @@ import {
 } from "../../../web/src/world/spatial/hostGroups";
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
+import type { WorldHostAuthority } from "../../../shared/worldFacts";
 import { readWorldObject } from "../../../web/src/world/worldObject";
+import {
+  hostConnectionSentence,
+  hostConnectionView,
+} from "../../../web/src/world/hostConnection";
 import {
   publishedHost,
   publishedPanes,
@@ -125,12 +134,12 @@ import {
 import { SourcesService } from "../sources/service";
 import { CheckoutResolver } from "../sources/links";
 import type { RunProcess } from "../sources/github";
-import { openPullRequestsByRepo } from "../../../shared/worldSources";
 import { parseWorldSources } from "../../../web/src/world/worldSources";
 import {
   TOWN_WAREHOUSE_NO_FILTER,
   townWarehouse,
   townWarehouseFloor,
+  townWarehouseStoreys,
 } from "../../../web/src/world/places/warehouse/model";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../../../web/src/world/officeObservability";
 import { asksForWorld } from "../../../web/src/world/worldAskTargets";
@@ -139,7 +148,7 @@ import type { LedgerAsk } from "./world-ledger";
 import type { Pane } from "../../../web/src/types";
 import { pinnedRoomIds, pinnedTabIds } from "../../../web/src/world/worldPins";
 import { deskPinsOf, leafPinnedBy } from "../../../web/src/world/deskPins";
-import { cardKey } from "../../../shared/terminalColor";
+import { cardKey, hostColorKey } from "../../../shared/terminalColor";
 import { relationsView } from "../../../web/src/world/relations";
 import { withGroupWork } from "../../../shared/groupViews";
 import {
@@ -162,6 +171,16 @@ import { WorldFinishes, type TurnStore } from "./world-finishes";
 import { WorldDeskRegistry } from "./desk-state";
 import { handleDeskRpc } from "../features/desk/rpc";
 import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
+import {
+  AGENT_SHARE_LIMIT,
+  SHARE_FILES_LIMIT,
+  type WorldShare,
+} from "../../../shared/worldShares";
+import { agentAt, agentShares } from "../../../web/src/world/agentShares";
+import { feature as sharesFeature } from "../features/shares/register";
+import { cli as sharesCli } from "../features/shares/cli";
+import { testFeatureKernel } from "../testing/features";
+import type { FeatureKernel } from "../features/contract";
 import { reviewPublishedFinish } from "../../../web/src/world/finishedReview";
 import type { DeskIdentity } from "../../../shared/deskState";
 import {
@@ -302,6 +321,13 @@ type Fixture = {
    * fresh mirror numbers it, so it differs on every service start.
    */
   occupants?: Record<string, string>;
+  /** The host catalogue: the names hosts were given (`connections add --label`). */
+  hosts?: {
+    label: string;
+    type: "local" | "ssh";
+    ssh_destination?: string;
+    connection_ids: string[];
+  }[];
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -412,6 +438,7 @@ function service(
     folders,
     occupants,
     fileReach,
+    hosts,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
   /** Apartments' counts by harness, as the service publishes them. */
@@ -440,6 +467,8 @@ function service(
       >
     >;
   },
+  /** Files agents shared, as the shares feature publishes them (#1837). */
+  shares?: () => readonly WorldShare[],
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -447,6 +476,21 @@ function service(
   const start = ++serviceStarts;
   /** Connections that answer, with their runtime generation. */
   const live = new Map([...catalogue, ...core].map(({ id }) => [id, 1]));
+  // A host that is not live: retrying (when, and why) or in error (#1869).
+  const down = new Map<
+    string,
+    { state: "reconnecting" | "error"; retry_at?: number; message: string }
+  >();
+  const lifecycle = (id: string) => {
+    if (live.has(id)) return { state: "ready" as const };
+    const why = down.get(id);
+    if (!why) return { state: "error" as const };
+    return {
+      state: why.state,
+      ...(why.retry_at === undefined ? {} : { retry_at: why.retry_at }),
+      error: { message: why.message },
+    };
+  };
   /** Connections whose pane listing repeats a terminal. */
   const doubled = new Set<string>();
   /** Tab labels a `tab.rename` set, by `connection/tab`; the runtime calls it took. */
@@ -925,7 +969,7 @@ function service(
           label,
           source,
           is_default,
-          state: live.has(id) ? ("ready" as const) : ("error" as const),
+          ...lifecycle(id),
           generation: live.get(id) ?? 1,
         })),
         ...core.map(({ id, label, source, is_default }) => ({
@@ -934,7 +978,7 @@ function service(
           source,
           is_default,
           runtime: "herdr-core" as const,
-          state: live.has(id) ? ("ready" as const) : ("error" as const),
+          ...lifecycle(id),
           generation: live.get(id) ?? 1,
         })),
       ],
@@ -1042,6 +1086,16 @@ function service(
           // Derived once on the service (harnessState); views read it.
           state: target.connection_id === "box" ? "logged-out" : "ready",
           supports: harnessSupports("claude"),
+          folders: [
+            {
+              key: "0123456789ab",
+              label: "work",
+              display: "~/.claude_work",
+              default: false,
+              found_by: ["marker"],
+              skill: "missing",
+            },
+          ],
           skills: [{ name: `review-${target.connection_id}`, source: "user" }],
           servers: [
             {
@@ -1077,6 +1131,7 @@ function service(
       })
     : undefined;
   const world = composeWorldPublication({
+    ...(shares ? { shares } : {}),
     ...(branches ? { pullRequests } : {}),
     ...(library ? { library } : {}),
     ...(towns?.usage ? { usage: () => towns.usage! } : {}),
@@ -1105,7 +1160,11 @@ function service(
     settings,
     broadcast: (line) =>
       notices.push(JSON.parse(line).control.revision as number),
-    profiles: () => ({ list: () => catalogue, coreList: () => core }),
+    profiles: () => ({
+      list: () => catalogue,
+      coreList: () => core,
+      hosts: { list: () => hosts ?? [] },
+    }),
     ...(agents ? { agents: records, agentStore: () => agents } : {}),
     // The open questions World holds (world-cli-service.ts openAsks).
     asks: () => ledger.openAsks().asks,
@@ -1168,6 +1227,8 @@ function service(
     ledger,
     notices,
     world,
+    /** World's settings file (settings.json). */
+    settings,
     /** The Herdr connections World runs commands on, each on its own lease. */
     connections: {
       defaultId: () => catalogue[0]!.id,
@@ -1271,8 +1332,19 @@ function service(
       live.delete(id);
       snapshots.invalidate(id);
     },
+    /** The host is down: World retries it at `retryAt`, or gave an error. */
+    retrying(id: string, message: string, retryAt?: number) {
+      live.delete(id);
+      down.set(id, {
+        state: retryAt === undefined ? "error" : "reconnecting",
+        ...(retryAt === undefined ? {} : { retry_at: retryAt }),
+        message,
+      });
+      snapshots.invalidate(id);
+    },
     reconnect(id: string, generation: number) {
       live.set(id, generation);
+      down.delete(id);
       snapshots.invalidate(id);
     },
     /** The host's next listing repeats a terminal: World cannot tell. */
@@ -1386,6 +1458,16 @@ function views(replica: WorldRuntimeStore, fixture: Fixture = sharedSocket) {
   };
 }
 
+/** Town's buildings as the CLI lists them, for the Herdr app's Town. */
+async function listedTown(world: ReturnType<typeof service>) {
+  const { town } = JSON.parse(await world.cli(["ls", "--json"])).result;
+  return town.buildings
+    .map((one: { key: string; connection_ids: string[] }) =>
+      townBuilding(one.key, one.connection_ids[0]!, one.connection_ids),
+    )
+    .sort(byKey);
+}
+
 /** The published machines, by connection (all, or those a view shows). */
 function published(grouping: HostGrouping, shows?: readonly string[]) {
   return partitionOf(grouping.hosts, shows);
@@ -1478,6 +1560,9 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
   // `herdr-world ls` lists the same groups, JSON and human.
   const listed = JSON.parse(await world.cli(["ls", "--json"])).result;
   expect(listed.grouping).toBe("machine");
+  // The arrangement browser Town is laid out by (townCivicRow.test.ts).
+  expect(listed.town).toMatchObject(TOWN_PLAN);
+  expect(await listedTown(world)).toEqual(machine.town);
   expect(
     listed.groups.map(
       (group: { key: string; runtimes: { connection_id: string }[] }) => [
@@ -1532,6 +1617,7 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
   expect(await world.cli(["ls"])).toStartWith(
     "Group runtimes: one per runtime (3 Town buildings)\nStudio\n",
   );
+  expect(await listedTown(world)).toEqual(views(first).town);
   const history = JSON.parse(await world.cli(["history", "--json"])).result;
   expect(
     history.map((change: { summary: string; world_command: unknown }) => [
@@ -1576,6 +1662,13 @@ test("host aliases, first colour and generation reach are one published fact for
   expect(first.get().hostGrouping).toEqual(published);
   expect(second.get().hostGrouping).toEqual(published);
   expect(published.hosts[0]!.aliases).toEqual(["example-core"]);
+  // Which runtime is that core, so a view opens a terminal on no other.
+  expect(
+    published.hosts[0]!.members.map((one) => [one.runtime, one.core_id]),
+  ).toEqual([
+    ["herdr", undefined],
+    ["herdr-core", "example-core"],
+  ]);
   const listed = JSON.parse(await world.cli(["ls", "--json"])).result.groups;
   expect(
     listed.map(({ key, aliases, reach, colour }: Record<string, unknown>) => ({
@@ -1620,6 +1713,7 @@ test("grouping: offline and stale hosts, a reconnect and a late reply change no 
   expect(down.townRooms.filter((room) => room.endsWith(":Web"))).toEqual([
     "tui-profile:Web",
   ]);
+  expect(await listedTown(world)).toEqual(down.town);
   const newer = replica.get().revision;
   expect(late.revision).toBeLessThan(newer);
   const replies = [await world.reply(), late];
@@ -1709,6 +1803,67 @@ test("grouping: two runtimes on one machine and a second machine are 2 hosts eve
     );
   }
 });
+
+// A remote host goes by its catalogue name: the one the user gave it, else
+// its SSH destination; never its runtime's own label (#1919 R7).
+for (const name of ["Build Box", "dev.example.test"])
+  test(`grouping: a remote host called ${name} shows that name in Town, its sections, the Hosts control and the CLI`, async () => {
+    const world = service({
+      ...twoMachines,
+      harnesses: true,
+      hosts: [
+        // This computer's default name leaves it its runtimes' name.
+        {
+          label: "This computer",
+          type: "local",
+          connection_ids: ["tui", "core"],
+        },
+        {
+          label: name,
+          type: "ssh",
+          ssh_destination: "dev.example.test",
+          connection_ids: ["box"],
+        },
+      ],
+    });
+    const replicas = [browser(world.reply), browser(world.reply)];
+    await Promise.all(replicas.map((replica) => replica.refresh()));
+    for (const replica of replicas) {
+      const grouping = replica.get().hostGrouping!;
+      expect(grouping.hosts.map(({ key, label }) => [key, label])).toEqual([
+        ["local", "Laptop"],
+        ["ssh:dev.example.test", name],
+      ]);
+      // Its runtime keeps its own name.
+      expect(grouping.hosts[1]!.members[0]!.label).toBe("Box");
+      // Town's building sign.
+      const office = projectWorldOffice(
+        readWorldObject(replica.get().connections),
+        0,
+      );
+      const town = createTownBuildings()(office, grouping);
+      expect(
+        town.hosts.find((host) => host.connectionId === "box")!.displayLabel,
+      ).toBe(name);
+      // Library, Observatory, University and Apartments sections.
+      const sections = (replica.get().sections ?? []).filter(
+        (section) => section.host === "ssh:dev.example.test",
+      );
+      expect(sections.length).toBeGreaterThan(0);
+      expect(new Set(sections.map((section) => section.label))).toEqual(
+        new Set([name]),
+      );
+      // The Hosts control's machine row.
+      const catalogued = worldHosts({
+        connections: twoMachines.catalogue,
+        coreConnections: twoMachines.core as never,
+      });
+      expect(
+        hostGroupRows(catalogued, grouping).map((row) => row.label),
+      ).toEqual(["Laptop", name]);
+    }
+    expect(await world.cli(["ls"])).toContain(`\n${name}\n`);
+  });
 
 // Fact 2. agents (world-agent-identity task 6.1): one record per agent, in
 // the same reply and revision as the terminal rows it sits in.
@@ -2347,6 +2502,128 @@ test("published facts: room names, terminal titles and host state agree in every
   expect(down.published.rooms).toEqual(live.published.rooms);
   expect(down.published.titles).toEqual(live.published.titles);
   // Reading facts is not a command: no history.
+  expect(world.ledger.get().changes).toEqual([]);
+});
+
+// Connection state (#1869): a host that is down is one published state:
+// "Reconnecting" with the next try, or down with its reason, and whether
+// Reconnect can try it now. Every browser view and the CLI read the same,
+// and a host that comes back is connected everywhere without a reload.
+test("connection state: a down host shows the same next try, reason and Reconnect in every view and the CLI", async () => {
+  const world = service(twoMachines);
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const refresh = () => Promise.all(replicas.map((each) => each.refresh()));
+  await refresh();
+
+  async function seen() {
+    const reply = (await world.reply()) as {
+      connections: {
+        connection_id: string;
+        authority?: WorldHostAuthority;
+      }[];
+    };
+    const published = reply.connections.find(
+      (each) => each.connection_id === "box",
+    )?.authority;
+    const views = replicas.map((replica) => {
+      const object = readWorldObject(replica.get().connections);
+      const host = object.hosts.find((each) => each.connectionId === "box")!;
+      const leaves = host.spaces.flatMap((space) => space.children);
+      return {
+        hostState: host.hostState,
+        // Town, Board, Desk, Spaces and the agent window read the node's.
+        authority: host.hostAuthority,
+        leaves: [
+          ...new Set(leaves.map((leaf) => JSON.stringify(leaf.hostAuthority))),
+        ],
+        notice: hostConnectionView(host.hostLabel, host.hostAuthority, 0),
+        // Find and tooltips: the same state as one sentence.
+        find: hostConnectionSentence(host.hostLabel, host.hostAuthority, 0),
+        actionable: leaves.some((leaf) => leaf.actionable),
+      };
+    });
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      groups: {
+        runtimes: {
+          connection_id: string;
+          host_state?: string;
+          host_connection?: object;
+        }[];
+      }[];
+    };
+    const cli = listed.groups
+      .flatMap((group) => group.runtimes)
+      .find((each) => each.connection_id === "box")!;
+    expect(views[1]).toEqual(views[0]!);
+    return { published, view: views[0]!, cli };
+  }
+
+  const retryAt = 4_102_444_800_000;
+  world.retrying("box", "ssh tunnel did not create local socket(s)", retryAt);
+  await refresh();
+  const waiting = await seen();
+  expect(waiting.published).toEqual({
+    state: "reconnecting",
+    retry_at: retryAt,
+    reason: "ssh tunnel did not create local socket(s)",
+    reconnect: true,
+  });
+  expect(waiting.view.hostState).toBe("reconnecting");
+  expect(waiting.view.authority).toEqual(waiting.published!);
+  expect(waiting.view.leaves).toEqual([JSON.stringify(waiting.published)]);
+  expect(waiting.view.notice).toMatchObject({
+    state: "reconnecting",
+    title: "Reconnecting…",
+    reconnect: true,
+  });
+  expect(waiting.view.find).toContain("Box is reconnecting. Next try at ");
+  expect(waiting.view.find).toContain("choose Reconnect");
+  expect(waiting.view.actionable).toBe(false);
+  expect(waiting.cli).toMatchObject({
+    host_state: "reconnecting",
+    host_connection: {
+      retry_at: retryAt,
+      reason: "ssh tunnel did not create local socket(s)",
+      reconnect: true,
+    },
+  });
+
+  // In error: no retry time, its reason, and Reconnect.
+  world.retrying("box", "Permission denied (publickey)");
+  await refresh();
+  const failed = await seen();
+  expect(failed.published).toEqual({
+    state: "offline-stale",
+    reason: "Permission denied (publickey)",
+    reconnect: true,
+  });
+  expect(failed.view.authority).toEqual(failed.published!);
+  expect(failed.view.notice).toEqual({
+    state: "down",
+    title: "Can't reach Box",
+    detail: "Permission denied (publickey).",
+    short: "",
+    reconnect: true,
+    tryingNow: false,
+  });
+  expect(failed.cli).toMatchObject({
+    host_state: "offline-stale",
+    host_connection: {
+      reason: "Permission denied (publickey)",
+      reconnect: true,
+    },
+  });
+
+  // It comes back: connected in every view and the CLI, no reload.
+  world.reconnect("box", 2);
+  await refresh();
+  const back = await seen();
+  expect(back.view.hostState).not.toBe("reconnecting");
+  expect(back.view.authority).toBeUndefined();
+  expect(back.view.notice).toBeNull();
+  expect(back.view.actionable).toBe(true);
+  expect(back.cli.host_connection).toBeUndefined();
+  // Reading connection state is not a command: no history.
   expect(world.ledger.get().changes).toEqual([]);
 });
 
@@ -3661,6 +3938,9 @@ test("harnesses: World publishes each host's skills and MCP servers once; every 
   expect(await world.cli(["harnesses", "--connection", "box"])).toContain(
     "Claude Code (Installed · signed out): skills review-box; MCP servers docs (http, enabled)",
   );
+  expect(await world.cli(["harnesses", "--connection", "box"])).toContain(
+    "folders work",
+  );
   // A new generation inherits nothing: its host is read afresh.
   world.reconnect("tui", 2);
   for (const replica of replicas) await replica.refresh();
@@ -3732,18 +4012,25 @@ test("sections: World publishes each per-host building's section per host once; 
     const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
       groups: {
         key: string;
-        sections: { id: string; state: string; count: number | null }[];
+        sections: {
+          id: string;
+          state: string;
+          count: number | null;
+          connection_id: string;
+        }[];
       }[];
     };
     return listed.groups.flatMap((group) =>
       group.sections.map(
-        (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+        (section) =>
+          `${section.id} ${section.state} ${section.count ?? "-"} ${section.connection_id}`,
       ),
     );
   };
   const published = () =>
     every().map(
-      (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+      (section) =>
+        `${section.id} ${section.state} ${section.count ?? "-"} ${section.connection_id}`,
     );
   expect((await cliSections()).sort()).toEqual(published().sort());
   expect(published()).toHaveLength(8);
@@ -3841,10 +4128,14 @@ test("sections: each host's Library, Observatory and Apartments counts are its o
       }),
       async shelves(target) {
         return {
+          // The laptop's two runtimes run agents in different projects
+          // that share one file: its Library counts each file once (#1919).
           entries:
             target.connection_id === "box"
               ? [{ path: "notes/deploy notes.md" }]
-              : [{ path: "a.md" }, { path: "b.md" }, { path: "c.md" }],
+              : target.connection_id === "core"
+                ? [{ path: "b.md" }, { path: "c.md" }]
+                : [{ path: "a.md" }, { path: "b.md" }],
         };
       },
       usage: {
@@ -4090,15 +4381,57 @@ test("needs you: one set places each question and blocked agent alike in every v
     const office = projectWorldOffice(worldObject, 0);
     const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
       needs_you?: number;
+      asks?: { ask_id: string; connection_id?: string; pane_id?: string }[];
       groups: {
         runtimes: {
           connection_id: string;
           workspaces?: {
+            workspace_id: string;
+            needs_you?: number;
             tabs?: { panes: { pane_id: string; needs_you?: true }[] }[];
           }[];
         }[];
       }[];
+      town: {
+        buildings: {
+          key: string;
+          connection_ids: string[];
+          needs_you: number;
+          unreachable_rooms: number;
+        }[];
+      };
     };
+    // What needs you in each room and building, as `ls` publishes it for
+    // the views that read it (the Herdr app view's rooms and Town).
+    const rooms = Object.fromEntries(
+      listed.groups.flatMap((group) =>
+        group.runtimes.flatMap((runtime) =>
+          (runtime.workspaces ?? []).flatMap((room) =>
+            room.needs_you
+              ? [
+                  [
+                    `${runtime.connection_id}/${room.workspace_id}`,
+                    room.needs_you,
+                  ],
+                ]
+              : [],
+          ),
+        ),
+      ),
+    );
+    const buildings = listed.town.buildings.map((building) => ({
+      runtimes: building.connection_ids,
+      needs: building.needs_you,
+      unreachable: building.unreachable_rooms,
+      // The same count Desk's other hosts read from World's set.
+      published: building.connection_ids.reduce(
+        (sum, id) =>
+          sum +
+          (published.byConnection[id]?.asks ?? 0) +
+          (published.byConnection[id]?.blocked ?? 0),
+        0,
+      ),
+    }));
     const cliPanes = listed.groups.flatMap((group) =>
       group.runtimes.flatMap((runtime) =>
         (runtime.workspaces ?? []).flatMap((room) =>
@@ -4148,11 +4481,20 @@ test("needs you: one set places each question and blocked agent alike in every v
         marked: [...asksForWorld(asks, worldObject, published)].map(
           ([leaf, each]) => [where(leaf), each.id],
         ),
+        // `ls` lists every question it counts, where World placed it.
+        cli: Object.fromEntries(
+          (listed.asks ?? []).map((each) => [
+            each.ask_id,
+            each.connection_id ? `${each.connection_id}/${each.pane_id}` : null,
+          ]),
+        ),
       },
       blocked: items
         .filter((item) => item.kind === "needs")
         .map((item) => where(item.leaf?.id)),
       cli: cliPanes.sort(),
+      rooms,
+      buildings,
     };
   };
 
@@ -4187,9 +4529,15 @@ test("needs you: one set places each question and blocked agent alike in every v
       needsYou: { "q-placed": "tui/w1:p1", "q-bare": null },
       town: { "q-placed": "tui/w1:p1", "q-bare": null },
       marked: [["tui/w1:p1", "q-placed"]],
+      cli: { "q-placed": "tui/w1:p1", "q-bare": null },
     },
     blocked: ["box/w1:p1"],
     cli: ["box/w1:p1", "tui/w1:p1"],
+    rooms: { "tui/w1": 1, "box/w1": 1 },
+    buildings: [
+      { runtimes: ["tui", "core"], needs: 1, published: 1, unreachable: 0 },
+      { runtimes: ["box"], needs: 1, published: 1, unreachable: 0 },
+    ],
   });
 
   // Both hosts stop answering: World cannot tell what they do now. The
@@ -4213,8 +4561,18 @@ test("needs you: one set places each question and blocked agent alike in every v
     needsYou: { "q-placed": null, "q-bare": null },
     town: { "q-placed": null, "q-bare": null },
     marked: [],
+    cli: { "q-placed": null, "q-bare": null },
   });
   expect([away.blocked, away.cli]).toEqual([[], []]);
+  // Nothing is placed in a room World cannot reach, and each building says
+  // how many of its rooms it holds as World last saw them.
+  expect([away.rooms, away.buildings]).toEqual([
+    {},
+    [
+      { runtimes: ["tui", "core"], needs: 0, published: 0, unreachable: 1 },
+      { runtimes: ["box"], needs: 0, published: 0, unreachable: 1 },
+    ],
+  ]);
 
   // The laptop answers again under a new generation: a question asked on
   // the old one never moves to whatever now runs at that pane.
@@ -4224,6 +4582,46 @@ test("needs you: one set places each question and blocked agent alike in every v
   expect(back.asks.needsYou).toEqual({ "q-placed": null, "q-bare": null });
   expect(back.blocked).toEqual(["box/w1:p1"]);
   expect(back.count.cli).toBe(3);
+
+  // Two questions from the same pane count twice, and a blocked agent that
+  // also asked counts for both, in its room and building alike.
+  for (const [id, at] of [
+    ["q-again", 30],
+    ["q-twice", 40],
+  ] as const)
+    await ask(id, at, {
+      label: "terminal in w1:p1",
+      verified: true,
+      connection_id: "tui",
+      connection_generation: 2,
+      pane_id: "w1:p1",
+      terminal_id: "tui-w1",
+    });
+  await ask("q-box", 50, {
+    label: "claude in w1:p1",
+    verified: true,
+    connection_id: "box",
+    connection_generation: 1,
+    pane_id: "w1:p1",
+    terminal_id: "box-w1",
+  });
+  world.world.publishWorld();
+  const again = await everyView();
+  expect(again.count.cli).toBe(6);
+  expect(again.asks.cli).toEqual({
+    "q-placed": null,
+    "q-bare": null,
+    "q-again": "tui/w1:p1",
+    "q-twice": "tui/w1:p1",
+    "q-box": "box/w1:p1",
+  });
+  expect([again.rooms, again.buildings]).toEqual([
+    { "tui/w1": 2, "box/w1": 2 },
+    [
+      { runtimes: ["tui", "core"], needs: 2, published: 2, unreachable: 0 },
+      { runtimes: ["box"], needs: 2, published: 2, unreachable: 0 },
+    ],
+  ]);
 });
 
 /**
@@ -4999,6 +5397,33 @@ test("colours and looks: one published appearance shows alike in Town, Board and
     (agent) => agent.currentTerminalRef.connectionId === "tui",
   )!;
   expect(looks.tui).toEqual(townLookFor(tui.key));
+
+  // A host's building: the look and colour browser Town gives it are the ones
+  // `ls` names for the Herdr app's Town.
+  world.board.patch([
+    { op: "card.color", key: hostColorKey("tui"), color: "teal" },
+  ]);
+  world.boardChanged();
+  await replica.refresh();
+  const { hostGrouping, connections, appearance } = replica.get();
+  const town = createTownBuildings()(
+    projectWorldOffice(readWorldObject(connections), 0),
+    hostGrouping!,
+  );
+  const roofs = townPlaceColors(town, appearance!.colours).hosts;
+  const { town: listed } = JSON.parse(await world.cli(["ls", "--json"])).result;
+  expect(
+    listed.buildings.map((one: { colour: unknown }) => one.colour),
+  ).toEqual(expect.arrayContaining(["teal", null]));
+  for (const building of listed.buildings) {
+    const host = town.hosts.find(
+      (one) => one.connectionId === building.connection_ids[0],
+    )!;
+    expect([building.theme, building.colour]).toEqual([
+      host.deterministicSkin.themeIndex,
+      roofs.get(host.key) ?? null,
+    ]);
+  }
   expect(world.writes).toEqual([]);
 });
 
@@ -5275,6 +5700,150 @@ test("one agent: Town, Desk, Board and the CLI show the same record per agent ID
   }
   expect(world.writes).toEqual([]);
   store.close();
+});
+
+// Shared files (#1837): an agent's share is saved on its World agent and
+// published once as `shares`; Chat in every browser (the Inspector in Town,
+// Desk and Board) and the CLI's `share ls` read the same records.
+test("shares: each agent's shares show alike in every browser's Chat and the CLI; a busy agent never pushes out a quiet one's", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const files = mkdtempSync(join(tmpdir(), "world-shares-"));
+  const late: { api?: ReturnType<typeof sharesFeature.create>["api"] } = {};
+  const world = service(
+    { ...twoMachines, harness: harnessSessionFixtures[0]! },
+    store.port,
+    undefined,
+    undefined,
+    undefined,
+    () => late.api?.published() ?? [],
+  );
+  await world.reply();
+  await store.settled();
+  const reply = (await world.reply()) as {
+    agents?: {
+      agent_id: string;
+      seat: { connection_id: string; terminal_id: string } | null;
+    }[];
+  };
+  // The agents on this computer's Herdr TUI and local herdr-core share.
+  const agent = reply.agents!.find((one) => one.seat?.connection_id === "tui")!;
+  const quiet = reply.agents!.find(
+    (one) => one.seat?.connection_id === "core",
+  )!;
+  const lease = (runtime: object) => ({
+    generation: 1,
+    isCurrent: () => true,
+    runtime,
+  });
+  const local = {
+    has: (id: string) => id === "tui",
+    readyRuntimeLease: () => lease({ sshHost: () => undefined }),
+  };
+  const core = {
+    has: (id: string) => id === "core",
+    readyRuntimeLease: () => lease({ local: true }),
+  };
+  let moment = 1_000;
+  const sharesApi = (late.api = sharesFeature.create(
+    testFeatureKernel({
+      storage: { agents: store.port } as unknown as FeatureKernel["storage"],
+      connections: () => local as never,
+      core: () => core as never,
+      config: { host: "127.0.0.1", port: 8787 } as FeatureKernel["config"],
+      // Each read a millisecond later: every share has its own time.
+      clock: { now: () => (moment += 1), monotonic: () => moment },
+    }),
+    (() => ({ list: async () => ({ artefacts: [] }) })) as never,
+  ).api);
+  const actorOf = (seat: { connection_id: string; terminal_id: string }) => ({
+    label: "claude",
+    verified: true,
+    connection_id: seat.connection_id,
+    connection_generation: 1,
+    terminal_id: seat.terminal_id,
+  });
+  const actor = actorOf(agent.seat!);
+  const quietActor = actorOf(quiet.seat!);
+  const shot = join(files, "shot.png");
+  writeFileSync(shot, "png");
+  // The quiet agent shares once, first; the busy one then fills its limit.
+  const quietShare = (await sharesApi.share(quietActor, [shot], null))
+    .shares[0]!;
+  const { shares } = await sharesApi.share(actor, [shot], "Before vs after");
+  const busy = Array.from({ length: AGENT_SHARE_LIMIT - 1 }, (_, i) => {
+    const path = join(files, `busy-${i}.txt`);
+    writeFileSync(path, String(i));
+    return path;
+  });
+  for (let i = 0; i < busy.length; i += SHARE_FILES_LIMIT)
+    await sharesApi.share(actor, busy.slice(i, i + SHARE_FILES_LIMIT), null);
+  // At its limit of live records, the busy agent is refused, plainly.
+  await expect(sharesApi.share(actor, [shot], null)).rejects.toThrow(
+    `already has ${AGENT_SHARE_LIMIT} shared files`,
+  );
+  const replicas = [browser(world.reply), browser(world.reply)];
+  for (const replica of replicas) await replica.refresh();
+  // Each browser's Chat for each agent on the TUI: only the sharer's.
+  const chats = replicas.map((replica) => {
+    const state = replica.get();
+    const panes =
+      state.connections.find((one) => one.connectionId === "tui")?.snapshot
+        ?.panes ?? [];
+    return Object.fromEntries(
+      panes
+        .filter((pane) => pane.agent_id)
+        .map((pane) => [
+          pane.agent_id,
+          agentShares(state.shares, agentAt(state, "tui", pane.pane_id)).map(
+            (share) => `${share.name} ${share.kind} ${share.caption}`,
+          ),
+        ]),
+    );
+  });
+  expect(chats[0]![agent.agent_id]).toHaveLength(AGENT_SHARE_LIMIT);
+  expect(chats[0]![agent.agent_id]!.at(-1)).toBe(
+    "shot.png image Before vs after",
+  );
+  expect(chats[1]).toEqual(chats[0]);
+  // The quiet agent's one share is still in its Chat in every browser.
+  const quietChat = replicas.map((replica) => {
+    const state = replica.get();
+    const pane = state.connections
+      .find((one) => one.connectionId === "core")
+      ?.snapshot?.panes.find((one) => one.agent_id === quiet.agent_id);
+    return agentShares(state.shares, agentAt(state, "core", pane?.pane_id)).map(
+      (share) => share.id,
+    );
+  });
+  expect(quietChat).toEqual([[quietShare.id], [quietShare.id]]);
+  // No published record carries a path.
+  expect(JSON.stringify(replicas[0]!.get().shares)).not.toContain(files);
+  // The CLI's share ls lists the same records for each agent as Chat.
+  const ls = async (who: typeof actor) =>
+    (
+      (await sharesCli[0]!.handlers["share ls"]!({
+        params: {},
+        actor: who,
+        get: (() => sharesApi) as never,
+        recheck: () => {},
+      })) as { shares: { id: string; agent_id: string; state: string }[] }
+    ).shares;
+  const chatIds = (id: string) =>
+    agentShares(replicas[0]!.get().shares, id).map((share) => share.id);
+  const busyListed = await ls(actor);
+  expect(busyListed.map((one) => one.id)).toEqual(chatIds(agent.agent_id));
+  expect(busyListed.at(-1)).toMatchObject({
+    id: shares[0]!.id,
+    agent_id: agent.agent_id,
+    state: "shared",
+  });
+  expect((await ls(quietActor)).map((one) => [one.id, one.state])).toEqual([
+    [quietShare.id, "shared"],
+  ]);
+  expect(world.writes).toEqual([]);
+  store.close();
+  rmSync(files, { recursive: true, force: true });
 });
 
 // Conversations (world-agent-identity 2.1–2.3): neither runtime reports a
@@ -6673,6 +7242,120 @@ test("one harness look: Apartments, the Observatory closed and open, the lens an
   );
 });
 
+// Partly priced usage (#1918): one model missing from the price list leaves
+// the priced dollars standing, marked "some models unpriced". Town's city
+// and host boards and `herdr-world usage` read the one usage read and say
+// the same dollars with the same note; none of them hides the dollars or
+// prints them as the whole. The Board's host line is the host board's text
+// (boardTotalText, asserted in web/src/world/town/townExpenses.test.ts).
+test("partly priced usage: Town's boards and the CLI's usage say the same priced dollars and that some models are unpriced", async () => {
+  const { usageFixture } = await import(
+    "../../../web/src/world/testing/usageFixture"
+  );
+  const { townCityExpenses, townHostExpenses, townCostText, townUsd } =
+    await import("../../../web/src/world/town/townExpenses");
+  const { USAGE_UNPRICED_NOTE } = await import("../../../shared/usagePrices");
+  const { WorldUsageAnalyticsService } = await import("../usage/analytics");
+  const { UsageActivity } = await import("../usage/activity");
+  const world = service(twoMachines);
+  const reply = (await world.reply()) as WorldSnapshotResult;
+  const usage = usageFixture({
+    rows: [
+      { connection: "tui", workspace: "alpha", input: 10_000 },
+      {
+        connection: "tui",
+        workspace: "alpha",
+        model: "example-unlisted",
+        input: 10_000,
+      },
+    ],
+    sources: [{ connection: "tui", state: "available" }],
+  });
+  const now = usage.observed_at;
+  const priced = usage.entities.find(
+    (entity) => entity.estimated_cost_usd !== null,
+  )!.estimated_cost_usd!;
+  expect(priced).toBeGreaterThan(0);
+  const tokens = usage.total.total_tokens;
+  // The whole read, and one whose detail rows the transport clipped: the
+  // priced row is gone, the retained summary still counts it.
+  const clipped = {
+    ...usage,
+    entities: usage.entities.filter((e) => e.estimated_cost_usd === null),
+    details_truncated: true,
+  };
+  for (const read of [usage, clipped]) {
+    const analytics = new WorldUsageAnalyticsService({
+      usage: async () => read,
+      topology: async () => reply,
+      sources: async () => ({
+        observedAt: now,
+        refreshing: false,
+        sources: [],
+        links: [],
+        actions: [],
+        items: [],
+      }),
+      activity: new UsageActivity(),
+      project: async () => null,
+      current: () => true,
+    });
+    // `herdr-world usage`, for the city and for the host Town's board shows.
+    for (const args of [
+      [],
+      [
+        "--connection",
+        "tui",
+        "--generation",
+        String(
+          read.rollups.find((r) => r.level === "host")!.connection_generation,
+        ),
+      ],
+    ]) {
+      const out: string[] = [];
+      await runWorldCommand(
+        "usage",
+        args,
+        {
+          version: "0.0.0-test",
+          runtime: { env: {} },
+          log: (line: string) => out.push(line),
+          error: (line: string) => out.push(line),
+        } as unknown as CliContext,
+        async (_command, params) => ({
+          ok: true,
+          result: await analytics.get(params as Record<string, unknown>),
+        }),
+        true,
+      );
+      const total = out
+        .join("\n")
+        .split("\n")
+        .find((line) => line.startsWith("Total: "));
+      const cli = /tokens (\d+), estimated USD ([\d.]+) \(([^)]+)\)/.exec(
+        total ?? "",
+      );
+      if (!cli)
+        throw new Error(`no partly priced CLI total in ${out.join("\n")}`);
+      expect(Number(cli[1])).toBe(tokens);
+      expect(Number(cli[2])).toBeCloseTo(priced, 4);
+      expect(cli[3]).toBe(USAGE_UNPRICED_NOTE);
+      expect(townUsd(Number(cli[2]))).toBe(townUsd(priced));
+    }
+
+    const state = { status: "ready", snapshot: read, receivedAt: now } as const;
+    const city = townCityExpenses(state);
+    const host = townHostExpenses(state, "tui");
+    if (city.status !== "ready" || host.status !== "ready")
+      throw new Error("expected Town's figures");
+    const want = `${townUsd(priced)} est., ${USAGE_UNPRICED_NOTE}`;
+    expect(city.total.tokens).toBe(tokens);
+    expect(host.total.tokens).toBe(tokens);
+    expect(townCostText(city.total)).toBe(want);
+    expect(townCostText(host.total)).toBe(want);
+  }
+});
+
 // The Observatory's at-work count (#1691): World counts each harness's
 // agents at work once, from the status it publishes (shared/agentStatus.ts
 // `publishedAtWork`). The closed Observatory's lights, its open limit boards
@@ -6969,7 +7652,8 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
             nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }],
           },
         }),
-        node(2, { isDraft: true }),
+        // The newest open pull request: its project comes first (#1803).
+        node(2, { isDraft: true, updatedAt: "2026-01-02T00:00:00Z" }),
       ],
     },
     reviewing: {
@@ -7040,7 +7724,14 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
       floor: Object.fromEntries(
         floor.bays.map((bay) => [bay.bay, bay.matching.map((p) => p.number)]),
       ),
-      shipyard: [...openPullRequestsByRepo(snapshot.items)],
+      // World's published project order, as each browser decoded it.
+      projects: snapshot.pullRequestProjects,
+      // The warehouse's storeys: World's published order, newest first.
+      storeys: townWarehouseStoreys(
+        office.parcels,
+        TOWN_WAREHOUSE_NO_FILTER,
+        (snapshot.pullRequestProjects ?? []).map((project) => project.repo),
+      ).map((storey) => storey.repo),
     };
   };
   const first = (await browsers()).map(views);
@@ -7065,10 +7756,15 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
     ready: [],
   });
   expect(view!.sign).toMatchObject({ failing: 1, draft: 1, ready: 0 });
-  expect(view!.shipyard).toEqual([
-    ["example-org/widgets", 3],
-    ["example-org/docs", 1],
+  // The service publishes the order once; no browser derives it.
+  expect(
+    JSON.parse(JSON.stringify(sources.current())).pullRequestProjects,
+  ).toEqual(view!.projects);
+  expect(view!.projects).toEqual([
+    { repo: "example-org/widgets", open: 3 },
+    { repo: "example-org/docs", open: 1 },
   ]);
+  expect(view!.storeys).toEqual(["example-org/widgets", "example-org/docs"]);
 
   // A failed refresh: every pull request waits, unknown, in every view.
   fail = true;
@@ -7080,4 +7776,191 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
   );
   expect(failed[0]!.floor.waiting).toHaveLength(4);
   expect(failed[0]!.sign).toMatchObject({ unknown: 4, failing: 0, ready: 0 });
+});
+
+// usage-price-list (#1890): World prices usage once. The price status it
+// publishes (`usage_prices`) is what City hall's expenses board, Settings →
+// Usage prices (both read the browser replica) and `herdr-world usage` say;
+// your own rates and the daily download change through World's setting
+// command, and a failed download reaches every view with the kept list.
+test("usage prices: City hall, Settings and the CLI's usage say World's one price list", async () => {
+  const { UsagePriceBook } = await import("../usage/price-book");
+  const { WorldUsageAnalyticsService } = await import("../usage/analytics");
+  const { UsageActivity } = await import("../usage/activity");
+  const { townPriceCaveat } = await import(
+    "../../../web/src/world/town/townExpenses"
+  );
+  const { usagePriceText } = await import("../../../shared/usagePrices");
+  type Book = InstanceType<typeof UsagePriceBook>;
+  // Filled in once the service exists (it reads its settings file).
+  const made: { book?: Book } = {};
+  const heard: (() => void)[] = [];
+  const world = service(twoMachines, undefined, undefined, undefined, {
+    usage: {
+      lastLimits: () => null,
+      onLimits: () => () => {},
+      prices: {
+        status: () =>
+          made.book ? made.book.status() : Promise.reject(new Error("not yet")),
+        onChange(listener) {
+          heard.push(listener);
+          return () => {};
+        },
+      },
+    },
+  });
+  const tasks: (() => void)[] = [];
+  const requests: string[] = [];
+  const pricesDir = mkdtempSync(join(tmpdir(), "world-prices-"));
+  const rates = (input: number) => ({
+    input,
+    output: input * 5,
+    cache_read: input / 10,
+    cache_write: input * 1.25,
+  });
+  const book = new UsagePriceBook({
+    settings: world.settings,
+    clock: { now: () => Date.UTC(2026, 11, 20), monotonic: () => 0 } as never,
+    scheduler: {
+      schedule(run: () => void) {
+        tasks.push(run);
+        return { cancel() {} };
+      },
+    } as never,
+    path: join(pricesDir, "usage-prices.json"),
+    // The download fails: no network in this World.
+    fetch: async (url) => {
+      requests.push(url);
+      throw new Error("offline");
+    },
+    builtin: {
+      version: "builtin-2026-12-01",
+      date: "2026-12-01",
+      models: { "claude-test-1": rates(3) },
+    },
+  });
+  made.book = book;
+  book.onChange(() => {
+    for (const listener of heard) listener();
+  });
+  world.world.publishWorld();
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const cliPrices = async () => {
+    const status = (await book!.current()).status;
+    const analytics = new WorldUsageAnalyticsService({
+      usage: async () =>
+        ({
+          version: 1,
+          incarnation: "usage-prices-cross-view",
+          observed_at: 1,
+          window: { kind: "today", from: 0, until: 1 },
+          retention_days: 7,
+          truncated: false,
+          entities: [],
+          sources: [],
+          limits: [],
+          prices: status,
+        }) as unknown as WorldUsageSnapshot,
+      topology: async () => (await world.reply()) as WorldSnapshotResult,
+      sources: async () => ({
+        observedAt: 1,
+        refreshing: false,
+        sources: [],
+        links: [],
+        actions: [],
+        items: [],
+      }),
+      activity: new UsageActivity(),
+      project: async () => null,
+      current: () => true,
+    });
+    const data = await analytics.get({});
+    const out: string[] = [];
+    await runWorldCommand(
+      "usage",
+      [],
+      {
+        version: "0.0.0-test",
+        runtime: { env: {} },
+        log: (line: string) => out.push(line),
+        error: (line: string) => out.push(line),
+      } as unknown as CliContext,
+      async () => ({ ok: true, result: data }),
+      true,
+    );
+    return out
+      .join("\n")
+      .split("\n")
+      .filter((line) => /^(Prices|Estimated USD): /.test(line));
+  };
+  /** What every view says: each browser's City hall and Settings, and the CLI. */
+  const agree = async (want: string) => {
+    for (const replica of replicas) await replica.refresh();
+    const published = ((await world.reply()) as { usage_prices?: unknown })
+      .usage_prices;
+    for (const replica of replicas) {
+      const status = replica.get().usagePrices!;
+      expect(status).toEqual(published as typeof status);
+      // Settings → Usage prices shows this line; City hall explains with it.
+      expect(usagePriceText(status)).toBe(want);
+      expect(townPriceCaveat(status).explain.startsWith(`${want}. `)).toBe(
+        true,
+      );
+    }
+    const cli = await cliPrices();
+    expect(cli[0]).toBe(`Prices: ${want}`);
+    expect(cli[1]).toContain("what this use would cost at API prices");
+  };
+
+  // A fresh World: the built-in list, no download asked for.
+  await agree("Built-in price list from 2026-12-01");
+  expect(requests).toEqual([]);
+
+  // Your own rate, set once through World, shows in every view.
+  const own = { models: { "claude-test-1": rates(9) } };
+  expect(
+    await world.world.settingCommands.submit({
+      id: "price-1",
+      entity: { kind: "setting", key: "usagePriceRates" },
+      field: "value",
+      expected: null,
+      value: own,
+    }),
+  ).toMatchObject({ state: "stored" });
+  await agree("Built-in price list from 2026-12-01 · 1 own rate");
+  for (const replica of replicas)
+    expect(replica.get().usagePrices?.own).toEqual({
+      count: 1,
+      from: "settings",
+      models: own.models,
+    });
+
+  // The daily download switched on fails: every view keeps the list and
+  // says why and when.
+  await world.world.settingCommands.submit({
+    id: "price-2",
+    entity: { kind: "setting", key: "usagePriceRefresh" },
+    field: "value",
+    expected: null,
+    value: "on",
+  });
+  await agree("Built-in price list from 2026-12-01 · 1 own rate");
+  const downloaded = new Promise<void>((done) => book!.onChange(done));
+  tasks.shift()!();
+  await downloaded;
+  await agree(
+    "Built-in price list from 2026-12-01 · 1 own rate. Last download failed on 2026-12-20 (could not reach the price list); the list from 2026-12-01 is kept",
+  );
+  expect(requests).toEqual([
+    "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+  ]);
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary).sort()).toEqual([
+    "Daily price download on",
+    "Own prices (1 model)",
+  ]);
+  await book.close();
+  rmSync(pricesDir, { recursive: true, force: true });
 });

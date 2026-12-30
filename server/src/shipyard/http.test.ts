@@ -10,16 +10,32 @@ import { githubFixture } from "./testing/fixture";
 
 function setup() {
   const fixture = githubFixture();
+  const reads: (boolean | undefined)[] = [];
   const service = new ShipyardService({
     run: fixture.run,
     source: () => ({ enabled: true, generation: 0 }),
-    projects: async () => ({ projects: [], pending: 0, omitted: 0 }),
+    projects: async (retry) => {
+      reads.push(retry);
+      return { projects: [], pending: 0, omitted: 0 };
+    },
     instances: () => ({ items: [], complete: true, detail: null }),
   });
-  return { fixture, service, http: createShipyardHttp(service) };
+  return { reads, fixture, service, http: createShipyardHttp(service) };
 }
 const request = (suffix = "", init?: RequestInit) =>
   new Request(`http://localhost${SHIPYARD_PATH}${suffix}`, init);
+
+test("refreshing the catalog reads unresolved folders again", async () => {
+  const { reads, http } = setup();
+  await http(request(), SHIPYARD_PATH);
+  const again = await http(
+    request("/refresh", { method: "POST" }),
+    `${SHIPYARD_PATH}/refresh`,
+  );
+  expect(again!.status).toBe(200);
+  expect((await again!.json()).projects).toEqual([]);
+  expect(reads).toEqual([false, true]);
+});
 
 test("catalog, pipeline and refresh expose the shared contract and no-store", async () => {
   const { service, http } = setup();
@@ -49,12 +65,6 @@ test("invalid repositories, extra input, methods and mutations refuse before gh"
     "?repo=a/b&create=true",
   ])
     expect((await http(request(suffix), SHIPYARD_PATH))!.status).toBe(400);
-  expect(
-    (await http(
-      request("/refresh", { method: "POST" }),
-      `${SHIPYARD_PATH}/refresh`,
-    ))!.status,
-  ).toBe(400);
   expect(
     (await http(
       request("/refresh?repo=a/b", { method: "POST", body: "{}" }),

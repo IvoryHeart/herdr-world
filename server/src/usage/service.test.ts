@@ -135,15 +135,18 @@ function setup(
         })),
       }) as unknown as WorldSnapshotResult,
     prices: async () => ({
-      version: "synthetic-v1",
-      models: {
-        "synthetic-model": {
-          input: 2,
-          cache_read: 1,
-          cache_write: 3,
-          output: 4,
+      table: parseUsagePrices({
+        version: "synthetic-v1",
+        models: {
+          "synthetic-model": {
+            input: 2,
+            cache_read: 1,
+            cache_write: 3,
+            output: 4,
+          },
         },
-      },
+      }),
+      status: null,
     }),
     telemetry: async () => ({
       ...emptyOfficeObservability(),
@@ -966,7 +969,7 @@ test("an unreadable status line reading keeps the last Claude numbers stale thro
     ...(await collectHarnessUsage({ now: at }, createUsageProjection, {
       fs: denying,
       home,
-      env: { CLAUDE_CONFIG_DIR: join(home, "claude") },
+      env: { CLAUDE_CONFIG_DIR: join(home, ".claude") },
       join,
       hash: usageDigest,
     })),
@@ -1027,7 +1030,13 @@ test("busy multi-host windows keep all collected totals beyond the detail budget
     expect(snapshot.unattributed.total_tokens).toBe(
       snapshot.total.total_tokens - 40,
     );
-    expect(snapshot.total.estimated_cost_usd).toBeNull();
+    // Some rows are unpriced: the total is the priced rows' subtotal and
+    // counts the unpriced ones, so every view can say it is partial (#1918).
+    expect(snapshot.total.unpriced_records).toBeGreaterThan(0);
+    expect(snapshot.total.unpriced_records).toBeLessThan(
+      snapshot.total.records,
+    );
+    expect(snapshot.total.estimated_cost_usd).toBeGreaterThan(0);
     expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeLessThanOrEqual(
       768 * 1024,
     );
@@ -1488,6 +1497,41 @@ test("a Codex login kept where World does not read it is unsupported with its re
       source: "codex-session-log",
       reason: null,
     });
+  } finally {
+    await s.service.close();
+  }
+});
+
+test("one sign-in refusal stales only its own configuration", async () => {
+  const s = setup();
+  const work = { key: "a".repeat(12), label: "work" },
+    personal = { key: "b".repeat(12), label: "personal" };
+  const data = value();
+  data.accounts = [
+    { harness: "claude", state: "sign-in", folder: work },
+    { harness: "claude", state: "none", folder: personal },
+  ];
+  data.limits = [work, personal].map((folder, i) => ({
+    harness: "claude",
+    folder,
+    at: at - 1000,
+    source: "claude-status-line",
+    windows: [
+      { window_minutes: 300, used_percent: 20 + i, resets_at: at + 3600000 },
+    ],
+  }));
+  s.data(data);
+  try {
+    const rows = (await s.service.get()).limits.filter(
+      (l) => l.harness === "claude",
+    );
+    expect(
+      rows.map((l) => [l.folder?.label, l.state, l.needs_sign_in]),
+    ).toEqual([
+      ["work", "stale", true],
+      ["personal", "available", false],
+    ]);
+    expect(s.asked()).toHaveLength(1);
   } finally {
     await s.service.close();
   }

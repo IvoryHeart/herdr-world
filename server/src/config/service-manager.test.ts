@@ -176,6 +176,7 @@ describe("service commands", () => {
       },
       getLanIPs: () => ["192.0.2.23"],
       log: (message) => logs.push(message),
+      interactive: true,
     });
 
     expect(code).toBe(0);
@@ -223,6 +224,54 @@ describe("service commands", () => {
     expect(logs.join("\n")).toContain(
       `LAN: http://192.0.2.23:8787/?token=${token}`,
     );
+  });
+
+  test("refuses a systemd install while another program holds World's port", () => {
+    if (process.platform === "win32") return;
+    const runtime = {
+      platform: "linux" as const,
+      homeDir: tempHome(),
+      execPath: "/opt/herdr-world-test/bin/herdr-world",
+      argv: ["/opt/herdr-world-test/bin/herdr-world", "service", "install"],
+      uid: 1000,
+    };
+    for (const worldActive of [false, true]) {
+      const commands: string[] = [];
+      const logs: string[] = [];
+      const errors: string[] = [];
+      const checked: string[] = [];
+      const code = runServiceCommand(["service", "install"], {
+        runtime,
+        runCommand: (argv) => {
+          commands.push(argv.slice(2).join(" "));
+          return argv.includes("is-active") && !worldActive ? 3 : 0;
+        },
+        checkListener: (host, port) => {
+          checked.push(`${host}:${port}`);
+          throw new Error(
+            `Cannot listen on ${host}:${port}: another process is already using this port`,
+          );
+        },
+        getLanIPs: () => [],
+        log: (message) => logs.push(message),
+        error: (message) => errors.push(message),
+        interactive: false,
+      });
+      if (worldActive) {
+        // World's own service holds the port; the restart replaces it.
+        expect(code).toBe(0);
+        expect(checked).toEqual([]);
+        expect(commands.at(-1)).toBe("restart herdr-world.service");
+        continue;
+      }
+      expect(code).toBe(1);
+      expect(checked).toEqual(["0.0.0.0:8787"]);
+      expect(commands).toEqual(["is-active --quiet herdr-world.service"]);
+      expect(logs.join("\n")).not.toContain("Open:");
+      expect(errors[0]).toBe(
+        "herdr-world service: Cannot listen on 0.0.0.0:8787: another process is already using this port",
+      );
+    }
   });
 
   test("creates the login token in the service's own data folder", () => {
@@ -543,6 +592,99 @@ describe("service commands", () => {
     expect(readFileSync(definitionPath, "utf8")).toContain("/custom/wrapper");
     expect(errors.join("\n")).toContain("rerun with --force");
   });
+
+  test("an install without a terminal never logs the login token", () => {
+    if (process.platform === "win32") return;
+    // launchd, systemd, Homebrew and a self-repair send stdout to log files.
+    for (const runtime of [
+      { platform: "linux" },
+      { platform: "darwin", uid: 501 },
+    ]) {
+      const homeDir = tempHome();
+      const configPath = join(
+        homeDir,
+        ".config",
+        "herdr-world",
+        "herdr-world.env",
+      );
+      mkdirSync(dirname(configPath), { recursive: true });
+      writeFileSync(configPath, "HOST=0.0.0.0\n", { mode: 0o600 });
+      const logs: string[] = [];
+      const code = runServiceCommand(["service", "install"], {
+        runtime: {
+          ...runtime,
+          homeDir,
+          execPath: "/opt/herdr-world-test/bin/herdr-world",
+          argv: ["/opt/herdr-world-test/bin/herdr-world", "service", "install"],
+        },
+        runCommand: (argv) => (argv[1] === "print" ? 1 : 0),
+        getLanIPs: () => ["192.0.2.23", "192.0.2.24"],
+        log: (message) => logs.push(message),
+        interactive: false,
+      });
+
+      expect(code).toBe(0);
+      const tokenPath = join(homeDir, ".config", "herdr-world", "auth-token");
+      const token = readFileSync(tokenPath, "utf8").trim();
+      const output = logs.join("\n");
+      expect(token).toMatch(/^[a-f0-9]{64}$/);
+      expect(output).not.toContain(token);
+      expect(output).not.toContain("Login token:");
+      expect(output).not.toContain("token=");
+      expect(output).toContain(`Token file: ${tokenPath}`);
+      expect(output).toContain("Open: http://localhost:8787\n");
+      expect(logs).toContain("LAN: http://192.0.2.23:8787");
+      expect(logs).toContain("LAN: http://192.0.2.24:8787");
+      expect(logs).toContain(
+        "Run `herdr-world url` in a terminal for a link that signs in.",
+      );
+    }
+  });
+
+  for (const existing of [false, true]) {
+    test(`prepares ${existing ? "existing" : "new"} launchd logs owner-only before bootstrap`, () => {
+      if (process.platform === "win32") return;
+      const homeDir = tempHome();
+      const paths = resolveServicePaths("launchd", homeDir);
+      const logPaths = [paths.stdoutLog!, paths.stderrLog!];
+      if (existing) {
+        for (const path of logPaths) {
+          mkdirSync(dirname(path), { recursive: true });
+          writeFileSync(path, "previous service output\n");
+          chmodSync(path, 0o644);
+        }
+      }
+      let bootstrapped = false;
+      const code = runServiceCommand(["service", "install"], {
+        runtime: {
+          platform: "darwin",
+          homeDir,
+          execPath: "/opt/herdr-world-test/bin/herdr-world",
+          argv: ["/opt/herdr-world-test/bin/herdr-world"],
+          uid: 1000,
+        },
+        runCommand: (argv) => {
+          if (argv[1] === "bootstrap") {
+            for (const path of logPaths) {
+              expect(statSync(path).mode & 0o777).toBe(0o600);
+              expect(readFileSync(path, "utf8")).toBe(
+                existing ? "previous service output\n" : "",
+              );
+            }
+            bootstrapped = true;
+          }
+          return argv[1] === "print" ? 1 : 0;
+        },
+        getLanIPs: () => [],
+        interactive: false,
+        log: () => undefined,
+        error: () => undefined,
+      });
+
+      expect(code).toBe(0);
+      expect(bootstrapped).toBe(true);
+    });
+  }
 
   test("validates launchd identity before writing service files", () => {
     const homeDir = tempHome();

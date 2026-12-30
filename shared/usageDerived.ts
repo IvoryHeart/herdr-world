@@ -24,6 +24,7 @@ import type {
   WorldUsageAnalyticsRead,
 } from "./usageAnalytics";
 import { harnessName } from "./harnessLabels";
+import { USAGE_UNPRICED_NOTE } from "./usagePrices";
 import { usageRunsAtOnce } from "./usageAtOnce";
 import { usageReadsTokens } from "./usageHarnesses";
 import {
@@ -134,13 +135,16 @@ const money = (value: number) =>
 
 /**
  * Cost the harness reported, else World's estimate from list prices, said
- * as one ("est. $4.20"); "unknown" when neither was read, never $0.
+ * as one ("est. $4.20", with "some models unpriced" when it leaves rows
+ * out); "unknown" when neither was read, never $0.
  */
 export function usageCostText(metrics: UsageAnalyticsMetrics) {
   if (metrics.reported_cost_usd.value !== null)
     return `${usageMetricText(metrics.reported_cost_usd, money)} reported`;
   if (metrics.estimated_cost_usd.value !== null)
-    return `est. ${usageMetricText(metrics.estimated_cost_usd, money)}`;
+    return `est. ${usageMetricText(metrics.estimated_cost_usd, money)}${
+      metrics.unpriced_records ? `, ${USAGE_UNPRICED_NOTE}` : ""
+    }`;
   return "unknown";
 }
 
@@ -233,6 +237,7 @@ export function usagePaces(
       connection_id: limit.connection_id,
       connection_generation: limit.connection_generation,
       harness: limit.harness,
+      ...(limit.folder ? { folder: limit.folder } : {}),
       observed_at: seen,
     };
     if (limit.reached) {
@@ -872,7 +877,10 @@ export function usageSumRows(
   rows: readonly UsageAnalyticsMetrics[],
 ): UsageAnalyticsMetrics {
   const of = (
-    key: Exclude<keyof UsageAnalyticsMetrics, "tokens" | "observed_ms">,
+    key: Exclude<
+      keyof UsageAnalyticsMetrics,
+      "tokens" | "observed_ms" | "unpriced_records"
+    >,
   ) => usageSumMetric(rows.map((row) => row[key]));
   return {
     active_ms: of("active_ms"),
@@ -882,6 +890,10 @@ export function usageSumRows(
     total_tokens: of("total_tokens"),
     reported_cost_usd: of("reported_cost_usd"),
     estimated_cost_usd: of("estimated_cost_usd"),
+    unpriced_records: rows.reduce(
+      (t, row) => t + (row.unpriced_records ?? 0),
+      0,
+    ),
     prs_opened: of("prs_opened"),
     prs_merged: of("prs_merged"),
   };

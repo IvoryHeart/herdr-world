@@ -1,12 +1,21 @@
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
+import { clock } from "../clock";
 import { store } from "../store";
 import type { Notice, UpdateInfo } from "../store/types";
 import { BinToastWhen } from "../world/bin/BinToastWhen";
 import { CloseButton } from "./CloseButton";
-import { NoticeDetail, ToastMark } from "./NoticeContent";
+import {
+  NoticeDetail,
+  loadNoticePlainDetail,
+  ToastMark,
+} from "./NoticeContent";
 import { StaleBuildToast, useStaleBuild } from "./StaleBuildToast";
 import { Toast } from "./Toast";
 import { UpdateToast } from "./UpdateToast";
+
+/** Long enough for the first frame, which loads nothing else on its account. */
+const PRELOAD_DELAY_MS = 4000;
 
 /** The application's toast stack: update, newer build and the current notice. */
 export function AppToasts({
@@ -25,6 +34,15 @@ export function AppToasts({
   onNoticeAction: (notice: Notice) => void;
 }) {
   const staleBuild = useStaleBuild(status);
+  // Fetched a little after start, once the first view has drawn, so a first
+  // detailed notice shows its plain words at once instead of its raw text.
+  useEffect(() => {
+    const timer = clock.setTimeout(
+      () => void loadNoticePlainDetail(),
+      PRELOAD_DELAY_MS,
+    );
+    return () => clock.clearTimeout(timer);
+  }, []);
   if (!updateInfo?.update_available && !notice && !staleBuild) return null;
   return createPortal(
     <div className="toast-viewport" aria-live="polite">

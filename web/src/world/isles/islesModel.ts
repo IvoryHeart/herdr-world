@@ -90,9 +90,7 @@ type IslesSpan = "whole" | "building" | "broken";
 
 /** A window: its desk's most urgent mark, a working screen, or dark. */
 export type IslesWindow =
-  | (typeof AGENT_URGENCY_ORDER)[number]
-  | "working"
-  | null;
+  (typeof AGENT_URGENCY_ORDER)[number] | "working" | null;
 
 export type IslesPlotLook = {
   key: string;
@@ -126,10 +124,7 @@ type IslesUnitLook = {
 
 /** The mark over an agent (Town's): its urgency, unknown, quiet or none. */
 export type IslesMark =
-  | (typeof AGENT_URGENCY_ORDER)[number]
-  | "unknown"
-  | "quiet"
-  | null;
+  (typeof AGENT_URGENCY_ORDER)[number] | "unknown" | "quiet" | null;
 
 export type IslesAgent = {
   key: string;

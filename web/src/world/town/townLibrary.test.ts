@@ -72,6 +72,21 @@ test("the sign counts files, stale files and shared shelves over its hosts", asy
   expect(townLibrarySignText(townLibraryCounts())).toBe(
     "4 files · 1 stale · 2 shared · 10 made",
   );
+  // Once World has counted the Library's sections (each machine's file
+  // once over all its runtimes, #1919), the sign's files are World's.
+  expect(
+    townLibrarySignText(
+      townLibraryCounts([
+        { count: 3, state: "live" },
+        { count: 1, state: "unavailable" },
+        { count: 9, state: "offline" },
+        { count: null, state: "reading" },
+      ]),
+    ),
+  ).toBe("4 files · 1 stale · 2 shared · 10 made");
+  expect(
+    townLibrarySignText(townLibraryCounts([{ count: 3, state: "live" }])),
+  ).toBe("3 files · 1 stale · 2 shared · 10 made");
   publishMemoryHosts([host("down")]);
   await requestMemoryCatalog(host("down"), { force: true });
   expect(townLibrarySignText(townLibraryCounts())).toBe("unavailable");

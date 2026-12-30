@@ -242,12 +242,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/cli/world.ts": {
-      "counts": {
-        "Date.now": 3
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "server/src/config/homebrew-handoff.ts": {
       "counts": {
         "setTimeout": 1,
@@ -460,13 +454,6 @@
     "server/src/shipyard/github.ts": {
       "counts": {
         "Date.now": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "server/src/shipyard/projects.ts": {
-      "counts": {
-        "Date.now": 1,
-        "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
@@ -1556,12 +1543,6 @@
     "web/src/world/WorldFoundationApp.tsx": {
       "counts": {
         "requestAnimationFrame": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/world/WorldInspectorConversation.tsx": {
-      "counts": {
-        "Date.now": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },

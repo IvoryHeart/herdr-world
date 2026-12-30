@@ -178,7 +178,7 @@ function backupMigration(db: Database, path: string, version: number) {
  * The rollback snapshot for this release (world-agent-identity task 7.4): the
  * newest snapshot a newer release took when it upgraded from this version.
  */
-function rollbackSnapshot(path: string, version: number) {
+export function rollbackSnapshot(path: string, version: number) {
   const prefix = `${basename(path)}.v${version}.`;
   try {
     return readdirSync(dirname(path))

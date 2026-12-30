@@ -92,7 +92,7 @@ test("a real tap file becomes a Claude gauge on the board at its next refresh", 
           },
         ],
       }) as unknown as WorldSnapshotResult,
-    prices: async () => undefined,
+    prices: async () => null,
     telemetry: async () => emptyOfficeObservability(),
   } as unknown as ConstructorParameters<typeof WorldUsageService>[0]);
   const store = new TownUsageStore(

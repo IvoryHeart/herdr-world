@@ -73,7 +73,7 @@ import {
 } from "../workspaceResource";
 import { WorkspaceInspectorAgentIdentity } from "./WorkspaceInspectorAgentIdentity";
 import { usePaneAgentContext } from "./agentDisplayName";
-import { InspectorChat } from "./InspectorChat";
+import { InspectorHistory } from "./InspectorChat";
 import type { ChatFocusIntent } from "../chatFocus";
 import { AgentCheckoutPanel } from "./AgentCheckoutPanel";
 import { paneHasAgentHistory } from "./agentSession";
@@ -148,10 +148,13 @@ export function WorkspaceInspectorHost({
   presentationStale = false,
   worktreeStale = false,
   notice,
+  chatPending = false,
 }: {
   agentWorktree?: AgentWorktreeView;
   /** A wait or note from the window, shown with status, outside the body. */
   notice?: ReactNode;
+  /** The window is still learning whether Chat can open (#1847). */
+  chatPending?: boolean;
   state: WorkspaceInspectorState;
   onReady?: () => void;
   visible: boolean;
@@ -391,7 +394,7 @@ export function WorkspaceInspectorHost({
   const terminalAvailable = availableViews.includes("terminal");
   const shown = visible && state.open;
   const innerPanel = historyAvailable && state.view !== "history";
-  const { crowded, viewsInMenu, viewMenu, tabIcons, backRoom } =
+  const { crowded, viewsInMenu, viewMenu, backRoom, barData } =
     useInspectorBarFit({
       headRef,
       windowControls,
@@ -542,7 +545,7 @@ export function WorkspaceInspectorHost({
         data-views-in-menu={
           viewsInMenu && !windowControls?.compact ? "" : undefined
         }
-        data-tab-icons={tabIcons ? "" : undefined}
+        {...barData}
         // A managed window keeps its bar on a phone, Terminal included: it
         // holds the view selector. The shell's own Inspector uses the
         // phone's terminal bar instead.
@@ -1146,42 +1149,37 @@ export function WorkspaceInspectorHost({
               state.view === "history" ? "" : "is-hidden"
             }`}
           >
-            {historyAvailable && historyPane ? (
-              <InspectorChat
-                sourceFiles={{
-                  client: connectionClient,
-                  worktree: agentWorktree,
-                  paneId: historyPane.pane_id,
-                  sessionFingerprint: historySessionFingerprint,
-                  workspaceId: workspace.workspace_id,
-                  previewRequestRef,
-                  hostClient: hostConnectionClient,
-                  onSelection: onFileSelectionChange,
-                  onOpen: () => {
-                    setDrillInByView((current) => ({
-                      ...current,
-                      files: true,
-                    }));
-                    onViewChange("files");
-                  },
-                }}
-                focusIntent={chatFocusIntent}
-                pane={historyPane}
-                workSessionFingerprint={historySessionFingerprint}
-                recipientLabel={agentContext?.label}
-                active={visible && state.open && state.view === "history"}
-                wide={!compact}
-                onOpenTerminal={
-                  terminalAvailable ? () => onViewChange("terminal") : undefined
-                }
-                onClose={onClose}
-              />
-            ) : (
-              <div className="workspace-inspector-unavailable">
-                <strong>No agent selected</strong>
-                <span>Select an agent pane to chat with it.</span>
-              </div>
-            )}
+            <InspectorHistory
+              pending={chatPending}
+              pane={historyAvailable ? (historyPane ?? null) : null}
+              sourceFiles={{
+                client: connectionClient,
+                worktree: agentWorktree,
+                paneId: historyPane?.pane_id ?? "",
+                startCwd: historyPane?.cwd,
+                sessionFingerprint: historySessionFingerprint,
+                workspaceId: workspace.workspace_id,
+                previewRequestRef,
+                hostClient: hostConnectionClient,
+                onSelection: onFileSelectionChange,
+                onOpen: () => {
+                  setDrillInByView((current) => ({
+                    ...current,
+                    files: true,
+                  }));
+                  onViewChange("files");
+                },
+              }}
+              focusIntent={chatFocusIntent}
+              workSessionFingerprint={historySessionFingerprint}
+              recipientLabel={agentContext?.label}
+              active={visible && state.open && state.view === "history"}
+              wide={!compact}
+              onOpenTerminal={
+                terminalAvailable ? () => onViewChange("terminal") : undefined
+              }
+              onClose={onClose}
+            />
           </div>
           {terminalAvailable ? (
             <div

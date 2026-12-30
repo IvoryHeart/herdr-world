@@ -14,6 +14,7 @@
  * (board/boardLens.ts) with the same keys, so one fact reads the same.
  */
 
+import { USAGE_UNPRICED_NOTE } from "../../../../shared/usagePrices";
 import type { WorkItem } from "../../../../shared/worldSources";
 import { formatOfficeCost, formatOfficeUsage } from "../officeObservability";
 import type {
@@ -232,9 +233,11 @@ export function townSpendWords(
 ) {
   const tokens = `${formatOfficeUsage(economy.tokens)} tokens`;
   const text =
-    economy.price === "priced" && economy.costUsd !== null
-      ? `${formatOfficeCost(economy.costUsd, "estimated")} today · ${tokens}`
-      : `${tokens} today, not priced`;
+    economy.costUsd === null
+      ? `${tokens} today, not priced`
+      : `${formatOfficeCost(economy.costUsd, "estimated")} today · ${tokens}${
+          economy.price === "priced" ? "" : `, ${USAGE_UNPRICED_NOTE}`
+        }`;
   return economy.partial ? `${text} · partial` : text;
 }
 
@@ -302,11 +305,7 @@ export function townSpendMarks(
 /* ---------- Pull requests ---------- */
 
 export type TownPullState =
-  | "failing"
-  | "ready"
-  | "waiting"
-  | "draft"
-  | "merged";
+  "failing" | "ready" | "waiting" | "draft" | "merged";
 const PULL_STATES: readonly TownPullState[] = [
   "failing",
   "ready",

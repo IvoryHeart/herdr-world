@@ -9,13 +9,7 @@ import { clock as webClock } from "../../clock";
  */
 
 export type UsageFixtureMode =
-  | "busy"
-  | "stale"
-  | "reached"
-  | "empty"
-  | "many"
-  | "signin"
-  | "week";
+  "busy" | "stale" | "reached" | "empty" | "many" | "signin" | "week";
 
 const PARAM = "usageFixture";
 let mode: UsageFixtureMode | null | undefined;

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { WorldUsageSnapshot } from "../../../../shared/usage";
@@ -6,12 +6,17 @@ import { townUsageFixture, usageFixture } from "../testing/usageFixture";
 import {
   townCityExpenses,
   townCaveatLine,
+  townCostText,
   townCoverageCaveats,
   townExpenseText,
   townHostExpenses,
+  townPriceCaveat,
   townUsd,
 } from "./townExpenses";
+import { type WorldRuntimeState, worldRuntimeStore } from "../runtimeStore";
+import type { UsagePriceStatus } from "../../../../shared/usagePrices";
 import { TownCityBillboard, TownReceptionExpenses } from "./TownExpenseBoards";
+import { boardTotalText } from "../board/boardFactsText";
 import { TOWN_CITY_BOARD_GAP } from "./townCenter";
 import {
   TOWN_USAGE_MAX_AGE_MS,
@@ -166,7 +171,8 @@ test("a null cost stays null and says why; it is never $0", () => {
     "gamma",
   ]);
 
-  // A table without one of the models: the total is unpriced, not partial.
+  // A table without one of the models: the estimate covers the priced
+  // model and says some are unpriced, as the usage CLI does (#1918).
   const partlyPriced = usageFixture({
     rows: [
       { connection: "studio", workspace: "alpha", input: 10_000 },
@@ -181,11 +187,24 @@ test("a null cost stays null and says why; it is never $0", () => {
   });
   const host = townHostExpenses(ready(partlyPriced), "studio");
   if (host.status !== "ready") throw new Error(host.status);
-  expect(host.total.costUsd).toBeNull();
+  const priced = partlyPriced.entities.find(
+    (entity) => entity.estimated_cost_usd !== null,
+  )!.estimated_cost_usd!;
+  expect(priced).toBeGreaterThan(0);
+  expect(partlyPriced.total.estimated_cost_usd).toBeCloseTo(priced);
+  expect(partlyPriced.total.unpriced_records).toBe(1);
+  expect(host.total.costUsd).toBeCloseTo(priced);
   expect(host.total.price).toBe("unpriced");
   expect(townExpenseText(host.total)).toBe(
-    "151.7k tokens · some models unpriced",
+    `151.7k tokens · ${townUsd(priced)} est., some models unpriced`,
   );
+  // The city, the Board's host line and the Hosts panel say the same.
+  const partCity = townCityExpenses(ready(partlyPriced));
+  if (partCity.status !== "ready") throw new Error(partCity.status);
+  expect(townCostText(partCity.total)).toBe(
+    `${townUsd(priced)} est., some models unpriced`,
+  );
+  expect(boardTotalText(host)).toBe(townCostText(host.total)!);
 });
 
 test("missing, partial and failed reads say so instead of zero", () => {
@@ -292,6 +311,56 @@ async function storeWith(snapshot: WorldUsageSnapshot) {
   expect(store.get().status).toBe("ready");
   return store;
 }
+
+test("partly priced usage shows its dollars on a folded sign and a mixed room's row", async () => {
+  // One priced and one unlisted model in the same room (#1918 review).
+  const snapshot = usageFixture({
+    rows: [
+      { connection: "studio", workspace: "alpha", input: 10_000 },
+      {
+        connection: "studio",
+        workspace: "alpha",
+        model: "example-unlisted",
+        input: 10_000,
+      },
+    ],
+    sources: [{ connection: "studio", state: "available" }],
+  });
+  const store = await storeWith(snapshot);
+  const host = townHostExpenses(ready(snapshot), "studio");
+  if (host.status !== "ready") throw new Error(host.status);
+  const dollars = townUsd(host.total.costUsd!);
+  expect(host.total.costUsd).toBeGreaterThan(0);
+  const words = `${dollars} est., some models unpriced`;
+
+  const sign = renderToStaticMarkup(
+    createElement(TownReceptionExpenses, {
+      connectionId: "studio",
+      hostLabel: "Studio",
+      roomLabel: (id) => id.toUpperCase(),
+      folded: true,
+      store,
+    }),
+  );
+  // The sign shows the priced dollars, "+" for the models left out, and
+  // says so in words; never only the tokens.
+  expect(sign).toContain(`<span>${dollars}+</span>`);
+  expect(sign).not.toContain(" tok</span>");
+  expect(sign).toContain(`Studio expenses: 151.7k tokens · ${words}. Open`);
+
+  const board = renderToStaticMarkup(
+    createElement(TownReceptionExpenses, {
+      connectionId: "studio",
+      hostLabel: "Studio",
+      roomLabel: (id) => id.toUpperCase(),
+      folded: false,
+      store,
+    }),
+  );
+  expect(board).toContain(`<b>151.7k tokens · ${words}</b>`);
+  // The mixed room's row: its dollars with "+", and the words as its title.
+  expect(board).toContain(`<b title="${words}">151.7k · ${dollars}+</b>`);
+});
 
 test("the boards render the figures, rooms and what they leave out", async () => {
   const today = await storeWith(townUsageFixture());
@@ -454,4 +523,71 @@ test("a read kept through failed refreshes goes stale, and never past UTC midnig
   expect(townCityExpenses(townUsageCurrent(store.get(), now)).status).not.toBe(
     "stale",
   );
+});
+
+const priceStatus = (
+  over: Partial<UsagePriceStatus> = {},
+): UsagePriceStatus => ({
+  list: "built-in",
+  list_date: "2026-12-01",
+  refresh: "off",
+  last_attempt_at: null,
+  failure: null,
+  own: { count: 0, from: null, models: {} },
+  version: "builtin-2026-12-01",
+  ...over,
+});
+
+const restores: Array<{ mockRestore(): void }> = [];
+afterEach(() => {
+  for (const each of restores.splice(0)) each.mockRestore();
+});
+
+test("City hall says what its dollars are priced with, as World publishes it", async () => {
+  const listed =
+    "Built-in price list from 2026-12-01. On a flat plan (Claude Max, ChatGPT Pro), the dollars are what this use would cost at API prices, not what you pay.";
+  expect(townPriceCaveat(priceStatus())).toEqual({
+    short: null,
+    label: "Prices",
+    detail: listed,
+    explain: listed,
+  });
+  // A failed download says so on the board, and when the kept list is from.
+  const failed = townPriceCaveat(
+    priceStatus({
+      refresh: "on",
+      failure: "no answer in time",
+      last_attempt_at: Date.UTC(2026, 11, 2),
+    }),
+  );
+  expect(failed.short).toBe("prices not updated");
+  expect(failed.label).toBe("Prices not updated");
+  expect(failed.explain).toContain(
+    "Last download failed on 2026-12-02 (no answer in time); the list from 2026-12-01 is kept.",
+  );
+
+  restores.push(
+    spyOn(worldRuntimeStore, "get").mockImplementation(
+      () =>
+        ({
+          status: "ready",
+          connections: [],
+          usagePrices: priceStatus({
+            own: { count: 1, from: "settings", models: {} },
+          }),
+        }) as unknown as WorldRuntimeState,
+    ),
+  );
+  const today = await storeWith(townUsageFixture());
+  const billboard = renderToStaticMarkup(
+    createElement(TownCityBillboard, {
+      center: { x: 40, y: 14, w: 34, h: 15, street: 34 },
+      stores: () => today,
+    }),
+  );
+  expect(billboard).toMatch(
+    /title="[^"]*\nBuilt-in price list from 2026-12-01 · 1 own rate\. On a flat plan [^"]+"/,
+  );
+  // The estimate stays apart from any reported cost: one "est." figure.
+  expect(billboard).toMatch(/\$[\d.]+ est\./);
 });

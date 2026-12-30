@@ -1,3 +1,5 @@
+import type { UsagePriceStatus } from "./usagePrices";
+
 /** Disjoint categories; reasoning is already included in output. */
 export type UsageTokens = {
   input: number;
@@ -7,11 +9,7 @@ export type UsageTokens = {
   reasoning: number;
 };
 export type UsageState =
-  | "available"
-  | "partial"
-  | "missing"
-  | "stale"
-  | "unavailable";
+  "available" | "partial" | "missing" | "stale" | "unavailable";
 export type UsageTarget = {
   connection_id: string;
   connection_generation: number;
@@ -115,6 +113,11 @@ export type WorldUsageSnapshot = {
   /** Detail rows/rollups omitted for transport; summary totals are unaffected. */
   details_truncated?: boolean;
   price_table_version?: string | null;
+  /**
+   * What the estimates were priced with (shared/usagePrices.ts). Absent
+   * from older services.
+   */
+  prices?: UsagePriceStatus;
   /** Today's projection from this same read, supplied with a seven-day read. */
   today?: UsageSummary;
   entities: UsageEntity[];
@@ -203,6 +206,7 @@ export type UsageLimitSource =
  * credits, credentials or provider errors.
  */
 export type UsageLimit = {
+  folder?: { key: string; label: string };
   connection_id: string;
   connection_generation: number;
   harness: "codex" | "claude";

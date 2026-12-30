@@ -70,6 +70,8 @@ export type FeatureKernel = Readonly<
       ...args: Parameters<import("../rpc/core").CoreRpcServices["hostRuntime"]>
     ) => import("../herdr-core/host-runtime").CoreHostRuntime["worktreeGit"];
     sources(): Awaited<ReturnType<typeof composeSources>>;
+    /** World's one project finder: which project a folder belongs to. */
+    projects: Pick<import("../world/projects").WorldProjects, "of">;
     board: WorldStorage["board"];
   }
 >;
@@ -86,6 +88,7 @@ export function featureKernel(
   createAppearance: FeatureKernel["createAppearance"],
   createArtefactShelf: FeatureKernel["createArtefactShelf"],
   createIntegrations: FeatureKernel["createIntegrations"],
+  projects: FeatureKernel["projects"],
 ): FeatureKernel {
   return Object.freeze({
     createIntegrations,
@@ -116,6 +119,7 @@ export function featureKernel(
     coreApartmentRuntime: (lease) => rpc.coreControl!.hostRuntime(lease),
     coreGit: (lease) => rpc.coreControl!.hostRuntime(lease).worktreeGit,
     sources,
+    projects,
   });
 }
 

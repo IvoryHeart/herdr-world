@@ -117,6 +117,7 @@ import {
   type BoardLayout,
   clearSpots,
   cloneLayout,
+  CULL_ABOVE,
   DEFAULT_SIZE,
   emptyLayout,
   makeShelfRoom,
@@ -395,6 +396,15 @@ type Camera = { x: number; y: number; s: number };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const isPhone = () => window.matchMedia("(max-width: 720px)").matches;
+/**
+ * The shape (width over height) of the board's room for cards, as fit() sees
+ * it; placement packs new cards for it, so a small board fits one screen.
+ */
+const boardAspect = (el: HTMLElement | null) => {
+  const w = (el?.clientWidth ?? 0) - 24,
+    h = (el?.clientHeight ?? 0) - 80;
+  return w > 0 && h > 0 ? w / h : undefined;
+};
 
 /** The pane a tab card selects or opens: its most urgent agent, else the first. */
 function primaryPane(tab: BoardTab) {
@@ -958,6 +968,7 @@ export default function BoardView({
       }
     layout.current = placeNew(model, layout.current, {
       phone: isPhone(),
+      aspect: boardAspect(boardRef.current),
       sizeOf,
       // Tabs on a large board wait for the overview to end (see below).
       skipTabs:
@@ -1010,7 +1021,11 @@ export default function BoardView({
         !layout.current.pinned.has(tab.key),
     );
     if (!pending.length) return;
-    layout.current = placeNew(m, layout.current, { phone: isPhone(), sizeOf });
+    layout.current = placeNew(m, layout.current, {
+      phone: isPhone(),
+      aspect: boardAspect(boardRef.current),
+      sizeOf,
+    });
     const at = positions(m, layout.current, sizeOf);
     for (const tab of pending) {
       const card = cards.current.get(tab.key),
@@ -1082,7 +1097,7 @@ export default function BoardView({
           offsets: new Map(Object.entries(saved.layout.offsets)),
           pinned: new Map(Object.entries(saved.layout.pinned)),
         },
-        { phone: isPhone(), sizeOf },
+        { phone: isPhone(), aspect: boardAspect(boardRef.current), sizeOf },
       );
       travelToLayout(model);
       setPinnedKeys(new Set(layout.current.pinned.keys()));
@@ -1105,7 +1120,7 @@ export default function BoardView({
           offsets: new Map(Object.entries(saved.layout.offsets)),
           pinned: new Map(Object.entries(saved.layout.pinned)),
         },
-        { phone: isPhone(), sizeOf },
+        { phone: isPhone(), aspect: boardAspect(boardRef.current), sizeOf },
       );
       for (const [key, point] of positions(model, layout.current, sizeOf)) {
         const card = cards.current.get(key);
@@ -2657,6 +2672,7 @@ export default function BoardView({
       layout.current = tidy(model, layout.current, {
         workspaceKey: space.key,
         phone: isPhone(),
+        aspect: boardAspect(boardRef.current),
         sizeOf,
       });
       const owner = cards.current.get(space.key);
@@ -2784,6 +2800,7 @@ export default function BoardView({
     layout.current = tidy(model, layout.current, {
       workspaceKey,
       phone: isPhone(),
+      aspect: boardAspect(boardRef.current),
       sizeOf,
     });
     travelToLayout(model);
@@ -3622,6 +3639,7 @@ export default function BoardView({
     for (const space of spaces)
       layout.current = makeShelfRoom(m, layout.current, space, {
         phone: isPhone(),
+        aspect: boardAspect(boardRef.current),
         sizeOf,
       });
     if (spaces.size) travelToLayout(m);
@@ -4938,12 +4956,6 @@ const EMPTY_MODEL = projectBoard({
   nodes: [],
   nodeById: new Map(),
 } as unknown as WorldObject);
-/**
- * Above this many workspace and tab cards, Board lays out only the cards on
- * screen (and no tabs in the overview). Below it every card stays in layout,
- * as a typical board needs for measuring and placing.
- */
-const CULL_ABOVE = 300;
 /**
  * The values paint last wrote, per element. A frame rewrites only what
  * changed: rewriting every card's transform and every line's path on each

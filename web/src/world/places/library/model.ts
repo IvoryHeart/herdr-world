@@ -45,21 +45,9 @@ export function libraryActivity(
   return activity;
 }
 
-/**
- * Room names as World publishes them (memoryTargets.ts), by workspace ID.
- * A project's label is World's room name; the catalog's label stands only
- * for a project World no longer has.
- */
-export type LibraryRooms = Readonly<Record<string, string>>;
-
-const libraryProjectLabel = (
-  catalog: MemoryCatalog,
-  id: string,
-  rooms: LibraryRooms,
-) =>
-  rooms[id] ??
-  catalog.projects.find((project) => project.id === id)?.label ??
-  id;
+/** A project's name, as World's project finder names it for every view. */
+const libraryProjectLabel = (catalog: MemoryCatalog, id: string) =>
+  catalog.projects.find((project) => project.id === id)?.label ?? id;
 
 /** A live agent at a reading table. */
 export type HallReader = {
@@ -106,7 +94,6 @@ export type HallTable = {
 export function hallReaders(
   catalog: MemoryCatalog,
   names: MemoryAgentNames,
-  rooms: LibraryRooms,
   activity: LibraryActivity,
 ): HallReader[] {
   const readings = new Map(catalog.readers.map((r) => [r.agent_id, r]));
@@ -138,16 +125,13 @@ export function hallReaders(
       name: agentDisplayName(agent, names),
       harness: harnessLabel(agent.harness),
       projectId: agent.project_id,
-      project: libraryProjectLabel(catalog, agent.project_id, rooms),
+      project: libraryProjectLabel(catalog, agent.project_id),
       reading: readings.get(agent.id)!,
     }));
 }
 
 /** The Visitors' book: past readers, newest first, as the service lists them. */
-export function hallPastReaders(
-  catalog: MemoryCatalog,
-  rooms: LibraryRooms,
-): HallPastReader[] {
+export function hallPastReaders(catalog: MemoryCatalog): HallPastReader[] {
   return catalog.past_readers.map((past) => ({
     live: false,
     id: past.id,
@@ -156,7 +140,7 @@ export function hallPastReaders(
     harnessId: past.harness,
     projectId: past.project_id,
     project: past.project_id
-      ? libraryProjectLabel(catalog, past.project_id, rooms)
+      ? libraryProjectLabel(catalog, past.project_id)
       : past.project_label,
     movedOutAt: past.moved_out_at,
     sourceIds: past.source_ids,
@@ -412,7 +396,6 @@ export type HallCase = {
 export function hallCases(
   catalog: MemoryCatalog,
   readers: readonly HallReader[],
-  rooms: LibraryRooms,
   host: string,
   project: string,
 ): HallCase[] {
@@ -445,7 +428,7 @@ export function hallCases(
     if (own.length)
       cases.push({
         id: `project:${id}`,
-        title: libraryProjectLabel(catalog, id, rooms),
+        title: libraryProjectLabel(catalog, id),
         sub: "project",
         sources: own,
       });

@@ -1,14 +1,12 @@
 import { inspectorFileEntry } from "../components/inspectorCheckout";
+import { useHostConnectionNotice } from "./HostConnectionNotice";
+import { emptyDiff, emptyFile } from "./inspectorEmptySelections";
 import { useInspectorFileIntent } from "./useInspectorFileIntent";
-import { watchConversation } from "../conversationWatch";
-import { harnessLabel } from "./agentProfiles";
 import { InspectorNotices } from "./InspectorNotices";
+import { useChatOpening } from "./useChatOpening";
 import { useCoreRuntimeConnection } from "./runtimeHooks";
-import { worldRuntimeStore } from "./runtimeStore";
 import { useCoreSeen } from "./coreSeen";
 import { coreSharedOf } from "./coreShared";
-import { useEffectCallback } from "../useEffectCallback";
-import type { Conversation } from "../components/chat/types";
 import { TerminalAppearanceEditor } from "./TerminalAppearanceEditor";
 import { terminalAppearance, usePublishedTerminals } from "./appearance";
 import { agentHasNoWorktree, useAgentWorktree } from "../useAgentWorktree";
@@ -70,7 +68,6 @@ import {
   type WorkspaceAnnotationRequest,
 } from "../workspaceResource";
 import {
-  chatOpeningPane,
   worldInspectorWindowId,
   type WorldInspectorConversation,
 } from "./worldTerminalPresentation";
@@ -94,24 +91,6 @@ const WorkspaceInspectorHost = lazyWithReload("workspace-inspector", () =>
     default: module.WorkspaceInspectorHost,
   })),
 );
-
-const emptyDiff = (): ActiveDiffSelection => ({
-  entry: null,
-  file: null,
-  loading: false,
-  error: null,
-  entries: [],
-  files: {},
-  fileErrors: {},
-  summaryLoading: false,
-});
-
-const emptyFile = (): ActiveFilePreviewSelection => ({
-  entry: null,
-  preview: null,
-  loading: false,
-  error: null,
-});
 
 export default function WorldInspectorConversationView(
   props: Parameters<typeof InspectorResources>[0],
@@ -286,119 +265,17 @@ function InspectorResources({
   const hostClient = agentHasNoWorktree(worktree.view)
     ? baseConnectionClient
     : undefined;
-  const cancelChatOpen = useRef(() => {});
-  const updateChatOpening = useEffectCallback(patchConversation);
-  const openingReplaced =
-    historyPane &&
-    (historyPane.terminal_id !== conversation.terminalId ||
-      historyPane.agent !== conversation.context.agent);
-  const awaitingChat =
-    Boolean(target) &&
-    conversation.awaitChatSession === true &&
-    conversation.view === "terminal" &&
-    conversation.availableViews.includes("history") &&
-    Boolean(historyPane) &&
-    !openingReplaced;
-  const reportedSession = historyPane?.agent_session?.value ?? null;
-  // When this window began waiting for its Chat (presentation only).
-  const [awaitSince, setAwaitSince] = useState(0);
-  if (awaitingChat && !awaitSince) setAwaitSince(Date.now());
-  if (!awaitingChat && awaitSince) setAwaitSince(0);
-  const waitingName =
-    harnessLabel(conversation.context.agent ?? "") || "The agent";
-  useLayoutEffect(() => {
-    if (conversation.awaitChatSession && openingReplaced) {
-      updateChatOpening({ awaitChatSession: false });
-      return;
-    }
-    if (!awaitingChat || !conversation.paneId) return;
-    let current = true,
-      pending = false,
-      again = false;
-    cancelChatOpen.current = () => {
-      current = false;
-    };
-    const currentPane = () =>
-      chatOpeningPane(
-        conversation,
-        connectionSnapshot(store.get(), conversation.connectionId).panes,
-        worldRuntimeStore.get().connections,
-      );
-    const read = async () => {
-      if (!current || !baseConnectionClient.isCurrent() || !currentPane())
-        return;
-      if (pending) {
-        again = true;
-        return;
-      }
-      pending = true;
-      try {
-        const reply = (await baseConnectionClient.call(
-          "agent_conversation.latest",
-          { pane_id: conversation.paneId },
-        )) as Conversation | null;
-        const pane = currentPane();
-        if (
-          current &&
-          !again &&
-          baseConnectionClient.isCurrent() &&
-          pane &&
-          reply?.conversation_version === 1 &&
-          reply.pane_id === conversation.paneId &&
-          reply.status === "ok" &&
-          reply.unavailable === null &&
-          // A Codex title that names no thread yet reads "ok", but Chat has no
-          // conversation to show and cannot tell where a message would go.
-          !(reply.session_binding === "title" && !reply.session_fingerprint) &&
-          (reply.session_binding !== "reported" ||
-            !conversation.agentSessionFingerprint ||
-            reply.session_fingerprint === conversation.agentSessionFingerprint)
-        ) {
-          current = false;
-          updateChatOpening(
-            { view: "history", awaitChatSession: undefined },
-            { preserveFocus: true },
-          );
-        }
-      } catch {
-        /* Stay on Terminal; manual Chat owns its error presentation. */
-      } finally {
-        pending = false;
-        if (again) {
-          again = false;
-          void read();
-        }
-      }
-    };
-    const stop = watchConversation(
-      baseConnectionClient,
-      conversation.paneId,
-      () => void read(),
-    );
-    void read();
-    return () => {
-      current = false;
-      stop();
-    };
-  }, [
-    awaitingChat,
-    openingReplaced,
-    conversation.awaitChatSession,
-    baseConnectionClient,
-    conversation.connectionId,
-    conversation.runtimeGeneration,
-    conversation.workspaceId,
-    conversation.tabId,
-    conversation.paneId,
-    conversation.terminalId,
-    conversation.context.agent,
-    conversation.agentSessionFingerprint,
-    reportedSession,
-    updateChatOpening,
-  ]);
+  const { awaitingChat, chatPending, waitingName, cancelChatOpen } =
+    useChatOpening({
+      conversation,
+      historyPane,
+      target,
+      client: baseConnectionClient,
+      patchConversation,
+    });
   const onChange = (change: Partial<WorldInspectorConversation>) => {
     if (change.view) {
-      cancelChatOpen.current();
+      cancelChatOpen();
       patchConversation({
         ...change,
         ...(conversation.awaitChatSession !== undefined
@@ -659,6 +536,7 @@ function InspectorResources({
     onBind();
   }, [connectionStatus, onBind, scope, target]);
 
+  const hostNotice = useHostConnectionNotice(conversation.connectionId);
   const focusNotice = conversation.focusError ? (
     <p className="agent-chat-error" role="alert">
       Could not focus this agent. {conversation.focusError}
@@ -668,6 +546,11 @@ function InspectorResources({
     return createPortal(
       <InspectorLoadingShell
         title={conversation.label}
+        context={conversation.context}
+        chat={
+          conversation.view === "history" ||
+          conversation.awaitChatSession === true
+        }
         dock={conversation.dock}
         floating={floating}
         windowControls={windowControls}
@@ -681,7 +564,8 @@ function InspectorResources({
   const inspectorState: WorkspaceInspectorState = {
     scope,
     open: true,
-    view: conversation.view,
+    // While it learns whether Chat can open, the window is Chat's.
+    view: chatPending ? "history" : conversation.view,
     availableViews: conversation.availableViews,
     dock: conversation.dock,
     size: conversation.size,
@@ -748,6 +632,8 @@ function InspectorResources({
   const loadingShell = (
     <InspectorLoadingShell
       title={conversation.label}
+      context={conversation.context}
+      chat={conversation.view === "history" || chatPending}
       dock={conversation.dock}
       floating={floating}
       windowControls={windowControls}
@@ -785,13 +671,13 @@ function InspectorResources({
                 historyPane={historyPane}
                 terminal={terminal}
                 historySessionFingerprint={conversation.agentSessionFingerprint}
+                chatPending={chatPending}
                 notice={
                   <InspectorNotices
                     agent={conversation}
-                    focusNotice={focusNotice}
-                    waitSince={awaitingChat ? awaitSince : 0}
+                    notice={focusNotice ?? hostNotice}
+                    waiting={awaitingChat && !chatPending}
                     waitingName={waitingName}
-                    onStayOnTerminal={() => onChange({ view: "terminal" })}
                   />
                 }
                 chatFocusIntent={conversation.chatFocusIntent}

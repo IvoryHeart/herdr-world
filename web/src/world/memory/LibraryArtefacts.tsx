@@ -28,6 +28,7 @@ import {
   artefactMaker,
   artefactPlace,
   artefactProject,
+  type ArtefactProjects,
   artefactReadable,
 } from "./artefactShelfModel";
 import { memoryErrorText } from "./memoryClient";
@@ -62,14 +63,14 @@ export type ArtefactRoute = {
 
 type Shared = {
   names: Readonly<Record<string, string>>;
-  project(id: string | null): string | null;
+  projects: ArtefactProjects;
 };
 
-function facts(artefact: ShelvedArtefact, { names, project }: Shared) {
+function facts(artefact: ShelvedArtefact, { names, projects }: Shared) {
   return [
     ARTEFACT_KIND_LABELS[artefact.kind],
     artefactMaker(artefact, names) + (artefact.gone_maker ? " (gone)" : ""),
-    artefactProject(artefact, project),
+    artefactProject(artefact, projects),
     artefact.made_at
       ? formatAge(Date.now() - Date.parse(artefact.made_at))
       : null,

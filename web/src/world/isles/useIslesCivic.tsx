@@ -91,9 +91,8 @@ export function useIslesLibrary(
   const { host, catalog, state } = lib;
   const facts = useMemo((): IslesLibraryFacts | null => {
     if (!host) return null;
-    const rooms = host.rooms ?? {};
     const readers = catalog
-      ? hallReaders(catalog, host.names, rooms, libraryActivity(host))
+      ? hallReaders(catalog, host.names, libraryActivity(host))
       : [];
     return {
       host: host.connection_id,
@@ -110,10 +109,8 @@ export function useIslesLibrary(
           ),
         };
       }),
-      cases: catalog
-        ? hallCases(catalog, readers, rooms, host.label, "all")
-        : [],
-      past: catalog ? hallPastReaders(catalog, rooms).length : 0,
+      cases: catalog ? hallCases(catalog, readers, host.label, "all") : [],
+      past: catalog ? hallPastReaders(catalog).length : 0,
       made: lib.shelf?.artefacts.length ?? 0,
       madeList: (lib.shelf?.artefacts ?? []).slice(0, 8).map((one) => ({
         id: one.id,

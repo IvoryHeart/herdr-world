@@ -43,7 +43,7 @@ export function boardTotalText(
   if (expenses.status !== "ready") return TOTAL_WAITING[expenses.status];
   const { total } = expenses;
   if (!total.records) return "none";
-  return total.price === "priced" && total.costUsd !== null
+  return total.costUsd !== null
     ? townCostText(total)!
     : `${formatOfficeUsage(total.tokens)} tokens`;
 }

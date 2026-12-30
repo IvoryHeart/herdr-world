@@ -28,8 +28,7 @@ export type SshConnectionProfileInput = {
 };
 
 export type ConnectionProfileInput =
-  | LocalConnectionProfileInput
-  | SshConnectionProfileInput;
+  LocalConnectionProfileInput | SshConnectionProfileInput;
 
 export type ConnectionProfileCapabilities = {
   canEdit: boolean;
@@ -38,6 +37,11 @@ export type ConnectionProfileCapabilities = {
   canConnect: boolean;
   canDisconnect: boolean;
   canReconnect: boolean;
+  /**
+   * A host that is down or waiting to retry: Reconnect tries it now and
+   * resets the backoff (`connections.reconnect_host`, #1869).
+   */
+  canTryNow: boolean;
 };
 
 const CONNECTION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
@@ -69,13 +73,14 @@ export function connectionProfileCapabilities(
     canEdit: !readOnly,
     canRemove: !readOnly && !connection.is_default,
     canSetDefault: !readOnly && !connection.is_default,
-    canConnect:
-      connection.state === "disconnected" || connection.state === "error",
+    canConnect: connection.state === "disconnected",
     canDisconnect:
       connection.state === "ready" ||
       connection.state === "connecting" ||
       connection.state === "reconnecting",
     canReconnect: connection.state === "ready",
+    canTryNow:
+      connection.state === "error" || connection.state === "reconnecting",
   };
 }
 
@@ -244,6 +249,14 @@ export async function reconnectConnectionProfile(args: {
 }): Promise<void> {
   await args.call("connections.disconnect", { id: args.connectionId });
   await args.call("connections.connect", { id: args.connectionId });
+}
+
+/** Try a down or retrying host now and reset its backoff (#1869). */
+export async function tryConnectionNow(args: {
+  connectionId: string;
+  call: (method: string, params: Record<string, unknown>) => Promise<unknown>;
+}): Promise<void> {
+  await args.call("connections.reconnect_host", { id: args.connectionId });
 }
 
 export function connectionErrorDetail(error: unknown): string {

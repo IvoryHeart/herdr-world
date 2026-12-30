@@ -18,6 +18,7 @@ import { getShortcutSnapshot } from "../../shortcutPreferences";
 import { TERMINAL_COLOR_HEX } from "../terminalColor";
 import { keyTakenByViewSearch } from "../viewSearchShortcut";
 import { TOWN_IN_PLACE_PHONE } from "./TownInPlaceLayer";
+import { HostConnectionNotice } from "../HostConnectionNotice";
 import { townKeyIgnored } from "../spatial/next";
 import {
   type TownSectionModel,
@@ -98,11 +99,21 @@ function SectionNote({ section }: { section: TownSection }) {
       ? ` Its facts are as of ${townSectionTime(section.as_of)}.`
       : "";
   return (
-    <p className="town-section-note" role="status" data-state={section.state}>
-      {section.state === "reading"
-        ? `Still reading ${section.label}.`
-        : `${section.label}: ${section.reason ?? section.state}.${asOf} ${section.fix ?? ""}`}
-    </p>
+    <>
+      <p className="town-section-note" role="status" data-state={section.state}>
+        {section.state === "reading"
+          ? `Still reading ${section.label}.`
+          : `${section.label}: ${section.reason ?? section.state}.${asOf} ${section.fix ?? ""}`}
+      </p>
+      {section.state === "offline" ? (
+        // The host's published connection state and Reconnect (#1869).
+        <HostConnectionNotice
+          compact
+          connectionId={section.connection_id}
+          hostLabel={section.label}
+        />
+      ) : null}
+    </>
   );
 }
 

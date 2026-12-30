@@ -9,9 +9,7 @@ export type ConnectionId = string;
 
 /** How a runtime event changes World's observation of its owning connection. */
 export type RuntimeEventInvalidation =
-  | "activity"
-  | "subscription-closed"
-  | "subscription-ready";
+  "activity" | "subscription-closed" | "subscription-ready";
 
 export type ConnectionIdentity = {
   id: ConnectionId;
@@ -49,6 +47,8 @@ export type ConnectionStatus = {
   error?: {
     message: string;
   };
+  /** Epoch ms of the next automatic attempt, while reconnecting (#1869). */
+  retry_at?: number;
 };
 
 export const STARTUP_DEFAULT_CONNECTION: StartupConnectionIdentity = {

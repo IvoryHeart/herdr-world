@@ -1,4 +1,4 @@
-import { harnessName } from "../../../../shared/harnessLabels";
+import { usageLimitName } from "../../../../shared/usageLimitText";
 import { answerRecipientView } from "./answerOutbox";
 import { requestTerminalComposer } from "../terminalComposerRequest";
 import { ConnectedAnswerDeliveries } from "./AnswerDeliveries";
@@ -236,14 +236,18 @@ export function HostLimits({
   return (
     <ul className="town-summary-limits" aria-label="Subscription limits">
       {limits.map((limit) => (
-        <HostLimit key={limit.harness} limit={limit} now={now} />
+        <HostLimit
+          key={limit.harness + ("/" + (limit.folder?.key ?? ""))}
+          limit={limit}
+          now={now}
+        />
       ))}
     </ul>
   );
 }
 
 function HostLimit({ limit, now }: { limit: UsageLimit; now: number }) {
-  const name = harnessName(limit.harness);
+  const name = usageLimitName(limit);
   const gauge = townFuelGauge(limit, now);
   if (!gauge)
     return (

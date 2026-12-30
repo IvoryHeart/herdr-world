@@ -1,4 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
+import { PLACE_SETTINGS, SETTINGS_PLACES } from "../../../shared/placeSettings";
+import { TOWN_PLAN } from "../../../shared/townPlan";
+import { worldOpenLink } from "../../../shared/worldOpen";
 
 // Settings (#1035): one registry, one search, the Settings screen, its pages
 // and the command box, with the real catalog and a stand-in host.
@@ -51,9 +54,12 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
   const { act, createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");
   await import("./catalog");
-  const { registryEntries, registryEntry, defineSettings } = await import(
-    "./registry"
-  );
+  const {
+    registryEntries,
+    registryEntry,
+    defineSettings,
+    SETTINGS_CATEGORIES,
+  } = await import("./registry");
   const { searchSettings } = await import("./search");
   const { settingsCommandGroups } = await import("./commandBoxSettings");
   const { useCommandBoxRegistry } = await import("./commandBoxRegistry");
@@ -61,11 +67,40 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
     "./viewControls"
   );
   const { SettingsHome } = await import("./SettingsHome");
-  const { __loadSettingsLinkForTests, settingsLink, takeSettingsLink } =
-    await import("./links");
+  const {
+    __loadSettingsLinkForTests,
+    pendingSettingsLink,
+    settingsLink,
+    settleSettingsLink,
+  } = await import("./links");
   const { townDaylightMode } = await import("../world/spatial/daylight");
   const { chimeDevice } = await import("../chimes/chimeCenter");
   type SettingsHost = import("./registry").SettingsHost;
+
+  test("every place of the town leads to a page Settings has", () => {
+    const categories = SETTINGS_CATEGORIES.map((one) => one.id as string);
+    for (const place of SETTINGS_PLACES) {
+      const id = PLACE_SETTINGS[place];
+      expect(categories.includes(id) || !!registryEntry(id), place).toBe(true);
+      const link = worldOpenLink("https://world.example.test", {
+        kind: "settings",
+        place,
+        label: place,
+      });
+      expect(link).toBe(settingsLink(id, "https://world.example.test/"));
+      __loadSettingsLinkForTests(link);
+      expect(pendingSettingsLink()).toBe(id);
+    }
+    settleSettingsLink();
+    // Every place of World's arrangement has one.
+    expect(
+      [
+        "town",
+        ...TOWN_PLAN.rows.flatMap((row) => [...row.places, ...row.right]),
+        ...TOWN_PLAN.edge,
+      ].sort() as string[],
+    ).toEqual([...SETTINGS_PLACES].sort());
+  });
 
   function makeHost(patch: Partial<SettingsHost> = {}) {
     const calls: string[] = [];
@@ -218,12 +253,14 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
     );
   });
 
-  test("a link opens once, and the preview's old switch opens nothing", () => {
+  test("a link stays until Settings moves on, and the preview's old switch opens nothing", () => {
     __loadSettingsLinkForTests("http://localhost/?setting=town.time-of-day");
-    expect(takeSettingsLink()).toBe("town.time-of-day");
-    expect(takeSettingsLink()).toBeNull();
+    expect(pendingSettingsLink()).toBe("town.time-of-day");
+    expect(pendingSettingsLink()).toBe("town.time-of-day");
+    settleSettingsLink();
+    expect(pendingSettingsLink()).toBeNull();
     __loadSettingsLinkForTests("http://localhost/?settings=next");
-    expect(takeSettingsLink()).toBeNull();
+    expect(pendingSettingsLink()).toBeNull();
     expect(settingsLink("sounds.on", "http://localhost/town?view=1#x")).toBe(
       "http://localhost/town?setting=sounds.on",
     );
@@ -883,6 +920,58 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
     expect(view.rows()).not.toContain("test.child");
     await view.unmount();
     defineSettings("availability-test", []);
+  });
+
+  test("a link still opens Settings when World remounts the Menu while starting (#1918)", async () => {
+    const { useSettingsHome } = await import("./useSettingsHome");
+    type Options = Parameters<typeof useSettingsHome>[0];
+    const options = {
+      configuration: {
+        theme: "dark",
+        accentColor: "neutral",
+        blackBackground: false,
+        uiScale: 100,
+        terminalFontScale: 100,
+      } as unknown as Options["configuration"],
+      zen: { on: false, available: true, set: () => {} },
+      mobile: false,
+      panels: {
+        shortcuts: undefined,
+        sounds: undefined,
+        "agent-profiles": undefined,
+      },
+      onOpen: () => {},
+      triggerRef: { current: null },
+    } satisfies Options;
+    const health = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ auth_required: false })),
+    );
+    let shown: ReturnType<typeof useSettingsHome> | null = null;
+    function Menu() {
+      shown = useSettingsHome(options);
+      return null;
+    }
+    // App keys the Menu by connection, so the first mount is thrown away
+    // once the connection is known.
+    async function mount() {
+      const root = createRoot(document.createElement("div"));
+      await act(async () => root.render(createElement(Menu)));
+      return root;
+    }
+    __loadSettingsLinkForTests("http://localhost/?setting=integrations.hosts");
+    const first = await mount();
+    expect(shown!.settingsAt).toEqual({ target: "integrations.hosts" });
+    await act(async () => first.unmount());
+    const second = await mount();
+    expect(shown!.settingsAt).toEqual({ target: "integrations.hosts" });
+    // Closed, it stays closed when the Menu is remounted again.
+    await act(async () => shown!.closeSettings());
+    expect(shown!.settingsAt).toBeNull();
+    await act(async () => second.unmount());
+    const third = await mount();
+    expect(shown!.settingsAt).toBeNull();
+    await act(async () => third.unmount());
+    health.mockRestore();
   });
 
   test("the published host changes only with what it shows, and calls the latest setters", async () => {

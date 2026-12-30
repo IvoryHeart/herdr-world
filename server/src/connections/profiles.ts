@@ -75,8 +75,7 @@ export type CoreConnectionProfile = {
 };
 
 export type TuiConnectionProfile =
-  | LocalConnectionProfile
-  | SshConnectionProfile;
+  LocalConnectionProfile | SshConnectionProfile;
 export type ConnectionProfile = TuiConnectionProfile | CoreConnectionProfile;
 
 export function isCoreProfile(

@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { usageConnectionState } from "../../../../shared/usageComputers";
 import { bridge } from "../../api";
 import { clock as webClock } from "../../clock";
 import { townEconomyPreviewClient } from "./usagePreview";
@@ -64,9 +65,10 @@ export type TownPlaceEconomy =
 export type TownUsageWindow = "today" | "7d";
 
 /**
- * A total's estimate: priced, or null because the instance has no price
- * table, or because some of its models are not in the table. A null cost is
- * never shown as $0.
+ * A total's estimate: priced, or partial or null because the instance has no
+ * price table, or because some of its models are not in the table. An
+ * "unpriced" total with a cost covers its priced models only, and says so
+ * (#1918). A null cost is never shown as $0.
  */
 export type TownUsagePrice = "priced" | "no-table" | "unpriced";
 
@@ -79,8 +81,9 @@ export function townUsagePrice(
   cost: number | null,
   counted: readonly UsageEntity[],
   tableVersion?: string | null,
+  unpricedRecords = 0,
 ): TownUsagePrice {
-  if (cost !== null) return "priced";
+  if (cost !== null && unpricedRecords === 0) return "priced";
   return (
     tableVersion !== undefined
       ? tableVersion !== null
@@ -88,24 +91,6 @@ export function townUsagePrice(
   )
     ? "unpriced"
     : "no-table";
-}
-
-/**
- * Whether any harness on a host could be read: available or partial. A host
- * with none (no source, or only missing, unavailable, stale or unsupported
- * ones) has no data, which is not zero usage.
- */
-export function townHostHasData(
-  snapshot: WorldUsageSnapshot,
-  connectionId: string,
-  generation: number,
-) {
-  return snapshot.sources.some(
-    (source) =>
-      source.connection_id === connectionId &&
-      source.connection_generation === generation &&
-      (source.state === "available" || source.state === "partial"),
-  );
 }
 
 /**
@@ -378,11 +363,11 @@ export function townPlaceEconomy(
   );
   if (!usage && state.snapshot.details_truncated) return { status: "limited" };
   if (!usage || usage.rollup.records === 0)
-    return townHostHasData(
+    return usageConnectionState(
       state.snapshot,
       target.connectionId,
       target.generation,
-    )
+    ) === "ready"
       ? { status: "none" }
       : { status: "no-data" };
   const counted = usage.entities.filter(townUsageCounted);
@@ -399,6 +384,7 @@ export function townPlaceEconomy(
       usage.rollup.estimated_cost_usd,
       counted,
       state.snapshot.price_table_version,
+      usage.rollup.unpriced_records,
     ),
     tokens: usage.rollup.total_tokens,
     models: [...byModel]

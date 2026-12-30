@@ -2,7 +2,8 @@
 
 [Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md),
 [account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md)
-and [remote runtime read delta](../../changes/usage-remote-runtime-read/specs/world-usage/spec.md).
+[remote runtime read delta](../../changes/usage-remote-runtime-read/specs/world-usage/spec.md)
+and [price list delta](../../changes/usage-price-list/specs/world-usage/spec.md).
 Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-usage/spec.md): limits through the host's own World where one runs there, and opaque account ids.
 
 **Surfaces:**
@@ -11,11 +12,46 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
 
 **Code:**
 
+- `server/src/usage/claude-tap.ts`, `folders.ts`, `validation.ts`, `service.ts`, `host.ts` and `core.ts` keep one scheduled batch per host and harness with separate readings and sign-in outcomes per configuration. A non-default macOS login with no readable credentials remains unknown. Remote reads use account and log sources only.
+- `shared/usage.ts`, `usageLimitText.ts`, `usageDerived.ts`, `web/src/world/town/townLimits.ts`, `TownSummaryPanel.tsx`, `TownFuelGauge.tsx` and `web/src/world/board/BoardFacts.tsx` show the same labels as `herdr-world usage`.
+
+- `server/src/usage/folders.ts`, `server/src/usage/collector-types.ts`, `server/src/usage/collector.ts`, `server/src/usage/host-fs.ts`, `server/src/usage/program.ts`, `server/src/usage/remote-reader.ts` and `server/src/usage/account.ts` read discovered roots in one bounded collection. Copies share session and response identity. `server/src/usage/collector.test.ts` and `server/src/usage/remote-reader.test.ts` exercise the local worker and runtime hosts.
+
 - `web/src/world/usage/` (`usageStore.ts`: one `ServiceUsageRead` per usage
   request, shared by every view that shows it; Town's places read
   `world.usage.get` through it in `web/src/world/places/usage.ts`, with no
   cache of their own)
-- `server/src/usage/analytics.ts`
+- `server/src/usage/analytics.ts` (`retainedTotal`: the total's tokens and
+  estimate from the read's retained summary for the scope, so the CLI agrees
+  with Town when detail was clipped; `unpriced_records` on every metric set).
+  Partly priced totals (#1918): `totals.ts` `usageTotal` sums priced rows,
+  `USAGE_UNPRICED_NOTE` in `shared/usagePrices.ts`; Town's `townCostText` and
+  `townShortCost` ("$X+" on folded signs and room rows) in
+  `web/src/world/town/townExpenses.ts`; the cross-view "partly priced usage"
+  case.
+- Prices (#1890): `server/src/usage/price-book.ts` (`UsagePriceBook`: the
+  built-in list `prices-builtin.json`, the opt-in daily download kept in
+  `usage-prices.json`, your own rates from World setting `usagePriceRates` or
+  the older `custom.world_usage_prices_v1`, and the status), `price-list.ts`
+  (the fixed LiteLLM URL, limits and converter), `totals.ts`
+  (`estimateUsage`: own rates, then the list), `shared/usagePrices.ts`
+  (rates, settings, name lookup, `usagePriceText`, the subscriber note) and
+  `scripts/usage-prices-builtin.ts` (regenerates the built-in list). World
+  publishes the status as `usage_prices` (`server/src/service/world-commands.ts`)
+  and on the usage read (`prices`); the settings change through
+  `server/src/world/setting-commands.ts`. Views: City hall's caveat and Price
+  settings button (`web/src/world/town/TownExpenseBoards.tsx`,
+  `townPriceCaveat` in `townExpenses.ts`), Settings → Integrations → Usage
+  prices (`web/src/world/usage/UsagePricesPage.tsx`,
+  `usagePriceCommands.ts`, `usagePrices.settings.tsx`) and the CLI's
+  `Prices:` line (`server/src/features/usage/cli.ts`). Tests:
+  `server/src/usage/price-book.test.ts`, the "usage prices" case in
+  `server/src/world/world-cross-view.test.ts`,
+  `web/src/world/usage/usagePrices.test.tsx`.
+- `shared/usageComputers.ts` combines the usage service's deduplicated
+  rollups by published host for Town and Board. It sums current readings
+  before rounding; a computer's estimate sums its priced rows and `unpriced`
+  says some models were left out (change `usage-partial-prices`, #1918).
 - `shared/usageDerived.ts`, `shared/usageDerived.test.ts`: what World derives
   once from the read for every view and the CLI (`usageDerive` in
   `analytics.ts`, before rows are clipped): each limit window's pace
@@ -79,7 +115,7 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
 - `server/src/usage/analytics.test.ts`
 - `server/src/usage/activity.test.ts`
 - `server/src/rpc/usage.test.ts`
-- `server/src/features/usage/cli.ts`, `server/src/features/usage/cli.test.ts` (feature-owned parsing, fixture, presentation and admitted analytics endpoint)
+- `server/src/features/usage/cli.ts`, `server/src/features/usage/cli.test.ts` (feature-owned parsing, fixture, presentation and admitted analytics endpoint); `withPaceWords` adds the Observatory's words and tone to each pace
 - `server/src/usage/collector.ts` (generation-owned host cache; unchanged
   numeric results leave each refresh's parsing slots for the remaining week)
 - `server/src/usage/collector.test.ts` (seven-day backfill across all token
@@ -102,13 +138,21 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
   proof under Bun and Node)
 - Remote hosts (#1734): `server/src/usage/remote-reader.ts` runs the collector
   and account read in World, with World's own parser cache per runtime
-  generation and the status-line cache off (`statusLine: false`);
+  generation and the status-line cache off (`statusLine: false`).
+  For remote JSONL logs, `server/src/usage/collector.ts` fingerprints the
+  start and last committed bytes while parsing. Saving the partial count at
+  the deadline needs no extra host read. The next pass reads up to 4 KiB of
+  overlap before continuing at the next record. A changed log still needs
+  matching samples before an append can reuse the count. The slow-read and
+  rewrite cases in `server/src/usage/collector.test.ts` cover this.
   `server/src/usage/host-fs.ts` is the host file port (`coreUsageHost`:
   `machine.exec` argv and `file.read`; `commandUsageHost`: one quoted `sh`
   command per fact over the TUI connection's SSH; one `find … -exec stat`
   listing per root, GNU/busybox and BSD `stat`; byte ranges of at most 4 MiB
   through the fixed `READ_VERIFIED` script, which opens the file once and runs
-  `dd` only when that descriptor is the verified file);
+  `dd` only when that descriptor is the verified file. BSD `stat` checks the
+  descriptor on standard input because a macOS `/dev/fd` path can have a
+  different identity. GNU and BusyBox `stat` use the descriptor path);
   `server/src/usage/host-account.ts` makes the account request on the host
   (fixed `ACCOUNT_REQUEST` script: token from the login into `curl -H @-`),
   World's `fetch` only where the host has no `curl`. Both reuse

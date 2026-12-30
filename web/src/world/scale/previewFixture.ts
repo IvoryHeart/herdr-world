@@ -45,13 +45,7 @@ import { installPreviewScene } from "./previewSceneSlot";
 
 /** An agent's state in the preview, and what Herdr reports for it. */
 type PreviewState =
-  | "working"
-  | "asking"
-  | "blocked"
-  | "fuel"
-  | "done"
-  | "quiet"
-  | "idle";
+  "working" | "asking" | "blocked" | "fuel" | "done" | "quiet" | "idle";
 const STATUS: Record<PreviewState, string> = {
   working: "working",
   asking: "blocked",

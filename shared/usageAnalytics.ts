@@ -4,6 +4,7 @@ import type {
   UsageSource,
   UsageTokens,
 } from "./usage";
+import type { UsagePriceStatus } from "./usagePrices";
 
 export const USAGE_ANALYTICS_GROUPS = [
   "agent",
@@ -37,6 +38,12 @@ export type UsageAnalyticsMetrics = {
   total_tokens: UsageMetric;
   reported_cost_usd: UsageMetric;
   estimated_cost_usd: UsageMetric;
+  /**
+   * Usage rows whose model has no price: `estimated_cost_usd` covers the
+   * priced rows only, and every reader says "some models unpriced" (#1918).
+   * Absent from older services.
+   */
+  unpriced_records?: number;
   prs_opened: UsageMetric;
   prs_merged: UsageMetric;
 };
@@ -167,6 +174,7 @@ type UsagePaceVerdict =
 
 /** One limit window's pace on one host, judged when the read was made. */
 export type UsagePace = {
+  folder?: UsageLimit["folder"];
   connection_id: string;
   connection_generation: number;
   harness: UsageLimit["harness"];
@@ -367,6 +375,8 @@ export type WorldUsageAnalytics = {
   projects: UsageProject[];
   sources: UsageSource[];
   limits: UsageLimit[];
+  /** What the estimates were priced with; absent from older services. */
+  prices?: UsagePriceStatus;
   /**
    * Agents at work now by harness: World's one count (shared/agentStatus.ts
    * `publishedAtWork`), the same the Observatory's lights and boards show,

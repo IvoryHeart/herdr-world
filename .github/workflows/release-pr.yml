@@ -47,6 +47,13 @@ jobs:
             --repo-url "$GH_REPO" --token "$GH_TOKEN" --target-branch main \
             --config-file release-please-config.json \
             --manifest-file .release-please-manifest.json "${version_args[@]}"
+      # docs/changelog/vX.Y.Z.md replaces the generated CHANGELOG entries; the
+      # PR body says so, or warns when a stable release has no curated notes.
+      - name: Use the curated release notes in the release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bun scripts/release-pr-notes.ts
       # GITHUB_TOKEN-created PR events do not trigger CI. The action's PR output
       # is unavailable with the CLI; resolve the standard manifest PR branch.
       - name: Dispatch checks for the release-please PR

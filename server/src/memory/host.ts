@@ -1,3 +1,4 @@
+import { withAgentFolders } from "../agent/harness-folders";
 import { MemoryError } from "../../../shared/memory";
 import {
   commandHostShell,
@@ -25,12 +26,17 @@ const MUTATIONS = new Set(["create", "update", "delete"]);
  * computer through Bun, another host through its runtime). A failed write
  * whose outcome World cannot know is `uncertain` and never retried.
  */
-export function createMemoryHost(args: { files(): MemoryFiles }): MemoryHost {
+export function createMemoryHost(args: {
+  files(): MemoryFiles;
+  folders?(): import("../world/harness-folders").HarnessFolderCache | undefined;
+}): MemoryHost {
   return {
     async execute<T>(request: Record<string, unknown>): Promise<T> {
       const mutation = MUTATIONS.has(String(request.action));
       try {
-        return (await runMemoryRequest(args.files(), request)) as T;
+        return (await withAgentFolders(args.folders?.(), undefined, () =>
+          runMemoryRequest(args.files(), request),
+        )) as T;
       } catch (error) {
         if (error instanceof MemoryError) throw error;
         if (error instanceof HostUnavailableError && !mutation)

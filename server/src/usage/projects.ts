@@ -1,6 +1,6 @@
-import { basename } from "node:path";
 import type { UsageProject } from "../../../shared/usageAnalytics";
 import { createWorktreeGit } from "../agent/worktree-git";
+import { folderName } from "../world/project-identity";
 import { usageProject } from "./analytics";
 
 /** Bounded numeric attribution cache; path keys never leave this service. */
@@ -28,7 +28,7 @@ export function createUsageProjects(deps: {
           connection,
           generation,
           root.gitCommonDir,
-          basename(root.canonicalRoot),
+          folderName(root.canonicalRoot),
         )
       : null;
     if (cache.size >= 128) cache.delete(cache.keys().next().value!);

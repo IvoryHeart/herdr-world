@@ -21,8 +21,7 @@ import { CORE_FIXTURE_CONNECTION_ID } from "./fixture";
 import { windowsPowerShell } from "./windows";
 
 export type CoreInstallHost =
-  | { type: "local" }
-  | { type: "ssh"; destination: string };
+  { type: "local" } | { type: "ssh"; destination: string };
 
 /** What the confirmation step shows, read from the host without changing it. */
 export type CoreHostProbe = {

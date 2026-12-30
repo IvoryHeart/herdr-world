@@ -21,17 +21,19 @@ import {
 } from "../../../../../shared/agentProfile";
 import { harnessName } from "../../../../../shared/harnessLabels";
 import {
-  type HostHarness,
-  type HarnessSkill,
-  harnessInstalled,
-  harnessStatusText,
   hireNote,
-  hireWarning,
-  hostHarness,
   SERVER_SCOPE_TEXT,
   SERVER_STATE_TEXT,
   SKILL_SOURCE_TEXT,
   skillCopyTargets,
+} from "../../../../../shared/harnessAttachments";
+import {
+  type HostHarness,
+  type HarnessSkill,
+  harnessInstalled,
+  harnessStatusText,
+  hireWarning,
+  hostHarness,
   type WorldHostHarnesses,
 } from "../../../../../shared/hostHarnesses";
 import {
@@ -425,6 +427,10 @@ function RowFacts({
   return compact ? <small title={full}>{short}</small> : <small>{full}</small>;
 }
 
+/** The harness folder a skill or server comes from, before its facts. */
+const folderText = (folder?: { label: string }) =>
+  folder ? `${folder.label} · ` : "";
+
 /** Live while mounted: a card's async work never updates it after closing. */
 function useLive() {
   const live = useRef(true);
@@ -635,19 +641,19 @@ function UniversitySkills({
         <ul className="town-university-list">
           {row.skills.map((skill) => (
             <li
-              key={`${skill.source}:${skill.name}`}
+              key={`${skill.folder?.key}:${skill.source}:${skill.name}`}
               className="town-university-item"
             >
               <span>
                 <b>{skill.name}</b>
                 <RowFacts
                   compact={compact}
-                  full={`${SKILL_SOURCE_TEXT[skill.source]} · ${usedText(usedBy(profiles, row.harness, "skills", skill.name))}`}
-                  short={
+                  full={`${folderText(skill.folder)}${SKILL_SOURCE_TEXT[skill.source]} · ${usedText(usedBy(profiles, row.harness, "skills", skill.name))}`}
+                  short={`${folderText(skill.folder)}${
                     usedBy(profiles, row.harness, "skills", skill.name).join(
                       ", ",
                     ) || "unused"
-                  }
+                  }`}
                 />
               </span>
               <CopyTo
@@ -797,7 +803,7 @@ function UniversityServers({
         <ul className="town-university-list">
           {row.servers.map((server) => (
             <li
-              key={`${server.scope}:${server.name}`}
+              key={`${server.folder?.key}:${server.scope}:${server.name}`}
               className="town-university-item"
               data-state={server.state}
             >
@@ -805,8 +811,8 @@ function UniversityServers({
                 <b>{server.name}</b>
                 <RowFacts
                   compact={compact}
-                  full={`${SERVER_SCOPE_TEXT[server.scope]} · ${server.transport} · ${SERVER_STATE_TEXT[server.state]} · ${usedText(usedBy(profiles, row.harness, "mcp_servers", server.name))}`}
-                  short={SERVER_STATE_TEXT[server.state].toLowerCase()}
+                  full={`${folderText(server.folder)}${SERVER_SCOPE_TEXT[server.scope]} · ${server.transport} · ${SERVER_STATE_TEXT[server.state]} · ${usedText(usedBy(profiles, row.harness, "mcp_servers", server.name))}`}
+                  short={`${folderText(server.folder)}${SERVER_STATE_TEXT[server.state].toLowerCase()}`}
                 />
               </span>
             </li>

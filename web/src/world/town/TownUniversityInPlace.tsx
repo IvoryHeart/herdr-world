@@ -510,7 +510,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
       const model = profile.model || profile.effort || "default";
       return {
         id: `tag:${profile.id}`,
-        label: `${profile.name}, ${label(profile.harness)} · ${model}${warning ? `. Can't hire: ${warning}` : ""}. Hire`,
+        label: `${profile.name}, ${label(profile.harness)} · ${model}${warning ? `. Can't hire: ${warning.replace(/\.+$/, "")}` : ""}. Hire`,
         box: box.agent,
         hit: box.cell,
         look: warning ? "warning" : "agent",

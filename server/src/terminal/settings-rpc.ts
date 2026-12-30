@@ -1,3 +1,4 @@
+import { resolveRepoSettingsKey } from "../worktree/settings-key";
 import type { HostResources } from "../adapters/runtime-ports";
 import type { RuntimeStatusPort } from "../storage/runtime-status";
 import { commandReplies } from "../verbs/replies";
@@ -25,7 +26,6 @@ import {
   uiSettingKeyIsValid,
   uiSettingValueError,
   workspaceAutoSyncSettingsKey,
-  workspaceRepoSettingsKey,
   WORKTREE_COMMAND_MAX_LENGTH,
 } from "../config/gui-settings";
 import { worktreeCommandTemplateError } from "../worktree/command-template";
@@ -57,6 +57,7 @@ export function createSettingsRpcHandler(args: {
   settings: Pick<GuiSettingsStore, "path" | "read" | "update">;
   resources: HostResources;
   sshHost: () => string | undefined;
+  runGit?: import("../workspace/file-types").RunProcessWithCodeTimeout;
   readWorktreeHooks: ReadWorktreeHooks;
   resolveWorkspaceGitRoot: (workspaceId: string) => Promise<{
     workspace: any;
@@ -101,11 +102,13 @@ export function createSettingsRpcHandler(args: {
         )
       : JSON.stringify(message);
 
-  function repoSettingsKey(workspace: any): string | null {
-    return workspaceRepoSettingsKey(
+  async function repoSettingsKey(workspace: any) {
+    return resolveRepoSettingsKey(
       workspace,
       args.sshHost(),
       args.connectionId,
+      await readSettings(),
+      args.runGit,
     );
   }
 
@@ -230,7 +233,7 @@ export function createSettingsRpcHandler(args: {
         const workspaceResult = await args.resources.getWorkspace({
           workspace_id: workspaceId,
         });
-        const key = repoSettingsKey(workspaceResult?.workspace);
+        const key = await repoSettingsKey(workspaceResult?.workspace);
         return reply({
           workspace_id: workspaceId,
           key,
@@ -247,7 +250,7 @@ export function createSettingsRpcHandler(args: {
           workspace_id: workspaceId,
         });
         const workspace = workspaceResult?.workspace;
-        if (!workspace?.worktree) {
+        if (!workspace?.worktree && !workspaceCheckoutPath(workspace)) {
           return reply({
             workspace_id: workspaceId,
             key: null,
@@ -259,7 +262,7 @@ export function createSettingsRpcHandler(args: {
             error: "workspace has no worktree metadata",
           });
         }
-        const key = repoSettingsKey(workspace);
+        const key = await repoSettingsKey(workspace);
         const checkoutPath = workspaceCheckoutPath(workspace);
         const sourceCheckoutPath = workspaceSourceCheckoutPath(workspace);
         let loaded: Awaited<ReturnType<ReadWorktreeHooks>> = null;
@@ -287,8 +290,8 @@ export function createSettingsRpcHandler(args: {
           worktree_directory:
             (await repoWorktreeDirectory(readSettings, key)) ?? null,
           ...(await worktreeCommandReply(key)),
-          repo_name: workspace.worktree.repo_name,
-          repo_root: workspace.worktree.repo_root,
+          repo_name: workspace?.worktree?.repo_name,
+          repo_root: workspace?.worktree?.repo_root,
           checkout_path: checkoutPath,
           source_checkout_path: sourceCheckoutPath,
           config_path: configPath,

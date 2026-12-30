@@ -1,3 +1,5 @@
+import { usageAnalyticsFixture } from "../../usage/fixture";
+import { withPaceWords } from "./cli";
 import { usageKey } from "./register";
 import type { FeatureKey } from "../contract";
 import { expect, test } from "bun:test";
@@ -134,4 +136,53 @@ test("authenticated CLI service read uses the same analytics validation and refu
     await cli.handle({ command: "usage", params: { fixture: true } }, null),
   ).toMatchObject({ ok: false, code: "usage" });
   expect(calls).toEqual([{ group_by: "day" }]);
+});
+
+test("usage gives each pace the verdict the Observatory shows", async () => {
+  const usage = await usageAnalyticsFixture();
+  const paces = withPaceWords(usage).paces as unknown as {
+    tone: string;
+    text: string;
+  }[];
+  expect(paces).toHaveLength(usage.paces.length);
+  for (const pace of paces) {
+    expect(["good", "bad", "unknown"]).toContain(pace.tone);
+    expect(pace.text).not.toBe("");
+  }
+});
+
+test("usage prints a partly priced estimate with the note Town shows (#1918)", async () => {
+  const usage = await usageAnalyticsFixture();
+  const partial = {
+    ...usage,
+    total: {
+      ...usage.total,
+      estimated_cost_usd: { ...usage.total.estimated_cost_usd, value: 7.7925 },
+      unpriced_records: 2,
+    },
+    rows: usage.rows.map((row) => ({
+      ...row,
+      estimated_cost_usd: { ...row.estimated_cost_usd, value: 7.7925 },
+      unpriced_records: 1,
+    })),
+  };
+  const cli = createTestCli();
+  try {
+    await runWorldCommand(
+      "usage",
+      [],
+      cli.context,
+      async () => ({ ok: true, result: partial }),
+      true,
+    );
+    expect(cli.output[0]).toContain(
+      "estimated USD 7.7925 (some models unpriced)",
+    );
+    expect(cli.output[0]).toMatch(
+      /Total: tokens \d+, estimated USD 7\.7925 \(some models unpriced\)/,
+    );
+    expect(cli.output[0]).not.toMatch(/estimated USD 7\.7925(?! \()/);
+  } finally {
+    cli.cleanup();
+  }
 });

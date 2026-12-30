@@ -30,7 +30,7 @@ export const MEMORY_CALL_MS = 60_000;
 /** A catalog this old is read again when a view asks. */
 export const MEMORY_CATALOG_FRESH_MS = 5 * 60_000;
 
-export type MemoryFilter = { workspace_id?: string; agent_id?: string };
+export type MemoryFilter = { project_id?: string; agent_id?: string };
 
 export type MemoryClient = {
   list(target: MemoryTarget): Promise<MemoryCatalog>;
@@ -131,6 +131,7 @@ function catalogReply(reply: unknown): MemoryCatalog {
     throw new Error("invalid: The host's reply was not a memory catalog.");
   return {
     ...catalog,
+    room_projects: catalog.room_projects ?? {},
     unsupported: Array.isArray(catalog.unsupported) ? catalog.unsupported : [],
     warnings: Array.isArray(catalog.warnings) ? catalog.warnings : [],
   } as MemoryCatalog;

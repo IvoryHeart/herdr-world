@@ -55,7 +55,7 @@ export function Board({
         <ArtefactShelfList
           artefacts={lib.shelved}
           names={names}
-          project={lib.project}
+          projects={lib.projects}
           selected={lib.made?.id ?? null}
           onOpen={lib.openMade}
           empty={lib.shelf ? MADE_EMPTY : "Reading what agents made…"}

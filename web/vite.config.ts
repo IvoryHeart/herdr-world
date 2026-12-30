@@ -170,6 +170,7 @@ export default defineConfig(({ mode }) => {
     ],
     define: {
       __HERDR_WORLD_VERSION__: JSON.stringify(appVersion),
+      __HERDR_WORLD_BROWSER__: "true",
       // World's development tools (event traces, renderer counters) exist only
       // in development builds: the dev server, or HERDR_WORLD_BUILD_DEVTOOLS=1.
       // Release and package builds never set it (src/world/devtools/flag.ts).

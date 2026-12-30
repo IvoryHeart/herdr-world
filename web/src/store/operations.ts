@@ -103,8 +103,9 @@ async function qualifiedAction<T>(
 /** Herdr's definitive refusal to run a plugin that is missing on this host. */
 class MissingPopupPluginError extends Error {
   readonly noticeMessage: string;
+  readonly rawDetail: string;
 
-  constructor(pluginId: string) {
+  constructor(pluginId: string, rawDetail: string) {
     const roomShell =
       pluginId === pluginActionShortcutFor("plugin.herdrFloat.toggle").pluginId;
     super(
@@ -112,6 +113,7 @@ class MissingPopupPluginError extends Error {
         ? "Herdr Float is not installed on this host. Install it to use Shell."
         : `The plugin "${pluginId}" is not installed on this host.`,
     );
+    this.rawDetail = rawDetail;
     this.noticeMessage = roomShell
       ? "Room shell unavailable"
       : "Plugin unavailable";
@@ -461,21 +463,26 @@ export function operationalStore(
               !(error instanceof UncertainRequestError) &&
               /^plugin_not_found(?:$|:)/u.test(error.message)
             )
-              throw new MissingPopupPluginError(pluginId);
+              throw new MissingPopupPluginError(pluginId, error.message);
             throw error;
           }
         },
         {
           client,
           refresh: "none",
-          failureNotice: (error) => ({
-            kind: "error",
-            message:
-              error instanceof MissingPopupPluginError
-                ? error.noticeMessage
-                : "Plugin action failed",
-            detail: error.message,
-          }),
+          failureNotice: (error) =>
+            error instanceof MissingPopupPluginError
+              ? {
+                  kind: "error",
+                  message: error.noticeMessage,
+                  detail: error.message,
+                  rawDetail: error.rawDetail,
+                }
+              : {
+                  kind: "error",
+                  message: "Plugin action failed",
+                  detail: error.message,
+                },
         },
       ),
     focusWorkspace: (workspaceId: string) =>

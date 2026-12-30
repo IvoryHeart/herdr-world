@@ -36,11 +36,7 @@ export type AttentionTarget =
       evidence: { terminal_id?: string; session_fingerprint?: string };
     };
 export type EffectRecovery =
-  | "keyed"
-  | "reconcilable"
-  | "reattachable"
-  | "repeatable"
-  | "opaque";
+  "keyed" | "reconcilable" | "reattachable" | "repeatable" | "opaque";
 export type OutboxEffect = {
   kind: string;
   record_id: string;
@@ -285,6 +281,10 @@ export type StorageSnapshot = {
   apartments?: import("../../../shared/apartments").ApartmentResident[];
   agents?: import("../world/agent-resolver").AgentRecord[];
   agentTurns?: import("./agent-turns").AgentTurn[];
+  agentShares?: {
+    agent: string;
+    shares: import("./agent-shares").AgentShare[];
+  }[];
   profiles?: import("../agent/profile-store").ProfilesDocument;
   document: LedgerDocument;
   attention: AttentionEntry[];

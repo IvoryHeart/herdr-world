@@ -222,7 +222,7 @@ jobs:
               env:
                   HERDR_MODEL_SCOPE_BASE: ${{ format('{0}^1', github.sha) }}
               run: bun scripts/ci-model-scope.ts candidate
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               if: steps.model-candidate.outputs.candidate == 'true'
               with:
                   node-version: "24.19.0"
@@ -690,7 +690,7 @@ jobs:
                   bun-version: "1.4.4"
                   no-cache: true
             - run: bun install --frozen-lockfile
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: "24"
             - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

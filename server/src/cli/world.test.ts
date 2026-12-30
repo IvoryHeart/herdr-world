@@ -370,6 +370,107 @@ describe("running", () => {
   });
 });
 
+describe("--wait across a World restart (#1919)", () => {
+  /** Fake --wait time: a pause advances it at once. */
+  function fakeTime() {
+    let now = 0;
+    const pauses: number[] = [];
+    return {
+      pauses,
+      time: {
+        monotonic: () => now,
+        pause: async (ms: number) => {
+          pauses.push(ms);
+          now += ms;
+        },
+      },
+    };
+  }
+
+  test("the wait resumes once World answers again, and names the question", async () => {
+    const { context: ctx, out, err } = context();
+    const { time, pauses } = fakeTime();
+    const replies = [
+      {
+        ok: false,
+        code: "unavailable",
+        error: "World service at http://127.0.0.1:1 answered 503 without JSON",
+      },
+      {
+        ok: false,
+        code: "unavailable",
+        error: "World service not reachable at http://127.0.0.1:1: ECONNRESET",
+      },
+      { ok: true, result: { id: "q-7", answer: { text: "yes" } } },
+    ];
+    const transport: WorldCliTransport = async (command) =>
+      command === "ask"
+        ? { ok: true, result: { id: "q-7" } }
+        : replies.shift()!;
+    expect(
+      await runWorldCommand(
+        "ask",
+        ["Ship?", "--wait"],
+        ctx,
+        transport,
+        true,
+        undefined,
+        time,
+      ),
+    ).toBe(0);
+    expect(out.at(-1)).toBe("yes");
+    expect(pauses).toEqual([2_000, 2_000]);
+    expect(err).toEqual([
+      "q-7: World is not answering (World service at http://127.0.0.1:1 answered 503 without JSON); still waiting for the answer",
+    ]);
+  });
+
+  test("a World that stays away ends the wait at its timeout, with the question", async () => {
+    const { context: ctx, out, err } = context();
+    const { time } = fakeTime();
+    const transport: WorldCliTransport = async (command) =>
+      command === "ask"
+        ? { ok: true, result: { id: "q-8" } }
+        : { ok: false, code: "unavailable", error: "ECONNREFUSED" };
+    expect(
+      await runWorldCommand(
+        "ask",
+        ["Ship?", "--wait", "--timeout", "5"],
+        ctx,
+        transport,
+        true,
+        undefined,
+        time,
+      ),
+    ).toBe(WORLD_EXIT.timeout);
+    expect(out).toEqual([]);
+    expect(err).toEqual([
+      "q-8: World is not answering (ECONNREFUSED); still waiting for the answer",
+      "q-8: no answer yet",
+    ]);
+  });
+
+  test("a refusal still ends the wait, naming the question", async () => {
+    const { context: ctx, err } = context();
+    const transport: WorldCliTransport = async (command) =>
+      command === "ask"
+        ? { ok: true, result: { id: "q-9" } }
+        : { ok: false, code: "not_found", error: "no such ask" };
+    expect(
+      await runWorldCommand(
+        "ask",
+        ["Ship?", "--wait"],
+        ctx,
+        transport,
+        true,
+        undefined,
+        fakeTime().time,
+      ),
+    ).not.toBe(0);
+    expect(err.at(-1)).toBe("herdr-world ask: no such ask (question q-9)");
+  });
+});
+
 test("--skill prints the agent guide", async () => {
   const { context: ctx, out } = context();
   expect(await runCli(["--skill"], ctx)).toBe(0);
@@ -520,6 +621,48 @@ describe("service owner alert", () => {
     expect(err).toEqual([
       "herdr-world ask: recorded q-1, but Herdr showed the owner no alert: pending",
     ]);
+  });
+  test("herdr-core only: no Herdr can alert, so the ask succeeds and --wait waits for the answer", async () => {
+    const { context: ctx, out } = context();
+    const calls: string[] = [];
+    const notified = {
+      shown: false,
+      available: false as const,
+      reason: "No Herdr connection can show an owner alert here",
+    };
+    const transport: WorldCliTransport = async (command) => {
+      calls.push(command);
+      return command === "ask"
+        ? {
+            ok: true,
+            recorded: true,
+            notified,
+            result: { id: "q-1", created: true },
+          }
+        : {
+            ok: true,
+            result: {
+              id: "q-1",
+              answer: calls.length > 2 ? { text: "a" } : undefined,
+            },
+          };
+    };
+    expect(
+      await runWorldCommand(
+        "ask",
+        ["Wait for me?", "--options", "a,b", "--wait", "--json"],
+        ctx,
+        transport,
+        false,
+      ),
+    ).toBe(0);
+    expect(calls).toEqual(["ask", "ask get", "ask get"]);
+    expect(JSON.parse(out[0]!)).toMatchObject({
+      ok: true,
+      recorded: true,
+      notified,
+      result: { answer: { text: "a" } },
+    });
   });
   test("failed recording retains the single CLI fallback and exits unavailable", async () => {
     const { context: ctx, out } = context();

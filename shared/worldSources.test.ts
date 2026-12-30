@@ -169,8 +169,35 @@ test("open pull requests per repository come from the published bays", () => {
     NOW,
     false,
   );
-  expect([...openPullRequestsByRepo(published)]).toEqual([
-    ["example-org/widgets", 2],
-    ["example-org/docs", 1],
+  // Equally recent: by name.
+  expect(openPullRequestsByRepo(published)).toEqual([
+    { repo: "example-org/docs", open: 1 },
+    { repo: "example-org/widgets", open: 2 },
+  ]);
+});
+
+test("projects with open pull requests come newest first, never one without", () => {
+  const published = withPullRequestBays(
+    [
+      item({ key: "a", updatedAt: 5 }),
+      item({ key: "b", repo: "example-org/docs", updatedAt: 9 }),
+      item({ key: "c", updatedAt: 3 }),
+      item({ key: "d", repo: "example-org/api", updatedAt: 7 }),
+      // A newer merged pull request and issue give a project no place.
+      item({
+        key: "e",
+        repo: "example-org/old",
+        lane: "merged",
+        updatedAt: 20,
+      }),
+      item({ key: "f", repo: "example-org/old", kind: "issue", updatedAt: 20 }),
+    ],
+    NOW,
+    false,
+  );
+  expect(openPullRequestsByRepo(published)).toEqual([
+    { repo: "example-org/docs", open: 1 },
+    { repo: "example-org/api", open: 1 },
+    { repo: "example-org/widgets", open: 2 },
   ]);
 });
