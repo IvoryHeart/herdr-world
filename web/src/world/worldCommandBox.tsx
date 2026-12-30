@@ -540,10 +540,12 @@ export function worldOpeningGroups(
       findAction(worldAgentResult(leaf), leaf, handlers, isCore),
     );
   const waiting = new Map(
-    spatialQueues(world, asks).needs.flatMap(({ leafId }) => {
-      const node = leafId ? world.nodeById.get(leafId) : undefined;
-      return node?.kind === "agent" ? [[node.id, node] as const] : [];
-    }),
+    spatialQueues(world, asks, worldBinStore().get()).needs.flatMap(
+      ({ leafId }) => {
+        const node = leafId ? world.nodeById.get(leafId) : undefined;
+        return node?.kind === "agent" ? [[node.id, node] as const] : [];
+      },
+    ),
   );
   const recent = world.leaves
     .filter(

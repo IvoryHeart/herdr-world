@@ -214,6 +214,7 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     const { deskIdentity } = await import("../useDeskState");
     const { reviewStop, useReviewedWork } = await import("../useReviewedWork");
     const { spatialQueues } = await import("../spatial/next");
+    const { worldBinStore } = await import("../bin/useWorldBin");
     const store = sharedDeskStore();
     const get = store.get;
     const start = store.start;
@@ -260,7 +261,9 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
       act(() => {
         for (const listener of listeners) listener();
       });
-      expect(spatialQueues(world, asks).finished).toHaveLength(0);
+      expect(
+        spatialQueues(world, asks, worldBinStore().get()).finished,
+      ).toHaveLength(0);
       expect(count()).toBe(0);
     } finally {
       act(() => root.unmount());
