@@ -75,3 +75,8 @@
   max-width: calc(100% - 24px);
   transform: none;
 }
+
+/* So does what a move says when it ends: clear of the path and the bar. */
+:root[data-layout="mobile"] .isles-next {
+  top: calc(var(--isles-card, 64px) + 74px);
+}
