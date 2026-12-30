@@ -273,6 +273,11 @@ unless its truck does.
 - **WHEN** World publishes a pull request's checks as pending
 - **THEN** its checker's lamp is amber and it stands still
 
+#### Scenario: The open Warehouse
+
+- **WHEN** the Warehouse stands open in place and the user presses where a checker stood
+- **THEN** the press is the Warehouse's own and no robot's card opens
+
 ### Requirement: World view ticks bring their news once
 
 A declared tick's robot SHALL make one trip to its handler per finished run,

@@ -35,7 +35,7 @@ const tick = (over: Partial<IslesTick> = {}) =>
   }) as IslesTick;
 
 test("a checker is named with its pull request and World's result, and opens its card", () => {
-  const [target] = islesRobotTargets("home", [checker], []);
+  const [target] = islesRobotTargets("home", [checker], [], null);
   expect(target).toMatchObject({
     key: "robot:checker:pr-9",
     kind: "robot",
@@ -50,7 +50,7 @@ test("a checker is named with its pull request and World's result, and opens its
 });
 
 test("a tick says when it is late, and is pressed only where it stands", () => {
-  const [late] = islesRobotTargets("home", [], [tick()]);
+  const [late] = islesRobotTargets("home", [], [tick()], null);
   expect(late).toMatchObject({
     key: "robot:tick:t1",
     name: "atlas tick, robot: Late 4 min",
@@ -64,6 +64,7 @@ test("a tick says when it is late, and is pressed only where it stands", () => {
     "home",
     [],
     [tick({ out: true, words: "Every 5 min", alert: null })],
+    null,
   );
   expect(out!.text).toBe("atlas tick");
   expect(out!.shape).toBeUndefined();
@@ -108,4 +109,11 @@ test("a press reaches as far as each look does", () => {
       expect(reach).toBeGreaterThan(size.half * 0.6);
       robots.dispose();
     }
+});
+
+test("the open Warehouse hides its yard: its checkers cannot be reached, a tick still can", () => {
+  const keys = (open: string | null) =>
+    islesRobotTargets("home", [checker], [tick()], open).map(({ key }) => key);
+  expect(keys("warehouse")).toEqual(["robot:tick:t1"]);
+  expect(keys("library")).toEqual(["robot:checker:pr-9", "robot:tick:t1"]);
 });

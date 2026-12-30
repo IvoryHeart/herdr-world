@@ -1682,7 +1682,8 @@ and never for a guess: a command line does not prove that a program is a tick.
   lamp: green, red, amber, or grey under World's unknown mark. A pull request
   without checks has none. A checker is drawn beside its truck wherever the
   truck is, and never moves by itself, because pending does not prove a job
-  is running. Pressed, it opens the pull request's card.
+  is running. Pressed, it opens the pull request's card. While the Warehouse
+  is open its yard is not drawn, so no checker can be pressed or named.
 - **Ticks.** `spatial/machines.ts` holds a tick's facts in the shape World
   would publish, and the trip rules: one trip per finished run, quick runs
   sharing one, none replayed. The robot waits beside its room's door, drives

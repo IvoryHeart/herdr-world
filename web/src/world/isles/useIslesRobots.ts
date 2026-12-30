@@ -47,6 +47,10 @@ const HOME_BESIDE = { x: 0.62, z: 0.3 };
 /** Its handler's cup stands on the step before the door. */
 const STEP_OUT = 0.3;
 
+/** One of each while there is no tick, so an equal update draws nothing again. */
+const NO_MACHINES: readonly Machine[] = [];
+const NO_WAYS: ReadonlyMap<string, ReturnType<typeof islesTickWay>> = new Map();
+
 /** A checker with the truck it stands beside. */
 export type IslesChecker = Checker & { key: string; truck: IslesTruck };
 
@@ -161,7 +165,7 @@ export function useIslesRobots(
   const agents = scene?.agents;
   const bridges: readonly IslandBridge[] | undefined = scene?.bridges;
   const machines = useMemo<readonly Machine[]>(
-    () => (preview && agents ? preview.machines(agents) : []),
+    () => (preview && agents ? preview.machines(agents) : NO_MACHINES),
     [preview, agents],
   );
   const graph = useMemo(() => {
@@ -170,6 +174,7 @@ export function useIslesRobots(
   }, [layout, bridges]);
   // Each tick's way, by its identity: its room and its handler's.
   const ways = useMemo(() => {
+    if (!machines.length) return NO_WAYS;
     const rooms = new Map(agents?.map((agent) => [agent.key, agent.plot]));
     return new Map(
       machines.map((machine) => [

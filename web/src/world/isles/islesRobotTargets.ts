@@ -32,31 +32,37 @@ export function islesRobotTargets(
   home: string,
   checkers: readonly IslesChecker[],
   ticks: readonly IslesTick[],
+  /** The place open in place (its key), or null. */
+  open: string | null,
 ): IslesTarget[] {
   const size = ISLES_ROBOT_SIZES;
   return [
-    ...checkers.map(({ truck, item, words }): IslesTarget => {
-      const at = {
-        x: truck.x + CHECKER_BESIDE.x,
-        y: ISLES_YARD_TOP,
-        z: truck.z + CHECKER_BESIDE.z,
-      };
-      return {
-        key: `robot:checker:${item}`,
-        kind: "robot",
-        island: home,
-        name: `${islesTruckWords(truck).name} checker: ${words}`,
-        text: words,
-        x: at.x,
-        y: at.y + size.checker.height,
-        z: at.z,
-        radius: 0.8,
-        priority: PRIORITY,
-        detail: islesTruckWords(truck).name,
-        item,
-        shape: shapeAt(at, size.checker),
-      };
-    }),
+    // The open Warehouse stands where its yard was: its trucks and their
+    // checkers are not drawn, so there is nothing of them to press.
+    ...(open === "warehouse" ? [] : checkers).map(
+      ({ truck, item, words }): IslesTarget => {
+        const at = {
+          x: truck.x + CHECKER_BESIDE.x,
+          y: ISLES_YARD_TOP,
+          z: truck.z + CHECKER_BESIDE.z,
+        };
+        return {
+          key: `robot:checker:${item}`,
+          kind: "robot",
+          island: home,
+          name: `${islesTruckWords(truck).name} checker: ${words}`,
+          text: words,
+          x: at.x,
+          y: at.y + size.checker.height,
+          z: at.z,
+          radius: 0.8,
+          priority: PRIORITY,
+          detail: islesTruckWords(truck).name,
+          item,
+          shape: shapeAt(at, size.checker),
+        };
+      },
+    ),
     ...ticks.map(
       ({ machine, island, at, out, words, alert }): IslesTarget => ({
         key: `robot:tick:${machine.id}`,

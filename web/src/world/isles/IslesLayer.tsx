@@ -113,6 +113,7 @@ export function IslesLayer(props: Props) {
     props.now,
   );
   const { places, leave: leavePlace } = place;
+  const placeOpen = places.controller.state.open?.place.key ?? null;
   const bus = useIslesBus(
     stage,
     layout,
@@ -121,7 +122,7 @@ export function IslesLayer(props: Props) {
     office,
     props.look,
     visible,
-    places.controller.state.open?.place.key === "apartments",
+    placeOpen === "apartments",
   );
   // A plate pressed or carried (useIslesCarry.ts).
   const [carry, setCarry] = useState<IslesCarryState>(null);
@@ -132,6 +133,7 @@ export function IslesLayer(props: Props) {
     delivery,
     bus,
     carrying,
+    placeOpen,
   });
   const minimap = useMemo(
     () =>

@@ -57,6 +57,7 @@ export function useIslesTargets({
   delivery,
   bus,
   carrying,
+  placeOpen,
 }: {
   world: WorldObject;
   source: WorldObject;
@@ -71,6 +72,8 @@ export function useIslesTargets({
   bus: ReturnType<typeof useIslesBus>;
   /** A plate is carried: the bin's stops stand out. */
   carrying: boolean;
+  /** The place open in place (its key), or null. */
+  placeOpen: string | null;
 }) {
   // A working agent's bubble, as the prototype's desks show it and Town's
   // step bubbles do: its quest's current step from World's desk reads, or
@@ -189,7 +192,7 @@ export function useIslesTargets({
         delivery.harbour,
         delivery.closed ? sign : null,
       ),
-      ...islesRobotTargets(home, delivery.checkers, delivery.ticks),
+      ...islesRobotTargets(home, delivery.checkers, delivery.ticks, placeOpen),
       ...islesRiderTargets(
         bus.riders.map((rider) => ({
           ...rider,
@@ -200,6 +203,7 @@ export function useIslesTargets({
     ];
   }, [
     carrying,
+    placeOpen,
     roomMarks,
     layout,
     scene,
