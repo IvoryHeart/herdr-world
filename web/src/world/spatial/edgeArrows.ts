@@ -5,7 +5,7 @@
  * gets an arrow on the view's edge, pointing at it; arrows pointing the same
  * way, or at the same building nearby, merge into one with a count. Pure:
  * each view says where its agents stand on screen and when arrows show
- * (town/edgeArrows.ts, isles/islesEdge.ts).
+ * (town/townEdgeArrows.ts, isles/islesEdge.ts).
  */
 
 export type EdgeMark = "needs" | "asks" | "done";
