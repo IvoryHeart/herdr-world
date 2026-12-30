@@ -1,13 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import type { FileSearchResponse } from "../types";
+import type { ConnectionClient } from "../api";
 import {
   CODE_SEARCH_LIMITS,
+  CodeSearchSkipped,
   type CodeSearchTarget,
   codeSearchTargets,
   type FileSearchCall,
   searchCode,
+  serviceFileSearch,
 } from "./worldCodeSearch";
-import type { WorldObject, WorldSpaceObject } from "./worldObject";
+import { codeProjectKey } from "./code/codeProjects";
+import type {
+  WorldLeafObject,
+  WorldObject,
+  WorldSpaceObject,
+} from "./worldObject";
 
 const space = (
   id: string,
@@ -29,8 +37,36 @@ const space = (
     ...extra,
   }) as unknown as WorldSpaceObject;
 
-const world = (spaces: WorldSpaceObject[]) =>
-  ({ spaces, leaves: [] }) as unknown as WorldObject;
+const agent = (
+  id: string,
+  room: WorldSpaceObject,
+  cwd: string,
+  extra: Partial<WorldLeafObject> = {},
+) =>
+  ({
+    id,
+    kind: "agent",
+    nativeId: `p-${id}`,
+    parentId: room.id,
+    connectionId: room.connectionId,
+    generation: 3,
+    hostLabel: room.hostLabel,
+    name: id,
+    stale: false,
+    workspaceId: room.workspace.workspace_id,
+    agentSessionFingerprint: `fp-${id}`,
+    pane: { pane_id: `p-${id}`, cwd, terminal_id: `t-${id}` },
+    ...extra,
+  }) as unknown as WorldLeafObject;
+
+const world = (spaces: WorldSpaceObject[], leaves: WorldLeafObject[] = []) =>
+  ({
+    spaces,
+    leaves,
+    nodeById: new Map<string, unknown>(
+      [...spaces, ...leaves].map((node) => [node.id, node]),
+    ),
+  }) as unknown as WorldObject;
 
 const target = (
   name: string,
@@ -98,7 +134,9 @@ describe("codeSearchTargets", () => {
   });
 
   test("a connection narrows the projects to its own", () => {
-    const targets = codeSearchTargets(world(spaces), null, "remote");
+    const targets = codeSearchTargets(world(spaces), null, {
+      connectionId: "remote",
+    });
     expect(targets.map((entry) => entry.workspaceId)).toEqual(["w-web"]);
   });
 
@@ -116,6 +154,224 @@ describe("codeSearchTargets", () => {
       "api on This computer has no files to search.",
       "devbox is offline; web was not searched.",
     ]);
+  });
+});
+
+describe("codeSearchTargets with an agent in its own worktree", () => {
+  const api = space("api", "local", "/srv/example/api");
+  const feature = agent("feature", api, "/srv/example/feature");
+  const shown = world([api], [feature]);
+  const featureKey = codeProjectKey("local", "/srv/example/feature");
+
+  test("unscoped, the agent's worktree is searched beside its room's checkout", () => {
+    const targets = codeSearchTargets(shown, null);
+    expect(targets).toEqual([
+      expect.objectContaining({ workspaceId: "w-api", front: false }),
+      expect.objectContaining({
+        key: featureKey,
+        label: "feature",
+        workspaceId: "w-api",
+        front: false,
+        agent: {
+          paneId: "p-feature",
+          terminalId: "t-feature",
+          sessionFingerprint: "fp-feature",
+          name: "feature",
+          roomFallback: false,
+        },
+      }),
+    ]);
+    expect(targets[0]!.agent).toBeUndefined();
+  });
+
+  test("Code showing the agent's project searches its worktree alone", () => {
+    expect(codeSearchTargets(shown, { projectKey: featureKey })).toEqual([
+      expect.objectContaining({
+        key: featureKey,
+        front: true,
+        agent: expect.objectContaining({ paneId: "p-feature" }),
+      }),
+    ]);
+  });
+
+  test("the open agent is searched in its own worktree, not its room's checkout", () => {
+    expect(
+      codeSearchTargets(shown, {
+        connectionId: "local",
+        workspaceId: "w-api",
+        paneId: "p-feature",
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        key: featureKey,
+        front: true,
+        agent: expect.objectContaining({
+          paneId: "p-feature",
+          roomFallback: false,
+        }),
+      }),
+    ]);
+  });
+
+  test("an agent working in its room's checkout falls back to the room", () => {
+    const inRoom = agent("helper", api, "/srv/example/api/src");
+    const [target] = codeSearchTargets(world([api], [inRoom]), {
+      connectionId: "local",
+      workspaceId: "w-api",
+      paneId: "p-helper",
+    });
+    expect(target).toMatchObject({
+      key: codeProjectKey("local", "/srv/example/api"),
+      agent: { paneId: "p-helper", roomFallback: true },
+    });
+  });
+
+  test("a selected terminal's pane searches its room", () => {
+    expect(
+      codeSearchTargets(shown, {
+        connectionId: "local",
+        workspaceId: "w-api",
+        paneId: "p-shell",
+      }),
+    ).toEqual([expect.objectContaining({ workspaceId: "w-api", front: true })]);
+  });
+
+  test("an offline agent is kept with the reason", () => {
+    const [, target] = codeSearchTargets(
+      world(
+        [api],
+        [agent("feature", api, "/srv/example/feature", { stale: true })],
+      ),
+      null,
+    );
+    expect(target!.unavailable).toBe(
+      "This computer is offline; feature was not searched.",
+    );
+  });
+
+  test("Spaces searches rooms only", () => {
+    expect(
+      codeSearchTargets(shown, null, { roomsOnly: true }).map(
+        (entry) => entry.workspaceId + (entry.agent ? "+agent" : ""),
+      ),
+    ).toEqual(["w-api"]);
+  });
+});
+
+describe("serviceFileSearch", () => {
+  type Call = { method: string; params: Record<string, unknown> };
+  const client = (calls: Call[], observation: unknown): ConnectionClient =>
+    ({
+      call: async (method: string, params: Record<string, unknown>) => {
+        calls.push({ method, params });
+        if (method === "agent_worktree.get") return observation;
+        return response([{ path: "src/cart.ts" }]);
+      },
+    }) as unknown as ConnectionClient;
+  const agentTarget = (roomFallback: boolean) =>
+    target("feature", {
+      workspaceId: "w-api",
+      agent: {
+        paneId: "p-feature",
+        terminalId: "t-feature",
+        sessionFingerprint: "fp-feature",
+        name: "feature",
+        roomFallback,
+      },
+    });
+  const subject = {
+    connectionId: "local",
+    generation: 3,
+    paneId: "p-feature",
+    terminalId: "t-feature",
+    sessionFingerprint: "fp-feature",
+  };
+  const resolved = {
+    subject,
+    revision: "r1",
+    state: "resolved",
+    selectedCandidateId: "c1",
+    candidates: [{ candidateId: "c1" }],
+  };
+
+  test("a room is searched in its checkout", async () => {
+    const calls: Call[] = [];
+    await serviceFileSearch(() => client(calls, null))(
+      target("api"),
+      "files",
+      "cart",
+    );
+    expect(calls).toEqual([
+      {
+        method: "file.search",
+        params: {
+          workspace_id: "w-api",
+          query: "cart",
+          mode: "files",
+          show_hidden: false,
+        },
+      },
+    ]);
+  });
+
+  test("an agent is searched in its selected worktree, read once per search", async () => {
+    const calls: Call[] = [];
+    const search = serviceFileSearch(() => client(calls, resolved));
+    await Promise.all([
+      search(agentTarget(false), "files", "cart"),
+      search(agentTarget(false), "content", "cart"),
+    ]);
+    expect(
+      calls.filter((call) => call.method === "agent_worktree.get"),
+    ).toEqual([
+      {
+        method: "agent_worktree.get",
+        params: { subject, refresh: false },
+      },
+    ]);
+    const searches = calls.filter((call) => call.method === "file.search");
+    expect(searches.map((call) => call.params.mode).sort()).toEqual([
+      "content",
+      "files",
+    ]);
+    for (const call of searches)
+      expect(call.params).toMatchObject({
+        workspace_id: "w-api",
+        agent_worktree: { subject, revision: "r1", candidateId: "c1" },
+      });
+  });
+
+  test("an unread worktree outside the room is said, not replaced by the room", async () => {
+    const calls: Call[] = [];
+    const found = await searchCode(
+      [agentTarget(false)],
+      "cart",
+      serviceFileSearch(() =>
+        client(calls, { ...resolved, state: "unavailable" }),
+      ),
+    );
+    expect(calls.map((call) => call.method)).toEqual(["agent_worktree.get"]);
+    expect(found.notes).toEqual([
+      "feature's worktree couldn't be read; feature was not searched.",
+    ]);
+  });
+
+  test("an unread worktree inside the room searches the room", async () => {
+    const calls: Call[] = [];
+    await serviceFileSearch(() => client(calls, null))(
+      agentTarget(true),
+      "files",
+      "cart",
+    );
+    expect(calls.at(-1)!.params.agent_worktree).toBeUndefined();
+    expect(calls.at(-1)!.method).toBe("file.search");
+  });
+
+  test("a skipped target is not said to be unanswered", async () => {
+    const found = await searchCode([target("api")], "cart", async () => {
+      throw new CodeSearchSkipped("api was skipped.");
+    });
+    expect(found.notes).toEqual(["api was skipped."]);
   });
 });
 

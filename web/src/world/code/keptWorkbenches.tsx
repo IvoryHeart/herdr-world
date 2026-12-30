@@ -126,11 +126,14 @@ export function ReloadedNote({
  */
 export function WorkbenchFrames({
   frames,
+  addresses,
   front,
   title,
   theme,
 }: {
   frames: readonly IdeInstance[];
+  /** A workbench's address with a file World's search opened in it. */
+  addresses?: Readonly<Record<string, string>>;
   front: string | null;
   title: (entry: IdeInstance) => string;
   theme: "light" | "dark";
@@ -144,7 +147,7 @@ export function WorkbenchFrames({
         data-front={shown ? "true" : "false"}
         aria-hidden={shown ? undefined : true}
         tabIndex={shown ? undefined : -1}
-        src={entry.url}
+        src={addresses?.[entry.id] ?? entry.url}
         title={title(entry)}
         style={{ colorScheme: theme }}
         allow="clipboard-read; clipboard-write"

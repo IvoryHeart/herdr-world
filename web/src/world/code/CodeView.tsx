@@ -32,6 +32,7 @@ import {
   type IdeRefusal,
   pageIdeClient,
 } from "./ideClient";
+import { useSearchedFileOpening, useShownCodeProject } from "./codeFront";
 import {
   ReloadedNote,
   useKeptWorkbenches,
@@ -261,6 +262,21 @@ export default function CodeView({
       setOpening(null);
     }
   };
+
+  // World's search: it searches the project shown here, and opens a file
+  // it found in that project's workbench at the line (#1943).
+  useShownCodeProject(project?.key ?? null);
+  const searchedFiles = useSearchedFileOpening({
+    projects,
+    project,
+    instance,
+    showingFrame,
+    blocked: Boolean(refusedOver || insecure),
+    opening: opening !== null,
+    canOpen: provider !== null,
+    choose,
+    open: (target) => void open(target),
+  });
 
   /**
    * Try again where nothing was opened (the secure-address screen): read
@@ -509,6 +525,7 @@ export default function CodeView({
         <section className="code-view-stage" aria-label="IDE">
           <WorkbenchFrames
             frames={keptFrames}
+            addresses={searchedFiles}
             front={showingFrame ? instance.id : null}
             title={(entry) =>
               `${providerLabel(entry)} — ${displayFolder(entry.folder)}`

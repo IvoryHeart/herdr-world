@@ -3,19 +3,33 @@
 ### Requirement: One search finds files and code
 
 The command box SHALL, in every view, find files (**Files**) and lines in files
-(**In files**) through the service's existing file search, asked on
-each project's own connection and runtime generation and never another. It
-SHALL bound each search's projects, results and time and say what a bound or a
-host left out. These groups SHALL follow every other group, so a shown or
-selected row does not move. Choosing a result SHALL open the file at that line
-in Files, with no index or stored data.
+(**In files**) through the service's file search, on each project's own
+connection and runtime generation. It SHALL bound each search's projects,
+results and time and say what a bound or a host left out. These groups SHALL
+follow every other group, so a shown or selected row does not move. Choosing a
+result SHALL open the file at that line in Files, or in Code when Code is in
+front, with no index or stored data.
 
 #### Scenario: The project in front
 
-- **WHEN** Code has a project, a window's room is open, or a room is selected
+- **WHEN** Code displays a project (chosen, or the one it shows by itself), an
+  agent's or a room's window is open, or an agent or a room is selected
 - **THEN** only that project is searched and its results carry no project label
 - **AND** with none, the projects World shows are searched, each result labelled
   with its project and host
+
+#### Scenario: An agent in its own worktree
+
+- **WHEN** an agent works in a worktree outside its room's folder
+- **THEN** that worktree is searched as its own project, through the agent's
+  worktree on its connection and generation, never its room's checkout
+- **AND** choosing a result opens it in that agent's Files
+
+#### Scenario: Opening in Code
+
+- **WHEN** Code is in front and the user chooses a result
+- **THEN** Code shows that result's project, opens its IDE as Open would if
+  none runs, and its workbench opens the file at that line
 
 #### Scenario: Typing cancels the search before
 

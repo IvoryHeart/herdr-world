@@ -4,3 +4,4 @@
 - [x] 1.2 Projects in front or shown, each search on its own connection and generation, with limits and notes for a cut list, an offline host, a host not answering and too many projects (`web/src/world/worldCodeSearch.test.ts`).
 - [x] 1.3 A phrase sharing one word with a command does not list it (`web/src/components/CommandCombobox.test.ts`).
 - [x] 1.4 Desk shows Markdown links as their text (`web/src/world/DeskView.test.ts`); Files says "1 match" (`web/src/fileSearch.test.ts`).
+- [x] 1.5 An agent's own worktree searched and opened in its Files; Code's displayed project searched (`web/src/world/worldCodeSearch.test.ts`); a result opened at its line in Code's workbench (`web/src/world/code/codeFront.dom.test.ts`).
