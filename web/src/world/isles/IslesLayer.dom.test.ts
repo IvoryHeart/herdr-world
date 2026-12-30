@@ -2106,6 +2106,68 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     }
   });
 
+  test("with Select on, a tap on an agent's name selects it once: the click that follows is that tap's, a key's is its own", async () => {
+    const { updateLayoutPreferences } = await import("../../layoutPreferences");
+    const { deskSpot } = await import("./islesPlaces");
+    updateLayoutPreferences({ mode: "mobile" });
+    try {
+      const view = await mount();
+      const { layout, stage } = view;
+      const island = layout.islands.find((one) =>
+        one.plots.some((plot) => plot.key === first.roomKey),
+      )!;
+      const plot = island.plots.find((one) => one.key === first.roomKey)!;
+      const room = office.rooms.find((one) => one.key === first.roomKey)!;
+      const index = room.desks.findIndex((desk) => desk.key === first.deskKey);
+      const seat = deskSpot(plot, index, room.desks.length).seat;
+      stage.raw.open = true;
+      stage.raw.ray = new Ray(
+        new Vector3(island.x + seat.x, 40, island.z + seat.z),
+        new Vector3(0, -1, 0),
+      );
+      await view.press(
+        view.host.querySelector<HTMLElement>(".isles-select-button"),
+      );
+      // This view's own: the page may still hold another's.
+      const name = [
+        ...view.host.querySelectorAll<HTMLElement>(".isles-label"),
+      ].find((one) => one.dataset.label === `agent:${first.key}`)!;
+      const click = (detail: number) =>
+        act(async () => {
+          name.dispatchEvent(
+            new window.MouseEvent("click", {
+              bubbles: true,
+              detail,
+            }) as unknown as Event,
+          );
+        });
+      // As a finger does it: down on the name, the map's tap, then the click.
+      const tap = async () => {
+        await act(async () => {
+          name.dispatchEvent(
+            new window.PointerEvent("pointerdown", {
+              bubbles: true,
+              pointerType: "touch",
+              button: 0,
+            }) as unknown as Event,
+          );
+        });
+        await act(async () => stage.tap(4, 4));
+        await click(1);
+      };
+      await tap();
+      expect(chosen()).toEqual([first.key]);
+      await tap();
+      expect(chosen()).toEqual([]);
+      await click(0);
+      expect(chosen()).toEqual([first.key]);
+      await act(async () => spatialSelection.set([]));
+      await view.unmount();
+    } finally {
+      updateLayoutPreferences({ mode: "auto" });
+    }
+  });
+
   test("on a phone Select makes a press add or remove an agent; Move then waits for the place, and Cancel lets it be", async () => {
     const { updateLayoutPreferences } = await import("../../layoutPreferences");
     updateLayoutPreferences({ mode: "mobile" });

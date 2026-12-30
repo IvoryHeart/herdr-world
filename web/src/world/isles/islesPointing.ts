@@ -37,6 +37,8 @@ export function islesPointing(
     cancel: () => stage.cancelHands(),
     onHands(listener) {
       const off = stage.onHands(listener, grab);
+      // The last press went on to the canvas, which answers it when it lifts.
+      let given = false;
       const down = (event: PointerEvent) => {
         const plain =
           event.button === 0 &&
@@ -44,18 +46,29 @@ export function islesPointing(
           !event.ctrlKey &&
           !event.metaKey &&
           !selecting();
-        if (plain || !label(event)) return;
+        given = !plain && !!label(event);
+        if (!given) return;
         event.stopPropagation();
         stage.takePointer(event);
+      };
+      // After a finger lifts the browser still clicks the label it went down
+      // on: that click is the press the canvas took. One from the keyboard or
+      // a script counts no presses (`detail`) and is the label's own.
+      const click = (event: MouseEvent) => {
+        if (!given || event.detail === 0 || !label(event)) return;
+        given = false;
+        event.stopPropagation();
       };
       const menu = (event: MouseEvent) => {
         if (label(event)) event.preventDefault();
       };
       root.addEventListener("pointerdown", down, true);
+      root.addEventListener("click", click, true);
       root.addEventListener("contextmenu", menu);
       return () => {
         off();
         root.removeEventListener("pointerdown", down, true);
+        root.removeEventListener("click", click, true);
         root.removeEventListener("contextmenu", menu);
       };
     },
