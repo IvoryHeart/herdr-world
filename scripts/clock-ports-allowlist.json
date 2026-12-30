@@ -242,12 +242,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/cli/world.ts": {
-      "counts": {
-        "Date.now": 3
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "server/src/config/homebrew-handoff.ts": {
       "counts": {
         "setTimeout": 1,

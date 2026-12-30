@@ -37,7 +37,9 @@ export function localCoreTransport(stateDir: string): CoreTransport<string> {
 
 /** @internal */
 export type SshCoreTransportDependencies = {
-  readRemote?: (argv: string[]) => Promise<{ code: number; stdout: string }>;
+  readRemote?: (
+    argv: string[],
+  ) => Promise<{ code: number; stdout: string; stderr?: string }>;
   createConfig?: (profile: CoreConnectionProfile) => SshTunnelConfig;
   createTunnel?: typeof createSshTunnelManager;
 };
@@ -84,7 +86,11 @@ export function sshCoreTransport(
         sshReadCommandArgv(destination, command, [], "core.lock"),
       );
       signal.throwIfAborted();
-      const remoteSocket = remoteCoreEndpointResult(result.code, result.stdout);
+      const remoteSocket = remoteCoreEndpointResult(
+        result.code,
+        result.stdout,
+        result.stderr,
+      );
       tunnel = (dependencies.createTunnel ?? createSshTunnelManager)({
         connectionId: options.connectionId,
         config: {

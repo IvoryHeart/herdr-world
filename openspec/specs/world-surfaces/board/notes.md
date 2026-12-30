@@ -110,7 +110,11 @@
     keep their own titles. Arrow keys, Home and End move through the menu; Escape, a press
     outside or **Back** on a phone closes it. Board's controls leave the hub
     and bin room on their row, folding into Board's **⋯** menu as needed.
-    The bin itself works as before.
+    On a phone they also leave room for the Zen corner (the views button and
+    Needs you, `web/src/world/zenCorner.ts`); when Work and **⋯** no longer
+    fit beside these, the row rises above them instead of sliding under
+    (`boardControlsClearance` in `web/src/world/board/boardControlsLayout.ts`,
+    #1918). The bin itself works as before.
   - **Lenses**, **Since you left** and pull request badges work on Board as
     in Town, from the same facts. **Lenses** in Board's controls (in its
     **⋯** menu when the row is short of room, as on a phone) or `L`

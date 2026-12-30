@@ -17,6 +17,7 @@ import {
   townExpenseText,
   townHostExpenses,
   townCostText,
+  townUsd,
 } from "./townExpenses";
 import {
   TownUsageStore,
@@ -272,6 +273,10 @@ test("Town boards share one observation across windows, refreshes, prices and a 
       expect(city.total.costUsd).toBeCloseTo(1.328);
       expect(html).toContain("<b>$1.33 est.</b>");
       expect(html).toContain("1.2M tokens");
+    } else if (city.total.costUsd !== null) {
+      // Some models unpriced: the priced ones' dollars, and that note.
+      expect(html).toContain(`<b>${townUsd(city.total.costUsd)} est.</b>`);
+      expect(html).toContain("tokens · some models unpriced");
     } else expect(html).toContain(townExpenseText(city.total));
     expect(html).toContain("TEST DATA");
     // The caveats are one short line; unattributed usage is explained in

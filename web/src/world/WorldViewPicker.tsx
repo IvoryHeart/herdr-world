@@ -20,6 +20,7 @@ import {
 import type { WorldView } from "./worldViewRouting";
 import { useHostGrouping } from "./useHostGroups";
 import { WORLD_VIEW_DESTINATIONS, worldViewLabel } from "./WorldMobileNav";
+import { setZenExtraCorner, setZenViewsCorner } from "./zenCorner";
 import "./WorldViewPicker.css";
 
 /**
@@ -96,7 +97,11 @@ export function WorldViewPicker({
   return (
     <>
       {searchSlot}
-      {extra ? <div className="world-view-picker-extra">{extra}</div> : null}
+      {extra ? (
+        <div ref={setZenExtraCorner} className="world-view-picker-extra">
+          {extra}
+        </div>
+      ) : null}
       <PhoneViewPicker
         view={view}
         onSelect={onSelect}
@@ -190,7 +195,7 @@ function PhoneViewPicker({
     action();
   };
   return (
-    <div className="world-view-picker-phone">
+    <div ref={setZenViewsCorner} className="world-view-picker-phone">
       {panel === "hosts" && hosts ? (
         <div
           ref={menu}

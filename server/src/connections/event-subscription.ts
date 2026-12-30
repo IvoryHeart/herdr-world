@@ -17,6 +17,8 @@ export function createRuntimeEventSubscription(args: {
   logger: Logger;
   onEvent: RuntimeEventConsumer;
   resetActivity: () => void;
+  /** A subscription attempt failed: the runtime decides whether it is gone. */
+  onSubscribeError?: (error: Error) => void;
 }) {
   const { herdr, identity, logger } = args;
   const eventSubscriptionRecovery = createRecoveryReporter({
@@ -75,6 +77,7 @@ export function createRuntimeEventSubscription(args: {
         connection: identity.id,
         retry_ms: 2_000,
       });
+      args.onSubscribeError?.(error);
     },
     onSubscriptionClosed: () => {
       subscriptionClosed();

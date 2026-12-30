@@ -25,10 +25,13 @@
   border-radius: 3px;
   transform: scale(var(--iz));
   transform-origin: 0 100%;
+  /* Versions and check names read true at a glance: the pixel face made
+     "v1.2.0" look like "v1.8.0" and "CI" like "0I" (#1918). */
   font:
-    500 12px "Pixelify Sans",
+    500 12px "JetBrains Mono",
     ui-monospace,
     monospace;
+  font-variant-numeric: lining-nums tabular-nums;
   line-height: 1.25;
   white-space: nowrap;
   pointer-events: none;

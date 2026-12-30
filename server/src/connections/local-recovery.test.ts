@@ -13,6 +13,7 @@ import {
   ConnectionProfileService,
   connectionIdentityForProfile,
 } from "./profile-service";
+import { localHerdrLost, reportTransportLost } from "./profile-probe";
 import {
   ConnectionProfileStore,
   type LocalConnectionProfile,
@@ -42,10 +43,13 @@ async function fixture(outcome: (attempt: number) => Error | undefined) {
   });
   await store.save(registry);
   const ready = Promise.withResolvers<void>();
+  let readyAgain = Promise.withResolvers<void>();
   const manager = new ConnectionManager<ConnectionRuntime>(
     "sibling",
     (status) => {
-      if (status.id === "local" && status.state === "ready") ready.resolve();
+      if (status.id !== "local" || status.state !== "ready") return;
+      ready.resolve();
+      readyAgain.resolve();
     },
   );
   const timers: Timer[] = [];
@@ -63,6 +67,7 @@ async function fixture(outcome: (attempt: number) => Error | undefined) {
     },
   };
   let attempts = 0;
+  let answering = true;
   let context: ConnectionRuntimeContext;
   let stop = async () => {};
   const service = new ConnectionProfileService({
@@ -89,6 +94,12 @@ async function fixture(outcome: (attempt: number) => Error | undefined) {
       async stop() {
         if (owner.id === "local") await stop();
       },
+      async probe() {
+        if (owner.id !== "local" || answering) return;
+        // The link comes back once World has seen it frozen.
+        answering = true;
+        throw new Error("Herdr did not answer (timeout: ping)");
+      },
     }),
     retry: {
       baseDelayMs: 100,
@@ -102,6 +113,11 @@ async function fixture(outcome: (attempt: number) => Error | undefined) {
     manager,
     timers,
     ready: ready.promise,
+    /** The next time it is ready, from now. */
+    nextReady() {
+      readyAgain = Promise.withResolvers<void>();
+      return readyAgain.promise;
+    },
     profile,
     attempts: () => attempts,
     fail(error: Error, cleanup = async () => {}) {
@@ -110,6 +126,14 @@ async function fixture(outcome: (attempt: number) => Error | undefined) {
       expect(reconnecting).toBeTrue();
       context!.reportError(error, { reconnecting });
       service.runtimeFailed("local", error);
+    },
+    /** Its link freezes until probed: it stays up but does not answer. */
+    freeze() {
+      answering = false;
+    },
+    /** The running runtime's transport is gone, as the runtime reports it. */
+    lose(error: Error) {
+      reportTransportLost(service, "local", context!, error);
     },
     async retry() {
       scheduled = Promise.withResolvers<void>();
@@ -148,6 +172,81 @@ test("late local availability recovers with capped backoff and a fresh generatio
   } finally {
     await f.close();
   }
+});
+
+test("a running local Herdr that stops reconnects with its reason and next try, under a new generation (#1919)", async () => {
+  const f = await fixture(() => undefined);
+  try {
+    await f.service.startConfigured();
+    await f.ready;
+    const before = f.manager.status("local");
+    expect(before.state).toBe("ready");
+    const lease = f.manager.readyRuntimeLease("local")!;
+    // Its server stopped: the event stream cannot be opened again.
+    f.lose(
+      localHerdrLost(
+        Object.assign(new Error("connect ECONNREFUSED synthetic"), {
+          code: "ECONNREFUSED",
+        }),
+      ),
+    );
+    const status = f.manager.status("local");
+    expect(status.state).toBe("reconnecting");
+    expect(status.error?.message).toBe(
+      "Herdr stopped answering on this computer (ECONNREFUSED)",
+    );
+    expect(typeof status.retry_at).toBe("number");
+    // A new generation: its agents are not ended (world-surfaces/apartments).
+    expect(status.generation).toBeGreaterThan(before.generation);
+    expect(lease.isCurrent()).toBeFalse();
+    expect(f.timers.map((timer) => timer.delayMs)).toEqual([100]);
+    // Herdr is back: the next try connects it.
+    const back = f.nextReady();
+    f.timers.at(-1)!.callback();
+    await back;
+    expect(f.attempts()).toBe(2);
+  } finally {
+    await f.close();
+  }
+});
+
+test("Reconnect replaces a ready runtime that no longer answers, and leaves one that does (#1919)", async () => {
+  const f = await fixture(() => undefined);
+  try {
+    await f.service.startConfigured();
+    await f.ready;
+    const first = f.manager.status("local").generation;
+    // Answering: Reconnect leaves it as it is.
+    await f.service.connect("local");
+    expect(f.attempts()).toBe(1);
+    expect(f.manager.status("local").generation).toBe(first);
+    // Frozen: reported ready, but Reconnect connects it again.
+    f.freeze();
+    const lease = f.manager.readyRuntimeLease("local")!;
+    await f.service.connect("local");
+    expect(f.attempts()).toBe(2);
+    expect(lease.isCurrent()).toBeFalse();
+    expect(f.manager.status("local").state).toBe("ready");
+    expect(f.manager.status("local").generation).toBeGreaterThan(first + 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test("only a local socket failure reads as Herdr having stopped", () => {
+  const refused = Object.assign(new Error("connect ECONNREFUSED synthetic"), {
+    code: "ECONNREFUSED",
+  });
+  expect(localHerdrLost(refused).message).toBe(
+    "Herdr stopped answering on this computer (ECONNREFUSED)",
+  );
+  expect(
+    localHerdrLost(new Error("ENOENT: connect synthetic control socket")),
+  ).toMatchObject({ code: "ENOENT" });
+  const other = new Error("bad JSON from Herdr");
+  expect(localHerdrLost(other)).toBe(other);
+  const ping = new Error("timeout: ping");
+  expect(localHerdrLost(ping)).toBe(ping);
 });
 
 test.each([

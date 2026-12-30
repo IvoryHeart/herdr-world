@@ -373,7 +373,10 @@
     apply there. **Loading floor ↓**, the path, Back and
     Escape step out one level at a time (the card first). No agents stand
     in the warehouse. On a phone the board is behind a **Filter** button at the
-    floor's foot (under Up and **Floor 1 of n ›**) and opens as a sheet, and the docked card is a bottom sheet. Tab walks the
+    floor's foot (under Up and **Floor 1 of n ›**) and opens as a sheet, and the docked card is a bottom sheet that covers the
+    building's foot rather than shrinking it (the shape's `sheetOver`; the
+    camera's `settleOn` `cover`), so the building keeps the zoom its phone
+    text is sized for, its top in view (#1918). Tab walks the
     crates storey by storey, the paging buttons, the floor pager, Up and the
     card. The signs and head boards are light on dark and dark on cream,
     sized to read at the zoom the warehouse opens at.

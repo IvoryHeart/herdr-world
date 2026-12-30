@@ -58,7 +58,7 @@ test("daily main audit queues issues even on advisory failure, with no write tok
 
 test("bot candidate data and write credentials live in separate jobs using trusted base code", async () => {
   const workflow = await yaml(".github/workflows/dependency-maintenance.yml");
-  expect(workflow.on.pull_request_target.types).toContain("synchronize");
+  expect(workflow.on.pull_request.types).toContain("synchronize");
   expect(workflow.permissions).toEqual({ contents: "read" });
   expect(workflow.jobs.prepare.permissions).toBeUndefined();
   expect(workflow.jobs.prepare.if).toContain("dependabot[bot]");

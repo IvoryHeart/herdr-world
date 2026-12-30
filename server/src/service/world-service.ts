@@ -37,6 +37,7 @@ import {
   connectionIdentityForProfile,
   type StartupLocalProfile,
 } from "../connections/profile-service";
+import { transportLossHandlers } from "../connections/profile-probe";
 import { bootstrapConnectionProfiles } from "../connections/first-run";
 import { connectionFailureReporters } from "../connections/failure-reporters";
 import { type TuiConnectionProfile } from "../connections/profiles";
@@ -638,17 +639,12 @@ async function compose(
               context.generation,
             );
           },
-          onTransportExit: profileConfig.sshHost
-            ? (error) => {
-                if (!context.isCurrent()) return;
-                const reconnecting = connectionProfiles.willRetry(
-                  profile.id,
-                  error,
-                );
-                context.reportError(error, { reconnecting });
-                connectionProfiles.runtimeFailed(profile.id, error);
-              }
-            : undefined,
+          ...transportLossHandlers(
+            connectionProfiles,
+            profile.id,
+            context,
+            Boolean(profileConfig.sshHost),
+          ),
         });
       } catch (error) {
         if (profileConfig.ownedRuntimeDirectory) {

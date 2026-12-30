@@ -229,7 +229,8 @@ type HostGroupMember = {
 type HostGroup = {
   key: string;
   /**
-   * Its name in every view: its first runtime's that stands for an endpoint
+   * Its name in every view: for a whole machine, the name the user gave
+   * that host; otherwise its first runtime's that stands for an endpoint
    * (a second view of an endpoint stands behind its anchor, whose name it
    * shows even while taking over), else its first runtime's.
    */
@@ -362,6 +363,7 @@ export function deriveHostGrouping(
   input: readonly GroupingHost[],
   setting: unknown,
   stale: (connectionId: string) => boolean,
+  hostNames: ReadonlyMap<string, string> = new Map(),
 ): HostGrouping {
   const hosts = joinMachines(input);
   const grouping = parseRuntimeGrouping(setting) ?? RUNTIME_GROUPING_DEFAULT;
@@ -374,22 +376,34 @@ export function deriveHostGrouping(
     ),
   );
   const hostOf = new Map(hosts.map((host) => [host.id, host.machine]));
+  // A host the user named is called by that name wherever a group stands
+  // for the whole machine; its runtimes keep their own names.
+  const named = <Group extends HostGroup>(group: Group): Group => {
+    const name = group.members
+      .map(({ connection_id }) => hostNames.get(connection_id))
+      .find((label) => label !== undefined);
+    return name === undefined ? group : { ...group, label: name };
+  };
   return {
     grouping,
-    hosts: hostGroups(hosts, "machine", behind).map((group) => {
-      const aliases = [
-        ...new Set(
-          hosts
-            .filter((host) => host.machine === group.key)
-            .flatMap((host) => host.aliases ?? []),
-        ),
-      ];
-      return { ...group, ...(aliases.length ? { aliases } : {}) };
-    }),
-    groups: hostGroups(hosts, grouping, behind).map((group) => ({
-      ...group,
-      host: hostOf.get(group.members[0]!.connection_id)!,
-    })),
+    hosts: hostGroups(hosts, "machine", behind)
+      .map(named)
+      .map((group) => {
+        const aliases = [
+          ...new Set(
+            hosts
+              .filter((host) => host.machine === group.key)
+              .flatMap((host) => host.aliases ?? []),
+          ),
+        ];
+        return { ...group, ...(aliases.length ? { aliases } : {}) };
+      }),
+    groups: hostGroups(hosts, grouping, behind)
+      .map((group) => (grouping === "machine" ? named(group) : group))
+      .map((group) => ({
+        ...group,
+        host: hostOf.get(group.members[0]!.connection_id)!,
+      })),
     endpoints,
   };
 }
@@ -461,6 +475,8 @@ export function publishedHostGrouping(
   catalogue: {
     connections: readonly GroupingProfile[];
     core: readonly GroupingProfile[];
+    /** The names the user gave hosts, by each runtime connection ID on them. */
+    hostNames?: ReadonlyMap<string, string>;
   },
   setting: unknown,
   connections: readonly { connection_id: string; stale: boolean }[],
@@ -472,6 +488,7 @@ export function publishedHostGrouping(
     groupingHosts(catalogue.connections, catalogue.core),
     setting,
     (id) => stale.get(id) ?? true,
+    catalogue.hostNames,
   );
 }
 
