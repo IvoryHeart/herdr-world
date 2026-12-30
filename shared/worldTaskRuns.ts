@@ -15,7 +15,10 @@ type WorldTaskRunState = "running" | "passed" | "failed";
 export type WorldTaskRun = {
   name: string;
   from: string;
-  /** A digest of the exact command, so Run again knows it is unchanged. */
+  /**
+   * A digest of the exact command and the folder it runs in, so Run again
+   * knows both are unchanged.
+   */
   id?: string;
   state: WorldTaskRunState;
   exit_code?: number;
@@ -45,9 +48,9 @@ export const CORE_TASK_RUN_LABELS: Record<string, string> = {
   [TASK_RUN_TOKENS.secs]: "herdr-world.task-secs",
 };
 
-/** A command's digest as the run reports it (16 hex digits). */
-export function taskCommandId(command: string): string {
-  return sha256(command).slice(0, 16);
+/** A run's digest of its command and folder as it reports it (16 hex digits). */
+export function taskCommandId(command: string, folder = ""): string {
+  return sha256(folder ? `${folder}\n${command}` : command).slice(0, 16);
 }
 
 /** A herdr-core terminal's task labels as Herdr-named tokens. */

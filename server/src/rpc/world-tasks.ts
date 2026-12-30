@@ -88,14 +88,16 @@ async function herdrShellIsBack(
 
 /**
  * The terminal of this task's last run, when it may run there again: same
- * room, same task and command (so its environment still names them), and
- * its shell is free.
+ * room, same task, command and project folder (so its environment still
+ * names them, and the wrapper changes to that folder first), and its shell
+ * is free.
  */
 async function herdrReusable(
   ports: HerdrTaskPorts,
   paneId: string,
   workspaceId: string,
   task: ProjectTask,
+  folder: string | undefined,
 ): Promise<boolean> {
   const got = await ports
     .call("pane.get", { pane_id: paneId })
@@ -106,7 +108,7 @@ async function herdrReusable(
   if (
     tokens[TASK_RUN_TOKENS.name] !== task.name ||
     tokens[TASK_RUN_TOKENS.from] !== task.from ||
-    tokens[TASK_RUN_TOKENS.id] !== taskCommandId(task.command)
+    tokens[TASK_RUN_TOKENS.id] !== taskCommandId(task.command, folder)
   )
     return false;
   return herdrShellIsBack(ports, paneId);
@@ -136,7 +138,13 @@ export async function runHerdrTask(
     });
   if (
     request.reusePaneId &&
-    (await herdrReusable(ports, request.reusePaneId, workspaceId, task))
+    (await herdrReusable(
+      ports,
+      request.reusePaneId,
+      workspaceId,
+      task,
+      request.cwd,
+    ))
   ) {
     if (!ports.isCurrent()) throw new Error("The host reconnected. Try again.");
     await type(request.reusePaneId);
@@ -152,7 +160,7 @@ export async function runHerdrTask(
     workspace_id: workspaceId,
     label: taskRunLabel(task),
     ...(request.cwd ? { cwd: request.cwd } : {}),
-    env: taskRunEnv(task, "herdr"),
+    env: taskRunEnv(task, "herdr", request.cwd),
     focus: false,
   });
   const pane =
@@ -300,7 +308,7 @@ async function runCoreTask(
   const core = rpc.services.coreControl!;
   const { lease } = target;
   const { task, workspaceId } = request;
-  const id = taskCommandId(task.command);
+  const id = taskCommandId(task.command, request.cwd);
   if (request.reusePaneId) {
     const record = lease.runtime.core.mirror
       .terminals()
@@ -340,7 +348,7 @@ async function runCoreTask(
       text: "",
       place: true,
       ...(request.cwd ? { cwd: request.cwd } : {}),
-      env: taskRunEnv(task, "herdr-core"),
+      env: taskRunEnv(task, "herdr-core", request.cwd),
       argv: coreShellArgv([
         "/bin/sh",
         "-c",
@@ -428,7 +436,9 @@ async function taskFixPromptOf(
   const list = await readProjectTasks(target.files, workspaceId);
   const task = findProjectTask(list, run.from, run.name);
   const command =
-    task && run.id === taskCommandId(task.command) ? task.command : null;
+    task && run.id === taskCommandId(task.command, list.root)
+      ? task.command
+      : null;
   return taskFixPrompt({
     run,
     command,

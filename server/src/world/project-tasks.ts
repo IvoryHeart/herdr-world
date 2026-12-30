@@ -144,6 +144,9 @@ export const TASK_WRAPPER = [
   "}",
   "s=$(date +%s)",
   'report "$s" "" ""',
+  // Always in the project folder the run was started for, even when the
+  // terminal's shell has moved since (Run again in the same terminal).
+  'if [ -n "$HERDR_WORLD_TASK_DIR" ]; then cd "$HERDR_WORLD_TASK_DIR" || { report "$s" 1 0; exit 1; }; fi',
   "printf '$ %s\\n' \"$HERDR_WORLD_TASK_COMMAND\"",
   "trap : INT",
   'sh -c "$HERDR_WORLD_TASK_COMMAND"',
@@ -161,18 +164,23 @@ export const TASK_RUN_LINE = 'sh -c "$HERDR_WORLD_TASK" herdr-world-task';
  */
 export const CORE_TASK_SCRIPT = `${TASK_WRAPPER}\nexec "\${SHELL:-/bin/sh}" -i`;
 
-/** The new terminal's environment: the wrapper and this task. */
+/**
+ * The new terminal's environment: the wrapper, this task and the project
+ * folder it runs in, whose digest with the command is the run's id.
+ */
 export function taskRunEnv(
   task: ProjectTask,
   runtime: "herdr" | "herdr-core",
+  folder?: string,
 ): Record<string, string> {
   return {
     HERDR_WORLD_TASK: TASK_WRAPPER,
     HERDR_WORLD_TASK_NAME: task.name,
     HERDR_WORLD_TASK_FROM: task.from,
-    HERDR_WORLD_TASK_ID: taskCommandId(task.command),
+    HERDR_WORLD_TASK_ID: taskCommandId(task.command, folder),
     HERDR_WORLD_TASK_COMMAND: task.command,
     HERDR_WORLD_TASK_RUNTIME: runtime,
+    ...(folder ? { HERDR_WORLD_TASK_DIR: folder } : {}),
   };
 }
 

@@ -77,10 +77,12 @@ export function shellWord(word: string): string {
   return `'${word.split("'").join(`'\\''`)}'`;
 }
 
-function packageTasks(
-  text: string,
-  manager: PackageManager,
-): ProjectTask[] | string {
+/** A file's tasks, and why any it defines are not offered; or why it can't be read. */
+type Parsed = { tasks: ProjectTask[]; refused: string[] } | string;
+
+const MAX_REFUSED = 20;
+
+function packageTasks(text: string, manager: PackageManager): Parsed {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -89,7 +91,7 @@ function packageTasks(
   }
   if (!isRow(parsed)) return "It is not a JSON object.";
   const scripts = parsed.scripts;
-  if (scripts === undefined) return [];
+  if (scripts === undefined) return { tasks: [], refused: [] };
   if (!isRow(scripts)) return "Its scripts field is not an object.";
   const tasks: ProjectTask[] = [];
   for (const [name, body] of Object.entries(scripts)) {
@@ -102,38 +104,62 @@ function packageTasks(
       ...(name === "test" ? { test: true as const } : {}),
     });
   }
-  return tasks;
+  return { tasks, refused: [] };
+}
+
+/** Just past the closing quote of the JSON string opening at `start`. */
+function stringEnd(text: string, start: number): number {
+  let end = start + 1;
+  while (end < text.length && text[end] !== '"') {
+    if (text[end] === "\\") end += 1;
+    end += 1;
+  }
+  return end + 1;
 }
 
 /**
  * JSON with comments and trailing commas, as VS Code writes tasks.json:
- * comments and trailing commas outside strings are dropped first.
+ * comments, then trailing commas, are dropped outside strings only.
  * @internal
  */
 export function parseJsonc(text: string): unknown {
-  let out = "";
+  let bare = "";
   let index = 0;
   while (index < text.length) {
     const char = text[index]!;
     if (char === '"') {
-      let end = index + 1;
-      while (end < text.length && text[end] !== '"') {
-        if (text[end] === "\\") end += 1;
-        end += 1;
-      }
-      out += text.slice(index, end + 1);
-      index = end + 1;
+      const end = stringEnd(text, index);
+      bare += text.slice(index, end);
+      index = end;
     } else if (char === "/" && text[index + 1] === "/") {
       while (index < text.length && text[index] !== "\n") index += 1;
     } else if (char === "/" && text[index + 1] === "*") {
       const end = text.indexOf("*/", index + 2);
       index = end < 0 ? text.length : end + 2;
     } else {
-      out += char;
+      bare += char;
       index += 1;
     }
   }
-  return JSON.parse(out.replace(/,(\s*[}\]])/gu, "$1"));
+  let out = "";
+  index = 0;
+  while (index < bare.length) {
+    const char = bare[index]!;
+    if (char === '"') {
+      const end = stringEnd(bare, index);
+      out += bare.slice(index, end);
+      index = end;
+      continue;
+    }
+    index += 1;
+    if (char === ",") {
+      let next = index;
+      while (next < bare.length && /\s/u.test(bare[next]!)) next += 1;
+      if (bare[next] === "}" || bare[next] === "]") continue;
+    }
+    out += char;
+  }
+  return JSON.parse(out);
 }
 
 const WORKSPACE_FOLDER = /\$\{workspaceFolder\}/gu;
@@ -150,7 +176,45 @@ function argText(arg: unknown): string | null {
   return null;
 }
 
-function vscodeTasks(text: string): ProjectTask[] | string {
+/**
+ * The VS Code task fields that change how or where it runs. World runs a
+ * task as its command in the project folder, or in `options.cwd`; a task
+ * that needs any of these other fields is not offered, and the list says
+ * why, so World never runs it some other way than VS Code would.
+ */
+const UNSUPPORTED_FIELDS = ["dependsOn", "linux", "osx"] as const;
+const SUPPORTED_OPTIONS = ["cwd"];
+
+/** Why World cannot run this task as VS Code would, or null. */
+function unsupported(entry: Row): string | null {
+  for (const field of UNSUPPORTED_FIELDS)
+    if (entry[field] !== undefined) return `it sets ${field}`;
+  const options = entry.options;
+  if (options === undefined) return null;
+  if (!isRow(options)) return "its options are not an object";
+  for (const key of Object.keys(options))
+    if (!SUPPORTED_OPTIONS.includes(key)) return `it sets options.${key}`;
+  if (options.cwd !== undefined) {
+    if (typeof options.cwd !== "string") return "its options.cwd is not text";
+    if (expand(options.cwd) === null)
+      return "its options.cwd uses a variable other than ${workspaceFolder}";
+  }
+  return null;
+}
+
+/**
+ * The command in the task's folder: `cd` to its `options.cwd` first when it
+ * has one, so every part of a shell task's command runs there, and the run
+ * fails if that folder is missing.
+ */
+function inFolder(entry: Row, command: string): string {
+  const options = isRow(entry.options) ? entry.options : {};
+  const cwd = typeof options.cwd === "string" ? expand(options.cwd) : null;
+  if (!cwd || cwd === "." || cwd === "./") return command;
+  return `cd ${shellWord(cwd)} || exit; ${command}`;
+}
+
+function vscodeTasks(text: string): Parsed {
   let parsed: unknown;
   try {
     parsed = parseJsonc(text);
@@ -159,9 +223,10 @@ function vscodeTasks(text: string): ProjectTask[] | string {
   }
   if (!isRow(parsed)) return "It is not a JSON object.";
   const list = parsed.tasks;
-  if (list === undefined) return [];
+  if (list === undefined) return { tasks: [], refused: [] };
   if (!Array.isArray(list)) return "Its tasks field is not a list.";
   const tasks: ProjectTask[] = [];
+  const refused: string[] = [];
   for (const entry of list) {
     if (!isRow(entry)) continue;
     const type = entry.type ?? "shell";
@@ -171,6 +236,13 @@ function vscodeTasks(text: string): ProjectTask[] | string {
         ? entry.label.trim()
         : null;
     if (!name || name.length > MAX_NAME) continue;
+    const why = unsupported(entry);
+    if (why) {
+      refused.push(
+        `World does not offer “${name}”: ${why}, which World cannot run as VS Code would.`,
+      );
+      continue;
+    }
     const base =
       typeof entry.command === "string" ? expand(entry.command) : null;
     if (!base) continue;
@@ -188,9 +260,14 @@ function vscodeTasks(text: string): ProjectTask[] | string {
       group === "test" || (isRow(group) && group.kind === "test")
         ? ({ test: true } as const)
         : {};
-    tasks.push({ name, from: VSCODE_TASKS, command, ...test });
+    tasks.push({
+      name,
+      from: VSCODE_TASKS,
+      command: inFolder(entry, command),
+      ...test,
+    });
   }
-  return tasks;
+  return { tasks, refused };
 }
 
 /**
@@ -208,7 +285,7 @@ export function projectTasks(input: {
   const read = (
     file: ProjectTaskSource,
     source: ProjectTaskFile,
-    parse: (text: string) => ProjectTask[] | string,
+    parse: (text: string) => Parsed,
   ) => {
     if (source.state === "missing") return;
     if (source.state === "unreadable") {
@@ -223,8 +300,10 @@ export function projectTasks(input: {
       problems.push({ file, message: result });
       return;
     }
+    for (const message of result.refused.slice(0, MAX_REFUSED))
+      problems.push({ file, message });
     const seen = new Set<string>();
-    for (const task of result) {
+    for (const task of result.tasks) {
       if (seen.has(task.name) || task.command.length > MAX_COMMAND) continue;
       seen.add(task.name);
       tasks.push(task);

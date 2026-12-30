@@ -71,8 +71,9 @@ test("a run opens a new terminal in the room and types the wrapper once its shel
   });
   expect(create.params.env).toMatchObject({
     HERDR_WORLD_TASK_COMMAND: "bun run test",
-    HERDR_WORLD_TASK_ID: taskCommandId("bun run test"),
+    HERDR_WORLD_TASK_ID: taskCommandId("bun run test", "/srv/example"),
     HERDR_WORLD_TASK_RUNTIME: "herdr",
+    HERDR_WORLD_TASK_DIR: "/srv/example",
   });
   expect(
     herdr.calls.filter((call) => call.method === "pane.send_input"),
@@ -85,17 +86,18 @@ test("a run opens a new terminal in the room and types the wrapper once its shel
   expect(herdr.elapsed()).toBe(500);
 });
 
-test("Run again reuses the last run's terminal when its shell is free and the command is unchanged", async () => {
+test("Run again reuses the last run's terminal when its shell is free and the command and folder are unchanged", async () => {
   const tokens = {
     world_task: "test",
     world_task_from: "package.json",
-    world_task_id: taskCommandId("bun run test"),
+    world_task_id: taskCommandId("bun run test", "/srv/example"),
     world_task_exit: "1",
   };
   const herdr = fakeHerdr({ pane: { workspace_id: "w1", tokens } });
   const outcome = await runHerdrTask(herdr.ports, {
     workspaceId: "w1",
     task,
+    cwd: "/srv/example",
     reusePaneId: "w1:p3",
   });
   expect(outcome).toEqual({
@@ -116,10 +118,22 @@ test("Run again reuses the last run's terminal when its shell is free and the co
   const fresh = await runHerdrTask(changed.ports, {
     workspaceId: "w1",
     task,
+    cwd: "/srv/example",
     reusePaneId: "w1:p3",
   });
   expect(fresh.pane_id).toBe("w1:p7");
   expect(fresh.reused).toBeUndefined();
+
+  // So does a room whose project folder is no longer the one it ran in.
+  const moved = fakeHerdr({ pane: { workspace_id: "w1", tokens } });
+  const elsewhere = await runHerdrTask(moved.ports, {
+    workspaceId: "w1",
+    task,
+    cwd: "/srv/other",
+    reusePaneId: "w1:p3",
+  });
+  expect(elsewhere.pane_id).toBe("w1:p7");
+  expect(elsewhere.reused).toBeUndefined();
 });
 
 test("a shell that never gets ready leaves the run uncertain and types nothing", async () => {

@@ -179,6 +179,7 @@ import { cli as sharesCli } from "../features/shares/cli";
 import { testFeatureKernel } from "../testing/features";
 import type { FeatureKernel } from "../features/contract";
 import { reviewPublishedFinish } from "../../../web/src/world/finishedReview";
+import { partitionTaskRuns } from "../../../web/src/world/deskPartition";
 import type { DeskIdentity } from "../../../shared/deskState";
 import {
   townWaiting,
@@ -3623,6 +3624,12 @@ async function taskRunsInEveryView(
         leaf.connectionId,
         leaf.nativeId,
       )!;
+  // Desk's lane for each run, from World's published finished set.
+  const deskLanes: Record<string, string> = {};
+  const lanes = partitionTaskRuns(worldObject, replica.get().finished);
+  for (const [lane, leaves] of Object.entries(lanes))
+    for (const leaf of leaves)
+      deskLanes[`${leaf.connectionId}/${leaf.nativeId}`] = lane;
   const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
     groups: {
       runtimes: {
@@ -3654,7 +3661,7 @@ async function taskRunsInEveryView(
   const finished = (reply.finished?.entries ?? [])
     .filter((entry) => entry.task)
     .map((entry) => `${entry.connection_id}/${entry.pane_id}`);
-  return { town, board, desk, cli, finished, cliFinished };
+  return { town, board, desk, deskLanes, cli, finished, cliFinished };
 }
 
 // Project tasks (openspec project-tasks): a run is a fact of its terminal,
@@ -3686,6 +3693,12 @@ test("task runs: one published run per terminal reads alike in Town, Board, Desk
   for (const view of ["town", "board", "desk", "cli"] as const)
     expect([view, seen[view]]).toEqual([view, want(failed)]);
   expect(seen.finished).toEqual(["box/w1:p3"]);
+  // Desk: the failed run is to review, the running one in flight.
+  expect(seen.deskLanes).toEqual({
+    "tui/w1:p3": "working",
+    "core/w1:p3": "ended",
+    "box/w1:p3": "review",
+  });
   expect(seen.cliFinished).toContain("box/w1:p3");
   expect(seen.cliFinished).not.toContain("core/w1:p3");
 
@@ -3699,6 +3712,7 @@ test("task runs: one published run per terminal reads alike in Town, Board, Desk
       want("test: unknown, World lost contact"),
     ]);
   expect(lost.finished).toEqual([]);
+  expect(lost.deskLanes["box/w1:p3"]).toBe("ended");
 
   // Back again, and Run again starts it: running everywhere, not finished.
   world.reconnect("box", 2);
@@ -3707,6 +3721,7 @@ test("task runs: one published run per terminal reads alike in Town, Board, Desk
   for (const view of ["town", "board", "desk", "cli"] as const)
     expect([view, again[view]]).toEqual([view, want("test: running")]);
   expect(again.finished).toEqual([]);
+  expect(again.deskLanes["box/w1:p3"]).toBe("working");
 });
 
 // A stale host's agents (#1710): Spaces' store shows World's rows with its

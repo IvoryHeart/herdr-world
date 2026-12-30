@@ -14,12 +14,24 @@ World SHALL list a project's tasks from its own `package.json` scripts and `.vsc
 
 - **WHEN** the run's command exits
 - **THEN** every view shows passed for exit code 0, otherwise failed with the exit code, with the time taken
-- **AND** a failed run joins the finished items without a review mark until it runs again or its terminal closes
+- **AND** a failed run joins the finished items without a review mark until it runs again or its terminal closes, and Desk lists it under To review while a running one stays In flight
 
 #### Scenario: Lost contact
 
 - **WHEN** World loses the run's host
 - **THEN** the run shows as unknown and leaves the finished items
+
+#### Scenario: A task World cannot run as VS Code would
+
+- **WHEN** a `.vscode/tasks.json` task sets `options.env`, `options.shell`, `dependsOn` or a per-platform override
+- **THEN** World does not offer it and names it, with the reason, as a problem of that file
+- **AND** a task with `options.cwd` runs its command in that folder of the project
+
+#### Scenario: Run again after the terminal moved
+
+- **WHEN** the user changes folder in a run's terminal and then picks Run again
+- **THEN** the task runs in the project folder it was started for, never the terminal's current folder
+- **AND** if the room's project folder changed since, World opens a new terminal for the run
 
 #### Scenario: A task file cannot be read
 

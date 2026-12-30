@@ -49,7 +49,8 @@ export { otherHostSummaries } from "./deskOtherHostsModel";
 import "./DeskView.css";
 import { MadeSummary, artefactsMade, useAgentArtefacts } from "./MadeSummary";
 import { DeskTaskRuns } from "./ProjectTasks";
-import { partitionDesk, type Item } from "./deskPartition";
+import { useWorldFinished } from "./useWorldFinished";
+import { partitionDesk, partitionTaskRuns, type Item } from "./deskPartition";
 export { partitionDesk } from "./deskPartition";
 
 export type DeskMode = "now" | "agents" | "reviewed";
@@ -147,6 +148,7 @@ export function DeskBoard({
   const asks = useWorldAsks();
   const asking = useAsksForWorld(asks, world);
   const agents = useMemo(() => deskAgents(world, asking), [world, asking]);
+  const finished = useWorldFinished();
   const {
     handled,
     stops,
@@ -206,6 +208,15 @@ export function DeskBoard({
     pinned,
   );
   const pendingReview = review.filter((item) => !item.handled);
+  // Task runs: a failed one is finished work to look at, a running one is
+  // in flight (openspec project-tasks); never Needs you.
+  const taskRuns = partitionTaskRuns(
+    world,
+    finished,
+    (leaf) =>
+      !matchesQuery(leaf, null, query) ||
+      agents.some((agent) => agent.id === leaf.id),
+  );
   const matches = (item: Item) =>
     matchesQuery(item.leaf, item.receipt, query, item.question);
   const shownNeeds = needs.filter(matches);
@@ -885,12 +896,18 @@ export function DeskBoard({
               <ol>{shownReview.map(card)}</ol>
             ) : query && pendingReview.length ? (
               noMatch
-            ) : (
+            ) : taskRuns.review.length ? null : (
               <p className="desk-empty">
                 Nothing to review. Finished turns land here with the request,
                 the agent&rsquo;s report and the files it edited.
               </p>
             )}
+            <DeskTaskRuns
+              leaves={taskRuns.review}
+              label="Failed task runs"
+              onOpen={onOpen}
+              onError={setError}
+            />
           </section>
           <section className="desk-lane is-working" aria-label="In flight">
             <h2>
@@ -900,9 +917,15 @@ export function DeskBoard({
               <ol>{shownWorking.map(card)}</ol>
             ) : query && working.length ? (
               noMatch
-            ) : (
+            ) : taskRuns.working.length ? null : (
               <p className="desk-empty">No agent is working right now.</p>
             )}
+            <DeskTaskRuns
+              leaves={taskRuns.working}
+              label="Running task runs"
+              onOpen={onOpen}
+              onError={setError}
+            />
             {shownQuiet.length ? (
               <details className="desk-quiet">
                 <summary>
@@ -914,15 +937,20 @@ export function DeskBoard({
                 </ul>
               </details>
             ) : null}
-            <DeskTaskRuns
-              leaves={world.leaves.filter(
-                (leaf) =>
-                  matchesQuery(leaf, null, query) &&
-                  !agents.some((agent) => agent.id === leaf.id),
-              )}
-              onOpen={onOpen}
-              onError={setError}
-            />
+            {taskRuns.ended.length ? (
+              <details className="desk-quiet">
+                <summary>
+                  {taskRuns.ended.length} ended task run
+                  {taskRuns.ended.length === 1 ? "" : "s"}
+                </summary>
+                <DeskTaskRuns
+                  leaves={taskRuns.ended}
+                  label="Ended task runs"
+                  onOpen={onOpen}
+                  onError={setError}
+                />
+              </details>
+            ) : null}
           </section>
         </div>
       ) : mode === "agents" ? (

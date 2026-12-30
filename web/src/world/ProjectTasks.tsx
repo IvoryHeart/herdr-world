@@ -492,23 +492,25 @@ export function TaskRunBadge({
 }
 
 /**
- * Desk's In flight list of task runs: each terminal World ran a task in
- * (its published `taskRun`) that Desk does not already show as an agent.
+ * A list of task runs in a Desk lane (web/src/world/deskPartition.ts
+ * `partitionTaskRuns` decides which): each terminal World ran a task in,
+ * with its published run's badge.
  */
 export function DeskTaskRuns({
   leaves,
+  label,
   onOpen,
   onError,
 }: {
   leaves: readonly WorldLeafObject[];
+  label: string;
   onOpen(id: string): Promise<unknown>;
   onError(message: string): void;
 }) {
-  const runs = leaves.filter((leaf) => leaf.taskRun);
-  if (!runs.length) return null;
+  if (!leaves.length) return null;
   return (
-    <ul className="desk-rows desk-task-runs" aria-label="Task runs">
-      {runs.map((leaf) => (
+    <ul className="desk-rows desk-task-runs" aria-label={label}>
+      {leaves.map((leaf) => (
         <li key={leaf.id} className="desk-task-run">
           <button
             type="button"

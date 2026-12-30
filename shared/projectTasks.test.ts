@@ -119,3 +119,61 @@ test("JSONC keeps comment-like text inside strings", () => {
     b: [1],
   });
 });
+
+test("JSONC drops trailing commas outside strings only", () => {
+  expect(parseJsonc(JSON.stringify({ command: "printf x,}" }))).toEqual({
+    command: "printf x,}",
+  });
+  expect(
+    parseJsonc(`{"a": "x,]", "b": ["y,}", // c,}
+  ], /* d, } */ }`),
+  ).toEqual({ a: "x,]", b: ["y,}"] });
+  expect(parseJsonc(`{"a": "q\\",}",}`)).toEqual({ a: 'q",}' });
+});
+
+test("a task runs in its options.cwd; one World can't run as VS Code would is refused by name", () => {
+  const list = projectTasks({
+    packageJson: missing,
+    vscodeTasks: text({
+      tasks: [
+        {
+          label: "app tests",
+          command: "npm test",
+          options: { cwd: "${workspaceFolder}/app" },
+          group: "test",
+        },
+        {
+          label: "root",
+          command: "npm test",
+          options: { cwd: "${workspaceFolder}" },
+        },
+        {
+          label: "with env",
+          command: "npm test",
+          options: { env: { A: "1" } },
+        },
+        { label: "with shell", command: "x", options: { shell: {} } },
+        { label: "other cwd", command: "x", options: { cwd: "${env:HOME}" } },
+        { label: "chained", command: "x", dependsOn: ["build"] },
+        { label: "per os", command: "x", linux: { command: "y" } },
+      ],
+    }),
+    lockfiles: [],
+  });
+  expect(list.tasks).toEqual([
+    {
+      name: "app tests",
+      from: ".vscode/tasks.json",
+      command: "cd ./app || exit; npm test",
+      test: true,
+    },
+    { name: "root", from: ".vscode/tasks.json", command: "npm test" },
+  ]);
+  expect(list.problems.map((problem) => problem.message)).toEqual([
+    "World does not offer “with env”: it sets options.env, which World cannot run as VS Code would.",
+    "World does not offer “with shell”: it sets options.shell, which World cannot run as VS Code would.",
+    "World does not offer “other cwd”: its options.cwd uses a variable other than ${workspaceFolder}, which World cannot run as VS Code would.",
+    "World does not offer “chained”: it sets dependsOn, which World cannot run as VS Code would.",
+    "World does not offer “per os”: it sets linux, which World cannot run as VS Code would.",
+  ]);
+});

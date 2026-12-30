@@ -19,7 +19,8 @@
 - `web/src/world/deskAgentLabels.ts` (an agent's place and runtime line; its name is World's published `name`, `shared/worldNames.ts`)
 - `web/src/world/MadeSummary.tsx` (what the agent made, on its card; opens the Library)
 - `web/src/world/handoffs.ts`
-- `web/src/world/ProjectTasks.tsx` (`TaskRunBadge`: In flight lists task runs with Run again and Ask agent to fix)
+- `web/src/world/ProjectTasks.tsx` (`DeskTaskRuns`, `TaskRunBadge`: task runs with Run again and Ask agent to fix)
+- `web/src/world/deskPartition.ts` (`partitionTaskRuns`: a failed run World published finished is To review, a running one In flight, others fold under In flight)
 - `server/src/world/desk-watches.ts`
 - `server/src/features/desk/register.ts` (feature request routing and lifecycle; persistent marks are resolved lazily)
 - `server/src/features/desk/service.ts` (early construction shared with mark recovery)

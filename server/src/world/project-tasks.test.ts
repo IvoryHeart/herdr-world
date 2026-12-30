@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   chmodSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -150,7 +151,11 @@ test("the fix message names the failing command and its last lines", () => {
 });
 
 /** Runs the wrapper in `sh` with a fake `herdr` and `hc` that log their arguments. */
-async function runWrapper(runtime: "herdr" | "herdr-core", command: string) {
+async function runWrapper(
+  runtime: "herdr" | "herdr-core",
+  command: string,
+  projectFolder?: (scratch: string) => string,
+) {
   const folder = mkdtempSync(join(tmpdir(), "task-wrapper-"));
   folders.push(folder);
   const log = join(folder, "log");
@@ -167,7 +172,7 @@ async function runWrapper(runtime: "herdr" | "herdr-core", command: string) {
       HERDR_BIN_PATH: join(folder, "herdr"),
       HERDR_PANE_ID: "w1:p2",
       HC_TERMINAL_ID: "t-9",
-      ...taskRunEnv(task, runtime),
+      ...taskRunEnv(task, runtime, projectFolder?.(folder)),
     },
     stdout: "pipe",
     stderr: "pipe",
@@ -205,4 +210,23 @@ test("the wrapper reports to a herdr-core terminal's labels", async () => {
     "hc label t-9 herdr-world.task-name=test herdr-world.task-from=package.json",
   );
   expect(run.log[1]).toContain("herdr-world.task-exit=0 ");
+});
+
+test("the wrapper runs in the run's project folder even after its shell moved, and fails if it is gone", async () => {
+  const run = await runWrapper("herdr", "pwd", (scratch) => {
+    const project = join(scratch, "project");
+    mkdirSync(project);
+    return project;
+  });
+  expect(run.code).toBe(0);
+  expect(run.stdout.trim().split("\n").at(-1)).toEndWith("/project");
+  expect(run.log[1]).toContain("--token world_task_exit=0 ");
+
+  const gone = await runWrapper("herdr", "pwd", (scratch) =>
+    join(scratch, "missing"),
+  );
+  expect(gone.code).toBe(1);
+  expect(gone.stdout).toBe("");
+  expect(gone.log).toHaveLength(2);
+  expect(gone.log[1]).toContain("--token world_task_exit=1 ");
 });
