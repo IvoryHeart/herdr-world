@@ -235,7 +235,13 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
       const mapRoot = createRoot(map);
       const flown: string[] = [];
       const actions = (
-        ["stage.island2", "stage.lens", "town.next", "stage.turnLeft"] as const
+        [
+          "stage.island1",
+          "stage.island2",
+          "stage.lens",
+          "town.next",
+          "stage.turnLeft",
+        ] as const
       ).map((shortcut) => ({
         id: shortcut,
         label: shortcut,
@@ -303,13 +309,39 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
       await typed(...mapKeys);
       expect(activeKeys.mock.calls).toEqual([["2"], ["\x1b[C"]]);
       expect(flown).toEqual([]);
+      // Its terminal parked out of sight, as when another view shows: the
+      // chat stays mounted and active, but no key reaches a question nobody
+      // sees, and the map has its keys. Shown again, it takes them again.
+      const rule = /\.world-terminal-parking \{[^}]*\}/.exec(
+        await Bun.file(
+          new URL("../world/world-stage.css", import.meta.url),
+        ).text(),
+      )![0];
+      const style = document.createElement("style");
+      style.textContent = rule;
+      const parking = document.createElement("div");
+      parking.className = "world-terminal-parking";
+      document.body.append(style, parking);
+      parking.append(container);
+      activeKeys.mockClear();
+      expect(container.querySelector(".agent-chat-prompt")).not.toBeNull();
+      // Enter, which the map leaves alone, would confirm the choice.
+      await typed(["Enter", "Enter"], ["Digit1", "1"], ...mapKeys);
+      expect(activeKeys.mock.calls).toEqual([]);
+      expect(flown.splice(0)).toEqual(actions.map((action) => action.id));
+      document.body.append(container);
+      await typed(["Enter", "Enter"], ["Digit1", "1"], ...mapKeys);
+      expect(activeKeys.mock.calls).toEqual([["\r"], ["1"], ["2"], ["\x1b[C"]]);
+      expect(flown).toEqual([]);
+      parking.remove();
+      style.remove();
       // A question that wants words takes a letter to its message box.
       await asking(true);
       await typed(["KeyN", "n"]);
       expect(document.activeElement).toBe(container.querySelector("textarea"));
       expect(flown).toEqual([]);
       await render("idle");
-      await typed(...mapKeys);
+      await typed(["Digit1", "1"], ...mapKeys);
       expect(flown).toEqual(actions.map((action) => action.id));
       await React.act(async () => mapRoot.unmount());
       map.remove();

@@ -510,6 +510,11 @@ control that names its shortcut SHALL show the key bound now, or none.
 - **WHEN** a chat's question answers keys typed on the page and the user presses 2
 - **THEN** the question gets the 2 and the camera stays
 
+#### Scenario: A question out of sight
+
+- **WHEN** a terminal kept out of sight has a question waiting and the user presses 1
+- **THEN** the camera flies to the first island and nothing is sent to the agent
+
 ### Requirement: World view motion
 
 Figures, trucks, the bus and ships SHALL move only because a published fact

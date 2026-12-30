@@ -375,13 +375,18 @@ export function usePaneChat({
       clock.requestAnimationFrame(focusChatBox);
   }, [promptShown, promptTyping, composerDraftKey, focusChatBox, paneActive]);
   // With nothing focused (the hidden box had the keys, say), they still go
-  // to the question.
+  // to the question, while it is on screen: a terminal parked out of sight
+  // (.world-terminal-parking) stays the active pane, and a key must never
+  // answer a question nobody sees.
   const onPromptKeyRef = useRef(onPromptKey);
   onPromptKeyRef.current = onPromptKey;
   useEffect(() => {
     if (!promptShown || !paneActive) return;
+    const shown = () =>
+      promptRef.current?.checkVisibility({ checkVisibilityCSS: true }) ?? false;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.target !== document.body) return;
+      if (!shown()) return;
       promptRef.current?.focus({ preventScroll: true });
       onPromptKeyRef.current({
         key: event.key,
@@ -394,7 +399,7 @@ export function usePaneChat({
         stopPropagation: () => event.stopPropagation(),
       });
     };
-    const release = holdPageKeys();
+    const release = holdPageKeys(shown);
     window.addEventListener("keydown", onKey);
     return () => {
       release();
