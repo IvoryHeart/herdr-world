@@ -420,6 +420,91 @@ export function hostStopScript(
   ].join("\n");
 }
 
+/** The page mark a Code page gives its workbench's extension host. */
+export const IDE_PAGE_ENV = "HERDR_WORLD_IDE_PAGE";
+
+/** A page mark: random, URL- and shell-safe. */
+export const isIdePageId = (value: unknown): value is string =>
+  typeof value === "string" && ID.test(value);
+
+/**
+ * Opens a file in the one workbench window a Code page shows, without
+ * reloading it (#1942). Each page gives its workbench's extension host its
+ * own page mark (IDE_PAGE_ENV, through the workbench URL's
+ * `extensionEnvironment`). Among this server's processes (its nonce) the
+ * script finds the one extension host carrying that mark, the IPC socket it
+ * listens on, and runs the server's own `code` CLI against it with `-r`
+ * (reuse that window). It changes nothing on the host but the editors that
+ * window shows.
+ *
+ * The page mark, the file and its line (or an empty line) arrive on stdin,
+ * one per line, never in the script. Prints `reveal=` one of: ok, none (no extension host has the mark
+ * yet: the workbench is still starting), many (more than one: World never
+ * guesses between them), unsupported (the server has no CLI to use),
+ * nosocket, failed (with `log=` lines), gone or foreign.
+ */
+export function hostRevealScript(
+  root: IdeHostRoot,
+  id: string,
+  worldId: string,
+) {
+  validHostId(id);
+  return [
+    prelude(root, HOST_STOP_GRACE_MS, "echo reveal=gone"),
+    `d="$root"/${id}`,
+    `[ -f "$d/record" ] || { echo reveal=gone; exit 0; }`,
+    `grep -qxF ${shQuote(`world=${recordValue(worldId)}`)} "$d/record" || { echo reveal=foreign; exit 0; }`,
+    "IFS= read -r page || page=",
+    "IFS= read -r file || file=",
+    "IFS= read -r line || line=",
+    `case "$page" in ''|*[!A-Za-z0-9_-]*) echo reveal=none; exit 0 ;; esac`,
+    'case "$file" in /*) ;; *) echo reveal=failed; exit 0 ;; esac',
+    `case "$line" in *[!0-9]*) echo reveal=failed; exit 0 ;; esac`,
+    'n=$(nonce_of "$d")',
+    // Each process's command words, then its environment, one per line.
+    "words() {",
+    '  if [ -r "/proc/$1/cmdline" ]; then tr "\\000" "\\n" < "/proc/$1/cmdline" 2>/dev/null',
+    '  else ps -ww -o command= -p "$1" 2>/dev/null | tr " " "\\n"; fi',
+    "}",
+    "has_env() {",
+    '  if [ -r "/proc/$1/environ" ]; then tr "\\000" "\\n" < "/proc/$1/environ" 2>/dev/null | grep -qxF "$2"',
+    // macOS: `ps -E` appends the environment; the name and value go to awk apart.
+    `  else ps -E -ww -o command= -p "$1" 2>/dev/null | awk -v a="${IDE_PAGE_ENV}=" -v b="$page" 'index($0 " ", " " a b " ") { f = 1 } END { exit !f }'; fi`,
+    "}",
+    "hosts=",
+    // `marked` may name a process twice (its fallback grep reruns).
+    'for p in $(marked "$n" | sort -u); do',
+    '  words "$p" | grep -qxF -- --type=extensionHost || continue',
+    `  has_env "$p" "${IDE_PAGE_ENV}=$page" || continue`,
+    '  hosts="$hosts $p"',
+    "done",
+    "set -- $hosts",
+    "[ $# -eq 0 ] && { echo reveal=none; exit 0; }",
+    "[ $# -gt 1 ] && { echo reveal=many; exit 0; }",
+    "p=$1",
+    `boot=$(words "$p" | grep -E '/bootstrap-fork(\\.js)?$' | head -n 1)`,
+    "out=${boot%/*}",
+    'cli="$out/server-cli.js"',
+    '[ -n "$boot" ] && [ -f "$cli" ] || { echo reveal=unsupported; exit 0; }',
+    'node=$(readlink "/proc/$p/exe" 2>/dev/null)',
+    `[ -n "$node" ] || node=$(lsof -a -p "$p" -d txt -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1)`,
+    '[ -x "$node" ] || node="$out/../node"',
+    '[ -x "$node" ] || { echo reveal=unsupported; exit 0; }',
+    // The extension host's own CLI socket: the one vscode-ipc socket it listens on.
+    'if [ -r /proc/net/unix ] && [ -d "/proc/$p/fd" ]; then',
+    `  inodes=$(for f in /proc/"$p"/fd/*; do readlink "$f"; done 2>/dev/null | sed -n 's/^socket:\\[\\([0-9][0-9]*\\)\\]$/\\1/p' | tr '\\n' ' ')`,
+    `  socks=$(awk -v inodes="$inodes" 'BEGIN { k = split(inodes, x, " "); for (i = 1; i <= k; i++) want[x[i]] = 1 } $4 == "00010000" && ($7 in want) && $8 ~ /\\/vscode-ipc-[^\\/]*\\.sock$/ { print $8 }' /proc/net/unix | sort -u)`,
+    "else",
+    `  socks=$(lsof -a -p "$p" -U -Fn 2>/dev/null | sed -n 's/^n//p' | grep -E '/vscode-ipc-[^/]*\\.sock$' | sort -u)`,
+    "fi",
+    `[ -n "$socks" ] && [ "$(printf '%s\\n' "$socks" | wc -l)" -eq 1 ] || { echo reveal=nosocket; exit 0; }`,
+    // `-g` reads the line from the last `:N`; without a line the path goes plain.
+    'if [ -n "$line" ]; then set -- -r -g "$file:$line"; else set -- -r "$file"; fi',
+    'if err=$(VSCODE_IPC_HOOK_CLI="$socks" "$node" "$cli" code 0 0 code "$@" 2>&1 >/dev/null); then echo reveal=ok',
+    `else echo reveal=failed; printf '%s\\n' "$err" | tail -n 5 | tr -d "\\r" | awk '{ print "log=" $0 }'; fi`,
+  ].join("\n");
+}
+
 /**
  * What a person runs on the SSH host to stop one server World can no longer
  * reach (its connection was removed): it ends the

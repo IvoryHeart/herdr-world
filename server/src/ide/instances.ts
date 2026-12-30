@@ -9,6 +9,7 @@ import {
   hostAttachScript,
   hostFailure,
   hostListScript,
+  hostRevealScript,
   hostStartScript,
   hostStopScript,
   type IdeHostRoot,
@@ -43,6 +44,9 @@ export type {
   IdeInventory,
   IdeOpenRequest,
   IdeProbe,
+  IdeRevealRefusal,
+  IdeRevealRequest,
+  IdeRevealResult,
   IdeStopResult,
 } from "./instance-types";
 import type {
@@ -51,6 +55,9 @@ import type {
   IdeInstanceView,
   IdeOpenRequest,
   IdeProbe,
+  IdeRevealRefusal,
+  IdeRevealRequest,
+  IdeRevealResult,
   IdeStopResult,
 } from "./instance-types";
 import { instanceView } from "./instance-types";
@@ -93,6 +100,13 @@ const HOST_CHECK_MS = 3_000;
 /** Another start mid-launch on the host: how often and long to look again. */
 const STARTING_LOOK_MS = 200;
 const STARTING_LOOKS = 25;
+/**
+ * A page's workbench window may still be starting when it asks to open a
+ * file (Open in Code on a project it hadn't loaded): look this often and
+ * this many times for its extension host.
+ */
+const REVEAL_LOOK_MS = 1_000;
+const REVEAL_LOOKS = 30;
 /** VS Code retried its server download this often while World waited. */
 const DOWNLOAD_RETRIES = 2;
 
@@ -851,6 +865,91 @@ export class IdeInstances {
       );
       return { ok: false, reason } as const;
     });
+  }
+
+  /**
+   * Opens a file in the workbench window one Code page shows, in place: no
+   * reload, open editors and unsaved edits stay (host.ts hostRevealScript).
+   * Only while World is attached under the same generation; read-only on
+   * the host and outside the instance's queue, so it never waits on or
+   * delays an Open or a Stop. A window still starting is looked for again.
+   */
+  async reveal(
+    id: string,
+    generation: number,
+    request: IdeRevealRequest,
+  ): Promise<IdeRevealResult> {
+    const refuse = (
+      code: IdeRevealRefusal["code"],
+      message: string,
+    ): IdeRevealResult => ({ ok: false, refusal: { code, message } });
+    const notOpen = () =>
+      refuse(
+        "not-open",
+        "That workbench isn't open in World any more. Open the project in Code again.",
+      );
+    for (let look = 0; ; look++) {
+      const instance = this.byId.get(id);
+      if (!instance || instance.stopping || instance.state !== "ready")
+        return notOpen();
+      if (instance.generation !== generation)
+        return refuse(
+          "stale",
+          "The connection reconnected since this page loaded. Choose the project again.",
+        );
+      const result = await this.run(
+        this.target(instance),
+        hostRevealScript(
+          this.rootFor(instance),
+          instance.id,
+          this.options.worldId(),
+        ),
+        {
+          stdin: `${request.page}\n${request.file}\n${request.line ?? ""}\n`,
+          timeoutMs: HOST_RUN_TIMEOUT_MS,
+        },
+      );
+      if (this.byId.get(id) !== instance || instance.stopping) return notOpen();
+      const { values, log } = parseHostLines(result.stdout);
+      const outcome = result.code === 0 ? values.get("reveal") : undefined;
+      const host = instance.hostLabel;
+      if (outcome === "ok") return { ok: true };
+      if (outcome === "none" && look + 1 < REVEAL_LOOKS) {
+        await this.sleep(REVEAL_LOOK_MS);
+        continue;
+      }
+      switch (outcome) {
+        case "none":
+          return refuse(
+            "loading",
+            `World couldn't find this page's VS Code window on ${host}. Once it shows the project, try again.`,
+          );
+        case "many":
+          return refuse(
+            "many",
+            `This page shows more than one VS Code window on ${host} (one is still closing after a reload), so World won't guess which to use. Try again in a minute, or reload Code.`,
+          );
+        case "unsupported":
+        case "nosocket":
+          return refuse(
+            "unsupported",
+            `This IDE server on ${host} can't open files from World. Open the file from its Explorer instead.`,
+          );
+        case "gone":
+        case "foreign":
+          return notOpen();
+        case "failed":
+          return refuse(
+            "failed",
+            `VS Code didn't open the file${log.length ? `: ${log.at(-1)!.trim().slice(0, 240)}` : "."}`,
+          );
+        default:
+          return refuse(
+            "failed",
+            hostFailure(result.code, host, Boolean(instance.sshDestination)),
+          );
+      }
+    }
   }
 
   /** How the last Open of one went: it started the server, or attached. */
