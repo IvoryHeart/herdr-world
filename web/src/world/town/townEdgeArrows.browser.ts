@@ -151,6 +151,10 @@ export async function checkTownEdgeArrows({
   );
   field.remove();
   closeNeedsYou();
+  // A press leaves the field: until then its next letters are not the map's.
+  document.body.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true }),
+  );
   // What its card opens is one step over it: Escape closes that first.
   const key = (name: string, code = name) =>
     document.body.dispatchEvent(

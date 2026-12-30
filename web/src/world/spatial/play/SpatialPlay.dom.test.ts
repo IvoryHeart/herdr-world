@@ -504,6 +504,36 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
         at.remove();
       }
     });
+    test("a word cut short by its field going away never becomes the map's keys", async () => {
+      const typeInto = async (word: string) => {
+        const gone = host.appendChild(document.createElement("input"));
+        gone.focus();
+        for (const letter of word) await press(letter, {}, gone);
+        // Its window closed: a host reconnected.
+        gone.remove();
+      };
+      await press("n");
+      calls = [];
+      await typeInto("co");
+      for (const letter of "met") await press(letter);
+      expect(calls).toEqual([]);
+      // Left on purpose, by Escape or a press, the next letter is the map's.
+      await press("Escape");
+      document.body.dispatchEvent(
+        new KeyboardEvent("keyup", { key: "Escape", bubbles: true }),
+      );
+      expect(card()?.getAttribute("aria-label")).toBe("Find");
+      await press("n");
+      await press("t");
+      expect(calls).toContain("terminal beacon");
+      calls = [];
+      await typeInto("co");
+      document.body.dispatchEvent(
+        new browser.PointerEvent("pointerdown", { bubbles: true }),
+      );
+      await press("t");
+      expect(calls).toEqual(["terminal beacon"]);
+    });
     test("typing in a field is never a key of the map", async () => {
       const field = host.querySelector(".elsewhere")!;
       await press("n", {}, field);

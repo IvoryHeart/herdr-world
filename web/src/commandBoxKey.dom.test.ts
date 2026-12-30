@@ -285,6 +285,89 @@ if (process.env.COMMAND_BOX_KEY_DOM !== "1") {
     act(() => root.unmount());
     element.remove();
   });
+  test("a host that reconnects leaves the search open under the user's hands, and only the user's own leaving hands the focus on", async () => {
+    selectShortcutPreset("linux");
+    const { __storeTesting, store } = await import("./store");
+    const { playSearch } = await import("./world/spatial/play/playSearch");
+    let handed = 0;
+    let given = () => {};
+    const withdraw = playSearch.offer({
+      focus() {
+        handed += 1;
+        given();
+        return true;
+      },
+    } as unknown as Parameters<typeof playSearch.offer>[0]);
+    const element = document.createElement("div");
+    document.body.append(element);
+    const root = createRoot(element);
+    const draw = (
+      captureKey: string | null,
+      operationalShortcutsEnabled = true,
+      selectedId: string | null = "agent",
+    ) =>
+      act(async () =>
+        root.render(
+          createElement(CommandCombobox, {
+            operationalShortcutsEnabled,
+            extension: { captureKey, selectedId, groups: [] },
+          }),
+        ),
+      );
+    const before = store.get();
+    const input = () =>
+      document.querySelector<HTMLInputElement>(".command-popover input");
+    try {
+      await draw("agent on run 1");
+      act(() => void document.body.dispatchEvent(keyK({ ctrlKey: true })));
+      const typedIn = input()!;
+      typedIn.focus();
+      act(() => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )!.set!.call(typedIn, "mig");
+        typedIn.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () =>
+        __storeTesting.replaceState({
+          ...before,
+          connectionGeneration: before.connectionGeneration + 1,
+        }),
+      );
+      // Offline for a moment it can't be acted on, then it is on a new run.
+      await draw(null);
+      await draw("agent on run 2");
+      expect(input() === typedIn && typedIn.isConnected).toBe(true);
+      expect(typedIn.value).toBe("mig");
+      expect(document.activeElement === typedIn).toBe(true);
+      // Taken away, it hands the view nothing; left by Escape, its focus. Both
+      // come after the close, in order (the popover's own timer).
+      handed = 0;
+      await draw("agent on run 2", false);
+      expect(input()).toBeNull();
+      await draw("agent on run 2");
+      act(() => void document.body.dispatchEvent(keyK({ ctrlKey: true })));
+      act(() => {
+        input()!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+      });
+      expect(input()).toBeNull();
+      await new Promise<void>((done) => (given = done));
+      expect(handed).toBe(1);
+      // What it was opened on is gone, such as filtered out: it closes.
+      act(() => void document.body.dispatchEvent(keyK({ ctrlKey: true })));
+      expect(input()).not.toBeNull();
+      await draw(null, true, null);
+      expect(input()).toBeNull();
+    } finally {
+      __storeTesting.replaceState(before);
+      withdraw();
+      act(() => root.unmount());
+      element.remove();
+    }
+  });
   test("finds that read alike page, and every one can be chosen", () => {
     selectShortcutPreset("linux");
     const chosen: string[] = [];

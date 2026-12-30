@@ -596,11 +596,18 @@ phone's own controls and only while something is selected.
 A key that selects or opens a question SHALL move the focus to the card as it
 does so, and nothing later SHALL take the focus from a field, a terminal or a
 dialog. The card SHALL make way for the Move or Team up window while it is up.
+An open search SHALL stay open when a host only reconnects, and the letters of a
+word whose field went away while it was typed SHALL NOT act on the map.
 
 #### Scenario: Typing after a map key
 
 - **WHEN** an agent is selected, the user turns the map, opens the search and types
 - **THEN** every letter goes to the search and no action runs on the agent
+
+#### Scenario: A host reconnects while the user types
+
+- **WHEN** an agent is selected, the user is typing in the search and the host comes back on a new run
+- **THEN** the search keeps its words and the focus, and the next letter goes to it
 
 #### Scenario: Move from the card
 

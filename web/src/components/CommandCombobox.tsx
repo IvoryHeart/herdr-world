@@ -24,7 +24,7 @@ import {
   SplitSquareVertical,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { playSearch } from "../world/spatial/play/playSearch";
 import { useCommandLook } from "./useCommandLook";
 import {
@@ -124,6 +124,8 @@ export type ActionGroupDefinition = {
 export type CommandExtension = {
   context?: OwnerContext;
   captureKey: string | null;
+  /** What is selected, whichever run of its host it is on. */
+  selectedId?: string | null;
   groups: readonly ActionGroupDefinition[];
   /**
    * What a search finds besides actions: World's agents, rooms and
@@ -302,6 +304,8 @@ function OwnedCommandCombobox({
     shallowEqual,
   );
   const [open, setOpen] = useState(false);
+  /** The user closed the box: only then is its focus handed to the view. */
+  const left = useRef(false);
   const [capturedExtension, setCapturedExtension] =
     useState<CommandExtension | null>(null);
   useCloseGlobalMenuForDialog(open, setOpen);
@@ -330,35 +334,39 @@ function OwnedCommandCombobox({
   const [pendingRemoveWorktree, setPendingRemoveWorktree] =
     useState<Workspace | null>(null);
 
+  const closeDialogs = () => {
+    setCreateWorkspaceOpen(false);
+    setOpenWorktreeWorkspaceId(null);
+    setWorktreeHooksWorkspaceId(null);
+    setLocationWorkspaceId(null);
+    setLifecycleWorkspaceId(null);
+    setTextAction(null);
+    setPendingCloseWorkspace(null);
+    setPendingCloseTab(null);
+    setPendingClosePane(null);
+    setPendingRemoveWorktree(null);
+  };
   useEffect(() => {
     if (operationalShortcutsEnabled) return;
     setOpen(false);
     setSearch("");
     setSelectedActionValue("");
     setSelectedActionSearch("");
-    setCreateWorkspaceOpen(false);
-    setOpenWorktreeWorkspaceId(null);
-    setWorktreeHooksWorkspaceId(null);
-    setLifecycleWorkspaceId(null);
-    setTextAction(null);
-    setPendingCloseWorkspace(null);
-    setPendingCloseTab(null);
-    setPendingClosePane(null);
-    setPendingRemoveWorktree(null);
+    closeDialogs();
   }, [operationalShortcutsEnabled]);
 
-  useEffect(() => {
-    setOpen(false);
-    setCreateWorkspaceOpen(false);
-    setOpenWorktreeWorkspaceId(null);
-    setWorktreeHooksWorkspaceId(null);
-    setLifecycleWorkspaceId(null);
-    setTextAction(null);
-    setPendingCloseWorkspace(null);
-    setPendingCloseTab(null);
-    setPendingClosePane(null);
-    setPendingRemoveWorktree(null);
-  }, [extension.captureKey, s.activeConnectionId, s.connectionGeneration]);
+  // The box opened on a selection closes when that is gone, as when its host
+  // is filtered out; a host that only reconnects keeps the selection.
+  useEffect(() => setOpen(false), [extension.selectedId]);
+  // A host that reconnects closes the dialogs about the old connection. The
+  // box itself stays, with what is typed in it: closed under the user's hands,
+  // the rest of the word would be the view's keys. Its rows are read anew, and
+  // the actions of the old selection say so instead of running.
+  useEffect(closeDialogs, [
+    extension.captureKey,
+    s.activeConnectionId,
+    s.connectionGeneration,
+  ]);
 
   const composerDraftWarningFor = (paneIds: string[]) =>
     terminalComposerCloseWarning(
@@ -423,6 +431,7 @@ function OwnedCommandCombobox({
       e.preventDefault();
       e.stopPropagation();
       if (open) {
+        left.current = true;
         setOpen(false);
         setSearch("");
       } else openBox();
@@ -450,6 +459,7 @@ function OwnedCommandCombobox({
    * something new is typed.
    */
   function openBox(resume = false, query: string | null = null) {
+    left.current = false;
     setCapturedExtension(extension);
     setSearch(query ?? (resume ? (finderSearch?.seed() ?? "") : ""));
     setFindFrom(0);
@@ -458,6 +468,7 @@ function OwnedCommandCombobox({
   useFinderBoxClosed(open, finderSearch);
 
   const run = (fn: () => void) => {
+    left.current = true;
     setOpen(false);
     setSearch("");
     if (!operationalShortcutsEnabled) return;
@@ -1197,7 +1208,10 @@ function OwnedCommandCombobox({
     if (next && !operationalShortcutsEnabled) return;
     if (next && !open) openBox();
     else setOpen(next);
-    if (!next) setSearch("");
+    if (!next) {
+      left.current = true;
+      setSearch("");
+    }
   };
 
   return (
@@ -1225,7 +1239,7 @@ function OwnedCommandCombobox({
           onCloseAutoFocus={(event) => {
             if (
               document.querySelector(".modal-backdrop:not([hidden])") ||
-              playSearch.get()?.focus()
+              (left.current && playSearch.get()?.focus())
             )
               event.preventDefault();
           }}

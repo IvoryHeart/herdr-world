@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { clock } from "../../../clock";
 import { getShortcutSnapshot } from "../../../shortcutPreferences";
+import { keyBelongsToTarget } from "../../viewSearchShortcut";
 import { spatialKeyIgnored } from "./keys";
 import { type PlayKey, playKey, type PlayKeyMode } from "./playKey";
 
@@ -14,6 +15,45 @@ import { type PlayKey, playKey, type PlayKeyMode } from "./playKey";
 const LEADER_MENU_MS = 400;
 /** Alt held this long shows every key. */
 const HOLD_ALT_MS = 300;
+
+/** A word goes on this long after its last letter. */
+const TYPING_MS = 1_500;
+
+/**
+ * Whether a letter carries on a word whose field went away while it was typed
+ * (a host reconnected and its window closed): it was never meant for the map.
+ * The focus went with the field, so such a letter lands on the page itself.
+ * Leaving the field by a press, Tab, Enter, Escape or a shortcut ends the word.
+ */
+function wordCutShort() {
+  let last: { field: Element; at: number } | null = null;
+  const text = (event: KeyboardEvent) =>
+    event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+  return {
+    /** Sees every key first, wherever it goes. */
+    see(event: KeyboardEvent) {
+      if (/^(Shift|CapsLock)$/.test(event.key)) return false;
+      const field = keyBelongsToTarget(event.target);
+      const goesOn =
+        !field &&
+        text(event) &&
+        last !== null &&
+        !last.field.isConnected &&
+        event.target === document.body &&
+        event.timeStamp - last.at < TYPING_MS;
+      if (goesOn) last = { field: last!.field, at: event.timeStamp };
+      else
+        last =
+          field && (text(event) || event.key === "Backspace")
+            ? { field: event.target as Element, at: event.timeStamp }
+            : null;
+      return goesOn;
+    },
+    end() {
+      last = null;
+    },
+  };
+}
 
 /** Keys a focused control uses itself: they are the map's only from the map. */
 const CONTROL_KEYS = /^(Enter|Delete|Backspace|Arrow\w+)$/;
@@ -59,10 +99,15 @@ export function usePlayKeys({
   end.current = endLeader;
   useEffect(() => {
     if (off) return;
+    const word = wordCutShort();
+    let cut = false;
+    const see = (event: KeyboardEvent) => {
+      cut = word.see(event);
+    };
     const keydown = (event: KeyboardEvent) => {
       // A held Shift is part of the next key, not the next key.
       if (/^(Shift|Control|Alt|Meta)$/.test(event.key)) return;
-      if (spatialKeyIgnored(event)) return end.current();
+      if (cut || spatialKeyIgnored(event)) return end.current();
       const { mode, map, onKey } = latest.current;
       if (!leader.current && controlHasKey(event, map)) return;
       const key = playKey(event, getShortcutSnapshot().preset.bindings, {
@@ -84,8 +129,18 @@ export function usePlayKeys({
       if (key.kind === "lost" ? pending : onKey(key, event))
         event.preventDefault();
     };
+    window.addEventListener("keydown", see, true);
+    // An Escape that closed a layer is stopped there: its release is not.
+    const released = (event: KeyboardEvent) => {
+      if (event.key === "Escape") word.end();
+    };
+    window.addEventListener("keyup", released, true);
+    window.addEventListener("pointerdown", word.end, true);
     window.addEventListener("keydown", keydown);
     return () => {
+      window.removeEventListener("keydown", see, true);
+      window.removeEventListener("keyup", released, true);
+      window.removeEventListener("pointerdown", word.end, true);
       window.removeEventListener("keydown", keydown);
       end.current();
     };

@@ -428,6 +428,9 @@ export function useWorldVisualActions(controller: WorldInspectorController) {
           }
         : undefined,
       captureKey: resolved.node && target ? JSON.stringify(target) : null,
+      // Offline it is still there; filtered out it isn't.
+      selectedId:
+        selected && world.nodeById.has(selected.id) ? selected.id : null,
       // The finds' second action selects one here, as clicking it in the
       // view does; the finds themselves are the shell's (worldCommandBox).
       showNode: (nodeId) => void shellActionContext.current.selectNode(nodeId),
