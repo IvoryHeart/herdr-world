@@ -5,10 +5,13 @@ import {
   MeshBasicMaterial,
   RingGeometry,
 } from "three";
+import { shownBox } from "../spatial/play/shownAt";
 import type { IslesShape } from "./islesTargets";
 
 /** The hover mark's colour: the label ring's light (isles.css). */
 const MARK = 0xfff3c4;
+/** The selection's ring, as its label's (isles.css). */
+export const ISLES_SELECTED = 0x2f7bff;
 /** Its ring's widest reach, in metres: about a chair's or a desk's. */
 const REACH = { x: 0.5, z: 0.55 };
 /** How far above the floor it lies, so the floor never covers it. */
@@ -24,7 +27,6 @@ export class IslesHoverMark {
   private readonly ringGeometry = new RingGeometry(0.8, 1, 48);
   private readonly glowGeometry = new CircleGeometry(0.8, 48);
   private readonly ringMaterial = new MeshBasicMaterial({
-    color: MARK,
     transparent: true,
     opacity: 0.95,
     depthWrite: false,
@@ -32,7 +34,6 @@ export class IslesHoverMark {
     polygonOffsetFactor: -2,
   });
   private readonly glowMaterial = new MeshBasicMaterial({
-    color: MARK,
     transparent: true,
     opacity: 0.3,
     depthWrite: false,
@@ -42,7 +43,9 @@ export class IslesHoverMark {
   readonly group = new Group();
   private shown = "";
 
-  constructor() {
+  constructor(color: number = MARK) {
+    this.ringMaterial.color.setHex(color);
+    this.glowMaterial.color.setHex(color);
     const flat = new Group();
     flat.rotation.x = -Math.PI / 2;
     flat.add(
@@ -55,7 +58,8 @@ export class IslesHoverMark {
   }
 
   /** Rings `shape`'s foot, or nothing; whether that changed what is drawn. */
-  set(shape: IslesShape | null): boolean {
+  set(target: IslesShape | null): boolean {
+    const shape = target && shownBox(target);
     const key = shape ? JSON.stringify(shape) : "";
     if (key === this.shown) return false;
     this.shown = key;

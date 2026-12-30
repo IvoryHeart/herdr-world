@@ -153,6 +153,10 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.74 Item 12 (owner's pick, "Bean"): every World view figure is the same soft round bean in its look: far and close, at desks, in the lounge, walking, at the bin's stops and on its bus, asleep in Apartments and beside a carry's label; its lantern readable at island zoom; its head under its desk's screen (design: as built, owner try 6).
 - [x] 7b.73 Item 16: Put in bin asks first for the Town master and an agent whose chat is open, else goes in at once with a toast and Take out; Needs you lists who is in the bin and, for an hour, where each closed one was, when and who put it there; History keeps it; the finder shows an agent in the bin as in the bin, and readers see who by device and browser only (port-71, X34) (design: as built, owner try 6).
 
+## 7c. Game UX
+
+- [x] 7c.1 Groundwork: the World view's keys work on load and N from an open place; the Find button shows its real key; one position function, selection and action list in `web/src/world/spatial/play/`; `IslesLayer.tsx` and `islesStage.ts` split (design: as built, game UX, groundwork).
+
 ## 8. Merge readiness (checkpoint 8, owner)
 
 - [ ] 8.1 Parity checklist (design D13) passes, including frame time on the owner's GPU machine; places not yet adopted and the D17 follow-ups do not block it.

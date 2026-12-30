@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { clock } from "../../clock";
+import { shownAt } from "../spatial/play/shownAt";
 import { useStageShellControls } from "../spatial/StageMoreButton";
 import { islesFitInBand, islesFootprint } from "./islesCamera";
 import {
@@ -77,7 +78,8 @@ export function IslesMinimap({
     if (!shown || !bus || !mark || !drawing) return;
     const half = 1.3 * drawing.unit;
     const place = () => {
-      const at = bus();
+      const out = bus();
+      const at = out && shownAt(out);
       mark.setAttribute("visibility", at ? "visible" : "hidden");
       if (!at) return;
       mark.setAttribute("x", (at.x - half).toFixed(2));

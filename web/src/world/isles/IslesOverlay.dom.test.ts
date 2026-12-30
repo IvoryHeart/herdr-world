@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 /*
  * The World view's DOM over its stage (world-view design D2, D11) in an
  * isolated React DOM, with a fake stage: the list tree in keyboard order
- * with names that carry state, the stage's keys only while it has focus,
+ * with names that carry state, the view's keys from anywhere on the page,
  * the visible controls, the lens chooser, and labels that show only when
  * placed (a hidden one is inert).
  */
@@ -48,11 +48,19 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
   const { act, createElement, useState } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { IslesOverlay } = await import("./IslesOverlay");
+  const { islesPlayPorts } = await import("./islesPlayPorts");
+  const { usePlayKeys } = await import("../spatial/play/usePlayKeys");
+  const { deleteShortcutPreset, getShortcutSnapshot, updateShortcut } =
+    await import("../../shortcutPreferences");
   const { islesRailRows, useIslesRail } = await import("./useIslesRail");
   const { usePublishMobileControls } = await import(
     "../../components/MobileControls"
   );
   type Target = import("./islesTargets").IslesTarget;
+  type IslesStageHandle = import("./islesStage").IslesStageHandle;
+  type HerdrOfficeProjection =
+    import("../herdrOfficeProjection").HerdrOfficeProjection;
+  type WorldObject = import("../worldObject").WorldObject;
   type Lens = import("./islesLens").IslesLensId;
 
   const target = (
@@ -158,6 +166,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       open: false,
       setGhosts: () => undefined,
       setHoverMark: () => undefined,
+      setSelectMark: () => undefined,
       setLens: () => {},
       setDelivery: () => {},
       truckAt: () => null,
@@ -170,6 +179,51 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       settlePlace: () => undefined,
     };
     let lens: Lens = "attention";
+    /** The one key listener with the World view's ports, as IslesLayer has them. */
+    function Keys() {
+      const ports = islesPlayPorts({
+        world: {} as WorldObject,
+        office: { roster: [], rooms: [] } as unknown as HerdrOfficeProjection,
+        stage: stage as unknown as IslesStageHandle,
+        targets: list,
+        byKey: new Map(list.map((one) => [one.key, one])),
+        hides: () => false,
+        enter: () => {},
+        setFocused: (key) => calls.push(`focused ${key}`),
+        placeOpen,
+        leavePlace: () => calls.push("leave"),
+        openPlace: (one) => calls.push(`open ${one.key}`),
+        lens,
+        onLens: (next) => {
+          lens = next;
+          calls.push(`lens ${next}`);
+          render();
+        },
+        openCard: () => {},
+        openChat: () => {},
+        move: () => {},
+        team: () => {},
+        toast: () => {},
+      });
+      usePlayKeys({
+        off: phone,
+        mode: "map",
+        map: ports.map,
+        onKey(key) {
+          if (key.kind !== "shortcut") return false;
+          if (key.id === "town.next") calls.push("next 1");
+          else if (key.id === "town.previous") calls.push("next -1");
+          else {
+            const island = /^stage\.island([1-9])$/.exec(key.id);
+            return island
+              ? ports.goIsland(Number(island[1]) - 1)
+              : ports.stage(key.id) === null;
+          }
+          return true;
+        },
+      });
+      return null;
+    }
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
@@ -179,6 +233,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
           phone ? createElement(PhoneShell, { key: "shell" }) : null,
           // The stage beside the overlay, as IslesView draws it.
           createElement("div", { key: "stage", className: "isles-stage" }),
+          createElement(Keys, { key: "keys" }),
           createElement(IslesOverlay, {
             key: "overlay",
             stage,
@@ -263,7 +318,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     const robot = (id: string, extra: Partial<Target>) =>
       target(`robot:${id}`, "robot" as Target["kind"], "home", 740, extra);
     const truck = "truck:example-org/widgets#7";
-    const { host } = mount([
+    const { host, done } = mount([
       ...targets.map((one) =>
         one.key === truck ? { ...one, item: "pr-7" } : one,
       ),
@@ -284,6 +339,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       expect(
         host.querySelectorAll(`.isles-tree [data-target="robot:${key}"]`),
       ).toHaveLength(1);
+    done();
   });
 
   test("those in the bin are listed at their island's bus stop, by its gate", () => {
@@ -399,15 +455,117 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     desk.done();
   });
 
-  test("while a place is open only the camera keys act: no island flight, Next or lens leaves it open behind", () => {
+  test("while a place is open the camera's keys and Next act: an island flight leaves it first, and a lens waits", () => {
     const { calls, key, overlay, done } = mount(targets, false, true);
-    key("KeyQ", "q");
+    key("ArrowLeft", "ArrowLeft", overlay, true);
     key("Minus", "-");
-    key("Digit2", "2");
     key("KeyN", "n");
     key("KeyN", "N", overlay, true);
     key("KeyL", "l");
-    expect(calls).toEqual(["turn -1", "zoom -1"]);
+    // Next leaves the place itself before it goes (IslesLayer.dom.test.ts).
+    expect(calls.splice(0)).toEqual([
+      "turn -1",
+      "zoom -1",
+      "next 1",
+      "next -1",
+    ]);
+    key("KeyG", "g");
+    key("Digit2", "2");
+    expect(calls).toEqual(["focused island:far", "leave", "island far"]);
+    done();
+  });
+
+  test("the view's keys work as it loads, with nothing pressed first; an open place's own panels keep them, a dialog, a menu, a terminal or a field does not", () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const { calls, key, done } = mount(targets, false, true);
+    expect(document.activeElement).toBe(document.body);
+    key("KeyN", "n", document.body);
+    expect(calls.splice(0)).toEqual(["next 1"]);
+    /** N pressed on `at` in `markup`, beside the view. */
+    const from = (markup: string, at = "button") => {
+      const holder = document.createElement("div");
+      holder.innerHTML = markup;
+      document.body.append(holder);
+      key("KeyN", "n", holder.querySelector(at)!);
+      holder.remove();
+      return calls.splice(0);
+    };
+    for (const panel of ["hall", "card", "sheet"])
+      expect(
+        from(
+          `<div class="town-in-place-${panel}" role="dialog"><button></button></div>`,
+        ),
+      ).toEqual(["next 1"]);
+    for (const [markup, at] of [
+      // An open place's search field types, as any field.
+      ['<div class="town-in-place-hall" role="dialog"><input></div>', "input"],
+      ['<div role="dialog"><button></button></div>'],
+      ['<div role="listbox"><button></button></div>'],
+      // An agent's question keeps its keys, one it does not offer too.
+      ['<div class="agent-chat-ask" tabindex="0"></div>', ".agent-chat-ask"],
+      ['<div class="agent-chat-ask"><button></button></div>'],
+      ['<div class="agent-chat-prompt"><button></button></div>'],
+      ['<div class="xterm"><textarea></textarea></div>', "textarea"],
+      ['<div class="xterm"><button></button></div>'],
+      // A menu or a modal open anywhere owns the keys, wherever the focus is.
+      ['<div role="menu"></div><button></button>'],
+      ['<div class="modal-backdrop"></div><button></button>'],
+      ['<div class="command-popover"></div><button></button>'],
+    ] as const)
+      expect({ markup, calls: from(markup, at) }).toEqual({
+        markup,
+        calls: [],
+      });
+    // The control: with those gone they are the view's again.
+    expect(from("<button></button>")).toEqual(["next 1"]);
+    // Once the view is gone, so are its keys.
+    done();
+    key("KeyN", "n", document.body);
+    expect(calls).toEqual([]);
+  });
+
+  test("a key held down turns the camera on but never steps Next again; a key another handler took, or with Ctrl, is left alone", () => {
+    const { calls, done } = mount();
+    const press = (init: KeyboardEventInit, taken = false) =>
+      act(() => {
+        const event = new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        });
+        if (taken) event.preventDefault();
+        document.body.dispatchEvent(event);
+      });
+    press({
+      code: "ArrowLeft",
+      key: "ArrowLeft",
+      shiftKey: true,
+      repeat: true,
+    });
+    press({ code: "KeyN", key: "n", repeat: true });
+    press({ code: "KeyN", key: "n" }, true);
+    press({ code: "KeyN", key: "n", ctrlKey: true });
+    expect(calls).toEqual(["turn -1"]);
+    done();
+  });
+
+  test("a remapped key is the view's at once and the old one is not; a dock button shows the key it really has, none when taken off", () => {
+    const { host, calls, key, done } = mount();
+    const shown = () =>
+      host.querySelector<HTMLElement>(
+        '.isles-controls [aria-label="Next that needs you"]',
+      )!.dataset.playKey ?? null;
+    expect(shown()).toBe("N");
+    act(() => updateShortcut("town.next", ["J"]));
+    key("KeyN", "n", document.body);
+    expect(calls).toEqual([]);
+    key("KeyJ", "j", document.body);
+    expect(calls).toEqual(["next 1"]);
+    expect(shown()).toBe("J");
+    act(() => updateShortcut("town.next", []));
+    expect(shown()).toBeNull();
+    act(() => deleteShortcutPreset(getShortcutSnapshot().preset.id));
+    expect(shown()).toBe("N");
     done();
   });
 
@@ -456,10 +614,12 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
 
   test("the stage's keys turn, zoom, frame islands, step Next and lenses; never while typing", () => {
     const { host, overlay, calls, key, done } = mount();
-    key("KeyQ", "q");
-    key("KeyE", "e");
+    key("ArrowLeft", "ArrowLeft", overlay, true);
+    key("ArrowRight", "ArrowRight", overlay, true);
     key("Equal", "=");
     key("Minus", "-");
+    key("Digit0", "0");
+    key("KeyG", "g");
     key("Digit2", "2");
     key("KeyN", "n");
     key("KeyN", "N", overlay, true);
@@ -470,6 +630,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       "turn 1",
       "zoom 1",
       "zoom -1",
+      "frame all",
       "focused island:far",
       "island far",
       "next 1",
@@ -481,7 +642,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     const field = document.createElement("input");
     overlay.append(field);
     calls.length = 0;
-    key("KeyQ", "q", field);
+    key("Minus", "-", field);
     key("KeyL", "l", field);
     expect(calls).toEqual([]);
     field.remove();
@@ -547,7 +708,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     done();
   });
 
-  test("the prototype's top right on a desktop: Find or act opens World's search, chimes switch, Spec opens Help here, Needs you counts and opens its list", () => {
+  test("the top right on a desktop: chimes switch and Spec opens Help here; the one search and the one Needs you are World's own bar's", () => {
     const heard: string[] = [];
     const listen = (name: string, as: string) => {
       const on = (event: Event) =>
@@ -559,18 +720,15 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       window.addEventListener(name, on);
       return () => window.removeEventListener(name, on);
     };
-    const stops = [
-      listen("herdr:command-box-open", "find"),
-      listen("herdr-world:open-help", "help"),
-    ];
+    const stops = [listen("herdr-world:open-help", "help")];
     const { host, click, done } = mount();
     const group = host.querySelector(".isles-topright")!;
     expect(
       [...group.querySelectorAll("button")].map((b) => b.textContent),
-    ).toEqual(["Find or act⌘K", "", "Spec", "Needs you0"]);
-    click('[aria-label="Find or act"]');
+    ).toEqual(["", "Spec"]);
     click('.isles-topright [aria-label^="Spec"]');
-    expect(heard).toEqual(["find", "help world"]);
+    expect(heard).toEqual(["help world"]);
+    expect(host.querySelector('[aria-label="Find or act"]')).toBeNull();
     const chimes = () =>
       group.querySelector<HTMLElement>('[aria-label^="Chimes"]')!;
     const was = chimes().getAttribute("aria-pressed");
@@ -580,9 +738,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     );
     click('.isles-topright [aria-label^="Chimes"]');
     expect(chimes().getAttribute("aria-pressed")).toBe(was);
-    expect(
-      group.querySelector(".isles-needs-you")!.getAttribute("aria-label"),
-    ).toBe("Needs you: 0");
+    expect(host.querySelector('[aria-label^="Needs you"]')).toBeNull();
     for (const stop of stops) stop();
     done();
     // A phone's frame has none (World's bar carries search and Needs you);
@@ -595,7 +751,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       [...open.host.querySelectorAll(".isles-topright button")].map(
         (b) => b.textContent,
       ),
-    ).toEqual(["Find or act⌘K", "", "Spec", "Needs you0"]);
+    ).toEqual(["", "Spec"]);
     open.done();
   });
 
@@ -892,31 +1048,20 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     act(() => {
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", {
-          key: "2",
-          code: "Digit2",
+          key: "-",
+          code: "Minus",
           bubbles: true,
         }),
       );
     });
-    expect(calls).toContain("island far");
+    expect(calls).toContain("zoom -1");
     done();
   });
 
-  test("the arrow keys on the map step into its list, and a label focused is the keyboard's target", () => {
-    const { host, overlay, calls, done } = mount();
-    act(() => overlay.focus());
-    act(() => {
-      overlay.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "ArrowDown",
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-    });
-    const active = document.activeElement as HTMLElement;
-    expect(active.closest(".isles-tree")).not.toBeNull();
-    expect(active.dataset.target).toBe(targets[0]!.key);
+  test("the list is the map's first Tab stop, and a label focused is the keyboard's target", () => {
+    const { host, calls, done } = mount();
+    const stop = host.querySelector<HTMLElement>('.isles-tree [tabindex="0"]')!;
+    expect(stop.dataset.target).toBe(targets[0]!.key);
     const label = [...host.querySelectorAll<HTMLElement>(".isles-label")].find(
       (element) => !element.hidden && element.textContent?.includes("agent:a1"),
     )!;

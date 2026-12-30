@@ -1,7 +1,8 @@
 /**
  * What the one search box asks of the map it is opened over (SpatialPlay.tsx
  * offers it while Town or the World view shows): to look at a result as the
- * highlight moves, to select a chosen one, and what the selection can do.
+ * highlight moves, to select a chosen one, and what the selection can do;
+ * and Next, for a view's own Next buttons.
  */
 
 import type { ShortcutId } from "../../../shortcutBindings";
@@ -14,6 +15,8 @@ export type PlaySearch = {
   look(result: WorldSearchResult): void;
   /** Selects it and brings the camera to it. */
   choose(result: WorldSearchResult): void;
+  /** Selects the next thing that needs you, as N does, or the one before. */
+  next(direction: 1 | -1): void;
   /** After a choice the card has the focus; false when none was made. */
   focus(): boolean;
   /** The selected thing and its actions, or null. */

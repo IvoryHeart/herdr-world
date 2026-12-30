@@ -5,7 +5,14 @@
  * card, its keys and Cmd+K act on what is selected.
  */
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  type RefObject,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { clock } from "../../../clock";
 import { openCommandBox } from "../../../commandBoxKey";
@@ -81,6 +88,26 @@ type Letters = {
   labels: ReadonlyMap<string, string>;
   typed: string;
 };
+
+/**
+ * The selection as one step of Escape and Back. It is made anew with each
+ * selection, so it stands above the camera step or building that came with
+ * it: letting go comes first, then going back out.
+ */
+function SelectionLayer({
+  root,
+  onEnd,
+}: {
+  root: RefObject<HTMLDivElement | null>;
+  onEnd(): void;
+}) {
+  useLayer(true, onEnd, {
+    element: () => root.current,
+    stays: true,
+    fromFields: false,
+  });
+  return null;
+}
 
 export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
   const { world, office } = ports;
@@ -441,6 +468,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
       select(found);
       ports.goTo(found);
     },
+    next: (direction) => step("needs", direction),
     focus() {
       if (phone || !root.current?.querySelector(".play-card[tabindex]"))
         return false;
@@ -474,6 +502,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
         takes: (result) => latestFinder.current.takes(result),
         look: (result) => latestFinder.current.look(result),
         choose: (result) => latestFinder.current.choose(result),
+        next: (direction) => latestFinder.current.next(direction),
         focus: () => latestFinder.current.focus(),
         selected: () => latestFinder.current.selected(),
       }),
@@ -482,7 +511,6 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
 
   /* ---------- Escape and Back, one step at a time ---------- */
   const stays = { element: () => root.current, stays: true, fromFields: false };
-  useLayer(selected !== null, () => select(null), stays);
   // Typing the answer's words is this layer's own field.
   useLayer(answerOpen, closeAnswer, { ...stays, fromFields: true });
   useLayer(confirmOpen, () => setConfirming(null), stays);
@@ -503,6 +531,9 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
 
   return (
     <div ref={root} className="spatial-play" data-play-view={ports.view}>
+      {selected ? (
+        <SelectionLayer key={selected} root={root} onEnd={() => select(null)} />
+      ) : null}
       {letters ? (
         <PlayLetters
           spots={letters.spots}

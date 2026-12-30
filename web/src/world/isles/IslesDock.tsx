@@ -9,7 +9,6 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
-  Search,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -27,15 +26,20 @@ import {
   setChimeDevice,
 } from "../../chimes/chimeCenter";
 import { clock } from "../../clock";
-import { openCommandBox } from "../../commandBoxKey";
 import { openHelp } from "../../help/openHelp";
 import { useLayer } from "../../layerStack";
-import { shortcutTitle } from "../../shortcutPreferences";
+import {
+  formatShortcut,
+  type ShortcutId,
+  type ShortcutNumber,
+} from "../../shortcutBindings";
+import {
+  shortcutTitle,
+  useShortcutPreferences,
+} from "../../shortcutPreferences";
 import { binBusLabel } from "../bin/binStore";
 import { useWorldBin } from "../bin/useWorldBin";
 import { openWorldBin } from "../bin/worldBinEvents";
-import { needsYouState, subscribeNeedsYou, toggleNeedsYou } from "../needsYou";
-import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import { useIslesRail } from "./useIslesRail";
 import { TOWN_LENS_NAMES } from "../spatial/lens";
 import {
@@ -52,8 +56,7 @@ import "./islesDock.css";
 /**
  * The World view's frame, as the prototype's (world-view design D14): a
  * glass dock at the bottom centre (zoom, the turns, All and Next) and, on a
- * desktop, Find or act, chimes, Spec and Needs you at the top right, under
- * World's own bar. The rest folds into the dock's More (owner try 5, item
+ * desktop, chimes and Spec at the top right, under World's own bar. The rest folds into the dock's More (owner try 5, item
  * 13): the lenses, the sky, the islands, the Town Master and the bin. A phone keeps World's bottom bar and has
  * Town's camera rail instead, with the turns, and the rest in its More.
  */
@@ -89,6 +92,12 @@ export function IslesDock({
 }) {
   const shell = useStageShellControls();
   const rail = useIslesRail(!!shell);
+  const { preset, platform } = useShortcutPreferences();
+  /** The key it really has here; nothing when it was taken off. */
+  const keyOf = (id: ShortcutId) => {
+    const binding = preset.bindings[id][0];
+    return binding ? formatShortcut(binding, platform) : "";
+  };
   const [sky, setSky] = useState(false);
   const bin = useWorldBin();
   const held = bin.entries.length + bin.closing.length;
@@ -104,23 +113,29 @@ export function IslesDock({
     onClick: () => void,
     text?: string,
     title = label,
+    shortcut?: ShortcutId,
   ) => (
     <button
       type="button"
       className="isles-dock-button"
       aria-label={label}
       title={title}
+      data-play-key={(shortcut && keyOf(shortcut)) || undefined}
       onClick={onClick}
     >
       {icon}
       {text ? <span>{text}</span> : null}
     </button>
   );
+  // "G 2" when the island's key is that; none when it was taken off.
   const islandItems = islands.map((island, n) => ({
     key: island.key,
     label: island.text,
     name: island.name,
-    kbd: n < 9 ? String(n + 1) : undefined,
+    kbd:
+      n < 9
+        ? keyOf(`stage.island${(n + 1) as ShortcutNumber}`) || undefined
+        : undefined,
   }));
   const binItem = {
     key: BIN,
@@ -137,6 +152,7 @@ export function IslesDock({
         () => stage?.turnStep(-1),
         undefined,
         shortcutTitle("Turn left", "stage.turnLeft"),
+        "stage.turnLeft",
       )}
       {button(
         "Turn right",
@@ -144,6 +160,7 @@ export function IslesDock({
         () => stage?.turnStep(1),
         undefined,
         shortcutTitle("Turn right", "stage.turnRight"),
+        "stage.turnRight",
       )}
     </>
   );
@@ -232,6 +249,7 @@ export function IslesDock({
         () => stage?.zoomStep(-1),
         undefined,
         shortcutTitle("Zoom out", "stage.zoomOut"),
+        "stage.zoomOut",
       )}
       {button(
         "Zoom in",
@@ -239,6 +257,7 @@ export function IslesDock({
         () => stage?.zoomStep(1),
         undefined,
         shortcutTitle("Zoom in", "stage.zoomIn"),
+        "stage.zoomIn",
       )}
       <span className="isles-dock-sep" />
       {turns}
@@ -247,6 +266,8 @@ export function IslesDock({
         <Maximize size={18} aria-hidden="true" />,
         leave(() => stage?.frameAll(true)),
         "All",
+        shortcutTitle("Frame all islands", "stage.all"),
+        "stage.all",
       )}
       {button(
         "Next that needs you",
@@ -254,6 +275,7 @@ export function IslesDock({
         leave(onNext),
         "Next",
         shortcutTitle("Next that needs you", "town.next"),
+        "town.next",
       )}
       {/* The sky's panel, opened from More, stands over the dock's end. */}
       <div className="isles-sky" data-bare="">
@@ -329,34 +351,17 @@ function subscribeChimes(listener: () => void) {
 const chimesOn = () => chimeDevice().on;
 
 /**
- * The prototype's top right, on a desktop: Find or act (World's one
- * search), chimes on this device, Spec (Help at this view: what each
- * element shows) and Needs you with its count, which opens World's list.
+ * The top right, on a desktop: chimes on this device and Spec (Help at this
+ * view: what each element shows). World's own bar has the one search and
+ * the one Needs you, over every view.
  */
 export function IslesTopRight() {
   const chimes = useSyncExternalStore(subscribeChimes, chimesOn);
-  // World's published count, as the counter and the tab count it.
-  const count = useWorldNeedsYou().count;
-  const { open } = useSyncExternalStore(
-    subscribeNeedsYou,
-    needsYouState,
-    needsYouState,
-  );
   // A phone's frame is the prototype's: no top right (World's own bar
   // carries search and Needs you there).
   if (useStageShellControls() !== null) return null;
   return (
-    <div className="isles-topright" role="group" aria-label="Find and alerts">
-      <button
-        type="button"
-        className="isles-glass-button"
-        aria-label="Find or act"
-        onClick={() => openCommandBox()}
-      >
-        <Search size={17} aria-hidden="true" />
-        <span>Find or act</span>
-        <kbd>⌘K</kbd>
-      </button>
+    <div className="isles-topright" role="group" aria-label="Chimes and Spec">
       <button
         type="button"
         className="isles-glass-button"
@@ -381,17 +386,6 @@ export function IslesTopRight() {
       >
         <FileText size={17} aria-hidden="true" />
         <span>Spec</span>
-      </button>
-      <button
-        type="button"
-        className="isles-glass-button isles-needs-you"
-        aria-pressed={open}
-        aria-label={`Needs you: ${count}`}
-        title={open ? "Hide Needs you" : "Show Needs you"}
-        onClick={toggleNeedsYou}
-      >
-        <span>Needs you</span>
-        <b data-zero={count ? undefined : ""}>{count}</b>
       </button>
     </div>
   );

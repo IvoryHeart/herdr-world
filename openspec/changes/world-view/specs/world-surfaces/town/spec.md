@@ -570,19 +570,12 @@ selection is cleared before an open building closes.
 Every island, gate, reception, house, agent pin, truck and place SHALL be
 reachable by keyboard in a defined order, with an accessible name that
 includes its state. A list tree of islands, rooms and agents SHALL be
-available to screen readers. Single-key shortcuts SHALL work as soon as the view shows,
-never while typing, in a terminal, a menu or a dialog, and SHALL be registered in the
-shortcut editor, where they can be remapped or cleared.
+available to screen readers.
 
 #### Scenario: Robots in the list
 
 - **WHEN** a pull request's truck has a checker and a room has a tick
 - **THEN** the list holds the checker under its truck and the tick in its room, each named with its state
-
-#### Scenario: Every key
-
-- **WHEN** the user presses the question-mark key on the map
-- **THEN** a sheet lists every key the view has
 
 #### Scenario: Close the command box
 
@@ -593,6 +586,40 @@ shortcut editor, where they can be remapped or cleared.
 
 - **WHEN** the user opens a place from its keyboard-focused label and then presses Escape
 - **THEN** focus moves into the place, and on leaving returns to the place's label
+
+### Requirement: World view shortcuts
+
+Single-key shortcuts SHALL work as soon as the World view is shown, with
+nothing pressed first, and from an open place's own controls; never while
+typing, in a terminal, or while a dialog, a menu or an agent's question has
+the keys. They SHALL be
+registered in the shortcut editor, where they can be remapped or cleared. A
+control that names its shortcut SHALL show the key bound now, or none.
+
+#### Scenario: Every key
+
+- **WHEN** the user presses the question-mark key on the map
+- **THEN** a sheet lists every key the view has
+
+#### Scenario: Keys on load
+
+- **WHEN** the World view has loaded and the user presses N without pressing the map
+- **THEN** the camera flies to the first item in Needs-you order
+
+#### Scenario: Next from an open place
+
+- **WHEN** a place is open and the user presses N
+- **THEN** the place closes and the camera flies to the item
+
+#### Scenario: An agent's question waits
+
+- **WHEN** a chat's question answers keys typed on the page and the user presses 2
+- **THEN** the question gets the 2 and the camera stays
+
+#### Scenario: A question out of sight
+
+- **WHEN** a terminal kept out of sight has a question waiting and the user presses 1
+- **THEN** the camera flies to the first island and nothing is sent to the agent
 
 ### Requirement: World view motion
 

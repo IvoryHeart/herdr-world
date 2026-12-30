@@ -3,6 +3,7 @@ import type {
   IslandBridge,
   IslandLayout,
 } from "../spatial/islands";
+import { shownAt } from "../spatial/play/shownAt";
 import {
   type IslesBox,
   type IslesCameraPose,
@@ -120,7 +121,8 @@ export function islesMinimap(input: {
   trucks: readonly IslesTruck[];
 }): IslesMinimapDrawing | null {
   const { layout, targets } = input;
-  const islands = layout.islands.filter(input.shown);
+  // The map shows the world as drawn (spatial/play/shownAt.ts).
+  const islands = layout.islands.filter(input.shown).map(shownAt);
   if (!islands.length) return null;
   const box = mapBox(islands);
   const unit = box.w / PROTO_WIDTH;
@@ -130,7 +132,7 @@ export function islesMinimap(input: {
       .map((target) => target.island),
   );
   const dots: MinimapDot[] = [];
-  for (const target of targets) {
+  for (const target of targets.map(shownAt)) {
     // Only what wants attention: the calm pins (CALM_PINS) stay off the map.
     if (target.kind === "agent" && target.mark && !CALM_PINS.has(target.mark))
       dots.push({
@@ -152,7 +154,7 @@ export function islesMinimap(input: {
         tone: "fail",
       });
   const trucks: IslesMinimapDrawing["trucks"] = [];
-  for (const truck of input.trucks) {
+  for (const truck of input.trucks.map(shownAt)) {
     if (truck.bay === "failing")
       dots.push({
         key: `truck:${truck.key}`,
@@ -174,7 +176,7 @@ export function islesMinimap(input: {
   apart(dots, unit);
   return {
     box,
-    fit: islesLayoutBox(layout.islands),
+    fit: islesLayoutBox(layout.islands.map(shownAt)),
     unit,
     islands: islands.map((island) => ({
       key: island.key,
@@ -190,8 +192,8 @@ export function islesMinimap(input: {
     })),
     bridges: islesRoads(layout, input.bridges, input.shown).map((road) => ({
       key: road.bridge.island,
-      from: road.start,
-      to: road.end,
+      from: shownAt(road.start),
+      to: shownAt(road.end),
       down: road.causeway || down.has(road.bridge.island),
     })),
     dots,

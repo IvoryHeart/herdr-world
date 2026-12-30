@@ -2,9 +2,9 @@
  * The World view's agent peek, as Town's (owner try 5, item 9): on a
  * desktop, hovering an agent (its figure, or a desk it sits at) shows its
  * card after a moment and leaving closes it (spatial/peek/usePeekHover.ts),
- * and a press opens the agent as every view opens it
- * (spatial/agentOpens.ts: its chat by default). A phone has no hover: a
- * press shows the card, its Open chat first.
+ * and a press on the selected agent opens it as every view opens it
+ * (spatial/agentOpens.ts: its chat by default). A phone has no hover: the
+ * first press raises the selection's sheet, as every view's.
  */
 
 import { useEffect, useLayoutEffect, useRef } from "react";
@@ -194,17 +194,15 @@ export function useIslesPeek({
   return {
     hover,
     agentOf,
-    /** An agent pressed: opened as Town opens it, or its card on a phone. */
+    /** The selected agent pressed again: opened as Town opens it. */
     press(key: string, anchor: IslesAnchor) {
       const agent = agentByKey.get(key);
       if (!agent) return;
-      const opens = mobile
-        ? "peek"
-        : townAgentOpens(
-            world,
-            agent,
-            readOfficePreferences(worldLocalStorage).townOpens,
-          );
+      const opens = townAgentOpens(
+        world,
+        agent,
+        readOfficePreferences(worldLocalStorage).townOpens,
+      );
       if (opens === "peek") return hover.show({ key, anchor });
       hover.close();
       if (opens === "chat") return openChat(key);
