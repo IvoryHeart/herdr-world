@@ -57,6 +57,10 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
   const { playNumbers } = await import("./playNumbers");
   const { resetHintsForTest } = await import("./playHints");
   const { spatialSelection } = await import("./selection");
+  const { closeTopLayer } = await import("../../../layerStack");
+  const { initializeLayoutPreferences } = await import(
+    "../../../layoutPreferences"
+  );
   const { default: SpatialPlay } = await import("./SpatialPlay");
   const { TownChooser } = await import("../move/TownChooser");
   type PlayPorts = import("./playPorts").PlayPorts;
@@ -115,6 +119,7 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
   let sent: { id: string; answer: string }[] = [];
   let calls: string[] = [];
   let leaves: Leaf[] = [];
+  let windowsOpen = false;
   let host: HTMLElement;
   let root: ReturnType<typeof createRoot>;
   const publish = () =>
@@ -132,6 +137,7 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
     map: ".map",
     world: world(leaves),
     office: office(leaves),
+    windowsOpen,
     spots: () =>
       leaves.map((one, index) => ({
         ref: {
@@ -403,6 +409,38 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
         "Next time: T Terminal",
         null,
       ]);
+    });
+    test("on a phone, an open window lets go of the selection and takes no Back step", async () => {
+      const width = window.innerWidth;
+      const resize = (to: number) =>
+        act(async () => {
+          Object.defineProperty(window, "innerWidth", {
+            value: to,
+            configurable: true,
+            writable: true,
+          });
+          window.dispatchEvent(new browser.Event("resize"));
+        });
+      initializeLayoutPreferences();
+      try {
+        await resize(390);
+        spatialSelection.set([ports().spots()[0]!.ref]);
+        await draw();
+        expect(card()?.classList.contains("is-phone")).toBe(true);
+        // Back lets go of it, one step.
+        await act(async () => void closeTopLayer());
+        expect(spatialSelection.get()).toHaveLength(0);
+        // Its chat opens over the map: only the window is left for Back.
+        spatialSelection.set([ports().spots()[0]!.ref]);
+        await draw();
+        windowsOpen = true;
+        await draw();
+        expect(spatialSelection.get()).toHaveLength(0);
+        expect(closeTopLayer()).toBe(false);
+      } finally {
+        windowsOpen = false;
+        await resize(width);
+      }
     });
     test("the bin waits for Enter, and Escape keeps the agent", async () => {
       await press("n");

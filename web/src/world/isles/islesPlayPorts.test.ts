@@ -56,6 +56,7 @@ function setup(placeOpen = false) {
       roster: [agent("one"), agent("hidden")],
       rooms: [{ key: "r", workspaceRef: REF }],
     } as unknown as HerdrOfficeProjection,
+    windowsOpen: false,
     stage,
     targets,
     byKey: new Map(targets.map((target) => [target.key, target])),

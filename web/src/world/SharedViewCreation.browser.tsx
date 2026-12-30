@@ -29,6 +29,7 @@ import "../styles/base.css";
 import "../styles/vendor.css";
 import { quietGreetingForTest } from "./townMasterGreeting";
 import { setTownDaylightMode } from "./spatial/daylight";
+import { spatialSelection } from "./spatial/play/selection";
 
 const creationPhases: string[] = [];
 subscribeCreations((event) =>
@@ -119,6 +120,29 @@ async function until(
       `Timed out: ${message}; navigation=${JSON.stringify(store.get().browserNavigation)}; selected=${store.get().selectedPaneId}; notice=${JSON.stringify(store.get().notice)}; created=${created}; lastCreated=${JSON.stringify(lastCreated)}; phases=${JSON.stringify(creationPhases)}; calls=${JSON.stringify(calls.slice(-8).map((call) => [call.host, call.method]))}; body=${document.body.innerText.slice(0, 1400)}; panes=${JSON.stringify([...document.querySelectorAll("[data-pane-id]")].map((e) => [e.getAttribute("data-pane-id"), e.getBoundingClientRect().height, e.closest(".world-terminal-parking") !== null]))}; labels=${JSON.stringify([...document.querySelectorAll(".world-new-seat-canvas-action")].map((e) => e.getAttribute("aria-label")))}`,
     );
   }
+}
+
+/**
+ * Opens Town's agent as a player does: the first press selects it and shows
+ * its card, the second opens its window. Starts with nothing selected.
+ */
+async function openTownAgent() {
+  const target = () =>
+    document.querySelector<HTMLButtonElement>(
+      '.town-view-shell .world-semantic-target[data-kind="agent"]',
+    );
+  await until(target, "Town agent target");
+  spatialSelection.set([]);
+  target()!.click();
+  await until(
+    () => document.querySelector(".play-card:not(.play-finder)"),
+    "the first press selects the agent and shows its card",
+  );
+  check(
+    !document.querySelector(".workspace-inspector"),
+    "the first press only selects: no window opens",
+  );
+  target()!.click();
 }
 const methods = ["pane.focus", "tab.create", "workspace.create"];
 const hosts = ["alpha", "beta"];
@@ -666,10 +690,7 @@ async function run() {
     chatUnavailable = "missing_integration";
     await withTestClock(fixtureTime, worldRuntimeStore.refresh());
     const openAgent = async (unavailable = true) => {
-      const selector =
-        '.town-view-shell .world-semantic-target[data-kind="agent"]';
-      await until(() => document.querySelector(selector), "Town agent target");
-      document.querySelector<HTMLButtonElement>(selector)!.click();
+      await openTownAgent();
       await until(
         () =>
           document.querySelector(
@@ -765,10 +786,7 @@ async function run() {
     const heldRead = Promise.withResolvers<void>();
     conversationBarrier = heldRead.promise;
     const heldReads = conversationReads;
-    const selector =
-      '.town-view-shell .world-semantic-target[data-kind="agent"]';
-    await until(() => document.querySelector(selector), "Town agent target");
-    document.querySelector<HTMLButtonElement>(selector)!.click();
+    await openTownAgent();
     await until(
       () =>
         conversationReads > heldReads &&
@@ -970,18 +988,7 @@ async function run() {
     // Backs to leave: the first closes Composer, the second returns to Town.
     if (window.innerWidth < 640) {
       const townPath = window.location.pathname;
-      await until(
-        () =>
-          document.querySelector(
-            '.town-view-shell .world-semantic-target[data-kind="agent"]',
-          ),
-        "Town agent target",
-      );
-      document
-        .querySelector<HTMLButtonElement>(
-          '.town-view-shell .world-semantic-target[data-kind="agent"]',
-        )!
-        .click();
+      await openTownAgent();
       // A phone's anchored header control switches views; ⋯ holds attention.
       const viewTrigger = () =>
         document.querySelector<HTMLButtonElement>(
@@ -1109,10 +1116,7 @@ async function run() {
         agent_session: syntheticSession,
       });
       await withTestClock(fixtureTime, worldRuntimeStore.refresh());
-      const target =
-        '.town-view-shell .world-semantic-target[data-kind="agent"]';
-      await until(() => document.querySelector(target), "Town agent target");
-      document.querySelector<HTMLButtonElement>(target)!.click();
+      await openTownAgent();
       const tab = (label: string) =>
         document.querySelector<HTMLButtonElement>(
           `.workspace-inspector [role="tab"][aria-label="${label}"]`,

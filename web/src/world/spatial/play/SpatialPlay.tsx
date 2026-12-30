@@ -92,7 +92,8 @@ type Letters = {
 /**
  * The selection as one step of Escape and Back. It is made anew with each
  * selection, so it stands above the camera step or building that came with
- * it: letting go comes first, then going back out.
+ * it: letting go comes first, then going back out. A desktop's browser Back is
+ * the agent window's, not the selection's.
  */
 function SelectionLayer({
   root,
@@ -105,6 +106,7 @@ function SelectionLayer({
     element: () => root.current,
     stays: true,
     fromFields: false,
+    phoneBackOnly: true,
   });
   return null;
 }
@@ -112,6 +114,7 @@ function SelectionLayer({
 export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
   const { world, office } = ports;
   const { mobile: phone } = useLayoutPreferences();
+  const covered = phone && ports.windowsOpen;
   const asks = useWorldAsks();
   const published = useWorldNeedsYou();
   // A stop noticed or reviewed moves work between the lists.
@@ -271,6 +274,11 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
         if (held) select(null);
       });
   };
+  // A phone's window covers the map and takes over from the card, so one Back
+  // returns to the plain map and the next leaves it.
+  useEffect(() => {
+    if (covered) spatialSelection.set([]);
+  }, [covered, selected]);
   // An open answer, a waiting confirm and a hint belong to the selection
   // they were opened on: coming back to it starts afresh.
   useEffect(() => {

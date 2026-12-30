@@ -45,6 +45,7 @@ const NOT_DRAWN = "Town is still being drawn";
 export function townPlayPorts({
   world,
   office,
+  windowsOpen,
   rooms,
   openChat,
   openTerminal,
@@ -55,6 +56,7 @@ export function townPlayPorts({
 }: {
   world: WorldObject;
   office: HerdrOfficeProjection;
+  windowsOpen: boolean;
   rooms: Pick<
     TownRoomActions,
     "canCreateSeat" | "createSeatReason" | "onNewAgent"
@@ -93,6 +95,7 @@ export function townPlayPorts({
     map: ".town-view-shell",
     world,
     office,
+    windowsOpen,
     spots,
     goTo: (ref) =>
       townPlayStage

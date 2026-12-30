@@ -474,6 +474,7 @@ export function IslesLayer(props: Props) {
   const playPorts = islesPlayPorts({
     world: props.world,
     office,
+    windowsOpen: !!props.floatingTerminals?.length,
     stage,
     targets,
     byKey,

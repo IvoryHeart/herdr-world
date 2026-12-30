@@ -639,7 +639,9 @@ export default function TownView({
     if (key === null) return void spatialSelection.set([]);
     // The first press selects the agent, the second opens it.
     const agentKey = agentAt(key);
-    if (agentKey && agentKey !== picked) return selectSpot("agent", agentKey);
+    const [held] = spatialSelection.get();
+    if (agentKey && !(held?.kind === "agent" && held.key === agentKey))
+      return selectSpot("agent", agentKey);
     if (agentByKey.has(key)) {
       openAgent(key);
       return;
@@ -669,6 +671,7 @@ export default function TownView({
   const playPorts = townPlayPorts({
     world,
     office,
+    windowsOpen: floatingTerminals.length > 0,
     rooms: townRoomActions,
     openChat,
     openTerminal: (nodeId) => {

@@ -624,12 +624,24 @@ never pick another. G then a digit SHALL always be an island.
 ### Requirement: One step back at a time
 
 Escape and Back SHALL take one step: what opened last closes first, and the
-selection is cleared before an open building closes.
+selection is cleared before an open building closes. On a phone, opening an
+agent's window SHALL let go of the selection. On a desktop the browser's Back
+SHALL NOT take a step for the selection.
 
 #### Scenario: A chooser over a selection
 
 - **WHEN** an agent is selected, the user opens its Move chooser and presses Escape twice
 - **THEN** the first closes the chooser and keeps the agent selected, and the second clears the selection
+
+#### Scenario: Back from a phone's window
+
+- **WHEN** a selected agent's window covers the map on a phone and the user presses Back
+- **THEN** the window closes to the map with nothing selected, and the next Back leaves the map
+
+#### Scenario: Back from a desktop window
+
+- **WHEN** a selected agent's window is open on a desktop and the user presses the browser's Back
+- **THEN** the window closes and the agent stays selected
 
 ### Requirement: World view keyboard and screen-reader access
 

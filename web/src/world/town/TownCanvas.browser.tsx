@@ -3443,7 +3443,7 @@ async function run() {
       check(target !== null, "the idle agent's target went away");
       keepWindows = true;
       opened.length = 0;
-      target?.click();
+      await pressTwice(() => target?.click());
       await waitFor(
         () => opened.length === 1,
         "tapping an idle agent did not open its terminal",
