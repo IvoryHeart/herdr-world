@@ -128,6 +128,20 @@ export class VaultUnreadableError extends VaultUnavailableError {}
 /** What `herdr-world vault reset` tells the owner to do instead. */
 export const VAULT_RESET_COMMAND = "herdr-world vault reset";
 
+/**
+ * Who can still sign in while World can't open its vault: devices signed in
+ * earlier and the recovery key wait for the vault's session key, and with
+ * nobody signed in no one can make a code, so only a password (chosen earlier
+ * or set at start) and the one-time link a start with `--open` opens work.
+ */
+export function unreadableVaultSignIn(hasPassword: boolean): string {
+  const open =
+    "start World with `--open` on this computer to sign in with a one-time link";
+  return hasPassword
+    ? `Until then devices signed in earlier and the recovery key can't sign in: use your password, or ${open}.`
+    : `Until then devices signed in earlier and the recovery key can't sign in, and no password was chosen, so nobody can make a sign-in code or link: ${open}.`;
+}
+
 export interface Vault {
   get(name: VaultSecretName): string | undefined;
   /** Store a value, or remove it with `undefined` or an empty string. */

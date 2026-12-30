@@ -936,6 +936,8 @@ async function compose(
     releaseDataFolder,
     /** A one-time sign-in secret, for the browser `--open` starts. */
     openLink: (): string => signIns.openLink().secret,
+    /** Whether a password was chosen on the sign-in page, for the start log. */
+    hasChosenPassword: (): boolean => signIns.hasPassword(),
   };
 
   async function startConnections() {

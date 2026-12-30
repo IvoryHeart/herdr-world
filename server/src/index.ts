@@ -32,7 +32,7 @@ import { herdrAdapter, systemClock, systemScheduler } from "./service/ports";
 import { openStorage } from "./service/storage";
 import { createWorldService, type WorldService } from "./service/world-service";
 import { configureServerLogger, serverLogger } from "./utils/logger";
-import { worldVault } from "./vault/vault";
+import { unreadableVaultSignIn, worldVault } from "./vault/vault";
 
 // The process: commands, configuration, signals and exit. The World service
 // itself is built by its composition root (service/world-service.ts).
@@ -200,7 +200,12 @@ function main() {
     vaultUnreadable = vault.state === "unreadable";
     if (vaultUnreadable)
       logger.warn(
-        `${vault.detail} Until then sign-in links, codes and your own password still work.`,
+        config.authRequired
+          ? `${vault.detail} ${unreadableVaultSignIn(
+              // A password set at start, or one chosen on the sign-in page.
+              !config.generatedAuthTokenPath || service.hasChosenPassword(),
+            )}`
+          : vault.detail,
       );
     else if (vault.state === "locked") logger.warn(vault.detail);
     // Every secret this start moved, whichever part of World moved it.

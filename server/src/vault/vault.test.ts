@@ -21,6 +21,7 @@ import { loadOrCreateAuthToken, findAuthToken } from "../config/auth-token";
 import { loadOrCreateSessionSecret } from "../config/session-secret";
 import {
   openVault,
+  unreadableVaultSignIn,
   type Vault,
   VaultUnavailableError,
   VaultUnreadableError,
@@ -811,4 +812,22 @@ describe("moving older files in", () => {
       "login.token",
     ]);
   });
+});
+
+test("while World can't open its vault, the start log names only what signs in", () => {
+  // Devices signed in earlier and the recovery key wait for the vault's
+  // session key, and nobody signed in can make a code or link.
+  for (const hasPassword of [true, false]) {
+    const said = unreadableVaultSignIn(hasPassword);
+    expect(said).toContain(
+      "devices signed in earlier and the recovery key can't sign in",
+    );
+    expect(said).toContain("start World with `--open`");
+    expect(said).not.toMatch(/links, codes and your own password still work/);
+  }
+  expect(unreadableVaultSignIn(true)).toContain("use your password");
+  expect(unreadableVaultSignIn(false)).toContain(
+    "no password was chosen, so nobody can make a sign-in code or link",
+  );
+  expect(unreadableVaultSignIn(false)).not.toContain("use your password");
 });
