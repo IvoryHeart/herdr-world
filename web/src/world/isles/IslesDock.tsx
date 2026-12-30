@@ -30,7 +30,11 @@ import { clock } from "../../clock";
 import { openCommandBox } from "../../commandBoxKey";
 import { openHelp } from "../../help/openHelp";
 import { useLayer } from "../../layerStack";
-import { shortcutTitle } from "../../shortcutPreferences";
+import { formatShortcut } from "../../shortcutBindings";
+import {
+  shortcutTitle,
+  useShortcutPreferences,
+} from "../../shortcutPreferences";
 import { binBusLabel } from "../bin/binStore";
 import { useWorldBin } from "../bin/useWorldBin";
 import { openWorldBin } from "../bin/worldBinEvents";
@@ -342,6 +346,9 @@ export function IslesTopRight() {
     needsYouState,
     needsYouState,
   );
+  // The key it really has here; none when it was taken off.
+  const { preset, platform } = useShortcutPreferences();
+  const find = preset.bindings["command.menu"][0];
   // A phone's frame is the prototype's: no top right (World's own bar
   // carries search and Needs you there).
   if (useStageShellControls() !== null) return null;
@@ -355,7 +362,7 @@ export function IslesTopRight() {
       >
         <Search size={17} aria-hidden="true" />
         <span>Find or act</span>
-        <kbd>⌘K</kbd>
+        {find ? <kbd>{formatShortcut(find, platform)}</kbd> : null}
       </button>
       <button
         type="button"

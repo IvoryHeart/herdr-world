@@ -7,6 +7,7 @@
  */
 
 import type { IslandLayout } from "../spatial/islands";
+import { shownAt } from "../spatial/play/shownAt";
 import { ISLES_FOV, type IslesNameSpan } from "./islesCamera";
 import {
   CALM_PINS,
@@ -924,7 +925,8 @@ function houseAt(
   let best: { plot: string; distance: number } | undefined;
   for (const target of targets) {
     if (target.kind !== "house" || !target.plot) continue;
-    const distance = Math.hypot(target.x - at.x, target.z - at.z);
+    const spot = shownAt(target);
+    const distance = Math.hypot(spot.x - at.x, spot.z - at.z);
     if (distance < LOOKED_AT && (!best || distance < best.distance))
       best = { plot: target.plot, distance };
   }
