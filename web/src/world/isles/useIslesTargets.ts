@@ -141,6 +141,9 @@ export function useIslesTargets({
     const home = layout.islands.find((island) => island.home)?.key ?? "";
     const sign = townWarehouseSignText(delivery.warehouse);
     const posted = townPostShort(post);
+    // The open Warehouse stands where its yard was: its trucks and their
+    // checkers are not drawn, so none is named or pressed.
+    const yardOpen = placeOpen === "warehouse";
     return [
       ...islesTargets({
         layout,
@@ -188,11 +191,15 @@ export function useIslesTargets({
       ),
       ...islesDeliveryTargets(
         home,
-        delivery.yard,
+        yardOpen ? { ...delivery.yard, trucks: [] } : delivery.yard,
         delivery.harbour,
         delivery.closed ? sign : null,
       ),
-      ...islesRobotTargets(home, delivery.checkers, delivery.ticks, placeOpen),
+      ...islesRobotTargets(
+        home,
+        yardOpen ? [] : delivery.checkers,
+        delivery.ticks,
+      ),
       ...islesRiderTargets(
         bus.riders.map((rider) => ({
           ...rider,

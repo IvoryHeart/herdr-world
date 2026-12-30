@@ -275,8 +275,8 @@ unless its truck does.
 
 #### Scenario: The open Warehouse
 
-- **WHEN** the Warehouse stands open in place and the user presses where a checker stood
-- **THEN** the press is the Warehouse's own and no robot's card opens
+- **WHEN** the Warehouse stands open in place and the user presses where a truck or its checker stood
+- **THEN** the press is the Warehouse's own and no card of theirs opens
 
 ### Requirement: World view ticks bring their news once
 

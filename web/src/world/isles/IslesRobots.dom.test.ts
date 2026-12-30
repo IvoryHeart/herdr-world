@@ -218,7 +218,10 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
       stage,
       draw,
       card: () => document.querySelector<HTMLElement>(".isles-card"),
-      labels: () => document.querySelectorAll(".isles-label-robot").length,
+      /** The trucks and robots that can be named or pressed. */
+      yard: () =>
+        document.querySelectorAll(".isles-label-truck, .isles-label-robot")
+          .length,
       async open(key: string) {
         const entry = host.querySelector<HTMLButtonElement>(
           `button[data-target="place:${key}"]`,
@@ -235,7 +238,7 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
 
   test("a press on a checker opens its pull request's card", async () => {
     const view = await mount();
-    expect(view.labels()).toBe(1);
+    expect(view.yard()).toBe(2);
     await view.stage.hover();
     expect(view.stage.known.mark).not.toBeNull();
     await view.stage.tap();
@@ -245,11 +248,11 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
     await view.unmount();
   });
 
-  test("while the Warehouse is open its floor is its own: a press where a checker stood opens nothing", async () => {
+  test("while the Warehouse is open its floor is its own: a press where a truck or its checker stood opens nothing", async () => {
     const view = await mount();
     await view.open("warehouse");
     expect(view.stage.places.at(-1)).toBe("warehouse");
-    expect(view.labels()).toBe(0);
+    expect(view.yard()).toBe(0);
     // Its walls let the press through, as from an angle that sees the floor.
     view.stage.known.ghosts = ["warehouse"];
     view.stage.flights.length = 0;
