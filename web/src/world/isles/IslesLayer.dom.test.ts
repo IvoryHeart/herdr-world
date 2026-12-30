@@ -1103,6 +1103,21 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       await view.key(document.body, "Escape");
       expect(spatialSelection.get()).toEqual([]);
       expect(openPlace.get()?.key).toBe(room);
+      // So does a press on the building's own floor.
+      const plot = view.layout.islands
+        .flatMap((one) =>
+          one.plots.map((at) => ({ ...at, x: one.x + at.x, z: one.z + at.z })),
+        )
+        .find((at) => at.key === room)!;
+      await view.press(view.entry(`agent:${first.key}`));
+      expect(spatialSelection.get()).toHaveLength(1);
+      view.stage.raw.ray = new Ray(
+        new Vector3(plot.x, 40, plot.z),
+        new Vector3(0, -1, 0),
+      );
+      await act(async () => view.stage.tap(4, 4));
+      expect(spatialSelection.get()).toEqual([]);
+      expect(openPlace.get()?.key).toBe(room);
       await view.key(document.body, "Escape");
       expect(openPlace.get()).toBeNull();
       expect(closed).toEqual([]);

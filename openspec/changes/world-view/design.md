@@ -1869,7 +1869,8 @@ and never for a guess: a command line does not prove that a program is a tick.
   - Answering in the card sends through Needs you's own path. Enter with no
     option chosen sends nothing.
   - Escape lets go of the selection first; the next one goes back out. An
-    open building that is the selection itself closes with one.
+    open building that is the selection itself closes with one. A press on
+    an open building's own floor lets go of the selection, as open ground does.
     On a phone Back does the same, and opening an agent's window lets go of
     the selection, so one Back returns to the plain map and the next leaves
     it. On a desktop the browser's Back belongs to the window alone.
