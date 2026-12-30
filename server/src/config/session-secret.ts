@@ -213,6 +213,11 @@ export function readWorldCliToken(path = sessionSecretPath()): string | null {
     : null;
 }
 
+/** World's vault, which keeps the signing secret of the data folder of `path`. */
+export function sessionSecretVaultPath(path = sessionSecretPath()): string {
+  return join(dirname(resolve(path)), "vault.json");
+}
+
 /** One signing secret per data folder, which one listener owns at a time. */
 export function sessionSecretPath(root = dataRoot()): string {
   return resolve(join(root, "session-secret.json"));

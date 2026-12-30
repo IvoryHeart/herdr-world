@@ -38,9 +38,8 @@ export function sourceVault(path = sourceSecretsPath()): Vault {
  */
 export function moveIntoVault(path = sourceSecretsPath()): void {
   try {
-    const moved = sourceVault(path).migrate();
-    if (moved.length)
-      serverLogger.info("moved secrets into World's vault", { names: moved });
+    // The startup log names every secret moved (server/src/index.ts).
+    sourceVault(path).migrate();
   } catch {
     // No message: a parse error could quote part of the old file.
     serverLogger.warn(

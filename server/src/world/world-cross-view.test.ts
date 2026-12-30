@@ -1,6 +1,6 @@
 import { readRuntimeSnapshot } from "../adapters/runtime-ports";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { harnessSupports } from "../../../shared/hostHarnesses";
@@ -3549,6 +3549,7 @@ test("vault: every browser shows the one published vault, after the service's wr
   const root = mkdtempSync(join(tmpdir(), "world-cross-view-vault-"));
   try {
     const path = join(root, "vault.json");
+    const older = join(root, "source-secrets.json");
     const timers: (() => void)[] = [];
     const late: { world?: ReturnType<typeof service> } = {};
     const watch = new VaultWatch({
@@ -3563,7 +3564,7 @@ test("vault: every browser shows the one published vault, after the service's wr
       watching: () => true,
       vault: openVault({ path, keyStore: null }),
       path,
-      files: [path, join(root, "vault.key")],
+      files: [path, join(root, "vault.key"), older],
       publish: () => late.world?.world.publishWorld(),
     });
     const world = service(
@@ -3591,6 +3592,7 @@ test("vault: every browser shows the one published vault, after the service's wr
           backend: vault.backend,
           state: vault.state,
           secrets: vault.secrets.map((secret) => secret.name),
+          ...(vault.notMoved ? { notMoved: vault.notMoved } : {}),
         }
       );
     };
@@ -3633,6 +3635,28 @@ test("vault: every browser shows the one published vault, after the service's wr
     // Names only: no view is ever given a secret's value.
     expect(JSON.stringify(first.get().vault)).not.toContain("synthetic-token");
     expect(JSON.stringify(first.get().vault)).not.toContain("a".repeat(64));
+
+    // An older file World can't read: every view names it, never its text.
+    writeFileSync(older, '{"token": "synthetic-damaged');
+    openVault({
+      path,
+      keyStore: null,
+      legacy: {
+        "jira.token": {
+          read: () => JSON.parse(readFileSync(older, "utf8")).token,
+          remove: () => rmSync(older, { force: true }),
+        },
+      },
+    }).migrate();
+    const damaged = first.get().revision;
+    fire();
+    await Promise.all([first.refresh(), second.refresh()]);
+    expect(first.get().revision).toBeGreaterThan(damaged);
+    expect(shown(first)?.notMoved).toEqual(["Jira API token"]);
+    expect(shown(second)).toEqual(shown(first));
+    expect(JSON.stringify(first.get().vault)).not.toContain(
+      "synthetic-damaged",
+    );
     // Runtime topology was never written: the vault is World's own fact.
     expect(world.writes).toEqual([]);
     watch.stop();

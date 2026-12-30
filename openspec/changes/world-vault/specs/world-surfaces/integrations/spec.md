@@ -37,14 +37,22 @@ reason; a closed storage owner SHALL refuse writes.
 ### Requirement: Vault changes serialized across World processes
 
 Every change to the vault SHALL be one read/modify/write transaction
-serialized across World's processes, so no write is lost; a writer that can't
-take its turn SHALL fail without changing the vault.
+serialized across World's processes, so no write is lost. A turn left by a
+World process that no longer runs on this computer SHALL be taken over at once;
+a writer that can't take its turn SHALL fail as busy, without changing the
+vault and without blaming the keychain.
 
 #### Scenario: Two World processes write at once
 
 - **WHEN** the service saves a Jira token while the CLI rotates the sign-in
   recovery key
 - **THEN** the vault holds both new values
+
+#### Scenario: A crash left the vault's lock behind
+
+- **WHEN** a World process stopped mid-write and its lock is still there
+- **THEN** the next write takes it over without waiting, and the vault keeps
+  every value
 
 ### Requirement: One published vault status
 
@@ -64,7 +72,9 @@ The vault's key SHALL be kept in the operating system's keychain when one is
 reachable without a prompt, and otherwise in a separate owner-only key file.
 The place SHALL be chosen when the vault is made and SHALL NOT change on its
 own. Probing a keychain SHALL never wait on a person, and a locked keychain
-SHALL leave World running and be retried.
+SHALL leave World running and be retried. In a keychain vault the sign-in
+keys SHALL be sealed with an owner-only key file, so sign-in and the CLI never
+wait on the keychain.
 
 #### Scenario: No keychain within reach
 
@@ -75,8 +85,14 @@ SHALL leave World running and be retried.
 #### Scenario: Keychain locked later
 
 - **WHEN** the vault's key is in the keychain and the keychain is locked
-- **THEN** World keeps running, reports the vault as locked, and reads secrets
-  again once the keychain is unlocked
+- **THEN** World keeps running, reports the vault as locked, and reads the
+  integration tokens and Web Push key again once the keychain is unlocked
+
+#### Scenario: Keychain locked when World starts
+
+- **WHEN** World starts while the keychain holding the vault's key is locked
+- **THEN** the recovery key, signed-in devices, the agent CLI and
+  `herdr-world auth rotate` keep working, and nobody is signed out
 
 ### Requirement: Older secret files move into the vault once
 
@@ -84,7 +100,8 @@ On start World SHALL move supported older secret files into the vault, removing
 each only after the vault returns its value. While the vault is locked, or an
 older release writes such a file again, the older file SHALL still be read, and
 World SHALL keep its secret in every rewrite of that file until the vault
-returns it.
+returns it. An older file World can't read SHALL be left in place and named,
+by secret, in the vault's status and the log.
 
 #### Scenario: Older data folder
 
@@ -102,3 +119,23 @@ returns it.
   private key, and a device then enrols or is removed
 - **THEN** Web Push works, the rewritten `web-push.json` still holds the private
   key, and after a restart Web Push still works with the same public key
+
+#### Scenario: A damaged or linked older file
+
+- **WHEN** World starts with a `source-secrets.json` that is damaged or a link
+- **THEN** World starts, leaves the file in place, and the Vault tab and the
+  log name the secret it couldn't move
+
+### Requirement: Rollback stops before a release without the vault
+
+`herdr-world rollback` SHALL ask the previous executable whether it reads
+World's vault. With `vault.json` present and a release that predates the
+vault, rollback SHALL stop, changing nothing, and say that every browser
+signs out and Jira and Web Push stay off until the next update; `--yes` SHALL
+go back anyway, and rollback SHALL never change the vault.
+
+#### Scenario: Rolling back to a release before the vault
+
+- **WHEN** `herdr-world rollback` would go back to such a release
+- **THEN** rollback explains what stops working and changes nothing, and
+  `herdr-world rollback --yes` goes back with the vault unchanged

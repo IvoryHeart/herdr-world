@@ -120,10 +120,18 @@ a value, says when the keychain is locked or the vault can't be opened (and
 why), and
 names the secrets moved in from older files (`source-secrets*.json`,
 `auth-token`, `session-secret.json`, the private key in `web-push.json`) on
-first start. The tab reads the status World publishes in `world.snapshot`, so
+first start, and any older file it couldn't read (damaged or a link; left in
+place, named in the log too). With the key in the keychain, the sign-in
+recovery key and session key are sealed with an owner-only `vault.key`
+instead, so a locked keychain holds back only the Jira token and the Web Push
+key: sign-in, signed-in devices, the agent CLI and `herdr-world auth rotate`
+keep working. The tab reads the status World publishes in `world.snapshot`, so
 every window agrees and a CLI change (`herdr-world auth rotate`) shows up within
 a few seconds; every vault change holds `vault.json.lock`, so the service and
-the CLI never lose each other's writes. A token is entered in its
+the CLI never lose each other's writes (a lock left by a World process that no
+longer runs is taken over at once; a vault held too long by another process
+fails as busy). `herdr-world rollback` stops before a release older than the
+vault until `--yes`, saying who signs out and what stays off. A token is entered in its
 integration's settings and is write-only from the browser; links, symlinks or
 unreadable files are refused. A vault World can't open is never replaced: it
 stays as it is, saves are refused, and putting its key back and restarting

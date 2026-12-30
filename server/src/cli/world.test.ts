@@ -853,6 +853,8 @@ describe("endpoint diagnostics", () => {
     const home = mkdtempSync(join(tmpdir(), "world-cli-endpoint-"));
     const data = join(home, "data");
     const secret = join(data, "session-secret.json");
+    // The token is in World's vault; messages name it, never the old file.
+    const source = `World's vault, ${join(data, "vault.json")}`;
     const transport = (url: string) => {
       const { context: ctx } = context();
       ctx.runtime.homeDir = home;
@@ -867,12 +869,13 @@ describe("endpoint diagnostics", () => {
     const answering = `http://127.0.0.1:${server.port}`;
     try {
       const missing = await transport(answering)("whoami", {});
-      expect(missing.error).toContain(secret);
+      expect(missing.error).toContain(source);
+      expect(missing.error).not.toContain("session-secret.json");
       expect(missing.error).toContain(answering);
       loadOrCreateSessionSecret(["synthetic-credential"], secret);
       const garbled = await transport(answering)("whoami", {});
       expect(garbled.error).toBe(
-        `World service at ${answering} (token from ${secret}) answered 500 without JSON`,
+        `World service at ${answering} (token from ${source}) answered 500 without JSON`,
       );
       expect(
         (await transport(answering)("ask", { question: "Continue?" })).recorded,
@@ -891,7 +894,7 @@ describe("endpoint diagnostics", () => {
         const gone = `http://127.0.0.1:${address.port}`;
         const unreachable = await transport(gone)("whoami", {});
         expect(unreachable.error).toStartWith(
-          `World service not reachable at ${gone} (token from ${secret}): `,
+          `World service not reachable at ${gone} (token from ${source}): `,
         );
         expect(
           (await transport(gone)("ask", { question: "Continue?" })).recorded,

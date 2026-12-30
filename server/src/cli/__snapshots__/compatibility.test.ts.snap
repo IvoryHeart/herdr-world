@@ -282,7 +282,9 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
   },
   {
     "actions": undefined,
-    "flags": undefined,
+    "flags": [
+      "--yes",
+    ],
     "name": "rollback",
     "summary": "restore the executable replaced by the last update",
   },
@@ -898,14 +900,17 @@ exports[`every command retains its full help bytes and help-topic route 15`] = `
 exports[`every command retains its full help bytes and help-topic route 16`] = `
 [
   "U3dhcCB0aGUgaGVyZHItd29ybGQgZXhlY3V0YWJsZSB3aXRoIGhlcmRyLXdvcmxkLnByZXZpb3VzLgoKVXNhZ2U6CiAgaGVyZHIt",
-  "d29ybGQgcm9sbGJhY2sKClRoZSB1cGRhdGUgY29tbWFuZCBhbmQgaW5zdGFsbGVyIGtlZXAgdGhlIHJlcGxhY2VkIGV4ZWN1dGFi",
-  "bGUgYXMKaGVyZHItd29ybGQucHJldmlvdXMuIFJvbGxiYWNrIHN3YXBzIHRoZSB0d28gZmlsZXMsIHNvIHJ1bm5pbmcgaXQgYWdh",
-  "aW4gdW5kb2VzIHRoZQpyb2xsYmFjay4gQSBydW5uaW5nIG1hbmFnZWQgc2VydmljZSB0aGF0IHVzZXMgdGhpcyBleGVjdXRhYmxl",
-  "IGlzIHJlc3RhcnRlZC4KClJvbGxiYWNrIHJlZnVzZXMsIGNoYW5naW5nIG5vdGhpbmcsIHdoZW4gV29ybGQncyBkYXRhIGhhcyBh",
-  "IG5ld2VyIHNjaGVtYSB0aGFuCnRoZSBwcmV2aW91cyBleGVjdXRhYmxlIGNhbiByZWFkOiBhbiBvbGRlciBXb3JsZCB3b3VsZCBu",
-  "b3Qgc3RhcnQgb24gaXQuIFRoZQpyZWZ1c2FsIG5hbWVzIHRoZSBzbmFwc2hvdCBXb3JsZCBrZXB0IHdoZW4gaXQgdXBncmFkZWQg",
-  "dGhlIGRhdGE7IHJlc3RvcmluZyBpdAp3aXRoIHRoZSBzZXJ2aWNlIHN0b3BwZWQgbG9zZXMgY2hhbmdlcyBtYWRlIHNpbmNlIHRo",
-  "YXQgdXBncmFkZS4K",
+  "d29ybGQgcm9sbGJhY2sgWy0teWVzXQoKVGhlIHVwZGF0ZSBjb21tYW5kIGFuZCBpbnN0YWxsZXIga2VlcCB0aGUgcmVwbGFjZWQg",
+  "ZXhlY3V0YWJsZSBhcwpoZXJkci13b3JsZC5wcmV2aW91cy4gUm9sbGJhY2sgc3dhcHMgdGhlIHR3byBmaWxlcywgc28gcnVubmlu",
+  "ZyBpdCBhZ2FpbiB1bmRvZXMgdGhlCnJvbGxiYWNrLiBBIHJ1bm5pbmcgbWFuYWdlZCBzZXJ2aWNlIHRoYXQgdXNlcyB0aGlzIGV4",
+  "ZWN1dGFibGUgaXMgcmVzdGFydGVkLgoKUm9sbGJhY2sgcmVmdXNlcywgY2hhbmdpbmcgbm90aGluZywgd2hlbiBXb3JsZCdzIGRh",
+  "dGEgaGFzIGEgbmV3ZXIgc2NoZW1hIHRoYW4KdGhlIHByZXZpb3VzIGV4ZWN1dGFibGUgY2FuIHJlYWQ6IGFuIG9sZGVyIFdvcmxk",
+  "IHdvdWxkIG5vdCBzdGFydCBvbiBpdC4gVGhlCnJlZnVzYWwgbmFtZXMgdGhlIHNuYXBzaG90IFdvcmxkIGtlcHQgd2hlbiBpdCB1",
+  "cGdyYWRlZCB0aGUgZGF0YTsgcmVzdG9yaW5nIGl0CndpdGggdGhlIHNlcnZpY2Ugc3RvcHBlZCBsb3NlcyBjaGFuZ2VzIG1hZGUg",
+  "c2luY2UgdGhhdCB1cGdyYWRlLgoKUm9sbGJhY2sgYWxzbyBzdG9wcywgY2hhbmdpbmcgbm90aGluZywgYmVmb3JlIGdvaW5nIGJh",
+  "Y2sgdG8gYSByZWxlYXNlIHRoYXQKcHJlZGF0ZXMgV29ybGQncyB2YXVsdDogdGhhdCByZWxlYXNlIHNpZ25zIGV2ZXJ5IGJyb3dz",
+  "ZXIgb3V0IGFuZCBsZWF2ZXMgSmlyYQphbmQgV2ViIFB1c2ggb2ZmIHVudGlsIHlvdSB1cGRhdGUgYWdhaW4uIC0teWVzIGdvZXMg",
+  "YmFjayBhbnl3YXk7IG5vdGhpbmcgaXMKZGVsZXRlZC4K",
 ]
 `;
 

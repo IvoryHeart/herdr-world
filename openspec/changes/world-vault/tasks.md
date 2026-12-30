@@ -10,3 +10,5 @@
 - [x] 1.8 Vault transactions serialized across processes; `server/src/vault/vault.test.ts` races four World processes.
 - [x] 1.9 Vault status published in `world.snapshot` and read from the World replica; `server/src/vault/vault-watch.test.ts`, `server/src/world/world-cross-view.test.ts`.
 - [x] 1.10 A vault World can't open is kept unchanged and refuses writes; `herdr-world vault show|reset` and a doctor check; `server/src/vault/vault.test.ts` (key file gone, different key, damaged byte, keychain item gone, each with the right key back), `server/src/cli/vault.test.ts`, `scripts/vault-legacy-fixture.test.ts`.
+- [x] 1.11 Sign-in keys sealed with the key file in a keychain vault, so a locked keychain keeps sign-in, the CLI and `auth rotate` working; a dead process's lock taken over; unreadable older files named; `server/src/vault/vault.test.ts`, `server/src/cli/auth.test.ts`, `server/src/cli/world.test.ts`.
+- [x] 1.12 `herdr-world rollback` stops before a release without the vault until `--yes`; `--world-vault` probe; `server/src/cli/update.test.ts`, `server/src/cli/index.test.ts`.

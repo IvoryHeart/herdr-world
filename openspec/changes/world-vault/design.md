@@ -1,8 +1,14 @@
 ## Store
 
-`vault.json`: `{version: 3, key: {place, id}, nonce, data}`. `data` is
-AES-256-GCM over `{secrets: {<entry>: <value>}}` with a fresh 12-byte nonce per
-write and the version, key place and key id as additional data. Entries are
+`vault.json`: `{version: 4, key: {place, id}, nonce, data, service?}`. `data`
+is AES-256-GCM over `{secrets: {<entry>: <value>}}` with a fresh 12-byte nonce
+per write and the key place and key id as additional data (tagged `v3`, so a
+version 3 file opens unchanged). A keychain vault adds `service: {id, nonce,
+data}`: the unattended secrets (`login.token`, `session.secret`) sealed with the
+`vault.key` file key, so sign-in and the agent CLI never wait on a locked
+keychain. A version 3 keychain vault is split this way once it opens. While the
+keychain is locked, a write that changes only unattended secrets reseals
+`service` and keeps `data` byte for byte; any other write refuses. Entries are
 secret names (`login.token`) or, for per-instance secrets, `jira.token@<instance>`
 where the instance comes from a `source-secrets-<hash>.json` settings name.
 Writes replace the file atomically with mode 0600; links and non-regular files
@@ -11,8 +17,12 @@ are refused.
 Every read/modify/write is one transaction under `vault.json.lock`
 (proper-lockfile, created atomically, stale after 60 s): the service, the CLI
 and a second service queue on it, so a Jira save racing `auth rotate` keeps
-both. A writer that can't take the lock within about 5 s fails with "busy" and
-changes nothing.
+both. The holder writes `vault.json.lock/owner` (`<host> <pid>`); a lock whose
+owner is a process on this host that no longer runs is taken over at once
+(after checking it is still the same lock), so a crash never stalls later
+writes. A writer that can't take the lock within about 5 s fails with
+"busy with another World process" and changes nothing; the
+startup log gives that reason, never "keychain locked".
 
 Secrets: `jira.token@<instance>`, `login.token` (sign-in recovery key),
 `session.secret` (session signing state; rotating it signs devices out) and
@@ -24,7 +34,9 @@ The 32-byte key's id is a truncated SHA-256 of the key. It lives either in the
 keychain (service `herdr-world-vault`, account `vault-<id>`) or in `vault.key`
 (hex, 0600). The place is fixed when the vault is made: a later keychain does
 not move it, and a locked keychain is never replaced by a file key, so no copy
-of a keychain-kept key ever lands on disk.
+of a keychain-kept key ever lands on disk. The unattended secrets are the
+tradeoff: anything that can read the user's files can read them, as with the
+file backend; integration tokens and the Web Push key stay behind the keychain.
 
 ## Backends never prompt
 
@@ -41,16 +53,18 @@ error) is "absent" and the vault uses the file key.
 ## States
 
 `open`, `empty`, `locked` (key in a keychain that is locked or out of reach:
-reads return nothing, writes refuse, the next access tries again) and
+reads return only the unattended secrets, other writes refuse, the next access
+tries again) and
 `unreadable` (damaged file, or its key is missing or different: kept byte for
 byte, writes refuse with the reason, status, log, `herdr-world vault show` and
 doctor say why; the right key brings every secret back). Only the owner's
 `herdr-world vault reset` sets it aside as `vault.unreadable-<n>.json` (and
 `vault.unreadable-<n>.key`) so the next write makes a new vault; numbered, not
-dated, so the vault reads no clock. At startup a locked or unreadable vault gives the listener an in-memory stand-in
-recovery key and session secret (devices sign in again after a restart), and
-Web Push stays off unless an older `web-push.json` still holds its key; a
-device change rewrites that file with the key until the vault takes it.
+dated, so the vault reads no clock. At startup an unreadable or busy vault gives the listener an in-memory stand-in
+recovery key and session secret (devices sign in again after a restart); a
+locked one still gives the real ones. Web Push stays off while locked unless an
+older `web-push.json` still holds its key; a device change rewrites that file
+with the key until the vault takes it.
 
 ## Publication
 
@@ -68,7 +82,18 @@ the revision.
 into the vault is confirmed by reading it back before the file is removed.
 While a legacy file exists it wins on read, so an older release that wrote it
 after an upgrade is not lost. A locked vault keeps the legacy files for a later
-start.
+start, except the unattended secrets, which move at once. A legacy file World
+can't read (damaged, a link) is left in place and listed by secret name in
+status `notMoved` (fixed labels; a parse error could quote the file); status
+`moved` lists what this process moved. The service logs both once at start.
+
+## Rollback
+
+Releases before the vault can't read it. Every executable with the vault
+answers `--world-vault` with the newest format it reads; `herdr-world rollback`
+asks the previous executable, and with `vault.json` present and no answer it
+stops, changing nothing, and explains (every browser signs out; Jira and Web
+Push stay off until the next update) until `--yes`. It never changes the vault.
 
 ## What the file key protects
 

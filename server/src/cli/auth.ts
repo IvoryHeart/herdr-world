@@ -1,8 +1,9 @@
-import { existsSync } from "node:fs";
 import { authTokenVaultPath, rotateAuthToken } from "../config/auth-token";
 import {
+  readWorldCliToken,
   revokeSessionSecret,
   sessionSecretPath,
+  sessionSecretVaultPath,
 } from "../config/session-secret";
 import { getLanIPs } from "../config/server-config";
 import {
@@ -106,6 +107,14 @@ export const authCommand: CliCommand = {
       });
       const token =
         access.token && (values.reveal ? access.token : mask(access.token));
+      // The signing secret is in World's vault (an older file is read too).
+      let secretExists = false;
+      let secretError: string | undefined;
+      try {
+        secretExists = readWorldCliToken(secretPath) !== null;
+      } catch (error) {
+        secretError = (error as Error).message;
+      }
       if (values.json) {
         printJson(context, {
           method: access.auth,
@@ -116,8 +125,9 @@ export const authCommand: CliCommand = {
           token: access.auth === "token" ? (token ?? null) : undefined,
           token_error: access.tokenError,
           pin_enabled: access.pinEnabled,
-          session_secret_path: secretPath,
-          session_secret_exists: existsSync(secretPath),
+          session_secret_path: sessionSecretVaultPath(secretPath),
+          session_secret_exists: secretExists,
+          session_secret_error: secretError,
         });
         return EXIT_OK;
       }
@@ -133,7 +143,7 @@ export const authCommand: CliCommand = {
         context.log(
           `Token: ${
             access.tokenError
-              ? `can't be read (${access.tokenError})${access.tokenInVault ? "" : "; run `herdr-world auth rotate`"}`
+              ? `can't be read (${access.tokenError}); ${access.tokenInVault ? "see `herdr-world vault show`" : "run `herdr-world auth rotate`"}`
               : (token ?? "(not created yet)")
           }`,
         );

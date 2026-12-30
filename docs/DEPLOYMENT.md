@@ -446,6 +446,14 @@ the refusal names it. Changes made since that upgrade are lost.
 When no matching snapshot exists, the data cannot go back to that version;
 stay on the current one.
 
+Releases before World's vault (0.4.2 and older) can't read `vault.json`, which
+holds the sign-in recovery key, the session key, the Jira token and the Web
+Push key once this version moves them there. Going back to one of them signs
+every browser out (it makes a new recovery key and prints a new link), and
+Jira and Web Push stay off until you update again. Rollback stops before such
+a release and says so; `herdr-world rollback --yes` goes back anyway. Nothing
+is deleted: the vault stays as it is for the next update.
+
 ### Upgrade an npm managed service
 
 Use the same account and npm prefix that installed the service. On Linux and
@@ -1077,12 +1085,15 @@ change, so neither loses the other's write.
 - **System keychain.** When the macOS Keychain, Windows Credential Manager or
   Linux Secret Service answers without a prompt, the vault's key is kept there
   (service `herdr-world-vault`). A copy of the data folder, a backup or a
-  synced folder alone reveals nothing. While the keychain is locked World keeps
-  running without waiting on it: integrations read their token again once it
-  is unlocked, and the recovery key works again after a restart. Until then
-signed-in devices sign in again after a restart, and Web Push stays off unless
-an older `web-push.json` still holds its private key. A user service
-  that starts before you sign in to the desktop waits the same way.
+  synced folder alone reveals nothing for the integration tokens and the Web
+  Push key. The sign-in recovery key and session key are sealed with an
+  owner-only `vault.key` instead, so a locked keychain never stops sign-in,
+  signed-in devices or the agent CLI; anything that can read your files can
+  read those two. While the keychain is locked World keeps running without
+  waiting on it: integrations read their token again once it is unlocked, and
+  Web Push stays off until then unless an older `web-push.json` still holds its
+  private key. A user service that starts before you sign in to the desktop
+  waits the same way.
 - **Encrypted file on this computer.** With no keychain in reach (no screen, a
   server, a locked keyring at the first start, or `HERDR_WORLD_VAULT_KEYCHAIN=off`),
   the key is in `vault.key` beside the vault, also owner-only. That keeps
@@ -1096,7 +1107,9 @@ On first start after an upgrade, World moves the older plain files
 (`source-secrets*.json`, `auth-token`, `session-secret.json`) and the private
 key in an older `web-push.json` into the vault, removing each one (or, for
 `web-push.json`, its private key) only after the vault returns its value; while the keychain is locked it keeps
-reading the older files and moves them later.
+reading the older integration and push files and moves them later. The log and
+the Vault tab name what moved, and any older file World couldn't read (damaged,
+or a link), which stays in place unused.
 
 If World can't open its vault (a damaged `vault.json`, or its key is missing or
 different: a restored or synced folder without `vault.key`, a new or reset

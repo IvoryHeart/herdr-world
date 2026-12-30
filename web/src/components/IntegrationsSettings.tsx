@@ -601,6 +601,13 @@ export function IntegrationsSettings({
           Moved in from older files: {vault.moved.join(", ")}.
         </p>
       ) : null}
+      {vault.notMoved?.length ? (
+        <p className="integrations-help" data-vault-not-moved="">
+          Couldn't read the older file holding: {vault.notMoved.join(", ")}
+          (damaged, or not a plain file). It is left in place and not used;
+          remove it, and enter the token again in its settings if it's missing.
+        </p>
+      ) : null}
       {secrets.length ? (
         <ul className="integrations-list" aria-label="Tokens in the vault">
           {secrets.map((secret) => (

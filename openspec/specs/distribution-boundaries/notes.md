@@ -309,7 +309,11 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
   which data schema it reads (`--world-schema`; `server/src/cli/rollback-schema.ts`
   holds a frozen table for releases without the flag) and refuses, changing
   nothing, when `world.sqlite` is newer, naming the matching
-  `world.sqlite.v<schema>.<id>.bak` snapshot to restore. `service install` on
+  `world.sqlite.v<schema>.<id>.bak` snapshot to restore. It also asks whether
+  that binary reads World's vault (`--world-vault`); a release before the vault
+  can't read the secrets it took over, so with `vault.json` present rollback
+  stops and explains (every browser signs out, Jira and Web Push stay off)
+  until `--yes`. `service install` on
   systemd refuses a port another program holds (World's own active unit
   excepted); SIGTERM from a service stop exits 0.
 - **Managed installs and upgrades.** Standalone fresh installs and global npm

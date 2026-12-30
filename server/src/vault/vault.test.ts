@@ -4,13 +4,15 @@ import {
   copyFileSync,
   existsSync,
   mkdtempSync,
+  mkdirSync,
   readFileSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { readSourceSecrets, writeSourceSecrets } from "../sources/secrets";
 import type { KeyStore, KeyStoreProbe } from "./keychain";
@@ -78,7 +80,7 @@ describe("the encrypted file backend", () => {
     const file = readFileSync(join(root, "vault.json"), "utf8");
     expect(file).not.toContain(JIRA_VALUE);
     expect(JSON.parse(file)).toMatchObject({
-      version: 3,
+      version: 4,
       key: { place: "file" },
     });
     if (process.platform !== "win32") {
@@ -392,7 +394,8 @@ describe("a vault World can't open", () => {
     fill(worldVault(root, { keyStore: store, legacy: {} }));
     const items = new Map(store.items);
     store.items.clear();
-    const later = restart(root, false);
+    // The sign-in keys' key file is there; only the keychain's key is gone.
+    const later = restart(root, true);
     expectKeptAsItIs(
       later,
       worldVault(later, { keyStore: store, legacy: {} }),
@@ -402,7 +405,7 @@ describe("a vault World can't open", () => {
 
     for (const [account, value] of items) store.items.set(account, value);
     expectEverySecret(
-      worldVault(restart(later, false), { keyStore: store, legacy: {} }),
+      worldVault(restart(later, true), { keyStore: store, legacy: {} }),
     );
   });
 
@@ -439,6 +442,131 @@ describe("a vault World can't open", () => {
   });
 });
 
+describe("a keychain locked when World starts", () => {
+  test("keeps sign-in, its CLI key and rotation working; the rest waits", () => {
+    const root = folder();
+    const store = fakeKeyStore();
+    fill(worldVault(root, { keyStore: store, legacy: {} }));
+    expect(existsSync(join(root, "vault.key"))).toBe(true);
+    const later = restart(root, true);
+    const keychainPart = () =>
+      (({ nonce, data }) => ({ nonce, data }))(
+        JSON.parse(readFileSync(join(later, "vault.json"), "utf8")),
+      );
+    const sealed = keychainPart();
+    store.state = "locked";
+    const vault = worldVault(later, { keyStore: store, legacy: {} });
+
+    expect(vault.state()).toBe("locked");
+    expect(vault.get("login.token")).toBe(TOKEN);
+    expect(vault.get("session.secret")).toBe(EVERY_SECRET["session.secret"]);
+    expect(findAuthToken(join(later, "auth-token"))).toBe(TOKEN);
+    // The session key is the same one: browsers stay signed in, and the
+    // CLI's token matches the service's.
+    expect(
+      loadOrCreateSessionSecret([TOKEN], join(later, "session-secret.json")),
+    ).toMatch(/^[a-f0-9]{64}$/);
+    expect(vault.get("jira.token")).toBeUndefined();
+    expect(vault.get("push.vapid")).toBeUndefined();
+    expect(() => vault.set("jira.token", "other")).toThrow(
+      VaultUnavailableError,
+    );
+    const status = vault.status();
+    expect(status.state).toBe("locked");
+    expect(status.detail).toContain("Sign-in and the CLI keep working");
+    expect(status.secrets.map((secret) => secret.name)).toEqual([
+      "login.token",
+      "session.secret",
+    ]);
+
+    // `herdr-world auth rotate` while locked: the keychain's part stays.
+    const rotated = "b".repeat(64);
+    vault.set("login.token", rotated);
+    expect(vault.get("login.token")).toBe(rotated);
+    expect(keychainPart()).toEqual(sealed);
+
+    store.state = "unlocked";
+    const unlocked = worldVault(restart(later, true), {
+      keyStore: store,
+      legacy: {},
+    });
+    expect(unlocked.state()).toBe("open");
+    expect(unlocked.get("login.token")).toBe(rotated);
+    expect(unlocked.get("jira.token")).toBe(JIRA_VALUE);
+    expect(unlocked.get("push.vapid")).toBe(EVERY_SECRET["push.vapid"]);
+  });
+
+  test("a version 3 keychain vault moves its sign-in keys out once open", () => {
+    const root = folder();
+    const store = fakeKeyStore();
+    const raw = randomBytes(32);
+    const id = createHash("sha256")
+      .update("herdr-world:vault-key-id\0")
+      .update(raw)
+      .digest("hex")
+      .slice(0, 16);
+    store.items.set(`vault-${id}`, raw.toString("hex"));
+    const nonce = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", raw, nonce);
+    cipher.setAAD(Buffer.from(`herdr-world:vault:v3\0keychain\0${id}`));
+    const data = Buffer.concat([
+      cipher.update(JSON.stringify({ secrets: EVERY_SECRET }), "utf8"),
+      cipher.final(),
+      cipher.getAuthTag(),
+    ]);
+    writeFileSync(
+      join(root, "vault.json"),
+      JSON.stringify({
+        version: 3,
+        key: { place: "keychain", id },
+        nonce: nonce.toString("base64"),
+        data: data.toString("base64"),
+      }),
+      { mode: 0o600 },
+    );
+
+    expectEverySecret(worldVault(root, { keyStore: store, legacy: {} }));
+    expect(worldVault(root, { keyStore: store, legacy: {} }).migrate()).toEqual(
+      [],
+    );
+    expect(
+      JSON.parse(readFileSync(join(root, "vault.json"), "utf8")),
+    ).toMatchObject({
+      version: 4,
+      service: { id: expect.stringMatching(/^[a-f0-9]{16}$/) },
+    });
+
+    store.state = "locked";
+    const locked = worldVault(restart(root, true), {
+      keyStore: store,
+      legacy: {},
+    });
+    expect(locked.get("login.token")).toBe(TOKEN);
+    expect(locked.get("jira.token")).toBeUndefined();
+    store.state = "unlocked";
+    expectEverySecret(
+      worldVault(restart(root, true), { keyStore: store, legacy: {} }),
+    );
+  });
+});
+
+describe("the vault's lock", () => {
+  test("is taken over at once when the process that held it died", async () => {
+    const root = folder();
+    const child = Bun.spawn([process.execPath, "-e", ""]);
+    await child.exited;
+    mkdirSync(join(root, "vault.json.lock"));
+    writeFileSync(
+      join(root, "vault.json.lock", "owner"),
+      `${hostname()} ${child.pid}\n`,
+    );
+    const vault = worldVault(root, { keyStore: null, legacy: {} });
+    vault.set("jira.token", JIRA_VALUE);
+    expect(vault.get("jira.token")).toBe(JIRA_VALUE);
+    expect(existsSync(join(root, "vault.json.lock"))).toBe(false);
+  });
+});
+
 function writeLegacy(root: string) {
   writeFileSync(
     join(root, "source-secrets.json"),
@@ -471,6 +599,33 @@ describe("moving older files in", () => {
     expect(JSON.stringify(status)).not.toContain(TOKEN);
   });
 
+  test("says which older file it couldn't read, and leaves it in place", () => {
+    for (const damage of ["damaged", "symlinked"] as const) {
+      const root = folder();
+      const path = join(root, "source-secrets.json");
+      if (damage === "damaged")
+        writeFileSync(path, "{not json", { mode: 0o600 });
+      else {
+        writeFileSync(join(root, "elsewhere.json"), "{}", { mode: 0o600 });
+        symlinkSync(join(root, "elsewhere.json"), path);
+      }
+      const vault = worldVault(root, { keyStore: null });
+      expect(vault.migrate()).toEqual([]);
+      expect(existsSync(path)).toBe(true);
+      expect(vault.status().notMoved).toEqual(["Jira API token"]);
+      expect(vault.get("jira.token")).toBeUndefined();
+      // A token entered again is used; a damaged plain file is replaced,
+      // a symlink World never follows or removes stays named.
+      vault.set("jira.token", JIRA_VALUE);
+      expect(vault.get("jira.token")).toBe(JIRA_VALUE);
+      expect(existsSync(path)).toBe(damage === "symlinked");
+      vault.migrate();
+      expect(vault.status().notMoved).toEqual(
+        damage === "symlinked" ? ["Jira API token"] : undefined,
+      );
+    }
+  });
+
   test("reads the first source-secrets format too", () => {
     const root = folder();
     writeFileSync(
@@ -494,18 +649,21 @@ describe("moving older files in", () => {
     store.state = "locked";
     const vault = worldVault(later, { keyStore: store });
 
-    expect(vault.migrate()).toEqual([]);
+    // The recovery key is sealed with the key file, so it moves at once.
+    expect(vault.migrate()).toEqual(["login.token"]);
     expect(existsSync(join(later, "source-secrets.json"))).toBe(true);
-    expect(existsSync(join(later, "auth-token"))).toBe(true);
+    expect(existsSync(join(later, "auth-token"))).toBe(false);
     expect(vault.get("jira.token")).toBe(JIRA_VALUE);
+    expect(vault.get("login.token")).toBe(TOKEN);
     expect(vault.status().secrets.map((secret) => secret.name)).toEqual([
       "jira.token",
       "login.token",
     ]);
 
     store.state = "unlocked";
-    expect(vault.migrate()).toEqual(["jira.token", "login.token"]);
+    expect(vault.migrate()).toEqual(["jira.token"]);
     expect(vault.get("jira.token")).toBe(JIRA_VALUE);
+    expect(vault.get("login.token")).toBe(TOKEN);
   });
 
   test("an older file written later by an older release wins", () => {

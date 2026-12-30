@@ -29,6 +29,11 @@ export type VaultStatus = {
   secrets: VaultSecretStatus[];
   /** Secrets this start moved in from an older release's files (labels). */
   moved?: string[];
+  /**
+   * Secrets whose older file World couldn't read (damaged, or not a plain
+   * file), so it was left in place and the secret is not in use (labels).
+   */
+  notMoved?: string[];
 };
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -37,9 +42,10 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 export function parseVaultStatus(value: unknown): VaultStatus | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const vault = value as Record<string, unknown>;
-  const moved = Array.isArray(vault.moved)
-    ? vault.moved.map(text).filter(Boolean)
-    : [];
+  const labels = (list: unknown) =>
+    Array.isArray(list) ? list.map(text).filter(Boolean) : [];
+  const moved = labels(vault.moved);
+  const notMoved = labels(vault.notMoved);
   return {
     backend: vault.backend === "keychain" ? "keychain" : "file",
     label: text(vault.label) || "Encrypted file on this computer",
@@ -48,6 +54,7 @@ export function parseVaultStatus(value: unknown): VaultStatus | null {
       : {}),
     detail: text(vault.detail),
     ...(moved.length ? { moved } : {}),
+    ...(notMoved.length ? { notMoved } : {}),
     secrets: Array.isArray(vault.secrets)
       ? vault.secrets.flatMap((secret) => {
           const item =

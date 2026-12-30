@@ -17,7 +17,11 @@ import {
   UsageError,
   wantsHelp,
 } from "./command";
-import { readWorldCliToken, sessionSecretPath } from "../config/session-secret";
+import {
+  readWorldCliToken,
+  sessionSecretPath,
+  sessionSecretVaultPath,
+} from "../config/session-secret";
 import { isLoopbackAddress } from "../workspace/file-manager";
 import {
   probeUrl,
@@ -194,6 +198,7 @@ export function serviceEndpoint(context: CliContext) {
   const env = context.runtime.env;
   let base = env.HERDR_WORLD_URL?.replace(/\/+$/, "");
   let token = env.HERDR_WORLD_TOKEN;
+  /** Where the token came from, for messages: World's vault, by path. */
   let secretPath: string | undefined;
   let cert = env.HERDR_WORLD_TLS_CERT;
   if (!base || !token) {
@@ -203,10 +208,11 @@ export function serviceEndpoint(context: CliContext) {
       base = new URL(probeUrl(readServiceAccess(setup))).origin;
     }
     if (!token) {
-      secretPath = sessionSecretPath(
+      const path = sessionSecretPath(
         runtimeDataRoot(context.runtime, setup.env),
       );
-      token = readWorldCliToken(secretPath) ?? undefined;
+      secretPath = `World's vault, ${sessionSecretVaultPath(path)}`;
+      token = readWorldCliToken(path) ?? undefined;
     }
   }
   // The token stays on this machine: the endpoint answers loopback only.

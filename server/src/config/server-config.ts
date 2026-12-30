@@ -59,11 +59,13 @@ export type ServerConfig = {
   generatedAuthToken?: string;
   generatedAuthTokenPath?: string;
   /**
-   * The recovery key is in World's vault, whose keychain was locked at
-   * startup: `generatedAuthToken` is a random stand-in nobody knows, and the
-   * key works again after World restarts with the keychain unlocked.
+   * World's vault couldn't give the recovery key at startup (it can't be
+   * opened, or another process held it too long): `generatedAuthToken` is a
+   * random stand-in nobody knows, and the key works again after a restart.
    */
   generatedAuthTokenLocked?: boolean;
+  /** Why, for the startup log; never a secret. */
+  generatedAuthTokenProblem?: string;
   socketPath: string;
   clientSocketPath: string;
   publicDir: string;
@@ -283,16 +285,18 @@ export function loadServerConfig(
     authRequired && !configuredPassword ? defaultAuthTokenPath() : undefined;
   let generatedAuthToken: string | undefined;
   let generatedAuthTokenLocked = false;
+  let generatedAuthTokenProblem: string | undefined;
   try {
     generatedAuthToken = generatedAuthTokenPath
       ? loadOrCreateAuthToken(generatedAuthTokenPath)
       : undefined;
   } catch (cause) {
     if (cause instanceof VaultUnavailableError) {
-      // Never wait for the keychain: sign-in links, codes and a chosen
-      // password still work; only the recovery key waits for a restart.
+      // Never wait on the vault: sign-in links, codes and a chosen password
+      // still work; only the recovery key waits for a restart.
       generatedAuthToken = randomBytes(32).toString("hex");
       generatedAuthTokenLocked = true;
+      generatedAuthTokenProblem = cause.message;
     } else {
       console.error(
         `[bridge] FATAL: could not load the generated auth token: ${(cause as Error).message}`,
@@ -341,7 +345,9 @@ export function loadServerConfig(
     tls,
     generatedAuthToken,
     generatedAuthTokenPath,
-    ...(generatedAuthTokenLocked ? { generatedAuthTokenLocked } : {}),
+    ...(generatedAuthTokenLocked
+      ? { generatedAuthTokenLocked, generatedAuthTokenProblem }
+      : {}),
     socketPath,
     clientSocketPath,
     publicDir: resolvePublicDir(args),

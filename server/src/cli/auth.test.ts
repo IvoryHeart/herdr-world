@@ -31,6 +31,31 @@ describe("herdr-world auth", () => {
     expect(JSON.parse(cli.output.join("\n")).token).toBe(TOKEN);
   });
 
+  test("show finds the signing secret in World's vault, not the old file", async () => {
+    cli = createTestCli();
+    cli.writeConfig("");
+    const data = join(cli.home, ".config", "herdr-world");
+    await runCli(["auth", "show", "--json"], cli.context);
+    expect(JSON.parse(cli.output.join("\n"))).toMatchObject({
+      session_secret_path: join(data, "vault.json"),
+      session_secret_exists: false,
+    });
+    loadOrCreateSessionSecret(
+      ["credential"],
+      join(data, "session-secret.json"),
+    );
+    // The secret went into the vault; the older file is never written.
+    expect(existsSync(join(data, "session-secret.json"))).toBe(false);
+    cli.output.length = 0;
+    await runCli(["auth", "show", "--json"], cli.context);
+    const shown = JSON.parse(cli.output.join("\n"));
+    expect(shown).toMatchObject({
+      session_secret_path: join(data, "vault.json"),
+      session_secret_exists: true,
+    });
+    expect(shown.session_secret_error).toBeUndefined();
+  });
+
   test("rotate writes a fresh valid token and prints new URLs", async () => {
     cli = createTestCli();
     cli.writeConfig("HOST=127.0.0.1\n");

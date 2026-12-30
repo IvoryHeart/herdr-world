@@ -193,11 +193,23 @@ function main() {
   // A vault World can't open is kept, never replaced; say why, every start.
   let vaultUnreadable = false;
   try {
-    const vault = worldVault(resolveDataPaths().root).status();
+    const paths = resolveDataPaths();
+    const vault = worldVault(paths.root, {
+      sourceSecrets: paths.sourceSecrets,
+    }).status();
     vaultUnreadable = vault.state === "unreadable";
     if (vaultUnreadable)
       logger.warn(
         `${vault.detail} Until then sign-in links, codes and your own password still work.`,
+      );
+    else if (vault.state === "locked") logger.warn(vault.detail);
+    // Every secret this start moved, whichever part of World moved it.
+    if (vault.moved)
+      logger.info("moved secrets into World's vault", { names: vault.moved });
+    if (vault.notMoved)
+      logger.warn(
+        "couldn't read an older file holding a secret (damaged, or not a plain file); it is left in place and not used",
+        { names: vault.notMoved },
       );
   } catch (error) {
     logger.warn("couldn't read World's vault status", {
@@ -212,7 +224,7 @@ function main() {
       });
       if (config.generatedAuthTokenLocked && !vaultUnreadable)
         logger.warn(
-          "World's vault keeps its key in the system keychain, which is locked or out of reach. Sign-in links, codes and your own password still work; the recovery key works again when World restarts with the keychain unlocked.",
+          `World couldn't read the sign-in recovery key (${config.generatedAuthTokenProblem ?? "World's vault"}). Sign-in links, codes and your own password still work; the recovery key works again when World restarts.`,
         );
     } else {
       logger.info("authentication required", { mode: "password" });

@@ -15,7 +15,9 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
+import { hostname } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { lockSync } from "proper-lockfile";
 import type {
@@ -47,9 +49,18 @@ import { type KeyStore, systemKeyStore } from "./keychain";
  *
  * Where the key lives is chosen once, when the vault is made, and kept: a
  * service started at boot before anyone unlocks the keychain would
- * otherwise lose its secrets. A keychain that is locked later makes the
- * vault wait (reads find nothing, writes are refused) and World tries
- * again on the next read; it never waits for an answer to a prompt.
+ * otherwise lose its secrets. It never waits for an answer to a prompt.
+ *
+ * The sign-in keys (`unattended`: the recovery key and the session signing
+ * key) are needed on every start and by every CLI command, so with the key
+ * in the keychain they are sealed apart, in the same file, with the key in
+ * `vault.key`. A keychain that is locked when World starts, or locks while
+ * it runs, then holds back only the other secrets (integration tokens, the
+ * Web Push key): reads of those find nothing and writes are refused until
+ * it is unlocked, and World tries again on the next read. Sign-in, signed-in
+ * devices and the CLI keep working. The cost: anyone who can read your files
+ * can read the sign-in keys, as with the file key; integration tokens stay
+ * behind the keychain.
  *
  * A vault World can't open (a damaged file, a missing or different key) is
  * never written over: it stays as it is, writes are refused and the status
@@ -73,7 +84,9 @@ import { type KeyStore, systemKeyStore } from "./keychain";
 
 /**
  * Every secret World may keep. `perInstance`: each settings file names an
- * instance, which keeps its own value. A new secret is added here, and its
+ * instance, which keeps its own value. `unattended`: needed to start World
+ * and run its CLI, so never held back by a locked keychain (sealed with the
+ * key file). A new secret is added here, and its
  * integration reads and writes it only through `Vault`.
  */
 const VAULT_SECRETS = {
@@ -81,21 +94,25 @@ const VAULT_SECRETS = {
     label: "Jira API token",
     usedBy: "source:jira",
     perInstance: true,
+    unattended: false,
   },
   "login.token": {
     label: "Sign-in recovery key",
     usedBy: "sign-in",
     perInstance: false,
+    unattended: true,
   },
   "session.secret": {
     label: "Session signing key",
     usedBy: "sign-in",
     perInstance: false,
+    unattended: true,
   },
   "push.vapid": {
     label: "Web Push private key",
     usedBy: "notifications",
     perInstance: false,
+    unattended: false,
   },
 } as const;
 
@@ -150,12 +167,25 @@ type VaultOptions = {
   writable?: () => boolean;
 };
 
-const VERSION = 3;
+/**
+ * 4 added the `service` section; 3 (no section) is still read and becomes 4
+ * on the next write. The main section's sealed data is the same in both.
+ */
+const VERSION = 4;
+/** The newest vault.json format this executable reads. */
+export const VAULT_FORMAT = VERSION;
 const MAX_BYTES = 64 * 1024;
 const KEY_LABEL = "Herdr World vault key";
 type KeyPlace = "keychain" | "file";
 
-type Header = { place: KeyPlace; id: string; nonce: string; data: string };
+/** One sealed part of the file: its key's id, nonce and AES-GCM data. */
+type Sealed = { id: string; nonce: string; data: string };
+/**
+ * `vault.json`: the main section, sealed with the key at `place`, and, when
+ * that is the keychain, the `service` section of the unattended secrets,
+ * sealed with the key file.
+ */
+type Header = Sealed & { place: KeyPlace; service?: Sealed };
 type Values = Record<string, string>;
 type Key = { id: string; key: Buffer };
 
@@ -167,15 +197,31 @@ type Key = { id: string; key: Buffer };
  *   and writes are refused until the owner sets it aside (`reset`).
  */
 type Loaded =
-  | { state: "open"; place: KeyPlace; key: Key; values: Values }
+  /** `misplaced`: a version 3 keychain vault keeps sign-in keys in its main section. */
+  | {
+      state: "open";
+      place: KeyPlace;
+      key: Key;
+      values: Values;
+      misplaced?: boolean;
+    }
   | { state: "empty" }
-  | { state: "locked"; place: "keychain" }
+  /** `values`: the unattended secrets, which the key file still opens. */
+  | { state: "locked"; place: "keychain"; header: Header; values: Values }
   | { state: "unreadable"; place?: KeyPlace; reason: string };
 
 /** Keys already read in this process, by vault file and key id. */
 const keyCache = new Map<string, Key>();
 /** Entries this process moved in from older files, by vault file. */
 const movedIn = new Map<string, Set<string>>();
+/** Entries whose older file this process could not read, by vault file. */
+const notMovedIn = new Map<string, Set<string>>();
+
+function mark(marks: Map<string, Set<string>>, path: string, entry: string) {
+  const set = marks.get(path) ?? new Set<string>();
+  set.add(entry);
+  marks.set(path, set);
+}
 
 const changeListeners = new Set<(path: string) => void>();
 
@@ -189,21 +235,61 @@ export function onVaultChange(listener: (path: string) => void): () => void {
   return () => void changeListeners.delete(listener);
 }
 
+/** Another World process holds the vault's lock; try again. */
+class VaultBusyError extends VaultUnavailableError {}
+
 /**
  * A vault transaction waits this many times this long for another process's
  * (`LOCK_PAUSE_MS`); each holds the lock only to read, change and replace one
- * small file. A lock left by a process that died is taken over once it is
- * `LOCK_STALE_MS` old, longer than any transaction with its keychain helpers.
+ * small file. The holder writes `owner` (host and process id) into the lock,
+ * so a lock left by a process on this computer that has died is taken over
+ * at once; any other is taken over once it is `LOCK_STALE_MS` old, longer
+ * than any transaction with its keychain helpers.
  */
 const LOCK_ATTEMPTS = 200;
 const LOCK_PAUSE_MS = 25;
 const LOCK_STALE_MS = 60_000;
 const lockPause = new Int32Array(new SharedArrayBuffer(4));
 
+const lockOwner = () => `${hostname()} ${process.pid}\n`;
+
+/** The lock's directory, when its owner was a process here that has died. */
+function deadLock(lockPath: string): number | null {
+  const ino = inode(lockPath);
+  let text: string;
+  try {
+    text = readFileSync(join(lockPath, "owner"), "utf8");
+  } catch {
+    return null;
+  }
+  if (ino === null) return null;
+  const [host, id] = text.trim().split(" ");
+  const pid = Number(id);
+  if (host !== hostname() || !Number.isSafeInteger(pid) || pid <= 0)
+    return null;
+  if (pid === process.pid) return null;
+  try {
+    process.kill(pid, 0);
+    return null;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH" ? ino : null;
+  }
+}
+
+function inode(file: string): number | null {
+  try {
+    return lstatSync(file).ino;
+  } catch {
+    return null;
+  }
+}
+
 /** Hold the vault's lock across processes; returns its release. */
 function lockVault(path: string): () => void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const lockPath = `${path}.lock`;
+  const ownerPath = join(lockPath, "owner");
+  let takenOver = false;
   for (let attempt = 0; ; attempt++) {
     assertSafeDataPath(path);
     try {
@@ -213,20 +299,38 @@ function lockVault(path: string): () => void {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
+    let release: () => void;
     try {
-      return lockSync(path, {
+      release = lockSync(path, {
         realpath: false,
         retries: 0,
         stale: LOCK_STALE_MS,
       });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ELOCKED") throw error;
+      const dead = takenOver ? null : deadLock(lockPath);
+      // Still the same lock directory: nobody took it over meanwhile.
+      if (dead !== null && inode(lockPath) === dead) {
+        rmSync(lockPath, { recursive: true, force: true });
+        takenOver = true;
+        continue;
+      }
       if (attempt >= LOCK_ATTEMPTS)
-        throw new VaultUnavailableError(
+        throw new VaultBusyError(
           "World's vault is busy with another World process; try again.",
         );
       Atomics.wait(lockPause, 0, 0, LOCK_PAUSE_MS);
+      continue;
     }
+    try {
+      writeFileSync(ownerPath, lockOwner(), { mode: 0o600, flag: "wx" });
+    } catch {
+      // Without it, a lock left behind waits until it is stale.
+    }
+    return () => {
+      rmSync(ownerPath, { force: true });
+      release();
+    };
   }
 }
 
@@ -237,8 +341,22 @@ const keyId = (key: Buffer) =>
     .digest("hex")
     .slice(0, 16);
 
+// Fixed at 3, so a main section sealed by version 3 opens unchanged in 4.
 const additionalData = (place: KeyPlace, id: string) =>
-  Buffer.from(`herdr-world:vault:v${VERSION}\0${place}\0${id}`);
+  Buffer.from(`herdr-world:vault:v3\0${place}\0${id}`);
+const serviceData = (id: string) =>
+  Buffer.from(`herdr-world:vault:v4\0service\0${id}`);
+
+const KEY_ID = /^[a-f0-9]{16}$/;
+
+/** Whether `stored` (a name, or `name@instance`) is an unattended secret. */
+function unattended(stored: string): boolean {
+  const name = stored.split("@", 1)[0] ?? "";
+  return (
+    Object.hasOwn(VAULT_SECRETS, name) &&
+    VAULT_SECRETS[name as VaultSecretName].unattended
+  );
+}
 
 function readPrivate(path: string, maxBytes: number): string | undefined {
   assertSafeDataPath(path);
@@ -266,6 +384,17 @@ function readPrivate(path: string, maxBytes: number): string | undefined {
   }
 }
 
+function parseSealed(value: unknown): Sealed | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { id, nonce, data } = value as Record<string, unknown>;
+  return typeof id === "string" &&
+    KEY_ID.test(id) &&
+    typeof nonce === "string" &&
+    typeof data === "string"
+    ? { id, nonce, data }
+    : null;
+}
+
 function parseHeader(text: string): Header | null {
   let value: unknown;
   try {
@@ -274,33 +403,35 @@ function parseHeader(text: string): Header | null {
     return null;
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { version, key, nonce, data } = value as Record<string, unknown>;
+  const { version, key, nonce, data, service } = value as Record<
+    string,
+    unknown
+  >;
   const place = (key as { place?: unknown } | null)?.place;
-  const id = (key as { id?: unknown } | null)?.id;
-  if (
-    version !== VERSION ||
-    (place !== "keychain" && place !== "file") ||
-    typeof id !== "string" ||
-    !/^[a-f0-9]{16}$/.test(id) ||
-    typeof nonce !== "string" ||
-    typeof data !== "string"
-  )
-    return null;
-  return { place, id, nonce, data };
+  const main = parseSealed({
+    id: (key as { id?: unknown } | null)?.id,
+    nonce,
+    data,
+  });
+  if ((version !== 3 && version !== 4) || !main) return null;
+  if (place !== "keychain" && place !== "file") return null;
+  if (service === undefined) return { place, ...main };
+  const sealed = version === 4 && place === "keychain" && parseSealed(service);
+  return sealed ? { place, ...main, service: sealed } : null;
 }
 
-function decrypt(header: Header, key: Key): Values | null {
+function unseal(sealed: Sealed, key: Key, aad: Buffer): Values | null {
   try {
-    const sealed = Buffer.from(header.data, "base64");
+    const bytes = Buffer.from(sealed.data, "base64");
     const decipher = createDecipheriv(
       "aes-256-gcm",
       key.key,
-      Buffer.from(header.nonce, "base64"),
+      Buffer.from(sealed.nonce, "base64"),
     );
-    decipher.setAAD(additionalData(header.place, header.id));
-    decipher.setAuthTag(sealed.subarray(sealed.length - 16));
+    decipher.setAAD(aad);
+    decipher.setAuthTag(bytes.subarray(bytes.length - 16));
     const plain = Buffer.concat([
-      decipher.update(sealed.subarray(0, sealed.length - 16)),
+      decipher.update(bytes.subarray(0, bytes.length - 16)),
       decipher.final(),
     ]).toString("utf8");
     const parsed = JSON.parse(plain) as { secrets?: unknown };
@@ -314,20 +445,29 @@ function decrypt(header: Header, key: Key): Values | null {
   }
 }
 
-function seal(place: KeyPlace, key: Key, values: Values): string {
+function sealPart(key: Key, values: Values, aad: Buffer): Sealed {
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key.key, nonce);
-  cipher.setAAD(additionalData(place, key.id));
+  cipher.setAAD(aad);
   const sealed = Buffer.concat([
     cipher.update(JSON.stringify({ secrets: values }), "utf8"),
     cipher.final(),
     cipher.getAuthTag(),
   ]);
-  return `${JSON.stringify({
-    version: VERSION,
-    key: { place, id: key.id },
+  return {
+    id: key.id,
     nonce: nonce.toString("base64"),
     data: sealed.toString("base64"),
+  };
+}
+
+function fileText(place: KeyPlace, main: Sealed, service?: Sealed): string {
+  return `${JSON.stringify({
+    version: VERSION,
+    key: { place, id: main.id },
+    nonce: main.nonce,
+    data: main.data,
+    ...(service ? { service } : {}),
   })}\n`;
 }
 
@@ -397,6 +537,21 @@ export function openVault(options: VaultOptions): Vault {
     return key;
   }
 
+  /** The key file's key, when it is the one with this id. */
+  function keyFileKey(id: string): Key | null {
+    const cached = keyCache.get(`${path}\0${id}`);
+    if (cached) return cached;
+    const key = fileKey();
+    if (!key || key.id !== id) return null;
+    keyCache.set(`${path}\0${id}`, key);
+    return key;
+  }
+
+  const keyFileProblem = () =>
+    differentFileKey()
+      ? "its key file (vault.key) holds a different key"
+      : "its key file (vault.key) is missing or damaged";
+
   function load(): Loaded {
     let text: string | undefined;
     try {
@@ -408,36 +563,70 @@ export function openVault(options: VaultOptions): Vault {
     const header = parseHeader(text);
     if (!header)
       return { state: "unreadable", reason: "the vault file is damaged" };
+    const unreadable = (reason: string): Loaded => ({
+      state: "unreadable",
+      place: header.place,
+      reason,
+    });
+    let service: Values = {};
+    if (header.service) {
+      let key: Key | null;
+      try {
+        key = keyFileKey(header.service.id);
+      } catch (error) {
+        return unreadable((error as Error).message);
+      }
+      if (!key) return unreadable(keyFileProblem());
+      const values = unseal(header.service, key, serviceData(key.id));
+      if (!values)
+        return unreadable("its key file (vault.key) does not open it");
+      service = values;
+    }
     let key: Key | "locked" | null;
     try {
       key = keyFor(header);
     } catch (error) {
-      return {
-        state: "unreadable",
-        place: header.place,
-        reason: (error as Error).message,
-      };
+      return unreadable((error as Error).message);
     }
-    if (key === "locked") return { state: "locked", place: "keychain" };
+    if (key === "locked")
+      return { state: "locked", place: "keychain", header, values: service };
     if (!key)
-      return {
-        state: "unreadable",
-        place: header.place,
-        reason:
-          header.place === "keychain"
-            ? "its key is missing from the system keychain"
-            : differentFileKey()
-              ? "its key file (vault.key) holds a different key"
-              : "its key file (vault.key) is missing or damaged",
-      };
-    const values = decrypt(header, key);
-    if (!values)
-      return {
-        state: "unreadable",
-        place: header.place,
-        reason: "its key does not open it",
-      };
-    return { state: "open", place: header.place, key, values };
+      return unreadable(
+        header.place === "keychain"
+          ? "its key is missing from the system keychain"
+          : keyFileProblem(),
+      );
+    const values = unseal(header, key, additionalData(header.place, key.id));
+    if (!values) return unreadable("its key does not open it");
+    const misplaced =
+      header.place === "keychain" && Object.keys(values).some(unattended);
+    // A sign-in key written while the keychain was locked is the newer one.
+    return {
+      state: "open",
+      place: header.place,
+      key,
+      values: { ...values, ...service },
+      ...(misplaced ? { misplaced } : {}),
+    };
+  }
+
+  /** The key file's key, made when there is none yet. */
+  function ensureFileKey(): Key {
+    let key = fileKey();
+    if (!key) {
+      const raw = randomBytes(32);
+      try {
+        publishDataFile(keyPath, `${raw.toString("hex")}\n`);
+      } catch (error) {
+        // Another process made it first, or a damaged one is in the way.
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        if (!fileKey()) replaceDataFile(keyPath, `${raw.toString("hex")}\n`);
+      }
+      key = fileKey();
+      if (!key) throw new Error("World could not keep its vault key");
+    }
+    keyCache.set(`${path}\0${key.id}`, key);
+    return key;
   }
 
   /** A new key: in the keychain when it takes one without asking. */
@@ -465,21 +654,7 @@ export function openVault(options: VaultOptions): Vault {
         // Nothing was stored.
       }
     }
-    let key = fileKey();
-    if (!key) {
-      const raw = randomBytes(32);
-      try {
-        publishDataFile(keyPath, `${raw.toString("hex")}\n`);
-      } catch (error) {
-        // Another process made it first, or a damaged one is in the way.
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        if (!fileKey()) replaceDataFile(keyPath, `${raw.toString("hex")}\n`);
-      }
-      key = fileKey();
-      if (!key) throw new Error("World could not keep its vault key");
-    }
-    keyCache.set(`${path}\0${key.id}`, key);
-    return { place: "file", key };
+    return { place: "file", key: ensureFileKey() };
   }
 
   function assertWritable() {
@@ -499,28 +674,61 @@ export function openVault(options: VaultOptions): Vault {
     for (const listener of changeListeners) listener(path);
   }
 
+  const pick = (values: Values, service: boolean): Values =>
+    Object.fromEntries(
+      Object.entries(values).filter(([name]) => unattended(name) === service),
+    );
+
+  /** The unattended secrets, sealed with the key file; none, no section. */
+  function sealService(values: Values): Sealed | undefined {
+    const part = pick(values, true);
+    if (!Object.keys(part).length) return undefined;
+    const key = ensureFileKey();
+    return sealPart(key, part, serviceData(key.id));
+  }
+
+  function sealAll(place: KeyPlace, key: Key, values: Values): string {
+    if (place === "file")
+      return fileText(
+        place,
+        sealPart(key, values, additionalData(place, key.id)),
+      );
+    return fileText(
+      place,
+      sealPart(key, pick(values, false), additionalData(place, key.id)),
+      sealService(values),
+    );
+  }
+
   function writeLocked(change: (values: Values) => void) {
     const loaded = load();
-    if (loaded.state === "locked")
-      throw new VaultUnavailableError(
-        "World's vault key is in the system keychain, which is locked or out of reach. Unlock it on this computer and try again.",
-      );
-    if (loaded.state === "open") {
-      const values = { ...loaded.values };
-      change(values);
-      replaceDataFile(path, seal(loaded.place, loaded.key, values));
-      return;
-    }
     // Never write over a vault World can't open: its right key may come back.
     if (loaded.state === "unreadable")
       throw new VaultUnreadableError(
         `World can't open its vault: ${loaded.reason}. It is kept as it is; put its key back and restart World, or run \`${VAULT_RESET_COMMAND}\` to set it aside and start a new one.`,
       );
-    // No vault yet: make one.
-    const values: Values = {};
+    if (loaded.state === "locked") {
+      const values = { ...loaded.values };
+      change(values);
+      const changed = Object.keys({ ...values, ...loaded.values }).filter(
+        (name) => values[name] !== loaded.values[name],
+      );
+      if (changed.some((name) => !unattended(name)))
+        throw new VaultUnavailableError(
+          "World's vault key is in the system keychain, which is locked or out of reach. Unlock it on this computer and try again.",
+        );
+      // Only the key file's section changes; the keychain's stays sealed.
+      replaceDataFile(
+        path,
+        fileText("keychain", loaded.header, sealService(values)),
+      );
+      return;
+    }
+    const values: Values = loaded.state === "open" ? { ...loaded.values } : {};
     change(values);
-    const made = makeKey();
-    replaceDataFile(path, seal(made.place, made.key, values));
+    // No vault yet: make one.
+    const { place, key } = loaded.state === "open" ? loaded : makeKey();
+    replaceDataFile(path, sealAll(place, key, values));
   }
 
   /** Move the vault and its key file aside under the first free number. */
@@ -580,7 +788,9 @@ export function openVault(options: VaultOptions): Vault {
       const old = legacyValue(name);
       if (old) return old;
       const loaded = load();
-      return loaded.state === "open" ? loaded.values[entry(name)] : undefined;
+      return loaded.state === "open" || loaded.state === "locked"
+        ? loaded.values[entry(name)]
+        : undefined;
     },
     set(name, value) {
       write((values) => {
@@ -597,7 +807,15 @@ export function openVault(options: VaultOptions): Vault {
     migrate() {
       const done: VaultSecretName[] = [];
       for (const name of Object.keys(legacy) as VaultSecretName[]) {
-        const value = legacyValue(name);
+        let value: string | undefined;
+        try {
+          value = legacy[name]?.read() || undefined;
+        } catch {
+          // Damaged, or not a plain file: left in place, and said so.
+          mark(notMovedIn, path, entry(name));
+          continue;
+        }
+        notMovedIn.get(path)?.delete(entry(name));
         if (!value) continue;
         try {
           write((values) => {
@@ -605,16 +823,24 @@ export function openVault(options: VaultOptions): Vault {
           });
           const loaded = load();
           // Remove the old file only once the vault gives the value back.
-          if (loaded.state !== "open" || loaded.values[entry(name)] !== value)
+          if (
+            (loaded.state !== "open" && loaded.state !== "locked") ||
+            loaded.values[entry(name)] !== value
+          )
             continue;
           legacy[name]?.remove();
           done.push(name);
-          const moved = movedIn.get(path) ?? new Set<string>();
-          moved.add(entry(name));
-          movedIn.set(path, moved);
+          mark(movedIn, path, entry(name));
         } catch {
           // Locked or closed: the old file is still read; try next start.
         }
+      }
+      // A version 3 keychain vault: seal its sign-in keys with the key file.
+      try {
+        const loaded = load();
+        if (loaded.state === "open" && loaded.misplaced) write(() => {});
+      } catch {
+        // Tried again on the next start.
       }
       return done;
     },
@@ -629,7 +855,7 @@ export function openVault(options: VaultOptions): Vault {
               ? "keychain"
               : "file";
       const stored = new Set<VaultSecretName>();
-      if (loaded.state === "open")
+      if (loaded.state === "open" || loaded.state === "locked")
         for (const key of Object.keys(loaded.values)) {
           const name = nameOf(key);
           if (name) stored.add(name);
@@ -645,18 +871,22 @@ export function openVault(options: VaultOptions): Vault {
           label: VAULT_SECRETS[name].label,
           usedBy: VAULT_SECRETS[name].usedBy,
         }));
-      const moved = [...(movedIn.get(path) ?? [])]
-        .map(nameOf)
-        .filter((name): name is VaultSecretName => name !== null);
+      const labels = (marks: Map<string, Set<string>>) =>
+        [...(marks.get(path) ?? [])]
+          .map(nameOf)
+          .filter((name): name is VaultSecretName => name !== null)
+          .map((name) => VAULT_SECRETS[name].label);
+      const moved = labels(movedIn);
+      const notMoved = labels(notMovedIn);
       const where =
         options.keyStore?.label ?? "this computer's system keychain";
       const detail =
         loaded.state === "locked"
-          ? `Its key is in ${where}, which is locked or out of reach right now, so World can't read the secrets. Unlock it on this computer; World tries again on its own. The sign-in recovery key works again once World restarts.`
+          ? `Its key is in ${where}, which is locked or out of reach right now, so World can't read integration tokens or the Web Push key. Unlock it on this computer; World tries again on its own. Sign-in and the CLI keep working: their keys are sealed with the key file.`
           : loaded.state === "unreadable"
             ? `World can't open its vault: ${loaded.reason}. It is kept as it is, and secrets can't be saved until it opens: put its key back and restart World, or run \`${VAULT_RESET_COMMAND}\` on this computer to set it aside and start a new one (then enter your tokens again).`
             : place === "keychain"
-              ? `Secrets are encrypted in World's data folder; the key is kept in ${where}. A copy of the folder alone reveals nothing.`
+              ? `Secrets are encrypted in World's data folder; the key is kept in ${where}, so a copy of the folder alone reveals no integration token. The sign-in keys are sealed with a separate owner-only key file there, so World and its CLI work while the keychain is locked; anyone who can read your files can read those.`
               : "Secrets are encrypted in World's data folder; the key is in a separate owner-only file there. A copied vault file alone stays unreadable, but anyone who can read your files can read both.";
       return {
         backend: place,
@@ -667,9 +897,8 @@ export function openVault(options: VaultOptions): Vault {
         state: loaded.state === "empty" ? "open" : loaded.state,
         detail,
         secrets,
-        ...(moved.length
-          ? { moved: moved.map((name) => VAULT_SECRETS[name].label) }
-          : {}),
+        ...(moved.length ? { moved } : {}),
+        ...(notMoved.length ? { notMoved } : {}),
       };
     },
   };
