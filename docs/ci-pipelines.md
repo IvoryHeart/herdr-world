@@ -25,7 +25,7 @@ on queued side workflows or repeated PR events on the same head.
 | Release tag | Build each native package once, test installed channels and agents, audit shipped dependencies, then seal |
 | Nightly native | Full native/platform and running-service channel upgrade signal; maintain one issue on failure |
 | Main gate | Keep one red-main issue, retry infrastructure once, close on a later green main; never open revert PRs |
-| Release PR and Release | [Three owner steps](release.md); release-please and standard publication actions |
+| Release PR and Release | [Two owner steps](release.md); release-please and standard publication actions |
 | Pages, latency, golden images, asset headroom | Separate workflows filtered by their actual inputs; advisory measurements never gate Delivery |
 
 ## Check commands
