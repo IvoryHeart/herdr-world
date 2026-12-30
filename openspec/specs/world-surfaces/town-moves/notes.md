@@ -10,7 +10,8 @@
   - `Shift`+drag boxes the agents in sight; `Shift`+click adds or removes one (a desk means its agent); `Cmd`+click (`Ctrl` elsewhere) takes every agent of that harness on the island. On a phone, **Select** lets one finger draw the box and two move the map.
   - Right-click (on a Mac also `Ctrl`+click or a two-finger click) gives the order named beside the pointer: a room moves the agents, a truck or a pull request writes a message to one agent. Right-drag still turns. On a phone: **Move or message**, then the place.
   - A message is only filled in; `Enter` sends it. Several agents can only be moved, after a confirmation, one at a time with a result for each; it stops at the first refusal or lost answer, and when the view closes.
-  - `Esc` ends a carry, a box or a waiting order first, then lets go of the selection. Typed in a terminal or a field it is theirs.
+  - `Esc` ends a carry, a box or a waiting order first, then lets go of the selection (the card's own layer, `web/src/world/spatial/play/SpatialPlay.tsx`). Typed in a terminal or a field it is theirs.
+  - With several selected, the card tells of the one chosen last; a press on one of them selects it alone. On a phone the card makes way while Select is on, a place is awaited or several are selected.
 - A desk can reorder within its room or move rooms; an agent can join another desk.
 - Town's and Board's Herdr desk and agent moves are World commands (the `placement` field of `world.command`, world-one-object 9.1); Board cross-workspace moves and CLI town desk/group membership moves share service orchestration.
 - TUI exports/replays split trees; core uses placement operations in herdr-core-runtime.
