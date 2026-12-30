@@ -417,3 +417,37 @@ test("removing the view takes all of it, or nothing", async () => {
   await syncWorldIntegrations(one.context);
   expect(files(one.root)).toContain(last);
 });
+
+/** What the app writes into every mod folder it runs (#1916). */
+const appRuns = (root: string) => {
+  writeFileSync(join(root, "mods/world/gpui-kit.d.ts"), "declare module x;");
+  writeFileSync(join(root, "mods/world/jsconfig.json"), "{}");
+};
+
+test.each(INSTALLERS)(
+  "%s puts the view back after an uninstall of a view the app ran",
+  async (way) => {
+    const one = app();
+    expect(await put("install", one)).toBe(true);
+    appRuns(one.root);
+    await one.run("uninstall", "herdr-app");
+    // The app's own files go with World's, and so does the folder.
+    expect(files(one.root)).toEqual([]);
+    expect(existsSync(join(one.root, "mods/world"))).toBe(false);
+    // An uninstall from before left them: the folder is still free.
+    mkdirSync(join(one.root, "mods/world"));
+    appRuns(one.root);
+    expect(await put(way, one)).toBe(true);
+    expect(files(one.root)).toEqual(
+      [...Object.keys(HERDR_APP_FILES), MARKER].sort(),
+    );
+    // Beside a file of the person's they are the person's folder.
+    const mine = app();
+    mkdirSync(join(mine.root, "mods/world"), { recursive: true });
+    appRuns(mine.root);
+    writeFileSync(join(mine.root, "mods/world/mine.js"), "mine");
+    const before = everything(mine.root);
+    expect(await put(way, mine)).toBe(false);
+    expect(everything(mine.root)).toEqual(before);
+  },
+);

@@ -47,6 +47,24 @@ describe("herdr-world doctor", () => {
     expect(JSON.stringify(result)).not.toContain("c".repeat(64));
   });
 
+  test("checks the World HERDR_WORLD_URL names, not the service's port (#1919)", async () => {
+    cli = createTestCli();
+    cli.writeConfig("PORT=8787\n");
+    cli.context.runtime.env.HERDR_WORLD_URL = "http://127.0.0.1:8799";
+    const probed: number[] = [];
+    const { check } = await doctor({
+      ...healthy,
+      probe: async (access) => {
+        probed.push(access.port);
+        return true;
+      },
+    });
+    expect(probed).toEqual([8799]);
+    expect(check("Listener").detail).toBe(
+      "Herdr World answers at http://127.0.0.1:8799",
+    );
+  });
+
   test("fails on an invalid service config with a fix", async () => {
     cli = createTestCli();
     cli.writeConfig("PORT=0\n");
@@ -150,6 +168,49 @@ describe("herdr-world doctor", () => {
     });
     expect(code).toBe(EXIT_OK);
     expect(probes).toEqual([[control, client]]);
+  });
+
+  test("a herdr-core default is checked, and a stopped core fails with the start command", async () => {
+    cli = createTestCli();
+    cli.writeConfig("");
+    await saveDefault({
+      id: "core-local",
+      label: "herdr-core",
+      type: "local",
+      runtime: "herdr-core",
+      core_session: "default",
+      core_state_dir: "",
+      auto_connect: true,
+    });
+    let running = true;
+    const core: DoctorDependencies = {
+      ...healthy,
+      testSockets: async () => {
+        throw new Error("a Herdr socket is not the core's");
+      },
+      testCore: async (profile) => {
+        expect(profile.id).toBe("core-local");
+        if (!running) throw new Error("herdr-core is not running");
+        return { version: "0.1.23", protocol: 1 };
+      },
+    };
+    const up = await doctor(core);
+    expect(up.code).toBe(EXIT_OK);
+    expect(up.check("herdr-core")).toMatchObject({
+      status: "ok",
+      detail: "herdr-core 0.1.23, protocol 1 (the default connection)",
+    });
+    expect(up.check("Herdr")).toBeUndefined();
+    cli.output.length = 0;
+    running = false;
+    const down = await doctor(core);
+    expect(down.code).toBe(EXIT_FAILURE);
+    expect(down.check("herdr-core")).toEqual({
+      name: "herdr-core",
+      status: "fail",
+      detail: "cannot reach herdr-core: herdr-core is not running",
+      hint: "Run `hc server start`, then `herdr-world connections test core-local`.",
+    });
   });
 
   test("an explicit SSH target wins over a saved local default", async () => {

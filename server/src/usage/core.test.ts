@@ -5,6 +5,7 @@ import { createCoreUsageRuntime } from "./core";
 import { usageDigest } from "./host";
 import type { UsageHost } from "./host-fs";
 import type { PublishedConversation } from "../agent/published-conversation";
+import { bindFolders } from "../world/harness-folders";
 
 test("core numeric adapter binds World's folder-found conversation on its exact host and retires with the lease", async () => {
   const abort = new AbortController();
@@ -157,6 +158,47 @@ test("core usage follows the published Codex thread, never stale launch or title
       expect(unknown.agents[0]?.agent_session).toBeUndefined();
       expect(unknown.usage.bindings).toEqual([]);
     }
+  } finally {
+    await runtime.usage.close();
+  }
+});
+
+test("a core's usage keeps one folder key before and after its folders are first read (#1919)", async () => {
+  const runtimeObject = {
+    signal: new AbortController().signal,
+    operations: {
+      listAgents: async () => ({ agents: [] }),
+      listTerminals: async () => ({ panes: [] }),
+    },
+  };
+  const lease = {
+    connectionId: "core-a",
+    generation: 2,
+    isCurrent: () => true,
+    runtime: runtimeObject,
+  } as unknown as ReadyRuntimeLease<CoreConnectionRuntime>;
+  const hostIds: (string | undefined)[] = [];
+  const runtime = createCoreUsageRuntime(
+    lease,
+    { at: () => null, watch: () => () => {} },
+    false,
+    async (options) => {
+      hostIds.push(options.hostId);
+      return { rows: [], sources: [], truncated: false };
+    },
+  );
+  try {
+    await runtime.usage([], 1_000);
+    bindFolders(
+      runtimeObject,
+      "core-a",
+      2,
+      () => 1_000,
+      () => true,
+    );
+    await runtime.usage([], 2_000);
+    // Folder keys hash the host ID, so the same ID keeps one key per login.
+    expect(hostIds).toEqual(["core-a", "core-a"]);
   } finally {
     await runtime.usage.close();
   }

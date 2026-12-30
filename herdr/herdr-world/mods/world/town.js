@@ -232,11 +232,11 @@ export class Town {
           key: `office-${host.key}`,
           name: host.name,
           line: host.live
-            ? `${plural(people.length, "agent")} in ${plural(host.rooms.length, "room")}`
+            ? `${plural(people.length, "agent")} in ${plural(host.rooms.length, "room")}${host.away ? `, ${host.away} not reachable` : ""}`
             : "not reachable",
           picture: [`house-office${host.theme.number}`, 200, 104],
           roof: host.theme.roof,
-          needs: host.queue.filter((one) => one.kind === "blocked").length,
+          needs: host.needs,
           dim: !host.live,
         };
       }),

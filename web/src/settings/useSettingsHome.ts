@@ -22,8 +22,12 @@ import {
 import { detectShortcutPlatform } from "../shortcutBindings";
 import { OPEN_HELP_EVENT } from "../help/helpEvents";
 import type { ConfigurationProps } from "./configurationProps";
-import { publishSettingsHost, SETTINGS_OPEN_EVENT } from "./host";
-import { takeSettingsLink } from "./links";
+import {
+  publishSettingsHost,
+  SETTINGS_CLOSE_EVENT,
+  SETTINGS_OPEN_EVENT,
+} from "./host";
+import { pendingSettingsLink, settleSettingsLink } from "./links";
 import type { SettingsHost, SettingsPanel } from "./registry";
 import { SETTINGS_DIALOGS, type SettingsDialog } from "./SettingsDialogs";
 
@@ -63,9 +67,15 @@ export function useSettingsHome({
 }: Options) {
   // Settings open, at an entry or category when a link or Cmd+K named one.
   const [settingsAt, setSettingsAt] = useState<SettingsAt | null>(() => {
-    const link = takeSettingsLink();
+    const link = pendingSettingsLink();
     return link ? { target: link } : null;
   });
+  // The Menu is remounted while World starts (its key follows the
+  // connection); a link stays open across that until Settings moves on.
+  useEffect(() => {
+    const link = pendingSettingsLink();
+    if (link !== null && settingsAt?.target !== link) settleSettingsLink();
+  }, [settingsAt]);
   const [dialog, setDialog] = useState<SettingsDialog | null>(null);
   const settingsOpen = useRef(false);
   settingsOpen.current = settingsAt !== null;
@@ -126,12 +136,16 @@ export function useSettingsHome({
     };
     // Help (#1025) opens in place of Settings, so its Try reaches the view.
     const onOpenHelp = () => setSettingsAt(null);
+    // `herdr-world open` shows a view or element behind Settings otherwise.
+    const onCloseSettings = () => setSettingsAt(null);
     window.addEventListener(SETTINGS_OPEN_EVENT, onOpenSettings);
+    window.addEventListener(SETTINGS_CLOSE_EVENT, onCloseSettings);
     window.addEventListener(WORLD_INTEGRATIONS_EVENT, onOpenIntegrations);
     window.addEventListener(OPEN_HELP_EVENT, onOpenHelp);
     return () => {
       cancelStartup();
       window.removeEventListener(SETTINGS_OPEN_EVENT, onOpenSettings);
+      window.removeEventListener(SETTINGS_CLOSE_EVENT, onCloseSettings);
       window.removeEventListener(WORLD_INTEGRATIONS_EVENT, onOpenIntegrations);
       window.removeEventListener(OPEN_HELP_EVENT, onOpenHelp);
     };

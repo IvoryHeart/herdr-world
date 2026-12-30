@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { shQuote } from "../utils/process-utils";
 import { CoreUnavailableError } from "./client";
+import { classifySshTunnelFailure } from "../terminal/ssh-tunnel";
 
 /** Core writes the live socket path into `<state>/core.lock` when it serves. */
 export const CORE_LOCK_FILE = "core.lock";
@@ -130,7 +131,11 @@ export function remoteCoreEndpointCommand(
 }
 
 /** Maps the remote command's exit status to World's endpoint errors. */
-export function remoteCoreEndpointResult(code: number, stdout: string): string {
+export function remoteCoreEndpointResult(
+  code: number,
+  stdout: string,
+  stderr = "",
+): string {
   if (code === 3)
     throw new CoreUnavailableError(
       "no herdr-core has run with this state directory on the host",
@@ -141,6 +146,12 @@ export function remoteCoreEndpointResult(code: number, stdout: string): string {
     );
   if (code === 5)
     throw new CoreUnavailableError("herdr-core is not running on the host");
+  // OpenSSH itself failed: say why in the words a Herdr TUI link uses on
+  // the same host (#1919).
+  if (code === 255) {
+    const ssh = classifySshTunnelFailure(code, stderr);
+    if (ssh.kind !== "exited") throw new CoreUnavailableError(ssh.message);
+  }
   if (code !== 0)
     throw new CoreUnavailableError(
       `reading the remote core.lock failed (${code})`,

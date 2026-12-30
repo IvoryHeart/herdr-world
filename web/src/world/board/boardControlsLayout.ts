@@ -1,3 +1,5 @@
+import { dockReserve } from "../bin/binDock";
+
 export type BoardControl =
   | "work"
   | "lens"
@@ -64,4 +66,36 @@ export function boardControlsLayout({
       ["home", "lens", "tidy", "fit", "zoomIn", "zoomOut", "next"] as const
     ).filter((control) => !inline.includes(control)),
   };
+}
+
+type Box = { left: number; right: number; top: number; bottom: number };
+
+/**
+ * Where Board's row stands among the controls floating over the page (the
+ * bin's dock, the phone's Zen corner). `reserve` is the width taken from the
+ * row's left edge to `gap` past the floats on its band, as for the dock
+ * (bin/binDock.ts). When Work and the menu (`need`) no longer fit beside
+ * them, the row rises `lift` pixels to stand `gap` above them instead of
+ * sliding under them.
+ */
+export function boardControlsClearance(
+  row: Box,
+  floating: readonly Box[],
+  need: number,
+  gap: number,
+): { reserve: number; lift: number } {
+  let lift = 0;
+  for (let round = 0; ; round++) {
+    const band = { ...row, top: row.top - lift, bottom: row.bottom - lift };
+    const takes = floating.map((float) => dockReserve(band, float, gap));
+    const reserve = Math.max(0, ...takes);
+    const blocking = floating.filter((_, index) => takes[index]! > 0);
+    if (
+      row.right - row.left - reserve >= need ||
+      !blocking.length ||
+      round > floating.length
+    )
+      return { reserve, lift };
+    lift = row.bottom - Math.min(...blocking.map((float) => float.top)) + gap;
+  }
 }

@@ -21,7 +21,12 @@ export function createCoreUsageRuntime(
   collect?: typeof readHostUsage,
 ) {
   const collector = createRuntimeUsage({
-    folderOptions: () => runtimeFolders(lease.runtime)?.options(),
+    // Keyed by this connection from the first read, as its harness folders
+    // are, so one login never shows under two folder keys (#1919).
+    folderOptions: () =>
+      runtimeFolders(lease.runtime)?.options() ?? {
+        hostId: lease.connectionId,
+      },
     host: remote ? coreUsageHost(lease.runtime) : undefined,
     collect,
   });

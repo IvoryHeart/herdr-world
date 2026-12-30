@@ -7,6 +7,11 @@
 See your coding agents, answer their questions and review their work from a
 browser or phone. World connects to local and SSH hosts and shows them together.
 
+<p align="center">
+  <a href="https://herdr.world/film/"><img src="./docs/images/herdr-world-film.jpg" alt="Play the Herdr World film: a pixel-art town with a post office, a red bus and an office of coding agents" width="720" /></a><br />
+  <a href="https://herdr.world/film/">Watch: Promoted to CEO, 110 s</a>
+</p>
+
 Chat with us on [Discord](https://discord.gg/7E82afgBTQ) · Ask questions in [Discussions](https://github.com/IvoryHeart/herdr-world/discussions).
 
 ## Runtimes
@@ -32,7 +37,9 @@ its own connection identity for safe operations.
   `you@host.example`. Select **Windows** for a Windows SSH host.
 
 World's verified current Herdr TUI range is **0.9.0–0.9.5**; its verified
-core baseline is **herdr-core 0.1.22**. For older/newer versions, platform limits
+core baseline is **herdr-core 0.1.22**. Installing herdr-core from World fetches
+the newest core release (0.1.23 when World 0.4.1 shipped), which World supports
+too. For older/newer versions, platform limits
 and each capability, see the [runtime support table](openspec/specs/herdr-core-runtime/notes.md#runtime-support).
 Connection and retry never install or start herdr-core.
 

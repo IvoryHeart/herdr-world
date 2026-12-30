@@ -150,3 +150,39 @@ test("usage gives each pace the verdict the Observatory shows", async () => {
     expect(pace.text).not.toBe("");
   }
 });
+
+test("usage prints a partly priced estimate with the note Town shows (#1918)", async () => {
+  const usage = await usageAnalyticsFixture();
+  const partial = {
+    ...usage,
+    total: {
+      ...usage.total,
+      estimated_cost_usd: { ...usage.total.estimated_cost_usd, value: 7.7925 },
+      unpriced_records: 2,
+    },
+    rows: usage.rows.map((row) => ({
+      ...row,
+      estimated_cost_usd: { ...row.estimated_cost_usd, value: 7.7925 },
+      unpriced_records: 1,
+    })),
+  };
+  const cli = createTestCli();
+  try {
+    await runWorldCommand(
+      "usage",
+      [],
+      cli.context,
+      async () => ({ ok: true, result: partial }),
+      true,
+    );
+    expect(cli.output[0]).toContain(
+      "estimated USD 7.7925 (some models unpriced)",
+    );
+    expect(cli.output[0]).toMatch(
+      /Total: tokens \d+, estimated USD 7\.7925 \(some models unpriced\)/,
+    );
+    expect(cli.output[0]).not.toMatch(/estimated USD 7\.7925(?! \()/);
+  } finally {
+    cli.cleanup();
+  }
+});

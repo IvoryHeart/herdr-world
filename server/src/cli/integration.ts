@@ -374,7 +374,7 @@ HERDR_WORLD_SKIP_INTEGRATIONS=1 skips sync. Uninstall stays removed until explic
     }
     if (folder && !matched)
       throw new UsageError(
-        "Unknown folder. Run integration status to list discovered folders.",
+        "Unknown folder. Run integration status to list discovered folders, and pass its path or the key shown there.",
       );
     if (!name && !folder) await herdrAppAction("status", context);
     return exit;
@@ -390,7 +390,7 @@ async function herdrAppAction(action: string, context: CliContext) {
       `${HERDR_APP}: ${
         done === "current"
           ? "World's view is already current"
-          : `${done} World's view. In the app, press ctrl-shift-l until World shows.`
+          : `${done} World's view. In the app, press ctrl-shift-l until World shows; Herdr's own layouts come first.`
       }`,
     );
   } else if (action === "uninstall") {

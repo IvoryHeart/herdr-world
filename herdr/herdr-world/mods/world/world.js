@@ -253,8 +253,10 @@ export function openInWorld(args, cx) {
 }
 
 let startingUntil = 0;
+/** Whether a Start World pressed a moment ago may still be starting it. */
+export const starting = () => clock.now() < startingUntil;
 /** Starts World's own service again; only ever from a click. */
-function start(cx, again) {
+export function start(cx, again) {
   if (clock.now() < startingUntil) return;
   startingUntil = clock.now() + START_MS;
   cx.notify();
@@ -328,7 +330,6 @@ export function notice(problem, { again, example }) {
   const help =
     (problem.kind === "refused" && problem.detail) ||
     (has ? `${usual} It has ${has} now.` : usual);
-  const starting = clock.now() < startingUntil;
   const buttons = h_flex().flex_wrap().gap(8).pt(6);
   if (problem.kind === "missing")
     buttons
@@ -340,25 +341,35 @@ export function notice(problem, { again, example }) {
       .child(button("guide", "Read the guide", (cx) => cx.open_url(GUIDE)));
   if (problem.kind === "stopped")
     buttons.child(
-      button("start", starting ? "Starting…" : "Start World", (cx) =>
+      button("start", starting() ? "Starting…" : "Start World", (cx) =>
         start(cx, again),
       ),
     );
+  // A chosen machine may be gone from Herdr for good: this computer's World
+  // is always a way back, even when no other machine is connected.
+  const gone = Boolean(chosen());
   if (
     ["missing", "away", "stopped", "outdated"].includes(problem.kind) &&
-    otherWorlds()
+    (otherWorlds() || gone)
   )
     buttons.child(
-      button("elsewhere", "Use World on another machine", (cx) =>
-        cx.spawn(async (cx) => {
-          if (await nextWorld()) again(cx);
-          else
-            warn(
-              "No other World",
-              "None of your connected machines has World.",
-            );
-          cx.notify();
-        }),
+      button(
+        "elsewhere",
+        otherWorlds()
+          ? "Use World on another machine"
+          : "Use this computer's World",
+        (cx) =>
+          cx.spawn(async (cx) => {
+            if (await nextWorld()) again(cx);
+            else
+              warn(
+                "No other World",
+                otherWorlds()
+                  ? "None of your connected machines has World."
+                  : "World is not installed on this computer.",
+              );
+            cx.notify();
+          }),
       ),
     );
   if (problem.kind !== "loading")

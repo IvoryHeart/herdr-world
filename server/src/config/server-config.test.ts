@@ -34,8 +34,26 @@ describe("herdrConfigDir", () => {
   });
 
   test("uses the XDG-style config dir on other platforms", () => {
-    expect(herdrConfigDir("darwin")).toBe(join(homedir(), ".config", "herdr"));
-    expect(herdrConfigDir("linux")).toBe(join(homedir(), ".config", "herdr"));
+    expect(herdrConfigDir("darwin", null, homedir(), {})).toBe(
+      join(homedir(), ".config", "herdr"),
+    );
+    expect(herdrConfigDir("linux", null, homedir(), {})).toBe(
+      join(homedir(), ".config", "herdr"),
+    );
+  });
+
+  test("follows XDG_CONFIG_HOME where Herdr does (#1919)", () => {
+    expect(
+      herdrConfigDir("linux", null, "/home/example", {
+        XDG_CONFIG_HOME: "/srv/example-config",
+      }),
+    ).toBe(join("/srv/example-config", "herdr"));
+    // A relative value is not a valid XDG base directory.
+    expect(
+      herdrConfigDir("linux", null, "/home/example", {
+        XDG_CONFIG_HOME: "relative",
+      }),
+    ).toBe(join("/home/example", ".config", "herdr"));
   });
 });
 

@@ -945,3 +945,41 @@ test("legacy runtime exposes tabAutoRenamer for automatic tab renaming", async (
     await runtime.stop();
   }
 });
+
+test("a refused event stream is reported as the runtime's transport lost (#1919)", async () => {
+  const lost = Promise.withResolvers<Error>();
+  const runtime = createLegacyConnectionRuntime({
+    clock: systemClock,
+    scheduler: systemScheduler,
+    runtimeStatus: memoryRuntimeStatus(),
+    settings,
+    config: {
+      socketPath: "/tmp/herdr-world-lost-control.sock",
+      clientSocketPath: "/tmp/herdr-world-lost-client.sock",
+      hasExplicitSocketPath: true,
+      hasExplicitClientSocketPath: true,
+    },
+    safeSend: () => true,
+    clientLabel: () => "test",
+    markRpcError: () => undefined,
+    onEvent: () => undefined,
+    onTransportLost: (error) => lost.resolve(error),
+  });
+  runtime.workspaceAutoSync.start = () => undefined;
+  runtime.herdr.ping = async () => ({ version: "0.9.1", protocol: 22 });
+  runtime.herdr.call = async () => ({ panes: [] });
+  const refused = Object.assign(new Error("connect ECONNREFUSED synthetic"), {
+    code: "ECONNREFUSED",
+  });
+  runtime.herdr.subscribe = () => ({
+    ready: Promise.reject(refused),
+    closed: Promise.resolve(),
+    close: () => undefined,
+  });
+  try {
+    runtime.startBackground();
+    expect(await lost.promise).toBe(refused);
+  } finally {
+    await runtime.stop();
+  }
+});

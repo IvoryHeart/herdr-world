@@ -12,6 +12,7 @@
 **Code:**
 
 - `server/src/cli/world-skill.ts`
+- `server/src/world/attention-dispatch.ts`, `server/src/world/attention-dispatch.test.ts` (no Herdr connection: `available: false`, no alert, no retry)
 - `web/src/world/needsYou.ts` (`itemName`: an agent item's name is World's published `name`, `shared/worldNames.ts`)
 - `server/src/cli/world.test.ts`
 - `web/src/world/town/TownPostOffice.tsx`
@@ -150,7 +151,9 @@ commands answer in JSON when piped, with stable exit codes:
   Each question names its agent as Town labels its desk, with **Open agent**
   (a shell pane without an agent opens its terminal),
   and **Dismiss** closes it without sending an answer (`--wait` then returns
-  `dismissed`). A caller World cannot verify is marked unverified; it still
+  `dismissed`). `--wait` keeps waiting while World restarts or stops
+  answering: it names the question on standard error and asks again every 2 s
+  until World answers or `--timeout` ends it (`server/src/cli/world.ts`). A caller World cannot verify is marked unverified; it still
   reaches reception when exactly one local Herdr has the pane it names. A new
   ask follows your chime, toast and OS notification preferences, naming its
   agent with the question's first line and **Open agent** for its exact
@@ -161,6 +164,8 @@ commands answer in JSON when piped, with stable exit codes:
   when no World tab is open. The CLI retains a fallback alert through the asking
   pane's Herdr if World could not record it; it names the failure and exits 1.
   When no alert is confirmed yet, exit 6 (`not_delivered`) carries the recorded ID;
+  with no Herdr connection (herdr-core only) there is no alert to confirm:
+  `notified.available` is `false`, the ask succeeds and `--wait` waits;
   `retrying: true` means the service will retry a temporary failure with backoff.
   At 20 open questions per verified terminal (or the shared unverified
   allowance), or 500 overall, new asks return `question_cap` (exit 3, HTTP 429)

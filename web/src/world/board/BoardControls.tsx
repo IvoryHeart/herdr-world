@@ -13,12 +13,15 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type RefObject,
 } from "react";
 import { helpAnchor } from "../../help/helpEntry";
 import { useLayer } from "../../layerStack";
-import { binDock, dockReserve, onBinDock } from "../bin/binDock";
+import { binDock, onBinDock } from "../bin/binDock";
+import { onZenCorner, zenCorner } from "../zenCorner";
 import {
+  boardControlsClearance,
   boardControlsLayout,
   type BoardControl,
   type BoardControlsLayout,
@@ -116,6 +119,9 @@ export function BoardControls(props: {
     }),
   );
   const measuredLayout = useRef(layout);
+  // How far the row rises above the floating controls on its band.
+  const lift = useRef(0);
+  const [lifted, setLifted] = useState(0);
   // Settings and the command box open this menu or its colours (#1035).
   useViewControlRequest("board.settings", () => setOpen(true));
   useViewControlRequest("board.colours", () => setDialog("colors"));
@@ -151,29 +157,46 @@ export function BoardControls(props: {
           ];
         }),
       ) as Record<BoardControl, number>;
-      // Board's dock (the hub and bin, centred over the page) keeps its
-      // place: the row only fills the width right of it.
-      const dock = binDock();
+      const gap = number(style.columnGap);
+      const chrome =
+        number(style.paddingLeft) +
+        number(style.paddingRight) +
+        number(style.borderLeftWidth) +
+        number(style.borderRightWidth);
+      // Board's dock (the hub and bin, centred over the page) and the
+      // phone's Zen corner (the views button and Needs you) keep their
+      // places: the row only fills the width right of them, and rises above
+      // them when Work and the menu no longer fit there (#1918).
+      const box = space.current.getBoundingClientRect();
+      const band = {
+        left: box.left,
+        right: box.left + space.current.clientWidth,
+        top: box.top + lift.current,
+        bottom: box.bottom + lift.current,
+      };
+      const floating = [binDock(), ...zenCorner()]
+        .filter((node): node is HTMLElement => Boolean(node))
+        .map((node) => node.getBoundingClientRect());
+      const clearance = boardControlsClearance(
+        band,
+        floating,
+        chrome + widths.work + gap + widths.menu,
+        DOCK_GAP,
+      );
+      if (clearance.lift !== lift.current) {
+        lift.current = clearance.lift;
+        setLifted(clearance.lift);
+      }
       const next = boardControlsLayout({
-        available:
-          space.current.clientWidth -
-          dockReserve(
-            space.current.getBoundingClientRect(),
-            dock?.getBoundingClientRect() ?? null,
-            DOCK_GAP,
-          ),
+        available: space.current.clientWidth - clearance.reserve,
         widths,
         count: props.count,
         phone:
           getComputedStyle(space.current)
             .getPropertyValue("--board-control-phone")
             .trim() === "1",
-        gap: number(style.columnGap),
-        chrome:
-          number(style.paddingLeft) +
-          number(style.paddingRight) +
-          number(style.borderLeftWidth) +
-          number(style.borderRightWidth),
+        gap,
+        chrome,
       });
       const before = measuredLayout.current;
       if (
@@ -200,7 +223,20 @@ export function BoardControls(props: {
       if (dock) observer.observe(dock);
       measure();
     });
+    // So does the Zen corner (Needs you's count), and the page under the row
+    // moves it as a phone's navigation comes and goes with Zen.
+    let corner = zenCorner();
+    for (const node of corner) observer.observe(node);
+    const page = space.current!.parentElement;
+    if (page) observer.observe(page);
+    const leave = onZenCorner(() => {
+      for (const node of corner) observer.unobserve(node);
+      corner = zenCorner();
+      for (const node of corner) observer.observe(node);
+      measure();
+    });
     return () => {
+      leave();
       stop();
       observer.disconnect();
     };
@@ -261,7 +297,15 @@ export function BoardControls(props: {
     else if (control === "tidy") props.onTidy();
   };
   return (
-    <div ref={space} className="board-controls-space">
+    <div
+      ref={space}
+      className="board-controls-space"
+      style={
+        lifted
+          ? ({ "--board-controls-lift": `${lifted}px` } as CSSProperties)
+          : undefined
+      }
+    >
       <div
         ref={row}
         className="board-controls"

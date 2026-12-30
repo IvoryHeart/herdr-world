@@ -3,6 +3,7 @@ import type { WorldSnapshotResult } from "../world/snapshot";
 import { WorldUsageAnalyticsService, usageProject } from "./analytics";
 import { UsageActivity } from "./activity";
 import { usageAtWork } from "./service";
+import { summarizeUsage } from "./summary";
 import { emptyTokens } from "./totals";
 
 /** CLI testing switch: entirely synthetic, no service, files or provider calls. */
@@ -54,6 +55,30 @@ export async function usageAnalyticsFixture(
       },
     ],
   } as unknown as WorldSnapshotResult;
+  const entities: WorldUsageSnapshot["entities"] = [
+    {
+      id: "synthetic-usage",
+      kind: "usage",
+      connector: "harness-log",
+      connection_id: "fixture",
+      connection_generation: 1,
+      pane_id: "p1",
+      workspace_id: "room1",
+      tab_id: "desk1",
+      harness: "claude",
+      model: "synthetic-model",
+      day,
+      tokens: { ...emptyTokens(), input: 1200, cache_read: 400, output: 100 },
+      total_tokens: 1700,
+      responses: 1,
+      first_at: now - 30_000,
+      last_at: now - 30_000,
+      observation_span_ms: 0,
+      estimated_cost_usd: null,
+      price_table_version: null,
+      state: "available",
+    },
+  ];
   const snapshot = {
     version: 1,
     incarnation: "usage-fixture",
@@ -67,30 +92,13 @@ export async function usageAnalyticsFixture(
     },
     retention_days: 7,
     truncated: false,
-    entities: [
-      {
-        id: "synthetic-usage",
-        kind: "usage",
-        connector: "harness-log",
-        connection_id: "fixture",
-        connection_generation: 1,
-        pane_id: "p1",
-        workspace_id: "room1",
-        tab_id: "desk1",
-        harness: "claude",
-        model: "synthetic-model",
-        day,
-        tokens: { ...emptyTokens(), input: 1200, cache_read: 400, output: 100 },
-        total_tokens: 1700,
-        responses: 1,
-        first_at: now - 30_000,
-        last_at: now - 30_000,
-        observation_span_ms: 0,
-        estimated_cost_usd: null,
-        price_table_version: null,
-        state: "available",
-      },
-    ],
+    entities,
+    // The retained summary the usage service computes before clipping detail,
+    // so qualified reads (a host, room or pane) total as they do live.
+    ...summarizeUsage(entities),
+    ...(params.window === "7d"
+      ? { today: summarizeUsage(entities.filter((e) => e.day === day)) }
+      : {}),
     sources: [
       {
         connection_id: "fixture",
