@@ -5,20 +5,13 @@ import {
   islandBridges,
   layoutIslands,
 } from "../spatial/islands";
-import { islesHousePose } from "./islesCamera";
 import { islesDressing } from "./islesDressing";
-import {
-  ISLES_GROUND,
-  islesBeaches,
-  shoreWobble,
-  TOWER_WIDTH,
-  towerHeight,
-} from "./islesPlaces";
+import { ISLES_GROUND, islesBeaches, shoreWobble } from "./islesPlaces";
+import { islesFootprint } from "./islesStreets";
 
 /*
  * An island's yard dressing (islesDressing.ts, world-view design D8): its
- * trees stand clear of each room tower's view, so the tower's close-up
- * (islesHousePose, square on and low from in front) sees every floor.
+ * trees stand clear of its buildings.
  */
 
 /** A tree's crown: an icosahedron (60 corners unindexed) held up on its trunk. */
@@ -47,7 +40,7 @@ function crowns(
   });
 }
 
-test("no tree stands between a room tower and its close-up camera", () => {
+test("every tree stands clear of the houses and offices beside it", () => {
   const input: IslandInput[] = [
     { key: "home", label: "home", local: true, rooms: [] },
     ...Array.from({ length: 24 }, (_, g) => ({
@@ -62,7 +55,7 @@ test("no tree stands between a room tower and its close-up camera", () => {
   ];
   const layout = layoutIslands(input);
   const beaches = islesBeaches(layout, islandBridges(layout));
-  let towers = 0;
+  let offices = 0;
   let trees = 0;
   for (const island of layout.islands.filter((one) => !one.home)) {
     const { lit } = islesDressing(
@@ -73,20 +66,18 @@ test("no tree stands between a room tower and its close-up camera", () => {
     );
     const yard = crowns(lit);
     trees += yard.length;
-    for (const plot of island.plots.filter((one) => one.kind === "tower")) {
-      towers++;
-      const pose = islesHousePose(plot.x, plot.z, towerHeight(plot));
-      const camera = pose.z + pose.distance * Math.cos(pose.elevation);
+    for (const plot of island.plots) {
+      if (plot.kind === "tower") offices++;
+      const wall = islesFootprint(plot);
       for (const tree of yard)
         expect(
-          Math.abs(tree.x - plot.x) > TOWER_WIDTH / 2 + 0.6 ||
-            tree.z < plot.z ||
-            tree.z > camera,
+          Math.abs(tree.x - plot.x) > (wall.x1 - wall.x0) / 2 ||
+            Math.abs(tree.z - plot.z) > (wall.z1 - wall.z0) / 2,
         ).toBe(true);
     }
     for (const part of lit) part.dispose();
   }
-  expect(towers).toBeGreaterThan(10);
+  expect(offices).toBeGreaterThan(10);
   expect(trees).toBeGreaterThan(40);
 });
 

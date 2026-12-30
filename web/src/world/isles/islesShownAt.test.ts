@@ -371,6 +371,7 @@ const PLACED_ELSEWHERE: Record<string, string> = {
   "islesBean.ts": "its owners (figures, riders) ask first",
   "islesScreens.ts": "its desks come from islesActors.ts, which asks",
   "islesKit.ts": "bakes a building's parts in its own metres",
+  "islesCampus.ts": "a campus unfolds by the room it makes (islesRoomRule.ts)",
   "islesCamera.ts": "the camera's own mathematics",
   "islesStage.ts": "the sky follows the camera",
   "islesLighting.ts": "the sun follows the camera",

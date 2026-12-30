@@ -4,9 +4,14 @@ import {
   applyIslesPose,
   blendIslesPose,
   ISLES_FOV,
+  ISLES_READABLE,
   type IslesCameraPose,
+  islesCampusPose,
+  islesElevation,
+  islesFitBox,
   islesFitInBand,
   islesFootprint,
+  islesFrame,
   islesFramedStill,
   islesHousePose,
   islesPlacePose,
@@ -95,23 +100,55 @@ describe("the camera's flight", () => {
   });
 });
 
-test("a tower's close-up stands square on and low, its height filling the frame, its width on a narrow screen", () => {
+test("every framing keeps one angle over the ground: the same at every level, steeper on a phone", () => {
+  const box = { x0: -40, x1: 32, z0: -24, z1: 24 };
+  for (const [aspect, elevation] of [
+    [16 / 10, 0.98],
+    [390 / 844, 1.08],
+  ] as const) {
+    const w = 844 * aspect;
+    expect(islesElevation(aspect)).toBe(elevation);
+    for (const at of [
+      islesFrame(3, -2, 9, aspect),
+      islesFitBox(box, aspect),
+      islesFitInBand(box, w, 844, null),
+      islesHousePose(3, -2, 0, 1.1, aspect),
+      islesHousePose(3, -2, 1.3, 1.1, aspect),
+      islesCampusPose({ x: 0, z: 0, w: 30, d: 16 }, { w, h: 844 }, null),
+    ])
+      expect(at.elevation).toBe(elevation);
+  }
+  // Turned as the camera was.
+  expect(islesHousePose(3, -2, 1.3, 1.1).azimuth).toBe(1.1);
+});
+
+test("a campus opens whole when it reads so, and from its gate, never below 47 px a metre, when it is bigger than the screen", () => {
   const k = 2 * Math.tan((ISLES_FOV / 2) * (Math.PI / 180));
-  const tower = 6;
-  const wide = islesHousePose(3, -2, tower, 1.1, 16 / 10);
-  expect(wide.azimuth).toBe(0);
-  expect(wide.elevation).toBeLessThan(0.3);
-  expect(wide.y).toBe(tower / 2);
-  // The tower fills most of the frame's height, with room above and below.
-  const fill = tower / (wide.distance * k);
-  expect(fill).toBeGreaterThan(0.7);
-  expect(fill).toBeLessThan(0.9);
-  // A phone stands back until the tower's width fits across.
-  const phone = islesHousePose(3, -2, tower, 1.1, 390 / 844);
-  expect(TOWER_WIDTH / (phone.distance * k * (390 / 844))).toBeLessThan(1);
-  expect(phone.distance).toBeGreaterThan(wide.distance);
-  // A house keeps its view from above, turned as the camera was.
-  expect(islesHousePose(3, -2, 0, 1.1).elevation).toBe(1);
+  const scale = (at: IslesCameraPose, h: number) => h / (at.distance * k);
+  const small = islesCampusPose(
+    { x: 5, z: -3, w: 12, d: 9 },
+    { w: 1440, h: 900 },
+    null,
+  );
+  expect(scale(small, 900)).toBeGreaterThanOrEqual(ISLES_READABLE - 1e-6);
+  // Its gate, at its front, is on screen, and so is its back.
+  const seen = (at: IslesCameraPose, w: number, h: number, z: number) => {
+    const camera = new PerspectiveCamera(ISLES_FOV, w / h, 0.5, 4000);
+    applyIslesPose(camera, at);
+    camera.updateMatrixWorld();
+    return ((1 - new Vector3(5, 0, z).project(camera).y) / 2) * h;
+  };
+  expect(seen(small, 1440, 900, 1.5)).toBeLessThan(900.01);
+  expect(seen(small, 1440, 900, -7.5)).toBeGreaterThan(0);
+  const long = islesCampusPose(
+    { x: 5, z: -3, w: 10.8, d: 60 },
+    { w: 390, h: 844 },
+    null,
+  );
+  expect(scale(long, 844)).toBeCloseTo(ISLES_READABLE, 6);
+  expect(seen(long, 390, 844, 27)).toBeLessThanOrEqual(845);
+  expect(seen(long, 390, 844, 27)).toBeGreaterThan(844 / 2);
+  expect(seen(long, 390, 844, -33)).toBeLessThan(0);
 });
 
 test("a flight away from the framing of all islands keeps it, whatever the screen's free band does", () => {
@@ -253,11 +290,11 @@ test("a room's close-up on a phone stands in the width its rail leaves, all of i
   );
 });
 
-test("a tower's close-up on a phone stands between its card and tray, clear of the rail", () => {
+test("an office's close-up on a phone stands between its card and tray, clear of the rail", () => {
   const W = 390;
   const H = 700;
-  // A room of 14 tabs: a tower of five storeys, walls to its roof.
-  const tall = 5 * TOWER_STOREY;
+  // A closed office, to its chimneys.
+  const tall = 2 * TOWER_STOREY;
   const close = islesHousePose(20, 10, tall, 0, W / H);
   const corners = [-TOWER_WIDTH / 2, TOWER_WIDTH / 2].flatMap((dx) =>
     [-TOWER_WIDTH / 2, TOWER_WIDTH / 2].flatMap((dz) =>
@@ -279,8 +316,6 @@ test("a tower's close-up on a phone stands between its card and tray, clear of t
     };
   };
   const band = { top: 130, bottom: 590, right: 326 };
-  // Framed for the whole screen, its roof stands under the card.
-  expect(on(close).top).toBeLessThan(band.top);
   const fitted = on(islesPoseInBand(close, W, H, band));
   expect(fitted.top).toBeGreaterThan(band.top);
   expect(fitted.bottom).toBeLessThan(band.bottom);

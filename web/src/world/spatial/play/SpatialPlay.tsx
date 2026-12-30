@@ -66,7 +66,8 @@ const CheatSheet = lazy(() =>
   })),
 );
 
-const spotKey = ({ kind, key }: SpatialRef) => `${kind}:${key}`;
+const spotKey = ({ kind, key }: Pick<SpatialRef, "kind" | "key">) =>
+  `${kind}:${key}`;
 const QUEUE_OF = {
   "town.next": ["needs", 1],
   "town.previous": ["needs", -1],
@@ -141,6 +142,8 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
   const now = usePlaySubject({ ports, queues, asks, published, askId });
   const { ref, subject, agent, room, leaf } = now;
   const selected = ref ? spotKey(ref) : null;
+  /** The open building; selected itself, it and its selection are one step. */
+  const inside = ports.inside ? spotKey(ports.inside) : null;
   const name =
     agent?.displayLabel ??
     room?.displayLabel ??
@@ -330,6 +333,14 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     if (covering > covered.current) spatialSelection.set([]);
     covered.current = covering;
   }, [covering]);
+  // Closed, the open building is let go of with the same step.
+  const opened = useRef(inside);
+  useEffect(() => {
+    const was = opened.current;
+    opened.current = inside;
+    if (was && was !== inside && was === selected) select(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inside]);
   // An open answer, a waiting confirm and a hint belong to the selection
   // they were opened on: coming back to it starts afresh.
   useEffect(() => {
@@ -571,7 +582,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
 
   return (
     <div ref={root} className="spatial-play" data-play-view={ports.view}>
-      {selected ? (
+      {selected && selected !== inside ? (
         <SelectionLayer
           key={selected}
           root={root}

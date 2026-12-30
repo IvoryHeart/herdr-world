@@ -245,7 +245,7 @@ describe("archipelago layout", () => {
     expect(after.get("group-5")).toEqual(before.get("group-5"));
   });
 
-  test("a room crossing six tabs becomes a tower on the same plot", () => {
+  test("a room crossing six tabs becomes an office on the same plot", () => {
     const input: IslandInput[] = [
       groups(1)[0]!,
       {
@@ -268,7 +268,7 @@ describe("archipelago layout", () => {
     const plotOf = (layout: typeof before) =>
       layout.islands[1]!.plots.find((plot) => plot.key === "b")!;
     expect(plotOf(before)).toMatchObject({ kind: "house", floors: 1 });
-    expect(plotOf(after)).toMatchObject({ kind: "tower", floors: 2 });
+    expect(plotOf(after)).toMatchObject({ kind: "tower", floors: 1 });
     expect([plotOf(after).x, plotOf(after).z]).toEqual([
       plotOf(before).x,
       plotOf(before).z,
@@ -276,21 +276,35 @@ describe("archipelago layout", () => {
     expect(after.islands[1]!.radius).toBe(before.islands[1]!.radius);
   });
 
-  test("a tower never folds: 40 desks stand on 10 floors, four a floor", () => {
+  test("an office is one floor however many its desks: 40 stand in 10 rows of four", () => {
     const layout = layoutIslands([
       {
         key: "local",
         label: "local",
         local: true,
-        rooms: [{ key: "big", desks: 40 }],
+        rooms: [
+          {
+            key: "big",
+            desks: 40,
+            tower: islesTowerCells(
+              Array.from({ length: 40 }, (_, tab) => tab),
+              Array.from({ length: 10 }, (_, row) =>
+                [0, 1, 2, 3].map((slot) => row * 4 + slot),
+              ),
+            ),
+          },
+        ],
       },
     ]);
     expect(layout.islands[0]!.plots.at(-1)).toMatchObject({
       key: "big",
       kind: "tower",
-      floors: 10,
+      floors: 1,
       desks: 40,
     });
+    const { cells } = layout.islands[0]!.plots.at(-1)!;
+    expect(cells).toHaveLength(40);
+    expect(new Set(cells!.map((cell) => cell.floor)).size).toBe(10);
   });
 
   test("an island that outgrows its slot moves outward and overlaps nothing", () => {
@@ -386,6 +400,17 @@ describe("island inputs", () => {
   } as unknown as Parameters<typeof islandInputs>[1];
 
   test("one island per building, in published group order, rooms in published order, each with its rows of desks", () => {
+    // One row of `n` desks of a tab each, as a house opens too.
+    const row = (n: number) => ({
+      floors: 1,
+      cells: Array.from({ length: n }, (_, slot) => ({
+        floor: 0,
+        slot,
+        across: n,
+        share: 0,
+        of: 1,
+      })),
+    });
     expect(islandInputs(office, grouping)).toEqual([
       {
         key: "h-local",
@@ -396,8 +421,8 @@ describe("island inputs", () => {
             key: "r1",
             desks: 9,
             rows: 5,
-            // A tower: with no Town rows given, three a floor in tab
-            // order, its first tabs on the top floor.
+            // With no Town rows given, three a row in tab order, its
+            // first tabs at the back.
             tower: {
               floors: 3,
               cells: Array.from({ length: 9 }, (_, unit) => ({
@@ -409,32 +434,32 @@ describe("island inputs", () => {
               })),
             },
           },
-          { key: "r2", desks: 4, rows: 2 },
-          { key: "core-1", desks: 1, rows: 1 },
+          { key: "r2", desks: 4, rows: 2, tower: row(4) },
+          { key: "core-1", desks: 1, rows: 1, tower: row(1) },
         ],
       },
       {
         key: "h-remote",
         label: "h-remote",
         local: false,
-        rooms: [{ key: "x1", desks: 2, rows: 1 }],
+        rooms: [{ key: "x1", desks: 2, rows: 1, tower: row(2) }],
       },
     ]);
   });
 
-  test("a tower stands Town's rows of its room as floors from the top, a row of five on one floor as Town's desktop rows are (port-67); a house takes none", () => {
-    // Town's rows of r1: four, then five (Town's rows on a desktop): a
-    // floor each, the five sharing their floor evenly.
+  test("every room keeps Town's rows for its open floor, a row of five as Town's desktop rows are (port-67), whether it stands closed as an office or a house", () => {
+    // Town's rows of r1: four, then five (Town's rows on a desktop).
     const asked: string[] = [];
     const inputs = islandInputs(office, grouping, [], (room) => {
       asked.push(room.key);
+      if (room.key !== "r1") return [];
       return [
         [0, 1, 2, 3],
         [4, 5, 6, 7, 8],
       ];
     });
     const r1 = inputs[0]!.rooms.find((room) => room.key === "r1")!;
-    expect(asked).toEqual(["r1"]);
+    expect([...asked].sort()).toEqual(["core-1", "r1", "r2", "x1"]);
     expect(r1.tower!.floors).toBe(2);
     expect(
       r1.tower!.cells.map(({ floor, slot, across }) => [floor, slot, across]),
@@ -452,11 +477,17 @@ describe("island inputs", () => {
     const plot = layoutIslands(inputs).islands[0]!.plots.find(
       (one) => one.key === "r1",
     )!;
-    expect(plot.floors).toBe(2);
+    expect(plot).toMatchObject({ kind: "tower", floors: 1, rows: 2 });
     expect(plot.cells).toBe(r1.tower!.cells);
+    const house = inputs[0]!.rooms.find((room) => room.key === "r2")!;
+    const small = layoutIslands(inputs).islands[0]!.plots.find(
+      (one) => one.key === "r2",
+    )!;
+    expect(small.kind).toBe("house");
+    expect(small.cells).toBe(house.tower!.cells);
   });
 
-  test("a tower's floors follow Town's order of tabs, not tab order, a tab of two panes one desk with two monitors, and a tab Town leaves out on the last (port-66, X16)", () => {
+  test("an office's rows follow Town's order of tabs, not tab order, a tab of two panes one desk with two monitors, and a tab Town leaves out on the last (port-66, X16)", () => {
     // Tabs 0..6, tab 2 with two panes: eight desks.
     const tabs = [0, 1, 2, 2, 3, 4, 5, 6];
     // Town's rows: tab 4 pinned first, then 0..3, 5; tab 6 not placed.

@@ -41,6 +41,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
   for (const [key, value] of Object.entries({
     matchMedia: browser.matchMedia.bind(browser),
     HTMLButtonElement: browser.HTMLButtonElement,
+    MutationObserver: browser.MutationObserver,
     KeyboardEvent: browser.KeyboardEvent,
     CustomEvent: browser.CustomEvent,
     MouseEvent: browser.MouseEvent,
@@ -127,6 +128,9 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       distance: 10,
       flying: false,
       size: { width: W, height: H },
+      get view() {
+        return frame && { elevation: frame.pitch ?? 0 };
+      },
       onView(listener: () => void) {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -136,6 +140,16 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
         asked.push(`draw ${drawing?.key ?? "none"}`);
       },
       movePlace() {},
+      // The town stands still here: the motion is the controller test's.
+      setCampuses(drawings: readonly { opening: { key: string } }[]) {
+        const keys = drawings.map((one) => one.opening.key).join();
+        if (keys) asked.push(`campus ${keys}`);
+      },
+      makeRoom() {},
+      settleGround(ground: { x: number; z: number; w: number; d: number }) {
+        const { x, z, w, d } = ground;
+        handle.settlePlace({ x, y: 0, z, w, h: d, pitch: 0.98 });
+      },
       shiftView(x: number, y: number) {
         shifts.push([x, y]);
       },
@@ -166,6 +180,8 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       asked,
       shifts,
       moved,
+      /** What the camera frames now. */
+      frame: () => frame,
       /** The screen changes shape (a phone turned). */
       resize(width: number, height: number) {
         handle.size = { width, height };
@@ -692,7 +708,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(fitted.scale).toBeCloseTo((318 / 390) * 0.9, 9);
   });
 
-  test("the University opens in place at its hiring hall, offers a new agent and raises its colleges", async () => {
+  test("the University opens as one floor, offers a new agent, says when no host is connected and searches its own things", async () => {
     const view = await mount();
     let opened = false;
     await act(async () => {
@@ -701,8 +717,10 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     await settle();
     expect(opened).toBe(true);
     expect(view.place()).toBe("university");
-    expect(view.path()).toEqual(["World", "University", "Hiring hall"]);
-    expect(view.stage.asked).toContain("draw university");
+    // One floor: no level over another, so nothing more in the path.
+    expect(view.path()).toEqual(["World", "University"]);
+    expect(view.stage.asked).toContain("campus university");
+    expect(view.stage.asked).not.toContain("draw university");
     expect(view.controls()).toContain("new");
     onStage(view);
     const control = () =>
@@ -711,31 +729,27 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       ) ?? null;
     // IslesLayer names the stage the level's controls stand on.
     view.places().controller.stage = view.host;
-    // A link opens the colleges before any input: focus stays, so no
-    // control wears the keyboard's ring with its card closed.
+    // A link opened it before any input: focus stays, so no control wears
+    // the keyboard's ring with its card closed.
     forgetInputForTest();
     await act(async () => view.places().controller.stepTo(2));
     await settle();
-    expect(view.level()).toBe("2");
     expect(control()).toBeNull();
-    // Opened from the hall, the level's first control takes focus.
-    await view.step("Hiring hall");
-    await view.press(view.control("colleges"));
-    expect(view.level()).toBe("2");
-    expect(view.path()).toEqual([
-      "World",
-      "University",
-      "Hiring hall",
-      "Colleges",
-    ]);
+    // Reached after an input, its first control takes focus.
+    await act(async () => {
+      window.dispatchEvent(
+        new browser.KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+      );
+      view.places().controller.stepTo(1);
+    });
+    await settle();
     expect(control()).not.toBeNull();
-    // No host: the colleges say readiness is unknown, never a state.
+    // No host: the schools' readiness is unknown, never a state.
     expect(
       view.host.querySelector('[data-label="note"]')?.textContent,
     ).toContain("No host is connected");
     // The search field under the path finds the place's own things as they
     // are typed; Enter goes to the first, as pressing it would.
-    await view.step("Hiring hall");
     for (let turn = 0; turn < 50 && !view.search(); turn += 1) await settle();
     const field = view.search()!;
     expect(field.getAttribute("aria-label")).toBe("Search University");
@@ -747,19 +761,11 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     await act(async () => field.focus());
     await view.type(field, "c");
     expect(view.found()).toEqual([]);
-    await view.type(field, "colleg");
-    expect(view.found()).toEqual(["Up to the colleges"]);
+    await view.type(field, "new ag");
+    expect(view.found()).toEqual(["New agent"]);
     expect(
       view.host.querySelector(".town-in-place-search-count")?.textContent,
     ).toBe("1 found");
-    await act(async () => {
-      field.dispatchEvent(
-        new browser.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-      );
-    });
-    await settle();
-    expect(view.level()).toBe("2");
-    expect(field.value).toBe("");
     // Nothing here: it says so and hands the words to One search.
     const { COMMAND_BOX_OPEN_EVENT } = await import("../../commandBoxKey");
     const asked: unknown[] = [];
@@ -770,7 +776,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(
       view.host.querySelector(".town-in-place-search-none p")?.textContent,
     ).toBe("Nothing in the University matches “zzq”.");
-    // Escape clears the words first; the level stays.
+    // Escape clears the words first; the University stays open.
     await act(async () => {
       field.dispatchEvent(
         new browser.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
@@ -778,7 +784,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     });
     await settle();
     expect(field.value).toBe("");
-    expect(view.level()).toBe("2");
+    expect(view.place()).toBe("university");
     await view.type(field, "zzq");
     const everywhere = [
       ...view.host.querySelectorAll<HTMLButtonElement>(
@@ -794,7 +800,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     await view.unmount();
   });
 
-  test("the University's colleges are World's published harnesses: a college's plaque and its Skills, MCP servers and Saved agents rooms open its panel", async () => {
+  test("the University's schools are World's published harnesses, one each: a school's plaque and its Skills, MCP servers and Saved agents rooms open its panel", async () => {
     const { spyOn } = await import("bun:test");
     const { worldRuntimeStore } = await import("../runtimeStore");
     const { harnessSupports } = await import(
@@ -849,20 +855,18 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
         view.places().open("university");
       });
       await settle();
-      await view.press(view.control("colleges"));
-      expect(view.level()).toBe("2");
       const label = (id: string) =>
         view.control(id)?.getAttribute("aria-label") ?? null;
-      // A floor per installed harness, named and counted from World's row;
-      // the one not installed in the Other harnesses band.
+      // A school per harness, named and counted from World's row; the one
+      // not installed is a fenced plot of its own, no longer in a band.
       expect(label("college:claude")).toBe(
         "College of Claude Code: 1 skill · 1 MCP server · 0 saved agents",
       );
       expect(label("college:codex")).toBe(
         "College of Codex: signed out · Log in",
       );
-      expect(label("college:others")).toBe(
-        "Other harnesses: 1 not installed here · how to install",
+      expect(label("college:kimi")).toBe(
+        "College of Kimi Code: not installed here · how to install",
       );
       expect(view.controls()).toEqual(
         expect.arrayContaining([
@@ -874,7 +878,19 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       );
       // The lecture hall's "+ Enrol", as the prototype's, enrols one.
       expect(view.control("enrol:claude")?.textContent).toBe("+ Enrol");
-      // A signed-out floor has no rooms to open: its plaque says Log in.
+      // Zoomed far out it says so, and its small plates step aside
+      // (isles.css); as it opened, all of them stand.
+      const far = () =>
+        view.host.querySelector<HTMLElement>(".isles-in-place")!.dataset.far;
+      expect(far()).toBeUndefined();
+      const at = view.stage.frame()!;
+      await act(async () =>
+        view.stage.handle.settlePlace({ ...at, w: at.w * 6, h: at.h * 6 }),
+      );
+      expect(far()).toBe("true");
+      expect(view.place()).toBe("university");
+      await act(async () => view.stage.handle.settlePlace(at));
+      // A signed-out school has no rooms to open: its plaque says Log in.
       expect(view.control("skills:codex")).toBeNull();
       expect(view.host.querySelector('[data-label="note"]')).toBeNull();
       // The Library room opens the harness's one panel (Town's).
@@ -892,50 +908,44 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       expect(card).toContain("code-review");
       expect(card).toContain("github");
       expect(card).toContain("Models: opus, sonnet, haiku");
-      // Docked at the stage's right, its floor framed in the room left.
+      // Docked at the stage's right, its school framed in the room left.
       expect(view.card()?.dataset.dock).toBe("right");
-      // Its plaque frames its floor, named in the path, with the panel.
+      // Its plaque frames its school, named in the path, with the panel.
       await view.press(view.control("college:claude"));
-      expect(view.path()).toEqual([
-        "World",
-        "University",
-        "Hiring hall",
-        "Colleges",
-        "Claude Code",
-      ]);
+      expect(view.path()).toEqual(["World", "University", "Claude Code"]);
       expect(
         view.control("college:claude")?.getAttribute("aria-expanded"),
       ).toBe("true");
-      // The path's "All colleges" chooser names that college, as the
-      // prototype's; choosing another frames its floor instead.
-      const chooser = view.host.querySelector<HTMLSelectElement>(
-        '.town-in-place-path select[aria-label="Go to a college"]',
-      )!;
-      expect([...chooser.options].map((option) => option.textContent)).toEqual([
-        "All colleges",
-        "College of Claude Code",
-        "College of Codex",
-        "Other harnesses",
-      ]);
-      expect(chooser.value).toBe("claude");
+      // Another school's plaque, straight from the campus, frames it instead.
+      await view.press(view.control("college:codex"));
+      expect(view.path()).toEqual(["World", "University", "Codex"]);
+      expect(
+        view.control("college:claude")?.getAttribute("aria-expanded"),
+      ).toBe("false");
+      // Back to the whole campus, every school still named.
+      await view.step("University");
+      expect(view.path()).toEqual(["World", "University"]);
+      expect(view.controls()).toEqual(
+        expect.arrayContaining([
+          "college:claude",
+          "college:codex",
+          "college:kimi",
+        ]),
+      );
+      // Its search finds a school; Enter goes to it, as pressing it would.
+      for (let turn = 0; turn < 50 && !view.search(); turn += 1) await settle();
+      const field = view.search()!;
+      await act(async () => field.focus());
+      await view.type(field, "codex");
+      expect(view.found()[0]).toContain("Codex");
       await act(async () => {
-        chooser.value = "codex";
-        chooser.dispatchEvent(new browser.Event("change", { bubbles: true }));
+        field.dispatchEvent(
+          new browser.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
       });
       await settle();
-      expect(view.path()).toEqual([
-        "World",
-        "University",
-        "Hiring hall",
-        "Colleges",
-        "Codex",
-      ]);
-      await act(async () => {
-        chooser.value = "";
-        chooser.dispatchEvent(new browser.Event("change", { bubbles: true }));
-      });
-      await settle();
-      expect(view.path().at(-1)).toBe("Colleges");
+      expect(view.path().at(-1)).toBe("Codex");
+      expect(field.value).toBe("");
       await view.step("World");
       await view.unmount();
     } finally {

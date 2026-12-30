@@ -145,6 +145,11 @@ export type InPlaceDriver = {
   showCard(id: string | null): void;
   /** The world part: presses inside it do not close the open layers. */
   stage: HTMLElement | null;
+  /**
+   * What closing takes away: focus in it goes back to what opened the place,
+   * focus elsewhere stays. The world part by default.
+   */
+  inside?(): Element | null;
   /** The location path and the phone's sheet. */
   chrome: HTMLElement | null;
   /** A phone's sheet now covers `below` screen pixels: frame above it. */

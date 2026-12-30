@@ -7,10 +7,12 @@ import {
 } from "../officePreferences";
 import { openPlace } from "../spatial/openPlace";
 import {
+  type IslesCampusPlace,
   type IslesInPlacePlace,
   IslesInPlaceController,
   type IslesRect,
 } from "./islesPlaceController";
+import { ISLES_ROOM_MS } from "./islesStageTuning";
 import type { IslesStageHandle } from "./islesStage";
 
 /*
@@ -103,10 +105,43 @@ function place(key = "apartments"): IslesInPlacePlace {
   };
 }
 
+/** A building on one floor, its middle at `x`, 20 m by 10 m opened. */
+function campus(key: string, x: number): IslesCampusPlace {
+  return {
+    key,
+    name: key,
+    hasUpper: true,
+    steps: () => [],
+    controls: () => [],
+    campus: {
+      opening: {
+        key,
+        island: { key: "home", x: 0, z: 0 },
+        base: { x, z: 0, w: 4, d: 3 },
+        grown: { w: 20, d: 10 },
+        open: 1,
+      } as IslesCampusPlace["campus"]["opening"],
+      facts: "",
+      draw: () => ({ lit: [], glow: [] }) as never,
+    },
+    ground: (level) =>
+      level === 2 ? { x: 5, z: 1, w: 6, d: 4 } : { x: 0, z: 0, w: 20, d: 10 },
+  };
+}
+
 function stage() {
   const calls: string[] = [];
   let view = () => {};
+  /** How far each campus stood open, step by step. */
+  const rooms: Record<string, number>[] = [];
+  const grounds: { x: number; z: number; w: number; d: number }[] = [];
+  const drawnCampuses: string[][] = [];
   const handle = {
+    setCampuses: (all: readonly { opening: { key: string } }[]) =>
+      drawnCampuses.push(all.map((one) => one.opening.key)),
+    makeRoom: (all: readonly { key: string; open: number }[]) =>
+      rooms.push(Object.fromEntries(all.map((one) => [one.key, one.open]))),
+    settleGround: (at: (typeof grounds)[number]) => grounds.push(at),
     distance: 10,
     flying: false,
     size: { width: 1440, height: 900 },
@@ -124,6 +159,9 @@ function stage() {
   return {
     handle,
     calls,
+    rooms,
+    grounds,
+    drawnCampuses,
     view: (distance: number, flying = false) => {
       handle.distance = distance;
       handle.flying = flying;
@@ -284,4 +322,130 @@ test("a phone turned with a place open frames the open level again", () => {
   expect(calls).toEqual(["settle 2"]);
   // Still open at its level: turning is not zooming out.
   expect(controller.state.open?.level).toBe(1);
+});
+
+/** Runs the movement for `ms`, a frame every 10 ms. */
+function run(ms: number) {
+  for (const end = now + ms; now < end; ) {
+    now += 10;
+    const next = frames;
+    frames = [];
+    for (const frame of next) frame(now);
+  }
+}
+
+function campuses() {
+  const all = opened();
+  all.controller.define(campus("university", 0));
+  all.controller.define(campus("room", 30));
+  return all;
+}
+
+test("a building on one floor opens in one movement of about half a second, the camera on its ground, and a step out closes it wholly", () => {
+  const { controller, calls, rooms, grounds, drawnCampuses } = campuses();
+  controller.enter("university", { from: "building" });
+  expect(drawnCampuses.at(-1)).toEqual(["university"]);
+  expect(grounds.at(-1)).toEqual({ x: 0, z: 0, w: 20, d: 10 });
+  run(ISLES_ROOM_MS / 2);
+  expect(rooms.at(-1)!.university).toBeGreaterThan(0.3);
+  expect(rooms.at(-1)!.university).toBeLessThan(0.7);
+  run(ISLES_ROOM_MS / 2 + 10);
+  expect(rooms.at(-1)).toEqual({ university: 1 });
+  expect(frames).toEqual([]);
+  // Its second level is a part of the same ground: nothing grows or fades.
+  controller.stepTo(2, "claude");
+  rest();
+  expect(grounds.at(-1)).toEqual({ x: 5, z: 1, w: 6, d: 4 });
+  expect(rooms.at(-1)).toEqual({ university: 1 });
+  expect(calls.filter((call) => call.startsWith("move ")).at(-1)).toBe(
+    "move 0 0",
+  );
+  controller.stepTo(0);
+  expect(calls.at(-2)).toBe("back");
+  rest();
+  expect(rooms.at(-1)).toEqual({});
+  expect(drawnCampuses.at(-1)).toEqual([]);
+  expect(controller.state.shown).toBeNull();
+});
+
+test("a second building opened halfway closes the first from where it had got to, in the same movement, and one step out returns to the world", () => {
+  const { controller, rooms, calls } = campuses();
+  controller.enter("university", { from: "building" });
+  run(ISLES_ROOM_MS / 2);
+  const reached = rooms.at(-1)!.university!;
+  rooms.length = 0;
+  controller.enter("room", { from: "building" });
+  run(ISLES_ROOM_MS + 20);
+  // No jump: it goes on from there, one falling as the other rises.
+  expect(Math.abs(rooms[0]!.university! - reached)).toBeLessThan(0.05);
+  const both = rooms.filter((one) => one.university && one.room);
+  expect(both.length).toBeGreaterThan(5);
+  for (let n = 1; n < rooms.length; n++) {
+    expect(rooms[n]!.university ?? 0).toBeLessThanOrEqual(
+      rooms[n - 1]!.university ?? 0,
+    );
+    expect(rooms[n]!.room ?? 0).toBeGreaterThanOrEqual(rooms[n - 1]!.room ?? 0);
+  }
+  expect(rooms.at(-1)).toEqual({ room: 1 });
+  controller.stepTo(0);
+  expect(controller.state.open).toBeNull();
+  expect(calls).toContain("back");
+  rest();
+  expect(rooms.at(-1)).toEqual({});
+});
+
+test("a place that opens upward closes an open campus as it opens, and a campus an open place", () => {
+  const { controller, rooms, calls } = campuses();
+  controller.enter("university", { from: "building" });
+  rest();
+  controller.enter("apartments", { from: "building" });
+  rest();
+  expect(rooms.at(-1)).toEqual({});
+  expect(calls.filter((call) => call.startsWith("draw ")).at(-1)).toBe(
+    "draw apartments",
+  );
+  controller.enter("university", { from: "building" });
+  rest();
+  expect(rooms.at(-1)).toEqual({ university: 1 });
+  expect(calls.filter((call) => call.startsWith("draw ")).at(-1)).toBe(
+    "draw none",
+  );
+});
+
+test("pressed one after another, buildings never ask the stage for more room than it makes", () => {
+  const { controller, rooms } = campuses();
+  for (let n = 0; n < 6; n++) controller.define(campus(`r${n}`, 40 + n * 10));
+  // From one wholly open, so it is still closing as the others are pressed.
+  controller.enter("university", { from: "building" });
+  rest();
+  for (let n = 0; n < 6; n++) {
+    controller.enter(`r${n}`, { from: "building" });
+    run(60);
+  }
+  expect(Math.max(...rooms.map((one) => Object.keys(one).length))).toBe(3);
+  rest();
+  expect(rooms.at(-1)).toEqual({ r5: 1 });
+});
+
+test("under calm a building is open at once, and closed at once", () => {
+  calm(true);
+  const { controller, rooms } = campuses();
+  controller.enter("university", { from: "building" });
+  expect(rooms.at(-1)).toEqual({ university: 1 });
+  controller.enter("room", { from: "building" });
+  expect(rooms.at(-1)).toEqual({ room: 1 });
+  controller.stepTo(0);
+  expect(rooms.at(-1)).toEqual({});
+  for (const step of rooms)
+    for (const open of Object.values(step)) expect([0, 1]).toContain(open);
+});
+
+test("leaving the view with a building open gives the stage back with the town as laid out", () => {
+  const { controller, rooms, drawnCampuses, detach, release } = campuses();
+  controller.enter("university", { from: "building" });
+  rest();
+  detach();
+  release();
+  expect(rooms.at(-1)).toEqual({});
+  expect(drawnCampuses.at(-1)).toEqual([]);
 });

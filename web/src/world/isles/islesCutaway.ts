@@ -7,7 +7,7 @@ import {
   ISLES_TOWN_HALL,
   type IslesFootprint,
 } from "../spatial/islands";
-import { shownAt, shownBox } from "../spatial/play/shownAt";
+import { shownAt, shownBox, shownFloor } from "../spatial/play/shownAt";
 import type { IslesCameraPose } from "./islesCamera";
 import { civicBuilding } from "./islesGeometry";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
@@ -47,7 +47,8 @@ export function islesPlotBox(island: IslandLayout, plot: IslandPlot) {
   if (plot.kind === "tower") {
     w = TOWER_WIDTH;
     d = TOWER_DEPTH;
-    top = ISLES_FLOOR + plot.floors * TOWER_STOREY + 0.3;
+    // Its gable and chimneys (islesOffice.ts).
+    top = ISLES_FLOOR + TOWER_STOREY + 1.3;
   } else if (plot.kind === "civic") {
     const building = civicBuilding(plot.key);
     w = building.w;
@@ -92,8 +93,20 @@ export function islesFootprintBox(
   );
 }
 
-/** A building's box (the layout's) where it is drawn. */
+/** An open building's floor, as thick as a press on it needs. */
+const FLOOR_SLAB = 0.05;
+
+/**
+ * A building's box (the layout's) where it is drawn; one that stands open is
+ * its floor, its walls being down.
+ */
 export function drawnBox({ min, max }: Box3) {
+  const floor = shownFloor({ x: (min.x + max.x) / 2, z: (min.z + max.z) / 2 });
+  if (floor)
+    return new Box3(
+      new Vector3(floor.x0, min.y, floor.z0),
+      new Vector3(floor.x1, min.y + FLOOR_SLAB, floor.z1),
+    );
   const at = shownBox({ x0: min.x, z0: min.z, x1: max.x, z1: max.z });
   return new Box3(
     new Vector3(at.x0, min.y, at.z0),

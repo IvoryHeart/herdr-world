@@ -49,6 +49,7 @@ import {
   type IslesBeach,
   ISLES_DESK_HALF,
   receptionSpot,
+  islesOfficePlan,
   TOWER_DEPTH,
   towerHeight,
 } from "./islesPlaces";
@@ -77,6 +78,8 @@ export type IslesShape = {
   x1: number;
   y1: number;
   z1: number;
+  /** The spot it belongs to: it moves as that does (spatial/play/shownAt.ts). */
+  at?: { x: number; z: number };
 };
 
 /**
@@ -92,6 +95,7 @@ function bodyShape(
 ): IslesShape {
   const half = desk ? ISLES_DESK_HALF : 0.3;
   return {
+    at: { x: at.x, z: at.z },
     x0: span?.x0 ?? at.x - half,
     y0: at.y,
     // Seated: its desk's back edge 0.56 m behind the chair, its chair's
@@ -642,7 +646,15 @@ export function islesTargets(input: {
           // At the desk, before its chair, as an agent's name plate.
           x: island.x + spot.x,
           y: spot.y + 0.15,
-          z: island.z + spot.z + Math.sin(spot.face) * 0.39,
+          // An office opened stretches its floor out: told at its plan's scale.
+          z:
+            island.z +
+            spot.z +
+            Math.sin(spot.face) *
+              0.39 *
+              (plot.kind === "tower"
+                ? TOWER_DEPTH / islesOfficePlan(plot).d
+                : 1),
           radius: 3,
           priority: PRIORITY.desk,
           plot: plot.key,

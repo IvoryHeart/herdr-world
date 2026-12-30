@@ -177,6 +177,10 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       fly: () => undefined,
       movePlace: () => undefined,
       settlePlace: () => undefined,
+      settleGround: () => undefined,
+      seeOnGround: () => undefined,
+      setCampuses: () => undefined,
+      makeRoom: () => undefined,
     };
     let lens: Lens = "attention";
     /** The one key listener with the World view's ports, as IslesLayer has them. */
@@ -192,6 +196,10 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         hides: () => false,
         enter: () => {},
         setFocused: (key) => calls.push(`focused ${key}`),
+        shows: () => {
+          if (placeOpen) calls.push("leave");
+          return false;
+        },
         placeOpen,
         leavePlace: () => calls.push("leave"),
         openPlace: (one) => calls.push(`open ${one.key}`),

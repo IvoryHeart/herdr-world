@@ -15,6 +15,8 @@ import {
 import { islandGrass } from "./islesGround";
 import type { IslesHaloMaterial } from "./islesHalos";
 import { createIslesOpenMaterials } from "./islesOpen";
+import { createIslesRoom } from "./islesRoom";
+import type { RoomOpening } from "../spatial/makeRoom";
 
 type Entry = {
   mesh: Mesh;
@@ -49,6 +51,11 @@ export class IslesIslands {
     typeof createIslesOpenMaterials<MeshStandardMaterial>
   >;
 
+  /** Slides everything apart for a building opened in place (islesRoom.ts). */
+  private readonly room = createIslesRoom();
+  /** How far things stood from their places when bounds were last widened. */
+  private widened = 0;
+
   constructor(
     private readonly parent: Object3D,
     material: MeshStandardMaterial,
@@ -63,7 +70,35 @@ export class IslesIslands {
       material,
       glowMaterial,
       roofMaterial,
+      this.room,
     );
+    this.room.moving(grassMaterial, true);
+    this.room.moving(halos.material);
+  }
+
+  /** Makes room for the buildings opening; true when a frame must show it. */
+  makeRoom(openings: readonly RoomOpening[]) {
+    const changed = this.room.set(openings);
+    if (this.room.reach !== this.widened)
+      for (const entry of this.entries.values()) this.widen(entry);
+    this.widened = this.room.reach;
+    return changed;
+  }
+
+  /** What culls by its bounds may stand this much further out now. */
+  private widen(entry: Entry) {
+    for (const drawn of [
+      entry.mesh,
+      entry.grass,
+      entry.halos,
+      entry.roof,
+      entry.glow,
+    ]) {
+      const sphere = drawn?.geometry.boundingSphere;
+      if (!sphere) continue;
+      const own = (drawn.geometry.userData.radius ??= sphere.radius) as number;
+      sphere.radius = own + this.room.reach;
+    }
   }
 
   /**
@@ -125,6 +160,7 @@ export class IslesIslands {
       this.setRoof(entry, island, roof);
       this.setGlow(entry, island, glow);
     }
+    if (this.widened) this.widen(entry);
     entry.mesh.position.set(island.x, 0, island.z);
     entry.mesh.visible = shown;
     entry.grass.position.copy(entry.mesh.position);
@@ -167,6 +203,7 @@ export class IslesIslands {
     for (const entry of this.entries.values()) this.free(entry);
     this.entries.clear();
     this.opening.dispose();
+    this.room.dispose();
   }
 
   private free(entry: Entry) {
@@ -219,6 +256,7 @@ export class IslesIslands {
       entry.roof = new Mesh(geometry, this.roofMaterial);
       entry.roof.name = `isles-roofs:${island.key}`;
       entry.roof.castShadow = true;
+      entry.roof.customDepthMaterial = this.room.depth;
       this.parent.add(entry.roof);
     }
   }

@@ -121,8 +121,7 @@ export function islesLensDrawing(
           x: island.x + plot.x,
           z: island.z + plot.z,
           base:
-            ISLES_FLOOR +
-            (plot.kind === "tower" ? plot.floors * TOWER_STOREY : HOUSE_HEIGHT),
+            ISLES_FLOOR + (plot.kind === "tower" ? TOWER_STOREY : HOUSE_HEIGHT),
           height,
           swatch: mark.swatch,
         });
