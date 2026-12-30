@@ -1,7 +1,12 @@
 import { Check } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { clock } from "../clock";
-import { type Pairing, signInClient, type SignInClient } from "../signIn";
+import {
+  type Pairing,
+  reachesOverNetwork,
+  signInClient,
+  type SignInClient,
+} from "../signIn";
 import { networkAccessControl } from "../world/networkAccessControl";
 import "./SignIn.css";
 
@@ -59,31 +64,54 @@ function NetworkSwitch() {
   const network = usePublishedNetworkAccess();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Turning it off from a phone cuts that phone off: ask first.
+  const [askingOff, setAskingOff] = useState(false);
   if (!network?.offered) return null;
+  const apply = (on: boolean) => {
+    setAskingOff(false);
+    setBusy(true);
+    setError("");
+    void networkAccessControl
+      .set(on)
+      .then((problem) => setError(problem ?? ""))
+      .finally(() => setBusy(false));
+  };
   return (
     <div className="sign-in-network">
       <label>
         <input
           type="checkbox"
           role="switch"
-          checked={network.on}
-          disabled={busy}
+          checked={network.on && !askingOff}
+          disabled={busy || askingOff}
           onChange={(event) => {
             const on = event.target.checked;
-            setBusy(true);
-            setError("");
-            void networkAccessControl
-              .set(on)
-              .then((problem) => setError(problem ?? ""))
-              .finally(() => setBusy(false));
+            if (!on && reachesOverNetwork(location.hostname))
+              setAskingOff(true);
+            else apply(on);
           }}
         />
         <span>Let devices on my network connect</span>
       </label>
-      <p className="sign-in-muted">
-        Anyone on this network can then see the sign-in page. Use it at home,
-        not on public Wi-Fi.
-      </p>
+      {askingOff ? (
+        <div role="alert" className="sign-in-network-warning">
+          <p>
+            This device seems to reach World over your network. Turning this off
+            disconnects it now; turn it back on from the computer running World.
+          </p>
+          <button type="button" onClick={() => apply(false)}>
+            Turn off
+          </button>
+          <button type="button" onClick={() => setAskingOff(false)}>
+            Keep on
+          </button>
+        </div>
+      ) : (
+        <p className="sign-in-muted">
+          Anyone on this network can then see the sign-in page. Use it at home,
+          not on public Wi-Fi.
+        </p>
+      )}
       {error ? <p role="alert">{error}</p> : null}
     </div>
   );

@@ -245,8 +245,45 @@ describe("request authentication boundaries", () => {
     expect(handlers.isAuthed(proxiedRequest)).toBe(true);
   });
 
+  test("sets Secure behind an https public origin, only for requests under its host", async () => {
+    const handlers = createAuthHandlers({
+      sessionSecret: "a".repeat(64),
+      password: "test-login-secret",
+      publicOrigin: "https://world.example",
+    });
+    const login = (host: string) =>
+      handlers.handleLogin(
+        new Request(`http://127.0.0.1:8790/api/login`, {
+          method: "POST",
+          headers: { host, "content-type": "application/json" },
+          body: JSON.stringify({ password: "test-login-secret" }),
+        }),
+        "127.0.0.1",
+      );
+    const proxied = (await login("world.example")).headers.get("set-cookie")!;
+    expect(proxied).toContain("HttpOnly; SameSite=Lax");
+    expect(proxied).toContain("; Secure");
+    // The same World on its own plain loopback address keeps working.
+    const local = (await login("127.0.0.1:8790")).headers.get("set-cookie")!;
+    expect(local).not.toContain("; Secure");
+    const plain = createAuthHandlers({
+      sessionSecret: "a".repeat(64),
+      password: "test-login-secret",
+      publicOrigin: "http://world.example",
+    });
+    const response = await plain.handleLogin(
+      new Request("http://127.0.0.1:8790/api/login", {
+        method: "POST",
+        headers: { host: "world.example", "content-type": "application/json" },
+        body: JSON.stringify({ password: "test-login-secret" }),
+      }),
+      "127.0.0.1",
+    );
+    expect(response.headers.get("set-cookie")).not.toContain("; Secure");
+  });
+
   test.each([false, true])(
-    "sets Secure for both login paths only with native TLS (%s)",
+    "sets Secure for both login paths with native TLS (%s)",
     async (secureCookies) => {
       const handlers = createAuthHandlers({
         sessionSecret: "a".repeat(64),

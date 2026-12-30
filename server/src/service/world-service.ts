@@ -934,6 +934,8 @@ async function compose(
     },
     /** For a dying process: release the data folder without draining. */
     releaseDataFolder,
+    /** A one-time sign-in secret, for the browser `--open` starts. */
+    openLink: (): string => signIns.openLink().secret,
   };
 
   async function startConnections() {

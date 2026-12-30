@@ -105,6 +105,12 @@ and the browser that made the change continues on a new session. The
 generated token remains a recovery key. Open World and IDE connections are
 re-checked on each message, so a signed-out or expired device loses them too.
 Sign-in requests from another site are refused before any try is counted.
+If World starts with a different session key (for example, a temporary one
+while the keychain is locked), devices of the earlier key cannot sign in but
+are kept, paused; they sign in again once that key returns, and are dropped
+when they would have expired or when every device is signed out. Behind an
+HTTPS reverse proxy configured with `--public-origin https://…`, session
+cookies under that host are Secure.
 
 `HERDR_WORLD_PIN` optionally enables a 6–12 digit convenience login for trusted
 private networks or VPNs. It does not replace the password or generated token.

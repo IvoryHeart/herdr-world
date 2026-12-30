@@ -152,6 +152,18 @@
   min-height: 0;
 }
 
+.sign-in-network-warning {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.sign-in-network-warning p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .sign-in-history ul {
   display: grid;
   gap: 4px;

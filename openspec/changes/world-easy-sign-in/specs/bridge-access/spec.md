@@ -15,6 +15,7 @@ wrong codes SHALL be throttled per client and globally.
   another browser; with no screen, World's address and a 6-digit code are
   printed instead
 
+
 #### Scenario: Pairing a phone
 
 - **WHEN** a signed-in device shows Add a device and a phone scans the QR code
@@ -39,6 +40,26 @@ wrong codes SHALL be throttled per client and globally.
 - **WHEN** a link or code is used after two minutes or a second time
 - **THEN** World refuses it and records the refusal
 
+### Requirement: Links and codes with a PIN and at start
+
+A World with a configured PIN SHALL still accept links and codes; its sign-in
+page SHALL ask for the PIN first, with the code and password one tap away.
+Starting World with `--open` SHALL open a one-time link, never a URL carrying
+the generated token.
+
+#### Scenario: A World with a PIN
+
+- **WHEN** `HERDR_WORLD_PIN` is set and a person uses `herdr-world open`, a QR
+  code or a 6-digit code
+- **THEN** the browser is signed in as with no PIN, and the sign-in page also
+  accepts the PIN
+
+#### Scenario: Opening the browser at start
+
+- **WHEN** World starts with `--open`
+- **THEN** the browser opens a one-time link that signs it in once, and the
+  generated token appears in no address
+
 ### Requirement: Signed-in device list
 
 World SHALL keep one record per signed-in device holding only a digest of that
@@ -59,6 +80,15 @@ history.
 
 - **WHEN** the configured password or generated token changes
 - **THEN** every listed device is signed out
+
+#### Scenario: Temporary session key
+
+- **WHEN** World starts with a different session key, for example a stand-in
+  while the keychain is locked, and later starts with the earlier key again
+- **THEN** devices of the earlier key cannot sign in meanwhile but are kept,
+  paused, and sign in again once their key returns; paused devices still
+  expire, at most four earlier keys are kept, and signing every device out or
+  changing the password drops them
 
 #### Scenario: Upgrade with earlier sessions
 
@@ -121,6 +151,23 @@ close them. The switch SHALL persist across restarts.
 - **WHEN** the switch is on and a person shows Add a device
 - **THEN** the QR code and address use a network address the phone can reach
 
+### Requirement: Network switch guidance
+
+Turning the switch off from a page reached over the network SHALL first warn
+that this disconnects that device. With a host configured, `herdr-world pair`
+SHALL say that the host setting decides who can connect and how to change it.
+
+#### Scenario: Turning it off from a phone
+
+- **WHEN** a person on a phone turns the switch off
+- **THEN** World asks first and changes nothing until the person confirms
+
+#### Scenario: Pairing with a configured host
+
+- **WHEN** World was started with a loopback host and `herdr-world pair` finds
+  no address another device can reach
+- **THEN** it names the host setting and how to start World for the network
+
 ### Requirement: The network switch is a World setting
 
 The switch's state SHALL be published in the World snapshot and SHALL change
@@ -149,3 +196,15 @@ signed-in browser.
   device action
 - **THEN** World refuses it without spending a code or password try, signing
   a browser in, or changing a device
+
+### Requirement: Secure cookies behind an HTTPS proxy
+
+With an `https://` public origin, session cookies for requests under that
+origin's host SHALL be Secure, also when World itself listens on plain HTTP.
+
+#### Scenario: Tailscale Serve in front of World
+
+- **WHEN** World runs with `--public-origin https://world.example` behind a
+  proxy and a browser signs in through it
+- **THEN** its session cookie is Secure, and loopback requests keep working
+  without it

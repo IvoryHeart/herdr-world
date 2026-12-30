@@ -9,3 +9,4 @@
 - [x] 1.6 `herdr-world open` and `herdr-world pair`; installer ends with `open`; `server/src/cli/sign-in.test.ts`, `scripts/install-herdr-world.test.ts`.
 - [x] 1.7 Settings: Add a device, Devices, Password and the network switch; two browsers pair and sign out in `server/src/service/sign-in.quick.browser.test.ts`.
 - [x] 1.8 Storage catalog row, capability notes, README and deployment guide.
+- [x] 1.10 Test fixes: PIN Worlds accept links and codes (`server/src/http/sign-in-page.test.ts`), devices of a stand-in session key pause and return, Secure cookies behind an `https://` public origin (`server/src/http/auth.test.ts`), `--open` opens a one-time link, `pair` names the host setting, the switch warns before cutting off a network page, history shows the time; tutorial updated.
