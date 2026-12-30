@@ -356,6 +356,8 @@ export type HostLifecycle = {
   runtime?: "herdr-core";
   retry_at?: number;
   error?: { message: string };
+  /** Why World's last read of a connected host failed (#1919). */
+  snapshot_error?: unknown;
 };
 
 /** What World may do on a host now, from its connection's lifecycle. */
@@ -378,7 +380,12 @@ export function hostAuthority(host: HostLifecycle): WorldHostAuthority {
   if (!ready) {
     // One published connection state for every view (#1869): when World
     // tries again, why it is down, and that Reconnect can try it now.
-    const reason = host.error?.message.trim();
+    // A connected runtime whose read failed says so too (#1919).
+    const reason =
+      host.error?.message.trim() ||
+      (typeof host.snapshot_error === "string" && host.state === "ready"
+        ? `World could not read it: ${host.snapshot_error.trim()}`
+        : undefined);
     return {
       state,
       ...(state === "reconnecting" && host.retry_at !== undefined

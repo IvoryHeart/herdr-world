@@ -87,6 +87,7 @@ export function serviceHerdrSockets(
       runtime.platform,
       runtime.appDataDir,
       runtime.homeDir,
+      { XDG_CONFIG_HOME: env.XDG_CONFIG_HOME ?? runtime.env.XDG_CONFIG_HOME },
     ),
   });
 }

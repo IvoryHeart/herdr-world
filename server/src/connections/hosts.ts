@@ -15,6 +15,7 @@ import type {
   HostTarget,
   HostDiscoveryRecord,
   HostProfile,
+  WorldHost,
 } from "../../../shared/hosts";
 
 export function hostId(target: HostTarget): string {
@@ -27,13 +28,41 @@ export function runtimeKind(profile: ConnectionProfile): string {
   return isCoreProfile(profile) ? "herdr-core" : "herdr";
 }
 
+/** The name a host has until the user names it. */
+export function defaultHostLabel(target: HostTarget): string {
+  return target.type === "local"
+    ? "This computer"
+    : String(target.ssh_destination).slice(0, 80);
+}
+
+/**
+ * The names hosts go by, by each runtime connection on them: what every
+ * view calls such a machine (shared/hostGrouping.ts). A remote host goes by
+ * its catalogue name, the SSH destination until the user names it, never by
+ * a runtime's own label ("Herdr TUI"); this computer keeps its runtimes'
+ * name until the user names it.
+ */
+export function hostNames(
+  hosts: readonly Pick<
+    WorldHost,
+    "label" | "connection_ids" | keyof HostTarget
+  >[],
+): Map<string, string> {
+  return new Map(
+    hosts
+      .filter(
+        (host) =>
+          host.label &&
+          (host.type === "ssh" || host.label !== defaultHostLabel(host)),
+      )
+      .flatMap((host) => host.connection_ids.map((id) => [id, host.label])),
+  );
+}
+
 export function hostForProfile(profile: ConnectionProfile): HostProfile {
   return {
     id: hostId(profile),
-    label:
-      profile.type === "local"
-        ? "This computer"
-        : profile.ssh_destination!.slice(0, 80),
+    label: defaultHostLabel(profile),
     type: profile.type,
     ...(profile.type === "ssh"
       ? { ssh_destination: profile.ssh_destination }
