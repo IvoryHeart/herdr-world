@@ -10,7 +10,7 @@ import type { IdeInstance } from "./ideClient";
 let shown: string | null = null;
 
 /** Called by the Code view with the project it displays, fallback included. */
-export function showCodeProject(key: string | null) {
+function showCodeProject(key: string | null) {
   shown = key;
 }
 
