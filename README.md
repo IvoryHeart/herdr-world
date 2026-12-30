@@ -37,7 +37,9 @@ its own connection identity for safe operations.
   `you@host.example`. Select **Windows** for a Windows SSH host.
 
 World's verified current Herdr TUI range is **0.9.0–0.9.5**; its verified
-core baseline is **herdr-core 0.1.22**. For older/newer versions, platform limits
+core baseline is **herdr-core 0.1.22**. Installing herdr-core from World fetches
+the newest core release (0.1.23 when World 0.4.1 shipped), which World supports
+too. For older/newer versions, platform limits
 and each capability, see the [runtime support table](openspec/specs/herdr-core-runtime/notes.md#runtime-support).
 Connection and retry never install or start herdr-core.
 

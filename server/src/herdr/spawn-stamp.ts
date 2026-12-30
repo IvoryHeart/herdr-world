@@ -48,7 +48,8 @@ export type SpawnStampCommandDeps = {
 function usage(message: string): never {
   throw new Error(message);
 }
-function help() {
+/** `herdr-world stamp --help`, also `help stamp`. */
+export function stampHelp() {
   return `Usage: herdr-world stamp CHILD_PANE PARENT_PANE [--session NAME] [--ssh-host DESTINATION]
 
 Records on CHILD_PANE that PARENT_PANE spawned it, as Herdr pane metadata
@@ -102,7 +103,7 @@ export async function stampSpawn(
 }
 
 function parse(args: string[]): Command | null {
-  if (!args.length || args[0] === "--help" || args[0] === "-h") return null;
+  if (args[0] === "--help" || args[0] === "-h") return null;
   const panes: string[] = [];
   const transportArgs: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
@@ -190,11 +191,11 @@ export async function runSpawnStampCommand(
     command = parse(args.slice(1));
   } catch (cause) {
     error(`stamp: ${(cause as Error).message}`);
-    error(help());
+    error(stampHelp());
     return 2;
   }
   if (!command) {
-    log(help());
+    log(stampHelp());
     return 0;
   }
   if (

@@ -97,8 +97,15 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
     "actions": [
       "setup",
       "status",
+      "upgrade",
     ],
-    "flags": undefined,
+    "flags": [
+      "--install",
+      "--only-if-missing",
+      "--no-integrations",
+      "--no-plugin",
+      "--json",
+    ],
     "name": "herdr",
     "summary": "install, start and check the local Herdr server",
   },
@@ -200,6 +207,7 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
       "--herdr-path",
       "--session",
       "--local",
+      "--core",
     ],
     "name": "connections",
     "summary": "list hosts, discover runtimes and edit connections",
@@ -245,6 +253,7 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
     "flags": [
       "--check",
       "--json",
+      "--finish-install",
     ],
     "name": "update",
     "summary": "update herdr-world to the latest release",
@@ -632,7 +641,11 @@ exports[`every command retains its full help bytes and help-topic route 3`] = `
 
 exports[`every command retains its full help bytes and help-topic route 4`] = `
 [
-  "UnVuIGBoZXJkci13b3JsZCBzdGFtcCAtLWhlbHBgLg==",
+  "VXNhZ2U6IGhlcmRyLXdvcmxkIHN0YW1wIENISUxEX1BBTkUgUEFSRU5UX1BBTkUgWy0tc2Vzc2lvbiBOQU1FXSBbLS1zc2gtaG9z",
+  "dCBERVNUSU5BVElPTl0KClJlY29yZHMgb24gQ0hJTERfUEFORSB0aGF0IFBBUkVOVF9QQU5FIHNwYXduZWQgaXQsIGFzIEhlcmRy",
+  "IHBhbmUgbWV0YWRhdGEKKHNwYXduZWRfYnkgYW5kIHNwYXduZWRfYnlfdGVybWluYWwpLiBXb3JsZCB0aGVuIGdyb3VwcyB0aGUg",
+  "dHdvLgoKSW5zaWRlIGEgaGVyZHItY29yZSB0ZXJtaW5hbCwgQ0hJTEQgYW5kIFBBUkVOVCBhcmUgdGhhdCBjb3JlJ3MgdGVybWlu",
+  "YWxzCih0Nyk6IHRoZSBzdGFtcCBpcyBhIGRpc3BsYXkgbGFiZWwgb24gdGhlIGNoaWxkLCBuZXZlciBhIG5hdGl2ZSBwYXJlbnQu",
 ]
 `;
 
@@ -838,7 +851,11 @@ exports[`every command retains its full help bytes and help-topic route 14`] = `
   "d29ybGQgcm9sbGJhY2sKClRoZSB1cGRhdGUgY29tbWFuZCBhbmQgaW5zdGFsbGVyIGtlZXAgdGhlIHJlcGxhY2VkIGV4ZWN1dGFi",
   "bGUgYXMKaGVyZHItd29ybGQucHJldmlvdXMuIFJvbGxiYWNrIHN3YXBzIHRoZSB0d28gZmlsZXMsIHNvIHJ1bm5pbmcgaXQgYWdh",
   "aW4gdW5kb2VzIHRoZQpyb2xsYmFjay4gQSBydW5uaW5nIG1hbmFnZWQgc2VydmljZSB0aGF0IHVzZXMgdGhpcyBleGVjdXRhYmxl",
-  "IGlzIHJlc3RhcnRlZC4K",
+  "IGlzIHJlc3RhcnRlZC4KClJvbGxiYWNrIHJlZnVzZXMsIGNoYW5naW5nIG5vdGhpbmcsIHdoZW4gV29ybGQncyBkYXRhIGhhcyBh",
+  "IG5ld2VyIHNjaGVtYSB0aGFuCnRoZSBwcmV2aW91cyBleGVjdXRhYmxlIGNhbiByZWFkOiBhbiBvbGRlciBXb3JsZCB3b3VsZCBu",
+  "b3Qgc3RhcnQgb24gaXQuIFRoZQpyZWZ1c2FsIG5hbWVzIHRoZSBzbmFwc2hvdCBXb3JsZCBrZXB0IHdoZW4gaXQgdXBncmFkZWQg",
+  "dGhlIGRhdGE7IHJlc3RvcmluZyBpdAp3aXRoIHRoZSBzZXJ2aWNlIHN0b3BwZWQgbG9zZXMgY2hhbmdlcyBtYWRlIHNpbmNlIHRo",
+  "YXQgdXBncmFkZS4K",
 ]
 `;
 

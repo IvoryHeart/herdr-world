@@ -346,7 +346,7 @@ const ls = () => said({ ok: true, result: demoWorld(now) });
 test("the Office repeats World's count, order, names and hosts", () => {
   const view = office.office(demoWorld(NOW));
   // One of the four at work also waits for an answer: she counts in both.
-  expect([view.needsYou, view.working, view.finished]).toEqual([3, 4, 3]);
+  expect([view.needsYou, view.working, view.finished]).toEqual([5, 4, 3]);
   expect(view.hosts.map((host: any) => host.name)).toEqual([
     "laptop",
     "studio",
@@ -359,9 +359,102 @@ test("the Office repeats World's count, order, names and hosts", () => {
     ["done", "Fern"],
   ]);
   // The Post office has the same people: World's queue, then questions.
-  const names = (rows: any[]) => rows.map((one) => one.agent.name);
-  expect(names(view.letters)).toEqual(["Rowan", "Aspen", "Hazel"]);
+  const names = (rows: any[]) => rows.map((one) => one.agent?.name ?? null);
+  expect(names(view.letters)).toEqual([
+    "Rowan",
+    "Aspen",
+    null,
+    "dev server",
+    "Hazel",
+  ]);
   expect(names(view.parcels)).toEqual(["Maple", "Fern", "Willow"]);
+});
+
+test("every question World counts is a letter, also one from a plain terminal", () => {
+  const world: any = demoWorld(NOW);
+  const view = office.office(world);
+  // As many letters as World counts, each question with its age.
+  expect(view.letters).toHaveLength(world.needs_you);
+  expect(
+    view.letters
+      .filter((one: any) => one.kind === "ask")
+      .map((one: any) => [one.askId, (NOW - one.at) / 60_000]),
+  ).toEqual([
+    ["ask-demo-1", 40],
+    ["ask-demo-2", 12],
+    ["ask-demo-3", 7],
+  ]);
+  // The terminal that asked is marked, and its building counts it with the
+  // blocked agent and the agent's question.
+  const [laptop, studio] = view.hosts;
+  const shells = laptop.rooms.flatMap((room: any) => room.shells);
+  expect(shells.map((one: any) => [one.name, one.asks])).toEqual([
+    ["dev server", true],
+    ["tests", false],
+  ]);
+  expect([laptop.needs, studio.needs]).toEqual([3, 1]);
+  expect(laptop.rooms.map((room: any) => [room.name, room.needs])).toEqual([
+    ["garden-planner", 2],
+    ["recipe-box", 1],
+    ["notes", 0],
+  ]);
+  // A World before it listed its questions: its agents' marks stand for them.
+  delete world.asks;
+  const before = office.office(world);
+  expect(
+    before.letters.map((one: any) => [one.kind, one.agent.name, one.at]),
+  ).toEqual([
+    ["blocked", "Rowan", NOW - 4 * 60_000],
+    ["blocked", "Aspen", NOW - 2 * 60_000],
+    ["ask", "Hazel", null],
+  ]);
+});
+
+test("badges show World's counts: two questions from one terminal count twice", async () => {
+  // A second question from the dev server, in the room where Rowan is
+  // blocked: World counts the room 3 and the laptop 4 (shared/needsYou.ts).
+  const world: any = demoWorld(NOW);
+  world.asks.push({
+    ask_id: "ask-demo-4",
+    at: NOW - 3 * 60_000,
+    connection_id: "demo",
+    pane_id: "d6",
+  });
+  world.needs_you = 6;
+  world.groups[0].runtimes[0].workspaces[0].needs_you = 3;
+  world.town.buildings[0].needs_you = 4;
+  const view = office.office(world);
+  expect(view.letters).toHaveLength(6);
+  expect(view.hosts[0].rooms[0].needs).toBe(3);
+  fresh("office", async (_program, args) =>
+    args[0] === "ls" ? said({ ok: true, result: world }) : said({}),
+  );
+  const floor = await block("office");
+  expect(floor.text()).toContain("!3");
+  feeds.show("town");
+  expect((await block("town")).text()).toContain("!4");
+});
+
+test("the Post office shows every question with its age, and opens it", async () => {
+  const calls: string[][] = [];
+  fresh("post", async (_program, args) => {
+    calls.push(args);
+    return args[0] === "ls" ? ls() : said({});
+  });
+  const { click, text } = await block("post");
+  expect(text()).toContain("5 things for you");
+  // A plain terminal's question, and one World placed on no terminal here.
+  expect(text()).toContain("dev server");
+  expect(text()).toContain("A question for you");
+  for (const age of ["\n40m", "· 12m", "· 7m"]) expect(text()).toContain(age);
+  await click("letter-ask-demo-1");
+  expect(calls.at(-1)).toEqual([
+    "open",
+    "question",
+    "ask-demo-1",
+    "--print",
+    "--json",
+  ]);
 });
 
 test("people, carpets and roofs are the ones World published, else Town's", () => {
@@ -1371,6 +1464,24 @@ test("a chosen World is never swapped for another", async () => {
   expect(town.text()).toContain("laptop");
 });
 
+test("a chosen machine that Herdr no longer has still leads back to this computer's World", async () => {
+  // The machine was removed (`hc machine rm`): only this computer is left.
+  fresh("town", async (_program, _args, on) => {
+    if (on) throw new Error(`no machine ${on}`);
+    return ls();
+  });
+  app.layout.children[0].content.props.world = "desk";
+  const town = await block("town");
+  expect(town.text()).toContain("The World you chose cannot be reached");
+  expect(town.text()).toContain("Use this computer's World");
+  await town.click("elsewhere");
+  expect(app.layout.children[0].content.props).toEqual({
+    role: "sign",
+    world: "",
+  });
+  expect(town.text()).toContain("laptop");
+});
+
 test("the sign can name another World program, and then only that one runs", async () => {
   const ran = new Set<string>();
   fresh("town", async (program) => {
@@ -1393,6 +1504,108 @@ test("a stopped World is started only by the person's click", async () => {
   expect(calls.some((args) => args[0] === "service")).toBe(false);
   await click("start");
   expect(calls).toContainEqual(["service", "restart"]);
+});
+
+test("a World that stops leaves every building as it last was, marked old", async () => {
+  const calls: string[][] = [];
+  let stopped = false;
+  fresh("office", async (_program, args) => {
+    calls.push(args);
+    if (args[0] === "--version") return said("0.4.1");
+    if (stopped && args[0] !== "service")
+      return said({ ok: false, code: "unavailable", error: "not reachable" });
+    if (args[0] === "service") stopped = false;
+    return said(demoReply(args, now));
+  });
+  const floor = await block("office");
+  const hall = await block("center");
+  expect(floor.text()).toContain("garden-planner");
+  expect(hall.text()).not.toContain("stopped answering");
+  stopped = true;
+  // Each look past a read finds World stopped; the last view stays.
+  for (const after of [11_000, 22_000, 33_000, 95_000]) {
+    now = NOW + after;
+    await floor.tick();
+    await hall.tick();
+    expect(floor.text()).toContain("garden-planner");
+    expect(floor.text()).not.toContain("World is not running");
+    // City hall reads its numbers less often; the town's read marks them old.
+    expect(hall.text()).toContain("World stopped answering");
+  }
+  expect(floor.text()).not.toContain("now ago");
+  expect(floor.text()).toContain("World stopped answering 1m ago");
+  // Its strip starts World again, and the next answer clears it.
+  await floor.click("strip");
+  expect(calls).toContainEqual(["service", "restart"]);
+  await floor.tick();
+  expect(floor.text()).not.toContain("stopped answering");
+});
+
+test("an open desk's plate says World is not answering when it never did", async () => {
+  fresh("office", async () =>
+    said({ ok: false, code: "unavailable", error: "not reachable" }),
+  );
+  app.terminals = [{ address: "d1" }];
+  await block("office");
+  const plate = await block("plate", { terminal: "d1" });
+  expect(plate.text()).toContain("World is not answering");
+  expect(plate.text()).not.toContain("does not list");
+});
+
+test("rooms of a runtime World cannot reach are marked, and a desk that ends says so", async () => {
+  // The Herdr TUI stopped while the core beside it runs: World keeps its
+  // rooms as last seen, and says its runtime is not current.
+  const world: any = demoWorld(NOW);
+  const tui = structuredClone(world.groups[0].runtimes[0]);
+  Object.assign(tui, {
+    connection_id: "demo-tui",
+    runtime: "herdr",
+    current: false,
+  });
+  tui.workspaces = [structuredClone(tui.workspaces[0])];
+  tui.workspaces[0].workspace_id = "tui-room";
+  world.groups[0].runtimes.push(tui);
+  world.town.buildings[0].connection_ids.push("demo-tui");
+  world.town.buildings[0].unreachable_rooms = 1;
+  const [laptop] = office.office(world).hosts;
+  expect([laptop.live, laptop.away]).toEqual([true, 1]);
+  fresh("office", async (_program, args) =>
+    args[0] === "ls" ? said({ ok: true, result: world }) : said({}),
+  );
+  const floor = await block("office");
+  expect(floor.text()).toContain("in 4 rooms; 1 not reachable");
+  expect(floor.text()).toContain("not reachable");
+  feeds.show("town");
+  expect((await block("town")).text()).toContain(", 1 not reachable");
+  // Its open desk's viewer ends with it: the desk goes with a word.
+  app.terminals = [{ address: "d1" }, { address: "d6" }];
+  const sign = await block("sign");
+  app.layout = office.withDesks(app.layout, ["d1"]);
+  app.told = [];
+  await sign.tick();
+  expect(app.told).toEqual([]);
+  app.terminals = [{ address: "d6" }];
+  await sign.tick();
+  expect(office.openDesks(app.layout)).toEqual([]);
+  expect(app.told.join()).toContain("Its terminal ended");
+});
+
+test("reception's carpet ends inside a narrow Office, and still shows someone", async () => {
+  const { carpetFor } = await load("office.js");
+  // 900 by 640 with four desks open leaves the floor about 280 px wide.
+  for (const width of [200, 280, 400, 520, 700, 1200, 1600])
+    for (const queued of [0, 1, 2, 3, 9]) {
+      const { left, room, shown } = carpetFor(width, queued);
+      expect(left).toBeGreaterThanOrEqual(14);
+      expect(left + room).toBeLessThanOrEqual(width - 14);
+      // A visitor is 84 px; the frame 26 px, and "+N" 36 px more.
+      const rest = queued > shown ? 36 : 0;
+      expect(shown * 84 + 26 + rest).toBeLessThanOrEqual(room);
+      expect(shown).toBeLessThanOrEqual(queued);
+      if (queued) expect(shown).toBeGreaterThan(0);
+    }
+  // A wide floor keeps the carpet right of the counter, with everyone on it.
+  expect(carpetFor(1200, 3)).toMatchObject({ left: 232, shown: 3 });
 });
 
 test("a building whose command this World lacks says so, and the rest stay", async () => {

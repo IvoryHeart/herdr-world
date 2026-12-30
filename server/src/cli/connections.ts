@@ -3,6 +3,7 @@ import {
   type StartupLocalProfile,
   testConnectionProfile,
 } from "../connections/profile-service";
+import { testCoreConnectionProfile } from "../herdr-core/transport";
 import {
   CONNECTION_PROFILE_FILE_VERSION,
   type ConnectionProfile,
@@ -54,6 +55,8 @@ import {
 export interface ConnectionsDependencies {
   probe?: ListenerProbe;
   test?: typeof testConnectionProfile;
+  /** herdr-core connections: endpoint and `hello` only. */
+  testCore?: typeof testCoreConnectionProfile;
   apply?: typeof applyLiveConnectionChange;
   /** Whether this computer has the Herdr TUI; `herdr status`'s detection. */
   herdrInstalled?: (implicit: StartupLocalProfile) => Promise<boolean>;
@@ -277,6 +280,7 @@ export function createConnectionsCommand(
 ): CliCommand {
   const probe = dependencies.probe ?? probeListener;
   const test = dependencies.test ?? testConnectionProfile;
+  const testCore = dependencies.testCore ?? testCoreConnectionProfile;
   const herdrInstalled =
     dependencies.herdrInstalled ??
     (async (implicit: StartupLocalProfile) =>
@@ -312,6 +316,7 @@ export function createConnectionsCommand(
       "--herdr-path",
       "--session",
       "--local",
+      "--core",
     ],
     help: connectionsHelp,
     async run(args, context) {
@@ -527,21 +532,21 @@ export function createConnectionsCommand(
           const results = await Promise.all(
             selected.map(async (profile) => {
               try {
-                if (isCoreProfile(profile))
-                  throw new Error(
-                    `herdr-core connections are not tested here; run connections reconnect ${profile.id} to try it now`,
-                  );
-                const result = await test(profile);
+                const core = isCoreProfile(profile);
+                const result = core
+                  ? await testCore(profile)
+                  : await test(profile);
                 return {
                   id: profile.id,
-                  ok: true,
+                  ok: true as const,
+                  ...(core ? { runtime: "herdr-core" } : {}),
                   version: result.version,
                   protocol: result.protocol,
                 };
               } catch (error) {
                 return {
                   id: profile.id,
-                  ok: false,
+                  ok: false as const,
                   error: (error as Error).message,
                 };
               }
@@ -552,7 +557,7 @@ export function createConnectionsCommand(
             for (const result of results) {
               context.log(
                 result.ok
-                  ? `ok    ${result.id}  Herdr ${result.version ?? "(unknown version)"}, protocol ${result.protocol}`
+                  ? `ok    ${result.id}  ${result.runtime ?? "Herdr"} ${result.version ?? "(unknown version)"}, protocol ${result.protocol}`
                   : `fail  ${result.id}  ${result.error}`,
               );
             }

@@ -164,7 +164,7 @@ export type WorldCliDeps = {
 /* ---------- Identity ---------- */
 /* ---------- Targets ---------- */
 type Topology = {
-  host: CliHost;
+  host: Pick<CliHost, "connection_id" | "generation">;
   workspaces: Record<string, unknown>[];
   tabs: Record<string, unknown>[];
   panes: Record<string, unknown>[];
@@ -525,12 +525,16 @@ export function createWorldCli(
     host: CliHost | undefined,
     params: Record<string, unknown>,
   ): Promise<Topology> => {
-    const hosts = deps.hosts();
+    // Herdr hosts and current herdr-core hosts: World commands write both.
+    const live = (): Topology["host"][] => [
+      ...deps.hosts(),
+      ...(deps.core?.()?.hosts() ?? []).filter((core) => core.isCurrent()),
+    ];
     const wanted =
       typeof params.connection === "string" && params.connection
         ? params.connection
         : (host?.connection_id ?? deps.defaultConnectionId());
-    const chosen = hosts.find((entry) => entry.connection_id === wanted);
+    const chosen = live().find((entry) => entry.connection_id === wanted);
     if (!chosen)
       throw new CliError(
         "unavailable",
@@ -544,13 +548,11 @@ export function createWorldCli(
       snapshot.stale ||
       !snapshot.actionable ||
       snapshot.snapshot_generation !== chosen.generation ||
-      !deps
-        .hosts()
-        .some(
-          (host) =>
-            host.connection_id === chosen.connection_id &&
-            host.generation === chosen.generation,
-        )
+      !live().some(
+        (host) =>
+          host.connection_id === chosen.connection_id &&
+          host.generation === chosen.generation,
+      )
     )
       throw new CliError(
         "unavailable",

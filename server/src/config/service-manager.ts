@@ -83,7 +83,10 @@ export interface ServiceCommandDependencies {
    * stdout to log files. Defaults to whether stdout is a TTY.
    */
   interactive?: boolean;
+  /** Throws on a port another program holds: systemd binds after install. */
+  checkListener?: ListenerCheck;
 }
+type ListenerCheck = (host: string, port: number, loaded?: boolean) => void;
 
 interface ParsedServiceCommand {
   action: ServiceAction | "help" | "run";
@@ -504,10 +507,10 @@ function restrictServiceLogs(paths: ServicePaths) {
   }
 }
 
-function assertLaunchdListenerAvailable(
+function assertListenerAvailable(
   host: string,
   port: number,
-  previousJobLoaded: boolean,
+  previousJobLoaded = false,
 ): void {
   // launchctl bootout can return before the previous process releases its port.
   const deadline = Date.now() + (previousJobLoaded ? 5_000 : 0);
@@ -542,6 +545,7 @@ function installService(
   resolveLanIPs: () => string[],
   log: (message: string) => void,
   interactive: boolean,
+  checkListener: ListenerCheck | undefined,
 ): number {
   const binaryPath = ensureStandaloneBinary(runtime);
   if (platform === "launchd" && runtime.uid === undefined) {
@@ -585,6 +589,10 @@ function installService(
     platform === "systemd"
       ? preservedSystemdExecStart(paths.definition, binaryPath)
       : undefined;
+  const unit = basename(paths.definition);
+  const isActive = ["systemctl", "--user", "is-active", "--quiet", unit];
+  if (platform === "systemd" && checkListener && runCommand(isActive) !== 0)
+    checkListener(access.host, access.port);
   const definition =
     platform === "systemd"
       ? renderSystemdService(binaryPath, paths.config, customSystemdExecStart)
@@ -627,9 +635,7 @@ function installService(
     if (code === 0) {
       // A successful bootstrap only registers the job; a bind failure may be
       // reported later by the child process. Reject an occupied port first.
-      if (runCommand === defaultRunCommand) {
-        assertLaunchdListenerAvailable(access.host, access.port, loaded);
-      }
+      checkListener?.(access.host, access.port, loaded);
       code = runCommand(["launchctl", "bootstrap", domain, paths.definition]);
     }
   } else {
@@ -946,6 +952,10 @@ export function runServiceCommand(
         dependencies.getLanIPs ?? getLanIPs,
         log,
         dependencies.interactive ?? process.stdout.isTTY === true,
+        dependencies.checkListener ??
+          (runCommand === defaultRunCommand
+            ? assertListenerAvailable
+            : undefined),
       );
       if (code !== 0)
         error(

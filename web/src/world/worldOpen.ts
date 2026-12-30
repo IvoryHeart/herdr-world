@@ -33,6 +33,8 @@ export type WorldOpenDeps = {
   openQuestion(askId: string): void;
   /** Settings, at an entry or category. */
   openSettings(id: string): void;
+  /** Closes Settings if it is open, so the target shows in front. */
+  closeSettings(): void;
   /** False when the Library has nothing to show for the request. */
   openLibrary(request: MemoryLibraryRequest): boolean;
   /**
@@ -82,6 +84,8 @@ export async function openWorldTarget(
     deps.notify("error", `Can't open ${target.label}`, detail);
     return false;
   };
+  // Settings covers the page: anything else opens in front of it, not behind.
+  if (target.kind !== "settings") deps.closeSettings();
   switch (target.kind) {
     case "view":
       deps.setView(target.view);
