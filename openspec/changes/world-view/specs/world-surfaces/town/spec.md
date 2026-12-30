@@ -591,12 +591,30 @@ phone's own controls and only while something is selected.
 - **WHEN** the selected agent has no finished work
 - **THEN** Mark done stays in its place, dimmed, and says there is nothing to review yet
 
+### Requirement: The card keeps out of the way
+
+A key that selects or opens a question SHALL move the focus to the card as it
+does so, and nothing later SHALL take the focus from a field, a terminal or a
+dialog. The card SHALL make way for the Move or Team up window while it is up.
+
+#### Scenario: Typing after a map key
+
+- **WHEN** an agent is selected, the user turns the map, opens the search and types
+- **THEN** every letter goes to the search and no action runs on the agent
+
+#### Scenario: Move from the card
+
+- **WHEN** the user presses M with an agent selected, then Escape
+- **THEN** the Move window shows whole with no card over it, and Escape brings the card back with the agent still selected
+
 ### Requirement: An answer from the card is sent on purpose
 
 An answer SHALL go through the path Needs you uses. A digit SHALL only mark a
 choice and Enter SHALL send it; Enter with nothing marked SHALL send nothing,
 and while answering a digit SHALL never recall a number. Moving the selection
-SHALL drop the mark. Putting an agent in the bin SHALL wait for Enter.
+SHALL drop the mark. Putting an agent in the bin SHALL wait for Enter. A send
+under way or refused SHALL belong to its own question: it SHALL NOT close, hold
+up or mark another one's.
 
 #### Scenario: Clear three questions by keyboard
 
@@ -607,6 +625,11 @@ SHALL drop the mark. Putting an agent in the bin SHALL wait for Enter.
 
 - **WHEN** the user presses N, A and Enter
 - **THEN** nothing is sent and the card asks for a choice
+
+#### Scenario: A slow answer
+
+- **WHEN** the user answers one agent, moves on and opens the next one's question before the first answer has arrived
+- **THEN** the next question stays open and can be answered, and a refusal of the first is shown on the first's card, with a notice meanwhile
 
 ### Requirement: Your numbers
 
@@ -624,8 +647,9 @@ never pick another. G then a digit SHALL always be an island.
 ### Requirement: One step back at a time
 
 Escape and Back SHALL take one step: what opened last closes first, and the
-selection is cleared before an open building closes. On a phone, opening an
-agent's window SHALL let go of the selection. On a desktop the browser's Back
+selection is cleared before an open building closes. On a phone, an agent's
+window opening SHALL let go of the selection, and what is chosen under a
+window SHALL take its step only once the map shows. On a desktop the browser's Back
 SHALL NOT take a step for the selection.
 
 #### Scenario: A chooser over a selection

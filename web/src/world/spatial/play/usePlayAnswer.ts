@@ -101,10 +101,15 @@ export function usePlayAnswer({
 }) {
   const agent = useAgentAnswer(leaf, prompt, reread);
   const [held, setHeld] = useState<Mark | null>(null);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
-  /** Whom the last send went to: its refusal is never shown on another. */
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  /**
+   * Each ask's send: under way, or why it was refused. Kept by question, so
+   * a late reply is never shown on another, nor holds it up.
+   */
+  const [sends, setSends] = useState<
+    Readonly<Record<string, { sending: boolean; error: string }>>
+  >({});
+  const putSend = (id: string, sending: boolean, error = "") =>
+    setSends((all) => ({ ...all, [id]: { sending, error } }));
   // An answered prompt stays on screen for a moment: it asks nothing now.
   const open =
     !ask && prompt && prompt.fingerprint === agent.answered?.fingerprint
@@ -116,6 +121,8 @@ export function usePlayAnswer({
     ({ number }) => number === mark?.number,
   );
   const text = mark?.text.trim() ?? "";
+  const own = question ? sends[question.id] : undefined;
+  const sending = ask ? Boolean(own?.sending) : agent.answering;
   const ready = Boolean(
     question && (question.words || chosen?.text ? text : chosen),
   );
@@ -126,11 +133,11 @@ export function usePlayAnswer({
     /** The marked choice, or the question itself, takes words. */
     wantsText: Boolean(question?.words || chosen?.text),
     ready,
-    sending: sending || agent.answering,
-    notice: error || (sentTo === (leaf?.id ?? null) ? agent.notice : ""),
+    sending,
+    notice: ask ? (own?.error ?? "") : agent.notice,
     mark(number: number) {
       if (!question?.choices.some((choice) => choice.number === number)) return;
-      setError("");
+      if (own?.error) putSend(question.id, own.sending);
       setHeld({ question: question.id, number, text: mark?.text ?? "" });
     },
     type(value: string) {
@@ -143,29 +150,29 @@ export function usePlayAnswer({
     },
     /** Sends what is marked; null when nothing went, else what was sent. */
     async send(): Promise<string | null> {
-      if (!question || !ready || sending || agent.answering) return null;
+      if (!question || !ready || sending) return null;
       const label = question.words || chosen?.text ? text : chosen!.label;
       if (ask) {
-        setSending(true);
-        setError("");
+        putSend(question.id, true);
         const problem = await sharedAsksStore().answer(ask.id, label);
-        setSending(false);
-        setError(problem ?? "");
+        putSend(question.id, false, problem ?? "");
         return problem ? null : label;
       }
       const option = prompt?.options.find(
         ({ number }) => number === String(chosen?.number),
       );
       if (!option) return null;
-      setSentTo(leaf?.id ?? null);
       return (await agent.answer(option.key, option.input ? text : undefined))
         ? label
         : null;
     },
+    /** Drops the mark; a refusal stays with its own question. */
+    unmark: () => setHeld(null),
+    /** Drops the mark and puts away why the last send was refused. */
     clear() {
       setHeld(null);
-      setError("");
-      setSentTo(null);
+      if (question && own?.error) putSend(question.id, own.sending);
+      agent.dismiss();
     },
   };
 }

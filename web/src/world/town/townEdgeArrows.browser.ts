@@ -151,6 +151,42 @@ export async function checkTownEdgeArrows({
   );
   field.remove();
   closeNeedsYou();
+  // What its card opens is one step over it: Escape closes that first.
+  const key = (name: string, code = name) =>
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: name,
+        code,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  const cardShown = () =>
+    getComputedStyle(host.querySelector(".play-card:not(.play-finder)")!)
+      .visibility === "visible";
+  key("i", "KeyI");
+  await waitFor(
+    () => host.querySelector(".town-peek:not(.town-chooser)") !== null,
+    "I did not open the agent's details",
+  );
+  key("Escape");
+  await waitFor(
+    () => host.querySelector(".town-peek") === null,
+    "Escape did not close the details first",
+  );
+  check(selected() === first, "closing the details let go of the agent");
+  // The Move window has the card's place while it is up.
+  key("m", "KeyM");
+  await waitFor(
+    () => host.querySelector(".town-chooser") !== null && !cardShown(),
+    "the card stayed over the Move window",
+  );
+  key("Escape");
+  await waitFor(
+    () => host.querySelector(".town-chooser") === null && cardShown(),
+    "closing the Move window did not bring the card back",
+  );
+  check(selected() === first, "closing the Move window let go of the agent");
   spatialSelection.set([]);
   await waitFor(
     () => host.querySelector(".play-finder") !== null,

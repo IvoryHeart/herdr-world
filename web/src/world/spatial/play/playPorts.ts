@@ -27,8 +27,10 @@ export type PlayPorts = {
   /** World as presented: the Hosts filter's hidden hosts are left out. */
   world: WorldObject;
   office: HerdrOfficeProjection;
-  /** World's windows are open: on a phone they cover the map. */
-  windowsOpen: boolean;
+  /** How many of World's windows are open: on a phone they cover the map. */
+  windowsOpen: number;
+  /** The Move or Team up window is up, over the map. */
+  choosing: boolean;
   /** What is in view, read when a key asks. */
   spots(): readonly PlaySpot[];
   /** Brings the camera to a thing; it leaves an open building first. */

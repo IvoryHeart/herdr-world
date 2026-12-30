@@ -33,6 +33,11 @@
   overflow-y: auto;
   transform: translateX(-50%);
 }
+/* The window it opened (Move, Team up) has its place, and its keys. It stays
+   drawn, so the focus comes back to it. */
+.play-card[data-under] {
+  visibility: hidden;
+}
 /* Focused by a find key so that it is read out; it is its own marker. */
 .play-card:focus {
   outline: none;

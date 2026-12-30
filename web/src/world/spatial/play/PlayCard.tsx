@@ -35,7 +35,7 @@ type PlayCardAnswer = {
   ready: boolean;
   sending: boolean;
   notice: string;
-  mark(number: number): void;
+  mark(number: number, byPointer: boolean): void;
   type(text: string): void;
   send(): void;
   cancel(): void;
@@ -43,6 +43,8 @@ type PlayCardAnswer = {
 
 type Props = {
   phone: boolean;
+  /** Hidden, in its place, while a window it opened is up. */
+  under: boolean;
   name: string;
   /** Its state in a word, and where it is. */
   state: string;
@@ -84,6 +86,7 @@ export function PlayCard(props: Props) {
     <section
       className={`play-card${phone ? " is-phone" : ""}`}
       data-status={status}
+      data-under={props.under || undefined}
       tabIndex={-1}
       aria-label={`${name}, ${state}`}
     >
@@ -245,7 +248,9 @@ function PlayAnswer({
                   role="radio"
                   aria-checked={answer.marked === choice.number}
                   title={choice.description}
-                  onClick={() => answer.mark(choice.number)}
+                  onClick={(event) =>
+                    answer.mark(choice.number, event.detail > 0)
+                  }
                 >
                   {phone ? null : <kbd aria-hidden="true">{choice.number}</kbd>}
                   <span>{choice.label}</span>

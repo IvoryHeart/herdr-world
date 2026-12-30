@@ -104,6 +104,8 @@ export function useIslesMoves({
     return null;
   };
   return {
+    /** Its Move or Team up window, or what that asks, is up. */
+    choosing: moveFlow !== null || moveConfirm !== null,
     /**
      * A plate's carry (useIslesCarry.ts) through Town's rules and moves:
      * `targets` by key, `pickAt` the stage's pick (overlay pixels), World's

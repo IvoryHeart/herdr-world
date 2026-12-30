@@ -184,7 +184,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       const ports = islesPlayPorts({
         world: {} as WorldObject,
         office: { roster: [], rooms: [] } as unknown as HerdrOfficeProjection,
-        windowsOpen: false,
+        windowsOpen: 0,
+        choosing: false,
         stage: stage as unknown as IslesStageHandle,
         targets: list,
         byKey: new Map(list.map((one) => [one.key, one])),

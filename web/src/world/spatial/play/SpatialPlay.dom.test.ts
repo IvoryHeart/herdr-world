@@ -57,6 +57,7 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
   const { playNumbers } = await import("./playNumbers");
   const { resetHintsForTest } = await import("./playHints");
   const { spatialSelection } = await import("./selection");
+  const { usePlayAnswer } = await import("./usePlayAnswer");
   const { closeTopLayer } = await import("../../../layerStack");
   const { initializeLayoutPreferences } = await import(
     "../../../layoutPreferences"
@@ -119,7 +120,11 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
   let sent: { id: string; answer: string }[] = [];
   let calls: string[] = [];
   let leaves: Leaf[] = [];
-  let windowsOpen = false;
+  let windowsOpen = 0;
+  let choosing = false;
+  let toasts: string[] = [];
+  /** How a question's answer ends: at once, or as the test says. */
+  let answering: (id: string) => Promise<void> | void = () => {};
   let host: HTMLElement;
   let root: ReturnType<typeof createRoot>;
   const publish = () =>
@@ -138,6 +143,7 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
     world: world(leaves),
     office: office(leaves),
     windowsOpen,
+    choosing,
     spots: () =>
       leaves.map((one, index) => ({
         ref: {
@@ -174,7 +180,7 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
     details: (key) => void calls.push(`details ${key}`),
     newAgent: (key) => void calls.push(`new ${key}`),
     newAgentWhy: () => null,
-    toast: () => {},
+    toast: (_kind, text) => void toasts.push(text),
   });
   const draw = () =>
     act(async () => {
@@ -222,11 +228,15 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
     );
     sent = [];
     calls = [];
+    toasts = [];
+    choosing = false;
+    answering = () => {};
     // The page's one asks store takes only newer revisions.
     revision += 1;
     bridge.call = (async (method: string, params: Record<string, string>) => {
       if (method === "world.ask.answer") {
         sent.push({ id: params.id!, answer: params.answer! });
+        await answering(params.id!);
         asks = asks.filter(({ id }) => id !== params.id);
         revision += 1;
         publish();
@@ -336,6 +346,164 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
       await enter();
       expect([calls.includes("chat atlas"), pressed]).toEqual([false, 0]);
     });
+    test("a key that finds nothing never takes the focus later", async () => {
+      const field = host.querySelector<HTMLElement>(".elsewhere")!;
+      await press("n");
+      for (const [key, own] of [
+        ["ArrowLeft", { shiftKey: true }],
+        ["0", { code: "Digit0" }],
+        ["t", {}],
+        ["Enter", {}],
+      ] as const) {
+        (document.activeElement as HTMLElement).blur();
+        await press(key, own);
+        field.focus();
+        // World updates while the player types.
+        leaves = leaves.map((one) => ({ ...one }));
+        await draw();
+        expect([key, document.activeElement === field]).toEqual([key, true]);
+      }
+    });
+    test("Enter sends after a press on Answer, and on a choice", async () => {
+      const click = (element: HTMLElement) =>
+        act(async () => {
+          element.focus();
+          element.dispatchEvent(
+            new MouseEvent("click", { bubbles: true, detail: 1 }),
+          );
+        });
+      await press("n");
+      await click(button("answer"));
+      await press("2", {}, document.activeElement!);
+      await press("Enter", {}, document.activeElement!);
+      expect(sent).toEqual([{ id: "q-atlas", answer: "Wait" }]);
+      await press("n");
+      await click(button("answer"));
+      await click(host.querySelector<HTMLElement>('[role="radio"]')!);
+      await press("Enter", {}, document.activeElement!);
+      expect(sent.at(-1)).toEqual({ id: "q-beacon", answer: "Ship" });
+    });
+    test("a slow answer leaves the next agent's question open, and free to answer", async () => {
+      let arrive = () => {};
+      answering = (id) =>
+        id === "q-atlas"
+          ? new Promise<void>((done) => (arrive = done))
+          : undefined;
+      await press("n");
+      await press("a");
+      await press("1");
+      await press("Enter");
+      await press("n");
+      await press("a");
+      await act(async () => arrive());
+      expect(card()?.getAttribute("aria-label")).toStartWith("beacon");
+      expect(host.querySelector('[role="radiogroup"]')).not.toBeNull();
+      calls = [];
+      await press("2");
+      await press("Enter");
+      expect(calls).toEqual([]);
+      expect(sent).toEqual([
+        { id: "q-atlas", answer: "Ship" },
+        { id: "q-beacon", answer: "Wait" },
+      ]);
+    });
+    test("the next question is answered while the last answer is still on its way", async () => {
+      answering = (id) =>
+        id === "q-atlas" ? new Promise<void>(() => {}) : undefined;
+      for (const name of NAMES.slice(0, 2)) {
+        await press("n");
+        expect(card()?.getAttribute("aria-label")).toStartWith(name);
+        await press("a");
+        await press("1");
+        await press("Enter");
+      }
+      expect(sent.map(({ id }) => id)).toEqual(["q-atlas", "q-beacon"]);
+    });
+    test("a refused answer is shown on its own question only", async () => {
+      let refuse = () => {};
+      answering = (id) =>
+        id === "q-atlas"
+          ? new Promise<void>(
+              (_, reject) => (refuse = () => reject(new Error("Too late"))),
+            )
+          : undefined;
+      const refused = () =>
+        host.querySelector(".play-answer .is-error")?.textContent ?? null;
+      await press("n");
+      await press("a");
+      await press("1");
+      await press("Enter");
+      await press("n");
+      await act(async () => refuse());
+      expect(card()?.getAttribute("aria-label")).toStartWith("beacon");
+      expect(refused()).toBeNull();
+      expect(toasts).toEqual(["Your answer to atlas wasn't taken"]);
+      await press("N", { code: "KeyN", shiftKey: true });
+      expect(card()?.getAttribute("aria-label")).toStartWith("atlas");
+      expect(refused()).toBe("Too late");
+    });
+    test("two agents that ask the same are answered each on its own", async () => {
+      const prompt = {
+        question: ["Run it?"],
+        request: [],
+        options: [{ number: "1", label: "Yes", key: "1" }],
+        fingerprint: "same",
+      } as unknown as Parameters<typeof usePlayAnswer>[0]["prompt"];
+      const answered: string[] = [];
+      let arrive = () => {};
+      const connection = bridge.connection;
+      bridge.connection = ((connectionId: string, generation: number) => ({
+        connectionId,
+        generation,
+        isCurrent: () => true,
+        call: async (_method: string, params: { pane_id: string }) => {
+          answered.push(params.pane_id);
+          if (answered.length === 1)
+            await new Promise<void>((done) => (arrive = done));
+          return answered.length === 2 && params.pane_id === "w1:beacon"
+            ? { status: "refused", message: "It moved on" }
+            : { status: "sent", number: "1", label: "Yes" };
+        },
+      })) as unknown as typeof bridge.connection;
+      let answer!: ReturnType<typeof usePlayAnswer>;
+      const Probe = ({ of }: { of: Leaf }) => {
+        answer = usePlayAnswer({ leaf: of, ask: null, prompt, reread() {} });
+        return null;
+      };
+      const at = document.body.appendChild(document.createElement("div"));
+      const probe = createRoot(at);
+      const show = (of: Leaf) =>
+        act(async () => probe.render(h(Probe, { of })));
+      const send = async () => {
+        await act(async () => answer.mark(1));
+        await act(async () => void answer.send());
+      };
+      try {
+        await show(leaves[0]!);
+        await send();
+        expect(answer.sending).toBe(true);
+        await show(leaves[1]!);
+        expect([answer.sending, answer.question?.text]).toEqual([
+          false,
+          "Run it?",
+        ]);
+        await send();
+        expect(answered).toEqual(["w1:atlas", "w1:beacon"]);
+        expect(answer.notice).toBe("It moved on");
+        await act(async () => arrive());
+        // atlas was answered; beacon still asks, with its own refusal.
+        expect([answer.question?.text, answer.notice]).toEqual([
+          "Run it?",
+          "It moved on",
+        ]);
+        await show(leaves[0]!);
+        expect([answer.question, answer.notice]).toEqual([null, ""]);
+      } finally {
+        bridge.connection = connection;
+        await act(async () => probe.unmount());
+        at.remove();
+      }
+    });
     test("typing in a field is never a key of the map", async () => {
       const field = host.querySelector(".elsewhere")!;
       await press("n", {}, field);
@@ -433,14 +601,34 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
         // Its chat opens over the map: only the window is left for Back.
         spatialSelection.set([ports().spots()[0]!.ref]);
         await draw();
-        windowsOpen = true;
+        windowsOpen = 1;
         await draw();
         expect(spatialSelection.get()).toHaveLength(0);
         expect(closeTopLayer()).toBe(false);
+        // Chosen in the search under that window, it stays, and Back is still
+        // the window's until the map shows again.
+        spatialSelection.set([ports().spots()[1]!.ref]);
+        await draw();
+        expect(card()?.getAttribute("aria-label")).toStartWith("beacon");
+        expect(closeTopLayer()).toBe(false);
+        windowsOpen = 0;
+        await draw();
+        await act(async () => void closeTopLayer());
+        expect(spatialSelection.get()).toHaveLength(0);
       } finally {
-        windowsOpen = false;
+        windowsOpen = 0;
         await resize(width);
       }
+    });
+    test("it makes way for the Move window, and comes back", async () => {
+      await press("n");
+      choosing = true;
+      await draw();
+      expect(card()?.hasAttribute("data-under")).toBe(true);
+      choosing = false;
+      await draw();
+      expect(card()?.hasAttribute("data-under")).toBe(false);
+      expect(card()?.getAttribute("aria-label")).toStartWith("atlas");
     });
     test("the bin waits for Enter, and Escape keeps the agent", async () => {
       await press("n");

@@ -40,6 +40,7 @@ import {
 import { townStatusText } from "../peek/TownPeek";
 import { PlayCard, usePlayKeyText } from "./PlayCard";
 import { PlayFinder } from "./PlayFinder";
+import { keepsFocus } from "./keys";
 import { hintKey } from "./playHints";
 import type { PlayKey } from "./playKey";
 import { type PlaySearch, playSearch } from "./playSearch";
@@ -93,16 +94,19 @@ type Letters = {
  * The selection as one step of Escape and Back. It is made anew with each
  * selection, so it stands above the camera step or building that came with
  * it: letting go comes first, then going back out. A desktop's browser Back is
- * the agent window's, not the selection's.
+ * the agent window's, not the selection's, and a phone's window over the map
+ * is left before what is selected under it.
  */
 function SelectionLayer({
   root,
+  covered,
   onEnd,
 }: {
   root: RefObject<HTMLDivElement | null>;
+  covered: boolean;
   onEnd(): void;
 }) {
-  useLayer(true, onEnd, {
+  useLayer(!covered, onEnd, {
     element: () => root.current,
     stays: true,
     fromFields: false,
@@ -111,10 +115,23 @@ function SelectionLayer({
   return null;
 }
 
+/**
+ * Moves the focus to the card, or to the field its answer is written in;
+ * never out of a field, a terminal or a dialog.
+ */
+function focusPlayCard(root: HTMLElement | null) {
+  if (keepsFocus(document.activeElement)) return;
+  (
+    root?.querySelector<HTMLElement>(".play-card .play-answer input") ??
+    root?.querySelector<HTMLElement>(".play-card[tabindex]")
+  )?.focus({ preventScroll: true });
+}
+
 export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
   const { world, office } = ports;
   const { mobile: phone } = useLayoutPreferences();
-  const covered = phone && ports.windowsOpen;
+  /** Windows over the map: a phone's cover it. */
+  const covering = phone ? ports.windowsOpen : 0;
   const asks = useWorldAsks();
   const published = useWorldNeedsYou();
   // A stop noticed or reviewed moves work between the lists.
@@ -152,6 +169,22 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
   const cursors = useRef<Partial<Record<SpatialQueue, TownNextCursor>>>({});
   const select = (next: SpatialRef | null) =>
     spatialSelection.set(next ? [next] : []);
+  /**
+   * What finds a thing or opens a question on its card moves the focus to the
+   * card: it is read out, and the next Enter is the card's, not that of the
+   * button pressed last. Asked by the press itself and done in that same
+   * draw, so a later update never takes the focus from where it went since.
+   */
+  const [toCard, setToCard] = useState(0);
+  const focusCard = () => setToCard((asked) => asked + 1);
+  useEffect(() => {
+    if (toCard && !phone) focusPlayCard(root.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toCard]);
+  const pick = (next: SpatialRef) => {
+    select(next);
+    focusCard();
+  };
   const agentRef = (leafId: string | null): SpatialRef | null => {
     const at = office.roster.find(({ agent }) => agent.key === leafId)?.agent;
     return at
@@ -175,10 +208,15 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     const item = order[at.index]!;
     const found = agentRef(item.leafId);
     setAskId(item.key.startsWith("ask:") ? item.key.slice(4) : null);
-    select(found);
-    if (found) ports.goTo(found);
+    if (found) {
+      pick(found);
+      ports.goTo(found);
+    }
     // Its agent isn't on the map: the question itself is in Needs you.
-    else openNeedsYou(item.key);
+    else {
+      select(null);
+      openNeedsYou(item.key);
+    }
     const id = (
       Object.entries(QUEUE_OF) as [
         ShortcutId,
@@ -212,9 +250,17 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
         say("Choose an answer first");
       return;
     }
+    const to = selected;
     void answer.send().then((sent) => {
-      if (sent === null) return;
-      setAnswering(null);
+      const [at] = spatialSelection.get();
+      if (sent === null) {
+        // Moved on since: its own card says why, on the way back to it.
+        if (!at || spotKey(at) !== to)
+          ports.toast("error", `Your answer to ${name} wasn't taken`);
+        return;
+      }
+      // Another one's question may be open by now.
+      setAnswering((open) => (open === to ? null : open));
       say(`Sent “${sent}” to ${name}`);
     });
   };
@@ -223,6 +269,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     answer: () => {
       setConfirming(null);
       setAnswering(selected);
+      focusCard();
     },
     chat: () => {
       if (agent) ports.openChat(agent.key);
@@ -252,6 +299,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     bin: () => {
       setAnswering(null);
       setConfirming(selected);
+      focusCard();
     },
   };
   const act = (action: PlayAction, byPointer: boolean) => {
@@ -274,18 +322,21 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
         if (held) select(null);
       });
   };
-  // A phone's window covers the map and takes over from the card, so one Back
-  // returns to the plain map and the next leaves it.
+  // A phone's window opens over the map and takes over from the card, so one
+  // Back returns to the plain map and the next leaves it. What is chosen under
+  // a window, in the search, stays.
+  const covered = useRef(0);
   useEffect(() => {
-    if (covered) spatialSelection.set([]);
-  }, [covered, selected]);
+    if (covering > covered.current) spatialSelection.set([]);
+    covered.current = covering;
+  }, [covering]);
   // An open answer, a waiting confirm and a hint belong to the selection
   // they were opened on: coming back to it starts afresh.
   useEffect(() => {
     setHint(null);
     setAnswering(null);
     setConfirming(null);
-    answer.clear();
+    answer.unmark();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);
 
@@ -315,7 +366,8 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     if (hit === "more") return setLetters({ ...letters, typed });
     setLetters(null);
     if (hit === "none") return say(`Nothing at ${typed}`);
-    select(letters.spots.find(({ key }) => key === hit.key)?.ref ?? null);
+    const found = letters.spots.find(({ key }) => key === hit.key)?.ref;
+    if (found) pick(found);
   };
 
   /* ---------- Numbers ---------- */
@@ -332,7 +384,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     }
     // The second press flies there.
     if (spotKey(held.selection) === selected) return ports.goTo(held.selection);
-    select(held.selection);
+    pick(held.selection);
   };
   const assign = (number: ShortcutNumber) => {
     if (!ref) return say(NOTHING);
@@ -358,7 +410,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     };
     const hit = playNearest(flat, from, direction);
     const found = spots.find((spot) => spotKey(spot.ref) === hit);
-    if (found) select(found.ref);
+    if (found) pick(found.ref);
     return true;
   };
   const shortcut = (id: ShortcutId): boolean => {
@@ -393,7 +445,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
         );
         const found = agentRef(master?.id ?? null);
         if (!found) return told("The Town Master isn't here now");
-        select(found);
+        pick(found);
         ports.goTo(found);
         return true;
       }
@@ -411,22 +463,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     }
     return true;
   };
-  /**
-   * A key that finds or opens something moves the focus to the card: it is
-   * read out, and the next Enter is the card's, not that of whatever button
-   * was pressed last.
-   */
-  const toCard = useRef(false);
-  useEffect(() => {
-    if (!toCard.current) return;
-    toCard.current = false;
-    if (!root.current?.contains(document.activeElement))
-      root.current
-        ?.querySelector<HTMLElement>(".play-card[tabindex]")
-        ?.focus({ preventScroll: true });
-  });
   const onKey = (key: Exclude<PlayKey, { kind: "leader" }>) => {
-    toCard.current = true;
     switch (key.kind) {
       case "shortcut":
         return shortcut(key.id);
@@ -472,7 +509,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     choose(result) {
       const found = refOf(result);
       if (!found) return;
-      toCard.current = true;
+      // The search box hands its focus on as it closes (`focus`).
       select(found);
       ports.goTo(found);
     },
@@ -480,9 +517,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     focus() {
       if (phone || !root.current?.querySelector(".play-card[tabindex]"))
         return false;
-      root.current
-        .querySelector<HTMLElement>(".play-card[tabindex]")!
-        .focus({ preventScroll: true });
+      focusPlayCard(root.current);
       return true;
     },
     selected: () =>
@@ -494,10 +529,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
               label: action.label,
               shortcut: action.shortcut,
               why: action.why,
-              run: () => {
-                toCard.current = true;
-                act(action, false);
-              },
+              run: () => act(action, false),
             })),
           }
         : null,
@@ -540,7 +572,12 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
   return (
     <div ref={root} className="spatial-play" data-play-view={ports.view}>
       {selected ? (
-        <SelectionLayer key={selected} root={root} onEnd={() => select(null)} />
+        <SelectionLayer
+          key={selected}
+          root={root}
+          covered={covering > 0}
+          onEnd={() => select(null)}
+        />
       ) : null}
       {letters ? (
         <PlayLetters
@@ -565,6 +602,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
       {subject ? (
         <PlayCard
           phone={phone}
+          under={ports.choosing}
           name={name}
           status={agent?.semanticStatus ?? subject.kind}
           state={
@@ -607,6 +645,10 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
           answer={{
             ...answer,
             open: answerOpen,
+            mark: (number, byPointer) => {
+              answer.mark(number);
+              if (byPointer) focusCard();
+            },
             // Blocked, and its prompt isn't one World can read whole.
             unreadable:
               agent?.semanticStatus === "blocked" &&

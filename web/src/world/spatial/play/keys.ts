@@ -30,7 +30,16 @@ export function spatialKeyIgnored(event: KeyboardEvent) {
   if (keyBelongsToTarget(event.target) || keyboardIsOwned()) return true;
   if (pageKeyHeld(event)) return true;
   if (!(event.target instanceof Element)) return false;
-  if (event.target.closest(KEY_OWNERS)) return true;
-  const dialog = event.target.closest('[role="dialog"]');
+  return event.target.closest(KEY_OWNERS) !== null || inDialog(event.target);
+}
+
+/** In a dialog over the map; an open building's panels are the map's own. */
+function inDialog(element: Element) {
+  const dialog = element.closest('[role="dialog"]');
   return dialog !== null && !dialog.matches(PLACE_PANEL);
+}
+
+/** Whether the focus stays where it is: a field, a terminal or a dialog. */
+export function keepsFocus(element: Element | null) {
+  return element !== null && (keyBelongsToTarget(element) || inDialog(element));
 }

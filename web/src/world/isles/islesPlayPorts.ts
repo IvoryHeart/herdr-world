@@ -67,7 +67,10 @@ type Ports = {
   openTerminal?: (nodeId: string) => unknown;
   /** The agent's full card, held open at a client point. */
   openCard(agentKey: string, at: { x: number; y: number }): void;
-} & Pick<PlayPorts, "windowsOpen" | "openChat" | "move" | "team" | "toast">;
+} & Pick<
+  PlayPorts,
+  "windowsOpen" | "choosing" | "openChat" | "move" | "team" | "toast"
+>;
 
 export function islesPlayPorts(ports: Ports): PlayPorts {
   const { world, office, stage, targets, byKey, rooms, toast } = ports;
@@ -105,6 +108,7 @@ export function islesPlayPorts(ports: Ports): PlayPorts {
     world,
     office,
     windowsOpen: ports.windowsOpen,
+    choosing: ports.choosing,
     spots,
     goTo,
     islands: () => islands.map(({ text }) => text),

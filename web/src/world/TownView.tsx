@@ -35,6 +35,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { worldLocalStorage } from "../browserStorage";
+import { useLayer } from "../layerStack";
 import { useStoreSelector } from "../store";
 import { useTownSummary } from "./town/TownSummaryPanel";
 import { offerTownSummary } from "./town/townSummaryRequest";
@@ -545,8 +546,14 @@ export default function TownView({
       });
     openOfficeTerminal(key);
   };
-  // Phone Back closes the composer, then the peek or chooser, then Town.
-  useSystemBack(peek !== null, () => peekHover.close(), "panel");
+  // Phone Back closes the composer, then the peek or chooser, then Town. The
+  // peek is a step of Escape too, over the selection it was opened from.
+  useLayer(peek !== null, () => peekHover.close(), {
+    element: () => document.querySelector(".town-view-shell .town-peek"),
+    stays: true,
+    fromFields: false,
+    phoneBackOnly: true,
+  });
   useSystemBack(chooser !== null, () => setChooser(null), "popup");
   useSystemBack(moveFlow !== null, () => setMoveFlow(null), "popup");
   const peekEntry = peek ? agentByKey.get(peek.key) : undefined;
@@ -671,7 +678,8 @@ export default function TownView({
   const playPorts = townPlayPorts({
     world,
     office,
-    windowsOpen: floatingTerminals.length > 0,
+    windowsOpen: floatingTerminals.length,
+    choosing: moveFlow !== null || moveConfirm !== null,
     rooms: townRoomActions,
     openChat,
     openTerminal: (nodeId) => {

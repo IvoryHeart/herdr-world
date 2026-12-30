@@ -46,6 +46,7 @@ export function townPlayPorts({
   world,
   office,
   windowsOpen,
+  choosing,
   rooms,
   openChat,
   openTerminal,
@@ -56,7 +57,8 @@ export function townPlayPorts({
 }: {
   world: WorldObject;
   office: HerdrOfficeProjection;
-  windowsOpen: boolean;
+  windowsOpen: number;
+  choosing: boolean;
   rooms: Pick<
     TownRoomActions,
     "canCreateSeat" | "createSeatReason" | "onNewAgent"
@@ -96,6 +98,7 @@ export function townPlayPorts({
     world,
     office,
     windowsOpen,
+    choosing,
     spots,
     goTo: (ref) =>
       townPlayStage
