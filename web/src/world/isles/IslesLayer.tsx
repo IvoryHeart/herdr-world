@@ -57,6 +57,7 @@ import { useLayoutPreferences } from "../../layoutPreferences";
 import { IslesLegends } from "./IslesLegend";
 import { IslesPeekPanel } from "./IslesPeekPanel";
 import { useIslesDeliveryCard } from "./useIslesDeliveryCard";
+import { isRobotTarget, useIslesRobotCard } from "./useIslesRobotCard";
 import { useIslesFind } from "./useIslesFind";
 import { useIslesHands } from "./useIslesHands";
 import { useIslesNotice } from "./useIslesNotice";
@@ -255,7 +256,7 @@ export function IslesLayer(props: Props) {
       } else if (figure) stage?.focus(figure.x, figure.z, figure.radius * 4);
       const box = overlay()?.getBoundingClientRect();
       if (!box) return;
-      setCard(null);
+      closeCard();
       setPeek({
         key,
         anchor: {
@@ -268,9 +269,14 @@ export function IslesLayer(props: Props) {
   });
 
   const cards = useIslesDeliveryCard(delivery, bus, show);
-  const { card, setCard } = cards;
+  const robotCards = useIslesRobotCard();
+  const card = cards.card ?? robotCards.card;
+  const closeCard = () => {
+    cards.setCard(null);
+    robotCards.setCard(null);
+  };
   // Escape goes back one level: the panel, then the camera's (owner try 5).
-  const panel = peek || card ? () => (setPeek(null), setCard(null)) : null;
+  const panel = peek || card ? () => (setPeek(null), closeCard()) : null;
   const camera = { stage, focused, setFocused };
   const levels = useIslesLevels({ ...props, ...camera, panel });
   // After a close the camera keeps to its building (owner try 5).
@@ -289,7 +295,7 @@ export function IslesLayer(props: Props) {
     // press only opens it, port-54).
     const again = levels.standsAt(target.key);
     setFocused(target.key);
-    setCard(null);
+    closeCard();
     if (target.kind === "agent" && target.agent)
       return peeks.press(target.agent, anchor);
     setPeek(null);
@@ -319,13 +325,14 @@ export function IslesLayer(props: Props) {
     // A pier is walked in place (the Shipyard).
     if (target.kind === "pier" && target.item && places.walk(target.item))
       return;
-    if (target.kind === "truck" || target.kind === "rider") {
+    const robot = isRobotTarget(target);
+    if (robot || target.kind === "truck" || target.kind === "rider") {
       // The camera flies to it and the card stands beside where it lands:
       // the stage's centre.
       levels.enter();
       stage?.focus(target.x, target.z, target.radius * 4);
       const box = overlay()?.getBoundingClientRect();
-      setCard({
+      (robot ? robotCards : cards).setCard({
         target,
         anchor: box
           ? { x: box.left + box.width / 2, y: box.top + box.height / 2 }
@@ -387,7 +394,7 @@ export function IslesLayer(props: Props) {
     activate,
     onMiss: () => {
       spatialSelection.set([]);
-      setCard(null);
+      closeCard();
       setPeek(null);
     },
   });
@@ -476,6 +483,7 @@ export function IslesLayer(props: Props) {
         </IslesMinimap>
         {levels.layers}
         {cards.panel}
+        {robotCards.panel}
         {place.connecting ? (
           <IntegrationsWindow onClose={() => place.setConnecting(false)} />
         ) : null}
