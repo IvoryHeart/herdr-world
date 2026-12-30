@@ -14,7 +14,7 @@ import type {
  * estimates follow the service's projection (server/src/usage/totals.ts,
  * which the browser build cannot import), so a fixture obeys the same rules
  * as a live read: stale rows stay out of totals, each level is its own
- * projection of the rows, and one unpriced row makes a total's cost null.
+ * projection of the rows, and a total's cost sums its priced rows (null when none is priced).
  */
 
 type UsagePriceTable = {
@@ -62,7 +62,7 @@ function usageTotal(entities: readonly UsageEntity[]): UsageTotal {
   return {
     tokens,
     total_tokens: tokenTotal(tokens),
-    estimated_cost_usd: records > 0 && unpriced === 0 ? priced : null,
+    estimated_cost_usd: records > unpriced ? priced : null,
     unpriced_records: unpriced,
     records,
   };

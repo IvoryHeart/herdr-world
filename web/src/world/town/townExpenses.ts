@@ -7,6 +7,7 @@ import type {
 } from "../../../../shared/usage";
 import { USAGE_SUBSCRIBER_NOTE } from "../../../../shared/usageHarnesses";
 import {
+  USAGE_UNPRICED_NOTE,
   usagePriceText,
   type UsagePriceStatus,
 } from "../../../../shared/usagePrices";
@@ -41,7 +42,8 @@ import {
  * - Stale, missing and unavailable entities are left out of totals; the
  *   board says stale numbers were left out.
  * - A null estimated cost stays null and says why: no price table, or models
- *   missing from it. It is never $0.
+ *   missing from it. It is never $0. With some models unpriced, the estimate
+ *   covers the priced ones and says "some models unpriced" (#1918).
  * - A host with no readable harness has no data, which is never shown as 0.
  * - A read kept through failed refreshes, or from before the UTC day turned,
  *   is stale and shows no figures (`townUsageCurrent`).
@@ -116,7 +118,12 @@ function figure(
   return {
     tokens: total.total_tokens,
     costUsd: total.estimated_cost_usd,
-    price: townUsagePrice(total.estimated_cost_usd, counted, tableVersion),
+    price: townUsagePrice(
+      total.estimated_cost_usd,
+      counted,
+      tableVersion,
+      total.unpriced_records,
+    ),
     records: total.records,
   } satisfies TownExpenseTotal;
 }
@@ -126,17 +133,17 @@ function entityFigure(entities: readonly UsageEntity[]): TownExpenseTotal {
   const counted = entities.filter(townUsageCounted);
   let tokens = 0;
   let cost = 0;
-  let unpriced = false;
+  let unpriced = 0;
   for (const entity of counted) {
     tokens += entity.total_tokens;
-    if (entity.estimated_cost_usd === null) unpriced = true;
+    if (entity.estimated_cost_usd === null) unpriced++;
     else cost += entity.estimated_cost_usd;
   }
-  const costUsd = counted.length && !unpriced ? cost : null;
+  const costUsd = counted.length > unpriced ? cost : null;
   return {
     tokens,
     costUsd,
-    price: townUsagePrice(costUsd, counted),
+    price: townUsagePrice(costUsd, counted, undefined, unpriced),
     records: counted.length,
   };
 }
@@ -249,11 +256,11 @@ export function useCityExpenses(state: TownCurrentUsage) {
 
 export function townExpenseHosts(computers: UsageComputers) {
   return computers.map(
-    ({ id, label, tokens, records, costUsd, loading, missing }) => ({
+    ({ id, label, tokens, records, costUsd, unpriced, loading, missing }) => ({
       id,
       label,
       detail: records
-        ? `${formatOfficeUsage(tokens)} tokens${costUsd === null ? "" : ` · ${townUsd(costUsd)} est.`}`
+        ? `${formatOfficeUsage(tokens)} tokens${costUsd === null ? "" : ` · ${townUsd(costUsd)} est.${unpriced ? `, ${townPriceNote("unpriced")}` : ""}`}`
         : loading
           ? "Updating…"
           : missing
@@ -309,7 +316,7 @@ export function townHostExpenses(
     }));
   // By cost when every room is priced, else by tokens: a null cost is not
   // the cheapest.
-  const byCost = rooms.every((room) => room.total.costUsd !== null);
+  const byCost = rooms.every((room) => room.total.price === "priced");
   rooms.sort((a, b) => spend(a, b, byCost));
   return {
     status: "ready",
@@ -347,14 +354,29 @@ export function townUsd(value: number) {
 
 /** Why a figure has no cost. */
 export const townPriceNote = (price: Exclude<TownUsagePrice, "priced">) =>
-  price === "no-table" ? "no price table" : "some models unpriced";
+  price === "no-table" ? "no price table" : USAGE_UNPRICED_NOTE;
 
-/** "$3.40 est.", or why there is no cost; null when nothing was recorded. */
+/**
+ * "$3.40 est.", "$3.40 est., some models unpriced" when the estimate leaves
+ * some models out (#1918), or why there is no cost; null when nothing was
+ * recorded. The usage CLI says the same (`USAGE_UNPRICED_NOTE`).
+ */
 export function townCostText(total: TownExpenseTotal) {
   if (!total.records) return null;
-  return total.price === "priced" && total.costUsd !== null
-    ? `${townUsd(total.costUsd)} est.`
-    : townPriceNote(total.price === "priced" ? "unpriced" : total.price);
+  const note = total.price === "priced" ? null : townPriceNote(total.price);
+  if (total.costUsd === null) return note ?? townPriceNote("unpriced");
+  return `${townUsd(total.costUsd)} est.${note ? `, ${note}` : ""}`;
+}
+
+/**
+ * A cost in few characters, for a folded sign or a room's row: "$3.40", or
+ * "$3.40+" when the estimate leaves some models out, since the true cost is
+ * at least that (#1918); null when there is no estimate. Its full words are
+ * `townCostText`.
+ */
+export function townShortCost(total: TownExpenseTotal) {
+  if (total.costUsd === null || total.price === "no-table") return null;
+  return `${townUsd(total.costUsd)}${total.price === "unpriced" ? "+" : ""}`;
 }
 
 /** "1.2M tokens · $3.40 est.", or "none recorded" for no records. */

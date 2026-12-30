@@ -34,7 +34,9 @@ function windowSpoken(w: TownLimitWindow) {
   return `${w.name} ${used}, ${w.reset}, ${w.verdict.text}`;
 }
 function boardSpoken(h: TownLimitHarness<unknown>) {
-  if (h.kind !== "limits") return `${h.name}: ${h.why ?? "no limits reading"}`;
+  // Its sentence ends where the label goes on (no "yet.. 2 at work").
+  if (h.kind !== "limits")
+    return `${h.name}: ${(h.why ?? "no limits reading").replace(/\.+$/, "")}`;
   return `${h.name} limits: ${[...h.windows.map(windowSpoken), h.missing]
     .filter(Boolean)
     .join("; ")}`;

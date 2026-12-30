@@ -13,7 +13,10 @@ import {
 } from "../../../../shared/usageDerived";
 import { usageLimitText } from "../../../../shared/usageLimitText";
 import { USAGE_SUBSCRIBER_NOTE } from "../../../../shared/usageHarnesses";
-import { usagePriceText } from "../../../../shared/usagePrices";
+import {
+  USAGE_UNPRICED_NOTE,
+  usagePriceText,
+} from "../../../../shared/usagePrices";
 import { CliError } from "../../world/world-cli-errors";
 import type { FeatureCli } from "../cli-contract";
 import { usageKey } from "./register";
@@ -77,6 +80,13 @@ function usageHuman(result: unknown) {
   const runs = usage.runs;
   const share = (v: number | null) =>
     v === null ? "unknown" : `${Math.round(v * 100)}%`;
+  // The estimate covers priced models only; it says so, as Town does (#1918).
+  const estimate = (m: (typeof usage.rows)[number] | typeof usage.total) =>
+    `estimated USD ${number(m.estimated_cost_usd.value)}${
+      m.unpriced_records && m.estimated_cost_usd.value !== null
+        ? ` (${USAGE_UNPRICED_NOTE})`
+        : ""
+    }`;
   return [
     `Usage ${usage.window.kind} by ${usage.group_by} (observed subtotals; gaps remain unknown)`,
     // World's one count, the same the Observatory's lights and boards show.
@@ -94,6 +104,7 @@ function usageHuman(result: unknown) {
           `Estimated USD: ${USAGE_SUBSCRIBER_NOTE}`,
         ]
       : []),
+    `Total: tokens ${number(usage.total.total_tokens.value)}, ${estimate(usage.total)}`,
     ...(usage.limits ?? []).map((limit) => usageLimitText(limit, time)),
     ...(usage.paces ?? []).map(
       (p) =>
@@ -101,7 +112,7 @@ function usageHuman(result: unknown) {
     ),
     ...usage.rows.map(
       (r) =>
-        `${r.dimension ?? "unattributed"}: active ${number(r.active_ms.value)} ms, waiting ${number(r.waiting_on_you_ms.value)} ms, tokens ${number(r.total_tokens.value)}, reported USD ${number(r.reported_cost_usd.value)}, estimated USD ${number(r.estimated_cost_usd.value)}, PRs opened ${number(r.prs_opened.value)}, merged ${number(r.prs_merged.value)}${
+        `${r.dimension ?? "unattributed"}: active ${number(r.active_ms.value)} ms, waiting ${number(r.waiting_on_you_ms.value)} ms, tokens ${number(r.total_tokens.value)}, reported USD ${number(r.reported_cost_usd.value)}, ${estimate(r)}, PRs opened ${number(r.prs_opened.value)}, merged ${number(r.prs_merged.value)}${
           r.run
             ? `, ${harnessName(r.run.harness)} ${r.run.role ?? "no crew role"}, item ${r.run.item.label}${r.run.round === null ? "" : `, fixer round ${r.run.round}`}, branch ${r.run.branch ?? "unknown"}, calls ${number(r.run.calls)}, largest prompt ${number(r.run.max_prompt_tokens)}${r.run.live ? ", live" : ""}${r.run.flags.length ? `, flags: ${r.run.flags.map(usageFlagText).join("; ")}` : ""}${r.run.counted_in ? `, counted in ${r.run.counted_in}` : ""}`
             : ""

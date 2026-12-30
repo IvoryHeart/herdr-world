@@ -268,11 +268,12 @@
   border-radius: 1px;
   transform: translate(-50%, 1px) scale(clamp(0.8, var(--iz), 2));
   transform-origin: 50% 0;
+  /* The release's version reads true (Silkscreen's 2 looked like 8). */
   font:
-    700 7px "Silkscreen",
-    "Pixelify Sans",
+    700 7px "JetBrains Mono",
     ui-monospace,
     monospace;
+  font-variant-numeric: lining-nums tabular-nums;
   line-height: 9px;
   white-space: nowrap;
 }
