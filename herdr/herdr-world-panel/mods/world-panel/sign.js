@@ -111,10 +111,11 @@ export class Sign extends Measured {
       (cx) => openInWorld(["view", "town"], cx),
     );
     if (!otherWorlds()) return [browser];
+    const where = site.found.on ? `on ${site.found.on}` : "on this computer";
     const which = this.small(
       "which",
-      site.found.on ? `on ${site.found.on}` : "on this computer",
-      "The computer this World runs on. Click for the next one that has World.",
+      where,
+      `World ${where}. Click for the next computer that has World.`,
       (cx) =>
         cx.spawn(async (cx) => {
           if (!(await nextWorld())) return;
@@ -122,7 +123,11 @@ export class Sign extends Measured {
           pull(cx, [LS], true);
           cx.notify();
         }),
-    );
+    )
+      // A long name gives way: its hint has the whole of it.
+      .flex_shrink_1()
+      .min_w(0)
+      .truncate();
     return [which, browser];
   }
 

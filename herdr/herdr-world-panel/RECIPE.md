@@ -113,7 +113,7 @@ column of two blocks: the mod with `{role: "plate", terminal}`, and the terminal
   `mod.json`. The other roles (`sign`, `empty` and one per building) are the layout's.
 - `herdr` functions: `exec`, `hc`, `home`, `machines`, `checking`, `window`, `layout`,
   `panes`, `terminals`, `openOverlay`, `closeOverlay`, `shared`, `setShared`,
-  `settings`, `theme`, `notify`, `run`. Commands: `pane.focus`. No shipped mod is used.
+  `settings`, `theme`, `notify`, `run`. Commands: `pane.focus`, `terminal.kill`. No shipped mod is used.
 - Art: `art/` is World's own, as SVG. People are four or five layers, tinted with
   `text_color`.
 - Programs, on the computer that has World unless it says otherwise:
@@ -144,7 +144,8 @@ column of two blocks: the mod with `{role: "plate", terminal}`, and the terminal
 - **`pane.focus` does not reach a terminal in a window.** It fails with "no such pane", so
   that terminal gets the keyboard on a click.
 - **End a helper with its window.** An agent of the Herdr TUI is shown by a terminal of its
-  own; `close()` on the plate ends it, however the window went. Not when the same terminal
+  own; `close()` on the plate ends it with `terminal.kill`, however the window went: the
+  app still sends that command when it quits. Not when the same terminal
   was opened again meanwhile.
 - **`on_size_change` tells a size with the app's zoom in it.** Divide by
   `settings().zoom` on every drawing: a zoom may change with no new size told.

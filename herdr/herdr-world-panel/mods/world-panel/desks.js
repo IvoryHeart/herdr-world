@@ -112,9 +112,14 @@ async function end(terminal) {
   if (isHelper(one)) await hc(["kill", terminal]).catch(() => null);
 }
 
-/** Whether these are the desks now: a moment later in `layout()`. */
+/**
+ * Whether these are the desks now: a moment later in `layout()`. The one place
+ * that writes a layout's desks, and only in World's own: a block called `desks`
+ * in any other is the person's, even with a desk in it.
+ */
 function placed(desks) {
-  const next = withDesks(layout(), desks);
+  const tree = layout();
+  const next = signIn(tree) && withDesks(tree, desks);
   if (next) run("layout.set", { layout: next });
   return Boolean(next);
 }
@@ -172,7 +177,10 @@ export async function leftWindow(terminal, overlay) {
     changed();
   }
   // Opened again meanwhile, in the window that took this one's place.
-  if (single?.terminal !== terminal) await end(terminal);
+  if (single?.terminal === terminal) return;
+  // The app may be quitting: of all there is, it still sends this command.
+  if (isHelper(at(terminal))) run("terminal.kill", { terminal });
+  else await end(terminal);
 }
 
 const starting = new Set();

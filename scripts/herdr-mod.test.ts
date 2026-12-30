@@ -246,6 +246,10 @@ mock.module("herdr", () => ({
     // The app takes these one after another, a moment after they are asked.
     queueMicrotask(() => {
       if (name === "layout.set") app.layout = args.layout;
+      if (name === "terminal.kill")
+        app.terminals = app.terminals.filter(
+          (one) => one.address !== args.terminal,
+        );
       if (name === "layout.select") app.layout.children[1].active = args.child;
     });
   },
@@ -2060,7 +2064,8 @@ async function ownWindow(exec: typeof app.exec, more: object = {}) {
       { id: "main", type: "block", content: { tab: "active" } },
       // Names World's layout uses too, on blocks that are the person's.
       { id: "sign", type: "block", content: { mod: "clock" } },
-      { id: "desks", type: "row", children: [] },
+      // World's layout without its sign: a desk whose terminal has ended.
+      office.withDesks({ id: "desks", type: "row", children: [] }, ["gone"]),
       { id: "buildings", type: "stack", active: "notes", children: [] },
     ],
   };
@@ -2145,7 +2150,11 @@ test("outside World's layout an agent opens in its own tab, else in one window",
   const viewer = await block("plate", { terminal, overlay: second });
   app.windows.delete(second!);
   await viewer.close();
-  expect(app.hc.at(-1)).toEqual(["kill", terminal]);
+  // The command the app still sends when it quits.
+  expect(app.ran.at(-1)).toEqual(["terminal.kill", { terminal }]);
+  await panel.tick();
+  expect(app.terminals.map((one) => one.address)).toEqual(["d2"]);
+  expect(app.told).toEqual([]);
   untouched();
 });
 
