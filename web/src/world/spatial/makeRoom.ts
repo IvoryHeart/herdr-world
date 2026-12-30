@@ -85,6 +85,62 @@ export function roomShiftOn(
   return { x: dx, z: dz };
 }
 
+/** One axis of the cut, read back: where a coordinate stood before it moved. */
+function unmoved(
+  cuts: readonly { at: number; half: number; by: number }[],
+): (moved: number) => number {
+  const forward = (v: number) =>
+    cuts.reduce((sum, { at, half, by }) => sum + by * ramp(v - at, half), v);
+  // Straight between the cuts' edges, so its inverse is too.
+  const from = cuts
+    .flatMap(({ at, half }) => [at - half, at + half])
+    .sort((a, b) => a - b);
+  const to = from.map(forward);
+  return (moved) => {
+    const last = from.length - 1;
+    if (last < 0) return moved;
+    if (moved <= to[0]!) return moved - to[0]! + from[0]!;
+    if (moved >= to[last]!) return moved - to[last]! + from[last]!;
+    let n = 1;
+    while (moved > to[n]!) n++;
+    const span = to[n]! - to[n - 1]!;
+    const t = span > 0 ? (moved - to[n - 1]!) / span : 0;
+    return from[n - 1]! + (from[n]! - from[n - 1]!) * t;
+  };
+}
+
+/**
+ * Where a point drawn on `island` stood before room was made: `roomShiftOn`
+ * read backwards, for what asks from the drawn side (the sea's shallows).
+ */
+export function roomSourceOn(
+  island: { key: string; x: number; z: number },
+  openings: readonly RoomOpening[],
+): { x: (moved: number) => number; z: (moved: number) => number } {
+  // The other islands' openings move this one whole.
+  const own = openings.filter((one) => one.island.key === island.key);
+  const whole = roomShiftOn(
+    island,
+    island,
+    openings.filter((one) => one.island.key !== island.key),
+  );
+  const x = unmoved(
+    own.map((one) => ({
+      at: one.base.x,
+      half: one.base.w / 2,
+      by: roomGrowth(one).w,
+    })),
+  );
+  const z = unmoved(
+    own.map((one) => ({
+      at: one.base.z,
+      half: one.base.d / 2,
+      by: roomGrowth(one).d,
+    })),
+  );
+  return { x: (moved) => x(moved - whole.x), z: (moved) => z(moved - whole.z) };
+}
+
 /** The ground `opening` covers now, moved with everything else. */
 export function roomGround(
   opening: RoomOpening,
