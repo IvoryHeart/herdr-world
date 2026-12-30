@@ -18,7 +18,11 @@ import { join } from "node:path";
 import { readSourceSecrets, writeSourceSecrets } from "../sources/secrets";
 import type { KeyStore, KeyStoreProbe } from "./keychain";
 import { loadOrCreateAuthToken, findAuthToken } from "../config/auth-token";
-import { loadOrCreateSessionSecret } from "../config/session-secret";
+import {
+  loadOrCreateSessionSecret,
+  readWorldCliToken,
+  worldCliToken,
+} from "../config/session-secret";
 import {
   openVault,
   type Vault,
@@ -575,6 +579,14 @@ describe("a keychain locked when World starts", () => {
     );
     expect(standIn).toMatch(/^[a-f0-9]{64}$/);
     expect(readFileSync(join(root, "vault.json"), "utf8")).toBe(before);
+    // This computer's CLI signs with the running World's stand-in.
+    expect(readWorldCliToken(join(root, "session-secret.json"))).toBe(
+      worldCliToken(standIn),
+    );
+    expect(locked.status().detail).toContain(
+      "the CLI work meanwhile; devices signed in earlier come back once it is unlocked and World restarts",
+    );
+    expect(locked.status().detail).toContain("Web Push once World restarts");
 
     store.state = "unlocked";
     const open = worldVault(restart(root, false), {
@@ -615,6 +627,91 @@ describe("the vault's lock", () => {
     expect(vault.get("jira.token")).toBe(JIRA_VALUE);
     expect(vault.get("login.token")).toBe(TOKEN);
     expect(existsSync(lock)).toBe(false);
+  });
+
+  test("is taken over at once when it holds no owner record", () => {
+    const root = folder();
+    const lock = join(root, "vault.json.lock");
+    // A process that died before an older build wrote its record, or a
+    // lock made by hand: World always renames a lock in with its record.
+    // Seconds old, so it is not one being released as World looks.
+    mkdirSync(lock);
+    utimesSync(lock, 1_000, 1_000);
+    const vault = worldVault(root, { keyStore: null, legacy: {} });
+    vault.set("jira.token", JIRA_VALUE);
+    expect(vault.get("jira.token")).toBe(JIRA_VALUE);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  test("keeps every save when many processes take a dead process's lock over at once", async () => {
+    const root = folder();
+    const path = join(root, "vault.json");
+    const lock = `${path}.lock`;
+    const writers = 8;
+    const rounds = 5;
+    const dead = Bun.spawn([process.execPath, "-e", ""]);
+    await dead.exited;
+    // Each writer keeps its own instance's Jira token, one save per round.
+    const script = `
+      import { openVault } from ${JSON.stringify(join(import.meta.dir, "vault.ts"))};
+      const [path, instance] = process.argv.slice(1);
+      const vault = openVault({ path, keyStore: null, instance });
+      console.log("ready");
+      let round = 0;
+      for await (const line of console) {
+        if (line.trim() !== "go") break;
+        round++;
+        vault.set("jira.token", instance + "-" + round);
+        console.log("saved " + round);
+      }
+    `;
+    const children = Array.from({ length: writers }, (_, index) =>
+      Bun.spawn([process.execPath, "-e", script, path, `writer${index}`], {
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+      }),
+    );
+    const readers = children.map((child) => {
+      const reader = child.stdout
+        .pipeThrough(new TextDecoderStream())
+        .getReader();
+      let buffered = "";
+      return async () => {
+        while (!buffered.includes("\n")) {
+          const { value, done } = await reader.read();
+          if (done) return buffered;
+          buffered += value;
+        }
+        const end = buffered.indexOf("\n");
+        const line = buffered.slice(0, end);
+        buffered = buffered.slice(end + 1);
+        return line.trim();
+      };
+    });
+    openVault({ path, keyStore: null }).set("login.token", TOKEN);
+    for (const next of readers) expect(await next()).toBe("ready");
+    for (let round = 1; round <= rounds; round++) {
+      // A lock left by a process that died, which every writer finds.
+      mkdirSync(lock);
+      writeFileSync(join(lock, "owner"), `${hostname()} ${dead.pid}\n`);
+      for (const child of children) child.stdin.write("go\n");
+      await Promise.all(children.map((child) => child.stdin.flush()));
+      for (const next of readers) expect(await next()).toBe(`saved ${round}`);
+      for (let index = 0; index < writers; index++)
+        expect(
+          openVault({ path, keyStore: null, instance: `writer${index}` }).get(
+            "jira.token",
+          ),
+        ).toBe(`writer${index}-${round}`);
+      expect(existsSync(lock)).toBeFalse();
+    }
+    for (const child of children) await child.stdin.end();
+    for (const child of children) {
+      expect(await new Response(child.stderr).text()).toBe("");
+      expect(await child.exited).toBe(0);
+    }
+    expect(openVault({ path, keyStore: null }).get("login.token")).toBe(TOKEN);
   });
 });
 

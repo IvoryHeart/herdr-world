@@ -282,6 +282,7 @@ const publishedVault: VaultStatus = {
     { name: "jira.token", label: "Jira API token", usedBy: "source:jira" },
   ],
   moved: ["Jira API token"],
+  notMoved: ["Web Push private key"],
 };
 provideVaultStatus({
   get: () => publishedVault,
@@ -754,7 +755,12 @@ async function integrationsScreen(dialog: Element) {
         .querySelector("[data-vault-backend]")
         ?.textContent?.startsWith("Encrypted file on this computer.") &&
       dialog.querySelector("[data-vault-moved]")?.textContent ===
-        "Moved in from older files: Jira API token.",
+        "Moved in from older files: Jira API token." &&
+      !!dialog
+        .querySelector("[data-vault-not-moved]")
+        ?.textContent?.startsWith(
+          "Couldn't read the older file holding: Web Push private key (damaged, or not a plain file).",
+        ),
     "the Vault tab does not name what it holds, where, and what moved in",
   );
   openKind("runtime");

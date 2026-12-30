@@ -19,7 +19,7 @@
 - `server/src/features/integrations/`
 - `server/src/integrations/http.ts`
 - `server/src/integrations/registry.ts`
-- `server/src/vault/` (`vault.ts`: the one vault, key place, migration, status; `vault-lock.ts`: the cross-process lock; `keychain.ts`: probes that never prompt; `vault-watch.ts`: `vault` in `world.snapshot`), `shared/worldVault.ts`; session and Web Push keys: `server/src/config/session-secret.ts`, `server/src/notifications/web-push.ts`
+- `server/src/vault/` (`vault.ts`: the one vault, key place, migration, status; `vault-lock.ts`: the cross-process lock, renamed in with its owner record and taken over under `vault.json.lock.takeover`; `keychain.ts`: probes that never prompt; `vault-watch.ts`: `vault` in `world.snapshot`), `shared/worldVault.ts`; session and Web Push keys: `server/src/config/session-secret.ts`, `server/src/notifications/web-push.ts`
 - `web/src/world/vaultStatusControl.ts` (the Vault tab reads the replica's `vault`; installed by `web/src/world/worldCommands.ts`)
 - `scripts/vault-legacy.fixture.ts` (an older data folder for trying the migration, or `--unreadable`: a vault World can't open)
 - `server/src/cli/vault.ts` (`herdr-world vault show|reset`), the Vault check in `server/src/cli/doctor.ts`
@@ -134,8 +134,11 @@ fails as busy). `herdr-world rollback` stops before a release older than the
 vault until `--yes`, saying who signs out and what stays off. A token is entered in its
 integration's settings and is write-only from the browser; links, symlinks or
 unreadable files are refused. A vault World can't open is never replaced: it
-stays as it is, saves are refused, and putting its key back and restarting
-brings every secret back; only `herdr-world vault reset` sets it aside as
+stays as it is, saves are refused (a Jira token's save says why), and
+meanwhile World signs with a stand-in session key kept in owner-only
+`session-standin.json`, so `herdr-world open`, `pair` and agents' commands
+keep working while earlier devices wait paused; putting its key back and
+restarting brings every secret and those devices back; only `herdr-world vault reset` sets it aside as
 `vault.unreadable-<n>.json` for a new one (`herdr-world vault show` and
 `doctor` report it too). Try the migration with
 `bun scripts/vault-legacy.fixture.ts <new data folder>`, and an unreadable vault

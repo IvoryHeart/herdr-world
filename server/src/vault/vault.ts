@@ -798,7 +798,11 @@ export function openVault(options: VaultOptions): Vault {
         options.keyStore?.label ?? "this computer's system keychain";
       const detail =
         loaded.state === "locked"
-          ? `Its key is in ${where}, which is locked or out of reach right now, so World can't read integration tokens or the Web Push key. Unlock it on this computer; World tries again on its own. Sign-in and the CLI keep working: their keys are sealed with the key file.`
+          ? `Its key is in ${where}, which is locked or out of reach right now, so World can't read integration tokens or the Web Push key. Unlock it on this computer: integration tokens come back on their own, Web Push once World restarts. ${
+              loaded.header.version === 3
+                ? "Sign-in links, codes, your own password and the CLI work meanwhile; devices signed in earlier come back once it is unlocked and World restarts."
+                : "Sign-in and the CLI keep working: their keys are sealed with the key file."
+            }`
           : loaded.state === "unreadable"
             ? `World can't open its vault: ${loaded.reason}. It is kept as it is, and secrets can't be saved until it opens: put its key back and restart World, or run \`${VAULT_RESET_COMMAND}\` on this computer to set it aside and start a new one (then enter your tokens again).`
             : place === "keychain"

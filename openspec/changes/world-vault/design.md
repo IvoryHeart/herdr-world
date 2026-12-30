@@ -8,7 +8,7 @@ data}`: the unattended secrets (`login.token`, `session.secret`) sealed with the
 `vault.key` file key, so sign-in and the agent CLI never wait on a locked
 keychain. A version 3 keychain vault is split this way once it opens; until
 then its sign-in keys are in `data`, so while locked it refuses every write and
-a stand-in key stays in memory instead of shadowing them. While the keychain is
+a stand-in key is kept outside the vault instead of shadowing them. While the keychain is
 locked, a write to a version 4 vault that changes only unattended secrets
 reseals `service` and keeps `data` byte for byte; any other write refuses. Entries are
 secret names (`login.token`) or, for per-instance secrets, `jira.token@<instance>`
@@ -16,14 +16,19 @@ where the instance comes from a `source-secrets-<hash>.json` settings name.
 Writes replace the file atomically with mode 0600; links and non-regular files
 are refused.
 
-Every read/modify/write is one transaction under `vault.json.lock`
-(proper-lockfile, created atomically, stale after 60 s): the service, the CLI
-and a second service queue on it, so a Jira save racing `auth rotate` keeps
-both. The holder writes `vault.json.lock/owner` (`<host> <pid>`); a lock whose
-owner is a process on this host that no longer runs is taken over at once
-(after checking it is still the same lock), so a crash never stalls later
-writes. Any other lock older than 60 s is removed with its owner record, again
-only if it is still the same lock. A writer that can't take the lock within about 5 s fails with
+Every read/modify/write is one transaction under `vault.json.lock`: the
+service, the CLI and a second service queue on it, so a Jira save racing
+`auth rotate` keeps both. A writer makes its own directory holding
+`owner` (`<host> <pid> <nonce>`) and renames it into place, so a lock never
+exists without its owner record. A lock whose owner is a process on this host
+that no longer runs, one older than 60 s, or one with no owner record after
+2 s (an older build's, or a crash mid-take) is left over: under a second lock,
+`vault.json.lock.takeover`, a writer renames it aside, checks it moved the
+same owner record and removes it, or puts it back. A writer releases only the
+lock that still holds its own record, so a takeover never frees another
+writer's lock; directory names and ages from the file system, not inode
+numbers or a clock, decide. A crash never stalls later writes beyond those
+2 s. A writer that can't take the lock within about 5 s fails with
 "busy with another World process" and changes nothing; the
 startup log gives that reason, never "keychain locked".
 
@@ -63,10 +68,17 @@ byte, writes refuse with the reason, status, log, `herdr-world vault show` and
 doctor say why; the right key brings every secret back). Only the owner's
 `herdr-world vault reset` sets it aside as `vault.unreadable-<n>.json` (and
 `vault.unreadable-<n>.key`) so the next write makes a new vault; numbered, not
-dated, so the vault reads no clock. At startup an unreadable or busy vault gives the listener an in-memory stand-in
-recovery key and session secret (devices sign in again after a restart); a
-locked one still gives the real ones. Web Push stays off while locked unless an
-older `web-push.json` still holds its key; a device change rewrites that file
+dated, so the vault reads no clock. At startup an unreadable or busy vault gives the listener a stand-in
+recovery key (in memory) and session secret; a locked one still gives the
+real ones. The stand-in session secret is kept owner-only in
+`session-standin.json`, so this computer's CLI (`herdr-world open`, `pair`,
+agents' commands) signs with the running World's key and later broken starts
+reuse it; devices signed in earlier stay paused in `sign-in.json` (with any
+earlier sessions still able to join) and return with the vault's key. The
+vault's key wins once it reads again and the file goes; a vault that opens
+without one takes the stand-in in. Web Push stays off while locked unless an
+older `web-push.json` still holds its key, and returns when World restarts
+after the keychain is unlocked; a device change rewrites that file
 with the key until the vault takes it.
 
 ## Publication

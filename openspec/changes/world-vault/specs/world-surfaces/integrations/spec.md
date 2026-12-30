@@ -54,6 +54,12 @@ vault and without blaming the keychain.
 - **THEN** the next write takes it over without waiting, and the vault keeps
   every value
 
+#### Scenario: Many processes take a dead process's lock over at once
+
+- **WHEN** several World processes save at once while a dead process's lock,
+  or one without its owner record, is still there
+- **THEN** one of them takes it over, the rest queue, and every save is kept
+
 ### Requirement: One published vault status
 
 World SHALL publish the vault's status once in `world.snapshot`, and every view

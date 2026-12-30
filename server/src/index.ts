@@ -200,7 +200,7 @@ function main() {
     vaultUnreadable = vault.state === "unreadable";
     if (vaultUnreadable)
       logger.warn(
-        `${vault.detail} Until then sign-in links, codes and your own password still work.`,
+        `${vault.detail} Until then \`herdr-world open\`, \`herdr-world pair\`, sign-in codes and your own password still sign you in, and this computer's CLI keeps working; devices signed in earlier and the recovery key work again once it opens.`,
       );
     else if (vault.state === "locked") logger.warn(vault.detail);
     // Every secret this start moved, whichever part of World moved it.
