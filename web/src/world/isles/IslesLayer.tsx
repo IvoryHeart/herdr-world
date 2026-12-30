@@ -1,12 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AgentDeskReads } from "../agentQuests";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
@@ -20,11 +12,7 @@ import {
   townTargetActionable,
 } from "../spatial/press";
 import { playSearch } from "../spatial/play/playSearch";
-import {
-  liveSelection,
-  spatialRef,
-  spatialSelection,
-} from "../spatial/play/selection";
+import { spatialRef, spatialSelection } from "../spatial/play/selection";
 import type { RoomSeats } from "../spatial/roomSeats";
 import { officeRoomKeyForSelection } from "../officeRoomActions";
 import type { SpatialViewProps } from "../spatial/spatialView";
@@ -63,6 +51,16 @@ import type { TownLook } from "../spatial/look";
 import { IntegrationsWindow } from "../places/IntegrationsWindow";
 import { openWorldBin } from "../bin/worldBinEvents";
 import { islesFlyTo, useIslesFollow } from "./useIslesFollow";
+import { EdgeArrows } from "../spatial/EdgeArrowLayer";
+import { spatialNextOrder, townNeedsYouAgentKey } from "../spatial/next";
+import { useAsksForWorld } from "../worldAskTargets";
+import { IslesRoomQuestions } from "./IslesRoomQuestions";
+import { islesRoomOnGround } from "./islesRoomAnswers";
+import { islesOrderTarget } from "./islesOrderTarget";
+import { useIslesCommand, useIslesSelected } from "./useIslesCommand";
+import { useIslesKeepOut } from "./islesKeepOut";
+import { useIslesEdge } from "./useIslesEdge";
+import { useIslesSigns } from "./useIslesSigns";
 import { useIslesLevels } from "./useIslesLevels";
 import { useLayoutPreferences } from "../../layoutPreferences";
 import { IslesLegends } from "./IslesLegend";
@@ -182,12 +180,7 @@ export function IslesLayer(props: Props) {
     props.selectedId ?? null,
   );
   /* ---------- What is selected ---------- */
-  const refs = useSyncExternalStore(
-    spatialSelection.subscribe,
-    spatialSelection.get,
-    spatialSelection.get,
-  );
-  const selected = liveSelection(refs, office).at(-1) ?? null;
+  const { selected, agents: chosen } = useIslesSelected(office);
   const selectedTarget = selected
     ? byKey.get(islesTargetKey(selected))
     : undefined;
@@ -353,12 +346,14 @@ export function IslesLayer(props: Props) {
   useIslesFollow({ ...camera, focused: openKey ? null : focused, byKey });
   /* ---------- Pressing a target ---------- */
   const activate = (target: IslesTarget, anchor: IslesAnchor) => {
+    if (command.take(target)) return;
     // The first press on an agent selects it, the second opens it.
     const agentKey = peeks.agentOf(target);
     const ref = agentKey
       ? spatialRef(office, "agent", agentKey)
       : islesRefOf(office, target);
-    const opens = agentKey !== null && selected?.key === agentKey;
+    // One of several is selected alone first.
+    const opens = selected?.key === agentKey && chosen.length === 1;
     spatialSelection.set(ref ? [ref] : []);
     // A room pressed again while its close-up stands (a phone's first
     // press only opens it, port-54).
@@ -446,6 +441,9 @@ export function IslesLayer(props: Props) {
     if (stage) islesFlyTo(stage, target);
   };
   const roomOpen = openKey !== null && byKey.has(`house:${openKey}`);
+  // An open room's agents and desks are the world's own: the hands, its list
+  // and keys stay for them; any other open building has its own controls.
+  const insidePlace = openKey !== null && !roomOpen;
   /**
    * Before the camera goes to a target the keyboard, Next or a search found:
    * whether a room open on its floor shows it. An agent in its room opens
@@ -505,11 +503,24 @@ export function IslesLayer(props: Props) {
     carry: (pickAt) =>
       moves.carry({
         targets: byKey,
-        pickAt,
+        pickAt(x, y) {
+          const room = stage && islesRoomOnGround(layout, stage.rayAt(x, y));
+          return pickAt(x, y) ?? byKey.get(`house:${room}`) ?? null;
+        },
         nodeById: props.source.nodeById,
         agents: scene.agents,
         onCarry: setCarry,
+        selected: new Set(chosen),
+        onRooms: (answers) => stage?.setSigns({ answers }),
+        // Close up a house's roof is off and its desks can be reached; an
+        // office keeps its own until it opens in place.
+        closed: (roomKey) =>
+          stage !== null &&
+          roomKey !== openKey &&
+          (!stage.open || Boolean(byKey.get(`house:${roomKey}`)?.tower)),
+        open: (roomKey) => void places.open(roomKey),
       }),
+    take: (target) => command.take(target),
     activate,
     onMiss: () => {
       spatialSelection.set([]);
@@ -523,6 +534,64 @@ export function IslesLayer(props: Props) {
       target.plot === openKey &&
       (target.kind === "house" || target.kind === "place")) ||
     aim.behindOpen(target);
+
+  const command = useIslesCommand({
+    stage,
+    root: overlayRoot,
+    office,
+    agentByKey,
+    selected: chosen,
+    targets: labelled,
+    aim,
+    carry: aim.hands,
+    placeOpen: insidePlace,
+    mobile,
+    order: (keys, target) =>
+      moves.order(keys, islesOrderTarget(target, delivery.yard.trucks)),
+    run: (order) =>
+      moves.runOrder(order, { nodeById: props.source.nodeById, openChat }),
+    onPlace: () => (setPeek(null), closeCard()),
+    onList: moves.moveAgent,
+  });
+
+  /* ---------- What needs you, from afar ---------- */
+  const others = useMemo(() => chosen.slice(0, -1), [chosen]);
+  const lights = useIslesSigns({
+    stage,
+    layout,
+    office,
+    scene,
+    visible,
+    byKey,
+    // The last one's ring is the card's own (`ringed`).
+    selected: others,
+    placeOpen: openKey !== null,
+  });
+  const asking = useAsksForWorld(props.asks, props.source);
+  // Finished work Needs you still lists, as Town's arrows read it.
+  const reviewing = useMemo(
+    () =>
+      new Set(
+        spatialNextOrder(props.world, props.asks).flatMap(({ kind, leaf }) => {
+          const key =
+            kind === "done" &&
+            townNeedsYouAgentKey(agentByKey, leaf?.id ?? null);
+          return key ? [key] : [];
+        }),
+      ),
+    // The review records are read as they are now: again when one changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.world, props.asks, agentByKey, props.work.reviewed],
+  );
+  const keepOut = useIslesKeepOut();
+  const arrows = useIslesEdge({
+    stage,
+    targets,
+    scene,
+    reviewing,
+    hidden: openKey !== null,
+    keepOut,
+  });
   // Hovering an agent shows its peek; pressing opens it as Town does.
   const peeks = useIslesPeek({
     world: props.source,
@@ -560,7 +629,8 @@ export function IslesLayer(props: Props) {
     world: props.world,
     office,
     windowsOpen: props.floatingTerminals?.length ?? 0,
-    choosing: moves.choosing,
+    // A phone's sheet makes way for the map too while it is drawn or tapped on.
+    choosing: moves.choosing || (mobile && command.onMap),
     inside: openKey
       ? { kind: roomOpen ? "room" : "place", key: openKey }
       : null,
@@ -573,7 +643,7 @@ export function IslesLayer(props: Props) {
     },
     setFocused,
     shows,
-    placeOpen: openKey !== null && !roomOpen,
+    placeOpen: insidePlace,
     leavePlace,
     openPlace: (target) => activate(target, { x: 0, y: 0 }),
     lens,
@@ -586,6 +656,11 @@ export function IslesLayer(props: Props) {
     team: moves.teamDesk,
     toast,
   });
+  /** The camera goes to an agent, as Next's does. */
+  const goToAgent = (key: string | undefined) => {
+    const ref = key && spatialRef(office, "agent", key);
+    if (ref) playPorts.goTo(ref);
+  };
 
   return (
     <>
@@ -607,9 +682,7 @@ export function IslesLayer(props: Props) {
         status={notice}
         lens={lens}
         onLens={setLens}
-        // An open room's agents and desks are the world's own: its list and
-        // keys stay for them.
-        placeOpen={openKey !== null && !roomOpen}
+        placeOpen={insidePlace}
         onLeavePlace={() => places.controller.stepTo(0)}
         onMove={(target) => {
           if (!target.agent) return;
@@ -617,6 +690,24 @@ export function IslesLayer(props: Props) {
           moves.moveAgent(target.agent);
         }}
       >
+        <IslesRoomQuestions
+          stage={stage}
+          lights={lights}
+          world={props.source}
+          agents={agentByKey}
+          asks={asking}
+          onGo={goToAgent}
+          keepOut={keepOut}
+        />
+        <EdgeArrows
+          store={arrows}
+          buildingLabel={(key) =>
+            byKey.get(`house:${key}`)?.text ?? "another building"
+          }
+          onGo={(arrow) => goToAgent(arrow.keys[0])}
+        />
+        {command.marks}
+        {insidePlace ? null : command.bar}
         <IslesPhoneSummary
           world={props.source}
           asks={props.asks}

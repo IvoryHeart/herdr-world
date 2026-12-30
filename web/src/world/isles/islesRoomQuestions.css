@@ -1,0 +1,55 @@
+/* The question beside a room's light, near enough to read (IslesRoomQuestions.tsx). */
+.isles-room-questions {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.isles-room-question {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: 2px;
+  max-width: 224px;
+  min-height: 32px;
+  padding: 6px 11px;
+  border: 1px solid rgb(255 255 255 / 0.8);
+  border-left: 5px solid #ffb547;
+  border-radius: 10px;
+  color: #17202a;
+  background: rgb(251 250 247 / 0.95);
+  box-shadow: 0 6px 18px rgb(18 30 42 / 0.28);
+  font:
+    500 12.5px / 1.35 system-ui,
+    sans-serif;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.isles-room-question[data-mark="ask"] {
+  border-left-color: #4f7cc9;
+}
+
+.isles-room-question b {
+  font-weight: 700;
+}
+
+.isles-room-question small {
+  font-weight: 500;
+}
+
+.isles-room-question span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.isles-room-question:focus-visible {
+  outline: 2px solid #17202a;
+  outline-offset: 2px;
+}

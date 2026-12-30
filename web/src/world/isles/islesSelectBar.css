@@ -1,0 +1,82 @@
+/* The selection's bar over the map (IslesSelectBar.tsx). */
+.isles-select-bar {
+  position: absolute;
+  top: 46px;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px 6px 14px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 12px;
+  color: #f1efe6;
+  background: rgb(23 32 42 / 0.92);
+  box-shadow: 0 6px 18px rgb(18 30 42 / 0.3);
+  font:
+    600 13px / 1.35 system-ui,
+    sans-serif;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.isles-select-bar button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  background: rgb(255 255 255 / 0.14);
+  font: inherit;
+  cursor: pointer;
+}
+
+.isles-select-bar button:focus-visible,
+.isles-select-button:focus-visible {
+  outline: 2px solid #ffd86b;
+  outline-offset: 2px;
+}
+
+.isles-select-bar svg {
+  width: 17px;
+  height: 17px;
+}
+
+.isles-select-button {
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .isles-select-bar button {
+    min-height: 44px;
+  }
+}
+
+/* What the finders say for a moment stands under the bar, not on it. */
+:root:not([data-layout="mobile"])
+  .isles-overlay:has(.isles-select-bar)
+  .play-said {
+  top: 100px;
+}
+
+/* A phone's stands under the summary: an agent's card takes the bottom. */
+:root[data-layout="mobile"] .isles-select-bar {
+  top: calc(var(--isles-card, 64px) + 8px);
+  left: 12px;
+  max-width: calc(100% - 24px);
+  transform: none;
+}
+
+/* So does what a move says when it ends: clear of the path and the bar. */
+:root[data-layout="mobile"] .isles-next {
+  top: calc(var(--isles-card, 64px) + 74px);
+}
