@@ -27,6 +27,15 @@ test("the University has its hall at the gate and a school per harness behind it
     }
 });
 
+test("the first schools stand nearest the hall, a row of them at a time", () => {
+  for (const phone of [false, true]) {
+    const { zones } = universityCampus(schools(21), 5, phone);
+    const rows = zones.slice(0, -1).map((zone) => zone.z);
+    expect(rows).toEqual([...rows].sort((a, b) => b - a));
+    expect(rows[0]).toBeGreaterThan(rows.at(-1)!);
+  }
+});
+
 test("every agent in the hiring hall has its own place, wrapped to the hall's width", () => {
   for (const phone of [false, true])
     for (const places of [1, 4, 9, 20]) {

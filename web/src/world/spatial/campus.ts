@@ -79,7 +79,8 @@ export type UniversityPlan = Campus & {
 
 /**
  * The University: the hiring hall at the gate with `places` for its agents
- * (the last one's a new agent's), and a school per key behind it.
+ * (the last one's a new agent's), and a school per key behind it, the first
+ * nearest: World may list a host's every harness, and only a few installed.
  */
 export function universityCampus(
   schools: readonly string[],
@@ -93,6 +94,11 @@ export function universityCampus(
       : Math.max(1, Math.min(2, schools.length));
   const garden = phone ? GARDEN.phone : GARDEN.desk;
   const court = wrapped(schools, columns, SCHOOL, garden);
+  // The first schools stand nearest the hall, where the building opens.
+  const near = court.zones.map((zone) => ({
+    ...zone,
+    z: court.d - zone.z,
+  }));
   const widest = Math.max(court.w, SCHOOL.w);
   const row = Math.max(1, Math.floor((widest - 0.4) / PLACE.w));
   const rows = Math.max(1, Math.ceil(places / row));
@@ -105,7 +111,7 @@ export function universityCampus(
   const d = front + hall.d;
   return {
     ...centred(
-      [...court.zones, { key: "hall", x: 0, z: front + hall.d / 2, ...hall }],
+      [...near, { key: "hall", x: 0, z: front + hall.d / 2, ...hall }],
       Math.max(court.w, hall.w),
       d,
     ),

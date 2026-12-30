@@ -500,6 +500,7 @@ export function IslesOverlay({
               else labels.current.delete(target.key);
             }}
             className={`isles-label isles-label-${target.kind}`}
+            data-names={target.key}
             style={
               target.kind === "agent" && target.mark
                 ? {

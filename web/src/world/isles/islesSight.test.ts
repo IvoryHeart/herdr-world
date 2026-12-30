@@ -8,6 +8,7 @@ import {
   islesGhosts,
   islesShapePick,
 } from "./islesSight";
+import { islesDeskSolids } from "./islesShapes";
 import type { IslesTarget } from "./islesTargets";
 
 /** Two houses in a row: `front` stands 4 m nearer the street (+z). */
@@ -94,6 +95,46 @@ test("an agent inside a house takes a press only while the houses stand open; on
   ).toBe(lounging);
 });
 
+test("the air over a desk hides nobody: the agent seen behind it takes the press, and the desk what lands on it", () => {
+  const box = (z: number) => ({
+    x0: -0.36,
+    y0: 0,
+    z0: z - 0.6,
+    x1: 0.36,
+    y1: 1.1,
+    z1: z + 0.25,
+  });
+  const sitter = {
+    ...agent,
+    shape: box(0),
+    solids: islesDeskSolids(box(0), true),
+  };
+  const desk = {
+    ...agent,
+    key: "desk:d1",
+    kind: "desk" as const,
+    agent: undefined,
+    shape: box(1),
+    solids: islesDeskSolids(box(1), false),
+  };
+  const eye = new Vector3(0, 5, 6);
+  const pick = (to: Vector3) =>
+    islesShapePick([desk, sitter], new Map(), from(eye, to), none);
+  // Over the front desk's screen, at the head behind it.
+  expect(pick(new Vector3(0, 0.95, 0.1))).toBe(sitter);
+  expect(pick(new Vector3(0, 0.6, 0.5))).toBe(desk);
+  expect(pick(new Vector3(0, 0.3, 1))).toBe(desk);
+  // Beside its own chair there is only air, and nobody else: still the desk.
+  expect(
+    islesShapePick(
+      [desk],
+      new Map(),
+      from(eye, new Vector3(0.3, 0.9, 1)),
+      none,
+    ),
+  ).toBe(desk);
+});
+
 test("a robot on the street takes the press that lands on it, and none beside it", () => {
   const robot = {
     ...agent,
@@ -178,4 +219,13 @@ test("a label behind an open building is out of sight; one before it, above it o
   expect(islesBehind(buildings, pose, "none", { x: 0, y: 2, z: 0 })).toBe(
     false,
   );
+});
+
+test("close up an office keeps its roof: a press lands on it, not on the agent inside", () => {
+  const office = { ...back, tower: 3 };
+  const ray = down(0, 0.2);
+  const open = { ...none, open: true };
+  expect(islesShapePick([office, agent], buildings, ray, open)).toBe(office);
+  // Opened in place it has no walls left to cover its agents.
+  expect(islesShapePick([office, agent], new Map(), ray, open)).toBe(agent);
 });

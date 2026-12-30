@@ -6,6 +6,7 @@ import {
   type WorldHostHarnesses,
 } from "../../../../shared/hostHarnesses";
 import type { AgentProfile } from "../../../../shared/agentProfile";
+import { HARNESS_REGISTRY } from "../../../../shared/harnessRegistry";
 import { layoutIslands } from "../spatial/islands";
 import { townLookFor } from "../spatial/look";
 import type { WorldObject } from "../worldObject";
@@ -162,40 +163,68 @@ const schools = (count: number) =>
 test("no name or button lies over another as drawn, on any screen", () => {
   for (const phone of [false, true])
     for (const stale of [false, true])
-      for (const count of [1, 2, 3, 5, 6, 8])
+      for (const count of [1, 2, 3, 5, 6, 8, 21])
         expect({
           phone,
           stale,
           count,
           over: overlapping(
-            place(stale, phone, AGENTS, schools(count)),
+            place(
+              stale,
+              phone,
+              AGENTS,
+              count === 21 ? host(4) : schools(count),
+            ),
             1,
             phone,
           ),
         }).toEqual({ phone, stale, count, over: [] });
 });
 
+/** Every harness World lists for a host, the first `installed` of them there. */
+const host = (installed: number) =>
+  HARNESS_REGISTRY.map(({ id }, n) =>
+    row(id, n < installed ? "ready" : "not-installed"),
+  );
+const names = (rows: readonly HostHarness[]) =>
+  rows
+    .filter((one) => one.state !== "not-installed")
+    .map((one) => `college:${one.harness}`);
+
 test("a framed school's names and buttons lie clear of each other too", () => {
   for (const phone of [false, true])
-    for (const target of ["claude", "codex", "pi", "kimi"])
-      expect({
-        phone,
-        target,
-        over: overlapping(place(false, phone, AGENTS, schools(5)), 2, phone, {
+    for (const rows of [schools(5), schools(8), host(4), host(6)])
+      for (const target of names(rows).map((id) => id.slice(8)))
+        expect({
+          phone,
+          rows: rows.length,
           target,
-        }),
-      }).toEqual({ phone, target, over: [] });
+          over: overlapping(place(false, phone, AGENTS, rows), 2, phone, {
+            target,
+          }),
+        }).toEqual({ phone, rows: rows.length, target, over: [] });
 });
 
-test("a desktop opens with every school's name and the hall's in sight, clear of the path, the search field and the small card", () => {
-  expect(
-    [1, 2, 3, 5, 6].map((count) => ({
-      count,
-      hidden: ["college:", "hall"].flatMap((name) =>
-        hidden(place(false, false, AGENTS, schools(count)), name),
-      ),
-    })),
-  ).toEqual([1, 2, 3, 5, 6].map((count) => ({ count, hidden: [] })));
+test("a desktop opens with the installed schools' names and the hall's in sight, clear of the path, the search field and the small card, however many harnesses World lists", () => {
+  expect(HARNESS_REGISTRY.length).toBeGreaterThan(20);
+  for (const rows of [
+    ...[1, 2, 3, 5, 6].map(schools),
+    ...[1, 2, 3, 4, 6].map(host),
+  ])
+    expect({
+      rows: names(rows),
+      hidden: hidden(place(false, false, AGENTS, rows), [
+        "hall",
+        ...names(rows),
+      ]),
+    }).toEqual({ rows: names(rows), hidden: [] });
+});
+
+test("a phone opens with the first installed school's name in sight", () => {
+  for (const rows of [schools(5), host(4)])
+    expect(
+      hidden(place(false, true, AGENTS, rows), ["hall", names(rows)[0]!], true),
+    ).toEqual([]);
 });
 
 test("a school's rooms say what they hold, and name its agents, once it is framed", () => {

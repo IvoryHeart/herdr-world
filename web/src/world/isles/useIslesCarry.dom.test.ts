@@ -36,11 +36,13 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     putInBin: async (leaf: { id: string }) => void binned.push(leaf.id),
     binnableAgent: () => true,
   }));
-  const { act, createElement } = await import("react");
+  const { act, createElement, useState } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { injectClock } = await import("../../clock");
+  const { useLayer } = await import("../../layerStack");
   const { useIslesCarry } = await import("./useIslesCarry");
   const { townLookFor } = await import("../spatial/look");
+  const { moveModel } = await import("../spatial/move/moveModel.fixture");
   const look = townLookFor("claude");
   type Ports = Parameters<typeof useIslesCarry>[1];
   type Hit = ReturnType<Ports["hitAt"]>;
@@ -91,7 +93,7 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
       workspaceRef: { connectionId: hostKey },
     },
   ];
-  const model = {
+  let model = {
     rooms: new Map([
       room("r1", "a", ["d1", "d2"]),
       room("r2", "a", ["d3"]),
@@ -147,8 +149,26 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
   let over: Hit = null;
   const dropped: Command[] = [];
   const carried: (string | null)[] = [];
+  const groups: { keys: readonly string[]; roomKey: string }[] = [];
+  const answers: (ReadonlyMap<string, string | null> | null)[] = [];
+  const opened: string[] = [];
+  let closed = false;
+  let selection: string[] = [];
   const ports: Ports = {
-    pick: (label) => sources[label] ?? null,
+    pick: (label) => {
+      const source = sources[label];
+      return source
+        ? { ...source, ...(selection.length ? { group: selection } : {}) }
+        : null;
+    },
+    dropGroup: (keys, roomKey) => void groups.push({ keys, roomKey }),
+    onRooms: (rooms) => void answers.push(rooms),
+    closed: () => closed,
+    open: (key) => {
+      closed = false;
+      opened.push(key);
+      openBuilding(true);
+    },
     hitAt: () => over,
     model: () => model,
     teams: () => ({ deskTeams: new Map(), groupedDesks: new Set() }),
@@ -163,8 +183,18 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     host.append(plate);
   }
   document.body.append(host);
+  let hands!: ReturnType<typeof useIslesCarry>;
+  /** The building a rest opened, on the layer stack as a real one is. */
+  let openBuilding!: (open: boolean) => void;
+  let left = 0;
   function Probe() {
-    useIslesCarry(host, ports);
+    const [open, setOpen] = useState(false);
+    openBuilding = setOpen;
+    useLayer(open, () => (left++, setOpen(false)), {
+      element: () => null,
+      stays: true,
+    });
+    hands = useIslesCarry(host, ports);
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -278,5 +308,137 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     await act(async () => {});
     expect(binned).toEqual(["node-ag"]);
     expect(dropped).toEqual([]);
+  });
+
+  const at = (x: number, y = 40) => ({ x, y });
+  const lift = async (aim: Hit) => {
+    over = aim;
+    await act(async () => void hands.lift("agent:ag", at(20)));
+  };
+  const escape = () =>
+    act(async () => {
+      window.dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+
+  test("a desk with nobody at it is carried by the desk itself", async () => {
+    dropped.length = 0;
+    over = { kind: "room", key: "r2" };
+    await act(async () => void hands.lift("desk:d1", at(20)));
+    await act(async () => hands.move(at(50)));
+    expect(ghost()?.textContent).toContain("d1");
+    await act(async () => hands.drop(at(50)));
+    expect(dropped).toMatchObject([{ kind: "desk", deskKey: "d1" }]);
+  });
+
+  test("an agent's figure is carried by its body, and each room says at once whether it takes it", async () => {
+    document.elementsFromPoint = (() => []) as never;
+    dropped.length = answers.length = 0;
+    await lift(null);
+    expect(ghost()?.textContent).toContain("drop on a desk or a room");
+    const rooms = answers.at(-1)!;
+    expect(rooms.get("r1")).toContain("already");
+    expect(rooms.get("r3")).toBeString();
+    over = { kind: "desk", key: "d2" };
+    await act(async () => hands.move(at(50)));
+    expect(ghost()?.textContent).toBe("Move claude to d2");
+    await act(async () => hands.drop(at(50)));
+    expect(dropped).toEqual([{ kind: "agent", agentKey: "ag", deskKey: "d2" }]);
+    // Down again: the rooms go back as they were.
+    expect(answers.at(-1)).toBeNull();
+    expect(ghost()).toBeNull();
+    await act(
+      async () => void expect(hands.lift("agent:nobody", at(20))).toBe(false),
+    );
+  });
+
+  test("Escape ends the drag and nothing under it, and the release then does nothing", async () => {
+    let beneath = 0;
+    const under = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) beneath++;
+    };
+    document.body.addEventListener("keydown", under);
+    dropped.length = 0;
+    await lift({ kind: "desk", key: "d2" });
+    await escape();
+    expect(ghost()).toBeNull();
+    expect(answers.at(-1)).toBeNull();
+    await act(async () => hands.drop(at(50)));
+    expect(dropped).toEqual([]);
+    expect(beneath).toBe(0);
+    // A plate's too: its release is not a press on it.
+    let clicked = 0;
+    plate("agent:ag").addEventListener("click", () => clicked++);
+    await carry("agent:ag", { kind: "desk", key: "d2" });
+    await escape();
+    await pointer("pointerup", 40, 40);
+    plate("agent:ag").dispatchEvent(
+      new window.MouseEvent("click", { bubbles: true }),
+    );
+    expect(dropped).toEqual([]);
+    expect(clicked).toBe(0);
+    document.body.removeEventListener("keydown", under);
+  });
+
+  test("resting over a closed building opens it once, and passing over does not", async () => {
+    timers.clear();
+    opened.length = 0;
+    closed = true;
+    await lift({ kind: "room", key: "r2" });
+    over = null;
+    await act(async () => hands.move(at(60)));
+    await runTimers();
+    expect(opened).toEqual([]);
+    over = { kind: "room", key: "r2" };
+    await act(async () => hands.move(at(70)));
+    await runTimers();
+    expect(opened).toEqual(["r2"]);
+    // Open now, a desk inside takes the drop.
+    over = { kind: "desk", key: "d2" };
+    await act(async () => hands.refresh());
+    expect(ghost()?.textContent).toBe("Move claude to d2");
+    // Escape lets go of the drag first; the building it opened stays open.
+    await escape();
+    expect(ghost()).toBeNull();
+    expect(left).toBe(0);
+    await escape();
+    expect(left).toBe(1);
+  });
+
+  test("the selection comes along and lands in the room, never in the bin", async () => {
+    const bin = document.createElement("div");
+    bin.setAttribute("data-bin-drop", "");
+    document.body.append(bin);
+    dropped.length = groups.length = binned.length = 0;
+    model = moveModel({
+      r1: {
+        desks: [
+          { key: "d1", agents: ["ag"] },
+          { key: "d2", agents: ["mate"] },
+          { key: "d4", shells: 1 },
+        ],
+      },
+      r2: { desks: [{ key: "d3", shells: 1 }] },
+    });
+    selection = ["ag", "mate"];
+    await lift({ kind: "desk", key: "d3" });
+    expect(ghost()?.textContent).toBe("Move 2 agents to r2");
+    await act(async () => hands.drop(at(50)));
+    expect(groups).toEqual([{ keys: ["ag", "mate"], roomKey: "r2" }]);
+    // Back on their own room: said before the drop, and nothing moves.
+    await lift({ kind: "room", key: "r1" });
+    expect(ghost()?.textContent).toBe("They are already in r1");
+    await act(async () => hands.drop(at(50)));
+    // Rested on the bin, several are never put in it.
+    document.elementsFromPoint = (() => [bin]) as never;
+    await lift(null);
+    await runTimers();
+    await act(async () => hands.drop(at(50)));
+    expect(groups).toHaveLength(1);
+    expect(dropped).toEqual([]);
+    expect(binned).toEqual([]);
+    selection = [];
+    bin.remove();
   });
 }

@@ -28,6 +28,7 @@ import {
 } from "./islesCamera";
 import { movedIslesPose } from "./islesGesture";
 import { islesNameSpans } from "./islesLabels";
+import { islesOpeningPose } from "./islesOpening";
 import type { IslesRect } from "./islesPlaceController";
 import { islesRayAt } from "./islesSight";
 import type { IslesCameraLevel } from "./islesStageHandle";
@@ -84,6 +85,8 @@ export abstract class IslesStageCamera {
   private shift: [number, number, number] = [0, 0, 1];
   private band: IslesFrameBand | null = null;
   private framed: string | null = null;
+  /** The framing that still stands is a lone island's opening one. */
+  private opening = false;
   private readonly wheelZoom = new IslesWheelZoom();
   private readonly projected = new Vector3();
 
@@ -96,6 +99,27 @@ export abstract class IslesStageCamera {
   /** The camera moved: draw, and let ambient motion run a while. */
   protected abstract wake(): void;
 
+  /** Where the view starts: near a lone island's rooms (islesOpening.ts), or over every island. */
+  protected frameStart() {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const pose =
+      this.layout && islesOpeningPose(this.layout, w || 1, h || 1, this.band);
+    if (!pose) return this.frameAll();
+    this.opening = true;
+    this.framed = JSON.stringify(pose);
+    this.frame(pose);
+  }
+
+  /** The layout changed: a start over one island that nobody moved from shows them all once there are more. */
+  protected frameMore() {
+    if (
+      this.opening &&
+      (this.layout?.islands.length ?? 0) > 1 &&
+      islesFramedStill(this.framed, this.pose, this.flight?.to)
+    )
+      this.frameAll(true);
+  }
+
   /**
    * Where `spot` of the layout comes to stand: a camera sent there while
    * the town still moves flies to where it will be, not to where it is.
@@ -107,6 +131,7 @@ export abstract class IslesStageCamera {
   /** Frames every island in the band left free; `fly` eases the camera there. */
   frameAll(fly = false) {
     if (!this.layout) return;
+    this.opening = false;
     // The prototype's start: the archipelago's box at its pitch and turn.
     const { clientWidth: w, clientHeight: h } = this.canvas;
     const islands = this.layout.islands.map((one) => this.landing(one));
@@ -123,7 +148,9 @@ export abstract class IslesStageCamera {
     if (JSON.stringify(band) === JSON.stringify(this.band)) return;
     this.band = band;
     const to = this.flight?.to;
-    if (islesFramedStill(this.framed, this.pose, to)) this.frameAll(!!to);
+    if (!islesFramedStill(this.framed, this.pose, to)) return;
+    if (this.opening) this.frameStart();
+    else this.frameAll(!!to);
   }
 
   /**

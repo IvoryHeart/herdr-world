@@ -51,6 +51,10 @@ export const TOWER_WIDTH = 3.8;
 export const TOWER_DEPTH = 2.9;
 export const TOWER_STOREY = 1.175;
 
+/** A closed room's walls: a house's or an office's, in metres. */
+export const islesRoomSize = (plot: IslandPlot) =>
+  plot.kind === "tower" ? { w: TOWER_WIDTH, d: TOWER_DEPTH } : houseSize(plot);
+
 /** An office's height to its eaves, 0 for a house. */
 export const towerHeight = (plot: Pick<IslandPlot, "kind">) =>
   plot.kind === "tower" ? ISLES_FLOOR + TOWER_STOREY : 0;
