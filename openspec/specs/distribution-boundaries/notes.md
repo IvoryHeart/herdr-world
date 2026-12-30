@@ -329,3 +329,40 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
   Local npm installs and Windows keep explicit startup. Verify authenticated
   `/api/health`, since `--version` only identifies the installed binary. See the
   [commands and browser verification](../../../docs/DEPLOYMENT.md#upgrade-an-npm-managed-service).
+
+## Usage ping (what World sends)
+
+Change: [usage-ping](../../changes/usage-ping/proposal.md) (#1936).
+
+- Off by default; World sends nothing before a yes. While World has never been
+  asked, or "Ask later" was chosen before it last started, **Settings** opens
+  with a card at the top: the notice, **See what would be sent** (the exact
+  JSON payload), and **Yes**, **No**, **Ask later**. The choice is a World
+  setting (`ui.usagePing`: `on`/`off`/`later`) changed only by
+  `world.command`, so every browser stops asking at once.
+- **Settings → This World → Privacy** shows the state, a switch, the payload
+  and the last attempt time. Search words: telemetry, usage ping, analytics.
+- Payload, nothing else: `schema`, World `version`, `os`, `arch`, install
+  `channel` (homebrew, npm, plugin, installer, binary, source) and
+  `days_active` (UTC days World ran in the last 7, counted only while on).
+- Collector address: `HERDR_WORLD_USAGE_PING_URL` (HTTPS, or HTTP to loopback;
+  no credentials, query or fragment). None ships, so a release sends nothing
+  even with a yes. `HERDR_WORLD_USAGE_PING=off` (also 0, false, no) turns it
+  off whatever was chosen and hides the card. Both are `herdr-world config`
+  keys.
+- At most one attempt a day: the first within an hour of the yes, then at least
+  24 h after the last attempt plus up to an hour's random delay. The attempt
+  is saved before the request; a failure is silent and waits for the next day.
+- Stored in `settings.json`: `ui.usagePing` and `custom.world_usage_ping`
+  (days active, last attempt time), listed in `server/src/storage/catalog.ts`.
+
+**Code:** `shared/usagePing.ts` (payload, status and choice shapes),
+`server/src/service/usage-ping.ts` (schedule, channel, env, send) and its
+test, `server/src/service/world-commands.ts` (`usage_ping` publication; a
+stored choice tells the ping to look again), `server/src/service/world-service.ts`
+(start/stop), `server/src/world/setting-commands.ts` and
+`server/src/verbs/rpc.ts` (the `usagePing` setting), `server/src/cli/config.ts`
+(config keys), `web/src/world/runtimeDecode.ts`, `web/src/world/runtimeHooks.ts`
+(`useWorldUsagePing`), `web/src/settings/privacy/` (card, Privacy page, commands,
+DOM test), `web/src/settings/SettingsHome.tsx` (card placement), and the
+`usage ping` case in `server/src/world/world-cross-view.test.ts`.

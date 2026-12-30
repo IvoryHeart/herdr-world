@@ -53,6 +53,7 @@ import {
 } from "./registry";
 import { searchSettings } from "./search";
 import { useShownEntries } from "./useShownEntries";
+import { UsagePingCard } from "./privacy/UsagePingCard";
 import "../components/ConfigMenu.css";
 import "./SettingsModal.css";
 import "./SettingsHome.css";
@@ -302,6 +303,7 @@ export function SettingsHome({
           </div>
           <CloseButton label="Close Settings" onClick={onClose} />
         </div>
+        {page ? null : <UsagePingCard />}
         <label className="settings-home-search" hidden={!!page}>
           <Search size={15} aria-hidden="true" />
           <input

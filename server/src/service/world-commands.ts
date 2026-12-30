@@ -12,6 +12,10 @@ import {
 } from "../world/observatory-sections";
 import type { UsageLimit } from "../../../shared/usage";
 import type { UsagePriceStatus } from "../../../shared/usagePrices";
+import {
+  USAGE_PING_SETTING_KEY,
+  type UsagePingStatus,
+} from "../../../shared/usagePing";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
@@ -202,6 +206,15 @@ export function composeWorldPublication(
         onChange(listener: () => void): () => void;
       };
     } | null;
+    /**
+     * The opt-in usage ping (server/src/service/usage-ping.ts): its status
+     * is published, and a stored choice tells it to look again.
+     */
+    usagePing?(): {
+      status(): Promise<UsagePingStatus>;
+      chosen(): Promise<void>;
+      onChange(listener: () => void): () => void;
+    } | null;
   },
 ) {
   const uiSettings = createUiSettingsRpcHandler({
@@ -289,9 +302,22 @@ export function composeWorldPublication(
     }
     return prices.status().catch(() => null);
   };
+  /** The usage-ping status, published so every view asks the same (#1936). */
+  let pingHeard = false;
+  const usagePing = async () => {
+    const ping = deps.usagePing?.();
+    if (!ping) return null;
+    if (!pingHeard) {
+      pingHeard = true;
+      // An attempt changes the last attempt time; publish it at once.
+      ping.onChange(publishWorld);
+    }
+    return ping.status().catch(() => null);
+  };
   deps.snapshots.publishWith({
     values: async () => {
       const usage_prices = await usagePrices();
+      const usage_ping = await usagePing();
       const apartments = deps.apartments?.()?.counts() ?? null;
       const file_reach: PublishedHostReach[] = [];
       const core = deps.core?.();
@@ -346,6 +372,7 @@ export function composeWorldPublication(
         // blocks show one count (shared/apartmentBlocks.ts).
         ...(apartments ? { apartments } : {}),
         ...(usage_prices ? { usage_prices } : {}),
+        ...(usage_ping ? { usage_ping } : {}),
       };
     },
     derive: (published, connections) => {
@@ -509,6 +536,12 @@ export function composeWorldPublication(
         key,
         value,
       })) as { before: unknown; value: unknown };
+      // The usage ping looks again before World publishes the choice.
+      if (key === USAGE_PING_SETTING_KEY)
+        await deps
+          .usagePing?.()
+          ?.chosen()
+          .catch((error) => deps.log(`World usage ping: ${error}`));
       return { before: result.before, value: result.value };
     },
     publish: publishWorld,
