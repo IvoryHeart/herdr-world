@@ -94,6 +94,19 @@ test("an agent inside a house takes a press only while the houses stand open; on
   ).toBe(lounging);
 });
 
+test("a robot on the street takes the press that lands on it, and none beside it", () => {
+  const robot = {
+    ...agent,
+    key: "robot:check",
+    kind: "robot" as const,
+    agent: undefined,
+    shape: { x0: 5.8, y0: 0, z0: -0.2, x1: 6.2, y1: 0.8, z1: 0.2 },
+  };
+  const street = [front, back, robot];
+  expect(islesShapePick(street, buildings, down(6, 0), none)).toBe(robot);
+  expect(islesShapePick(street, buildings, down(7, 0), none)).toBeNull();
+});
+
 test("the buildings in front of the one you mean are see-through, from every camera turn, and only those", () => {
   const pose = (azimuth: number): IslesCameraPose => ({
     x: 0,
