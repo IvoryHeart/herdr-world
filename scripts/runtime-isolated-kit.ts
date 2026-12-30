@@ -334,6 +334,13 @@ export async function assertIsolation(kit: Kit, sockets = true) {
           throw new Error(
             "isolation refused: terminal socket escaped core endpoint",
           );
+      } else if (
+        key === "HERDR_WORLD_IDE" &&
+        proc.env.includes(`WORLD_RUNTIME_KIT=${kit.token}`)
+      ) {
+        // World marks its IDE server and terminals with their own launch nonce.
+        // Only this run's marked processes may carry that additional context.
+        continue;
       } else if (/^(HERDR_|HC_)/.test(key)) {
         if (entry !== `${key}=${expected[key]}`)
           throw new Error(

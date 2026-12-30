@@ -10,6 +10,8 @@ import {
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createServer } from "node:net";
+import { startIdeStandIn } from "./testing/runtime-isolated-ide";
 import {
   assertIsolation,
   controlOperation,
@@ -225,6 +227,136 @@ linux(
     await expect(assertIsolation(kit, false)).rejects.toThrow(
       "unexpected runtime variable HC_SOCKET",
     );
+  },
+);
+
+linux(
+  "exec, status and stop accept the kit's IDE and detached terminal",
+  async () => {
+    const kit = fixture();
+    const p = paths(kit);
+    mkdirSync(p.core, { recursive: true, mode: 0o700 });
+    mkdirSync(p.tui.slice(0, p.tui.lastIndexOf("/")), { recursive: true });
+    const coreSocket = `${kit.root}/run/core.sock`;
+    writeFileSync(`${p.core}/core.lock`, coreSocket);
+    const sockets = [p.tui, p.render, coreSocket].map(() => createServer());
+    // Only a health response: no World or runtime server is started.
+    const health = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response("ok"),
+    });
+    kit.port = health.port;
+    saveKit(kit);
+    const tui = sleeper({ ...kitEnv(kit), WORLD_RUNTIME_ROLE: "tui" });
+    const core = sleeper({ ...kitEnv(kit), WORLD_RUNTIME_ROLE: "core" });
+    const ide = await startIdeStandIn(kit, {
+      serverEnv: { WORLD_RUNTIME_ROLE: "world" },
+    });
+    const cli = async (args: string[]) => {
+      // The controller runs outside the kit, as it does in an operator's shell.
+      const child = Bun.spawn(
+        [
+          "/bin/sh",
+          "-c",
+          'unset HERDR_WORLD_TEST_ISOLATION HERDR_WORLD_TEST_TRIPWIRE; exec "$@"',
+          "kit-cli",
+          process.execPath,
+          `${import.meta.dir}/runtime-isolated.ts`,
+          args[0],
+          "--name",
+          kit.name,
+          ...args.slice(1),
+        ],
+        { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" },
+      );
+      const [out, err, code] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      if (code !== 0) throw new Error(err || out);
+      return out.trim();
+    };
+    try {
+      await Promise.all([
+        tui.ready,
+        core.ready,
+        ...sockets.map(
+          (server, i) =>
+            new Promise<void>((resolve, reject) => {
+              server.on("error", reject);
+              server.listen([p.tui, p.render, coreSocket][i], resolve);
+            }),
+        ),
+      ]);
+      expect(JSON.parse(await cli(["status"])).state).toBe("running");
+      expect(
+        await cli(["exec", "--", "/usr/bin/printf", "ide-exec-ready"]),
+      ).toBe("ide-exec-ready");
+      const stopped = JSON.parse(await cli(["stop"]));
+      expect(stopped.state).toBe("stopped");
+      expect(stopped.removed_processes).toBe(4);
+      expect(stopped.folder_removed).toBe(true);
+      await Promise.all([ide.exited, tui.exited, core.exited]);
+      expect(existsSync(kit.root)).toBe(false);
+      expect(JSON.parse(await processHelper("inspect", kit.token))).toEqual([]);
+      expect(() => process.kill(ide.terminalPid, 0)).toThrow();
+      expect(JSON.parse(await cli(["status"])).state).toBe("stopped");
+      expect(JSON.parse(await cli(["stop"])).state).toBe("stopped");
+    } finally {
+      await processHelper("stop", kit.token);
+      await Promise.all([ide.exited, tui.exited, core.exited]);
+      health.stop(true);
+      await Promise.all(
+        sockets.map(
+          (server) =>
+            new Promise<void>((resolve) => server.close(() => resolve())),
+        ),
+      );
+    }
+  },
+);
+
+linux.each([null, "foreign-kit"])(
+  "IDE descendants without this kit marker (%j) are refused",
+  async (marker) => {
+    const kit = fixture();
+    await startIdeStandIn(kit, { terminalEnv: { WORLD_RUNTIME_KIT: marker } });
+    await expect(assertIsolation(kit, false)).rejects.toThrow(
+      "unexpected runtime variable HERDR_WORLD_IDE",
+    );
+  },
+);
+
+linux.each(["HERDR_UNKNOWN_FUTURE_VARIABLE", "HC_UNKNOWN_FUTURE_VARIABLE"])(
+  "the IDE exception still refuses %s",
+  async (key) => {
+    const kit = fixture();
+    await startIdeStandIn(kit, { terminalEnv: { [key]: "unexpected" } });
+    await expect(assertIsolation(kit, false)).rejects.toThrow(
+      `unexpected runtime variable ${key}`,
+    );
+  },
+);
+
+linux(
+  "IDE cleanup includes a detached terminal that cleared its environment",
+  async () => {
+    const kit = fixture();
+    const ide = await startIdeStandIn(kit, { terminalEnv: null });
+    const processes = JSON.parse(
+      await processHelper("inspect", kit.token),
+    ) as Array<{ pid: number; env: string[] }>;
+    const terminal = processes.find((entry) => entry.pid === ide.terminalPid);
+    expect(terminal).toBeDefined();
+    expect(terminal!.env).not.toContain(`WORLD_RUNTIME_KIT=${kit.token}`);
+    const receipt = await stopKit(kit);
+    await ide.exited;
+    expect(receipt.removed_processes).toBe(2);
+    expect(existsSync(kit.root)).toBe(false);
+    expect(JSON.parse(await processHelper("inspect", kit.token))).toEqual([]);
+    expect(() => process.kill(ide.terminalPid, 0)).toThrow();
   },
 );
 
