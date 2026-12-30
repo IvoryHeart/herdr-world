@@ -22,8 +22,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.4"
-      - name: Save aggregates privately (clean skip without owner token)
+      - name: Save aggregates privately (clean skip without both owner tokens)
         env:
           USAGE_STATS_TOKEN: ${{ secrets.USAGE_STATS_TOKEN }}
+          USAGE_STATS_WRITE_TOKEN: ${{ secrets.USAGE_STATS_WRITE_TOKEN }}
           USAGE_STATS_REPOSITORY: ${{ vars.USAGE_STATS_REPOSITORY }}
         run: bun scripts/usage-snapshot.ts

@@ -5,13 +5,23 @@ import { usageSnapshot } from "./usage-snapshot";
 
 function fixture(privateRepo = true) {
   const stored = new Map<string, string>();
-  const calls: { url: string; method: string; body?: any }[] = [];
+  const calls: {
+    url: string;
+    method: string;
+    authorization?: string;
+    body?: any;
+  }[] = [];
   let assetsPage = 0;
   const download = async (input: any, init?: any) => {
     const url = String(input),
       method = init?.method ?? "GET";
     const body = init?.body && JSON.parse(init.body);
-    calls.push({ url, method, body });
+    calls.push({
+      url,
+      method,
+      authorization: init?.headers?.Authorization,
+      body,
+    });
     const path = new URL(url).pathname;
     let result: any;
     if (url.startsWith("https://api.npmjs.org/")) {
@@ -25,7 +35,14 @@ function fixture(privateRepo = true) {
     else if (path.includes("/contents/")) {
       const file = path.split("/contents/")[1]!;
       if (!stored.has(file)) return new Response("", { status: 404 });
-      result = { content: Buffer.from(stored.get(file)!).toString("base64") };
+      result =
+        file === "daily.csv"
+          ? { encoding: "none", sha: "daily-csv-blob" }
+          : { content: Buffer.from(stored.get(file)!).toString("base64") };
+    } else if (path.endsWith("/git/blobs/daily-csv-blob")) {
+      result = {
+        content: Buffer.from(stored.get("daily.csv")!).toString("base64"),
+      };
     } else if (path.endsWith("/git/trees")) {
       for (const file of body.tree) stored.set(file.path, file.content);
       result = { sha: "new-tree" };
@@ -97,29 +114,82 @@ function fixture(privateRepo = true) {
   };
 }
 const options = {
-  token: "synthetic",
+  token: "synthetic-source-read",
+  writeToken: "synthetic-private-write",
   destination: "example/private-stats",
   now: () => new Date("2026-12-30T06:00:00Z"),
   notice: () => {},
 };
 
-test("missing secret is a successful clean skip without network or private data", async () => {
-  const messages: string[] = [];
-  expect(
-    await usageSnapshot({
-      download: (() => {
-        throw new Error("network forbidden");
-      }) as any,
-      notice: (m) => messages.push(m),
-    }),
-  ).toBe("skipped");
-  expect(messages[0]).toContain("USAGE_STATS_TOKEN is absent");
+test.each([
+  [undefined, undefined, "USAGE_STATS_TOKEN"],
+  [undefined, options.writeToken, "USAGE_STATS_TOKEN"],
+  [options.token, undefined, "USAGE_STATS_WRITE_TOKEN"],
+  ["", options.writeToken, "USAGE_STATS_TOKEN"],
+  [options.token, "", "USAGE_STATS_WRITE_TOKEN"],
+])(
+  "missing secret (%s, %s) cleanly skips without network or private data",
+  async (token, writeToken, missing) => {
+    const messages: string[] = [];
+    expect(
+      await usageSnapshot({
+        token,
+        writeToken,
+        download: (() => {
+          throw new Error("network forbidden");
+        }) as any,
+        notice: (m) => messages.push(m),
+      }),
+    ).toBe("skipped");
+    expect(messages).toEqual([
+      `::notice::Usage snapshot skipped: ${missing} is absent.`,
+    ]);
+  },
+);
+
+test("weekly/manual workflow supplies the separate read and write secrets", () => {
   const workflow: any = Bun.YAML.parse(
     readFileSync(".github/workflows/usage-snapshot.yml", "utf8"),
   );
   expect(workflow.on).toHaveProperty("schedule");
   expect(workflow.on).toHaveProperty("workflow_dispatch");
+  const step = workflow.jobs.snapshot.steps.find((s: any) => s.run);
+  expect(step.env.USAGE_STATS_TOKEN).toBe("${{ secrets.USAGE_STATS_TOKEN }}");
+  expect(step.env.USAGE_STATS_WRITE_TOKEN).toBe(
+    "${{ secrets.USAGE_STATS_WRITE_TOKEN }}",
+  );
   expect(JSON.stringify(workflow)).not.toContain("upload-artifact");
+});
+
+test("source reads and private destination reads/writes use separate credentials", async () => {
+  const f = fixture();
+  expect(await usageSnapshot({ ...options, download: f.download })).toBe(
+    "written",
+  );
+  await usageSnapshot({ ...options, download: f.download });
+  const sourceCalls = f.calls.filter((c) =>
+    c.url.startsWith("https://api.github.com/repos/IvoryHeart/"),
+  );
+  const destinationCalls = f.calls.filter((c) =>
+    c.url.startsWith("https://api.github.com/repos/example/private-stats"),
+  );
+  expect(sourceCalls.length).toBeGreaterThan(0);
+  expect(sourceCalls.every((c) => c.method === "GET")).toBe(true);
+  expect(new Set(sourceCalls.map((c) => c.authorization))).toEqual(
+    new Set([`Bearer ${options.token}`]),
+  );
+  expect(destinationCalls.some((c) => c.method === "GET")).toBe(true);
+  expect(destinationCalls.some((c) => c.url.includes("/git/blobs/"))).toBe(
+    true,
+  );
+  expect(destinationCalls.some((c) => c.method === "POST")).toBe(true);
+  expect(destinationCalls.some((c) => c.method === "PATCH")).toBe(true);
+  expect(new Set(destinationCalls.map((c) => c.authorization))).toEqual(
+    new Set([`Bearer ${options.writeToken}`]),
+  );
+  expect(
+    f.calls.filter((c) => c.url.startsWith("https://api.github.com/")),
+  ).toHaveLength(sourceCalls.length + destinationCalls.length);
 });
 
 test("public, source and missing destinations fail before sending aggregate data", async () => {

@@ -14,13 +14,19 @@ even though they describe visits to public repositories.
    set `USAGE_STATS_REPOSITORY` to that repository's `owner/name`.
 3. Add an Actions secret `USAGE_STATS_TOKEN`: a fine-grained token owned by someone
    with push access to `IvoryHeart/herdr-world` and `IvoryHeart/homebrew-tap`.
-   Select both source repositories and the private destination; grant
-   **Administration: read**, **Actions: read**, and **Contents: read and write**
-   (fine-grained permissions apply to all selected repositories). GitHub may require two tokens if repositories have different
-   owners; this setup assumes the same owner. The ordinary `GITHUB_TOKEN` cannot
-   read this traffic or write the private destination. Set an expiry reminder.
-4. Run the workflow manually and open the private repository to check the commit.
-   No token means a successful, clearly logged skip. A token with insufficient
+   Select **only those two source repositories** and grant read-only
+   **Administration: read** and **Actions: read**. This token only reads source
+   metrics; grant no write permissions and do not select the private destination.
+4. Add a separate Actions secret `USAGE_STATS_WRITE_TOKEN`: a fine-grained token
+   selecting **only the private stats repository**, with **Contents: read and write**.
+   This token reads existing history and commits the new snapshot there; it needs
+   no access to World or the tap. Fine-grained permissions apply to every selected
+   repository, so keep these credentials separate. The ordinary `GITHUB_TOKEN`
+   cannot read this traffic or write the private destination. Set expiry reminders
+   for both tokens. If replacing an earlier combined token, revoke that token.
+5. Run the workflow manually and open the private repository to check the commit.
+   Either token missing means a successful skip that names the missing secret,
+   before any network access. A token with insufficient
    access, a missing destination or a public destination fails without publishing
    an incomplete snapshot. No snapshot is written into this public checkout,
    workflow logs, job summaries or Actions artifacts.

@@ -19,6 +19,7 @@ type Download = {
 };
 type Options = {
   token?: string;
+  writeToken?: string;
   destination?: string;
   download?: typeof fetch;
   now?: () => Date;
@@ -28,6 +29,7 @@ type Options = {
 /** @internal All I/O is injectable: dry runs never require credentials or a repository. */
 export async function usageSnapshot({
   token,
+  writeToken,
   destination,
   download = fetch,
   now = () => new Date(systemClock.now()),
@@ -35,6 +37,12 @@ export async function usageSnapshot({
 }: Options) {
   if (!token) {
     notice("::notice::Usage snapshot skipped: USAGE_STATS_TOKEN is absent.");
+    return "skipped";
+  }
+  if (!writeToken) {
+    notice(
+      "::notice::Usage snapshot skipped: USAGE_STATS_WRITE_TOKEN is absent.",
+    );
     return "skipped";
   }
   if (
@@ -49,27 +57,33 @@ export async function usageSnapshot({
     throw new Error(
       "Set USAGE_STATS_REPOSITORY to a separate private owner/repository",
     );
-  const api = async (
-    path: string,
-    method = "GET",
-    body?: unknown,
-    absent = false,
-  ): Promise<any> => {
-    const response = await download(`https://api.github.com/${path}`, {
-      method,
-      headers: {
-        Accept: "application/vnd.github+json",
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    if (absent && response.status === 404) return null;
-    if (!response.ok)
-      throw new Error(`GitHub usage API ${method} failed (${response.status})`);
-    return response.json();
-  };
+  const githubApi =
+    (credential: string) =>
+    async (
+      path: string,
+      method = "GET",
+      body?: unknown,
+      absent = false,
+    ): Promise<any> => {
+      const response = await download(`https://api.github.com/${path}`, {
+        method,
+        headers: {
+          Accept: "application/vnd.github+json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${credential}`,
+          "X-GitHub-Api-Version": "2022-11-28",
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      if (absent && response.status === 404) return null;
+      if (!response.ok)
+        throw new Error(
+          `GitHub usage API ${method} failed (${response.status})`,
+        );
+      return response.json();
+    };
+  const api = githubApi(token);
+  const statsApi = githubApi(writeToken);
   const list = async (path: string, field?: string) => {
     const rows: any[] = [];
     for (let page = 1; ; page++) {
@@ -82,16 +96,16 @@ export async function usageSnapshot({
     }
   };
   // No aggregate data is sent anywhere until the target's visibility is checked.
-  const target = await api(`repos/${destination}`);
+  const target = await statsApi(`repos/${destination}`);
   if (target.private !== true)
     throw new Error("Usage snapshots require a private repository");
   const branch = target.default_branch;
-  const ref = await api(`repos/${destination}/git/ref/heads/${branch}`);
-  const parent = await api(
+  const ref = await statsApi(`repos/${destination}/git/ref/heads/${branch}`);
+  const parent = await statsApi(
     `repos/${destination}/git/commits/${ref.object.sha}`,
   );
   const read = async (path: string) => {
-    const file = await api(
+    const file = await statsApi(
       `repos/${destination}/contents/${path}?ref=${ref.object.sha}`,
       "GET",
       undefined,
@@ -100,7 +114,7 @@ export async function usageSnapshot({
     if (!file) return "";
     const blob =
       file.encoding === "none"
-        ? await api(`repos/${destination}/git/blobs/${file.sha}`)
+        ? await statsApi(`repos/${destination}/git/blobs/${file.sha}`)
         : file;
     return Buffer.from(blob.content, "base64").toString("utf8");
   };
@@ -280,7 +294,7 @@ export async function usageSnapshot({
     "daily.csv": mergeDaily(previousCsv, daily),
     "ci-downloads.json": JSON.stringify(ci, null, 2) + "\n",
   };
-  const tree = await api(`repos/${destination}/git/trees`, "POST", {
+  const tree = await statsApi(`repos/${destination}/git/trees`, "POST", {
     base_tree: parent.tree.sha,
     tree: Object.entries(files).map(([path, content]) => ({
       path,
@@ -301,7 +315,7 @@ export async function usageSnapshot({
     ),
     date: capturedAt,
   };
-  const commit = await api(`repos/${destination}/git/commits`, "POST", {
+  const commit = await statsApi(`repos/${destination}/git/commits`, "POST", {
     message: `Usage snapshot ${date}`,
     tree: tree.sha,
     parents: [ref.object.sha],
@@ -309,7 +323,7 @@ export async function usageSnapshot({
     committer: identity,
   });
   // Optimistic, non-forced update; concurrent changes are never overwritten.
-  await api(`repos/${destination}/git/refs/heads/${branch}`, "PATCH", {
+  await statsApi(`repos/${destination}/git/refs/heads/${branch}`, "PATCH", {
     sha: commit.sha,
     force: false,
   });
@@ -319,5 +333,6 @@ export async function usageSnapshot({
 if (import.meta.main)
   await usageSnapshot({
     token: process.env.USAGE_STATS_TOKEN,
+    writeToken: process.env.USAGE_STATS_WRITE_TOKEN,
     destination: process.env.USAGE_STATS_REPOSITORY,
   });
