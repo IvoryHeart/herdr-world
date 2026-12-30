@@ -30,6 +30,11 @@
 - **WHEN** the operator uninstalls `herdr-app`
 - **THEN** only World's files are removed and other layouts, mods and settings stay
 
+#### Scenario: Files the app wrote into the view
+
+- **WHEN** the Herdr app has written its own type and project files into World's mod folder, and the operator uninstalls and installs `herdr-app` again, by World or by the exported script
+- **THEN** uninstall removes those app files with World's, an install over a mod folder holding only them puts the view back, and a mod folder holding anything else is still refused
+
 #### Scenario: Install on a computer without World
 
 - **WHEN** the operator runs `herdr-world integration export herdr-app`

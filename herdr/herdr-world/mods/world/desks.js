@@ -282,7 +282,16 @@ export function clearEnded() {
   const left = open.filter(
     (one) => here.has(one) || !inReach.has(machineOf(one)),
   );
-  if (left.length < open.length) placed(left);
+  if (left.length < open.length && placed(left)) {
+    // Its runtime may have stopped, as the Herdr TUI's agents' viewers end
+    // with it: say so rather than let the desk vanish.
+    const gone = open.length - left.length;
+    notify({
+      title: gone === 1 ? "A desk was put away" : `${gone} desks were put away`,
+      body: "Its terminal ended: the program stopped, or the runtime it showed did. Open the agent again from the Office once it is back.",
+      level: "info",
+    });
+  }
 }
 
 export const closeDesk = (terminal) =>
