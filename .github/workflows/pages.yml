@@ -26,6 +26,7 @@ on:
             - scripts/test-chrome.ts
             - tools/chrome/test-chrome.json
             - scripts/pages-content.ts
+            - scripts/pages-analytics.ts
             - scripts/openspec-notes.ts
             - scripts/pages-*.test.ts
             - .github/workflows/pages.yml
@@ -78,8 +79,10 @@ jobs:
             - name: Install the pinned test Chrome
               run: bun scripts/test-chrome.ts "$HOME/.cache/herdr-test-chrome"
             - name: Test tutorial rendering, site references and the film
-              run: bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-workflow.test.ts scripts/pages-film.quick.browser.test.ts
+              run: bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-analytics.test.ts scripts/pages-workflow.test.ts scripts/pages-film.quick.browser.test.ts
             - name: Build landing page and tutorial
+              env:
+                  SITE_ANALYTICS_CODE: ${{ vars.SITE_ANALYTICS_CODE }}
               run: bun run build:site
             # The film's video is generated, not committed: render it from the
             # live film with the reviewed Chrome pin and ffmpeg.

@@ -6,6 +6,11 @@
 
 - [Two owner release steps](../../../docs/release.md#two-owner-steps) and the native walk cover tested packages and automatic recovery.
 - Installers, updates, releases, contributor delivery and the public documentation site.
+- Public site counts are optional at build time with `SITE_ANALYTICS_CODE`;
+  [owner setup and dashboard access](../../../docs/DEPLOYMENT.md#public-site-analytics-owner-steps).
+  Every built page shows its privacy policy. No code means no counter; Do Not
+  Track means no requests. Counts cover pages, referring hosts and install-copy /
+  release/download clicks, with no browser storage or visitor/session identifiers.
 - [Homebrew first install](../../../README.md#quick-start): explicitly trust only
   `IvoryHeart/tap/herdr-world` and `IvoryHeart/tap/herdr-world-rc` before installing.
   Homebrew evaluates the RC formula for stable's conflict check even when RC is
@@ -96,6 +101,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `server/src/features/cli-contract.ts`, `server/src/features/cli-catalog.ts`, `server/src/features/cli.gen.ts` (feature-local CLI declarations and ordered discovery; [contributor usage](../../../docs/development.md#verification))
 - `server/src/cli/compatibility.test.ts`, `server/src/features/cli.test.ts`, `scripts/features.test.ts` (pre-migration full/per-command help and inventory, API admission and combined API/CLI/Town index-only/source-free discovery evidence)
 - `scripts/build-pages.ts`
+- `scripts/pages-analytics.ts`, `site/analytics.js`, `scripts/pages-analytics.test.ts` (site-only opt-in counting, privacy text, DNT and credential-free page/event requests; film CSP adds only the configured counting endpoint)
 - `scripts/pages-features.ts`
 - `scripts/openspec-notes.ts`
 - `scripts/openspec-check.test.ts` (strict requirement lengths and archived-task gate)

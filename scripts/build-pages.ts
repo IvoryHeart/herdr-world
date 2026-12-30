@@ -14,6 +14,7 @@ import {
 } from "./pages-features";
 import { renderHelpSite } from "./help-docs";
 import { pagesBuildConfig, filmBuildConfig } from "./site-bundles";
+import { addSiteAnalytics } from "./pages-analytics";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const sourceDirectory = join(root, "site");
@@ -118,6 +119,12 @@ for (const picture of help.pictures) {
   await copyFile(sourcePath, join(assetDirectory, "help", picture));
 }
 
+const analytics = await addSiteAnalytics(
+  outputDirectory,
+  process.env.SITE_ANALYTICS_CODE,
+);
+if (!analytics) await rm(join(outputDirectory, "analytics.js"));
+
 const build = await Bun.build({
   ...pagesBuildConfig,
   entrypoints: [
@@ -125,6 +132,7 @@ const build = await Bun.build({
     join(sourceDirectory, "styles.css"),
     join(sourceDirectory, "tutorial.js"),
     join(sourceDirectory, "tutorial.css"),
+    ...(analytics ? [join(sourceDirectory, "analytics.js")] : []),
   ],
   outdir: outputDirectory,
 });
