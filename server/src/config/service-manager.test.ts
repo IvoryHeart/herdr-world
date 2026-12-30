@@ -229,6 +229,53 @@ describe("service commands", () => {
     );
   });
 
+  test("refuses a systemd install while another program holds World's port", () => {
+    if (process.platform === "win32") return;
+    const runtime = {
+      platform: "linux" as const,
+      homeDir: tempHome(),
+      execPath: "/opt/herdr-world-test/bin/herdr-world",
+      argv: ["/opt/herdr-world-test/bin/herdr-world", "service", "install"],
+      uid: 1000,
+    };
+    for (const worldActive of [false, true]) {
+      const commands: string[] = [];
+      const logs: string[] = [];
+      const errors: string[] = [];
+      const checked: string[] = [];
+      const code = runServiceCommand(["service", "install"], {
+        runtime,
+        runCommand: (argv) => {
+          commands.push(argv.slice(2).join(" "));
+          return argv.includes("is-active") && !worldActive ? 3 : 0;
+        },
+        checkListener: (host, port) => {
+          checked.push(`${host}:${port}`);
+          throw new Error(
+            `Cannot listen on ${host}:${port}: another process is already using this port`,
+          );
+        },
+        getLanIPs: () => [],
+        log: (message) => logs.push(message),
+        error: (message) => errors.push(message),
+      });
+      if (worldActive) {
+        // World's own service holds the port; the restart replaces it.
+        expect(code).toBe(0);
+        expect(checked).toEqual([]);
+        expect(commands.at(-1)).toBe("restart herdr-world.service");
+        continue;
+      }
+      expect(code).toBe(1);
+      expect(checked).toEqual(["0.0.0.0:8787"]);
+      expect(commands).toEqual(["is-active --quiet herdr-world.service"]);
+      expect(logs.join("\n")).not.toContain("Open:");
+      expect(errors[0]).toBe(
+        "herdr-world service: Cannot listen on 0.0.0.0:8787: another process is already using this port",
+      );
+    }
+  });
+
   test("creates the login token in the service's own data folder", () => {
     if (process.platform === "win32") return;
     const homeDir = tempHome();

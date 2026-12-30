@@ -5,7 +5,7 @@ import {
   SERVICE_COMMAND_CONTINUE,
 } from "../config/service-manager";
 import { runHerdrCommand } from "../herdr/cli";
-import { runSpawnStampCommand } from "../herdr/spawn-stamp";
+import { runSpawnStampCommand, stampHelp } from "../herdr/spawn-stamp";
 import { authCommand } from "./auth";
 import {
   type CliCommand,
@@ -28,6 +28,7 @@ import { pairCommand } from "./sign-in";
 import { serviceRuntime } from "./service-context";
 import { runServiceLogs } from "./service-logs";
 import { createUpdateCommand, rollbackCommand } from "./update";
+import { supportedWorldSchema, WORLD_SCHEMA_FLAG } from "./rollback-schema";
 import { urlCommand } from "./url";
 import { worldCommands } from "./world";
 import { WORLD_SKILL } from "./world-skill";
@@ -61,7 +62,14 @@ const serviceCommand: CliCommand = {
 const herdrCommand: CliCommand = {
   name: "herdr",
   summary: "install, start and check the local Herdr server",
-  actions: ["setup", "status"],
+  actions: ["setup", "status", "upgrade"],
+  flags: [
+    "--install",
+    "--only-if-missing",
+    "--no-integrations",
+    "--no-plugin",
+    "--json",
+  ],
   help: () => "Run `herdr-world herdr --help`.",
   async run(args, context) {
     return (
@@ -80,7 +88,7 @@ const stampCommand: CliCommand = {
   name: "stamp",
   summary: "record that one agent's pane spawned another",
   flags: ["--session", "--ssh-host", "--socket-path", "--client-socket-path"],
-  help: () => "Run `herdr-world stamp --help`.",
+  help: stampHelp,
   async run(args, context) {
     return (
       (await runSpawnStampCommand(["stamp", ...args], context.version, {
@@ -157,6 +165,11 @@ export async function runCli(
   const first = argv[0];
   if (first === "--skill") {
     context.log(WORLD_SKILL);
+    return EXIT_OK;
+  }
+  if (first === WORLD_SCHEMA_FLAG) {
+    // Read by an older or newer executable's `rollback` before it swaps.
+    context.log(String(supportedWorldSchema()));
     return EXIT_OK;
   }
   if (first === undefined || first.startsWith("-")) return null;

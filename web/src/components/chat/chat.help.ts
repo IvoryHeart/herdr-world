@@ -8,7 +8,7 @@ export const CHAT_HELP: readonly HelpEntry[] = [
     summary: "Read an agent's conversation and write to it here.",
     steps: [
       "Open an agent and type a message.",
-      "Use Timeline or Session beside Refresh for details.",
+      "Use Timeline, or ⋯ for Session and Refresh.",
       "Click file links to open them in Files.",
     ],
     place: "chat",

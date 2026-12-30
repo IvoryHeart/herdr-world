@@ -20,7 +20,10 @@ import {
   withLoginToken,
 } from "./config/server-config";
 import { sanitizeConnectionError } from "./connections/manager";
-import { createShutdownController } from "./connections/shutdown";
+import {
+  createShutdownController,
+  signalExitCode,
+} from "./connections/shutdown";
 import { describeListenerStartError } from "./connections/startup";
 import { runAgentCheckoutCommand } from "./herdr/agent-checkout";
 import { runTaskSummaryCommand } from "./herdr/task-summary";
@@ -168,10 +171,10 @@ process.on("exit", () => {
   service.releaseDataFolder();
 });
 process.on("SIGINT", () => {
-  void shutdownController.request(130);
+  void shutdownController.request(signalExitCode("SIGINT"));
 });
 process.on("SIGTERM", () => {
-  void shutdownController.request(143);
+  void shutdownController.request(signalExitCode("SIGTERM"));
 });
 
 function main() {

@@ -24,6 +24,11 @@ import {
   UsageError,
   wantsHelp,
 } from "./command";
+import {
+  currentWorldDataSchema,
+  executableWorldSchema,
+  rollbackSchemaRefusal,
+} from "./rollback-schema";
 import { readServiceSetup } from "./service-context";
 import { finishUpdate, restartServiceUsing } from "./update-finish";
 import { syncWorldIntegrations } from "./integration-sync";
@@ -72,6 +77,11 @@ Usage:
 The update command and installer keep the replaced executable as
 herdr-world.previous. Rollback swaps the two files, so running it again undoes the
 rollback. A running managed service that uses this executable is restarted.
+
+Rollback refuses, changing nothing, when World's data has a newer schema than
+the previous executable can read: an older World would not start on it. The
+refusal names the snapshot World kept when it upgraded the data; restoring it
+with the service stopped loses changes made since that upgrade.
 `;
 }
 
@@ -90,7 +100,7 @@ export function createUpdateCommand(
   return {
     name: "update",
     summary: "update herdr-world to the latest release",
-    flags: ["--check", "--json"],
+    flags: ["--check", "--json", "--finish-install"],
     help: updateHelp,
     async run(args, context) {
       if (wantsHelp(args)) {
@@ -246,6 +256,16 @@ export const rollbackCommand: CliCommand = {
       );
       return EXIT_FAILURE;
     }
+    const target = previousVersion.slice("herdr-world ".length);
+    const refusal = rollbackSchemaRefusal(
+      currentWorldDataSchema(runtime),
+      executableWorldSchema(previous, target),
+      target,
+    );
+    if (refusal) {
+      context.error(refusal);
+      return EXIT_FAILURE;
+    }
     const parked = join(
       dirname(current),
       `.${basename(current)}.rollback-${process.pid}`,
@@ -258,9 +278,7 @@ export const rollbackCommand: CliCommand = {
       throw error;
     }
     renameSync(parked, previous);
-    context.log(
-      `Rolled back herdr-world ${context.version} -> ${previousVersion.slice("herdr-world ".length)}.`,
-    );
+    context.log(`Rolled back herdr-world ${context.version} -> ${target}.`);
     context.log("Run `herdr-world rollback` again to undo.");
     return restartServiceUsing(context, current);
   },

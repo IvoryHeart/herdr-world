@@ -84,6 +84,9 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     typeof Promise.withResolvers<import("./types").FilePreview>
   > | null = null;
   const calls: Record<string, unknown>[] = [];
+  // Existence checks (#1875) are recorded apart from the reads they choose.
+  const resolves: Record<string, unknown>[] = [];
+  let exists: (path: string) => boolean = () => true;
   const base: import("./api").ConnectionClient = {
     connectionId: "alpha",
     generation: 1,
@@ -91,6 +94,17 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     isCurrent: () => online,
     acceptsServerGeneration: (value) => value === 7,
     async call(method, params) {
+      if (method === "file.resolve") {
+        resolves.push({ ...params });
+        if (resolveFails) throw new Error("host busy");
+        const paths = (params?.paths ?? []) as string[];
+        return {
+          workspace_id: "workspace",
+          files: paths
+            .filter((path) => exists(path))
+            .map((path) => ({ candidate: path, path })),
+        };
+      }
       calls.push({ method, ...params });
       return pending
         ? pending.promise
@@ -119,6 +133,7 @@ test("Chat source links navigate through the admitted Inspector binding", async 
   let opens = 0;
   const previewRequestRef = { current: 0 };
   let messageCwd: string | undefined = "/project/demo";
+  let resolveFails = false;
   let surface: import("react").ReactNode = null;
   let navigate: ((href: string, cwd?: string) => void) | null = null;
   function Probe() {
@@ -137,6 +152,7 @@ test("Chat source links navigate through the admitted Inspector binding", async 
             worktree: view,
             paneId: "pane",
             sessionFingerprint: "session",
+            startCwd: "/project/start",
             workspaceId: "workspace",
             previewRequestRef,
             hostClient: base,
@@ -287,6 +303,77 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       entry: { path: "revised/main.ts" },
       line: 9,
     });
+    // #1875: a path relative to the repository root, written while the
+    // agent's folder was deeper, opens the file that exists, not cwd + path.
+    const deep = "/project/demo/.agents/notes/cli-design";
+    const design = ".agents/notes/cli-design/design.md";
+    exists = (path) => path === ".git" || path === design;
+    let checks = resolves.length;
+    await act(async () => navigate?.(design, deep));
+    expect(selection).toMatchObject({
+      entry: { path: design },
+      loading: false,
+      error: null,
+    });
+    expect(calls.at(-1)).toMatchObject({
+      method: "file.read",
+      path: design,
+      agent_worktree: target,
+    });
+    // Bounded, read-only and on the bound connection: one batch of `.git`
+    // markers, then one batch of candidates.
+    const asked = resolves.slice(checks);
+    expect(asked).toHaveLength(2);
+    for (const request of asked) {
+      expect(request).toMatchObject({
+        workspace_id: "workspace",
+        agent_worktree: target,
+      });
+      expect((request.paths as string[]).length).toBeLessThanOrEqual(16);
+    }
+    expect(asked[1]!.paths).toEqual([
+      `.agents/notes/cli-design/${design}`,
+      design,
+      `/project/start/${design}`,
+    ]);
+    // The repository root comes before the starting folder ...
+    exists = (path) =>
+      path === ".git" ||
+      path === "notes.md" ||
+      path === "/project/start/notes.md";
+    await act(async () => navigate?.("notes.md", "/project/demo/src"));
+    expect(selection).toMatchObject({ entry: { path: "notes.md" } });
+    // ... and the starting folder is the last place looked.
+    exists = (path) => path === "/project/start/notes.md";
+    await act(async () => navigate?.("notes.md:4", "/project/demo/src"));
+    expect(selection).toMatchObject({
+      entry: { path: "/project/start/notes.md" },
+      line: 4,
+      loading: false,
+    });
+    // Nothing exists: a clear "not found", and no read of a missing file.
+    exists = () => false;
+    const reads = calls.length;
+    await act(async () => navigate?.("missing.md", "/project/demo/src"));
+    failed("File not found: missing.md");
+    // Only the first line names the path that Files shows and Copy writes.
+    expect((selection as Selection | null)?.error?.split("\n")[0]).toBe(
+      "File not found: missing.md",
+    );
+    expect((selection as Selection | null)?.error).toContain("src/missing.md");
+    expect((selection as Selection | null)?.error).toContain(
+      "/project/start/missing.md",
+    );
+    expect(calls.length).toBe(reads);
+    // An existence check that cannot run opens the recorded folder's file.
+    resolveFails = true;
+    checks = resolves.length;
+    await act(async () => navigate?.("main.ts", "/project/demo/src"));
+    expect(resolves.length).toBeGreaterThan(checks);
+    expect(selection).toMatchObject({ entry: { path: "src/main.ts" } });
+    expect(calls.at(-1)).toMatchObject({ path: "src/main.ts" });
+    resolveFails = false;
+    exists = () => true;
     surface = null;
     await render();
     await click("/project/demo/src/inline.ts:3");

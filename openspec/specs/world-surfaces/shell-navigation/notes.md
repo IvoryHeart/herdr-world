@@ -87,6 +87,8 @@
     page of a place of the town (`settings observatory`; `shared/placeSettings.ts`).
   - **Where it opens:** the World page that saw the owner last; with `--all`,
     every open page. It lands where choosing the element in search lands.
+    Any target other than a Settings page first closes an open Settings
+    (`closeSettings` in `web/src/settings/host.ts`), so it shows in front.
   - **The link:** printed every time, in the notification link format, with
     no token; `--print` prints only the link. An unverified caller opens
     nothing: it gets the link and, with `--json`, the facts below. There, `network_links` has the same link at each address
