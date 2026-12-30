@@ -76,9 +76,10 @@ export function IslesPhoneSummary({
   );
   // The lists the find keys step through, so a count is what its key finds.
   const queues = useMemo(() => {
-    void published;
+    // It reads what was reviewed and what is published itself.
+    void [published, toReview, now];
     return spatialQueues(world, asks);
-  }, [world, asks, published]);
+  }, [world, asks, published, toReview, now]);
   const review = queues.finished.length;
   const shown = !placeOpen;
   const card = useRef<HTMLElement | null>(null);

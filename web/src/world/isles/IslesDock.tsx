@@ -46,6 +46,7 @@ import {
   StageMoreButton,
   useStageShellControls,
 } from "../spatial/StageMoreButton";
+import { usePlayKeyBadge } from "../spatial/play/playKeyBadge";
 import { TownSkyControl } from "../spatial/TownSkyControl";
 import { sharedGreeting } from "../townMasterGreeting";
 import { ISLES_LENSES, type IslesLensId } from "./islesLens";
@@ -93,6 +94,7 @@ export function IslesDock({
   const shell = useStageShellControls();
   const rail = useIslesRail(!!shell);
   const { preset, platform } = useShortcutPreferences();
+  const badge = usePlayKeyBadge();
   /** The key it really has here; nothing when it was taken off. */
   const keyOf = (id: ShortcutId) => {
     const binding = preset.bindings[id][0];
@@ -120,7 +122,7 @@ export function IslesDock({
       className="isles-dock-button"
       aria-label={label}
       title={title}
-      data-play-key={(shortcut && keyOf(shortcut)) || undefined}
+      data-play-key={shortcut && badge(shortcut)}
       onClick={onClick}
     >
       {icon}
