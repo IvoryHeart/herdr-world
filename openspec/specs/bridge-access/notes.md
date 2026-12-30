@@ -34,7 +34,8 @@
   `network_access` shape), `server/src/cli/sign-in.ts` (`pair` names the host
   setting when no switch is offered), and in the browser
   `web/src/signIn.ts`, `web/src/components/AddDevice.tsx` (turning the switch
-  off from a network page asks first),
+  off from a network page asks first; once that page loses World it shows the
+  switch off and no code until it reconnects, `turnedOffHere`),
   `web/src/world/networkAccessControl.ts` (switch state from the replica,
   written through `setNetworkAccessThroughWorld` in
   `web/src/world/worldCommands.ts`) and

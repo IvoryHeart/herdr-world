@@ -549,9 +549,14 @@ function installNetworkAccessControl() {
   const published = () => worldRuntimeStore.get().networkAccess ?? null;
   provideNetworkAccessControl({
     get: published,
+    connected: () => bridge.status === "connected",
     subscribe: (listener) => {
       const off = worldRuntimeStore.subscribe(listener);
-      return () => void off();
+      const offStatus = bridge.onStatus(listener);
+      return () => {
+        void off();
+        offStatus();
+      };
     },
     set: (value) =>
       setNetworkAccessThroughWorld(published()?.on ?? null, value),
