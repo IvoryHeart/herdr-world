@@ -328,6 +328,7 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
     stale: item.stale,
     actionable: item.actionable,
     ...(authority ? { authority } : {}),
+    ...(item.agents_reading === true ? { agentsReading: true as const } : {}),
     ...(typeof error === "string" ? { error } : {}),
     ...(typeof item.snapshot_error === "string"
       ? { snapshotError: item.snapshot_error }
