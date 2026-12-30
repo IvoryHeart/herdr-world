@@ -80,10 +80,11 @@ export function useIslesHands({
       // The bus out on a trip: pressed, it stops (Town's bus). Parked, the
       // Bus depot beside it opens the bin; its places take their presses.
       if (islesOverBus(stage, busOut(), x, y)) return islesPressBus();
+      // Open ground lets go of the selection and never closes a building.
+      if (!hit) return onMiss();
       const tap = islesPlaceTap(hit, places.controller.state.open);
       if (tap === "place") return;
       if (tap === "leave") leavePlace();
-      if (!hit) return onMiss();
       const box = document
         .querySelector(".isles-overlay")
         ?.getBoundingClientRect();

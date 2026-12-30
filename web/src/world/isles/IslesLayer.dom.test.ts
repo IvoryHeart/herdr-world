@@ -1893,6 +1893,18 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     }
   });
 
+  test("with a building open, a press on open ground lets go of the selection and leaves it open", async () => {
+    const view = await mount();
+    await view.press(view.entry("place:university"));
+    const open = openPlace.get();
+    expect(open).not.toBeNull();
+    await act(async () => spatialSelection.set(refs([first])));
+    await act(async () => view.stage.tap(4, 4));
+    expect(chosen()).toEqual([]);
+    expect(openPlace.get()).toEqual(open);
+    await view.unmount();
+  });
+
   test("a figure dragged by the stage's hands lights the rooms that take it, and Escape ends only the drag", async () => {
     const view = await mount();
     const { raw } = view.stage;

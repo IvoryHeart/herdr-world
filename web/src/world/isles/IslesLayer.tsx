@@ -114,7 +114,7 @@ export function IslesLayer(props: Props) {
     () => islesBeaches(layout, scene.bridges),
     [layout, scene.bridges],
   );
-  const delivery = useIslesDelivery(stage, layout);
+  const delivery = useIslesDelivery(stage, layout, scene);
   const place = useIslesOpenPlace(
     stage,
     layout,
@@ -123,6 +123,7 @@ export function IslesLayer(props: Props) {
     props.now,
   );
   const { places, leave: leavePlace } = place;
+  const placeOpen = places.controller.state.open?.place.key ?? null;
   const bus = useIslesBus(
     stage,
     layout,
@@ -131,7 +132,7 @@ export function IslesLayer(props: Props) {
     office,
     props.look,
     visible,
-    places.controller.state.open?.place.key === "apartments",
+    placeOpen === "apartments",
   );
   // A plate pressed or carried (useIslesCarry.ts).
   const [carry, setCarry] = useState<IslesCarryState>(null);
@@ -142,6 +143,7 @@ export function IslesLayer(props: Props) {
     delivery,
     bus,
     carrying,
+    placeOpen,
   });
   const minimap = useMemo(
     () =>
@@ -223,7 +225,7 @@ export function IslesLayer(props: Props) {
     [office.roster],
   );
   const selected = useIslesSelected(office);
-  const placeOpen = places.controller.state.open !== null;
+  const inPlace = placeOpen !== null;
   const peekAgent = peek ? agentByKey.get(peek.key) : undefined;
   useEffect(() => {
     if (peek && !peekAgent) setPeek(null);
@@ -281,7 +283,7 @@ export function IslesLayer(props: Props) {
   });
 
   const cards = useIslesDeliveryCard(delivery, bus, show);
-  const robotCards = useIslesRobotCard();
+  const robotCards = useIslesRobotCard(delivery, office);
   const card = cards.card ?? robotCards.card;
   const closeCard = () => {
     cards.setCard(null);
@@ -434,7 +436,7 @@ export function IslesLayer(props: Props) {
     targets: labelled,
     aim,
     carry: aim.hands,
-    placeOpen,
+    placeOpen: inPlace,
     mobile,
     order: (keys, target) =>
       moves.order(keys, islesOrderTarget(target, delivery.yard.trucks)),
@@ -453,7 +455,7 @@ export function IslesLayer(props: Props) {
     visible,
     byKey,
     selected,
-    placeOpen,
+    placeOpen: inPlace,
   });
   const asking = useAsksForWorld(props.asks, props.source);
   // Finished work Needs you still lists, as Town's arrows read it.
@@ -477,7 +479,7 @@ export function IslesLayer(props: Props) {
     targets,
     scene,
     reviewing,
-    hidden: placeOpen,
+    hidden: inPlace,
     keepOut,
   });
   /** The camera goes to an agent, as Next's does. */
@@ -536,7 +538,7 @@ export function IslesLayer(props: Props) {
         status={find.status || notice}
         lens={lens}
         onLens={setLens}
-        placeOpen={placeOpen}
+        placeOpen={inPlace}
         onLeavePlace={() => places.controller.stepTo(0)}
         onMove={(target) => {
           if (!target.agent) return;
@@ -561,13 +563,13 @@ export function IslesLayer(props: Props) {
           onGo={(arrow) => goToAgent(arrow.keys[0])}
         />
         {command.marks}
-        {placeOpen ? null : command.bar}
+        {inPlace ? null : command.bar}
         <IslesPhoneSummary
           world={props.source}
           asks={props.asks}
           work={props.work}
           islands={props.layout.islands.length}
-          placeOpen={placeOpen}
+          placeOpen={inPlace}
           now={props.now}
           stage={stage}
           lens={lens}
@@ -577,14 +579,14 @@ export function IslesLayer(props: Props) {
           stage={stage}
           bus={bus.busOut}
           aboard={bus.riders.filter((rider) => rider.aboard).length}
-          hidden={placeOpen}
+          hidden={inPlace}
         />
         <IslesInPlaceStage controller={places.controller} stage={stage} />
         <IslesInPlaceChrome controller={places.controller} />
         <IslesMinimap
           stage={stage}
           drawing={minimap}
-          placeOpen={placeOpen}
+          placeOpen={inPlace}
           bus={bus.busOut}
         >
           <IslesLegends view={lensMarks} lens={lens} />
