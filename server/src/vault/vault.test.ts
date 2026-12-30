@@ -9,6 +9,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
@@ -442,6 +443,35 @@ describe("a vault World can't open", () => {
   });
 });
 
+/** A vault as version 3 wrote it: every secret sealed with a keychain key. */
+function writeVersion3(root: string, store: ReturnType<typeof fakeKeyStore>) {
+  const raw = randomBytes(32);
+  const id = createHash("sha256")
+    .update("herdr-world:vault-key-id\0")
+    .update(raw)
+    .digest("hex")
+    .slice(0, 16);
+  store.items.set(`vault-${id}`, raw.toString("hex"));
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", raw, nonce);
+  cipher.setAAD(Buffer.from(`herdr-world:vault:v3\0keychain\0${id}`));
+  const data = Buffer.concat([
+    cipher.update(JSON.stringify({ secrets: EVERY_SECRET }), "utf8"),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ]);
+  writeFileSync(
+    join(root, "vault.json"),
+    JSON.stringify({
+      version: 3,
+      key: { place: "keychain", id },
+      nonce: nonce.toString("base64"),
+      data: data.toString("base64"),
+    }),
+    { mode: 0o600 },
+  );
+}
+
 describe("a keychain locked when World starts", () => {
   test("keeps sign-in, its CLI key and rotation working; the rest waits", () => {
     const root = folder();
@@ -499,31 +529,7 @@ describe("a keychain locked when World starts", () => {
   test("a version 3 keychain vault moves its sign-in keys out once open", () => {
     const root = folder();
     const store = fakeKeyStore();
-    const raw = randomBytes(32);
-    const id = createHash("sha256")
-      .update("herdr-world:vault-key-id\0")
-      .update(raw)
-      .digest("hex")
-      .slice(0, 16);
-    store.items.set(`vault-${id}`, raw.toString("hex"));
-    const nonce = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", raw, nonce);
-    cipher.setAAD(Buffer.from(`herdr-world:vault:v3\0keychain\0${id}`));
-    const data = Buffer.concat([
-      cipher.update(JSON.stringify({ secrets: EVERY_SECRET }), "utf8"),
-      cipher.final(),
-      cipher.getAuthTag(),
-    ]);
-    writeFileSync(
-      join(root, "vault.json"),
-      JSON.stringify({
-        version: 3,
-        key: { place: "keychain", id },
-        nonce: nonce.toString("base64"),
-        data: data.toString("base64"),
-      }),
-      { mode: 0o600 },
-    );
+    writeVersion3(root, store);
 
     expectEverySecret(worldVault(root, { keyStore: store, legacy: {} }));
     expect(worldVault(root, { keyStore: store, legacy: {} }).migrate()).toEqual(
@@ -548,6 +554,36 @@ describe("a keychain locked when World starts", () => {
       worldVault(restart(root, true), { keyStore: store, legacy: {} }),
     );
   });
+
+  test("a version 3 keychain vault opened while locked keeps its session key", () => {
+    const root = folder();
+    const store = fakeKeyStore();
+    writeVersion3(root, store);
+    const before = readFileSync(join(root, "vault.json"), "utf8");
+    store.state = "locked";
+    const locked = worldVault(root, { keyStore: store, legacy: {} });
+    expect(locked.state()).toBe("locked");
+    expect(locked.get("session.secret")).toBeUndefined();
+    // Its sign-in keys are in the keychain's part: a stand-in stays in
+    // memory and is never written where it would shadow them.
+    expect(() => locked.set("session.secret", "x".repeat(64))).toThrow(
+      VaultUnavailableError,
+    );
+    const standIn = loadOrCreateSessionSecret(
+      ["stand-in"],
+      join(root, "session-secret.json"),
+    );
+    expect(standIn).toMatch(/^[a-f0-9]{64}$/);
+    expect(readFileSync(join(root, "vault.json"), "utf8")).toBe(before);
+
+    store.state = "unlocked";
+    const open = worldVault(restart(root, false), {
+      keyStore: store,
+      legacy: {},
+    });
+    open.migrate();
+    expectEverySecret(open);
+  });
 });
 
 describe("the vault's lock", () => {
@@ -564,6 +600,21 @@ describe("the vault's lock", () => {
     vault.set("jira.token", JIRA_VALUE);
     expect(vault.get("jira.token")).toBe(JIRA_VALUE);
     expect(existsSync(join(root, "vault.json.lock"))).toBe(false);
+  });
+
+  test("is taken over once stale, though it holds its owner's record", () => {
+    const root = folder();
+    const lock = join(root, "vault.json.lock");
+    mkdirSync(lock);
+    // Another computer's process, so only its age frees it.
+    writeFileSync(join(lock, "owner"), "elsewhere.invalid 1\n");
+    utimesSync(lock, 1_000, 1_000);
+    const vault = worldVault(root, { keyStore: null, legacy: {} });
+    vault.set("jira.token", JIRA_VALUE);
+    vault.set("login.token", TOKEN);
+    expect(vault.get("jira.token")).toBe(JIRA_VALUE);
+    expect(vault.get("login.token")).toBe(TOKEN);
+    expect(existsSync(lock)).toBe(false);
   });
 });
 

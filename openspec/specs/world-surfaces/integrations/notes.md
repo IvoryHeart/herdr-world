@@ -19,7 +19,7 @@
 - `server/src/features/integrations/`
 - `server/src/integrations/http.ts`
 - `server/src/integrations/registry.ts`
-- `server/src/vault/` (`vault.ts`: the one vault, key place, cross-process lock, migration, status; `keychain.ts`: probes that never prompt; `vault-watch.ts`: `vault` in `world.snapshot`), `shared/worldVault.ts`; session and Web Push keys: `server/src/config/session-secret.ts`, `server/src/notifications/web-push.ts`
+- `server/src/vault/` (`vault.ts`: the one vault, key place, migration, status; `vault-lock.ts`: the cross-process lock; `keychain.ts`: probes that never prompt; `vault-watch.ts`: `vault` in `world.snapshot`), `shared/worldVault.ts`; session and Web Push keys: `server/src/config/session-secret.ts`, `server/src/notifications/web-push.ts`
 - `web/src/world/vaultStatusControl.ts` (the Vault tab reads the replica's `vault`; installed by `web/src/world/worldCommands.ts`)
 - `scripts/vault-legacy.fixture.ts` (an older data folder for trying the migration, or `--unreadable`: a vault World can't open)
 - `server/src/cli/vault.ts` (`herdr-world vault show|reset`), the Vault check in `server/src/cli/doctor.ts`

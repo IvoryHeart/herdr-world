@@ -10,16 +10,12 @@ import {
   fchmodSync,
   fstatSync,
   lstatSync,
-  mkdirSync,
   openSync,
   readFileSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
-import { hostname } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { lockSync } from "proper-lockfile";
 import type {
   VaultSecretStatus,
   VaultStatus,
@@ -30,6 +26,7 @@ import {
   replaceDataFile,
 } from "../config/data-paths";
 import { type KeyStore, systemKeyStore } from "./keychain";
+import { lockVault } from "./vault-lock";
 
 /**
  * World's one vault: every secret World keeps, and the only way to them.
@@ -185,7 +182,7 @@ type Sealed = { id: string; nonce: string; data: string };
  * that is the keychain, the `service` section of the unattended secrets,
  * sealed with the key file.
  */
-type Header = Sealed & { place: KeyPlace; service?: Sealed };
+type Header = Sealed & { version: 3 | 4; place: KeyPlace; service?: Sealed };
 type Values = Record<string, string>;
 type Key = { id: string; key: Buffer };
 
@@ -238,101 +235,14 @@ export function onVaultChange(listener: (path: string) => void): () => void {
 /** Another World process holds the vault's lock; try again. */
 class VaultBusyError extends VaultUnavailableError {}
 
-/**
- * A vault transaction waits this many times this long for another process's
- * (`LOCK_PAUSE_MS`); each holds the lock only to read, change and replace one
- * small file. The holder writes `owner` (host and process id) into the lock,
- * so a lock left by a process on this computer that has died is taken over
- * at once; any other is taken over once it is `LOCK_STALE_MS` old, longer
- * than any transaction with its keychain helpers.
- */
-const LOCK_ATTEMPTS = 200;
-const LOCK_PAUSE_MS = 25;
-const LOCK_STALE_MS = 60_000;
-const lockPause = new Int32Array(new SharedArrayBuffer(4));
-
-const lockOwner = () => `${hostname()} ${process.pid}\n`;
-
-/** The lock's directory, when its owner was a process here that has died. */
-function deadLock(lockPath: string): number | null {
-  const ino = inode(lockPath);
-  let text: string;
-  try {
-    text = readFileSync(join(lockPath, "owner"), "utf8");
-  } catch {
-    return null;
-  }
-  if (ino === null) return null;
-  const [host, id] = text.trim().split(" ");
-  const pid = Number(id);
-  if (host !== hostname() || !Number.isSafeInteger(pid) || pid <= 0)
-    return null;
-  if (pid === process.pid) return null;
-  try {
-    process.kill(pid, 0);
-    return null;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH" ? ino : null;
-  }
-}
-
-function inode(file: string): number | null {
-  try {
-    return lstatSync(file).ino;
-  } catch {
-    return null;
-  }
-}
-
-/** Hold the vault's lock across processes; returns its release. */
-function lockVault(path: string): () => void {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const lockPath = `${path}.lock`;
-  const ownerPath = join(lockPath, "owner");
-  let takenOver = false;
-  for (let attempt = 0; ; attempt++) {
-    assertSafeDataPath(path);
-    try {
-      const stat = lstatSync(lockPath);
-      if (stat.isSymbolicLink() || !stat.isDirectory())
-        throw new Error(`Invalid World vault lock: ${basename(lockPath)}`);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-    let release: () => void;
-    try {
-      release = lockSync(path, {
-        realpath: false,
-        retries: 0,
-        stale: LOCK_STALE_MS,
-      });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ELOCKED") throw error;
-      const dead = takenOver ? null : deadLock(lockPath);
-      // Still the same lock directory: nobody took it over meanwhile.
-      if (dead !== null && inode(lockPath) === dead) {
-        rmSync(lockPath, { recursive: true, force: true });
-        takenOver = true;
-        continue;
-      }
-      if (attempt >= LOCK_ATTEMPTS)
-        throw new VaultBusyError(
-          "World's vault is busy with another World process; try again.",
-        );
-      Atomics.wait(lockPause, 0, 0, LOCK_PAUSE_MS);
-      continue;
-    }
-    try {
-      writeFileSync(ownerPath, lockOwner(), { mode: 0o600, flag: "wx" });
-    } catch {
-      // Without it, a lock left behind waits until it is stale.
-    }
-    return () => {
-      rmSync(ownerPath, { force: true });
-      release();
-    };
-  }
-}
+const holdVault = (path: string) =>
+  lockVault(
+    path,
+    () =>
+      new VaultBusyError(
+        "World's vault is busy with another World process; try again.",
+      ),
+  );
 
 const keyId = (key: Buffer) =>
   createHash("sha256")
@@ -415,9 +325,9 @@ function parseHeader(text: string): Header | null {
   });
   if ((version !== 3 && version !== 4) || !main) return null;
   if (place !== "keychain" && place !== "file") return null;
-  if (service === undefined) return { place, ...main };
+  if (service === undefined) return { version, place, ...main };
   const sealed = version === 4 && place === "keychain" && parseSealed(service);
-  return sealed ? { place, ...main, service: sealed } : null;
+  return sealed ? { version, place, ...main, service: sealed } : null;
 }
 
 function unseal(sealed: Sealed, key: Key, aad: Buffer): Values | null {
@@ -665,7 +575,7 @@ export function openVault(options: VaultOptions): Vault {
   /** One change, read and written under the vault's lock. */
   function write(change: (values: Values) => void) {
     assertWritable();
-    const release = lockVault(path);
+    const release = holdVault(path);
     try {
       writeLocked(change);
     } finally {
@@ -713,7 +623,13 @@ export function openVault(options: VaultOptions): Vault {
       const changed = Object.keys({ ...values, ...loaded.values }).filter(
         (name) => values[name] !== loaded.values[name],
       );
-      if (changed.some((name) => !unattended(name)))
+      // A version 3 main section may hold sign-in keys a new service
+      // section would shadow for good once the keychain opens again: keep
+      // stand-ins in memory until then.
+      if (
+        loaded.header.version === 3 ||
+        changed.some((name) => !unattended(name))
+      )
         throw new VaultUnavailableError(
           "World's vault key is in the system keychain, which is locked or out of reach. Unlock it on this computer and try again.",
         );
@@ -774,7 +690,7 @@ export function openVault(options: VaultOptions): Vault {
     state: () => load().state,
     reset() {
       assertWritable();
-      const release = lockVault(path);
+      const release = holdVault(path);
       let kept: string[] | null = null;
       try {
         if (load().state === "unreadable") kept = setAside();

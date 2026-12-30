@@ -6,9 +6,11 @@ per write and the key place and key id as additional data (tagged `v3`, so a
 version 3 file opens unchanged). A keychain vault adds `service: {id, nonce,
 data}`: the unattended secrets (`login.token`, `session.secret`) sealed with the
 `vault.key` file key, so sign-in and the agent CLI never wait on a locked
-keychain. A version 3 keychain vault is split this way once it opens. While the
-keychain is locked, a write that changes only unattended secrets reseals
-`service` and keeps `data` byte for byte; any other write refuses. Entries are
+keychain. A version 3 keychain vault is split this way once it opens; until
+then its sign-in keys are in `data`, so while locked it refuses every write and
+a stand-in key stays in memory instead of shadowing them. While the keychain is
+locked, a write to a version 4 vault that changes only unattended secrets
+reseals `service` and keeps `data` byte for byte; any other write refuses. Entries are
 secret names (`login.token`) or, for per-instance secrets, `jira.token@<instance>`
 where the instance comes from a `source-secrets-<hash>.json` settings name.
 Writes replace the file atomically with mode 0600; links and non-regular files
@@ -20,7 +22,8 @@ and a second service queue on it, so a Jira save racing `auth rotate` keeps
 both. The holder writes `vault.json.lock/owner` (`<host> <pid>`); a lock whose
 owner is a process on this host that no longer runs is taken over at once
 (after checking it is still the same lock), so a crash never stalls later
-writes. A writer that can't take the lock within about 5 s fails with
+writes. Any other lock older than 60 s is removed with its owner record, again
+only if it is still the same lock. A writer that can't take the lock within about 5 s fails with
 "busy with another World process" and changes nothing; the
 startup log gives that reason, never "keychain locked".
 
