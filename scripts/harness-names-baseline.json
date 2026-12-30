@@ -581,10 +581,6 @@
       "lines": 2,
       "move": "fallback kinds claude/codex and Claude/Codex tool wording; published harness list and adapter tool notes"
     },
-    "web/src/world/WorldInspectorConversation.tsx": {
-      "lines": 1,
-      "move": "comment names the Codex title; generic wording"
-    },
     "web/src/world/agentContextFill.ts": {
       "lines": 1,
       "move": "comment example names a claude model; generic wording"
