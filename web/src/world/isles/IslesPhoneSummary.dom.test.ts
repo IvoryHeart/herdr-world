@@ -89,9 +89,27 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     actionable: true,
     lastActivityAt: 10,
   };
+  const others = [
+    "working",
+    "working",
+    "working",
+    "working",
+    "working",
+    "idle",
+  ];
+  const leaves = [
+    finished,
+    ...others.map((status, index) => ({
+      ...finished,
+      id: `leaf-${index + 2}`,
+      pane: { pane_id: `p${index + 2}` },
+      name: `agent-${index + 2}`,
+      status,
+    })),
+  ];
   const world = {
-    leaves: [finished],
-    nodeById: new Map([[finished.id, finished]]),
+    leaves,
+    nodeById: new Map(leaves.map((leaf) => [leaf.id, leaf])),
     coverage: {
       spaces: 1,
       tabs: 3,

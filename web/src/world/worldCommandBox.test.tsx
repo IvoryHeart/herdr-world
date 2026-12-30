@@ -17,11 +17,15 @@ import {
   worldFindHereReason,
   worldFindOpenReason,
   worldFoundTarget,
+  worldOpeningGroups,
+  worldSelectionGroup,
   worldViewGroup,
   type WorldFindHereDeps,
   type WorldFindOpenDeps,
 } from "./worldCommandBox";
+import { publishedNeedsYou } from "./testing/needsYouFixture";
 import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
+import { publishNeedsYouForFixture } from "./useWorldNeedsYou";
 import { worldObjectForHosts } from "./worldFilters";
 import { worldNodeForWorkspaceSurfaceSelection } from "./worldInspectorSelection";
 import { worldSearchResults } from "./worldSearch";
@@ -316,6 +320,89 @@ describe("the command box finds what the views' search finds", () => {
     expect(shownFind.secondary?.label).toBe("Open terminal");
     shownFind.run();
     expect(went).toEqual([shown.id]);
+  });
+
+  test("opens on who needs you, then the agents active last, each once", () => {
+    const waiting = world.leaves.filter(
+      (leaf) =>
+        leaf.kind === "agent" && !leaf.stale && leaf.status === "blocked",
+    );
+    publishNeedsYouForFixture(publishedNeedsYou({ blocked: waiting }));
+    try {
+      const looked: string[] = [];
+      const [needs, recent] = worldOpeningGroups(world, [], {
+        ...none,
+        go: { run: () => {}, look: ({ id }) => looked.push(id) },
+      });
+      expect(needs!.heading).toBe("Needs you");
+      expect(needs!.actions.map(({ key }) => key).sort()).toEqual(
+        waiting.map(({ id }) => `world-find-${id}`).sort(),
+      );
+      expect(recent!.heading).toBe("Recent agents");
+      expect(recent!.actions).toHaveLength(5);
+      const at = recent!.actions.map(
+        ({ key }) =>
+          (
+            world.nodeById.get(key.slice("world-find-".length)) as {
+              lastActivityAt?: number | null;
+            }
+          ).lastActivityAt ?? 0,
+      );
+      expect(at).toEqual([...at].sort((a, b) => b - a));
+      for (const { key } of recent!.actions)
+        expect(needs!.actions.some((one) => one.key === key)).toBe(false);
+      // The camera follows the highlight.
+      needs!.actions[0]!.look!();
+      expect(looked).toEqual([
+        needs!.actions[0]!.key.slice("world-find-".length),
+      ]);
+    } finally {
+      publishNeedsYouForFixture(null);
+    }
+  });
+
+  test("a state ranks above every action and setting", () => {
+    const group = worldFindGroup(world, "idle", none)!;
+    expect(group.actions[0]!.score).toBeGreaterThan(1);
+    expect(
+      worldFindGroup(world, "claude", none)!.actions[0]!.score,
+    ).toBeLessThan(1);
+  });
+
+  test("the selection's actions show their real keys, and why one can't run", () => {
+    expect(worldSelectionGroup(null)).toBeNull();
+    const ran: string[] = [];
+    const group = worldSelectionGroup({
+      name: "atlas",
+      actions: [
+        {
+          id: "move",
+          label: "Move to…",
+          shortcut: "play.move",
+          why: null,
+          run: () => ran.push("move"),
+        },
+        {
+          id: "done",
+          label: "Mark done",
+          shortcut: "play.done",
+          why: "Nothing to review yet",
+          run: () => ran.push("done"),
+        },
+      ],
+    })!;
+    expect(
+      group.actions.map(({ title, shortcut, disabledReason }) => [
+        title,
+        shortcut,
+        disabledReason,
+      ]),
+    ).toEqual([
+      ["Move to: atlas", "M", null],
+      ["Mark done: atlas", "E", "Nothing to review yet"],
+    ]);
+    group.actions[0]!.run();
+    expect(ran).toEqual(["move"]);
   });
 
   test("finds agents by their harness's full name", () => {

@@ -737,7 +737,6 @@ export class TownScaleRuntime {
       c === connection
         ? {
             ...c,
-            snapshotGeneration: (c.snapshotGeneration ?? 0) + 1,
             snapshot: publishSceneSnapshot({
               ...snapshot,
               ...changed,

@@ -1,3 +1,4 @@
+import { spatialSelection } from "../spatial/play/selection";
 import type { TestClock } from "../testing/testClock";
 import { store } from "../../store";
 import type { LaunchTarget } from "../agentProfiles";
@@ -578,13 +579,20 @@ export async function checkTopRowAgentsTappable(
             ...at,
           }),
         );
+      // An agent is selected by the tap; its desk's plain pane opens.
+      spatialSelection.set([]);
       const before = activations();
       tap("pointerdown");
       tap("pointerup");
-      if (await within(() => activations() > before)) tapped++;
+      if (
+        await within(
+          () => activations() > before || spatialSelection.get().length > 0,
+        )
+      )
+        tapped++;
       else
         misses.push(
-          `${label}: a tap at ${renderer.level} level opened nothing`,
+          `${label}: a tap at ${renderer.level} level reached nothing`,
         );
       canvas.dispatchEvent(
         new PointerEvent("pointerleave", { pointerId: 81, pointerType: kind }),

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Pane } from "../types";
 import { matchesQuery } from "./deskAgentLabels";
 import type { WorldRuntimeConnection } from "./runtimeStore";
+import { townScaleConnections } from "./scale/scaleScene";
 import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
 import {
   worldSearchExcerpt,
@@ -145,6 +146,35 @@ describe("World search", () => {
     const summary = worldSearchResults(world, "invoice");
     expect(summary).toHaveLength(1);
     expect(summary[0]!.rank).toBe(2);
+  });
+
+  test("a state's word finds the agents in it before anything named so", () => {
+    const scene = townScaleConnections();
+    const world = readWorldObject(scene, scene[0]!.connectionId);
+    for (const [query, status] of [
+      ["idle", "idle"],
+      ["quiet", "idle"],
+      ["needs you", "blocked"],
+      ["waiting", "blocked"],
+      ["busy", "working"],
+      ["finished", "done"],
+    ] as const) {
+      const found = worldSearchResults(world, query);
+      const inState = world.leaves.filter(
+        (leaf) =>
+          leaf.kind === "agent" && !leaf.stale && leaf.status === status,
+      );
+      expect(inState.length).toBeGreaterThan(0);
+      const marked = found.filter((result) => result.state);
+      expect(marked.map(({ id }) => id).sort()).toEqual(
+        inState.map(({ id }) => id).sort(),
+      );
+      expect(marked.every(({ rank }) => rank === 0)).toBe(true);
+    }
+    // Two letters are not a state yet.
+    expect(worldSearchResults(world, "id").some(({ state }) => state)).toBe(
+      false,
+    );
   });
 
   test("a task summary match has an excerpt with the words picked out", () => {

@@ -258,6 +258,34 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     done();
   });
 
+  test("the list holds the robots: a checker under its truck, a tick in its room", () => {
+    // Robots have no agent; their key alone lists them.
+    const robot = (id: string, extra: Partial<Target>) =>
+      target(`robot:${id}`, "robot" as Target["kind"], "home", 740, extra);
+    const truck = "truck:example-org/widgets#7";
+    const { host } = mount([
+      ...targets.map((one) =>
+        one.key === truck ? { ...one, item: "pr-7" } : one,
+      ),
+      robot("checker:pr-7", { item: "pr-7", name: "Checks failed" }),
+      robot("tick:m1", { item: "m1", plot: "r1", name: "nightly, waiting" }),
+      robot("tick:m2", { item: "m2", plot: "gone", name: "sweep, late" }),
+    ]);
+    const under = (key: string) =>
+      host
+        .querySelector(`.isles-tree [data-target="robot:${key}"]`)!
+        .closest("ul")!
+        .parentElement!.querySelector("button")!.dataset.target;
+    expect(under("checker:pr-7")).toBe(truck);
+    expect(under("tick:m1")).toBe("house:r1");
+    // Its room is not drawn: it is still reached, on its island.
+    expect(under("tick:m2")).toBe("island:home");
+    for (const key of ["checker:pr-7", "tick:m1", "tick:m2"])
+      expect(
+        host.querySelectorAll(`.isles-tree [data-target="robot:${key}"]`),
+      ).toHaveLength(1);
+  });
+
   test("those in the bin are listed at their island's bus stop, by its gate", () => {
     const { host, done } = mount([
       ...targets,

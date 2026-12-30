@@ -92,7 +92,8 @@ export type TownInteractionPorts = {
    * grab hand over a room's edge, which lifts the room.
    */
   cursor(kind: "pointer" | "grab" | null): void;
-  select(key: string): void;
+  /** A press on an agent, desk or pane; null on open ground. */
+  select(key: string | null): void;
   /**
    * A touch tap, with the table it landed on (null elsewhere). Touch has no
    * hover, so a tap on a table opens its summary card first; true when the
@@ -636,7 +637,7 @@ export class TownInteraction {
       this.ports.tapCard?.(hit?.kind === "desk" ? hit.key : null)
     )
       return;
-    if (!hit) return;
+    if (!hit) return this.ports.select(null);
     const { layout } = this.ports.world();
     if (hit.kind === "center") {
       this.ports.openCenter();

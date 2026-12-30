@@ -26,7 +26,7 @@ export function spatialNextOrder(
 
 /** The four lists the find keys step through, each a count on screen. */
 export type SpatialQueue = "needs" | "finished" | "quiet" | "busy";
-export type SpatialQueueItem = {
+type SpatialQueueItem = {
   /** Its Needs you item's key, else its agent's leaf ID. */
   key: string;
   /** The agent's leaf ID; null for a question whose agent isn't in World. */

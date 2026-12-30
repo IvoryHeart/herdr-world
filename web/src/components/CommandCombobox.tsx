@@ -25,6 +25,12 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { playSearch } from "../world/spatial/play/playSearch";
+import { useCommandLook } from "./useCommandLook";
+import {
+  commandNumberedActions,
+  runCommandNumberShortcut,
+} from "./commandNumberShortcuts";
 import { COMMAND_BOX_OPEN_EVENT, commandBoxKey } from "../commandBoxKey";
 import { type TextAction, runTextAction } from "./commandTextActions";
 import { useViewSearchShortcut } from "../world/viewSearchShortcut";
@@ -32,10 +38,8 @@ import { type FinderSearch, useFinderBoxClosed } from "../world/worldFinder";
 import { useFindPages } from "./commandFindPages";
 import { luckyWorktreeBranchName } from "../luckyName";
 import { normalizeSearchText } from "../searchText";
-import { SHORTCUT_NUMBERS } from "../shortcutBindings";
 import {
   shortcutLabel,
-  shortcutMatches,
   shortcutTitle,
   useShortcutPreferences,
 } from "../shortcutPreferences";
@@ -105,6 +109,8 @@ export type ActionDefinition = {
    * choosing it again opens it).
    */
   stay?: boolean | (() => boolean);
+  /** The highlight came to it by key: a map's camera goes there. */
+  look?: () => void;
   run: () => void;
 };
 
@@ -125,6 +131,11 @@ export type CommandExtension = {
    * Spaces included (#1329).
    */
   find?: (search: string, from: number) => ActionGroupDefinition | null;
+  /**
+   * What the box opens on, first of all (nothing typed yet), and what the
+   * thing selected on a map can do, whatever is typed.
+   */
+  opening?: (search: string) => readonly ActionGroupDefinition[];
   /**
    * A visual view's own select for a World node, as clicking it there does:
    * what choosing a find does there. The box itself never calls it.
@@ -236,51 +247,6 @@ export function commandPathQuery(value: string) {
   return "";
 }
 
-type CommandNumberShortcutModifiers = Pick<
-  KeyboardEvent,
-  "altKey" | "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey"
->;
-
-type CommandNumberShortcutEvent = CommandNumberShortcutModifiers &
-  Pick<KeyboardEvent, "preventDefault" | "repeat" | "stopPropagation">;
-
-export function commandNumberShortcutIndex(
-  event: CommandNumberShortcutModifiers,
-) {
-  const number = SHORTCUT_NUMBERS.find((n) =>
-    shortcutMatches(event, `command.${n}`),
-  );
-  return number === undefined ? null : number - 1;
-}
-
-export function commandNumberedActions<T>(
-  groups: readonly { actions: readonly T[] }[],
-) {
-  return groups.flatMap((group) => group.actions).slice(0, 9);
-}
-
-export function commandNumberShortcutTarget<T>(
-  event: CommandNumberShortcutModifiers,
-  actions: readonly T[],
-) {
-  const index = commandNumberShortcutIndex(event);
-  return index === null ? null : (actions[index] ?? null);
-}
-
-export function runCommandNumberShortcut<T>(
-  event: CommandNumberShortcutEvent,
-  actions: readonly T[],
-  runAction: (action: T) => void,
-) {
-  if (event.repeat) return false;
-  const action = commandNumberShortcutTarget(event, actions);
-  if (action === null) return false;
-  event.preventDefault();
-  event.stopPropagation();
-  runAction(action);
-  return true;
-}
-
 export function CommandCombobox(
   props: Parameters<typeof OwnedCommandCombobox>[0],
 ) {
@@ -300,6 +266,7 @@ function OwnedCommandCombobox({
   arrangementControl,
   extension = EMPTY_COMMAND_EXTENSION,
   find,
+  opening,
   finderSearch,
   onShowShortcuts,
 }: {
@@ -312,6 +279,8 @@ function OwnedCommandCombobox({
   extension?: CommandExtension;
   /** World's finds (CommandExtension.find), in every view. */
   find?: CommandExtension["find"];
+  /** What it opens on (CommandExtension.opening). */
+  opening?: CommandExtension["opening"];
   /** The search shared with the current view (CommandExtension.finderSearch). */
   finderSearch?: FinderSearch;
   onShowShortcuts?: () => void;
@@ -1058,6 +1027,7 @@ function OwnedCommandCombobox({
     : [];
   const findGroups = useFindPages(find, search, findFrom, setFindFrom);
   const actionGroups: ActionGroupDefinition[] = [
+    ...(open ? (opening?.(search) ?? []) : []),
     ...(!extension.groups.length || extension.context
       ? [
           {
@@ -1213,6 +1183,16 @@ function OwnedCommandCombobox({
     setSelectedActionSearch(normalizedSearch);
   }, [firstDisplayedActionValue, normalizedSearch, open]);
 
+  const lookByKey = useCommandLook(
+    open
+      ? displayedActionGroups
+          .flatMap((group) => group.actions)
+          .find((action) => actionCommandValue(action) === commandSelectedValue)
+          ?.look
+      : undefined,
+    `${normalizedSearch}\n${commandSelectedValue}`,
+  );
+
   const setCommandOpen = (next: boolean) => {
     if (next && !operationalShortcutsEnabled) return;
     if (next && !open) openBox();
@@ -1243,10 +1223,14 @@ function OwnedCommandCombobox({
           className="command-popover"
           align="end"
           onCloseAutoFocus={(event) => {
-            if (document.querySelector(".modal-backdrop:not([hidden])"))
+            if (
+              document.querySelector(".modal-backdrop:not([hidden])") ||
+              playSearch.get()?.focus()
+            )
               event.preventDefault();
           }}
           onKeyDownCapture={(event) => {
+            lookByKey(/^Arrow(Up|Down)$/.test(event.key));
             if (!operationalShortcutsEnabled) return;
             const selected = displayedActionGroups
               .flatMap((group) => group.actions)
@@ -1271,6 +1255,7 @@ function OwnedCommandCombobox({
               onValueChange={(value) => {
                 setSearch(value);
                 setFindFrom(0);
+                lookByKey(value.trim() !== "");
                 finderSearch?.change(value);
               }}
               placeholder={

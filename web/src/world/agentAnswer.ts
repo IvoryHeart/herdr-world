@@ -77,7 +77,7 @@ export function useAgentAnswer(
       setAnswering(false);
     }
   };
-  // Claude's folder-trust question, as in Chat.
+  // A harness's folder-trust question, as in Chat.
   const trust = async (choice: TrustChoice) => {
     const client = owner();
     if (!leaf || !prompt?.trust || !client || answering) return;

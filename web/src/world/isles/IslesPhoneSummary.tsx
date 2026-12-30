@@ -9,6 +9,7 @@ import type { WorldObject } from "../worldObject";
 import { TOWN_LENS_NAMES } from "../spatial/lens";
 import { ISLES_LENSES, type IslesLensId } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
+import { spatialQueues } from "../spatial/next";
 import "./islesSummary.css";
 
 /** The tray lists this many of what waits on you; Needs you has the rest. */
@@ -32,10 +33,8 @@ const WAITS: Record<"asks" | "needs" | "done", string> = {
  * World at a glance, as the prototype keeps it: a card with World's agents
  * and islands and its four counts, across a phone's top (M1) or in Town's
  * board slot at a desktop's top left (H1), and on a phone a tray at the
- * bottom with what needs you. Every figure is World's: agents at work and
- * quiet from its published status counts, Needs you from its one Needs you
- * set and the finished work to review from the same list Needs you shows
- * (needsYou.ts `needsYouItems`). The tray opens Needs you; the card's
+ * bottom with what needs you. Every count is the list its find key steps
+ * through (spatial/next.ts `spatialQueues`). The tray opens Needs you; the card's
  * chevron folds its counts for this page. A desktop's card holds the
  * lenses too, Attention and Spend first (owner try 6, item 6); a phone
  * keeps them on its rail. While a place is open the card
@@ -75,6 +74,12 @@ export function IslesPhoneSummary({
     () => needsYouItems(world, asks, (leaf) => toReview(leaf, now), published),
     [world, asks, toReview, published, now],
   );
+  // The lists the find keys step through, so a count is what its key finds.
+  const queues = useMemo(() => {
+    void published;
+    return spatialQueues(world, asks);
+  }, [world, asks, published]);
+  const review = queues.finished.length;
   const shown = !placeOpen;
   const card = useRef<HTMLElement | null>(null);
   const tray = useRef<HTMLElement | null>(null);
@@ -155,18 +160,16 @@ export function IslesPhoneSummary({
   // A phone keeps its tray while a place is open, as the prototype keeps its
   // sheet; the card gives the top to the place's path.
   if (!shown && !phone) return null;
-  const status = world.coverage.status;
-  const review = items.filter((item) => item.kind === "done").length;
   const listed = items.filter(
     (item) =>
       filter === "all" ||
       (filter === "done" ? item.kind === "done" : item.kind === "asks"),
   );
   const tiles = [
-    { key: "busy", label: "Busy", count: status.working },
-    { key: "needs", label: "Needs you", count: published.count },
-    { key: "review", label: "Review", count: review },
-    { key: "quiet", label: "Quiet", count: status.idle },
+    { key: "busy", label: "Busy", count: queues.busy.length },
+    { key: "needs", label: "Needs you", count: queues.needs.length },
+    { key: "review", label: "Finished", count: review },
+    { key: "quiet", label: "Quiet", count: queues.quiet.length },
   ];
   const plural = (n: number, one: string, many = `${one}s`) =>
     `${n} ${n === 1 ? one : many}`;
@@ -235,9 +238,10 @@ export function IslesPhoneSummary({
               className="isles-phone-tray-head"
               onClick={() => openNeedsYou()}
             >
-              <strong>{published.count} need you</strong>
+              <strong>{queues.needs.length} need you</strong>
               <span>
-                {review} to review · {plural(status.working, "agent")} working
+                {review} to review · {plural(queues.busy.length, "agent")}{" "}
+                working
               </span>
             </button>
             <div

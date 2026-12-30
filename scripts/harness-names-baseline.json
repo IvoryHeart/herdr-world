@@ -477,33 +477,13 @@
       "lines": 1,
       "move": "Cursor's icon tint in the integrations list; registry-fed icon data"
     },
-    "web/src/components/AssistantPanel.tsx": {
-      "lines": 11,
-      "move": "OpenAI/Anthropic API kinds and pi credential source; driver-supplied options"
-    },
-    "web/src/components/CodexSessionLink.css": {
-      "lines": 8,
-      "move": "Codex-only session link styles; generic session link control"
-    },
-    "web/src/components/CodexSessionLink.tsx": {
-      "lines": 7,
-      "move": "Codex-only session link control; one generic control fed by published capability"
-    },
-    "web/src/components/CoreConnections.tsx": {
-      "lines": 1,
-      "move": "headless scenario text names codex exec and claude -p; generic wording"
-    },
-    "web/src/components/HistoryChatBubbles.tsx": {
-      "lines": 1,
-      "move": "comment names Claude Code compaction; generic wording"
-    },
     "web/src/components/agentSession.ts": {
       "lines": 2,
       "move": "comments name Codex/Claude behaviour; generic wording"
     },
-    "web/src/components/chat/ChatUnavailable.tsx": {
-      "lines": 3,
-      "move": "codex_unlinked branch to the Codex link control; generic control"
+    "web/src/components/AssistantPanel.tsx": {
+      "lines": 11,
+      "move": "OpenAI/Anthropic API kinds and pi credential source; driver-supplied options"
     },
     "web/src/components/chat/blocks/after.tsx": {
       "lines": 1,
@@ -525,9 +505,29 @@
       "lines": 8,
       "move": "Claude folder-trust wording; harness name from the registry"
     },
+    "web/src/components/chat/ChatUnavailable.tsx": {
+      "lines": 3,
+      "move": "codex_unlinked branch to the Codex link control; generic control"
+    },
     "web/src/components/chat/types.ts": {
       "lines": 2,
       "move": "comments name Claude's questions and trust; generic wording"
+    },
+    "web/src/components/CodexSessionLink.css": {
+      "lines": 8,
+      "move": "Codex-only session link styles; generic session link control"
+    },
+    "web/src/components/CodexSessionLink.tsx": {
+      "lines": 7,
+      "move": "Codex-only session link control; one generic control fed by published capability"
+    },
+    "web/src/components/CoreConnections.tsx": {
+      "lines": 1,
+      "move": "headless scenario text names codex exec and claude -p; generic wording"
+    },
+    "web/src/components/HistoryChatBubbles.tsx": {
+      "lines": 1,
+      "move": "comment names Claude Code compaction; generic wording"
     },
     "web/src/components/pastedContent.ts": {
       "lines": 1,
@@ -569,18 +569,6 @@
       "lines": 1,
       "move": "comment uses oh-my-pi as the example; generic wording"
     },
-    "web/src/world/BoardView.tsx": {
-      "lines": 1,
-      "move": "fallback harness kinds claude and codex; the published harness list"
-    },
-    "web/src/world/NeedsYouItem.tsx": {
-      "lines": 1,
-      "move": "comment names Claude's trust question; generic wording"
-    },
-    "web/src/world/ProfileEditor.tsx": {
-      "lines": 2,
-      "move": "fallback kinds claude/codex and Claude/Codex tool wording; published harness list and adapter tool notes"
-    },
     "web/src/world/agentContextFill.ts": {
       "lines": 1,
       "move": "comment example names a claude model; generic wording"
@@ -589,13 +577,17 @@
       "lines": 2,
       "move": "comment examples name Claude/Codex; generic wording"
     },
-    "web/src/world/memory/MemoryBook.tsx": {
-      "lines": 5,
-      "move": "Claude MEMORY.md index branch; memory adapter capability published by World"
+    "web/src/world/BoardView.tsx": {
+      "lines": 1,
+      "move": "fallback harness kinds claude and codex; the published harness list"
     },
     "web/src/world/memory/memory.settings.tsx": {
       "lines": 1,
       "move": "search words name CLAUDE.md; words from the memory adapters"
+    },
+    "web/src/world/memory/MemoryBook.tsx": {
+      "lines": 5,
+      "move": "Claude MEMORY.md index branch; memory adapter capability published by World"
     },
     "web/src/world/moveBoardRefuses.ts": {
       "lines": 1,
@@ -629,6 +621,10 @@
       "lines": 10,
       "move": "scale usage defaults to claude; four-harness scene data"
     },
+    "web/src/world/ProfileEditor.tsx": {
+      "lines": 2,
+      "move": "fallback kinds claude/codex and Claude/Codex tool wording; published harness list and adapter tool notes"
+    },
     "web/src/world/scale/scaleScene.ts": {
       "lines": 1,
       "move": "scale scene harness set claude/codex/pi; four-harness scene data incl. a made-up one"
@@ -648,10 +644,6 @@
     "web/src/world/town/TownFuelGauge.tsx": {
       "lines": 2,
       "move": "comment examples name Codex; generic wording"
-    },
-    "web/src/world/town/TownSectionStrip.tsx": {
-      "lines": 1,
-      "move": "comment quotes the Codex limits-not-read wording; name the harness generically"
     },
     "web/src/world/town/townLens.css": {
       "lines": 1,
@@ -680,6 +672,10 @@
     "web/src/world/town/townSectionsTrial.ts": {
       "lines": 2,
       "move": "trial keyring harness picked as codex by id; take a harness with keyring limits from the registry"
+    },
+    "web/src/world/town/TownSectionStrip.tsx": {
+      "lines": 1,
+      "move": "comment quotes the Codex limits-not-read wording; name the harness generically"
     },
     "web/src/world/town/townSprites.ts": {
       "lines": 3,

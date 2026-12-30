@@ -455,6 +455,13 @@ export function IslesOverlay({
       {nested ? <ul>{nested}</ul> : null}
     </li>
   );
+  // Robots have no agent. A pull request's checker (`item`) is listed under
+  // its truck; a tick (`plot`) in its room, or on its island without one.
+  const robots = targets.filter((target) => target.key.startsWith("robot:"));
+  const robotsAt = (at: "item" | "plot", key: string | undefined) =>
+    robots
+      .filter((robot) => key !== undefined && robot[at] === key)
+      .map((robot) => treeItem(robot));
   const riders = (own: readonly IslesTarget[]) =>
     own.filter((target) => target.kind === "rider");
   const tree = islands.map((island) => {
@@ -495,12 +502,18 @@ export function IslesOverlay({
         {houses.map((house) =>
           treeItem(
             house,
-            agentsOf(house.plot).map((a) => treeItem(a)),
+            <>
+              {agentsOf(house.plot).map((a) => treeItem(a))}
+              {robotsAt("plot", house.plot)}
+            </>,
           ),
         )}
         {own
           .filter(
-            (target) => target.kind === "agent" && !housed.has(target.plot),
+            (target) =>
+              !housed.has(target.plot) &&
+              (target.kind === "agent" ||
+                (robots.includes(target) && target.plot !== undefined)),
           )
           .map((target) => treeItem(target))}
       </>,
@@ -590,7 +603,10 @@ export function IslesOverlay({
                   treeItem(
                     place,
                     place.plot === "warehouse" && trucks.length
-                      ? trucks.map((truck) => treeItem(truck))
+                      ? trucks.map((truck) => {
+                          const own = robotsAt("item", truck.item);
+                          return treeItem(truck, own.length ? own : undefined);
+                        })
                       : undefined,
                   ),
                 )}
