@@ -9,6 +9,7 @@ import {
   oneTimeLink,
   reachableOrigins,
   SIGN_IN_PATH,
+  startupBrowserUrl,
 } from "./sign-in-http";
 import { memorySignInStorage } from "./sign-in-store";
 
@@ -287,4 +288,29 @@ test("another device is only offered addresses it can reach", () => {
       "https://world.example",
     ),
   ).toHaveLength(4);
+});
+
+test("--open opens a one-time link, never the recovery key", () => {
+  const signIns = createSignIns({
+    clock: { now: () => 1_900_000_000_000 },
+    storage: memorySignInStorage(),
+    secretId: "startup-test",
+  });
+  const open = () => signIns.openLink().secret;
+  const url = startupBrowserUrl(
+    { authRequired: true },
+    "http://localhost:8790",
+    open,
+  );
+  const secret = /^http:\/\/localhost:8790\/login#k=([\w-]{43})$/.exec(
+    url,
+  )?.[1];
+  expect(secret).toBeDefined();
+  expect(url).not.toContain("token");
+  expect(signIns.redeemLink(secret, "Browser")).toBe("computer");
+  // Once only.
+  expect(signIns.redeemLink(secret, "Browser")).toBeNull();
+  expect(
+    startupBrowserUrl({ authRequired: false }, "http://localhost:8790", open),
+  ).toBe("http://localhost:8790");
 });

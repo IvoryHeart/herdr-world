@@ -19,6 +19,7 @@
     "server/src/cli/world.test.ts",
     "server/src/http/sign-in.test.ts",
     "server/src/http/sign-in-http.test.ts",
+    "server/src/http/sign-in-page.test.ts",
     "server/src/cli/sign-in.test.ts",
     "server/src/service/network-listeners.test.ts",
     "server/src/service/sign-in.quick.browser.test.ts",

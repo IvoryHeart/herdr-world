@@ -132,6 +132,9 @@ unchanged. See [deployment](./docs/DEPLOYMENT.md) for upgrades, services and SSH
 - **No screen** (SSH): `herdr-world open` prints World's address and a 6-digit
   code to type on the device you sign in from.
 - **Locked out:** run `herdr-world open` on the World computer.
+- **Behind a proxy:** every client shares the proxy's address, so wrong codes
+  from one person pause codes for everyone for five minutes. QR links and
+  `herdr-world open` keep working.
 
 **Settings → Devices and password** lists signed-in devices, signs one or all
 others out, and lets you choose your own password.

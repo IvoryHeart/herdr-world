@@ -5,9 +5,10 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * The page a browser without a session gets. It asks for one thing: the
- * password when one was chosen, otherwise the six digits another device
- * shows. A one-time link lands here too and signs in without asking.
+ * The page a browser without a session gets. It asks for one thing: the PIN
+ * when one is configured, else the password when one was chosen, otherwise
+ * the six digits another device shows; the others are one tap away. A
+ * one-time link lands here too and signs in without asking.
  *
  * `returnPath` is a same-origin path the caller has validated.
  */
@@ -17,9 +18,17 @@ export function renderSignInPage(options: {
   onThisComputer: boolean;
   /** A password was chosen in Settings or set in the configuration. */
   hasPassword: boolean;
+  /** A PIN is configured (HERDR_WORLD_PIN): asked for first. */
+  pin?: boolean;
 }): string {
-  const { returnPath, onThisComputer, hasPassword } = options;
-  const first = hasPassword ? "password" : "code";
+  const { returnPath, onThisComputer, hasPassword, pin = false } = options;
+  const first = pin ? "pin" : hasPassword ? "password" : "code";
+  const modes = pin ? ["pin", "code", "password"] : ["code", "password"];
+  const use: Record<string, string> = {
+    pin: "Use the PIN",
+    code: "Use a 6-digit code",
+    password: hasPassword ? "Use a password" : "Use the recovery key",
+  };
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -52,7 +61,7 @@ export function renderSignInPage(options: {
     border:1px solid var(--border);background:var(--input);color:inherit;font:inherit;font-size:16px}
   #code{min-height:60px;text-align:center;font-size:28px;font-weight:600;letter-spacing:.3em;
     padding-left:calc(14px + .3em);font-variant-numeric:tabular-nums}
-  #pw{padding-right:64px}
+  #pw,#pin{padding-right:64px}
   button{font:inherit;cursor:pointer}
   :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   input:focus-visible{outline-offset:1px}
@@ -96,7 +105,17 @@ export function renderSignInPage(options: {
     </div>`
         : ""
     }
-    <form id="code-form"${first === "code" ? "" : " hidden"}>
+    ${
+      pin
+        ? `<form id="pin-form"${first === "pin" ? "" : " hidden"}>
+      <label for="pin">PIN</label>
+      <div class="field">
+        <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12"${first === "pin" && !onThisComputer ? " autofocus" : ""} aria-describedby="err">
+      </div>
+    </form>
+    `
+        : ""
+    }<form id="code-form"${first === "code" ? "" : " hidden"}>
       <label for="code">6-digit code</label>
       <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"${first === "code" && !onThisComputer ? " autofocus" : ""} aria-describedby="err">
     </form>
@@ -108,32 +127,47 @@ export function renderSignInPage(options: {
       </div>
     </form>
     <div class="err" id="err" role="alert"></div>
-    <button class="submit" id="btn" type="submit" form="${first === "code" ? "code-form" : "pw-form"}">Sign in</button>
+    <button class="submit" id="btn" type="submit" form="${first === "password" ? "pw" : first}-form">Sign in</button>
     <p class="hint" id="code-hint">Already signed in on another device? Use <strong>Add a device</strong> there, or run <code>herdr-world pair</code> on the World computer.</p>
     <p class="hint" id="pw-hint"${first === "password" ? "" : " hidden"}>Locked out? Run <code>herdr-world open</code> on the World computer.</p>
-    <button class="other" id="other" type="button"></button>
+    ${modes
+      .map(
+        (mode) =>
+          `<button class="other" type="button" data-use="${mode}"${mode === first ? " hidden" : ""}>${use[mode]}</button>`,
+      )
+      .join("\n    ")}
     <noscript><p class="err">Turn on JavaScript to sign in.</p></noscript>
   </section>
 </main>
 <script>
-${SIGN_IN_SCRIPT.replace("__OTHER__", hasPassword ? "Use a password" : "Use the recovery key")}
+${SIGN_IN_SCRIPT.replace("__PIN__", () => (pin ? PIN_SCRIPT : ""))}
 </script>
 </body>
 </html>`;
 }
 
+// Only a World with a PIN serves a page that knows its endpoint.
+const PIN_SCRIPT = `  $('pin-form').onsubmit=async event=>{
+    event.preventDefault();
+    if(!/^[0-9]{6,12}$/.test(pin.value)){err.textContent='Enter a PIN with 6-12 digits.';pin.focus();return;}
+    if(await send('/api/login/pin',{pin:pin.value},'Wrong PIN. Try again, or use a code or your password.')===false){pin.value='';pin.focus();}
+  };
+`;
+
 // `#k=<secret>` is a one-time link. It is taken out of the address before it
 // is sent, so it stays out of the history and out of a copied address.
 const SIGN_IN_SCRIPT = `  const $=id=>document.getElementById(id),main=document.querySelector('main');
-  const code=$('code'),pw=$('pw'),btn=$('btn'),err=$('err'),other=$('other'),reveal=$('reveal');
+  const code=$('code'),pw=$('pw'),pin=$('pin'),btn=$('btn'),err=$('err'),reveal=$('reveal');
+  const others=[...document.querySelectorAll('[data-use]')];
+  const forms={pin:'pin-form',code:'code-form',password:'pw-form'},fields={pin,code,password:pw};
   const link=/^#k=([A-Za-z0-9_-]{43})$/.exec(location.hash);
   let mode=main.dataset.mode,sending=false;
   const show=next=>{
     mode=next;err.textContent='';
-    $('code-form').hidden=mode!=='code';
-    $('pw-form').hidden=$('pw-hint').hidden=mode!=='password';
-    btn.setAttribute('form',mode==='code'?'code-form':'pw-form');
-    other.textContent=mode==='code'?'__OTHER__':'Use a 6-digit code';
+    for(const [key,id] of Object.entries(forms))if($(id))$(id).hidden=key!==mode;
+    $('pw-hint').hidden=mode!=='password';
+    btn.setAttribute('form',forms[mode]);
+    for(const button of others)button.hidden=button.dataset.use===mode;
   };
   const send=async(path,body,wrong)=>{
     if(sending)return;
@@ -156,7 +190,7 @@ const SIGN_IN_SCRIPT = `  const $=id=>document.getElementById(id),main=document.
   };
   $('code-form').onsubmit=event=>{event.preventDefault();sendCode();};
   code.oninput=()=>{if(code.value.replace(/\\D/g,'').length===6)sendCode();};
-  $('pw-form').onsubmit=async event=>{
+__PIN__  $('pw-form').onsubmit=async event=>{
     event.preventDefault();
     if(!pw.value){pw.focus();return;}
     if(await send('/api/login',{password:pw.value},'That is not right. Try again.')===false){pw.value='';pw.focus();}
@@ -168,7 +202,7 @@ const SIGN_IN_SCRIPT = `  const $=id=>document.getElementById(id),main=document.
     reveal.setAttribute('aria-label',on?'Hide what I typed':'Show what I typed');
     reveal.setAttribute('aria-pressed',String(on));
   };
-  other.onclick=()=>{show(mode==='code'?'password':'code');(mode==='code'?code:pw).focus();};
+  for(const button of others)button.onclick=()=>{show(button.dataset.use);fields[mode].focus();};
   show(mode);
   const copy=$('copy');
   if(copy&&globalThis.isSecureContext&&navigator.clipboard){

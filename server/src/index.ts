@@ -17,7 +17,6 @@ import {
   isAnyHost,
   loadServerConfig,
   openBrowser,
-  withLoginToken,
 } from "./config/server-config";
 import { sanitizeConnectionError } from "./connections/manager";
 import {
@@ -27,6 +26,7 @@ import {
 import { describeListenerStartError } from "./connections/startup";
 import { runAgentCheckoutCommand } from "./herdr/agent-checkout";
 import { runTaskSummaryCommand } from "./herdr/task-summary";
+import { startupBrowserUrl } from "./http/sign-in-http";
 import { isSupervisorManagedEnvironment } from "./http/update";
 import { herdrAdapter, systemClock, systemScheduler } from "./service/ports";
 import { openStorage } from "./service/storage";
@@ -237,10 +237,6 @@ function main() {
   });
   logger.info("browser URL", { url: publicBrowserUrl });
 
-  const browserUrl = withLoginToken(
-    publicBrowserUrl,
-    config.generatedAuthTokenLocked ? undefined : config.generatedAuthToken,
-  );
   if (isAnyHost(config.host)) {
     const lanUrls = getLanIPs().map((ip) =>
       browserUrlFor(ip, listeningPort, Boolean(config.tls)),
@@ -251,7 +247,11 @@ function main() {
       logger.warn("no LAN IPv4 address detected");
     }
   }
-  openBrowser(config, browserUrl);
+  if (config.openBrowserRequested)
+    openBrowser(
+      config,
+      startupBrowserUrl(config, publicBrowserUrl, service.openLink),
+    );
 }
 
 try {

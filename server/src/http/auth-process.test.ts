@@ -375,8 +375,10 @@ test("PIN login uses a separate endpoint and preserves password recovery during 
       const request = (path: string, init?: RequestInit) =>
         fetch(`${base}${path}`, { ...init, signal: AbortSignal.timeout(5000) });
       const page = await (await request("/login")).text();
-      expect(page).toContain('inputmode="numeric"');
-      expect(page).toContain("Use password or token instead");
+      expect(page).toContain('id="pin-form"');
+      expect(page).toContain("/api/login/pin");
+      expect(page).toContain("Use a password");
+      expect(page).toContain("Use a 6-digit code");
       const pinLogin = (pin: string) =>
         request("/api/login/pin", {
           method: "POST",

@@ -17,7 +17,9 @@ const RECOVERY_KEY = "a".repeat(64);
 const SESSION_SECRET = "b".repeat(64);
 const DAY = 86_400_000;
 
-function setup(options: { stored?: unknown; secretId?: string } = {}) {
+function setup(
+  options: { stored?: unknown; secretId?: string; pin?: string } = {},
+) {
   // Not a whole second, as on a real clock.
   let time = 1_900_000_000_500;
   const clock = { now: () => time };
@@ -39,6 +41,7 @@ function setup(options: { stored?: unknown; secretId?: string } = {}) {
     password: RECOVERY_KEY,
     urlLoginToken: RECOVERY_KEY,
     sessionSecret: SESSION_SECRET,
+    pin: options.pin,
     signIns,
     clock,
   });
@@ -93,6 +96,22 @@ describe("one-time links", () => {
     expect(signIns.redeemLink(pairing.secret, "x")).toBeNull();
     expect(signIns.redeemCode(pairing.code, "x")).toBeNull();
     expect(signIns.pairingState(pairing.id)).toEqual({ state: "expired" });
+  });
+
+  test("with a PIN configured, the page asks for it and links and codes still sign in", async () => {
+    const { signIns, auth, post, authed } = setup({ pin: "246813" });
+    const html = await auth
+      .loginPage(new Request("http://world.invalid/login"))
+      .text();
+    expect(html).toContain('id="pin-form"');
+    expect(html).toContain('data-use="code"');
+    expect(html).toContain("/api/login/link");
+    const { secret } = signIns.openLink();
+    const linked = await auth.handleLinkLogin(post({ secret }), "x");
+    expect(authed(cookieOf(linked))).toBe(true);
+    const { code } = signIns.startPairing();
+    const paired = await auth.handleCodeLogin(post({ code }), "y");
+    expect(authed(cookieOf(paired))).toBe(true);
   });
 
   test("a used link still opens World in a browser that is signed in", async () => {
@@ -340,6 +359,61 @@ describe("devices", () => {
       event: "signed-out",
       reason: "credentials",
     });
+  });
+
+  test("a stand-in signing secret pauses the devices; they come back with their secret", async () => {
+    const first = setup();
+    const cookie = await first.signInWithLink();
+    // A keychain locked at start: World signs with a stand-in secret, and
+    // again with another one on the next locked start.
+    const standIn = setup({
+      stored: first.storage.state,
+      secretId: "stand-in",
+    });
+    expect(standIn.signIns.list(null)).toHaveLength(0);
+    expect(standIn.authed(cookie)).toBe(false);
+    const again = setup({
+      stored: standIn.storage.state,
+      secretId: "stand-in-2",
+    });
+    expect(again.authed(cookie)).toBe(false);
+    // Unlocked: the real secret is back, and so is the device.
+    const unlocked = setup({ stored: again.storage.state });
+    expect(unlocked.signIns.list(null)).toHaveLength(1);
+    expect(unlocked.authed(cookie)).toBe(true);
+    expect(unlocked.signIns.history()[0]).toMatchObject({
+      event: "changed",
+      reason: "devices-back",
+    });
+    expect(unlocked.storage.state!.paused).toEqual([]);
+  });
+
+  test("paused devices still expire, and signing every device out ends them", async () => {
+    const first = setup();
+    const cookie = await first.signInWithLink();
+    const away = setup({ stored: first.storage.state, secretId: "stand-in" });
+    away.pass(DEVICE_IDLE_MS + DAY);
+    away.signIns.sweep();
+    expect(away.storage.state!.paused).toEqual([]);
+    expect(setup({ stored: away.storage.state }).authed(cookie)).toBe(false);
+
+    for (const end of ["all", "password"] as const) {
+      const signedIn = setup();
+      const kept = await signedIn.signInWithLink();
+      const standIn = setup({
+        stored: signedIn.storage.state,
+        secretId: "stand-in",
+      });
+      expect(standIn.storage.state!.paused).toHaveLength(1);
+      if (end === "all") standIn.signIns.remove("all", null);
+      else
+        await standIn.signIns.setPassword("correct horse battery staple", null);
+      expect(standIn.storage.state!.paused).toEqual([]);
+      expect(standIn.signIns.history()).toContainEqual(
+        expect.objectContaining({ event: "signed-out", reason: end }),
+      );
+      expect(setup({ stored: standIn.storage.state }).authed(kept)).toBe(false);
+    }
   });
 
   test("an unreadable store trusts no earlier session", async () => {

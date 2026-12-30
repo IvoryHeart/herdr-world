@@ -14,17 +14,18 @@ afterEach(() => {
   for (const server of servers.splice(0)) server.stop(true);
 });
 
-function world(addresses: string[] = []) {
+function world(addresses: string[] = [], host = "127.0.0.1") {
   const signIns = createSignIns({
     clock: { now: () => 1_900_000_000_000 },
     storage: memorySignInStorage(),
     secretId: "cli-test",
   });
   const http = createSignInHttp({
-    config: { host: "127.0.0.1", generatedAuthToken: "synthetic-key" },
+    config: { host, generatedAuthToken: "synthetic-key" },
     signIns,
     network: {
-      offered: true,
+      // An explicit host replaces the switch, as in network-listeners.
+      offered: host === "127.0.0.1",
       addresses: () => addresses,
       set: () => addresses,
     },
@@ -210,5 +211,15 @@ describe("herdr-world pair", () => {
     const { context, out } = cli(url);
     expect(await runPair([], context)).toBe(0);
     expect(out.join("\n")).toContain("Let devices on my network connect");
+  });
+
+  test("with an explicit host and nothing to reach, it explains the host setting", async () => {
+    const { url } = world([], "::1");
+    const { context, out } = cli(url);
+    expect(await runPair([], context)).toBe(0);
+    const said = out.join("\n");
+    expect(said).toContain("World listens only on ::1");
+    expect(said).toContain("--host 0.0.0.0");
+    expect(said).not.toContain("Let devices on my network connect");
   });
 });

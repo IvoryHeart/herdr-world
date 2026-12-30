@@ -203,6 +203,12 @@ export function createAuthHandlers(args: {
   /** Host command that prints the generated token, shown on the login page. */
   tokenCommand?: string;
   secureCookies?: boolean;
+  /**
+   * The public origin a proxy serves World at (`--public-origin`). When it
+   * is https, a request under its host came over HTTPS and its cookies are
+   * Secure, as with World's own TLS.
+   */
+  publicOrigin?: string;
   /** Links, codes, the chosen password and the devices signed in. */
   signIns?: SignIns;
   clock?: Pick<Clock, "now">;
@@ -350,12 +356,30 @@ export function createAuthHandlers(args: {
     ? authCookieName(args.sessionSecret)
     : `${AUTH_COOKIE_PREFIX}open`;
 
-  function cookieAttributes(maxAge: number): string {
-    return `HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${args.secureCookies ? "; Secure" : ""}`;
+  const httpsProxyHost = (() => {
+    try {
+      const url = args.publicOrigin ? new URL(args.publicOrigin) : null;
+      return url?.protocol === "https:" ? url.host.toLowerCase() : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  /** Whether this request reached World over HTTPS. */
+  function overHttps(req: Request): boolean {
+    return (
+      Boolean(args.secureCookies) ||
+      (httpsProxyHost !== null &&
+        req.headers.get("host")?.toLowerCase() === httpsProxyHost)
+    );
   }
 
-  function clearCookie(name: string): string {
-    return `${name}=; ${cookieAttributes(0)}`;
+  function cookieAttributes(req: Request, maxAge: number): string {
+    return `HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${overHttps(req) ? "; Secure" : ""}`;
+  }
+
+  function clearCookie(req: Request, name: string): string {
+    return `${name}=; ${cookieAttributes(req, 0)}`;
   }
 
   /** Seconds the token has left, from its verified payload. */
@@ -386,25 +410,25 @@ export function createAuthHandlers(args: {
     const headers: [string, string][] = [
       [
         "set-cookie",
-        `${cookieName}=${token}.h${thisHour()}; ${cookieAttributes(remainingSeconds(token))}`,
+        `${cookieName}=${token}.h${thisHour()}; ${cookieAttributes(req, remainingSeconds(token))}`,
       ],
     ];
     if (fromLegacy)
-      headers.push(["set-cookie", clearCookie(LEGACY_AUTH_COOKIE)]);
+      headers.push(["set-cookie", clearCookie(req, LEGACY_AUTH_COOKIE)]);
     const live: { name: string; seenHour: number }[] = [];
     for (const [name, value] of worldCookies(req.headers.get("cookie"))) {
       if (name === cookieName || (fromLegacy && name === LEGACY_AUTH_COOKIE))
         continue;
       const other = otherWorldCookie(value, clock.now());
       if (other.live) live.push({ name, seenHour: other.seenHour });
-      else headers.push(["set-cookie", clearCookie(name)]);
+      else headers.push(["set-cookie", clearCookie(req, name)]);
     }
     const excess = live.length - OTHER_WORLD_COOKIES_KEPT;
     if (excess > 0)
       for (const { name } of live
         .sort((left, right) => left.seenHour - right.seenHour)
         .slice(0, excess))
-        headers.push(["set-cookie", clearCookie(name)]);
+        headers.push(["set-cookie", clearCookie(req, name)]);
     return headers;
   }
 
@@ -583,12 +607,12 @@ export function createAuthHandlers(args: {
     )
       return new Response("forbidden", { status: 403 });
     const headers: [string, string][] = [
-      ["set-cookie", clearCookie(cookieName)],
+      ["set-cookie", clearCookie(req, cookieName)],
       ["cache-control", "no-store"],
     ];
     // A legacy session this World signed would sign the browser back in.
     if (ownLegacySession(req))
-      headers.push(["set-cookie", clearCookie(LEGACY_AUTH_COOKIE)]);
+      headers.push(["set-cookie", clearCookie(req, LEGACY_AUTH_COOKIE)]);
     return new Response(null, { status: 204, headers });
   }
 
@@ -824,15 +848,15 @@ export function createAuthHandlers(args: {
         headers: { location: next, "cache-control": "no-store" },
       });
     }
-    // A configured PIN keeps the earlier page.
-    const page =
-      signIns && !args.pin
-        ? renderSignInPage({
-            returnPath: next,
-            onThisComputer,
-            hasPassword: signIns.hasPassword() || !args.urlLoginToken,
-          })
-        : renderLoginPage(Boolean(args.pin), args.tokenCommand, next);
+    // With a PIN the page asks for it first; links and codes work the same.
+    const page = signIns
+      ? renderSignInPage({
+          returnPath: next,
+          onThisComputer,
+          hasPassword: signIns.hasPassword() || !args.urlLoginToken,
+          pin: Boolean(args.pin),
+        })
+      : renderLoginPage(Boolean(args.pin), args.tokenCommand, next);
     return new Response(page, {
       headers: {
         "content-type": "text/html; charset=utf-8",
