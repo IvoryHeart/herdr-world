@@ -1854,6 +1854,47 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
+  test("Escape typed in a terminal is the terminal's, with agents selected, while Select is on and while an order waits", async () => {
+    const { updateLayoutPreferences } = await import("../../layoutPreferences");
+    updateLayoutPreferences({ mode: "mobile" });
+    const terminal = document.createElement("div");
+    terminal.className = "xterm";
+    const input = document.createElement("textarea");
+    terminal.append(input);
+    document.body.append(terminal);
+    let reached = 0;
+    input.addEventListener("keydown", () => void (reached += 1));
+    try {
+      const view = await mount();
+      const button = (name: string) =>
+        [
+          ...view.host.querySelectorAll<HTMLButtonElement>(
+            ".isles-select-bar button, .isles-select-button",
+          ),
+        ].find((one) => (one.ariaLabel ?? one.textContent)?.includes(name))!;
+      await act(async () => spatialSelection.set(refs([first])));
+      await view.key(input, "Escape");
+      expect({ reached, chosen: chosen() }).toEqual({
+        reached: 1,
+        chosen: [first.key],
+      });
+      await view.press(button("Move or message"));
+      await view.key(input, "Escape");
+      expect(reached).toBe(2);
+      expect(button("Cancel")).toBeDefined();
+      await view.press(button("Cancel"));
+      await act(async () => spatialSelection.set([]));
+      await view.press(button("Select"));
+      await view.key(input, "Escape");
+      expect(reached).toBe(3);
+      expect(view.stage.raw.selecting).toBe(true);
+      await view.unmount();
+    } finally {
+      terminal.remove();
+      updateLayoutPreferences({ mode: "auto" });
+    }
+  });
+
   test("on a phone Select makes a press add or remove an agent; Move then waits for the place, and Cancel lets it be", async () => {
     const { updateLayoutPreferences } = await import("../../layoutPreferences");
     updateLayoutPreferences({ mode: "mobile" });

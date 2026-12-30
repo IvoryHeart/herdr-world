@@ -143,8 +143,9 @@ export function useIslesCommand({
     stage?.setSelecting(selecting && !orders.placing);
   }, [stage, selecting, orders.placing]);
   const names = selected.map((key) => agentByKey.get(key)?.displayLabel ?? key);
-  const stays = { element: () => null, stays: true };
-  // Escape lets go of the selection once nothing above it is open.
+  // Escape lets go of the selection once nothing above it is open; typed in
+  // a terminal or a field, it is theirs (an agent's run is stopped with it).
+  const stays = { element: () => null, stays: true, fromFields: false };
   useLayer(selected.length > 0, () => select([]), stays);
   useLayer(selecting, () => setSelecting(false), stays);
   return {

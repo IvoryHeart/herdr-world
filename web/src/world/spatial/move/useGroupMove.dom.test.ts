@@ -51,7 +51,7 @@ if (process.env.GROUP_MOVE_DOM !== "1") {
     });
   const moved = { status: "moved", tab_id: "t", workspace_id: "w" } as Outcome;
 
-  const open = async (answers: (Outcome | Error)[]) => {
+  const open = async (answers: (Outcome | Error | Promise<Outcome>)[]) => {
     const sent: unknown[] = [];
     const refused: string[] = [];
     let group!: ReturnType<typeof useGroupMove>;
@@ -121,6 +121,17 @@ if (process.env.GROUP_MOVE_DOM !== "1") {
     expect(tester).toStartWith("testerMay not have moved");
     expect(critic).toStartWith("criticNot tried");
     await view.close();
+  });
+
+  test("leaving the view after the first move sends no other", async () => {
+    const first = Promise.withResolvers<Outcome>();
+    const view = await open([first.promise, moved, moved]);
+    await view.ask(three, "borealis");
+    await view.press("Move 3 agents to borealis");
+    expect(view.sent).toHaveLength(1);
+    await view.close();
+    await act(async () => first.resolve(moved));
+    expect(view.sent).toHaveLength(1);
   });
 
   test("Cancel and Escape send nothing; a set that can't go says why", async () => {

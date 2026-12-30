@@ -36,6 +36,7 @@ async function run(
   plan: GroupMovePlan,
   answers: (TownMoveOutcome | Error)[],
   model = () => moveModel(rooms()),
+  left: (sent: number) => boolean = () => false,
 ) {
   const sent: unknown[] = [];
   const rows = await runGroupMove(plan, {
@@ -46,6 +47,7 @@ async function run(
       return answer;
     },
     onRows: () => undefined,
+    left: () => left(sent.length),
   });
   return {
     sent,
@@ -87,6 +89,42 @@ test("two agents leaving shared desks never get the same free desk", () => {
     { kind: "agent", agentKey: "one", deskKey: "f1" },
     { kind: "agent", agentKey: "two", deskKey: "f2" },
   ]);
+});
+
+test("a view that still shows the desks as they were gives no desk out twice", async () => {
+  const behind = moveModel({
+    atlas: {
+      desks: [
+        { key: "s1", agents: ["writer", "pilot"] },
+        { key: "s2", agents: ["tester", "scout"] },
+      ],
+    },
+    cove: {
+      desks: [
+        { key: "f1", shells: 1 },
+        { key: "f2", shells: 1 },
+      ],
+    },
+  });
+  const plan = planned(["writer", "tester"], "cove", behind);
+  const { sent, states } = await run(plan, [moved, moved], () => behind);
+  expect(sent).toEqual([
+    { kind: "agent", agentKey: "writer", deskKey: "f1" },
+    { kind: "agent", agentKey: "tester", deskKey: "f2" },
+  ]);
+  expect(states).toEqual({ writer: "moved", tester: "moved" });
+});
+
+test("nothing more is sent once whoever asked has left", async () => {
+  const plan = planned(["writer", "tester"], "borealis");
+  const { sent, states } = await run(
+    plan,
+    [moved, moved],
+    undefined,
+    (count) => count > 0,
+  );
+  expect(sent).toHaveLength(1);
+  expect(states).toEqual({ writer: "moved", tester: "skipped" });
 });
 
 test("a set that would close a room or restart an agent is refused whole", () => {

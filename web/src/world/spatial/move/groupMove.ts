@@ -50,6 +50,8 @@ export function planGroupMove(
   keys: readonly string[],
   roomKey: string,
   model: Model,
+  /** Desks given out already, which the model may not show yet. */
+  given: ReadonlySet<string> = new Set(),
 ): GroupMovePlan | { reason: string } {
   const room = model.rooms.get(roomKey);
   if (!room) return { reason: "That room is gone" };
@@ -75,7 +77,7 @@ export function planGroupMove(
       reason: `${stays.length === 1 ? "It is" : "They are"} already in ${room.displayLabel}`,
     };
   const steps: GroupStep[] = [];
-  const taken = new Set<string>();
+  const taken = new Set(given);
   const desksLeaving = new Map<string, Set<string>>();
   for (const member of members.values()) {
     const seat = roomSeat(member.key, roomKey, model, leaving, taken);
@@ -165,6 +167,7 @@ function recheck(
   { members, command }: GroupStep,
   roomKey: string,
   model: Model,
+  given: ReadonlySet<string>,
 ): { command: GroupStep["command"] } | { reason: string } {
   for (const member of members) {
     const agent = model.agents.get(member.key);
@@ -175,6 +178,7 @@ function recheck(
     members.map(({ key }) => key),
     roomKey,
     model,
+    given,
   );
   if ("reason" in now) return now;
   const [step, ...more] = now.steps;
@@ -195,6 +199,8 @@ export async function runGroupMove(
     model(): Model;
     send(command: GroupStep["command"]): Promise<TownMoveOutcome>;
     onRows(rows: readonly GroupMoveRow[]): void;
+    /** Whoever asked has left: nothing more is sent. */
+    left(): boolean;
   },
 ): Promise<readonly GroupMoveRow[]> {
   let rows: readonly GroupMoveRow[] = groupMoveRows(plan);
@@ -216,14 +222,22 @@ export async function runGroupMove(
     );
     ports.onRows(rows);
   };
+  // The view may redraw only after the next step: what this run gave out is
+  // remembered here.
+  const given = new Set<string>();
   for (const [index, step] of plan.steps.entries()) {
-    const now = recheck(step, plan.roomKey, ports.model());
+    if (ports.left()) {
+      for (const rest of plan.steps.slice(index)) put(rest, "skipped");
+      break;
+    }
+    const now = recheck(step, plan.roomKey, ports.model(), given);
     let ended: GroupMoveState;
     if ("reason" in now) {
       ended = "refused";
       put(step, ended, now.reason);
     } else {
       put(step, "moving");
+      if (now.command.kind === "agent") given.add(now.command.deskKey);
       try {
         const outcome = await ports.send(now.command);
         const result = townMoveResult(outcome);

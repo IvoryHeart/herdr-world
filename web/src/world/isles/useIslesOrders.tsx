@@ -56,6 +56,8 @@ export function useIslesOrders(
     element: () => null,
     // The press that names the place must not end the wait for it.
     stays: true,
+    // Typed in a terminal or a field, Escape is theirs.
+    fromFields: false,
   });
 
   useLayer(box !== null, () => stage?.cancel(), {

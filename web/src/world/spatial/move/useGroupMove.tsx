@@ -50,6 +50,15 @@ export function useGroupMove({
   // Each move reads World and sends as the view last rendered it.
   const latest = useRef({ model, send });
   latest.current = { model, send };
+  // Leaving the view stops the group: its agents could no longer be checked
+  // against World as it is, nor their results be seen.
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
   /** Show who would move to `roomKey`; false when they can't go together. */
   const ask = (keys: readonly string[], roomKey: string) => {
     if (running) return false;
@@ -76,6 +85,7 @@ export function useGroupMove({
         model: () => latest.current.model,
         send: (command) => latest.current.send(command),
         onRows: setRows,
+        left: () => left.current,
       });
     } finally {
       setMovingKey(null);
