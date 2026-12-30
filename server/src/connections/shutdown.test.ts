@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createShutdownController } from "./shutdown";
+import { createShutdownController, signalExitCode } from "./shutdown";
 
 function deferred() {
   let resolve!: () => void;
@@ -73,4 +73,10 @@ test("shutdown reports drain failure and still exits", async () => {
   await controller.request(143);
   expect(errors).toEqual(["drain failed"]);
   expect(exits).toEqual([143]);
+});
+
+test("a stop the service manager asked for exits 0; Ctrl-C keeps 130", () => {
+  // systemd marks a unit failed when its process exits 143 after `stop`.
+  expect(signalExitCode("SIGTERM")).toBe(0);
+  expect(signalExitCode("SIGINT")).toBe(130);
 });
