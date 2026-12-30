@@ -63,7 +63,10 @@ const page = (outside: string) =>
 </head><body><h1>Survey results</h1><img src="${outside}/pixel.png" alt="">
 <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="inline"></body></html>`;
 
-/** A minimal DevTools client for one target. */
+/**
+ * A minimal DevTools client for one target, and for the child sessions it
+ * attaches (flattened: their messages carry a session ID on one socket).
+ */
 async function devtools(url: string) {
   const socket = new WebSocket(url);
   await new Promise<void>((resolve, reject) => {
@@ -72,7 +75,7 @@ async function devtools(url: string) {
   });
   let next = 0;
   const waiting = new Map<number, (value: unknown) => void>();
-  const events: { method: string; params: unknown }[] = [];
+  const events: { method: string; params: unknown; sessionId?: string }[] = [];
   const listeners = new Set<() => void>();
   socket.onmessage = (event) => {
     const message = JSON.parse(String(event.data));
@@ -82,33 +85,48 @@ async function devtools(url: string) {
       for (const listener of listeners) listener();
     }
   };
-  const call = (method: string, params: object = {}) =>
+  const call = (method: string, params: object = {}, sessionId?: string) =>
     new Promise<{ result?: Record<string, unknown>; error?: unknown }>(
       (resolve) => {
         const id = ++next;
         waiting.set(id, resolve as never);
-        socket.send(JSON.stringify({ id, method, params }));
+        socket.send(JSON.stringify({ id, method, params, sessionId }));
       },
     );
   /** The first event of `method` (whose params match), past or to come. */
   const event = <T = unknown>(
     method: string,
-    matches: (params: T) => boolean = () => true,
+    matches: (params: T, sessionId?: string) => boolean = () => true,
   ) =>
-    new Promise<T>((resolve) => {
+    new Promise<{ params: T; sessionId?: string }>((resolve) => {
       const check = () => {
         const found = events.find(
-          (one) => one.method === method && matches(one.params as T),
+          (one) =>
+            one.method === method && matches(one.params as T, one.sessionId),
         );
         if (found) {
           listeners.delete(check);
-          resolve(found.params as T);
+          resolve({ params: found.params as T, sessionId: found.sessionId });
         }
       };
       listeners.add(check);
       check();
     });
-  return { call, event, close: () => socket.close() };
+  /** Every event of `method`, past and to come, until the socket closes. */
+  const each = <T = unknown>(
+    method: string,
+    handle: (params: T, sessionId?: string) => void,
+  ) => {
+    let seen = 0;
+    const check = () => {
+      for (; seen < events.length; seen++)
+        if (events[seen]!.method === method)
+          handle(events[seen]!.params as T, events[seen]!.sessionId);
+    };
+    listeners.add(check);
+    check();
+  };
+  return { call, event, each, close: () => socket.close() };
 }
 
 /** What the document shows, read from an isolated world (scripts there are off). */
@@ -264,24 +282,77 @@ for (const [layout, viewport] of [
           }
           if (url.pathname === "/pdf-check") {
             // Chrome's PDF viewer opened for the frame and read the document.
+            // The viewer is an out-of-process frame of its own (an extension
+            // page) under the share frame, and Chrome does not always
+            // announce it to target discovery: it announces the PDF frame
+            // inside the viewer but often never the viewer itself, which
+            // only a later target list shows. Auto-attaching to this case's
+            // own page follows its frame tree instead, so every such frame,
+            // there now or opened later, reaches this client; the viewer is
+            // the one whose document runs at the viewer's origin.
             const main = await devtools(browser!.browserEndpoint);
-            type Info = { targetInfo: { targetId: string; url: string } };
-            const isViewer = ({ targetInfo }: Info) =>
-              targetInfo.url.startsWith(PDF_VIEWER);
-            const found = Promise.race([
-              main.event<Info>("Target.targetCreated", isViewer),
-              main.event<Info>("Target.targetInfoChanged", isViewer),
-            ]);
-            await main.call("Target.setDiscoverTargets", { discover: true });
-            const { targetInfo } = await found;
+            const { targetInfos } = (await main.call("Target.getTargets"))
+              .result as {
+              targetInfos: {
+                targetId: string;
+                type: string;
+                url: string;
+                browserContextId?: string;
+              }[];
+            };
+            main.close();
+            const chat = targetInfos.find(
+              (one) =>
+                one.type === "page" &&
+                one.browserContextId === browser!.contextId &&
+                one.url === server.url.href,
+            )!;
             const viewer = await devtools(
-              endpointForTarget(browser!.browserEndpoint, targetInfo.targetId),
+              endpointForTarget(browser!.browserEndpoint, chat.targetId),
             );
+            const autoAttach = {
+              autoAttach: true,
+              waitForDebuggerOnStart: false,
+              flatten: true,
+            };
+            // Each frame attached, and the frames inside it, report their
+            // documents' execution contexts.
+            const frames = new Map<string, string>();
+            viewer.each<{
+              sessionId: string;
+              targetInfo: { targetId: string };
+            }>("Target.attachedToTarget", ({ sessionId, targetInfo }) => {
+              frames.set(sessionId, targetInfo.targetId);
+              viewer.call("Target.setAutoAttach", autoAttach, sessionId);
+              viewer.call("Runtime.enable", {}, sessionId);
+            });
+            type Context = {
+              context: {
+                id: number;
+                origin: string;
+                auxData?: { isDefault?: boolean; frameId?: string };
+              };
+            };
+            // The viewer frame's own document (a frame target's ID is its
+            // frame's), not a frame it opens at the same origin.
+            const opened = viewer.event<Context>(
+              "Runtime.executionContextCreated",
+              ({ context }, sessionId) =>
+                !!sessionId &&
+                context.auxData?.isDefault === true &&
+                context.auxData.frameId === frames.get(sessionId) &&
+                `${context.origin}/` === PDF_VIEWER,
+            );
+            await viewer.call("Target.setAutoAttach", autoAttach);
+            const { params, sessionId } = await opened;
             // The viewer's page count, once it has one (observed per frame).
-            const read = await viewer.call("Runtime.evaluate", {
-              returnByValue: true,
-              awaitPromise: true,
-              expression: `new Promise((resolve) => {
+            const read = await viewer.call(
+              "Runtime.evaluate",
+              {
+                contextId: params.context.id,
+                returnByValue: true,
+                awaitPromise: true,
+                expression: `new Promise((resolve) => {
                 const step = () => {
                   const pages = document.querySelector("pdf-viewer")?.shadowRoot
                     ?.querySelector("viewer-toolbar")?.shadowRoot
@@ -291,9 +362,10 @@ for (const [layout, viewport] of [
                 };
                 step();
               })`,
-            });
+              },
+              sessionId,
+            );
             viewer.close();
-            main.close();
             return Response.json({
               pages: (read.result as { result: { value: number } }).result
                 .value,
