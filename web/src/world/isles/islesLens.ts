@@ -24,6 +24,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { TownLensMark } from "../spatial/lens";
 import type { ArchipelagoLayout } from "../spatial/islands";
+import { shownAt } from "../spatial/play/shownAt";
 import { HOUSE_HEIGHT, ISLES_FLOOR, TOWER_STOREY } from "./islesPlaces";
 
 /** The lenses of the World view, in the order L steps through them. */
@@ -200,7 +201,12 @@ export class IslesLensMeshes {
   }
 
   /** Shows `drawing`; returns whether anything changed. */
-  set(drawing: IslesLensDrawing, colors: IslesLensColors) {
+  set(lens: IslesLensDrawing, colors: IslesLensColors) {
+    const drawing = {
+      ...lens,
+      pillars: lens.pillars.map(shownAt),
+      beacons: lens.beacons.map(shownAt),
+    };
     const key = `${islesLensKey(drawing)}|${colors.swatches.join()}|${colors.noData}|${colors.beacon}`;
     if (key === this.key) return false;
     this.key = key;

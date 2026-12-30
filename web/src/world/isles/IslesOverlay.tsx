@@ -10,19 +10,14 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { matchesShortcut } from "../../shortcutBindings";
-import {
-  getShortcutSnapshot,
-  useShortcutPreferences,
-} from "../../shortcutPreferences";
-import { townKeyIgnored } from "../spatial/next";
+import { useShortcutPreferences } from "../../shortcutPreferences";
 import {
   type IslesLabelFit,
   type IslesLabelSpot,
   type IslesScreenBox,
   islesVisibleLabels,
 } from "./islesLabels";
-import { type IslesLensId, islesLensStep } from "./islesLens";
+import type { IslesLensId } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
 import {
   type IslesBox,
@@ -36,6 +31,7 @@ import {
   type IslesTarget,
 } from "./islesTargets";
 import type { IslesWindow } from "./islesModel";
+import { useIslesKeys } from "./useIslesKeys";
 import {
   Anchor,
   Building2,
@@ -78,7 +74,7 @@ type Props = {
   /** The lens on (islesLens.ts) and how to change it. */
   lens: IslesLensId;
   onLens(lens: IslesLensId): void;
-  /** A place is open in place: the world's keys wait (design D7). */
+  /** A place is open in place: lenses and island keys wait (design D7). */
   placeOpen?: boolean;
   /** Leaves the open place (the dock's All, Next and islands). */
   onLeavePlace?: () => void;
@@ -139,8 +135,8 @@ const PIN_COLORS: Record<IslesPinMark, string> = {
  * The World view's DOM over its stage (world-view design D2, D11): labels
  * projected over their anchors, placed only when the camera or the facts
  * change; the list tree (island, room, agent) that keyboards and screen
- * readers use; the visible controls for every gesture; and the stage's keys,
- * which work only while focus is in it, never while typing.
+ * readers use; the visible controls for every gesture; and the view's keys
+ * (useIslesKeys.ts).
  */
 export function IslesOverlay({
   stage,
@@ -341,49 +337,31 @@ export function IslesOverlay({
   };
 
   const islands = targets.filter((target) => target.kind === "island");
+  useIslesKeys({
+    stage,
+    islands,
+    reach,
+    next: onNext,
+    lens,
+    onLens,
+    placeOpen,
+  });
+  // The arrow keys on the map step into its list (design D11): the
+  // keyboard's target, else the first island.
   const keydown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented || !stage || townKeyIgnored(event.target))
+    if (
+      event.defaultPrevented ||
+      placeOpen ||
+      event.target !== event.currentTarget ||
+      !/^Arrow(Up|Down|Left|Right)$/.test(event.key)
+    )
       return;
-    const { bindings } = getShortcutSnapshot().preset;
-    const is = (id: Parameters<typeof matchesShortcut>[1]) =>
-      matchesShortcut(event.nativeEvent, id, bindings);
-    let handled = true;
-    // Left as its button's icon shows: the scene counter-clockwise (owner
-    // try 6, item 3).
-    if (is("stage.turnLeft")) stage.turnStep(-1);
-    else if (is("stage.turnRight")) stage.turnStep(1);
-    else if (is("stage.zoomIn")) stage.zoomStep(1);
-    else if (is("stage.zoomOut")) stage.zoomStep(-1);
-    // While a place is open the camera keys stay (its controls follow the
-    // camera, and the place stays open however far it zooms out); the
-    // world's own keys wait, so the
-    // camera never flies off with the place left open behind it.
-    else if (placeOpen) handled = false;
-    else if (!event.repeat && is("town.next")) onNext(1);
-    else if (!event.repeat && is("town.previous")) onNext(-1);
-    else if (!event.repeat && is("stage.lens")) onLens(islesLensStep(lens, 1));
-    else if (!event.repeat && is("stage.lensPrevious"))
-      onLens(islesLensStep(lens, -1));
-    else {
-      const n = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).find((k) =>
-        is(`stage.island${k}`),
-      );
-      const island = n ? islands[n - 1] : undefined;
-      if (island) reach(island);
-      else if (
-        event.target === event.currentTarget &&
-        /^Arrow(Up|Down|Left|Right)$/.test(event.key)
+    event.preventDefault();
+    root.current
+      ?.querySelector<HTMLButtonElement>(
+        '.isles-tree button[data-target][tabindex="0"]',
       )
-        // The arrow keys on the map step into its list (design D11): the
-        // keyboard's target, else the first island.
-        root.current
-          ?.querySelector<HTMLButtonElement>(
-            '.isles-tree button[data-target][tabindex="0"]',
-          )
-          ?.focus({ preventScroll: true });
-      else handled = false;
-    }
-    if (handled) event.preventDefault();
+      ?.focus({ preventScroll: true });
   };
 
   useStageFocusReturn(root);

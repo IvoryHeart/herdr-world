@@ -78,6 +78,13 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const { worldSourcesStore } = await import("../worldSources");
   const { worldFinder } = await import("../worldFinder");
   const { openPlace } = await import("../spatial/openPlace");
+  const { spatialRef, spatialSelection } = await import(
+    "../spatial/play/selection"
+  );
+  const { closeNeedsYou, needsYouState } = await import("../needsYou");
+  const { publishNeedsYouForFixture } = await import("../useWorldNeedsYou");
+  const { publishedNeedsYou } = await import("../testing/needsYouFixture");
+  const { townLeaf } = await import("../spatial/peek/townChat");
   const { ISLES_TOWN_HALL } = await import("../spatial/islands");
   const { WORLD_BIN_OPEN_EVENT } = await import("../bin/worldBinEvents");
   const { worldBinStore } = await import("../bin/useWorldBin");
@@ -1322,6 +1329,57 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(closed).toBeGreaterThanOrEqual(0);
     expect(flown).toBeGreaterThan(closed);
     worldFinder.end("world");
+    await view.unmount();
+  });
+
+  test("N on the page as it loads goes to the agent that needs you; with the University open it leaves it first, then goes", async () => {
+    const waiting = agents.find((agent) => agent.semanticStatus === "blocked")!;
+    const leaf = townLeaf(fixture.world, waiting.nodeId)!;
+    publishNeedsYouForFixture(publishedNeedsYou({ blocked: [leaf] }));
+    const view = await mount();
+    const spot = view.stage.flights;
+    spot.length = 0;
+    (document.activeElement as HTMLElement | null)?.blur();
+    await view.key(document.body, "n", { code: "KeyN" });
+    expect(needsYouState().open).toBe(true);
+    const flight = spot.find((one) => one.startsWith("focus"))!;
+    expect(flight).toBeDefined();
+    expect(
+      view.entry(`agent:${waiting.key}`)?.getAttribute("aria-current"),
+    ).toBe("true");
+    closeNeedsYou();
+    await settle();
+    await view.press(view.entry("place:university"));
+    expect(openPlace.get()).not.toBeNull();
+    spot.length = 0;
+    await view.key(document.body, "n", { code: "KeyN" });
+    expect(openPlace.get()).toBeNull();
+    expect(spot.indexOf("place none")).toBeGreaterThanOrEqual(0);
+    // The camera goes to the agent last, after the place let it go.
+    expect(spot.filter((one) => /^(focus|back)/.test(one))).toEqual([flight]);
+    expect(spot.indexOf(flight)).toBeGreaterThan(spot.indexOf("place none"));
+    closeNeedsYou();
+    publishNeedsYouForFixture(null);
+    await view.unmount();
+  });
+
+  test("a press selects what it lands on, held with its connection and generation; a press on nothing selects nothing", async () => {
+    const view = await mount();
+    await view.press(view.entry(`house:${first.roomKey}`));
+    expect(spatialSelection.get()).toEqual([
+      spatialRef(office, "room", first.roomKey)!,
+    ]);
+    await view.press(view.entry(`agent:${first.key}`));
+    expect(spatialSelection.get()).toEqual([
+      {
+        kind: "agent",
+        key: first.key,
+        connectionId: first.currentPaneRef.connectionId,
+        generation: first.currentPaneRef.generation,
+      },
+    ]);
+    await act(async () => view.stage.tap(1, 1));
+    expect(spatialSelection.get()).toEqual([]);
     await view.unmount();
   });
 
