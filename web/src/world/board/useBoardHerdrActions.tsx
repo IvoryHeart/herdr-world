@@ -21,6 +21,7 @@ import {
 } from "../herdrOrder";
 import { spaceRoomActionCapabilities } from "../officeRoomActions";
 import { openCoreWorktrees } from "../CoreWorktrees";
+import { openProjectTasks } from "../ProjectTasks";
 import {
   closeCoreRoomConfirmed,
   closeRoom,
@@ -106,7 +107,8 @@ function BoardMarkReviewed({
   const finished = useWorldFinished();
   const waiting = finished
     ? finished.entries.some(
-        ({ pane }) =>
+        ({ pane, task }) =>
+          !task &&
           pane.connectionId === leaf.connectionId &&
           pane.paneId === leaf.pane.pane_id,
       )
@@ -338,9 +340,26 @@ export function useBoardHerdrActions({
     if (space) {
       const can = spaceRoomActionCapabilities(space.space);
       const host = model.hostByKey.get(space.hostKey);
-      if (!can.rename && !can.close && !can.worktrees) return null;
+      if (!can.rename && !can.close && !can.worktrees && !can.createSeat)
+        return null;
       return (
         <>
+          {can.createSeat ? (
+            <button
+              type="button"
+              title="Run a project task: test, build…"
+              onClick={() =>
+                openProjectTasks({
+                  connectionId: space.connectionId,
+                  generation: space.generation,
+                  workspaceId: space.nativeId,
+                  name: space.label,
+                })
+              }
+            >
+              Run task…
+            </button>
+          ) : null}
           {can.worktrees ? (
             <button
               type="button"

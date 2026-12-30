@@ -7,7 +7,7 @@ Navigation guidance only; OpenSpec ignores this file.
 **Surfaces:**
 
 - View picker and `/code` on desktop and phone.
-- Code's bar: project picker, host and folder, IDE, New tab, Stop, Servers, rail toggle.
+- Code's bar: project picker, host and folder, IDE, New tab, Stop, Servers, Tasks, rail toggle.
 - Settings → Integrations lists the IDE rows and Running IDE servers.
 - Connection removal lists that connection's IDE servers; removing stops none.
 - TUI and herdr-core projects share the same view and rail components.
@@ -20,6 +20,7 @@ Navigation guidance only; OpenSpec ignores this file.
 - `web/src/world/code/`
 - `web/src/world/code/codeProjects.ts` (a project's agents by World's published `name`, `shared/worldNames.ts`)
 - `web/src/components/RemoveConnectionDialog.tsx`
+- `web/src/world/ProjectTasks.tsx` (Tasks: the project's first room that can start terminals)
 
 **Tests:**
 

@@ -116,6 +116,7 @@ import {
   publishedPaneStatus,
   publishedRoomName,
   publishedTabName,
+  publishedTaskRun,
   worldPaneName,
 } from "../../../web/src/world/publishedRows";
 import { publishedStatus } from "../../../shared/agentStatus";
@@ -317,6 +318,12 @@ type Fixture = {
    * fresh mirror numbers it, so it differs on every service start.
    */
   occupants?: Record<string, string>;
+  /**
+   * A project task's terminal in each connection's first room (pane
+   * `w1:p3`), carrying the run tokens its wrapper reported (openspec
+   * project-tasks).
+   */
+  taskRuns?: Record<string, Record<string, string>>;
   /** The host catalogue: the names hosts were given (`connections add --label`). */
   hosts?: {
     label: string;
@@ -435,6 +442,7 @@ function service(
     occupants,
     fileReach,
     hosts,
+    taskRuns,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
   /** Apartments' counts by harness, as the service publishes them. */
@@ -468,6 +476,8 @@ function service(
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
+  /** The task run tokens each connection's task terminal reports now. */
+  const taskNow: Record<string, Record<string, string>> = { ...taskRuns };
   /** This service start: a fresh mirror's occupancy tokens. */
   const start = ++serviceStarts;
   /** Connections that answer, with their runtime generation. */
@@ -796,6 +806,15 @@ function service(
                   terminal_id: `${id}-${tab.tab_id}`,
                   agent: "",
                   agent_status: "idle",
+                } as never);
+              if (taskNow[id])
+                panes.push({
+                  ...panes[0]!,
+                  pane_id: "w1:p3",
+                  terminal_id: `${id}-w1-task`,
+                  agent: "",
+                  agent_status: "idle",
+                  tokens: taskNow[id],
                 } as never);
               const terminal = names?.[id]?.terminal;
               if (terminal)
@@ -1282,6 +1301,11 @@ function service(
     },
     /** A browser's Desk store over World's Desk feature. */
     desk: () => new WorldDeskStore(deskClient),
+    /** A connection's task terminal reports new run tokens. */
+    taskRun(id: string, tokens: Record<string, string>) {
+      taskNow[id] = tokens;
+      snapshots.invalidate(id);
+    },
     /** The runtime reports a new status for a connection's agents. */
     status(id: string, status: string) {
       statusNow[id] = status;
@@ -3559,6 +3583,130 @@ test("status: one snapshot shows the same status in every view and the CLI, and 
     "core/w1:p1": "blocked",
     "box/w1:p1": "done",
   });
+});
+
+/** Each view's words for every task run it shows, and the CLI's. */
+async function taskRunsInEveryView(
+  world: ReturnType<typeof service>,
+  replica: ReturnType<typeof browser>,
+) {
+  await replica.refresh();
+  const connections = replica.get().connections;
+  const worldObject = readWorldObject(connections);
+  // Every badge reads the run from the connection's published rows.
+  const words = (connectionId: string, paneId: string) =>
+    publishedTaskRun(publishedHost(connections, connectionId), paneId)?.text;
+  const town: Record<string, string> = {};
+  for (const room of projectWorldOffice(worldObject, 0).rooms)
+    for (const desk of room.desks)
+      for (const device of desk.paneDevices) {
+        const text = words(
+          device.paneRef.connectionId,
+          device.paneRef.nativeId,
+        );
+        if (text)
+          town[`${device.paneRef.connectionId}/${device.paneRef.nativeId}`] =
+            text;
+      }
+  const board: Record<string, string> = {};
+  for (const tab of projectBoard(worldObject).tabs)
+    for (const pane of tab.panes)
+      if (pane.leaf.taskRun)
+        board[`${pane.leaf.connectionId}/${pane.leaf.nativeId}`] = words(
+          pane.leaf.connectionId,
+          pane.leaf.nativeId,
+        )!;
+  const desk: Record<string, string> = {};
+  for (const leaf of worldObject.leaves)
+    if (leaf.taskRun)
+      desk[`${leaf.connectionId}/${leaf.nativeId}`] = words(
+        leaf.connectionId,
+        leaf.nativeId,
+      )!;
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    groups: {
+      runtimes: {
+        connection_id: string;
+        workspaces?: {
+          tabs?: {
+            panes: { pane_id: string; task_run?: string; finished?: true }[];
+          }[];
+        }[];
+      }[];
+    }[];
+  };
+  const cli: Record<string, string> = {};
+  const cliFinished: string[] = [];
+  for (const group of listed.groups)
+    for (const runtime of group.runtimes)
+      for (const room of runtime.workspaces ?? [])
+        for (const tab of room.tabs ?? [])
+          for (const pane of tab.panes) {
+            const key = `${runtime.connection_id}/${pane.pane_id}`;
+            if (pane.task_run) cli[key] = pane.task_run;
+            if (pane.finished) cliFinished.push(key);
+          }
+  const reply = (await world.reply()) as {
+    finished?: {
+      entries: { connection_id: string; pane_id: string; task?: true }[];
+    };
+  };
+  const finished = (reply.finished?.entries ?? [])
+    .filter((entry) => entry.task)
+    .map((entry) => `${entry.connection_id}/${entry.pane_id}`);
+  return { town, board, desk, cli, finished, cliFinished };
+}
+
+// Project tasks (openspec project-tasks): a run is a fact of its terminal,
+// derived from the tokens its wrapper reported (labels on herdr-core), and
+// published once. Town's desk, Board's card, Desk and the CLI say the same
+// words; a failed run is finished, never Needs you; a host World lost
+// contact with shows the run as unknown everywhere.
+test("task runs: one published run per terminal reads alike in Town, Board, Desk and the CLI; lost contact is unknown", async () => {
+  const run = (exit?: string) => ({
+    world_task: "test",
+    world_task_from: "package.json",
+    world_task_at: "100",
+    ...(exit === undefined
+      ? {}
+      : { world_task_exit: exit, world_task_secs: "3" }),
+  });
+  const world = service({
+    ...twoMachines,
+    taskRuns: { tui: run(), core: run("0"), box: run("1") },
+  });
+  const replica = browser(world.reply);
+  const want = (box: string) => ({
+    "tui/w1:p3": "test: running",
+    "core/w1:p3": "test: passed in 3 s",
+    "box/w1:p3": box,
+  });
+  const failed = "test: failed (exit 1) after 3 s";
+  const seen = await taskRunsInEveryView(world, replica);
+  for (const view of ["town", "board", "desk", "cli"] as const)
+    expect([view, seen[view]]).toEqual([view, want(failed)]);
+  expect(seen.finished).toEqual(["box/w1:p3"]);
+  expect(seen.cliFinished).toContain("box/w1:p3");
+  expect(seen.cliFinished).not.toContain("core/w1:p3");
+
+  // World loses the box: its run is unknown in every view and leaves the
+  // finished set; the others are unchanged.
+  world.offline("box");
+  const lost = await taskRunsInEveryView(world, replica);
+  for (const view of ["town", "board", "desk", "cli"] as const)
+    expect([view, lost[view]]).toEqual([
+      view,
+      want("test: unknown, World lost contact"),
+    ]);
+  expect(lost.finished).toEqual([]);
+
+  // Back again, and Run again starts it: running everywhere, not finished.
+  world.reconnect("box", 2);
+  world.taskRun("box", run());
+  const again = await taskRunsInEveryView(world, replica);
+  for (const view of ["town", "board", "desk", "cli"] as const)
+    expect([view, again[view]]).toEqual([view, want("test: running")]);
+  expect(again.finished).toEqual([]);
 });
 
 // A stale host's agents (#1710): Spaces' store shows World's rows with its

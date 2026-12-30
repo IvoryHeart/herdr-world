@@ -12,6 +12,7 @@ import {
   GitBranch,
   Move,
   Pencil,
+  Play,
   Trash2,
 } from "lucide-react";
 import { ColorSwatchButton } from "../../components/ColorSwatch";
@@ -329,6 +330,17 @@ export function TownRoomPlaque({
           >
             <Pencil size={14} aria-hidden="true" />
           </button>
+          {actions.canRunTasks?.(room.key) ? (
+            <button
+              className="world-room-overlay-action town-plaque-action"
+              type="button"
+              aria-label={`Run a task in room ${label}`}
+              title="Run a project task: test, build…"
+              onClick={() => actions.onRunTasks?.(room.key)}
+            >
+              <Play size={14} aria-hidden="true" />
+            </button>
+          ) : null}
           {actions.canManageWorktrees?.(room.key) ? (
             <button
               className="world-room-overlay-action town-plaque-action"

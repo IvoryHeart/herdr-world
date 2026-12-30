@@ -155,3 +155,41 @@ test("a stale, offline or regenerated host has no finished agents", () => {
       [],
     );
 });
+
+test("a failed task run World started is finished, never needs you, and leaves when it runs again", () => {
+  const failed = {
+    pane_id: "w1:p9",
+    terminal_id: "terminal-w1:p9",
+    status: "unknown",
+    facts: {
+      task_run: {
+        name: "test",
+        from: "package.json",
+        state: "failed",
+        exit_code: 1,
+        started_at: 100,
+        seconds: 2,
+      },
+    },
+  };
+  const alpha = host([failed]);
+  expect(worldFinished([alpha], [], none, NOW).entries).toEqual([
+    { connection_id: "alpha", pane_id: "w1:p9", at: 2100, task: true },
+  ]);
+  const again = {
+    ...failed,
+    facts: {
+      task_run: { name: "test", from: "package.json", state: "running" },
+    },
+  };
+  expect(worldFinished([host([again])], [], none, NOW).entries).toEqual([]);
+  // A host World lost contact with publishes no finished run.
+  expect(
+    worldFinished(
+      [host([failed], { stale: true, actionable: false })],
+      [],
+      none,
+      NOW,
+    ).entries,
+  ).toEqual([]);
+});

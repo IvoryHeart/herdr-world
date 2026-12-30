@@ -1,0 +1,159 @@
+import { expect, test } from "bun:test";
+import { taskCommandId } from "../../../shared/worldTaskRuns";
+import { TASK_RUN_LINE } from "../world/project-tasks";
+import { type HerdrTaskPorts, runHerdrTask } from "./world-tasks";
+
+const task = {
+  name: "test",
+  from: "package.json" as const,
+  command: "bun run test",
+};
+
+/** A Herdr connection's calls and a manual clock that sleeping advances. */
+function fakeHerdr(options: {
+  readyAfterPolls?: number;
+  pane?: Record<string, unknown>;
+  current?: () => boolean;
+}) {
+  const calls: { method: string; params: Record<string, unknown> }[] = [];
+  let time = 0;
+  let polls = 0;
+  const ports: HerdrTaskPorts = {
+    now: () => time,
+    sleep: async (ms) => {
+      time += ms;
+    },
+    isCurrent: options.current ?? (() => true),
+    call: async (method, params) => {
+      calls.push({ method, params });
+      if (method === "tab.create")
+        return {
+          tab: { tab_id: "w1:t7" },
+          root_pane: { pane_id: "w1:p7", terminal_id: "term-7" },
+        };
+      if (method === "pane.process_info") {
+        polls += 1;
+        const ready = polls > (options.readyAfterPolls ?? 0);
+        return {
+          process_info: {
+            shell_pid: 10,
+            foreground_process_group_id: ready ? 10 : 11,
+          },
+        };
+      }
+      if (method === "pane.get") return { pane: options.pane };
+      return {};
+    },
+  };
+  return { ports, calls, elapsed: () => time };
+}
+
+test("a run opens a new terminal in the room and types the wrapper once its shell is ready", async () => {
+  const herdr = fakeHerdr({ readyAfterPolls: 2 });
+  const outcome = await runHerdrTask(herdr.ports, {
+    workspaceId: "w1",
+    task,
+    cwd: "/srv/example",
+  });
+  expect(outcome).toEqual({
+    status: "started",
+    workspace_id: "w1",
+    pane_id: "w1:p7",
+    tab_id: "w1:t7",
+    terminal_id: "term-7",
+  });
+  const create = herdr.calls.find((call) => call.method === "tab.create")!;
+  expect(create.params).toMatchObject({
+    workspace_id: "w1",
+    label: "test",
+    cwd: "/srv/example",
+    focus: false,
+  });
+  expect(create.params.env).toMatchObject({
+    HERDR_WORLD_TASK_COMMAND: "bun run test",
+    HERDR_WORLD_TASK_ID: taskCommandId("bun run test"),
+    HERDR_WORLD_TASK_RUNTIME: "herdr",
+  });
+  expect(
+    herdr.calls.filter((call) => call.method === "pane.send_input"),
+  ).toEqual([
+    {
+      method: "pane.send_input",
+      params: { pane_id: "w1:p7", text: TASK_RUN_LINE, keys: ["enter"] },
+    },
+  ]);
+  expect(herdr.elapsed()).toBe(500);
+});
+
+test("Run again reuses the last run's terminal when its shell is free and the command is unchanged", async () => {
+  const tokens = {
+    world_task: "test",
+    world_task_from: "package.json",
+    world_task_id: taskCommandId("bun run test"),
+    world_task_exit: "1",
+  };
+  const herdr = fakeHerdr({ pane: { workspace_id: "w1", tokens } });
+  const outcome = await runHerdrTask(herdr.ports, {
+    workspaceId: "w1",
+    task,
+    reusePaneId: "w1:p3",
+  });
+  expect(outcome).toEqual({
+    status: "started",
+    workspace_id: "w1",
+    pane_id: "w1:p3",
+    reused: true,
+  });
+  expect(herdr.calls.some((call) => call.method === "tab.create")).toBe(false);
+
+  // A changed command opens a new terminal instead.
+  const changed = fakeHerdr({
+    pane: {
+      workspace_id: "w1",
+      tokens: { ...tokens, world_task_id: taskCommandId("old") },
+    },
+  });
+  const fresh = await runHerdrTask(changed.ports, {
+    workspaceId: "w1",
+    task,
+    reusePaneId: "w1:p3",
+  });
+  expect(fresh.pane_id).toBe("w1:p7");
+  expect(fresh.reused).toBeUndefined();
+});
+
+test("a shell that never gets ready leaves the run uncertain and types nothing", async () => {
+  const herdr = fakeHerdr({ readyAfterPolls: Number.POSITIVE_INFINITY });
+  const outcome = await runHerdrTask(herdr.ports, { workspaceId: "w1", task });
+  expect(outcome.status).toBe("uncertain");
+  expect(outcome.message).toContain("did not become ready");
+  expect(herdr.calls.some((call) => call.method === "pane.send_input")).toBe(
+    false,
+  );
+  expect(herdr.elapsed()).toBe(15_000);
+});
+
+test("a lost connection types nothing: before the terminal, or while it starts", async () => {
+  const gone = fakeHerdr({ current: () => false });
+  await expect(
+    runHerdrTask(gone.ports, { workspaceId: "w1", task }),
+  ).rejects.toThrow("The host reconnected. Try again.");
+  expect(gone.calls).toEqual([]);
+
+  let current = true;
+  const dropping = fakeHerdr({ readyAfterPolls: 3, current: () => current });
+  const original = dropping.ports.sleep;
+  dropping.ports.sleep = async (ms) => {
+    await original(ms);
+    current = false;
+  };
+  const outcome = await runHerdrTask(dropping.ports, {
+    workspaceId: "w1",
+    task,
+  });
+  expect(outcome).toMatchObject({ status: "uncertain", pane_id: "w1:p7" });
+  expect(outcome.message).toContain("reconnected");
+  expect(dropping.calls.some((call) => call.method === "pane.send_input")).toBe(
+    false,
+  );
+});
