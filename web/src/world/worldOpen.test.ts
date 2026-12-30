@@ -25,6 +25,7 @@ const room = world.spaces[0]!;
 
 function page(view: WorldView = "town", library = true) {
   const calls: string[] = [];
+  const closed: string[] = [];
   const deps: WorldOpenDeps = {
     view,
     world,
@@ -35,6 +36,7 @@ function page(view: WorldView = "town", library = true) {
     },
     openQuestion: (askId) => calls.push(`question ${askId}`),
     openSettings: (id) => calls.push(`settings ${id}`),
+    closeSettings: () => closed.push("settings closed"),
     openLibrary: (request) => {
       calls.push(`library ${JSON.stringify(request)}`);
       return library;
@@ -43,7 +45,7 @@ function page(view: WorldView = "town", library = true) {
     onLibraryChange: () => () => {},
     notify: (kind, message) => calls.push(`${kind}: ${message}`),
   };
-  return { calls, deps };
+  return { calls, closed, deps };
 }
 
 const agentTarget = (
@@ -62,6 +64,26 @@ test("open names exactly World's views", () => {
   expect<string[]>([...WORLD_OPEN_VIEWS].sort()).toEqual(
     [...WORLD_VIEWS].sort(),
   );
+});
+
+test("opening a view or element closes Settings, so it shows in front", async () => {
+  const view = page("town");
+  await openWorldTarget(
+    { kind: "view", view: "board", label: "Board" },
+    view.deps,
+  );
+  expect(view.calls).toEqual(["view board"]);
+  expect(view.closed).toEqual(["settings closed"]);
+  const element = page("town");
+  expect(await openWorldTarget(agentTarget(), element.deps)).toBe(true);
+  expect(element.calls).toEqual([`found ${agent.id} history`]);
+  expect(element.closed).toEqual(["settings closed"]);
+  const settings = page("town");
+  await openWorldTarget(
+    { kind: "settings", place: "observatory", label: "for the observatory" },
+    settings.deps,
+  );
+  expect(settings.closed).toEqual([]);
 });
 
 test("a place's settings open in Settings, on every view", async () => {

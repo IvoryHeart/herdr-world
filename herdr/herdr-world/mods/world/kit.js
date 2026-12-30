@@ -8,7 +8,7 @@ import { C, span } from "./colours.js";
 import { LS } from "./facts.js";
 import { got, pull, setExample, state } from "./feeds.js";
 import { lookOf } from "./look.js";
-import { notice, openInWorld, strip } from "./world.js";
+import { notice, openInWorld, start, starting, strip } from "./world.js";
 
 export const art = (name) => `mods/world/art/${name}.svg`;
 /** One of Town's pixels is this many of the window's. */
@@ -130,15 +130,23 @@ export function framed(page, { needs, feeds }, body) {
         cx.notify();
       }),
     );
-  const late = records.find((one) => one.late);
-  if (late)
+  // The town reads World most often, so a building whose own read is slower
+  // is marked as old as soon as the town's read finds World stopped.
+  const ls = got(LS);
+  const late =
+    records.find((one) => one.late) ??
+    (ls.late && records.every((one) => one.reply) ? ls : null);
+  if (late) {
+    const ago = clock.now() - late.readAt;
     page.child(
       strip(
-        `World stopped answering ${span(clock.now() - late.readAt)} ago. This is what it last said.`,
+        `World stopped answering ${ago < 60_000 ? "just now" : `${span(ago)} ago`}. This is what it last said.`,
+        starting() ? "Starting…" : "Start World",
+        (cx) => start(cx, (cx) => pull(cx, feeds, true)),
       ),
     );
+  }
   // A World too old for the town is too old for every building.
-  const ls = got(LS);
   const wrong =
     ls.problem?.kind === "outdated" ? ls : records.find((one) => !one.reply);
   return page.child(

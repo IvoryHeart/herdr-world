@@ -51,5 +51,31 @@ export function localWorldRequest(
           : new Error("Unexpected World TLS certificate"),
     };
   }
-  return send(url, options);
+  return send(url, options).catch((error: unknown) => {
+    throw plainRequestError(error);
+  });
+}
+
+const FETCH_HINT =
+  /\.?\s*For more information, pass `verbose: true` in the second argument to fetch\(\)\.?/;
+
+/**
+ * A failed request in words a person running the CLI can act on: Bun's
+ * hint for developers is dropped and a refused connection says so plainly.
+ * The name (a timeout or abort) and the original error stay available.
+ */
+function plainRequestError(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const code = (error as { code?: unknown }).code;
+  const message =
+    code === "ECONNREFUSED" || code === "ConnectionRefused"
+      ? "nothing is listening there"
+      : code === "ConnectionClosed" ||
+          /socket connection was closed unexpectedly/.test(error.message)
+        ? "the connection closed before World answered"
+        : error.message.replace(FETCH_HINT, "").trim();
+  if (message === error.message) return error;
+  const plain = new Error(message || "the request failed", { cause: error });
+  plain.name = error.name;
+  return plain;
 }

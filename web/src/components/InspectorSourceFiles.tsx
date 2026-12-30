@@ -6,8 +6,11 @@ import {
 } from "../useAgentWorktree";
 import {
   SourceFileLinkContext,
+  existingFromResolve,
   parseSourceFileLink,
+  resolveSourceFileLink,
   sourceFileFromMessage,
+  type SourceFileLink,
 } from "../sourceFileLinks";
 import { requestFilePreview } from "./fileExplorerResources";
 import type { ActiveFilePreviewSelection } from "./FilePreviewContent";
@@ -24,6 +27,11 @@ export type InspectorSourceFilesProps = {
   worktree?: AgentWorktreeView;
   paneId: string;
   sessionFingerprint?: string;
+  /**
+   * The agent's starting folder. A relative link that is not under the
+   * message's folder or its repository root may be relative to it (#1875).
+   */
+  startCwd?: string;
   workspaceId: string;
   previewRequestRef: React.MutableRefObject<number>;
   onSelection?: (selection: ActiveFilePreviewSelection) => void;
@@ -32,7 +40,9 @@ export type InspectorSourceFilesProps = {
 
 /**
  * A Chat link opens in this Inspector's Files: through its admitted worktree
- * binding, or, when the agent has no worktree, on the host. A link that
+ * binding, or, when the agent has no worktree, on the host. A relative link
+ * opens the first file that exists under the message's folder, its repository
+ * root or the agent's starting folder (`resolveSourceFileLink`). A link that
  * cannot open says why in Files; Chat itself never shows the notice.
  */
 export function InspectorSourceFiles({
@@ -115,39 +125,73 @@ export function InspectorSourceFiles({
     const link =
       parsed &&
       sourceFileFromMessage(worktree?.selected?.canonicalRoot, parsed, cwd);
-    if (!link)
+    if (!parsed || !link)
       return fail(
         "This link is unavailable because its recorded folder or file location is unsupported, or it attempts to leave its relative root. Use an absolute file link.",
       );
-    const selection: ActiveFilePreviewSelection = {
-      entry: inspectorFileEntry(link.path),
-      preview: null,
-      loading: true,
-      error: null,
-      line: link.line,
-      fragment: link.fragment,
-    };
     const request = ++source.previewRequestRef.current;
-    show(selection);
     const admitted = () =>
       reader.isCurrent() &&
       current.current === binding &&
       source.previewRequestRef.current === request;
-    const settle = (change: Partial<ActiveFilePreviewSelection>) => {
-      if (!admitted()) return;
-      const next = { ...selection, ...change, loading: false };
-      source.onSelection?.(host ? { ...next, host: true } : next);
+    const pendingSelection = (file: SourceFileLink) =>
+      ({
+        entry: inspectorFileEntry(file.path),
+        preview: null,
+        loading: true,
+        error: null,
+        line: file.line,
+        fragment: file.fragment,
+      }) satisfies ActiveFilePreviewSelection;
+    show(pendingSelection(link));
+    const update = (next: ActiveFilePreviewSelection) => {
+      if (admitted())
+        source.onSelection?.(host ? { ...next, host: true } : next);
     };
-    void requestFilePreview(source.workspaceId, link.path, {
-      client: reader,
-      refresh: true,
-    })
-      .then((preview) => settle({ preview }))
-      .catch((error: unknown) =>
-        settle({
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
+    const open = (file: SourceFileLink) => {
+      const selection = pendingSelection(file);
+      if (file.path !== link.path) update(selection);
+      const settle = (change: Partial<ActiveFilePreviewSelection>) =>
+        update({ ...selection, ...change, loading: false });
+      void requestFilePreview(source.workspaceId, file.path, {
+        client: reader,
+        refresh: true,
+      })
+        .then((preview) => settle({ preview }))
+        .catch((error: unknown) =>
+          settle({
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+    };
+    void resolveSourceFileLink(
+      worktree?.selected?.canonicalRoot,
+      parsed,
+      { cwd, startCwd: source.startCwd },
+      async (paths) =>
+        existingFromResolve(
+          await reader.call("file.resolve", {
+            workspace_id: source.workspaceId,
+            paths,
+          }),
+        ),
+    )
+      // An existence check that cannot run leaves the recorded folder's file.
+      .catch(() => ({ kind: "found" as const, link }))
+      .then((result) => {
+        if (!admitted()) return;
+        if (result.kind === "found") return open(result.link);
+        const tried =
+          result.kind === "missing"
+            ? result.tried.map((file) => file.path)
+            : [link.path];
+        update({
+          ...pendingSelection(link),
+          loading: false,
+          unopened: true,
+          error: `File not found: ${parsed.path}\nLooked for ${tried.join(", ")}.`,
+        });
+      });
   };
   return (
     <SourceFileLinkContext.Provider value={navigate}>

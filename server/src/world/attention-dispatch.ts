@@ -25,7 +25,13 @@ export type AlertOutcome = {
   shown: boolean;
   reason: string;
   retrying?: boolean;
+  /** false: no Herdr connection can alert (herdr-core only); World shows it. */
+  available?: false;
 };
+
+/** herdr-core has no toasts; with no Herdr connection only World shows a question. */
+const NO_ALERT_CONNECTION =
+  "No Herdr connection can show an owner alert here; the question is in World's Needs you";
 
 /** A repeatable owner alert uses the same fenced outbox as every queued effect. */
 export function createAttentionDispatcher(deps: {
@@ -179,6 +185,13 @@ export function createAttentionDispatcher(deps: {
       );
       if (!entry)
         return { shown: false, reason: "No owner-alert intent was recorded" };
+      // Captured with no Herdr connection: the runner refuses it; say so now
+      // rather than "pending", so the CLI neither fails the ask nor stops a wait.
+      if (!entry.target) {
+        await runner.run(entry.id);
+        await runner.rearm();
+        return { shown: false, available: false, reason: NO_ALERT_CONNECTION };
+      }
       const result = outcome(await runner.run(entry.id));
       await runner.rearm();
       return result;

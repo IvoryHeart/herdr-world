@@ -101,8 +101,9 @@ export function pull(cx, feeds, now = false) {
         record.whole = !one.soon?.(reply);
         if (!record.whole) every = Math.min(every, 6_000);
       } else if (problem === LOADING) every = 0;
-      else if (record.reply && !record.late && problem.kind === "stopped") {
-        // One missed answer keeps the building on screen, marked as old.
+      else if (record.reply && problem.kind === "stopped") {
+        // While World stays stopped, the building stays on screen as it last
+        // was, marked as old.
         record.late = true;
       } else Object.assign(record, { reply: null, problem, late: false });
       record.nextAt = clock.now() + every * (site.found?.on ? 2 : 1);

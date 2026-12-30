@@ -33,19 +33,28 @@ it comes from
   needs you. Offices wear their machine's color.
 - **Office:** World's buildings, below each other: one per machine, or per runtime
   when World groups them so.
-  - The roof has the building's name and "7 agents in 3 rooms".
+  - The roof has the building's name and "7 agents in 3 rooms". Rooms of a runtime
+    World cannot reach now (the Herdr TUI stopped while the core runs) stay as
+    World last saw them, paler, with "not reachable"; the roof adds "; 2 not
+    reachable, as World last saw them" and the town's building ", 2 not reachable".
   - Reception: a wall with windows, a counter, and a red carpet `#b44a3f` where
     blocked agents (`!`) and then finished ones (`✓`) stand in World's order.
-    Those that do not fit are a number, "+14".
+    Those that do not fit are a number, "+14". The carpet always ends inside the
+    floor: on a narrow one it moves left over the counter, so someone still shows.
   - Rooms on a plank floor, in the room's own color, rooms with agents first. Each
     desk is the person, a laptop, the name, and what the agent is doing. Plain
-    terminals are small chips under the desks.
+    terminals are small chips under the desks; a chip whose terminal asked
+    something has the blue `?`.
 - **Desks**, right of the floor, hidden until one opens: up to six live terminals,
   one column for one or two, two columns from three. Over each is a 40 px wooden
   plate with name, room, state and **Close**.
 - **The other buildings** share a frame: a band of the building's wall with its
   name plate, then its content.
-  - **Post office:** who waits for you, and who finished.
+  - **Post office:** who waits for you, and who finished. There is a letter
+    for every blocked agent and every question World counts, also one asked
+    from a plain terminal (drawn as its laptop) or from no terminal here
+    ("A question for you", which opens at that question in World), each with
+    how long it has waited.
   - **Warehouse:** a storey per GitHub repository. Its open pull requests are crates
     in World's six bays, then what is merged and waits for a release.
   - **Shipyard:** a pier per GitHub repository with a release, on blue water
@@ -78,7 +87,8 @@ it comes from
 - **Click an agent anywhere** (a desk, a visitor, a chip, a letter in the Post
   office, a reader in the Library, a row in the City hall): its live terminal opens
   beside the Office floor and takes the keyboard. A seventh desk replaces the one
-  opened first.
+  opened first. A desk whose terminal ends (its program or its runtime stopped,
+  as the Herdr TUI's agents' viewers do with it) is put away with a word saying so.
 - **An agent in the Herdr TUI** opens the same way. The TUI shows a terminal to one
   such window at a time, so the desk takes it from World's page, and World's page can
   take it back; the desk then closes. The agent keeps working either way.
@@ -102,8 +112,12 @@ it comes from
   running:** **Start World**. **World is too old:** every
   building says it needs a newer World, which version, and `herdr-world update`; if
   only one building's command is missing, only that building says so.
-- If World stops answering, what it last said stays, under "World stopped answering
-  10m ago".
+- If World stops answering, what it last said stays, in every building and on the
+  open desks' plates, for as long as it is stopped, under "World stopped answering
+  just now" (later "… 10m ago") with **Start World**. The town reads most often, so
+  a building with a slower read of its own is marked as soon as the town's read
+  finds World stopped. World that never answered names nobody on a plate: "World is
+  not answering".
 
 ## World on another computer
 
@@ -112,7 +126,8 @@ to. On those the same commands run over Herdr's own connection, two at a time an
 half as often. World needs no open port, and no login or token is kept here. The
 choice is the sign block's prop `world`: a machine's name, or `""` for this
 computer. A chosen World that is out of reach says so; it is never swapped for
-another. The prop `program` names another World program to run, such as a preview.
+another, but every building offers the way back to this computer's World (and
+to the other machines'), also when its machine was removed from Herdr. The prop `program` names another World program to run, such as a preview.
 
 ## Built from
 
@@ -173,10 +188,17 @@ itself asks GitHub for the Warehouse and the Shipyard.
 ## Watch out
 
 - **Install World first.** An older World is known by its `ls --json`,
-  which has no `town`; `NEEDS_WORLD` in `world.js` is only the number shown.
+  which has no `town`; `NEEDS_WORLD` in `world.js` is only the number shown. A
+  World before 0.4.2 lists no `asks` and no room or building `needs_you`: its
+  agents' marks are the letters, and rooms and buildings show no `!N`.
   World's service listens on your network by default, behind a login token; its
   [guide](https://github.com/IvoryHeart/herdr-world#quick-start) says how to change
   that.
+- **A drawing has about 50 ms.** The app stops a slower one, keeps the old picture
+  under a notice ("interrupted"), and clicks on that picture do nothing. `terminals()`
+  and `layout()` build their whole answer on every call: read them once for a
+  drawing, never once for each agent. The view tries a stopped drawing
+  again, three times at most.
 - **A terminal has one size everywhere.** Opening a desk resizes that terminal in
   every other window that shows it. Never open one unasked.
 - The first link opened in a browser asks you to log in. `herdr-world url` prints the
@@ -184,7 +206,9 @@ itself asks GitHub for the Warehouse and the Shipyard.
 - Names, colors, states, order and who needs you are World's. Do not work them out
   from the app's own `agents()`: World covers machines the app does not show.
 - Buildings and the counts at the top are `town` in `ls`: an agent at work that also
-  asks something counts in both.
+  asks something counts in both. A room's `!N` is its `needs_you` in `ls`, a
+  building's its `needs_you`, and "N not reachable" its `unreachable_rooms`; the view
+  counts none of them itself.
 - A terminal id such as `t7` is only unique on one core. Match World's host to a
   Herdr machine by core id (`aliases` in `ls`, `id` in `hc machine ls`), never by
   name; without a match say that the machine is not connected.

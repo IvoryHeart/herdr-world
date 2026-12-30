@@ -32,7 +32,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
 - `web/src/components/inspectorCheckout.ts`, `web/src/components/AssistantPanel.tsx`, `web/src/components/FilePreviewContent.tsx`, `web/src/components/filePreviewDetails.tsx`, `web/src/components/FileMediaPreview.tsx` (video, unpreviewable file with Download; video MIME types in `shared/filePreview.ts`, `server/src/workspace/preview.ts`)
-- `web/src/terminalFileLinks.ts`, `web/src/terminalLinkProvider.ts`
+- `web/src/terminalFileLinks.ts` (`resolveTerminalFileCandidates`: relative paths through the shared `resolveSourceFileLink` bases from the pane's `foreground_cwd`/`cwd`, workspace root last; candidates inside the workspace checkout stay checkout-relative so `file.resolve` confines them like the read, #1875), `web/src/terminalLinkProvider.ts`
 - `web/src/components/TerminalView.tsx` (file links in `bindTerminalOutput.ts`, `openPathInInspector` in `useTerminalViewSession.ts`, the menu in `TerminalViewLayout.tsx`), `web/src/components/TerminalFileLinkMenu.tsx`
 - `web/src/world/useWorldInspectorController.ts`
 - `web/src/testing/SourceLinksFixture.tsx`

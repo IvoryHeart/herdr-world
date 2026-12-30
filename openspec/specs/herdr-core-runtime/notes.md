@@ -8,6 +8,12 @@
 
 **Code:**
 
+- `server/src/herdr-core/transport.ts` (`testCoreConnectionProfile`),
+  `server/src/cli/connections.ts`, `server/src/cli/doctor.ts` and their tests
+  (`connections test` and `doctor` open the core endpoint and read its hello;
+  never start a core)
+- `server/src/world/world-cli.ts`, `server/src/world/world-cli-core-address.test.ts`
+  (World commands naming `me` act on the caller's current core host)
 - `server/src/herdr-core/topology.ts`, `server/src/herdr-core/room-identity.ts`,
   `server/src/herdr-core/topology.test.ts`,
   `server/src/herdr-core/world-read-model.test.ts` (shared room/tab projection:
@@ -198,6 +204,9 @@ no control for it. Platform and harness limits apply across the table.
   releases for drift without changing your installed runtime.
   Release-walk acceptance pins **0.1.22** for repeatable runtime downloads and
   receipts; install previews and fake release fixtures use the same baseline.
+  A real install (the installer or World's own core setup) fetches
+  the newest core release instead: **0.1.23** when World 0.4.1 shipped, whose
+  file, exec and `terminal.put` methods World uses when offered.
 
 ### Shared Herdr app layout
 
@@ -346,7 +355,7 @@ real timers and draw/revision checks remain enabled.
   World can install core on local Windows x64; Windows SSH setup is manual.
   Windows hosts support terminals and native runtime controls, but not the
   Unix-based file, Git, worktree, transcript-history or usage tools.
-- **Core releases:** unreleased changes after **0.1.22** wait for the next
+- **Core releases:** unreleased changes after **0.1.23** wait for the next
   core release. Released versions retain read-write support; the smoke flags
   drift. The [protocol questions](spec.md#upstream-questions-q1q11)
   record the remaining upstream boundaries.

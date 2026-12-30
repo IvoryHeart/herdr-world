@@ -231,7 +231,9 @@ connected to that Herdr and Web Push. The JSON reply's `recorded` field says
 whether World recorded it and `notified` what Herdr reported (`null` when a
 repeated `--key` returned the recorded question without a new alert); both stay
 on the final `--wait` reply. Exit 6 (`not_delivered`) means World recorded the
-question but no alert was confirmed yet. `retrying: true` means the service
+question but no alert was confirmed yet. With no Herdr connection at all (a
+herdr-core only setup), `notified.available` is `false`: the question is only in
+World's Needs you, the ask succeeds and `--wait` waits. `retrying: true` means the service
 will retry a temporary failure with bounded backoff; an eventual alert may still
 arrive. Closing the ask cancels a pending alert. A failure to record retains the
 CLI's fallback through the asking pane's Herdr (the default Herdr connection

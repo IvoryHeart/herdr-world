@@ -44,6 +44,32 @@ describe("herdr-world completion", () => {
     expect(result.stdout.toString().trim()).toBe("show set");
   });
 
+  test.skipIf(!Bun.which("bash"))(
+    "bash completes herdr upgrade, connections add --core and update --finish-install",
+    () => {
+      cli = createTestCli();
+      const path = join(cli.home, "completion.bash");
+      writeFileSync(path, renderCompletion("bash", cliCommands()));
+      const complete = (...words: string[]) =>
+        Bun.spawnSync(
+          [
+            "bash",
+            "-c",
+            `source "$1"; shift; COMP_WORDS=(herdr-world "$@"); COMP_CWORD=$#; _herdr-world; echo "\${COMPREPLY[*]}"`,
+            "bash",
+            path,
+            ...words,
+          ],
+          { stdout: "pipe" },
+        )
+          .stdout.toString()
+          .trim();
+      expect(complete("herdr", "up")).toBe("upgrade");
+      expect(complete("connections", "add", "x", "--cor")).toBe("--core");
+      expect(complete("update", "--fin")).toBe("--finish-install");
+    },
+  );
+
   test("fish script registers commands with descriptions", () => {
     const script = renderCompletion("fish", cliCommands());
     expect(script).toContain(
