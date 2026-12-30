@@ -17,6 +17,7 @@ import {
   islesHousePose,
   islesIslandPose,
   islesLayoutBox,
+  islesPoseInBand,
   zoomIslesPose,
 } from "./islesCamera";
 import {
@@ -40,8 +41,8 @@ afterEach(() => setMakeRoom(null));
 
 /**
  * Opens a room of `layout` on its floor, as the World view's stage does:
- * everything is drawn where the room it makes puts it. Returns the ground it
- * then covers and the camera's pose in front of it.
+ * everything is drawn where the room it makes puts it. Returns the camera's
+ * pose in front of it.
  */
 function openOffice(
   layout: ArchipelagoLayout,
@@ -57,10 +58,10 @@ function openOffice(
   stage.set([place.campus]);
   stage.move([opening]);
   setMakeRoom(stage.rules(layout, []).now);
-  const { x, z, w, d } = place.ground("front", null);
+  const { x, z, w, d } = place.ground(1, null);
   const at = shownAt({ x: opening.base.x, z: opening.base.z });
   const ground = { x: at.x + x, z: at.z + z, w, d };
-  return { ground, pose: islesCampusPose(ground, screen, band) };
+  return { pose: islesCampusPose(ground, screen, band) };
 }
 
 /** Where the stage's camera projects a target: from where it is drawn. */
@@ -835,16 +836,10 @@ function phoneTowerCloseUp(desks: readonly string[]) {
     shown: () => true,
   });
   const [width, height] = [390, 844];
-  const pose = islesPoseInBand(
-    islesHousePose(
-      home.x + plot.x,
-      home.z + plot.z,
-      towerHeight(plot),
-      0,
-      width / height,
-    ),
-    width,
-    height,
+  const { pose } = openOffice(
+    layout,
+    plot,
+    { w: width, h: height },
     { top: 150, bottom: 640, right: 320 },
   );
   const camera = new PerspectiveCamera(ISLES_FOV, width / height, 0.5, 4000);
@@ -852,7 +847,7 @@ function phoneTowerCloseUp(desks: readonly string[]) {
   camera.updateMatrixWorld();
   const spots = new Map<string, IslesLabelSpot>();
   for (const target of targets) {
-    const at = new Vector3(target.x, target.y, target.z).project(camera);
+    const at = drawnPoint(target).project(camera);
     spots.set(target.key, {
       key: target.key,
       x: ((at.x + 1) / 2) * width,

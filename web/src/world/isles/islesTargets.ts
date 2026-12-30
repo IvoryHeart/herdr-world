@@ -49,6 +49,7 @@ import {
   type IslesBeach,
   ISLES_DESK_HALF,
   receptionSpot,
+  islesOfficePlan,
   TOWER_DEPTH,
   towerHeight,
 } from "./islesPlaces";
@@ -638,7 +639,15 @@ export function islesTargets(input: {
           // At the desk, before its chair, as an agent's name plate.
           x: island.x + spot.x,
           y: spot.y + 0.15,
-          z: island.z + spot.z + Math.sin(spot.face) * 0.39,
+          // An office opened stretches its floor out: told at its plan's scale.
+          z:
+            island.z +
+            spot.z +
+            Math.sin(spot.face) *
+              0.39 *
+              (plot.kind === "tower"
+                ? TOWER_DEPTH / islesOfficePlan(plot).d
+                : 1),
           radius: 3,
           priority: PRIORITY.desk,
           plot: plot.key,
