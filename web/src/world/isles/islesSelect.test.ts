@@ -54,7 +54,9 @@ const targets = [
   figure("inside", 5, 5),
   figure("far", 20, 20),
   target("desk", "d1", 1, 1, { item: "d1" }),
-  target("rider", "robot", 2, 1),
+  target("robot", "checker", 2, 1, {
+    shape: { x0: 1.7, x1: 2.3, y0: 0, y1: 1, z0: 0.7, z1: 1.3 },
+  }),
 ];
 const all = [
   { x: 100, y: 100 },

@@ -47,6 +47,8 @@ test("each thing on the islands is ordered as what it is; the ground orders noth
   expect(of(target("truck", { item: "pr-9" }))).toBeNull();
   expect(of(target("stop"))).toEqual({ kind: "bin" });
   expect(of(target("island"))).toBeNull();
+  // A robot takes no message, and nobody moves to one.
+  expect(of(target("robot", { item: "check:shop" }))).toBeNull();
   expect(of(target("place", { plot: "library" }))).toBeNull();
   expect(of(null)).toBeNull();
 });
