@@ -31,6 +31,7 @@ import {
   islesTargets,
   islesWorkOf,
 } from "./islesTargets";
+import { islesRobotTargets } from "./islesRobotTargets";
 import type { useIslesBus } from "./useIslesBus";
 import type { useIslesDelivery } from "./useIslesDelivery";
 
@@ -56,6 +57,7 @@ export function useIslesTargets({
   delivery,
   bus,
   carrying,
+  placeOpen,
 }: {
   world: WorldObject;
   source: WorldObject;
@@ -70,6 +72,8 @@ export function useIslesTargets({
   bus: ReturnType<typeof useIslesBus>;
   /** A plate is carried: the bin's stops stand out. */
   carrying: boolean;
+  /** The place open in place (its key), or null. */
+  placeOpen: string | null;
 }) {
   // A working agent's bubble, as the prototype's desks show it and Town's
   // step bubbles do: its quest's current step from World's desk reads, or
@@ -137,6 +141,9 @@ export function useIslesTargets({
     const home = layout.islands.find((island) => island.home)?.key ?? "";
     const sign = townWarehouseSignText(delivery.warehouse);
     const posted = townPostShort(post);
+    // The open Warehouse stands where its yard was: its trucks and their
+    // checkers are not drawn, so none is named or pressed.
+    const yardOpen = placeOpen === "warehouse";
     return [
       ...islesTargets({
         layout,
@@ -184,9 +191,14 @@ export function useIslesTargets({
       ),
       ...islesDeliveryTargets(
         home,
-        delivery.yard,
+        yardOpen ? { ...delivery.yard, trucks: [] } : delivery.yard,
         delivery.harbour,
         delivery.closed ? sign : null,
+      ),
+      ...islesRobotTargets(
+        home,
+        yardOpen ? [] : delivery.checkers,
+        delivery.ticks,
       ),
       ...islesRiderTargets(
         bus.riders.map((rider) => ({
@@ -198,6 +210,7 @@ export function useIslesTargets({
     ];
   }, [
     carrying,
+    placeOpen,
     roomMarks,
     layout,
     scene,

@@ -245,6 +245,72 @@ merged.
 - **WHEN** the GitHub source is off or signed out
 - **THEN** there are no trucks or piers, and the Warehouse stays closed and opens Integrations, looking different from an empty result
 
+### Requirement: World view robots stand for deterministic programs
+
+A robot SHALL stand only for a program that runs without a model, never for
+an agent, and SHALL look unlike one without a label: metal, on wheels, with a
+lamp. Robots SHALL NOT be counted as agents or be sent messages.
+
+#### Scenario: Robots among agents
+
+- **WHEN** a robot is shown on an island with agents
+- **THEN** it has its own shape, and the island's agent counts leave it out
+
+### Requirement: World view checkers show published check results
+
+Each truck in the Warehouse yard whose pull request has checks SHALL have a
+checker beside it, its lamp World's published check result (passed, failed or
+pending), or unknown under World's unknown mark. A checker SHALL NOT move
+unless its truck does.
+
+#### Scenario: Failing checks
+
+- **WHEN** World publishes a pull request's checks as failed
+- **THEN** the checker beside its truck has a red lamp, and pressing it opens the pull request's card
+
+#### Scenario: Pending checks
+
+- **WHEN** World publishes a pull request's checks as pending
+- **THEN** its checker's lamp is amber and it stands still
+
+#### Scenario: The open Warehouse
+
+- **WHEN** the Warehouse stands open in place and the user presses where a truck or its checker stood
+- **THEN** the press is the Warehouse's own and no card of theirs opens
+
+### Requirement: World view ticks bring their news once
+
+A declared tick's robot SHALL make one trip to its handler per finished run,
+and one for all runs that finish while it is out. Runs already known on first
+load, after a reconnect or on a stale host SHALL NOT be played. A tick SHALL
+show as late only when its published state says so. Until World publishes
+ticks, only the preview scene SHALL show one.
+
+#### Scenario: Quick runs
+
+- **WHEN** three runs of a tick finish while its robot is out
+- **THEN** its next trip brings the news of all three
+
+#### Scenario: Reload
+
+- **WHEN** the page is reloaded after a tick's run
+- **THEN** its robot is at home and makes no trip for that run
+
+#### Scenario: No handler
+
+- **WHEN** a run of a tick without a handler finishes
+- **THEN** its robot stays at home
+
+#### Scenario: Failed run
+
+- **WHEN** a tick's run fails
+- **THEN** its robot stops on its way with a red lamp until the next run
+
+#### Scenario: Calm robots
+
+- **WHEN** calm or reduced motion is on and a tick's run finishes
+- **THEN** the cup is at its handler's door at once and the robot does not move
+
 ### Requirement: World view Shipyard piers
 
 The home island's harbour SHALL have a pier per repository the Shipyard
@@ -623,8 +689,8 @@ control that names its shortcut SHALL show the key bound now, or none.
 
 ### Requirement: World view motion
 
-Figures, trucks, the bus and ships SHALL move only because a published fact
-changed. Under calm or reduced motion, figures SHALL arrive without walking,
+Figures, trucks, robots, the bus and ships SHALL move only because a published
+fact changed. Under calm or reduced motion, figures SHALL arrive without walking,
 camera moves SHALL cut, levels SHALL appear without growing, and nothing
 SHALL loop. Ambient motion SHALL run at no more than 30 frames per second and
 SHALL sleep after a quiet period.

@@ -76,6 +76,8 @@ function pr(
   const readAt = fresh ? now : now - 2 * PULL_REQUEST_DETAIL_MAX_AGE_MS;
   const repo = rest.repo ?? REPO;
   const author = (rest.roles ?? ["author"]).includes("author") ? YOU : OTHER;
+  const result =
+    rest.checks === "fail" || rest.checks === "pending" ? rest.checks : "pass";
   return {
     key: `github:pr:${repo}#${number}`,
     source: "github",
@@ -99,7 +101,8 @@ function pr(
     pr: {
       baseRef: "main",
       behindBy: 0,
-      checks: [{ name: "Unit tests", state: "pass", required: true }],
+      // The list says what the result says, as GitHub's two do.
+      checks: [{ name: "Unit tests", state: result, required: true }],
       checksTruncated: false,
       reviewers: [
         {

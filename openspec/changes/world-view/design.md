@@ -1673,6 +1673,34 @@ The *Places that open in place* rules apply, drawn in 3D:
     in their shirt colour at every zoom; they do not switch to Town's
     close-up art yet.
 
+### D9b. Robots
+
+Agents think; robots only run. A robot stands for a program without a model,
+and never for a guess: a command line does not prove that a program is a tick.
+
+- **Checkers.** Beside each truck drawn in the yard, World's check result as a
+  lamp: green, red, amber, or grey under World's unknown mark. A pull request
+  without checks has none. A checker is drawn beside its truck wherever the
+  truck is, and never moves by itself, because pending does not prove a job
+  is running. Pressed, it opens the pull request's card. While the Warehouse
+  is open its yard is not drawn, so no checker can be pressed or named.
+- **Ticks.** `spatial/machines.ts` holds a tick's facts in the shape World
+  would publish, and the trip rules: one trip per finished run, quick runs
+  sharing one, none replayed. The robot waits beside its room's door, drives
+  the roads agents walk to its handler's doorstep, leaves a cup and comes
+  home. A cup with a flag means it found something; a failed run stops it on
+  the street with a red lamp; "Late 4 min" is World's word, with the time since
+  the run was due. The cup stands until the next trip's.
+- **Not published yet.** World has no tick, so only the preview scene shows
+  one. To say "×3" World must publish a count of runs, not only the last run.
+- **Looks.** Three are drawn (`isles/islesRobots.ts`): a brass crate, a round
+  tin and a tea trolley. The crate is used until one is chosen.
+- **Cost.** One instanced mesh per look, one for its lamps, and one each for
+  cups and flags, hidden while empty: with checkers alone, two draw calls and
+  a shadow.
+- **Town.** Town's own robot sprites come with published ticks. Its crates
+  already say a pull request's checks.
+
 ### D10. Motion
 
 - **Motion means change.** Figures, trucks, the bus and pier ships move only

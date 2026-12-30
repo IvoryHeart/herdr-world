@@ -118,7 +118,7 @@ export function IslesLayer(props: Props) {
     () => islesBeaches(layout, scene.bridges),
     [layout, scene.bridges],
   );
-  const delivery = useIslesDelivery(stage, layout);
+  const delivery = useIslesDelivery(stage, layout, scene);
   const place = useIslesOpenPlace(
     stage,
     layout,
@@ -127,6 +127,7 @@ export function IslesLayer(props: Props) {
     props.now,
   );
   const { places, leave: leavePlace } = place;
+  const placeOpen = places.controller.state.open?.place.key ?? null;
   const bus = useIslesBus(
     stage,
     layout,
@@ -135,7 +136,7 @@ export function IslesLayer(props: Props) {
     office,
     props.look,
     visible,
-    places.controller.state.open?.place.key === "apartments",
+    placeOpen === "apartments",
   );
   // A plate pressed or carried (useIslesCarry.ts).
   const [carry, setCarry] = useState<IslesCarryState>(null);
@@ -146,6 +147,7 @@ export function IslesLayer(props: Props) {
     delivery,
     bus,
     carrying,
+    placeOpen,
   });
   const minimap = useMemo(
     () =>
@@ -309,7 +311,7 @@ export function IslesLayer(props: Props) {
   });
 
   const cards = useIslesDeliveryCard(delivery, bus, show);
-  const robotCards = useIslesRobotCard();
+  const robotCards = useIslesRobotCard(delivery, office);
   const card = cards.card ?? robotCards.card;
   const closeCard = () => {
     cards.setCard(null);
