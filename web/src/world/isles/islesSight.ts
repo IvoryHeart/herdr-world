@@ -8,13 +8,15 @@ import {
   islesPlotBox,
 } from "./islesCutaway";
 import { ISLES_GHOSTS } from "./islesOpen";
+import { islesSolidSpan } from "./islesSolids";
 import type { IslesShape, IslesTarget } from "./islesTargets";
 
 /**
  * What the pointer means and what stands in its way (world-view design
  * D11). A press goes to what it lands on: an agent's figure, a desk, or a
- * building's walls, by a ray from the camera against their boxes, not to
- * whichever label anchor is nearest. The buildings that stand between the
+ * building's walls, by a ray from the camera against their boxes (a civic
+ * building's own shape, islesSolids.ts), not to whichever label anchor is
+ * nearest. The buildings that stand between the
  * camera and the one you mean (hovered, selected or the keyboard's) are
  * drawn see-through (islesOpen.ts), and a press passes through them.
  */
@@ -107,7 +109,14 @@ export function islesShapePick(
     if (building) {
       const box = buildings.get(building);
       if (!box || options.ghosts.has(building)) continue;
-      const hit = span(ray, box);
+      const inBox = span(ray, box);
+      if (!inBox) continue;
+      // In its box, but perhaps in the air beside its dome or tower.
+      const solid =
+        target.kind === "place"
+          ? islesSolidSpan(building, box, ray)
+          : undefined;
+      const hit = solid === undefined ? inBox : solid;
       if (hit && (!wall || hit.near < wall.near)) wall = { target, ...hit };
       continue;
     }
