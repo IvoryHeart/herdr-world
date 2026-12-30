@@ -39,10 +39,12 @@ const pane = (pane_id, agent, name, status, title, extra = {}) => ({
   ...extra,
 });
 const shell = (pane_id, name) => ({ pane_id, name, status: "unknown" });
-const room = (workspace_id, name, panes, colour) => ({
+// `needs`: what World counts as needing you in the room (`needs_you`).
+const room = (workspace_id, name, panes, colour, needs = 0) => ({
   workspace_id,
   name,
   colour,
+  ...(needs ? { needs_you: needs } : {}),
   tabs: panes.map((one) => ({
     tab_id: `tab-${one.pane_id}`,
     name: one.name,
@@ -93,6 +95,8 @@ export const demoWorld = (now) => ({
         host: "demo",
         connection_ids: ["demo"],
         theme: 0,
+        needs_you: 3,
+        unreachable_rooms: 0,
       },
       {
         key: "demo-studio",
@@ -100,12 +104,31 @@ export const demoWorld = (now) => ({
         host: "demo-studio",
         connection_ids: ["demo-studio"],
         theme: 1,
+        needs_you: 1,
+        unreachable_rooms: 0,
       },
     ],
     working: 4,
     finished: 3,
   },
-  needs_you: 3,
+  needs_you: 5,
+  // Oldest first: one World placed on no terminal here, one from a plain
+  // terminal (a watcher's `herdr-world ask`), one from an agent.
+  asks: [
+    { ask_id: "ask-demo-1", at: now - 40 * MINUTE },
+    {
+      ask_id: "ask-demo-2",
+      at: now - 12 * MINUTE,
+      connection_id: "demo",
+      pane_id: "d6",
+    },
+    {
+      ask_id: "ask-demo-3",
+      at: now - 7 * MINUTE,
+      connection_id: "demo",
+      pane_id: "d4",
+    },
+  ],
   reception: [
     wait("blocked", "demo", "d2", 4, now),
     wait("blocked", "demo-studio", "s1", 2, now),
@@ -134,6 +157,7 @@ export const demoWorld = (now) => ({
               shell("d6", "dev server"),
             ],
             "green",
+            2,
           ),
           room(
             "recipes",
@@ -147,6 +171,7 @@ export const demoWorld = (now) => ({
               }),
             ],
             "orange",
+            1,
           ),
           room(
             "notes",
@@ -181,6 +206,7 @@ export const demoWorld = (now) => ({
               pane("s4", "claude", "Linden", "idle", "Battery report"),
             ],
             "blue",
+            1,
           ),
         ]),
       ],

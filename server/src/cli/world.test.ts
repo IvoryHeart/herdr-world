@@ -521,6 +521,48 @@ describe("service owner alert", () => {
       "herdr-world ask: recorded q-1, but Herdr showed the owner no alert: pending",
     ]);
   });
+  test("herdr-core only: no Herdr can alert, so the ask succeeds and --wait waits for the answer", async () => {
+    const { context: ctx, out } = context();
+    const calls: string[] = [];
+    const notified = {
+      shown: false,
+      available: false as const,
+      reason: "No Herdr connection can show an owner alert here",
+    };
+    const transport: WorldCliTransport = async (command) => {
+      calls.push(command);
+      return command === "ask"
+        ? {
+            ok: true,
+            recorded: true,
+            notified,
+            result: { id: "q-1", created: true },
+          }
+        : {
+            ok: true,
+            result: {
+              id: "q-1",
+              answer: calls.length > 2 ? { text: "a" } : undefined,
+            },
+          };
+    };
+    expect(
+      await runWorldCommand(
+        "ask",
+        ["Wait for me?", "--options", "a,b", "--wait", "--json"],
+        ctx,
+        transport,
+        false,
+      ),
+    ).toBe(0);
+    expect(calls).toEqual(["ask", "ask get", "ask get"]);
+    expect(JSON.parse(out[0]!)).toMatchObject({
+      ok: true,
+      recorded: true,
+      notified,
+      result: { answer: { text: "a" } },
+    });
+  });
   test("failed recording retains the single CLI fallback and exits unavailable", async () => {
     const { context: ctx, out } = context();
     const alerts: string[] = [];

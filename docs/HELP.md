@@ -339,7 +339,7 @@ Where: Code, the project picker at the left of its top bar. Since 0.4.0.
 Read an agent's conversation and write to it here.
 
 1. Open an agent and type a message.
-2. Use Timeline or Session beside Refresh for details.
+2. Use Timeline, or ⋯ for Session and Refresh.
 3. Click file links to open them in Files.
 
 Where: Chat, the box at the bottom of an agent's window. Since 0.4.0.

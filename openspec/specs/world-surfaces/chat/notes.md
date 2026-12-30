@@ -29,7 +29,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 - `server/src/agent/session-projection-cache.ts` (folder evidence refresh and transcript projection cache; an unchanged settled local transcript costs one stat, not a full read, so desk reads never delay Chat: #1603; live tails within a memory budget: #1668)
 - `server/src/agent/session-tail.ts` (append-aware reads of a local JSONL transcript: head/edge probes, chunked parsing with yields, the kept window and the folded summary), `server/src/agent/session-file-access.ts` (`readRange`)
 - `server/src/agent/session-history.ts`, `server/src/agent/session-messages.ts` (paged and full messages)
-- `web/src/sourceFileLinks.ts` (`sourceFileFromMessage` resolves native cwd), `web/src/components/InspectorSourceFiles.tsx` (qualified navigation; a link always opens Files, failures say why there; host reads for an agent without a worktree, #1790)
+- `web/src/sourceFileLinks.ts` (`sourceFileFromMessage` resolves native cwd; `resolveSourceFileLink` opens the first existing file under the recorded folder, its repository root (nearest `.git`), then the starting folder `startCwd` = the pane's `cwd`, with bounded `file.resolve` checks; none found says **File not found** with the places looked, #1875), `web/src/components/InspectorSourceFiles.tsx` (qualified navigation; a link always opens Files, failures say why there; host reads for an agent without a worktree, #1790)
 - `web/src/components/HistoryChatBubbles.tsx`, `web/src/components/AgentMessageContent.tsx`, `web/src/world/AgentHoverCard.tsx` (shared consumers)
 - `web/src/testing/MessageFoldersFixture.tsx` (synthetic preview)
 - `server/src/agent/conversation.ts`, `server/src/agent/pending-prompt.ts`

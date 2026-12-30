@@ -7,7 +7,12 @@ import {
   testConnectionSockets,
 } from "../connections/profile-service";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
-import { ConnectionProfileStore, isCoreProfile } from "../connections/profiles";
+import {
+  ConnectionProfileStore,
+  type CoreConnectionProfile,
+  isCoreProfile,
+} from "../connections/profiles";
+import { testCoreConnectionProfile } from "../herdr-core/transport";
 import { herdrServiceStatus } from "../herdr/service";
 import {
   compareVersion,
@@ -61,6 +66,8 @@ export interface DoctorDependencies {
   probe?: ListenerProbe;
   portInUse?: (host: string, port: number) => boolean;
   testSockets?: typeof testConnectionSockets;
+  /** A herdr-core default connection: endpoint and `hello` only. */
+  testCore?: typeof testCoreConnectionProfile;
   herdrService?: () => { installed: boolean; active: boolean };
   latestVersion?: (
     context: CliContext,
@@ -259,7 +266,7 @@ async function herdrCheck(
   context: CliContext,
   setup: ServiceSetup,
   dependencies: Required<
-    Pick<DoctorDependencies, "testSockets" | "herdrService">
+    Pick<DoctorDependencies, "testSockets" | "testCore" | "herdrService">
   >,
 ): Promise<Check> {
   if (setup.env.HERDR_SSH_HOST)
@@ -294,12 +301,7 @@ async function herdrCheck(
     const profile = bootstrap.registrations.find(
       ({ profile }) => profile.id === bootstrap.defaultConnectionId,
     )?.profile;
-    if (isCoreProfile(profile))
-      return {
-        name: "Herdr",
-        status: "skip",
-        detail: "the default connection is herdr-core",
-      };
+    if (isCoreProfile(profile)) return await coreCheck(profile, dependencies);
     if (profile?.type === "ssh")
       return {
         name: "Herdr",
@@ -350,6 +352,29 @@ async function herdrCheck(
         : explicit
           ? "Check HERDR_SOCKET_PATH and HERDR_CLIENT_SOCKET_PATH with `herdr-world config show`."
           : "Run `herdr-world herdr setup` to install and start Herdr.",
+    };
+  }
+}
+
+/** The default connection is herdr-core: check that it answers. */
+async function coreCheck(
+  profile: CoreConnectionProfile,
+  dependencies: Required<Pick<DoctorDependencies, "testCore">>,
+): Promise<Check> {
+  const where = profile.type === "ssh" ? ` on ${profile.ssh_destination}` : "";
+  try {
+    const result = await dependencies.testCore(profile);
+    return {
+      name: "herdr-core",
+      status: "ok",
+      detail: `herdr-core ${result.version}${where}, protocol ${result.protocol} (the default connection)`,
+    };
+  } catch (error) {
+    return {
+      name: "herdr-core",
+      status: "fail",
+      detail: `cannot reach herdr-core${where}: ${(error as Error).message}`,
+      hint: `Run \`hc server start\`${where ? " there" : ""}, then \`herdr-world connections test ${profile.id}\`.`,
     };
   }
 }
@@ -476,6 +501,7 @@ async function runDoctorChecks(
   const probe = dependencies.probe ?? probeListener;
   const portInUse = dependencies.portInUse ?? defaultPortInUse;
   const testSockets = dependencies.testSockets ?? testConnectionSockets;
+  const testCore = dependencies.testCore ?? testCoreConnectionProfile;
   const herdrService =
     dependencies.herdrService ??
     (() =>
@@ -594,7 +620,7 @@ async function runDoctorChecks(
     access
       ? listenerCheck(context, access, serviceActive, { probe, portInUse })
       : null,
-    herdrCheck(context, setup, { testSockets, herdrService }),
+    herdrCheck(context, setup, { testSockets, testCore, herdrService }),
   ]);
   if (listener) checks.push(listener);
   if (access) checks.push(networkCheck(access, lanIPs));

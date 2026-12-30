@@ -93,6 +93,16 @@ describe("stamp", () => {
         ...io,
       }),
     ).toBe(2);
+    // No panes at all is a usage error too, not help.
+    expect(
+      await runSpawnStampCommand(["stamp"], "0", {
+        loadConfig: unused,
+        ...io,
+      }),
+    ).toBe(2);
+    expect(io.err.join("\n")).toContain(
+      "stamp takes a child pane and a parent pane",
+    );
     expect(
       await runSpawnStampCommand(["stamp", "--help"], "0", {
         loadConfig: unused,

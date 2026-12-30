@@ -41,3 +41,10 @@ export function openSettings(target?: string) {
     }),
   );
 }
+
+/** Asks the Menu to close Settings, so what World opens next is in sight. */
+export const SETTINGS_CLOSE_EVENT = "herdr-world:settings-close";
+
+export function closeSettings() {
+  window.dispatchEvent(new Event(SETTINGS_CLOSE_EVENT));
+}

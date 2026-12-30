@@ -65,6 +65,22 @@ jobs:
     outputs:
       url: ${{ steps.release.outputs.url }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/releases
+      # The curated docs/releases/vX.Y.Z.md is the release text when the tagged
+      # commit has it; otherwise GitHub generates the notes.
+      - name: Use the curated release notes when present
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          path="docs/releases/$TAG.md"
+          if [ -f "$path" ]; then
+            echo "path=$path" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: verified-release
@@ -94,7 +110,8 @@ jobs:
           files: candidate/github/*
           fail_on_unmatched_files: true
           overwrite_files: false
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.path }}
+          generate_release_notes: ${{ steps.notes.outputs.path == '' }}
           prerelease: ${{ contains(github.ref_name, '-rc.') }}
           make_latest: ${{ !contains(github.ref_name, '-rc.') }}
 

@@ -152,6 +152,49 @@ describe("herdr-world doctor", () => {
     expect(probes).toEqual([[control, client]]);
   });
 
+  test("a herdr-core default is checked, and a stopped core fails with the start command", async () => {
+    cli = createTestCli();
+    cli.writeConfig("");
+    await saveDefault({
+      id: "core-local",
+      label: "herdr-core",
+      type: "local",
+      runtime: "herdr-core",
+      core_session: "default",
+      core_state_dir: "",
+      auto_connect: true,
+    });
+    let running = true;
+    const core: DoctorDependencies = {
+      ...healthy,
+      testSockets: async () => {
+        throw new Error("a Herdr socket is not the core's");
+      },
+      testCore: async (profile) => {
+        expect(profile.id).toBe("core-local");
+        if (!running) throw new Error("herdr-core is not running");
+        return { version: "0.1.23", protocol: 1 };
+      },
+    };
+    const up = await doctor(core);
+    expect(up.code).toBe(EXIT_OK);
+    expect(up.check("herdr-core")).toMatchObject({
+      status: "ok",
+      detail: "herdr-core 0.1.23, protocol 1 (the default connection)",
+    });
+    expect(up.check("Herdr")).toBeUndefined();
+    cli.output.length = 0;
+    running = false;
+    const down = await doctor(core);
+    expect(down.code).toBe(EXIT_FAILURE);
+    expect(down.check("herdr-core")).toEqual({
+      name: "herdr-core",
+      status: "fail",
+      detail: "cannot reach herdr-core: herdr-core is not running",
+      hint: "Run `hc server start`, then `herdr-world connections test core-local`.",
+    });
+  });
+
   test("an explicit SSH target wins over a saved local default", async () => {
     cli = createTestCli();
     cli.writeConfig("HERDR_SSH_HOST=explicit.example\n");

@@ -118,3 +118,88 @@ test.each([
     code: "usage",
   });
 });
+
+test("herdr-core only: `board card pin me` acts on the caller's current core host", async () => {
+  const root = mkdtempSync(join(tmpdir(), "world-core-address-"));
+  roots.push(root);
+  let current = true;
+  const core: CoreCallerSource = {
+    has: (id) => id === "core-local",
+    hosts: () => [
+      {
+        connection_id: "core-local",
+        generation: 3,
+        local: true,
+        isCurrent: () => current,
+        coreId: () => "example-core",
+        occupant: (address) =>
+          address === "t1b"
+            ? {
+                coreId: "example-core",
+                pid: 100,
+                foregroundPid: 100,
+                fingerprint: "original",
+              }
+            : null,
+        describe: async () => ({ agent: "codex" }),
+      },
+    ],
+  };
+  const board = new BoardStore(join(root, "board.json"));
+  const cli = createWorldCli({
+    ledger: new WorldLedger(join(root, "ledger.json"), { persist: false }),
+    board,
+    // No Herdr connection: the only host is herdr-core.
+    hosts: () => [],
+    core: () => core,
+    defaultConnectionId: () => "core-local",
+    snapshot: async () => ({
+      revision: 1,
+      observed_at: 1,
+      connections: [
+        {
+          connection_id: "core-local",
+          label: "herdr-core",
+          source: "test",
+          is_default: true,
+          state: "ready",
+          generation: 3,
+          snapshot_generation: 3,
+          stale: false,
+          actionable: true,
+          snapshot: {
+            workspaces: [{ workspace_id: "s1" }],
+            tabs: [{ tab_id: "s1:t1", workspace_id: "s1" }],
+            panes: [{ pane_id: "t1b", tab_id: "s1:t1", workspace_id: "s1" }],
+            agents: [],
+            coverage: {} as never,
+            watch_admission: {} as never,
+          },
+        },
+      ],
+    }),
+    publishBoard() {},
+    publishLedger() {},
+  });
+  const pin = () =>
+    cli.handle(
+      {
+        command: "board card pin",
+        params: { target: "me", x: 120, y: 80 },
+        caller: { core_terminal: "t1b" },
+      },
+      () => [
+        { pid: 900, ppid: 100, pgrp: 900 },
+        { pid: 100, ppid: 1, pgrp: 100 },
+      ],
+    );
+  const pinned = await pin();
+  expect(pinned).toMatchObject({
+    ok: true,
+    actor: { verified: true, connection_id: "core-local", pane_id: "t1b" },
+  });
+  expect(Object.values(board.get().layout.pinned)).toEqual([{ x: 120, y: 80 }]);
+  // A core host that is no longer current is not a place to write.
+  current = false;
+  expect(await pin()).toMatchObject({ ok: false });
+});
