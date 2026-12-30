@@ -12,6 +12,7 @@ import type {
 import { townBuildingOf } from "../hostGroups";
 import type { OfficeSeatRef } from "../officeIndex";
 import { TOWN_PINNED_HINT } from "../pinOrder";
+import { roomSeat } from "./roomSeat";
 import { canMoveDeskToRoom, needsAgentHandoff } from "./townMoveEligibility";
 
 /** What a pointer is over, as far as a drop cares (Town's TownHit). */
@@ -49,7 +50,8 @@ export type TownDrag = {
 };
 
 /**
- * Where a drag lands. A desk dropped on another room moves there. In its own
+ * Where a drag lands. An agent dropped on a room is seated there (`seat`).
+ * A desk dropped on another room moves there. In its own
  * room it is reordered: onto another desk it takes that desk's slot (`key` is
  * that desk), onto the free spot it goes last (`key` is the room). Rested on
  * any desk it joins that desk's team (moving rooms first when needed), and a
@@ -62,6 +64,8 @@ export type TownDropTarget = {
   action?: "move" | "reorder" | "group" | "ungroup" | "bin";
   /** Over a bus stop (its key): put in the bin, it waits there. */
   stop?: string | null;
+  /** An agent over a room: how it is seated there (roomSeat.ts). */
+  seat?: TownCarryCommand;
 };
 
 /**
@@ -292,6 +296,24 @@ export function townDropTarget(
       action: "move",
     };
   }
+  // On a room's floor or a free spot an agent is seated there (roomSeat.ts).
+  const floor =
+    hit?.kind === "room"
+      ? model.rooms.get(hit.key)
+      : hit?.kind === "cell"
+        ? model.rooms.get(hit.roomKey)
+        : undefined;
+  if (floor) {
+    const seat = roomSeat(drag.key, floor.key, model);
+    return "reason" in seat
+      ? { key: null, label: `${drag.label}: ${seat.reason}` }
+      : {
+          key: floor.key,
+          label: `${drag.label} to ${floor.displayLabel}`,
+          action: "move",
+          seat: seat.command,
+        };
+  }
   const deskKey =
     hit?.kind === "desk"
       ? hit.key
@@ -301,7 +323,8 @@ export function townDropTarget(
           ? model.agentSeats.get(hit.key)?.deskKey
           : undefined;
   const desk = deskKey ? model.desks.get(deskKey) : undefined;
-  if (!desk) return { key: null, label: `${drag.label}: drop on a desk` };
+  if (!desk)
+    return { key: null, label: `${drag.label}: drop on a desk or a room` };
   if (desk.hostKey !== drag.hostKey)
     return {
       key: null,
@@ -317,7 +340,8 @@ export function townDropTarget(
 /** What a carried desk or agent's drop asks for (Town's TownMoveCommand). */
 export type TownCarryCommand =
   | { kind: "agent"; agentKey: string; deskKey: string }
-  | { kind: "desk"; deskKey: string; roomKey: string }
+  /** `agentKey`: the agent that was carried, which brings its desk along. */
+  | { kind: "desk"; deskKey: string; roomKey: string; agentKey?: string }
   | { kind: "group"; deskKey: string; targetDeskKey: string }
   | { kind: "ungroup"; deskKey: string }
   /** Into `ontoDeskKey`'s slot, or last in its room when null. */
@@ -329,6 +353,7 @@ export function townCarryCommand(
   targetKey: string,
 ): TownCarryCommand {
   const action = drag.target?.action;
+  if (drag.target?.seat) return drag.target.seat;
   if (drag.kind === "agent")
     return { kind: "agent", agentKey: drag.key, deskKey: targetKey };
   if (action === "group")

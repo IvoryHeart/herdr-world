@@ -128,17 +128,52 @@ export function townMoveActions({
     openGroupMenu: (deskKey) => setMoveFlow({ step: "group", deskKey }),
     seatJoin,
   });
+  /** A desk to a room: its runtime's own move, or a handoff to another's. */
+  const deskOutcome = (
+    desk: OfficeDesk,
+    room: OfficeRoom,
+    allowCloseRoom: boolean,
+  ): Promise<TownMoveOutcome> => {
+    const source = roomForKey(desk.roomKey);
+    return needsAgentHandoff(desk, room)
+      ? requestAgentHandoff(
+          deskAgentAddress(
+            desk,
+            source?.workspaceRef.nativeId ?? "",
+            office.roomRoster
+              .filter(
+                (r) => r.workspaceRef.connectionId === desk.tabRef.connectionId,
+              )
+              .map((r) => r.workspaceRef.nativeId),
+          ),
+          room,
+        )
+      : requestDeskMove(
+          desk,
+          room,
+          allowCloseRoom,
+          inheritsColor(desk),
+          source,
+        );
+  };
+  const deviceOf = (agentKey: string) =>
+    office.paneRoster.find(({ device }) => device.agentKey === agentKey)
+      ?.device;
   const runDeskMove = async (
     deskKey: string,
     roomKey: string,
     allowCloseRoom = false,
     /** After a move: seat the moved tab (its new ID) next to a teammate. */
     then?: (tabId: string) => Promise<void>,
+    /** The agent that was carried here, which brings its desk along. */
+    agentKey?: string,
   ): Promise<TownMoveResult> => {
     const desk = deskForKey(deskKey);
     const room = roomForKey(roomKey);
     const source = desk ? roomForKey(desk.roomKey) : null;
     if (!desk || !room || movingKey) return "returned";
+    const agent = agentKey ? agentByKey.get(agentKey)?.agent : undefined;
+    const label = agent?.displayLabel ?? desk.displayLabel;
     // Herdr closes a room when its last desk leaves; ask first.
     if (
       !desk.coreOpen &&
@@ -146,47 +181,20 @@ export function townMoveActions({
       (source?.observedDeskCount ?? 2) <= 1
     ) {
       setMoveConfirm({
-        message: `“${desk.displayLabel}” is the last desk in “${source?.displayLabel}”. Moving it to “${room.displayLabel}” closes that room.`,
-        run: () => void runDeskMove(deskKey, roomKey, true, then),
+        message: `“${label}” is ${agent ? "at " : ""}the last desk in “${source?.displayLabel}”. Moving it to “${room.displayLabel}” closes that room.`,
+        run: () => void runDeskMove(deskKey, roomKey, true, then, agentKey),
       });
       return "returned";
     }
     setMovingKey(desk.key);
-    toast("ok", `Moving ${desk.displayLabel} to ${room.displayLabel}…`);
+    toast("ok", `Moving ${label} to ${room.displayLabel}…`);
     try {
-      const outcome = needsAgentHandoff(desk, room)
-        ? await requestAgentHandoff(
-            deskAgentAddress(
-              desk,
-              source?.workspaceRef.nativeId ?? "",
-              office.roomRoster
-                .filter(
-                  (r) =>
-                    r.workspaceRef.connectionId === desk.tabRef.connectionId,
-                )
-                .map((r) => r.workspaceRef.nativeId),
-            ),
-            room,
-          )
-        : await requestDeskMove(
-            desk,
-            room,
-            allowCloseRoom,
-            inheritsColor(desk),
-            source,
-          );
-      const result = reportMove(
-        desk.displayLabel,
-        outcome,
-        desk.tabRef.nativeId,
-      );
+      const outcome = await deskOutcome(desk, room, allowCloseRoom);
+      const result = reportMove(label, outcome, desk.tabRef.nativeId);
       if (outcome.status === "moved" && then) await then(outcome.tab_id);
       return result;
     } catch (cause) {
-      toast(
-        "error",
-        `${desk.displayLabel} may not have moved: ${String(cause)}`,
-      );
+      toast("error", `${label} may not have moved: ${String(cause)}`);
       return "uncertain";
     } finally {
       setMovingKey(null);
@@ -259,9 +267,7 @@ export function townMoveActions({
     allowCloseRoom = false,
   ): Promise<TownMoveResult> => {
     const agent = agentByKey.get(agentKey)?.agent;
-    const device = office.paneRoster.find(
-      ({ device }) => device.agentKey === agentKey,
-    )?.device;
+    const device = deviceOf(agentKey);
     const target = deskForKey(deskKey);
     const sourceDesk = device ? deskForKey(device.deskKey) : null;
     const sourceRoom = sourceDesk ? roomForKey(sourceDesk.roomKey) : null;
@@ -352,8 +358,37 @@ export function townMoveActions({
       case "reorder":
         return runDeskReorder(command.deskKey, command.ontoDeskKey);
       case "desk":
-        return runDeskMove(command.deskKey, command.roomKey);
+        return runDeskMove(
+          command.deskKey,
+          command.roomKey,
+          false,
+          undefined,
+          command.agentKey,
+        );
     }
+  };
+  /**
+   * One move of a group's (groupMove.ts), which reports it itself: never one
+   * that closes a room, so World refuses it if the room came to that.
+   */
+  const sendGroupStep = async (
+    command: Extract<TownCarryCommand, { kind: "agent" | "desk" }>,
+  ): Promise<TownMoveOutcome> => {
+    const gone = {
+      status: "refused",
+      reason: "gone",
+      message: "World does not show it now.",
+    } as const;
+    if (command.kind === "desk") {
+      const desk = deskForKey(command.deskKey);
+      const room = roomForKey(command.roomKey);
+      return desk && room ? deskOutcome(desk, room, false) : gone;
+    }
+    const device = deviceOf(command.agentKey);
+    const desk = deskForKey(command.deskKey);
+    return device && desk
+      ? requestAgentMove(device, desk, false, deskForKey(device.deskKey))
+      : gone;
   };
   return {
     deskForKey,
@@ -361,6 +396,7 @@ export function townMoveActions({
     runDeskReorder,
     runAgentMove,
     runCarry,
+    sendGroupStep,
     teams,
     dialogs,
   };

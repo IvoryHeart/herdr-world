@@ -1,0 +1,65 @@
+/* Moving several agents to one room (useGroupMove.tsx): who moves, the
+   button that starts it, then a result for each. */
+.town-group-move ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 0;
+  max-height: min(280px, 40dvh);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.town-group-move li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.town-group-move li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.town-group-move li small {
+  color: var(--town-muted);
+  text-align: right;
+}
+
+.town-group-move li[data-state="refused"] small,
+.town-group-move li[data-state="unknown"] small {
+  color: var(--town-glass-text, inherit);
+  font-weight: 700;
+}
+
+.town-group-move p {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.town-group-move p:empty {
+  display: none;
+}
+
+.town-group-move-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.town-group-move-actions button {
+  min-height: 38px;
+  padding: 6px 12px;
+}
+
+.town-group-move-actions .town-group-move-go {
+  font-weight: 700;
+}
+
+@media (pointer: coarse) {
+  .town-group-move-actions button {
+    min-height: 44px;
+  }
+}
