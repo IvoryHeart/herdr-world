@@ -1,3 +1,5 @@
+import { SIGN_IN_HEADER } from "./sign-in";
+
 // World owns its login configuration and deployment guidance.
 const LOGIN_OPTIONS_URL =
   "https://github.com/IvoryHeart/herdr-world/blob/main/docs/DEPLOYMENT.md#listener-and-authentication";
@@ -138,7 +140,7 @@ const PASSWORD_LOGIN_SCRIPT = `  const form=document.getElementById('login'),pw=
     pw.removeAttribute('aria-invalid');
     btn.disabled=true;btn.textContent='Logging in...';
     try{
-      const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:pw.value})});
+      const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json','${SIGN_IN_HEADER}':'1'},body:JSON.stringify({password:pw.value})});
       if(r.ok){location.replace((form.dataset.next||'/')+location.hash);return;}
       if(r.status===401){
         err.textContent='Wrong password or token. Try again.';
@@ -212,7 +214,7 @@ const PIN_LOGIN_SCRIPT = `
     method.disabled=true;reveal.disabled=true;pw.readOnly=true;
     let loggedIn=false,focusSecret=false;
     try{
-      const r=await fetch(pinMode?'/api/login/pin':'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(pinMode?{pin:pw.value}:{password:pw.value})});
+      const r=await fetch(pinMode?'/api/login/pin':'/api/login',{method:'POST',headers:{'content-type':'application/json','${SIGN_IN_HEADER}':'1'},body:JSON.stringify(pinMode?{pin:pw.value}:{password:pw.value})});
       if(r.ok){loggedIn=true;location.replace((form.dataset.next||'/')+location.hash);return;}
       if(r.status===401){
         err.textContent=pinMode?'Wrong PIN. Try again or use your password or token.':'Wrong password or token. Try again.';

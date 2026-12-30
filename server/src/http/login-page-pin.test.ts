@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createContext, runInContext } from "node:vm";
 import { type HTMLButtonElement, Window } from "happy-dom";
 import { LOGIN_HTML, renderLoginPage } from "./login-page";
+import { SIGN_IN_HEADER } from "./sign-in";
 
 function loginPage(
   pinEnabled = true,
@@ -85,7 +86,10 @@ describe("optional PIN login page", () => {
         url: "/api/login",
         init: {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: {
+            "content-type": "application/json",
+            [SIGN_IN_HEADER]: "1",
+          },
           body: JSON.stringify({ password: page.input.value }),
         },
       },
@@ -153,7 +157,10 @@ describe("optional PIN login page", () => {
           url: "/api/login/pin",
           init: {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: {
+              "content-type": "application/json",
+              [SIGN_IN_HEADER]: "1",
+            },
             body: JSON.stringify({ pin }),
           },
         },
@@ -285,7 +292,10 @@ describe("optional PIN login page", () => {
         url: "/api/login",
         init: {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: {
+            "content-type": "application/json",
+            [SIGN_IN_HEADER]: "1",
+          },
           body: JSON.stringify({ password }),
         },
       });

@@ -20,6 +20,8 @@ import {
 import { bridge } from "../api";
 import { store } from "../store";
 import { provideRuntimeGroupingControl } from "./runtimeGrouping";
+import { provideNetworkAccessControl } from "./networkAccessControl";
+import { NETWORK_ACCESS_SETTING_KEY } from "../../../shared/networkAccess";
 import { worldRuntimeStore } from "./runtimeStore";
 import { worldRoomPinned, worldTabPinned } from "./worldPins";
 import {
@@ -506,6 +508,57 @@ export function installRuntimeGroupingControl() {
     },
     set: (value) =>
       void setRuntimeGroupingThroughWorld(published() ?? null, value),
+  });
+}
+
+/**
+ * Change "Let devices on my network connect" through World: the setting
+ * command names the switch World published and the value asked for; World
+ * records it, opens or closes its network listeners and publishes the
+ * result, which every browser's switch shows. Resolves with why World did
+ * not store it, or null once it did.
+ */
+async function setNetworkAccessThroughWorld(
+  expected: boolean | null,
+  value: boolean,
+): Promise<string | null> {
+  try {
+    const reply = (await bridge.call(
+      "world.command",
+      {
+        id: newId(),
+        entity: { kind: "setting", key: NETWORK_ACCESS_SETTING_KEY },
+        field: "value",
+        expected,
+        value,
+      },
+      30_000,
+    )) as { state?: unknown; detail?: unknown } | null;
+    if (reply?.state === "stored") return null;
+    return typeof reply?.detail === "string"
+      ? reply.detail
+      : "World did not store the setting.";
+  } catch (cause) {
+    return cause instanceof Error ? cause.message : String(cause);
+  }
+}
+
+/** Give the network switch World's published value and its command. */
+export function installNetworkAccessControl() {
+  const published = () => worldRuntimeStore.get().networkAccess ?? null;
+  provideNetworkAccessControl({
+    get: published,
+    connected: () => bridge.status === "connected",
+    subscribe: (listener) => {
+      const off = worldRuntimeStore.subscribe(listener);
+      const offStatus = bridge.onStatus(listener);
+      return () => {
+        void off();
+        offStatus();
+      };
+    },
+    set: (value) =>
+      setNetworkAccessThroughWorld(published()?.on ?? null, value),
   });
 }
 

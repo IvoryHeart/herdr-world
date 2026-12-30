@@ -5,8 +5,16 @@ import {
   assertValidAuthPin,
 } from "../config/auth-token";
 import { worldCliToken } from "../config/session-secret";
+import { type Clock, systemClock } from "../service/clock";
 import { readJsonBody } from "./json-body";
 import { renderLoginPage } from "./login-page";
+import {
+  deviceName,
+  SIGN_IN_HEADER,
+  type SignInHow,
+  type SignIns,
+} from "./sign-in";
+import { renderSignInPage } from "./sign-in-page";
 
 /**
  * Before #1250 every World used this one name. Browsers share cookies across
@@ -79,8 +87,8 @@ function authCookieName(sessionSecret: string): string {
   return `${AUTH_COOKIE_PREFIX}${id}`;
 }
 
-function thisHour(): number {
-  return Math.floor(Date.now() / 1000 / HOUR_SECONDS);
+function hourOf(nowMs: number): number {
+  return Math.floor(nowMs / 1000 / HOUR_SECONDS);
 }
 
 /**
@@ -102,7 +110,10 @@ function readCookieValue(value: string): { token: string; seenHour?: number } {
  * the unsigned payload is readable here, so a cookie whose payload is not
  * a World token's, or whose expiry has passed, is dead for every World.
  */
-function otherWorldCookie(value: string): { seenHour: number; live: boolean } {
+function otherWorldCookie(
+  value: string,
+  nowMs: number,
+): { seenHour: number; live: boolean } {
   const { token, seenHour } = readCookieValue(value);
   try {
     const { iat, exp } = JSON.parse(base64UrlDecode(token.split(".")[0]!)) as {
@@ -113,7 +124,7 @@ function otherWorldCookie(value: string): { seenHour: number; live: boolean } {
       return { seenHour: -1, live: false };
     return {
       seenHour: seenHour ?? Math.floor(iat / HOUR_SECONDS),
-      live: exp > Date.now() / 1000,
+      live: exp > nowMs / 1000,
     };
   } catch {
     return { seenHour: -1, live: false };
@@ -192,7 +203,18 @@ export function createAuthHandlers(args: {
   /** Host command that prints the generated token, shown on the login page. */
   tokenCommand?: string;
   secureCookies?: boolean;
+  /**
+   * The public origin a proxy serves World at (`--public-origin`). When it
+   * is https, a request under its host came over HTTPS and its cookies are
+   * Secure, as with World's own TLS.
+   */
+  publicOrigin?: string;
+  /** Links, codes, the chosen password and the devices signed in. */
+  signIns?: SignIns;
+  clock?: Pick<Clock, "now">;
 }) {
+  const { signIns, clock = systemClock } = args;
+  const thisHour = () => hourOf(clock.now());
   const authRequired = args.authRequired ?? true;
   if (authRequired) {
     assertValidAuthPassword(args.password);
@@ -207,11 +229,13 @@ export function createAuthHandlers(args: {
   const loginAttempts = new Map<string, LoginAttempts>();
   // PIN throttling must never consume the password/token recovery budget.
   const pinAttempts = new Map<string, LoginAttempts>();
+  /** Kept apart, so a mistyped code never blocks a password. */
+  const codeAttempts = new Map<string, LoginAttempts>();
   let pinFailures = 0;
   let pinBlockedUntil = 0;
 
   function checkPinCooldown(): Response | null {
-    const now = Date.now();
+    const now = clock.now();
     if (pinBlockedUntil > now) return tooManyAttempts(pinBlockedUntil - now);
     if (pinBlockedUntil) {
       pinFailures = 0;
@@ -222,7 +246,7 @@ export function createAuthHandlers(args: {
 
   function failPinLogin() {
     if (++pinFailures >= PIN_MAX_FAILURES) {
-      pinBlockedUntil = Date.now() + PIN_COOLDOWN_MS;
+      pinBlockedUntil = clock.now() + PIN_COOLDOWN_MS;
     }
   }
 
@@ -258,7 +282,7 @@ export function createAuthHandlers(args: {
     ip = "unknown",
     records = loginAttempts,
   ): LoginAttempts | Response {
-    const now = Date.now();
+    const now = clock.now();
     for (const [address, attempts] of records) {
       if (attempts.expiresAt <= now) records.delete(address);
     }
@@ -294,7 +318,7 @@ export function createAuthHandlers(args: {
   function failLogin(attempts: LoginAttempts) {
     attempts.failures++;
     if (attempts.failures >= LOGIN_MAX_FAILURES) {
-      attempts.blockedUntil = Date.now() + LOGIN_COOLDOWN_MS;
+      attempts.blockedUntil = clock.now() + LOGIN_COOLDOWN_MS;
       attempts.expiresAt = attempts.blockedUntil;
     }
   }
@@ -319,28 +343,43 @@ export function createAuthHandlers(args: {
       .digest("hex");
   }
 
-  function signedToken(): string {
-    const now = Math.floor(Date.now() / 1000);
+  function signedToken(): { token: string; exp: number } {
+    const now = Math.floor(clock.now() / 1000);
+    const exp = now + AUTH_TOKEN_TTL_SECONDS;
     const payload = base64UrlEncode(
-      JSON.stringify({
-        iat: now,
-        exp: now + AUTH_TOKEN_TTL_SECONDS,
-        nonce: randomBytes(16).toString("hex"),
-      }),
+      JSON.stringify({ iat: now, exp, nonce: randomBytes(16).toString("hex") }),
     );
-    return `${payload}.${sign(payload)}`;
+    return { token: `${payload}.${sign(payload)}`, exp };
   }
 
   const cookieName = authRequired
     ? authCookieName(args.sessionSecret)
     : `${AUTH_COOKIE_PREFIX}open`;
 
-  function cookieAttributes(maxAge: number): string {
-    return `HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${args.secureCookies ? "; Secure" : ""}`;
+  const httpsProxyHost = (() => {
+    try {
+      const url = args.publicOrigin ? new URL(args.publicOrigin) : null;
+      return url?.protocol === "https:" ? url.host.toLowerCase() : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  /** Whether this request reached World over HTTPS. */
+  function overHttps(req: Request): boolean {
+    return (
+      Boolean(args.secureCookies) ||
+      (httpsProxyHost !== null &&
+        req.headers.get("host")?.toLowerCase() === httpsProxyHost)
+    );
   }
 
-  function clearCookie(name: string): string {
-    return `${name}=; ${cookieAttributes(0)}`;
+  function cookieAttributes(req: Request, maxAge: number): string {
+    return `HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${overHttps(req) ? "; Secure" : ""}`;
+  }
+
+  function clearCookie(req: Request, name: string): string {
+    return `${name}=; ${cookieAttributes(req, 0)}`;
   }
 
   /** Seconds the token has left, from its verified payload. */
@@ -349,7 +388,7 @@ export function createAuthHandlers(args: {
       const { exp } = JSON.parse(base64UrlDecode(token.split(".")[0]!)) as {
         exp: number;
       };
-      return Math.max(1, exp - Math.floor(Date.now() / 1000));
+      return Math.max(1, exp - Math.floor(clock.now() / 1000));
     } catch {
       return AUTH_TOKEN_TTL_SECONDS;
     }
@@ -371,36 +410,52 @@ export function createAuthHandlers(args: {
     const headers: [string, string][] = [
       [
         "set-cookie",
-        `${cookieName}=${token}.h${thisHour()}; ${cookieAttributes(remainingSeconds(token))}`,
+        `${cookieName}=${token}.h${thisHour()}; ${cookieAttributes(req, remainingSeconds(token))}`,
       ],
     ];
     if (fromLegacy)
-      headers.push(["set-cookie", clearCookie(LEGACY_AUTH_COOKIE)]);
+      headers.push(["set-cookie", clearCookie(req, LEGACY_AUTH_COOKIE)]);
     const live: { name: string; seenHour: number }[] = [];
     for (const [name, value] of worldCookies(req.headers.get("cookie"))) {
       if (name === cookieName || (fromLegacy && name === LEGACY_AUTH_COOKIE))
         continue;
-      const other = otherWorldCookie(value);
+      const other = otherWorldCookie(value, clock.now());
       if (other.live) live.push({ name, seenHour: other.seenHour });
-      else headers.push(["set-cookie", clearCookie(name)]);
+      else headers.push(["set-cookie", clearCookie(req, name)]);
     }
     const excess = live.length - OTHER_WORLD_COOKIES_KEPT;
     if (excess > 0)
       for (const { name } of live
         .sort((left, right) => left.seenHour - right.seenHour)
         .slice(0, excess))
-        headers.push(["set-cookie", clearCookie(name)]);
+        headers.push(["set-cookie", clearCookie(req, name)]);
     return headers;
   }
 
-  function authCookieHeaders(req: Request): [string, string][] {
+  function authCookieHeaders(
+    req: Request,
+    how: SignInHow,
+    ip?: string,
+  ): [string, string][] {
     // Reauthentication keeps every live tab on the same session token, and
-    // leaves a current cookie and its expiry alone.
+    // leaves a current cookie and its expiry alone. A new sign-in always
+    // gets a fresh token, never one the browser brought.
     const session = authedSession(req);
-    if (!session) return sessionCookieHeaders(req, signedToken());
+    if (!session) return newSessionHeaders(req, how, ip);
     return currentCookie(req, session)
       ? []
       : sessionCookieHeaders(req, session.token);
+  }
+
+  /** A fresh session token for this browser, listed as a new device. */
+  function newSessionHeaders(
+    req: Request,
+    how: SignInHow,
+    ip?: string,
+  ): [string, string][] {
+    const { token, exp } = signedToken();
+    signIns?.admit(token, how, req.headers.get("user-agent"), exp * 1000, ip);
+    return sessionCookieHeaders(req, token);
   }
 
   function secretsEqual(actual: string, expected: string): boolean {
@@ -412,7 +467,7 @@ export function createAuthHandlers(args: {
     );
   }
 
-  function isValidSignedToken(token: string): boolean {
+  function isValidSignedToken(token: string, req: Request | null): boolean {
     const [payload, signature, ...extra] = token.split(".");
     if (!payload || !signature || extra.length > 0) return false;
     const expected = sign(payload);
@@ -421,10 +476,21 @@ export function createAuthHandlers(args: {
     if (actualBuffer.length !== expectedBuffer.length) return false;
     if (!timingSafeEqual(actualBuffer, expectedBuffer)) return false;
     try {
-      const decoded = JSON.parse(base64UrlDecode(payload)) as { exp?: unknown };
+      const { exp, iat } = JSON.parse(base64UrlDecode(payload)) as {
+        exp?: unknown;
+        iat?: unknown;
+      };
       return (
-        typeof decoded.exp === "number" &&
-        decoded.exp > Math.floor(Date.now() / 1000)
+        typeof exp === "number" &&
+        exp > Math.floor(clock.now() / 1000) &&
+        // A signed-out device's cookie is still signed; the list decides.
+        (!signIns ||
+          signIns.allows(
+            token,
+            typeof iat === "number" ? iat * 1000 : 0,
+            exp * 1000,
+            req?.headers.get("user-agent") ?? null,
+          ))
       );
     } catch {
       return false;
@@ -444,10 +510,11 @@ export function createAuthHandlers(args: {
     const own = parseCookie(header, cookieName);
     if (own !== null) {
       const { token, seenHour } = readCookieValue(own);
-      if (isValidSignedToken(token)) return { token, legacy: false, seenHour };
+      if (isValidSignedToken(token, req))
+        return { token, legacy: false, seenHour };
     }
     const legacy = parseCookie(header, LEGACY_AUTH_COOKIE);
-    if (legacy !== null && isValidSignedToken(legacy))
+    if (legacy !== null && isValidSignedToken(legacy, req))
       return { token: legacy, legacy: true };
     return null;
   }
@@ -456,11 +523,20 @@ export function createAuthHandlers(args: {
   function ownLegacySession(req: Request): boolean {
     if (!authRequired) return false;
     const legacy = parseCookie(req.headers.get("cookie"), LEGACY_AUTH_COOKIE);
-    return legacy !== null && isValidSignedToken(legacy);
+    return legacy !== null && isValidSignedToken(legacy, req);
   }
 
   function isAuthed(req: Request): boolean {
     return !authRequired || authedSession(req) !== null;
+  }
+
+  /**
+   * Whether an open socket's session still signs in: unexpired and still on
+   * the device list. Each call counts as the device being used.
+   */
+  function sessionLive(token: string | null): boolean {
+    if (!authRequired || token === null) return true;
+    return isValidSignedToken(token, null);
   }
 
   function sessionToken(req: Request): string | null {
@@ -506,7 +582,7 @@ export function createAuthHandlers(args: {
     const header = req.headers.get("authorization");
     if (!header?.startsWith("Bearer ")) return null;
     const existing = bearerAttempts.get(ip);
-    const cooldown = existing ? checkCooldown(existing, Date.now()) : null;
+    const cooldown = existing ? checkCooldown(existing, clock.now()) : null;
     if (cooldown) return cooldown;
     if (cliToken && secretsEqual(header.slice(7), cliToken)) return true;
     const attempts = beginLogin(ip, bearerAttempts);
@@ -531,12 +607,12 @@ export function createAuthHandlers(args: {
     )
       return new Response("forbidden", { status: 403 });
     const headers: [string, string][] = [
-      ["set-cookie", clearCookie(cookieName)],
+      ["set-cookie", clearCookie(req, cookieName)],
       ["cache-control", "no-store"],
     ];
     // A legacy session this World signed would sign the browser back in.
     if (ownLegacySession(req))
-      headers.push(["set-cookie", clearCookie(LEGACY_AUTH_COOKIE)]);
+      headers.push(["set-cookie", clearCookie(req, LEGACY_AUTH_COOKIE)]);
     return new Response(null, { status: 204, headers });
   }
 
@@ -553,7 +629,10 @@ export function createAuthHandlers(args: {
 
     const valid = secretsEqual(suppliedToken, args.urlLoginToken);
     if (valid) attempts.failures = 0;
-    else failLogin(attempts);
+    else {
+      failLogin(attempts);
+      signIns?.refusePassword(ip, "key");
+    }
     const location = valid
       ? (safeReturnPath(`${url.pathname}${url.search}`) ?? "/")
       : loginLocation(url);
@@ -561,7 +640,7 @@ export function createAuthHandlers(args: {
       status: 303,
       headers: [
         ["location", location],
-        ...(valid ? authCookieHeaders(req) : []),
+        ...(valid ? authCookieHeaders(req, "key", ip) : []),
         ["cache-control", "no-store"],
         ["referrer-policy", "no-referrer"],
       ],
@@ -575,6 +654,10 @@ export function createAuthHandlers(args: {
   ): Promise<Response> {
     if (usePin && !args.pin) return new Response("not found", { status: 404 });
     if (!authRequired) return Response.json({ ok: true });
+    // Before any attempt counts: another site's page must neither guess
+    // here nor sign this browser into a session of its choosing.
+    const refused = signInRequestRefused(req, false);
+    if (refused) return refused;
     if (usePin) {
       const cooldown = checkPinCooldown();
       if (cooldown) return cooldown;
@@ -590,10 +673,10 @@ export function createAuthHandlers(args: {
       invalidBodyStatus = error instanceof RangeError ? 413 : 400;
     }
     // A slow body must not authorize using an expired or replaced IP record.
-    if (records.get(ip) !== attempts || attempts.expiresAt <= Date.now()) {
+    if (records.get(ip) !== attempts || attempts.expiresAt <= clock.now()) {
       return tooManyAttempts(LOGIN_WINDOW_MS);
     }
-    const cooldown = checkCooldown(attempts, Date.now());
+    const cooldown = checkCooldown(attempts, clock.now());
     if (cooldown) return cooldown;
     if (usePin) {
       const cooldown = checkPinCooldown();
@@ -614,9 +697,31 @@ export function createAuthHandlers(args: {
     }
     const supplied = usePin ? body?.pin : body?.password;
     const expected = usePin ? args.pin! : args.password;
-    if (typeof supplied !== "string" || !secretsEqual(supplied, expected)) {
+    let how: SignInHow | null =
+      typeof supplied === "string" && secretsEqual(supplied, expected)
+        ? usePin
+          ? "pin"
+          : args.urlLoginToken
+            ? "key"
+            : "password"
+        : null;
+    if (!how && !usePin && signIns?.hasPassword()) {
+      const credentials = signIns.credentials();
+      const checked = await signIns.checkPassword(
+        supplied,
+        () => !checkCooldown(attempts, clock.now()),
+      );
+      if (checked === "busy") return tooManyAttempts(LOGIN_WINDOW_MS);
+      const cooldown = checkCooldown(attempts, clock.now());
+      if (cooldown) return cooldown;
+      // The password changed while it was checked: no session from the old
+      // one. Nothing awaits between here and the session below.
+      if (checked && signIns.credentials() === credentials) how = "password";
+    }
+    if (!how) {
       failLogin(attempts);
       if (usePin) failPinLogin();
+      signIns?.refusePassword(ip, usePin ? "pin" : "password");
       return Response.json(
         { error: usePin ? "wrong PIN" : "wrong password" },
         { status: 401 },
@@ -629,9 +734,101 @@ export function createAuthHandlers(args: {
       headers: [
         ["content-type", "application/json"],
         ["cache-control", "no-store"],
-        ...authCookieHeaders(req),
+        ...authCookieHeaders(req, how, ip),
       ],
     });
+  }
+
+  /** The answer that signs a browser in for a spent link or code. */
+  function oneTimeReply(
+    req: Request,
+    how: SignInHow | null | "busy",
+    ip: string,
+  ): Response {
+    if (how === "busy") return tooManyAttempts(LOGIN_WINDOW_MS);
+    if (!how)
+      return Response.json(
+        { error: "expired, used or wrong" },
+        { status: 401, headers: { "cache-control": "no-store" } },
+      );
+    return new Response(JSON.stringify({ ok: true }), {
+      headers: [
+        ["content-type", "application/json"],
+        ["cache-control", "no-store"],
+        ...authCookieHeaders(req, how, ip),
+      ],
+    });
+  }
+
+  /**
+   * Only World's own sign-in pages may sign in from a browser: they send a
+   * header another site's page cannot send without a preflight this server
+   * never grants, so a page elsewhere cannot sign a browser into its own
+   * session or use up this browser's few tries. Browsers mark every POST
+   * with Origin or Sec-Fetch-Site; a request with neither is a native client
+   * (scripts, the installer's checks), which may use the password without
+   * it. Links and codes (`strict`) always need it.
+   */
+  function signInRequestRefused(
+    req: Request,
+    strict: boolean,
+  ): Response | null {
+    const site = req.headers.get("sec-fetch-site");
+    const browser =
+      strict || site !== null || req.headers.get("origin") !== null;
+    return site === "cross-site" ||
+      (browser && req.headers.get(SIGN_IN_HEADER) !== "1")
+      ? new Response("forbidden", { status: 403 })
+      : null;
+  }
+
+  /**
+   * Spend a one-time link. The page sends its secret in the body: it sits
+   * after `#`, so it never reaches a log, a proxy or a preview fetch. Its 256
+   * bits cannot be guessed, so the per-address cooldown does not apply:
+   * `herdr-world open` must work after someone mistyped codes or passwords
+   * from this address. A shared limit still bounds every caller together.
+   */
+  async function handleLinkLogin(req: Request, ip: string): Promise<Response> {
+    if (!signIns) return new Response("not found", { status: 404 });
+    const refused = signInRequestRefused(req, true);
+    if (refused) return refused;
+    const body = (await readJsonBody(req, LOGIN_MAX_BODY_BYTES).catch(
+      () => null,
+    )) as { secret?: unknown } | null;
+    const name = deviceName(req.headers.get("user-agent"));
+    const signedIn = authedSession(req) !== null;
+    const how = signIns.redeemLink(body?.secret, name, ip, signedIn);
+    // A browser that is already signed in stays the same device, and a
+    // spent link it reopens (a reload) still opens World there.
+    if (signedIn && how !== "busy")
+      return Response.json(
+        { ok: true },
+        { headers: { "cache-control": "no-store" } },
+      );
+    return oneTimeReply(req, how, ip);
+  }
+
+  /** Spend the six digits another device shows, under the login throttle. */
+  async function handleCodeLogin(req: Request, ip: string): Promise<Response> {
+    if (!signIns) return new Response("not found", { status: 404 });
+    const refused = signInRequestRefused(req, true);
+    if (refused) return refused;
+    const attempts = beginLogin(ip, codeAttempts);
+    if (attempts instanceof Response) return attempts;
+    // An unreadable body counts below, like any other wrong answer.
+    const body = (await readJsonBody(req, LOGIN_MAX_BODY_BYTES).catch(
+      () => null,
+    )) as { code?: unknown } | null;
+    if (codeAttempts.get(ip) !== attempts || attempts.expiresAt <= clock.now())
+      return tooManyAttempts(LOGIN_WINDOW_MS);
+    const cooldown = checkCooldown(attempts, clock.now());
+    if (cooldown) return cooldown;
+    const name = deviceName(req.headers.get("user-agent"));
+    const how = signIns.redeemCode(body?.code, name, ip);
+    if (how && how !== "busy") attempts.failures = 0;
+    else if (!how) failLogin(attempts);
+    return oneTimeReply(req, how, ip);
   }
 
   function handleLogin(req: Request, ip: string): Promise<Response> {
@@ -642,7 +839,7 @@ export function createAuthHandlers(args: {
     return handleCredentialLogin(req, ip, true);
   }
 
-  function loginPage(req: Request): Response {
+  function loginPage(req: Request, onThisComputer = false): Response {
     const next =
       safeReturnPath(new URL(req.url).searchParams.get("next")) ?? "/";
     if (!authRequired) {
@@ -651,7 +848,15 @@ export function createAuthHandlers(args: {
         headers: { location: next, "cache-control": "no-store" },
       });
     }
-    const page = renderLoginPage(Boolean(args.pin), args.tokenCommand, next);
+    // With a PIN the page asks for it first; links and codes work the same.
+    const page = signIns
+      ? renderSignInPage({
+          returnPath: next,
+          onThisComputer,
+          hasPassword: signIns.hasPassword() || !args.urlLoginToken,
+          pin: Boolean(args.pin),
+        })
+      : renderLoginPage(Boolean(args.pin), args.tokenCommand, next);
     return new Response(page, {
       headers: {
         "content-type": "text/html; charset=utf-8",
@@ -663,11 +868,15 @@ export function createAuthHandlers(args: {
 
   return {
     isAuthed,
+    sessionLive,
+    newSessionHeaders,
     bearerAuth,
     sessionToken,
     handleTokenLogin,
     handleLogin,
     handlePinLogin,
+    handleLinkLogin,
+    handleCodeLogin,
     handleLogout,
     loginPage,
     sessionCookieRefresh,

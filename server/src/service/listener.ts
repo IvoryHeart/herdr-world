@@ -4,7 +4,7 @@ import {
   CONNECTIONS_CLI_PATH,
   handleConnectionsCliEndpoint,
 } from "../http/connections-cli";
-import type { Server, ServerWebSocket } from "bun";
+import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import { runInSshLane } from "../terminal/ssh-sessions";
 import { isHtmlPath } from "../../../shared/filePreview";
 import {
@@ -37,6 +37,13 @@ import {
   unauthenticatedLoginRedirect,
 } from "../http/auth";
 import { browserRequestAdmissionError } from "../http/browser-admission";
+import { pushSessionBinding } from "../notifications/web-push";
+import type { SignIns } from "../http/sign-in";
+import {
+  createSignInHttp,
+  SIGN_IN_CLI_PATH,
+  SIGN_IN_PATH,
+} from "../http/sign-in-http";
 import type { createHerdrSetupHandlers } from "../http/herdr-setup";
 import { handleInstanceSettings } from "../http/instance-settings";
 import { parseRpcMeta } from "../http/rpc-meta";
@@ -66,8 +73,13 @@ import {
 import type { createWebPushService } from "../notifications/web-push";
 import type { createSourcesHttpHandler } from "../sources/http";
 import type { Logger } from "../utils/logger";
+import {
+  createNetworkListeners,
+  type NetworkListeners,
+  offersNetworkSwitch,
+} from "./network-listeners";
 import { DOWNLOAD_TIMEOUT_MS } from "../workspace/file-constants";
-import { canRevealFiles } from "../workspace/file-manager";
+import { canRevealFiles, isLoopbackAddress } from "../workspace/file-manager";
 import type { createOfficeObservabilityHttpHandler } from "../world/observability-http";
 import type { createWorldCliService } from "../world/world-cli-service";
 import { ASK_PEER_PATH } from "../world/ask-peers";
@@ -83,6 +95,18 @@ import { serveShare, type ShareCopies } from "../features/shares/serve";
 
 /** Why World closed a browser's IDE socket; the server may run on. */
 const IDE_SOCKET_CLOSED = "World disconnected from the IDE server";
+/**
+ * Close code for a page whose session the person just renewed (a password
+ * change): it reconnects with its new cookie instead of signing out.
+ */
+const SESSION_RENEWED = 4003;
+/** Sign-in routes, reachable signed out. */
+const LOGIN_ROUTES: Record<string, "password" | "pin" | "link" | "code"> = {
+  "/api/login": "password",
+  "/api/login/pin": "pin",
+  "/api/login/link": "link",
+  "/api/login/code": "code",
+};
 
 /** What the HTTP and WebSocket listener uses from its service. */
 export type ListenerDeps = {
@@ -91,6 +115,10 @@ export type ListenerDeps = {
   clock: Clock;
   logger: Logger;
   auth: ReturnType<typeof createAuthHandlers>;
+  /** Signed-in devices: each signed-out one loses its sockets at once. */
+  signIns: SignIns;
+  /** The network switch's listeners, so the service stops them too. */
+  networkReady?(network: NetworkListeners): void;
   browsers: BrowserClients;
   connectionManager: ConnectionManager<LegacyConnectionRuntime>;
   /** herdr-core connections: their file transfers (P4). */
@@ -162,6 +190,9 @@ export function listen(deps: ListenerDeps) {
     handleTokenLogin,
     handleLogin,
     handlePinLogin,
+    handleLinkLogin,
+    handleCodeLogin,
+    sessionLive,
     handleLogout,
     loginPage,
     sessionCookieRefresh,
@@ -189,6 +220,44 @@ export function listen(deps: ListenerDeps) {
       if (socket.data.instanceId === instanceId)
         bridge.close(1000, IDE_SOCKET_CLOSED);
   });
+
+  /** Whether the request came from this computer, by its own address. */
+  function onThisComputer(url: URL, clientIp: string): boolean {
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    return (
+      isLoopbackAddress(clientIp) &&
+      (host === "localhost" || isLoopbackAddress(host))
+    );
+  }
+
+  /**
+   * Close everything a signed-out device has open, and its alerts: by the
+   * digest of its session token, the only form the device list keeps. A
+   * renewed session's pages reconnect (with the new cookie) instead of
+   * signing out.
+   */
+  function dropSession(binding: string, renewed = false) {
+    const signedOut = (token: string | null) =>
+      token !== null && pushSessionBinding(token) === binding;
+    const [code, reason] = renewed
+      ? [SESSION_RENEWED, "Session renewed"]
+      : [4001, "Logged out"];
+    for (const client of clients) {
+      if (!signedOut(clientSessions.get(client) ?? null)) continue;
+      webSocketCleanup.cleanup(client);
+      client.close(code, reason);
+    }
+    for (const [socket, bridge] of ideBridges)
+      if (signedOut(socket.data.sessionToken)) bridge.close(code, reason);
+    try {
+      webPush.revokeBinding(binding);
+    } catch (error) {
+      logger.warn("Web Push sign-out revocation failed", {
+        error: (error as Error).message,
+      });
+    }
+  }
+  deps.signIns.onSignedOut(dropSession);
 
   function handleIdeRequest(
     req: Request,
@@ -362,6 +431,8 @@ export function listen(deps: ListenerDeps) {
   async function respond(
     req: Request,
     server: Server<ListenerSocketData>,
+    /** The address this request's listener is bound to. */
+    listenerHost: string,
   ): Promise<Response | undefined> {
     const requestPathname = rawRequestPathname(req.url);
     let url: URL;
@@ -383,15 +454,22 @@ export function listen(deps: ListenerDeps) {
       });
     }
 
-    // Auth endpoints are always reachable.
-    if (url.pathname === "/api/login/pin" && req.method === "POST") {
-      return handlePinLogin(req, clientIp);
-    }
-    if (url.pathname === "/api/login" && req.method === "POST") {
-      return handleLogin(req, clientIp);
-    }
+    // Auth endpoints are reachable signed out, but only from World's own
+    // origin: another site's page must neither guess a password, PIN or
+    // code here nor sign this browser into a session of its choosing.
+    const login = req.method === "POST" ? LOGIN_ROUTES[url.pathname] : null;
+    if (login)
+      return (
+        browserRequestAdmissionError(req, listenerHost, config.publicOrigin) ??
+        {
+          password: handleLogin,
+          pin: handlePinLogin,
+          link: handleLinkLogin,
+          code: handleCodeLogin,
+        }[login](req, clientIp)
+      );
     if (url.pathname === "/login") {
-      return loginPage(req);
+      return loginPage(req, onThisComputer(url, clientIp));
     }
     // The login page's logo and favicon must also work before login.
     if (url.pathname === "/herdr-world-icon-192.png") {
@@ -401,6 +479,8 @@ export function listen(deps: ListenerDeps) {
       const response = handleLogout(req);
       const token = sessionToken(req);
       if (response.ok && config.authRequired && token) {
+        // Its device leaves the list; dropSession closes what it has open.
+        deps.signIns.forget(token);
         try {
           webPush.revokeSession(token);
         } catch (error) {
@@ -424,6 +504,13 @@ export function listen(deps: ListenerDeps) {
       return response;
     }
 
+    if (url.pathname === SIGN_IN_CLI_PATH)
+      return signInHttp.cli(
+        req,
+        server.requestIP(req),
+        server.port ?? config.port,
+        bearerAuth,
+      );
     if (url.pathname === CONNECTIONS_CLI_PATH) {
       server.timeout(req, 70);
       return handleConnectionsCliEndpoint(req, server.requestIP(req), {
@@ -472,10 +559,21 @@ export function listen(deps: ListenerDeps) {
 
     const admissionError = browserRequestAdmissionError(
       req,
-      config.host,
+      listenerHost,
       config.publicOrigin,
     );
     if (admissionError) return admissionError;
+
+    if (
+      url.pathname === SIGN_IN_PATH ||
+      url.pathname.startsWith(`${SIGN_IN_PATH}/`)
+    )
+      return signInHttp.handle(
+        req,
+        url,
+        server.port ?? config.port,
+        sessionToken(req),
+      );
 
     if (url.pathname.startsWith("/ide/"))
       return handleIdeRequest(req, url, server);
@@ -568,153 +666,185 @@ export function listen(deps: ListenerDeps) {
     return page;
   }
 
-  return Bun.serve<ListenerSocketData>({
-    port: config.port,
-    hostname: config.host,
-    tls: config.tls,
-    maxRequestBodySize: terminalUploadRequestBodyLimit(),
-    fetch: (req, server) =>
-      stopping()
-        ? new Response("World is stopping", {
-            status: 503,
-            headers: { "cache-control": "no-store", "retry-after": "1" },
-          })
-        : track(respond(req, server)),
-    websocket: {
-      perMessageDeflate: WS_PER_MESSAGE_DEFLATE,
-      open(ws) {
-        if (isIdeSocket(ws)) {
-          const bridge = new IdeSocketBridge(ws);
-          ideBridges.set(ws, bridge);
-          // Revoked between the upgrade and now: close, don't connect.
-          if (deps.ide?.upstream(ws.data.instanceId)) bridge.open();
-          else bridge.close(1000, IDE_SOCKET_CLOSED);
-          return;
-        }
-        clients.add(ws);
-        clientSessions.set(ws, ws.data.sessionToken);
-        logOpened(ws);
-        notifyBrowserClientCount();
-        safeSend(
-          ws,
-          JSON.stringify({
-            hello: true,
-            service_incarnation: deps.serviceIncarnation,
-            socket: config.socketPath,
-            bridge_protocol_version: 2,
-            adapters: productionAdapterDescriptors(),
-            default_connection_id: connectionManager.defaultId(),
-            capabilities: {
-              connection_id: true,
-              connection_scoped_http: true,
-              file_reveal: canRevealFiles(ws.remoteAddress),
-              connection_runtime_generation: true,
-              world_snapshot_chunks: true,
-              world_snapshot_chunk_admission: true,
-              world_snapshot: true,
-              world_observation_v1: true,
-              world_shared_acquisition: true,
-              embedded_assistant: true,
-              herdr_task_notifications:
-                config.taskNotificationSource === "herdr",
-            },
-          }),
-          "hello",
-        );
-      },
-      drain(ws) {
-        if (isIdeSocket(ws)) return;
-        browsers.drained(ws);
-        // The viewer caught up: send the newest repaint we held back.
-        flushCoalescedMessages(ws, {
-          cleanup: () => {
-            webSocketCleanup.cleanup(ws);
+  const websocket: WebSocketHandler<ListenerSocketData> = {
+    perMessageDeflate: WS_PER_MESSAGE_DEFLATE,
+    open(ws) {
+      if (isIdeSocket(ws)) {
+        const bridge = new IdeSocketBridge(ws);
+        ideBridges.set(ws, bridge);
+        // Revoked between the upgrade and now: close, don't connect.
+        if (deps.ide?.upstream(ws.data.instanceId)) bridge.open();
+        else bridge.close(1000, IDE_SOCKET_CLOSED);
+        return;
+      }
+      clients.add(ws);
+      clientSessions.set(ws, ws.data.sessionToken);
+      logOpened(ws);
+      notifyBrowserClientCount();
+      safeSend(
+        ws,
+        JSON.stringify({
+          hello: true,
+          service_incarnation: deps.serviceIncarnation,
+          socket: config.socketPath,
+          bridge_protocol_version: 2,
+          adapters: productionAdapterDescriptors(),
+          default_connection_id: connectionManager.defaultId(),
+          capabilities: {
+            connection_id: true,
+            connection_scoped_http: true,
+            file_reveal: canRevealFiles(ws.remoteAddress),
+            connection_runtime_generation: true,
+            world_snapshot_chunks: true,
+            world_snapshot_chunk_admission: true,
+            world_snapshot: true,
+            world_observation_v1: true,
+            world_shared_acquisition: true,
+            embedded_assistant: true,
+            herdr_task_notifications: config.taskNotificationSource === "herdr",
           },
-          warn: (detail) =>
-            logger.warn("websocket send failed", {
-              detail: detail.replace(/^\[bridge\] /, ""),
-            }),
-        });
-      },
-      message(ws, message) {
-        if (isIdeSocket(ws)) {
-          ideBridges.get(ws)?.message(message);
-          return;
+        }),
+        "hello",
+      );
+    },
+    drain(ws) {
+      if (isIdeSocket(ws)) return;
+      browsers.drained(ws);
+      // The viewer caught up: send the newest repaint we held back.
+      flushCoalescedMessages(ws, {
+        cleanup: () => {
+          webSocketCleanup.cleanup(ws);
+        },
+        warn: (detail) =>
+          logger.warn("websocket send failed", {
+            detail: detail.replace(/^\[bridge\] /, ""),
+          }),
+      });
+    },
+    message(ws, message) {
+      // A session past its lifetime, or signed out, ends here even while
+      // its socket stays open; a live one counts as the device in use.
+      if (!sessionLive(ws.data.sessionToken)) {
+        if (isIdeSocket(ws)) ideBridges.get(ws)?.close(4001, "Logged out");
+        else {
+          webSocketCleanup.cleanup(ws);
+          ws.close(4001, "Logged out");
         }
-        if (!clients.has(ws) || stopping()) return;
-        const text = typeof message === "string" ? message : message.toString();
-        const { id, method, connectionId, connectionGeneration, lane } =
-          parseRpcMeta(text);
-        const startedAt = clock.monotonic();
-        let responseConnectionId: string | null = null;
-        let logConnectionId: string | null = null;
-        if (method && !isBridgeGlobalMethod(method)) {
-          if (connectionId === undefined) {
-            responseConnectionId = connectionManager.defaultId();
+        return;
+      }
+      if (isIdeSocket(ws)) {
+        ideBridges.get(ws)?.message(message);
+        return;
+      }
+      if (!clients.has(ws) || stopping()) return;
+      const text = typeof message === "string" ? message : message.toString();
+      const { id, method, connectionId, connectionGeneration, lane } =
+        parseRpcMeta(text);
+      const startedAt = clock.monotonic();
+      let responseConnectionId: string | null = null;
+      let logConnectionId: string | null = null;
+      if (method && !isBridgeGlobalMethod(method)) {
+        if (connectionId === undefined) {
+          responseConnectionId = connectionManager.defaultId();
+          logConnectionId = responseConnectionId;
+        } else {
+          try {
+            responseConnectionId = validateConnectionId(connectionId);
             logConnectionId = responseConnectionId;
-          } else {
-            try {
-              responseConnectionId = validateConnectionId(connectionId);
-              logConnectionId = responseConnectionId;
-            } catch {
-              logConnectionId = "invalid";
-            }
+          } catch {
+            logConnectionId = "invalid";
           }
         }
-        void track(
-          runInSshLane(lane, () => handleRpc(ws, text))
-            .then(() => {
-              const outcome = takeRpcOutcome(ws, id);
-              logRpc(
-                ws,
-                method,
-                startedAt,
-                outcome?.status ?? "ok",
-                logConnectionId,
-                outcome?.detail,
-              );
-            })
-            .catch((e) => {
-              logRpc(
-                ws,
-                method,
-                startedAt,
-                "error",
-                logConnectionId,
-                (e as Error).message,
-              );
-              const errorMessage: Record<string, unknown> = {
-                error: { message: (e as Error).message },
-              };
-              if (id) errorMessage.id = id;
-              safeSend(
-                ws,
-                responseConnectionId
-                  ? serializeConnectionEnvelope(
-                      responseConnectionId,
-                      errorMessage,
-                      typeof connectionGeneration === "number"
-                        ? connectionGeneration
-                        : undefined,
-                    )
-                  : JSON.stringify(errorMessage),
-                "message-error",
-              );
-            }),
-        );
-      },
-      close(ws, code, reason) {
-        if (isIdeSocket(ws)) {
-          ideBridges.get(ws)?.close(code, reason);
-          ideBridges.delete(ws);
-          return;
-        }
-        snapshotAdmission.retire(ws);
-        for (const watcher of conversationWatchers.get(ws) ?? [])
-          watcher.unwatch(ws);
-        conversationWatchers.delete(ws);
-        logClosed(ws, code, reason);
-      },
+      }
+      void track(
+        runInSshLane(lane, () => handleRpc(ws, text))
+          .then(() => {
+            const outcome = takeRpcOutcome(ws, id);
+            logRpc(
+              ws,
+              method,
+              startedAt,
+              outcome?.status ?? "ok",
+              logConnectionId,
+              outcome?.detail,
+            );
+          })
+          .catch((e) => {
+            logRpc(
+              ws,
+              method,
+              startedAt,
+              "error",
+              logConnectionId,
+              (e as Error).message,
+            );
+            const errorMessage: Record<string, unknown> = {
+              error: { message: (e as Error).message },
+            };
+            if (id) errorMessage.id = id;
+            safeSend(
+              ws,
+              responseConnectionId
+                ? serializeConnectionEnvelope(
+                    responseConnectionId,
+                    errorMessage,
+                    typeof connectionGeneration === "number"
+                      ? connectionGeneration
+                      : undefined,
+                  )
+                : JSON.stringify(errorMessage),
+              "message-error",
+            );
+          }),
+      );
     },
+    close(ws, code, reason) {
+      if (isIdeSocket(ws)) {
+        ideBridges.get(ws)?.close(code, reason);
+        ideBridges.delete(ws);
+        return;
+      }
+      snapshotAdmission.retire(ws);
+      for (const watcher of conversationWatchers.get(ws) ?? [])
+        watcher.unwatch(ws);
+      conversationWatchers.delete(ws);
+      logClosed(ws, code, reason);
+    },
+  };
+
+  const serveOn = (hostname: string, port: number) =>
+    Bun.serve<ListenerSocketData>({
+      port,
+      hostname,
+      tls: config.tls,
+      maxRequestBodySize: terminalUploadRequestBodyLimit(),
+      fetch: (req, server) =>
+        stopping()
+          ? new Response("World is stopping", {
+              status: 503,
+              headers: { "cache-control": "no-store", "retry-after": "1" },
+            })
+          : track(respond(req, server, hostname)),
+      websocket,
+    });
+  const main = serveOn(config.host, config.port);
+  // "Let devices on my network connect": more listeners on the same port.
+  const network = createNetworkListeners({
+    offered: offersNetworkSwitch(config),
+    open: (address) => serveOn(address, main.port ?? config.port),
+    log: (message) => logger.warn(message),
   });
+  const signInHttp = createSignInHttp({
+    config,
+    signIns: deps.signIns,
+    network,
+    renew: (req, how) => deps.auth.newSessionHeaders(req, how),
+  });
+  const listening = signInHttp.applyNetwork();
+  if (listening.length)
+    logger.info("Devices on the network can connect", {
+      addresses: listening.join(" "),
+    });
+  deps.networkReady?.(network);
+  return main;
 }

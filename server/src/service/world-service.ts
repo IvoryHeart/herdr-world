@@ -156,10 +156,11 @@ async function compose(
   });
   const { officeObservability, handleOfficeObservability } =
     await createUsageTelemetry(settings, () => clock.now(), logger);
-  const { auth, update } = createServiceHttpHandlers(
+  const { auth, signIns, network, update } = createServiceHttpHandlers(
     config,
     sessionSecret,
     deps.scheduleProcessExit,
+    { clock, scheduler, paths, log: (message) => logger.info(message) },
   );
   let connectionRevision = 0;
   let worldIde: IdeService | null = null;
@@ -522,6 +523,7 @@ async function compose(
     terminalProfiles: () => appearance().terminalSettings().get(),
     apartments: () => features?.get(apartmentsKey) ?? null,
     shares: () => features?.get(sharesKey).published() ?? [],
+    networkAccess: network,
   });
   late.world = publication;
 
@@ -863,6 +865,8 @@ async function compose(
             clock,
             logger,
             auth,
+            signIns,
+            networkReady: network.ready,
             browsers,
             connectionManager,
             core: coreRpc,
@@ -925,10 +929,13 @@ async function compose(
     async stop(options: { keepListener?: boolean } = {}): Promise<void> {
       stopTask ??= stopService();
       await stopTask;
+      network.stop();
       if (!options.keepListener) await server?.stop(true);
     },
     /** For a dying process: release the data folder without draining. */
     releaseDataFolder,
+    /** A one-time sign-in secret, for the browser `--open` starts. */
+    openLink: (): string => signIns.openLink().secret,
   };
 
   async function startConnections() {
@@ -978,8 +985,7 @@ async function compose(
       await drained();
     } finally {
       try {
-        // Finished agents seen so far are written before storage closes;
-        // a history census still reading stops.
+        // Write finished agents before storage closes; a reading census stops.
         await features!.stop("close");
         await closeTerminalMarks();
         storageOpen = false;

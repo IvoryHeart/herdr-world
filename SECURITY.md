@@ -95,6 +95,23 @@ storage. Changing the password, generated token or configured PIN rotates that
 key and invalidates existing sessions; ordinary restarts preserve sessions.
 Repeated login failures receive a cooldown.
 
+Each signed-in device gets its own session; World stores only its digest, signs
+it out after 14 idle days or 30 days, and **Settings → Devices and password**
+signs one or all other devices out at once. One-time sign-in links and 6-digit
+pairing codes work once for two minutes, with per-client and global limits on
+wrong codes. A password chosen in Settings (15 characters or more) is stored
+as an Argon2id hash; choosing, changing or removing it signs every device out
+and the browser that made the change continues on a new session. The
+generated token remains a recovery key. Open World and IDE connections are
+re-checked on each message, so a signed-out or expired device loses them too.
+Sign-in requests from another site are refused before any try is counted.
+If World starts with a different session key (for example, a temporary one
+while the keychain is locked), devices of the earlier key cannot sign in but
+are kept, paused; they sign in again once that key returns, and are dropped
+when they would have expired or when every device is signed out. Behind an
+HTTPS reverse proxy configured with `--public-origin https://…`, session
+cookies under that host are Secure.
+
 `HERDR_WORLD_PIN` optionally enables a 6–12 digit convenience login for trusted
 private networks or VPNs. It does not replace the password or generated token.
 PIN failures have separate per-client limits and a global one-hour cooldown;

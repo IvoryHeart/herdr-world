@@ -167,6 +167,9 @@ export function generatedTokenPath(setup: ServiceSetup): string {
     : serviceTokenPath(setup.configPath, worldEnv("DATA_DIR", setup.env));
 }
 
+/** Where a World started by hand listens by default (server-config.ts). */
+const HAND_STARTED_HOST = "127.0.0.1";
+
 /** Validated access settings plus the existing token; never creates one. */
 export function readServiceAccess(setup: ServiceSetup): ServiceAccessInfo {
   const access = prepareServiceAccess(
@@ -188,7 +191,10 @@ export function readServiceAccess(setup: ServiceSetup): ServiceAccessInfo {
     }
   }
   return {
-    host: access.host,
+    // Without a service file, a World here was started by hand, and a
+    // hand-started World listens only on this computer unless --host says
+    // otherwise; the service template's all-interfaces HOST is not its own.
+    host: setup.configExists ? access.host : HAND_STARTED_HOST,
     port: access.port,
     tls: access.tls,
     auth: access.usesFixedPassword ? "password" : "token",

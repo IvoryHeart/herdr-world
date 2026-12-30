@@ -276,9 +276,10 @@ terminal context still apply; do not treat clipboard delivery as pane isolation.
 On Linux or macOS:
 
 The documented installation commands register World's systemd user service or
-macOS LaunchAgent, start World now and enable it at login. Installation prints
-the login URL and, with token authentication, its token file path. Use
-`herdr-world url` to recover them later. Existing service config, tokens and data
+macOS LaunchAgent, start World now and enable it at login. The standalone
+installer then runs `herdr-world open`: it opens your browser signed in, or with
+no screen prints World's address and a 6-digit code. Run `herdr-world open` again
+any time; `herdr-world pair` adds a phone. Existing service config, tokens and data
 are preserved. An installed but stopped service stays stopped; automatic setup
 refuses a service belonging to another installation or a user-written definition.
 
@@ -471,7 +472,7 @@ Verify the **served** version after upgrading through any channel:
 
 1. Run `herdr-world --version` to see the installed version, and
    `herdr-world service status` to check the managed service.
-2. Run `herdr-world url`, open its printed login URL and sign in if needed.
+2. Run `herdr-world open` to open World signed in.
    In that browser, open `/api/health` on the same scheme, host and port.
    Its JSON must report `"ok": true` and a `version` matching the installed
    version. `/healthz` checks readiness only; it does not identify the version.
@@ -1033,11 +1034,15 @@ service keeps its configured port when a new version is installed.
 Every listener requires login, including localhost. World creates a persistent
 login token unless `HERDR_WORLD_PASSWORD` is set to a password containing
 8–1024 characters; 15 or more are recommended beyond a trusted private network.
-Startup warns for shorter configured passwords. On generated-token logins,
-**Where do I find my token?** shows a home-relative command to run on the World
-host. It never exposes the token or account name. For a managed user service,
-`herdr-world url --qr` prints its login QR; foreground instances use their own
-printed URL and token. A symlinked user configuration root (for example `.config`)
+Startup warns for shorter configured passwords. With a generated token, sign in
+with `herdr-world open` (a one-time link, or a 6-digit code with no screen) and
+add devices with **Settings → Add a device** or `herdr-world pair` (QR code and
+6-digit code, one use, two minutes). **Settings → Devices and password** lists
+devices, signs them out and sets your own password (15 characters or more);
+setting, changing or removing it signs every device out, and the browser you
+used continues on a new session. The generated token stays a recovery key (`herdr-world url`). A
+World started by hand listens only on 127.0.0.1 until **Let devices on my
+network connect** is on. A symlinked user configuration root (for example `.config`)
 is supported, while links inside World's own state directory remain rejected.
  Repeated failed login attempts receive a cooldown. A token URL establishes
 an HttpOnly session and removes the token from the address bar. Privileged browser HTTP
@@ -1052,7 +1057,10 @@ HERDR_WORLD_PUBLIC_ORIGIN=https://world.example herdr-world
 ```
 
 The proxy must forward `Host: world.example`; World accepts only that configured origin
-in addition to its loopback authority. The listener, proxy authentication, firewall/VPN,
+in addition to its loopback authority. With an `https://` origin, sign-in cookies for
+requests under that Host are Secure. Behind a proxy every client reaches World from the
+proxy's address, so wrong 6-digit codes from one person can pause codes for everyone for
+five minutes; QR links and `herdr-world open` keep working. The listener, proxy authentication, firewall/VPN,
 and TLS remain the broader access boundary. Read [SECURITY.md](../SECURITY.md) before
 exposing the listener beyond loopback.
 
@@ -1171,9 +1179,8 @@ Run `herdr-world service uninstall` before removing World's package: npm
 removes the files but cannot stop the service, which would keep running.
 
 `service install` listens on `0.0.0.0:8787` by default and generates a login
-token. It prints the token and sign-in URLs only in a terminal; elsewhere (a
-service manager, Homebrew) it prints the token file's path, and
-`herdr-world url` gives the sign-in link. Service log files are owner-only. Edit `~/.config/herdr-world/herdr-world.env` (or the matching `%APPDATA%`
+token. It prints World's address, the sign-in commands (`herdr-world open`,
+`herdr-world pair`) and the recovery-key file's path, never the token. Service log files are owner-only. Edit `~/.config/herdr-world/herdr-world.env` (or the matching `%APPDATA%`
 file), then restart to use a different port. The service identities are:
 
 - Linux: `~/.config/systemd/user/herdr-world.service`

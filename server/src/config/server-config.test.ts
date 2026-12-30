@@ -169,19 +169,10 @@ describe("native TLS", () => {
                 argv.includes("herdr-gui.service") ? 4 : 0,
               getLanIPs: () => ["192.0.2.10"],
               log: (message) => logs.push(message),
-              interactive: true,
             }),
           ).toBe(0);
-          expect(
-            logs.some((line) =>
-              line.startsWith("Open: https://localhost:8443/"),
-            ),
-          ).toBe(true);
-          expect(
-            logs.some((line) =>
-              line.startsWith("LAN: https://192.0.2.10:8443/"),
-            ),
-          ).toBe(true);
+          expect(logs).toContain("Open: https://localhost:8443");
+          expect(logs).toContain("LAN: https://192.0.2.10:8443");
         }
         const server = Bun.serve({
           hostname: "127.0.0.1",

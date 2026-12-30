@@ -138,6 +138,7 @@ export const webBrowserSuites = [
   "server/src/workspace/html-preview.quick.browser.test.ts",
   "server/src/herdr-core/files.quick.browser.test.ts",
   "server/src/ide/webview-origin.quick.browser.test.ts",
+  "server/src/service/sign-in.quick.browser.test.ts",
 ];
 /** Everything the browser workflow runs, for repository validation to skip. */
 export const browserWorkflowIgnorePattern = ignorePattern([

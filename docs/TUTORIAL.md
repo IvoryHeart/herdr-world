@@ -64,11 +64,10 @@ Your shells and agents
    ```
 
    Using the Herdr plugin instead? Start it with its
-   [startup action](./DEPLOYMENT.md#herdr-plugin) and take the login URL from
-   its log.
+   [startup action](./DEPLOYMENT.md#herdr-plugin), then go on to step 3.
 
-3. Open the URL it prints on the same computer. It looks like
-   `http://127.0.0.1:8787` and carries a login token.
+3. On the same computer, run `herdr-world open` in another terminal. It opens
+   your browser signed in. (Starting with `herdr-world --open` does the same.)
 4. World opens on **Town**. If no runtime is running, Town offers **Set up
    herdr-core** (or **Use the Herdr TUI instead**); nothing is installed until
    you confirm.
@@ -618,7 +617,10 @@ review.
 First set up [Tailscale and Serve](#tailscale) in chapter 7. On a phone,
 `127.0.0.1` means the phone itself, not your computer.
 
-1. Open World's HTTPS address on your phone, log in, and choose your agent.
+1. On your computer, open **Menu → Add a device** (or run
+   `herdr-world pair`). Scan the QR code with your phone, or open World's
+   HTTPS address on the phone and type the 6-digit code. Then choose your
+   agent.
 2. Read and reply in **Chat**. In a terminal, tap the keyboard button
    (**Open terminal input**) to type with the phone keyboard; the key rows give you arrows, Esc and Ctrl.
 3. Open **Changes** to review the README diff.
@@ -670,10 +672,12 @@ network before you rely on it.
 
 - **Anyone who can open World can run commands as you.** Admit only devices
   and people you fully trust.
-- **World always asks for a login**, on every address. Set
-  `HERDR_WORLD_PASSWORD` (15 characters or more), or use the generated token.
+- **World always asks for a login**, on every address. Sign in with
+  `herdr-world open` or **Add a device**, and choose your own password (15
+  characters or more) in **Settings → Devices and password** if you
+  want one.
 - **Use HTTPS or an encrypted tunnel**, and limit who can reach it.
-- **Never share** passwords, token URLs or Tailcat addresses in screenshots,
+- **Never share** passwords, sign-in links, codes or Tailcat addresses in screenshots,
   issues, chats or config files.
 
 Read [SECURITY.md](../SECURITY.md) for the full model. Do not bind World to

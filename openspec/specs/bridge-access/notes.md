@@ -10,6 +10,48 @@
 
 - `server/src/http/local-world.ts` verifies the configured leaf and loopback address for World, Shipyard, live connection edits and sibling asks. Use a certificate with the loopback IP or localhost in its subject alternative names. Wildcard binds use 127.0.0.1 or ::1. Set `HERDR_WORLD_TLS_CERT` with an HTTPS `HERDR_WORLD_URL` override or a separate foreground listener. Redirects are refused. See `server/src/cli/local-world.test.ts`.
 
+- Sign-in (#1895, change `world-easy-sign-in`): `server/src/http/sign-in.ts`
+  (one-time links, pairing codes, device records, chosen password, audit),
+  `server/src/http/sign-in-store.ts` (owner-only `sign-in.json`; devices of
+  another session key wait in `paused` and return when that key does, so a
+  stand-in key while the keychain is locked signs nobody out for good),
+  `server/src/http/sign-in-http.ts` (`/api/sign-in/*` for signed-in browsers,
+  `/api/sign-in/cli` for `herdr-world open`/`pair`; `startupBrowserUrl`, the
+  one-time link `--open` opens),
+  `server/src/http/sign-in-page.ts` (the sign-in page; with
+  `HERDR_WORLD_PIN` it asks for the PIN first, code and password one tap away;
+  page script tests in `sign-in-page.test.ts`), `server/src/http/auth.ts`
+  (`/api/login/link`, `/api/login/code`, device admission, `sessionLive` for
+  open sockets; Secure cookies under native TLS or the host of an `https://`
+  public origin),
+  `server/src/service/listener.ts` (login routes pass admission first; `/ws`
+  and IDE sockets re-check their session on each message and close with 4001,
+  or 4003 when the browser's own session was renewed),
+  `server/src/service/http-handlers.ts` (60-second device sweep on the injected
+  scheduler), `server/src/service/network-listeners.ts` (the network switch's
+  extra listeners and `createNetworkAccess`, its World setting),
+  `shared/networkAccess.ts` (the `networkAccess` setting key and the published
+  `network_access` shape), `server/src/cli/sign-in.ts` (`pair` names the host
+  setting when no switch is offered), and in the browser
+  `web/src/signIn.ts`, `web/src/components/AddDevice.tsx` (turning the switch
+  off from a network page asks first; once that page loses World it shows the
+  switch off and no code until it reconnects, `turnedOffHere`),
+  `web/src/world/networkAccessControl.ts` (switch state from the replica,
+  written through `setNetworkAccessThroughWorld` in
+  `web/src/world/worldCommands.ts`) and
+  `web/src/components/DevicesSettings.tsx` (**Settings → Add a device**,
+  **Devices and password**). Every browser sign-in or device change needs the
+  `x-herdr-world-sign-in: 1` header; a password change signs every device out
+  and renews the asking browser's cookie. The network switch is the only
+  sign-in fact in `world.snapshot` (`network_access`), changed by a
+  `world.command` and refused by history undo. Device lists and the password
+  never enter `world.snapshot`: they are credentials, so agents' CLI cannot
+  read them. Tests sit beside each file (`server/src/service/listener.test.ts`
+  socket expiry, `server/src/service/http-handlers.test.ts` sweep,
+  `server/src/http/auth-pin.test.ts` cross-site login); the switch's
+  cross-view case is in `server/src/world/world-cross-view.test.ts`; two
+  browsers pair and sign out in
+  `server/src/service/sign-in.quick.browser.test.ts`.
 - `server/src/herdr/cli.ts`
 - `server/src/http/herdr-setup.test.ts`
 - `server/src/verbs/registry.ts`

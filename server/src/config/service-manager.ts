@@ -48,7 +48,6 @@ import {
   getLanIPs,
   isAnyHost,
   loadServerTls,
-  withLoginToken,
 } from "./server-config";
 
 type ServiceAction = "install" | "uninstall" | "status" | "restart" | "reload";
@@ -77,12 +76,6 @@ export interface ServiceCommandDependencies {
   getLanIPs?: () => string[];
   log?: (message: string) => void;
   error?: (message: string) => void;
-  /**
-   * Whether a person reads the output in a terminal. Only then is the login
-   * token printed: launchd, systemd, Homebrew and a service self-repair write
-   * stdout to log files. Defaults to whether stdout is a TTY.
-   */
-  interactive?: boolean;
   /** Throws on a port another program holds: systemd binds after install. */
   checkListener?: ListenerCheck;
 }
@@ -467,31 +460,24 @@ function printServiceAccess(
   access: ServiceAccess,
   resolveLanIPs: () => string[],
   log: (message: string) => void,
-  interactive: boolean,
 ) {
   if (access.usesFixedPassword) {
     log("Authentication: fixed password from the service config");
     log(`Open: ${browserUrlFor(access.host, access.port, access.tls)}`);
     return;
   }
-  // Output that is not a terminal ends up in a log file; it never gets the
-  // token, only where to find it.
-  const token = interactive ? access.token : undefined;
-  if (token) log(`Login token: ${token}`);
-  log(`Token file: ${access.tokenPath}`);
-  log(
-    `Open: ${withLoginToken(browserUrlFor(access.host, access.port, access.tls), token)}`,
-  );
+  // Signing in takes a one-time link or code; the token is only a recovery
+  // key, so it is never printed (output may end up in a log file).
+  log(`Open: ${browserUrlFor(access.host, access.port, access.tls)}`);
   if (isAnyHost(access.host)) {
     for (const ip of resolveLanIPs()) {
-      log(
-        `LAN: ${withLoginToken(`${access.tls ? "https" : "http"}://${ip}:${access.port}`, token)}`,
-      );
+      log(`LAN: ${access.tls ? "https" : "http"}://${ip}:${access.port}`);
     }
   }
-  if (!token) {
-    log("Run `herdr-world url` in a terminal for a link that signs in.");
-  }
+  log(
+    "Sign in: run `herdr-world open` on this computer, or `herdr-world pair` for a phone.",
+  );
+  log(`Recovery key file: ${access.tokenPath}`);
 }
 
 /**
@@ -544,7 +530,6 @@ function installService(
   runCommand: RunCommand,
   resolveLanIPs: () => string[],
   log: (message: string) => void,
-  interactive: boolean,
   checkListener: ListenerCheck | undefined,
 ): number {
   const binaryPath = ensureStandaloneBinary(runtime);
@@ -655,7 +640,7 @@ function installService(
     if (customSystemdExecStart) {
       log(`Preserved custom ExecStart: ${customSystemdExecStart}`);
     }
-    printServiceAccess(access, resolveLanIPs, log, interactive);
+    printServiceAccess(access, resolveLanIPs, log);
   }
   return code;
 }
@@ -951,7 +936,6 @@ export function runServiceCommand(
         runCommand,
         dependencies.getLanIPs ?? getLanIPs,
         log,
-        dependencies.interactive ?? process.stdout.isTTY === true,
         dependencies.checkListener ??
           (runCommand === defaultRunCommand
             ? assertListenerAvailable

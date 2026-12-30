@@ -99,9 +99,9 @@ Connection and retry never install or start herdr-core.
    use `HOMEBREW_HERDR_WORLD_NO_SERVICE=1 brew upgrade herdr-world` to keep
    restarts manual; Homebrew filters unprefixed variables.
 3. On Linux/macOS, World is already running as your user service and starts again
-   at login. Open the login URL printed by installation, or run `herdr-world url`
-   to see it and the token file path. **Town** opens first. On Windows, or after
-   opting out, run `herdr-world` and open its printed URL.
+   at login. The standalone installer ends by opening World signed in; otherwise
+   run `herdr-world open`. **Town** opens first. On Windows, or after opting
+   out, run `herdr-world` and then `herdr-world open` in another terminal.
    If no runtime is running, choose **Set up herdr-core**, or **Use the Herdr
    TUI instead**, and confirm. **Hosts → Manage connections** also offers
    **Install herdr-core…** locally and on saved Unix SSH hosts.
@@ -120,6 +120,24 @@ scripts enabled; see [upgrade recovery and served-version verification](./docs/D
 Standalone replacements and `herdr-world update` refresh Herdr TUI integrations and World's
 [harness skills](./docs/harness-integrations.md); they leave an installed core
 unchanged. See [deployment](./docs/DEPLOYMENT.md) for upgrades, services and SSH.
+
+## Signing in
+
+- **This computer:** run `herdr-world open`. It opens your browser signed in.
+- **Another device:** in World, open **Settings → Add a device**, or run
+  `herdr-world pair` on the World computer. Scan the QR code, or open World's
+  address on the device and type the 6-digit code. Codes work once, for two
+  minutes. For a World you started by hand, turn on **Let devices on my
+  network connect** first.
+- **No screen** (SSH): `herdr-world open` prints World's address and a 6-digit
+  code to type on the device you sign in from.
+- **Locked out:** run `herdr-world open` on the World computer.
+- **Behind a proxy:** every client shares the proxy's address, so wrong codes
+  from one person pause codes for everyone for five minutes. QR links and
+  `herdr-world open` keep working.
+
+**Settings → Devices and password** lists signed-in devices, signs one or all
+others out, and lets you choose your own password.
 
 ## Choose your layout
 

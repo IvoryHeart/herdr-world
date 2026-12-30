@@ -51,6 +51,8 @@ export type DataPaths = {
   /** User-wide local listening World reports, independent of the data folder. */
   instanceRegistry: string;
   sessionSecret: string;
+  /** Signed-in devices, the chosen password and sign-in history (owner-only). */
+  signIn: string;
   /** Ranger's folder. */
   assistant: string;
 };
@@ -101,6 +103,7 @@ export function resolveDataPaths(
       ),
     ),
     sessionSecret: resolve(join(root, "session-secret.json")),
+    signIn: resolve(join(root, "sign-in.json")),
     assistant: override("ASSISTANT_DIR") ?? join(root, "assistant"),
   };
 }
