@@ -267,7 +267,8 @@ export function openLayerCount() {
  * content; presses inside it or on an anchor (its trigger) are not outside.
  * `close` must close the layer; the reason says why. A layer that `stays`
  * is not closed by a press outside (nor is any layer below it); Escape, Back
- * and the layer's own controls still close it.
+ * and the layer's own controls still close it. With `phoneBackOnly` it takes
+ * a phone's Back but never joins the browser's Back on a desktop.
  */
 export function useLayer(
   open: boolean,
@@ -277,11 +278,13 @@ export function useLayer(
     anchors = () => [],
     stays = false,
     fromFields = true,
+    phoneBackOnly = false,
   }: {
     element: () => Element | null;
     anchors?: () => Iterable<Element | null>;
     stays?: boolean;
     fromFields?: boolean;
+    phoneBackOnly?: boolean;
   },
 ) {
   listen();
@@ -317,6 +320,7 @@ export function useLayer(
       layer.close("back");
     },
     "popup",
+    phoneBackOnly ? { desktop: false } : {},
   );
   useEffect(() => {
     if (!open) return;

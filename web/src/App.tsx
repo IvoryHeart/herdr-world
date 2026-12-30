@@ -414,7 +414,7 @@ export default function App(props: AppProps = {}) {
         <div className="topbar-command-group">
           {!mobile ? assistantEntry : null}
           <CommandCombobox
-            key={`${resourceUiKey}:commands`}
+            connectionKey={resourceUiKey}
             operationalShortcutsEnabled={shellActionsEnabled}
             arrangementControl={arrangementControl}
             onSelectTab={focusExplicitTab}
@@ -424,6 +424,7 @@ export default function App(props: AppProps = {}) {
             // World's one search in every view, Spaces included (#1329,
             // #1355): its finds and the search it shares with the view.
             find={visualActionExtension?.find}
+            opening={visualActionExtension?.opening}
             finderSearch={visualActionExtension?.finderSearch}
             onOpenFileExplorer={openFileExplorer}
             onOpenFile={openFileExplorerFile}

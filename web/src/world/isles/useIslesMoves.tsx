@@ -104,6 +104,8 @@ export function useIslesMoves({
     return null;
   };
   return {
+    /** Its Move or Team up window, or what that asks, is up. */
+    choosing: moveFlow !== null || moveConfirm !== null,
     /**
      * A plate's carry (useIslesCarry.ts) through Town's rules and moves:
      * `targets` by key, `pickAt` the stage's pick (overlay pixels), World's
@@ -162,6 +164,8 @@ export function useIslesMoves({
     },
     /** Move an agent's desk to another room (the peek's Move). */
     moveDesk: (deskKey: string) => setMoveFlow({ step: "room", deskKey }),
+    /** Team a desk up with another (the card's Team up, as Town's). */
+    teamDesk: (deskKey: string) => setMoveFlow({ step: "group", deskKey }),
     /** Move an agent to another desk (M on an agent, as in Town). */
     moveAgent: (agentKey: string) => setMoveFlow({ step: "desk", agentKey }),
     dialogs,

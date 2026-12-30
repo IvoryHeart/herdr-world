@@ -1,19 +1,14 @@
 import { clock } from "../../clock";
 /**
- * Town's edge arrows and Next (townEdgeArrows.ts, spatial/next.ts) for the
+ * Town's edge arrows (townEdgeArrows.ts) and its side of the finders for the
  * canvas: the marked agents, the arrows each drawn frame, the camera trips
- * with their pulse, N / Shift+N on a desktop, and help's Try to a control
- * off camera (useTownHelpReveal.ts). Only the camera moves and Needs you
- * opens; agents stay where they are.
+ * with their pulse, what the shared card and keys ask of the drawn scene
+ * (townPlayStage.ts), and help's Try to a control off camera
+ * (useTownHelpReveal.ts). Only the camera moves; agents stay where they are.
  */
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { useLayoutPreferences } from "../../layoutPreferences";
-import { formatShortcut, matchesShortcut } from "../../shortcutBindings";
-import { getShortcutSnapshot } from "../../shortcutPreferences";
 import { sharedDeskStore } from "../deskStateStore";
-import { openNeedsYou } from "../needsYou";
-import { keyTakenByViewSearch } from "../viewSearchShortcut";
 import { townWorldAnchor } from "./scene/townHud";
 import type { TownSceneCamera } from "./scene/townSceneCamera";
 import type { TownLevel } from "./townCamera";
@@ -29,15 +24,10 @@ import {
 import { TOWN_TILE, type TownLayout } from "./townLayout";
 import type { TownModel } from "./townModel";
 import { townEdgeMarked, type TownEdgeMarked } from "./townEdgeMarked";
-import {
-  townKeyIgnored,
-  townNeedsYouAgentKey,
-  townNextLabel,
-  townNextStep,
-  type TownNextCursor,
-} from "../spatial/next";
 import { townReceptionMark } from "../spatial/receptionFilter";
 import type { TownRendererHandle } from "./townRenderer";
+import { type TownPlayStage, townPlayStage } from "./townPlayStage";
+import { type TownPlaces, townPlaceBoxes } from "./townPlaces";
 import { useTownHelpReveal } from "./useTownHelpReveal";
 import { townBuildingOf } from "../spatial/hostGroups";
 
@@ -48,6 +38,10 @@ export type TownNeedsYouOrder = () => readonly {
   mark: TownEdgeMark;
 }[];
 
+const middle = (box: { x0: number; y0: number; x1: number; y1: number }) => ({
+  x: (box.x0 + box.x1) / 2,
+  y: (box.y0 + box.y1) / 2,
+});
 const NO_ARROWS: readonly TownEdgeArrow[] = [];
 const NO_MARKED: readonly TownEdgeMarked[] = [];
 /** Reception's marks as edge marks. */
@@ -74,6 +68,7 @@ export function useTownEdgeNav(
   view: TownSceneCamera,
   rendererRef: RefObject<TownRendererHandle | null>,
   hostRef: RefObject<HTMLElement | null>,
+  places: Pick<TownPlaces, "opens" | "open">,
 ) {
   useTownHelpReveal(hostRef, rendererRef);
   // Agents with a mark (! ? ✓) as Town draws them; reviewed work is already
@@ -262,15 +257,15 @@ export function useTownEdgeNav(
    * Move the camera to an agent and pulse its mark: a glide, or a jump with
    * no pulse under calm or reduced motion. Agents stay where they are.
    */
-  const goToAgent = (key: string, mark: TownEdgeMark) => {
+  const goToAgent = (key: string, mark: TownEdgeMark | null, lift = 0) => {
     const point = agentPoint(key);
     if (!point) return;
     const { model: m, roomsByKey: rooms, calm: still } = latest.current;
     const room = rooms.get(m.agents.get(key)?.roomKey ?? "") ?? null;
-    view.goTo(point, room, still);
+    view.goTo(point, room, still, lift);
     setPulse(null);
     pulseComing.current = null;
-    if (still || view.camera?.reducedMotion) return;
+    if (!mark || still || view.camera?.reducedMotion) return;
     pulseSeq.current += 1;
     pulseComing.current = {
       seq: pulseSeq.current,
@@ -292,73 +287,97 @@ export function useTownEdgeNav(
   useEffect(() => {
     rendererRef.current?.invalidate("edge-arrows");
   }, [rendererRef, marked]);
-  const nextCursor = useRef<TownNextCursor>(null);
-  const [nextText, setNextText] = useState("");
-  const nextTimer = useRef(0);
-  useEffect(() => () => clock.clearTimeout(nextTimer.current), []);
-  const showNext = (text: string) => {
-    setNextText(text);
-    clock.clearTimeout(nextTimer.current);
-    nextTimer.current = clock.setTimeout(() => setNextText(""), 2200);
+  /** The buildings row by row, as the numbers and the Go to menu count them. */
+  const inPlaces = () =>
+    [...latest.current.layout.buildings].sort(
+      (left, right) => left.y - right.y || left.x - right.x,
+    );
+  // The shared card and keys (spatial/play/) ask the drawn scene here.
+  const stage: TownPlayStage = {
+    goTo({ kind, key }) {
+      const { layout: l } = latest.current;
+      if (kind === "agent")
+        return goToAgent(
+          key,
+          edgeMarked().find((agent) => agent.key === key)?.mark ?? null,
+          // Above the selection's card (spatial/play/PlayCard.tsx).
+          (view.camera?.viewport.height ?? 0) * 0.22,
+        );
+      if (kind === "room") return view.zoomToRoom(l, key);
+      const box = townPlaceBoxes(l).find(([place]) => place === key)?.[1];
+      if (box) view.goTo(middle(box), null, latest.current.calm);
+    },
+    goIsland(index) {
+      const building = inPlaces()[index];
+      if (!building) return false;
+      view.zoomToBuilding(latest.current.layout, building.hostKey);
+      return true;
+    },
+    islands: () => inPlaces().map(({ hostKey }) => buildingLabel(hostKey)),
+    center() {
+      const { center } = latest.current.layout;
+      view.goTo(
+        {
+          x: (center.x + center.w / 2) * TOWN_TILE,
+          y: (center.y + center.h / 2) * TOWN_TILE,
+        },
+        null,
+        latest.current.calm,
+      );
+    },
+    all: () => view.fitAll(latest.current.layout),
+    zoom: (direction) => view.zoomBy(direction === 1 ? 1.25 : 0.8),
+    openPlace: (key) => places.opens(key) && places.open(key, "building"),
+    spots() {
+      const camera = rendererRef.current?.camera;
+      const box = hostRef.current?.getBoundingClientRect();
+      if (!camera || !box) return [];
+      const { model: m, layout: l } = latest.current;
+      const seen = (
+        kind: "agent" | "room" | "place",
+        key: string,
+        label: string,
+        point: { x: number; y: number } | null,
+      ) => {
+        if (!point) return [];
+        const at = camera.toScreen(point.x, point.y);
+        return at.x >= 0 && at.y >= 0 && at.x <= box.width && at.y <= box.height
+          ? [{ kind, key, label, x: box.left + at.x, y: box.top + at.y }]
+          : [];
+      };
+      return [
+        ...[...m.agents.values()].flatMap((agent) =>
+          seen("agent", agent.key, agent.displayLabel, agentPoint(agent.key)),
+        ),
+        ...[...latest.current.roomsByKey.values()].flatMap((room) =>
+          seen("room", room.key, m.rooms.get(room.key)?.displayLabel ?? "", {
+            // Its name's corner, clear of the desks' own spots.
+            x: (room.x + 1) * TOWN_TILE,
+            y: (room.y + 0.5) * TOWN_TILE,
+          }),
+        ),
+        ...townPlaceBoxes(l).flatMap(([key, box]) =>
+          places.opens(key) ? seen("place", key, key, middle(box)) : [],
+        ),
+      ];
+    },
   };
-  /**
-   * N: the camera to the next thing that needs you, in Needs you's order,
-   * and Needs you open at it; Shift+N goes back. Nothing is answered.
-   */
-  const stepNext = (direction: 1 | -1) => {
-    const order = latest.current.needsYouOrder?.() ?? [];
-    const step = townNextStep(
-      order.map((item) => item.itemKey),
-      nextCursor.current,
-      direction,
-    );
-    if (!step) {
-      nextCursor.current = null;
-      showNext("Nothing needs you");
-      return;
-    }
-    nextCursor.current = step;
-    const item = order[step.index]!;
-    const agentKey = townNeedsYouAgentKey(
-      latest.current.model.agents,
-      item.leafId,
-    );
-    if (agentKey) goToAgent(agentKey, item.mark);
-    openNeedsYou(item.itemKey);
-    const { preset, platform } = getShortcutSnapshot();
-    const key = preset.bindings["town.next"][0];
-    showNext(
-      townNextLabel(
-        step.index,
-        order.length,
-        key ? formatShortcut(key, platform) : "",
-      ),
-    );
-  };
-  const stepNextRef = useRef(stepNext);
-  stepNextRef.current = stepNext;
-  // N and Shift+N (rebindable in Keyboard shortcuts) on a desktop; never
-  // while typing in a field, the composer or a terminal.
-  const { mobile } = useLayoutPreferences();
-  useEffect(() => {
-    if (mobile) return;
-    const keydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat) return;
-      // A search bound to N must not also step Needs you.
-      if (keyTakenByViewSearch(event) || townKeyIgnored(event.target)) return;
-      const { bindings } = getShortcutSnapshot().preset;
-      const direction = matchesShortcut(event, "town.next", bindings)
-        ? 1
-        : matchesShortcut(event, "town.previous", bindings)
-          ? -1
-          : 0;
-      if (!direction || !rendererRef.current) return;
-      event.preventDefault();
-      stepNextRef.current(direction);
-    };
-    window.addEventListener("keydown", keydown);
-    return () => window.removeEventListener("keydown", keydown);
-  }, [rendererRef, mobile]);
+  const latestStage = useRef(stage);
+  latestStage.current = stage;
+  useEffect(
+    () =>
+      townPlayStage.offer({
+        goTo: (ref) => latestStage.current.goTo(ref),
+        goIsland: (index) => latestStage.current.goIsland(index),
+        islands: () => latestStage.current.islands(),
+        center: () => latestStage.current.center(),
+        all: () => latestStage.current.all(),
+        zoom: (direction) => latestStage.current.zoom(direction),
+        openPlace: (key) => latestStage.current.openPlace(key),
+        spots: () => latestStage.current.spots(),
+      }),
+    [],
+  );
 
   return {
     /** Recompute the arrows for a drawn frame. */
@@ -367,6 +386,5 @@ export function useTownEdgeNav(
     goToArrow,
     buildingLabel,
     pulse,
-    nextText,
   };
 }

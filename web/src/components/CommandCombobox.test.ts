@@ -3,13 +3,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   commandFilter,
+  commandPathQuery,
+  normalizeSearchText,
+} from "./CommandCombobox";
+import {
   commandNumberedActions,
   commandNumberShortcutIndex,
   commandNumberShortcutTarget,
-  commandPathQuery,
-  normalizeSearchText,
   runCommandNumberShortcut,
-} from "./CommandCombobox";
+} from "./commandNumberShortcuts";
 import {
   offeredArrangementChoices,
   type WindowArrangementControl,

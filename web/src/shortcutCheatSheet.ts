@@ -5,7 +5,7 @@ import {
   type ShortcutId,
   type ShortcutPlatform,
 } from "./shortcutBindings";
-import { SHORTCUT_CATALOG } from "./shortcutCatalog";
+import { FIXED_SHORTCUTS, SHORTCUT_CATALOG } from "./shortcutCatalog";
 import { normalizeSearchText } from "./searchText";
 
 export type CheatSheetRow = {
@@ -19,6 +19,9 @@ export type CheatSheetGroup = { group: string; rows: CheatSheetRow[] };
 const numberedRanges: Record<string, string> = {
   tab: "Switch to tab 1-9",
   command: "Run numbered actions 1-9 in the command menu",
+  "play.number": "Select your number 1-9; press twice to go there",
+  "play.assign": "Make the selection your number 1-9",
+  "stage.island": "Go to island 1-9",
 };
 
 // Search folds "-" and "/" as separators; keep them when they are the key.
@@ -35,24 +38,32 @@ export function shortcutKeyCaps(
   binding: string,
   platform: ShortcutPlatform,
 ): string[] {
-  return binding.split("+").map((part) => formatShortcut(part, platform));
+  // A two-step key reads as its keys in turn: G, A.
+  return binding.split(/[+ ]/).map((part) => formatShortcut(part, platform));
 }
 
-/** Shared modifiers when `prefix.1` through `prefix.9` differ only by digit. */
+const NUMBERED =
+  /^(?:(tab|command)\.|(play\.number|play\.assign|stage\.island))\d$/;
+
+/** What comes before the digit when a set's nine keys differ only by it. */
 function numberedPrefix(
   bindings: ShortcutBindings,
   prefix: string,
 ): string | null {
   let shared: string | null = null;
   for (const n of SHORTCUT_NUMBERS) {
-    const keys = bindings[`${prefix}.${n}` as ShortcutId];
-    if (keys.length !== 1 || !keys[0].endsWith(`+${n}`)) return null;
-    const modifiers = keys[0].slice(0, -`+${n}`.length);
-    if (shared !== null && modifiers !== shared) return null;
-    shared = modifiers;
+    const keys = bindings[numberedId(prefix, n)];
+    if (keys.length !== 1 || !new RegExp(`(^|[+ ])${n}$`).test(keys[0]))
+      return null;
+    const before = keys[0].slice(0, -1);
+    if (shared !== null && before !== shared) return null;
+    shared = before;
   }
   return shared;
 }
+
+const numberedId = (prefix: string, n: number) =>
+  `${prefix}${prefix.includes(".") ? "" : "."}${n}` as ShortcutId;
 
 export function shortcutCheatSheet(
   bindings: ShortcutBindings,
@@ -75,19 +86,22 @@ export function shortcutCheatSheet(
   };
   const collapsed = new Map<string, string | null>();
   for (const item of SHORTCUT_CATALOG) {
-    const numbered = /^(tab|command)\.\d$/.exec(item.id);
+    const numbered = NUMBERED.exec(item.id);
     if (numbered) {
-      const prefix = numbered[1];
+      const prefix = numbered[1] ?? numbered[2]!;
       if (!collapsed.has(prefix))
         collapsed.set(prefix, numberedPrefix(bindings, prefix));
       const modifiers = collapsed.get(prefix);
       if (modifiers !== null && modifiers !== undefined) {
-        if (item.id.endsWith(".1")) {
+        if (item.id === numberedId(prefix, 1)) {
           // Keep each collapsed number findable, e.g. "tab 3" or "Ctrl+3".
           const members = SHORTCUT_CATALOG.filter((entry) =>
-            new RegExp(`^${prefix}\\.\\d$`).test(entry.id),
+            SHORTCUT_NUMBERS.some((n) => entry.id === numberedId(prefix, n)),
           );
-          const caps = [...shortcutKeyCaps(modifiers, platform), "1-9"];
+          const caps = [
+            ...shortcutKeyCaps(modifiers, platform).filter(Boolean),
+            "1-9",
+          ];
           add(
             item.group,
             {
@@ -117,5 +131,15 @@ export function shortcutCheatSheet(
       `${item.label} ${keyText(bindings[item.id])}`,
     );
   }
+  for (const { group, label, keys } of FIXED_SHORTCUTS)
+    add(
+      group,
+      {
+        key: `${group}:${label}`,
+        label,
+        combos: keys.map((key) => shortcutKeyCaps(key, platform)),
+      },
+      `${label} ${keyText([...keys])}`,
+    );
   return [...groups].map(([group, rows]) => ({ group, rows }));
 }

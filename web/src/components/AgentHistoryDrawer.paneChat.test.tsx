@@ -92,7 +92,7 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
     );
     initializeLayoutPreferences();
     const { AgentHistoryDrawer } = await import("./AgentHistoryDrawer");
-    const { useSpatialKeys } = await import("../world/spatial/play/keys");
+    const { usePlayKeys } = await import("../world/spatial/play/usePlayKeys");
     const { createRoot } = await import("react-dom/client");
     const container = document.createElement("div");
     document.body.append(container);
@@ -234,22 +234,20 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
       document.body.append(map);
       const mapRoot = createRoot(map);
       const flown: string[] = [];
-      const actions = (
-        [
-          "stage.island1",
-          "stage.island2",
-          "stage.lens",
-          "town.next",
-          "stage.turnLeft",
-        ] as const
-      ).map((shortcut) => ({
-        id: shortcut,
-        label: shortcut,
-        shortcut,
-        why: null,
-        run: () => void flown.push(shortcut),
-      }));
-      const WorldMap = () => (useSpatialKeys(actions), null);
+      const WorldMap = () => {
+        usePlayKeys({
+          off: false,
+          mode: "map",
+          map: ".isles-overlay",
+          onKey: (key) => {
+            // Enter opens what is selected: with nothing, it is the page's.
+            if (key.kind !== "shortcut" || key.id === "play.chat") return false;
+            flown.push(key.id);
+            return true;
+          },
+        });
+        return null;
+      };
       await React.act(async () => root.render(null));
       await React.act(async () => mapRoot.render(<WorldMap />));
       const typed = async (...keys: [string, string][]) => {
@@ -272,7 +270,15 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
         ["Digit2", "2"],
         ["KeyL", "l"],
         ["KeyN", "n"],
-        ["KeyQ", "q"],
+        ["Minus", "-"],
+      ];
+      /** What 1 and those keys mean to the map. */
+      const mapFinds = [
+        "play.number1",
+        "play.number2",
+        "stage.lens",
+        "town.next",
+        "stage.zoomOut",
       ];
       const asking = (typing: boolean) =>
         React.act(async () => {
@@ -328,7 +334,7 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
       // Enter, which the map leaves alone, would confirm the choice.
       await typed(["Enter", "Enter"], ["Digit1", "1"], ...mapKeys);
       expect(activeKeys.mock.calls).toEqual([]);
-      expect(flown.splice(0)).toEqual(actions.map((action) => action.id));
+      expect(flown.splice(0)).toEqual(mapFinds);
       document.body.append(container);
       await typed(["Enter", "Enter"], ["Digit1", "1"], ...mapKeys);
       expect(activeKeys.mock.calls).toEqual([["\r"], ["1"], ["2"], ["\x1b[C"]]);
@@ -342,7 +348,7 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
       expect(flown).toEqual([]);
       await render("idle");
       await typed(["Digit1", "1"], ...mapKeys);
-      expect(flown).toEqual(actions.map((action) => action.id));
+      expect(flown).toEqual(mapFinds);
       await React.act(async () => mapRoot.unmount());
       map.remove();
 

@@ -1,3 +1,4 @@
+import { openCommandBox } from "../commandBoxKey";
 import { actingHost } from "../testing/actingHost";
 import { createThroughWorldWith } from "./worldCreate";
 import { createLikeWorld } from "../store/testing/worldService";
@@ -6566,6 +6567,33 @@ async function run() {
     );
     updateLayoutPreferences({ mode: "desktop" });
     await arrangeWindows("Open all terminal windows");
+
+    // A host that comes back on a new run leaves an open search where it is:
+    // the rest of the word being typed never lands on the view behind it.
+    openCommandBox();
+    const searchField = () =>
+      document.querySelector<HTMLInputElement>(".command-popover input");
+    await until(searchField, "the search opens in Town");
+    const typedIn = searchField();
+    const nextRun = runtimeGeneration + 1;
+    client = {
+      ...client,
+      generation: client.generation + 1,
+      serverRuntimeGeneration: nextRun,
+      isCurrent: () => true,
+    };
+    flushSync(() =>
+      __storeTesting.replaceState({
+        ...store.get(),
+        connectionGeneration: client.generation,
+        serverRuntimeGeneration: nextRun,
+      }),
+    );
+    await advance();
+    check(
+      typedIn!.isConnected && searchField() === typedIn,
+      "a host's new run closed the open search",
+    );
 
     // Desk: previewing the next agent in the docked reading pane must keep
     // keyboard focus in the queue, so triage keys never reach a terminal.
