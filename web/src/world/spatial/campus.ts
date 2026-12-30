@@ -60,59 +60,147 @@ const centred = (zones: CampusZone[], w: number, d: number): Campus => ({
 });
 
 /** A school: its library, laboratory and lecture hall side by side. */
-const SCHOOL = { w: 7.6, d: 3.2 };
-/** The hiring hall at the University's gate; a phone's is a school wide. */
-const HALL = { w: 9.6, d: 2.6 };
+const SCHOOL = { w: 7.6, d: 3.4 };
+/** One agent's place in the hiring hall, its tag over it. */
+const PLACE = { w: 1.9, d: 2.35 };
 /** Gardens between the schools, and before the hall. */
 const GARDEN = { x: 2, z: 1.8 };
 
-/** The University: the hiring hall at the gate, a school per key behind it. */
+export type UniversityPlan = Campus & {
+  /** Each place in the hall, a row at a time, from the campus's middle. */
+  places: readonly { x: number; z: number }[];
+};
+
+/**
+ * The University: the hiring hall at the gate with `places` for its agents
+ * (the last one's a new agent's), and a school per key behind it.
+ */
 export function universityCampus(
   schools: readonly string[],
+  places: number,
   phone: boolean,
-): Campus {
+): UniversityPlan {
   const columns = phone
     ? 1
     : schools.length > 4
       ? 3
-      : schools.length > 1
-        ? 2
-        : 1;
+      : Math.max(1, Math.min(2, schools.length));
   const court = wrapped(schools, columns, SCHOOL, GARDEN);
-  const hall = phone ? { ...HALL, w: SCHOOL.w } : HALL;
+  const widest = Math.max(court.w, SCHOOL.w);
+  const row = Math.max(1, Math.floor((widest - 0.4) / PLACE.w));
+  const rows = Math.max(1, Math.ceil(places / row));
+  const across = Math.min(row, Math.max(1, places));
+  const hall = {
+    w: Math.max(SCHOOL.w, across * PLACE.w + 0.4),
+    d: rows * PLACE.d + 0.5,
+  };
   const front = court.d ? court.d + GARDEN.z : 0;
-  return centred(
-    [...court.zones, { key: "hall", x: 0, z: front + hall.d / 2, ...hall }],
-    Math.max(court.w, hall.w),
-    front + hall.d,
-  );
+  const d = front + hall.d;
+  return {
+    ...centred(
+      [...court.zones, { key: "hall", x: 0, z: front + hall.d / 2, ...hall }],
+      Math.max(court.w, hall.w),
+      d,
+    ),
+    places: Array.from({ length: places }, (_, n) => {
+      const r = Math.floor(n / row);
+      const held = Math.min(row, places - r * row);
+      return {
+        x: ((n % row) - (held - 1) / 2) * PLACE.w,
+        z: front + 0.25 + (r + 0.62) * PLACE.d - d / 2,
+      };
+    }),
+  };
 }
 
-/** A desk's place on an office's floor, in metres: enough to walk past. */
+/** Floor round each desk on an office's floor, in metres: enough to walk past. */
 const DESK = { w: 1.75, d: 1.9 };
+/** A pane's stretch of its tab's desk, and the gap beside a desk of many. */
+const PANE = { w: 0.64, gap: 0.45 };
+/** A desk alone is this wide. */
+const DESK_ALONE = 0.67;
+/**
+ * Panes at their monitors' whole width on one desk; a tab of more, in a room
+ * too big for a house, shares this width.
+ */
+const PANES_WHOLE = 3;
 /** Floor beside the outermost desks, to the knee-high walls. */
-const AISLE = { x: 0.6, z: 0.5 };
+const AISLE = { x: 0.7, z: 0.5 };
+/** An agent sits this far before the middle of its desk's floor. */
+const SEAT = 0.2;
+
+/** Where a pane stands in Town's rows (spatial/islands.ts islesTowerCells). */
+export type OfficeCell = {
+  /** Its row, the first at the back. */
+  floor: number;
+  slot: number;
+  /** How many desks its row holds. */
+  across: number;
+  /** Which of its tab's panes it is. */
+  share: number;
+  of: number;
+};
+
+/** One pane's place in an office, in metres from the office's middle. */
+export type OfficeSeat = {
+  /** Where its agent sits. */
+  x: number;
+  z: number;
+  /** The desk its tab's panes share: its middle and width. */
+  desk: { x: number; width: number };
+  first: boolean;
+  of: number;
+};
+
+export type OfficePlan = {
+  /** The ground it covers, its garden margin included. */
+  w: number;
+  d: number;
+  /** Inside its walls. */
+  floor: { w: number; d: number };
+  rows: number;
+  /** A place per pane, in the cells' order. */
+  seats: readonly OfficeSeat[];
+};
 
 /**
- * An office: a zone per desk in Town's own rows, the first at the back, each
- * row centred. `rows` is how many desks each row holds.
+ * An office: Town's own rows of its room on one floor, the first at the
+ * back, each centred, every agent facing away from the gate so its screen
+ * faces it. A tab is one desk, its panes side by side on it. `most` is how
+ * many panes keep a whole monitor each.
  */
-export function officeCampus(rows: readonly number[]) {
-  const widest = Math.max(1, ...rows);
-  const deep = Math.max(1, rows.length);
+export function officePlan(
+  cells: readonly OfficeCell[],
+  most = PANES_WHOLE,
+): OfficePlan {
+  let across = 1;
+  let rows = 1;
+  let panes = 1;
+  for (const cell of cells) {
+    across = Math.max(across, cell.across);
+    rows = Math.max(rows, cell.floor + 1);
+    panes = Math.max(panes, Math.min(most, cell.of));
+  }
+  const pitch = Math.max(DESK.w, panes * PANE.w + PANE.gap);
   const floor = {
-    w: widest * DESK.w + AISLE.x,
-    d: deep * DESK.d + AISLE.z,
+    w: across * pitch + AISLE.x * 2,
+    d: rows * DESK.d + AISLE.z * 2,
   };
   return {
     w: floor.w + CAMPUS_MARGIN * 2,
     d: floor.d + CAMPUS_MARGIN * 2,
-    /** Inside its walls. */
     floor,
-    /** Where a row's desk stands, from the office's middle. */
-    desk: (row: number, slot: number) => ({
-      x: (slot - ((rows[row] ?? 1) - 1) / 2) * DESK.w,
-      z: (row - (deep - 1) / 2) * DESK.d,
+    rows,
+    seats: cells.map((cell) => {
+      const x = (cell.slot - (cell.across - 1) / 2) * pitch;
+      const width = cell.of > 1 ? Math.min(most, cell.of) * PANE.w : DESK_ALONE;
+      return {
+        x: x + (cell.share - (cell.of - 1) / 2) * (width / cell.of),
+        z: (cell.floor - (rows - 1) / 2) * DESK.d + SEAT,
+        desk: { x, width },
+        first: cell.share === 0,
+        of: cell.of,
+      };
     }),
   };
 }

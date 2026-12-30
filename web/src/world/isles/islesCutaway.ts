@@ -46,7 +46,8 @@ export function islesPlotBox(island: IslandLayout, plot: IslandPlot) {
   if (plot.kind === "tower") {
     w = TOWER_WIDTH;
     d = TOWER_DEPTH;
-    top = ISLES_FLOOR + plot.floors * TOWER_STOREY + 0.3;
+    // Its gable and chimneys (islesOffice.ts).
+    top = ISLES_FLOOR + TOWER_STOREY + 1.3;
   } else if (plot.kind === "civic") {
     const building = civicBuilding(plot.key);
     w = building.w;

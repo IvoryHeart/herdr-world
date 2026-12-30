@@ -12,6 +12,8 @@ import {
   roomGrowth,
   type RoomOpening,
 } from "../spatial/makeRoom";
+import { islesGhostId } from "./islesOpen";
+import { ISLES_GROUND } from "./islesPlaces";
 
 /**
  * Making room on the graphics card (world-view design D7): the islands'
@@ -22,6 +24,10 @@ import {
  * The openings are uniforms every such material shares, so a frame of the
  * movement writes a few numbers: no rebuild, no upload, no draw call.
  *
+ * The opening building's own massing folds into the ground as it opens and
+ * its campus (islesCampus.ts) takes its place: each building's parts carry
+ * its id, and its opening's says how far it has folded.
+ *
  * A mesh on the opening's island moves vertex by vertex; any other island's
  * moves as one, by its centre, which the shader reads from its mesh's
  * place, so an island's mesh stands at the island's centre and never turns.
@@ -30,31 +36,31 @@ import {
  */
 const ANCHOR = "isleAnchor";
 
-/** Writes the anchor `at` gives each vertex, marked as one that moves. */
+/** Writes the anchor `at` gives each vertex, marked as one that moves, and its building's id. */
 function anchor(
   geometry: BufferGeometry,
   at: (vertex: number) => readonly [number, number],
+  building = 0,
 ) {
   const count = geometry.getAttribute("position").count;
-  const values = new Float32Array(count * 3);
+  const values = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
     const [x, z] = at(i);
-    values[i * 3] = x;
-    values[i * 3 + 1] = z;
-    values[i * 3 + 2] = 1;
+    values.set([x, z, 1, building], i * 4);
   }
-  geometry.setAttribute(ANCHOR, new Float32BufferAttribute(values, 3));
+  geometry.setAttribute(ANCHOR, new Float32BufferAttribute(values, 4));
   return geometry;
 }
 
-/** Anchors each part of an object at (x, z): it moves whole. */
+/** Anchors each part of an object, building `id`'s if any, at (x, z): it moves whole. */
 export function islesAnchored<T extends BufferGeometry>(
   parts: readonly T[],
   x: number,
   z: number,
+  id = 0,
 ) {
   for (const geometry of parts)
-    if (!geometry.getAttribute(ANCHOR)) anchor(geometry, () => [x, z]);
+    if (!geometry.getAttribute(ANCHOR)) anchor(geometry, () => [x, z], id);
   return parts;
 }
 
@@ -87,6 +93,12 @@ export function withAnchors(parts: readonly BufferGeometry[]) {
   return parts;
 }
 
+/** A folded building lies under the grass. */
+const FOLDED = ISLES_GROUND - 0.12;
+
+/** How much sooner it has folded than its campus has unfolded. */
+const FOLD = 2.5;
+
 /** The openings as every moving material reads them. */
 export function createIslesRoom() {
   const vectors = <T>(make: () => T) =>
@@ -96,22 +108,28 @@ export function createIslesRoom() {
     uIslesRoomBase: { value: vectors(() => new Vector4(0, 0, 1, 1)) },
     /** How far each side of it moves out now. */
     uIslesRoomGrow: { value: vectors(() => new Vector2()) },
-    /** Its island's centre. */
-    uIslesRoomIsland: { value: vectors(() => new Vector2()) },
+    /** Its island's centre, its building's id, and how far it has folded. */
+    uIslesRoomIsland: { value: vectors(() => new Vector4(0, 0, 0, 0)) },
   };
-  const VERTEX = `attribute vec3 ${ANCHOR};
+  const VERTEX = `attribute vec4 ${ANCHOR};
 uniform vec4 uIslesRoomBase[${ROOM_OPENINGS}];
 uniform vec2 uIslesRoomGrow[${ROOM_OPENINGS}];
-uniform vec2 uIslesRoomIsland[${ROOM_OPENINGS}];
+uniform vec4 uIslesRoomIsland[${ROOM_OPENINGS}];
 vec2 islesRoom() {
   vec2 island = modelMatrix[3].xz;
   vec2 shift = vec2(0.0);
   for (int i = 0; i < ${ROOM_OPENINGS}; i++) {
     vec2 at = island;
-    if (distance(island, uIslesRoomIsland[i]) < 0.01) at += ${ANCHOR}.xy;
+    if (distance(island, uIslesRoomIsland[i].xy) < 0.01) at += ${ANCHOR}.xy;
     shift += uIslesRoomGrow[i] * clamp((at - uIslesRoomBase[i].xy) / uIslesRoomBase[i].zw, -1.0, 1.0);
   }
   return shift * ${ANCHOR}.z;
+}
+float islesFold(float y) {
+  for (int i = 0; i < ${ROOM_OPENINGS}; i++)
+    if (${ANCHOR}.w > 0.5 && abs(${ANCHOR}.w - uIslesRoomIsland[i].z) < 0.5 && distance(modelMatrix[3].xz, uIslesRoomIsland[i].xy) < 0.01)
+      y = mix(y, ${FOLDED.toFixed(3)}, uIslesRoomIsland[i].w);
+  return y;
 }
 `;
   /**
@@ -128,7 +146,7 @@ vec2 islesRoom() {
         VERTEX +
         shader.vertexShader.replace(
           "#include <project_vertex>",
-          "transformed.xz += islesRoom();\n#include <project_vertex>",
+          "transformed.xz += islesRoom();\ntransformed.y = islesFold(transformed.y);\n#include <project_vertex>",
         );
       if (ground)
         shader.vertexShader = shader.vertexShader.replace(
@@ -158,17 +176,31 @@ vec2 islesRoom() {
         const opening = openings[i];
         const grow = opening ? roomGrowth(opening) : { w: 0, d: 0 };
         const now = uniforms.uIslesRoomGrow.value[i]!;
-        if (now.x === grow.w && now.y === grow.d) {
-          if (!grow.w && !grow.d) continue;
-        } else changed = true;
+        const its = uniforms.uIslesRoomIsland.value[i]!;
+        const open = opening?.open ?? 0;
+        if (
+          now.x !== grow.w ||
+          now.y !== grow.d ||
+          its.w !== Math.min(1, open * FOLD)
+        )
+          changed = true;
         now.set(grow.w, grow.d);
-        if (!opening) continue;
+        if (!opening || !open) {
+          its.w = 0;
+          continue;
+        }
         const { base, island } = opening;
         const halves = [base.w / 2, base.d / 2] as const;
         const at = uniforms.uIslesRoomBase.value[i]!;
         if (at.x !== base.x || at.y !== base.z) changed = true;
         at.set(base.x, base.z, ...halves);
-        uniforms.uIslesRoomIsland.value[i]!.set(island.x, island.z);
+        // Down before its campus is half out, so its roof never hides it.
+        its.set(
+          island.x,
+          island.z,
+          islesGhostId(opening.key),
+          Math.min(1, open * FOLD),
+        );
       }
       return changed;
     },

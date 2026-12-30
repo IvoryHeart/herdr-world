@@ -11,8 +11,8 @@ import {
  * Houses opening close up, as the prototype's do (docs/design/world-view/
  * prototype.html, `updateHouses`): when the roofs come off, a house's walls
  * drop to a fifth of their height and its facade (window frames and glass,
- * flower boxes, the door and its lamp) comes off, as does a tower's front,
- * so the desks inside show. Each part carries how it opens and the floor it
+ * flower boxes, the door and its lamp) comes off, so the desks inside show;
+ * an office keeps its roof and opens in place instead (islesOffice.ts). Each part carries how it opens and the floor it
  * opens to in an `isleOpen` attribute, and one uniform opens them all in
  * the vertex shader: no draw call, no rebuild.
  */

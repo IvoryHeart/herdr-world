@@ -11,7 +11,8 @@ import type { IslesPlotLook } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
 import { islesCivicArt, islesTownScenery } from "./islesCivicArt";
 import { type IslesDressing, islesDressing } from "./islesDressing";
-import { islesHouse, islesTower } from "./islesHouses";
+import { islesHouse } from "./islesHouses";
+import { islesOffice } from "./islesOffice";
 import { islesGhostId, islesGhostTag, withOpenings } from "./islesOpen";
 import { box, merge, part } from "./islesParts";
 import { islesAnchored, withAnchors } from "./islesRoom";
@@ -27,8 +28,8 @@ import {
 /**
  * One island's static geometry, merged with vertex colours so it draws in
  * one call with the shared island material (design D2: merged per island
- * per material). Low-poly and flat-shaded. Houses and towers are the
- * prototype's (islesHouses.ts); civic places stand as their silhouettes
+ * per material). Low-poly and flat-shaded. Houses are the
+ * prototype's (islesHouses.ts), offices one floor (islesOffice.ts); civic places stand as their silhouettes
  * (islesCivicArt.ts). The reception pavilion stands on the beach by the
  * gate; the lounge is in the island's centre (islesLounge.ts). Roofs are a second
  * geometry in the tiled roof material, so the stage can lift them when the
@@ -147,7 +148,7 @@ function plotParts(
   if (cut && plot.kind === "tower") return;
   const building =
     plot.kind === "tower"
-      ? islesTower(plot, look, dress.grey)
+      ? islesOffice(plot, look, dress.grey)
       : islesHouse(plot, look, dress.grey, !cut);
   out.lit.push(...building.lit);
   out.glow.push(...building.glow);
@@ -245,7 +246,7 @@ export function islandGeometry(
     [out.lit, out.glow, out.roof].forEach((list, n) => {
       const drawn = list.slice(from[n]);
       for (const geometry of drawn) islesGhostTag(geometry, id);
-      islesAnchored(drawn, at.x, at.z);
+      islesAnchored(drawn, at.x, at.z, id);
     });
   };
   for (const plot of shown)

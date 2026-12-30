@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { BoxGeometry, MeshStandardMaterial } from "three";
-import { officeCampus, universityCampus } from "../spatial/campus";
+import { officePlan, universityCampus } from "../spatial/campus";
 import {
   islandBridges,
   type IslandPlot,
+  islesTowerCells,
   ISLES_BUS_DEPOT,
   ISLES_TOWN_HALL,
   layoutIslands,
@@ -74,18 +75,21 @@ const openingOf = (
   open: number,
 ): RoomOpening => {
   const desks = Math.max(1, plot?.desks ?? 1);
-  const across = phone ? 4 : 8;
-  const rows = Array.from({ length: Math.ceil(desks / across) }, (_, row) =>
-    Math.min(across, desks - row * across),
-  );
+  const cells =
+    plot?.cells ??
+    islesTowerCells(
+      Array.from({ length: desks }, (_, n) => n),
+      [],
+    ).cells;
   // A place that opens later in this change takes the University's room.
   const { w, d } =
     plot?.kind === "civic"
       ? universityCampus(
           Array.from({ length: 8 }, (_, n) => `h${n}`),
+          9,
           phone,
         )
-      : officeCampus(rows);
+      : officePlan(cells);
   return { key, island, base: rect, grown: { w, d }, open };
 };
 

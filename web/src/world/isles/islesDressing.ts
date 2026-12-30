@@ -12,7 +12,6 @@ import {
   type IslandPlot,
   plotRect,
 } from "../spatial/islands";
-import { islesHousePose } from "./islesCamera";
 import { ISLES_PALETTE } from "./islesPalette";
 import { box, part } from "./islesParts";
 import { islesAnchored, islesAnchoredAlong } from "./islesRoom";
@@ -24,8 +23,6 @@ import {
   type IslesBeach,
   islesHash,
   shoreWobble,
-  TOWER_WIDTH,
-  towerHeight,
 } from "./islesPlaces";
 
 /**
@@ -196,21 +193,7 @@ export function islesDressing(
         lamp(ax + (bx - ax) * t, az + (bz - az) * t + side, grey, dressing);
       }
     }
-  // Bushes and flowers on the grass, clear of paving, paths and plots, and
-  // of each tower's view: its close-up looks square on and low from in
-  // front (islesHousePose), so nothing grows between it and that camera.
-  const views = plots
-    .filter((plot) => plot.kind === "tower")
-    .map((plot) => {
-      const pose = islesHousePose(plot.x, plot.z, towerHeight(plot));
-      const out = pose.distance * Math.cos(pose.elevation);
-      return {
-        x0: plot.x - TOWER_WIDTH / 2 - 0.6,
-        x1: plot.x + TOWER_WIDTH / 2 + 0.6,
-        z0: plot.z,
-        z1: pose.z + out,
-      };
-    });
+  // Bushes and flowers on the grass, clear of paving, paths and plots.
   // Another island's garden, its lounge in its middle (islesLounge.ts).
   const garden = island.home ? 0 : ISLES_GARDEN.radius + 0.5;
   const clear = (x: number, z: number, margin: number) =>
@@ -220,14 +203,7 @@ export function islesDressing(
       x > rect.x1 + margin ||
       z < rect.z0 - margin ||
       z > rect.z1 + margin) &&
-    roads.every((one) => fromSegment(x, z, one) > one.width / 2 + margin) &&
-    views.every(
-      (view) =>
-        x < view.x0 - margin ||
-        x > view.x1 + margin ||
-        z < view.z0 ||
-        z > view.z1,
-    );
+    roads.every((one) => fromSegment(x, z, one) > one.width / 2 + margin);
   // Few bushes and many flowers, as the prototype's lawns.
   const bushes = Math.round(island.radius * 0.6);
   for (let n = 0, tries = 0; n < bushes && tries < bushes * 8; tries++) {

@@ -33,7 +33,7 @@ export type RoomOpening = {
 };
 
 /** At most this many openings at once: one closing while the next opens. */
-export const ROOM_OPENINGS = 2;
+export const ROOM_OPENINGS = 3;
 
 const ramp = (u: number, half: number) =>
   half > 0 ? Math.max(-1, Math.min(1, u / half)) : Math.sign(u);
