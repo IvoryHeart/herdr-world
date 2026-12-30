@@ -422,7 +422,10 @@ level, in the "as built" notes under D8.
 - **The other civic buildings** (`spatial/civicCampus.ts`) follow one plan:
   what is used most at the gate, a zone per real thing World publishes, zones
   wrapping to the screen and one behind the other on a phone. Level 2 is part
-  of the same ground framed closer, so nothing beside it moves again.
+  of the same ground framed closer, so nothing beside it moves again. A name
+  or button is drawn at the camera's scale where it stands
+  (`isles/islesPlateBox.ts`), so what is apart on the ground is apart on the
+  screen; the tests compare them as drawn.
   - *Apartments* (`isles/islesApartments.tsx`, `isles/islesApartmentsCampus.ts`):
     the lobby, a lane per harness with its two newest days, and behind them
     the older days of the harness whose name was pressed.

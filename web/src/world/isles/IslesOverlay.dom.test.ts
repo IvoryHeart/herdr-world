@@ -137,7 +137,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     const view = new Set<() => void>();
     const stage = {
       // Every target projects to its x, in front; off screen past 600.
-      project: (x: number) => ({ x, y: 300, front: true }),
+      project: (x: number) => ({ x, y: 300, front: true, metre: 40 }),
       size: { width: 600, height: 600 },
       distance: 50,
       focus: (x: number) => calls.push(`focus ${x}`),

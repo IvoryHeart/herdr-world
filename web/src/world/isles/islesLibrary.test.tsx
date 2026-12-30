@@ -199,11 +199,7 @@ test("each reader sits by its project with its name, the rest are counted, and n
           phone,
           count,
           level,
-          over: overlapping(
-            library,
-            [...library.controls(level, null), ...library.labels!(level, null)],
-            phone,
-          ),
+          over: overlapping(library, level, phone),
         }).toEqual({ phone, count, level, over: [] });
     }
 });

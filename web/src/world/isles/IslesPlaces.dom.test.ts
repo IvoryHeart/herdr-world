@@ -61,6 +61,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { injectClock } = await import("../../clock");
   const { openPlace } = await import("../spatial/openPlace");
+  const { IN_PLACE_PHONE } = await import("../spatial/InPlaceChrome");
   const { forgetInputForTest } = await import("../../layerStack");
   const { layoutIslands } = await import("../spatial/islands");
   const { worldSourcesStore } = await import("../worldSources");
@@ -162,7 +163,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
         for (const listener of listeners) listener();
       },
       project(x: number, y: number, z: number) {
-        if (!frame) return { x: 0, y: 0, front: false };
+        if (!frame) return { x: 0, y: 0, front: false, metre: 1 };
         const turn = frame.turn ?? 0;
         const pitch = frame.pitch ?? 0;
         const across =
@@ -175,6 +176,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
           x: W / 2 + across * scale,
           y: H / 2 - up * scale,
           front: true,
+          metre: scale,
         };
       },
     };
@@ -1037,6 +1039,45 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     // Closed, the view's centre is the stage's again.
     expect(view.stage.shifts.at(-1)).toEqual([0, 0]);
     await view.unmount();
+  });
+
+  test("on a phone the Warehouse's merged days open with no card over them", async () => {
+    const media = window.matchMedia;
+    window.matchMedia = ((query: string) => {
+      const list = media.call(window, query);
+      return query === IN_PLACE_PHONE
+        ? Object.defineProperty(list, "matches", { value: true })
+        : list;
+    }) as typeof matchMedia;
+    try {
+      await publish([
+        fixturePullRequest(1, { title: "Synthetic ready change" }),
+        fixturePullRequest(100, {
+          lane: "merged",
+          status: "merged",
+          finishedAt: Date.now(),
+        }),
+      ]);
+      const view = await mount();
+      const sheet = () => document.querySelector(".town-in-place-sheet");
+      await act(async () => {
+        view.places().open("warehouse");
+      });
+      await settle();
+      // It opens with its top pull request, as on a desktop.
+      expect(sheet()?.textContent).toContain("Synthetic ready change");
+      await view.press(view.control("up"));
+      expect(view.level()).toBe("2");
+      expect(view.controls().some((id) => id.startsWith("day:"))).toBe(true);
+      expect(sheet()).toBeNull();
+      // A merged one pressed there shows its own.
+      const merged = view.controls().find((id) => id.startsWith("merged:"))!;
+      await view.press(view.control(merged));
+      expect(sheet()).not.toBeNull();
+      await view.unmount();
+    } finally {
+      window.matchMedia = media;
+    }
   });
 
   test("the Shipyard opens at its notice wall; a board walks its pier, whose crates open the Warehouse; a pier pressed in the harbour is walked at once", async () => {

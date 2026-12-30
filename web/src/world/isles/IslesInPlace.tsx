@@ -19,8 +19,8 @@ import {
   type IslesAnyPlace,
   type IslesCampusPlace,
   IslesInPlaceController,
-  type IslesRect,
 } from "./islesPlaceController";
+import { islesPlateBox, islesTargetBox } from "./islesPlateBox";
 import "./islesCampus.css";
 import type { IslesStageHandle } from "./islesStage";
 
@@ -74,40 +74,6 @@ export function useIslesPlace(
 }
 
 /**
- * Town's compact target (24 CSS pixels): a control projected smaller, a far
- * floor or a bed, grows to it about its centre so a finger can press it.
- */
-const TARGET = 24;
-
-/** A control's box: its rectangle's, at least a target wide and tall. */
-function targetBox(box: NonNullable<ReturnType<typeof screenBox>>) {
-  const width = Math.max(TARGET, box.width);
-  const height = Math.max(TARGET, box.height);
-  return {
-    left: box.left - (width - box.width) / 2,
-    top: box.top - (height - box.height) / 2,
-    width,
-    height,
-  };
-}
-
-/** Pixels a metre facing the camera takes at a spot; null behind it. */
-function metreAt(
-  stage: IslesStageHandle,
-  { x, y, z }: Pick<IslesRect, "x" | "y" | "z">,
-) {
-  const at = stage.project(x, y, z);
-  const over = stage.project(x, y + 0.5, z);
-  const pose = stage.view;
-  if (!at.front || !over.front || !pose) return null;
-  // Half a metre straight up, seen at the camera's angle.
-  return (
-    Math.hypot(over.x - at.x, over.y - at.y) /
-    (0.5 * Math.max(0.2, Math.cos(pose.elevation)))
-  );
-}
-
-/**
  * Zoomed out until a metre takes less than this, in pixels, a campus shows
  * its signs alone: its smaller plates would cover each other.
  */
@@ -115,49 +81,9 @@ const CAMPUS_SIGNS_ONLY = 26;
 
 const campusFar = (stage: IslesStageHandle, { campus }: IslesCampusPlace) => {
   const { x, z } = campus.opening.base;
-  return (metreAt(stage, { x, y: 0, z }) ?? Infinity) < CAMPUS_SIGNS_ONLY;
+  const at = stage.project(x, 0, z);
+  return at.front && at.metre < CAMPUS_SIGNS_ONLY;
 };
-
-/** The box of a rectangle that turns to the camera, its size at its middle. */
-function facingBox(stage: IslesStageHandle, rect: IslesRect) {
-  const at = stage.project(rect.x, rect.y, rect.z);
-  const metre = metreAt(stage, rect);
-  if (!metre) return null;
-  const width = rect.w * metre;
-  const height = rect.h * metre;
-  return { left: at.x - width / 2, top: at.y - height / 2, width, height };
-}
-
-/** A rectangle's box on the stage, in CSS pixels; null when behind the camera. */
-function screenBox(stage: IslesStageHandle, rect: IslesRect) {
-  if (rect.facing) return facingBox(stage, rect);
-  // Its width runs across the way it faces.
-  const turn = rect.turn ?? 0;
-  const across = { x: Math.cos(turn), z: -Math.sin(turn) };
-  const corners = [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ].map(([sx, sy]) =>
-    stage.project(
-      rect.x + (sx! * rect.w * across.x) / 2,
-      rect.y + (sy! * rect.h) / 2,
-      rect.z + (sx! * rect.w * across.z) / 2,
-    ),
-  );
-  if (corners.some((corner) => !corner.front)) return null;
-  const xs = corners.map((corner) => corner.x);
-  const ys = corners.map((corner) => corner.y);
-  const left = Math.min(...xs);
-  const top = Math.min(...ys);
-  return {
-    left,
-    top,
-    width: Math.max(...xs) - left,
-    height: Math.max(...ys) - top,
-  };
-}
 
 /**
  * A phone's free band over the stage: under the place's path and search,
@@ -302,7 +228,7 @@ export function IslesInPlaceStage({
   const card = open.card
     ? controls.find((control) => control.id === open.card)
     : undefined;
-  const cardBox = card ? screenBox(stage, card.rect) : null;
+  const cardBox = card ? islesPlateBox(stage, card.rect) : null;
   return (
     <div
       className="isles-in-place place-world"
@@ -314,7 +240,7 @@ export function IslesInPlaceStage({
       <div className="isles-in-place-dim" aria-hidden="true" />
       <div className="isles-in-place-controls">
         {place.labels?.(open.level, open.target).map((label) => {
-          const box = label.dock ? null : screenBox(stage, label.rect);
+          const box = label.dock ? null : islesPlateBox(stage, label.rect);
           if (!label.dock && !box) return null;
           return (
             <div
@@ -341,9 +267,9 @@ export function IslesInPlaceStage({
         })}
         {controls.map((control) => {
           if (control.pinned) return null;
-          const rect = screenBox(stage, control.rect);
+          const rect = islesPlateBox(stage, control.rect);
           if (!rect) return null;
-          const box = targetBox(rect);
+          const box = islesTargetBox(rect);
           return (
             <button
               key={control.id}

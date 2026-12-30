@@ -9,6 +9,7 @@ import type { AgentProfile } from "../../../../shared/agentProfile";
 import { layoutIslands } from "../spatial/islands";
 import { townLookFor } from "../spatial/look";
 import type { WorldObject } from "../worldObject";
+import { overlapping } from "./islesCampus.fixture";
 import { islesCampusBase } from "./islesCampus";
 import {
   type IslesUniversityFacts,
@@ -135,6 +136,15 @@ test("a phone shows each school's plaque and state, and none of its rooms", () =
   expect(
     place(true, true).labels!(1, null).some((one) => one.id === "stale:claude"),
   ).toBe(true);
+});
+
+test("no name or button lies over another as drawn, on any screen", () => {
+  const agents = ["Ada", "Lin", "Kay", "Joan"].map((name) =>
+    profile(name, "claude"),
+  );
+  for (const phone of [false, true])
+    for (const stale of [false, true])
+      expect(overlapping(place(stale, phone, agents), 1, phone)).toEqual([]);
 });
 
 test("a school's rooms say what they hold, and name its agents, once it is framed", () => {

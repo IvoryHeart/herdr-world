@@ -124,7 +124,7 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
       setDelivery: (drawing: IslesDeliveryDrawing) => drawings.push(drawing),
       setCampuses: (drawn: readonly { opening: { key: string } }[]) =>
         campuses.push(drawn.map((one) => one.opening.key)),
-      project: () => ({ x: 720, y: 450, front: true }),
+      project: () => ({ x: 720, y: 450, front: true, metre: 40 }),
       truckAt: () => null,
     };
     const handle = new Proxy(known, {

@@ -237,8 +237,10 @@ export function useWarehouseInPlace({
       if (docked) driver.showCard(DOCK);
     }
     // Up to the merged days, the docked pull request stays open beside
-    // them, as the prototype keeps its card.
-    if (level === 2 && was === 1 && docked) driver.showCard(DOCK);
+    // them, as the prototype keeps its card. A phone's card would lie over
+    // the days of a yard on the same floor: it stays closed there.
+    if (level === 2 && was === 1 && docked && !(phone && fit.oneFloor))
+      driver.showCard(DOCK);
   }, [driver, level, docked]);
 
   const page = (key: string) => pages[key] ?? 0;
@@ -487,6 +489,8 @@ export function useWarehouseInPlace({
 
     const level2 = (): WarehouseControl[] => {
       const controls: WarehouseControl[] = [];
+      // A phone's week side by side: the title under it says merged.
+      const narrow = phone && fit.oneFloor;
       days.forEach((entry, index) => {
         controls.push({
           id: `day:${entry.day}`,
@@ -494,9 +498,15 @@ export function useWarehouseInPlace({
           spot: { at: "day", index },
           look: firstDay + index === openIndex ? "day-open" : "day",
           content: (
-            <span className="town-warehouse-in town-warehouse-in-day">
+            <span
+              className="town-warehouse-in town-warehouse-in-day"
+              data-narrow={narrow || undefined}
+            >
               <b>{(phone ? SHORT_DAY : DAY).format(entry.day)}</b>
-              <span>{entry.items.length} merged</span>
+              <span>
+                {entry.items.length}
+                {narrow ? "" : " merged"}
+              </span>
             </span>
           ),
           run: () => {

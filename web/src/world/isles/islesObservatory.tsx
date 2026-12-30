@@ -639,10 +639,10 @@ export function islesObservatoryPlace(
       // Over its dial, at the pad's back.
       rect: plate(
         pad.x,
-        phone ? 0.55 : 0.7,
+        phone ? 0.55 : 1.1,
         pad.z - pad.d / 2,
         pad.w + (phone ? -0.1 : 0.12),
-        phone ? 0.6 : 1.4,
+        phone ? 0.6 : 1.3,
       ),
       card,
       content: (
@@ -735,15 +735,12 @@ export function islesObservatoryPlace(
     days(window).forEach((d, i) => {
       // Too narrow a part day (the read's first hours) goes unnamed.
       if (d.until - d.from < 4 * 3_600_000) return;
+      const [from, until] = [xAt(window, d.from), xAt(window, d.until)];
       secondLabels.push({
         id: `day:${i}`,
         look: "obs-sky",
-        rect: chart(
-          (xAt(window, d.from) + xAt(window, d.until)) / 2,
-          1.3,
-          2.0,
-          0.3,
-        ),
+        // As wide as its day: the read's first and last are part days.
+        rect: chart((from + until) / 2, 1.3, Math.min(2, until - from), 0.3),
         content: <span>{(phone ? dayLetter : day).format(d.from)}</span>,
       });
     });
@@ -755,7 +752,7 @@ export function islesObservatoryPlace(
     const byPr = new Map<number, IslesObservatoryRun[]>();
     // A tag's room, with its padding, in the chart's units; the ground's
     // tilt takes a fifth of a row.
-    const [tagW, tagH] = phone ? [6.2, 1.6] : [2.8, 0.7];
+    const [tagW, tagH] = phone ? [6.2, 1.8] : [2.8, 0.85];
     const tags: { x: number; y: number }[] = [];
     for (const run of starsOf(facts))
       if (run.pr !== null) byPr.set(run.pr, [...(byPr.get(run.pr) ?? []), run]);

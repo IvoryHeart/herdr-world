@@ -290,7 +290,7 @@ export function islesSkyBoard(options: {
   const { by, phone, top, at } = options;
   // A phone's 44 px targets need its rows wider and further apart.
   // A phone's title stands in a row of its own, over the layouts.
-  const row = phone ? 2.4 : 0.95;
+  const row = phone ? 2.4 : 1.65;
   const one = top - (phone ? 3.0 : 0.62);
   const two = one - row;
   const bottom = two - (phone ? 1.3 : 0.5);
@@ -335,7 +335,7 @@ export function islesSkyBoard(options: {
       ),
     });
   });
-  const layoutX = phone ? [-7.5, -2.5, 2.5, 7.5] : [-2.3, -0.2, 2, 4.1];
+  const layoutX = phone ? [-7.5, -2.5, 2.5, 7.5] : [-1.3, 0.8, 3, 5.1];
   const controls: IslesInPlaceControl[] = LAYOUTS.map(([key, name], n) => ({
     id: `stars:${key}`,
     label: `Stars by ${name.toLowerCase()}`,

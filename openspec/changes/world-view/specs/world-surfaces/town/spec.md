@@ -623,6 +623,7 @@ cover another.
 
 - **WHEN** the user opens the Warehouse
 - **THEN** a bay per state holds its pull requests, Merged this week stands in the yard, and the town's own trucks, lanes and checkers are not drawn under it
+- **AND** on a phone, going to Merged this week shows its days with no card open over them
 
 #### Scenario: Observatory
 

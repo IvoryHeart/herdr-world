@@ -19,6 +19,7 @@ import {
   islesLayoutBox,
   islesPlacePose,
   islesPoseInBand,
+  islesProject,
   islesReadableDistance,
   islesWorldPose,
   panIslesPose,
@@ -227,17 +228,18 @@ export abstract class IslesStageCamera {
     return this.pose;
   }
 
-  /** Where a spot of the layout is drawn on the stage, in CSS pixels from its top left, and whether it is in front of the camera. */
+  /**
+   * Where a spot of the layout is drawn on the stage, in CSS pixels from its
+   * top left, whether it is in front of the camera, and how many pixels a
+   * metre facing the camera takes there.
+   */
   project(x: number, y: number, z: number) {
     const at = shownAt({ x, z });
-    const point = this.projected.set(at.x, y, at.z).project(this.camera);
-    const width = this.container?.clientWidth ?? 0;
-    const height = this.container?.clientHeight ?? 0;
-    return {
-      x: ((point.x + 1) / 2) * width,
-      y: ((1 - point.y) / 2) * height,
-      front: point.z > -1 && point.z < 1,
-    };
+    return islesProject(
+      this.camera,
+      this.projected.set(at.x, y, at.z),
+      this.size,
+    );
   }
 
   /** The stage's size in CSS pixels. */

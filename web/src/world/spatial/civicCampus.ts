@@ -97,7 +97,7 @@ export function observatoryCampus(
 
 /** A crate's row on a bay's floor, and a bay: its width, and room at its back. */
 const CRATE = {
-  desk: { bay: 2.3, gap: 0.2, row: 0.72, back: 0.75 },
+  desk: { bay: 2.3, gap: 0.2, row: 0.79, back: 0.75 },
   phone: { bay: 5.7, gap: 1.15, row: 1.05, back: 0.8 },
 } as const;
 /** Merged days a week's trucks stand for. */
@@ -200,7 +200,7 @@ const WING = {
     w: 2.72,
     across: 2,
     shelves: 1,
-    shelf: 0.68,
+    shelf: 0.74,
     gap: { x: 0.26, z: 1.4 },
   },
 } as const;
@@ -292,7 +292,7 @@ export const APARTMENT_ROWS = 2;
 /** @internal Older days a page of the directory shows. */
 export const APARTMENT_OLDER = 6;
 const FLATS = {
-  desk: { w: 1.36, row: 1.95, lobby: 7.4, older: 3 },
+  desk: { w: 1.36, row: 2.22, lobby: 7.4, older: 3 },
   phone: { w: 1.8, row: 2, lobby: 5.7, older: 1 },
 } as const;
 /** Before a room's first row: its back wall and the name over it. */

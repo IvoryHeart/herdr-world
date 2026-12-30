@@ -231,9 +231,9 @@ export function islesWarehousePlace(
   const { opening, plate } = islesCampusPlates(building, plan);
   const { floor, lane, yard } = plan;
   const left = -floor.w / 2;
-  const tall = phone ? 0.92 : 0.58;
+  const tall = phone ? 0.92 : 0.53;
   /** A phone's rows of controls on the lane, a finger apart. */
-  const laneRow = (n: number) => lane.z - lane.d / 2 + 0.75 + n * 1.05;
+  const laneRow = (n: number) => lane.z - lane.d / 2 + 0.72 + n * 1.1;
   const crateAt = (bay: number, key: string) =>
     plan.crate(bay, lines.get(key) ?? 0);
   const spotOf = (spot: WarehouseSpot) => {
@@ -272,7 +272,7 @@ export function islesWarehousePlace(
       case "sign":
         return phone
           ? plate(0, 0.1, laneRow(0), 5.6, 0.8)
-          : plate(left + 1.55 + spot.storey * 3, 0.1, lane.z, 2.8, 0.44);
+          : plate(left + 2 + spot.storey * 3.1, 0.1, lane.z, 3.05, 0.44);
       case "floors":
         return phone
           ? plate(0, 0.1, laneRow(1), 5.6, 0.9)
@@ -282,7 +282,7 @@ export function islesWarehousePlace(
       case "up":
         return phone
           ? plate(1.45, 0.1, laneRow(2), 2.7, 0.9)
-          : plate(-left - 3.75, 0.1, lane.z, 2.75, 0.44);
+          : plate(-left - 3.68, 0.1, lane.z, 2.6, 0.44);
       case "floorNote":
         return plate(0, 0.3, floor.z, phone ? 5.5 : 6.5, 0.6);
       case "board":
@@ -307,7 +307,7 @@ export function islesWarehousePlace(
       }
       case "upperTitle":
         return phone
-          ? plate(0, 0.1, plan.line(0), 5.6, 0.8)
+          ? plate(0, 0.1, plan.line(0), 5.6, 0.7)
           : plate(left + 1.6, 0.1, plan.line(0.4), 2.7, 0.5);
       case "dayRow":
         return plate(

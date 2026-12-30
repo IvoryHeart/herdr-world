@@ -42,7 +42,7 @@ function setup(placeOpen = false, showing: string | null = null) {
       void calls.push([name, ...args].join(" "));
   const stage = {
     size: { width: 100, height: 100 },
-    project: () => ({ x: 10, y: 20, front: true }),
+    project: () => ({ x: 10, y: 20, front: true, metre: 40 }),
     focus: log("focus"),
     focusHouse: log("focusHouse"),
     frameIsland: log("frameIsland"),

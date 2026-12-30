@@ -354,7 +354,7 @@ export function islesLibraryPlace(
             0.08,
             wing.z + z + 0.3,
             w,
-            phone ? 0.5 : 0.52,
+            phone ? 0.45 : 0.52,
           ),
           content: (
             <span data-kind={source.kind}>

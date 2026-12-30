@@ -328,6 +328,26 @@ export function applyIslesPose(
   camera.updateProjectionMatrix();
 }
 
+/**
+ * Where `spot` shows on a screen, in CSS pixels from its top left; whether it
+ * is in front of the camera; and the pixels a metre facing the camera takes
+ * there. `spot` is used up.
+ */
+export function islesProject(
+  { matrixWorldInverse, projectionMatrix }: PerspectiveCamera,
+  spot: Vector3,
+  { width, height }: { width: number; height: number },
+) {
+  const away = -spot.applyMatrix4(matrixWorldInverse).z;
+  const point = spot.applyMatrix4(projectionMatrix);
+  return {
+    x: ((point.x + 1) / 2) * width,
+    y: ((1 - point.y) / 2) * height,
+    front: point.z > -1 && point.z < 1,
+    metre: (projectionMatrix.elements[5]! * height) / 2 / away,
+  };
+}
+
 /** Moves the target by a screen drag of (dx, dy) CSS pixels in a view `height` tall. */
 export function panIslesPose(
   pose: IslesCameraPose,

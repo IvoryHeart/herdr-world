@@ -156,11 +156,7 @@ for (const phone of [false, true])
         // floor or lane it belongs to.
         expect({
           level,
-          over: overlapping(
-            place,
-            [...controls, ...place.labels!(level, null)],
-            phone,
-          ),
+          over: overlapping(place, level, phone),
         }).toEqual({ level, over: [] });
         // The newest day is nearest the gate, each older one no nearer.
         const days = controls

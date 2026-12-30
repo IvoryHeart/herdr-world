@@ -131,7 +131,9 @@ describe("the sky chart's skyline", () => {
       const open = place(phone);
       const controls = open.controls(2, null);
       expect(controls.length).toBeGreaterThan(8);
-      expect(overlapping(open, controls, phone)).toEqual([]);
+      expect(overlapping(open, 2, phone, { backs: ["stars-board"] })).toEqual(
+        [],
+      );
     });
 });
 
@@ -211,7 +213,7 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
         // And none overlaps another control, here or by the gauges.
         for (const level of [1, 2] as const)
           expect(
-            overlapping(place, place.controls(level, null), phone),
+            overlapping(place, level, phone, { backs: ["stars-board"] }),
           ).toEqual([]);
       }
     });
@@ -398,7 +400,9 @@ describe("the sky chart's layouts", () => {
         label.id.startsWith("pr:"),
       );
       expect(tags).toHaveLength(5);
-      expect(overlapping(place, tags, phone)).toEqual([]);
+      expect(overlapping(place, 2, phone, { backs: ["stars-board"] })).toEqual(
+        [],
+      );
     }
   });
 

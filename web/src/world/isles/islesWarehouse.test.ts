@@ -154,7 +154,7 @@ for (const phone of [false, true]) {
     const controls = place.controls(1, null);
     const rows = controls.filter(({ id }) => id.startsWith("row:"));
     expect(rows.length).toBeGreaterThan(5);
-    expect(overlapping(place, controls, phone)).toEqual([]);
+    expect(overlapping(place, 1, phone)).toEqual([]);
     // A bay's crates in one column under its name, nearer the gate than it.
     const heads = place.labels!(1, null).filter(({ id }) =>
       id.startsWith(phone ? "lane:" : "head:"),
@@ -190,9 +190,7 @@ for (const phone of [false, true]) {
             Math.abs(at.z) <= grown.d / 2 + EPS,
         }).toEqual({ id, on: true });
       }
-      expect(overlapping(place, place.controls(level, null), phone)).toEqual(
-        [],
-      );
+      expect(overlapping(place, level, phone)).toEqual([]);
       // The filter board docks under the path, off the bays; nothing else
       // docks.
       expect(
