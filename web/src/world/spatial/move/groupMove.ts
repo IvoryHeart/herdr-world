@@ -16,7 +16,7 @@ import { townMoveResult, type TownMoveOutcome } from "./townMoves";
 type Model = Pick<TownDropModel, "rooms" | "desks" | "agents" | "agentSeats">;
 
 /** An agent as the group was made: a later one in its place is not it. */
-export type GroupMember = {
+type GroupMember = {
   key: string;
   label: string;
   /** Its connection, runtime generation and terminal. */

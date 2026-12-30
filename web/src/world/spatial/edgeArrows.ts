@@ -51,7 +51,7 @@ export type EdgeArrow = {
   compass: EdgeCompass;
 };
 
-export type EdgeCompass =
+type EdgeCompass =
   | "east"
   | "south-east"
   | "south"
@@ -62,14 +62,14 @@ export type EdgeCompass =
   | "north-east";
 
 /** Most urgent first, as Needs you orders them. */
-export const EDGE_MARKS: readonly EdgeMark[] = ["needs", "asks", "done"];
+const EDGE_MARKS: readonly EdgeMark[] = ["needs", "asks", "done"];
 
-/** Screen pixels between an arrow's centre and the view's edge. */
+/** Screen pixels between an arrow's centre and the view's edge. @internal */
 export const EDGE_MARGIN = 26;
-/** Arrows closer than this along the edge point the same way: one arrow. */
+/** Arrows closer than this along the edge point the same way: one arrow. @internal */
 export const EDGE_MERGE = 48;
 /** Arrows to the same building within this distance merge too. */
-export const EDGE_MERGE_BUILDING = 160;
+const EDGE_MERGE_BUILDING = 160;
 
 const COMPASS: readonly EdgeCompass[] = [
   "east",
@@ -82,6 +82,7 @@ const COMPASS: readonly EdgeCompass[] = [
   "north-east",
 ];
 
+/** The way an arrow points, in words. @internal */
 export function edgeCompass(angle: number): EdgeCompass {
   const step = Math.round(angle / (Math.PI / 4));
   return COMPASS[((step % 8) + 8) % 8]!;

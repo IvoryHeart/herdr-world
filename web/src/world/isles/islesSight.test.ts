@@ -8,7 +8,8 @@ import {
   islesGhosts,
   islesShapePick,
 } from "./islesSight";
-import { islesDeskSolids, type IslesTarget } from "./islesTargets";
+import { islesDeskSolids } from "./islesShapes";
+import type { IslesTarget } from "./islesTargets";
 
 /** Two houses in a row: `front` stands 4 m nearer the street (+z). */
 const box = (x: number, z: number, top = 3) =>

@@ -64,6 +64,8 @@ const TAP_SLOP = 5;
 /**
  * A figure drawn smaller than this, in CSS pixels, is not picked up unless it
  * is selected: zoomed out, a drag across a crowd means the map.
+ *
+ * @internal
  */
 export const ISLES_GRAB_PX = 24;
 /** How long a finger rests on a figure before it lifts, as in Town. */

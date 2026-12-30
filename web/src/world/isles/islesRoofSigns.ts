@@ -25,7 +25,7 @@ import {
  */
 
 /** A flat rectangle on a roof: its middle, its tilt towards the street and its turn. */
-export type IslesRoofFace = {
+type IslesRoofFace = {
   x: number;
   y: number;
   z: number;
@@ -86,7 +86,7 @@ function gable(d: number) {
   };
 }
 
-/** The top of a room's roof, in metres above the sea. */
+/** The top of a room's roof, in metres above the sea. @internal */
 export function islesRoofTop(plot: IslandPlot) {
   if (plot.kind === "tower")
     return ISLES_FLOOR + plot.floors * TOWER_STOREY + 0.3;

@@ -11,7 +11,8 @@ import {
 } from "./islesCutaway";
 import { ISLES_GHOSTS } from "./islesOpen";
 import { islesSolidSpan } from "./islesSolids";
-import type { IslesShape, IslesTarget } from "./islesTargets";
+import type { IslesShape } from "./islesShapes";
+import type { IslesTarget } from "./islesTargets";
 
 /**
  * What the pointer means and what stands in its way (world-view design

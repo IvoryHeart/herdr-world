@@ -7,6 +7,11 @@
  * One search all read this one list, so they never disagree.
  */
 
+import {
+  islesBodyShape,
+  islesDeskSolids,
+  type IslesShape,
+} from "./islesShapes";
 import type { PullRequestBay } from "../../../../shared/worldSources";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import {
@@ -47,7 +52,6 @@ import {
   ISLES_FLOOR,
   TOWER_STOREY,
   type IslesBeach,
-  ISLES_DESK_HALF,
   receptionSpot,
   TOWER_DEPTH,
   towerHeight,
@@ -68,77 +72,6 @@ export type IslesTargetKind =
   | "stop"
   /** A program that runs by itself (islesRobots.ts): never an agent, so it carries no `agent`. */
   | "robot";
-
-/** A box in world metres: what a press on the stage lands on (islesSight.ts). */
-export type IslesShape = {
-  x0: number;
-  y0: number;
-  z0: number;
-  x1: number;
-  y1: number;
-  z1: number;
-};
-
-/**
- * A figure's box, and its desk's when it sits at one: the desk stands
- * before its chair, away from the street, as the agent faces its screen
- * (islesPlaces.ts `deskSpot`, ISLES_SEAT_FACE).
- */
-function bodyShape(
-  at: { x: number; y: number; z: number },
-  desk: boolean,
-  /** Its own stretch of a desk it shares (islesActors.ts `span`). */
-  span?: { x0: number; x1: number },
-): IslesShape {
-  const half = desk ? ISLES_DESK_HALF : 0.3;
-  return {
-    x0: span?.x0 ?? at.x - half,
-    y0: at.y,
-    // Seated: its desk's back edge 0.56 m behind the chair, its chair's
-    // back 0.13 m in front (islesHouses.ts), clear of the row behind.
-    z0: at.z - (desk ? 0.6 : 0.3),
-    x1: span?.x1 ?? at.x + half,
-    y1: at.y + 1.1,
-    z1: at.z + (desk ? 0.25 : 0.3),
-  };
-}
-
-/**
- * What a desk's box really holds (islesHouses.ts `deskParts`): the desk and
- * its chair, the screen on its stand, and whoever sits there. The rest is
- * air, through which the desk or agent behind is seen.
- */
-export function islesDeskSolids(
-  { x0, y0, z0, x1, z1 }: IslesShape,
-  seated: boolean,
-): IslesShape[] {
-  const x = (x0 + x1) / 2;
-  const chair = z1 - 0.25;
-  const screen = Math.min(0.32, (x1 - x0) / 2);
-  return [
-    { x0, y0, z0, x1, y1: y0 + 0.36, z1 },
-    {
-      x0: x - screen,
-      y0: y0 + 0.36,
-      z0: chair - 0.5,
-      x1: x + screen,
-      y1: y0 + 0.87,
-      z1: chair - 0.42,
-    },
-    ...(seated
-      ? [
-          {
-            x0: x - 0.22,
-            y0,
-            z0: chair - 0.24,
-            x1: x + 0.22,
-            y1: y0 + 1,
-            z1: chair + 0.24,
-          },
-        ]
-      : []),
-  ];
-}
 
 export type IslesTarget = {
   /** Unique: `<kind>:<island, room, agent or place key>`. */
@@ -672,7 +605,7 @@ export function islesTargets(input: {
         const end = deskSpot(plot, last, tabs).seat;
         // A tower tab's desk its panes share (port-66): at its middle.
         const spot = { ...one, x: head.desk?.x ?? (one.x + end.x) / 2 };
-        const shape = bodyShape(
+        const shape = islesBodyShape(
           { x: island.x + spot.x, y: spot.y, z: island.z + spot.z },
           true,
         );
@@ -715,7 +648,7 @@ export function islesTargets(input: {
             : "right"
           : undefined;
       const sits = figure.agent.place.kind === "desk";
-      const shape = bodyShape(figure.spot, sits, figure.span);
+      const shape = islesBodyShape(figure.spot, sits, figure.span);
       islands.push({
         key: `agent:${figure.agent.key}`,
         kind: "agent",
