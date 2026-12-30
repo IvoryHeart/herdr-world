@@ -18,6 +18,7 @@ import {
   unitComparisonPasses,
 } from "./ci-unit-comparison";
 import type { ValidationSelection } from "./validation-scope";
+import { webBrowserSuites } from "./world-browser-suites";
 
 function junit(cases: Array<{ name: string; status?: "fail" | "skip" }>) {
   return `<testsuites tests="${cases.length}" failures="${cases.filter((item) => item.status === "fail").length}">${cases.map(({ name, status }) => `<testsuite file="scripts/example.test.ts" time="1"><testcase name="${name}" file="scripts/example.test.ts">${status === "fail" ? "<failure/>" : status === "skip" ? "<skipped/>" : ""}</testcase></testsuite>`).join("")}</testsuites>`;
@@ -294,10 +295,14 @@ test.each([
         join(root, "scripts/real-ci-tests.ts"),
       );
       writeFileSync(join(root, "scripts/ci-tests.ts"), ciTestsStandIn);
-      writeFileSync(
-        join(root, "scripts/pages-film.quick.browser.test.ts"),
-        readFileSync(join(import.meta.dir, "pages-film.quick.browser.test.ts")),
-      );
+      // The real unit runner validates the full browser inventory too.
+      for (const file of webBrowserSuites.filter((file) =>
+        file.startsWith("scripts/"),
+      ))
+        writeFileSync(
+          join(root, file),
+          readFileSync(join(import.meta.dir, "..", file)),
+        );
       for (const name of ["web", "server"])
         symlinkSync(join(import.meta.dir, "..", name), join(root, name));
       writeFileSync(
