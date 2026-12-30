@@ -1,7 +1,10 @@
 name: Maintain dependency PRs
 
+# GitHub refuses pull_request_target on public repositories by default.
+# Dependabot-triggered pull_request runs get a read-only token unless the
+# workflow asks for more, which only the publish job does.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:

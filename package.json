@@ -109,7 +109,8 @@
     "security:check": "bun scripts/dependency-security.ts",
     "check:dead": "bun scripts/check-dead.ts",
     "check:world-reads": "bun scripts/check-world-reads.ts",
-    "check:harness-names": "bun scripts/check-harness-names.ts"
+    "check:harness-names": "bun scripts/check-harness-names.ts",
+    "check:workflows": "bun scripts/check-workflows.ts"
   },
   "devDependencies": {
     "@babel/parser": "^8.1.9",
