@@ -32,6 +32,7 @@ import { islesBeaches } from "./islesPlaces";
 import { islesBehind, islesBuildings } from "./islesSight";
 import { IslesStageRoom } from "./islesStageRoom";
 import { type IslesTarget, islesSeatsAt, islesTargets } from "./islesTargets";
+import { createIslesGlow } from "./islesGlow";
 import { islesOfficePlace } from "./useIslesOffices";
 
 const WIDTH = 1440;
@@ -54,7 +55,7 @@ function openOffice(
   const place = islesOfficePlace(island, plot, undefined, false, "office");
   const { opening } = place.campus;
   const material = new MeshBasicMaterial();
-  const stage = new IslesStageRoom(material, material);
+  const stage = new IslesStageRoom(material, createIslesGlow());
   stage.set([place.campus]);
   stage.move([opening]);
   setMakeRoom(stage.rules(layout, []).now);

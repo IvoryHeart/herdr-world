@@ -1320,17 +1320,18 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
 
   test("with a place open, a search result steps out of the place before the camera flies", async () => {
     const view = await mount();
+    const island = view.layout.islands[0]!;
     const result = {
-      kind: "agent",
-      id: first.key,
-      nodeId: first.nodeId,
-      label: first.displayLabel,
+      kind: "island",
+      id: island.key,
+      nodeId: island.key,
+      label: island.label,
     } as never;
     // Control: with no place open the result flies, and nothing closes.
     view.stage.flights.length = 0;
     await act(async () => worldFinder.choose("world", "a", result));
     await settle();
-    expect(view.stage.flights.some((f) => f.startsWith("focus"))).toBe(true);
+    expect(view.stage.flights.some((f) => f.startsWith("island"))).toBe(true);
     expect(view.stage.flights).not.toContain("place none");
     worldFinder.end("world");
     await view.press(
@@ -1343,10 +1344,90 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await act(async () => worldFinder.choose("world", "b", result));
     await settle();
     const closed = view.stage.flights.indexOf("place none");
-    const flown = view.stage.flights.findIndex((f) => f.startsWith("focus"));
+    const flown = view.stage.flights.findIndex((f) => f.startsWith("island"));
     expect(closed).toBeGreaterThanOrEqual(0);
     expect(flown).toBeGreaterThan(closed);
     worldFinder.end("world");
+    await view.unmount();
+  });
+
+  test("search and the list bring an agent in its room into view: a closed room opens for it, the room it sits in stays open and framed", async () => {
+    const view = await mount();
+    const flights = view.stage.flights;
+    const [, second] = agents.filter(
+      (agent) => agent.roomKey === first.roomKey,
+    );
+    const other = agents.find((agent) => agent.roomKey !== first.roomKey)!;
+    const find = async (query: string, agent: typeof first) => {
+      flights.length = 0;
+      await act(async () =>
+        worldFinder.choose("world", query, {
+          kind: "agent",
+          id: agent.key,
+          nodeId: agent.nodeId,
+          label: agent.displayLabel,
+        } as never),
+      );
+      await settle();
+      worldFinder.end("world");
+    };
+    const list = async (agent: typeof first) => {
+      flights.length = 0;
+      await act(async () =>
+        view.entry(`agent:${agent.key}`)!.focus({ preventScroll: true }),
+      );
+      await settle();
+    };
+    const current = (agent: typeof first) =>
+      view.entry(`agent:${agent.key}`)?.getAttribute("aria-current");
+    // From the town, its room opens instead of a flight over its roof.
+    await find("a", first);
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    expect(flights).toEqual([`campus ${first.roomKey}`]);
+    expect(current(first)).toBe("true");
+    // Another agent there, searched or stepped to: nothing moves.
+    await find("b", second!);
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    expect(flights).toEqual([]);
+    expect(current(second!)).toBe("true");
+    await list(first);
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    expect(flights).toEqual([]);
+    expect(current(first)).toBe("true");
+    // One in the next room, from the list: that room opens instead.
+    await list(other);
+    expect(openPlace.get()?.key).toBe(other.roomKey);
+    expect(flights).toEqual([`campus ${other.roomKey}`]);
+    // Stepped to a house, the room closes and the keyboard keeps its place;
+    // so it does when Escape closes a room from another entry than opened it.
+    const resting = view.entry(`house:${first.roomKey}`)!;
+    await act(async () => resting.focus({ preventScroll: true }));
+    await settle();
+    expect(openPlace.get()).toBeNull();
+    expect(document.activeElement).toBe(resting);
+    await list(first);
+    await list(second!);
+    await view.key(view.entry(`agent:${second!.key}`)!, "Escape");
+    expect(openPlace.get()).toBeNull();
+    expect(document.activeElement).toBe(view.entry(`agent:${second!.key}`));
+    // Opened from the list, a building gives the keyboard back to its entry
+    // as it closes, and the camera goes back, not to the entry.
+    const university = view.entry("place:university")!;
+    await act(async () => university.focus({ preventScroll: true }));
+    await view.press(university);
+    expect(openPlace.get()?.key).toBe("university");
+    await act(async () => university.blur());
+    flights.length = 0;
+    await view.key(document.body, "Escape");
+    expect(openPlace.get()).toBeNull();
+    expect(document.activeElement).toBe(university);
+    expect(flights.filter((one) => one.startsWith("focus"))).toEqual([]);
+    // With a building open, that closes and the room opens.
+    await view.press(view.entry("place:university"));
+    expect(openPlace.get()?.key).toBe("university");
+    await find("c", first);
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    await view.key(document.body, "Escape");
     await view.unmount();
   });
 

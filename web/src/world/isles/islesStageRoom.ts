@@ -1,4 +1,3 @@
-import type { Material } from "three";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import {
   type RoomOpening,
@@ -6,7 +5,12 @@ import {
   roomGround,
 } from "../spatial/makeRoom";
 import type { islesDeskLights, PlacedFigure } from "./islesActors";
-import { type IslesCampusDrawing, IslesCampusMeshes } from "./islesCampus";
+import {
+  type IslesCampusDrawing,
+  type IslesCampusGlow,
+  IslesCampusMeshes,
+  type IslesLitMaterial,
+} from "./islesCampus";
 import { islesRoomRule } from "./islesRoomRule";
 
 type Spot = { x: number; z: number };
@@ -28,7 +32,7 @@ export class IslesStageRoom {
   /** Counts the movement's steps, so labels know the world moved. */
   version = 0;
 
-  constructor(lit: Material, glow: Material) {
+  constructor(lit: IslesLitMaterial, glow: IslesCampusGlow) {
     this.campuses = new IslesCampusMeshes(lit, glow);
   }
 

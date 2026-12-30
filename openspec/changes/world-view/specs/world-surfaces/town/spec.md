@@ -534,6 +534,21 @@ exactly.
 - **WHEN** a building is open and the user zooms, pans or turns
 - **THEN** it stays open and the camera's angle over the ground does not change
 
+#### Scenario: Find an agent in its room
+
+- **WHEN** Next, a search or the keyboard's list goes to an agent at its desk
+- **THEN** its room opens, or stays open and framed as it is, and any other open building closes
+
+#### Scenario: Leave an open room by the list
+
+- **WHEN** the keyboard steps from an open room to something outside it, or Escape closes the room
+- **THEN** the room closes and the keyboard stays where it is
+
+#### Scenario: A building open at night or under a lens
+
+- **WHEN** a building stands open as night falls or a lens dims the town
+- **THEN** its lamps light and its walls dim as the town's do
+
 #### Scenario: Press an agent in an open room
 
 - **WHEN** a room is open and the user presses an agent, a desk or the room's "+ New"

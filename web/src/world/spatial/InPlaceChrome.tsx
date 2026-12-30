@@ -113,11 +113,16 @@ export function InPlaceChrome({
   const ref = useRef<HTMLDivElement | null>(null);
   const sheet = useRef<HTMLDivElement | null>(null);
   const element = () => driver.stage;
+  const inside = () => (driver.inside ? driver.inside() : driver.stage);
   const anchors = () => [ref.current];
   const stays = true;
-  useLayer(!!open, () => driver.stepTo(0), { element, anchors, stays });
+  useLayer(!!open, () => driver.stepTo(0), {
+    element: inside,
+    anchors,
+    stays,
+  });
   useLayer(open?.level === 2, () => driver.stepTo(1), {
-    element,
+    element: inside,
     anchors,
     stays,
   });

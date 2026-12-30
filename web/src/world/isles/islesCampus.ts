@@ -7,7 +7,9 @@ import {
   IcosahedronGeometry,
   type Material,
   Mesh,
+  type MeshBasicMaterial,
   MeshDepthMaterial,
+  type MeshStandardMaterial,
   RGBADepthPacking,
   Vector3,
 } from "three";
@@ -16,6 +18,7 @@ import {
   type RoomOpening,
   roomShiftOn,
 } from "../spatial/makeRoom";
+import type { createIslesGlow } from "./islesGlow";
 import { IslesKit } from "./islesKit";
 import { merge, part } from "./islesParts";
 import { ISLES_GROUND } from "./islesPlaces";
@@ -32,6 +35,13 @@ import type { IslandLayout, IslandPlot } from "../spatial/islands";
  *
  * Two draw calls a campus: what the scene lights, and its lamps and glass.
  */
+
+/** What a campus is drawn with: the town's own light, day and night. */
+export type IslesLitMaterial = MeshStandardMaterial | MeshBasicMaterial;
+export type IslesCampusGlow = Pick<
+  ReturnType<typeof createIslesGlow>,
+  "another"
+>;
 
 export type IslesCampusParts = {
   lit: BufferGeometry[];
@@ -305,6 +315,16 @@ transformed.y *= uIslesUnfold.z;
   return material;
 }
 
+/**
+ * A campus's copy of the town's lit material. It shares the colour itself,
+ * so a lens that dims the town dims the campus too.
+ */
+function litLike(town: IslesLitMaterial) {
+  const own = town.clone();
+  own.color = town.color;
+  return own;
+}
+
 /** One campus's meshes. */
 class CampusSlot {
   readonly group = new Group();
@@ -316,9 +336,9 @@ class CampusSlot {
   private built = "";
   drawing: IslesCampusDrawing | null = null;
 
-  constructor(lit: Material, glow: Material) {
-    this.lit = new Mesh(undefined, unfolding(lit.clone(), this.uniforms));
-    this.glow = new Mesh(undefined, unfolding(glow.clone(), this.uniforms));
+  constructor(lit: IslesLitMaterial, glow: IslesCampusGlow) {
+    this.lit = new Mesh(undefined, unfolding(litLike(lit), this.uniforms));
+    this.glow = new Mesh(undefined, unfolding(glow.another(), this.uniforms));
     this.lit.name = "isles-campus";
     this.glow.name = "isles-campus-glow";
     this.lit.castShadow = this.lit.receiveShadow = true;
@@ -380,7 +400,7 @@ export class IslesCampusMeshes {
   readonly group = new Group();
   private readonly slots: CampusSlot[];
 
-  constructor(lit: Material, glow: Material) {
+  constructor(lit: IslesLitMaterial, glow: IslesCampusGlow) {
     this.group.name = "isles-campuses";
     this.slots = Array.from(
       { length: ROOM_OPENINGS },

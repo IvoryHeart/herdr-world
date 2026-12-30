@@ -1,8 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
-import { MeshBasicMaterial, Ray, Vector3 } from "three";
+import {
+  Color,
+  type Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Ray,
+  Vector3,
+} from "three";
 import { setMakeRoom, shownAt, shownFloor } from "../spatial/play/shownAt";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
 import { placeFigures } from "./islesActors";
+import { createIslesGlow } from "./islesGlow";
 import { islesOfficeDrawing } from "./islesOffice";
 import { islesBeaches } from "./islesPlaces";
 import { islesBuildings, islesShapePick } from "./islesSight";
@@ -36,7 +44,7 @@ function town() {
   });
   const plot = island.plots.find((one) => one.kind === "tower")!;
   const material = new MeshBasicMaterial();
-  const room = new IslesStageRoom(material, material);
+  const room = new IslesStageRoom(material, createIslesGlow());
   const drawing = islesOfficeDrawing(island, plot, undefined);
   room.set([drawing]);
   const down = (at: { x: number; z: number }) =>
@@ -95,4 +103,42 @@ test("while a building moves, a camera is sent to where things will be; closing,
   // Closed, all stands where the layout has it.
   room.move([]);
   expect(room.rules(layout, [])).toEqual({ now: null, then: null });
+});
+
+test("a campus's lamps light at night as the town's do, and a lens that dims the town dims it too", () => {
+  const { drawing } = town();
+  const lit = new MeshStandardMaterial();
+  const glow = createIslesGlow();
+  const room = new IslesStageRoom(lit, glow);
+  room.set([drawing]);
+  const drawn = (name: string) => {
+    const mesh = room.campuses.group.getObjectByName(name) as Mesh;
+    return mesh.material as MeshStandardMaterial;
+  };
+  const lamps = drawn("isles-campus-glow");
+  // Made by day, then night falls.
+  glow.night(0);
+  const day = lamps.color.clone();
+  glow.night(1);
+  expect(lamps.color).toEqual(new Color(1.5, 1, 0.55));
+  expect(lamps.color).not.toEqual(day);
+  // Its shader takes the lamps' own light and unfolds, and asks for nothing
+  // the islands' meshes alone carry.
+  const shader = {
+    uniforms: {} as Record<string, unknown>,
+    vertexShader: "#include <project_vertex>",
+    fragmentShader: "#include <color_fragment>",
+  };
+  lamps.onBeforeCompile(shader as never, null as never);
+  expect(shader.fragmentShader).toContain("diffuseColor.rgb = uIslesLamp");
+  expect(shader.uniforms.uIslesLamp).toEqual({ value: glow.lamp });
+  expect(shader.vertexShader).toContain("uIslesUnfold");
+  expect(lamps.customProgramCacheKey()).toBe("isles-glow|isles-unfold");
+  // A lens on, then off.
+  lit.color.setScalar(0.4);
+  expect(drawn("isles-campus").color).toEqual(new Color(0.4, 0.4, 0.4));
+  lit.color.setScalar(1);
+  expect(drawn("isles-campus").color).toEqual(new Color(1, 1, 1));
+  room.dispose();
+  glow.dispose();
 });

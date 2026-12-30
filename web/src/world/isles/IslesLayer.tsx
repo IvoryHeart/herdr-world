@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AgentDeskReads } from "../agentQuests";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
@@ -408,17 +408,36 @@ export function IslesLayer(props: Props) {
     if (stage) islesFlyTo(stage, target);
   };
   const roomOpen = openKey !== null && byKey.has(`house:${openKey}`);
-  /** The keyboard's target: gone to from the list out of an open room, it closes. */
+  /**
+   * Before the camera goes to a target the keyboard, Next or a search found:
+   * whether a room open on its floor shows it already. An agent in its room
+   * opens that room, whose roof would hide it; whatever else is open closes.
+   */
+  const shows = (target: IslesTarget) => {
+    const { plot, kind, agent } = target;
+    if (roomOpen && plot === openKey) return true;
+    const place = scene.agents.find((one) => one.key === agent)?.place.kind;
+    if (kind === "agent" && plot && place === "desk" && places.open(plot))
+      return true;
+    leavePlace();
+    return false;
+  };
+  /** What stood open until this render; focus moves before it is updated. */
+  const wasOpen = useRef(openKey);
+  useEffect(() => {
+    wasOpen.current = openKey;
+  }, [openKey]);
+  /** The keyboard's target; from the list, whether its room shows it. */
   const focus = (key: string | null) => {
+    // A building closing hands the keyboard back to the entry that opened
+    // it: the camera is on its way to where it stood.
+    if (key === focused && openKey === null && wasOpen.current) return true;
+    setFocused(key);
     const target = key ? byKey.get(key) : undefined;
     const listed = document.activeElement?.closest(".isles-tree");
-    if (
-      roomOpen &&
-      target?.plot !== openKey &&
-      (listed || target?.kind === "island")
-    )
-      leavePlace();
-    setFocused(key);
+    return target && (listed || (roomOpen && target.kind === "island"))
+      ? shows(target)
+      : false;
   };
   const [overlayRoot, setOverlayRoot] = useState<HTMLElement | null>(null);
   const aim = useIslesHands({
@@ -472,7 +491,7 @@ export function IslesLayer(props: Props) {
     targets,
     byKey,
     levels,
-    leavePlace,
+    shows,
   });
 
   return (

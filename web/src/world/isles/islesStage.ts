@@ -144,10 +144,7 @@ export class IslesStage extends IslesStageCamera {
     this.glow.material,
   );
   /** The buildings open on one floor, and the room the town makes. */
-  private readonly room = new IslesStageRoom(
-    this.islandMaterial,
-    this.glow.material,
-  );
+  private readonly room = new IslesStageRoom(this.islandMaterial, this.glow);
   private roomPlaced = 0;
   /** What stands on the layout, to place again as the town moves. */
   private standing: {

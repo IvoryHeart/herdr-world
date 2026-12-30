@@ -131,6 +131,13 @@ export class IslesInPlaceController implements InPlaceDriver {
   /** The world part: the overlay over the stage. */
   stage: HTMLElement | null = null;
   chrome: HTMLElement | null = null;
+  /**
+   * The world part here is the whole map, whose list stays beside an open
+   * room: the keyboard keeps its place there when the room closes.
+   */
+  inside() {
+    return this.stage?.querySelector(".isles-in-place") ?? null;
+  }
   private readonly places = new Map<string, IslesAnyPlace>();
   /** The campuses on screen; opening one closes the others as it opens. */
   private campuses: CampusMotion[] = [];

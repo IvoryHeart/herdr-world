@@ -36,7 +36,7 @@ export function useIslesFind({
   byKey,
   setFocused,
   levels,
-  leavePlace,
+  shows,
 }: {
   stage: IslesStageHandle | null;
   /** The World as presented: the Hosts filter's hidden islands are left out. */
@@ -48,7 +48,8 @@ export function useIslesFind({
   byKey: ReadonlyMap<string, IslesTarget>;
   setFocused(key: string | null): void;
   levels: ReturnType<typeof useIslesLevels>;
-  leavePlace(): void;
+  /** Whether an open room shows a target; whatever else is open closes. */
+  shows(target: IslesTarget): boolean;
 }) {
   /* ---------- Next: the next thing that needs you ---------- */
   const cursor = useRef<TownNextCursor>(null);
@@ -79,10 +80,11 @@ export function useIslesFind({
     const item = order[step.index]!;
     const target = item.leaf ? byKey.get(`agent:${item.leaf.id}`) : undefined;
     if (target) {
-      levels.enter();
       setFocused(target.key);
-      leavePlace();
-      stage?.focus(target.x, target.z, target.radius * 4);
+      if (!shows(target)) {
+        levels.enter();
+        stage?.focus(target.x, target.z, target.radius * 4);
+      }
     }
     openNeedsYou(item.key);
     const { preset, platform } = getShortcutSnapshot();
@@ -124,9 +126,9 @@ export function useIslesFind({
     const target = targetOf(chosen.result);
     // Nothing to fly to: open it as selecting does, as Town does.
     if (!target) return void onSelect?.(chosen.result.nodeId);
-    levels.enter(target.key);
     setFocused(target.key);
-    leavePlace();
+    if (shows(target)) return;
+    levels.enter(target.key);
     if (stage) islesFlyTo(stage, target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen]);
