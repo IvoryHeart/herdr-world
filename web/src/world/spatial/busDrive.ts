@@ -40,7 +40,9 @@ const span = (a: TownPoint, b: TownPoint) =>
 
 /**
  * The shortest way along the roads from `from`, as each node's distance and
- * the node it is reached from.
+ * the node it is reached from. The next node is the nearest not yet done,
+ * the lowest index of equals: kept in a heap, so a town's many roads are
+ * not all looked over at every step.
  */
 function shortest(graph: TownRoadGraph, from: number) {
   const n = graph.nodes.length;
@@ -48,18 +50,55 @@ function shortest(graph: TownRoadGraph, from: number) {
   const prev = new Array<number>(n).fill(-1);
   const done = new Array<boolean>(n).fill(false);
   dist[from] = 0;
-  for (;;) {
-    let at = -1;
-    for (let i = 0; i < n; i += 1)
-      if (!done[i] && dist[i]! < Infinity && (at < 0 || dist[i]! < dist[at]!))
-        at = i;
-    if (at < 0) break;
+  // Nodes to visit with the distance they were put in at: one found nearer
+  // is put in again, and its older entry finds it done.
+  const nodes: number[] = [from];
+  const keys: number[] = [0];
+  const before = (key: number, node: number, slot: number) =>
+    key < keys[slot]! || (key === keys[slot]! && node < nodes[slot]!);
+  const put = (slot: number, key: number, node: number) => {
+    keys[slot] = key;
+    nodes[slot] = node;
+  };
+  const push = (key: number, node: number) => {
+    let slot = nodes.length;
+    while (slot > 0) {
+      const up = (slot - 1) >> 1;
+      if (!before(key, node, up)) break;
+      put(slot, keys[up]!, nodes[up]!);
+      slot = up;
+    }
+    put(slot, key, node);
+  };
+  const pop = () => {
+    const top = nodes[0]!;
+    const key = keys.pop()!;
+    const node = nodes.pop()!;
+    const size = nodes.length;
+    if (!size) return top;
+    let slot = 0;
+    for (;;) {
+      let down = 2 * slot + 1;
+      if (down >= size) break;
+      if (down + 1 < size && before(keys[down + 1]!, nodes[down + 1]!, down))
+        down += 1;
+      if (before(key, node, down)) break;
+      put(slot, keys[down]!, nodes[down]!);
+      slot = down;
+    }
+    put(slot, key, node);
+    return top;
+  };
+  while (nodes.length) {
+    const at = pop();
+    if (done[at]) continue;
     done[at] = true;
     for (const to of graph.next[at]!) {
       const d = dist[at]! + span(graph.nodes[at]!, graph.nodes[to]!);
       if (d < dist[to]! - 1e-9) {
         dist[to] = d;
         prev[to] = at;
+        push(d, to);
       }
     }
   }
@@ -92,7 +131,9 @@ export function townBusWay(
       .filter((place) => place.node >= 0),
   ];
   const trees = places.map((place) => shortest(graph, place.node));
-  const reach = (a: number, b: number) => trees[a]!.dist[places[b]!.node]!;
+  // Every way between two places, looked up many times below.
+  const ways = trees.map(({ dist }) => places.map((to) => dist[to.node]!));
+  const reach = (a: number, b: number) => ways[a]![b]!;
   const live = places
     .map((_, i) => i)
     .filter((i) => i > 0 && reach(0, i) < Infinity);
@@ -137,20 +178,39 @@ export function townBusWay(
       left.delete(pick);
       at = pick;
     }
+    // Only the drive from the stretch on is added up again, and only until
+    // it is no shorter: the sums are the whole round's own, in its order.
+    let bestCost = cost(best);
+    const turned = (i: number, j: number, upTo: number) => {
+      let sum = upTo;
+      let from = i > 0 ? best[i - 1]! : 0;
+      for (let k = i; k < best.length; k += 1) {
+        const to = best[k <= j ? i + j - k : k]!;
+        sum += reach(from, to);
+        if (sum >= bestCost - 1e-9) return sum;
+        from = to;
+      }
+      return sum + reach(from, 0);
+    };
     for (let improved = true, rounds = 0; improved && rounds < 20; rounds++) {
       improved = false;
-      for (let i = 0; i < best.length - 1; i += 1)
+      // The drive to the place before the stretch.
+      let upTo = 0;
+      for (let i = 0; i < best.length - 1; i += 1) {
+        if (i > 0) upTo += reach(i > 1 ? best[i - 2]! : 0, best[i - 1]!);
         for (let j = i + 1; j < best.length; j += 1) {
-          const tried = [
-            ...best.slice(0, i),
-            ...best.slice(i, j + 1).reverse(),
-            ...best.slice(j + 1),
-          ];
-          if (cost(tried) < cost(best) - 1e-9) {
-            best = tried;
+          const tried = turned(i, j, upTo);
+          if (tried < bestCost - 1e-9) {
+            best = [
+              ...best.slice(0, i),
+              ...best.slice(i, j + 1).reverse(),
+              ...best.slice(j + 1),
+            ];
+            bestCost = tried;
             improved = true;
           }
         }
+      }
     }
   }
   const legs: TownPoint[][] = [];
