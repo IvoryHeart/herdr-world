@@ -21,7 +21,14 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
   request, shared by every view that shows it; Town's places read
   `world.usage.get` through it in `web/src/world/town/townPlaceUsage.ts`, with no
   cache of their own)
-- `server/src/usage/analytics.ts`
+- `server/src/usage/analytics.ts` (`retainedTotal`: the total's tokens and
+  estimate from the read's retained summary for the scope, so the CLI agrees
+  with Town when detail was clipped; `unpriced_records` on every metric set).
+  Partly priced totals (#1918): `totals.ts` `usageTotal` sums priced rows,
+  `USAGE_UNPRICED_NOTE` in `shared/usagePrices.ts`; Town's `townCostText` and
+  `townShortCost` ("$X+" on folded signs and room rows) in
+  `web/src/world/town/townExpenses.ts`; the cross-view "partly priced usage"
+  case.
 - Prices (#1890): `server/src/usage/price-book.ts` (`UsagePriceBook`: the
   built-in list `prices-builtin.json`, the opt-in daily download kept in
   `usage-prices.json`, your own rates from World setting `usagePriceRates` or
@@ -43,7 +50,8 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
   `web/src/world/usage/usagePrices.test.tsx`.
 - `shared/usageComputers.ts` combines the usage service's deduplicated
   rollups by published host for Town and Board. It sums current readings
-  before rounding and keeps a missing price unknown for the whole computer.
+  before rounding; a computer's estimate sums its priced rows and `unpriced`
+  says some models were left out (change `usage-partial-prices`, #1918).
 - `shared/usageDerived.ts`, `shared/usageDerived.test.ts`: what World derives
   once from the read for every view and the CLI (`usageDerive` in
   `analytics.ts`, before rows are clipped): each limit window's pace

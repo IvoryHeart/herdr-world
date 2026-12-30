@@ -92,6 +92,13 @@ export type TownInPlaceShape = {
    */
   first?: TownBox;
   /**
+   * On a phone, its card's bottom sheet covers the building's foot instead
+   * of shrinking it: the camera keeps the zoom it frames without the sheet,
+   * the building's top in view (the warehouse, whose text fits its boxes
+   * only near that zoom: #1918).
+   */
+  sheetOver?: boolean;
+  /**
    * Where the second level stands when it opens on `target`, if not on the
    * whole building: it grows upward from this box's top edge, as wide as
    * the box (a harbour's walked pier, from its lane's lowest berth row).
@@ -535,4 +542,18 @@ export function townInPlaceScrollDrag(
   const free = track * (1 - thumb.size);
   const to = from + (free > 0 ? (moved / free) * range : 0);
   return Math.min(range, Math.max(0, to));
+}
+
+/**
+ * The camera's keep for an open place over a phone's card sheet `below`
+ * pixels tall: most places stand above the sheet; a place with `sheetOver`
+ * keeps its zoom and lets the sheet cover its foot (#1918).
+ */
+export function townSheetKeep<K extends { bottom: number }>(
+  keep: K,
+  below: number,
+  sheetOver = false,
+): K & { cover?: number } {
+  if (sheetOver) return below > 0 ? { ...keep, cover: below } : keep;
+  return { ...keep, bottom: Math.max(below, keep.bottom) };
 }

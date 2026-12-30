@@ -11,6 +11,8 @@ export interface ConnectionRuntime {
   startTransport(): Promise<void>;
   startBackground(): void | Promise<void>;
   stop(): Promise<void>;
+  /** Rejects when a ready runtime's transport no longer answers. */
+  probe?(): Promise<void>;
 }
 
 export type ConnectionRuntimeContext = {
@@ -201,6 +203,35 @@ export class ConnectionManager<
     entry.retryAt = retryAt;
     this.publish(entry);
     return true;
+  }
+
+  /**
+   * Before an explicit Reconnect: ask a ready runtime whether it still
+   * answers. One that does not (a frozen SSH link, a stopped server) is
+   * replaced under a new generation, reconnecting with the reason, so the
+   * start that follows connects again instead of finding it ready (#1919).
+   */
+  async retireUnanswering(connectionId: ConnectionId): Promise<void> {
+    const entry = this.requireEntry(connectionId);
+    const runtime = entry.runtime;
+    if (entry.state !== "ready" || !runtime?.probe) return;
+    const generation = entry.generation;
+    try {
+      await runtime.probe();
+      return;
+    } catch (error) {
+      if (
+        entry.state !== "ready" ||
+        !this.isCurrent(entry, generation, runtime)
+      )
+        return;
+      entry.generation += 1;
+      entry.state = "reconnecting";
+      entry.error = { message: sanitizeConnectionError(error) };
+      entry.retryAt = undefined;
+      this.publish(entry);
+    }
+    await this.retireFailedRuntime(connectionId);
   }
 
   retireFailedRuntime(connectionId: ConnectionId): Promise<void> {

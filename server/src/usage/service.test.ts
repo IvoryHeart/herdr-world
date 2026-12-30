@@ -1030,7 +1030,13 @@ test("busy multi-host windows keep all collected totals beyond the detail budget
     expect(snapshot.unattributed.total_tokens).toBe(
       snapshot.total.total_tokens - 40,
     );
-    expect(snapshot.total.estimated_cost_usd).toBeNull();
+    // Some rows are unpriced: the total is the priced rows' subtotal and
+    // counts the unpriced ones, so every view can say it is partial (#1918).
+    expect(snapshot.total.unpriced_records).toBeGreaterThan(0);
+    expect(snapshot.total.unpriced_records).toBeLessThan(
+      snapshot.total.records,
+    );
+    expect(snapshot.total.estimated_cost_usd).toBeGreaterThan(0);
     expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeLessThanOrEqual(
       768 * 1024,
     );

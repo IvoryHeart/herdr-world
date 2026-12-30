@@ -49,6 +49,13 @@
   padding: 2px 4px 2px 0;
 }
 
+/* A row's Remove keeps its word whole ("Rem/ove", #1918); the inputs
+   give way instead. */
+.usage-prices-table button {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
 .usage-prices-table input {
   width: 100%;
   min-width: 4em;

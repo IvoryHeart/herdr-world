@@ -256,7 +256,11 @@
   gap: 12px;
 }
 
+/* A label keeps its words beside a long explanation ("P…" for Prices,
+   #1918); only a long host name, past half the row, is cut short. */
 .town-expenses-explain dt {
+  flex: 0 0 auto;
+  max-width: 50%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -265,6 +269,8 @@
 }
 
 .town-expenses-explain dd {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   text-align: right;
 }

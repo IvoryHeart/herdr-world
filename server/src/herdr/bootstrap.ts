@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
+import { herdrConfigDir } from "../config/server-config";
 import { HerdrClient } from "../terminal/herdr-client";
 import { assertSupportedHerdrProtocol } from "../terminal/protocol-compat";
 import {
@@ -139,7 +139,7 @@ export async function detectHerdrSetup(
 }
 
 function defaultSocketPath(): string {
-  return join(homedir(), ".config", "herdr", "herdr.sock");
+  return join(herdrConfigDir(), "herdr.sock");
 }
 
 /**

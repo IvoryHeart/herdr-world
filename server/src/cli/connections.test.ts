@@ -485,6 +485,42 @@ describe("herdr-world connections", () => {
     expect(await connections(["test", "nope"])).toBe(EXIT_USAGE);
   });
 
+  test("test without ids skips a saved herdr-core connection instead of failing (#1919)", async () => {
+    cli = createTestCli();
+    cli.writeConfig("");
+    await connections([
+      "add",
+      "core-dev",
+      "--core",
+      "--ssh",
+      "dev.example.com",
+    ]);
+    cli.output.length = 0;
+    const tested: string[] = [];
+    const ok: ConnectionsDependencies = {
+      ...idle,
+      test: async () => ({ ok: true as const, version: "0.9.4", protocol: 7 }),
+      testCore: async (profile) => {
+        tested.push(profile.id);
+        return { version: "0.1.23", protocol: 1 };
+      },
+    };
+    expect(await connections(["test", "--json"], ok)).toBe(EXIT_OK);
+    expect(JSON.parse(cli.output.join("\n")).results).toEqual([
+      { id: "local", ok: true, version: "0.9.4", protocol: 7 },
+      {
+        id: "core-dev",
+        ok: true,
+        skipped:
+          "run connections test core-dev to check this herdr-core connection",
+      },
+    ]);
+    expect(tested).toEqual([]);
+    // Named, it is checked through its own endpoint and hello.
+    expect(await connections(["test", "core-dev"], ok)).toBe(EXIT_OK);
+    expect(tested).toEqual(["core-dev"]);
+  });
+
   test.each([false, true])(
     "an active but unreachable managed service retains offline edits (restart: %s)",
     async (restart) => {

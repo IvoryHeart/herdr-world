@@ -403,7 +403,11 @@ button.town-limit-atwork:hover,
 }
 
 .town-week-plaque > small {
+  overflow: hidden;
   font-size: 18px;
+  /* A long busiest item ends in an ellipsis inside the plaque; the plaque's
+     label keeps the whole line (#1919). */
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
