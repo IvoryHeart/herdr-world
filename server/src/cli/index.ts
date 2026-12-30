@@ -30,6 +30,7 @@ import { runServiceLogs } from "./service-logs";
 import { createUpdateCommand, rollbackCommand } from "./update";
 import { supportedWorldSchema, WORLD_SCHEMA_FLAG } from "./rollback-schema";
 import { urlCommand } from "./url";
+import { vaultCommand } from "./vault";
 import { worldCommands } from "./world";
 import { WORLD_SKILL } from "./world-skill";
 import { createShipyardCommand } from "./shipyard";
@@ -114,6 +115,7 @@ export function cliCommands(
     urlCommand,
     configCommand,
     authCommand,
+    vaultCommand,
     createConnectionsCommand(),
     createWeatherCommand(),
     createPushCommand(),

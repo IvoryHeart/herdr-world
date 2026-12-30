@@ -9,3 +9,4 @@
 - [x] 1.7 Session signing secret and Web Push private key in the vault, migrated from `session-secret.json` and `web-push.json`; `server/src/config/session-secret.test.ts`, `server/src/notifications/web-push.test.ts`, `server/src/cli/push.test.ts`.
 - [x] 1.8 Vault transactions serialized across processes; `server/src/vault/vault.test.ts` races four World processes.
 - [x] 1.9 Vault status published in `world.snapshot` and read from the World replica; `server/src/vault/vault-watch.test.ts`, `server/src/world/world-cross-view.test.ts`.
+- [x] 1.10 A vault World can't open is kept unchanged and refuses writes; `herdr-world vault show|reset` and a doctor check; `server/src/vault/vault.test.ts` (key file gone, different key, damaged byte, keychain item gone, each with the right key back), `server/src/cli/vault.test.ts`, `scripts/vault-legacy-fixture.test.ts`.

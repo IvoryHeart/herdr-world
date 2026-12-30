@@ -32,6 +32,7 @@ import { herdrAdapter, systemClock, systemScheduler } from "./service/ports";
 import { openStorage } from "./service/storage";
 import { createWorldService, type WorldService } from "./service/world-service";
 import { configureServerLogger, serverLogger } from "./utils/logger";
+import { worldVault } from "./vault/vault";
 
 // The process: commands, configuration, signals and exit. The World service
 // itself is built by its composition root (service/world-service.ts).
@@ -189,13 +190,27 @@ function main() {
     websocket: "/ws",
     log_level: config.logLevel,
   });
+  // A vault World can't open is kept, never replaced; say why, every start.
+  let vaultUnreadable = false;
+  try {
+    const vault = worldVault(resolveDataPaths().root).status();
+    vaultUnreadable = vault.state === "unreadable";
+    if (vaultUnreadable)
+      logger.warn(
+        `${vault.detail} Until then sign-in links, codes and your own password still work.`,
+      );
+  } catch (error) {
+    logger.warn("couldn't read World's vault status", {
+      error: (error as Error).message,
+    });
+  }
   if (config.authRequired) {
     if (config.generatedAuthTokenPath) {
       logger.info("authentication required", {
         mode: "generated token",
         vault: authTokenVaultPath(config.generatedAuthTokenPath),
       });
-      if (config.generatedAuthTokenLocked)
+      if (config.generatedAuthTokenLocked && !vaultUnreadable)
         logger.warn(
           "World's vault keeps its key in the system keychain, which is locked or out of reach. Sign-in links, codes and your own password still work; the recovery key works again when World restarts with the keychain unlocked.",
         );

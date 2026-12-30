@@ -13,6 +13,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  renameSync,
   rmSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -49,6 +50,13 @@ import { type KeyStore, systemKeyStore } from "./keychain";
  * otherwise lose its secrets. A keychain that is locked later makes the
  * vault wait (reads find nothing, writes are refused) and World tries
  * again on the next read; it never waits for an answer to a prompt.
+ *
+ * A vault World can't open (a damaged file, a missing or different key) is
+ * never written over: it stays as it is, writes are refused and the status
+ * says why, so putting the right key back brings every secret back. Only an
+ * explicit `herdr-world vault reset` sets it aside, under a numbered name
+ * (`vault.unreadable-<n>.json`, with its `vault.key`), and the next write
+ * starts a new vault.
  *
  * Every change is one transaction across processes: the service and a CLI
  * command (`auth rotate`) each take `vault.json.lock` before they read the
@@ -96,6 +104,16 @@ export type VaultSecretName = keyof typeof VAULT_SECRETS;
 /** The vault can't be read or written right now; try again later. */
 export class VaultUnavailableError extends Error {}
 
+/**
+ * The vault can't be opened (damaged, or its key is gone or different). It is
+ * kept as it is: World refuses to write over it until the owner sets it
+ * aside (`reset`).
+ */
+export class VaultUnreadableError extends VaultUnavailableError {}
+
+/** What `herdr-world vault reset` tells the owner to do instead. */
+export const VAULT_RESET_COMMAND = "herdr-world vault reset";
+
 export interface Vault {
   get(name: VaultSecretName): string | undefined;
   /** Store a value, or remove it with `undefined` or an empty string. */
@@ -105,6 +123,12 @@ export interface Vault {
   /** `locked`: its key is in a keychain out of reach now; try later. */
   state(): VaultState;
   status(): VaultStatus;
+  /**
+   * Set an unreadable vault aside, kept under a numbered name, so the next
+   * write starts a new one: the owner's explicit choice, never automatic.
+   * Returns the files' new names, or null when the vault is not unreadable.
+   */
+  reset(): string[] | null;
 }
 
 type VaultState = "open" | "empty" | "locked" | "unreadable";
@@ -139,7 +163,8 @@ type Key = { id: string; key: Buffer };
  * - `open`: read and decrypted.
  * - `empty`: no vault yet; the first write makes one.
  * - `locked`: its key is in a keychain World can't reach now.
- * - `unreadable`: damaged, or its key is gone; the next write starts anew.
+ * - `unreadable`: damaged, or its key is gone or different; kept as it is,
+ *   and writes are refused until the owner sets it aside (`reset`).
  */
 type Loaded =
   | { state: "open"; place: KeyPlace; key: Key; values: Values }
@@ -340,6 +365,15 @@ export function openVault(options: VaultOptions): Vault {
     return parseKey(readPrivate(keyPath, 1024));
   }
 
+  /** A sound key file is there, but it is not this vault's. */
+  function differentFileKey(): boolean {
+    try {
+      return fileKey() !== null;
+    } catch {
+      return false;
+    }
+  }
+
   function keyFor(header: Header): Key | "locked" | null {
     const cached = keyCache.get(`${path}\0${header.id}`);
     if (cached) return cached;
@@ -392,7 +426,9 @@ export function openVault(options: VaultOptions): Vault {
         reason:
           header.place === "keychain"
             ? "its key is missing from the system keychain"
-            : "its key file is missing or damaged",
+            : differentFileKey()
+              ? "its key file (vault.key) holds a different key"
+              : "its key file (vault.key) is missing or damaged",
       };
     const values = decrypt(header, key);
     if (!values)
@@ -475,11 +511,47 @@ export function openVault(options: VaultOptions): Vault {
       replaceDataFile(path, seal(loaded.place, loaded.key, values));
       return;
     }
-    // A new vault, or one nobody can open any more: start anew.
+    // Never write over a vault World can't open: its right key may come back.
+    if (loaded.state === "unreadable")
+      throw new VaultUnreadableError(
+        `World can't open its vault: ${loaded.reason}. It is kept as it is; put its key back and restart World, or run \`${VAULT_RESET_COMMAND}\` to set it aside and start a new one.`,
+      );
+    // No vault yet: make one.
     const values: Values = {};
     change(values);
     const made = makeKey();
     replaceDataFile(path, seal(made.place, made.key, values));
+  }
+
+  /** Move the vault and its key file aside under the first free number. */
+  function setAside(): string[] {
+    const folder = dirname(path);
+    const exists = (file: string) => {
+      try {
+        lstatSync(file);
+        return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+        throw error;
+      }
+    };
+    let n = 1;
+    while (
+      exists(join(folder, `vault.unreadable-${n}.json`)) ||
+      exists(join(folder, `vault.unreadable-${n}.key`))
+    )
+      n++;
+    const kept: string[] = [];
+    for (const [from, to] of [
+      [path, `vault.unreadable-${n}.json`],
+      [keyPath, `vault.unreadable-${n}.key`],
+    ] as const) {
+      if (!exists(from)) continue;
+      assertSafeDataPath(join(folder, to));
+      renameSync(from, join(folder, to));
+      kept.push(to);
+    }
+    return kept;
   }
 
   function legacyValue(name: VaultSecretName): string | undefined {
@@ -492,6 +564,18 @@ export function openVault(options: VaultOptions): Vault {
 
   const vault: Vault = {
     state: () => load().state,
+    reset() {
+      assertWritable();
+      const release = lockVault(path);
+      let kept: string[] | null = null;
+      try {
+        if (load().state === "unreadable") kept = setAside();
+      } finally {
+        release();
+      }
+      if (kept) for (const listener of changeListeners) listener(path);
+      return kept;
+    },
     get(name) {
       const old = legacyValue(name);
       if (old) return old;
@@ -570,7 +654,7 @@ export function openVault(options: VaultOptions): Vault {
         loaded.state === "locked"
           ? `Its key is in ${where}, which is locked or out of reach right now, so World can't read the secrets. Unlock it on this computer; World tries again on its own. The sign-in recovery key works again once World restarts.`
           : loaded.state === "unreadable"
-            ? `World can't open its vault: ${loaded.reason}. Enter your tokens again and World starts a new one.`
+            ? `World can't open its vault: ${loaded.reason}. It is kept as it is, and secrets can't be saved until it opens: put its key back and restart World, or run \`${VAULT_RESET_COMMAND}\` on this computer to set it aside and start a new one (then enter your tokens again).`
             : place === "keychain"
               ? `Secrets are encrypted in World's data folder; the key is kept in ${where}. A copy of the folder alone reveals nothing.`
               : "Secrets are encrypted in World's data folder; the key is in a separate owner-only file there. A copied vault file alone stays unreadable, but anyone who can read your files can read both.";

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { findAuthToken } from "../config/auth-token";
+import { VaultUnavailableError } from "../vault/vault";
 import { assertSafeDataPath, dataRoot } from "../config/data-paths";
 import { worldEnv } from "../config/environment";
 import {
@@ -153,6 +154,8 @@ export interface ServiceAccessInfo {
   token?: string;
   /** Why the token can't be read: invalid, or World's vault is locked. */
   tokenError?: string;
+  /** The token is in World's vault, which is locked or can't be opened. */
+  tokenInVault?: boolean;
   tokenPath: string;
   pinEnabled: boolean;
 }
@@ -178,12 +181,14 @@ export function readServiceAccess(setup: ServiceSetup): ServiceAccessInfo {
   const tokenPath = generatedTokenPath(setup);
   let token: string | undefined;
   let tokenError: string | undefined;
+  let tokenInVault = false;
   if (!access.usesFixedPassword) {
     // Report rather than throw, so `auth rotate` can replace a broken token.
     try {
       token = findAuthToken(tokenPath);
     } catch (error) {
       tokenError = (error as Error).message;
+      tokenInVault = error instanceof VaultUnavailableError;
     }
   }
   return {
@@ -193,6 +198,7 @@ export function readServiceAccess(setup: ServiceSetup): ServiceAccessInfo {
     auth: access.usesFixedPassword ? "password" : "token",
     token,
     tokenError,
+    ...(tokenInVault ? { tokenInVault } : {}),
     tokenPath,
     pinEnabled: Boolean(worldEnv("PIN", setup.env)),
   };

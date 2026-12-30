@@ -1096,11 +1096,20 @@ On first start after an upgrade, World moves the older plain files
 (`source-secrets*.json`, `auth-token`, `session-secret.json`) and the private
 key in an older `web-push.json` into the vault, removing each one (or, for
 `web-push.json`, its private key) only after the vault returns its value; while the keychain is locked it keeps
-reading the older files and moves them later. If the key is lost (the keychain
-item or `vault.key` is removed), World can't open the vault: enter the
-integration tokens again and run `herdr-world auth rotate`; devices sign in
-again, and Web Push stays off until you move `web-push.json` aside, restart
-and re-enroll each browser.
+reading the older files and moves them later.
+
+If World can't open its vault (a damaged `vault.json`, or its key is missing or
+different: a restored or synced folder without `vault.key`, a new or reset
+keychain), it never replaces it. It keeps the vault as it is, refuses to save
+secrets, and says why on the Vault tab, in the log, in `herdr-world vault show`
+and in `herdr-world doctor`; until then sign-in links, codes and your own
+password still work. Put the right key back and restart World, and every
+secret is back. If the key is truly gone, `herdr-world vault reset` keeps the
+old vault as `vault.unreadable-<n>.json` (with its `vault.key` as
+`vault.unreadable-<n>.key`), lets World start a new one and restarts the
+service: devices sign in again with the new recovery key, integration tokens
+are entered again, and Web Push stays off until you move `web-push.json`
+aside, restart and re-enroll each browser.
 
 ## Native HTTPS
 

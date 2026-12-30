@@ -20,7 +20,9 @@ export type VaultStatus = {
   label: string;
   /**
    * `locked`: the keychain holding its key is out of reach now;
-   * `unreadable`: damaged or its key is gone, so the next write starts anew.
+   * `unreadable`: damaged, or its key is gone or different; kept as it is
+   * and writes refused until the owner sets it aside (`herdr-world vault
+   * reset`).
    */
   state?: "open" | "locked" | "unreadable";
   detail: string;

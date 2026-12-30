@@ -14,7 +14,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readSourceSecrets, writeSourceSecrets } from "../sources/secrets";
 import type { KeyStore, KeyStoreProbe } from "./keychain";
-import { openVault, VaultUnavailableError, worldVault } from "./vault";
+import { loadOrCreateAuthToken, findAuthToken } from "../config/auth-token";
+import { loadOrCreateSessionSecret } from "../config/session-secret";
+import {
+  openVault,
+  type Vault,
+  VaultUnavailableError,
+  VaultUnreadableError,
+  worldVault,
+} from "./vault";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -123,13 +131,15 @@ describe("the encrypted file backend", () => {
     expect(statSync(join(root, "vault.json")).mode & 0o777).toBe(0o600);
   });
 
-  test("starts anew over a damaged vault and refuses a symlinked one", () => {
+  test("keeps a damaged vault and refuses a symlinked one", () => {
     const root = folder();
     writeFileSync(join(root, "vault.json"), "{not json", { mode: 0o600 });
     const vault = worldVault(root, { keyStore: null, legacy: {} });
     expect(vault.state()).toBe("unreadable");
-    vault.set("jira.token", JIRA_VALUE);
-    expect(vault.get("jira.token")).toBe(JIRA_VALUE);
+    expect(() => vault.set("jira.token", JIRA_VALUE)).toThrow(
+      VaultUnreadableError,
+    );
+    expect(readFileSync(join(root, "vault.json"), "utf8")).toBe("{not json");
 
     const linked = folder();
     const target = join(linked, "elsewhere.json");
@@ -233,7 +243,7 @@ describe("the keychain backend", () => {
     expect(vault.get("jira.token")).toBe(JIRA_VALUE);
   });
 
-  test("starts anew when its key left the keychain", () => {
+  test("keeps the vault when its key left the keychain", () => {
     const root = folder();
     const store = fakeKeyStore();
     worldVault(root, { keyStore: store, legacy: {} }).set(
@@ -247,8 +257,185 @@ describe("the keychain backend", () => {
     });
     expect(vault.state()).toBe("unreadable");
     expect(vault.status().detail).toContain("missing from the system keychain");
-    vault.set("jira.token", "next-token");
-    expect(vault.get("jira.token")).toBe("next-token");
+    expect(() => vault.set("jira.token", "next-token")).toThrow(
+      VaultUnreadableError,
+    );
+  });
+});
+
+/** One of each secret World keeps, as a filled vault holds them. */
+const EVERY_SECRET = {
+  "jira.token": JIRA_VALUE,
+  "login.token": TOKEN,
+  "session.secret": JSON.stringify({
+    version: 1,
+    secret: "c".repeat(64),
+    credentialFingerprint: "d".repeat(64),
+  }),
+  "push.vapid": "synthetic-push-private-key",
+} as const;
+type SecretName = keyof typeof EVERY_SECRET;
+const SECRET_NAMES = Object.keys(EVERY_SECRET) as SecretName[];
+
+function fill(vault: Vault) {
+  for (const name of SECRET_NAMES) vault.set(name, EVERY_SECRET[name]);
+}
+
+function expectEverySecret(vault: Vault) {
+  expect(vault.state()).toBe("open");
+  for (const name of SECRET_NAMES)
+    expect(vault.get(name)).toBe(EVERY_SECRET[name]);
+}
+
+/**
+ * A start against a vault World can't open: it needs a recovery key and a
+ * session key, and every save is refused, yet the vault stays byte for byte.
+ */
+function expectKeptAsItIs(root: string, vault: Vault, reason: string) {
+  const before = readFileSync(join(root, "vault.json"));
+  expect(vault.state()).toBe("unreadable");
+  for (const name of SECRET_NAMES) {
+    expect(vault.get(name)).toBeUndefined();
+    expect(() => vault.set(name, "a-new-value")).toThrow(VaultUnreadableError);
+  }
+  expect(vault.migrate()).toEqual([]);
+  const status = vault.status();
+  expect(status.state).toBe("unreadable");
+  expect(status.detail).toContain(reason);
+  expect(status.detail).toContain("herdr-world vault reset");
+  expect(readFileSync(join(root, "vault.json"))).toEqual(before);
+}
+
+describe("a vault World can't open", () => {
+  /** A filled file-key vault, seen by a later start in a new folder. */
+  function filledFileVault() {
+    const root = folder();
+    fill(worldVault(root, { keyStore: null, legacy: {} }));
+    return { first: root, later: restart(root, true) };
+  }
+
+  /** World's own startup: the recovery key and the session key. */
+  function startWorld(root: string) {
+    expect(() => loadOrCreateAuthToken(join(root, "auth-token"))).toThrow(
+      VaultUnavailableError,
+    );
+    expect(
+      loadOrCreateSessionSecret(
+        ["synthetic-password"],
+        join(root, "session-secret.json"),
+      ),
+    ).toMatch(/^[a-f0-9]{64}$/);
+  }
+
+  test("is kept when its key file is gone, and opens once it is back", () => {
+    const { first, later } = filledFileVault();
+    rmSync(join(later, "vault.key"));
+    startWorld(later);
+    expectKeptAsItIs(
+      later,
+      worldVault(later, { keyStore: null, legacy: {} }),
+      "key file (vault.key) is missing",
+    );
+    expect(existsSync(join(later, "vault.key"))).toBe(false);
+
+    copyFileSync(join(first, "vault.key"), join(later, "vault.key"));
+    const back = restart(later, true);
+    expectEverySecret(worldVault(back, { keyStore: null, legacy: {} }));
+    expect(findAuthToken(join(back, "auth-token"))).toBe(TOKEN);
+  });
+
+  test("is kept with a different key, and opens with its own again", () => {
+    const { first, later } = filledFileVault();
+    writeFileSync(join(later, "vault.key"), `${"e".repeat(64)}\n`, {
+      mode: 0o600,
+    });
+    startWorld(later);
+    expectKeptAsItIs(
+      later,
+      worldVault(later, { keyStore: null, legacy: {} }),
+      "holds a different key",
+    );
+    expect(readFileSync(join(later, "vault.key"), "utf8")).toBe(
+      `${"e".repeat(64)}\n`,
+    );
+
+    copyFileSync(join(first, "vault.key"), join(later, "vault.key"));
+    expectEverySecret(
+      worldVault(restart(later, true), { keyStore: null, legacy: {} }),
+    );
+  });
+
+  test("is kept when one byte is damaged, and opens once repaired", () => {
+    const { later } = filledFileVault();
+    const path = join(later, "vault.json");
+    const sound = readFileSync(path, "utf8");
+    const sealed = JSON.parse(sound) as { data: string };
+    const at = sound.indexOf(sealed.data) + 4;
+    const damaged = `${sound.slice(0, at)}${sound[at] === "A" ? "B" : "A"}${sound.slice(at + 1)}`;
+    writeFileSync(path, damaged, { mode: 0o600 });
+    startWorld(later);
+    expectKeptAsItIs(
+      later,
+      worldVault(later, { keyStore: null, legacy: {} }),
+      "its key does not open it",
+    );
+
+    writeFileSync(path, sound, { mode: 0o600 });
+    expectEverySecret(
+      worldVault(restart(later, true), { keyStore: null, legacy: {} }),
+    );
+  });
+
+  test("is kept when its keychain item is gone, and opens once it is back", () => {
+    const root = folder();
+    const store = fakeKeyStore();
+    fill(worldVault(root, { keyStore: store, legacy: {} }));
+    const items = new Map(store.items);
+    store.items.clear();
+    const later = restart(root, false);
+    expectKeptAsItIs(
+      later,
+      worldVault(later, { keyStore: store, legacy: {} }),
+      "missing from the system keychain",
+    );
+    expect(store.items.size).toBe(0);
+
+    for (const [account, value] of items) store.items.set(account, value);
+    expectEverySecret(
+      worldVault(restart(later, false), { keyStore: store, legacy: {} }),
+    );
+  });
+
+  test("is set aside only when asked, and World then starts a new one", () => {
+    const { first, later } = filledFileVault();
+    writeFileSync(join(later, "vault.key"), `${"e".repeat(64)}\n`, {
+      mode: 0o600,
+    });
+    const sealed = readFileSync(join(later, "vault.json"));
+    const vault = worldVault(later, { keyStore: null, legacy: {} });
+    expect(vault.reset()).toEqual([
+      "vault.unreadable-1.json",
+      "vault.unreadable-1.key",
+    ]);
+    expect(existsSync(join(later, "vault.json"))).toBe(false);
+    expect(readFileSync(join(later, "vault.unreadable-1.json"))).toEqual(
+      sealed,
+    );
+    vault.set("jira.token", "a-new-token");
+    expect(vault.get("jira.token")).toBe("a-new-token");
+    expect(vault.status().state).toBe("open");
+    // An open vault is never set aside.
+    expect(vault.reset()).toBeNull();
+    expect(vault.get("jira.token")).toBe("a-new-token");
+
+    // The old vault opens again with its own key, under its own name.
+    const kept = folder();
+    copyFileSync(
+      join(later, "vault.unreadable-1.json"),
+      join(kept, "vault.json"),
+    );
+    copyFileSync(join(first, "vault.key"), join(kept, "vault.key"));
+    expectEverySecret(worldVault(kept, { keyStore: null, legacy: {} }));
   });
 });
 

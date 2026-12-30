@@ -50,6 +50,15 @@ function mask(token: string): string {
 }
 
 function finish(context: CliContext, restart: boolean): number {
+  return restartToApply(context, restart, "auth");
+}
+
+/** Restart a running managed service so a credential change applies. */
+export function restartToApply(
+  context: CliContext,
+  restart: boolean,
+  command: string,
+): number {
   if (!restart) {
     context.log("Restart Herdr World to apply: `herdr-world service restart`.");
     return EXIT_OK;
@@ -58,7 +67,7 @@ function finish(context: CliContext, restart: boolean): number {
   try {
     code = restartRunningService(context);
   } catch (error) {
-    context.error(`herdr-world auth: ${(error as Error).message}`);
+    context.error(`herdr-world ${command}: ${(error as Error).message}`);
     return EXIT_FAILURE;
   }
   if (code === null) {
@@ -124,7 +133,7 @@ export const authCommand: CliCommand = {
         context.log(
           `Token: ${
             access.tokenError
-              ? `can't be read (${access.tokenError}); run \`herdr-world auth rotate\``
+              ? `can't be read (${access.tokenError})${access.tokenInVault ? "" : "; run `herdr-world auth rotate`"}`
               : (token ?? "(not created yet)")
           }`,
         );

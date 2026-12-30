@@ -5,6 +5,7 @@ import {
   legacyAuthToken,
   type Vault,
   VaultUnavailableError,
+  VaultUnreadableError,
   worldVault,
 } from "../vault/vault";
 import { defaultDataFile, assertSafeDataPath } from "./data-paths";
@@ -82,7 +83,7 @@ function assertToken(token: string): string {
 /**
  * The recovery key, or undefined when none was made yet. Throws when an
  * older token file is invalid, or VaultUnavailableError while the vault's
- * keychain is locked.
+ * keychain is locked or the vault can't be opened (VaultUnreadableError).
  */
 export function findAuthToken(path: string): string | undefined {
   assertSafeDataPath(path);
@@ -91,9 +92,14 @@ export function findAuthToken(path: string): string | undefined {
   const vault = tokenVault(path);
   const token = vault.get("login.token");
   if (token) return assertToken(token);
-  if (vault.state() === "locked")
+  const state = vault.state();
+  if (state === "locked")
     throw new VaultUnavailableError(
       "the sign-in recovery key is in World's vault, whose keychain is locked or out of reach",
+    );
+  if (state === "unreadable")
+    throw new VaultUnreadableError(
+      `the sign-in recovery key is in World's vault, which World can't open; see \`herdr-world vault show\``,
     );
   return undefined;
 }

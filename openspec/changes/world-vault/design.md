@@ -42,8 +42,12 @@ error) is "absent" and the vault uses the file key.
 
 `open`, `empty`, `locked` (key in a keychain that is locked or out of reach:
 reads return nothing, writes refuse, the next access tries again) and
-`unreadable` (damaged file or lost key: status says so; the next write starts a
-new vault). At startup a locked vault gives the listener an in-memory stand-in
+`unreadable` (damaged file, or its key is missing or different: kept byte for
+byte, writes refuse with the reason, status, log, `herdr-world vault show` and
+doctor say why; the right key brings every secret back). Only the owner's
+`herdr-world vault reset` sets it aside as `vault.unreadable-<n>.json` (and
+`vault.unreadable-<n>.key`) so the next write makes a new vault; numbered, not
+dated, so the vault reads no clock. At startup a locked or unreadable vault gives the listener an in-memory stand-in
 recovery key and session secret (devices sign in again after a restart), and
 Web Push stays off unless an older `web-push.json` still holds its key; a
 device change rewrites that file with the key until the vault takes it.

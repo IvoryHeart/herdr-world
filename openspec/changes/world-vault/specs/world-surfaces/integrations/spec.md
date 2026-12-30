@@ -5,14 +5,25 @@
 Every World secret SHALL stay in the service's one private vault, encrypted in
 World's data folder. Status SHALL show only the backend, its state, secret
 names, labels, consumers and secrets moved in, never values. Files SHALL be
-replaced atomically with private permissions and unsafe read targets refused. An unreadable vault SHALL report that secrets must
-be set again; a closed storage owner SHALL refuse writes.
+replaced atomically with private permissions and unsafe read targets refused. An
+unreadable vault SHALL be kept unchanged, refuse writes and be reported with its
+reason; a closed storage owner SHALL refuse writes.
 
 #### Scenario: Legacy token or unavailable vault
 
 - **WHEN** the vault contains the old Jira token format or cannot be read safely
 - **THEN** the old supported token can be used and rewritten in the named format,
   or status explains unavailability without disclosing a token value
+
+#### Scenario: A vault World can't open is kept
+
+- **WHEN** World starts with a vault whose key file or keychain item is missing
+  or different, or whose file is damaged
+- **THEN** World starts without replacing it, refuses to save secrets, and the
+  Vault tab, the log and `herdr-world vault show` say why
+- **AND** putting the right key back and restarting brings every secret back
+- **AND** only `herdr-world vault reset` sets it aside under a numbered name and
+  lets World start a new vault
 
 #### Scenario: Every World secret in the vault
 
