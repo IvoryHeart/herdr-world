@@ -9,7 +9,7 @@ import type { AgentProfile } from "../../../../shared/agentProfile";
 import { layoutIslands } from "../spatial/islands";
 import { townLookFor } from "../spatial/look";
 import type { WorldObject } from "../worldObject";
-import { overlapping } from "./islesCampus.fixture";
+import { hidden, overlapping } from "./islesCampus.fixture";
 import { islesCampusBase } from "./islesCampus";
 import {
   type IslesUniversityFacts,
@@ -36,12 +36,14 @@ const row = (harness: string, state: HostHarness["state"]): HostHarness => ({
   servers: [],
 });
 
-const colleges = (stale: boolean): WorldHostHarnesses => ({
+const TWO = [row("claude", "ready"), row("codex", "logged-out")];
+
+const colleges = (stale: boolean, harnesses = TWO): WorldHostHarnesses => ({
   connection_id: "c1",
   generation: 1,
   read_at: NOW - 3 * HOUR,
   ...(stale ? { stale: { message: "The host is offline." } } : {}),
-  harnesses: [row("claude", "ready"), row("codex", "logged-out")],
+  harnesses,
 });
 
 const HOME = layoutIslands([]).islands.find((island) => island.home)!;
@@ -67,10 +69,11 @@ const place = (
   stale: boolean,
   phone = false,
   profiles: AgentProfile[] = [],
+  harnesses = TWO,
 ) => {
   const facts: IslesUniversityFacts = {
     profiles,
-    colleges: colleges(stale),
+    colleges: colleges(stale, harnesses),
     host: "studio",
     note: null,
     now: NOW,
@@ -138,13 +141,61 @@ test("a phone shows each school's plaque and state, and none of its rooms", () =
   ).toBe(true);
 });
 
+const AGENTS = ["Ada", "Lin", "Kay", "Joan"].map((name) =>
+  profile(name, "claude"),
+);
+/** As many schools as World may publish, most of them ready. */
+const schools = (count: number) =>
+  ["claude", "codex", "pi", "kimi", "grok", "omp", "muse", "agy"]
+    .slice(0, count)
+    .map((kind) =>
+      row(
+        kind,
+        kind === "kimi"
+          ? "logged-out"
+          : kind === "grok"
+            ? "not-installed"
+            : "ready",
+      ),
+    );
+
 test("no name or button lies over another as drawn, on any screen", () => {
-  const agents = ["Ada", "Lin", "Kay", "Joan"].map((name) =>
-    profile(name, "claude"),
-  );
   for (const phone of [false, true])
     for (const stale of [false, true])
-      expect(overlapping(place(stale, phone, agents), 1, phone)).toEqual([]);
+      for (const count of [1, 2, 3, 5, 6, 8])
+        expect({
+          phone,
+          stale,
+          count,
+          over: overlapping(
+            place(stale, phone, AGENTS, schools(count)),
+            1,
+            phone,
+          ),
+        }).toEqual({ phone, stale, count, over: [] });
+});
+
+test("a framed school's names and buttons lie clear of each other too", () => {
+  for (const phone of [false, true])
+    for (const target of ["claude", "codex", "pi", "kimi"])
+      expect({
+        phone,
+        target,
+        over: overlapping(place(false, phone, AGENTS, schools(5)), 2, phone, {
+          target,
+        }),
+      }).toEqual({ phone, target, over: [] });
+});
+
+test("a desktop opens with every school's name and the hall's in sight, clear of the path, the search field and the small card", () => {
+  expect(
+    [1, 2, 3, 5, 6].map((count) => ({
+      count,
+      hidden: ["college:", "hall"].flatMap((name) =>
+        hidden(place(false, false, AGENTS, schools(count)), name),
+      ),
+    })),
+  ).toEqual([1, 2, 3, 5, 6].map((count) => ({ count, hidden: [] })));
 });
 
 test("a school's rooms say what they hold, and name its agents, once it is framed", () => {

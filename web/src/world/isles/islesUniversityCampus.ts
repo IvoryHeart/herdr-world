@@ -47,7 +47,7 @@ export const SCHOOL_ROOMS = {
 /** A lecture hall's seats, two to a bench, from its school's middle. */
 export const schoolSeat = (n: number) => ({
   x: SCHOOL_ROOMS.agents + ((n % 2) - 0.5) * 1.2,
-  z: -0.45 + Math.floor(n / 2) * 0.85,
+  z: -0.75 + Math.floor(n / 2) * 0.8,
 });
 
 const WOOD = 0x6e4a30;

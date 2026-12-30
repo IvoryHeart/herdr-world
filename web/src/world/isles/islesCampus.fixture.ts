@@ -50,35 +50,40 @@ export function onScreen(
 /** The view on each screen, and what its path, search and bar leave free. */
 const SCREENS = {
   desktop: [
-    { w: 1396, h: 856, top: 110, bottom: 726 },
-    { w: 1322, h: 724, top: 110, bottom: 594 },
-    { w: 1236, h: 676, top: 110, bottom: 546 },
+    { w: 1876, h: 1036, top: 118, bottom: 906 },
+    { w: 1492, h: 820, top: 118, bottom: 690 },
+    { w: 1396, h: 856, top: 118, bottom: 726 },
+    { w: 1322, h: 724, top: 118, bottom: 594 },
+    { w: 1236, h: 676, top: 118, bottom: 546 },
   ],
   phone: [{ w: 390, h: 844, top: 175, bottom: 690, right: 315 }],
 };
 
+/** A desktop's path, the search field under it, and the small card. */
+const chrome = ({ w, h }: { w: number; h: number }) => [
+  { left: 12, top: 12, right: 208, bottom: 56 },
+  { left: 12, top: 64, right: 332, bottom: 110 },
+  { left: w / 2 - 210, top: h - 256, right: w / 2 + 210, bottom: h - 73 },
+];
+
 /**
- * The names and buttons of `level` that lie over each other as they are
- * drawn, on every screen: from the camera the building opens with, a button
- * at least a target big (islesPlateBox.ts). `backs` are boards that others
- * stand on.
+ * The names and buttons of `level` as they are drawn on every screen, from
+ * the camera the building opens with, a button at least a target big
+ * (islesPlateBox.ts).
  */
-export function overlapping(
+function drawn(
   place: IslesCampusPlace,
   level: 1 | 2,
   phone: boolean,
-  {
-    target = null,
-    backs = [],
-  }: { target?: string | null; backs?: string[] } = {},
+  target: string | null = null,
 ) {
   const parts = [
     ...place.controls(level, target).map((one) => ({ ...one, button: true })),
     ...(place.labels?.(level, target) ?? [])
-      .filter((one) => !one.dock && !backs.includes(one.id))
+      .filter((one) => !one.dock)
       .map((one) => ({ ...one, button: false })),
   ];
-  return SCREENS[phone ? "phone" : "desktop"].flatMap((screen) => {
+  return SCREENS[phone ? "phone" : "desktop"].map((screen) => {
     const camera = new PerspectiveCamera(ISLES_FOV, screen.w / screen.h);
     applyIslesPose(
       camera,
@@ -92,13 +97,33 @@ export function overlapping(
     };
     const boxes = parts.flatMap(({ id, rect, button }) => {
       const box = islesPlateBox(stage, { ...rect, ...onCampus(place, rect) });
-      if (!box) return [];
-      const at = button ? islesTargetBox(box) : box;
-      // Only what shows on this screen.
-      return at.top < screen.h && at.top + at.height > 0 ? [{ id, ...at }] : [];
+      return box ? [{ id, ...(button ? islesTargetBox(box) : box) }] : [];
     });
-    return boxes.flatMap((a, i) =>
-      boxes.slice(i + 1).flatMap((b) => {
+    return { screen, boxes };
+  });
+}
+
+/**
+ * The names and buttons of `level` that lie over each other as drawn, on
+ * every screen. `backs` are boards that others stand on.
+ */
+export function overlapping(
+  place: IslesCampusPlace,
+  level: 1 | 2,
+  phone: boolean,
+  {
+    target = null,
+    backs = [],
+  }: { target?: string | null; backs?: string[] } = {},
+) {
+  return drawn(place, level, phone, target).flatMap(({ screen, boxes }) => {
+    // Only what shows on this screen.
+    const shown = boxes.filter(
+      ({ id, top, height }) =>
+        !backs.includes(id) && top < screen.h && top + height > 0,
+    );
+    return shown.flatMap((a, i) =>
+      shown.slice(i + 1).flatMap((b) => {
         const over = (from: "left" | "top", size: "width" | "height") =>
           Math.min(a[from] + a[size], b[from] + b[size]) -
           Math.max(a[from], b[from]);
@@ -110,4 +135,33 @@ export function overlapping(
       }),
     );
   });
+}
+
+/**
+ * Of the names and buttons whose id starts with `prefix`, those a desktop
+ * opens with off its screen or under its path, search field or small card.
+ */
+export function hidden(place: IslesCampusPlace, prefix: string) {
+  return drawn(place, 1, false).flatMap(({ screen, boxes }) =>
+    boxes
+      .filter(({ id }) => id.startsWith(prefix))
+      .filter(
+        ({ left, top, width, height }) =>
+          left < 0 ||
+          top < 0 ||
+          left + width > screen.w ||
+          top + height > screen.h ||
+          chrome(screen).some(
+            (bar) =>
+              left < bar.right &&
+              left + width > bar.left &&
+              top < bar.bottom &&
+              top + height > bar.top,
+          ),
+      )
+      .map(
+        ({ id, left, top }) =>
+          `${screen.w}: ${id} at ${left.toFixed(0)},${top.toFixed(0)}`,
+      ),
+  );
 }
