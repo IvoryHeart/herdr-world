@@ -10,9 +10,9 @@ import {
   type IslesCampusPlace,
   type IslesInPlacePlace,
   IslesInPlaceController,
-  ISLES_ROOM_MS,
   type IslesRect,
 } from "./islesPlaceController";
+import { ISLES_ROOM_MS } from "./islesStageTuning";
 import type { IslesStageHandle } from "./islesStage";
 
 /*

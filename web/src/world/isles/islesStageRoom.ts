@@ -1,6 +1,10 @@
 import type { Material } from "three";
 import type { ArchipelagoLayout } from "../spatial/islands";
-import type { RoomOpening, RoomRect } from "../spatial/makeRoom";
+import {
+  type RoomOpening,
+  type RoomRect,
+  roomGround,
+} from "../spatial/makeRoom";
 import type { islesDeskLights, PlacedFigure } from "./islesActors";
 import { type IslesCampusDrawing, IslesCampusMeshes } from "./islesCampus";
 import { islesRoomRule } from "./islesRoomRule";
@@ -19,6 +23,8 @@ export class IslesStageRoom {
   readonly campuses: IslesCampusMeshes;
   private drawings: readonly IslesCampusDrawing[] = [];
   openings: readonly RoomOpening[] = [];
+  /** How they stand once the movement under way is over. */
+  private settled: readonly RoomOpening[] = [];
   /** Counts the movement's steps, so labels know the world moved. */
   version = 0;
 
@@ -34,8 +40,12 @@ export class IslesStageRoom {
   }
 
   /** How far each stands open now; whether that moved anything. */
-  move(openings: readonly RoomOpening[]) {
+  move(
+    openings: readonly RoomOpening[],
+    settled: readonly RoomOpening[] = openings,
+  ) {
     const open = openings.filter((one) => one.open > 0);
+    this.settled = settled.filter((one) => one.open > 0);
     if (!open.length && !this.openings.length) return false;
     this.openings = open;
     this.version++;
@@ -43,16 +53,47 @@ export class IslesStageRoom {
     return true;
   }
 
-  /** Where a spot of the layout is drawn now; null: where the layout has it. */
-  rule(
+  /**
+   * Where a spot of the layout is drawn now and what building's floor lies
+   * there (`now`), and where the spot is drawn once the movement is over
+   * (`then`: a camera flies there); null: where the layout has it.
+   */
+  rules(
     layout: ArchipelagoLayout | null,
     roads: Parameters<typeof islesRoomRule>[1],
   ) {
-    if (!layout || !this.openings.length) return null;
+    const { openings, settled } = this;
+    const now = layout && this.rule(layout, roads, openings);
+    return {
+      now:
+        now &&
+        Object.assign(now, {
+          floor: (spot: Spot) => {
+            const open = openings.find((one) => within(spot, one.base));
+            if (!open) return null;
+            const { x, z, w, d } = roomGround(open, openings);
+            return {
+              x0: x - w / 2,
+              x1: x + w / 2,
+              z0: z - d / 2,
+              z1: z + d / 2,
+            };
+          },
+        }),
+      then: layout && this.rule(layout, roads, settled),
+    };
+  }
+
+  private rule(
+    layout: ArchipelagoLayout,
+    roads: Parameters<typeof islesRoomRule>[1],
+    openings: readonly RoomOpening[],
+  ) {
+    if (!openings.length) return null;
     return islesRoomRule(
       layout,
       roads,
-      this.openings,
+      openings,
       (key, spot, open) =>
         this.drawings
           .find((one) => one.opening.key === key)
@@ -62,10 +103,7 @@ export class IslesStageRoom {
 
   /** Whether `at` lies on a building that stands open, its walls included. */
   private holds(at: Spot) {
-    const near = (base: RoomRect) =>
-      Math.abs(at.x - base.x) <= base.w / 2 + 0.1 &&
-      Math.abs(at.z - base.z) <= base.d / 2 + 0.1;
-    return this.openings.some((one) => near(one.base));
+    return this.openings.some((one) => within(at, one.base));
   }
 
   /** An opened building's walls are gone: its windows' panes go with them. */
@@ -92,6 +130,11 @@ export class IslesStageRoom {
     this.campuses.dispose();
   }
 }
+
+/** Whether `at` lies in `base`, its walls included. */
+const within = (at: Spot, base: RoomRect) =>
+  Math.abs(at.x - base.x) <= base.w / 2 + 0.1 &&
+  Math.abs(at.z - base.z) <= base.d / 2 + 0.1;
 
 /** Under the sea floor, where nothing shows. */
 const SUNK = -40;

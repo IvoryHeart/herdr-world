@@ -177,6 +177,9 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       fly: () => undefined,
       movePlace: () => undefined,
       settlePlace: () => undefined,
+      settleGround: () => undefined,
+      setCampuses: () => undefined,
+      makeRoom: () => undefined,
     };
     let lens: Lens = "attention";
     const host = document.createElement("div");

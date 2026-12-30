@@ -7,7 +7,7 @@
  * mesh is placed, a label projected or a press judged; what a module hands
  * to another stays in the layout, so nothing moves twice.
  *
- * Nothing makes room yet, so each spot is drawn where the layout has it.
+ * With no rule each spot is drawn where the layout has it.
  */
 
 type GroundSpot = { x: number; z: number };
@@ -18,11 +18,14 @@ type GroundBox = { x0: number; x1: number; z0: number; z1: number };
  * inside a building's plot moves as the building does, so its desks, its
  * figures and its walls stay together.
  */
-type MakeRoom = (spot: GroundSpot) => GroundSpot;
+type MakeRoom = ((spot: GroundSpot) => GroundSpot) & {
+  /** The floor of the building open there, where it is drawn; null: none. */
+  floor?(spot: GroundSpot): GroundBox | null;
+};
 
 let makeRoom: MakeRoom | null = null;
 
-/** @internal Sets the rule, or null for the layout as it is. */
+/** Sets the rule, or null for the layout as it is. */
 export function setMakeRoom(rule: MakeRoom | null) {
   makeRoom = rule;
 }
@@ -33,6 +36,13 @@ export function shownAt<T extends GroundSpot>(spot: T): T {
   const { x, z } = makeRoom(spot);
   return { ...spot, x, z };
 }
+
+/**
+ * The drawn floor of the building open where `spot` lies, or null: its walls
+ * are down, so it covers nothing and is pressed on its floor.
+ */
+export const shownFloor = (spot: GroundSpot): GroundBox | null =>
+  makeRoom?.floor?.(spot) ?? null;
 
 /** `box` where it is drawn: it moves whole, by its middle. */
 export function shownBox<T extends GroundBox>(box: T): T {

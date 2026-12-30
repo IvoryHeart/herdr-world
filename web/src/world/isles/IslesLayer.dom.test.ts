@@ -36,6 +36,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   for (const [key, value] of Object.entries({
     matchMedia: browser.matchMedia.bind(browser),
     HTMLButtonElement: browser.HTMLButtonElement,
+    MutationObserver: browser.MutationObserver,
     KeyboardEvent: browser.KeyboardEvent,
     MouseEvent: browser.MouseEvent,
     PointerEvent: browser.PointerEvent ?? browser.MouseEvent,
@@ -188,11 +189,30 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       setDelivery() {},
       truckAt: () => null,
       setBus() {},
+      /** The place opened upward, null with none. */
+      upward: null as string | null,
       setPlace(drawing: { key: string } | null) {
-        flights.push(`place ${drawing?.key ?? "none"}`);
+        const key = drawing?.key ?? null;
+        if (key !== this.upward) flights.push(`place ${key ?? "none"}`);
+        this.upward = key;
       },
       movePlace() {},
+      /** The room or campus opening, and the ground last framed of it. */
+      campus: "",
+      ground: "",
+      setCampuses(drawings: readonly { opening: { key: string } }[]) {
+        this.campus = drawings.at(-1)?.opening.key ?? "";
+      },
+      makeRoom() {},
+      settleGround(ground: { x: number; z: number; w: number; d: number }) {
+        const { x, z, w, d } = ground;
+        const framed = JSON.stringify([this.campus, ground]);
+        if (framed !== this.ground) flights.push(`campus ${this.campus}`);
+        this.ground = framed;
+        this.settlePlace({ x, y: 0, z, w, h: d });
+      },
       settlePlace(rect: IslesRect | null) {
+        if (!rect) this.ground = "";
         frame = rect;
         for (const listener of views) listener();
       },
@@ -596,9 +616,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await settle();
     // Roofs on: the house is what shows, and it is what opens.
     expect(peek()).toBeNull();
-    expect(view.stage.flights.at(-1)).toBe(
-      `house ${Math.round(island.x + plot.x)},${Math.round(island.z + plot.z)}`,
-    );
+    expect(view.stage.flights.at(-1)).toBe(`campus ${first.roomKey}`);
     view.stage.raw.open = true;
     await view.held(() => view.stage.hover({ x: 4, y: 4 }));
     // Its peek, after the hover's moment, as Town's.
@@ -683,9 +701,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await act(async () => view.stage.tap(4, 4));
     await settle();
     const closed = view.stage.flights.indexOf("place none");
-    const house = view.stage.flights.indexOf(
-      `house ${Math.round(island.x + plot.x)},${Math.round(island.z + plot.z)}`,
-    );
+    const house = view.stage.flights.indexOf(`campus ${first.roomKey}`);
     expect(closed).toBeGreaterThanOrEqual(0);
     expect(house).toBeGreaterThan(closed);
     // One Escape goes back out of the building, not into the place.
@@ -784,7 +800,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
-  test("a room the keyboard or a search reached hides the labels behind it, its houses open or not", async () => {
+  test("a building the keyboard or a search reached hides the labels of the rooms behind it, the houses open or not", async () => {
     // Port review 48: a search framed a tower from further than the houses
     // open, and the plates of the rooms behind it stood on its facade.
     const { islesBuildings, islesBehind } = await import("./islesSight");
@@ -802,17 +818,24 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     ]);
     const view = await mount(towered);
     const island = view.layout.islands[0]!;
-    const tower = island.plots.find((plot) => plot.kind === "tower")!;
+    // Rooms stand one storey high, below each other's plates: a civic
+    // building is what is tall enough to hide one.
+    const civic = island.plots.filter(
+      (plot) => plot.kind === "civic" && plot.key !== "town-centre",
+    );
     const buildings = islesBuildings(view.layout);
-    // A low look at the tower with a room's house straight behind it.
+    // A low look at it with a room's house straight behind it.
     let behindKey = "";
+    let front = "";
     let pose = null as null | Record<string, number>;
-    for (const plot of island.plots)
+    for (const [tall, plot] of civic.flatMap((one) =>
+      island.plots.map((plot) => [one, plot] as const),
+    ))
       for (let turn = 0; turn < 126 && !pose; turn++) {
-        if (plot.kind !== "house" || plot.key === tower.key) break;
+        if (plot.kind !== "house") break;
         const at = {
-          x: island.x + tower.x,
-          z: island.z + tower.z,
+          x: island.x + tall.x,
+          z: island.z + tall.z,
           distance: 40,
           azimuth: turn / 20,
           elevation: 0.25,
@@ -822,9 +845,10 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
           y: ISLES_FLOOR + HOUSE_HEIGHT + 1.3,
           z: island.z + plot.z,
         };
-        if (islesBehind(buildings, at, tower.key, plate)) {
+        if (islesBehind(buildings, at, tall.key, plate)) {
           pose = at;
           behindKey = plot.key;
+          front = tall.key;
         }
       }
     expect(pose).not.toBeNull();
@@ -854,7 +878,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.hoverOver(plate());
     expect(plate().hidden).toBe(false);
     await act(async () =>
-      view.entry(`house:${tower.key}`)!.focus({ preventScroll: true }),
+      view.entry(`place:${front}`)!.focus({ preventScroll: true }),
     );
     await act(async () => view.stage.drawn());
     await settle();
@@ -907,7 +931,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     }
   });
 
-  test("a room pressed, on a phone or a desktop, is zoomed into and opens no Inspector, pressed again neither (owner try 6, item 2)", async () => {
+  test("a room pressed, on a phone or a desktop, opens on its floor and opens no Inspector, pressed again neither (owner try 6, item 2)", async () => {
     const { updateLayoutPreferences } = await import("../../layoutPreferences");
     const room = office.rooms[0]!;
     for (const mode of ["mobile", "desktop"] as const) {
@@ -918,7 +942,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       } as Partial<Props>);
       try {
         await view.press(view.entry(`house:${room.key}`));
-        expect(view.stage.flights.at(-1)).toStartWith("house ");
+        expect(view.stage.flights.at(-1)).toBe(`campus ${room.key}`);
         await view.press(view.entry(`house:${room.key}`));
         expect({ mode, selected }).toEqual({ mode, selected: [] });
       } finally {
@@ -980,7 +1004,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     // In: the agent's building, then the agent's peek on it.
     await view.press(view.entry(`house:${first.roomKey}`));
     const house = view.stage.flights.at(-1)!;
-    expect(house).toStartWith("house ");
+    expect(house).toBe(`campus ${first.roomKey}`);
     await view.hoverPeek(`agent:${first.key}`);
     expect(peek()?.dataset.agentKey).toBe(first.key);
     // Open chat first on the bottom row, the card's main way on (owner try
@@ -1008,7 +1032,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(view.stage.flights.at(-1)).toBe(house);
     // Then out of the building, back where the camera stood before it.
     await view.key(document.body, "Escape");
-    expect(view.stage.flights.at(-1)).toBe("back to start");
+    expect(openPlace.get()).toBeNull();
+    expect(view.stage.placed()).toBeNull();
     // Nothing left to go back to: Escape moves nothing.
     const flown = view.stage.flights.length;
     await view.key(document.body, "Escape");
@@ -1028,7 +1053,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       view.stage.flights.length = 0;
       await view.press(view.entry(`house:${room}`));
       const house = view.stage.flights.at(-1)!;
-      expect(house).toStartWith("house ");
+      expect(house).toBe(`campus ${first.roomKey}`);
       // Escape in a field stays there.
       const field = document.createElement("input");
       document.body.append(field);
@@ -1037,7 +1062,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       expect(view.stage.flights.at(-1)).toBe(house);
       // The first Escape: out of the building.
       await view.key(document.body, "Escape");
-      expect(view.stage.flights.at(-1)).toBe("back to start");
+      expect(openPlace.get()).toBeNull();
+      expect(view.stage.placed()).toBeNull();
       expect(closed).toEqual([]);
     } finally {
       await view.unmount();
@@ -1052,17 +1078,14 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       view.stage.flights.length = 0;
       await view.press(view.entry(`house:${a}`));
       await view.press(view.entry(`house:${b}`));
-      const second = view.stage.flights.at(-1)!;
-      expect(
-        view.stage.flights.filter((f) => f.startsWith("house ")),
-      ).toHaveLength(2);
+      expect(view.stage.flights).toEqual([`campus ${a}`, `campus ${b}`]);
       await view.key(document.body, "Escape");
-      expect(view.stage.flights.at(-1)).toBe("back to start");
+      expect(openPlace.get()).toBeNull();
+      expect(view.stage.placed()).toBeNull();
       // Nothing left to go back to: the next Escape moves nothing.
       const flown = view.stage.flights.length;
       await view.key(document.body, "Escape");
       expect(view.stage.flights.length).toBe(flown);
-      expect(second).toStartWith("house ");
     } finally {
       await view.unmount();
     }
@@ -1092,7 +1115,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
-  test("a building pressed by its label on the map (a mouse press focuses the label before its click) is zoomed into, one level: Escape goes back out of it (port-64, X14; owner try 6, item 2)", async () => {
+  test("a building pressed by its label on the map (a mouse press focuses the label before its click) opens, one level: Escape goes back out of it (port-64, X14; owner try 6, item 2)", async () => {
     const room = office.rooms.find((one) => one.key === first.roomKey)!;
     const view = await mount(fixture, {
       onSelect: () => undefined,
@@ -1106,15 +1129,16 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       await view.hoverOver(label);
       await act(async () => label.focus());
       await view.press(label);
-      expect(view.stage.flights.at(-1)).toStartWith("house ");
+      expect(view.stage.flights.at(-1)).toBe(`campus ${room.key}`);
       await view.key(document.body, "Escape");
-      expect(view.stage.flights.at(-1)).toBe("back to start");
+      expect(openPlace.get()).toBeNull();
+      expect(view.stage.placed()).toBeNull();
     } finally {
       await view.unmount();
     }
   });
 
-  test("after a close the camera keeps to its building: a tower that shrank is framed again, a room closed gives way to its island; a camera the user moved stays (owner try 5)", async () => {
+  test("after a close the camera keeps to its building: an open office that shrank is framed again, one whose room closed gives way to the town (owner try 5)", async () => {
     const rooms = (tower: number, last: boolean) =>
       sceneOf([
         {
@@ -1136,30 +1160,24 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       island.plots.some((one) => one.key === plot(key) && one.kind === "tower"),
     )!;
     view.stage.flights.length = 0;
-    // Close up on the tower, its roofs lifted.
+    // The office open on its floor.
     await view.press(view.entry(tower));
-    view.stage.raw.open = true;
     expect(view.stage.flights).toHaveLength(1);
     // Half its tabs close: it is framed again where it stands now.
     await view.show(rooms(8, true));
     expect(view.stage.flights).toHaveLength(2);
-    expect(view.stage.flights[1]).toStartWith("house ");
+    expect(view.stage.flights[1]).toBe(`campus ${plot(tower)}`);
     // Nothing changed: the camera stays.
     await view.show(rooms(8, true));
     expect(view.stage.flights).toHaveLength(2);
-    // The user moves the camera; a change then leaves it alone.
-    view.stage.flights.push("moved by the user");
-    await view.show(rooms(4, true));
-    expect(view.stage.flights).toHaveLength(3);
-
-    // Close up on the last room, then the room closes: its island.
+    // Into the last room, then the room closes: back to the town.
     const last = houses.find((key) => key.includes("local-room-3"))!;
     await view.press(view.entry(last));
-    const flown = view.stage.flights.length;
-    await view.show(rooms(4, false));
+    expect(openPlace.get()?.key).toBe(plot(last));
+    await view.show(rooms(8, false));
     expect(view.entry(last)).toBeNull();
-    expect(view.stage.flights.slice(flown)).toEqual([`island ${island.key}`]);
-    view.stage.raw.open = false;
+    expect(openPlace.get()).toBeNull();
+    expect(view.stage.placed()).toBeNull();
     await view.unmount();
   });
 
@@ -1354,10 +1372,10 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     spot.length = 0;
     await view.key(document.body, "n", { code: "KeyN" });
     expect(openPlace.get()).toBeNull();
-    expect(spot.indexOf("place none")).toBeGreaterThanOrEqual(0);
+    expect(view.stage.placed()).toBeNull();
     // The camera goes to the agent last, after the place let it go.
     expect(spot.filter((one) => /^(focus|back)/.test(one))).toEqual([flight]);
-    expect(spot.indexOf(flight)).toBeGreaterThan(spot.indexOf("place none"));
+    expect(spot.at(-1)).toBe(flight);
     closeNeedsYou();
     publishNeedsYouForFixture(null);
     await view.unmount();
@@ -1378,6 +1396,10 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         generation: first.currentPaneRef.generation,
       },
     ]);
+    // Out of the room again: the open room's own presses are the room's.
+    await view.key(document.body, "Escape");
+    expect(openPlace.get()).toBeNull();
+    expect(spatialSelection.get()).toHaveLength(1);
     await act(async () => view.stage.tap(1, 1));
     expect(spatialSelection.get()).toEqual([]);
     await view.unmount();
@@ -1411,7 +1433,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
     const again = await mount();
     await again.press(again.entry("place:university"));
-    expect(again.stage.flights).toContain("place university");
+    expect(again.stage.flights).toContain("campus university");
     expect(document.querySelector(".isles-card-note")).toBeNull();
     await again.unmount();
   });

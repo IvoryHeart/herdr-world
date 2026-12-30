@@ -41,6 +41,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
   for (const [key, value] of Object.entries({
     matchMedia: browser.matchMedia.bind(browser),
     HTMLButtonElement: browser.HTMLButtonElement,
+    MutationObserver: browser.MutationObserver,
     KeyboardEvent: browser.KeyboardEvent,
     CustomEvent: browser.CustomEvent,
     MouseEvent: browser.MouseEvent,
@@ -136,6 +137,16 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
         asked.push(`draw ${drawing?.key ?? "none"}`);
       },
       movePlace() {},
+      // The town stands still here: the motion is the controller test's.
+      setCampuses(drawings: readonly { opening: { key: string } }[]) {
+        const keys = drawings.map((one) => one.opening.key).join();
+        if (keys) asked.push(`campus ${keys}`);
+      },
+      makeRoom() {},
+      settleGround(ground: { x: number; z: number; w: number; d: number }) {
+        const { x, z, w, d } = ground;
+        handle.settlePlace({ x, y: 0, z, w, h: d, pitch: 0.98 });
+      },
       shiftView(x: number, y: number) {
         shifts.push([x, y]);
       },

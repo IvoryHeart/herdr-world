@@ -553,12 +553,19 @@
   opacity: 0;
 }
 
+/* Its signs come once it is nearly open: half open they would crowd. */
+.isles-in-place[data-campus] .isles-in-place-controls {
+  opacity: calc((var(--open, 1) - 0.6) * 2.5);
+}
+
 /* An opened room's name, on its back wall. */
 .isles-office-name {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
+  bottom: 0;
+  left: 50%;
+  max-width: 100%;
+  padding: 6px 14px;
+  transform: translateX(-50%);
   overflow: hidden;
   color: #f6eed6;
   white-space: nowrap;
@@ -643,8 +650,9 @@
   pointer-events: auto;
 }
 
-/* While a place is open, the world's labels give way to its own. */
-.isles-overlay:has(.isles-in-place) .isles-labels {
+/* While a place is open, the world's labels give way to its own; a building
+   on one floor stands in the town, whose labels name its agents. */
+.isles-overlay:has(.isles-in-place:not([data-campus])) .isles-labels {
   visibility: hidden;
 }
 

@@ -20,9 +20,12 @@ type RoomBridge = {
 /** A spot this near a bridge's middle line is on it, in metres. */
 const DECK = 1.5;
 
+/** What hangs on a wall's outside, a window's pane, moves with the wall. */
+const WALL = 0.1;
+
 const inside = (at: Spot, rect: RoomRect) =>
-  Math.abs(at.x - rect.x) <= rect.w / 2 &&
-  Math.abs(at.z - rect.z) <= rect.d / 2;
+  Math.abs(at.x - rect.x) <= rect.w / 2 + WALL &&
+  Math.abs(at.z - rect.z) <= rect.d / 2 + WALL;
 
 /**
  * Where a spot of the layout is drawn while buildings stand open: the rule

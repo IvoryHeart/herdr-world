@@ -1,5 +1,7 @@
-import { expect, test } from "bun:test";
-import { PerspectiveCamera, Vector3 } from "three";
+import { afterEach, expect, test } from "bun:test";
+import { MeshBasicMaterial, PerspectiveCamera, Vector3 } from "three";
+import type { ArchipelagoLayout, IslandPlot } from "../spatial/islands";
+import { setMakeRoom, shownAt } from "../spatial/play/shownAt";
 import {
   previewScene,
   sceneOf,
@@ -9,11 +11,12 @@ import {
   applyIslesPose,
   ISLES_FOV,
   type IslesCameraPose,
+  type IslesFrameBand,
+  islesCampusPose,
   islesFitInBand,
   islesHousePose,
   islesIslandPose,
   islesLayoutBox,
-  islesPoseInBand,
   zoomIslesPose,
 } from "./islesCamera";
 import {
@@ -24,12 +27,47 @@ import {
   islesNameSpans,
   islesVisibleLabels,
 } from "./islesLabels";
-import { islesBeaches, towerHeight } from "./islesPlaces";
+import { islesBeaches } from "./islesPlaces";
 import { islesBehind, islesBuildings } from "./islesSight";
+import { IslesStageRoom } from "./islesStageRoom";
 import { type IslesTarget, islesSeatsAt, islesTargets } from "./islesTargets";
+import { islesOfficePlace } from "./useIslesOffices";
 
 const WIDTH = 1440;
 const HEIGHT = 900;
+
+afterEach(() => setMakeRoom(null));
+
+/**
+ * Opens a room of `layout` on its floor, as the World view's stage does:
+ * everything is drawn where the room it makes puts it. Returns the ground it
+ * then covers and the camera's pose in front of it.
+ */
+function openOffice(
+  layout: ArchipelagoLayout,
+  plot: IslandPlot,
+  screen: { w: number; h: number },
+  band: IslesFrameBand | null = null,
+) {
+  const island = layout.islands.find((one) => one.plots.includes(plot))!;
+  const place = islesOfficePlace(island, plot, undefined, false, "office");
+  const { opening } = place.campus;
+  const material = new MeshBasicMaterial();
+  const stage = new IslesStageRoom(material, material);
+  stage.set([place.campus]);
+  stage.move([opening]);
+  setMakeRoom(stage.rules(layout, []).now);
+  const { x, z, w, d } = place.ground("front", null);
+  const at = shownAt({ x: opening.base.x, z: opening.base.z });
+  const ground = { x: at.x + x, z: at.z + z, w, d };
+  return { ground, pose: islesCampusPose(ground, screen, band) };
+}
+
+/** Where the stage's camera projects a target: from where it is drawn. */
+const drawnPoint = (target: IslesTarget) => {
+  const { x, z } = shownAt({ x: target.x, z: target.z });
+  return new Vector3(x, target.y, z);
+};
 
 test("every room on a crowded island is named, its 14-tab tower too, from every turn once the houses read", () => {
   // Twenty rooms on this computer's island, the fourteenth a tower of 14
@@ -706,18 +744,12 @@ test("a tower's close-up names every desk with Town's name, an agent away from i
     [390, 844],
   ] as const) {
     const camera = new PerspectiveCamera(ISLES_FOV, width / height, 0.5, 4000);
-    const pose = islesHousePose(
-      home.x + plot.x,
-      home.z + plot.z,
-      towerHeight(plot),
-      0,
-      width / height,
-    );
+    const { pose } = openOffice(layout, plot, { w: width, h: height });
     applyIslesPose(camera, pose);
     camera.updateMatrixWorld();
     const spots = new Map<string, IslesLabelSpot>();
     for (const target of targets) {
-      const at = new Vector3(target.x, target.y, target.z).project(camera);
+      const at = drawnPoint(target).project(camera);
       spots.set(target.key, {
         key: target.key,
         x: ((at.x + 1) / 2) * width,

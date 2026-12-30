@@ -175,6 +175,24 @@ export function phoneRail(view: HTMLElement) {
   };
 }
 
+/**
+ * What an open campus is framed in: under its path, over the bottom bar (a
+ * phone's tray and sheet), left of the camera rail or the open card.
+ */
+function campusBand(view: HTMLElement, phone: boolean, card: number) {
+  const { box, top, bottom } = phoneEdges(view);
+  const rail = phone && view.querySelector(".isles-controls[data-phone]");
+  return {
+    top: Math.round(top - box.top) + 8,
+    bottom: Math.round(bottom - box.top - (phone ? 8 : DOCK_HEIGHT)),
+    ...(rail
+      ? { right: Math.round(rail.getBoundingClientRect().left - box.left) - 8 }
+      : card
+        ? { right: Math.round(box.width) - card - PANEL_GAP }
+        : {}),
+  };
+}
+
 /** How much of the width a phone's rail leaves an open place fills. */
 const PHONE_PLACE_ROOM = 0.9;
 
@@ -208,12 +226,30 @@ export function IslesInPlaceStage({
   // The controls follow the camera.
   const [, viewed] = useReducer((n: number) => n + 1, 0);
   useEffect(() => stage?.onView(viewed), [stage]);
+  // So does what a campus is framed in: a search field that arrives.
+  const shown = state.open?.place;
+  useEffect(() => {
+    const chrome = controller.chrome;
+    if (!shown || !("campus" in shown) || !chrome) return;
+    const watch = new MutationObserver(viewed);
+    watch.observe(chrome, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [controller, shown]);
   const panel = useRef<HTMLDivElement>(null);
   const framed = !!state.open && !phone;
   useLayoutEffect(() => {
     // A phone centres in the band its path, tray and sheets leave free, as
     // the prototype's phone `freeArea` does.
     const view = controller.stage?.closest<HTMLElement>(".isles-view");
+    const card = framed ? (panel.current?.offsetWidth ?? 0) : 0;
+    // A campus is framed whole in what is left free, at the one angle.
+    if (state.open && view && "campus" in state.open.place) {
+      if (phone)
+        view.style.setProperty("--isles-place-top", `${phoneRailTop(view)}px`);
+      controller.frameIn(campusBand(view, phone, card));
+      stage?.shiftView(0, 0);
+      return;
+    }
     if (state.open && phone && view) {
       view.style.setProperty("--isles-place-top", `${phoneRailTop(view)}px`);
       const rail = phoneRail(view);
@@ -221,9 +257,8 @@ export function IslesInPlaceStage({
       return;
     }
     view?.style.removeProperty("--isles-place-top");
-    const width = framed ? (panel.current?.offsetWidth ?? 0) : 0;
     stage?.shiftView(
-      width ? (width + PANEL_GAP) / 2 : 0,
+      card ? (card + PANEL_GAP) / 2 : 0,
       framed ? DOCK_HEIGHT / 2 : 0,
     );
   });

@@ -395,7 +395,7 @@ export function islesUniversityPlace(
         look: "uni-college",
         rect: plate(
           zone.x,
-          school.state === "none" ? 0.8 : ISLES_CAMPUS_WALL + 0.3,
+          school.state === "none" ? 0.8 : ISLES_CAMPUS_WALL + 0.15,
           school.state === "none" ? zone.z : zone.z - zone.d / 2,
           4.6,
           0.85,

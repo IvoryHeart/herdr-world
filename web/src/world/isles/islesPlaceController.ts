@@ -15,6 +15,8 @@ import { ROOM_OPENINGS, type RoomRect } from "../spatial/makeRoom";
 import type { IslesCampusDrawing } from "./islesCampus";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
 import type { IslesStageHandle } from "./islesStage";
+import { ISLES_ROOM_MS } from "./islesStageTuning";
+import type { IslesFrameBand } from "./islesCamera";
 
 /**
  * Places that open in place in the World view (world-view design D7, task
@@ -113,8 +115,8 @@ export type IslesCampusPlace = Omit<IslesInPlacePlace, "drawing" | "frame"> & {
 
 export type IslesAnyPlace = IslesInPlacePlace | IslesCampusPlace;
 
-/** How long a building takes to open or close, the town with it. */
-export const ISLES_ROOM_MS = 560;
+/** Between what an aim frames and where that lies. */
+const GROUND = " at ";
 
 const ease = (t: number) => t * t * (3 - 2 * t);
 
@@ -136,6 +138,8 @@ export class IslesInPlaceController implements InPlaceDriver {
   private handle: IslesStageHandle | null = null;
   /** The open level the camera last settled on. */
   private aimed = "";
+  /** The screen's part left free over an open campus (IslesInPlace.tsx). */
+  private band: IslesFrameBand | null = null;
   private frame: number | null = null;
   /** A place is drawn on the stage, open or fading. */
   private drawn = false;
@@ -228,6 +232,20 @@ export class IslesInPlaceController implements InPlaceDriver {
     this.state.showCard(id);
   }
 
+  /** The part of the screen a campus is framed in changed. */
+  frameIn(band: IslesFrameBand) {
+    if (JSON.stringify(band) === JSON.stringify(this.band)) return;
+    this.band = band;
+    const open = this.state.open;
+    const place = open && this.latest(open.place);
+    if (place && "campus" in place)
+      this.handle?.settleGround(
+        this.ground(place, open.level, open.target),
+        band,
+        true,
+      );
+  }
+
   /** A phone's sheet covers the bottom: the World view frames as it is. */
   cover() {}
 
@@ -287,14 +305,16 @@ export class IslesInPlaceController implements InPlaceDriver {
     return this.campuses.flatMap((one) => {
       const place = this.places.get(one.key);
       return place && "campus" in place
-        ? [{ drawing: place.campus, open: ease(one.at) }]
+        ? [{ drawing: place.campus, open: ease(one.at), aim: one.aim }]
         : [];
     });
   }
 
   private room() {
+    const rooms = this.rooms();
     this.handle?.makeRoom(
-      this.rooms().map(({ drawing, open }) => ({ ...drawing.opening, open })),
+      rooms.map(({ drawing, open }) => ({ ...drawing.opening, open })),
+      rooms.map(({ drawing, aim }) => ({ ...drawing.opening, open: aim })),
     );
   }
 
@@ -322,7 +342,7 @@ export class IslesInPlaceController implements InPlaceDriver {
     const aspect = size?.height
       ? Math.round((size.width / size.height) * 100)
       : 0;
-    return JSON.stringify([open.place.key, open.level, rect, aspect]);
+    return `${JSON.stringify([open.place.key, open.level, open.target, aspect])}${GROUND}${JSON.stringify(rect)}`;
   }
 
   /** What the camera frames of a campus, where it lies once open. */
@@ -341,6 +361,7 @@ export class IslesInPlaceController implements InPlaceDriver {
     const handle = this.handle;
     const aim = this.aim();
     if (!handle || aim === this.aimed) return;
+    const was = this.aimed;
     this.aimed = aim;
     const open = this.state.open;
     if (!open) {
@@ -349,7 +370,12 @@ export class IslesInPlaceController implements InPlaceDriver {
     }
     const place = this.latest(open.place);
     if ("campus" in place) {
-      handle.settleGround(this.ground(place, open.level, open.target));
+      handle.settleGround(
+        this.ground(place, open.level, open.target),
+        this.band,
+        // The same part of it grew or shrank: a camera the user moved stays.
+        aim.split(GROUND)[0] === was.split(GROUND)[0],
+      );
       return;
     }
     const fill = handle.size.height / (globalThis.innerHeight || 1);

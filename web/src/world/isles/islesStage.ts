@@ -44,6 +44,10 @@ import type { IslesShape } from "./islesTargets";
 import { IslesStageCamera } from "./islesStageCamera";
 import { IslesStageInput } from "./islesStageInput";
 import { IslesStagePlace } from "./islesStagePlace";
+import { IslesStageRoom } from "./islesStageRoom";
+import type { IslesCampusDrawing } from "./islesCampus";
+import type { RoomOpening } from "../spatial/makeRoom";
+import { setMakeRoom } from "../spatial/play/shownAt";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
 import {
@@ -139,6 +143,22 @@ export class IslesStage extends IslesStageCamera {
     this.islandMaterial,
     this.glow.material,
   );
+  /** The buildings open on one floor, and the room the town makes. */
+  private readonly room = new IslesStageRoom(
+    this.islandMaterial,
+    this.glow.material,
+  );
+  private roomPlaced = 0;
+  /** What stands on the layout, to place again as the town moves. */
+  private standing: {
+    roads: Parameters<IslesBridgeMeshes["set"]>[0];
+    lights: ReturnType<typeof islesDeskLights>;
+    figures: ReturnType<typeof placeFigures>;
+  } = { roads: [], lights: [], figures: [] };
+  private lensArgs: [IslesLensDrawing, IslesLensColors] | null = null;
+  private deliveryDrawn: IslesDeliveryDrawing | null = null;
+  private busDrawn: IslesBusDrawing | null = null;
+  private hovered: IslesShape | null = null;
   private readonly hoverMark = new IslesHoverMark();
   private shownArgs: Parameters<IslesStage["show"]> | null = null;
   private shownScene: IslesScene | null = null;
@@ -198,6 +218,7 @@ export class IslesStage extends IslesStageCamera {
     this.scene.fog = this.lights.fog;
     this.scene.add(
       this.place.meshes.group,
+      this.room.campuses.group,
       ...this.lights.objects,
       this.sea.mesh,
       this.sky.mesh,
@@ -310,22 +331,24 @@ export class IslesStage extends IslesStageCamera {
       this.islandMeshes.set(island, dress, islandShown(island));
     }
     this.islandMeshes.keepOnly(keys);
-    this.stats.bridges = this.bridges.set(
-      islesRoads(layout, scene.bridges, islandShown),
-    );
-    this.actors.setLights(islesDeskLights(layout, scene, roomsShown, cut));
     const figures = scene.agents.filter((agent) => {
       const island = byKey.get(agent.island);
       return island ? roomsShown(island) : false;
     });
     this.actors.setWalks(scene.walks ?? []);
-    this.actors.setFigures(placeFigures(figures, byKey, beaches, scene.plots));
+    this.standing = {
+      roads: islesRoads(layout, scene.bridges, islandShown),
+      lights: islesDeskLights(layout, scene, roomsShown, cut),
+      figures: placeFigures(figures, byKey, beaches, scene.plots),
+    };
+    this.makeRules();
+    this.stand();
     this.judgedPose = null;
     this.stats.figures = figures.length;
     if (moved) {
       const reach = layout.extent + 20;
       this.sea.resize(Math.max(600, reach * 8));
-      this.sea.setShores(layout.islands);
+      this.sea.setShores(layout.islands, this.room.openings);
       this.stats.islands = layout.islands.length;
       this.stats.visibleIslands = layout.islands.filter((island) =>
         this.islandMeshes.shown(island.key),
@@ -336,6 +359,58 @@ export class IslesStage extends IslesStageCamera {
       }
       this.wake();
     } else this.request("state");
+  }
+
+  /** Bridges, the desks' lights and figures, where they are drawn now. */
+  private stand() {
+    const { roads, lights, figures } = this.standing;
+    this.stats.bridges = this.bridges.set(roads);
+    this.actors.setLights(this.room.lights(lights));
+    this.actors.setFigures(this.room.figures(figures));
+  }
+
+  /** The campuses on screen (islesPlaceController.ts), opening, open or closing. */
+  setCampuses(drawings: readonly IslesCampusDrawing[]) {
+    if (this.disposed) return;
+    this.room.set(drawings);
+    this.makeRules();
+    this.request("state");
+  }
+
+  /**
+   * The town makes room (spatial/makeRoom.ts): how far each building stands
+   * open now, and once the movement is over. What it moves is placed again
+   * with the next frame.
+   */
+  makeRoom(openings: readonly RoomOpening[], settled = openings) {
+    if (this.disposed || !this.room.move(openings, settled)) return;
+    this.islandMeshes.makeRoom(this.room.openings);
+    this.makeRules();
+    this.asked();
+    this.wake();
+  }
+
+  private makeRules() {
+    const { now, then } = this.room.rules(this.layout, this.standing.roads);
+    setMakeRoom(now);
+    // Closing, all goes back to where the layout has it.
+    this.landed = then ?? (now && ((spot) => spot));
+  }
+
+  /** Places all that stands on the layout again, once a step of the room made. */
+  private standAgain() {
+    if (this.roomPlaced === this.room.version) return;
+    this.roomPlaced = this.room.version;
+    this.stand();
+    this.sea.setShores(this.layout?.islands ?? [], this.room.openings);
+    const now = clock.monotonic();
+    if (this.deliveryDrawn)
+      this.delivery.set(this.deliveryDrawn, now, this.still());
+    if (this.busDrawn) this.bus.set(this.busDrawn);
+    if (this.lensArgs) this.lens.set(...this.lensArgs);
+    this.hoverMark.set(this.hovered);
+    this.place.meshes.set(this.place.meshes.open);
+    this.judgedPose = null;
   }
 
   /** What depends on the camera, judged once per pose: roofs lift close up, long bridges show lanes, near figures turn close-ups, plots cut away. */
@@ -382,11 +457,13 @@ export class IslesStage extends IslesStageCamera {
 
   /** Outlines the hovered figure or desk (islesHoverMark.ts), or nothing. */
   setHoverMark(shape: IslesShape | null) {
+    this.hovered = shape;
     if (!this.disposed && this.hoverMark.set(shape)) this.request("state");
   }
 
   /** Draws a lens (islesLens.ts): its pillars and beacons, and the land dimmed while it is on, so the lens's marks read. */
   setLens(drawing: IslesLensDrawing, colors: IslesLensColors) {
+    this.lensArgs = [drawing, colors];
     if (this.disposed || !this.lens.set(drawing, colors)) return;
     this.islandMaterial.color.setScalar(drawing.dim ? LENS_DIM : 1);
     this.islandMeshes.tint(drawing.dim ? LENS_DIM : 1);
@@ -396,6 +473,7 @@ export class IslesStage extends IslesStageCamera {
   /** The Warehouse yard's trucks and the harbour (islesDelivery.ts): a truck drives only because its bay changed or it merged; at once under calm. */
   setDelivery(drawing: IslesDeliveryDrawing) {
     if (this.disposed) return;
+    this.deliveryDrawn = drawing;
     this.delivery.set(drawing, clock.monotonic(), this.still());
     this.stats.trucks = this.delivery.truckCount;
     this.request("state");
@@ -404,6 +482,7 @@ export class IslesStage extends IslesStageCamera {
   /** The bin bus and its stops' riders (islesBusMeshes.ts): drawn each frame while it drives; under calm, set again each second. */
   setBus(drawing: IslesBusDrawing) {
     if (this.disposed) return;
+    this.busDrawn = drawing;
     this.bus.set(drawing);
     this.request("state");
   }
@@ -450,6 +529,8 @@ export class IslesStage extends IslesStageCamera {
     this.delivery.dispose();
     this.bus.dispose();
     this.place.dispose();
+    this.room.dispose();
+    setMakeRoom(null);
     this.bridges.dispose();
     this.actors.dispose();
     this.lampMaterial.dispose();
@@ -565,6 +646,7 @@ export class IslesStage extends IslesStageCamera {
     this.sea.light(look);
     this.place.frame(look.night, this.pose?.azimuth ?? 0);
     this.sea.time = this.ambientTime;
+    this.standAgain();
     const steering = this.steer(dt);
     this.weather.update(sky, this.pose, animated ? dt : 0);
     const bus = this.bus.frame();
@@ -584,7 +666,7 @@ export class IslesStage extends IslesStageCamera {
     // The labels follow the camera, never the sea's motion.
     const pose = this.pose;
     const view = pose
-      ? `${pose.x},${pose.y},${pose.z},${pose.distance},${pose.azimuth},${pose.elevation},${this.camera.aspect},${this.container.clientWidth}`
+      ? `${pose.x},${pose.y},${pose.z},${pose.distance},${pose.azimuth},${pose.elevation},${this.camera.aspect},${this.container.clientWidth},${this.room.version}`
       : "";
     if (view !== this.viewKey) {
       this.viewKey = view;

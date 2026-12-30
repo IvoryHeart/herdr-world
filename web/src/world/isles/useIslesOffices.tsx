@@ -60,9 +60,12 @@ export function islesOfficePlace(
     controls: () => [],
     labels: () => labels,
     campus,
-    ground: () => ({ x: 0, z: 0, w, d }),
+    ground: () => ({ x: 0, z: GATE / 2, w, d: d + GATE }),
   };
 }
+
+/** Framed before an office's gate, in metres: its + New stands there. */
+const GATE = 1.7;
 
 /** Finds a room in the layout: its plot, on its island. */
 function roomOf(layout: ArchipelagoLayout, key: string) {

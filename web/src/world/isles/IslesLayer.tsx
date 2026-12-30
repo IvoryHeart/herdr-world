@@ -105,14 +105,28 @@ export function IslesLayer(props: Props) {
     [layout, scene.bridges],
   );
   const delivery = useIslesDelivery(stage, layout);
+  const floors = useMemo(() => {
+    const names = new Map(
+      office.rooms.map((room) => [room.key, room.displayLabel]),
+    );
+    return {
+      looks: scene.plots,
+      grey: scene.greyIslands,
+      name: (room: string) => names.get(room) ?? room,
+    };
+  }, [office.rooms, scene]);
   const place = useIslesOpenPlace(
     stage,
     layout,
     props.world,
     delivery,
     props.now,
+    floors,
   );
   const { places, leave: leavePlace } = place;
+  const openKey = places.controller.state.open?.place.key ?? null;
+  // The map is drawn from where things stand: again once they are back.
+  const settled = places.controller.state.shown === null;
   const bus = useIslesBus(
     stage,
     layout,
@@ -121,7 +135,7 @@ export function IslesLayer(props: Props) {
     office,
     props.look,
     visible,
-    places.controller.state.open?.place.key === "apartments",
+    openKey === "apartments",
   );
   // A plate pressed or carried (useIslesCarry.ts).
   const [carry, setCarry] = useState<IslesCarryState>(null);
@@ -142,7 +156,8 @@ export function IslesLayer(props: Props) {
         targets,
         trucks: delivery.yard.trucks,
       }),
-    [layout, scene.bridges, visible, targets, delivery.yard.trucks],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [layout, scene.bridges, visible, targets, delivery.yard.trucks, settled],
   );
   const [focused, setFocused] = useState<string | null>(null);
   const { mobile } = useLayoutPreferences();
@@ -164,11 +179,24 @@ export function IslesLayer(props: Props) {
     quay: delivery.closed ? null : delivery.harbour,
   });
   // Under Spend a room's label says its spend, in words for screen readers.
+  // In an open room every desk's screen says what its agent does, so its
+  // bubble gives way to its neighbours' names; the peek has the step.
+  const named = useMemo(
+    () =>
+      openKey === null
+        ? targets
+        : targets.map((target) =>
+            target.plot === openKey && target.work
+              ? { ...target, work: undefined }
+              : target,
+          ),
+    [targets, openKey],
+  );
   const labelled = useMemo(
     () =>
       islesSeatsAt(
         lensMarks
-          ? targets.map((target) => {
+          ? named.map((target) => {
               const mark =
                 target.kind === "house" && target.plot
                   ? lensMarks.rooms.get(target.plot)
@@ -185,14 +213,14 @@ export function IslesLayer(props: Props) {
                   }
                 : target;
             })
-          : targets,
+          : named,
         new Set(
           [selectedRoom, focusedRoom, props.previewRoom ?? null].filter(
             (room) => room !== null,
           ),
         ),
       ),
-    [targets, lensMarks, selectedRoom, focusedRoom, props.previewRoom],
+    [named, lensMarks, selectedRoom, focusedRoom, props.previewRoom],
   );
   const { notice, show } = useIslesNotice();
   const toast = (_kind: "ok" | "error", text: string) => show(text);
@@ -280,7 +308,8 @@ export function IslesLayer(props: Props) {
   const camera = { stage, focused, setFocused };
   const levels = useIslesLevels({ ...props, ...camera, panel });
   // After a close the camera keeps to its building (owner try 5).
-  useIslesFollow({ ...camera, byKey });
+  // An open building frames itself.
+  useIslesFollow({ ...camera, focused: openKey ? null : focused, byKey });
   /* ---------- Pressing a target ---------- */
   /** A target as the views' shared selection holds it, when it can be. */
   const refOf = ({ kind, agent, plot }: IslesTarget): SpatialRef | null => {
@@ -364,13 +393,31 @@ export function IslesLayer(props: Props) {
       centre.open();
       return;
     }
-    // An adopted place opens in place; the rest open what Town opens.
-    if (target.kind === "place" && target.plot && places.open(target.plot))
+    // A room and an adopted place open in place; the rest open what Town
+    // opens.
+    if (
+      (target.kind === "place" || target.kind === "house") &&
+      target.plot &&
+      places.open(target.plot)
+    )
       return;
     // A building pressed is zoomed into, one level, and opens no Inspector
     // (owner try 6, item 2).
     if (!again) levels.enter(target.key);
     if (stage) islesFlyTo(stage, target);
+  };
+  const roomOpen = openKey !== null && byKey.has(`house:${openKey}`);
+  /** The keyboard's target: gone to from the list out of an open room, it closes. */
+  const focus = (key: string | null) => {
+    const target = key ? byKey.get(key) : undefined;
+    const listed = document.activeElement?.closest(".isles-tree");
+    if (
+      roomOpen &&
+      target?.plot !== openKey &&
+      (listed || target?.kind === "island")
+    )
+      leavePlace();
+    setFocused(key);
   };
   const [overlayRoot, setOverlayRoot] = useState<HTMLElement | null>(null);
   const aim = useIslesHands({
@@ -439,14 +486,22 @@ export function IslesLayer(props: Props) {
         focused={focused}
         hovered={aim.hovered}
         onHover={aim.setHovered}
-        hides={aim.behindOpen}
-        onFocus={setFocused}
+        // An open building says its name on its own wall.
+        hides={(target) =>
+          (openKey !== null &&
+            target.plot === openKey &&
+            (target.kind === "house" || target.kind === "place")) ||
+          aim.behindOpen(target)
+        }
+        onFocus={focus}
         onActivate={activate}
         onNext={find.next}
         status={find.status || notice}
         lens={lens}
         onLens={setLens}
-        placeOpen={places.controller.state.open !== null}
+        // An open room's agents and desks are the world's own: its list and
+        // keys stay for them.
+        placeOpen={openKey !== null && !roomOpen}
         onLeavePlace={() => places.controller.stepTo(0)}
         onMove={(target) => {
           if (!target.agent) return;
@@ -459,7 +514,7 @@ export function IslesLayer(props: Props) {
           asks={props.asks}
           work={props.work}
           islands={props.layout.islands.length}
-          placeOpen={places.controller.state.open !== null}
+          placeOpen={openKey !== null}
           now={props.now}
           stage={stage}
           lens={lens}
@@ -469,14 +524,14 @@ export function IslesLayer(props: Props) {
           stage={stage}
           bus={bus.busOut}
           aboard={bus.riders.filter((rider) => rider.aboard).length}
-          hidden={places.controller.state.open !== null}
+          hidden={openKey !== null}
         />
         <IslesInPlaceStage controller={places.controller} stage={stage} />
         <IslesInPlaceChrome controller={places.controller} />
         <IslesMinimap
           stage={stage}
           drawing={minimap}
-          placeOpen={places.controller.state.open !== null}
+          placeOpen={openKey !== null}
           bus={bus.busOut}
         >
           <IslesLegends view={lensMarks} lens={lens} />

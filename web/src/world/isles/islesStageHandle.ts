@@ -35,6 +35,9 @@ export type IslesStageHandle = Pick<
   | "setPlace"
   | "movePlace"
   | "settlePlace"
+  | "setCampuses"
+  | "makeRoom"
+  | "settleGround"
 >;
 
 /** A camera level to go back to: its pose and its roofs' lift. */

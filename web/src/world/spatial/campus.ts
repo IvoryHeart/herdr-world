@@ -64,7 +64,7 @@ const SCHOOL = { w: 7.6, d: 3.4 };
 /** One agent's place in the hiring hall, its tag over it. */
 const PLACE = { w: 1.9, d: 2.35 };
 /** Gardens between the schools, and before the hall. */
-const GARDEN = { x: 2, z: 1.8 };
+const GARDEN = { x: 2, z: 1.45 };
 
 export type UniversityPlan = Campus & {
   /** Each place in the hall, a row at a time, from the campus's middle. */

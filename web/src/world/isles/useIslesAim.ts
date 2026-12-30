@@ -218,24 +218,25 @@ export function useIslesAim({
   };
 }
 
-/**
- * Whether `target` is the place open in place (`open`, its plot's key), or
- * part of it: the Shipyard's piers are its own.
- */
-function islesInPlace(target: IslesTarget, open: string) {
-  return (
-    target.plot === open ||
-    target.key === `place:${open}` ||
-    (target.kind === "pier" && open === "shipyard")
-  );
-}
-
 /** Pressed while a place is open, these open their window over it. */
 const OVER_PLACE: ReadonlySet<IslesTarget["kind"]> = new Set([
   "agent",
   "desk",
   "seat",
 ]);
+
+/**
+ * Whether `target` is the place open in place (`open`, its plot's key), or
+ * part of it: the Shipyard's piers are its own. Who sits in an open office,
+ * its desks and its free seat answer for themselves.
+ */
+function islesInPlace(target: IslesTarget, open: string) {
+  return (
+    (target.plot === open && !OVER_PLACE.has(target.kind)) ||
+    target.key === `place:${open}` ||
+    (target.kind === "pier" && open === "shipyard")
+  );
+}
 
 /**
  * What a press on `hit` means while a place stands `open` (owner try 6,
