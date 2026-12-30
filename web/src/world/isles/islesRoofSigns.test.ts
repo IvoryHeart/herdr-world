@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
+import { islesLampAt } from "./islesRoomLightMeshes";
 import {
   islesRoofSide,
   islesRoofSigns,
@@ -77,4 +78,33 @@ test("a long name breaks at its joints, on two lines at most", () => {
     "very long…",
   ]);
   expect(lines("incomprehensibilities")).toEqual(["incompreh…"]);
+});
+
+test("an office's name lies on its two slopes, and its lamp stays over the roof it keeps close up", () => {
+  const { layout, scene } = sceneOf([
+    {
+      name: "home",
+      rooms: [Array.from({ length: 12 }, () => "blocked"), ["blocked"]],
+    },
+  ]);
+  const plots = layout.islands[0]!.plots;
+  const office = plots.find(({ kind }) => kind === "tower")!;
+  const signs = islesRoofSigns({
+    layout,
+    scene,
+    label: String,
+    shown: () => true,
+  });
+  const [front, back] = signs.find(({ key }) => key === office.key)!.faces;
+  // Two slopes at one height, under the ridge.
+  expect(front.y).toBeCloseTo(back.y);
+  expect(front.z).toBeGreaterThan(back.z);
+  expect(front.y).toBeLessThan(islesRoofTop(office));
+  const lights = islesRoomLights({ layout, scene, shown: () => true });
+  const lamp = (key: string, open: boolean) =>
+    islesLampAt(lights.find((light) => light.key === key)!, open);
+  expect(lamp(office.key, true)).toEqual(lamp(office.key, false));
+  expect(lamp(office.key, true).y).toBeGreaterThan(islesRoofTop(office));
+  const house = plots.find(({ kind }) => kind === "house")!;
+  expect(lamp(house.key, true).y).toBeLessThan(lamp(house.key, false).y);
 });

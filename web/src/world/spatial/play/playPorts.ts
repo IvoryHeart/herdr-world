@@ -31,6 +31,8 @@ export type PlayPorts = {
   windowsOpen: number;
   /** The Move or Team up window is up, over the map. */
   choosing: boolean;
+  /** The building whose press opened and selected it, while it stands open. */
+  inside?: Pick<SpatialRef, "kind" | "key"> | null;
   /** What is in view, read when a key asks. */
   spots(): readonly PlaySpot[];
   /** Brings the camera to a thing; it leaves an open building first. */

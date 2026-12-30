@@ -29,6 +29,7 @@ import {
 import type { IslesHarbour } from "./islesHarbour";
 import { ISLES_SHIPYARD_HOLD, islesShipyardPlace } from "./islesShipyard";
 import { islesWarehouseFit, islesWarehousePlace } from "./islesWarehouse";
+import { type IslesRooms, useIslesOffices } from "./useIslesOffices";
 import type { IslesInPlaceController } from "./islesPlaceController";
 import { useIslesInPlaceController, useIslesPlace } from "./IslesInPlace";
 import type { IslesStageHandle } from "./islesStage";
@@ -163,7 +164,8 @@ function useIslesShipyard(
  * The World view's places (world-view design D6, D7; tasks 6.1, 6.2): those
  * adopted open in place, the rest open what Town opens (the Library, the
  * Post office's Needs you, and Town's own observatory, which World shows
- * Town for; the Warehouse opens in place once GitHub has answered). Returns
+ * Town for; the Warehouse opens in place once GitHub has answered). Every
+ * room opens on its floor of desks (useIslesOffices.tsx). Returns
  * the opener by plot key (false: nothing to open) and the controller.
  */
 export function useIslesPlaces(
@@ -174,10 +176,13 @@ export function useIslesPlaces(
   connect: () => void,
   /** The view's clock (IslesView's tick), read to the minute. */
   viewNow: number,
+  /** The rooms as the view draws them: each opens on its floor of desks. */
+  rooms?: IslesRooms,
 ) {
   const now = toMinute(viewNow);
   const controller = useIslesInPlaceController(stage);
   const phone = useMediaQuery(IN_PLACE_PHONE);
+  const office = useIslesOffices(controller, layout, rooms);
   useIslesApartments(controller, layout, world, phone);
   const library = useIslesLibrary(controller, layout, phone);
   const post = useIslesPost(controller, layout, world, phone, now);
@@ -224,10 +229,19 @@ export function useIslesPlaces(
             observatory && controller.enter("observatory", { from: "building" })
           );
         default:
-          return false;
+          return office(plot);
       }
     },
-    [controller, warehouse, harbour, library, post, observatory, university],
+    [
+      controller,
+      warehouse,
+      harbour,
+      library,
+      post,
+      observatory,
+      university,
+      office,
+    ],
   );
   opener.current = open;
   /** Whether pressing `plot` opens something now (the center's Buildings). */

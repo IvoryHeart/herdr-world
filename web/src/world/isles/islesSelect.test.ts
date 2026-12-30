@@ -111,3 +111,21 @@ test("a desk means the one agent working there, a shared or empty desk nobody", 
   expect(islesAgentMeant(figure("critic", 0, 0), agents)).toBe("critic");
   expect(islesAgentMeant(null, agents)).toBeNull();
 });
+
+test("a figure seated in an open room is boxed where its seat is drawn", () => {
+  const seated = target("agent", "seated", 1, 1, {
+    agent: "seated",
+    shape: {
+      x0: 0.7,
+      x1: 1.3,
+      y0: 0,
+      y1: 1,
+      z0: 0.7,
+      z1: 3,
+      at: { x: 1, z: 1 },
+    },
+  });
+  expect(
+    islesBoxed([seated], { x: 0, y: 0 }, { x: 15, y: 12 }, sight()),
+  ).toEqual(["seated"]);
+});

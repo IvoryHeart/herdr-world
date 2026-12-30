@@ -83,7 +83,9 @@ export function useIslesHands({
       // Open ground lets go of the selection and never closes a building.
       if (!hit) return onMiss();
       const tap = islesPlaceTap(hit, places.controller.state.open);
-      if (tap === "place") return;
+      // An open building's own floor and the open ground beside it let go of
+      // what is selected.
+      if (tap === "place") return onMiss();
       if (tap === "leave") leavePlace();
       const box = document
         .querySelector(".isles-overlay")

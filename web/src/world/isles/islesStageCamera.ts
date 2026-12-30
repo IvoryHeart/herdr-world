@@ -9,6 +9,7 @@ import {
   ISLES_FOV,
   ISLES_PLACE_MIN,
   type IslesCameraPose,
+  islesCampusPose,
   islesFitInBand,
   type IslesFrameBand,
   islesFrame,
@@ -18,7 +19,9 @@ import {
   islesLayoutBox,
   islesPlacePose,
   islesPoseInBand,
+  islesReadableDistance,
   islesWorldPose,
+  panIslesPose,
   turnIslesPose,
   zoomIslesPose,
 } from "./islesCamera";
@@ -31,12 +34,16 @@ import type { IslesCameraLevel } from "./islesStageHandle";
 import type { IslesStageMove } from "./islesStageInput";
 import {
   FLIGHT_MS,
+  ISLES_ROOM_MS,
   islesOpensWithin,
   ROOF_LIFT,
   TURN_STEP,
   ZOOM_STEP,
 } from "./islesStageTuning";
 import { type IslesPoseBounds, IslesWheelZoom } from "./islesWheelZoom";
+
+/** What is shown stands this far inside the free screen, in pixels, its name with it. */
+const IN_VIEW = 32;
 
 /**
  * The stage's camera (world-view design D2, D7): its pose, its flights to a
@@ -57,6 +64,7 @@ export abstract class IslesStageCamera {
     from: IslesCameraPose;
     to: IslesCameraPose;
     start: number;
+    ms: number;
   } | null = null;
   /** Closer than this the houses open: ROOF_LIFT, or a house close-up's. */
   protected lift = ROOF_LIFT;
@@ -64,6 +72,15 @@ export abstract class IslesStageCamera {
   protected placeOpen = false;
   /** Where the camera was when a place opened, to settle back to. */
   private beforePlace: IslesCameraPose | null = null;
+  /** The framing of a building open on one floor, while the camera keeps it. */
+  private ground: IslesCameraPose | null = null;
+  /** Where spots will be drawn once a movement under way is over. */
+  protected landed:
+    | ((spot: { x: number; z: number }) => {
+        x: number;
+        z: number;
+      })
+    | null = null;
   private shift: [number, number, number] = [0, 0, 1];
   private band: IslesFrameBand | null = null;
   private framed: string | null = null;
@@ -102,13 +119,21 @@ export abstract class IslesStageCamera {
       this.frameAll(true);
   }
 
+  /**
+   * Where `spot` of the layout comes to stand: a camera sent there while
+   * the town still moves flies to where it will be, not to where it is.
+   */
+  private landing<T extends { x: number; z: number }>(spot: T): T {
+    return this.landed ? { ...spot, ...this.landed(spot) } : shownAt(spot);
+  }
+
   /** Frames every island in the band left free; `fly` eases the camera there. */
   frameAll(fly = false) {
     if (!this.layout) return;
     this.opening = false;
     // The prototype's start: the archipelago's box at its pitch and turn.
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    const islands = this.layout.islands.map(shownAt);
+    const islands = this.layout.islands.map((one) => this.landing(one));
     const box = islesLayoutBox(islands);
     const names = islesNameSpans(islands);
     const pose = islesFitInBand(box, w || 1, h || 1, this.band, names);
@@ -148,14 +173,14 @@ export abstract class IslesStageCamera {
   /** Flies the camera to frame a circle of `radius` around (x, z). */
   focus(x: number, z: number, radius: number, azimuth?: number) {
     const turn = azimuth ?? this.pose?.azimuth ?? 0;
-    const at = shownAt({ x, z });
+    const at = this.landing({ x, z });
     this.flyClose(islesFrame(at.x, at.z, radius, this.camera.aspect, turn));
   }
 
   /** Closes in on one room's house, as the prototype's `focusOnHouse`. */
   focusHouse(x: number, z: number, tower: number) {
     const { aspect } = this.camera;
-    const at = shownAt({ x, z });
+    const at = this.landing({ x, z });
     this.flyClose(
       islesHousePose(at.x, at.z, tower, this.pose?.azimuth ?? 0, aspect),
       true,
@@ -177,7 +202,7 @@ export abstract class IslesStageCamera {
     const { aspect } = this.camera;
     const h = this.canvas.clientHeight;
     this.flyClose(
-      islesIslandPose(shownAt(island), aspect, this.pose?.azimuth, h),
+      islesIslandPose(this.landing(island), aspect, this.pose?.azimuth, h),
     );
     return true;
   }
@@ -259,18 +284,95 @@ export abstract class IslesStageCamera {
     if (!pose) return;
     if (rect) {
       this.beforePlace ??= pose;
-      const at = shownAt(rect);
+      const at = this.landing(rect);
+      this.ground = null;
       this.fly(islesPlacePose(at, this.camera.aspect, at.turn, at.pitch));
       return;
     }
-    const back = stay ? islesWorldPose(pose) : this.beforePlace;
+    const back = stay
+      ? islesWorldPose(pose, this.camera.aspect)
+      : this.beforePlace;
+    const ms = this.ground ? ISLES_ROOM_MS : FLIGHT_MS;
     this.beforePlace = null;
-    if (back) this.fly(back);
+    this.ground = null;
+    if (back) this.fly(back, ms);
   }
 
-  /** Where the camera stands or flies to, and its roofs' lift (Escape). */
-  level(): IslesCameraLevel | null {
+  /**
+   * Settles over a building opened on one floor, `ground` where it lies once
+   * open, in the screen's free `band`. `keep`: only the band changed, so a
+   * camera the user moved since stays.
+   */
+  settleGround(
+    ground: { x: number; z: number; w: number; d: number },
+    band: IslesFrameBand | null,
+    keep = false,
+  ) {
     const pose = this.flight?.to ?? this.pose;
+    if (!pose || (keep && pose !== this.ground)) return;
+    this.beforePlace ??= pose;
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    this.ground = islesCampusPose(ground, { w: w || 1, h: h || 1 }, band);
+    this.fly(this.ground, ISLES_ROOM_MS);
+  }
+
+  /**
+   * Brings a spot of the layout in the open building into view. A camera
+   * that shows it already stays; one the user moved off it frames the
+   * building again, or the spot itself where the building is larger than
+   * the screen.
+   */
+  seeOnGround(
+    spot: { x: number; z: number },
+    ground: { x: number; z: number; w: number; d: number },
+    band: IslesFrameBand | null,
+  ) {
+    const pose = this.flight?.to ?? this.pose;
+    const at = this.landing(spot);
+    if (!pose || this.holds(pose, at, band)) return;
+    this.settleGround(ground, band);
+    const framed = this.ground!;
+    if (this.holds(framed, at, band)) return;
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    this.ground = panIslesPose(
+      { ...framed, x: at.x, z: at.z },
+      ((band?.right ?? w) - w) / 2,
+      ((band?.top ?? 0) + (band?.bottom ?? h) - h) / 2,
+      h || 1,
+    );
+    this.fly(this.ground, ISLES_ROOM_MS);
+  }
+
+  /** Whether `pose` shows what stands at `at` in the free `band`, at most a zoom step smaller than a building opens. */
+  private holds(
+    pose: IslesCameraPose,
+    at: { x: number; z: number },
+    band: IslesFrameBand | null,
+  ) {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (pose.distance > islesReadableDistance(h || 1) / ZOOM_STEP) return false;
+    const scout = new PerspectiveCamera(ISLES_FOV, (w || 1) / (h || 1));
+    applyIslesPose(scout, pose);
+    scout.updateMatrixWorld();
+    const point = new Vector3(at.x, 0, at.z).project(scout);
+    const x = ((point.x + 1) / 2) * w;
+    const y = ((1 - point.y) / 2) * h;
+    return (
+      Math.abs(point.z) < 1 &&
+      x >= IN_VIEW &&
+      x <= (band?.right ?? w) - IN_VIEW &&
+      y >= (band?.top ?? 0) + IN_VIEW &&
+      y <= (band?.bottom ?? h) - IN_VIEW
+    );
+  }
+
+  /**
+   * Where the camera stands or flies to, and its roofs' lift (Escape). From
+   * an open building that is where it stood before: going elsewhere closes
+   * the building.
+   */
+  level(): IslesCameraLevel | null {
+    const pose = this.beforePlace ?? this.flight?.to ?? this.pose;
     return pose ? { pose, lift: this.lift } : null;
   }
 
@@ -281,11 +383,11 @@ export abstract class IslesStageCamera {
   }
 
   /** Eases the camera to `to`; at once under calm or reduced motion. */
-  fly(to: IslesCameraPose) {
+  fly(to: IslesCameraPose, ms = FLIGHT_MS) {
     if (!this.pose || this.still()) {
       this.flight = null;
       this.pose = to;
-    } else this.flight = { from: this.pose, to, start: clock.monotonic() };
+    } else this.flight = { from: this.pose, to, start: clock.monotonic(), ms };
     this.asked();
     this.wake();
   }
@@ -327,8 +429,8 @@ export abstract class IslesStageCamera {
     if (zoomed) this.pose = zoomed;
     const flight = this.flight;
     if (flight) {
-      const t = Math.min(1, (clock.monotonic() - flight.start) / FLIGHT_MS);
-      this.pose = blendIslesPose(flight.from, flight.to, t);
+      const t = Math.min(1, (clock.monotonic() - flight.start) / flight.ms);
+      this.pose = t < 1 ? blendIslesPose(flight.from, flight.to, t) : flight.to;
       if (t >= 1) this.flight = null;
     }
     return this.flight !== null || this.wheelZoom.active || zoomed !== null;

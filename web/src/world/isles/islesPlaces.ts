@@ -6,7 +6,13 @@ import {
   islesDeskGrid,
   islandGroundRects,
   ISLES_FLOOR_DESKS,
+  islesTowerCells,
 } from "../spatial/islands";
+import {
+  type OfficeCell,
+  type OfficePlan,
+  officePlan,
+} from "../spatial/campus";
 
 export { houseSize };
 import type {
@@ -18,7 +24,7 @@ import type {
 
 /**
  * Where things stand on an island, in metres from its centre (world-view
- * design D3, D4, D8): desks in houses and tower floors, their windows, the
+ * design D3, D4, D8): desks in houses and offices, their windows, the
  * reception pavilion by the bridge gate with its queue, the lounge's beach
  * benches, and each bridge's ends. Pure, so tests read the same positions
  * the stage draws; no three.js here.
@@ -37,33 +43,21 @@ export const ISLES_FLOOR = ISLES_GROUND + 0.14;
 /** A house's walls' height (the prototype's 2.25 at half scale). */
 export const HOUSE_HEIGHT = 1.125;
 /**
- * A tower: the prototype's apartment block (`buildApartment`, at half
- * scale), a floor a Town row: up to four flats (ISLES_FLOOR_DESKS) this
- * far apart, a longer row sharing the floor evenly (port-67), as wide as
- * its plot allows.
+ * An office, a room too big for a house: one floor, however many its desks.
+ * Closed it is this small building with a chimney a row of desks; opened in
+ * place its floor unfolds to Town's rows (spatial/campus.ts officePlan).
  */
 export const TOWER_WIDTH = 3.8;
 export const TOWER_DEPTH = 2.9;
 export const TOWER_STOREY = 1.175;
-const TOWER_UNIT = 0.93;
-/** A floor's inside, wall to wall, that a row of more than four flats shares. */
-const TOWER_INSIDE = TOWER_WIDTH - 0.36;
-/** A flat's width on a floor of `across` flats, in metres. */
-export const towerFlat = (across: number) =>
-  across <= ISLES_FLOOR_DESKS ? TOWER_UNIT : TOWER_INSIDE / across;
-/**
- * A floor's flat `slot` across from the tower's middle, in metres, the
- * first on the left: up to four at the four flats' places, more evenly
- * across the floor.
- */
-export const towerSlotX = (slot: number, across = ISLES_FLOOR_DESKS) =>
-  across <= ISLES_FLOOR_DESKS
-    ? (slot - (ISLES_FLOOR_DESKS - 1) / 2) * TOWER_UNIT
-    : (slot - (across - 1) / 2) * towerFlat(across);
 
-/** A tower's height to its roof, 0 for a house (the camera aims halfway up). */
-export const towerHeight = (plot: Pick<IslandPlot, "kind" | "floors">) =>
-  plot.kind === "tower" ? ISLES_FLOOR + plot.floors * TOWER_STOREY : 0;
+/** A closed room's walls: a house's or an office's, in metres. */
+export const islesRoomSize = (plot: IslandPlot) =>
+  plot.kind === "tower" ? { w: TOWER_WIDTH, d: TOWER_DEPTH } : houseSize(plot);
+
+/** An office's height to its eaves, 0 for a house. */
+export const towerHeight = (plot: Pick<IslandPlot, "kind">) =>
+  plot.kind === "tower" ? ISLES_FLOOR + TOWER_STOREY : 0;
 
 export { islesHash };
 
@@ -122,28 +116,14 @@ export const ISLES_DESK_HALF = 0.45;
 export const ISLES_SEAT_FACE = -Math.PI / 2;
 const SEAT_TO_DESK = 0.39;
 
-/**
- * @internal Exported for its tests.
- * A tower desk's top, as wide as its flat lets it be, in metres: a tab's
- * panes stand on it side by side as its monitors (port-66, X16).
- */
-export const ISLES_TOWER_DESK = 0.86;
 /** A desk's monitor's width, in metres (islesHouses.ts, islesActors.ts). */
 const MONITOR = 0.6;
-
-/**
- * How wide a monitor stands, a share of a full one: one of `of` on a
- * tower desk `width` wide, side by side across its top with a little gap.
- */
-function islesMonitorShare(width: number, of: number) {
-  return Math.min(1, (width / of - 0.04) / MONITOR);
-}
 
 /**
  * Whether drawn desk `unit` continues the one before it: its tab's next
  * pane on the same row (islesDeskGrid gives a house's tab of two or three
  * a row of its own, port-58), so they stand side by side as one desk, one
- * plate under all (port-55). A tower's tab is one desk already, its panes
+ * plate under all (port-55). An office's tab is one desk already, its panes
  * its monitors (port-66). `tabs` is each drawn desk's tab.
  */
 export function islesJoinsLast(
@@ -156,27 +136,65 @@ export function islesJoinsLast(
   return islesDeskGrid(tabs)[unit]?.row === islesDeskGrid(tabs)[unit - 1]?.row;
 }
 
-/** A tower desk's floor (from the top) and place: Town's rows (islesTowerCells), else a floor's worth at a time in tab order. */
-function towerCell(plot: Pick<IslandPlot, "cells">, desk: number) {
-  return (
-    plot.cells?.[desk] ?? {
-      floor: Math.floor(desk / ISLES_FLOOR_DESKS),
-      slot: desk % ISLES_FLOOR_DESKS,
-      across: ISLES_FLOOR_DESKS,
-      share: 0,
-      of: 1,
-    }
-  );
+const plans = new WeakMap<object, OfficePlan>();
+
+/**
+ * A room's floor as it opens in place: Town's rows of it (its cells), else
+ * its desks four to a row in tab order.
+ */
+export function islesOfficePlan(
+  plot: Pick<IslandPlot, "kind" | "cells" | "desks">,
+): OfficePlan {
+  const held = plot.cells ?? plot;
+  let plan = plans.get(held);
+  if (!plan) {
+    const cells =
+      plot.cells ??
+      islesTowerCells(
+        Array.from({ length: Math.max(1, plot.desks ?? 1) }, (_, n) => n),
+        [],
+      ).cells;
+    // A house draws its panes' monitors whole; its opened floor does too.
+    plan = officePlan(cells, plot.kind === "house" ? cells.length : undefined);
+    plans.set(held, plan);
+  }
+  return plan;
+}
+
+/** The office's windows round its walls, one a desk: the front row's on the front, the others' on the sides, any more at the back. */
+function officeWindow(plot: IslandPlot, cell: OfficeCell, rows: number) {
+  const from = rows - 1 - cell.floor;
+  const walls: [number, number][] = [
+    [Math.PI / 2, TOWER_WIDTH],
+    [0, TOWER_DEPTH],
+    [Math.PI, TOWER_DEPTH],
+    [-Math.PI / 2, TOWER_WIDTH],
+  ];
+  const [face, length] = walls[Math.min(from, 3)]!;
+  // Close together, every other one stands lower.
+  const step = Math.min(0.62, (length - 0.6) / Math.max(1, cell.across - 1));
+  const along = (cell.slot - (cell.across - 1) / 2) * step;
+  const low = step < 0.46 && cell.slot % 2 === 1;
+  const out = length === TOWER_WIDTH ? TOWER_DEPTH : TOWER_WIDTH;
+  // Rows past the back wall's first share it, a hair in front of each other.
+  const wall = out / 2 + 0.03 + Math.max(0, from - 3) * 0.004;
+  return {
+    x: plot.x + Math.cos(face) * wall + Math.abs(Math.sin(face)) * along,
+    y: ISLES_FLOOR + (low ? 0.36 : 0.82),
+    z: plot.z + Math.sin(face) * wall + Math.abs(Math.cos(face)) * along,
+    face,
+  };
 }
 
 /**
  * A desk's place in its plot, among the room's desks (each one's tab, so
  * a tab's desks stand together, islesDeskGrid): where its agent sits (its back to the
  * street, ISLES_SEAT_FACE), and where its window is lit on the wall
- * nearest it. In a tower a tab's panes share its desk: `monitor` is the
+ * nearest it. In an office a tab's panes share its desk: `monitor` is the
  * share of a full monitor's width each stands in, `desk` where the desk
  * they share stands (the first pane draws it) and each pane's stretch of
- * it, in metres.
+ * it, in metres. An office's places are its opened floor's, drawn in to the
+ * closed building's walls: opening stretches them out to where they are.
  */
 export function deskSpot(
   plot: IslandPlot,
@@ -193,32 +211,37 @@ export function deskSpot(
     typeof room === "number" ? Array.from({ length: room }, (_, n) => n) : room;
   const desks = tabs.length;
   if (plot.kind === "tower") {
-    // Town's first row on the top floor (owner try 5), each floor's desks
-    // left to right at its windows.
-    const { floor, slot, across, share, of } = towerCell(plot, desk);
-    const middle = plot.x + towerSlotX(slot, across);
-    // Its desk as wide as its flat lets it be: narrower on a floor of more
-    // than four (port-67).
-    const width = Math.min(ISLES_TOWER_DESK, towerFlat(across) - 0.06);
-    const x = middle + (share - (of - 1) / 2) * (width / of);
-    const y = ISLES_FLOOR + (plot.floors - 1 - floor) * TOWER_STOREY;
+    const plan = islesOfficePlan(plot);
+    const place = plan.seats[desk] ?? plan.seats[0]!;
+    const cell = plot.cells?.[desk] ?? {
+      floor: Math.floor(desk / ISLES_FLOOR_DESKS),
+      slot: desk % ISLES_FLOOR_DESKS,
+      across: ISLES_FLOOR_DESKS,
+      share: 0,
+      of: 1,
+    };
+    const inX = TOWER_WIDTH / plan.w;
+    const inZ = TOWER_DEPTH / plan.d;
+    const share = place.desk.width / place.of;
     return {
-      ...(of > 1 || across > ISLES_FLOOR_DESKS
+      ...(place.of > 1
         ? {
-            monitor: islesMonitorShare(width, of),
-            desk: { x: middle, first: !share, share: width / of, width },
+            monitor: Math.min(1, (share - 0.04) / MONITOR),
+            desk: {
+              x: plot.x + place.desk.x * inX,
+              first: place.first,
+              share,
+              width: place.desk.width,
+            },
           }
         : {}),
-      // The prototype's desk a flat, set back from the window; its chair
-      // between it and the window.
-      seat: { x, y, z: plot.z + 0.125 + SEAT_TO_DESK, face: ISLES_SEAT_FACE },
-      // Its flat's window, one a tab.
-      window: {
-        x: middle,
-        y: y + TOWER_STOREY * 0.5,
-        z: plot.z + TOWER_DEPTH / 2 + 0.03,
-        face: Math.PI / 2,
+      seat: {
+        x: plot.x + place.x * inX,
+        y: ISLES_FLOOR,
+        z: plot.z + place.z * inZ,
+        face: ISLES_SEAT_FACE,
       },
+      window: officeWindow(plot, cell, plan.rows),
     };
   }
   // The prototype's two columns facing the street, a row of two behind the

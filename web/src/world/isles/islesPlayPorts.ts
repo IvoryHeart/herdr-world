@@ -57,6 +57,12 @@ type Ports = {
   /** The camera goes in one level, to a target (useIslesLevels.tsx). */
   enter(key?: string): void;
   setFocused(key: string | null): void;
+  /**
+   * Whether an open room shows a target: an agent at its desk opens its
+   * room. Whatever else is open closes.
+   */
+  shows(target: IslesTarget): boolean;
+  /** A building other than a room stands open. */
   placeOpen: boolean;
   leavePlace(): void;
   /** Opens a place as a press on it does. */
@@ -69,7 +75,7 @@ type Ports = {
   openCard(agentKey: string, at: { x: number; y: number }): void;
 } & Pick<
   PlayPorts,
-  "windowsOpen" | "choosing" | "openChat" | "move" | "team" | "toast"
+  "windowsOpen" | "choosing" | "inside" | "openChat" | "move" | "team" | "toast"
 >;
 
 export function islesPlayPorts(ports: Ports): PlayPorts {
@@ -89,12 +95,12 @@ export function islesPlayPorts(ports: Ports): PlayPorts {
       return [{ ref, label: target.name, x: box.left + x, y: box.top + y }];
     });
   };
-  /** Flies to a target, leaving an open building first. */
+  /** Brings a target into view: in its open room, else by a flight. */
   const fly = (target: IslesTarget | undefined) => {
     if (!stage || !target) return false;
-    ports.enter(target.key);
     ports.setFocused(target.key);
-    if (ports.placeOpen) ports.leavePlace();
+    if (ports.shows(target)) return true;
+    ports.enter(target.key);
     islesFlyTo(stage, target);
     return true;
   };
@@ -109,6 +115,7 @@ export function islesPlayPorts(ports: Ports): PlayPorts {
     office,
     windowsOpen: ports.windowsOpen,
     choosing: ports.choosing,
+    inside: ports.inside,
     spots,
     goTo,
     islands: () => islands.map(({ text }) => text),
@@ -140,7 +147,10 @@ export function islesPlayPorts(ports: Ports): PlayPorts {
     },
     openChat: ports.openChat,
     openTerminal: (nodeId) => ports.openTerminal?.(nodeId),
-    openRoom: (key) => goTo({ kind: "room", key } as SpatialRef),
+    openRoom(key) {
+      const target = byKey.get(`house:${key}`);
+      if (target) ports.openPlace(target);
+    },
     openPlace(key) {
       const target = byKey.get(`place:${key}`);
       if (target) ports.openPlace(target);

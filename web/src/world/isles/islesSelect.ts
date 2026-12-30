@@ -30,8 +30,11 @@ type Point = { x: number; y: number };
 function drawn(target: IslesTarget, sight: IslesSightline) {
   const shape = target.shape;
   if (!shape) return null;
-  const x = (shape.x0 + shape.x1) / 2;
-  const z = (shape.z0 + shape.z1) / 2;
+  // As it is drawn in a room that stands open: by its own spot.
+  const { x, z } = shape.at ?? {
+    x: (shape.x0 + shape.x1) / 2,
+    z: (shape.z0 + shape.z1) / 2,
+  };
   const head = sight.project(x, shape.y1, z);
   const foot = sight.project(x, shape.y0, z);
   if (!head.front || !foot.front) return null;

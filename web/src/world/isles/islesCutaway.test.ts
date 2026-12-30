@@ -8,7 +8,12 @@ import {
   islesPlacePose,
   turnIslesPose,
 } from "./islesCamera";
-import { IslesCutaway, islesCutaway } from "./islesCutaway";
+import {
+  IslesCutaway,
+  islesCutaway,
+  islesEye,
+  islesPlotBox,
+} from "./islesCutaway";
 import {
   civicBuilding,
   type IslandDress,
@@ -51,7 +56,7 @@ const small = townOf("small", [
   ["idle"],
 ]);
 const { layout, home } = small;
-// Sixteen rooms, the one beside the Observatory a tower of desks, as on a
+// Sixteen rooms, the one beside the Observatory an office of 14 desks, as on a
 // busy host (port-69, X28).
 const busy = townOf("busy", [
   ["working"],
@@ -246,7 +251,6 @@ test("the sky chart's dome, wider than the Observatory's floor, stays in sight a
       return new Vector3(at.x, at.y, at.z);
     }),
   );
-  let narrow = 0;
   for (let step = 0; step < 16; step++) {
     const pose = turnIslesPose(
       islesPlacePose(frame, ASPECT, frame.turn, frame.pitch),
@@ -260,15 +264,45 @@ test("the sky chart's dome, wider than the Observatory's floor, stays in sight a
       step,
       covering: [],
     });
-    // Judged by the floor's width alone, a neighbour covers the dome.
-    const floorOnly = islesCutaway(
-      busy.home,
-      { ...open, upperWidth: undefined },
-      pose,
-    );
-    if (covering(open, pose, floorOnly, row, busy).length) narrow++;
   }
-  expect(narrow).toBeGreaterThan(0);
+  // Why nothing can: every room is one floor, its chimneys lower than
+  // the top of the dome's day row, and the camera looks down on it.
+  const highest = Math.max(...row.map((point) => point.y));
+  const rooms = busy.home.plots.filter((plot) => plot.kind !== "civic");
+  expect(rooms.some((plot) => plot.kind === "tower")).toBe(true);
+  for (const plot of rooms)
+    expect(islesPlotBox(busy.home, plot).max.y).toBeLessThan(highest);
+  expect(
+    islesEye(islesPlacePose(frame, ASPECT, frame.turn, frame.pitch)).y,
+  ).toBeGreaterThan(highest);
+});
+
+test("the box a sight line is judged by holds the whole building, roof and chimneys", () => {
+  for (const plot of busy.home.plots.filter((one) => one.kind !== "civic")) {
+    const { max } = islesPlotBox(busy.home, plot);
+    const alone: IslandLayout = { ...busy.home, plots: [plot] };
+    const { lit, roof } = islandGeometry(alone, {
+      looks: busy.scene.plots,
+      beach: busy.beach,
+      lounge: 0,
+      grey: false,
+      rooms: true,
+      open: null,
+      cut: [],
+    });
+    let top = 0;
+    for (const geometry of [lit, roof]) {
+      const at = geometry?.getAttribute("position");
+      for (let i = 0; at && i < at.count; i++)
+        if (
+          Math.abs(at.getX(i) - plot.x) < 0.8 &&
+          Math.abs(at.getZ(i) - plot.z) < 0.8
+        )
+          top = Math.max(top, at.getY(i));
+      geometry?.dispose();
+    }
+    expect(top).toBeLessThanOrEqual(max.y + 0.05);
+  }
 });
 
 test("the cut is only what covers: no place open cuts nothing, and the overview cuts little", () => {

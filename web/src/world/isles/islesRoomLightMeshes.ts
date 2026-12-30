@@ -28,11 +28,18 @@ const LAMP_PX = 30;
 const LAMP_UP = 1.1;
 const OPEN_UP = -0.35;
 
-/** Where a room's lamp hangs: over its roof, or while the roofs are off at its back wall, clear of the desks. */
+/** Where a room's lamp hangs: over its roof, or while that is off close up (`open`) at its back wall, clear of the desks. */
 export const islesLampAt = (
-  { x, y, z, back }: Pick<IslesRoomLight, "x" | "y" | "z" | "back">,
+  {
+    x,
+    y,
+    z,
+    back,
+    lifts,
+  }: Pick<IslesRoomLight, "x" | "y" | "z" | "back" | "lifts">,
   open: boolean,
-) => (open ? { x, y: y + OPEN_UP, z: back } : { x, y: y + LAMP_UP, z });
+) =>
+  open && lifts ? { x, y: y + OPEN_UP, z: back } : { x, y: y + LAMP_UP, z };
 
 const GLYPH = { blocked: "!", ask: "?" } as const;
 type Mark = IslesRoomLight["mark"];

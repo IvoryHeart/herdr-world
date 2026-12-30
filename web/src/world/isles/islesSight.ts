@@ -151,7 +151,10 @@ export function islesShapePick(
     if (!small || near < small.near) small = { target, near };
   }
   small ??= air;
-  if (small && (!wall || small.near < (options.open ? wall.far : wall.near)))
+  // Close up a house's roof is off; an office's stays on, and opened in
+  // place it is only its floor.
+  const inside = options.open && !wall?.target.tower;
+  if (small && (!wall || small.near < (inside ? wall.far : wall.near)))
     return small.target;
   return wall?.target ?? null;
 }

@@ -620,8 +620,9 @@
   pointer-events: auto;
 }
 
-/* While a place is open, the world's labels give way to its own. */
-.isles-overlay:has(.isles-in-place) .isles-labels {
+/* While a place is open, the world's labels give way to its own; a building
+   on one floor stands in the town, whose labels name its agents. */
+.isles-overlay:has(.isles-in-place:not([data-campus])) .isles-labels {
   visibility: hidden;
 }
 

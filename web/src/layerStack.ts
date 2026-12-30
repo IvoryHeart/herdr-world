@@ -37,7 +37,7 @@ type Layer = {
    * Escape typed in a text field or a terminal closes it too. A view's
    * camera level says no: that Escape is the field's (owner try 5).
    */
-  fromFields: boolean;
+  fromFields: boolean | "own";
   restore: HTMLElement | null;
   /** Where focus goes if `restore` is gone, e.g. a menu item that closed. */
   fallback: HTMLElement | null;
@@ -216,7 +216,7 @@ function listen() {
  * takes it (owner try 5, X14); else to none.
  */
 function escapeLayer(top: Layer, target: EventTarget | null) {
-  if (top.fromFields || !inField(target)) return top;
+  if (top.fromFields === true || !inField(target)) return top;
   if (!isNode(target)) return undefined;
   for (let index = stack.length - 1; index >= 0; index--) {
     const layer = stack[index]!;
@@ -283,7 +283,8 @@ export function useLayer(
     element: () => Element | null;
     anchors?: () => Iterable<Element | null>;
     stays?: boolean;
-    fromFields?: boolean;
+    /** Escape typed in a field closes it; "own": in a field of its own. */
+    fromFields?: boolean | "own";
     phoneBackOnly?: boolean;
   },
 ) {

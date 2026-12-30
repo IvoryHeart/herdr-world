@@ -220,3 +220,12 @@ test("a label behind an open building is out of sight; one before it, above it o
     false,
   );
 });
+
+test("close up an office keeps its roof: a press lands on it, not on the agent inside", () => {
+  const office = { ...back, tower: 3 };
+  const ray = down(0, 0.2);
+  const open = { ...none, open: true };
+  expect(islesShapePick([office, agent], buildings, ray, open)).toBe(office);
+  // Opened in place it has no walls left to cover its agents.
+  expect(islesShapePick([office, agent], new Map(), ray, open)).toBe(agent);
+});

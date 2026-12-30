@@ -16,10 +16,12 @@ import {
   InPlaceSearch,
 } from "../spatial/InPlaceChrome";
 import {
-  type IslesInPlacePlace,
+  type IslesAnyPlace,
+  type IslesCampusPlace,
   IslesInPlaceController,
   type IslesRect,
 } from "./islesPlaceController";
+import "./islesCampus.css";
 import type { IslesStageHandle } from "./islesStage";
 
 /**
@@ -56,7 +58,7 @@ export function useIslesInPlaceController(stage: IslesStageHandle | null) {
 /** A place that opens in place in the World view: kept current while shown. */
 export function useIslesPlace(
   controller: IslesInPlaceController,
-  place: IslesInPlacePlace | null,
+  place: IslesAnyPlace | null,
 ) {
   useLayoutEffect(() => {
     if (place) controller.define(place);
@@ -86,8 +88,46 @@ function targetBox(box: NonNullable<ReturnType<typeof screenBox>>) {
   };
 }
 
+/** Pixels a metre facing the camera takes at a spot; null behind it. */
+function metreAt(
+  stage: IslesStageHandle,
+  { x, y, z }: Pick<IslesRect, "x" | "y" | "z">,
+) {
+  const at = stage.project(x, y, z);
+  const over = stage.project(x, y + 0.5, z);
+  const pose = stage.view;
+  if (!at.front || !over.front || !pose) return null;
+  // Half a metre straight up, seen at the camera's angle.
+  return (
+    Math.hypot(over.x - at.x, over.y - at.y) /
+    (0.5 * Math.max(0.2, Math.cos(pose.elevation)))
+  );
+}
+
+/**
+ * Zoomed out until a metre takes less than this, in pixels, a campus shows
+ * its signs alone: its smaller plates would cover each other.
+ */
+const CAMPUS_SIGNS_ONLY = 26;
+
+const campusFar = (stage: IslesStageHandle, { campus }: IslesCampusPlace) => {
+  const { x, z } = campus.opening.base;
+  return (metreAt(stage, { x, y: 0, z }) ?? Infinity) < CAMPUS_SIGNS_ONLY;
+};
+
+/** The box of a rectangle that turns to the camera, its size at its middle. */
+function facingBox(stage: IslesStageHandle, rect: IslesRect) {
+  const at = stage.project(rect.x, rect.y, rect.z);
+  const metre = metreAt(stage, rect);
+  if (!metre) return null;
+  const width = rect.w * metre;
+  const height = rect.h * metre;
+  return { left: at.x - width / 2, top: at.y - height / 2, width, height };
+}
+
 /** A rectangle's box on the stage, in CSS pixels; null when behind the camera. */
 function screenBox(stage: IslesStageHandle, rect: IslesRect) {
+  if (rect.facing) return facingBox(stage, rect);
   // Its width runs across the way it faces.
   const turn = rect.turn ?? 0;
   const across = { x: Math.cos(turn), z: -Math.sin(turn) };
@@ -159,6 +199,24 @@ export function phoneRail(view: HTMLElement) {
   };
 }
 
+/**
+ * What an open campus is framed in: under its path, over the bottom bar (a
+ * phone's tray and sheet), left of the camera rail or the open card.
+ */
+function campusBand(view: HTMLElement, phone: boolean, card: number) {
+  const { box, top, bottom } = phoneEdges(view);
+  const rail = phone && view.querySelector(".isles-controls[data-phone]");
+  return {
+    top: Math.round(top - box.top) + 8,
+    bottom: Math.round(bottom - box.top - (phone ? 8 : DOCK_HEIGHT)),
+    ...(rail
+      ? { right: Math.round(rail.getBoundingClientRect().left - box.left) - 8 }
+      : card
+        ? { right: Math.round(box.width) - card - PANEL_GAP }
+        : {}),
+  };
+}
+
 /** How much of the width a phone's rail leaves an open place fills. */
 const PHONE_PLACE_ROOM = 0.9;
 
@@ -192,12 +250,30 @@ export function IslesInPlaceStage({
   // The controls follow the camera.
   const [, viewed] = useReducer((n: number) => n + 1, 0);
   useEffect(() => stage?.onView(viewed), [stage]);
+  // So does what a campus is framed in: a search field that arrives.
+  const shown = state.open?.place;
+  useEffect(() => {
+    const chrome = controller.chrome;
+    if (!shown || !("campus" in shown) || !chrome) return;
+    const watch = new MutationObserver(viewed);
+    watch.observe(chrome, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [controller, shown]);
   const panel = useRef<HTMLDivElement>(null);
   const framed = !!state.open && !phone;
   useLayoutEffect(() => {
     // A phone centres in the band its path, tray and sheets leave free, as
     // the prototype's phone `freeArea` does.
     const view = controller.stage?.closest<HTMLElement>(".isles-view");
+    const card = framed ? (panel.current?.offsetWidth ?? 0) : 0;
+    // A campus is framed whole in what is left free, at the one angle.
+    if (state.open && view && "campus" in state.open.place) {
+      if (phone)
+        view.style.setProperty("--isles-place-top", `${phoneRailTop(view)}px`);
+      controller.frameIn(campusBand(view, phone, card));
+      stage?.shiftView(0, 0);
+      return;
+    }
     if (state.open && phone && view) {
       view.style.setProperty("--isles-place-top", `${phoneRailTop(view)}px`);
       const rail = phoneRail(view);
@@ -205,9 +281,8 @@ export function IslesInPlaceStage({
       return;
     }
     view?.style.removeProperty("--isles-place-top");
-    const width = framed ? (panel.current?.offsetWidth ?? 0) : 0;
     stage?.shiftView(
-      width ? (width + PANEL_GAP) / 2 : 0,
+      card ? (card + PANEL_GAP) / 2 : 0,
       framed ? DOCK_HEIGHT / 2 : 0,
     );
   });
@@ -225,6 +300,8 @@ export function IslesInPlaceStage({
       className="isles-in-place place-world"
       data-place={place.key}
       data-level={open.level}
+      data-campus={"campus" in place || undefined}
+      data-far={("campus" in place && campusFar(stage, place)) || undefined}
     >
       <div className="isles-in-place-dim" aria-hidden="true" />
       <div className="isles-in-place-controls">

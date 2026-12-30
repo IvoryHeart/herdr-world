@@ -15,11 +15,13 @@ export const SKY_RADIUS = 1500;
 export const ROOF_LIFT = 25;
 /** How long the camera takes to fly to a target. */
 export const FLIGHT_MS = 420;
+/** How long a building takes to open or close on one floor, the town and the camera with it. */
+export const ISLES_ROOM_MS = 560;
 /** A pinch's or notch's zoom eases in with this time constant, in seconds. */
 export const ZOOM_EASE_S = 0.06;
-/** One press of zoom in or out, and one turn of Q or E. */
+/** One press of zoom in or out, and one turn of Q or E: the map's eight sides. */
 export const ZOOM_STEP = 0.72;
-export const TURN_STEP = Math.PI / 8;
+export const TURN_STEP = Math.PI / 4;
 /** How dark the land turns while a lens is on. */
 export const LENS_DIM = 0.38;
 

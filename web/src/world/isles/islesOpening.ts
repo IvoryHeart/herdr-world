@@ -6,7 +6,7 @@ import {
   type IslesFrameBand,
   islesFitInBand,
 } from "./islesCamera";
-import { houseSize } from "./islesPlaces";
+import { islesRoomSize } from "./islesPlaces";
 import { ROOF_LIFT } from "./islesStageTuning";
 
 /**
@@ -29,7 +29,7 @@ function roomsBox(island: IslandLayout) {
   const rooms = island.plots.filter((plot) => plot.kind !== "civic");
   if (!rooms.length) return null;
   const sides = rooms.map((plot) => {
-    const { w, d } = houseSize(plot);
+    const { w, d } = islesRoomSize(plot);
     const { x, z } = shownAt({ x: island.x + plot.x, z: island.z + plot.z });
     return { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 };
   });

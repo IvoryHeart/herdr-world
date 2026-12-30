@@ -36,9 +36,10 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     putInBin: async (leaf: { id: string }) => void binned.push(leaf.id),
     binnableAgent: () => true,
   }));
-  const { act, createElement } = await import("react");
+  const { act, createElement, useState } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { injectClock } = await import("../../clock");
+  const { useLayer } = await import("../../layerStack");
   const { useIslesCarry } = await import("./useIslesCarry");
   const { townLookFor } = await import("../spatial/look");
   const { moveModel } = await import("../spatial/move/moveModel.fixture");
@@ -166,6 +167,7 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     open: (key) => {
       closed = false;
       opened.push(key);
+      openBuilding(true);
     },
     hitAt: () => over,
     model: () => model,
@@ -182,7 +184,16 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
   }
   document.body.append(host);
   let hands!: ReturnType<typeof useIslesCarry>;
+  /** The building a rest opened, on the layer stack as a real one is. */
+  let openBuilding!: (open: boolean) => void;
+  let left = 0;
   function Probe() {
+    const [open, setOpen] = useState(false);
+    openBuilding = setOpen;
+    useLayer(open, () => (left++, setOpen(false)), {
+      element: () => null,
+      stays: true,
+    });
     hands = useIslesCarry(host, ports);
     return null;
   }
@@ -387,7 +398,12 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     over = { kind: "desk", key: "d2" };
     await act(async () => hands.refresh());
     expect(ghost()?.textContent).toBe("Move claude to d2");
-    await act(async () => hands.cancel());
+    // Escape lets go of the drag first; the building it opened stays open.
+    await escape();
+    expect(ghost()).toBeNull();
+    expect(left).toBe(0);
+    await escape();
+    expect(left).toBe(1);
   });
 
   test("the selection comes along and lands in the room, never in the bin", async () => {

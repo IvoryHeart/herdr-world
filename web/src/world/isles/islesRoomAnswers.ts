@@ -6,13 +6,32 @@ import {
   PlaneGeometry,
   type Ray,
 } from "three";
-import type { ArchipelagoLayout } from "../spatial/islands";
-import { shownAt } from "../spatial/play/shownAt";
-import { houseSize, ISLES_FLOOR } from "./islesPlaces";
+import type {
+  ArchipelagoLayout,
+  IslandLayout,
+  IslandPlot,
+} from "../spatial/islands";
+import { shownAt, shownFloor } from "../spatial/play/shownAt";
+import { ISLES_FLOOR, islesRoomSize } from "./islesPlaces";
 
 /** Ground lit round a building, in metres. */
 const MARGIN = 0.55;
 const TAKES = 0x7be08f;
+
+/** A room's lit ground, where it is drawn: round its walls, or its floor while it stands open. */
+function litGround(island: IslandLayout, plot: IslandPlot) {
+  const spot = { x: island.x + plot.x, z: island.z + plot.z };
+  const floor = shownFloor(spot);
+  if (floor)
+    return {
+      x: (floor.x0 + floor.x1) / 2,
+      z: (floor.z0 + floor.z1) / 2,
+      w: floor.x1 - floor.x0,
+      d: floor.z1 - floor.z0,
+    };
+  const { w, d } = islesRoomSize(plot);
+  return { ...shownAt(spot), w: w + 2 * MARGIN, d: d + 2 * MARGIN };
+}
 
 /** The room whose lit ground a ray lands on: letting go there is letting go on it. */
 export function islesRoomOnGround(
@@ -26,12 +45,8 @@ export function islesRoomOnGround(
   for (const island of layout.islands)
     for (const plot of island.plots) {
       if (plot.kind === "civic") continue;
-      const { w, d } = houseSize(plot);
-      const at = shownAt({ x: island.x + plot.x, z: island.z + plot.z });
-      if (
-        Math.abs(x - at.x) <= w / 2 + MARGIN &&
-        Math.abs(z - at.z) <= d / 2 + MARGIN
-      )
+      const at = litGround(island, plot);
+      if (Math.abs(x - at.x) <= at.w / 2 && Math.abs(z - at.z) <= at.d / 2)
         return plot.key;
     }
   return null;
@@ -80,9 +95,8 @@ export class IslesRoomAnswers {
     mesh.renderOrder = 1;
     const matrix = new Matrix4();
     plots.forEach(({ island, plot }, n) => {
-      const { w, d } = houseSize(plot);
-      matrix.makeScale(w + 2 * MARGIN, 1, d + 2 * MARGIN);
-      const at = shownAt({ x: island.x + plot.x, z: island.z + plot.z });
+      const at = litGround(island, plot);
+      matrix.makeScale(at.w, 1, at.d);
       matrix.setPosition(at.x, ISLES_FLOOR + 0.03, at.z);
       mesh.setMatrixAt(n, matrix);
     });

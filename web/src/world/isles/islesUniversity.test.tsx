@@ -5,17 +5,22 @@ import {
   harnessSupports,
   type WorldHostHarnesses,
 } from "../../../../shared/hostHarnesses";
+import type { AgentProfile } from "../../../../shared/agentProfile";
+import { layoutIslands } from "../spatial/islands";
+import { townLookFor } from "../spatial/look";
 import type { WorldObject } from "../worldObject";
+import { islesCampusBase } from "./islesCampus";
 import {
   type IslesUniversityFacts,
   islesUniversityPlace,
 } from "./islesUniversity";
 
 /*
- * The colleges' floor plates, as the prototype's: a signed-out floor carries
- * a "Log in" plate across its front that opens its panel, and while World's
- * read of the host is stale every floor carries a "Stale" plate with the
- * read's age and no actions. Synthetic facts on a synthetic host.
+ * The University's campus: the hiring hall at its gate and a school per
+ * harness behind it. A signed-out school carries a "Log in" plate that opens
+ * its panel, and while World's read of the host is stale every school
+ * carries a "Stale" plate with the read's age and no actions. Synthetic
+ * facts on a synthetic host.
  */
 
 const HOUR = 60 * 60 * 1000;
@@ -38,9 +43,32 @@ const colleges = (stale: boolean): WorldHostHarnesses => ({
   harnesses: [row("claude", "ready"), row("codex", "logged-out")],
 });
 
-const place = (stale: boolean, phone = false) => {
+const HOME = layoutIslands([]).islands.find((island) => island.home)!;
+const BUILDING = islesCampusBase(
+  HOME,
+  HOME.plots.find((plot) => plot.key === "university")!,
+);
+
+const profile = (name: string, harness: string): AgentProfile =>
+  ({
+    id: name,
+    name,
+    harness,
+    look: townLookFor(name),
+    model: "",
+    effort: "",
+    role: "",
+    skills: [],
+    mcp_servers: [],
+  }) as unknown as AgentProfile;
+
+const place = (
+  stale: boolean,
+  phone = false,
+  profiles: AgentProfile[] = [],
+) => {
   const facts: IslesUniversityFacts = {
-    profiles: [],
+    profiles,
     colleges: colleges(stale),
     host: "studio",
     note: null,
@@ -54,17 +82,10 @@ const place = (stale: boolean, phone = false) => {
     hired() {},
     college() {},
   };
-  return islesUniversityPlace(
-    facts,
-    { x: 0, y: 0, z: 0 },
-    { w: 8, h: 4, d: 6 },
-    0,
-    phone,
-    act,
-  );
+  return islesUniversityPlace(facts, BUILDING, phone, act);
 };
 
-test("a signed-out college's floor carries a Log in plate across its front, opening its panel", () => {
+test("a signed-out school carries a Log in plate, opening its panel", () => {
   const controls = place(false).controls(2, null);
   const plate = controls.find((one) => one.id === "login:codex");
   expect(plate?.label).toBe("Log in to Codex");
@@ -73,14 +94,16 @@ test("a signed-out college's floor carries a Log in plate across its front, open
   const words = renderToStaticMarkup(<>{plate!.content}</>);
   expect(words).toContain("Log in");
   expect(words).toContain("Codex is logged out on studio");
-  // Its plaque stands beside it; an open floor has none.
+  // Its plaque stands beside it; an open school has none.
   expect(controls.some((one) => one.id === "college:codex")).toBe(true);
   expect(controls.some((one) => one.id === "login:claude")).toBe(false);
-  // Across the floor's front, centred on the tower.
-  expect(plate!.rect.x).toBe(0);
+  // On its own school, turned to the camera.
+  const plaque = controls.find((one) => one.id === "college:codex")!;
+  expect(plate!.rect.x).toBe(plaque.rect.x);
+  expect(plate!.rect.facing).toBe(true);
 });
 
-test("while World's read is stale every floor carries a Stale plate with its age and no actions", () => {
+test("while World's read is stale every school carries a Stale plate with its age and no actions", () => {
   const university = place(true);
   const plates = university.labels!(2, null).filter((one) =>
     one.id.startsWith("stale:"),
@@ -89,7 +112,7 @@ test("while World's read is stale every floor carries a Stale plate with its age
   const words = renderToStaticMarkup(<>{plates[0]!.content}</>);
   expect(words).toContain("Stale");
   expect(words).toContain("last checked 3 h ago · no actions");
-  // Nothing to press on a stale floor.
+  // Nothing to press in a stale school.
   expect(
     university.controls(2, null).some((one) => one.id.startsWith("login:")),
   ).toBe(false);
@@ -99,14 +122,58 @@ test("while World's read is stale every floor carries a Stale plate with its age
   ).toBe(false);
 });
 
-test("a phone shows the plaques alone: no floor plates", () => {
-  const university = place(true, true);
+test("a phone shows each school's plaque and state, and none of its rooms", () => {
+  const ids = place(false, true)
+    .controls(1, null)
+    .map((one) => one.id);
+  expect(ids).toEqual([
+    "new",
+    "college:claude",
+    "college:codex",
+    "login:codex",
+  ]);
   expect(
-    university.labels!(2, null).some((one) => one.id.startsWith("stale:")),
-  ).toBe(false);
-  expect(
-    place(false, true)
-      .controls(2, null)
-      .some((one) => one.id.startsWith("login:")),
-  ).toBe(false);
+    place(true, true).labels!(1, null).some((one) => one.id === "stale:claude"),
+  ).toBe(true);
+});
+
+test("a school's rooms say what they hold, and name its agents, once it is framed", () => {
+  const university = place(false, false, [
+    profile("Ada", "claude"),
+    profile("Lin", "codex"),
+  ]);
+  const text = (level: 1 | 2, target: string | null, id: string) =>
+    university.controls(level, target).find((one) => one.id === id)?.text;
+  expect(text(1, null, "agents:claude")).toBe("Lecture hall");
+  expect(text(2, "claude", "agents:claude")).toBe("Lecture hall · 1 agent");
+  expect(text(1, null, "seat:Ada")).toBeUndefined();
+  expect(text(2, "claude", "seat:Ada")).toBe("Ada");
+  // Everyone stands in the hiring hall, whatever is framed.
+  for (const [level, target] of [
+    [1, null],
+    [2, "claude"],
+  ] as const)
+    expect(
+      university
+        .controls(level, target)
+        .filter((one) => one.id.startsWith("profile:")),
+    ).toHaveLength(2);
+  expect(university.steps(1, null)).toEqual([]);
+  expect(university.steps(2, "claude")).toEqual([
+    { label: "Claude Code", level: 2, target: "claude" },
+  ]);
+});
+
+test("a school framed is a part of the campus, and every plate stands on the building the town makes room from", () => {
+  const university = place(false, false, [profile("Ada", "claude")]);
+  const { base, grown } = university.campus.opening;
+  const all = university.ground(1, null);
+  expect(all).toEqual({ x: 0, z: 0, ...grown });
+  const one = university.ground(2, "claude");
+  expect(one.w).toBeLessThan(grown.w);
+  expect(Math.abs(one.x) + one.w / 2).toBeLessThanOrEqual(grown.w / 2 + 0.01);
+  for (const { rect } of university.controls(2, "claude")) {
+    expect(Math.abs(rect.x - base.x)).toBeLessThanOrEqual(base.w / 2);
+    expect(Math.abs(rect.z - base.z)).toBeLessThanOrEqual(base.d / 2);
+  }
 });

@@ -112,11 +112,14 @@ export function useIslesCarry(
   latest.current = ports;
   const hands = useRef<IslesCarryHands>(NO_HANDS);
   // The drag is the top layer while it lasts: Escape and Back end it alone.
+  // A building that opens under it joins the layers above: the drag's is then
+  // made anew, over it.
   const [carried, setCarried] = useState(false);
-  useLayer(carried, () => hands.current.cancel(), {
-    element: () => null,
-    stays: true,
-  });
+  const [opened, setOpened] = useState(0);
+  const cancel = () => hands.current.cancel();
+  const drag = { element: () => null, stays: true };
+  useLayer(carried && opened % 2 === 0, cancel, drag);
+  useLayer(carried && opened % 2 === 1, cancel, drag);
   useEffect(() => {
     if (!host) return;
     const port = () => latest.current;
@@ -170,6 +173,7 @@ export function useIslesCarry(
                 if (carry?.dwell.key !== closed) return;
                 carry.dwell.timer = null;
                 port().open(closed);
+                setOpened((count) => count + 1);
               }, ISLES_DWELL_MS),
       };
     };

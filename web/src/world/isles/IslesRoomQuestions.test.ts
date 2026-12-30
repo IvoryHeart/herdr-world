@@ -10,6 +10,7 @@ const light = (key: string, x: number, z = 0): IslesRoomLight => ({
   x,
   y: 2,
   z,
+  lifts: true,
   back: z - 1,
 });
 /** Looking down, `metre` pixels to a metre, the middle of the view at 0, 0. */

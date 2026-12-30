@@ -13,7 +13,7 @@ import {
   houseSize,
   islesBeaches,
   islesJoinsLast,
-  ISLES_TOWER_DESK,
+  islesOfficePlan,
   islesRoads,
   queueSpot,
   receptionSpot,
@@ -25,8 +25,8 @@ import {
 /*
  * Where things stand on an island (world-view design D3, D8): the
  * reception and its queue on the beach band, clear of every
- * plot and of each other; desks inside their house's walls; a tower's
- * windows on its front.
+ * plot and of each other; desks inside their house's walls; an
+ * office's windows round its walls, its desks in Town's rows on one floor.
  */
 
 function island(rooms: number, desks = 4) {
@@ -168,7 +168,7 @@ describe("the beach: reception and queue", () => {
 });
 
 describe("desks and windows", () => {
-  test("a room of sixteen tabs, some of two panes, stands Town's desktop rows of five as floors, each floor one row, its desks inside the walls and apart (port-67, the real shape)", () => {
+  test("a room of sixteen tabs, some of two panes, stands Town's desktop rows of five as rows on one floor, its desks inside the walls and apart (port-67, the real shape)", () => {
     // Sixteen tabs; tabs 3, 8 and 13 hold a second pane with its agent.
     const tabs = Array.from({ length: 16 }, (_, tab) =>
       [3, 8, 13].includes(tab) ? [tab, tab] : [tab],
@@ -190,27 +190,29 @@ describe("desks and windows", () => {
     const plot = layoutIslands(inputs).islands[0]!.plots.find(
       (one) => one.key === "r",
     )!;
-    expect(plot.floors).toBe(4);
-    const spots = tabs.map((_, unit) => deskSpot(plot, unit, tabs));
-    // Each Town row on one floor of its own, in order from the top.
-    const floorOf = (tab: number) =>
-      Math.round(spots[tabs.indexOf(tab)]!.seat.y * 100);
-    for (const row of rows) expect(new Set(row.map(floorOf)).size).toBe(1);
-    expect(new Set(rows.map((row) => floorOf(row[0]!))).size).toBe(4);
-    // A floor of five: each desk inside the walls, none touching the next.
-    const firstFloor = rows[0]!.map((tab) => spots[tabs.indexOf(tab)]!);
-    for (const spot of firstFloor) {
-      const desk = spot.desk!;
-      expect(Math.abs(desk.x - plot.x) + desk.width / 2).toBeLessThan(
-        TOWER_WIDTH / 2 - 0.15,
-      );
-    }
-    for (let k = 1; k < firstFloor.length; k++)
-      expect(
-        firstFloor[k]!.desk!.x -
-          firstFloor[k - 1]!.desk!.x -
-          firstFloor[k]!.desk!.width,
-      ).toBeGreaterThan(0.03);
+    expect(plot.floors).toBe(1);
+    const plan = islesOfficePlan(plot);
+    const seat = (tab: number) => plan.seats[tabs.indexOf(tab)]!;
+    // Each of Town's rows is a row, in order from the back.
+    const lines = rows.map((row) => new Set(row.map((tab) => seat(tab).z)));
+    expect(lines.map((line) => line.size)).toEqual([1, 1, 1, 1]);
+    const depths = lines.map((line) => [...line][0]!);
+    for (let k = 1; k < depths.length; k++)
+      expect(depths[k]! - depths[k - 1]!).toBeGreaterThan(1);
+    // Every desk inside the walls, none touching the next, its panes on it.
+    for (const row of rows)
+      row.forEach((tab, k) => {
+        const { desk, z } = seat(tab);
+        expect(Math.abs(desk.x) + desk.width / 2).toBeLessThan(
+          plan.floor.w / 2,
+        );
+        expect(Math.abs(z)).toBeLessThan(plan.floor.d / 2);
+        if (!k) return;
+        const last = seat(row[k - 1]!).desk;
+        expect(
+          desk.x - desk.width / 2 - last.x - last.width / 2,
+        ).toBeGreaterThan(0.03);
+      });
   });
 
   test("a house's desks sit inside its walls and light the nearest wall", () => {
@@ -227,23 +229,35 @@ describe("desks and windows", () => {
     }
   });
 
-  test("a tower's windows are on its front, four to a storey (a Town row, port-64 X16)", () => {
+  test("a closed office's windows stand round its walls, one a desk, none over another", () => {
     const { island: shape } = island(1, 12);
     const plot = shape.plots[0]!;
-    expect(plot.kind).toBe("tower");
-    const floors = new Set<number>();
-    for (let desk = 0; desk < 12; desk++) {
-      const { window } = deskSpot(plot, desk, 12);
-      expect(window.z - plot.z).toBeGreaterThan(TOWER_DEPTH / 2);
-      floors.add(Math.round(window.y * 100));
+    expect(plot).toMatchObject({ kind: "tower", floors: 1 });
+    const windows = Array.from(
+      { length: 12 },
+      (_, desk) => deskSpot(plot, desk, 12).window,
+    );
+    for (const window of windows) {
+      // On a wall, a hair out of it, facing out.
+      const x = Math.abs(window.x - plot.x) - TOWER_WIDTH / 2;
+      const z = Math.abs(window.z - plot.z) - TOWER_DEPTH / 2;
+      expect(Math.max(x, z)).toBeGreaterThan(0);
+      expect(Math.max(x, z)).toBeLessThan(0.05);
     }
-    expect(floors.size).toBe(3);
+    // The row nearest the street is lit on the front.
+    expect(
+      windows.filter((one) => one.z - plot.z > TOWER_DEPTH / 2),
+    ).toHaveLength(4);
+    const places = windows.map(({ x, y, z }) =>
+      [x, y, z].map((n) => n.toFixed(2)).join(),
+    );
+    expect(new Set(places).size).toBe(12);
   });
 
-  test("a tower's first tabs are on its top floor, left to right, each floor holding Town's row; a tab's two panes are one desk with two monitors side by side, never two desks (port-66, X16)", () => {
-    // Town's rows of a room of seven tabs, the third with two panes: the
-    // first row's four desks on one floor, then a floor each.
+  test("an office holds Town's rows on one floor, the first at the back, left to right; a tab's two panes are one desk with two monitors side by side, never two desks (port-66, X16)", () => {
+    // Town's rows of a room of seven tabs, the third with two panes.
     const tabs = [0, 1, 2, 2, 3, 4, 5, 6];
+    const town = [[0, 1, 2], [3, 4, 5], [6]];
     const inputs: IslandInput[] = [
       {
         key: "home",
@@ -253,7 +267,7 @@ describe("desks and windows", () => {
           {
             key: "r",
             desks: 8,
-            tower: islesTowerCells(tabs, [[0, 1, 2], [3, 4, 5], [6]]),
+            tower: islesTowerCells(tabs, town),
           },
         ],
       },
@@ -261,35 +275,47 @@ describe("desks and windows", () => {
     const plot = layoutIslands(inputs).islands[0]!.plots.find(
       (one) => one.key === "r",
     )!;
-    expect(plot.kind).toBe("tower");
-    const spots = tabs.map((_, unit) => deskSpot(plot, unit, tabs).seat);
-    const storey = (unit: number) => Math.round(spots[unit]!.y * 100);
-    // Tab 0's desk highest, tab 6's lowest: Town's order from the top.
-    const heights = [...new Set(tabs.map((_, unit) => storey(unit)))];
-    expect(heights).toEqual([...heights].sort((a, b) => b - a));
-    expect(heights).toHaveLength(plot.floors);
-    expect(storey(0)).toBe(heights[0]!);
-    expect(storey(7)).toBe(heights.at(-1)!);
-    // Each floor's desks left to right in Town's order.
-    for (let unit = 1; unit < tabs.length; unit++)
-      if (storey(unit) === storey(unit - 1))
-        expect(spots[unit]!.x).toBeGreaterThan(spots[unit - 1]!.x);
-    // Tab 2's two panes stand on one desk: the first draws it, both
-    // monitors narrower than a whole one, side by side within its flat.
-    const two = [2, 3].map((unit) => deskSpot(plot, unit, tabs));
+    expect(plot).toMatchObject({ kind: "tower", floors: 1 });
+    const plan = islesOfficePlan(plot);
+    const spots = tabs.map((_, unit) => deskSpot(plot, unit, tabs));
+    // Its places are the open floor's, drawn in to the closed walls: they
+    // stretch out to it as it opens, and all stand on the one floor.
+    expect(new Set(spots.map(({ seat }) => seat.y)).size).toBe(1);
+    spots.forEach(({ seat }, unit) => {
+      const open = plan.seats[unit]!;
+      expect(((seat.x - plot.x) * plan.w) / TOWER_WIDTH).toBeCloseTo(open.x, 9);
+      expect(((seat.z - plot.z) * plan.d) / TOWER_DEPTH).toBeCloseTo(open.z, 9);
+    });
+    // A row of desks per row of Town's, in its order from the back, each
+    // left to right.
+    const lines = [...new Set(plan.seats.map(({ z }) => z))];
+    expect(lines).toEqual([...lines].sort((a, b) => a - b));
+    expect(
+      lines.map((z) => [
+        ...new Set(
+          tabs
+            .map((tab, unit) => ({ tab, ...plan.seats[unit]! }))
+            .filter((one) => one.z === z)
+            .sort((a, b) => a.x - b.x)
+            .map(({ tab }) => tab),
+        ),
+      ]),
+    ).toEqual(town);
+    // Tab 2's two panes stand at one desk: the first draws it, whole
+    // monitors side by side on it, a window each.
+    const two = [spots[2]!, spots[3]!];
     expect(two.map((spot) => spot.desk?.first)).toEqual([true, false]);
     expect(two[0]!.desk!.x).toBe(two[1]!.desk!.x);
     expect(two[0]!.window.x).toBe(two[1]!.window.x);
-    for (const spot of two) {
-      expect(spot.monitor).toBeLessThan(1);
-      expect(Math.abs(spot.seat.x - spot.desk!.x)).toBeLessThan(
-        ISLES_TOWER_DESK / 2,
-      );
+    for (const unit of [2, 3]) {
+      const { x, desk } = plan.seats[unit]!;
+      expect(spots[unit]!.monitor).toBe(1);
+      expect(Math.abs(x - desk.x) + 0.3).toBeLessThanOrEqual(desk.width / 2);
     }
     // A tab of one pane has its own desk, whole.
-    expect(deskSpot(plot, 1, tabs).desk).toBeUndefined();
-    expect(deskSpot(plot, 1, tabs).monitor).toBeUndefined();
-    // Nothing joins in a tower: one desk a tab already.
+    expect(spots[1]!.desk).toBeUndefined();
+    expect(spots[1]!.monitor).toBeUndefined();
+    // Nothing joins in an office: one desk a tab already.
     expect(
       tabs.map((_, unit) => islesJoinsLast(plot, tabs, unit)).some(Boolean),
     ).toBe(false);

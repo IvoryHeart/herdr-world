@@ -65,7 +65,8 @@ type Props = {
   onHover?(key: string | null): void;
   /** A label out of sight: behind the building opened close up (useIslesAim.ts). */
   hides?(target: IslesTarget): boolean;
-  onFocus(key: string | null): void;
+  /** True when an open room shows it already: the camera stays with the room. */
+  onFocus(key: string | null): unknown;
   /** Press a target: an agent's peek, a room's selection, an island framed. */
   onActivate(target: IslesTarget, anchor: IslesAnchor): void;
   /** The dock's Next: the next thing that needs you, as N. */
@@ -333,7 +334,7 @@ export function IslesOverlay({
 
   /** The keyboard reached a target: the camera goes to it. */
   const reach = (target: IslesTarget) => {
-    onFocus(target.key);
+    if (onFocus(target.key) === true) return;
     if (target.kind === "island") stage?.frameIsland(target.island);
     else stage?.focus(target.x, target.z, target.radius * 4);
   };

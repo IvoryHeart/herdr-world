@@ -9,11 +9,9 @@ import type { IslesPlotLook, IslesScene } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
 import {
   HOUSE_HEIGHT,
-  houseSize,
   ISLES_FLOOR,
-  TOWER_DEPTH,
+  islesRoomSize,
   TOWER_STOREY,
-  TOWER_WIDTH,
 } from "./islesPlaces";
 
 /**
@@ -65,6 +63,8 @@ export type IslesRoomLight = {
   y: number;
   z: number;
   back: number;
+  /** Close up its roof lifts; an office's stays on. */
+  lifts: boolean;
 };
 
 /** How far a sign lies off its tiles, in metres. */
@@ -74,11 +74,18 @@ const EAVES = 0.19;
 const RISE_MOST = 0.85;
 const TILE = 0.08;
 
-/** A house's gable: its height, and each slope's length and pitch. */
-function gable(d: number) {
-  const rise = Math.min(RISE_MOST, d * 0.3);
-  const half = d / 2 + EAVES;
+/** An office's (islesOffice.ts): its eaves' reach and its rise. */
+const OFFICE = { eaves: 0.15, rise: 0.75 };
+
+/** A room's gable: its walls, its height, and each slope's length and pitch. */
+function gable(plot: IslandPlot) {
+  const office = plot.kind === "tower";
+  const { w, d } = islesRoomSize(plot);
+  const rise = office ? OFFICE.rise : Math.min(RISE_MOST, d * 0.3);
+  const half = d / 2 + (office ? OFFICE.eaves : EAVES);
   return {
+    w,
+    walls: ISLES_FLOOR + (office ? TOWER_STOREY : HOUSE_HEIGHT),
     rise,
     half,
     slope: Math.hypot(half, rise),
@@ -88,9 +95,8 @@ function gable(d: number) {
 
 /** The top of a room's roof, in metres above the sea. @internal */
 export function islesRoofTop(plot: IslandPlot) {
-  if (plot.kind === "tower")
-    return ISLES_FLOOR + plot.floors * TOWER_STOREY + 0.3;
-  return ISLES_FLOOR + HOUSE_HEIGHT + gable(houseSize(plot).d).rise + 0.06;
+  const { walls, rise } = gable(plot);
+  return walls + rise + 0.06;
 }
 
 /** Where a room's name lies on its roof, from the street and from behind. */
@@ -100,34 +106,20 @@ function roofFaces(
 ): [IslesRoofFace, IslesRoofFace] {
   const x = island.x + plot.x;
   const z = island.z + plot.z;
-  if (plot.kind === "tower") {
-    // The flat roof's front, before its water tank.
-    const face = {
-      x,
-      y: ISLES_FLOOR + plot.floors * TOWER_STOREY + 0.1 + OFF,
-      z: z + TOWER_DEPTH * 0.2,
-      tilt: 0,
-      w: TOWER_WIDTH * 0.92,
-      h: TOWER_DEPTH * 0.5,
-    };
-    return [
-      { ...face, turn: 0 },
-      { ...face, turn: Math.PI },
-    ];
-  }
-  const { w, d } = houseSize(plot);
-  const { rise, half, slope, pitch } = gable(d);
+  const { w, walls, rise, half, slope, pitch } = gable(plot);
   const off = TILE / 2 + OFF;
   const side = (sign: 1 | -1, dx: number, width: number): IslesRoofFace => ({
     x: x + dx,
-    y: ISLES_FLOOR + HOUSE_HEIGHT + rise / 2 + TILE / 4 + Math.cos(pitch) * off,
+    y: walls + rise / 2 + TILE / 4 + Math.cos(pitch) * off,
     z: z + sign * (half / 2 + Math.sin(pitch) * off),
     tilt: pitch,
     turn: sign === 1 ? 0 : Math.PI,
     w: width,
     h: slope * 0.86,
   });
-  // The chimney stands through the back slope, right of the door.
+  // An office's chimneys stand along its ridge.
+  if (plot.kind === "tower") return [side(1, 0, w * 0.9), side(-1, 0, w * 0.9)];
+  // A house's stands through the back slope, right of the door.
   return [side(1, 0, w * 0.96), side(-1, -w * 0.14, w * 0.66)];
 }
 
@@ -210,7 +202,8 @@ export function islesRoomLights(input: {
       x: island.x + plot.x,
       y: islesRoofTop(plot),
       z: island.z + plot.z,
-      back: island.z + plot.z - houseSize(plot).d / 2,
+      lifts: plot.kind === "house",
+      back: island.z + plot.z - islesRoomSize(plot).d / 2,
     });
   }
   return lights;
