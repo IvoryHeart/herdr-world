@@ -16,8 +16,10 @@ import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
 import { IslesActors, islesDeskLights, placeFigures } from "./islesActors";
 import { IslesBridgeMeshes } from "./islesBridges";
 import { IslesBusMeshes } from "./islesBusMeshes";
-import { islesWorldPose } from "./islesCamera";
+import { islesPlacePose, islesWorldPose, turnIslesPose } from "./islesCamera";
+import { islesCutaway } from "./islesCutaway";
 import { IslesDelivery } from "./islesDelivery";
+import { civicBuilding } from "./islesGeometry";
 import { createIslesHalos } from "./islesHalos";
 import { islesHarbour } from "./islesHarbour";
 import { IslesHoverMark } from "./islesHoverMark";
@@ -253,6 +255,39 @@ test("the minimap's islands, bridges, dots and frame", () => {
   expect(still.bridges.length).toBeGreaterThan(0);
   for (const [a, b] of pairs) expect(by(a!, b!)).toEqual([MOVE.x, MOVE.z]);
   expect(after.islands[0]!.path).not.toBe(still.islands[0]!.path);
+});
+
+test("the buildings cut away in front of an open place", () => {
+  const home = layout.islands.find((island) => island.home)!;
+  const plot = home.plots.find((one) => one.key === "warehouse")!;
+  const { w, h, d, y, dz } = civicBuilding("warehouse");
+  const open = {
+    key: "warehouse",
+    at: { x: home.x + plot.x, y, z: home.z + plot.z + dz },
+    size: { w, h, d },
+    rise: 0,
+    walls: 0xffffff,
+    facts: "",
+    inside: [],
+    upper: [],
+  };
+  // The camera looks at where the place is drawn, from all round it.
+  const cuts = (by: { x: number; z: number }) =>
+    Array.from({ length: 16 }, (_, step) => {
+      const pose = islesPlacePose({ ...open.at, w, h }, 1.6, 0);
+      return islesCutaway(
+        home,
+        open,
+        turnIslesPose(
+          { ...pose, x: pose.x + by.x, z: pose.z + by.z },
+          (step * Math.PI) / 8,
+        ),
+      );
+    });
+  const still = cuts({ x: 0, z: 0 });
+  expect(still.flat().length).toBeGreaterThan(0);
+  moved();
+  expect(cuts(MOVE)).toEqual(still);
 });
 
 /** The stage's camera with no renderer: it frames, projects and casts rays. */

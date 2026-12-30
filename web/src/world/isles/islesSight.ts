@@ -3,6 +3,7 @@ import type { ArchipelagoLayout } from "../spatial/islands";
 import { shownAt, shownBox } from "../spatial/play/shownAt";
 import type { IslesCameraPose } from "./islesCamera";
 import {
+  drawnBox,
   ISLES_SCENERY,
   islesEye,
   islesFootprintBox,
@@ -70,17 +71,6 @@ const boxOf = (shape: IslesShape) => {
     new Vector3(at.x1, at.y1, at.z1),
   );
 };
-
-/** A building's box (islesBuildings, the layout's) where it is drawn. */
-const drawnBox = ({ min, max }: Box3) =>
-  boxOf({
-    x0: min.x,
-    y0: min.y,
-    z0: min.z,
-    x1: max.x,
-    y1: max.y,
-    z1: max.z,
-  });
 
 /** A spot of the layout where it is drawn. */
 const drawnPoint = (at: { x: number; y: number; z: number }) => {

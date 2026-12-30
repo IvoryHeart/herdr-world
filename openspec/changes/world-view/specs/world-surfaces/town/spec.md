@@ -490,7 +490,8 @@ available to screen readers.
 
 Single-key shortcuts SHALL work as soon as the World view is shown, with
 nothing pressed first, and from an open place's own controls; never while
-typing, in a terminal, or while a dialog or menu has the keys. They SHALL be
+typing, in a terminal, or while a dialog, a menu or an agent's question has
+the keys. They SHALL be
 registered in the shortcut editor, where they can be remapped or cleared. A
 control that names its shortcut SHALL show the key bound now, or none.
 
@@ -503,6 +504,11 @@ control that names its shortcut SHALL show the key bound now, or none.
 
 - **WHEN** a place is open and the user presses N
 - **THEN** the place closes and the camera flies to the item
+
+#### Scenario: An agent's question waits
+
+- **WHEN** a chat's question answers keys typed on the page and the user presses 2
+- **THEN** the question gets the 2 and the camera stays
 
 ### Requirement: World view motion
 

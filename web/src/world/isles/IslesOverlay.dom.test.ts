@@ -419,6 +419,10 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       ['<div class="town-in-place-hall" role="dialog"><input></div>', "input"],
       ['<div role="dialog"><button></button></div>'],
       ['<div role="listbox"><button></button></div>'],
+      // An agent's question keeps its keys, one it does not offer too.
+      ['<div class="agent-chat-ask" tabindex="0"></div>', ".agent-chat-ask"],
+      ['<div class="agent-chat-ask"><button></button></div>'],
+      ['<div class="agent-chat-prompt"><button></button></div>'],
       ['<div class="xterm"><textarea></textarea></div>', "textarea"],
       ['<div class="xterm"><button></button></div>'],
       // A menu or a modal open anywhere owns the keys, wherever the focus is.

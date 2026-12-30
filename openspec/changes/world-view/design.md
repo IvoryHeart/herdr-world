@@ -1780,13 +1780,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   actions (`useIslesKeys.ts`: name, shortcut, why it can't run now) under
   one handler on the page (`spatial/play/keys.ts`), so they work on load
   and from an open place's own panels, and stay out of fields, terminals,
-  menus and dialogs. N leaves an open place and goes; lenses and island
+  menus, dialogs and an agent's question. A chat's question that answers
+  keys typed on the page holds them (`web/src/pageKeys.ts`), so the map
+  waits whichever listens first. N leaves an open place and goes; lenses and island
   keys still wait there. What a press lands on is the shared selection
   (`spatial/play/selection.ts`), held in the page's memory with its
   connection and generation and checked again before an action.
   Everything drawn or pressed asks one function where its spot of the
   layout is drawn (`spatial/play/shownAt.ts`): figures, screens, the bus,
-  trucks, bridges, labels, presses, the minimap and the camera's aim. It
+  trucks, bridges, labels, presses, the cutaway, the minimap and the
+  camera's aim. It
   returns the spot unchanged until buildings make room for each other
   (`islesShownAt.test.ts` moves the world and fails on one that skips it).
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { pageKeyHeld } from "../../../pageKeys";
 import { getShortcutSnapshot } from "../../../shortcutPreferences";
 import {
   keyBelongsToTarget,
@@ -15,16 +16,25 @@ const PLACE_PANEL =
   ".town-in-place-hall, .town-in-place-card, .town-in-place-sheet";
 
 /**
+ * What keeps every key while the focus is in it: a menu, a list, or an
+ * agent's question, whose digits answer it.
+ */
+const KEY_OWNERS =
+  '[role="menu"], [role="listbox"], .agent-chat-ask, .agent-chat-prompt';
+
+/**
  * Whether a key belongs to something other than the map: typing (a field, a
- * terminal, the composer), a menu or list with the focus, or a dialog.
+ * terminal, the composer), a menu, list or agent's question with the focus,
+ * a dialog, or a chat's question that answers keys typed on the page.
  * @internal
  */
 export function spatialKeyIgnored(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing) return true;
   if (keyTakenByViewSearch(event)) return true;
   if (keyBelongsToTarget(event.target) || keyboardIsOwned()) return true;
+  if (pageKeyHeld(event)) return true;
   if (!(event.target instanceof Element)) return false;
-  if (event.target.closest('[role="menu"], [role="listbox"]')) return true;
+  if (event.target.closest(KEY_OWNERS)) return true;
   const dialog = event.target.closest('[role="dialog"]');
   return dialog !== null && !dialog.matches(PLACE_PANEL);
 }
@@ -32,7 +42,7 @@ export function spatialKeyIgnored(event: KeyboardEvent) {
 /**
  * The spatial view's keys, on the whole page while the view is shown: they
  * work as soon as it loads, wherever the focus is, but never while typing,
- * in a terminal, in a menu or in a dialog.
+ * in a terminal, a menu or a dialog, or while an agent's question takes them.
  */
 export function useSpatialKeys(actions: readonly SpatialAction[]) {
   const latest = useRef(actions);

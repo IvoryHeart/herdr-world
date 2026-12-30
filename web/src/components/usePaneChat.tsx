@@ -14,6 +14,7 @@ import type { ConnectionClient } from "../api";
 import type { Pane } from "../types";
 import type { AgentActivity, AgentPrompt } from "../agentPrompt";
 import type { AgentCommand } from "../claudeCommands";
+import { holdPageKeys } from "../pageKeys";
 import { useOperationalStore } from "../store";
 import { useWorldPaneStatus } from "../world/runtimeHooks";
 import { connectionClientScopeKey } from "../useConnectionClient";
@@ -393,8 +394,12 @@ export function usePaneChat({
         stopPropagation: () => event.stopPropagation(),
       });
     };
+    const release = holdPageKeys();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      release();
+      window.removeEventListener("keydown", onKey);
+    };
   }, [promptShown, paneActive]);
   // Tab from an empty message box goes to the question. The box is a
   // child of the bottom bar on a phone, so this is caught on the drawer
