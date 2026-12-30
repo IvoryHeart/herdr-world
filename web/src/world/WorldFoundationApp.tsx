@@ -96,19 +96,10 @@ import {
   openWorldFind,
   openWorldFindHere,
   withWorldViews,
-  worldFindGroup,
-  worldLeafColorTarget,
 } from "./worldCommandBox";
 import { useTerminalColors } from "./useTerminalColors";
-import { finderKeepsList, worldFinder } from "./worldFinder";
-import type { WorldSearchResult } from "./worldSearch";
-import {
-  spatialFinderExtra,
-  townSectionResult,
-  townSectionResultChosen,
-} from "./town/townSectionSearch";
-import { townSectionsNow, townSectionsShown } from "./town/townSections";
-import { terminalColor } from "./terminalColor";
+import { worldFinder } from "./worldFinder";
+import { worldFinderBox } from "./worldFinderBox";
 import { NeedsYouCounter } from "./NeedsYouTab";
 import { needsYouAskKey, needsYouInTopbar, openNeedsYou } from "./needsYou";
 import { openMemoryLibrary } from "./memory/memoryEvents";
@@ -403,10 +394,6 @@ export default function WorldFoundationApp() {
     }),
     [view, lights],
   );
-  const chosenAgain = (result: WorldSearchResult) => {
-    const running = worldFinder.get();
-    return running?.view === view && running.chosen?.result.id === result.id;
-  };
   // Choosing a find in search and `herdr-world open` (#1383) land in the
   // same place: both open a node through this one path.
   const openFound = (node: WorldObjectNode, opens?: InspectorView) =>
@@ -448,57 +435,16 @@ export default function WorldFoundationApp() {
           notify: (message, detail) =>
             store.notify({ kind: "error", message, detail }),
         });
-  // A find reads the World current when it runs: every connected host's
-  // (searched whatever Hosts shows) and the hosts Hosts shows.
-  const worldFind = (search: string, from: number) => {
-    const fullWorld = currentFoundationWorld(hostsFilter.ids).full;
-    // The per-host buildings' sections the Hosts filter shows (2.7).
-    const sections = townSectionsShown(townSectionsNow(), hostsFilter.ids);
-    const shows = (nodeId: string) =>
-      currentFoundationWorld(hostsFilter.ids).shown.nodeById.has(nodeId);
-    return worldFindGroup(
-      fullWorld,
-      search,
-      {
-        open: (node) => void openFound(node),
-        opensHere: view !== "spaces",
-        ...(showNode
-          ? {
-              go: {
-                shows: (node) => shows(node.id),
-                // On a map (Town, Board) the first choice keeps the list
-                // open; choosing the same find again closes it and opens its
-                // Inspector. Desk has no map and opens at once. A phone's
-                // list covers its map, so there the first choice closes it
-                // (worldFinder.ts).
-                stays: finderKeepsList(lights, mobile)
-                  ? (result) =>
-                      !townSectionResult(result) &&
-                      !(chosenAgain(result) && shows(result.nodeId))
-                  : undefined,
-                run: (result) => {
-                  // A section's result opens its building on that host.
-                  if (townSectionResultChosen(result, sections)) return;
-                  const again = chosenAgain(result);
-                  if (lights) worldFinder.choose(view, search, result);
-                  // Town flies to it on its map (useTownSearch), Board pans
-                  // to its card (useBoardSearch), and each selects it when it
-                  // is chosen again, as `/` did; Desk selects it at once. A
-                  // landmark has no node to select.
-                  if ((!lights || again) && shows(result.nodeId))
-                    showNode(result.nodeId);
-                },
-              },
-            }
-          : {}),
-        ...(view === "spaces" ? {} : { opensNote: "Opens its window here" }),
-        ...(spatial ? { extra: spatialFinderExtra(sections) } : {}),
-        colorOf: (leaf) =>
-          terminalColor(terminalColors, worldLeafColorTarget(fullWorld, leaf)),
-      },
-      from,
-    );
-  };
+  const worldFind = worldFinderBox({
+    view,
+    spatial,
+    lights,
+    mobile,
+    hostIds: hostsFilter.ids,
+    terminalColors,
+    openFound,
+    showNode,
+  });
 
   // Panel windows (Town's summary and the like) beside the Inspectors.
   const panelRegistry = useWorldPanelRegistry();
@@ -643,7 +589,7 @@ export default function WorldFoundationApp() {
           visualActionExtension={withWorldViews(
             {
               ...visualActionExtension,
-              find: worldFind,
+              ...worldFind,
               finderSearch,
             },
             view,

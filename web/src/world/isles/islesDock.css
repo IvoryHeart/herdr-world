@@ -80,7 +80,7 @@
   min-width: 112px;
 }
 
-/* The prototype's top right: Find or act, chimes, Spec and Needs you. */
+/* The top right: chimes and Spec. */
 .isles-topright {
   position: absolute;
   z-index: 5;
@@ -102,34 +102,6 @@
     0 1px 0 rgb(255 255 255 / 0.6) inset,
     0 12px 40px -12px rgb(18 30 42 / 0.28),
     0 2px 8px rgb(18 30 42 / 0.06);
-}
-
-.isles-topright kbd {
-  padding: 1px 5px;
-  color: #7b8492;
-  border: 1px solid rgb(23 32 42 / 0.1);
-  border-radius: 6px;
-  font:
-    11px ui-monospace,
-    monospace;
-}
-
-.isles-needs-you b {
-  display: grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  color: #1d1305;
-  background: #d98314;
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.isles-needs-you b[data-zero] {
-  color: #7b8492;
-  background: rgb(23 32 42 / 0.1);
 }
 
 /* World's edge tab, bus pill and Town Master portrait: in this view the

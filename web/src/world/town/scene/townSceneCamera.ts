@@ -543,18 +543,21 @@ export class TownSceneCamera {
    * Bring a world point to the middle of the view, for Town's edge arrows
    * and Next: a glide that keeps the zoom, zooming in to `room` first when
    * the camera is out at town or building level; a jump under calm or
-   * reduced motion. Returns the glide's seconds (0 for a jump).
+   * reduced motion. `lift` leaves that many pixels more below the point, for
+   * a card at the foot of the view. Returns the glide's seconds (0 for a jump).
    */
   goTo(
-    point: { x: number; y: number },
+    to: { x: number; y: number },
     room: TownLayout["buildings"][number]["rooms"][number] | null,
     calm: boolean,
+    lift = 0,
   ) {
     const camera = this.camera;
     if (!camera) return 0;
     const out = this.level === "town" || this.level === "overview";
     const z =
       out && room ? Math.max(camera.z, roomZoom(camera, room)) : camera.z;
+    const point = { x: to.x, y: to.y + lift / z };
     this.invalidate("go-to");
     if (calm || camera.reducedMotion) {
       camera.jumpTo(point.x, point.y, z);

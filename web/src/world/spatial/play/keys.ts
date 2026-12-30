@@ -1,12 +1,9 @@
-import { useEffect, useRef } from "react";
 import { pageKeyHeld } from "../../../pageKeys";
-import { getShortcutSnapshot } from "../../../shortcutPreferences";
 import {
   keyBelongsToTarget,
   keyboardIsOwned,
   keyTakenByViewSearch,
 } from "../../viewSearchShortcut";
-import { type SpatialAction, spatialActionFor } from "./actions";
 
 /**
  * An open building's own panels: part of the map, not a dialog over it, so
@@ -26,7 +23,6 @@ const KEY_OWNERS =
  * Whether a key belongs to something other than the map: typing (a field, a
  * terminal, the composer), a menu, list or agent's question with the focus,
  * a dialog, or a chat's question that answers keys typed on the page.
- * @internal
  */
 export function spatialKeyIgnored(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing) return true;
@@ -34,29 +30,16 @@ export function spatialKeyIgnored(event: KeyboardEvent) {
   if (keyBelongsToTarget(event.target) || keyboardIsOwned()) return true;
   if (pageKeyHeld(event)) return true;
   if (!(event.target instanceof Element)) return false;
-  if (event.target.closest(KEY_OWNERS)) return true;
-  const dialog = event.target.closest('[role="dialog"]');
+  return event.target.closest(KEY_OWNERS) !== null || inDialog(event.target);
+}
+
+/** In a dialog over the map; an open building's panels are the map's own. */
+function inDialog(element: Element) {
+  const dialog = element.closest('[role="dialog"]');
   return dialog !== null && !dialog.matches(PLACE_PANEL);
 }
 
-/**
- * The spatial view's keys, on the whole page while the view is shown: they
- * work as soon as it loads, wherever the focus is, but never while typing,
- * in a terminal, a menu or a dialog, or while an agent's question takes them.
- */
-export function useSpatialKeys(actions: readonly SpatialAction[]) {
-  const latest = useRef(actions);
-  latest.current = actions;
-  useEffect(() => {
-    const keydown = (event: KeyboardEvent) => {
-      if (spatialKeyIgnored(event)) return;
-      const { bindings } = getShortcutSnapshot().preset;
-      const action = spatialActionFor(event, latest.current, bindings);
-      if (!action) return;
-      event.preventDefault();
-      action.run();
-    };
-    window.addEventListener("keydown", keydown);
-    return () => window.removeEventListener("keydown", keydown);
-  }, []);
+/** Whether the focus stays where it is: a field, a terminal or a dialog. */
+export function keepsFocus(element: Element | null) {
+  return element !== null && (keyBelongsToTarget(element) || inDialog(element));
 }

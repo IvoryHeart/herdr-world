@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import type { AgentDeskReads } from "../agentQuests";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
@@ -11,8 +19,9 @@ import {
   townDeskPress,
   townTargetActionable,
 } from "../spatial/press";
+import { playSearch } from "../spatial/play/playSearch";
 import {
-  type SpatialRef,
+  liveSelection,
   spatialRef,
   spatialSelection,
 } from "../spatial/play/selection";
@@ -31,10 +40,12 @@ import type { WorldObject } from "../worldObject";
 import type { IslesScene } from "./islesModel";
 import { type IslesAnchor, IslesOverlay } from "./IslesOverlay";
 import { islesBeaches } from "./islesPlaces";
+import { islesPlayPorts, islesRefOf, islesTargetKey } from "./islesPlayPorts";
 import type { IslesStageHandle } from "./islesStage";
 import type { IslesLensId } from "./islesLens";
 import {
   ISLES_BUS_DEPOT_KEY,
+  type IslesShape,
   type IslesTarget,
   islesSeatsAt,
 } from "./islesTargets";
@@ -63,6 +74,8 @@ import { useIslesHands } from "./useIslesHands";
 import { useIslesNotice } from "./useIslesNotice";
 import { useIslesOpenPlace } from "./useIslesOpenPlace";
 import { useIslesTargets } from "./useIslesTargets";
+
+const SpatialPlay = lazy(() => import("../spatial/play/SpatialPlay"));
 
 type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
   stage: IslesStageHandle | null;
@@ -93,9 +106,10 @@ type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
 
 /**
  * The World view's interaction (world-view design D11, task 4.3): the
- * targets its labels, list tree and keys reach; pressing an agent opens the
- * same peek as Town, with its Chat, terminal and answers; N steps through
- * Needs you; One search's chosen result flies the camera to it.
+ * targets its labels, list tree and keys reach; a press on an agent selects
+ * it and a second opens it, as in Town, with the same card and keys
+ * (spatial/play/SpatialPlay.tsx); One search's chosen result flies the
+ * camera to it.
  */
 export function IslesLayer(props: Props) {
   const { stage, office, scene, layout, visible } = props;
@@ -167,6 +181,32 @@ export function IslesLayer(props: Props) {
     props.world,
     props.selectedId ?? null,
   );
+  /* ---------- What is selected ---------- */
+  const refs = useSyncExternalStore(
+    spatialSelection.subscribe,
+    spatialSelection.get,
+    spatialSelection.get,
+  );
+  const selected = liveSelection(refs, office).at(-1) ?? null;
+  const selectedTarget = selected
+    ? byKey.get(islesTargetKey(selected))
+    : undefined;
+  const selectedKey = selectedTarget?.key ?? null;
+  // Whoever is selected, however found, is the target in focus: its label
+  // shows and what stands before it is cut away.
+  useEffect(() => {
+    if (selectedKey) setFocused(selectedKey);
+  }, [selectedKey]);
+  // The ring its figure stands in; a room and a building have their label's.
+  const ringed =
+    selectedTarget?.kind === "agent" && selectedTarget.shape
+      ? JSON.stringify(selectedTarget.shape)
+      : "";
+  useEffect(() => {
+    if (!stage) return;
+    stage.setSelectMark(ringed ? (JSON.parse(ringed) as IslesShape) : null);
+    return () => stage.setSelectMark(null);
+  }, [stage, ringed]);
   const focusedRoom = focused ? (byKey.get(focused)?.plot ?? null) : null;
 
   /* ---------- Lens ---------- */
@@ -312,31 +352,29 @@ export function IslesLayer(props: Props) {
   // An open building frames itself.
   useIslesFollow({ ...camera, focused: openKey ? null : focused, byKey });
   /* ---------- Pressing a target ---------- */
-  /** A target as the views' shared selection holds it, when it can be. */
-  const refOf = ({ kind, agent, plot }: IslesTarget): SpatialRef | null => {
-    if (kind === "agent" && agent) return spatialRef(office, "agent", agent);
-    if (kind === "house" && plot) return spatialRef(office, "room", plot);
-    return kind === "place" && plot ? { kind: "place", key: plot } : null;
-  };
   const activate = (target: IslesTarget, anchor: IslesAnchor) => {
-    const ref = refOf(target);
+    // The first press on an agent selects it, the second opens it.
+    const agentKey = peeks.agentOf(target);
+    const ref = agentKey
+      ? spatialRef(office, "agent", agentKey)
+      : islesRefOf(office, target);
+    const opens = agentKey !== null && selected?.key === agentKey;
     spatialSelection.set(ref ? [ref] : []);
     // A room pressed again while its close-up stands (a phone's first
     // press only opens it, port-54).
     const again = levels.standsAt(target.key);
     setFocused(target.key);
     closeCard();
-    if (target.kind === "agent" && target.agent)
-      return peeks.press(target.agent, anchor);
+    if (agentKey && opens) return peeks.press(agentKey, anchor);
+    peeks.hover.close();
     setPeek(null);
+    if (agentKey) return;
     // A desk no agent sits at opens what Town's opens (spatial/press.ts);
     // a crowded one, with no chooser here, its seated or first pane.
     if (target.kind === "desk" && target.item) {
       const press = townDeskPress(office, target.item);
       if (press.kind === "none")
         return void (press.reason && toast("error", press.reason));
-      if (press.kind === "open" && agentByKey.has(press.key))
-        return peeks.press(press.key, anchor);
       const open = openTerminal;
       const key = press.kind === "open" ? press.key : target.item;
       if (open)
@@ -431,7 +469,15 @@ export function IslesLayer(props: Props) {
   /** What stood open until this render; focus moves before it is updated. */
   const wasOpen = useRef(openKey);
   useEffect(() => {
+    const was = wasOpen.current;
     wasOpen.current = openKey;
+    if (!was || openKey) return;
+    // Closed, a building's name goes too, unless the keyboard is on it.
+    const held = document.activeElement?.closest(".isles-overlay, .isles-tree");
+    if (!held)
+      setFocused((now) =>
+        now === `house:${was}` || now === `place:${was}` ? null : now,
+      );
   }, [openKey]);
   /** The keyboard's target; from the list, whether its room shows it. */
   const focus = (key: string | null) => {
@@ -471,6 +517,12 @@ export function IslesLayer(props: Props) {
       setPeek(null);
     },
   });
+  // An open building says its name on its own wall.
+  const hides = (target: IslesTarget) =>
+    (openKey !== null &&
+      target.plot === openKey &&
+      (target.kind === "house" || target.kind === "place")) ||
+    aim.behindOpen(target);
   // Hovering an agent shows its peek; pressing opens it as Town does.
   const peeks = useIslesPeek({
     world: props.source,
@@ -499,6 +551,41 @@ export function IslesLayer(props: Props) {
     levels,
     shows,
   });
+  const next = (direction: 1 | -1) => playSearch.get()?.next(direction);
+  // A find made with something already selected goes on from there: Escape
+  // lets go of it, then goes back to where the camera stood before the first.
+  const finding = useRef(false);
+  finding.current = selected !== null;
+  const playPorts = islesPlayPorts({
+    world: props.world,
+    office,
+    windowsOpen: props.floatingTerminals?.length ?? 0,
+    choosing: moves.choosing,
+    inside: openKey
+      ? { kind: roomOpen ? "room" : "place", key: openKey }
+      : null,
+    stage,
+    targets,
+    byKey,
+    hides,
+    enter: (key) => {
+      if (!finding.current) levels.enter(key);
+    },
+    setFocused,
+    shows,
+    placeOpen: openKey !== null && !roomOpen,
+    leavePlace,
+    openPlace: (target) => activate(target, { x: 0, y: 0 }),
+    lens,
+    onLens: setLens,
+    rooms,
+    openTerminal,
+    openCard: (key, anchor) => peeks.hover.show({ key, anchor }),
+    openChat,
+    move: moves.moveAgent,
+    team: moves.teamDesk,
+    toast,
+  });
 
   return (
     <>
@@ -510,19 +597,14 @@ export function IslesLayer(props: Props) {
         stage={stage}
         targets={labelled}
         focused={focused}
+        selected={selectedKey}
         hovered={aim.hovered}
         onHover={aim.setHovered}
-        // An open building says its name on its own wall.
-        hides={(target) =>
-          (openKey !== null &&
-            target.plot === openKey &&
-            (target.kind === "house" || target.kind === "place")) ||
-          aim.behindOpen(target)
-        }
+        hides={hides}
         onFocus={focus}
         onActivate={activate}
-        onNext={find.next}
-        status={find.status || notice}
+        onNext={next}
+        status={notice}
         lens={lens}
         onLens={setLens}
         // An open room's agents and desks are the world's own: its list and
@@ -562,7 +644,11 @@ export function IslesLayer(props: Props) {
         >
           <IslesLegends view={lensMarks} lens={lens} />
         </IslesMinimap>
+        {/* Under the selection's own layer: Escape lets go of it first. */}
         {levels.layers}
+        <Suspense fallback={null}>
+          <SpatialPlay ports={playPorts} />
+        </Suspense>
         {cards.panel}
         {robotCards.panel}
         {place.connecting ? (
@@ -579,7 +665,7 @@ export function IslesLayer(props: Props) {
             toast={toast}
             onMove={moves.moveDesk}
             onChat={openChat}
-            onNext={() => find.next(1)}
+            onNext={() => next(1)}
             onClose={() => setPeek(null)}
           />
         ) : null}

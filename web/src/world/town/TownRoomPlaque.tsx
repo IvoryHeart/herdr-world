@@ -14,6 +14,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
+import { useLayer } from "../../layerStack";
 import { ColorSwatchButton } from "../../components/ColorSwatch";
 import type { OfficeRoom } from "../herdrOfficeProjection";
 import type { PlaceColorChoice, TownRoomActions } from "./TownCanvas";
@@ -160,25 +161,9 @@ export function TownRoomPlaque({
   useEffect(() => {
     if (shown) open();
   });
-  useEffect(() => {
-    if (!shown) return;
-    const outside = (event: PointerEvent) => {
-      if (!plaque.current?.contains(event.target as Node))
-        townPlaqueCard.close(room.key);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      townPlaqueCard.close(room.key);
-    };
-    document.addEventListener("pointerdown", outside, true);
-    window.addEventListener("keydown", escape, true);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      window.removeEventListener("keydown", escape, true);
-    };
-  }, [shown, room.key]);
+  useLayer(shown, () => townPlaqueCard.close(room.key), {
+    element: () => plaque.current,
+  });
   useEffect(() => () => townPlaqueCard.close(room.key), [room.key]);
   const movable = Boolean(
     actions.onMoveRoom && actions.canMoveRoom?.(room.key),

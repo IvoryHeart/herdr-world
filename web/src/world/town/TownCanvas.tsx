@@ -212,7 +212,7 @@ export function TownCanvas({
   /** Working agents' steps, as thought bubbles (useTownStepWants). */
   steps?: TownStepStore;
   conversationTargets: readonly WorldConversationAnchorTarget[];
-  onSelect: (key: string) => void;
+  onSelect: (key: string | null) => void;
   onActivateAgent: (key: string) => void;
   onActivateRoom: (key: string) => void;
   onHover?: (hover: WorldCanvasHover | null) => void;
@@ -459,7 +459,7 @@ export function TownCanvas({
    */
   const roomCardPress = useRef<TownRoomCardPress | null>(null);
   // Arrows to what needs you off screen, and N for the next one.
-  const edge = useTownEdgeNav(current, view, rendererRef, hostRef);
+  const edge = useTownEdgeNav(current, view, rendererRef, hostRef, places);
   const onFrame = (camera: TownRendererHandle["camera"], level: TownLevel) => {
     // Presses hit-test the camera drawn until the next frame (view.drawn).
     const { moved, posed } = view.drew(camera, level, latest.current.layout);

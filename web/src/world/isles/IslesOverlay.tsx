@@ -31,7 +31,6 @@ import {
   type IslesTarget,
 } from "./islesTargets";
 import type { IslesWindow } from "./islesModel";
-import { useIslesKeys } from "./useIslesKeys";
 import {
   Anchor,
   Building2,
@@ -59,6 +58,8 @@ type Props = {
   targets: readonly IslesTarget[];
   /** The target the keyboard or Next is on; its label always shows. */
   focused: string | null;
+  /** What is selected: its label is ringed. */
+  selected?: string | null;
   /** What a mouse over the stage or a label would press (useIslesAim.ts). */
   hovered?: string | null;
   onHover?(key: string | null): void;
@@ -68,9 +69,9 @@ type Props = {
   onFocus(key: string | null): unknown;
   /** Press a target: an agent's peek, a room's selection, an island framed. */
   onActivate(target: IslesTarget, anchor: IslesAnchor): void;
-  /** N and Shift+N: the next thing that needs you. */
+  /** The dock's Next: the next thing that needs you, as N. */
   onNext(direction: 1 | -1): void;
-  /** Next's "2 of 7 · N next", read out as it changes. */
+  /** What the view says for a moment, read out as it changes. */
   status: string;
   /** The lens on (islesLens.ts) and how to change it. */
   lens: IslesLensId;
@@ -136,13 +137,14 @@ const PIN_COLORS: Record<IslesPinMark, string> = {
  * The World view's DOM over its stage (world-view design D2, D11): labels
  * projected over their anchors, placed only when the camera or the facts
  * change; the list tree (island, room, agent) that keyboards and screen
- * readers use; the visible controls for every gesture; and the view's keys
- * (useIslesKeys.ts).
+ * readers use; and the visible controls for every gesture. The view's keys
+ * are every spatial view's (spatial/play/usePlayKeys.ts).
  */
 export function IslesOverlay({
   stage,
   targets,
   focused,
+  selected = null,
   hovered = null,
   onHover,
   hides,
@@ -338,33 +340,6 @@ export function IslesOverlay({
   };
 
   const islands = targets.filter((target) => target.kind === "island");
-  useIslesKeys({
-    stage,
-    islands,
-    reach,
-    next: onNext,
-    lens,
-    onLens,
-    placeOpen,
-  });
-  // The arrow keys on the map step into its list (design D11): the
-  // keyboard's target, else the first island.
-  const keydown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (
-      event.defaultPrevented ||
-      placeOpen ||
-      event.target !== event.currentTarget ||
-      !/^Arrow(Up|Down|Left|Right)$/.test(event.key)
-    )
-      return;
-    event.preventDefault();
-    root.current
-      ?.querySelector<HTMLButtonElement>(
-        '.isles-tree button[data-target][tabindex="0"]',
-      )
-      ?.focus({ preventScroll: true });
-  };
-
   useStageFocusReturn(root);
   usePressFocus(root);
 
@@ -434,6 +409,13 @@ export function IslesOverlay({
       {nested ? <ul>{nested}</ul> : null}
     </li>
   );
+  // Robots have no agent. A pull request's checker (`item`) is listed under
+  // its truck; a tick (`plot`) in its room, or on its island without one.
+  const robots = targets.filter((target) => target.key.startsWith("robot:"));
+  const robotsAt = (at: "item" | "plot", key: string | undefined) =>
+    robots
+      .filter((robot) => key !== undefined && robot[at] === key)
+      .map((robot) => treeItem(robot));
   const riders = (own: readonly IslesTarget[]) =>
     own.filter((target) => target.kind === "rider");
   const tree = islands.map((island) => {
@@ -474,12 +456,18 @@ export function IslesOverlay({
         {houses.map((house) =>
           treeItem(
             house,
-            agentsOf(house.plot).map((a) => treeItem(a)),
+            <>
+              {agentsOf(house.plot).map((a) => treeItem(a))}
+              {robotsAt("plot", house.plot)}
+            </>,
           ),
         )}
         {own
           .filter(
-            (target) => target.kind === "agent" && !housed.has(target.plot),
+            (target) =>
+              !housed.has(target.plot) &&
+              (target.kind === "agent" ||
+                (robots.includes(target) && target.plot !== undefined)),
           )
           .map((target) => treeItem(target))}
       </>,
@@ -491,13 +479,11 @@ export function IslesOverlay({
   const piers = targets.filter((target) => target.kind === "pier");
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the stage's keys
     <div
       ref={rootRef}
       className="isles-overlay"
       // The stage shows a hand where a press would open something.
       data-pointing={hovered ? "true" : undefined}
-      onKeyDown={keydown}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the stage takes focus for its keys
       tabIndex={0}
       aria-label="World map: use the list of islands, or the controls"
@@ -523,6 +509,7 @@ export function IslesOverlay({
                 : undefined
             }
             data-focused={target.key === focused ? "true" : undefined}
+            data-selected={target.key === selected ? "true" : undefined}
             data-hover={target.key === hovered ? "true" : undefined}
             onPointerEnter={() => onHover?.(target.key)}
             onPointerLeave={() => onHover?.(null)}
@@ -569,7 +556,10 @@ export function IslesOverlay({
                   treeItem(
                     place,
                     place.plot === "warehouse" && trucks.length
-                      ? trucks.map((truck) => treeItem(truck))
+                      ? trucks.map((truck) => {
+                          const own = robotsAt("item", truck.item);
+                          return treeItem(truck, own.length ? own : undefined);
+                        })
                       : undefined,
                   ),
                 )}

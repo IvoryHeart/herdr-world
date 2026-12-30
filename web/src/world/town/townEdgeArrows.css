@@ -104,36 +104,6 @@
   }
 }
 
-/* Next's position, "2 of 7 · N next", briefly at the top of the map. */
-.town-next-label {
-  position: absolute;
-  z-index: 7;
-  left: 50%;
-  top: 16px;
-  transform: translateX(-50%);
-  padding: 6px 12px;
-  color: var(--town-text, #f1efe6);
-  background: var(--town-panel, rgba(17, 21, 29, 0.94));
-  border: 2px solid var(--town-edge, #090c11);
-  border-radius: 10px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
-  font-size: 13px;
-  font-weight: 600;
-  pointer-events: none;
-  animation: town-next-label-in 0.18s ease-out;
-}
-
-.town-next-label[hidden] {
-  display: none;
-}
-
-@keyframes town-next-label-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -4px);
-  }
-}
-
 @media (max-width: 640px) {
   .town-edge-arrow {
     min-width: 44px;
@@ -151,8 +121,5 @@
   }
   .town-pulse {
     display: none;
-  }
-  .town-next-label {
-    animation: none;
   }
 }

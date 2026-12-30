@@ -39,7 +39,7 @@ import type { IslesScene } from "./islesModel";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
 import { islesBeaches, islesRoads } from "./islesPlaces";
 import { islesGhostIds } from "./islesOpen";
-import { IslesHoverMark } from "./islesHoverMark";
+import { ISLES_SELECTED, IslesHoverMark } from "./islesHoverMark";
 import type { IslesShape } from "./islesTargets";
 import { IslesStageCamera } from "./islesStageCamera";
 import { IslesStageInput } from "./islesStageInput";
@@ -156,7 +156,9 @@ export class IslesStage extends IslesStageCamera {
   private deliveryDrawn: IslesDeliveryDrawing | null = null;
   private busDrawn: IslesBusDrawing | null = null;
   private hovered: IslesShape | null = null;
+  private ringed: IslesShape | null = null;
   private readonly hoverMark = new IslesHoverMark();
+  private readonly selectMark = new IslesHoverMark(ISLES_SELECTED);
   private shownArgs: Parameters<IslesStage["show"]> | null = null;
   private shownScene: IslesScene | null = null;
   /** The pose the last close-ups, roofs and bridges were judged for. */
@@ -227,6 +229,7 @@ export class IslesStage extends IslesStageCamera {
       this.bus.group,
       this.lens.group,
       this.hoverMark.group,
+      this.selectMark.group,
     );
     const on = { signal: this.listening.signal };
     const canvas = this.canvas;
@@ -406,6 +409,7 @@ export class IslesStage extends IslesStageCamera {
     if (this.busDrawn) this.bus.set(this.busDrawn);
     if (this.lensArgs) this.lens.set(...this.lensArgs);
     this.hoverMark.set(this.hovered);
+    this.selectMark.set(this.ringed);
     this.place.meshes.set(this.place.meshes.open);
     this.judgedPose = null;
   }
@@ -456,6 +460,12 @@ export class IslesStage extends IslesStageCamera {
   setHoverMark(shape: IslesShape | null) {
     this.hovered = shape;
     if (!this.disposed && this.hoverMark.set(shape)) this.request("state");
+  }
+
+  /** Rings the selected figure, or nothing. */
+  setSelectMark(shape: IslesShape | null) {
+    this.ringed = shape;
+    if (!this.disposed && this.selectMark.set(shape)) this.request("state");
   }
 
   /** Draws a lens (islesLens.ts): its pillars and beacons, and the land dimmed while it is on, so the lens's marks read. */
@@ -523,6 +533,7 @@ export class IslesStage extends IslesStageCamera {
     this.islandMeshes.dispose();
     this.lens.dispose();
     this.hoverMark.dispose();
+    this.selectMark.dispose();
     this.delivery.dispose();
     this.bus.dispose();
     this.place.dispose();

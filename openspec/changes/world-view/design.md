@@ -1765,7 +1765,8 @@ and never for a guess: a command line does not prove that a program is a tick.
 - **Visible controls.** Every gesture has a visible control: zoom in and out,
   turn left and right, frame all, and the island chooser (on a desktop, zoom
   and the islands are in the dock's More).
-- **Shortcuts.** Q, E, N, L, 1–9, + and − work from anywhere in the view as
+- **Shortcuts.** The keys to find, act, go and move the camera are Town's
+  (as built, game UX, find and act). They work from anywhere in the view as
   soon as it shows, never while typing, in a terminal, a menu or a dialog.
   They are registered in the shortcut editor
   (`keyboard.shortcuts`), where they can be remapped or cleared.
@@ -1788,8 +1789,8 @@ and never for a guess: a command line does not prove that a program is a tick.
   up (selected, or the keyboard's), labels standing behind it are not
   drawn over its floors. Nothing is see-through while a place is open (the
   cutaway clears it, D7). The keyboard reaches every room through the map's
-  list (one Tab stop; the arrow keys, from the map too, move through it),
-  and a label focused is the keyboard's target as its entry is.
+  list (one Tab stop; the arrow keys move through it; from the map they
+  select the nearest thing that way), and a label focused is the keyboard's target as its entry is.
 - **Several agents at one desk** (the same try). A tab with several panes
   is one desk, as in 2D Town: its agents sit side by side about its chair,
   each with its own stretch of the desk to press, and an agent's peek, in
@@ -1837,9 +1838,8 @@ and never for a guess: a command line does not prove that a program is a tick.
     empty archipelago, and frames once more when the first rooms arrive,
     unless you have moved it.
 
-- **As built (game UX, groundwork).** The view's keys are one list of
-  actions (`useIslesKeys.ts`: name, shortcut, why it can't run now) under
-  one handler on the page (`spatial/play/keys.ts`), so they work on load
+- **As built (game UX, groundwork).** The view's keys have one listener on
+  the page (`spatial/play/usePlayKeys.ts`), so they work on load
   and from an open place's own panels, and stay out of fields, terminals,
   menus, dialogs and an agent's question. A chat's question that answers
   keys typed on the page holds them (`web/src/pageKeys.ts`), so the map
@@ -1854,6 +1854,27 @@ and never for a guess: a command line does not prove that a program is a tick.
   camera's aim. It
   returns the spot unchanged until buildings make room for each other
   (`islesShownAt.test.ts` moves the world and fails on one that skips it).
+
+- **As built (game UX, find and act).** Town and the World view share one
+  card, one key listener and one selection (`spatial/play/SpatialPlay.tsx`);
+  each view only says where things are, how its camera flies and what a
+  press opens (`playPorts.ts`; here `isles/islesPlayPorts.ts`).
+  - Every find selects: N and the other find keys, a number, a letter, an
+    arrow, Cmd+K, a click. The first press on an agent selects it, the
+    second opens its chat. The selected thing has a blue ring, and its card
+    stands over the dock with nine actions that never move; one that can't
+    run is dimmed there with its reason.
+  - A count and its key read one list (`spatial/next.ts` `spatialQueues`),
+    on the card at the top left too.
+  - Answering in the card sends through Needs you's own path. Enter with no
+    option chosen sends nothing.
+  - Escape lets go of the selection first; the next one goes back out. An
+    open building that is the selection itself closes with one.
+    On a phone Back does the same, and opening an agent's window lets go of
+    the selection, so one Back returns to the plain map and the next leaves
+    it. On a desktop the browser's Back belongs to the window alone.
+  - The dock's Next is N. Finding and Needs you have one button each on
+    screen: the finder's Find and World's own Needs you.
 
 ### D12. Presentation state and storage
 

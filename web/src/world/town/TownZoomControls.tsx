@@ -3,6 +3,7 @@ import {
   StageMoreButton,
   useStageShellControls,
 } from "../spatial/StageMoreButton";
+import { usePlayKeyBadge } from "../spatial/play/playKeyBadge";
 import { TownSkyControl } from "../spatial/TownSkyControl";
 import {
   TownInPlaceContext,
@@ -31,6 +32,7 @@ export function TownZoomControls({
   onAll(): void;
   inPlace?: TownInPlaceController;
 }) {
+  const badge = usePlayKeyBadge();
   const shellControls = useStageShellControls();
   const controller = useContext(TownInPlaceContext) ?? inPlace ?? null;
   const state = controller?.state;
@@ -54,16 +56,27 @@ export function TownZoomControls({
       data-in-place={open ? "" : undefined}
       data-more={shellControls ? "" : undefined}
     >
-      <button type="button" aria-label="Zoom in" onClick={() => onStep(1)}>
+      <button
+        type="button"
+        aria-label="Zoom in"
+        data-play-key={badge("stage.zoomIn")}
+        onClick={() => onStep(1)}
+      >
         +
       </button>
-      <button type="button" aria-label="Zoom out" onClick={() => onStep(-1)}>
+      <button
+        type="button"
+        aria-label="Zoom out"
+        data-play-key={badge("stage.zoomOut")}
+        onClick={() => onStep(-1)}
+      >
         −
       </button>
       <button
         type="button"
         className="town-zoom-all"
         aria-label="Show the whole town"
+        data-play-key={badge("stage.all")}
         onClick={onAll}
       >
         ALL

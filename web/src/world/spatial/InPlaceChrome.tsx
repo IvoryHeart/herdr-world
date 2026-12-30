@@ -116,15 +116,20 @@ export function InPlaceChrome({
   const inside = () => (driver.inside ? driver.inside() : driver.stage);
   const anchors = () => [ref.current];
   const stays = true;
+  // Where the map's windows stay beside an open building, Escape typed in
+  // one of theirs is theirs.
+  const fromFields = driver.inside ? "own" : true;
   useLayer(!!open, () => driver.stepTo(0), {
     element: inside,
     anchors,
     stays,
+    fromFields,
   });
   useLayer(open?.level === 2, () => driver.stepTo(1), {
     element: inside,
     anchors,
     stays,
+    fromFields,
   });
   useLayer(!!open?.card, () => driver.showCard(null), { element, anchors });
   useLayoutEffect(() => {
