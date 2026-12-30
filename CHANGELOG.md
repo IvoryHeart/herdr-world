@@ -7,6 +7,16 @@ are optional because the merged PR history records their source. New entries arr
 fragments under [changes/](changes/README.md) and are added here when a stable release is
 prepared.
 
+## [0.4.2](https://github.com/IvoryHeart/herdr-world/compare/v0.4.1...v0.4.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* Herdr app view fix-forward from the 0.4.1 end-to-end test ([#1920](https://github.com/IvoryHeart/herdr-world/issues/1920)) ([b4a1322](https://github.com/IvoryHeart/herdr-world/commit/b4a13222fa6a6f43368651a475cf714b96460c54))
+* runtimes and hosts fix-forward from the 0.4.1 end-to-end test ([#1923](https://github.com/IvoryHeart/herdr-world/issues/1923)) ([9cbd6f0](https://github.com/IvoryHeart/herdr-world/commit/9cbd6f04f20db4a717ec83995ef89bd6441da0b6))
+* safe rollback, herdr-core only ask and World commands, and install/CLI fixes from the 0.4.1 test ([#1921](https://github.com/IvoryHeart/herdr-world/issues/1921)) ([b1d1cde](https://github.com/IvoryHeart/herdr-world/commit/b1d1cde26bb5e865c132191b0e87f507b99e3b1b))
+* settings links, expenses card, partly priced usage and phone Warehouse/Board controls ([#1922](https://github.com/IvoryHeart/herdr-world/issues/1922)) ([8c75956](https://github.com/IvoryHeart/herdr-world/commit/8c75956a772d291c2b7d75f61d4a0d48d00e41f5))
+
 ## [0.4.1](https://github.com/IvoryHeart/herdr-world/compare/v0.4.0...v0.4.1) (2026-12-29)
 
 ### Changes you may notice
