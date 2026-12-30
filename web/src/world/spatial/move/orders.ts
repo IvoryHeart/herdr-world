@@ -7,7 +7,7 @@
  * nothing. Pure: the view runs the order.
  */
 
-import { type GroupMovePlan, planGroupMove } from "./groupMove";
+import { planGroupMove } from "./groupMove";
 import {
   type TownCarryCommand,
   townCarryCommand,
@@ -22,15 +22,15 @@ export type OrderTarget =
   | Extract<TownDropHit, { kind: "room" | "desk" | "agent" }>
   /** A pull request by its reference ("owner/repo#12") and what World says of it. */
   | { kind: "pullRequest"; ref: string; why: string }
-  | { kind: "bin"; stop: string | null };
+  | { kind: "bin" };
 
 export type Order =
   /** One agent's move, with today's own confirmations. */
   | { kind: "move"; command: TownCarryCommand; label: string }
   /** Several agents' moves: shown first, then one by one (groupMove.ts). */
-  | { kind: "group"; plan: GroupMovePlan; label: string }
+  | { kind: "group"; keys: readonly string[]; roomKey: string; label: string }
   | { kind: "message"; agentKey: string; text: string; label: string }
-  | { kind: "bin"; agentKey: string; stop: string | null; label: string }
+  | { kind: "bin"; agentKey: string; label: string }
   /** Nothing to do there, and why when there is something to say. */
   | { kind: "none"; reason: string | null };
 
@@ -90,7 +90,6 @@ export function orderFor(
       ? {
           kind: "bin",
           agentKey: only,
-          stop: target.stop,
           label: `Put ${agent.displayLabel} in the bin`,
         }
       : none("That agent has gone");
@@ -115,7 +114,7 @@ export function orderFor(
   if (!plan) return none();
   return "reason" in plan
     ? none(plan.reason)
-    : { kind: "group", plan, label: plan.title };
+    : { kind: "group", keys, roomKey: plan.roomKey, label: plan.title };
 }
 
 function message(

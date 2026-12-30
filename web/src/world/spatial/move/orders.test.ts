@@ -88,11 +88,10 @@ test("another agent is written about; an agent selected is not", () => {
 });
 
 test("the bin takes one at a time; the ground and no selection order nothing", () => {
-  const stop: OrderTarget = { kind: "bin", stop: "home" };
+  const stop: OrderTarget = { kind: "bin" };
   expect(orderFor(["writer"], stop, model())).toMatchObject({
     kind: "bin",
     agentKey: "writer",
-    stop: "home",
   });
   expect(orderFor(["writer", "tester"], stop, model())).toMatchObject({
     kind: "none",
