@@ -6,6 +6,8 @@ import {
   reachesOverNetwork,
   signInClient,
   type SignInClient,
+  type TurnedOffHere,
+  turnedOffHere,
 } from "../signIn";
 import { networkAccessControl } from "../world/networkAccessControl";
 import "./SignIn.css";
@@ -55,25 +57,60 @@ const usePublishedNetworkAccess = () =>
     networkAccessControl.get,
   );
 
+/** Whether this page still reaches World. */
+const useConnected = () =>
+  useSyncExternalStore(
+    networkAccessControl.subscribe,
+    networkAccessControl.connected,
+    networkAccessControl.connected,
+  );
+
 /**
  * "Let devices on my network connect": only for a World started by hand,
  * which answers on this computer alone until it is on. The switch shows
  * World's published value and changes it through a World command.
  */
-function NetworkSwitch() {
+function NetworkSwitch({
+  leaving,
+  setLeaving,
+}: {
+  leaving: TurnedOffHere;
+  setLeaving: (next: TurnedOffHere) => void;
+}) {
   const network = usePublishedNetworkAccess();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Turning it off from a phone cuts that phone off: ask first.
   const [askingOff, setAskingOff] = useState(false);
   if (!network?.offered) return null;
-  const apply = (on: boolean) => {
+  if (leaving === "gone")
+    // This page turned it off and lost World with it; what it last saw
+    // (switch on, a code) no longer holds, and nothing here can change it.
+    return (
+      <div className="sign-in-network">
+        <label>
+          <input type="checkbox" role="switch" checked={false} disabled />
+          <span>Let devices on my network connect</span>
+        </label>
+        <p role="status">
+          Turned off, so this device is disconnected. Turn it back on from the
+          computer running World.
+        </p>
+      </div>
+    );
+  const apply = (on: boolean, cutsThisPage = false) => {
     setAskingOff(false);
     setBusy(true);
     setError("");
+    if (cutsThisPage) setLeaving("sent");
     void networkAccessControl
       .set(on)
-      .then((problem) => setError(problem ?? ""))
+      .then((problem) => {
+        // Losing World on the way is what turning it off here does.
+        if (cutsThisPage && !networkAccessControl.connected()) return;
+        if (problem && cutsThisPage) setLeaving("no");
+        setError(problem ?? "");
+      })
       .finally(() => setBusy(false));
   };
   return (
@@ -99,7 +136,7 @@ function NetworkSwitch() {
             This device seems to reach World over your network. Turning this off
             disconnects it now; turn it back on from the computer running World.
           </p>
-          <button type="button" onClick={() => apply(false)}>
+          <button type="button" onClick={() => apply(false, true)}>
             Turn off
           </button>
           <button type="button" onClick={() => setAskingOff(false)}>
@@ -126,10 +163,17 @@ export function AddDevice({
   // A new code once World publishes the switch changed: its addresses
   // follow the listeners.
   const on = usePublishedNetworkAccess()?.on ?? null;
+  const connected = useConnected();
+  const [leaving, setLeaving] = useState<TurnedOffHere>("no");
+  useEffect(() => {
+    setLeaving((now) => turnedOffHere(now, connected));
+  }, [connected, leaving]);
   return (
     <div className="sign-in-step">
-      <NetworkSwitch />
-      <PairingCode key={String(on)} client={client} />
+      <NetworkSwitch leaving={leaving} setLeaving={setLeaving} />
+      {leaving === "gone" ? null : (
+        <PairingCode key={String(on)} client={client} />
+      )}
     </div>
   );
 }
