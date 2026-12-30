@@ -1,17 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { clock } from "../../clock";
-import { formatShortcut } from "../../shortcutBindings";
-import { getShortcutSnapshot } from "../../shortcutPreferences";
+import { useEffect, useMemo, useRef } from "react";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
-import { openNeedsYou } from "../needsYou";
 import { officePresentationKey } from "../officeSelection";
-import {
-  spatialNextOrder,
-  type TownNextCursor,
-  townNextLabel,
-  townNextStep,
-} from "../spatial/next";
-import type { WorldAsk } from "../worldAsks";
 import { useWorldFinderSearch, worldFinder } from "../worldFinder";
 import type { WorldObject } from "../worldObject";
 import { type WorldSearchResult, worldSearchResults } from "../worldSearch";
@@ -22,15 +11,14 @@ import { islesFlyTo } from "./useIslesFollow";
 import type { useIslesLevels } from "./useIslesLevels";
 
 /**
- * Finding things on the World view's map: Next steps the camera through
- * what needs you, and One search's chosen result flies it there. Either
- * leaves an open building first.
+ * One search on the World view's map: a chosen result the map can't select
+ * (an island, a building) flies the camera to it, leaving an open building
+ * first; an agent or room is selected (spatial/play/SpatialPlay.tsx).
  */
 export function useIslesFind({
   stage,
   world,
   office,
-  asks,
   onSelect,
   targets,
   byKey,
@@ -42,7 +30,6 @@ export function useIslesFind({
   /** The World as presented: the Hosts filter's hidden islands are left out. */
   world: WorldObject;
   office: HerdrOfficeProjection;
-  asks: readonly WorldAsk[];
   onSelect?: (nodeId: string) => unknown;
   targets: readonly IslesTarget[];
   byKey: ReadonlyMap<string, IslesTarget>;
@@ -50,52 +37,6 @@ export function useIslesFind({
   levels: ReturnType<typeof useIslesLevels>;
   leavePlace(): void;
 }) {
-  /* ---------- Next: the next thing that needs you ---------- */
-  const cursor = useRef<TownNextCursor>(null);
-  const [status, setStatus] = useState("");
-  const statusTimer = useRef<ReturnType<typeof clock.setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (statusTimer.current !== null) clock.clearTimeout(statusTimer.current);
-    },
-    [],
-  );
-  const say = (text: string) => {
-    setStatus(text);
-    if (statusTimer.current !== null) clock.clearTimeout(statusTimer.current);
-    statusTimer.current = clock.setTimeout(() => setStatus(""), 2_200);
-  };
-  const next = (direction: 1 | -1) => {
-    // The presented World, as Town's Next: the Hosts filter's hidden
-    // islands are left out.
-    const order = spatialNextOrder(world, asks);
-    const step = townNextStep(
-      order.map((item) => item.key),
-      cursor.current,
-      direction,
-    );
-    cursor.current = step;
-    if (!step) return say("Nothing needs you");
-    const item = order[step.index]!;
-    const target = item.leaf ? byKey.get(`agent:${item.leaf.id}`) : undefined;
-    if (target) {
-      levels.enter();
-      setFocused(target.key);
-      leavePlace();
-      stage?.focus(target.x, target.z, target.radius * 4);
-    }
-    openNeedsYou(item.key);
-    const { preset, platform } = getShortcutSnapshot();
-    const key = preset.bindings["town.next"][0];
-    say(
-      townNextLabel(
-        step.index,
-        order.length,
-        key ? formatShortcut(key, platform) : "",
-      ),
-    );
-  };
-
   /* ---------- One search ---------- */
   const running = useWorldFinderSearch("world");
   const query = running?.query ?? "";
@@ -144,5 +85,5 @@ export function useIslesFind({
       onClear={() => worldFinder.end("world")}
     />
   );
-  return { next, status, toolbar };
+  return { toolbar };
 }

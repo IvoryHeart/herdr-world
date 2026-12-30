@@ -31,21 +31,7 @@ export function TownPulseRing({ pulse }: { pulse: TownPulse | null }) {
   );
 }
 
-/** Next's transient position, "2 of 7 · N next", read out politely. */
-export function TownNextLabel({ text }: { text: string }) {
-  return (
-    <div
-      className="town-next-label"
-      role="status"
-      aria-live="polite"
-      hidden={!text}
-    >
-      {text}
-    </div>
-  );
-}
-
-/** The edge arrows and Next's label, laid over the Town view. */
+/** The edge arrows, laid over the Town view. */
 export function TownEdgeOverlay({
   edge,
 }: {
@@ -53,7 +39,6 @@ export function TownEdgeOverlay({
     arrowStore: TownEdgeArrowStore;
     buildingLabel: (buildingKey: string) => string;
     goToArrow: (arrow: EdgeArrow) => void;
-    nextText: string;
   };
 }) {
   return (
@@ -63,7 +48,6 @@ export function TownEdgeOverlay({
         buildingLabel={edge.buildingLabel}
         onGo={edge.goToArrow}
       />
-      <TownNextLabel text={edge.nextText} />
     </>
   );
 }

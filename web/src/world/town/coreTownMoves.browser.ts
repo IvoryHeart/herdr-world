@@ -1,3 +1,4 @@
+import { selectThenOpen } from "./townSelectThenOpen.browser";
 import type { WorldObject } from "../worldObject";
 import { CORE_VIEW_ONLY_REASON } from "../../../../shared/worldFacts";
 
@@ -83,12 +84,20 @@ export async function checkCoreDesks(
     const target = desk(tabId)!;
     opened.length = 0;
     inspected.length = 0;
-    // One tap opens it, on a phone too: a desk with a pane to open has no
-    // summary card first (townDeskOpensAtOnce).
-    tap(target, pointer++);
+    // As a TUI desk: a shell's opens at the first tap, an agent's selects it
+    // and opens at the second, on a phone too.
+    if (tabId !== "core-agent") tap(target, pointer++);
+    else
+      await selectThenOpen({
+        press: () => tap(target, pointer++),
+        host,
+        opens: () => openedIds().length,
+        check,
+        waitFor,
+      });
     await waitFor(
       () => openedIds().length > 0,
-      `one tap on the core ${tabId} desk opened nothing`,
+      `tapping the core ${tabId} desk opened nothing`,
     );
     check(
       openedIds().every((id) => id === leafId(address)),

@@ -153,3 +153,19 @@ box. Choosing a desk SHALL choose the one agent that works there.
 
 - **WHEN** the user draws a box over two agents outdoors and a closed building with agents inside
 - **THEN** only the two agents outdoors are selected
+
+### Requirement: One card for several selected agents
+
+While several agents are selected the card SHALL tell of the one chosen last,
+and a press on one of them SHALL select it alone. On a phone the card SHALL
+make way while the map is drawn or tapped on for the selection.
+
+#### Scenario: One of several
+
+- **WHEN** three agents are selected and the user presses one of them
+- **THEN** that one alone is selected and nothing opens
+
+#### Scenario: Choosing on a phone
+
+- **WHEN** Select is on and the user taps an agent on a phone
+- **THEN** the agent is selected and no card covers the map

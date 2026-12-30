@@ -146,3 +146,11 @@
   color: #ffffff;
   background: rgb(201 72 58 / 0.94);
 }
+
+/* What is selected: the ring its figure stands in (islesHoverMark.ts). */
+.isles-overlay .isles-label[data-selected="true"] {
+  box-shadow:
+    0 0 0 3px #2f7bff,
+    0 10px 30px -12px rgba(18, 30, 42, 0.32);
+  z-index: 1;
+}

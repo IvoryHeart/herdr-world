@@ -25,20 +25,23 @@ import { useIslesOrders } from "./useIslesOrders";
 
 type Point = { x: number; y: number };
 
-/** The selected agents still there on the connection they were selected on. */
+/**
+ * What is selected and still there on the connection it was selected on: the
+ * last, which the card tells of, and every agent.
+ */
 export function useIslesSelected(office: HerdrOfficeProjection) {
   const refs = useSyncExternalStore(
     spatialSelection.subscribe,
     spatialSelection.get,
     spatialSelection.get,
   );
-  return useMemo(
-    () =>
-      liveSelection(refs, office).flatMap((ref) =>
-        ref.kind === "agent" ? [ref.key] : [],
-      ),
-    [refs, office],
-  );
+  return useMemo(() => {
+    const live = liveSelection(refs, office);
+    return {
+      selected: live.at(-1) ?? null,
+      agents: live.flatMap((ref) => (ref.kind === "agent" ? [ref.key] : [])),
+    };
+  }, [refs, office]);
 }
 
 /**
@@ -143,11 +146,14 @@ export function useIslesCommand({
     stage?.setSelecting(selecting && !orders.placing);
   }, [stage, selecting, orders.placing]);
   const names = selected.map((key) => agentByKey.get(key)?.displayLabel ?? key);
-  // Escape lets go of the selection once nothing above it is open; typed in
-  // a terminal or a field, it is theirs (an agent's run is stopped with it).
-  const stays = { element: () => null, stays: true, fromFields: false };
-  useLayer(selected.length > 0, () => select([]), stays);
-  useLayer(selecting, () => setSelecting(false), stays);
+  // Escape ends Select; the selection is the card's to let go of
+  // (spatial/play/SpatialPlay.tsx). Typed in a terminal or a field, it is
+  // theirs (an agent's run is stopped with it).
+  useLayer(selecting, () => setSelecting(false), {
+    element: () => null,
+    stays: true,
+    fromFields: false,
+  });
   return {
     /** Takes a plain press on a target (null: open ground) when it answers the hands. */
     take(target: IslesTarget | null): boolean {
@@ -161,6 +167,8 @@ export function useIslesCommand({
       );
       return true;
     },
+    /** The map itself is drawn or tapped on for the selection now. */
+    onMap: selecting || orders.placing || selected.length > 1,
     marks: orders.marks,
     bar: (
       <IslesSelectBar

@@ -106,9 +106,47 @@ export type WorldSearchResult = {
   stale: boolean;
   /** A task summary match, around the matched words. */
   excerpt: WorldSearchExcerptPart[] | null;
-  /** 0: its name matches; 1: its name and place; 2: its task summary. */
+  /** 0: its name or state matches; 1: its name and place; 2: its task summary. */
   rank: number;
+  /** The whole query is its state ("idle"): an agent, before any setting. */
+  state?: true;
 };
+
+/** What people call a state besides its published name and its one word. */
+const STATE_WORDS: Partial<Record<WorldAgentStatus, readonly string[]>> = {
+  blocked: ["blocked", "needs you", "waiting", "asking"],
+  done: ["done", "finished"],
+  idle: ["idle", "quiet"],
+  working: ["working", "busy"],
+};
+
+/** Whether the query is, or starts, a word for the agent's state. */
+function isState(leaf: WorldLeafObject, words: readonly string[]) {
+  const query = words.join(" ");
+  return (
+    leaf.kind === "agent" &&
+    !leaf.stale &&
+    query.length >= 3 &&
+    (STATE_WORDS[leaf.status] ?? []).some((word) => word.startsWith(query))
+  );
+}
+
+/** An agent as a result of its own, for a list nothing was typed for. */
+export function worldAgentResult(leaf: WorldLeafObject): WorldSearchResult {
+  return {
+    id: leaf.id,
+    nodeId: leaf.id,
+    kind: leaf.kind,
+    label: leaf.label,
+    place: [leaf.hostLabel, leaf.spaceLabel, leaf.tabLabel].filter(
+      (part): part is string => Boolean(part),
+    ),
+    status: leaf.kind === "agent" ? leaf.status : null,
+    stale: leaf.stale,
+    excerpt: null,
+    rank: 0,
+  };
+}
 
 /** Characters of task summary shown around the first matched word. */
 export const WORLD_SEARCH_EXCERPT = 72;
@@ -174,18 +212,11 @@ function leafResult(
     ...worldLeafTraitWords(leaf),
   ]);
   const summary = (leaf.taskSummary ?? "").toLocaleLowerCase();
+  if (isState(leaf, words)) return { ...worldAgentResult(leaf), state: true };
   if (!worldTextMatches(`${besides} ${summary}`, words)) return null;
   const fromSummary = words.some((word) => !besides.includes(word));
   return {
-    id: leaf.id,
-    nodeId: leaf.id,
-    kind: leaf.kind,
-    label: leaf.label,
-    place: [leaf.hostLabel, leaf.spaceLabel, leaf.tabLabel].filter(
-      (part): part is string => Boolean(part),
-    ),
-    status: leaf.kind === "agent" ? leaf.status : null,
-    stale: leaf.stale,
+    ...worldAgentResult(leaf),
     excerpt:
       fromSummary && leaf.taskSummary
         ? worldSearchExcerpt(

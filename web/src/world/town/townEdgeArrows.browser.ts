@@ -6,6 +6,7 @@ import { clock } from "../testing/installTestClock";
  * through Needs you's order on a desktop, silent while typing and on phones.
  */
 import { closeNeedsYou, needsYouState } from "../needsYou";
+import { spatialSelection } from "../spatial/play/selection";
 
 export async function checkTownEdgeArrows({
   host,
@@ -83,54 +84,116 @@ export async function checkTownEdgeArrows({
         cancelable: true,
       }),
     );
-  const next = () => host.querySelector<HTMLElement>(".town-next-label");
-  const shown = (pattern: RegExp) => {
-    const text = next();
-    return Boolean(
-      text && !text.hidden && pattern.test(text.textContent ?? ""),
-    );
-  };
+  // What N did is said by the selection's card (spatial/play/).
+  const said = () => host.querySelector(".play-said")?.textContent ?? "";
+  const selected = () =>
+    host
+      .querySelector(".play-card:not(.play-finder)")
+      ?.getAttribute("aria-label") ?? null;
   const sequence = needsYouState().request.sequence;
   if (phone) {
     press(document.body);
     await clock.advance(100);
     check(
-      needsYouState().request.sequence === sequence && next()?.hidden !== false,
+      needsYouState().request.sequence === sequence && selected() === null,
       "N acted on a phone, which has no N",
     );
     return;
   }
+  await waitFor(
+    () => host.querySelector(".play-finder") !== null,
+    "with nothing selected, Town's finding buttons did not show",
+  );
+  // A question from a plain terminal has no agent to select: N opens Needs
+  // you at it. Every other step selects its agent and opens nothing.
+  const at = () => selected() ?? needsYouState().request.itemKey ?? null;
+  let position = 0;
+  let total = 1;
+  let first: string | null = null;
+  while (position < total && selected() === null) {
+    const before = needsYouState().request.sequence;
+    press(document.body);
+    position += 1;
+    const here = new RegExp(`^${position} of (\\d+) · N next$`);
+    await waitFor(
+      () => here.test(said()),
+      () => `N did not show its position: ${said()}`,
+    );
+    total = Number(here.exec(said())![1]);
+    check(
+      (selected() !== null) !==
+        (needsYouState().request.sequence === before + 1),
+      `N's step ${said()} neither selected its agent nor opened its question`,
+    );
+    first = at();
+  }
+  check(selected() !== null, "N never selected an agent");
   press(document.body);
   await waitFor(
-    () => shown(/^1 of \d+ · N next$/),
-    () => `N did not show its position: ${next()?.textContent}`,
+    () => said().startsWith(`${position + 1} of `),
+    "another N did not step",
   );
-  const first = needsYouState().request.itemKey;
-  check(
-    needsYouState().open && Boolean(first),
-    "N did not open Needs you at its item",
-  );
-  press(document.body);
-  await waitFor(() => shown(/^2 of \d+ · N next$/), "a second N did not step");
-  check(
-    needsYouState().request.itemKey !== first,
-    "a second N opened Needs you at the same item",
-  );
+  check(at() !== first, "another N stayed on the same item");
   press(document.body, true);
-  await waitFor(() => shown(/^1 of /), "Shift+N did not go back");
-  check(
-    needsYouState().request.itemKey === first,
-    "Shift+N did not go back to the first item",
+  await waitFor(
+    () => said().startsWith(`${position} of `),
+    "Shift+N did not go back",
   );
+  check(at() === first, "Shift+N did not go back to the agent before");
   // Typing an N in a field is typing.
   const field = document.createElement("input");
   host.append(field);
-  const before = needsYouState().request.sequence;
   press(field);
+  await clock.advance(100);
   check(
-    needsYouState().request.sequence === before,
+    selected() === first && said().startsWith(`${position} of `),
     "N in a text field moved Town",
   );
   field.remove();
   closeNeedsYou();
+  // A press leaves the field: until then its next letters are not the map's.
+  document.body.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true }),
+  );
+  // What its card opens is one step over it: Escape closes that first.
+  const key = (name: string, code = name) =>
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: name,
+        code,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  const cardShown = () =>
+    getComputedStyle(host.querySelector(".play-card:not(.play-finder)")!)
+      .visibility === "visible";
+  key("i", "KeyI");
+  await waitFor(
+    () => host.querySelector(".town-peek:not(.town-chooser)") !== null,
+    "I did not open the agent's details",
+  );
+  key("Escape");
+  await waitFor(
+    () => host.querySelector(".town-peek") === null,
+    "Escape did not close the details first",
+  );
+  check(selected() === first, "closing the details let go of the agent");
+  // The Move window has the card's place while it is up.
+  key("m", "KeyM");
+  await waitFor(
+    () => host.querySelector(".town-chooser") !== null && !cardShown(),
+    "the card stayed over the Move window",
+  );
+  key("Escape");
+  await waitFor(
+    () => host.querySelector(".town-chooser") === null && cardShown(),
+    "closing the Move window did not bring the card back",
+  );
+  check(selected() === first, "closing the Move window let go of the agent");
+  spatialSelection.set([]);
+  await waitFor(
+    () => host.querySelector(".play-finder") !== null,
+    "clearing the selection left its card",
+  );
 }

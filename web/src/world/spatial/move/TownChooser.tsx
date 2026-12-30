@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useLayer } from "../../../layerStack";
 import { TownRuntimeMark, type TownRuntimeKind } from "../TownRuntimeIcon";
 import "../peek/townPeek.css";
 
@@ -27,7 +28,11 @@ export function TownChooser({
   entries: readonly TownChooserEntry[];
   onClose(): void;
 }) {
+  const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  // Above whatever was open or selected before it; a press on the map
+  // leaves it open.
+  useLayer(true, onClose, { element: () => root.current, stays: true });
   useEffect(() => {
     const opener =
       document.activeElement instanceof HTMLElement
@@ -42,15 +47,10 @@ export function TownChooser({
   }, []);
   return (
     <div
+      ref={root}
       className="town-peek town-peek-sheet town-chooser"
       role="dialog"
       aria-label={`Panes at ${title}`}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }}
     >
       <div className="town-peek-head">
         <div>

@@ -6,6 +6,7 @@ import {
   RingGeometry,
 } from "three";
 import { shownBox } from "../spatial/play/shownAt";
+import { ISLES_SELECTED } from "./islesHoverMark";
 import type { IslesShape } from "./islesTargets";
 
 /** Its reach at most, in metres: just outside the hover's (islesHoverMark.ts). */
@@ -17,7 +18,7 @@ export class IslesSelectMarks {
   readonly group = new Group();
   private readonly ring = new RingGeometry(0.82, 1, 48);
   private readonly material = new MeshBasicMaterial({
-    color: 0x4fe0ff,
+    color: ISLES_SELECTED,
     transparent: true,
     opacity: 0.95,
     depthWrite: false,

@@ -11,12 +11,10 @@ import {
 import { agentMarkKind } from "./agentMarks";
 import { AgentMark } from "../components/AgentMark";
 import { ChatAfterBlocks } from "../components/chat/blocks/after";
-import { chooseTrust } from "../components/chat/blocks/trust";
-import type { AnswerResult, TrustChoice } from "../components/chat/types";
 import { MarkdownPreview } from "../components/markdown";
 import { AgentHoverCard } from "./AgentHoverCard";
-import { leafOwner, useConversationRead } from "./conversationRead";
-import { chatClient } from "../coreRecipient";
+import { useAgentAnswer } from "./agentAnswer";
+import { useConversationRead } from "./conversationRead";
 import { townAgo } from "./town/TownRail";
 import { askDeliveryMessage, askHomeHref, type WorldAsk } from "./worldAsks";
 import type { WorldLeafObject } from "./worldObject";
@@ -544,11 +542,6 @@ function NeedsYouAsk({
   );
 }
 
-type Answered = Pick<
-  Extract<AnswerResult, { status: "sent" }>,
-  "number" | "label" | "text" | "acknowledged" | "unconfirmed_reason"
-> & { question: string[]; fingerprint: string };
-
 /**
  * An agent World only watches: its status as its runtime reports it, the
  * program's own words, and its controls disabled with the reason. No
@@ -658,63 +651,13 @@ function NeedsYouAgent({
   const latest = conversation?.latest ?? null;
   const prompt =
     kind === "needs" ? (conversation?.pending_prompt ?? null) : null;
-  const [answering, setAnswering] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [answered, setAnswered] = useState<Answered | null>(null);
-  // A different question replaces the last answer's receipt, as in Chat, so
-  // returning to an earlier question shows its answers again.
-  useEffect(() => {
-    if (prompt && prompt.fingerprint !== answered?.fingerprint)
-      setAnswered(null);
-    // Only a new question resets the receipt.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prompt?.fingerprint]);
+  const { answering, notice, answered, answer, trust } = useAgentAnswer(
+    leaf,
+    prompt,
+    read.retry,
+  );
   const [marking, setMarking] = useState(false);
   const [markError, setMarkError] = useState(false);
-  // A herdr-core agent's answer names the program the person saw.
-  const owner = () => {
-    const client = leafOwner(leaf);
-    return client ? chatClient(client, leaf.pane) : null;
-  };
-  const answer = async (key: string, text?: string) => {
-    const client = owner();
-    if (!prompt || !client || answering) return;
-    setAnswering(true);
-    setNotice("");
-    try {
-      const result = (await client.call("agent_conversation.answer", {
-        pane_id: leaf.pane.pane_id,
-        key,
-        ...(text !== undefined ? { text } : {}),
-        prompt_fingerprint: prompt.fingerprint,
-      })) as AnswerResult;
-      if (result.status === "sent")
-        setAnswered({
-          fingerprint: prompt.fingerprint,
-          question: prompt.question,
-          number: result.number,
-          label: result.label,
-          ...(result.text !== undefined ? { text: result.text } : {}),
-          acknowledged: result.acknowledged,
-          unconfirmed_reason: result.unconfirmed_reason,
-        });
-      else setNotice(result.message);
-    } catch (reason) {
-      setNotice(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setAnswering(false);
-    }
-  };
-  // Claude's folder-trust question, as in Chat.
-  const trust = async (choice: TrustChoice) => {
-    const client = owner();
-    if (!prompt?.trust || !client || answering) return;
-    setAnswering(true);
-    setNotice("");
-    setNotice(await chooseTrust(client, leaf.pane.pane_id, prompt, choice));
-    setAnswering(false);
-    read.retry();
-  };
   // The report on screen belongs to the current stop only once read for it.
   const stale = !conversation || read.readFor !== stop;
   const current = stop !== null && !stale;

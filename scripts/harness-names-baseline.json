@@ -573,10 +573,6 @@
       "lines": 1,
       "move": "fallback harness kinds claude and codex; the published harness list"
     },
-    "web/src/world/NeedsYouItem.tsx": {
-      "lines": 1,
-      "move": "comment names Claude's trust question; generic wording"
-    },
     "web/src/world/ProfileEditor.tsx": {
       "lines": 2,
       "move": "fallback kinds claude/codex and Claude/Codex tool wording; published harness list and adapter tool notes"

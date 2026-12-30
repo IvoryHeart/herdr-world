@@ -61,6 +61,13 @@
   }
 }
 
+/* What the finders say for a moment stands under the bar, not on it. */
+:root:not([data-layout="mobile"])
+  .isles-overlay:has(.isles-select-bar)
+  .play-said {
+  top: 100px;
+}
+
 /* A phone's stands under the summary: an agent's card takes the bottom. */
 :root[data-layout="mobile"] .isles-select-bar {
   top: calc(var(--isles-card, 64px) + 8px);

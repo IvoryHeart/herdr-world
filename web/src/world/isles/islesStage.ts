@@ -40,7 +40,7 @@ import type { IslesScene } from "./islesModel";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
 import { islesBeaches, islesRoads } from "./islesPlaces";
 import { islesGhostIds } from "./islesOpen";
-import { IslesHoverMark } from "./islesHoverMark";
+import { ISLES_SELECTED, IslesHoverMark } from "./islesHoverMark";
 import type { IslesShape } from "./islesTargets";
 import { IslesStageCamera } from "./islesStageCamera";
 import { IslesStageInput } from "./islesStageInput";
@@ -145,6 +145,7 @@ export class IslesStage extends IslesStageCamera {
   private readonly signs = new IslesStageSigns();
   /** The buildings drawn see-through, or not at all, before the one meant. */
   private ghosts: readonly string[] = [];
+  private readonly selectMark = new IslesHoverMark(ISLES_SELECTED);
   private shownArgs: Parameters<IslesStage["show"]> | null = null;
   private shownScene: IslesScene | null = null;
   /** The pose the last close-ups, roofs and bridges were judged for. */
@@ -216,6 +217,7 @@ export class IslesStage extends IslesStageCamera {
       this.lens.group,
       this.hoverMark.group,
       this.signs.group,
+      this.selectMark.group,
     );
     const on = { signal: this.listening.signal };
     const canvas = this.canvas;
@@ -427,6 +429,11 @@ export class IslesStage extends IslesStageCamera {
     if (!this.disposed && this.hoverMark.set(shape)) this.request("state");
   }
 
+  /** Rings the selected figure, or nothing. */
+  setSelectMark(shape: IslesShape | null) {
+    if (!this.disposed && this.selectMark.set(shape)) this.request("state");
+  }
+
   /** Draws a lens (islesLens.ts): its pillars and beacons, and the land dimmed while it is on, so the lens's marks read. */
   setLens(drawing: IslesLensDrawing, colors: IslesLensColors) {
     if (this.disposed || !this.lens.set(drawing, colors)) return;
@@ -490,6 +497,7 @@ export class IslesStage extends IslesStageCamera {
     this.lens.dispose();
     this.hoverMark.dispose();
     this.signs.dispose();
+    this.selectMark.dispose();
     this.delivery.dispose();
     this.bus.dispose();
     this.place.dispose();

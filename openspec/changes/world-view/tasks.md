@@ -157,6 +157,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 ## 7c. Game UX
 
 - [x] 7c.1 Groundwork: the World view's keys work on load and N from an open place; the Find button shows its real key; one position function, selection and action list in `web/src/world/spatial/play/`; `IslesLayer.tsx` and `islesStage.ts` split (design: as built, game UX, groundwork).
+- [x] 7c.2 Find and act: one card, one key listener and one selection in Town and the World view; find keys and their counts from one list; answering from the card; numbers, letters, the go menu, keys on a held Alt; Cmd+K selects; the phone's sheet (design: as built, game UX, find and act).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

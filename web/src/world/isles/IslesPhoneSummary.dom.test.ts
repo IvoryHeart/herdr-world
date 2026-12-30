@@ -89,9 +89,27 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     actionable: true,
     lastActivityAt: 10,
   };
+  const others = [
+    "working",
+    "working",
+    "working",
+    "working",
+    "working",
+    "idle",
+  ];
+  const leaves = [
+    finished,
+    ...others.map((status, index) => ({
+      ...finished,
+      id: `leaf-${index + 2}`,
+      pane: { pane_id: `p${index + 2}` },
+      name: `agent-${index + 2}`,
+      status,
+    })),
+  ];
   const world = {
-    leaves: [finished],
-    nodeById: new Map([[finished.id, finished]]),
+    leaves,
+    nodeById: new Map(leaves.map((leaf) => [leaf.id, leaf])),
     coverage: {
       spaces: 1,
       tabs: 3,
@@ -189,6 +207,66 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
       ["quiet", "1"],
     ]);
     done();
+  });
+
+  test("work reviewed elsewhere leaves the card's count at once, as it leaves the list its key steps through", async () => {
+    const { sharedDeskStore } = await import("../deskStateStore");
+    const { deskIdentity } = await import("../useDeskState");
+    const { reviewStop, useReviewedWork } = await import("../useReviewedWork");
+    const { spatialQueues } = await import("../spatial/next");
+    const store = sharedDeskStore();
+    const get = store.get;
+    const start = store.start;
+    const subscribe = store.subscribe;
+    const listeners = new Set<() => void>();
+    let state = { ...store.get(), verified: true };
+    store.get = () => state;
+    store.start = () => {};
+    store.subscribe = (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    };
+    const asks: WorldAsk[] = [];
+    function Card() {
+      return createElement(IslesPhoneSummary, {
+        world,
+        asks,
+        work: useReviewedWork(),
+        islands: 2,
+        placeOpen: false,
+        now: 20,
+        stage: null,
+      });
+    }
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      act(() => root.render(createElement(Card)));
+      const count = () =>
+        Number(container.querySelector('[data-tile="review"] b')?.textContent);
+      expect(count()).toBe(1);
+      const leaf = finished as unknown as Parameters<typeof reviewStop>[0];
+      const record = {
+        ...deskIdentity(leaf),
+        reviewed_stop: null,
+        stopped_at: 10,
+        opened_at: null,
+      };
+      state = {
+        ...state,
+        records: [{ ...record, reviewed_stop: reviewStop(leaf, record) }],
+      };
+      act(() => {
+        for (const listener of listeners) listener();
+      });
+      expect(spatialQueues(world, asks).finished).toHaveLength(0);
+      expect(count()).toBe(0);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      Object.assign(store, { get, start, subscribe });
+    }
   });
 
   test("the phone's camera rail stands between the card and the tray, at their own sizes, and the stage frames there", () => {

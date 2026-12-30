@@ -3,7 +3,9 @@ import {
   defaultShortcutBindings,
   detectShortcutPlatform,
   formatShortcut,
+  GRID_SHORTCUTS,
   matchesShortcut,
+  matchesShortcutAfter,
   normalizeShortcut,
   SHORTCUT_IDS,
   shortcutConflicts,
@@ -763,10 +765,10 @@ test("an unmodified punctuation key is the character it types", () => {
   expect(
     shortcutFromEvent(event({ key: "/", code: "Digit7", shiftKey: true })),
   ).toBe("Slash");
-  // "?" is no named key, so US Shift+/ still records as the key it is.
+  // So is "?": US Shift+/, German Shift+ß.
   expect(
     shortcutFromEvent(event({ key: "?", code: "Slash", shiftKey: true })),
-  ).toBe("Shift+Slash");
+  ).toBe("Question");
   // With Ctrl, Alt or Meta the physical key still addresses the shortcut.
   expect(
     shortcutFromEvent(event({ key: "-", code: "Slash", ctrlKey: true })),
@@ -820,15 +822,17 @@ describe("Town's Next keys", () => {
 });
 
 describe("the World view's stage keys", () => {
-  test("Q, E, +, − and 1–9 turn, zoom and frame islands, on every platform", () => {
+  test("Shift+arrows turn, + and − zoom, G then 1–9 go to islands, on every platform", () => {
     for (const platform of ["mac", "windows", "linux"] as const) {
       const bindings = defaultShortcutBindings(platform);
-      expect(bindings["stage.turnLeft"]).toEqual(["Q"]);
-      expect(bindings["stage.turnRight"]).toEqual(["E"]);
+      expect(bindings["stage.turnLeft"]).toEqual(["Shift+ArrowLeft"]);
+      expect(bindings["stage.turnRight"]).toEqual(["Shift+ArrowRight"]);
       expect(bindings["stage.lens"]).toEqual(["L"]);
       expect(bindings["stage.lensPrevious"]).toEqual(["Shift+L"]);
-      expect(bindings["stage.island1"]).toEqual(["1"]);
-      expect(bindings["stage.island9"]).toEqual(["9"]);
+      expect(bindings["stage.island1"]).toEqual(["G 1"]);
+      expect(bindings["stage.island9"]).toEqual(["G 9"]);
+      expect(bindings["play.number1"]).toEqual(["1"]);
+      expect(bindings["play.assign9"]).toEqual(["Shift+9"]);
     }
     const bindings = linux();
     // "+" and "=" share a key on a US layout; "-" is its own.
@@ -839,11 +843,19 @@ describe("the World view's stage keys", () => {
     expect(matchesShortcut(equals, "stage.zoomIn", bindings)).toBe(true);
     expect(matchesShortcut(minus, "stage.zoomOut", bindings)).toBe(true);
     const three = event({ key: "3", code: "Digit3" });
-    expect(matchesShortcut(three, "stage.island3", bindings)).toBe(true);
-    expect(matchesShortcut(three, "stage.island4", bindings)).toBe(false);
+    expect(matchesShortcut(three, "play.number3", bindings)).toBe(true);
+    expect(matchesShortcut(three, "play.number4", bindings)).toBe(false);
+    // An island's needs its first step.
+    expect(matchesShortcut(three, "stage.island3", bindings)).toBe(false);
+    expect(matchesShortcutAfter("G", three, "stage.island3", bindings)).toBe(
+      true,
+    );
+    expect(matchesShortcutAfter("G", three, "stage.island4", bindings)).toBe(
+      false,
+    );
     // Ctrl+3 stays the browser's.
     expect(
-      matchesShortcut({ ...three, ctrlKey: true }, "stage.island3", bindings),
+      matchesShortcut({ ...three, ctrlKey: true }, "play.number3", bindings),
     ).toBe(false);
   });
   test("they take plain keys and conflict with Town's Next, which shares the stage", () => {
@@ -858,7 +870,112 @@ describe("the World view's stage keys", () => {
     delete bindings["stage.zoomIn"];
     delete bindings["stage.island2"];
     const loaded = validateShortcutPreset({ ...preset(), bindings });
-    expect(loaded.bindings["stage.zoomIn"]).toEqual(["Equal", "Shift+Equal"]);
-    expect(loaded.bindings["stage.island2"]).toEqual(["2"]);
+    expect(loaded.bindings["stage.zoomIn"]).toEqual(["Equal", "Plus"]);
+    expect(loaded.bindings["stage.island2"]).toEqual(["G 2"]);
+  });
+});
+
+describe("find and act's keys", () => {
+  test("no default clashes with another, on every platform", () => {
+    for (const platform of ["mac", "windows", "linux"] as const) {
+      const bindings = defaultShortcutBindings(platform);
+      for (const id of SHORTCUT_IDS)
+        expect([id, shortcutConflicts(id, bindings[id], bindings)]).toEqual([
+          id,
+          [],
+        ]);
+    }
+  });
+  test("two plain keys in turn are one shortcut, in the spatial views only", () => {
+    expect(normalizeShortcut(" g  a ")).toBe("G A");
+    expect(normalizeShortcut("Ctrl + K")).toBe("Ctrl+K");
+    expect(normalizeShortcut("G A L")).toBeNull();
+    expect(validateShortcutKeys("go.library", ["g b"])).toEqual(["G B"]);
+    expect(() => validateShortcutKeys("tab.next", ["G B"])).toThrow();
+    expect(() => validateShortcutKeys("go.library", ["Ctrl+G B"])).toThrow();
+    expect(formatShortcut("G Comma", "mac")).toBe("G ,");
+  });
+  test("a key that starts another's two steps clashes with it, both ways", () => {
+    const bindings = linux();
+    expect(shortcutConflicts("play.busy", ["G"], bindings)).toContain(
+      "go.library",
+    );
+    bindings["play.busy"] = ["X"];
+    expect(shortcutConflicts("go.library", ["X L"], bindings)).toEqual([
+      "play.busy",
+    ]);
+    // The same second letter after another first one is free.
+    expect(shortcutConflicts("go.library", ["Z A"], bindings)).toEqual([]);
+  });
+  test("a plain letter is the one typed; other alphabets keep the key's place", () => {
+    const bindings = linux();
+    // AZERTY types A on a US keyboard's Q.
+    expect(
+      matchesShortcut(
+        event({ key: "a", code: "KeyQ" }),
+        "play.answer",
+        bindings,
+      ),
+    ).toBe(true);
+    // A Russian layout types ф on it.
+    expect(
+      matchesShortcut(
+        event({ key: "ф", code: "KeyA" }),
+        "play.answer",
+        bindings,
+      ),
+    ).toBe(true);
+    // AZERTY's digits are shifted characters on the same keys.
+    expect(
+      matchesShortcut(
+        event({ key: "&", code: "Digit1" }),
+        "play.number1",
+        bindings,
+      ),
+    ).toBe(true);
+    expect(
+      matchesShortcut(
+        event({ key: "1", code: "Digit1", shiftKey: true }),
+        "play.assign1",
+        bindings,
+      ),
+    ).toBe(true);
+    // German: + is its own key, and ? is Shift+ß.
+    expect(
+      matchesShortcut(
+        event({ key: "+", code: "BracketRight" }),
+        "stage.zoomIn",
+        bindings,
+      ),
+    ).toBe(true);
+    expect(
+      matchesShortcut(
+        event({ key: "?", code: "Minus", shiftKey: true }),
+        "play.help",
+        bindings,
+      ),
+    ).toBe(true);
+  });
+  test("grid keys sit where the card's buttons do, and clash with nothing", () => {
+    for (const platform of ["mac", "windows", "linux"] as const) {
+      const bindings = {
+        ...defaultShortcutBindings(platform),
+        ...GRID_SHORTCUTS,
+      };
+      expect(bindings["play.answer"]).toEqual(["Q"]);
+      expect(bindings["play.bin"]).toEqual(["C", "Delete"]);
+      expect(
+        validateShortcutPreset({ ...preset(), base: platform, bindings })
+          .bindings["play.done"],
+      ).toEqual(["Z"]);
+    }
+  });
+  test("a preset that already uses a key keeps it; the newer action waits", () => {
+    const bindings: Partial<ShortcutBindings> = linux();
+    delete bindings["play.answer"];
+    bindings["town.next"] = ["A"];
+    const loaded = validateShortcutPreset({ ...preset(), bindings });
+    expect(loaded.bindings["town.next"]).toEqual(["A"]);
+    expect(loaded.bindings["play.answer"]).toEqual([]);
   });
 });

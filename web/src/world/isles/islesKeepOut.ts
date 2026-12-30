@@ -10,6 +10,7 @@ const CHROME = [
   ".isles-phone-card",
   ".isles-phone-tray",
   ".isles-select-bar",
+  ".play-card:not([data-under])",
   ".zen-dock > *",
   ".world-view-picker-phone",
   ".world-view-picker-extra",
