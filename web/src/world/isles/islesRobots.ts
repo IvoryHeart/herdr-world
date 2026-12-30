@@ -43,7 +43,7 @@ export type IslesRobotLook = (typeof ISLES_ROBOT_LOOKS)[number];
 export const ISLES_ROBOT_LOOK: IslesRobotLook = "crate";
 
 /** Its lamp: teal at rest, a check's result, or trouble. */
-export type IslesRobotLamp = "idle" | "pass" | "fail" | "pending" | "unknown";
+type IslesRobotLamp = "idle" | "pass" | "fail" | "pending" | "unknown";
 
 const LAMPS: Record<IslesRobotLamp, number> = {
   idle: 0x4fd8c4,
@@ -234,8 +234,8 @@ function flagShape() {
 /** Where a robot stands: three.js's turn about y, facing +z at 0. */
 type Stand = { x: number; y: number; z: number; turn: number };
 
-/** A robot's stand on its way at `share`; coming back it faces home. */
-function onWay(path: RobotPath, pose: MachinePose): Stand {
+/** A robot's stand on its way at its share of it; coming back it faces home. */
+export function islesRobotStand(path: RobotPath, pose: MachinePose): Stand {
   const length = Math.max(0, islesWalkLength(path) - SHORT);
   const at = islesWalkPose(path, pose.share * length);
   const turn = Math.PI / 2 - at.face;
@@ -299,7 +299,7 @@ export class IslesRobots {
     for (const robot of this.robots) {
       const pose = robot.way?.pose(now) ?? null;
       const stand = pose
-        ? onWay(robot.way!.path, pose)
+        ? islesRobotStand(robot.way!.path, pose)
         : this.beside(robot, truckAt);
       if (!stand) continue;
       this.stands.set(robot.key, stand);

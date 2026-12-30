@@ -17,7 +17,7 @@ import type { TownWarehouseParcel } from "../places/warehouse/model";
 
 /* ---------- Checkers ---------- */
 
-export type CheckerResult = "pass" | "fail" | "pending" | "unknown";
+type CheckerResult = "pass" | "fail" | "pending" | "unknown";
 
 export type Checker = {
   /** The pull request's work item key: its truck's. */
@@ -52,8 +52,7 @@ export function pullRequestChecker(
 /** How a run ended: all well, it found something, or it failed. */
 export type MachineOutcome = "ok" | "found" | "failed";
 
-export type MachineState =
-  "running" | "waiting" | "late" | "failed" | "stopped";
+type MachineState = "running" | "waiting" | "late" | "failed" | "stopped";
 
 /** A declared tick, as World would publish it. */
 export type Machine = {
@@ -78,7 +77,7 @@ export type Machine = {
   lastRun: { at: number; outcome: MachineOutcome; text: string } | null;
 };
 
-/** How long a robot stands at its handler before it turns back. */
+/** @internal Exported for its test. How long a robot stands at its handler before it turns back. */
 export const MACHINE_PAUSE_MS = 1200;
 
 /**
@@ -99,7 +98,7 @@ type MachineTrip = {
 };
 
 /** What stands at its handler: the last trip's news. */
-export type MachineCup = { outcome: "ok" | "found"; count: number };
+type MachineCup = { outcome: "ok" | "found"; count: number };
 
 type Track = {
   generation: number;
@@ -335,7 +334,7 @@ const minutes = (ms: number) => {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h`;
 };
 
-/** What its label says beside its name: only what is worth a look, or null. */
+/** @internal Exported for its test. What its label says beside its name: only what is worth a look, or null. */
 export function machineAlert(machine: Machine, now: number): string | null {
   if (machine.state === "late")
     return machine.nextAt === null
@@ -345,7 +344,7 @@ export function machineAlert(machine: Machine, now: number): string | null {
   return null;
 }
 
-/** Its state in words, for its card and its accessible name. */
+/** @internal Exported for its test. Its state in words, for its card and its accessible name. */
 export function machineWords(machine: Machine, now: number): string {
   const alert = machineAlert(machine, now);
   if (alert) return alert;

@@ -46,7 +46,7 @@ export function useIslesDelivery(
     () => islesHarbour(layout, closed ? [] : lanes),
     [layout, lanes, closed],
   );
-  const { robots, checkers, machines } = useIslesRobots(
+  const { robots, checkers, ticks } = useIslesRobots(
     layout,
     warehouse,
     yard,
@@ -63,7 +63,7 @@ export function useIslesDelivery(
     lanes,
     closed,
     checkers,
-    machines,
+    ticks,
   };
 }
 

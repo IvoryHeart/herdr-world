@@ -11,7 +11,11 @@ import {
 } from "../spatial/machines";
 import { islesStill } from "./islesCalm";
 import type { IslesScene } from "./islesModel";
-import { type IslesRobot, ISLES_ROBOT_LOOK } from "./islesRobots";
+import {
+  type IslesRobot,
+  ISLES_ROBOT_LOOK,
+  islesRobotStand,
+} from "./islesRobots";
 import {
   type IslesRobotsPreview,
   playIslesRobotsPreview,
@@ -42,6 +46,13 @@ const STEP_OUT = 0.3;
 
 /** A checker with the truck it stands beside. */
 export type IslesChecker = Checker & { key: string; truck: IslesTruck };
+
+/** A tick with where its robot rests: at home, or where a failed run stopped it. */
+type IslesTick = {
+  key: string;
+  machine: Machine;
+  at: { x: number; y: number; z: number };
+};
 
 /** @internal Exported for its test. The checkers beside the trucks drawn. */
 export function islesCheckers(
@@ -174,33 +185,37 @@ export function useIslesRobots(
     );
     return () => clock.clearTimeout(timer);
   }, [trips, machines, ways, version]);
-  const robots = useMemo(() => {
+  const { robots, ticks } = useMemo(() => {
     void version;
     const look = (n: number) => preview?.look(n) ?? ISLES_ROBOT_LOOK;
     const poses = trips.poses();
-    return [
-      ...checkers.map(
-        (checker, n): IslesRobot => ({
-          key: checker.key,
-          look: look(n),
-          lamp: checker.result,
-          truck: checker.truck.key,
-        }),
-      ),
-      ...machines.flatMap((machine, n): IslesRobot[] => {
-        const way = ways.get(machine.id);
-        return way
-          ? [
-              {
-                key: `tick:${machine.id}`,
-                look: look(n),
-                lamp: machine.state === "late" ? "pending" : "idle",
-                way: { path: way.path, pose: (now) => poses(machine.id, now) },
-              },
-            ]
-          : [];
+    const ticks: IslesTick[] = [];
+    const robots = checkers.map(
+      (checker, n): IslesRobot => ({
+        key: checker.key,
+        look: look(n),
+        lamp: checker.result,
+        truck: checker.truck.key,
       }),
-    ];
+    );
+    machines.forEach((machine, n) => {
+      const path = ways.get(machine.id)?.path;
+      if (!path) return;
+      const key = `tick:${machine.id}`;
+      const pose = (now: number) => poses(machine.id, now);
+      robots.push({
+        key,
+        look: look(n),
+        lamp: machine.state === "late" ? "pending" : "idle",
+        way: { path, pose },
+      });
+      ticks.push({
+        key,
+        machine,
+        at: islesRobotStand(path, pose(clock.monotonic())),
+      });
+    });
+    return { robots, ticks };
   }, [checkers, machines, ways, trips, preview, version]);
-  return { robots, checkers, machines };
+  return { robots, checkers, ticks };
 }
