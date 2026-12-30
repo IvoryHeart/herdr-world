@@ -111,7 +111,10 @@ export type IslesUniversityActions = {
   college(harness: string): void;
 };
 
-/** The schools in World's order: the installed harnesses, then the rest. */
+/**
+ * The schools in World's order: the installed harnesses, then the rest. The
+ * first stand nearest the gate (spatial/campus.ts).
+ */
 function schoolsOf(facts: IslesUniversityFacts): School[] {
   const { floors, others } = collegeTower(facts.colleges);
   const one = (row: HostHarness, state: SchoolState): School => ({
@@ -388,7 +391,10 @@ export function islesUniversityPlace(
   /** What stands on the campus, the school `closer` framed (null: none). */
   const contents = (closer: string | null) => {
     const controls = [...people];
-    const labels = [...signs];
+    // The hall's own sign is for the whole campus, not a school framed.
+    const labels: IslesInPlaceLabel[] = signs.filter(
+      (sign) => sign.id !== "hall" || closer === null,
+    );
     for (const school of list) {
       const zone = zoneOf.get(school.kind)!;
       const { name, row } = school;
@@ -397,22 +403,29 @@ export function islesUniversityPlace(
         id: `college:${school.kind}`,
         label: `${card.title}: ${summaryOf(school)}`,
         look: "uni-college",
-        // A fenced plot's in its middle, a phone's on its back wall. The
-        // others' at their gates: the back row's walls may be off the screen
-        // or under the search field, their gates are not. Once one is framed,
-        // its gate is under the small card and its wall in sight.
+        // A fenced plot's in its middle. The others' at their gates: the
+        // walls behind may be off the screen or under the search field. A
+        // framed one's moves left on a desktop, clear of the small card.
         rect:
           school.state === "none"
             ? plate(zone.x, 0.8, zone.z, 4.6, 0.85)
-            : phone || closer === school.kind
+            : !phone
               ? plate(
-                  zone.x,
-                  ISLES_CAMPUS_WALL + (phone ? 0.15 : 0),
-                  zone.z - zone.d / 2,
-                  4.6,
-                  0.85,
+                  zone.x - (closer === school.kind ? 1.6 : 0),
+                  0.1,
+                  zone.z + zone.d / 2 + 0.2,
+                  3.7,
+                  0.68,
                 )
-              : plate(zone.x, 0.1, zone.z + zone.d / 2 + 0.2, 3.7, 0.68),
+              : closer === school.kind
+                ? plate(
+                    zone.x,
+                    ISLES_CAMPUS_WALL + 0.15,
+                    zone.z - zone.d / 2,
+                    4.6,
+                    0.85,
+                  )
+                : plate(zone.x, 0.1, zone.z + zone.d / 2 - 0.5, 4.6, 0.85),
         card,
         // Pressed, it is framed with its card beside it.
         up: { target: school.kind },
@@ -482,7 +495,7 @@ export function islesUniversityPlace(
         rect: plate(
           zone.x + SCHOOL_ROOMS[id],
           0.12,
-          zone.z + zone.d / 2 - (closer === school.kind ? 0.28 : 0.68),
+          zone.z + zone.d / 2 - 0.68,
           2.3,
           0.42,
         ),

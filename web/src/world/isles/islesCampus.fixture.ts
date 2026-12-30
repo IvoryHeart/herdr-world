@@ -34,11 +34,13 @@ const SCREENS = {
   phone: [{ w: 390, h: 844, top: 175, bottom: 690, right: 315 }],
 };
 
-/** A desktop's path, the search field under it, and the small card. */
-const chrome = ({ w, h }: { w: number; h: number }) => [
+/** The path, the search field under it, and the small card (a phone's sheet). */
+const chrome = ({ w, h }: { w: number; h: number }, phone: boolean) => [
   { left: 12, top: 12, right: 208, bottom: 56 },
-  { left: 12, top: 64, right: 332, bottom: 110 },
-  { left: w / 2 - 210, top: h - 256, right: w / 2 + 210, bottom: h - 73 },
+  { left: 12, top: 64, right: phone ? w - 12 : 332, bottom: 110 },
+  phone
+    ? { left: 0, top: h - 244, right: w, bottom: h }
+    : { left: w / 2 - 210, top: h - 256, right: w / 2 + 210, bottom: h - 73 },
 ];
 
 /**
@@ -113,20 +115,24 @@ export function overlapping(
 }
 
 /**
- * Of the names and buttons whose id starts with `prefix`, those a desktop
- * opens with off its screen or under its path, search field or small card.
+ * Of the names and buttons with `ids`, those the building opens with off the
+ * screen or under its path, search field or small card.
  */
-export function hidden(place: IslesCampusPlace, prefix: string) {
-  return drawn(place, 1, false).flatMap(({ screen, boxes }) =>
+export function hidden(
+  place: IslesCampusPlace,
+  ids: readonly string[],
+  phone = false,
+) {
+  return drawn(place, 1, phone).flatMap(({ screen, boxes }) =>
     boxes
-      .filter(({ id }) => id.startsWith(prefix))
+      .filter(({ id }) => ids.includes(id))
       .filter(
         ({ left, top, width, height }) =>
           left < 0 ||
           top < 0 ||
           left + width > screen.w ||
           top + height > screen.h ||
-          chrome(screen).some(
+          chrome(screen, phone).some(
             (bar) =>
               left < bar.right &&
               left + width > bar.left &&
