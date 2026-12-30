@@ -142,7 +142,12 @@ Shift and a click SHALL add or remove one; Cmd and a click (Ctrl elsewhere)
 SHALL select every agent of that harness on its island. On touch, a Select
 button SHALL let one finger draw the box while two fingers move the map.
 Agents inside closed buildings, on hidden islands, and robots SHALL NOT join a
-box.
+box. Choosing a desk SHALL choose the one agent that works there.
+
+#### Scenario: Shift and a click on an empty desk
+
+- **WHEN** the user holds Shift and clicks the desk of an agent resting elsewhere
+- **THEN** that agent is selected
 
 #### Scenario: A box over a closed building
 

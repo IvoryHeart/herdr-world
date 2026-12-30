@@ -469,6 +469,36 @@ SHALL offer no search box of its own beyond those its place specs define.
 - **WHEN** the user chooses a room in the command box while in the World view
 - **THEN** the camera frames that room's house without changing the view
 
+### Requirement: World view shows from afar which rooms need the user
+
+A room's roof SHALL carry its name in the room's colour and a bar of its busy
+and waiting agents. Over a room with an agent waiting for the user a light
+SHALL stand, and at reading distance the agent's question beside it, where
+nothing that floats over the map covers it. A World of one island SHALL open
+close enough to read its rooms' names.
+
+#### Scenario: First look at one island
+
+- **WHEN** the World view first opens on a single island where one room has an agent waiting for the user
+- **THEN** every room in view shows its name on its roof, and a light stands over that room alone
+
+#### Scenario: A question under the summary card
+
+- **WHEN** a room's question would stand under the summary card
+- **THEN** the question is not shown there, and the light still marks the room
+
+### Requirement: World view points to rooms out of view
+
+Arrows at the view's edge SHALL point to agents out of view that need the
+user, by Town's own rules for whom, order, merging and pressing. An arrow
+SHALL stand clear of the controls that float over the map. None SHALL show
+while a building stands open in place.
+
+#### Scenario: An agent waits out of view
+
+- **WHEN** an agent that needs the user stands out of view and the user presses its arrow
+- **THEN** the camera goes to that agent
+
 ### Requirement: World view keyboard and screen-reader access
 
 Every island, gate, reception, house, agent pin, truck and place SHALL be

@@ -5,7 +5,12 @@
 **Surfaces:**
 
 - Town moves desks by mouse drag or touch hold-and-drag; M on a focused target opens destinations.
-- The World view moves with the same chooser, menus, confirmation and requests: the peek's Move (the agent's desk to another room or place) and M on an agent in its list (the agent to another desk). It has no drag (world-view D17).
+- The World view moves with the same chooser, menus, confirmation and requests: the peek's Move (the agent's desk to another room or place) and M on an agent in its list (the agent to another desk). Hands in the World view:
+  - Drag an agent or a desk to a room, a desk, a truck's yard or the bin; the rooms that take it are lit, any other says why not. Resting over a closed building opens it. Zoomed out (a figure under 24 px) a drag moves the map unless that agent is selected.
+  - `Shift`+drag boxes the agents in sight; `Shift`+click adds or removes one (a desk means its agent); `Cmd`+click (`Ctrl` elsewhere) takes every agent of that harness on the island. On a phone, **Select** lets one finger draw the box and two move the map.
+  - Right-click (on a Mac also `Ctrl`+click or a two-finger click) gives the order named beside the pointer: a room moves the agents, a truck or a pull request writes a message to one agent. Right-drag still turns. On a phone: **Move or message**, then the place.
+  - A message is only filled in; `Enter` sends it. Several agents can only be moved, after a confirmation, one at a time with a result for each; it stops at the first refusal or lost answer.
+  - `Esc` ends a carry, a box or a waiting order first, then lets go of the selection.
 - A desk can reorder within its room or move rooms; an agent can join another desk.
 - Town's and Board's Herdr desk and agent moves are World commands (the `placement` field of `world.command`, world-one-object 9.1); Board cross-workspace moves and CLI town desk/group membership moves share service orchestration.
 - TUI exports/replays split trees; core uses placement operations in herdr-core-runtime.
@@ -17,6 +22,8 @@
 - `web/src/world/officeRoomActions.test.ts`
 - `web/src/world/spatial/move/` (shared by Town and the World view): `townMoveActions.tsx` (desk, agent and team moves, the chooser and the room-closing confirmation), `townMoveMenu.ts`, `townTeamActions.ts`, `townRuntimeMove.ts`, `townMoveEligibility.ts`, `TownChooser.tsx`, `TownToasts.tsx`, `townMoves.ts` (`requestPlacement` reads a published `placement` command as a move outcome)
 - `web/src/world/town/townRoomPlaceActions.ts` (Town's room placement within a building, Tidy and Undo)
+- Rules both views share: `web/src/world/spatial/move/carryRooms.ts` (which rooms take what is carried), `groupMove.ts`, `orders.ts`
+- The World view's hands, `web/src/world/isles/`: `islesGesture.ts` (what a pointer means), `islesStageInput.ts` and `islesPointing.ts` (from the canvas and its labels), `useIslesCommand.tsx` (selection, bar, orders together), `useIslesOrders.tsx`, `useIslesCarry.ts`, `islesSelect.ts` (whom a press or a box reaches), `islesOrderTarget.ts`, `IslesSelectBar.tsx`; drawn by `islesRoomAnswers.ts` (lit rooms) and `islesSelectMarks.ts` (rings); tests beside them
 - `web/src/world/isles/useIslesMoves.tsx` (the World view's move state), `web/src/world/isles/IslesPeekPanel.tsx` (peek Move), `web/src/world/isles/IslesOverlay.tsx` (M in the list)
 - `web/src/world/worldCommands.ts` (`placeThroughWorld`)
 - `web/src/world/board/boardPaneMove.ts`
@@ -29,7 +36,7 @@
 **Tests:**
 
 - `web/src/world/spatial/move/townMoves.test.ts`, `web/src/world/spatial/move/townMoveMenu.test.ts`, `web/src/world/spatial/move/townTeamActions.test.ts`
-- `web/src/world/isles/IslesLayer.dom.test.ts` (the World view's Move and M)
+- `web/src/world/isles/IslesLayer.dom.test.ts` (the World view's Move and M, its box, drag and right-click)
 - `server/src/world/town-move.test.ts`
 - `server/src/herdr-core/town-moves.test.ts`
 - `server/src/cli/world-groups.test.ts`
