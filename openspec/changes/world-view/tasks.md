@@ -152,7 +152,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.72 Port-70 X28, X29 and X32: a cut room shows no screens over the open place; Apartments' plates fit their words, older days wrap whole, the lobby frames its side plates; a stop where a landing's path leaves the ring or a street (design: as built, owner try 6).
 - [x] 7b.74 Item 12 (owner's pick, "Bean"): every World view figure is the same soft round bean in its look: far and close, at desks, in the lounge, walking, at the bin's stops and on its bus, asleep in Apartments and beside a carry's label; its lantern readable at island zoom; its head under its desk's screen (design: as built, owner try 6).
 - [x] 7b.73 Item 16: Put in bin asks first for the Town master and an agent whose chat is open, else goes in at once with a toast and Take out; Needs you lists who is in the bin and, for an hour, where each closed one was, when and who put it there; History keeps it; the finder shows an agent in the bin as in the bin, and readers see who by device and browser only (port-71, X34) (design: as built, owner try 6).
-- [ ] 7b.75 Game UX, package 5a: robots. A checker beside each truck with checks, a tick's robot that brings its handler tea in the preview scene alone, and three looks to choose from (`&robots=crate|tin|trolley|all`, design D9b).
+- [x] 7b.75 Game UX, package 5a: robots. A checker beside each truck with checks, a tick's robot that brings its handler tea in the preview scene alone, and three looks to choose from (`&robots=crate|tin|trolley|all`, design D9b).
 
 ## 7c. Game UX
 

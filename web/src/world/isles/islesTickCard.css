@@ -1,0 +1,17 @@
+/* A tick's card (IslesTickCard.tsx): its state, last run and handler. */
+.isles-tick-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.isles-tick-card dt {
+  color: #5d6773;
+}
+
+.isles-tick-card dd {
+  margin: 0;
+}

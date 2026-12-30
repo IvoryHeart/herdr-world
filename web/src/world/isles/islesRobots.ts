@@ -29,6 +29,7 @@ import {
   Vector3,
 } from "three";
 import type { MachinePose } from "../spatial/machines";
+import { shownAt } from "../spatial/play/shownAt";
 import { islesInstanced } from "./islesBean";
 import { merge, part } from "./islesParts";
 import {
@@ -68,8 +69,14 @@ export type IslesRobot = {
 /** A robot's units to metres: a tick's, as tall as a bean; a checker's fits the lane between two trucks. */
 const TICK_SCALE = 0.58;
 const CHECKER_SCALE = 0.4;
+/** How far a press reaches around a robot, in metres; every look fits in it. */
+export type IslesRobotSize = { half: number; height: number };
+export const ISLES_ROBOT_SIZES: Record<"tick" | "checker", IslesRobotSize> = {
+  tick: { half: 0.32, height: 0.75 },
+  checker: { half: 0.22, height: 0.52 },
+};
 /** A checker's place beside its truck: in the lane, level with the cab. */
-const BESIDE = { x: 0.25, z: 0.06 };
+export const CHECKER_BESIDE = { x: 0.25, z: 0.06 };
 /** Short of its handler, so the cup stands between them. */
 const SHORT = 0.35;
 /** A cup's place on the robot's tray, and how far apart cups stand. */
@@ -304,7 +311,8 @@ export class IslesRobots {
       if (!stand) continue;
       this.stands.set(robot.key, stand);
       const scale = robot.truck === undefined ? TICK_SCALE : CHECKER_SCALE;
-      this.position.set(stand.x, stand.y, stand.z);
+      const shown = shownAt(stand);
+      this.position.set(shown.x, stand.y, shown.z);
       this.rotation.setFromAxisAngle(this.up, stand.turn);
       this.matrix.compose(
         this.position,
@@ -323,7 +331,9 @@ export class IslesRobots {
         pose.heading !== "still" || (pose.share === 1 && !pose.stopped);
       if (pose.carrying) this.cups(pose.carrying, this.matrix, TRAY.y, TRAY.z);
       if (pose.cup) {
-        const end = islesWalkPose(robot.way!.path, Number.POSITIVE_INFINITY);
+        const end = shownAt(
+          islesWalkPose(robot.way!.path, Number.POSITIVE_INFINITY),
+        );
         this.position.set(end.x, end.y + LEFT.y, end.z);
         this.rotation.identity();
         this.scale.setScalar(LEFT.scale);
@@ -347,7 +357,12 @@ export class IslesRobots {
   ): Stand | null {
     const truck = robot.truck === undefined ? null : truckAt(robot.truck);
     return truck
-      ? { x: truck.x + BESIDE.x, y: truck.y, z: truck.z + BESIDE.z, turn: 0 }
+      ? {
+          x: truck.x + CHECKER_BESIDE.x,
+          y: truck.y,
+          z: truck.z + CHECKER_BESIDE.z,
+          turn: 0,
+        }
       : null;
   }
 

@@ -334,7 +334,7 @@ const minutes = (ms: number) => {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h`;
 };
 
-/** @internal Exported for its test. What its label says beside its name: only what is worth a look, or null. */
+/** What its label says beside its name: only what is worth a look, or null. */
 export function machineAlert(machine: Machine, now: number): string | null {
   if (machine.state === "late")
     return machine.nextAt === null
@@ -344,7 +344,7 @@ export function machineAlert(machine: Machine, now: number): string | null {
   return null;
 }
 
-/** @internal Exported for its test. Its state in words, for its card and its accessible name. */
+/** Its state in words, for its card and its accessible name. */
 export function machineWords(machine: Machine, now: number): string {
   const alert = machineAlert(machine, now);
   if (alert) return alert;

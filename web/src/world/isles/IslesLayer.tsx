@@ -104,7 +104,7 @@ export function IslesLayer(props: Props) {
     () => islesBeaches(layout, scene.bridges),
     [layout, scene.bridges],
   );
-  const delivery = useIslesDelivery(stage, layout);
+  const delivery = useIslesDelivery(stage, layout, scene);
   const place = useIslesOpenPlace(
     stage,
     layout,
@@ -269,7 +269,7 @@ export function IslesLayer(props: Props) {
   });
 
   const cards = useIslesDeliveryCard(delivery, bus, show);
-  const robotCards = useIslesRobotCard();
+  const robotCards = useIslesRobotCard(delivery, office);
   const card = cards.card ?? robotCards.card;
   const closeCard = () => {
     cards.setCard(null);

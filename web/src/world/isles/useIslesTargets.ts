@@ -31,6 +31,7 @@ import {
   islesTargets,
   islesWorkOf,
 } from "./islesTargets";
+import { islesRobotTargets } from "./islesRobotTargets";
 import type { useIslesBus } from "./useIslesBus";
 import type { useIslesDelivery } from "./useIslesDelivery";
 
@@ -188,6 +189,7 @@ export function useIslesTargets({
         delivery.harbour,
         delivery.closed ? sign : null,
       ),
+      ...islesRobotTargets(home, delivery.checkers, delivery.ticks),
       ...islesRiderTargets(
         bus.riders.map((rider) => ({
           ...rider,

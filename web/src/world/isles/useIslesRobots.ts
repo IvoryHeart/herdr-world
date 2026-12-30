@@ -6,7 +6,9 @@ import type { ArchipelagoLayout, IslandBridge } from "../spatial/islands";
 import {
   type Checker,
   type Machine,
+  machineAlert,
   MachineTrips,
+  machineWords,
   pullRequestChecker,
 } from "../spatial/machines";
 import { islesStill } from "./islesCalm";
@@ -48,10 +50,16 @@ const STEP_OUT = 0.3;
 export type IslesChecker = Checker & { key: string; truck: IslesTruck };
 
 /** A tick with where its robot rests: at home, or where a failed run stopped it. */
-type IslesTick = {
+export type IslesTick = {
   key: string;
   machine: Machine;
+  island: string;
   at: { x: number; y: number; z: number };
+  /** It is out on a trip: nothing stands at `at` to press. */
+  out: boolean;
+  /** Its state in words, and the part worth a look beside its name. */
+  words: string;
+  alert: string | null;
 };
 
 /** @internal Exported for its test. The checkers beside the trucks drawn. */
@@ -185,11 +193,23 @@ export function useIslesRobots(
     );
     return () => clock.clearTimeout(timer);
   }, [trips, machines, ways, version]);
+  // "Late 4 min" counts on while it is late.
+  const late = machines.some((machine) => machine.state === "late");
+  useEffect(() => {
+    if (!late) return;
+    const timer = clock.setInterval(() => setVersion((n) => n + 1), 60_000);
+    return () => clock.clearInterval(timer);
+  }, [late]);
   const { robots, ticks } = useMemo(() => {
     void version;
     const look = (n: number) => preview?.look(n) ?? ISLES_ROBOT_LOOK;
     const poses = trips.poses();
     const ticks: IslesTick[] = [];
+    const islandOf = new Map(
+      layout.islands.flatMap((island) =>
+        island.plots.map((plot) => [plot.key, island.key]),
+      ),
+    );
     const robots = checkers.map(
       (checker, n): IslesRobot => ({
         key: checker.key,
@@ -209,13 +229,18 @@ export function useIslesRobots(
         lamp: machine.state === "late" ? "pending" : "idle",
         way: { path, pose },
       });
+      const here = pose(clock.monotonic());
       ticks.push({
         key,
         machine,
-        at: islesRobotStand(path, pose(clock.monotonic())),
+        island: islandOf.get(machine.room) ?? "",
+        at: islesRobotStand(path, here),
+        out: here.heading !== "still",
+        words: machineWords(machine, clock.now()),
+        alert: machineAlert(machine, clock.now()),
       });
     });
     return { robots, ticks };
-  }, [checkers, machines, ways, trips, preview, version]);
+  }, [layout, checkers, machines, ways, trips, preview, version]);
   return { robots, checkers, ticks };
 }

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { townWarehouseFixtureSnapshot } from "../places/warehouse/fixture";
 import {
   type Machine,
   machineAlert,
@@ -214,4 +215,19 @@ test("a checker says World's check result, and unknown when World does", () => {
   expect(of("pending")?.words).toBe("Checks pending");
   expect(of("fail", true)?.result).toBe("unknown");
   expect(of("none")).toBeNull();
+});
+
+test("every sample pull request's robot says what its card's list of checks says", () => {
+  const { items } = townWarehouseFixtureSnapshot("pile", 1_800_000_000_000);
+  let compared = 0;
+  for (const item of items) {
+    const list = item.pr?.checks;
+    if (!list?.length || !item.checks) continue;
+    const worst = (["fail", "pending", "pass"] as const).find((state) =>
+      list.some((check) => check.state === state),
+    );
+    expect([item.key, item.checks]).toEqual([item.key, worst!]);
+    compared++;
+  }
+  expect(compared).toBeGreaterThan(5);
 });
