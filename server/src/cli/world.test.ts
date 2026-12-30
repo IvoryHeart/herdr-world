@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { CliContext } from "./command";
 import { runCli } from "./index";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { loadOrCreateSessionSecret } from "../config/session-secret";
+import {
+  loadOrCreateSessionSecret,
+  worldCliToken,
+} from "../config/session-secret";
 import {
   httpTransport,
   parseWorldArgs,
@@ -902,6 +905,48 @@ describe("endpoint diagnostics", () => {
       } finally {
         await new Promise((resolve) => refusing.close(resolve));
       }
+    } finally {
+      server.stop(true);
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a vault World can't open", () => {
+  test("the CLI signs with the running World's stand-in, and without one says the way out", async () => {
+    const home = mkdtempSync(join(tmpdir(), "world-cli-vault-"));
+    const data = join(home, "data");
+    mkdirSync(data, { recursive: true, mode: 0o700 });
+    writeFileSync(join(data, "vault.json"), "{not json", { mode: 0o600 });
+    const seen: string[] = [];
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request) => {
+        seen.push(request.headers.get("authorization") ?? "");
+        return Response.json({ ok: true, result: { id: "fixture" } });
+      },
+    });
+    const url = `http://127.0.0.1:${server.port}`;
+    const transport = () => {
+      const { context: ctx } = context();
+      ctx.runtime.homeDir = home;
+      ctx.runtime.env = { HERDR_WORLD_URL: url, HERDR_WORLD_DATA_DIR: data };
+      return httpTransport(ctx);
+    };
+    try {
+      const missing = await transport()("whoami", {});
+      expect(missing.error).toContain(
+        "World's vault is unreadable; run `herdr-world vault show`",
+      );
+      expect(seen).toEqual([]);
+      // The service starts: it signs with a stand-in, and so does the CLI.
+      const secret = loadOrCreateSessionSecret(
+        ["synthetic-credential"],
+        join(data, "session-secret.json"),
+      );
+      expect((await transport()("whoami", {})).ok).toBe(true);
+      expect(seen).toEqual([`Bearer ${worldCliToken(secret)}`]);
     } finally {
       server.stop(true);
       rmSync(home, { recursive: true, force: true });

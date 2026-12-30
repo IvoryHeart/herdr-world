@@ -64,8 +64,7 @@ Your shells and agents
    ```
 
    Using the Herdr plugin instead? Start it with its
-   [startup action](./DEPLOYMENT.md#herdr-plugin) and take the login URL from
-   its log.
+   [startup action](./DEPLOYMENT.md#herdr-plugin), then go on to step 3.
 
 3. On the same computer, run `herdr-world open` in another terminal. It opens
    your browser signed in. (Starting with `herdr-world --open` does the same.)

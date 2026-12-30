@@ -161,6 +161,8 @@ SHALL say that the host setting decides who can connect and how to change it.
 
 - **WHEN** a person on a phone turns the switch off
 - **THEN** World asks first and changes nothing until the person confirms
+- **AND** once confirmed, that page shows the switch off and no code while it
+  is disconnected
 
 #### Scenario: Pairing with a configured host
 

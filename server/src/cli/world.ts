@@ -21,9 +21,9 @@ import {
   readWorldCliToken,
   sessionSecretPath,
   sessionSecretVaultPath,
+  sessionVaultProblem,
 } from "../config/session-secret";
 import { isLoopbackAddress } from "../workspace/file-manager";
-import { VAULT_RESET_COMMAND, worldVault } from "../vault/vault";
 import {
   probeUrl,
   readServiceAccess,
@@ -201,8 +201,8 @@ export function serviceEndpoint(context: CliContext) {
   let token = env.HERDR_WORLD_TOKEN;
   /** Where the token came from, for messages: World's vault, by path. */
   let secretPath: string | undefined;
-  /** Set when World can't open this vault, so no file holds a CLI token. */
-  let unreadableVault: string | undefined;
+  /** The vault that should hold the token doesn't open now. */
+  let vaultProblem: "unreadable" | "locked" | null = null;
   let cert = env.HERDR_WORLD_TLS_CERT;
   if (!base || !token) {
     const setup = readServiceSetup(context.runtime);
@@ -211,12 +211,12 @@ export function serviceEndpoint(context: CliContext) {
       base = new URL(probeUrl(readServiceAccess(setup))).origin;
     }
     if (!token) {
-      const root = runtimeDataRoot(context.runtime, setup.env);
-      const path = sessionSecretPath(root);
-      const vaultFile = sessionSecretVaultPath(path);
-      secretPath = `World's vault, ${vaultFile}`;
+      const path = sessionSecretPath(
+        runtimeDataRoot(context.runtime, setup.env),
+      );
+      secretPath = `World's vault, ${sessionSecretVaultPath(path)}`;
       token = readWorldCliToken(path) ?? undefined;
-      if (!token && vaultIsUnreadable(root)) unreadableVault = vaultFile;
+      if (!token) vaultProblem = sessionVaultProblem(path);
     }
   }
   // The token stays on this machine: the endpoint answers loopback only.
@@ -225,26 +225,13 @@ export function serviceEndpoint(context: CliContext) {
     throw new Error(
       `the World service listens on ${host}; the agent CLI needs a loopback listener (or HERDR_WORLD_URL on 127.0.0.1)`,
     );
-  // Starting again makes no token while the vault stays unreadable: the
-  // running World signs with a stand-in key no file holds.
-  if (unreadableVault)
-    throw new Error(
-      `World can't open its vault (${unreadableVault}), so the CLI has no token for ${base}, and starting World again doesn't make one. Run \`herdr-world vault show\` to see why. Put the vault's key back and restart World, or run \`${VAULT_RESET_COMMAND}\` to set it aside and start a new vault (devices then sign in again).`,
-    );
   if (!token)
     throw new Error(
-      `no World CLI token in ${secretPath} for ${base}: start the World service once, or set HERDR_WORLD_TOKEN`,
+      vaultProblem
+        ? `no World CLI token in ${secretPath} for ${base}: World's vault is ${vaultProblem === "locked" ? "locked" : "unreadable"}; run \`herdr-world vault show\` for why and the way out, then restart the World service, or set HERDR_WORLD_TOKEN`
+        : `no World CLI token in ${secretPath} for ${base}: start the World service once, or set HERDR_WORLD_TOKEN`,
     );
   return { url: `${base}/api/world/cli`, token, secretPath, cert };
-}
-
-/** Whether World can't open the vault in `root`; false when unsure. */
-function vaultIsUnreadable(root: string): boolean {
-  try {
-    return worldVault(root).state() === "unreadable";
-  } catch {
-    return false;
-  }
 }
 
 export function httpTransport(

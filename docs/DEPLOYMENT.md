@@ -1094,9 +1094,13 @@ change, so neither loses the other's write.
   signed-in devices or the agent CLI; anything that can read your files can
   read those two. While the keychain is locked World keeps running without
   waiting on it: integrations read their token again once it is unlocked, and
-  Web Push stays off until then unless an older `web-push.json` still holds its
-  private key. A user service that starts before you sign in to the desktop
-  waits the same way.
+  Web Push stays off until World restarts after that, unless an older
+  `web-push.json` still holds its private key. A user service that starts
+  before you sign in to the desktop waits the same way. A vault an earlier
+  build made keeps its sign-in keys in the keychain until it is opened once;
+  while that keychain is locked, sign-in links, codes, your own password and
+  the agent CLI work, and devices signed in earlier come back once it is
+  unlocked and World restarts.
 - **Encrypted file on this computer.** With no keychain in reach (no screen, a
   server, a locked keyring at the first start, or `HERDR_WORLD_VAULT_KEYCHAIN=off`),
   the key is in `vault.key` beside the vault, also owner-only. That keeps
@@ -1118,13 +1122,13 @@ If World can't open its vault (a damaged `vault.json`, or its key is missing or
 different: a restored or synced folder without `vault.key`, a new or reset
 keychain), it never replaces it. It keeps the vault as it is, refuses to save
 secrets, and says why on the Vault tab, in the log, in `herdr-world vault show`
-and in `herdr-world doctor`. Until then devices signed in earlier, the
-recovery key and the CLI (`herdr-world open`, `pair`, `ls`) can't sign in, so
-nobody can make a sign-in code or link: use a password chosen earlier, or
-start World with `--open` on this computer for a one-time link. Put the right
-key back and restart World, and every secret is back. If the key is truly
-gone, `herdr-world vault reset` keeps the old vault as
-`vault.unreadable-<n>.json` (with its `vault.key` as
+and in `herdr-world doctor`. Until then `herdr-world open`, `herdr-world pair`,
+sign-in codes and your own password still sign you in, and agents' commands
+keep working: World signs with a stand-in session key, kept owner-only in
+`session-standin.json` so this computer's CLI uses it too. Devices signed in
+earlier and the recovery key work again once the vault opens. Put the right
+key back and restart World, and every secret is back. If the key is truly gone, `herdr-world vault reset` keeps the
+old vault as `vault.unreadable-<n>.json` (with its `vault.key` as
 `vault.unreadable-<n>.key`), lets World start a new one and restarts the
 service: devices sign in again with the new recovery key, integration tokens
 are entered again, and Web Push stays off until you move `web-push.json`

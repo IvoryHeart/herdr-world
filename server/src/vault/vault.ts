@@ -129,17 +129,17 @@ export class VaultUnreadableError extends VaultUnavailableError {}
 export const VAULT_RESET_COMMAND = "herdr-world vault reset";
 
 /**
- * Who can still sign in while World can't open its vault: devices signed in
- * earlier and the recovery key wait for the vault's session key, and with
- * nobody signed in no one can make a code, so only a password (chosen earlier
- * or set at start) and the one-time link a start with `--open` opens work.
+ * Who can still sign in while World can't open its vault: World signs with a
+ * stand-in session key this computer's CLI shares (`session-standin.json`),
+ * so `herdr-world open`, `pair` and sign-in codes work, and a password if one
+ * was chosen or set at start; devices signed in earlier and the recovery key
+ * wait for the vault's own session key.
  */
 export function unreadableVaultSignIn(hasPassword: boolean): string {
-  const open =
-    "start World with `--open` on this computer to sign in with a one-time link";
-  return hasPassword
-    ? `Until then devices signed in earlier and the recovery key can't sign in: use your password, or ${open}.`
-    : `Until then devices signed in earlier and the recovery key can't sign in, and no password was chosen, so nobody can make a sign-in code or link: ${open}.`;
+  const ways = hasPassword
+    ? "`herdr-world open`, `herdr-world pair`, sign-in codes and your own password still sign you in"
+    : "`herdr-world open`, `herdr-world pair` and sign-in codes still sign you in";
+  return `Until then ${ways}, and this computer's CLI keeps working; devices signed in earlier and the recovery key work again once it opens.`;
 }
 
 export interface Vault {
@@ -812,7 +812,11 @@ export function openVault(options: VaultOptions): Vault {
         options.keyStore?.label ?? "this computer's system keychain";
       const detail =
         loaded.state === "locked"
-          ? `Its key is in ${where}, which is locked or out of reach right now, so World can't read integration tokens or the Web Push key. Unlock it on this computer; World tries again on its own. Sign-in and the CLI keep working: their keys are sealed with the key file.`
+          ? `Its key is in ${where}, which is locked or out of reach right now, so World can't read integration tokens or the Web Push key. Unlock it on this computer: integration tokens come back on their own, Web Push once World restarts. ${
+              loaded.header.version === 3
+                ? "Sign-in links, codes, your own password and the CLI work meanwhile; devices signed in earlier come back once it is unlocked and World restarts."
+                : "Sign-in and the CLI keep working: their keys are sealed with the key file."
+            }`
           : loaded.state === "unreadable"
             ? `World can't open its vault: ${loaded.reason}. It is kept as it is, and secrets can't be saved until it opens: put its key back and restart World, or run \`${VAULT_RESET_COMMAND}\` on this computer to set it aside and start a new one (then enter your tokens again).`
             : place === "keychain"

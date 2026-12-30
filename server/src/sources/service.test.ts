@@ -14,6 +14,7 @@ import {
   pullRequestBaysChangeAt,
 } from "../../../shared/worldSources";
 import type { GuiSettings } from "../config/gui-settings";
+import { VaultUnavailableError } from "../vault/vault";
 import type { RunProcess } from "./github";
 import {
   createSourcesHttpHandler,
@@ -84,6 +85,8 @@ function setup(
     run?: RunProcess;
     fetchImpl?: typeof fetch;
     waitMs?: number;
+    /** Replaces keeping the secrets, e.g. a vault that refuses. */
+    writeSecrets?: (next: SourceSecrets) => void;
   } = {},
 ) {
   let now = 1_000;
@@ -131,9 +134,11 @@ function setup(
     },
     secrets: {
       read: () => secrets,
-      write: (next) => {
-        secrets = next;
-      },
+      write:
+        options.writeSecrets ??
+        ((next) => {
+          secrets = next;
+        }),
     },
     run,
     fetchImpl: fetchImpl as typeof fetch,
@@ -324,6 +329,28 @@ describe("World sources service", () => {
     expect(secrets()).toEqual({ jiraToken: "synthetic-token" });
     expect(JSON.stringify(saved)).not.toContain("synthetic-token");
     expect(counts.jira).toBe(2);
+  });
+
+  test("a Jira token World's vault can't keep now says why", async () => {
+    const reason =
+      "World's vault key is in the system keychain, which is locked or out of reach. Unlock it on this computer and try again.";
+    const { handle } = setup({
+      writeSecrets: () => {
+        throw new VaultUnavailableError(reason);
+      },
+    });
+    const response = await handle(
+      put(`${WORLD_SOURCES_PATH}/jira`, {
+        site: "example.atlassian.net",
+        email: "dev@example.com",
+        token: "synthetic-token",
+      }),
+      `${WORLD_SOURCES_PATH}/jira`,
+    );
+    expect(response?.status).toBe(503);
+    const text = await response!.text();
+    expect(text).not.toContain("synthetic-token");
+    expect(JSON.parse(text).error).toBe(reason);
   });
 
   test("a new Jira site or email drops the saved token, so it is never sent elsewhere", async () => {

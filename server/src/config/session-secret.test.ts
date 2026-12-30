@@ -21,8 +21,10 @@ import { openVault } from "../vault/vault";
 import { dataRoot } from "./data-paths";
 import {
   loadOrCreateSessionSecret,
+  readWorldCliToken,
   revokeSessionSecret,
   sessionSecretPath,
+  worldCliToken,
 } from "./session-secret";
 
 const tempDirs: string[] = [];
@@ -72,6 +74,21 @@ function writeLegacy(path: string, credentials = [password]): string {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   writeFileSync(path, contents, { mode: 0o600 });
   return contents;
+}
+
+/** The data folder's vault copied to a new folder beside another key file. */
+function withWrongKey(path: string): string {
+  const next = sessionPath();
+  mkdirSync(dirname(next), { recursive: true, mode: 0o700 });
+  writeFileSync(
+    join(dirname(next), "vault.json"),
+    readFileSync(join(dirname(path), "vault.json")),
+    { mode: 0o600 },
+  );
+  writeFileSync(join(dirname(next), "vault.key"), `${"c".repeat(64)}\n`, {
+    mode: 0o600,
+  });
+  return next;
 }
 
 const childScript = `
@@ -307,6 +324,53 @@ describe("session signing secret", () => {
     expect(legacy.secret).not.toBe(kept);
     expect(storedState(path).secret).toBe(legacy.secret);
     expect(existsSync(path)).toBeFalse();
+  });
+
+  test("keeps a stand-in for the CLI while World can't open its vault; the vault's key wins again", () => {
+    const first = sessionPath();
+    const original = loadOrCreateSessionSecret([password], first);
+    const key = readFileSync(join(dirname(first), "vault.key"), "utf8");
+    const path = withWrongKey(first);
+    const vault = readFileSync(join(dirname(path), "vault.json"), "utf8");
+    // The running World and this computer's CLI sign with the same key, on
+    // every start until the vault opens.
+    const standIn = loadOrCreateSessionSecret([password], path);
+    expect(standIn).not.toBe(original);
+    expect(readWorldCliToken(path)).toBe(worldCliToken(standIn));
+    expect(loadOrCreateSessionSecret([password], path)).toBe(standIn);
+    const standInFile = join(dirname(path), "session-standin.json");
+    if (process.platform !== "win32")
+      expect(statSync(standInFile).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(dirname(path), "vault.json"), "utf8")).toBe(vault);
+    // Its key is back: so is the vault's signing key, and the stand-in goes.
+    writeFileSync(join(dirname(path), "vault.key"), key);
+    expect(loadOrCreateSessionSecret([password], path)).toBe(original);
+    expect(existsSync(standInFile)).toBeFalse();
+    expect(readWorldCliToken(path)).toBe(worldCliToken(original));
+  });
+
+  test("a new vault after a reset takes the stand-in in; revoking removes a stand-in", () => {
+    const first = sessionPath();
+    loadOrCreateSessionSecret([password], first);
+    const path = withWrongKey(first);
+    const standIn = loadOrCreateSessionSecret([password], path);
+    const standInFile = join(dirname(path), "session-standin.json");
+    expect(vaultOf(path).reset()).not.toBeNull();
+    expect(loadOrCreateSessionSecret([password], path)).toBe(standIn);
+    expect(storedState(path).secret).toBe(standIn);
+    expect(existsSync(standInFile)).toBeFalse();
+
+    const other = withWrongKey(first);
+    loadOrCreateSessionSecret([password], other);
+    const vault = readFileSync(join(dirname(other), "vault.json"), "utf8");
+    expect(revokeSessionSecret(other)).toBe(true);
+    expect(
+      existsSync(join(dirname(other), "session-standin.json")),
+    ).toBeFalse();
+    expect(readFileSync(join(dirname(other), "vault.json"), "utf8")).toBe(
+      vault,
+    );
+    expect(readWorldCliToken(other)).toBeNull();
   });
 
   test("rejects malformed state in the vault without replacing it", () => {
