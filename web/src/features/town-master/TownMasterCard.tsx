@@ -10,6 +10,7 @@ import {
 } from "../../help/greetingNews";
 import { helpPictureUrl, type HelpEntry } from "../../help/helpEntry";
 import { openHelp, tryHelp } from "../../help/helpEvents";
+import { TellUs } from "../../help/TellUs";
 import type { WhatsNew } from "../../help/whatsNew";
 import { useLayer } from "../../layerStack";
 import { useStoreSelector } from "../../store";
@@ -279,6 +280,7 @@ function GreetingWhatsNew({
           ? `All ${news.entries.length} in Help ›`
           : "What can I do here? ›"}
       </button>
+      <TellUs />
     </div>
   );
 }

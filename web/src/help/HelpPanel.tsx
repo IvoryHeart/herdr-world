@@ -12,6 +12,7 @@ import {
   type HelpEntry,
 } from "./helpEntry";
 import type { HelpTab } from "./helpEvents";
+import { TellUs } from "./TellUs";
 import "./helpPanel.css";
 
 export const HELP_SITE_URL = "https://herdr.world/help/";
@@ -120,6 +121,7 @@ export function HelpPanel({
             All help on herdr.world
           </a>
         </p>
+        <TellUs />
       </div>
     </div>,
     document.body,
