@@ -474,9 +474,7 @@ SHALL offer no search box of its own beyond those its place specs define.
 Every island, gate, reception, house, agent pin, truck and place SHALL be
 reachable by keyboard in a defined order, with an accessible name that
 includes its state. A list tree of islands, rooms and agents SHALL be
-available to screen readers. Single-key shortcuts SHALL work only while the
-stage has focus, never while typing, and SHALL be registered in the shortcut
-editor, where they can be remapped or cleared.
+available to screen readers.
 
 #### Scenario: Close the command box
 
@@ -487,6 +485,35 @@ editor, where they can be remapped or cleared.
 
 - **WHEN** the user opens a place from its keyboard-focused label and then presses Escape
 - **THEN** focus moves into the place, and on leaving returns to the place's label
+
+### Requirement: World view shortcuts
+
+Single-key shortcuts SHALL work as soon as the World view is shown, with
+nothing pressed first, and from an open place's own controls; never while
+typing, in a terminal, or while a dialog, a menu or an agent's question has
+the keys. They SHALL be
+registered in the shortcut editor, where they can be remapped or cleared. A
+control that names its shortcut SHALL show the key bound now, or none.
+
+#### Scenario: Keys on load
+
+- **WHEN** the World view has loaded and the user presses N without pressing the map
+- **THEN** the camera flies to the first item in Needs-you order
+
+#### Scenario: Next from an open place
+
+- **WHEN** a place is open and the user presses N
+- **THEN** the place closes and the camera flies to the item
+
+#### Scenario: An agent's question waits
+
+- **WHEN** a chat's question answers keys typed on the page and the user presses 2
+- **THEN** the question gets the 2 and the camera stays
+
+#### Scenario: A question out of sight
+
+- **WHEN** a terminal kept out of sight has a question waiting and the user presses 1
+- **THEN** the camera flies to the first island and nothing is sent to the agent
 
 ### Requirement: World view motion
 

@@ -35,6 +35,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ShipyardBeacon } from "../shipyard/shipyardModel";
 import { WAREHOUSE_BAY_COLORS } from "../places/warehouse/model";
 import type { ArchipelagoLayout } from "../spatial/islands";
+import { shownAt } from "../spatial/play/shownAt";
 import { gableGeo } from "./islesKit";
 import { part } from "./islesParts";
 import {
@@ -465,6 +466,25 @@ const merge = (parts: BufferGeometry[]) => {
   return geometry;
 };
 
+/** The yard and the harbour where they are drawn (spatial/play/shownAt.ts). */
+function shownStatic(drawing: IslesDeliveryDrawing): IslesDeliveryDrawing {
+  const { yard, harbour } = drawing;
+  return {
+    ...drawing,
+    yard: { ...yard, lanes: yard.lanes.map(shownAt) },
+    harbour: harbour && {
+      ...harbour,
+      root: shownAt(harbour.root),
+      end: shownAt(harbour.end),
+      piers: harbour.piers.map((pier) => ({
+        ...pier,
+        root: shownAt(pier.root),
+        head: shownAt(pier.head),
+      })),
+    },
+  };
+}
+
 /** A stable key for the static meshes: the yard's lanes and the harbour. */
 function staticKey(drawing: IslesDeliveryDrawing) {
   return JSON.stringify([
@@ -697,10 +717,11 @@ export class IslesDelivery {
       const face = state.move ? here.face : state.face;
       this.rotation.setFromAxisAngle(this.up, face);
       this.scale.setScalar(size);
+      const shown = shownAt(here.at);
       this.position.set(
-        here.at.x,
+        shown.x,
         this.groundAt(here.at) + (TRUCK.h / 2) * size,
-        here.at.z,
+        shown.z,
       );
       this.matrix.compose(this.position, this.rotation, this.scale);
       this.bodies.setMatrixAt(n, this.matrix);
@@ -741,8 +762,8 @@ export class IslesDelivery {
 
   /** The quay, piers, lamps and yard lanes, built again when they change. */
   private build() {
-    const drawing = this.drawing;
-    if (!drawing) return;
+    if (!this.drawing) return;
+    const drawing = shownStatic(this.drawing);
     const key = JSON.stringify([staticKey(drawing), this.walked]);
     if (key === this.key) return;
     this.key = key;

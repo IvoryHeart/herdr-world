@@ -246,6 +246,45 @@ if (process.env.COMMAND_BOX_KEY_DOM !== "1") {
     act(() => root.unmount());
     element.remove();
   });
+  test("Escape closes a box its key opened in one press, wherever the focus is: in its search, on its own button or on the page", () => {
+    selectShortcutPreset("linux");
+    const element = document.createElement("div");
+    document.body.append(element);
+    const root = createRoot(element);
+    act(() =>
+      root.render(
+        createElement(CommandCombobox, {
+          extension: { captureKey: null, groups: [] },
+        }),
+      ),
+    );
+    const popover = () => document.querySelector(".command-popover");
+    const trigger = element.querySelector<HTMLElement>(".command-trigger")!;
+    for (const from of ["search", "button", "page"]) {
+      act(() => void document.body.dispatchEvent(keyK({ ctrlKey: true })));
+      const input = popover()!.querySelector<HTMLInputElement>("input")!;
+      act(() => {
+        if (from === "search") input.focus();
+        else if (from === "button") trigger.focus();
+        else input.blur();
+      });
+      act(() => {
+        (from === "page"
+          ? document.body
+          : document.activeElement!
+        ).dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+      expect({ from, open: popover() !== null }).toEqual({ from, open: false });
+    }
+    act(() => root.unmount());
+    element.remove();
+  });
   test("finds that read alike page, and every one can be chosen", () => {
     selectShortcutPreset("linux");
     const chosen: string[] = [];

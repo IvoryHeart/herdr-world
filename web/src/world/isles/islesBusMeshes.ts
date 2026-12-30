@@ -28,6 +28,7 @@ import {
   townBusParked,
   townBusPose,
 } from "../spatial/busDrive";
+import { shownAt } from "../spatial/play/shownAt";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import { fromBus, ISLES_BUS_PARKED_HEADING, toBus } from "./islesBus";
 import { part } from "./islesParts";
@@ -215,15 +216,14 @@ export class IslesBusMeshes {
 
   set(drawing: IslesBusDrawing) {
     this.drawing = drawing;
-    const key = drawing.stops
+    const stops = drawing.stops.map(shownAt);
+    const key = stops
       .map((at) => `${at.x.toFixed(2)},${at.z.toFixed(2)}`)
       .join(";");
     if (key !== this.signsKey) {
       this.signsKey = key;
       this.dropSigns();
-      const geometry = drawing.stops.length
-        ? signGeometry(drawing.stops)
-        : null;
+      const geometry = stops.length ? signGeometry(stops) : null;
       if (geometry) {
         this.signs = new Mesh(geometry, this.material);
         this.signs.name = "isles-bus-stops";
@@ -288,7 +288,8 @@ export class IslesBusMeshes {
     }
     this.last = at;
     this.rotation.setFromAxisAngle(this.up, this.heading - Math.PI / 2);
-    this.bus.position.set(at.x, this.groundAt(at), at.z);
+    const shown = shownAt(at);
+    this.bus.position.set(shown.x, this.groundAt(at), shown.z);
     this.bus.quaternion.copy(this.rotation);
     this.bus.visible = !(drawing.parkedHidden && elapsed === null);
     // Those waiting, until the bus halts at their stop for them; on their
@@ -323,10 +324,11 @@ export class IslesBusMeshes {
         at = islesWalkPose(path, stride);
         walking = true;
       }
+      const spot = shownAt(at);
       this.riders.set(n, {
-        x: at.x,
-        y: at.y,
-        z: at.z,
+        x: spot.x,
+        y: spot.y,
+        z: spot.z,
         turn: Math.PI / 2 - at.face,
         scale: ISLES_BEAN_SCALE,
         seated: false,

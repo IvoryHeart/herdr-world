@@ -11,6 +11,7 @@ import {
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { shownAt } from "../spatial/play/shownAt";
 import { AGENT_MARK_COLORS } from "../spatial/stateColors";
 import type { IslesBridge, IslesGateState, IslesLamp } from "./islesModel";
 import {
@@ -537,6 +538,9 @@ export class IslesBridgeMeshes {
   set(roads: readonly Omit<DrawnBridge, "split">[]) {
     this.drawn = roads.map((road) => ({
       ...road,
+      // Straight between where its ends are drawn.
+      start: shownAt(road.start),
+      end: shownAt(road.end),
       split:
         !road.causeway &&
         (road.bridge.disagree || this.close.has(road.bridge.island)),

@@ -21,6 +21,7 @@ import {
   MeshStandardMaterial,
   PointLight,
 } from "three";
+import { shownAt } from "../spatial/play/shownAt";
 import { islesCivicArt, type IslesCivicPart } from "./islesCivicArt";
 import { civicBuilding } from "./islesGeometry";
 import { IslesKit } from "./islesKit";
@@ -245,6 +246,10 @@ export class IslesInPlaceMeshes {
           this.down,
         ])
       : "";
+    if (drawing) {
+      const at = shownAt(drawing.at);
+      this.group.position.set(at.x, at.y, at.z);
+    }
     if (key === this.built) return;
     this.built = key;
     for (const mesh of [
@@ -262,7 +267,6 @@ export class IslesInPlaceMeshes {
     this.light.intensity = 0;
     if (!drawing) return;
     const { size, at, walls } = drawing;
-    this.group.position.set(at.x, at.y, at.z);
     this.group.rotation.y = drawing.turn ?? 0;
     const bare = drawing.bare ?? false;
     const geometry = (parts: BufferGeometry[], mesh: Mesh) => {
