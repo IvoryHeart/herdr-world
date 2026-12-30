@@ -41,7 +41,7 @@ import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
 import { islesBeaches, islesRoads } from "./islesPlaces";
 import { islesGhostIds } from "./islesOpen";
 import { IslesHoverMark } from "./islesHoverMark";
-import type { IslesShape } from "./islesShapes";
+import type { IslesShape } from "./islesTargets";
 import { IslesStageCamera } from "./islesStageCamera";
 import { IslesStageInput } from "./islesStageInput";
 import { IslesStagePlace } from "./islesStagePlace";

@@ -13,7 +13,11 @@ import { townBuildingOf } from "../hostGroups";
 import type { OfficeSeatRef } from "../officeIndex";
 import { TOWN_PINNED_HINT } from "../pinOrder";
 import { roomSeat } from "./roomSeat";
-import { canMoveDeskToRoom, needsAgentHandoff } from "./townMoveEligibility";
+import {
+  canMoveDeskToRoom,
+  handoffWait,
+  needsAgentHandoff,
+} from "./townMoveEligibility";
 
 /** What a pointer is over, as far as a drop cares (Town's TownHit). */
 export type TownDropHit =
@@ -216,6 +220,13 @@ export function townDropTarget(
                 : undefined;
     const room = roomKey ? model.rooms.get(roomKey) : undefined;
     const name = model.desks.get(drag.key)?.displayLabel ?? "desk";
+    const carried = model.desks.get(drag.key);
+    const wait =
+      carried &&
+      room &&
+      needsAgentHandoff(carried, room) &&
+      handoffWait(carried, model.agents);
+    if (wait) return { key: null, label: `${drag.label}: ${wait}` };
     if (pinned) {
       const onto = room?.key === drag.from ? slotDesk(hit, model) : undefined;
       if (onto && onto.key !== drag.key && model.deskPins.has(onto.key))

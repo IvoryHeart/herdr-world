@@ -4,6 +4,8 @@ import type { TownDropModel } from "./townDropRules";
 export type FixtureDesk = {
   key: string;
   agents?: string[];
+  /** What its agents are doing; at rest unless given. */
+  status?: "working" | "blocked";
   shells?: number;
   stale?: boolean;
   omitted?: number;
@@ -67,7 +69,9 @@ export function moveModel(
           key,
           hostKey,
           roomKey,
+          deskKey: desk.key,
           displayLabel: key,
+          semanticStatus: desk.status ?? "idle",
           canOpenInSpaces: !room.core,
           stale: desk.stale ?? false,
           currentTerminalRef: {

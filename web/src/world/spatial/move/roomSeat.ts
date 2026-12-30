@@ -13,7 +13,11 @@ import type {
   OfficeRoom,
 } from "../../herdrOfficeProjection";
 import type { TownCarryCommand, TownDropModel } from "./townDropRules";
-import { canMoveDeskToRoom, needsAgentHandoff } from "./townMoveEligibility";
+import {
+  canMoveDeskToRoom,
+  handoffWait,
+  needsAgentHandoff,
+} from "./townMoveEligibility";
 
 export type RoomSeat =
   | {
@@ -77,6 +81,8 @@ export function roomSeat(
   const mates = deskMates(desk, leaving);
   const handoff = needsAgentHandoff(desk, room);
   if (mates?.length === 0) {
+    const wait = handoff && handoffWait(desk, model.agents);
+    if (wait) return { reason: wait };
     if (canMoveDeskToRoom(desk, room))
       return {
         command: {

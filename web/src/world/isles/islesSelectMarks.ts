@@ -6,7 +6,7 @@ import {
   RingGeometry,
 } from "three";
 import { shownBox } from "../spatial/play/shownAt";
-import type { IslesShape } from "./islesShapes";
+import type { IslesShape } from "./islesTargets";
 
 /** Its reach at most, in metres: just outside the hover's (islesHoverMark.ts). */
 const REACH = { x: 0.62, z: 0.68 };

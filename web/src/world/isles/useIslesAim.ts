@@ -11,8 +11,7 @@ import {
 import { ISLES_GHOSTS } from "./islesOpen";
 import type { IslesSightline } from "./islesSelect";
 import type { IslesStageHandle } from "./islesStage";
-import type { IslesShape } from "./islesShapes";
-import { type IslesTarget, islesPick } from "./islesTargets";
+import { type IslesShape, type IslesTarget, islesPick } from "./islesTargets";
 
 /** The kinds a building can stand in front of: what you mean on the map. */
 const AIMED = new Set<IslesTarget["kind"]>(["house", "place", "agent", "desk"]);

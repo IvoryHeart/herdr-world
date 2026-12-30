@@ -5,7 +5,7 @@ import type { IslesRoofSign, IslesRoomLight } from "./islesRoofSigns";
 import { IslesRoomAnswers } from "./islesRoomAnswers";
 import { IslesRoomLightMeshes } from "./islesRoomLightMeshes";
 import { IslesSelectMarks } from "./islesSelectMarks";
-import type { IslesShape } from "./islesShapes";
+import type { IslesShape } from "./islesTargets";
 
 /** What the stage tells you of the rooms and the selection, beside the town itself. */
 export type IslesSigns = {

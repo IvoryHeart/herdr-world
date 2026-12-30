@@ -6,7 +6,7 @@ import {
   RingGeometry,
 } from "three";
 import { shownBox } from "../spatial/play/shownAt";
-import type { IslesShape } from "./islesShapes";
+import type { IslesShape } from "./islesTargets";
 
 /** The hover mark's colour: the label ring's light (isles.css). */
 const MARK = 0xfff3c4;

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { moveModel } from "./moveModel.fixture";
 import { roomSeat } from "./roomSeat";
+import { carryRooms } from "./carryRooms";
 import {
   townCarryCommand,
   townCarryFor,
@@ -104,4 +105,32 @@ test("a carried agent dropped on a room's floor or free spot asks for that seat"
     key: null,
     label: "Move tester: it shares its desk and cove has no free one",
   });
+});
+
+test("a busy agent is refused by another runtime's room before it is let go, by its figure or its desk", () => {
+  for (const [status, reason] of [
+    ["working", "let it finish its work first"],
+    ["blocked", "answer its question first"],
+  ] as const) {
+    const model = moveModel({
+      atlas: {
+        desks: [
+          { key: "one", agents: ["writer"], status },
+          { key: "two", agents: ["tester"] },
+        ],
+      },
+      near: { desks: [{ key: "shell", shells: 1 }] },
+      far: { host: "b", desks: [{ key: "distant", agents: ["scout"] }] },
+    });
+    for (const hit of [
+      { kind: "agent", key: "writer" },
+      { kind: "desk", key: "one" },
+    ] as const) {
+      const rooms = carryRooms(townCarryFor(hit, model), [], model);
+      expect(rooms.get("far")).toContain(reason);
+      expect(rooms.get("near")).toBeNull();
+    }
+    const resting = townCarryFor({ kind: "agent", key: "tester" }, model);
+    expect(carryRooms(resting, [], model).get("far")).toBeNull();
+  }
 });
