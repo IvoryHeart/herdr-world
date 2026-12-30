@@ -28,7 +28,16 @@ also used by the running service.
 Open the printed URL in a separate browser profile. Run the printed `login`
 command and paste its output into World's password field. In **Town**, check the
 Kit TUI room and core's unplaced terminals; in **Manage connections**, both
-runtime entries should be connected. Keep this World attached to its generated
+runtime entries should be connected. Before selecting or acting on agents, check
+that these are the only two connections: **Kit TUI** uses the printed session's
+control/render sockets, and **Kit core** uses that same session and the printed
+core state folder. Stop the kit if any other runtime or session appears.
+The kit constructs a child environment from an allowlist: inherited
+`HERDR_SOCKET_PATH`, `HERDR_CLIENT_SOCKET_PATH` and `HERDR_SESSION` are replaced
+with its own endpoints/session, and inherited `HERDR_PANE_ID` is absent. This
+also applies when starting it from a Herdr pane; keep using the `exec` wrapper
+below so later commands receive the same isolated environment.
+Keep this World attached to its generated
 connections. The listener uses a free ephemeral port; the kit refuses a port
 range containing 8787/8788.
 

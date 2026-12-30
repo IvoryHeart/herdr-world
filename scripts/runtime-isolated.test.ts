@@ -73,6 +73,8 @@ linux(
       HOME: "/owner",
       XDG_STATE_HOME: "/owner/state",
       HERDR_SOCKET_PATH: "/owner/socket",
+      HERDR_CLIENT_SOCKET_PATH: "/owner/render-socket",
+      HERDR_PANE_ID: "owner-pane",
       HERDR_SESSION: "default",
       HC_SESSION: "default",
       HC_SOCKET: "/owner/core",
@@ -93,7 +95,9 @@ linux(
     expect(env.HERDR_SESSION).not.toBe("default");
     expect(env.HC_SESSION).toBe(kit.session);
     expect(env.HERDR_SOCKET_PATH).toBe(paths(kit).tui);
+    expect(env.HERDR_CLIENT_SOCKET_PATH).toBe(paths(kit).render);
     for (const key of [
+      "HERDR_PANE_ID",
       "HC_SOCKET",
       "HERDR_UNKNOWN_FUTURE_VARIABLE",
       "HC_UNKNOWN_FUTURE_VARIABLE",

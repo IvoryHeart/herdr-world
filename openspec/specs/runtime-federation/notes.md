@@ -8,6 +8,17 @@
 
 **Code:**
 
+- `server/src/config/server-config.ts`, `server/src/config/server-session.test.ts`
+  (explicit startup session conflict refusal before runtime acquisition; explicit
+  socket flags retain precedence). Contract delta:
+  [explicit-session-socket-isolation](../../changes/explicit-session-socket-isolation/specs/runtime-federation/spec.md).
+  [Preview recipe](../../../docs/development.md#isolated-worktree-preview) clears
+  pane variables and checks the synthetic connection before use.
+- `scripts/runtime-isolated-kit.ts`, `scripts/runtime-isolated.test.ts`
+  (allowlisted child environment replaces both inherited sockets/session and
+  removes the pane ID); [kit recipe](../../../docs/isolated-runtimes.md) checks
+  that only its generated TUI and core connections appear.
+
 - `server/src/connections/network-retry.ts` wakes scheduled SSH retries on external address changes. Disconnect cancels the wait. `server/src/terminal/ssh-sessions.ts` retries refused reads only, and `server/src/terminal/ssh-master.ts` drains a repeatedly refused master.
 - `server/src/agent/session-stat-batch.ts` batches concurrent Unix transcript checks within one runtime reader. Windows keeps its native text reader.
 

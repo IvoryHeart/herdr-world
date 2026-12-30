@@ -307,11 +307,14 @@ export function loadServerConfig(
     typeof args["client-socket-path"] === "string" ||
     !!process.env.HERDR_CLIENT_SOCKET_PATH;
 
-  const { socketPath, clientSocketPath } = resolveSocketPaths(
-    args,
-    sshHost,
-    session,
-  );
+  let socketPaths: ReturnType<typeof resolveSocketPaths>;
+  try {
+    socketPaths = resolveSocketPaths(args, sshHost, session);
+  } catch (error) {
+    console.error(`[bridge] ${(error as Error).message}`);
+    process.exit(2);
+  }
+  const { socketPath, clientSocketPath } = socketPaths;
 
   return {
     appVersion,
@@ -430,6 +433,31 @@ function resolveSocketPaths(
   // An explicit empty flag is still explicit and selects nativeSocketPath("").
   const socketPath = args["socket-path"];
   const clientSocketPath = args["client-socket-path"];
+  if (session) {
+    const expected = resolveHerdrSocketPaths({ sshHost, session });
+    // A pane's inherited endpoint cannot redirect an explicitly named session.
+    // Deliberate socket flags retain their existing precedence.
+    const conflicts = (
+      [
+        [socketPath, "HERDR_SOCKET_PATH", expected.socketPath],
+        [
+          clientSocketPath,
+          "HERDR_CLIENT_SOCKET_PATH",
+          expected.clientSocketPath,
+        ],
+      ] as const
+    ).filter(([flag, key, path]) => {
+      const inherited = process.env[key];
+      return (
+        flag === undefined && inherited && nativeSocketPath(inherited) !== path
+      );
+    });
+    if (conflicts.length) {
+      throw new Error(
+        `Cannot start World: explicit session (--session/HERDR_SESSION) conflicts with inherited ${conflicts.map(([, key]) => key).join(", ")}. Clear pane variables with env -u HERDR_SOCKET_PATH -u HERDR_CLIENT_SOCKET_PATH -u HERDR_PANE_ID before starting World.`,
+      );
+    }
+  }
   const resolved = resolveHerdrSocketPaths({
     socketPath: socketPath || process.env.HERDR_SOCKET_PATH,
     clientSocketPath: clientSocketPath || process.env.HERDR_CLIENT_SOCKET_PATH,
