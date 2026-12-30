@@ -753,6 +753,10 @@ export function islesObservatoryPlace(
   if (facts.window && by === "day") {
     const window = facts.window;
     const byPr = new Map<number, IslesObservatoryRun[]>();
+    // A tag's room, with its padding, in the chart's units; the ground's
+    // tilt takes a fifth of a row.
+    const [tagW, tagH] = phone ? [6.2, 1.6] : [2.8, 0.7];
+    const tags: { x: number; y: number }[] = [];
     for (const run of starsOf(facts))
       if (run.pr !== null) byPr.set(run.pr, [...(byPr.get(run.pr) ?? []), run]);
     [...byPr.entries()]
@@ -766,10 +770,16 @@ export function islesObservatoryPlace(
       .slice(0, LABELLED)
       .forEach(({ pr, total, top }) => {
         const star = starAt(window, top, tokenScale(facts), plan);
+        // Heaviest first; one that would lie over another stands a row up.
+        let y = star.y + star.size + 0.35;
+        const covers = (tag: { x: number; y: number }) =>
+          Math.abs(tag.x - star.x) < tagW && Math.abs(tag.y - y) < tagH - 1e-6;
+        for (let over; (over = tags.find(covers)); ) y = over.y + tagH;
+        tags.push({ x: star.x, y });
         secondLabels.push({
           id: `pr:${pr}`,
           look: "obs-star",
-          rect: chart(star.x, star.y + star.size + 0.35, 1.9, 0.3),
+          rect: chart(star.x, y, tagW, tagH * 0.8),
           content: (
             <span>
               #{pr} · {tok(total)}

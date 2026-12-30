@@ -272,7 +272,7 @@ export function islesWarehousePlace(
       case "sign":
         return phone
           ? plate(0, 0.1, laneRow(0), 5.6, 0.8)
-          : plate(left + 1.35 + spot.storey * 2.72, 0.1, lane.z, 2.62, 0.44);
+          : plate(left + 1.55 + spot.storey * 3, 0.1, lane.z, 2.8, 0.44);
       case "floors":
         return phone
           ? plate(0, 0.1, laneRow(1), 5.6, 0.9)
@@ -301,14 +301,14 @@ export function islesWarehousePlace(
           at.x,
           phone ? 0.5 : 0.62,
           at.z - (phone ? 0.6 : 0.45),
-          floor.w / 7 - 0.06,
+          floor.w / 7 - (phone ? 0.06 : 0.3),
           phone ? 0.9 : 0.62,
         );
       }
       case "upperTitle":
         return phone
           ? plate(0, 0.1, plan.line(0), 5.6, 0.8)
-          : plate(left + 1.95, 0.1, plan.line(0.4), 3.8, 0.5);
+          : plate(left + 1.6, 0.1, plan.line(0.4), 2.7, 0.5);
       case "dayRow":
         return plate(
           0,
@@ -397,10 +397,8 @@ export function islesWarehousePlace(
     ground: (level) =>
       level === 2
         ? span(lane.z + lane.d / 2 - 0.6, yard.z + yard.d / 2 + 0.2)
-        : // A phone's trucks are a pan or a step away.
-          span(
-            -plan.d / 2 + 0.8,
-            phone ? lane.z + lane.d / 2 : yard.z - yard.d / 2 + 0.3,
-          ),
+        : // The bays and their signs; the trucks before them show where the
+          // screen has room, and are a pan or a step away where it has not.
+          span(-plan.d / 2 + 0.8, lane.z + lane.d / 2),
   };
 }

@@ -345,9 +345,9 @@ export function islesSkyBoard(options: {
     run: () => options.choose(key),
     rect: at(layoutX[n]!, one, phone ? 4.4 : 1.9, phone ? 1.6 : 0.68),
   }));
-  // A phone's three a clear 1.2 apart, filling the board (X28).
-  const cardX = phone ? [-8.6, -2.6, 6] : [-4.1, -1.75, 2.45];
-  const cardW = phone ? [4.4, 5.2, 9.6] : [1.9, 2.3, 4.8];
+  // A phone's three a clear 1 apart, within the board (X28).
+  const cardX = phone ? [-7.85, -2.45, 5.25] : [-4.1, -1.75, 2.45];
+  const cardW = phone ? [4, 4.6, 8.7] : [1.9, 2.3, 4.8];
   const cards: [string, string, IslesInPlaceControl["card"]][] = [
     ["runs", "Table", options.table],
     [

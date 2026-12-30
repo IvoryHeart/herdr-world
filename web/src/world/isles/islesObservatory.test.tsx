@@ -388,6 +388,20 @@ describe("the sky chart's layouts", () => {
     expect(opened("agent").campus.facts).not.toBe(opened("day").campus.facts);
   });
 
+  test("pull requests that peak in the same hours keep their tags apart", () => {
+    const runs = [1, 2, 3, 4, 5].map((n) =>
+      run(`p${n}`, until - (20 + n) * HOUR, 50_000 + n * 1000, n),
+    );
+    for (const phone of [false, true]) {
+      const place = islesObservatoryPlace({ ...read, runs }, BUILDING, phone);
+      const tags = place.labels!(2, null).filter((label) =>
+        label.id.startsWith("pr:"),
+      );
+      expect(tags).toHaveLength(5);
+      expect(overlapping(place, tags, phone)).toEqual([]);
+    }
+  });
+
   test("gathered, the Table card lists each constellation's runs and tokens", () => {
     const table = opened("agent")
       .controls(2, null)

@@ -97,7 +97,7 @@ export function observatoryCampus(
 
 /** A crate's row on a bay's floor, and a bay: its width, and room at its back. */
 const CRATE = {
-  desk: { bay: 2.5, gap: 0.25, row: 0.72, back: 0.75 },
+  desk: { bay: 2.3, gap: 0.2, row: 0.72, back: 0.75 },
   phone: { bay: 5.7, gap: 1.15, row: 1.05, back: 0.8 },
 } as const;
 /** Merged days a week's trucks stand for. */
