@@ -1,0 +1,12 @@
+# Settings for `bun run check:workflows` (scripts/check-workflows.ts).
+self-hosted-runner:
+  # GitHub-hosted labels newer than the pinned actionlint's list; the jobs
+  # using them run on GitHub's own runners.
+  labels:
+    - ubuntu-26.04
+paths:
+  .github/workflows/{main-gate,release}.yml:
+    ignore:
+      # GitHub accepts concurrency `queue: max` (green main-gate runs); the
+      # pinned actionlint does not know the key yet.
+      - 'unexpected key "queue" for "concurrency" section'

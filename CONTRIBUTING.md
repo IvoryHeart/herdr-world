@@ -688,6 +688,7 @@ per file (up to 40 lines each), so attached output includes the wiring to review
 
 Unlabeled PRs get `documentation` (docs-only), `dependencies` (dependency updates),
 `bug` (fix titles), or `enhancement` (other code). Release preparation gets
-`skip-changelog`. Override with a `.github/release.yml` category before merging.
+`skip-changelog`. Fork PRs are not labelled automatically. Override with a
+`.github/release.yml` category before merging.
 
 Contributions are licensed under MIT.
