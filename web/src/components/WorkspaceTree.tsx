@@ -697,8 +697,12 @@ export function WorkspaceTree({
               onAgentContextMenu={(pane, x, y) =>
                 selectOnly ? undefined : setAgentMenu({ pane, x, y })
               }
+              // A select-only (herdr-core) room's menu holds Open in Code
+              // alone (#1942); its runtime actions stay out.
               onContextMenu={(w, x, y) =>
-                selectOnly ? undefined : setMenu({ workspace: w, x, y })
+                selectOnly && !onOpenInCode
+                  ? undefined
+                  : setMenu({ workspace: w, x, y })
               }
               workspaceDrag={
                 selectOnly
@@ -912,6 +916,7 @@ export function WorkspaceTree({
         onBrowseFiles={onBrowseFiles}
         onReviewChanges={onReviewChanges}
         onOpenInCode={onOpenInCode}
+        codeOnly={selectOnly}
         onClose={() => setMenu(null)}
       />
       <AgentContextMenu

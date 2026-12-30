@@ -650,7 +650,10 @@ export default function WorldFoundationApp() {
                   world={shown}
                   onOpenInCode={code.openInCode}
                   onSelect={async (node, requestedView) => {
-                    code.follow(node, requestedView);
+                    if (code.follow(node, requestedView)) {
+                      onSelectionAdmitted();
+                      return;
+                    }
                     if (node.kind === "host") return;
                     if (view === "spaces") {
                       // A live herdr-core terminal shows in Spaces as Cmd+K's

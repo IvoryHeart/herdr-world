@@ -323,9 +323,8 @@ Where: Board, Work. Since 0.4.0.
 Open your project's VS Code beside its agents and terminals.
 
 1. Choose Code beside the views; on a phone, in the views menu.
-2. Pick a project in the bar at the top.
+2. Pick a project in the bar at the top, or press Open in Code on a file in Files or Changes, a room's menu or an agent's window ⋯.
 3. Press Open (enable an IDE the first time), or Try again if it stopped.
-4. To open a file there, press Open in Code on it in Files or Changes; a room's menu and an agent's window ⋯ open their project.
 
 Where: Code, the project picker at the left of its top bar. Since 0.4.0.
 

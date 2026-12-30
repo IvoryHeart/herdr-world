@@ -13,8 +13,11 @@ Navigation guidance only; OpenSpec ignores this file.
 - TUI and herdr-core projects share the same view and rail components.
 - **Open in Code**: a file preview's head in Files, a file's right-click menu in
   Changes, a room's right-click menu in the navigator, an agent window's ⋯ and
-  `herdr-world open file PATH[:LINE] --code`.
-- While Code is in front, the navigator's room or agent switches Code's project.
+  `herdr-world open file PATH[:LINE] --code`. A herdr-core room's menu holds
+  Open in Code alone; the navigator keeps its runtime actions out.
+- While Code is in front, the navigator's room or agent switches Code's project
+  and opens no Files or agent window; a menu's Files, Changes or History still
+  opens its window (`useCodeFront.ts` `follow`).
 
 **Code:**
 
@@ -31,8 +34,12 @@ Navigation guidance only; OpenSpec ignores this file.
   or open), `ideClient.ts`, `useCodeFront.ts` (tab strip, navigator fold,
   follow), `web/src/world/useViewRequests.ts` (brings Code to the front);
   entry points in `web/src/components/FilePreviewContent.tsx`,
-  `DiffViewerPanel.tsx`, `ContextMenu.tsx`, `WorldControlPlane.tsx` (window ⋯)
-  and `WorldFoundationApp.tsx` (navigator follow, brings Code to the front).
+  `DiffViewerPanel.tsx`, `ContextMenu.tsx` (`codeOnly` for a herdr-core room,
+  opened by `WorkspaceTree.tsx`), `WorldControlPlane.tsx` (window ⋯) and
+  `WorldFoundationApp.tsx` (navigator follow, brings Code to the front).
+- Tests: `web/src/world/WorldNavigatorWorktree.browser.tsx` (room menus on
+  both runtimes), `web/src/world/CoreControl.browser.tsx` (find scene: a room
+  chosen with Code in front opens no window).
 - File target and CLI: `shared/worldOpen.ts` (`file` kind),
   `server/src/features/open/resolve.ts` (deepest folder per host, the caller's
   host first), `server/src/features/open/cli.ts` (`--code`),
@@ -159,7 +166,7 @@ installs or updates one, and nothing in Code opens an IDE on a desktop.
   --code`. A loaded workbench opens it in place, so its editors and unsaved
   edits stay. A room's right-click menu and an agent window's ⋯ open their
   project. Choosing a room or agent in the navigator while Code is in front only
-  switches the project; it starts no IDE. A connection that changed since, or
+  switches the project; it starts no IDE and opens no window over Code. A connection that changed since, or
   is gone, is refused and nothing opens. Without an enabled IDE Code shows its
   explanation. VS Code (`code serve-web`) opens files in place; code-server and
   OpenVSCode Server use the same server CLI where present, and where a server

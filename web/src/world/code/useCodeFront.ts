@@ -31,10 +31,17 @@ export function useCodeFront(view: WorldView) {
     openInCode(node: WorldObjectNode) {
       requestCodeOpen({ ...codeOpenOf(node), open: true });
     },
-    /** The navigator's choice while Code is in front: only switches. */
-    follow(node: WorldObjectNode, requestedView: unknown) {
-      if (view === "code" && !requestedView && node.kind !== "host")
-        requestCodeOpen(codeOpenOf(node));
+    /**
+     * The navigator's plain choice while Code is in front only switches
+     * Code's project: true when it took the choice, so no Files or agent
+     * window opens over the workbench. Files, Changes and History from a
+     * menu still open their windows.
+     */
+    follow(node: WorldObjectNode, requestedView: unknown): boolean {
+      if (view !== "code" || requestedView || node.kind === "host")
+        return false;
+      requestCodeOpen(codeOpenOf(node));
+      return true;
     },
   };
 }
