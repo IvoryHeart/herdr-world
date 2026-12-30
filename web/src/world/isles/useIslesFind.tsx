@@ -24,7 +24,7 @@ export function useIslesFind({
   byKey,
   setFocused,
   levels,
-  leavePlace,
+  shows,
 }: {
   stage: IslesStageHandle | null;
   /** The World as presented: the Hosts filter's hidden islands are left out. */
@@ -35,7 +35,8 @@ export function useIslesFind({
   byKey: ReadonlyMap<string, IslesTarget>;
   setFocused(key: string | null): void;
   levels: ReturnType<typeof useIslesLevels>;
-  leavePlace(): void;
+  /** Whether an open room shows a target; whatever else is open closes. */
+  shows(target: IslesTarget): boolean;
 }) {
   /* ---------- One search ---------- */
   const running = useWorldFinderSearch("world");
@@ -65,9 +66,9 @@ export function useIslesFind({
     const target = targetOf(chosen.result);
     // Nothing to fly to: open it as selecting does, as Town does.
     if (!target) return void onSelect?.(chosen.result.nodeId);
-    levels.enter(target.key);
     setFocused(target.key);
-    leavePlace();
+    if (shows(target)) return;
+    levels.enter(target.key);
     if (stage) islesFlyTo(stage, target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen]);

@@ -28,9 +28,12 @@ import type { PublishedHost } from "./publishedHosts";
  *   every browser, as Town's buildings follow its order.
  * - Within any other island, rooms take plots on a square spiral round its
  *   middle, which is its garden (the lounge), so a new room is added at the
- *   edge; a room with more than six desks is
- *   a tower on the same plot, a Town row a floor, never folded: a desk
- *   for each of its terminals (`islesDeskUnits`), floors added as needed.
+ *   edge; a room with more than six desks is an office on the same plot,
+ *   one floor however many they are, never folded: a desk for each of its
+ *   terminals (`islesDeskUnits`), its closed size told by its chimneys. Its
+ *   kind keeps the name "tower" it had when a row was a storey.
+ * - Every room keeps Town's own rows of its desks (`islesTowerCells`): the
+ *   floor it opens on, the first row at the back (spatial/campus.ts).
  * - An island that outgrows its slot moves outward along its slot's ray,
  *   away from the home island, until it overlaps no island placed before
  *   it; later rings start beyond it.
@@ -115,8 +118,8 @@ export function islesDeskGrid(tabs: readonly number[]): IslesDeskCell[] {
 }
 
 /**
- * Where a tower's drawn desk (a terminal) stands: its floor counted from
- * the top, its tab's place on that floor and how many the floor holds,
+ * Where a room's drawn desk (a terminal) stands: its row counted from the
+ * back (`floor`), its tab's place in that row and how many the row holds,
  * and which of its tab's monitors it is (`share` of `of`): a tab is one
  * desk, as in Town, its panes monitors side by side on it.
  */
@@ -130,12 +133,11 @@ type IslesTowerCell = {
 
 /**
  * @internal Exported for its tests.
- * A tower's desks on its floors (owner try 5): Town's rows from the top
- * floor down, each row's desks left to right on one floor (a row longer
- * than Town's widest, as the tabs it leaves out, over as few floors as
- * hold it, evenly). A desk is a tab, as
+ * A room's desks in rows (owner try 5): Town's rows from the back, each
+ * row's desks left to right (a row longer than Town's widest, as the tabs
+ * it leaves out, over as few rows as hold it, evenly). A desk is a tab, as
  * Town's is: its panes share its place as monitors (port-66, X16), so a
- * floor is a Town row whatever its tabs hold. `tabs` is each drawn
+ * row is a Town row whatever its tabs hold. `tabs` is each drawn
  * terminal's tab (islesDeskUnits); `rows`, Town's rows of tabs (a tab Town
  * leaves out comes last).
  */
@@ -173,13 +175,13 @@ export function islesTowerCells(
 /**
  * A room's desks in Town's rows, as indices of its desks (tabs), top row
  * first, each left to right: the World view passes Town's own placement
- * (townLayout.ts `townRoomRows`), so a tower's floors read as Town's room.
+ * (townLayout.ts `townRoomRows`), so an opened room reads as Town's.
  */
 export type IslesTownRows = (
   room: Pick<OfficeRoom, "key" | "desks">,
 ) => readonly (readonly number[])[];
 
-/** A room as the layout reads it: its key, its desks (one per terminal, pane), their rows in a house (islesDeskGrid) and a tower's floors. */
+/** A room as the layout reads it: its key, its desks (one per terminal, pane), their rows in a house (islesDeskGrid) and Town's rows of them. */
 type IslandRoomInput = {
   key: string;
   desks: number;
@@ -198,9 +200,7 @@ function roomInput(
     key: room.key,
     desks: units.length,
     rows: (grid.at(-1)?.row ?? 0) + 1,
-    ...(units.length > HOUSE_TABS
-      ? { tower: islesTowerCells(tabs, townRows?.(room) ?? []) }
-      : {}),
+    tower: islesTowerCells(tabs, townRows?.(room) ?? []),
   };
 }
 
@@ -328,9 +328,9 @@ export type IslandPlot = {
   /** A room's key, or a civic place's id. */
   key: string;
   kind: "house" | "tower" | "civic";
-  /** Floors of a tower (up to four desks each); 1 for a house or a civic place. */
+  /** Every building stands on one floor. */
   floors: number;
-  /** A tower's desks on its floors, in Town's rows from the top (islesTowerCells). */
+  /** A room's desks in Town's rows, the first at the back (islesTowerCells): the floor it opens on. */
   cells?: readonly IslesTowerCell[];
   /** Desks drawn, one per terminal, never folded; absent for a civic place. */
   desks?: number;
@@ -436,18 +436,17 @@ const HARBOUR_RADIUS = 3.6;
 
 /** @internal A slot's radius: an island of up to nine plots fits it. */
 export const ISLES_SLOT_RADIUS = islandRadius(9);
-/** A room with more than this many desks is a tower (D3). */
+/** A room with more than this many desks is an office (D3). */
 const HOUSE_TABS = 6;
 /**
- * A tower floor's desks (tabs) at their four flats' places: a Town row of
- * up to four (owner try 5, X16); a longer row shares its floor evenly
- * (ISLES_ROW_DESKS). A tab's panes share its desk (port-66).
+ * An office row's desks (tabs) when World gives no Town rows (owner try 5,
+ * X16); Town's own rows may be longer (ISLES_ROW_DESKS). A tab's panes
+ * share its desk (port-66).
  */
 export const ISLES_FLOOR_DESKS = 4;
 /**
- * A floor's most desks: Town's widest row (TOWN_DESK_COLUMNS.wide), so a
- * floor is always one Town row, a row of more than four on a floor shared
- * evenly (port-67: Town's rows of five on a desktop).
+ * A row's most desks: Town's widest row (TOWN_DESK_COLUMNS.wide), so a row
+ * is always one of Town's (port-67: Town's rows of five on a desktop).
  */
 const ISLES_ROW_DESKS = 8;
 /** The first ring's slot count; ring k holds k times as many. */
@@ -507,12 +506,16 @@ function roomPlot(
   return {
     key: room.key,
     kind: tower ? "tower" : "house",
-    floors: tower
-      ? (room.tower?.floors ?? Math.ceil(room.desks / ISLES_FLOOR_DESKS))
-      : 1,
-    ...(tower && room.tower ? { cells: room.tower.cells } : {}),
+    floors: 1,
+    ...(room.tower ? { cells: room.tower.cells } : {}),
     desks: room.desks,
-    ...(!tower && room.rows !== undefined ? { rows: room.rows } : {}),
+    ...(tower
+      ? {
+          rows: room.tower?.floors ?? Math.ceil(room.desks / ISLES_FLOOR_DESKS),
+        }
+      : room.rows !== undefined
+        ? { rows: room.rows }
+        : {}),
     x: at.x,
     z: at.z,
   };
@@ -724,7 +727,7 @@ export function islandInputs(
   office: HerdrOfficeProjection,
   grouping: HostGrouping | undefined,
   hosts: readonly PublishedHost[] = [],
-  /** Town's rows of each room's desks, for a tower's floors; else in tab order. */
+  /** Town's rows of each room's desks, for the floor it opens on; else in tab order. */
   townRows?: IslesTownRows,
 ): IslandInput[] {
   const rank = new Map<string, number>();

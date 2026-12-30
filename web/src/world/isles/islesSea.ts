@@ -10,6 +10,7 @@ import {
   type WebGLProgramParametersWithUniforms,
 } from "three";
 import type { IslandLayout } from "../spatial/islands";
+import type { RoomOpening } from "../spatial/makeRoom";
 import type { IslesAtmosphere } from "./islesAtmosphere";
 import { ISLES_SHALLOWS_REACH, islesShallowsField } from "./islesShallows";
 
@@ -169,14 +170,25 @@ vIslesWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       sun.value.copy(look.sun);
       night.value = look.night;
     },
-    /** The islands whose shallows and foam it draws. */
-    setShores(islands: readonly IslandLayout[]) {
-      const field = islesShallowsField(islands);
-      map.value.dispose();
-      map.value = fieldTexture(
-        field?.data ?? new Uint8Array([255]),
-        field?.side ?? 1,
-      );
+    /**
+     * The islands whose shallows and foam it draws, their shores moved for
+     * the buildings opened in place. A field of the same size (each frame of
+     * an opening) is written into the texture there is.
+     */
+    setShores(
+      islands: readonly IslandLayout[],
+      openings: readonly RoomOpening[] = [],
+    ) {
+      const field = islesShallowsField(islands, openings);
+      const side = field?.side ?? 1;
+      const held = map.value.image as { data: Uint8Array; width: number };
+      if (field && held.width === side) {
+        held.data.set(field.data);
+        map.value.needsUpdate = true;
+      } else {
+        map.value.dispose();
+        map.value = fieldTexture(field?.data ?? new Uint8Array([255]), side);
+      }
       box.value.set(
         field?.x0 ?? 0,
         field?.z0 ?? 0,

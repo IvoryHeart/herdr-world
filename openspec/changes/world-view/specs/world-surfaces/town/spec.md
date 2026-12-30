@@ -84,7 +84,7 @@ bounds. Two browsers at one revision SHALL draw the same world.
 #### Scenario: A room crosses six tabs
 
 - **WHEN** a room grows from six tabs to seven
-- **THEN** its house becomes a tower block on the same plot and no other house moves
+- **THEN** its house becomes an office on the same plot, of one floor like every building, and no other house moves
 
 #### Scenario: Thirty-one groups
 
@@ -152,27 +152,30 @@ camera SHALL still visit grey islands.
 
 Each room SHALL be a house in its room colour with a desk and screen per
 terminal (pane) of each tab, in tab order and each tab's pane order. Pinned
-desks SHALL come first by rank. A room with more than six desks SHALL be a
-tower block, a Town row a floor from the top down, each tab one desk with
-its panes as monitors side by side. The World view SHALL never fold desks
-or terminals into "+N". Windows SHALL glow in the
-room's most urgent published state.
+desks SHALL come first by rank. A room with more than six desks SHALL be an
+office of one floor, with a chimney for each row of its desks up to four.
+Opened, a room SHALL show Town's own rows, the first at the back. The World view SHALL never fold desks or terminals into "+N".
+Windows SHALL glow in the room's most urgent published state.
 
-#### Scenario: A tower's floors are Town's rows
+#### Scenario: An opened office is Town's rows
 
 - **GIVEN** a room of more than six desks whose Town rows are four desks,
   then five
-- **WHEN** the World view draws it
-- **THEN** its top floor holds the first row's four desks left to right
-- **AND** the next floor holds the five-desk row, its desks sharing the
-  floor evenly
+- **WHEN** the user opens it in the World view
+- **THEN** its back row holds the first row's four desks left to right
+- **AND** the five-desk row stands in front of it, on the same floor
 
-#### Scenario: A tab of several panes in a tower
+#### Scenario: A closed office shows its size
 
-- **GIVEN** a tower whose first Town row is four tabs, one of them with
+- **WHEN** a closed office holds three of Town's rows
+- **THEN** it stands one floor high with three chimneys, and a room of ten rows shows four
+
+#### Scenario: A tab of several panes in an office
+
+- **GIVEN** an office whose first Town row is four tabs, one of them with
   three panes
-- **WHEN** the World view draws it
-- **THEN** its top floor holds the four tabs' desks
+- **WHEN** the user opens it
+- **THEN** its back row holds the four tabs' desks
 - **AND** the three-pane tab's desk carries three monitors side by side,
   each showing its own terminal's status
 
@@ -184,12 +187,12 @@ room's most urgent published state.
 #### Scenario: Every tab and every terminal
 
 - **WHEN** a room has 40 tabs and one of them has three panes
-- **THEN** the World view draws a desk for each of the 40 tabs on 10 floors, with its own screen for each of the 42 panes, and shows no "+N"
+- **THEN** the opened room has a desk for each of the 40 tabs on its one floor, with its own screen for each of the 42 panes, and shows no "+N"
 
 #### Scenario: Frame an island
 
 - **WHEN** the user frames an island
-- **THEN** its roofs lift and walls drop so desks show, and each room plate shows its name and a state dot per agent
+- **THEN** its houses' roofs lift and walls drop so desks show, its offices keep their roofs until opened, and each room plate shows its name and a state dot per agent
 
 ### Requirement: World view agents use World's destinations and marks
 
@@ -456,9 +459,11 @@ rather than jump.
 
 A place SHALL open in place in the World view with the shared place model:
 the same contents, facts, actions, cards and wording as Town. The World view
-draws its own art. Pressing a place SHALL settle the camera in front of it,
-fade its shell to show level 1 without growing it, and dim the rest of the
-world.
+draws its own art. Pressing a place SHALL settle the camera in front of it
+and open it. A building that opens on one floor (a room, the University)
+follows *A building that opens makes the town make room*; any other place
+SHALL fade its shell to show level 1 without growing it and dim the rest of
+the world.
 
 #### Scenario: The world around an open place stays live
 
@@ -494,6 +499,108 @@ world.
 
 - **WHEN** the time of day is night and the user opens the Library
 - **THEN** the reading room's lights are on, its text passes the place's contrast check, and the rest of the world stays dimmed
+
+### Requirement: A building that opens makes the town make room
+
+A building on one floor SHALL open where it stands. What lies to each side
+SHALL slide away by half of what the building grows, so nothing changes
+sides. Buildings SHALL move without stretching, streets and the coast SHALL
+stretch, and other islands SHALL move whole. Labels, presses, agents and the
+bus SHALL stand where the town is drawn. Closing SHALL put everything back
+exactly.
+
+#### Scenario: Open and close the University
+
+- **WHEN** the user presses the University and then Escape
+- **THEN** the town slides apart as it opens and every building, street, island and bridge is back where it stood
+
+#### Scenario: The bus while a building is open
+
+- **WHEN** a building opens beside a street the bin bus drives
+- **THEN** the bus follows the street where it now lies, and leaves and arrives at its published times
+
+#### Scenario: A bridge to an island that moved
+
+- **WHEN** a building opens on the home island and an island slides out
+- **THEN** the bridge between them stays straight between its two moved ends
+
+#### Scenario: Open a second building halfway
+
+- **WHEN** the user presses another building while the first is still opening
+- **THEN** the first closes in the same movement as the second opens, and one Escape returns to the world
+
+#### Scenario: Zoom, pan and turn
+
+- **WHEN** a building is open and the user zooms, pans or turns
+- **THEN** it stays open and the camera's angle over the ground does not change
+
+#### Scenario: Find an agent in its room
+
+- **WHEN** Next, a search or the keyboard's list goes to an agent at its desk
+- **THEN** its room opens, or stays open, and any other open building closes
+- **AND** the camera stays where it is while the agent is in sight and readable, and otherwise frames the room again, or the agent's desk where the room is larger than the screen
+
+#### Scenario: Leave an open room by the list
+
+- **WHEN** the keyboard steps from an open room to something outside it, or Escape closes the room
+- **THEN** the room closes and the keyboard stays where it is
+
+#### Scenario: A building open at night or under a lens
+
+- **WHEN** a building stands open as night falls or a lens dims the town
+- **THEN** its lamps light and its walls dim as the town's do
+
+#### Scenario: Press an agent in an open room
+
+- **WHEN** a room is open and the user presses an agent, a desk or the room's "+ New"
+- **THEN** it opens as it does with nothing open, and the room stays open
+
+#### Scenario: Reduced motion
+
+- **WHEN** reduced or calm motion is on and the user opens a building
+- **THEN** it and the town around it are at once as they are when open
+
+### Requirement: World view camera keeps one angle
+
+The camera SHALL keep one angle over the ground at every level: 0.98 rad, and
+1.08 rad on a phone. A building SHALL open in one movement of about half a
+second that the user can interrupt at any point, at no less than 47 px a
+metre.
+
+#### Scenario: From the archipelago into a room
+
+- **WHEN** the user goes from the whole archipelago to an island and into a room
+- **THEN** the camera comes nearer and its angle stays the same
+
+#### Scenario: A building bigger than the screen
+
+- **WHEN** a building opens that would need less than 47 px a metre to fit
+- **THEN** it opens at 47 px a metre with its gate at the bottom of the screen, and the rest is a pan away
+
+### Requirement: The University is a campus on one floor
+
+Opened, the University SHALL have its hiring hall at the gate, holding the
+saved agent profiles, and behind it a school for every harness World
+publishes for the host, the installed ones first. A school SHALL hold a
+library of its skills, a laboratory of its MCP servers and a lecture hall of
+its saved agents. Pressing a school SHALL frame it and open its panel.
+
+#### Scenario: Schools by state
+
+- **GIVEN** Claude Code is ready, Codex signed out and Kimi Code not installed
+- **WHEN** the user opens the University
+- **THEN** Claude Code's school shows its three rooms, Codex's is grey with Log in, and Kimi Code's is a fenced plot
+- **AND** each names its harness
+
+#### Scenario: A stale host
+
+- **WHEN** World's read of the host is stale
+- **THEN** every school is grey, says when it was last checked and offers no actions
+
+#### Scenario: On a phone
+
+- **WHEN** the University opens on a phone
+- **THEN** it is one column with the hiring hall first, and the user scrolls it like a page
 
 ### Requirement: World view close-up agents
 
@@ -533,7 +640,7 @@ SHALL offer no search box of its own beyond those its place specs define.
 #### Scenario: One search
 
 - **WHEN** the user chooses a room in the command box while in the World view
-- **THEN** the camera frames that room's house without changing the view
+- **THEN** the camera frames that room without changing the view
 
 ### Requirement: Finding selects, a second press opens
 
@@ -660,7 +767,8 @@ never pick another. G then a digit SHALL always be an island.
 ### Requirement: One step back at a time
 
 Escape and Back SHALL take one step: what opened last closes first, and the
-selection is cleared before an open building closes. On a phone, an agent's
+selection is cleared before an open building closes. An open building that is
+itself the selection SHALL close and be cleared in one step. On a phone, an agent's
 window opening SHALL let go of the selection, and what is chosen under a
 window SHALL take its step only once the map shows. On a desktop the browser's Back
 SHALL NOT take a step for the selection.
@@ -669,6 +777,16 @@ SHALL NOT take a step for the selection.
 
 - **WHEN** an agent is selected, the user opens its Move chooser and presses Escape twice
 - **THEN** the first closes the chooser and keeps the agent selected, and the second clears the selection
+
+#### Scenario: Out of an open building
+
+- **WHEN** the user presses the University and then Escape
+- **THEN** the University closes and nothing is selected
+
+#### Scenario: Out of an open building with an agent selected
+
+- **WHEN** an agent in an open office is selected and the user presses Escape twice
+- **THEN** the first clears the selection with the office still open, and the second closes the office
 
 #### Scenario: Back from a phone's window
 

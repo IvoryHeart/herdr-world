@@ -33,7 +33,8 @@ const targets = [
   at("place:town-centre", "place", { plot: "town-centre" }),
 ];
 
-function setup(placeOpen = false) {
+/** `showing`: the target an open room shows, its camera with it. */
+function setup(placeOpen = false, showing: string | null = null) {
   const calls: string[] = [];
   const log =
     (name: string) =>
@@ -64,6 +65,11 @@ function setup(placeOpen = false) {
     hides: (target) => target.key === "agent:hidden",
     enter: log("enter"),
     setFocused: log("focused"),
+    shows(target) {
+      if (target.key === showing) return true;
+      if (placeOpen) log("leave")();
+      return false;
+    },
     placeOpen,
     leavePlace: log("leave"),
     openPlace: (target) => log("open")(target.key),
@@ -82,15 +88,23 @@ test("finding flies to what is selected, and leaves an open building first", () 
   const { calls, ports } = setup(true);
   ports.goTo({ kind: "room", key: "r", ...REF });
   expect(calls).toEqual([
-    "enter house:r",
     "focused house:r",
     "leave",
+    "enter house:r",
     "focusHouse 1 2 0",
   ]);
   expect(ports.islands()).toEqual(["Alpha"]);
   expect(ports.goIsland(0)).toBe(true);
   expect(calls.at(-1)).toBe("frameIsland a");
   expect(ports.goIsland(1)).toBe(false);
+});
+
+test("finding an agent its room shows leaves the camera to the room; opening a room is a press on it", () => {
+  const { calls, ports } = setup(false, "agent:one");
+  ports.goTo({ kind: "agent", key: "one", ...REF });
+  expect(calls).toEqual(["focused agent:one"]);
+  ports.openRoom("r");
+  expect(calls.at(-1)).toBe("open house:r");
 });
 
 test("the Go to menu opens a building, and says when one isn't there", () => {

@@ -75,7 +75,9 @@ export function useIslesHands({
       if (islesOverBus(stage, busOut(), x, y)) return islesPressBus();
       const hit = aim.pickAt(x, y);
       const tap = islesPlaceTap(hit, places.controller.state.open);
-      if (tap === "place") return;
+      // An open building's own floor and the open ground beside it let go of
+      // what is selected.
+      if (tap === "place") return onMiss();
       if (tap === "leave") leavePlace();
       if (!hit) return onMiss();
       const box = document

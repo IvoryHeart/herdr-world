@@ -5,6 +5,7 @@ import type { WorldObject } from "../worldObject";
 import { islesPreviewInside } from "./islesPreviewView";
 import type { IslesStageHandle } from "./islesStage";
 import type { useIslesDelivery } from "./useIslesDelivery";
+import type { IslesRooms } from "./useIslesOffices";
 import { useIslesPlaces } from "./useIslesPlaces";
 
 /**
@@ -18,6 +19,8 @@ export function useIslesOpenPlace(
   world: WorldObject,
   delivery: ReturnType<typeof useIslesDelivery>,
   now: number,
+  /** The rooms as the view draws them: each opens on its floor of desks. */
+  rooms?: IslesRooms,
 ) {
   const [connecting, setConnecting] = useState(false);
   const places = useIslesPlaces(
@@ -27,6 +30,7 @@ export function useIslesOpenPlace(
     delivery,
     () => setConnecting(true),
     now,
+    rooms,
   );
   /**
    * Before a flight to the world (a search result, Next): an open place

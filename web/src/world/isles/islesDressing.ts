@@ -12,9 +12,9 @@ import {
   type IslandPlot,
   plotRect,
 } from "../spatial/islands";
-import { islesHousePose } from "./islesCamera";
 import { ISLES_PALETTE } from "./islesPalette";
 import { box, part } from "./islesParts";
+import { islesAnchored, islesAnchoredAlong } from "./islesRoom";
 import { type IslesRoad, islesIslandRoads } from "./islesStreets";
 import { ISLES_GARDEN } from "./islesLounge";
 import {
@@ -23,8 +23,6 @@ import {
   type IslesBeach,
   islesHash,
   shoreWobble,
-  TOWER_WIDTH,
-  towerHeight,
 } from "./islesPlaces";
 
 /**
@@ -81,14 +79,17 @@ function paving(plots: readonly IslandPlot[]): Rect | null {
 /** A road drawn as cobbles: a box along it, its ends rounded under by its width. */
 function road(r: IslesRoad, grey: boolean) {
   const length = Math.hypot(r.bx - r.ax, r.bz - r.az);
-  return part(
-    box(r.width, 0.05, length + r.width),
-    STREET_COLOUR,
-    (r.ax + r.bx) / 2,
-    ISLES_GROUND + (r.kind === "ring" ? 0.02 : 0.025),
-    (r.az + r.bz) / 2,
-    grey,
-    Math.atan2(r.bx - r.ax, r.bz - r.az),
+  return islesAnchoredAlong(
+    part(
+      box(r.width, 0.05, length + r.width),
+      STREET_COLOUR,
+      (r.ax + r.bx) / 2,
+      ISLES_GROUND + (r.kind === "ring" ? 0.02 : 0.025),
+      (r.az + r.bz) / 2,
+      grey,
+      Math.atan2(r.bx - r.ax, r.bz - r.az),
+    ),
+    r,
   );
 }
 
@@ -132,6 +133,17 @@ function lamp(
   // Its warm pool of light, as the prototype's; a grey island's are out.
   if (!grey)
     dressing.halos.push({ ...STREET_HALO, x, y: ISLES_GROUND + 1.04, z });
+}
+
+/** Draws an object of several parts that stands at (x, z) and moves whole (islesRoom.ts). */
+function standing(
+  { lit }: IslesDressing,
+  { x, z }: { x: number; z: number },
+  draw: () => void,
+) {
+  const from = lit.length;
+  draw();
+  islesAnchored(lit.slice(from), x, z);
 }
 
 /** The island's dressing for these shown plots and its beach. */
@@ -181,21 +193,7 @@ export function islesDressing(
         lamp(ax + (bx - ax) * t, az + (bz - az) * t + side, grey, dressing);
       }
     }
-  // Bushes and flowers on the grass, clear of paving, paths and plots, and
-  // of each tower's view: its close-up looks square on and low from in
-  // front (islesHousePose), so nothing grows between it and that camera.
-  const views = plots
-    .filter((plot) => plot.kind === "tower")
-    .map((plot) => {
-      const pose = islesHousePose(plot.x, plot.z, towerHeight(plot));
-      const out = pose.distance * Math.cos(pose.elevation);
-      return {
-        x0: plot.x - TOWER_WIDTH / 2 - 0.6,
-        x1: plot.x + TOWER_WIDTH / 2 + 0.6,
-        z0: plot.z,
-        z1: pose.z + out,
-      };
-    });
+  // Bushes and flowers on the grass, clear of paving, paths and plots.
   // Another island's garden, its lounge in its middle (islesLounge.ts).
   const garden = island.home ? 0 : ISLES_GARDEN.radius + 0.5;
   const clear = (x: number, z: number, margin: number) =>
@@ -205,14 +203,7 @@ export function islesDressing(
       x > rect.x1 + margin ||
       z < rect.z0 - margin ||
       z > rect.z1 + margin) &&
-    roads.every((one) => fromSegment(x, z, one) > one.width / 2 + margin) &&
-    views.every(
-      (view) =>
-        x < view.x0 - margin ||
-        x > view.x1 + margin ||
-        z < view.z0 ||
-        z > view.z1,
-    );
+    roads.every((one) => fromSegment(x, z, one) > one.width / 2 + margin);
   // Few bushes and many flowers, as the prototype's lawns.
   const bushes = Math.round(island.radius * 0.6);
   for (let n = 0, tries = 0; n < bushes && tries < bushes * 8; tries++) {
@@ -303,80 +294,87 @@ export function islesDressing(
     const G = ISLES_GROUND;
     if (plots.length) {
       const tower = spot(3000, 0.55);
-      if (tower) {
-        for (const [lx, lz] of [
-          [-0.3, -0.3],
-          [0.3, -0.3],
-          [-0.3, 0.3],
-          [0.3, 0.3],
-        ] as const)
+      if (tower)
+        standing(dressing, tower, () => {
+          for (const [lx, lz] of [
+            [-0.3, -0.3],
+            [0.3, -0.3],
+            [-0.3, 0.3],
+            [0.3, 0.3],
+          ] as const)
+            dressing.lit.push(
+              part(
+                box(0.07, 1.2, 0.07),
+                WOOD_DARK,
+                tower.x + lx,
+                G + 0.6,
+                tower.z + lz,
+                grey,
+              ),
+            );
           dressing.lit.push(
             part(
-              box(0.07, 1.2, 0.07),
-              WOOD_DARK,
-              tower.x + lx,
-              G + 0.6,
-              tower.z + lz,
+              new CylinderGeometry(0.46, 0.46, 0.62, 10),
+              WOOD,
+              tower.x,
+              G + 1.5,
+              tower.z,
+              grey,
+            ),
+            part(
+              new ConeGeometry(0.52, 0.34, 10),
+              ROOF,
+              tower.x,
+              G + 1.98,
+              tower.z,
               grey,
             ),
           );
-        dressing.lit.push(
-          part(
-            new CylinderGeometry(0.46, 0.46, 0.62, 10),
-            WOOD,
-            tower.x,
-            G + 1.5,
-            tower.z,
-            grey,
-          ),
-          part(
-            new ConeGeometry(0.52, 0.34, 10),
-            ROOF,
-            tower.x,
-            G + 1.98,
-            tower.z,
-            grey,
-          ),
-        );
-      }
+        });
       const shed = spot(3100, 0.6);
       if (shed)
-        dressing.lit.push(
-          part(box(1.0, 0.6, 0.7), SHED, shed.x, G + 0.3, shed.z, grey),
-          part(box(1.12, 0.08, 0.82), ROOF, shed.x, G + 0.64, shed.z, grey),
+        standing(dressing, shed, () =>
+          dressing.lit.push(
+            part(box(1.0, 0.6, 0.7), SHED, shed.x, G + 0.3, shed.z, grey),
+            part(box(1.12, 0.08, 0.82), ROOF, shed.x, G + 0.64, shed.z, grey),
+          ),
         );
       const crates = spot(3200, 0.4);
       if (crates)
-        for (const [cx, cy, cz] of [
-          [-0.17, 0.15, 0],
-          [0.17, 0.15, 0.02],
-          [0, 0.45, 0.01],
-        ] as const)
-          dressing.lit.push(
-            part(
-              box(0.3, 0.3, 0.3),
-              CRATE,
-              crates.x + cx,
-              G + cy,
-              crates.z + cz,
-              grey,
-            ),
-          );
+        standing(dressing, crates, () => {
+          for (const [cx, cy, cz] of [
+            [-0.17, 0.15, 0],
+            [0.17, 0.15, 0.02],
+            [0, 0.45, 0.01],
+          ] as const)
+            dressing.lit.push(
+              part(
+                box(0.3, 0.3, 0.3),
+                CRATE,
+                crates.x + cx,
+                G + cy,
+                crates.z + cz,
+                grey,
+              ),
+            );
+        });
     }
     const trees = Math.round(island.radius * 0.7);
     for (let n = 0; n < trees; n++) {
       const tree = spot(3300 + n * 60, 0.5);
       if (!tree) continue;
       const size = 0.42 + 0.18 * islesHash(island.key, 3900 + n);
-      dressing.lit.push(
-        part(box(0.12, 0.5, 0.12), WOOD_DARK, tree.x, G + 0.25, tree.z, grey),
-        part(
-          new IcosahedronGeometry(size, 0),
-          TREES[n % TREES.length]!,
-          tree.x,
-          G + 0.5 + size * 0.8,
-          tree.z,
-          grey,
+      standing(dressing, tree, () =>
+        dressing.lit.push(
+          part(box(0.12, 0.5, 0.12), WOOD_DARK, tree.x, G + 0.25, tree.z, grey),
+          part(
+            new IcosahedronGeometry(size, 0),
+            TREES[n % TREES.length]!,
+            tree.x,
+            G + 0.5 + size * 0.8,
+            tree.z,
+            grey,
+          ),
         ),
       );
     }
@@ -425,6 +423,12 @@ export function islesDressing(
     );
     n++;
   }
+  // Everything else is one part: it moves by its own middle.
+  for (const geometry of [...dressing.lit, ...dressing.glow]) {
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox!;
+    islesAnchored([geometry], (min.x + max.x) / 2, (min.z + max.z) / 2);
+  }
   return dressing;
 }
 
@@ -450,10 +454,19 @@ function sailboat(
 ) {
   const sail = new ConeGeometry(0.55, 1.7, 3);
   sail.scale(0.25, 1, 1);
-  dressing.lit.push(
-    part(box(0.6, 0.32, 1.7), hull, x, 0.08, z, grey, turn),
-    part(box(0.5, 0.06, 1.45), WOOD, x, 0.26, z, grey, turn),
-    part(new CylinderGeometry(0.03, 0.03, 1.8, 5), "#d9d4cc", x, 1.15, z, grey),
-    part(sail, SAIL, x, 1.15, z, grey, turn),
+  standing(dressing, { x, z }, () =>
+    dressing.lit.push(
+      part(box(0.6, 0.32, 1.7), hull, x, 0.08, z, grey, turn),
+      part(box(0.5, 0.06, 1.45), WOOD, x, 0.26, z, grey, turn),
+      part(
+        new CylinderGeometry(0.03, 0.03, 1.8, 5),
+        "#d9d4cc",
+        x,
+        1.15,
+        z,
+        grey,
+      ),
+      part(sail, SAIL, x, 1.15, z, grey, turn),
+    ),
   );
 }

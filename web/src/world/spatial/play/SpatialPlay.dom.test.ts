@@ -122,6 +122,8 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
   let leaves: Leaf[] = [];
   let windowsOpen = 0;
   let choosing = false;
+  /** The open building, and what its Escape closes. */
+  let inside: PlayPorts["inside"] = null;
   let toasts: string[] = [];
   /** How a question's answer ends: at once, or as the test says. */
   let answering: (id: string) => Promise<void> | void = () => {};
@@ -144,6 +146,7 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
     office: office(leaves),
     windowsOpen,
     choosing,
+    inside,
     spots: () =>
       leaves.map((one, index) => ({
         ref: {
@@ -364,6 +367,32 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
       expect(card()?.getAttribute("aria-label")).toStartWith("atlas");
       await press("Escape");
       expect(card()?.getAttribute("aria-label")).toBe("Find");
+    });
+    test("an open building selected itself takes no step of its own; an agent selected in it does", async () => {
+      const building = { kind: "place" as const, key: "university" };
+      spatialSelection.set([building]);
+      inside = building;
+      await draw();
+      expect(card()?.getAttribute("aria-label")).toStartWith("university");
+      // The building's own layer takes this Escape, not the selection.
+      expect(closeTopLayer()).toBe(false);
+      expect(spatialSelection.get()).toEqual([building]);
+      // Closed, it is let go of with the same step.
+      inside = null;
+      await draw();
+      expect(spatialSelection.get()).toEqual([]);
+      expect(card()?.getAttribute("aria-label")).toBe("Find");
+      inside = building;
+      await draw();
+      await press("n");
+      expect(card()?.getAttribute("aria-label")).toStartWith("atlas");
+      await press("Escape");
+      expect(spatialSelection.get()).toEqual([]);
+      // An agent selected in it stays selected when the building closes.
+      await press("n");
+      inside = null;
+      await draw();
+      expect(spatialSelection.get()).toHaveLength(1);
     });
     test("Escape closes what opened over the selection first, and keeps it", async () => {
       await press("n");
