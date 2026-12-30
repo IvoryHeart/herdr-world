@@ -46,6 +46,7 @@ export function createServiceHttpHandlers(
       config.generatedAuthTokenPath &&
       authTokenPrintCommand(config.generatedAuthTokenPath),
     secureCookies: Boolean(config.tls),
+    publicOrigin: config.publicOrigin,
     signIns,
     clock: signIn.clock,
   });

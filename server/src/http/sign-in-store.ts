@@ -49,6 +49,19 @@ export type AuditEntry = {
   count?: number;
 };
 
+/**
+ * The devices of another session signing key, kept while that key is away.
+ * A stand-in key (a locked keychain) must not sign them out for good: when
+ * the key they belong to comes back, they come back. Their session tokens
+ * are signed by that key, so no other key ever accepts them.
+ */
+export type PausedDevices = {
+  secretId: string;
+  legacyBefore: number;
+  devices: DeviceRecord[];
+  tombstones: { tokenHash: string; expiresAt: number }[];
+};
+
 export type SignInState = {
   version: 1;
   /** Which session signing secret the devices belong to. */
@@ -68,6 +81,8 @@ export type SignInState = {
    */
   network: boolean;
   audit: AuditEntry[];
+  /** Devices of other signing keys, newest first, until they expire. */
+  paused: PausedDevices[];
 };
 
 /** Where the state lives; tests keep it in memory. */
@@ -174,6 +189,7 @@ export function parseSignInState(value: unknown): SignInState | null {
     password,
     network,
     audit,
+    paused,
   } = value;
   if (
     typeof secretId !== "string" ||
@@ -196,17 +212,39 @@ export function parseSignInState(value: unknown): SignInState | null {
     secretId,
     legacyBefore,
     devices: devices.map(parseDevice).filter((d) => d !== null),
-    tombstones: tombstones.filter(
-      (t): t is { tokenHash: string; expiresAt: number } =>
-        isRecord(t) &&
-        typeof t.tokenHash === "string" &&
-        HASH.test(t.tokenHash) &&
-        isTime(t.expiresAt),
-    ),
+    tombstones: parseTombstones(tombstones),
     password: parsedPassword,
     network: network === true,
     audit: audit.map(parseAudit).filter((a) => a !== null),
+    paused: (Array.isArray(paused) ? paused : []).flatMap((set) =>
+      isRecord(set) &&
+      typeof set.secretId === "string" &&
+      isTime(set.legacyBefore) &&
+      Array.isArray(set.devices) &&
+      Array.isArray(set.tombstones)
+        ? [
+            {
+              secretId: set.secretId,
+              legacyBefore: set.legacyBefore,
+              devices: set.devices.map(parseDevice).filter((d) => d !== null),
+              tombstones: parseTombstones(set.tombstones),
+            },
+          ]
+        : [],
+    ),
   };
+}
+
+function parseTombstones(
+  value: unknown[],
+): { tokenHash: string; expiresAt: number }[] {
+  return value.filter(
+    (t): t is { tokenHash: string; expiresAt: number } =>
+      isRecord(t) &&
+      typeof t.tokenHash === "string" &&
+      HASH.test(t.tokenHash) &&
+      isTime(t.expiresAt),
+  );
 }
 
 /** `sign-in.json` in the data folder, owner-only. */

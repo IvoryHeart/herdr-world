@@ -12,12 +12,18 @@
 
 - Sign-in (#1895, change `world-easy-sign-in`): `server/src/http/sign-in.ts`
   (one-time links, pairing codes, device records, chosen password, audit),
-  `server/src/http/sign-in-store.ts` (owner-only `sign-in.json`),
+  `server/src/http/sign-in-store.ts` (owner-only `sign-in.json`; devices of
+  another session key wait in `paused` and return when that key does, so a
+  stand-in key while the keychain is locked signs nobody out for good),
   `server/src/http/sign-in-http.ts` (`/api/sign-in/*` for signed-in browsers,
-  `/api/sign-in/cli` for `herdr-world open`/`pair`),
-  `server/src/http/sign-in-page.ts` (the sign-in page; the PIN page stays in
-  `auth.ts`), `server/src/http/auth.ts` (`/api/login/link`, `/api/login/code`,
-  device admission, `sessionLive` for open sockets),
+  `/api/sign-in/cli` for `herdr-world open`/`pair`; `startupBrowserUrl`, the
+  one-time link `--open` opens),
+  `server/src/http/sign-in-page.ts` (the sign-in page; with
+  `HERDR_WORLD_PIN` it asks for the PIN first, code and password one tap away;
+  page script tests in `sign-in-page.test.ts`), `server/src/http/auth.ts`
+  (`/api/login/link`, `/api/login/code`, device admission, `sessionLive` for
+  open sockets; Secure cookies under native TLS or the host of an `https://`
+  public origin),
   `server/src/service/listener.ts` (login routes pass admission first; `/ws`
   and IDE sockets re-check their session on each message and close with 4001,
   or 4003 when the browser's own session was renewed),
@@ -25,8 +31,10 @@
   scheduler), `server/src/service/network-listeners.ts` (the network switch's
   extra listeners and `createNetworkAccess`, its World setting),
   `shared/networkAccess.ts` (the `networkAccess` setting key and the published
-  `network_access` shape), `server/src/cli/sign-in.ts`, and in the browser
-  `web/src/signIn.ts`, `web/src/components/AddDevice.tsx`,
+  `network_access` shape), `server/src/cli/sign-in.ts` (`pair` names the host
+  setting when no switch is offered), and in the browser
+  `web/src/signIn.ts`, `web/src/components/AddDevice.tsx` (turning the switch
+  off from a network page asks first),
   `web/src/world/networkAccessControl.ts` (switch state from the replica,
   written through `setNetworkAccessThroughWorld` in
   `web/src/world/worldCommands.ts`) and

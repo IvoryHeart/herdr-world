@@ -1057,7 +1057,10 @@ HERDR_WORLD_PUBLIC_ORIGIN=https://world.example herdr-world
 ```
 
 The proxy must forward `Host: world.example`; World accepts only that configured origin
-in addition to its loopback authority. The listener, proxy authentication, firewall/VPN,
+in addition to its loopback authority. With an `https://` origin, sign-in cookies for
+requests under that Host are Secure. Behind a proxy every client reaches World from the
+proxy's address, so wrong 6-digit codes from one person can pause codes for everyone for
+five minutes; QR links and `herdr-world open` keep working. The listener, proxy authentication, firewall/VPN,
 and TLS remain the broader access boundary. Read [SECURITY.md](../SECURITY.md) before
 exposing the listener beyond loopback.
 

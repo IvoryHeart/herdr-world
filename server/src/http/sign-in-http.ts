@@ -32,6 +32,19 @@ export function oneTimeLink(origin: string, secret: string): string {
   return `${origin}/login#k=${secret}`;
 }
 
+/**
+ * What `--open` (or OPEN_BROWSER=1) opens at start: with sign-in required,
+ * a one-time link like `herdr-world open` prints, never the recovery key in
+ * the address.
+ */
+export function startupBrowserUrl(
+  config: Pick<ServerConfig, "authRequired">,
+  url: string,
+  openLink: () => string,
+): string {
+  return config.authRequired ? oneTimeLink(url, openLink()) : url;
+}
+
 function originIsLoopback(origin: string): boolean {
   const host = new URL(origin).hostname.replace(/^\[|\]$/g, "");
   return host === "localhost" || isLoopbackAddress(host);
@@ -90,6 +103,10 @@ export function createSignInHttp(deps: {
       }),
       // For another browser on this computer when nothing else can reach it.
       local: browserUrlFor("127.0.0.1", port, Boolean(config.tls)),
+      // Whether Add a device offers "Let devices on my network connect";
+      // without it, the host setting decides who can reach World.
+      network_switch: Boolean(deps.network?.offered),
+      host: config.host,
     };
   }
 

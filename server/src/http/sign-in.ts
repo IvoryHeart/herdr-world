@@ -10,6 +10,7 @@ import type { Clock } from "../service/clock";
 import {
   type AuditEntry,
   type DeviceRecord,
+  type PausedDevices,
   parseSignInState,
   type SignInHow,
   type SignInState,
@@ -48,6 +49,8 @@ const MAX_LINKS = 8;
 const MAX_DEVICES = 64;
 const MAX_TOMBSTONES = 256;
 const MAX_AUDIT = 200;
+/** Signing secrets whose devices wait for it to come back. */
+const MAX_PAUSED = 4;
 /** Identical refusals from one address within this join one entry. */
 const AUDIT_COALESCE_MS = 10 * 60_000;
 /** Last-seen times reach the store at most this often per device. */
@@ -142,6 +145,12 @@ function globalLimit(now: () => number, perMinute: number) {
   };
 }
 
+const pausedSize = (sets: PausedDevices[]) =>
+  sets.reduce(
+    (size, set) => size + 1 + set.devices.length + set.tombstones.length,
+    0,
+  );
+
 export function createSignIns(deps: {
   clock: Pick<Clock, "now">;
   storage: SignInStorage;
@@ -174,12 +183,30 @@ export function createSignIns(deps: {
 
   /**
    * The stored state, started fresh when missing. Devices of another signing
-   * secret are signed out: a changed password or token rotates the secret.
+   * secret cannot sign in under this one, since their tokens are signed by
+   * theirs: a changed password or token rotates the secret. They are kept
+   * paused, not dropped, so a stand-in secret (a keychain locked at start)
+   * signs nobody out for good; when their secret comes back, so do they.
    */
   function load(): SignInState {
     const raw = deps.storage.read();
     const stored = parseSignInState(raw);
-    if (stored && stored.secretId === deps.secretId) return stored;
+    if (stored && stored.secretId === deps.secretId) {
+      stored.paused = livePaused(stored.paused);
+      return stored;
+    }
+    const away: PausedDevices[] = stored
+      ? [
+          {
+            secretId: stored.secretId,
+            legacyBefore: stored.legacyBefore,
+            devices: stored.devices,
+            tombstones: stored.tombstones,
+          },
+          ...stored.paused,
+        ]
+      : [];
+    const back = away.find((set) => set.secretId === deps.secretId);
     const fresh: SignInState = {
       version: 1,
       secretId: deps.secretId,
@@ -187,19 +214,39 @@ export function createSignIns(deps: {
       // the file was unreadable or the secret changed, none are trusted.
       // Whole seconds, as session tokens count: one signed later never
       // counts as earlier.
-      legacyBefore: raw === undefined ? Math.floor(now() / 1000) * 1000 : 0,
-      devices: [],
-      tombstones: [],
+      legacyBefore:
+        back?.legacyBefore ??
+        (raw === undefined ? Math.floor(now() / 1000) * 1000 : 0),
+      devices: back?.devices ?? [],
+      tombstones: back?.tombstones ?? [],
       password: stored?.password ?? null,
       network: stored?.network ?? false,
       audit: stored?.audit ?? [],
+      paused: livePaused(away.filter((set) => set !== back)),
     };
     if (stored?.devices.length)
       audit(fresh, { event: "signed-out", reason: "credentials" });
     else if (raw !== undefined && !stored)
       audit(fresh, { event: "signed-out", reason: "unreadable" });
+    if (back?.devices.some((device) => !expired(device)))
+      audit(fresh, { event: "changed", reason: "devices-back" });
     deps.storage.write(fresh);
     return fresh;
+  }
+
+  /**
+   * Paused sets that can still sign anyone in, newest first: expired and
+   * idle devices leave, a set with no device left goes, and a few remain.
+   */
+  function livePaused(sets: PausedDevices[]): PausedDevices[] {
+    return sets
+      .map((set) => ({
+        ...set,
+        devices: set.devices.filter((device) => !expired(device)),
+        tombstones: set.tombstones.filter((t) => t.expiresAt > now()),
+      }))
+      .filter((set) => set.devices.length > 0)
+      .slice(0, MAX_PAUSED);
   }
 
   function save() {
@@ -264,6 +311,20 @@ export function createSignIns(deps: {
     tombstones.clear();
   }
 
+  /**
+   * Every device is signed out: the devices of a signing secret that is
+   * away too, so they never come back.
+   */
+  function endPaused(reason: string) {
+    if (state.paused.length)
+      audit(state, {
+        event: "signed-out",
+        device: "Devices of an earlier signing key",
+        reason,
+      });
+    state.paused = [];
+  }
+
   function expired(device: DeviceRecord): string | null {
     if (device.expiresAt <= now()) return "expired";
     if (now() - device.lastSeenAt > DEVICE_IDLE_MS) return "idle";
@@ -284,6 +345,11 @@ export function createSignIns(deps: {
         tombstones.delete(hash);
         changed = true;
       }
+    const paused = livePaused(state.paused);
+    if (pausedSize(paused) !== pausedSize(state.paused)) {
+      state.paused = paused;
+      changed = true;
+    }
     if (state.legacyBefore && now() - state.legacyBefore > 31 * 86_400_000) {
       // Every session signed before the list has expired by now.
       endAdoption();
@@ -531,7 +597,10 @@ export function createSignIns(deps: {
               ? "self"
               : "removed",
         );
-      if (id === "all") endAdoption();
+      if (id === "all") {
+        endAdoption();
+        endPaused("all");
+      }
       if (out.length || id === "all") save();
       return out.length;
     },
@@ -585,6 +654,7 @@ export function createSignIns(deps: {
       for (const device of [...byHash.values()])
         signOut(device, "password", device === asking);
       endAdoption();
+      endPaused("password");
       audit(state, {
         event: "changed",
         reason: hash ? "password-set" : "password-removed",

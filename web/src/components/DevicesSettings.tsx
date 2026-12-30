@@ -26,6 +26,16 @@ const day = (at: number) =>
     year: "numeric",
   });
 
+/** A history entry's day and time, so a refusal can be placed. */
+const dayAndTime = (at: number) =>
+  new Date(at).toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
 /** A history entry in plain words. */
 function said(entry: SignInEvent): string {
   const who = entry.device ?? "A device";
@@ -45,6 +55,8 @@ function said(entry: SignInEvent): string {
           "password-removed": "Password removed; every device signed out",
           "network-on": "Devices on the network may connect",
           "network-off": "Only this computer may connect",
+          "devices-back":
+            "World's earlier signing key is back; its devices are signed in again",
         }[entry.reason] ?? entry.reason
       );
   }
@@ -269,7 +281,7 @@ export function DevicesSettings({
           <ul>
             {history.map((entry, index) => (
               <li key={`${entry.at}-${index}`}>
-                <span className="sign-in-muted">{day(entry.at)}</span>{" "}
+                <span className="sign-in-muted">{dayAndTime(entry.at)}</span>{" "}
                 {said(entry)}
               </li>
             ))}

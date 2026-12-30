@@ -25,6 +25,9 @@ type Pairing = {
   code: string;
   expires_in: number;
   addresses: { origin: string; link: string }[];
+  /** Absent from an older World, which always offered the switch. */
+  network_switch?: boolean;
+  host?: string;
 };
 type PairingState = { state: "waiting" | "used" | "expired"; device?: string };
 
@@ -213,9 +216,14 @@ export async function runPair(
   if (!target) {
     context.log("Other devices can't reach World yet: it answers only here.");
     context.log("");
-    context.log(
-      "In World, open Add a device and turn on Let devices on my network connect.",
-    );
+    if (pairing.network_switch === false)
+      context.log(
+        `World listens only on ${pairing.host ?? "this computer"}, as its host setting (--host or HOST) says. To let devices on your network connect, start World with --host 0.0.0.0, or reach it through a proxy such as Tailscale Serve and run herdr-world pair --address <its name>.`,
+      );
+    else
+      context.log(
+        "In World, open Add a device and turn on Let devices on my network connect.",
+      );
     context.log("");
     context.log(
       `For another browser on this computer, type the code ${spaced(pairing.code)}. ${ONCE}`,
