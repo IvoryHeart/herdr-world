@@ -10,6 +10,7 @@ import { townLookFor } from "../web/src/world/town/townSprites";
 import { townLookOf } from "../web/src/world/agentProfiles";
 import { TERMINAL_COLOR_HEX } from "../web/src/world/terminalColor";
 import { LIST, listing } from "./herdr-app/files";
+import { filesIn, PANEL, panelFiles } from "./herdr-app/panel";
 
 /**
  * World's view for the Herdr desktop app (`herdr/herdr-world`): one mod, a
@@ -170,9 +171,16 @@ const app = {
   }[],
   cores: "{}",
   visible: true,
+  /** The terminals in the person's own tabs. */
+  tabs: [] as string[],
+  /** The windows over the layout: what each holds, by its id. */
+  windows: new Map<string, any>(),
+  shared: {} as Record<string, unknown>,
+  zoom: 1,
   theme: { surface: "#1a1d21", foreground: "#f4f5f6", muted: "#a0a4aa" },
   typed: "",
 };
+let windowsOpened = 0;
 mock.module("gpui-kit", () => ({
   View: class {},
   div: element,
@@ -246,6 +254,18 @@ mock.module("herdr", () => ({
     return app.terminals;
   },
   theme: () => app.theme,
+  settings: () => ({ zoom: app.zoom }),
+  panes: () => app.tabs.map((terminal) => ({ terminal })),
+  openOverlay: (spec: any) => {
+    const id = `window-${++windowsOpened}`;
+    app.windows.set(id, spec);
+    return id;
+  },
+  closeOverlay: (id: string) => app.windows.delete(id),
+  shared: (key: string) => app.shared[key],
+  setShared: (key: string, value: unknown) => {
+    app.shared[key] = value;
+  },
   window: () => ({ visible: app.visible }),
 }));
 
@@ -262,6 +282,7 @@ const books = await load("library-model.js");
 const crates = await load("warehouse-model.js");
 const feeds = await load("feeds.js");
 const { NEEDS_WORLD, site } = await load("world.js");
+const { Measured } = await load("kit.js");
 const { skyNow, perHost, streets } = await load("town.js");
 const { default: World } = await load("main.js");
 
@@ -309,6 +330,7 @@ async function block(role: string, more: object = {}) {
     click,
     opened,
     tick,
+    close: () => view.close(),
     /** How often it asked to be drawn again. */
     asked: () => asked,
     text: () => words(draw()).join("\n"),
@@ -330,6 +352,10 @@ function fresh(place: string, exec: typeof app.exec) {
   app.machines = [{ name: null, layout: "ready" }];
   app.cores = "{}";
   app.typed = "";
+  app.tabs = [];
+  app.windows.clear();
+  app.shared = {};
+  app.zoom = 1;
   site.found = null;
   now = NOW;
   feeds.setExample(false);
@@ -1939,7 +1965,7 @@ test("every text of every building can be read", async () => {
   fresh("town", async () => said({}));
   feeds.setExample(true);
   const seen: Record<string, string[]> = {};
-  for (const place of [...PLACES, "sign"]) {
+  for (const place of [...PLACES, "sign", "panel"]) {
     feeds.show(place);
     const one = await block(place);
     seen[place] = faint(one.draw());
@@ -2022,4 +2048,132 @@ test("its pictures are Town's, and World's installer has every file", async () =
   expect(drawn.stderr.toString()).toBe("");
   expect(drawn.exitCode).toBe(0);
   expect(readFileSync(LIST, "utf8")).toBe(listing());
+});
+
+/** A window with the person's own layout, and World's panel in it. */
+async function ownWindow(exec: typeof app.exec, more: object = {}) {
+  fresh("town", exec);
+  app.layout = {
+    id: "root",
+    type: "row",
+    children: [
+      { id: "main", type: "block", content: { tab: "active" } },
+      // Names World's layout uses too, on blocks that are the person's.
+      { id: "sign", type: "block", content: { mod: "clock" } },
+      { id: "desks", type: "row", children: [] },
+      { id: "buildings", type: "stack", active: "notes", children: [] },
+    ],
+  };
+  const before = structuredClone(app.layout);
+  const panel = await block("none", more);
+  return {
+    panel,
+    untouched: () => {
+      expect(app.layout).toEqual(before);
+      expect(app.ran.map(([name]) => name)).not.toContain("layout.set");
+    },
+  };
+}
+
+test("a place knows its width at any zoom of the app", () => {
+  fresh("town", async () => said({}));
+  const place = new Measured();
+  let tell: any;
+  place.measured({ on_size_change: (told: any) => (tell = told) });
+  tell({ width: 1300, height: 900 }, { notify() {} });
+  expect(place.width).toBe(1300);
+  // Zoomed after it was told: the app does not tell the same size again.
+  app.zoom = 2.6;
+  expect(place.width).toBe(500);
+});
+
+test("the panel shows every building in a window of the person's own", async () => {
+  const asked: string[] = [];
+  const { panel, untouched } = await ownWindow(async (_program, args) => {
+    asked.push(args[0]!);
+    return args[0] === "ls"
+      ? ls()
+      : said({ ok: true, ...demoReply(args, now) });
+  });
+  // The Office first, with World's counts over it.
+  expect(panel.text()).toContain("7 agents");
+  // Nothing is read for a building nobody opened.
+  expect(asked).not.toContain("pulls");
+  for (const place of PLACES) {
+    await panel.click(`go-${place}`);
+    await panel.tick();
+    expect(panel.text()).not.toContain("Opening World");
+  }
+  expect(asked).toContain("pulls");
+  // A building of the Town goes in, inside the panel.
+  await panel.click("go-town");
+  await panel.click("lot-post");
+  expect(panel.text()).toContain("POST OFFICE");
+  untouched();
+  const other = await ownWindow(async () => ls(), { place: "post" });
+  expect(other.panel.text()).toContain("POST OFFICE");
+});
+
+test("outside World's layout an agent opens in its own tab, else in one window", async () => {
+  const { panel, untouched } = await ownWindow(async (_program, args) => {
+    if (args[0] === "open") return said(opens(args));
+    return said({ ok: true, result: mixed() });
+  });
+  await panel.click("go-post");
+  app.terminals = [{ address: "d2" }];
+  app.tabs = ["d2"];
+  await panel.click('letter-["demo","d2"]');
+  expect(app.ran.at(-1)).toEqual(["pane.focus", { terminal: "d2" }]);
+  expect(app.windows.size).toBe(0);
+
+  app.tabs = [];
+  await panel.click('letter-["demo","d2"]');
+  const [[id, held]] = [...app.windows] as [string, any][];
+  expect(held.layout.children[1].content).toEqual({ terminal: "d2" });
+  // Its plate closes the window and leaves the agent's terminal alone.
+  const plate = await block("plate", { terminal: "d2", overlay: id });
+  await plate.click("close");
+  expect(app.windows.size).toBe(0);
+  await plate.close();
+  expect(app.hc).toEqual([]);
+
+  // An agent of the Herdr TUI: a helper, which ends with its window.
+  await panel.click('letter-["demo-studio","s1"]');
+  const [[second, shown]] = [...app.windows] as [string, any][];
+  const { terminal } = shown.layout.children[1].content;
+  expect(app.terminals.map((one) => one.address)).toContain(terminal);
+  const viewer = await block("plate", { terminal, overlay: second });
+  app.windows.delete(second!);
+  await viewer.close();
+  expect(app.hc.at(-1)).toEqual(["kill", terminal]);
+  untouched();
+});
+
+test("the World chosen from a panel is the window's, and no layout's", async () => {
+  const { panel, untouched } = await ownWindow(async (_program, args) =>
+    args[0] === "ls" ? ls() : said("0.4.1"),
+  );
+  app.machines.push({ name: "studio", layout: "ready" });
+  expect(panel.text()).toContain("on this computer");
+  await panel.click("which");
+  expect(panel.text()).toContain("on studio");
+  expect(Object.values(app.shared)).toEqual(["studio"]);
+  untouched();
+});
+
+test("the mod for other windows is the layout's, but for its name and place", () => {
+  // `bun run herdr-app:build` writes it.
+  expect(filesIn(PANEL)).toEqual(panelFiles());
+  const text = Object.entries(filesIn(PANEL));
+  // A mod may use only its own folder's pictures.
+  expect(text.filter(([, one]) => one.includes("mods/world/"))).toEqual([]);
+  const folder = join(PANEL, "../..");
+  expect(readdirSync(folder).sort()).toEqual([
+    "RECIPE.md",
+    "mods",
+    "preview.png",
+  ]);
+  expect(readFileSync(join(folder, "RECIPE.md"), "utf8")).toContain(
+    `Herdr World ${NEEDS_WORLD}`,
+  );
 });

@@ -1,0 +1,22 @@
+{
+  "place": "right",
+  "size": 400,
+  "overlay": {
+    "width": 1200,
+    "height": 760
+  },
+  "palette": [
+    {
+      "title": "Herdr World",
+      "command": "tab.new",
+      "args": {
+        "name": "World",
+        "mod": "world-panel",
+        "props": {
+          "place": "town"
+        }
+      },
+      "words": "town office agents waiting pull requests limits"
+    }
+  ]
+}

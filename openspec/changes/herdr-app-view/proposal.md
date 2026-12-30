@@ -10,6 +10,9 @@ low. World can be a window of that app, as it is a page of the browser.
   office, Warehouse, Shipyard, Library, University, Observatory, Apartments and
   City hall) in the Herdr app, with desks that open as live terminals. It
   is one of World's views and only displays World.
+- **A panel for any window**: the same places in one block, listed as a mod in Herdr's
+  gallery. It is the view's own files under another name, and never changes the
+  person's layout.
 - **World installs it**: `herdr-world integration install herdr-app`, with
   `uninstall`, `status` and `sync` beside the harness integrations, and `export`,
   which prints an installer for a computer without World.

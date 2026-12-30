@@ -4,13 +4,13 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, window } from "herdr";
 import { C } from "./colours.js";
-import { clearEnded, goTo } from "./desks.js";
+import { clearEnded } from "./desks.js";
 import { LS, readCores, town } from "./facts.js";
 import { changed, pull, showing, state } from "./feeds.js";
-import { art, pixel } from "./kit.js";
+import { Measured, art, pixel } from "./kit.js";
 import { nextWorld, openInWorld, otherWorlds, site } from "./world.js";
 
-const PLACES = [
+export const PLACES = [
   ["town", "Town"],
   ["office", "Office"],
   ["post", "Post office"],
@@ -25,9 +25,8 @@ const PLACES = [
 /** Below this the counts lose their words, and then the tabs scroll. */
 const WIDE = 1500;
 
-export class Sign {
+export class Sign extends Measured {
   always = true;
-  width = 1200;
 
   feeds() {
     return [LS];
@@ -38,13 +37,16 @@ export class Sign {
     clearEnded();
   }
 
+  /** The building on show. */
+  shown() {
+    return showing();
+  }
+
   render() {
-    const view = town();
-    const wide = this.width >= WIDE;
     const frame = window();
     // macOS draws its window buttons over the sign's left end.
     const lights = frame?.platform === "macos" && !frame.fullscreen;
-    return h_flex()
+    return this.measured(h_flex())
       .size_full()
       .pl(lights ? 82 : 14)
       .pr(14)
@@ -53,59 +55,10 @@ export class Sign {
       .bg(C.woodDark)
       .border_b(3)
       .border_color(C.outline)
-      .on_size_change((size, cx) => {
-        if (Math.abs(size.width - this.width) < 20) return;
-        this.width = size.width;
-        cx.notify();
-      })
-      .child(svg(art("mark")).size(24).flex_none().text_color(C.gold))
-      .child(
-        h_flex()
-          .id("places")
-          .flex_1()
-          .min_w(0)
-          .gap(4)
-          .overflow_x_scroll()
-          .children(PLACES.map(([id, label]) => this.tab(id, label))),
-      )
-      .when(Boolean(view), (el) =>
-        el
-          .child(
-            this.count("b-blocked", view.needsYou, wide && "for you", "post"),
-          )
-          .child(
-            this.count("b-typing1", view.working, wide && "working", "office"),
-          )
-          .child(
-            this.count("b-done", view.finished, wide && "finished", "post"),
-          ),
-      )
-      .when(Boolean(!state.example && site.found && otherWorlds()), (el) =>
-        el.child(
-          this.small(
-            "which",
-            site.found.on ? `on ${site.found.on}` : "on this computer",
-            "The computer this World runs on. Click for the next one that has World.",
-            (cx) =>
-              cx.spawn(async (cx) => {
-                if (!(await nextWorld())) return;
-                changed();
-                pull(cx, [LS], true);
-                cx.notify();
-              }),
-          ),
-        ),
-      )
-      .when(Boolean(!state.example && site.found), (el) =>
-        el.child(
-          this.small(
-            "browser",
-            wide ? "Open in browser" : "Browser",
-            "Open World's Town in your browser",
-            (cx) => openInWorld(["view", "town"], cx),
-          ),
-        ),
-      )
+      .child(this.mark())
+      .child(this.tabs())
+      .children(this.counts())
+      .children(this.ways())
       .when(Boolean(frame?.buttons), (el) =>
         el
           .child(
@@ -122,8 +75,59 @@ export class Sign {
       );
   }
 
+  mark() {
+    return svg(art("mark")).size(24).flex_none().text_color(C.gold);
+  }
+
+  tabs() {
+    return h_flex()
+      .id("places")
+      .flex_1()
+      .min_w(0)
+      .gap(4)
+      .overflow_x_scroll()
+      .children(PLACES.map(([id, label]) => this.tab(id, label)));
+  }
+
+  /** World's own counts, once it has said them. */
+  counts() {
+    const view = town();
+    if (!view) return [];
+    const wide = this.width >= WIDE;
+    return [
+      this.count("b-blocked", view.needsYou, wide && "for you", "post"),
+      this.count("b-typing1", view.working, wide && "working", "office"),
+      this.count("b-done", view.finished, wide && "finished", "post"),
+    ];
+  }
+
+  /** The ways out: to another computer's World, and to the browser. */
+  ways() {
+    if (state.example || !site.found) return [];
+    const browser = this.small(
+      "browser",
+      this.width >= WIDE ? "Open in browser" : "Browser",
+      "Open World's Town in your browser",
+      (cx) => openInWorld(["view", "town"], cx),
+    );
+    if (!otherWorlds()) return [browser];
+    const which = this.small(
+      "which",
+      site.found.on ? `on ${site.found.on}` : "on this computer",
+      "The computer this World runs on. Click for the next one that has World.",
+      (cx) =>
+        cx.spawn(async (cx) => {
+          if (!(await nextWorld())) return;
+          changed();
+          pull(cx, [LS], true);
+          cx.notify();
+        }),
+    );
+    return [which, browser];
+  }
+
   tab(id, label) {
-    const on = showing() === id;
+    const on = this.shown() === id;
     return h_flex()
       .id(`go-${id}`)
       .flex_none()
@@ -140,7 +144,7 @@ export class Sign {
       .font_semibold()
       .when(!on, (el) => el.hover((s) => s.bg(C.woodLight)))
       .on_click((_event, cx) => {
-        goTo(id);
+        this.go(id);
         cx.notify();
       })
       .child(label);
@@ -164,7 +168,7 @@ export class Sign {
       .hover((s) => s.bg(C.wood))
       .tooltip(`${number} ${names[icon]}`)
       .on_click((_event, cx) => {
-        goTo(place);
+        this.go(place);
         cx.notify();
       })
       .child(pixel(icon, 13, 14, 1.5))

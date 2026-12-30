@@ -5,9 +5,8 @@ import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
 import { C, plural, span } from "./colours.js";
-import { goTo } from "./desks.js";
 import { feed, got, state } from "./feeds.js";
-import { art, dot, floor, hall, quiet } from "./kit.js";
+import { Measured, NARROW, art, dot, floor, hall, quiet } from "./kit.js";
 import {
   catalogReply,
   instances,
@@ -73,7 +72,7 @@ export const shipOf = (ship) =>
     .w(68)
     .h(52);
 
-export class Shipyard {
+export class Shipyard extends Measured {
   feeds() {
     return [SHIPYARD, PULLS, ...lanes()];
   }
@@ -99,7 +98,7 @@ export class Shipyard {
           ...all.filter(calm).map((one) => one.repo),
           ...unreleased(yard),
         ];
-        return floor("harbour", [
+        const quay = floor("harbour", [
           unread(yard) ? quiet(unread(yard)) : null,
           yard.repositories.length || unread(yard)
             ? null
@@ -118,16 +117,17 @@ export class Shipyard {
           empty.length ? quiet(`No release yet: ${named(empty)}`) : null,
           running.length ? this.dock(running) : null,
         ]);
+        return this.measured(div().size_full()).child(quay);
       },
     );
   }
 
   /** A repository's pier: its board, then its releases, the newest first. */
   pier(one) {
-    return h_flex()
+    const box = this.width < NARROW ? v_flex() : h_flex().items_stretch();
+    return box
       .flex_none()
       .w_full()
-      .items_stretch()
       .rounded(3)
       .overflow_hidden()
       .border(3)
@@ -177,12 +177,12 @@ export class Shipyard {
     return v_flex()
       .id(`pier-${one.repo}`)
       .flex_none()
-      .w(290)
       .px(14)
       .py(10)
       .gap(5)
       .bg("#6e4a2e")
-      .border_r(3)
+      .when(this.width < NARROW, (el) => el.w_full().border_b(3))
+      .when(this.width >= NARROW, (el) => el.w(290).border_r(3))
       .border_color(C.outline)
       .child(
         div()
@@ -225,7 +225,7 @@ export class Shipyard {
               .hover((s) => s.text_color(C.gold))
               .tooltip("See them in the Warehouse")
               .on_click((_event, cx) => {
-                goTo("warehouse");
+                this.go("warehouse");
                 cx.notify();
               })
               .child(

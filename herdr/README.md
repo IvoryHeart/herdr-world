@@ -10,7 +10,15 @@ is built.
 
 It is a separate thing from the Herdr TUI plugin (`herdr-plugin.toml`).
 
-## Add it
+There are two ways to have it, both in Herdr's gallery:
+
+- [`herdr-world/`](herdr-world/RECIPE.md) is a **layout**: a whole window drawn as the
+  town. World installs it, as below.
+- [`herdr-world-panel/`](herdr-world-panel/RECIPE.md) is a **mod**: one block with the
+  same places, for a window you already have. Ask an agent to add it from that
+  folder.
+
+## Add the layout
 
 1. [Install World](../README.md#quick-start), and open the Herdr app once.
 2. Run:
@@ -57,9 +65,12 @@ view says so.
 - `herdr-app check <mod folder>` is the app's own check. It writes type files into
   the folder it checks, so check a copy: set `HERDR_APP_HOME` to a scratch folder
   and run `herdr-world integration install herdr-app` with it.
-- Keep `RECIPE.md` in step with the files.
-- `bun scripts/herdr-app/preview.ts` draws `preview.png`, the picture in Herdr's
-  gallery, from the layout itself. Run it after changing how a building looks. It
+- `herdr-world-panel/mods/` is written by the same command from the layout's mod: never
+  edit it by hand. Only its name and its place in a window differ, and the test fails
+  when anything else does.
+- Keep both `RECIPE.md` files in step with the files.
+- `bun scripts/herdr-app/preview.ts` draws the layout's `preview.png`, its picture in
+  Herdr's gallery, from the layout itself; with `panel`, the mod's. Run it after changing how a building looks. It
   needs Linux with the Herdr app, `hc`, `Xvfb` and ImageMagick, and runs an app of
   its own on a screen of its own: your window, terminals and World are left alone.
   The picture shows made-up work only: never a real host, path, project or agent

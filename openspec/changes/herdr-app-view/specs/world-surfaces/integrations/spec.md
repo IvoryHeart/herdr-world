@@ -84,6 +84,40 @@ World SHALL ship a view for the Herdr desktop app that shows World's town, Offic
 - **WHEN** World counts a question asked from a terminal with no recognised agent, or one it placed on no terminal
 - **THEN** the view shows a letter for every blocked agent and every question World counts, each with its age, marks the asking terminal, counts it on its building, and opens a question placed on no terminal at that question in World
 
+### Requirement: Herdr app panel
+
+World SHALL offer the places of the Herdr app view as one block for a window with the person's own layout, as a mod with a name of its own. It SHALL be the view's own files, differing only in that name and in where the block first stands, and every rule of the Herdr app view about World's facts SHALL hold for it. It SHALL never change the person's layout.
+
+#### Scenario: Go from place to place
+
+- **WHEN** the person presses a building in the panel's bar, a building in its Town or one of its counts
+- **THEN** that place shows inside the panel, and only it and World's counts are read
+
+#### Scenario: Open an agent that has a tab
+
+- **WHEN** the person clicks an agent whose terminal is in one of the window's tabs
+- **THEN** that tab comes up with the keyboard, and no second view of the terminal opens
+
+#### Scenario: Open an agent that has none
+
+- **WHEN** the person clicks an agent whose terminal is in no tab
+- **THEN** it opens live in one window over the layout, in place of the one before it, and closing that window leaves the agent running and no helper behind
+
+#### Scenario: The layout has blocks with the view's names
+
+- **WHEN** the person's layout has blocks named as World's layout names its own
+- **THEN** the panel leaves them as they are
+
+#### Scenario: A narrow block, at any zoom
+
+- **WHEN** the panel is 400 pixels wide, whatever the app's zoom
+- **THEN** every place fits that width, with what stood side by side on top of each other
+
+#### Scenario: Files that differ
+
+- **WHEN** a file of the panel differs from the view's other than in the name and first place
+- **THEN** the repository's tests fail
+
 ### Requirement: Herdr app view on another computer
 
 The view SHALL use World on this computer when it is there, and otherwise on a machine this Herdr is connected to, by running World's command line over Herdr's own connection. World SHALL open no port and issue no token for it, and the view SHALL store no login. The person's choice of computer SHALL be kept and never replaced by another.
