@@ -178,6 +178,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       movePlace: () => undefined,
       settlePlace: () => undefined,
       settleGround: () => undefined,
+      seeOnGround: () => undefined,
       setCampuses: () => undefined,
       makeRoom: () => undefined,
     };

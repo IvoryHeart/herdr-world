@@ -42,6 +42,9 @@ export const islesElevation = (aspect: number) =>
 const PLACE_ELEVATION = 0.42;
 /** @internal A building opens no smaller than this on screen, in pixels a metre. */
 export const ISLES_READABLE = 47;
+/** The camera's distance at that size, on a screen `height` pixels high. */
+export const islesReadableDistance = (height: number) =>
+  height / (ISLES_READABLE * 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2)));
 /** How close the camera may come while a place is open. */
 export const ISLES_PLACE_MIN = 2.5;
 
@@ -146,7 +149,7 @@ export function islesCampusPose(
   const names =
     (CAMPUS_HEADROOM * (cos + above * sin)) / Math.max(0.05, sin - above * cos);
   const distance = Math.min(
-    1 / (ISLES_READABLE * k),
+    islesReadableDistance(screen.h),
     Math.max(
       MIN_DISTANCE,
       (ground.d + names) / (before + behind),

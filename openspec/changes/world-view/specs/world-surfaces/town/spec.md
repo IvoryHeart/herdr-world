@@ -537,7 +537,8 @@ exactly.
 #### Scenario: Find an agent in its room
 
 - **WHEN** Next, a search or the keyboard's list goes to an agent at its desk
-- **THEN** its room opens, or stays open and framed as it is, and any other open building closes
+- **THEN** its room opens, or stays open, and any other open building closes
+- **AND** the camera stays where it is while the agent is in sight and readable, and otherwise frames the room again, or the agent's desk where the room is larger than the screen
 
 #### Scenario: Leave an open room by the list
 

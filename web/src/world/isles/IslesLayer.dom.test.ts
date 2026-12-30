@@ -211,6 +211,11 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         this.ground = framed;
         this.settlePlace({ x, y: 0, z, w, h: d });
       },
+      /** Spots of the open room the camera was asked to show. */
+      seen: [] as string[],
+      seeOnGround({ x, z }: { x: number; z: number }) {
+        this.seen.push(`${x.toFixed(2)},${z.toFixed(2)}`);
+      },
       settlePlace(rect: IslesRect | null) {
         if (!rect) this.ground = "";
         frame = rect;
@@ -1360,6 +1365,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     const other = agents.find((agent) => agent.roomKey !== first.roomKey)!;
     const find = async (query: string, agent: typeof first) => {
       flights.length = 0;
+      view.stage.raw.seen.length = 0;
       await act(async () =>
         worldFinder.choose("world", query, {
           kind: "agent",
@@ -1373,6 +1379,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     };
     const list = async (agent: typeof first) => {
       flights.length = 0;
+      view.stage.raw.seen.length = 0;
       await act(async () =>
         view.entry(`agent:${agent.key}`)!.focus({ preventScroll: true }),
       );
@@ -1385,19 +1392,36 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(openPlace.get()?.key).toBe(first.roomKey);
     expect(flights).toEqual([`campus ${first.roomKey}`]);
     expect(current(first)).toBe("true");
-    // Another agent there, searched or stepped to: nothing moves.
+    // The camera is asked to show it: an office can be wider than a phone.
+    expect(view.stage.raw.seen).toHaveLength(1);
+    const [seat] = view.stage.raw.seen;
+    // Another agent there, searched or stepped to: the room stays, and the
+    // camera is asked for that desk (islesStageCamera.test.ts: it stays when
+    // the desk is in sight).
     await find("b", second!);
     expect(openPlace.get()?.key).toBe(first.roomKey);
     expect(flights).toEqual([]);
     expect(current(second!)).toBe("true");
+    expect(view.stage.raw.seen).toHaveLength(1);
+    expect(view.stage.raw.seen[0]).not.toBe(seat);
     await list(first);
     expect(openPlace.get()?.key).toBe(first.roomKey);
     expect(flights).toEqual([]);
     expect(current(first)).toBe("true");
+    expect(view.stage.raw.seen).toEqual([seat!]);
     // One in the next room, from the list: that room opens instead.
     await list(other);
     expect(openPlace.get()?.key).toBe(other.roomKey);
     expect(flights).toEqual([`campus ${other.roomKey}`]);
+    // Its neighbour waits outside, not at its desk: the room closes and the
+    // camera goes to where it stands.
+    const waiting = agents.find((agent) => agent.semanticStatus === "blocked")!;
+    expect(waiting.roomKey).toBe(other.roomKey);
+    await list(waiting);
+    expect(openPlace.get()).toBeNull();
+    expect(flights.some((one) => one.startsWith("focus"))).toBe(true);
+    await list(other);
+    expect(openPlace.get()?.key).toBe(other.roomKey);
     // Stepped to a house, the room closes and the keyboard keeps its place;
     // so it does when Escape closes a room from another entry than opened it.
     const resting = view.entry(`house:${first.roomKey}`)!;

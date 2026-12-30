@@ -253,6 +253,18 @@ export class IslesInPlaceController implements InPlaceDriver {
       );
   }
 
+  /** Brings a spot of the layout in the open campus into view. */
+  show(spot: { x: number; z: number }) {
+    const open = this.state.open;
+    const place = open && this.latest(open.place);
+    if (place && "campus" in place)
+      this.handle?.seeOnGround(
+        spot,
+        this.ground(place, open.level, open.target),
+        this.band,
+      );
+  }
+
   /** A phone's sheet covers the bottom: the World view frames as it is. */
   cover() {}
 

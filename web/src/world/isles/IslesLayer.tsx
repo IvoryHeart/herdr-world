@@ -410,15 +410,21 @@ export function IslesLayer(props: Props) {
   const roomOpen = openKey !== null && byKey.has(`house:${openKey}`);
   /**
    * Before the camera goes to a target the keyboard, Next or a search found:
-   * whether a room open on its floor shows it already. An agent in its room
-   * opens that room, whose roof would hide it; whatever else is open closes.
+   * whether a room open on its floor shows it. An agent in its room opens
+   * that room, whose roof would hide it; whatever else is open closes.
    */
   const shows = (target: IslesTarget) => {
     const { plot, kind, agent } = target;
-    if (roomOpen && plot === openKey) return true;
-    const place = scene.agents.find((one) => one.key === agent)?.place.kind;
-    if (kind === "agent" && plot && place === "desk" && places.open(plot))
+    // An agent waiting or resting outside its room is not found in it.
+    const seated =
+      kind === "agent" &&
+      scene.agents.find((one) => one.key === agent)?.place.kind === "desk";
+    const stays = roomOpen && plot === openKey && (kind !== "agent" || seated);
+    if (stays || (seated && plot && places.open(plot))) {
+      // Wherever the user has moved the camera since it opened.
+      places.controller.show(target);
       return true;
+    }
     leavePlace();
     return false;
   };

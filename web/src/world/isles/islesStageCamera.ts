@@ -19,7 +19,9 @@ import {
   islesLayoutBox,
   islesPlacePose,
   islesPoseInBand,
+  islesReadableDistance,
   islesWorldPose,
+  panIslesPose,
   turnIslesPose,
   zoomIslesPose,
 } from "./islesCamera";
@@ -38,6 +40,9 @@ import {
   ZOOM_STEP,
 } from "./islesStageTuning";
 import { type IslesPoseBounds, IslesWheelZoom } from "./islesWheelZoom";
+
+/** What is shown stands this far inside the free screen, in pixels, its name with it. */
+const IN_VIEW = 32;
 
 /**
  * The stage's camera (world-view design D2, D7): its pose, its flights to a
@@ -282,6 +287,56 @@ export abstract class IslesStageCamera {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     this.ground = islesCampusPose(ground, { w: w || 1, h: h || 1 }, band);
     this.fly(this.ground, ISLES_ROOM_MS);
+  }
+
+  /**
+   * Brings a spot of the layout in the open building into view. A camera
+   * that shows it already stays; one the user moved off it frames the
+   * building again, or the spot itself where the building is larger than
+   * the screen.
+   */
+  seeOnGround(
+    spot: { x: number; z: number },
+    ground: { x: number; z: number; w: number; d: number },
+    band: IslesFrameBand | null,
+  ) {
+    const pose = this.flight?.to ?? this.pose;
+    const at = this.landing(spot);
+    if (!pose || this.holds(pose, at, band)) return;
+    this.settleGround(ground, band);
+    const framed = this.ground!;
+    if (this.holds(framed, at, band)) return;
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    this.ground = panIslesPose(
+      { ...framed, x: at.x, z: at.z },
+      ((band?.right ?? w) - w) / 2,
+      ((band?.top ?? 0) + (band?.bottom ?? h) - h) / 2,
+      h || 1,
+    );
+    this.fly(this.ground, ISLES_ROOM_MS);
+  }
+
+  /** Whether `pose` shows what stands at `at` in the free `band`, at most a zoom step smaller than a building opens. */
+  private holds(
+    pose: IslesCameraPose,
+    at: { x: number; z: number },
+    band: IslesFrameBand | null,
+  ) {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (pose.distance > islesReadableDistance(h || 1) / ZOOM_STEP) return false;
+    const scout = new PerspectiveCamera(ISLES_FOV, (w || 1) / (h || 1));
+    applyIslesPose(scout, pose);
+    scout.updateMatrixWorld();
+    const point = new Vector3(at.x, 0, at.z).project(scout);
+    const x = ((point.x + 1) / 2) * w;
+    const y = ((1 - point.y) / 2) * h;
+    return (
+      Math.abs(point.z) < 1 &&
+      x >= IN_VIEW &&
+      x <= (band?.right ?? w) - IN_VIEW &&
+      y >= (band?.top ?? 0) + IN_VIEW &&
+      y <= (band?.bottom ?? h) - IN_VIEW
+    );
   }
 
   /**
