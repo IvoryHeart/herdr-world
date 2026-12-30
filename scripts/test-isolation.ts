@@ -80,6 +80,9 @@ export function isolatedTestEnv(
   env.GIT_CONFIG_NOSYSTEM = "1";
   env.GIT_CONFIG_GLOBAL = join(directory, "gitconfig");
   env.GIT_TERMINAL_PROMPT = "0";
+  // World's vault never reaches the developer's keychain from a fixture.
+  env.HERDR_WORLD_VAULT_KEYCHAIN = "off";
+  if (!live) delete env.DBUS_SESSION_BUS_ADDRESS;
   env.BUN_INSTALL_CACHE_DIR = join(directory, "bun-cache");
   env.PATH = isolatedPath(directory, inherited, live, systemDirs);
   if (live) {

@@ -4,6 +4,7 @@ import { currentBuildVersion } from "../../scripts/build-version";
 import { cliCommands, runCli, topLevelHelp } from "./cli";
 import { CONTINUE_TO_SERVER, defaultCliContext } from "./cli/command";
 import {
+  authTokenVaultPath,
   isShortAuthPassword,
   RECOMMENDED_PASSWORD_LENGTH,
 } from "./config/auth-token";
@@ -31,6 +32,7 @@ import { herdrAdapter, systemClock, systemScheduler } from "./service/ports";
 import { openStorage } from "./service/storage";
 import { createWorldService, type WorldService } from "./service/world-service";
 import { configureServerLogger, serverLogger } from "./utils/logger";
+import { worldVault } from "./vault/vault";
 
 // The process: commands, configuration, signals and exit. The World service
 // itself is built by its composition root (service/world-service.ts).
@@ -188,12 +190,42 @@ function main() {
     websocket: "/ws",
     log_level: config.logLevel,
   });
+  // A vault World can't open is kept, never replaced; say why, every start.
+  let vaultUnreadable = false;
+  try {
+    const paths = resolveDataPaths();
+    const vault = worldVault(paths.root, {
+      sourceSecrets: paths.sourceSecrets,
+    }).status();
+    vaultUnreadable = vault.state === "unreadable";
+    if (vaultUnreadable)
+      logger.warn(
+        `${vault.detail} Until then \`herdr-world open\`, \`herdr-world pair\`, sign-in codes and your own password still sign you in, and this computer's CLI keeps working; devices signed in earlier and the recovery key work again once it opens.`,
+      );
+    else if (vault.state === "locked") logger.warn(vault.detail);
+    // Every secret this start moved, whichever part of World moved it.
+    if (vault.moved)
+      logger.info("moved secrets into World's vault", { names: vault.moved });
+    if (vault.notMoved)
+      logger.warn(
+        "couldn't read an older file holding a secret (damaged, or not a plain file); it is left in place and not used",
+        { names: vault.notMoved },
+      );
+  } catch (error) {
+    logger.warn("couldn't read World's vault status", {
+      error: (error as Error).message,
+    });
+  }
   if (config.authRequired) {
     if (config.generatedAuthTokenPath) {
       logger.info("authentication required", {
         mode: "generated token",
-        path: config.generatedAuthTokenPath,
+        vault: authTokenVaultPath(config.generatedAuthTokenPath),
       });
+      if (config.generatedAuthTokenLocked && !vaultUnreadable)
+        logger.warn(
+          `World couldn't read the sign-in recovery key (${config.generatedAuthTokenProblem ?? "World's vault"}). Sign-in links, codes and your own password still work; the recovery key works again when World restarts.`,
+        );
     } else {
       logger.info("authentication required", { mode: "password" });
     }

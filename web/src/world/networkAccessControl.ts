@@ -10,7 +10,7 @@ import type { PublishedNetworkAccess } from "../../../shared/networkAccess";
  *
  * Settings loads apart from the World views and does not import the replica,
  * so the World app hands over a reader and its command
- * (world/worldCommands.ts `installNetworkAccessControl`), as it does for
+ * (world/worldCommands.ts `installSettingsControls`), as it does for
  * "Group runtimes".
  */
 type NetworkAccessControl = {

@@ -1,19 +1,14 @@
-import {
-  closeSync,
-  constants,
-  fchmodSync,
-  fstatSync,
-  openSync,
-  readFileSync,
-} from "node:fs";
 import { homedir } from "node:os";
-import {
-  defaultDataFile,
-  publishDataFile,
-  replaceDataFile,
-  assertSafeDataPath,
-} from "./data-paths";
+import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
+import {
+  legacyAuthToken,
+  type Vault,
+  VaultUnavailableError,
+  VaultUnreadableError,
+  worldVault,
+} from "../vault/vault";
+import { defaultDataFile, assertSafeDataPath } from "./data-paths";
 
 const AUTH_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 export const MIN_PASSWORD_LENGTH = 8;
@@ -55,74 +50,80 @@ export function defaultAuthTokenPath(
   );
 }
 
-function pathUnder(path: string, root: string | undefined): string | null {
-  if (!root) return null;
-  // Keep the separator boundary check even when the root already ends in one.
-  const prefix = root.replace(/[\\/]+$/, "");
-  if (!path.startsWith(prefix)) return null;
-  const rest = path.slice(prefix.length);
-  return /^[\\/]/.test(rest) ? rest.slice(1) : null;
+/**
+ * The host command that prints the recovery key, for the login page. The
+ * key is encrypted in World's vault, so no file can be read for it.
+ */
+export const AUTH_TOKEN_PRINT_COMMAND = "herdr-world auth show --reveal";
+
+/** The vault file that keeps the recovery key of `path` (an `auth-token` path). */
+export function authTokenVaultPath(path: string): string {
+  return join(dirname(path), "vault.json");
 }
 
 /**
- * A host shell command that prints the generated token, for the login page.
- * It names the file relative to the home or APPDATA directory so the
- * unauthenticated page never reveals the account name.
+ * The sign-in recovery key lives in World's vault (vault/vault.ts), in the
+ * data folder of `path`; `path` names the `auth-token` file an older release
+ * kept it in, which is read, moved in once and removed.
  */
-export function authTokenPrintCommand(
-  path: string,
-  homeDir = homedir(),
-  platform = process.platform,
-  appDataDir = process.env.APPDATA,
-): string | undefined {
-  if (platform === "win32") {
-    const inAppData = pathUnder(path, appDataDir);
-    const inHome = inAppData === null ? pathUnder(path, homeDir) : null;
-    const rest = inAppData ?? inHome;
-    if (rest === null || /["`$]/.test(rest)) return undefined;
-    const root = inAppData === null ? "$HOME" : "$env:APPDATA";
-    return `Get-Content "${root}\\${rest.replaceAll("/", "\\")}"`;
-  }
-  const rest = pathUnder(path, homeDir);
-  if (rest === null || !/^[\w./-]+$/.test(rest)) return undefined;
-  return `cat ~/${rest}`;
+function tokenVault(path: string): Vault {
+  return worldVault(dirname(path), {
+    legacy: { "login.token": legacyAuthToken(path) },
+  });
 }
 
-export function readAuthToken(path: string): string {
-  const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-  try {
-    if (!fstatSync(fd).isFile()) {
-      throw new Error(
-        `generated auth token path is not a regular file: ${path}`,
-      );
-    }
-    const token = readFileSync(fd, "utf8").trim();
-    if (!AUTH_TOKEN_PATTERN.test(token)) {
-      throw new Error(
-        `invalid generated auth token in ${path}; restore a valid token or replace it with a fresh 64-character lowercase hexadecimal secret`,
-      );
-    }
-    fchmodSync(fd, 0o600);
-    return token;
-  } finally {
-    closeSync(fd);
-  }
+function assertToken(token: string): string {
+  if (!AUTH_TOKEN_PATTERN.test(token))
+    throw new Error(
+      "invalid generated auth token in World's vault; run `herdr-world auth rotate` to replace it",
+    );
+  return token;
 }
 
+/**
+ * The recovery key, or undefined when none was made yet. Throws when an
+ * older token file is invalid, or VaultUnavailableError while the vault's
+ * keychain is locked or the vault can't be opened (VaultUnreadableError).
+ */
+export function findAuthToken(path: string): string | undefined {
+  assertSafeDataPath(path);
+  const old = legacyAuthToken(path).read();
+  if (old) return old;
+  const vault = tokenVault(path);
+  const token = vault.get("login.token");
+  if (token) return assertToken(token);
+  const state = vault.state();
+  if (state === "locked")
+    throw new VaultUnavailableError(
+      "the sign-in recovery key is in World's vault, whose keychain is locked or out of reach",
+    );
+  if (state === "unreadable")
+    throw new VaultUnreadableError(
+      `the sign-in recovery key is in World's vault, which World can't open; see \`herdr-world vault show\``,
+    );
+  return undefined;
+}
+
+/** The recovery key, moved into the vault, or a new one. */
 export function loadOrCreateAuthToken(path = defaultAuthTokenPath()): string {
   assertSafeDataPath(path);
-  try {
-    return readAuthToken(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  const vault = tokenVault(path);
+  const old = legacyAuthToken(path).read();
+  if (old) {
+    // Kept in the old file until the vault gives it back.
+    vault.migrate();
+    return old;
   }
-  publishDataFile(path, `${randomBytes(32).toString("hex")}\n`);
-  return readAuthToken(path);
+  const token = findAuthToken(path);
+  if (token) return token;
+  const fresh = randomBytes(32).toString("hex");
+  vault.set("login.token", fresh);
+  return assertToken(findAuthToken(path) ?? "");
 }
 
 /** Replace the generated token; running servers keep the old one until restart. */
 export function rotateAuthToken(path = defaultAuthTokenPath()): string {
   assertSafeDataPath(path);
-  replaceDataFile(path, `${randomBytes(32).toString("hex")}\n`);
-  return readAuthToken(path);
+  tokenVault(path).set("login.token", randomBytes(32).toString("hex"));
+  return assertToken(findAuthToken(path) ?? "");
 }

@@ -17,7 +17,12 @@ import {
   UsageError,
   wantsHelp,
 } from "./command";
-import { readWorldCliToken, sessionSecretPath } from "../config/session-secret";
+import {
+  readWorldCliToken,
+  sessionSecretPath,
+  sessionSecretVaultPath,
+  sessionVaultProblem,
+} from "../config/session-secret";
 import { isLoopbackAddress } from "../workspace/file-manager";
 import {
   probeUrl,
@@ -194,7 +199,10 @@ export function serviceEndpoint(context: CliContext) {
   const env = context.runtime.env;
   let base = env.HERDR_WORLD_URL?.replace(/\/+$/, "");
   let token = env.HERDR_WORLD_TOKEN;
+  /** Where the token came from, for messages: World's vault, by path. */
   let secretPath: string | undefined;
+  /** The vault that should hold the token doesn't open now. */
+  let vaultProblem: "unreadable" | "locked" | null = null;
   let cert = env.HERDR_WORLD_TLS_CERT;
   if (!base || !token) {
     const setup = readServiceSetup(context.runtime);
@@ -203,10 +211,12 @@ export function serviceEndpoint(context: CliContext) {
       base = new URL(probeUrl(readServiceAccess(setup))).origin;
     }
     if (!token) {
-      secretPath = sessionSecretPath(
+      const path = sessionSecretPath(
         runtimeDataRoot(context.runtime, setup.env),
       );
-      token = readWorldCliToken(secretPath) ?? undefined;
+      secretPath = `World's vault, ${sessionSecretVaultPath(path)}`;
+      token = readWorldCliToken(path) ?? undefined;
+      if (!token) vaultProblem = sessionVaultProblem(path);
     }
   }
   // The token stays on this machine: the endpoint answers loopback only.
@@ -217,7 +227,9 @@ export function serviceEndpoint(context: CliContext) {
     );
   if (!token)
     throw new Error(
-      `no World CLI token in ${secretPath} for ${base}: start the World service once, or set HERDR_WORLD_TOKEN`,
+      vaultProblem
+        ? `no World CLI token in ${secretPath} for ${base}: World's vault is ${vaultProblem === "locked" ? "locked" : "unreadable"}; run \`herdr-world vault show\` for why and the way out, then restart the World service, or set HERDR_WORLD_TOKEN`
+        : `no World CLI token in ${secretPath} for ${base}: start the World service once, or set HERDR_WORLD_TOKEN`,
     );
   return { url: `${base}/api/world/cli`, token, secretPath, cert };
 }

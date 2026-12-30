@@ -1,5 +1,7 @@
 import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { authTokenVaultPath } from "../config/auth-token";
+import { VAULT_RESET_COMMAND, worldVault } from "../vault/vault";
 import { worldEnv } from "../config/environment";
 import { getLanIPs, isAnyHost } from "../config/server-config";
 import {
@@ -427,6 +429,31 @@ function connectionsCheck(context: CliContext, setup: ServiceSetup): Check {
   }
 }
 
+/** World's vault: whether World can open it, never a secret's value. */
+function vaultCheck(context: CliContext, setup: ServiceSetup): Check {
+  try {
+    const status = worldVault(
+      runtimeDataRoot(context.runtime, setup.env),
+    ).status();
+    if (status.state === "unreadable")
+      return {
+        name: "Vault",
+        status: "fail",
+        detail: status.detail,
+        hint: `Put its key back and restart World, or run \`${VAULT_RESET_COMMAND}\`.`,
+      };
+    if (status.state === "locked")
+      return { name: "Vault", status: "warn", detail: status.detail };
+    return {
+      name: "Vault",
+      status: "ok",
+      detail: `${status.label}, ${status.secrets.length} secret${status.secrets.length === 1 ? "" : "s"}`,
+    };
+  } catch (error) {
+    return { name: "Vault", status: "fail", detail: (error as Error).message };
+  }
+}
+
 function pushCheck(context: CliContext, setup: ServiceSetup): Check {
   const subject = webPushSubject(setup.env);
   if (!subject)
@@ -607,14 +634,16 @@ async function runDoctorChecks(
           ? {
               name: "Login",
               status: "fail",
-              detail: `invalid token file: ${access.tokenError}`,
-              hint: "The service refuses to start; run `herdr-world auth rotate`.",
+              detail: `can't read the login token: ${access.tokenError}`,
+              hint: access.tokenInVault
+                ? "See the Vault check."
+                : "Run `herdr-world auth rotate`.",
             }
           : access.token
             ? {
                 name: "Login",
                 status: "ok",
-                detail: `generated token in ${displayPath(access.tokenPath, runtime)}`,
+                detail: `generated token in World's vault, ${displayPath(authTokenVaultPath(access.tokenPath), runtime)}`,
               }
             : {
                 name: "Login",
@@ -652,6 +681,7 @@ async function runDoctorChecks(
   checks.push(
     herdr,
     connectionsCheck(context, setup),
+    vaultCheck(context, setup),
     pushCheck(context, setup),
     await update,
   );

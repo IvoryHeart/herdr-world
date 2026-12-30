@@ -388,10 +388,28 @@ describe("devices", () => {
     expect(unlocked.storage.state!.paused).toEqual([]);
   });
 
+  test("many starts under the same stand-in, each with a sign-in, keep the devices", async () => {
+    const first = setup();
+    const cookie = await first.signInWithLink();
+    let stored = first.storage.state;
+    for (let start = 0; start < 6; start++) {
+      const standIn = setup({ stored, secretId: "stand-in" });
+      await standIn.signInWithLink();
+      stored = standIn.storage.state;
+    }
+    const unlocked = setup({ stored });
+    expect(unlocked.authed(cookie)).toBe(true);
+    expect(unlocked.storage.state!.paused).toHaveLength(1);
+  });
+
   test("paused devices still expire, and signing every device out ends them", async () => {
     const first = setup();
     const cookie = await first.signInWithLink();
-    const away = setup({ stored: first.storage.state, secretId: "stand-in" });
+    // No earlier session can join any more, so only the device keeps the set.
+    const away = setup({
+      stored: { ...first.storage.state!, legacyBefore: 0 },
+      secretId: "stand-in",
+    });
     away.pass(DEVICE_IDLE_MS + DAY);
     away.signIns.sweep();
     expect(away.storage.state!.paused).toEqual([]);
@@ -475,6 +493,24 @@ describe("sessions signed before the device list", () => {
       false,
       false,
     ]);
+  });
+
+  test("an earlier session still joins after a start under a stand-in secret", () => {
+    // Upgraded, then started once with a vault World could not open, before
+    // the browser came back: its earlier session joins once the key is back.
+    const upgraded = setup();
+    const standIn = setup({
+      stored: upgraded.storage.state,
+      secretId: "stand-in",
+    });
+    expect(standIn.storage.state!.paused).toHaveLength(1);
+    const back = setup({ stored: standIn.storage.state });
+    expect(back.auth.isAuthed(back.page(unlistedCookie()))).toBe(true);
+    expect(back.signIns.list(null)[0]).toMatchObject({ how: "earlier" });
+    // Once every earlier session has expired, the empty set goes.
+    standIn.pass(31 * DAY + 1);
+    standIn.signIns.sweep();
+    expect(standIn.storage.state!.paused).toEqual([]);
   });
 
   test("adoption ends by itself once every earlier session expired", () => {

@@ -219,9 +219,10 @@ test("follows a symlinked user config root but not World's own links", async () 
   const first = await run();
   expect(first.stderr).toBe("");
   expect(first.code).toBe(0);
+  expect(first.stdout).toMatch(/^[a-f0-9]{64}$/);
   expect(
-    readFileSync(join(dotfiles, "herdr-world", "auth-token"), "utf8"),
-  ).toBe(`${first.stdout}\n`);
+    readFileSync(join(dotfiles, "herdr-world", "vault.json"), "utf8"),
+  ).not.toContain(first.stdout);
 
   rmSync(join(dotfiles, "herdr-world"), { recursive: true });
   const elsewhere = join(root, "elsewhere");

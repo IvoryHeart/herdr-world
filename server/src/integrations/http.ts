@@ -12,7 +12,6 @@ import {
   integrationsSnapshot,
   type RuntimeInput,
 } from "./registry";
-import { fileVault, type Vault } from "./vault";
 
 type Profiles = Pick<
   // biome-ignore lint/suspicious/noExplicitAny: any runtime type lists alike.
@@ -28,7 +27,6 @@ export function serviceIntegrationsInputs(args: {
   metrics: Pick<OfficeObservabilityService, "configuration">;
   /** Where harness configuration lives; the service user's by default. */
   runtime?: () => CliRuntime;
-  vault: Pick<Vault, "status">;
   now: () => number;
 }): IntegrationsInputs {
   return {
@@ -79,7 +77,6 @@ export function serviceIntegrationsInputs(args: {
         };
       });
     },
-    vault: () => args.vault.status(),
     now: args.now,
   };
 }
@@ -108,17 +105,12 @@ export function withIntegrations(
   owners: {
     profiles: Profiles;
     metrics: Pick<OfficeObservabilityService, "configuration">;
-    vaultPath: string;
     now: () => number;
   },
 ) {
   const next = createSourcesHttpHandler(sources);
   const integrations = createIntegrationsHttpHandler(
-    serviceIntegrationsInputs({
-      ...owners,
-      sources,
-      vault: fileVault(owners.vaultPath),
-    }),
+    serviceIntegrationsInputs({ ...owners, sources }),
   );
   return async (request: Request, pathname: string) =>
     (await integrations(request, pathname)) ?? next(request, pathname);

@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -7,6 +14,7 @@ import {
   pullRequestBaysChangeAt,
 } from "../../../shared/worldSources";
 import type { GuiSettings } from "../config/gui-settings";
+import { VaultUnavailableError } from "../vault/vault";
 import type { RunProcess } from "./github";
 import {
   createSourcesHttpHandler,
@@ -17,8 +25,10 @@ import {
 } from "./http";
 import { CheckoutResolver } from "./links";
 import {
+  moveIntoVault,
   readSourceSecrets,
   sourceSecretsPath,
+  sourceVault,
   writeSourceSecrets,
   type SourceSecrets,
 } from "./secrets";
@@ -75,6 +85,8 @@ function setup(
     run?: RunProcess;
     fetchImpl?: typeof fetch;
     waitMs?: number;
+    /** Replaces keeping the secrets, e.g. a vault that refuses. */
+    writeSecrets?: (next: SourceSecrets) => void;
   } = {},
 ) {
   let now = 1_000;
@@ -122,9 +134,11 @@ function setup(
     },
     secrets: {
       read: () => secrets,
-      write: (next) => {
-        secrets = next;
-      },
+      write:
+        options.writeSecrets ??
+        ((next) => {
+          secrets = next;
+        }),
     },
     run,
     fetchImpl: fetchImpl as typeof fetch,
@@ -315,6 +329,28 @@ describe("World sources service", () => {
     expect(secrets()).toEqual({ jiraToken: "synthetic-token" });
     expect(JSON.stringify(saved)).not.toContain("synthetic-token");
     expect(counts.jira).toBe(2);
+  });
+
+  test("a Jira token World's vault can't keep now says why", async () => {
+    const reason =
+      "World's vault key is in the system keychain, which is locked or out of reach. Unlock it on this computer and try again.";
+    const { handle } = setup({
+      writeSecrets: () => {
+        throw new VaultUnavailableError(reason);
+      },
+    });
+    const response = await handle(
+      put(`${WORLD_SOURCES_PATH}/jira`, {
+        site: "example.atlassian.net",
+        email: "dev@example.com",
+        token: "synthetic-token",
+      }),
+      `${WORLD_SOURCES_PATH}/jira`,
+    );
+    expect(response?.status).toBe(503);
+    const text = await response!.text();
+    expect(text).not.toContain("synthetic-token");
+    expect(JSON.parse(text).error).toBe(reason);
   });
 
   test("a new Jira site or email drops the saved token, so it is never sent elsewhere", async () => {
@@ -617,17 +653,40 @@ describe("World sources service", () => {
   });
 });
 
-describe("source secrets file", () => {
-  test("is private, per settings file, and reads back only the token", () => {
+describe("source secrets", () => {
+  test("are kept in the vault, per settings file, and read back only the token", () => {
     const root = mkdtempSync(join(tmpdir(), "world-sources-"));
     dirs.push(root);
     const path = sourceSecretsPath(join(root, "settings.json"), root);
     expect(path).not.toBe(sourceSecretsPath(undefined, root));
     expect(readSourceSecrets(path)).toEqual({});
     writeSourceSecrets({ jiraToken: "synthetic-token" }, path);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    const vault = join(root, "vault.json");
+    expect(statSync(vault).mode & 0o777).toBe(0o600);
+    expect(readFileSync(vault, "utf8")).not.toContain("synthetic-token");
     expect(readSourceSecrets(path)).toEqual({ jiraToken: "synthetic-token" });
+    expect(readSourceSecrets(sourceSecretsPath(undefined, root))).toEqual({});
     writeSourceSecrets({}, path);
     expect(readSourceSecrets(path)).toEqual({});
+  });
+  test("an older plain token file moves into the vault once, on start", () => {
+    const root = mkdtempSync(join(tmpdir(), "world-sources-"));
+    dirs.push(root);
+    const path = sourceSecretsPath(undefined, root);
+    writeFileSync(
+      path,
+      JSON.stringify({
+        version: 2,
+        secrets: { "jira.token": "synthetic-old" },
+      }),
+      { mode: 0o600 },
+    );
+    moveIntoVault(path);
+    expect(existsSync(path)).toBe(false);
+    expect(readFileSync(join(root, "vault.json"), "utf8")).not.toContain(
+      "synthetic-old",
+    );
+    expect(readSourceSecrets(path)).toEqual({ jiraToken: "synthetic-old" });
+    expect(sourceVault(path).status().moved).toEqual(["Jira API token"]);
   });
 });

@@ -150,7 +150,7 @@ async function compose(
     log: (message) => logger.warn(message),
   });
   const webPush = createWebPushService({
-    path: paths.webPush,
+    paths,
     warn: (message) => logger.warn(message),
     held: () => focus.held(),
   });
@@ -484,7 +484,7 @@ async function compose(
     watching: () => !stopping && clients.size > 0,
     hosts: connectionManager,
     core: () => coreRpc,
-    world: worldKey,
+    paths,
     activity: agentActivity,
     snapshots: worldSnapshots,
     connections: async () => (await worldSnapshots!.snapshot()).connections,

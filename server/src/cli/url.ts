@@ -94,7 +94,9 @@ export const urlCommand: CliCommand = {
     }
     if (access.tokenError) {
       context.error(
-        `The login token file is invalid (${access.tokenError}); run \`herdr-world auth rotate\`.`,
+        access.tokenInVault
+          ? `The login token can't be read (${access.tokenError}).`
+          : `The login token file is invalid (${access.tokenError}); run \`herdr-world auth rotate\`.`,
       );
     } else if (missingToken) {
       context.error(

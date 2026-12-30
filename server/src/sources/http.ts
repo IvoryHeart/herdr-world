@@ -1,5 +1,6 @@
 import { normalizeWeatherSettings } from "../../../shared/weather";
 import type { GuiSettings } from "../config/gui-settings";
+import { VaultUnavailableError } from "../vault/vault";
 import { admitVerb, checkVerbResult } from "../verbs/admission";
 import { registeredVerb } from "../verbs/registry";
 import { MAX_CLOSE_COMMENT, type PullRequestVerbRequest } from "./actions";
@@ -141,10 +142,13 @@ export function createSourcesHttpHandler(service: SourcesService) {
         }
         return jsonResponse(await service.configureJira(jiraPatch(body)));
       } catch (cause) {
-        // Validation names the field; storage failures stay generic.
+        // Validation names the field, and World's vault says why it can't
+        // keep a token now (it never quotes one); other failures stay generic.
         return cause instanceof SourceSettingsError
           ? jsonError(cause.message, 400)
-          : jsonError("Could not save source settings", 500);
+          : cause instanceof VaultUnavailableError
+            ? jsonError(cause.message, 503)
+            : jsonError("Could not save source settings", 500);
       }
     }
     return null;

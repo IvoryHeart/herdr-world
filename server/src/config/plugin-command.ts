@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { readAuthToken } from "./auth-token";
+import { findAuthToken } from "./auth-token";
 import { browserUrlFor, withLoginToken } from "./server-config";
 import { prepareServiceAccess } from "./service-manager";
 import { resolveServicePlatform } from "./service-definitions";
@@ -66,10 +66,11 @@ export function computeUrl(dir = configDir()): string {
   // The service's own token, which its HERDR_WORLD_DATA_DIR may move.
   const tokenPath = access.tokenPath!;
   assertSafeDataPath(tokenPath);
-  if (!access.usesFixedPassword && existsSync(tokenPath)) {
+  if (!access.usesFixedPassword) {
     // Match the managed URL command: invalid credentials are never published.
     try {
-      url = withLoginToken(url, readAuthToken(tokenPath));
+      const token = findAuthToken(tokenPath);
+      if (token) url = withLoginToken(url, token);
     } catch {
       // The URL remains useful for repairing the managed service's credentials.
     }

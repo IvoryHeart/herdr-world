@@ -27,7 +27,9 @@ import {
 import {
   currentWorldDataSchema,
   executableWorldSchema,
+  executableReadsVault,
   rollbackSchemaRefusal,
+  rollbackVaultWarning,
 } from "./rollback-schema";
 import { readServiceSetup } from "./service-context";
 import { finishUpdate, restartServiceUsing } from "./update-finish";
@@ -72,7 +74,7 @@ function rollbackHelp(): string {
   return `Swap the herdr-world executable with herdr-world.previous.
 
 Usage:
-  herdr-world rollback
+  herdr-world rollback [--yes]
 
 The update command and installer keep the replaced executable as
 herdr-world.previous. Rollback swaps the two files, so running it again undoes the
@@ -82,6 +84,11 @@ Rollback refuses, changing nothing, when World's data has a newer schema than
 the previous executable can read: an older World would not start on it. The
 refusal names the snapshot World kept when it upgraded the data; restoring it
 with the service stopped loses changes made since that upgrade.
+
+Rollback also stops, changing nothing, before going back to a release that
+predates World's vault: that release signs every browser out and leaves Jira
+and Web Push off until you update again. --yes goes back anyway; nothing is
+deleted.
 `;
 }
 
@@ -223,13 +230,14 @@ function regularFile(path: string): boolean {
 export const rollbackCommand: CliCommand = {
   name: "rollback",
   summary: "restore the executable replaced by the last update",
+  flags: ["--yes"],
   help: rollbackHelp,
   async run(args, context) {
     if (wantsHelp(args)) {
       context.log(rollbackHelp());
       return EXIT_OK;
     }
-    parseCommandArgs(args, {});
+    const { values } = parseCommandArgs(args, { yes: { type: "boolean" } });
     const { runtime } = context;
     if (!isStandaloneBinary(runtime) || runtime.platform === "win32") {
       context.error(
@@ -264,6 +272,13 @@ export const rollbackCommand: CliCommand = {
     );
     if (refusal) {
       context.error(refusal);
+      return EXIT_FAILURE;
+    }
+    const warning = rollbackVaultWarning(runtime, target, () =>
+      executableReadsVault(previous),
+    );
+    if (warning && values.yes !== true) {
+      context.error(warning);
       return EXIT_FAILURE;
     }
     const parked = join(

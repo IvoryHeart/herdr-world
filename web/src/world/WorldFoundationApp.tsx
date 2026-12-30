@@ -44,11 +44,7 @@ import {
 import { useHostsFilter } from "./hostsFilter";
 import { HostsControl, selectedHostCount } from "./HostsControl";
 import { useHostGrouping } from "./useHostGroups";
-import {
-  installNetworkAccessControl,
-  installRuntimeGroupingControl,
-  pinThroughWorld,
-} from "./worldCommands";
+import { installSettingsControls, pinThroughWorld } from "./worldCommands";
 import { uploadLegacyPins } from "./worldPins";
 import { uploadLegacyAgentOrder } from "./worldAgentOrder";
 import { worldHosts } from "../worldHosts";
@@ -288,9 +284,8 @@ export default function WorldFoundationApp() {
     worldRuntimeStore.start();
     // Preferences arrive in the same publication as topology.
     const offSettings = followPublishedUiSettings(worldRuntimeStore);
-    // Settings' "Group runtimes" reads and changes the published grouping.
-    installRuntimeGroupingControl();
-    installNetworkAccessControl();
+    // Settings reads and changes the published grouping, network switch, vault.
+    installSettingsControls();
     // Pins this browser kept before World held them go to World once.
     const offLegacyPins = uploadLegacyPins(pinThroughWorld);
     // So does the manual agent order Spaces kept in this browser.

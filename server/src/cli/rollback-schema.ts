@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { dataRoot } from "../config/data-paths";
 import { worldEnv } from "../config/environment";
 import { rollbackSnapshot, worldMigrations } from "../storage/world-schema";
+import { VAULT_FORMAT } from "../vault/vault";
 import type { CliRuntime } from "./command";
 import { readServiceSetup, runtimeDataRoot } from "./service-context";
 
@@ -12,6 +13,16 @@ export const WORLD_SCHEMA_FLAG = "--world-schema";
 
 export function supportedWorldSchema(): number {
   return worldMigrations.length;
+}
+
+/**
+ * Top-level flag: print the newest vault.json format this executable reads.
+ * Releases before World's vault refuse it.
+ */
+export const WORLD_VAULT_FLAG = "--world-vault";
+
+export function supportedVaultFormat(): number {
+  return VAULT_FORMAT;
 }
 
 /**
@@ -82,6 +93,16 @@ function readWorldDataSchema(folder: string): WorldDataSchema | undefined {
 export function currentWorldDataSchema(
   runtime: CliRuntime,
 ): WorldDataSchema | undefined {
+  let newest: WorldDataSchema | undefined;
+  for (const folder of rollbackDataFolders(runtime)) {
+    const data = readWorldDataSchema(folder);
+    if (data && (!newest || data.version > newest.version)) newest = data;
+  }
+  return newest;
+}
+
+/** The service's data folder, and the shell's own when it differs. */
+function rollbackDataFolders(runtime: CliRuntime): Set<string> {
   let serviceEnv: Record<string, string> = {};
   try {
     serviceEnv = readServiceSetup(runtime).env;
@@ -94,16 +115,39 @@ export function currentWorldDataSchema(
     runtime.appDataDir,
     { HERDR_WORLD_DATA_DIR: worldEnv("DATA_DIR", serviceEnv) },
   );
-  const folders = new Set([
-    serviceFolder,
-    runtimeDataRoot(runtime, serviceEnv),
-  ]);
-  let newest: WorldDataSchema | undefined;
-  for (const folder of folders) {
-    const data = readWorldDataSchema(folder);
-    if (data && (!newest || data.version > newest.version)) newest = data;
-  }
-  return newest;
+  return new Set([serviceFolder, runtimeDataRoot(runtime, serviceEnv)]);
+}
+
+/** Whether `executable` reads World's vault (it answers WORLD_VAULT_FLAG). */
+export function executableReadsVault(executable: string): boolean {
+  const probe = Bun.spawnSync([executable, WORLD_VAULT_FLAG], {
+    stdout: "pipe",
+    stderr: "ignore",
+    timeout: PROBE_TIMEOUT_MS,
+  });
+  return probe.exitCode === 0 && /^\d+$/.test(probe.stdout.toString().trim());
+}
+
+/**
+ * Why going back to an executable that predates World's vault needs a yes:
+ * it can't read the secrets the vault took over. Undefined when no vault is
+ * there or the target reads it.
+ */
+export function rollbackVaultWarning(
+  runtime: CliRuntime,
+  target: string,
+  readsVault: () => boolean,
+): string | undefined {
+  const vault = [...rollbackDataFolders(runtime)]
+    .map((folder) => join(folder, "vault.json"))
+    .find((path) => existsSync(path));
+  if (!vault || readsVault()) return undefined;
+  return [
+    `herdr-world rollback: herdr-world ${target} predates World's vault (${vault}) and can't read it. Nothing changed.`,
+    `Going back signs every browser out (sign in again with the new link or recovery key ${target} prints), and Jira and Web Push stay off until you update again. Nothing is deleted: the vault stays as it is.`,
+    "To go back anyway, run `herdr-world rollback --yes`.",
+    "See https://github.com/IvoryHeart/herdr-world/blob/main/docs/DEPLOYMENT.md#roll-back-an-update",
+  ].join("\n");
 }
 
 /** Why the target executable cannot start on this data, or undefined. */

@@ -11,7 +11,6 @@ import {
   type IntegrationSetting,
   type IntegrationsSnapshot,
   sourceEntry,
-  type VaultStatus,
   WORLD_INTEGRATIONS_PATH,
 } from "../../shared/integrations";
 import type { WorldSourcesSnapshot } from "../../shared/worldSources";
@@ -139,29 +138,6 @@ function parseEntry(value: unknown): IntegrationEntry | null {
   };
 }
 
-function parseVault(value: unknown): VaultStatus {
-  const vault = record(value);
-  return {
-    backend: vault?.backend === "keychain" ? "keychain" : "file",
-    label: text(vault?.label) || "Private file",
-    detail: text(vault?.detail),
-    secrets: Array.isArray(vault?.secrets)
-      ? vault.secrets.flatMap((secret) => {
-          const item = record(secret);
-          return item && text(item.name)
-            ? [
-                {
-                  name: text(item.name),
-                  label: text(item.label) || text(item.name),
-                  usedBy: text(item.usedBy),
-                },
-              ]
-            : [];
-        })
-      : [],
-  };
-}
-
 export function parseIntegrations(value: unknown): IntegrationsSnapshot {
   const snapshot = record(value);
   return {
@@ -173,7 +149,6 @@ export function parseIntegrations(value: unknown): IntegrationsSnapshot {
           return parsed ? [parsed] : [];
         })
       : [],
-    vault: parseVault(snapshot?.vault),
   };
 }
 

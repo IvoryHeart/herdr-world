@@ -3,6 +3,7 @@ import { memoryRuntimeStatus } from "../storage/testing/runtime-status";
 import { expect, mock, test } from "bun:test";
 import { createECDH, randomBytes } from "node:crypto";
 import {
+  copyFileSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -24,6 +25,7 @@ import {
 import { createAuthHandlers } from "../http/auth";
 import { createLegacyConnectionRuntime } from "../connections/runtime";
 import { createGuiSettingsStore } from "../config/gui-settings";
+import { openVault } from "../vault/vault";
 
 const settings = createGuiSettingsStore(
   join(mkdtempSync(join(tmpdir(), "runtime-settings-")), "settings.json"),
@@ -497,6 +499,175 @@ test("bounded delivery concurrency discards revoked and stale queued tasks", asy
     expect(send).toHaveBeenCalledTimes(4);
   } finally {
     gate.resolve();
+    f.cleanup();
+  }
+});
+
+/** The vault beside the fixture's registry, with the keychain off. */
+const vaultBeside = (path: string) =>
+  openVault({ path: join(dirname(path), "vault.json"), keyStore: null });
+
+test("keeps the private key in World's vault, never in the registry file", async () => {
+  const send = mock(async () => ({ statusCode: 201, body: "", headers: {} }));
+  const f = fixture(send);
+  try {
+    const stored = JSON.parse(readFileSync(f.path, "utf8"));
+    expect(Object.keys(stored).sort()).toEqual([
+      "devices",
+      "publicKey",
+      "version",
+    ]);
+    const privateKey = vaultBeside(f.path).get("push.vapid");
+    expect(privateKey).toMatch(/^[\w-]{43}$/);
+    expect(
+      readFileSync(join(dirname(f.path), "vault.json"), "utf8"),
+    ).not.toContain(privateKey!);
+    expect((await f.service.handle(request("POST", device()))).status).toBe(
+      200,
+    );
+    // Saving a device keeps the key out of the file too.
+    expect(readFileSync(f.path, "utf8")).not.toContain(privateKey!);
+    f.service.notify(task, () => true);
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledTimes(1);
+    const settings = (send.mock.calls[0] as unknown[])[2] as {
+      vapidDetails: { publicKey: string; privateKey: string };
+    };
+    expect(settings.vapidDetails).toMatchObject({
+      publicKey: stored.publicKey,
+      privateKey,
+    });
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("moves an older registry's private key into the vault and keeps its devices", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdr-world-push-legacy-"));
+  const path = join(dir, "web-push.json");
+  const keys = webpush.generateVAPIDKeys();
+  const enrolled = validatePushDevice(device("enrolled"));
+  writeFileSync(
+    path,
+    JSON.stringify({ version: 1, ...keys, devices: [enrolled] }),
+    { mode: 0o600 },
+  );
+  const send = mock(async () => ({ statusCode: 201, body: "", headers: {} }));
+  const warn = mock();
+  const service = createWebPushService({
+    path,
+    subject: "mailto:operator@example.com",
+    send,
+    warn,
+  });
+  try {
+    expect(await (await service.handle(request())).json()).toEqual({
+      available: true,
+      publicKey: keys.publicKey,
+    });
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
+      version: 1,
+      publicKey: keys.publicKey,
+      devices: [enrolled],
+    });
+    expect(vaultBeside(path).get("push.vapid")).toBe(keys.privateKey);
+    expect(vaultBeside(path).status().moved).toContain("Web Push private key");
+    service.notify(task, () => true);
+    await Promise.resolve();
+    expect(
+      (
+        (send.mock.calls[0] as unknown[])[2] as {
+          vapidDetails: { privateKey: string };
+        }
+      ).vapidDetails.privateKey,
+    ).toBe(keys.privateKey);
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    service.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an older registry keeps its private key until the vault takes it", async () => {
+  // A vault whose key is in a keychain this World can't reach (unit runs keep
+  // the keychain off), sealed elsewhere so no key is cached for its path.
+  const sealed = mkdtempSync(join(tmpdir(), "herdr-world-push-sealed-"));
+  const items = new Map<string, string>();
+  openVault({
+    path: join(sealed, "vault.json"),
+    keyStore: {
+      label: "the test keychain",
+      probe: () => "unlocked",
+      read: (account) => items.get(account) ?? null,
+      write: (account, value) => void items.set(account, value),
+      remove: (account) => void items.delete(account),
+    },
+  }).set("jira.token", "synthetic-jira-token");
+  const dir = mkdtempSync(join(tmpdir(), "herdr-world-push-locked-"));
+  copyFileSync(join(sealed, "vault.json"), join(dir, "vault.json"));
+  rmSync(sealed, { recursive: true, force: true });
+  const path = join(dir, "web-push.json");
+  const keys = webpush.generateVAPIDKeys();
+  writeFileSync(path, JSON.stringify({ version: 1, ...keys, devices: [] }), {
+    mode: 0o600,
+  });
+  const options = {
+    path,
+    subject: "mailto:operator@example.com",
+    send: mock(async () => ({ statusCode: 201, body: "", headers: {} })),
+    warn: mock(),
+  };
+  const service = createWebPushService(options);
+  try {
+    expect(vaultBeside(path).state()).toBe("locked");
+    // The older file still signs pushes while the vault is locked.
+    expect((await (await service.handle(request())).json()).available).toBe(
+      true,
+    );
+    expect((await service.handle(request("POST", device()))).status).toBe(200);
+    // Saving the device keeps the only durable copy of the private key.
+    const stored = JSON.parse(readFileSync(path, "utf8"));
+    expect(stored.privateKey).toBe(keys.privateKey);
+    expect(stored.devices).toHaveLength(1);
+    service.stop();
+    const restarted = createWebPushService(options);
+    expect(await (await restarted.handle(request())).json()).toEqual({
+      available: true,
+      publicKey: keys.publicKey,
+    });
+    restarted.stop();
+  } finally {
+    service.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a registry whose private key is not in the vault disables push and is kept", async () => {
+  const f = fixture();
+  try {
+    f.service.stop();
+    vaultBeside(f.path).set("push.vapid", undefined);
+    const before = readFileSync(f.path, "utf8");
+    const failed = createWebPushService(f.options);
+    expect(await (await failed.handle(request())).json()).toEqual({
+      available: false,
+      publicKey: null,
+    });
+    expect(readFileSync(f.path, "utf8")).toBe(before);
+    expect(f.warn).toHaveBeenCalled();
+    // A key of another pair is refused as well, never used to sign.
+    vaultBeside(f.path).set(
+      "push.vapid",
+      webpush.generateVAPIDKeys().privateKey,
+    );
+    const mismatched = createWebPushService(f.options);
+    expect((await (await mismatched.handle(request())).json()).available).toBe(
+      false,
+    );
+    expect(readFileSync(f.path, "utf8")).toBe(before);
+    failed.stop();
+    mismatched.stop();
+  } finally {
     f.cleanup();
   }
 });

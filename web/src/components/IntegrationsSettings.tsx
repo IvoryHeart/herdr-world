@@ -24,6 +24,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { bridge } from "../api";
@@ -60,6 +61,7 @@ import {
   WeatherConsent,
   WeatherSourceSettings,
 } from "../world/WeatherSourceSettings";
+import { vaultStatus } from "../world/vaultStatusControl";
 import type { AgentMatches } from "./AgentIntegrationsSettings";
 import { ConnectionManagerDialog } from "./ConnectionSwitcher";
 import "./IntegrationsSettings.css";
@@ -145,6 +147,7 @@ function IntegrationRow({
   expanded,
   onToggleSettings,
   children,
+  outcome,
 }: {
   entry: IntegrationEntry;
   action: Action | null;
@@ -153,6 +156,8 @@ function IntegrationRow({
   expanded: boolean;
   onToggleSettings?: () => void;
   children?: ReactNode;
+  /** The result of the last change started in this row, shown beside it. */
+  outcome?: ReactNode;
 }) {
   const provides = entry.provides
     .map((provision) => INTEGRATION_PROVISION_LABELS[provision])
@@ -210,6 +215,9 @@ function IntegrationRow({
       </span>
       {expanded && children ? (
         <div className="integration-row-settings">{children}</div>
+      ) : null}
+      {outcome ? (
+        <div className="integration-row-settings">{outcome}</div>
       ) : null}
     </li>
   );
@@ -323,6 +331,9 @@ export function IntegrationsSettings({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // The row a change was started in, which shows its result beside the
+  // button (null: the result shows below the list).
+  const [place, setPlace] = useState<string | null>(null);
   const [open, setOpen] = useState<ReadonlySet<string>>(
     () => new Set(focus ? [focus] : []),
   );
@@ -354,9 +365,15 @@ export function IntegrationsSettings({
     });
   }, []);
 
-  const run: RunIntegrationTask = useCallback(
-    async (key, task, done) => {
+  const run = useCallback(
+    async (
+      key: string,
+      task: () => Promise<unknown>,
+      done: string,
+      row: string | null = null,
+    ) => {
       setBusy(key);
+      setPlace(row);
       setError(null);
       setMessage(null);
       try {
@@ -378,6 +395,10 @@ export function IntegrationsSettings({
     },
     [refresh],
   );
+  const runIn =
+    (row: string): RunIntegrationTask =>
+    (key, task, done) =>
+      run(key, task, done, row);
 
   const act = (entry: IntegrationEntry, action: Action) => {
     if (action.opens) {
@@ -403,6 +424,7 @@ export function IntegrationsSettings({
         await task();
       },
       action.done ?? "Saved.",
+      entry.id,
     );
   };
 
@@ -437,6 +459,7 @@ export function IntegrationsSettings({
 
   const sourceFields = (entry: IntegrationEntry) => {
     const pending = busy !== null;
+    const run = runIn(entry.id);
     if (entry.control === "metrics")
       return (
         <UsageMetricsFields
@@ -468,7 +491,8 @@ export function IntegrationsSettings({
   // Search always covers every integration and the vault; a tab only
   // narrows what is listed.
   const matching = rows.filter((entry) => integrationMatches(entry, terms));
-  const vault = snapshot?.vault;
+  // World's one published vault status, read from the replica (world-vault).
+  const vault = useSyncExternalStore(vaultStatus.subscribe, vaultStatus.get);
   const vaultMatches = vault
     ? matchesTerms(terms, [
         TAB_LABELS.vault,
@@ -532,6 +556,29 @@ export function IntegrationsSettings({
     setQuery(value);
   };
 
+  const outcomeView =
+    error || message ? (
+      <>
+        {error ? (
+          <p className="modal-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {message ? (
+          <p className="modal-message" role="status">
+            {message}
+          </p>
+        ) : null}
+      </>
+    ) : null;
+  // A result whose row isn't listed now (another tab or search) shows below.
+  const placed = matching.some(
+    (entry) =>
+      entry.id === place &&
+      !PANELS[entry.kind]?.custom &&
+      (active === "all" || active === entry.kind),
+  );
+
   const rowFor = (entry: IntegrationEntry) => {
     const settingsFor = entry.kind === "source" && entry.control !== "none";
     const action: Action | null =
@@ -549,6 +596,7 @@ export function IntegrationsSettings({
         onAction={(next) => act(entry, next)}
         expanded={settingsFor && open.has(entry.id)}
         onToggleSettings={settingsFor ? () => toggle(entry.id) : undefined}
+        outcome={place === entry.id ? outcomeView : null}
       >
         {settingsFor ? sourceFields(entry) : null}
       </IntegrationRow>
@@ -583,10 +631,28 @@ export function IntegrationsSettings({
 
   const vaultBody = vault ? (
     <>
-      <p className="integrations-help">
-        {vault.label}. {vault.detail} Each token is entered in its integration's
-        settings; World never shows one back.
+      <p className="integrations-help" data-vault-backend="">
+        {vault.label}
+        {vault.state === "locked"
+          ? " (locked)"
+          : vault.state === "unreadable"
+            ? " (can't be opened)"
+            : ""}
+        . {vault.detail} Each integration token is entered in its integration's
+        settings; World never shows a secret back.
       </p>
+      {vault.moved?.length ? (
+        <p className="integrations-help" data-vault-moved="">
+          Moved in from older files: {vault.moved.join(", ")}.
+        </p>
+      ) : null}
+      {vault.notMoved?.length ? (
+        <p className="integrations-help" data-vault-not-moved="">
+          Couldn't read the older file holding: {vault.notMoved.join(", ")}{" "}
+          (damaged, or not a plain file). It is left in place and not used;
+          remove it, and enter the token again in its settings if it's missing.
+        </p>
+      ) : null}
       {secrets.length ? (
         <ul className="integrations-list" aria-label="Tokens in the vault">
           {secrets.map((secret) => (
@@ -865,16 +931,7 @@ export function IntegrationsSettings({
         {after}
       </section>
 
-      {error ? (
-        <p className="modal-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? (
-        <p className="modal-message" role="status">
-          {message}
-        </p>
-      ) : null}
+      {placed ? null : outcomeView}
 
       {hostsOpen
         ? createPortal(

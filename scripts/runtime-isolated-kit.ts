@@ -15,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { findAuthToken } from "../server/src/config/auth-token";
 
 export type Kit = {
   version: 1;
@@ -108,6 +109,13 @@ export function paths(kit: Kit) {
   };
 }
 
+/** The kit World's sign-in recovery key, read from its vault (file key). */
+export function kitLoginToken(kit: Kit): string {
+  const token = findAuthToken(join(paths(kit).world, "auth-token"));
+  if (!token) throw new Error("isolated World has no login token yet");
+  return token;
+}
+
 /** An allowlist, not a copy-and-delete: no owner runtime, credentials or startup. */
 export function kitEnv(
   kit: Kit,
@@ -137,6 +145,8 @@ export function kitEnv(
     HC_SESSION: kit.session,
     HERDR_WORLD_DATA_DIR: p.world,
     HERDR_WORLD_INSTANCE_REGISTRY_DIR: join(kit.root, "registry"),
+    // The kit's vault keeps its key in a kit file, never the owner keychain.
+    HERDR_WORLD_VAULT_KEYCHAIN: "off",
     // Owner git, source integrations and credential helpers must remain absent.
     GIT_CONFIG_GLOBAL: join(kit.root, "gitconfig"),
     GIT_CONFIG_NOSYSTEM: "1",

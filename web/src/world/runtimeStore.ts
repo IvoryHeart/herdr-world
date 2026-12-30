@@ -1,5 +1,6 @@
 import type { WorldRuntimeCoverage } from "./runtimeCoverage";
 import type { PublishedNetworkAccess } from "../../../shared/networkAccess";
+import type { VaultStatus } from "../../../shared/worldVault";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
@@ -176,6 +177,8 @@ export type WorldRuntimeState = {
   shares?: unknown[];
   /** "Let devices on my network connect" as World published it (shared/networkAccess.ts). */
   networkAccess?: PublishedNetworkAccess;
+  /** World's vault: its key's place and the secrets' names (shared/worldVault.ts). */
+  vault?: VaultStatus;
   /** What usage estimates are priced with (shared/usagePrices.ts). */
   usagePrices?: UsagePriceStatus;
   error: string | null;

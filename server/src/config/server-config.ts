@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { createSecureContext } from "node:tls";
 import { parseArgs } from "node:util";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { validateSshDestination } from "../terminal/ssh-command";
 import { assertSshTunnelPlatformSupported } from "../terminal/ssh-tunnel";
 import {
@@ -14,6 +14,7 @@ import {
   defaultAuthTokenPath,
   loadOrCreateAuthToken,
 } from "./auth-token";
+import { VaultUnavailableError } from "../vault/vault";
 import { worldEnv } from "./environment";
 import { dataRoot } from "./data-paths";
 import { type LogLevel, parseLogLevel, serverLogger } from "../utils/logger";
@@ -57,6 +58,14 @@ export type ServerConfig = {
   tls?: { cert: Buffer; key: Buffer };
   generatedAuthToken?: string;
   generatedAuthTokenPath?: string;
+  /**
+   * World's vault couldn't give the recovery key at startup (it can't be
+   * opened, or another process held it too long): `generatedAuthToken` is a
+   * random stand-in nobody knows, and the key works again after a restart.
+   */
+  generatedAuthTokenLocked?: boolean;
+  /** Why, for the startup log; never a secret. */
+  generatedAuthTokenProblem?: string;
   socketPath: string;
   clientSocketPath: string;
   publicDir: string;
@@ -275,15 +284,25 @@ export function loadServerConfig(
   const generatedAuthTokenPath =
     authRequired && !configuredPassword ? defaultAuthTokenPath() : undefined;
   let generatedAuthToken: string | undefined;
+  let generatedAuthTokenLocked = false;
+  let generatedAuthTokenProblem: string | undefined;
   try {
     generatedAuthToken = generatedAuthTokenPath
       ? loadOrCreateAuthToken(generatedAuthTokenPath)
       : undefined;
   } catch (cause) {
-    console.error(
-      `[bridge] FATAL: could not load the generated auth token: ${(cause as Error).message}`,
-    );
-    process.exit(1);
+    if (cause instanceof VaultUnavailableError) {
+      // Never wait on the vault: sign-in links, codes and a chosen password
+      // still work; only the recovery key waits for a restart.
+      generatedAuthToken = randomBytes(32).toString("hex");
+      generatedAuthTokenLocked = true;
+      generatedAuthTokenProblem = cause.message;
+    } else {
+      console.error(
+        `[bridge] FATAL: could not load the generated auth token: ${(cause as Error).message}`,
+      );
+      process.exit(1);
+    }
   }
   const password = configuredPassword || generatedAuthToken || "";
 
@@ -326,6 +345,9 @@ export function loadServerConfig(
     tls,
     generatedAuthToken,
     generatedAuthTokenPath,
+    ...(generatedAuthTokenLocked
+      ? { generatedAuthTokenLocked, generatedAuthTokenProblem }
+      : {}),
     socketPath,
     clientSocketPath,
     publicDir: resolvePublicDir(args),

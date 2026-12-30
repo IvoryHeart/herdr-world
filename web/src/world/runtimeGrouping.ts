@@ -27,7 +27,7 @@ import { readOfficePreferences } from "./officePreferences";
  * catalog loads apart from the World views and this module loads with the
  * page's settings store, so neither imports the replica: the World app hands
  * over a reader of the replica and its World command
- * (world/worldCommands.ts `installRuntimeGroupingControl`). It holds no
+ * (world/worldCommands.ts `installSettingsControls`). It holds no
  * value of its own.
  */
 type RuntimeGroupingControl = {

@@ -51,6 +51,8 @@ const MAX_TOMBSTONES = 256;
 const MAX_AUDIT = 200;
 /** Signing secrets whose devices wait for it to come back. */
 const MAX_PAUSED = 4;
+/** Every session signed before the device list has expired after this. */
+const LEGACY_MS = 31 * 86_400_000;
 /** Identical refusals from one address within this join one entry. */
 const AUDIT_COALESCE_MS = 10 * 60_000;
 /** Last-seen times reach the store at most this often per device. */
@@ -236,7 +238,8 @@ export function createSignIns(deps: {
 
   /**
    * Paused sets that can still sign anyone in, newest first: expired and
-   * idle devices leave, a set with no device left goes, and a few remain.
+   * idle devices leave, a set with no device left and no earlier session
+   * still able to join goes, and a few remain.
    */
   function livePaused(sets: PausedDevices[]): PausedDevices[] {
     return sets
@@ -245,8 +248,13 @@ export function createSignIns(deps: {
         devices: set.devices.filter((device) => !expired(device)),
         tombstones: set.tombstones.filter((t) => t.expiresAt > now()),
       }))
-      .filter((set) => set.devices.length > 0)
+      .filter((set) => set.devices.length > 0 || legacyOpen(set.legacyBefore))
       .slice(0, MAX_PAUSED);
+  }
+
+  /** Sessions signed before `legacyBefore` may still be unexpired. */
+  function legacyOpen(legacyBefore: number): boolean {
+    return legacyBefore > 0 && now() - legacyBefore <= LEGACY_MS;
   }
 
   function save() {
@@ -350,7 +358,7 @@ export function createSignIns(deps: {
       state.paused = paused;
       changed = true;
     }
-    if (state.legacyBefore && now() - state.legacyBefore > 31 * 86_400_000) {
+    if (state.legacyBefore && !legacyOpen(state.legacyBefore)) {
       // Every session signed before the list has expired by now.
       endAdoption();
       changed = true;

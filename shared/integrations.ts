@@ -130,21 +130,6 @@ export type IntegrationEntry = {
   };
 };
 
-export type VaultSecretStatus = {
-  name: string;
-  label: string;
-  /** The integration that uses it. */
-  usedBy: string;
-};
-
-/** Where World keeps the tokens integrations need; never their values. */
-export type VaultStatus = {
-  backend: "file" | "keychain";
-  label: string;
-  detail: string;
-  secrets: VaultSecretStatus[];
-};
-
 export type IntegrationsSnapshot = {
   /** Per-host runtime choices; adding another runtime is an explicit action. */
   hosts?: {
@@ -162,7 +147,6 @@ export type IntegrationsSnapshot = {
   }[];
   observedAt: number;
   integrations: IntegrationEntry[];
-  vault: VaultStatus;
 };
 
 export const WORLD_INTEGRATIONS_PATH = "/api/world/integrations";
