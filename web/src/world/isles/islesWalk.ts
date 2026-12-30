@@ -343,9 +343,15 @@ export function islesWalkDistances(
 ): number[] {
   const on = entry(graph, from);
   if (!on) return targets.map(() => Number.POSITIVE_INFINITY);
+  const offs = targets.map((target) => entry(graph, target));
+  // Once the roads' ends beside every target are reached the rest of the
+  // roads, other islands' too, can bring none nearer.
+  const wanted = new Set(
+    offs.flatMap((off) => off?.ends.map(([n]) => n) ?? []),
+  );
   const distance = new Map<number, number>(on.ends);
   const done = new Set<number>();
-  for (;;) {
+  while (wanted.size) {
     let at = -1;
     let least = Number.POSITIVE_INFINITY;
     for (const [n, d] of distance)
@@ -355,12 +361,12 @@ export function islesWalkDistances(
       }
     if (at < 0) break;
     done.add(at);
+    wanted.delete(at);
     for (const [to, length] of graph.next[at]!)
       if (least + length < (distance.get(to) ?? Number.POSITIVE_INFINITY))
         distance.set(to, least + length);
   }
-  return targets.map((target) => {
-    const off = entry(graph, target);
+  return offs.map((off) => {
     if (!off) return Number.POSITIVE_INFINITY;
     // Both on one road: straight along it.
     const shared =

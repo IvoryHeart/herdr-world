@@ -325,7 +325,13 @@ export function createTownDragEffects(ctx: TownDragContext) {
         drag.slot = slot;
       }
     } else if (targetKey && drag.kind === "agent") {
-      const cell = layoutCells.get(targetKey);
+      // A desk, or the next free spot of a room that seats it (roomSeat.ts).
+      const cell =
+        layoutCells.get(targetKey) ??
+        layout.buildings
+          .flatMap((b) => b.rooms)
+          .find((candidate) => candidate.key === targetKey)
+          ?.cells.find((candidate) => !candidate.deskKey);
       if (cell)
         drag.target = {
           x: (cell.x + 1) * T - 3,

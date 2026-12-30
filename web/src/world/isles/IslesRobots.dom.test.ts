@@ -98,7 +98,8 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
     const places: (string | null)[] = [];
     const flights: string[] = [];
     let tap: (x: number, y: number) => void = () => {};
-    let hover: (at: { x: number; y: number } | null) => void = () => {};
+    // As the stage's: the view's aim and the hands both listen.
+    const hovers = new Set<(at: { x: number; y: number } | null) => void>();
     const known: Record<string, unknown> = {
       distance: 20,
       flying: false,
@@ -111,7 +112,11 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
       rayAt: () => known.ray,
       onView: () => () => {},
       onTap: (listener: typeof tap) => ((tap = listener), () => {}),
-      onHover: (listener: typeof hover) => ((hover = listener), () => {}),
+      onHover: (listener: (at: { x: number; y: number } | null) => void) => {
+        hovers.add(listener);
+        return () => hovers.delete(listener);
+      },
+      onHands: () => () => {},
       setHoverMark: (shape: unknown) => (known.mark = shape),
       level: () => ({
         pose: { x: 0, z: 0, distance: 10, azimuth: 0, elevation: 1 },
@@ -136,7 +141,10 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
       places,
       flights,
       tap: () => act(async () => tap(9, 9)).then(settle),
-      hover: () => act(async () => hover({ x: 9, y: 9 })).then(settle),
+      hover: () =>
+        act(async () =>
+          hovers.forEach((listener) => listener({ x: 9, y: 9 })),
+        ).then(settle),
     };
   }
 

@@ -10,13 +10,15 @@ import {
   islesPlotBox,
 } from "./islesCutaway";
 import { ISLES_GHOSTS } from "./islesOpen";
+import { islesSolidSpan } from "./islesSolids";
 import type { IslesShape, IslesTarget } from "./islesTargets";
 
 /**
  * What the pointer means and what stands in its way (world-view design
  * D11). A press goes to what it lands on: an agent's figure, a desk, or a
- * building's walls, by a ray from the camera against their boxes, not to
- * whichever label anchor is nearest. The buildings that stand between the
+ * building's walls, by a ray from the camera against their boxes (a civic
+ * building's own shape, islesSolids.ts), not to whichever label anchor is
+ * nearest. The buildings that stand between the
  * camera and the one you mean (hovered, selected or the keyboard's) are
  * drawn see-through (islesOpen.ts), and a press passes through them.
  * Boxes and targets come as the layout has them, and are judged where they
@@ -114,21 +116,45 @@ export function islesShapePick(
 ): IslesTarget | null {
   let wall: { target: IslesTarget; near: number; far: number } | null = null;
   let small: { target: IslesTarget; near: number } | null = null;
+  // Only the air in a desk's box: it answers when nothing solid does.
+  let air: { target: IslesTarget; near: number } | null = null;
   for (const target of targets) {
     const building = islesBuildingOf(target);
     if (building) {
       const box = buildings.get(building);
       if (!box || options.ghosts.has(building)) continue;
-      const hit = span(ray, drawnBox(box));
+      const drawn = drawnBox(box);
+      const inBox = span(ray, drawn);
+      if (!inBox) continue;
+      // In its box, but perhaps in the air beside its dome or tower.
+      const solid =
+        target.kind === "place"
+          ? islesSolidSpan(building, drawn, ray)
+          : undefined;
+      const hit = solid === undefined ? inBox : solid;
       if (hit && (!wall || hit.near < wall.near)) wall = { target, ...hit };
       continue;
     }
     if (!target.shape) continue;
     const hit = span(ray, boxOf(target.shape));
-    if (hit && (!small || hit.near < small.near))
-      small = { target, near: hit.near };
+    if (!hit) continue;
+    let { near } = hit;
+    if (target.solids) {
+      near = Number.POSITIVE_INFINITY;
+      for (const solid of target.solids)
+        near = Math.min(near, span(ray, boxOf(solid))?.near ?? near);
+      if (near === Number.POSITIVE_INFINITY) {
+        if (!air || hit.near < air.near) air = { target, near: hit.near };
+        continue;
+      }
+    }
+    if (!small || near < small.near) small = { target, near };
   }
-  if (small && (!wall || small.near < (options.open ? wall.far : wall.near)))
+  small ??= air;
+  // Close up a house's roof is off; an office's stays on, and opened in
+  // place it is only its floor.
+  const inside = options.open && !wall?.target.tower;
+  if (small && (!wall || small.near < (inside ? wall.far : wall.near)))
     return small.target;
   return wall?.target ?? null;
 }

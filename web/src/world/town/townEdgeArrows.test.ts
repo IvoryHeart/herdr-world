@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import {
-  TOWN_EDGE_MARGIN,
-  TOWN_EDGE_MERGE,
-  townCompass,
-  townEdgeArrowLabel,
+  EDGE_MARGIN,
+  EDGE_MERGE,
+  edgeArrowLabel,
+  edgeArrowsEqual,
+  edgeCompass,
+} from "../spatial/edgeArrows";
+import {
   townEdgeArrows,
-  townEdgeArrowsEqual,
   type TownEdgeCamera,
   type TownEdgeTarget,
 } from "./townEdgeArrows";
@@ -50,12 +52,12 @@ test("only agents outside the visible map get arrows, on the edge facing them", 
   expect(arrow!.keys).toEqual(["east"]);
   expect(arrow!.mark).toBe("asks");
   expect(arrow!.compass).toBe("east");
-  expect(arrow!.x).toBeCloseTo(1000 - TOWN_EDGE_MARGIN);
+  expect(arrow!.x).toBeCloseTo(1000 - EDGE_MARGIN);
   expect(arrow!.y).toBeCloseTo(300);
   // Above the view: the top edge, pointing north.
   const [north] = townEdgeArrows([at("up", 0, -900)], camera, "room");
   expect(north!.compass).toBe("north");
-  expect(north!.y).toBeCloseTo(TOWN_EDGE_MARGIN);
+  expect(north!.y).toBeCloseTo(EDGE_MARGIN);
 });
 
 test("the chrome's insets are outside the visible map", () => {
@@ -69,7 +71,7 @@ test("the chrome's insets are outside the visible map", () => {
   // On the canvas but under the zoom group on the right.
   const arrows = townEdgeArrows([at("under", 470, 0)], covered, "desk");
   expect(arrows).toHaveLength(1);
-  expect(arrows[0]!.x).toBeCloseTo(1000 - 72 - TOWN_EDGE_MARGIN);
+  expect(arrows[0]!.x).toBeCloseTo(1000 - 72 - EDGE_MARGIN);
   // A camera that moves to the agent makes its arrow go away.
   expect(
     townEdgeArrows([at("under", 470, 0)], { ...covered, x: 300 }, "desk"),
@@ -130,10 +132,10 @@ test("arrows keep out of the Town board and the zoom group", () => {
     board,
   ]);
   const inside =
-    moved!.x + TOWN_EDGE_MARGIN > board.left &&
-    moved!.x - TOWN_EDGE_MARGIN < board.right &&
-    moved!.y + TOWN_EDGE_MARGIN > board.top &&
-    moved!.y - TOWN_EDGE_MARGIN < board.bottom;
+    moved!.x + EDGE_MARGIN > board.left &&
+    moved!.x - EDGE_MARGIN < board.right &&
+    moved!.y + EDGE_MARGIN > board.top &&
+    moved!.y - EDGE_MARGIN < board.bottom;
   expect(inside).toBe(false);
 });
 
@@ -160,15 +162,15 @@ test("arrows the chrome pushes to one spot merge instead of overlapping", () => 
   for (const [i, a] of arrows.entries())
     for (const b of arrows.slice(i + 1))
       expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(
-        TOWN_EDGE_MERGE,
+        EDGE_MERGE,
       );
   expect(arrows.reduce((sum, arrow) => sum + arrow.count, 0)).toBe(2);
   for (const arrow of arrows) {
     const under =
-      arrow.x + TOWN_EDGE_MARGIN > board.left &&
-      arrow.x - TOWN_EDGE_MARGIN < board.right &&
-      arrow.y + TOWN_EDGE_MARGIN > board.top &&
-      arrow.y - TOWN_EDGE_MARGIN < board.bottom;
+      arrow.x + EDGE_MARGIN > board.left &&
+      arrow.x - EDGE_MARGIN < board.right &&
+      arrow.y + EDGE_MARGIN > board.top &&
+      arrow.y - EDGE_MARGIN < board.bottom;
     expect(under).toBe(false);
   }
 });
@@ -179,11 +181,11 @@ test("an arrow names what waits, where, and the way", () => {
     camera,
     "room",
   );
-  expect(townEdgeArrowLabel(arrow!, (key) => `${key} building`)).toBe(
+  expect(edgeArrowLabel(arrow!, (key) => `${key} building`)).toBe(
     "3 need you in north building, to the north, go there",
   );
   expect(
-    townEdgeArrowLabel(
+    edgeArrowLabel(
       {
         counts: { needs: 1, asks: 2, done: 1 },
         buildingKeys: ["alpha", "beta"],
@@ -197,17 +199,17 @@ test("an arrow names what waits, where, and the way", () => {
 });
 
 test("compass words follow screen directions", () => {
-  expect(townCompass(0)).toBe("east");
-  expect(townCompass(Math.PI / 2)).toBe("south");
-  expect(townCompass(-Math.PI / 2)).toBe("north");
-  expect(townCompass(Math.PI)).toBe("west");
-  expect(townCompass(-Math.PI / 4)).toBe("north-east");
+  expect(edgeCompass(0)).toBe("east");
+  expect(edgeCompass(Math.PI / 2)).toBe("south");
+  expect(edgeCompass(-Math.PI / 2)).toBe("north");
+  expect(edgeCompass(Math.PI)).toBe("west");
+  expect(edgeCompass(-Math.PI / 4)).toBe("north-east");
 });
 
 test("arrow lists compare equal while they draw the same", () => {
   const a = townEdgeArrows([at("e", 3000, 0)], camera, "room");
   const b = townEdgeArrows([at("e", 3000, 0.1)], camera, "room");
   const c = townEdgeArrows([at("e", 3000, 0)], { ...camera, y: 200 }, "room");
-  expect(townEdgeArrowsEqual(a, b)).toBe(true);
-  expect(townEdgeArrowsEqual(a, c)).toBe(false);
+  expect(edgeArrowsEqual(a, b)).toBe(true);
+  expect(edgeArrowsEqual(a, c)).toBe(false);
 });
