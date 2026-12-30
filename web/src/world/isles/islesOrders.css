@@ -2,10 +2,10 @@
 .isles-select-box {
   position: fixed;
   z-index: 40;
-  border: 1.5px solid #fff;
-  border-radius: 3px;
-  background: rgb(255 255 255 / 0.16);
-  box-shadow: 0 0 0 1px rgb(18 30 42 / 0.55);
+  border: 2px solid #4fe0ff;
+  border-radius: 4px;
+  background: rgb(79 224 255 / 0.16);
+  box-shadow: 0 0 0 1px rgb(10 20 32 / 0.55);
   pointer-events: none;
 }
 

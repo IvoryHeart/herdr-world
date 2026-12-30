@@ -3,7 +3,9 @@ import type { OfficeAgent } from "../officeProjectionTypes";
 import { useAgentPeek } from "../spatial/peek/useAgentPeek";
 import type { WorldAsk } from "../worldAsks";
 import type { WorldObject } from "../worldObject";
-import { ISLES_LAMP_UP } from "./islesRoomLightMeshes";
+import type { EdgeRect } from "../spatial/edgeArrows";
+import type { IslesKeepOut } from "./islesKeepOut";
+import { islesLampAt } from "./islesRoomLightMeshes";
 import type { IslesRoomLight } from "./islesRoofSigns";
 import type { IslesStageHandle } from "./islesStage";
 import "./islesRoomQuestions.css";
@@ -16,33 +18,38 @@ const MOST = 3;
 const SIZE = { w: 232, h: 76, gap: 22 };
 
 type Point = { x: number; y: number };
-type Stage = Pick<IslesStageHandle, "onView" | "project" | "size">;
+type Stage = Pick<IslesStageHandle, "onView" | "project" | "size" | "open">;
 
 /**
  * Which lights' questions are read from here, and where each stands: near
- * enough, on screen, nearest the middle first, none over another.
+ * enough, on screen, nearest the middle first, none over another or under
+ * what floats over the map.
  * @internal exported for its test
  */
 export function islesQuestionsShown(
   lights: readonly IslesRoomLight[],
-  stage: Pick<Stage, "project" | "size">,
+  stage: Pick<Stage, "project" | "size" | "open">,
+  keepOut: readonly EdgeRect[] = [],
 ): { light: IslesRoomLight; at: Point }[] {
   const { width, height } = stage.size;
   const near = lights
     .flatMap((light) => {
-      const y = light.y + ISLES_LAMP_UP;
-      const lamp = stage.project(light.x, y, light.z);
-      const up = stage.project(light.x, y + 1, light.z);
-      const across = stage.project(light.x + 1, y, light.z);
+      const { x, y, z } = islesLampAt(light, stage.open);
+      const lamp = stage.project(x, y, z);
+      const up = stage.project(x, y + 1, z);
+      const across = stage.project(x + 1, y, z);
       const metre = Math.max(
         Math.hypot(up.x - lamp.x, up.y - lamp.y),
         Math.hypot(across.x - lamp.x, across.y - lamp.y),
       );
+      // Over its lamp; beside it where the view's top leaves no room.
+      const over = lamp.y > SIZE.h + SIZE.gap;
+      const aside = SIZE.w / 2 + SIZE.gap;
       const seen =
         lamp.front &&
         lamp.x > 0 &&
         lamp.x < width &&
-        lamp.y > SIZE.h &&
+        lamp.y > 0 &&
         lamp.y < height;
       return seen && metre >= READS
         ? [
@@ -52,9 +59,9 @@ export function islesQuestionsShown(
               at: {
                 x: Math.min(
                   width - SIZE.w / 2 - 8,
-                  Math.max(SIZE.w / 2 + 8, lamp.x),
+                  Math.max(SIZE.w / 2 + 8, lamp.x + (over ? 0 : aside)),
                 ),
-                y: lamp.y - SIZE.gap,
+                y: over ? lamp.y - SIZE.gap : lamp.y + SIZE.h - 8,
               },
               off: Math.hypot(lamp.x - width / 2, lamp.y - height / 2),
             },
@@ -65,11 +72,19 @@ export function islesQuestionsShown(
   const shown: { light: IslesRoomLight; at: Point }[] = [];
   for (const { light, at } of near) {
     if (shown.length === MOST) break;
-    const clear = shown.every(
-      (other) =>
-        Math.abs(other.at.x - at.x) >= SIZE.w ||
-        Math.abs(other.at.y - at.y) >= SIZE.h,
-    );
+    const clear =
+      shown.every(
+        (other) =>
+          Math.abs(other.at.x - at.x) >= SIZE.w ||
+          Math.abs(other.at.y - at.y) >= SIZE.h,
+      ) &&
+      keepOut.every(
+        (rect) =>
+          rect.left >= at.x + SIZE.w / 2 ||
+          rect.right <= at.x - SIZE.w / 2 ||
+          rect.top >= at.y ||
+          rect.bottom <= at.y - SIZE.h,
+      );
     if (clear) shown.push({ light, at });
   }
   return shown;
@@ -88,6 +103,7 @@ export function IslesRoomQuestions({
   agents,
   asks,
   onGo,
+  keepOut,
 }: {
   stage: Stage | null;
   lights: readonly IslesRoomLight[];
@@ -96,6 +112,7 @@ export function IslesRoomQuestions({
   /** Each asking agent's open question, by its node. */
   asks: ReadonlyMap<string, WorldAsk>;
   onGo(agentKey: string): void;
+  keepOut: IslesKeepOut;
 }) {
   const [keys, setKeys] = useState<readonly string[]>([]);
   const places = useRef(new Map<string, Point>());
@@ -103,7 +120,11 @@ export function IslesRoomQuestions({
   useEffect(() => {
     if (!stage) return;
     const place = () => {
-      const shown = islesQuestionsShown(lights, stage);
+      const shown = islesQuestionsShown(
+        lights,
+        stage,
+        lights.length ? keepOut.read() : [],
+      );
       places.current = new Map(shown.map(({ light, at }) => [light.key, at]));
       for (const [key, element] of elements.current)
         stand(element, places.current.get(key));
@@ -111,8 +132,9 @@ export function IslesRoomQuestions({
       setKeys((now) => (now.join("\n") === next.join("\n") ? now : next));
     };
     place();
-    return stage.onView(place);
-  }, [stage, lights]);
+    const offs = [stage.onView(place), keepOut.onChange(place)];
+    return () => offs.forEach((off) => off());
+  }, [stage, lights, keepOut]);
   const byKey = useMemo(
     () => new Map(lights.map((light) => [light.key, light])),
     [lights],

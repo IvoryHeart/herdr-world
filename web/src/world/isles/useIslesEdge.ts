@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { EdgeArrowStore } from "../spatial/EdgeArrowLayer";
-import { edgeArrows, type EdgeRect } from "../spatial/edgeArrows";
+import { edgeArrows } from "../spatial/edgeArrows";
 import { islesEdgeAgents, islesEdgeTargets } from "./islesEdge";
+import type { IslesKeepOut } from "./islesKeepOut";
 import type { IslesScene } from "./islesModel";
 import type { IslesStageHandle } from "./islesStage";
 import type { IslesTarget } from "./islesTargets";
 
 /**
  * The World view's edge arrows, computed as the camera moves by the rules
- * Town's use: `free` is the map left clear of the chrome along its sides,
- * and `keepOut` what floats over it, both read as the view changes.
+ * Town's use (spatial/edgeArrows.ts), clear of what floats over the map.
  */
 export function useIslesEdge({
   stage,
   targets,
   scene,
   reviewing,
-  free,
+  hidden,
   keepOut,
 }: {
   stage: Pick<IslesStageHandle, "onView" | "project" | "size"> | null;
@@ -24,13 +24,14 @@ export function useIslesEdge({
   scene: Pick<IslesScene, "agents">;
   /** Agents whose finished work Needs you still lists for review. */
   reviewing: ReadonlySet<string>;
-  free(size: { width: number; height: number }): EdgeRect;
-  keepOut(): readonly EdgeRect[];
+  /** A building stands open: its own things fill the view. */
+  hidden: boolean;
+  keepOut: IslesKeepOut;
 }) {
   const [store] = useState(() => new EdgeArrowStore());
   const agents = useMemo(
-    () => islesEdgeAgents(targets, scene.agents, reviewing),
-    [targets, scene.agents, reviewing],
+    () => (hidden ? [] : islesEdgeAgents(targets, scene.agents, reviewing)),
+    [targets, scene.agents, reviewing, hidden],
   );
   useEffect(() => {
     if (!stage) return;
@@ -39,15 +40,14 @@ export function useIslesEdge({
       store.set(
         edgeArrows(
           islesEdgeTargets(agents, (x, y, z) => stage.project(x, y, z), size),
-          free(size),
-          keepOut(),
+          { left: 0, top: 0, right: size.width, bottom: size.height },
+          agents.length ? keepOut.read() : [],
         ),
       );
     };
     draw();
-    return stage.onView(draw);
-    // `free` and `keepOut` read the page as it is when called.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, agents, store]);
+    const offs = [stage.onView(draw), keepOut.onChange(draw)];
+    return () => offs.forEach((off) => off());
+  }, [stage, agents, store, keepOut]);
   return store;
 }

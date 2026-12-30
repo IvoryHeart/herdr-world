@@ -10,10 +10,12 @@ const light = (key: string, x: number, z = 0): IslesRoomLight => ({
   x,
   y: 2,
   z,
+  back: z - 1,
 });
 /** Looking down, `metre` pixels to a metre, the middle of the view at 0, 0. */
 const view = (metre: number, width = 1200) => ({
   size: { width, height: 800 },
+  open: false,
   project: (x: number, _y: number, z: number) => ({
     x: width / 2 + x * metre,
     y: 400 + z * metre,
@@ -34,7 +36,22 @@ test("none stands over another: the nearer the middle stays", () => {
   expect(keys([light("beside", 2), light("middle", 0)])).toEqual(["middle"]);
 });
 
+test("none stands under what floats over the map", () => {
+  const card = { left: 400, right: 800, top: 300, bottom: 360 };
+  expect(islesQuestionsShown([light("a", 0)], view(40), [card])).toEqual([]);
+  const away = { ...card, left: 900, right: 1100 };
+  expect(islesQuestionsShown([light("a", 0)], view(40), [away])).toHaveLength(
+    1,
+  );
+});
+
 test("on a phone it stays whole at the screen's side", () => {
   const [shown] = islesQuestionsShown([light("a", 4)], view(40, 390));
   expect(shown!.at.x).toBeLessThanOrEqual(390 - 116);
+});
+
+test("under the view's top edge it stands beside its lamp, whole and clear of it", () => {
+  const [shown] = islesQuestionsShown([light("a", 0, -8)], view(40));
+  expect(shown!.at.y).toBeGreaterThanOrEqual(76);
+  expect(shown!.at.x - 116).toBeGreaterThan(600);
 });

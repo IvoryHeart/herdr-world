@@ -3,6 +3,7 @@ import type {
   IslandLayout,
   IslandPlot,
 } from "../spatial/islands";
+import { shownAt } from "../spatial/play/shownAt";
 import { contrast } from "../town/townCloseup";
 import type { IslesPlotLook, IslesScene } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
@@ -59,10 +60,11 @@ export type IslesRoomLight = {
   mark: "blocked" | "ask";
   /** The agents that need you there, blocked first. */
   agents: string[];
-  /** Where the light stands, in world metres. */
+  /** Where the light stands, in world metres, and the room's back wall. */
   x: number;
   y: number;
   z: number;
+  back: number;
 };
 
 /** How far a sign lies off its tiles, in metres. */
@@ -208,6 +210,7 @@ export function islesRoomLights(input: {
       x: island.x + plot.x,
       y: islesRoofTop(plot),
       z: island.z + plot.z,
+      back: island.z + plot.z - houseSize(plot).d / 2,
     });
   }
   return lights;
@@ -215,7 +218,7 @@ export function islesRoomLights(input: {
 
 /** Which of a sign's faces a camera at (x, z) reads: the side it stands on. */
 export const islesRoofSide = (sign: IslesRoofSign, camera: { z: number }) =>
-  camera.z >= (sign.faces[0].z + sign.faces[1].z) / 2 ? 0 : 1;
+  camera.z >= (shownAt(sign.faces[0]).z + shownAt(sign.faces[1]).z) / 2 ? 0 : 1;
 
 /**
  * `text` on at most two lines of `width`, broken at words, its end cut with

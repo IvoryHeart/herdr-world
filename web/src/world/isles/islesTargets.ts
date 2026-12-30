@@ -103,6 +103,43 @@ function bodyShape(
   };
 }
 
+/**
+ * What a desk's box really holds (islesHouses.ts `deskParts`): the desk and
+ * its chair, the screen on its stand, and whoever sits there. The rest is
+ * air, through which the desk or agent behind is seen.
+ */
+export function islesDeskSolids(
+  { x0, y0, z0, x1, z1 }: IslesShape,
+  seated: boolean,
+): IslesShape[] {
+  const x = (x0 + x1) / 2;
+  const chair = z1 - 0.25;
+  const screen = Math.min(0.32, (x1 - x0) / 2);
+  return [
+    { x0, y0, z0, x1, y1: y0 + 0.36, z1 },
+    {
+      x0: x - screen,
+      y0: y0 + 0.36,
+      z0: chair - 0.5,
+      x1: x + screen,
+      y1: y0 + 0.87,
+      z1: chair - 0.42,
+    },
+    ...(seated
+      ? [
+          {
+            x0: x - 0.22,
+            y0,
+            z0: chair - 0.24,
+            x1: x + 0.22,
+            y1: y0 + 1,
+            z1: chair + 0.24,
+          },
+        ]
+      : []),
+  ];
+}
+
 export type IslesTarget = {
   /** Unique: `<kind>:<island, room, agent or place key>`. */
   key: string;
@@ -220,6 +257,8 @@ export type IslesTarget = {
   tower?: number;
   /** An agent's figure (and its desk), a desk or a robot: where a press lands. */
   shape?: IslesShape;
+  /** The parts of its box a desk and its sitter fill, for a press to land on. */
+  solids?: readonly IslesShape[];
 };
 
 /**
@@ -633,6 +672,10 @@ export function islesTargets(input: {
         const end = deskSpot(plot, last, tabs).seat;
         // A tower tab's desk its panes share (port-66): at its middle.
         const spot = { ...one, x: head.desk?.x ?? (one.x + end.x) / 2 };
+        const shape = bodyShape(
+          { x: island.x + spot.x, y: spot.y, z: island.z + spot.z },
+          true,
+        );
         islands.push({
           key: `desk:${desk.key}`,
           kind: "desk",
@@ -647,10 +690,8 @@ export function islesTargets(input: {
           priority: PRIORITY.desk,
           plot: plot.key,
           item: desk.key,
-          shape: bodyShape(
-            { x: island.x + spot.x, y: spot.y, z: island.z + spot.z },
-            true,
-          ),
+          shape,
+          solids: islesDeskSolids(shape, false),
         });
       });
     }
@@ -673,6 +714,8 @@ export function islesTargets(input: {
             ? "left"
             : "right"
           : undefined;
+      const sits = figure.agent.place.kind === "desk";
+      const shape = bodyShape(figure.spot, sits, figure.span);
       islands.push({
         key: `agent:${figure.agent.key}`,
         kind: "agent",
@@ -700,11 +743,8 @@ export function islesTargets(input: {
         ...(pin ? { mark: pin } : {}),
         ...(lean ? { lean } : {}),
         ...(lean && figure.enclosed ? { under: true } : {}),
-        shape: bodyShape(
-          figure.spot,
-          figure.agent.place.kind === "desk",
-          figure.span,
-        ),
+        shape,
+        ...(sits ? { solids: islesDeskSolids(shape, true) } : {}),
       });
     }
   }

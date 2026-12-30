@@ -53,6 +53,7 @@ if (process.env.ISLES_ORDERS_DOM !== "1") {
     let hands!: (move: IslesHandMove) => void;
     let hover!: (at: Point | null) => void;
     const stage = {
+      cancel: () => hands({ type: "boxCancel" }),
       onHands: (listener: typeof hands) => {
         hands = listener;
         return () => undefined;
@@ -73,6 +74,7 @@ if (process.env.ISLES_ORDERS_DOM !== "1") {
         selected,
         select,
         targetAt: at,
+        agentAt: (point) => at(point)?.agent ?? null,
         boxed: () => ["tester", "critic"],
         alike: (key) => [key, "pilot"],
         carry: {
@@ -103,7 +105,7 @@ if (process.env.ISLES_ORDERS_DOM !== "1") {
       press: async (x: number) => {
         let took = false;
         await act(async () => {
-          took = orders.press({ x, y: 0 });
+          took = orders.press(at({ x, y: 0 }));
         });
         return took;
       },
@@ -146,8 +148,12 @@ if (process.env.ISLES_ORDERS_DOM !== "1") {
     await view.hover(0);
     expect(view.text()).toBe("");
     expect(view.ran).toEqual([]);
+    await view.hover(50);
+    expect(view.text()).toBe("Move to cove");
     await view.hand({ type: "order", at: p(50) });
     expect(view.ran.map(({ kind }) => kind)).toEqual(["group"]);
+    // Its words go with the press, not over what it opens.
+    expect(view.text()).toBe("");
     await view.close();
   });
 

@@ -4,13 +4,38 @@ import {
   Matrix4,
   MeshBasicMaterial,
   PlaneGeometry,
+  type Ray,
 } from "three";
 import type { ArchipelagoLayout } from "../spatial/islands";
+import { shownAt } from "../spatial/play/shownAt";
 import { houseSize, ISLES_FLOOR } from "./islesPlaces";
 
 /** Ground lit round a building, in metres. */
 const MARGIN = 0.55;
 const TAKES = 0x7be08f;
+
+/** The room whose lit ground a ray lands on: letting go there is letting go on it. */
+export function islesRoomOnGround(
+  layout: ArchipelagoLayout,
+  { origin, direction }: Ray,
+): string | null {
+  if (direction.y >= 0) return null;
+  const far = (ISLES_FLOOR - origin.y) / direction.y;
+  const x = origin.x + direction.x * far;
+  const z = origin.z + direction.z * far;
+  for (const island of layout.islands)
+    for (const plot of island.plots) {
+      if (plot.kind === "civic") continue;
+      const { w, d } = houseSize(plot);
+      const at = shownAt({ x: island.x + plot.x, z: island.z + plot.z });
+      if (
+        Math.abs(x - at.x) <= w / 2 + MARGIN &&
+        Math.abs(z - at.z) <= d / 2 + MARGIN
+      )
+        return plot.key;
+    }
+  return null;
+}
 
 /**
  * The rooms that can take what is carried, lit on the ground round their
@@ -57,11 +82,8 @@ export class IslesRoomAnswers {
     plots.forEach(({ island, plot }, n) => {
       const { w, d } = houseSize(plot);
       matrix.makeScale(w + 2 * MARGIN, 1, d + 2 * MARGIN);
-      matrix.setPosition(
-        island.x + plot.x,
-        ISLES_FLOOR + 0.03,
-        island.z + plot.z,
-      );
+      const at = shownAt({ x: island.x + plot.x, z: island.z + plot.z });
+      matrix.setPosition(at.x, ISLES_FLOOR + 0.03, at.z);
       mesh.setMatrixAt(n, matrix);
     });
     this.mesh = mesh;

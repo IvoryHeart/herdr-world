@@ -14,7 +14,7 @@ type PickAt = ReturnType<typeof useIslesAim>["pickAt"];
 /**
  * The pointer on the World view's map: what it is over (useIslesAim.ts),
  * what a press means, and a plate carried to a room or the bin
- * (useIslesCarry.ts). Returns the aim.
+ * (useIslesCarry.ts). Returns the aim, and the carry for a figure's drag.
  */
 export function useIslesHands({
   stage,
@@ -29,6 +29,7 @@ export function useIslesHands({
   carry,
   activate,
   onMiss,
+  take,
 }: {
   stage: IslesStageHandle | null;
   layout: ArchipelagoLayout;
@@ -47,6 +48,8 @@ export function useIslesHands({
   activate(target: IslesTarget, anchor: IslesAnchor): void;
   /** A press that landed on nothing. */
   onMiss(): void;
+  /** Takes a press first: an order waiting for its place (useIslesCommand.tsx). */
+  take(target: IslesTarget | null): boolean;
 }) {
   // A press means the figure, desk or building it lands on, through any
   // drawn see-through, else the nearest label (useIslesAim.ts).
@@ -58,22 +61,25 @@ export function useIslesHands({
     selectedRoom,
     openPlace: places.controller.state.open?.place.key ?? null,
   });
-  const latest = useRef({ aim, busOut, activate, onMiss });
-  latest.current = { aim, busOut, activate, onMiss };
+  const latest = useRef({ aim, busOut, activate, onMiss, take });
+  latest.current = { aim, busOut, activate, onMiss, take };
   // A plate carried as Town carries a desk or agent; an agent's onto a
   // stop or the bin goes in the bin, as its window's Put in bin does.
-  useIslesCarry(
+  const hands = useIslesCarry(
     root,
     carry((x, y) => latest.current.aim.pickAt(x, y)),
   );
+  // A building that opened under a carry: what it would land on is read again.
+  useEffect(() => stage?.onView(hands.refresh), [stage, hands]);
   useEffect(() => {
     if (!stage) return;
     return stage.onTap((x, y) => {
-      const { aim, busOut, activate, onMiss } = latest.current;
+      const { aim, busOut, activate, onMiss, take } = latest.current;
+      const hit = aim.pickAt(x, y);
+      if (take(hit)) return;
       // The bus out on a trip: pressed, it stops (Town's bus). Parked, the
       // Bus depot beside it opens the bin; its places take their presses.
       if (islesOverBus(stage, busOut(), x, y)) return islesPressBus();
-      const hit = aim.pickAt(x, y);
       const tap = islesPlaceTap(hit, places.controller.state.open);
       if (tap === "place") return;
       if (tap === "leave") leavePlace();
@@ -86,5 +92,5 @@ export function useIslesHands({
     // The controller and leaving it are the same for the view's life.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage]);
-  return aim;
+  return { ...aim, hands };
 }

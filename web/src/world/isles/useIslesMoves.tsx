@@ -27,8 +27,6 @@ import type { IslesAgent } from "./islesModel";
 import type { IslesTarget } from "./islesTargets";
 import type { IslesCarryPorts, IslesCarrySource } from "./useIslesCarry";
 
-const NO_ONE: ReadonlySet<string> = new Set();
-
 /**
  * The World view's desk and agent moves (world-view design D13): the same
  * chooser, menus, confirmation and requests as Town's
@@ -134,14 +132,14 @@ export function useIslesMoves({
       agents: readonly IslesAgent[];
       onCarry: IslesCarryPorts["onCarry"];
       /** The agents selected: one of them carried brings the rest. */
-      selected?: ReadonlySet<string>;
-      onRooms?: IslesCarryPorts["onRooms"];
-      closed?: IslesCarryPorts["closed"];
-      open?: IslesCarryPorts["open"];
+      selected: ReadonlySet<string>;
+      onRooms: IslesCarryPorts["onRooms"];
+      closed: IslesCarryPorts["closed"];
+      open: IslesCarryPorts["open"];
     }): IslesCarryPorts => {
       const standing = (key: string) =>
         ports.agents.find((agent) => agent.key === key)?.place.kind !== "desk";
-      const selected = ports.selected ?? NO_ONE;
+      const { selected } = ports;
       const leafOf = (key: string) => {
         const agent = agentByKey.get(key)?.agent;
         const node = agent && ports.nodeById.get(agent.nodeId);
@@ -156,7 +154,6 @@ export function useIslesMoves({
           : {}),
       });
       return {
-        figure,
         pick: (label) => {
           const target = ports.targets.get(label);
           if (target?.kind === "agent" && target.agent)
@@ -188,9 +185,9 @@ export function useIslesMoves({
         teams: () => teams,
         drop: (command) => void runCarry(command),
         dropGroup: (keys, roomKey) => void group.ask(keys, roomKey),
-        onRooms: ports.onRooms ?? (() => undefined),
-        closed: ports.closed ?? (() => false),
-        open: ports.open ?? (() => undefined),
+        onRooms: ports.onRooms,
+        closed: ports.closed,
+        open: ports.open,
         onCarry: ports.onCarry,
       };
     },

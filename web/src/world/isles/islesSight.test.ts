@@ -8,7 +8,7 @@ import {
   islesGhosts,
   islesShapePick,
 } from "./islesSight";
-import type { IslesTarget } from "./islesTargets";
+import { islesDeskSolids, type IslesTarget } from "./islesTargets";
 
 /** Two houses in a row: `front` stands 4 m nearer the street (+z). */
 const box = (x: number, z: number, top = 3) =>
@@ -92,6 +92,46 @@ test("an agent inside a house takes a press only while the houses stand open; on
   expect(
     islesShapePick([front, back, lounging], buildings, down(6, 0), none),
   ).toBe(lounging);
+});
+
+test("the air over a desk hides nobody: the agent seen behind it takes the press, and the desk what lands on it", () => {
+  const box = (z: number) => ({
+    x0: -0.36,
+    y0: 0,
+    z0: z - 0.6,
+    x1: 0.36,
+    y1: 1.1,
+    z1: z + 0.25,
+  });
+  const sitter = {
+    ...agent,
+    shape: box(0),
+    solids: islesDeskSolids(box(0), true),
+  };
+  const desk = {
+    ...agent,
+    key: "desk:d1",
+    kind: "desk" as const,
+    agent: undefined,
+    shape: box(1),
+    solids: islesDeskSolids(box(1), false),
+  };
+  const eye = new Vector3(0, 5, 6);
+  const pick = (to: Vector3) =>
+    islesShapePick([desk, sitter], new Map(), from(eye, to), none);
+  // Over the front desk's screen, at the head behind it.
+  expect(pick(new Vector3(0, 0.95, 0.1))).toBe(sitter);
+  expect(pick(new Vector3(0, 0.6, 0.5))).toBe(desk);
+  expect(pick(new Vector3(0, 0.3, 1))).toBe(desk);
+  // Beside its own chair there is only air, and nobody else: still the desk.
+  expect(
+    islesShapePick(
+      [desk],
+      new Map(),
+      from(eye, new Vector3(0.3, 0.9, 1)),
+      none,
+    ),
+  ).toBe(desk);
 });
 
 test("a robot on the street takes the press that lands on it, and none beside it", () => {

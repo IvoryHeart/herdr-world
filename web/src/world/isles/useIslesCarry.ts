@@ -44,7 +44,7 @@ export type IslesCarrySource = {
 };
 
 export type IslesCarryPorts = {
-  /** What a plate (`data-label`) picks up; null for one that carries nothing. */
+  /** What a plate (`data-label`), or the figure or desk of that target, picks up; null for one that carries nothing. */
   pick(label: string): IslesCarrySource | null;
   /** What the pointer is over (client pixels): the plate under it, else the stage's pick. */
   hitAt(point: { x: number; y: number }): TownDropHit | null;
@@ -54,8 +54,6 @@ export type IslesCarryPorts = {
     deskTeams: ReadonlyMap<string, string>;
     groupedDesks: ReadonlySet<string>;
   };
-  /** What an agent's figure picks up; null for one that can't be carried. */
-  figure(agentKey: string): IslesCarrySource | null;
   /** Runs a drop as Town's does (townMoveActions.tsx `runCarry`). */
   drop(command: TownCarryCommand): void;
   /** Several agents let go on a room: who would move, then one by one. */
@@ -71,8 +69,8 @@ export type IslesCarryPorts = {
 
 /** The carry as the stage's gestures drive it (islesGesture.ts), in client pixels. */
 export type IslesCarryHands = {
-  /** Lifts a figure; false when it can't be carried. */
-  lift(agentKey: string, at: { x: number; y: number }): boolean;
+  /** Lifts a figure or desk, by its target; false when it can't be carried. */
+  lift(target: string, at: { x: number; y: number }): boolean;
   move(at: { x: number; y: number }): void;
   drop(at: { x: number; y: number }): void;
   cancel(): void;
@@ -295,8 +293,8 @@ export function useIslesCarry(
       else port().drop(townCarryCommand(drag, key));
     };
     hands.current = {
-      lift: (agentKey, at) => {
-        const source = port().figure(agentKey);
+      lift: (target, at) => {
+        const source = port().pick(target);
         if (!source || (!source.drag && !source.leaf)) return false;
         begin(source, at);
         raise();
@@ -314,7 +312,9 @@ export function useIslesCarry(
     };
     const down = (event: PointerEvent) => {
       swallow = false;
+      // With Shift, Ctrl or Cmd it selects instead (islesPointing.ts).
       if (event.button !== 0) return;
+      if (event.shiftKey || event.ctrlKey || event.metaKey) return;
       const label = (event.target as Element | null)?.closest("[data-label]");
       const source = label && port().pick(label.getAttribute("data-label")!);
       if (!source || (!source.drag && !source.leaf)) return;

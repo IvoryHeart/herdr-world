@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLayer } from "../../layerStack";
 import type { Order } from "../spatial/move/orders";
-import type { IslesHandMove } from "./islesGesture";
+import type { IslesPointing } from "./islesPointing";
 import type { IslesTarget } from "./islesTargets";
 import type { IslesCarryHands } from "./useIslesCarry";
 import "./islesOrders.css";
@@ -14,6 +14,8 @@ export type IslesOrderPorts = {
   select(keys: readonly string[]): void;
   /** What the pointer is over. */
   targetAt(at: Point): IslesTarget | null;
+  /** Whom choosing what is there means. */
+  agentAt(at: Point): string | null;
   /** The agents in sight in the box between two points. */
   boxed(from: Point, to: Point): readonly string[];
   /** Every agent of this one's harness on its island. */
@@ -22,11 +24,6 @@ export type IslesOrderPorts = {
   /** What the selected agents would do at a target. */
   order(target: IslesTarget | null): Order;
   run(order: Order): void;
-};
-
-type Hands = {
-  onHands(listener: (move: IslesHandMove) => void): () => void;
-  onHover(listener: (at: Point | null) => void): () => void;
 };
 
 const NONE: Order = { kind: "none", reason: null };
@@ -43,7 +40,10 @@ const toggled = (keys: readonly string[], key: string) =>
  * only while an order waits for its place (a phone's Move: the agents first,
  * then where).
  */
-export function useIslesOrders(stage: Hands | null, ports: IslesOrderPorts) {
+export function useIslesOrders(
+  stage: IslesPointing | null,
+  ports: IslesOrderPorts,
+) {
   const latest = useRef(ports);
   latest.current = ports;
   const [box, setBox] = useState<{ from: Point; to: Point } | null>(null);
@@ -58,6 +58,10 @@ export function useIslesOrders(stage: Hands | null, ports: IslesOrderPorts) {
     stays: true,
   });
 
+  useLayer(box !== null, () => stage?.cancel(), {
+    element: () => null,
+    stays: true,
+  });
   useEffect(() => {
     if (!stage) return;
     const give = (at: Point) => {
@@ -65,16 +69,17 @@ export function useIslesOrders(stage: Hands | null, ports: IslesOrderPorts) {
       run(order(targetAt(at)));
     };
     const offHands = stage.onHands((move) => {
-      const { selected, select, targetAt, boxed, alike, carry } =
-        latest.current;
+      const { selected, select, agentAt, boxed, alike, carry } = latest.current;
       switch (move.type) {
         case "tap": {
           if (!move.add && !move.same) return;
-          const key = targetAt(move.at)?.agent;
+          const key = agentAt(move.at);
           if (!key) return;
           return select(move.same ? alike(key) : toggled(selected, key));
         }
         case "order":
+          // Given: its preview goes until the pointer moves on.
+          setHover(null);
           return give(move.at);
         case "lift":
           return void carry.lift(move.key, move.at);
@@ -111,11 +116,13 @@ export function useIslesOrders(stage: Hands | null, ports: IslesOrderPorts) {
     /** Whether an order waits for the place it goes to. */
     placing,
     /** The next press on the map says where the selected agents go. */
-    place: () => setPlacing(selected),
-    /** Takes a plain press at `at` when an order was waiting for it. */
-    press(at: Point): boolean {
+    place: () => setPlacing(true),
+    /** Waits no longer. */
+    stay: () => setPlacing(false),
+    /** Takes a plain press on `target` when an order was waiting for it. */
+    press(target: IslesTarget | null): boolean {
       if (!placing) return false;
-      const order = ports.order(ports.targetAt(at));
+      const order = ports.order(target);
       // Open ground is no answer: still waiting.
       if (order.kind === "none" && !order.reason) return true;
       ports.run(order);

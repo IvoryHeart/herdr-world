@@ -154,9 +154,8 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
   let closed = false;
   let selection: string[] = [];
   const ports: Ports = {
-    pick: (label) => sources[label] ?? null,
-    figure: (key) => {
-      const source = sources[`agent:${key}`];
+    pick: (label) => {
+      const source = sources[label];
       return source
         ? { ...source, ...(selection.length ? { group: selection } : {}) }
         : null;
@@ -303,7 +302,7 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
   const at = (x: number, y = 40) => ({ x, y });
   const lift = async (aim: Hit) => {
     over = aim;
-    await act(async () => void hands.lift("ag", at(20)));
+    await act(async () => void hands.lift("agent:ag", at(20)));
   };
   const escape = () =>
     act(async () => {
@@ -311,6 +310,16 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
         new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
       );
     });
+
+  test("a desk with nobody at it is carried by the desk itself", async () => {
+    dropped.length = 0;
+    over = { kind: "room", key: "r2" };
+    await act(async () => void hands.lift("desk:d1", at(20)));
+    await act(async () => hands.move(at(50)));
+    expect(ghost()?.textContent).toContain("d1");
+    await act(async () => hands.drop(at(50)));
+    expect(dropped).toMatchObject([{ kind: "desk", deskKey: "d1" }]);
+  });
 
   test("an agent's figure is carried by its body, and each room says at once whether it takes it", async () => {
     document.elementsFromPoint = (() => []) as never;
@@ -329,7 +338,7 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     expect(answers.at(-1)).toBeNull();
     expect(ghost()).toBeNull();
     await act(
-      async () => void expect(hands.lift("nobody", at(20))).toBe(false),
+      async () => void expect(hands.lift("agent:nobody", at(20))).toBe(false),
     );
   });
 

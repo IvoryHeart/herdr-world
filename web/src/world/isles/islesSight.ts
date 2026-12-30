@@ -116,6 +116,8 @@ export function islesShapePick(
 ): IslesTarget | null {
   let wall: { target: IslesTarget; near: number; far: number } | null = null;
   let small: { target: IslesTarget; near: number } | null = null;
+  // Only the air in a desk's box: it answers when nothing solid does.
+  let air: { target: IslesTarget; near: number } | null = null;
   for (const target of targets) {
     const building = islesBuildingOf(target);
     if (building) {
@@ -135,9 +137,20 @@ export function islesShapePick(
     }
     if (!target.shape) continue;
     const hit = span(ray, boxOf(target.shape));
-    if (hit && (!small || hit.near < small.near))
-      small = { target, near: hit.near };
+    if (!hit) continue;
+    let { near } = hit;
+    if (target.solids) {
+      near = Number.POSITIVE_INFINITY;
+      for (const solid of target.solids)
+        near = Math.min(near, span(ray, boxOf(solid))?.near ?? near);
+      if (near === Number.POSITIVE_INFINITY) {
+        if (!air || hit.near < air.near) air = { target, near: hit.near };
+        continue;
+      }
+    }
+    if (!small || near < small.near) small = { target, near };
   }
+  small ??= air;
   if (small && (!wall || small.near < (options.open ? wall.far : wall.near)))
     return small.target;
   return wall?.target ?? null;

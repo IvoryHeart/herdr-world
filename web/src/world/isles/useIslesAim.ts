@@ -9,6 +9,7 @@ import {
   islesShapePick,
 } from "./islesSight";
 import { ISLES_GHOSTS } from "./islesOpen";
+import type { IslesSightline } from "./islesSelect";
 import type { IslesStageHandle } from "./islesStage";
 import { type IslesShape, type IslesTarget, islesPick } from "./islesTargets";
 
@@ -81,6 +82,15 @@ export function useIslesAim({
       )
     );
   };
+  /** The stage as the hands see it (islesSelect.ts); null before there is one. */
+  const sight = (): IslesSightline | null =>
+    stage && {
+      project: (x, y, z) => stage.project(x, y, z),
+      rayAt: (x, y) => stage.rayAt(x, y),
+      buildings: latest.current.buildings,
+      ghosts: ghosts.current,
+      open: stage.open,
+    };
   const pickRef = useRef(pickAt);
   pickRef.current = pickAt;
 
@@ -214,6 +224,7 @@ export function useIslesAim({
     hovered: live ? hovered : null,
     setHovered,
     pickAt,
+    sight,
     behindOpen,
   };
 }

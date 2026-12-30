@@ -8,6 +8,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { clock } from "../../clock";
+import { detectShortcutPlatform } from "../../shortcutBindings";
 import { worldRendererCountersEnabled } from "../devtools/renderer";
 import { WORLD_OFFICE_PREFERENCES_CHANGED_EVENT } from "../officePreferences";
 import {
@@ -44,6 +45,7 @@ import type { IslesShape } from "./islesTargets";
 import { IslesStageCamera } from "./islesStageCamera";
 import { IslesStageInput } from "./islesStageInput";
 import { IslesStagePlace } from "./islesStagePlace";
+import { type IslesSigns, IslesStageSigns } from "./islesStageSigns";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
 import {
@@ -140,6 +142,9 @@ export class IslesStage extends IslesStageCamera {
     this.glow.material,
   );
   private readonly hoverMark = new IslesHoverMark();
+  private readonly signs = new IslesStageSigns();
+  /** The buildings drawn see-through, or not at all, before the one meant. */
+  private ghosts: readonly string[] = [];
   private shownArgs: Parameters<IslesStage["show"]> | null = null;
   private shownScene: IslesScene | null = null;
   /** The pose the last close-ups, roofs and bridges were judged for. */
@@ -174,6 +179,7 @@ export class IslesStage extends IslesStageCamera {
     this.canvas,
     (move) => this.moveBy(move),
     this.listening.signal,
+    detectShortcutPlatform() === "mac",
   );
   /** The pose and size the labels last projected from. */
   private viewKey = "";
@@ -209,6 +215,7 @@ export class IslesStage extends IslesStageCamera {
       this.bus.group,
       this.lens.group,
       this.hoverMark.group,
+      this.signs.group,
     );
     const on = { signal: this.listening.signal };
     const canvas = this.canvas;
@@ -320,6 +327,8 @@ export class IslesStage extends IslesStageCamera {
     });
     this.actors.setWalks(scene.walks ?? []);
     this.actors.setFigures(placeFigures(figures, byKey, beaches, scene.plots));
+    this.signs.lay(layout);
+    this.hideNames();
     this.judgedPose = null;
     this.stats.figures = figures.length;
     if (moved) {
@@ -331,9 +340,9 @@ export class IslesStage extends IslesStageCamera {
         this.islandMeshes.shown(island.key),
       ).length;
       if (first || !this.pose || refill) {
-        this.frameAll();
+        this.frameStart();
         this.emptyFrame = hasRooms(layout) ? null : JSON.stringify(this.pose);
-      }
+      } else this.frameMore();
       this.wake();
     } else this.request("state");
   }
@@ -374,8 +383,41 @@ export class IslesStage extends IslesStageCamera {
     return this.input.onHover(listener);
   }
 
+  /** Calls `listener` for what the hands do on the stage (islesGesture.ts), in page pixels; `grab`: the figure a press could pick up. */
+  onHands(...args: Parameters<IslesStageInput["onHands"]>) {
+    return this.input.onHands(...args);
+  }
+
+  /** Takes a press on a label over the canvas as the canvas's own. */
+  takePointer(event: PointerEvent) {
+    this.input.take(event);
+  }
+
+  /** The phone's Select: one finger draws a box. */
+  setSelecting(on: boolean) {
+    this.input.setSelecting(on);
+  }
+
+  /** Escape: ends the box or carry under way. */
+  cancelHands() {
+    this.input.cancel();
+  }
+
+  /** The names on the roofs, the lights, the selection and a carry's answers (islesStageSigns.ts). */
+  setSigns(signs: Partial<IslesSigns>) {
+    if (!this.disposed && this.signs.set(signs, this.layout))
+      this.request("state");
+  }
+
+  /** A roof cut away or see-through carries no name. */
+  private hideNames() {
+    this.signs.hide(new Set([...this.place.cut, ...this.ghosts]));
+  }
+
   /** Draws the buildings `keys` see-through, `gone` ones not (islesSight). */
   setGhosts(keys: readonly string[], gone?: ReadonlySet<string>) {
+    this.ghosts = keys;
+    this.hideNames();
     const ids = islesGhostIds(keys, gone);
     if (this.islandMeshes.ghost(ids)) this.request("state");
   }
@@ -447,6 +489,7 @@ export class IslesStage extends IslesStageCamera {
     this.islandMeshes.dispose();
     this.lens.dispose();
     this.hoverMark.dispose();
+    this.signs.dispose();
     this.delivery.dispose();
     this.bus.dispose();
     this.place.dispose();
@@ -576,6 +619,7 @@ export class IslesStage extends IslesStageCamera {
       (bus && !this.still());
     this.aimCamera();
     this.judge();
+    this.signs.frame(this.camera, this.size.height, !this.open);
     this.sky.mesh.position.copy(this.camera.position);
     this.renderer.info.reset();
     if (this.bloom?.shown) this.bloom.composer.render(dt);

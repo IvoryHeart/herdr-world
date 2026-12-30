@@ -15,6 +15,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from "three";
+import { shownAt } from "../spatial/play/shownAt";
 import { AGENT_MARK_COLORS } from "../spatial/stateColors";
 import { ISLES_FOV } from "./islesCamera";
 import type { IslesRoomLight } from "./islesRoofSigns";
@@ -23,8 +24,15 @@ import type { IslesRoomLight } from "./islesRoofSigns";
 const BEAM = { height: 2.6, top: 0.95, foot: 0.4 };
 /** The lamp's size on screen, in CSS pixels, however far the room is. */
 const LAMP_PX = 30;
-/** How far above the roof the lamp hangs, in metres. */
-export const ISLES_LAMP_UP = 1.1;
+/** How far above the roof the lamp hangs, in metres, and over an open room. */
+const LAMP_UP = 1.1;
+const OPEN_UP = -0.35;
+
+/** Where a room's lamp hangs: over its roof, or while the roofs are off at its back wall, clear of the desks. */
+export const islesLampAt = (
+  { x, y, z, back }: Pick<IslesRoomLight, "x" | "y" | "z" | "back">,
+  open: boolean,
+) => (open ? { x, y: y + OPEN_UP, z: back } : { x, y: y + LAMP_UP, z });
 
 const GLYPH = { blocked: "!", ask: "?" } as const;
 type Mark = IslesRoomLight["mark"];
@@ -111,9 +119,10 @@ export class IslesRoomLightMeshes {
     this.beams.frustumCulled = false;
     this.beams.renderOrder = 2;
     lights.forEach((light, n) => {
+      const at = shownAt(light);
       this.beams!.setMatrixAt(
         n,
-        this.matrix.makeTranslation(light.x, light.y, light.z),
+        this.matrix.makeTranslation(at.x, light.y, at.z),
       );
       this.beams!.setColorAt(n, new Color(AGENT_MARK_COLORS[light.mark]));
     });
@@ -134,8 +143,9 @@ export class IslesRoomLightMeshes {
     }
   }
 
-  /** Turns the lamps to the camera, at their size on a stage `height` tall. */
-  frame(camera: Camera, height: number) {
+  /** Turns the lamps to the camera, at their size on a stage `height` tall; `open`: the roofs are off. */
+  frame(camera: Camera, height: number, open: boolean) {
+    if (this.beams) this.beams.visible = !open;
     const metres =
       (2 * Math.tan((ISLES_FOV * Math.PI) / 360) * LAMP_PX) / (height || 1);
     this.turn.setFromRotationMatrix(camera.matrixWorld);
@@ -143,7 +153,8 @@ export class IslesRoomLightMeshes {
       let n = 0;
       for (const light of this.lights) {
         if (light.mark !== mark) continue;
-        this.position.set(light.x, light.y + ISLES_LAMP_UP, light.z);
+        const at = shownAt(islesLampAt(light, open));
+        this.position.set(at.x, at.y, at.z);
         const size = metres * camera.position.distanceTo(this.position);
         this.matrix.compose(
           this.position,

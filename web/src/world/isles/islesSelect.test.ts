@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Box3, Ray, Vector3 } from "three";
 import {
+  islesAgentMeant,
   islesBoxed,
   islesGrabOf,
   islesSameKind,
@@ -78,7 +79,7 @@ test("a box takes the agents in sight inside it, drawn either way", () => {
 
 test("a figure under a press says how tall it is drawn; nothing else is carried", () => {
   expect(islesGrabOf(targets[1]!, sight(), new Set(["writer"]))).toEqual({
-    key: "writer",
+    key: "agent:writer",
     height: 4,
     selected: true,
   });
@@ -95,4 +96,18 @@ test("every agent like it is of its harness and on its island", () => {
   ]);
   const more = [...targets, figure("away", 40, 40, "north")];
   expect(islesSameKind("inside", more, agents)).toEqual(["inside", "writer"]);
+});
+
+test("a desk means the one agent working there, a shared or empty desk nobody", () => {
+  const agents = new Map([
+    ["writer", { deskKey: "a" }],
+    ["tester", { deskKey: "b" }],
+    ["critic", { deskKey: "b" }],
+  ]);
+  const desk = (item: string) => target("desk", item, 0, 0, { item });
+  expect(islesAgentMeant(desk("a"), agents)).toBe("writer");
+  expect(islesAgentMeant(desk("b"), agents)).toBeNull();
+  expect(islesAgentMeant(desk("c"), agents)).toBeNull();
+  expect(islesAgentMeant(figure("critic", 0, 0), agents)).toBe("critic");
+  expect(islesAgentMeant(null, agents)).toBeNull();
 });

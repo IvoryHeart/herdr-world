@@ -116,7 +116,9 @@ function avoid(
 ) {
   const r = EDGE_MARGIN;
   let { x, y } = point;
-  for (let pass = 0; pass < 3; pass += 1) {
+  // Turned back once, it keeps going that way: two boxes can't bounce it.
+  let back = false;
+  for (let pass = 0; pass < 6; pass += 1) {
     const hit = keepOut.find(
       (box) =>
         x + r > box.left &&
@@ -130,10 +132,12 @@ function avoid(
     if (onSide) {
       // Down past the box, or up when that leaves the view.
       const below = hit.bottom + r;
-      y = below <= rect.bottom - r ? below : hit.top - r;
+      back ||= below > rect.bottom - r;
+      y = back ? hit.top - r : below;
     } else {
       const right = hit.right + r;
-      x = right <= rect.right - r ? right : hit.left - r;
+      back ||= right > rect.right - r;
+      x = back ? hit.left - r : right;
     }
   }
   return { x, y };

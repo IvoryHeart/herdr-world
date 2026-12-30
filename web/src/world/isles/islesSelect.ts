@@ -42,21 +42,31 @@ function drawn(target: IslesTarget, sight: IslesSightline) {
   };
 }
 
-/** What a press on `target` could carry: an agent's figure, or nothing. */
+/** What a press on `target` could carry: an agent's figure or a desk, or nothing. */
 export function islesGrabOf(
   target: IslesTarget | null,
   sight: IslesSightline,
   selected: ReadonlySet<string>,
 ): IslesGrab | null {
-  if (target?.kind !== "agent" || !target.agent) return null;
+  if (target?.kind !== "agent" && target?.kind !== "desk") return null;
   const at = drawn(target, sight);
   return at
     ? {
-        key: target.agent,
+        key: target.key,
         height: at.height,
-        selected: selected.has(target.agent),
+        selected: target.agent !== undefined && selected.has(target.agent),
       }
     : null;
+}
+
+/** Whom choosing `target` means: the figure, or the one agent whose desk it is, wherever it strolls. */
+export function islesAgentMeant(
+  target: IslesTarget | null,
+  agents: ReadonlyMap<string, Pick<OfficeAgent, "deskKey">>,
+): string | null {
+  if (target?.kind !== "desk") return target?.agent ?? null;
+  const own = [...agents].filter(([, agent]) => agent.deskKey === target.item);
+  return own.length === 1 ? own[0]![0] : null;
 }
 
 /** The agents in sight whose figure's middle lies in the box from `a` to `b`. */

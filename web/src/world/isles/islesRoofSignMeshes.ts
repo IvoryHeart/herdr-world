@@ -12,6 +12,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from "three";
+import { shownAt } from "../spatial/play/shownAt";
 import { AGENT_MARK_COLORS, TOWN_STATE_COLORS } from "../spatial/stateColors";
 import {
   type IslesRoofSign,
@@ -24,6 +25,8 @@ const SLOT = { w: 320, h: 128 };
 const COLUMNS = 4;
 const ROWS = 16;
 const PER_PAGE = COLUMNS * ROWS;
+/** The side of a sign that is not drawn. */
+const NOT_DRAWN = 2;
 const FONT = (size: number) => `800 ${size}px system-ui, sans-serif`;
 
 /**
@@ -38,6 +41,7 @@ class Page {
   private readonly painted: string[] = [];
   private signs: readonly IslesRoofSign[] = [];
   private sides: number[] = [];
+  private hidden: ReadonlySet<string> = new Set();
 
   constructor() {
     this.canvas.width = SLOT.w * COLUMNS;
@@ -85,13 +89,29 @@ class Page {
     signs.forEach((sign, slot) => this.paint(sign, slot));
   }
 
+  /** Each sign is laid again at the next frame. */
+  lay() {
+    this.sides = [];
+  }
+
+  /** Signs whose roofs are not drawn whole now. */
+  hide(keys: ReadonlySet<string>) {
+    this.hidden = keys;
+    this.sides = [];
+  }
+
   face(camera: { z: number }) {
     let changed = false;
     this.signs.forEach((sign, slot) => {
-      const side = islesRoofSide(sign, camera);
+      const side = this.hidden.has(sign.key)
+        ? NOT_DRAWN
+        : islesRoofSide(sign, camera);
       if (this.sides[slot] === side) return;
       this.sides[slot] = side;
-      this.mesh.setMatrixAt(slot, layOn(sign.faces[side]));
+      this.mesh.setMatrixAt(
+        slot,
+        side === NOT_DRAWN ? NOWHERE : layOn(sign.faces[side]),
+      );
       changed = true;
     });
     if (changed) this.mesh.instanceMatrix.needsUpdate = true;
@@ -126,13 +146,15 @@ class Page {
 }
 
 const matrix = new Matrix4();
+const NOWHERE = new Matrix4().makeScale(0, 0, 0);
 const position = new Vector3();
 const rotation = new Quaternion();
 const scale = new Vector3();
 const euler = new Euler(0, 0, 0, "YXZ");
 
 /** The matrix that lays a unit plane on a roof's face, its top uphill. */
-function layOn(face: IslesRoofSign["faces"][number]) {
+function layOn(layout: IslesRoofSign["faces"][number]) {
+  const face = shownAt(layout);
   position.set(face.x, face.y, face.z);
   rotation.setFromEuler(euler.set(face.tilt - Math.PI / 2, face.turn, 0));
   // Its slot's shape, as large as the face holds.
@@ -200,6 +222,7 @@ function paintBar(context: CanvasRenderingContext2D, sign: IslesRoofSign) {
 export class IslesRoofSignMeshes {
   readonly group = new Group();
   private readonly pages: Page[] = [];
+  private hidden: ReadonlySet<string> = new Set();
 
   constructor() {
     this.group.name = "isles-roof-signs";
@@ -210,6 +233,7 @@ export class IslesRoofSignMeshes {
     const pages = Math.ceil(signs.length / PER_PAGE);
     while (this.pages.length < pages) {
       const page = new Page();
+      page.hide(this.hidden);
       this.pages.push(page);
       this.group.add(page.mesh);
     }
@@ -220,6 +244,21 @@ export class IslesRoofSignMeshes {
     this.pages.forEach((page, n) =>
       page.set(signs.slice(n * PER_PAGE, (n + 1) * PER_PAGE)),
     );
+  }
+
+  /** The roofs may have moved: lays every sign again. */
+  lay() {
+    for (const page of this.pages) page.lay();
+  }
+
+  /** Draws no name on these rooms' roofs. */
+  hide(keys: ReadonlySet<string>) {
+    const same =
+      keys.size === this.hidden.size &&
+      [...keys].every((key) => this.hidden.has(key));
+    if (same) return;
+    this.hidden = keys;
+    for (const page of this.pages) page.hide(keys);
   }
 
   /** Turns each sign to the camera's side; `roofs`: while the roofs are on. */
