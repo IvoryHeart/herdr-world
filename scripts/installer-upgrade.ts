@@ -1,3 +1,4 @@
+import { sourcePackage } from "./ci-source-package";
 import { stableBefore } from "./release-baseline";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -9,7 +10,6 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
-  renameSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -114,19 +114,8 @@ export async function baselineBuild(
   }
 }
 
-/** @internal
- * Every full CI run installs the latest stable release as the upgrade baseline
- * on six platforms. Fetching it from the public release each time counted about
- * a dozen downloads per run, which drowned real usage in the release's download
- * counts. CI keeps one copy per tag and platform in its cache directory; this
- * loopback mirror serves it to the baseline's own installer (which still checks
- * the published checksum), and only a cache miss fetches from the release.
- */
-export function releaseMirror(
-  cacheDir: string,
-  upstream: string,
-  download: (url: string) => Promise<Response> = fetch,
-) {
+/** @internal Serve only the workflow's source-built baseline; a miss fails closed. */
+export function releaseMirror(cacheDir: string) {
   mkdirSync(cacheDir, { recursive: true });
   return Bun.serve({
     hostname: "127.0.0.1",
@@ -136,14 +125,7 @@ export function releaseMirror(
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name))
         return new Response("missing", { status: 404 });
       const path = join(cacheDir, name);
-      if (!existsSync(path)) {
-        const response = await download(`${upstream}/${name}`);
-        if (!response.ok)
-          return new Response("missing", { status: response.status });
-        const staged = `${path}.${process.pid}.part`;
-        writeFileSync(staged, new Uint8Array(await response.arrayBuffer()));
-        renameSync(staged, path);
-      }
+      if (!existsSync(path)) return new Response("missing", { status: 404 });
       return new Response(Bun.file(path));
     },
   });
@@ -617,10 +599,10 @@ async function verify() {
       build.length > 0,
       "Baseline must have an applicable plugin installer",
     );
-    const mirror = releaseMirror(
-      process.env.INSTALLER_BASELINE_ASSETS ?? join(root, "baseline-assets"),
-      `https://github.com/${repository}/releases/download/${tag}`,
-    );
+    const baselineAssets =
+      process.env.INSTALLER_BASELINE_ASSETS ?? join(root, "baseline-assets");
+    await sourcePackage(tag, platform, baselineAssets);
+    const mirror = releaseMirror(baselineAssets);
     try {
       for (const entry of build) {
         const legacyCleanup = await baselineBuild(

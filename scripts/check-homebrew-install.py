@@ -30,6 +30,18 @@ def require_fresh_trust(env):
     assert TAP not in trust['taps'] and not set(FORMULAS) & set(trust['formulae']), 'tap or formulas already trusted; requires fresh runner'
 
 
+def prepare_tap(env):
+    # Keep README commands/trust intact, with a workflow-built local tap.
+    version = re.search(r'^version = "([^"]+)"', Path('herdr-plugin.toml').read_text(), re.M)[1]
+    target = ('linux' if platform.system() == 'Linux' else 'darwin') + '-' + ('arm64' if platform.machine() in ('arm64', 'aarch64') else 'x64')
+    directory = channel.source_baseline('v' + version, target, env)
+    channel.run(['brew', 'tap-new', '--no-git', TAP], env)
+    tap_root = Path(channel.run(['brew', '--repository', TAP], env).stdout.strip())
+    formula = (directory / 'formula.rb').read_text()
+    (tap_root / 'Formula/herdr-world.rb').write_text(formula)
+    (tap_root / 'Formula/herdr-world-rc.rb').write_text(formula.replace('class HerdrWorld <', 'class HerdrWorldRc <').replace('conflicts_with "herdr-world-rc"', 'conflicts_with "herdr-world"'))
+
+
 def main(disposable):
     assert disposable, 'requires --disposable-host on a fresh native runner'
     home = Path.home()
@@ -45,6 +57,7 @@ def main(disposable):
     require_fresh_trust(env)
     installed = channel.run(['brew', 'list', '--formula'], env).stdout.splitlines()
     assert not {'herdr-world', 'herdr-world-rc'} & set(installed), 'requires no installed World formula'
+    prepare_tap(env)
     channel.run(['bash', '-euc', readme_install(Path('README.md'))], env, timeout=600)
     trust = json.loads(channel.run(['brew', 'trust', '--json=v1'], env).stdout)
     assert TAP not in trust['taps'] and set(FORMULAS) <= set(trust['formulae']), 'README must trust only the required formulas, not the whole tap'

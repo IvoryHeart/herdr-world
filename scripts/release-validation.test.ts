@@ -96,6 +96,9 @@ test("standard publishers consume the tested artifact and serialize channels", (
     s.uses?.includes("mislav/bump-homebrew-formula-action@"),
   );
   expect(brew.with["create-pullrequest"]).toBe(true);
+  expect(brew.with["download-sha256"]).toBe(
+    "${{ steps.digest.outputs.sha256 }}",
+  );
   expect(brew.env.COMMITTER_TOKEN).toBe("${{ secrets.HOMEBREW_TAP_TOKEN }}");
   expect(JSON.stringify(release)).not.toMatch(
     /publish-(?:github|npm)-release|open-homebrew-pr|release-walk-gate|release-bundle/,

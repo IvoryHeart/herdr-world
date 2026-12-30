@@ -33,11 +33,9 @@ def published(root, tag, target):
     directory = root / tag
     directory.mkdir(exist_ok=True)
     archive = directory / f'herdr-world-{tag}-{target}.tar.xz'
-    if not archive.exists():
-        run(['gh', 'release', 'download', tag, '--repo', 'IvoryHeart/herdr-world',
-             '--pattern', archive.name, '--pattern', archive.name + '.sha256', '--dir', directory])
+    run(['bun', SOURCE.parent / 'ci-source-package.ts', tag, target, directory], timeout=1200)
     expected = Path(str(archive) + '.sha256').read_text().split()[0]
-    assert digest(archive) == expected, 'published baseline checksum mismatch'
+    assert digest(archive) == expected, 'source baseline checksum mismatch'
     return executable(archive, directory / 'herdr-world')
 
 

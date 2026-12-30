@@ -168,10 +168,9 @@ test("Pages deploys on main pushes or manual dispatch and checks installer avail
       step.uses?.startsWith("actions/deploy-pages@"),
     ),
   ).toBe(true);
-  const url = gate.match(/https:\/\/\S+\/install-herdr-world\.sh/)?.[0];
-  expect(url).toBe(
-    "https://github.com/IvoryHeart/herdr-world/releases/latest/download/install-herdr-world.sh",
-  );
+  expect(gate).toContain("repos/IvoryHeart/herdr-world/releases/latest");
+  const url =
+    "https://github.com/IvoryHeart/herdr-world/releases/latest/download/install-herdr-world.sh";
   for (const path of [
     "../site/index.html",
     "../site/main.js",
@@ -184,53 +183,62 @@ test("Pages deploys on main pushes or manual dispatch and checks installer avail
   }
 });
 
-test("Pages installer probe requires HTTP 200 over HTTPS and fails closed on curl errors", () => {
+test("Pages installer metadata requires uploaded HTTPS bytes and fails closed on API errors", () => {
   const root = mkdtempSync(join(tmpdir(), "pages-gate-test-"));
   roots.push(root);
   writeFileSync(
-    join(root, "curl"),
-    '#!/bin/sh\nprintf "%s\\n" "$@" > "$PROBE_ARGS"\nprintf "%s" "$PROBE_STATUS"\nexit "$PROBE_EXIT"\n',
+    join(root, "gh"),
+    '#!/bin/sh\nprintf "%s\\n" "$@" > "$PROBE_ARGS"\nprintf "%s" "$PROBE_JSON"\nexit "$PROBE_EXIT"\n',
     { mode: 0o755 },
   );
-  for (const [exitCode, status] of [
-    [0, 200],
-    [0, 204],
-    [0, 302],
-    [22, 404],
-    [22, 500],
-    [6, 0],
-    [28, 200],
-    [60, 0],
-  ]) {
+  // This metadata-only shell contains the installer's name; keep the process
+  // guard's required network fixture, and fail if anything tries to use it.
+  writeFileSync(join(root, "curl"), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
+  const asset = {
+    name: "install-herdr-world.sh",
+    state: "uploaded",
+    size: 20,
+    browser_download_url:
+      "https://github.com/IvoryHeart/herdr-world/releases/download/v1.2.3/install-herdr-world.sh",
+  };
+  const published = { draft: false, prerelease: false, assets: [asset] };
+  const variants = [
+    [0, published, true],
+    [0, { ...published, draft: true }, false],
+    [0, { ...published, prerelease: true }, false],
+    [0, { ...published, assets: [] }, false],
+    [0, { ...published, assets: [{ ...asset, state: "new" }] }, false],
+    [0, { ...published, assets: [{ ...asset, size: 0 }] }, false],
+    [
+      0,
+      {
+        ...published,
+        assets: [
+          { ...asset, browser_download_url: "http://example.com/installer" },
+        ],
+      },
+      false,
+    ],
+    [1, published, false],
+    [0, {}, false],
+  ] as const;
+  for (const [exitCode, json, available] of variants) {
     const result = Bun.spawnSync(["sh", "-c", gate], {
+      cwd: root,
       env: {
         ...process.env,
         PATH: `${root}:${process.env.PATH ?? ""}`,
         PROBE_ARGS: join(root, "args"),
         PROBE_EXIT: String(exitCode),
-        PROBE_STATUS: String(status),
+        PROBE_JSON: JSON.stringify(json),
       },
     });
-    const available = exitCode === 0 && status === 200;
     expect(result.exitCode).toBe(available ? 0 : 1);
-    if (!available) {
-      expect(result.stderr.toString()).toContain(
-        "Publish a Herdr World release as Latest",
-      );
-    }
   }
-  const args = readFileSync(join(root, "args"), "utf8").trim().split("\n");
-  for (const flag of ["--fail", "--location", "--silent", "--show-error"]) {
-    expect(args).toContain(flag);
-  }
-  expect(args[args.indexOf("--proto") + 1]).toBe("=https");
-  expect(args[args.indexOf("--proto-redir") + 1]).toBe("=https");
-  expect(args[args.indexOf("--connect-timeout") + 1]).toBe("10");
-  expect(args[args.indexOf("--max-time") + 1]).toBe("60");
-  expect(args[args.indexOf("--write-out") + 1]).toBe("%{http_code}");
-  expect(args.at(-1)).toEndWith(
-    "/releases/latest/download/install-herdr-world.sh",
+  expect(readFileSync(join(root, "args"), "utf8")).toContain(
+    "repos/IvoryHeart/herdr-world/releases/latest",
   );
+  expect(gate).not.toContain("curl ");
 });
 
 test("only a fully published stable release dispatches Pages from main", async () => {

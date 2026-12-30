@@ -618,42 +618,24 @@ test.skipIf(process.platform === "win32")(
   5_000,
 );
 
-test("the baseline release is fetched once per cache and then served locally", async () => {
+test("the source baseline mirror serves local bytes and refuses missing files", async () => {
   const cache = mkdtempSync(join(tmpdir(), "installer baseline assets "));
-  const fetched: string[] = [];
-  const upstream = "https://releases.example.com/v1.2.3";
-  const download = async (url: string) => {
-    fetched.push(url);
-    return url.endsWith("/absent.tar.xz")
-      ? new Response("gone", { status: 404 })
-      : new Response(`bytes of ${url}`);
-  };
-  const first = releaseMirror(cache, upstream, download);
+  const name = "herdr-world-v1.2.3-linux-x64.tar.xz";
+  writeFileSync(join(cache, name), "source-built bytes");
+  const first = releaseMirror(cache);
   try {
-    const name = "herdr-world-v1.2.3-linux-x64.tar.xz";
     const get = (mirror: ReturnType<typeof releaseMirror>, path: string) =>
       fetch(`${mirror.url.origin}/${path}`);
-    expect(await (await get(first, name)).text()).toBe(
-      `bytes of ${upstream}/${name}`,
-    );
-    expect(await (await get(first, name)).text()).toBe(
-      `bytes of ${upstream}/${name}`,
-    );
+    expect(await (await get(first, name)).text()).toBe("source-built bytes");
+    expect(await (await get(first, name)).text()).toBe("source-built bytes");
     expect((await get(first, "absent.tar.xz")).status).toBe(404);
     expect((await get(first, "..%2Fsecret")).status).toBe(404);
-    expect(fetched).toEqual([
-      `${upstream}/${name}`,
-      `${upstream}/absent.tar.xz`,
-    ]);
-
-    // A later run restoring the same cache downloads nothing.
-    const second = releaseMirror(cache, upstream, download);
+    const second = releaseMirror(cache);
     try {
       expect((await get(second, name)).status).toBe(200);
     } finally {
       second.stop(true);
     }
-    expect(fetched).toHaveLength(2);
     expect(existsSync(join(cache, "absent.tar.xz"))).toBe(false);
   } finally {
     first.stop(true);

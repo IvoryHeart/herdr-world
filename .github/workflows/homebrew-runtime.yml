@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   ownership:
-    name: Published 0.3.5 (${{ matrix.runner }})
+    name: Source 0.3.5 (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
@@ -23,16 +23,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Install the published 0.3.5 Formula
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.4"
+      - name: Build and install the 0.3.5 source Formula
         shell: bash
         run: |
           set -euo pipefail
-          # Immutable Formula from the 0.3.5 tap PR (#15).
-          curl -fsSL https://raw.githubusercontent.com/IvoryHeart/homebrew-tap/7078346510e49fc33c77764a803ca680e6adb8fa/Formula/herdr-world.rb -o formula.rb
+          platform=darwin-arm64
+          if [ "$(uname -m)" = x86_64 ]; then platform=darwin-x64; fi
+          bun scripts/ci-source-package.ts v0.3.5 "$platform" "$RUNNER_TEMP/baseline"
+          cp "$RUNNER_TEMP/baseline/formula.rb" formula.rb
           brew update
           tap=herdrworld/runtime-baseline
           brew tap-new --no-git "$tap"
           install -m 0644 formula.rb "$(brew --repository "$tap")/Formula/herdr-world.rb"
+          brew trust --formula "$tap/herdr-world"
           brew install --formula "$tap/herdr-world"
           test "$("$(brew --prefix "$tap/herdr-world")/bin/herdr-world" --version)" = "herdr-world 0.3.5"
           brew test "$tap/herdr-world"
