@@ -16,7 +16,7 @@ import {
   InPlaceSearch,
 } from "../spatial/InPlaceChrome";
 import {
-  type IslesInPlacePlace,
+  type IslesAnyPlace,
   IslesInPlaceController,
   type IslesRect,
 } from "./islesPlaceController";
@@ -56,7 +56,7 @@ export function useIslesInPlaceController(stage: IslesStageHandle | null) {
 /** A place that opens in place in the World view: kept current while shown. */
 export function useIslesPlace(
   controller: IslesInPlaceController,
-  place: IslesInPlacePlace | null,
+  place: IslesAnyPlace | null,
 ) {
   useLayoutEffect(() => {
     if (place) controller.define(place);
@@ -86,8 +86,24 @@ function targetBox(box: NonNullable<ReturnType<typeof screenBox>>) {
   };
 }
 
+/** The box of a rectangle that turns to the camera, its size at its middle. */
+function facingBox(stage: IslesStageHandle, rect: IslesRect) {
+  const at = stage.project(rect.x, rect.y, rect.z);
+  const over = stage.project(rect.x, rect.y + 0.5, rect.z);
+  const pose = stage.view;
+  if (!at.front || !over.front || !pose) return null;
+  // Half a metre straight up, seen at the camera's angle.
+  const metre =
+    Math.hypot(over.x - at.x, over.y - at.y) /
+    (0.5 * Math.max(0.2, Math.cos(pose.elevation)));
+  const width = rect.w * metre;
+  const height = rect.h * metre;
+  return { left: at.x - width / 2, top: at.y - height / 2, width, height };
+}
+
 /** A rectangle's box on the stage, in CSS pixels; null when behind the camera. */
 function screenBox(stage: IslesStageHandle, rect: IslesRect) {
+  if (rect.facing) return facingBox(stage, rect);
   // Its width runs across the way it faces.
   const turn = rect.turn ?? 0;
   const across = { x: Math.cos(turn), z: -Math.sin(turn) };
@@ -225,6 +241,7 @@ export function IslesInPlaceStage({
       className="isles-in-place place-world"
       data-place={place.key}
       data-level={open.level}
+      data-campus={"campus" in place || undefined}
     >
       <div className="isles-in-place-dim" aria-hidden="true" />
       <div className="isles-in-place-controls">

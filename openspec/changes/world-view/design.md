@@ -327,8 +327,8 @@ Two browsers at one revision draw the same world.
   and never overlaps a neighbour.
 - **Within an island,** a new room is added at the edge of the island's
   street. A reorder in the runtime moves houses, as *Stable Town placement*
-  moves desks in Town. A room crossing six tabs turns from a house into a
-  tower on the same plot.
+  moves desks in Town. A room crossing six tabs turns from a house into an
+  office on the same plot: one floor, its size told by its chimneys.
 - **No groups yet, or no admitted runtime.** The home island shows the town
   centre and the setup offer (D13). With one group there are no bridges.
 - **Keys and choosers.** 1–9 frame the first nine islands. Past nine, the
@@ -336,7 +336,7 @@ Two browsers at one revision draw the same world.
   island.
 - **Tests** run at 1, 9, 30 and 31 groups. They check that two runs on the
   same structure give the same layout, and cover removal, insertion, reorder
-  (later islands move deterministically), house-to-tower changes and
+  (later islands move deterministically), house-to-office changes and
   outgrowing a slot.
 
 ### D6. Places share one model across views
@@ -388,7 +388,40 @@ the style guide. Neither view's art constrains the other.
 
 ### D7. Places in 3D
 
-The *Places that open in place* rules apply, drawn in 3D:
+The *Places that open in place* rules apply, drawn in 3D.
+
+**One floor that makes room.** Every building is one floor. A room and the
+University open as a campus where they stand, and the town makes room; the
+Apartments, Library, Warehouse, Observatory and Post office follow in their
+own change and until then open upward, as described below. This replaces the
+towers, and the camera's angle by level, in the "as built" notes under D8.
+
+- **The rule** (`spatial/makeRoom.ts`) is a straight cut: a side moves by
+  half the growth, and what lies beside the building moves by its share.
+  Openings add up, so one closes while another opens.
+- **Two readers of one rule.** The islands' merged meshes move in the vertex
+  shader (`isles/islesRoom.ts`): each part carries the point it stands on, a
+  building one for all of it, a street its two ends. Everything placed one
+  by one asks `spatial/play/shownAt.ts` where a spot of the layout is drawn
+  (`isles/islesRoomRule.ts`). All else, bus times and walks included, keeps
+  the layout's coordinates.
+- **The building** folds under the grass while its campus unfolds from its
+  walls (`isles/islesCampus.ts`). A campus's spots are told in the closed
+  building's walls and stretch out with it, so labels and presses need no
+  second rule. A house's desks move from its two columns to Town's rows.
+- **The sea** draws its shallows from a field worked out once per step of the
+  movement (`isles/islesShallows.ts`).
+- **The camera** keeps one angle (`isles/islesCamera.ts`). A place that still
+  opens upward is seen from its front as before.
+- **A room** (`isles/islesOffice.ts`, `isles/useIslesOffices.tsx`) opens on
+  Town's rows. An office keeps its roof while closed at every zoom; a house
+  of up to six desks still lifts its roof close up.
+- **The University** (`isles/islesUniversity.tsx`,
+  `isles/islesUniversityCampus.ts`): the first level is the campus, the
+  second a school framed with its panel beside it.
+- **In the code** an office's plot kind keeps the name `tower`.
+
+A place that opens upward:
 
 - **Opening.** Pressing a place or its sign, or choosing it in One search,
   settles the camera in front of it. The shell fades and the building's

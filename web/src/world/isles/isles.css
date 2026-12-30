@@ -548,6 +548,29 @@
   opacity: var(--open, 0);
 }
 
+/* A building on one floor stands open in the town: the town stays lit. */
+.isles-in-place[data-campus] .isles-in-place-dim {
+  opacity: 0;
+}
+
+/* An opened room's name, on its back wall. */
+.isles-office-name {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #f6eed6;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: #3a2a20;
+  border-radius: 5px;
+  font:
+    700 13px / 1 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
 .isles-in-place-control {
   position: absolute;
   margin: 0;

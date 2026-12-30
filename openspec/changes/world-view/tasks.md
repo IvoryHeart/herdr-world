@@ -153,6 +153,15 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.74 Item 12 (owner's pick, "Bean"): every World view figure is the same soft round bean in its look: far and close, at desks, in the lounge, walking, at the bin's stops and on its bus, asleep in Apartments and beside a carry's label; its lantern readable at island zoom; its head under its desk's screen (design: as built, owner try 6).
 - [x] 7b.73 Item 16: Put in bin asks first for the Town master and an agent whose chat is open, else goes in at once with a toast and Take out; Needs you lists who is in the bin and, for an hour, where each closed one was, when and who put it there; History keeps it; the finder shows an agent in the bin as in the bin, and readers see who by device and browser only (port-71, X34) (design: as built, owner try 6).
 
+## 7c. One floor that makes room
+
+- [ ] 7c.1 The town makes room for a building that opens: islands, streets, coast, sea, bridges, labels, presses, agents and the bus move by one rule; closing restores them (design D7).
+- [x] 7c.2 Every office is one floor, its closed size told by its chimneys; opened, Town's own rows (design D7).
+- [x] 7c.3 One camera angle at every level; a building opens from its gate at no less than 47 px a metre.
+- [ ] 7c.4 The University as a campus: the hiring hall at the gate, a school per harness behind it.
+- [ ] 7c.5 A second building opened while the first moves closes it in the same movement; reduced motion cuts.
+- [ ] 7c.6 The Apartments, Library, Warehouse, Observatory and Post office on one floor (their own change).
+
 ## 8. Merge readiness (checkpoint 8, owner)
 
 - [ ] 8.1 Parity checklist (design D13) passes, including frame time on the owner's GPU machine; places not yet adopted and the D17 follow-ups do not block it.
