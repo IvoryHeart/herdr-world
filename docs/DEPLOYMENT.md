@@ -16,7 +16,7 @@ a development or preview World, give it its own directory with
 `HERDR_WORLD_DATA_DIR=/path/to/folder`. Every World data file then lives there
 unless a per-file override below names another path. Copy `connections.json`
 and `settings.json` into the new folder if the instance should reach the same
-Herdr hosts; never share the vault (`vault.json`, `vault.key`), `web-push.json`, Board or
+Herdr hosts; never share the vault (`vault.json`, `vault.key`), `session-standin.json`, `web-push.json`, Board or
 ledger between running instances. Set it in the service's environment file to
 move the managed service: `herdr-world auth`, `url` and `service install` then
 use the login token in that folder. The lock is `instance.lock` in the data
@@ -1125,8 +1125,10 @@ secrets, and says why on the Vault tab, in the log, in `herdr-world vault show`
 and in `herdr-world doctor`. Until then `herdr-world open`, `herdr-world pair`,
 sign-in codes and your own password still sign you in, and agents' commands
 keep working: World signs with a stand-in session key, kept owner-only in
-`session-standin.json` so this computer's CLI uses it too. Devices signed in
-earlier and the recovery key work again once the vault opens. Put the right
+`session-standin.json` so this computer's CLI uses it too, until World restarts.
+Devices signed in earlier and the recovery key work again once the vault opens.
+`herdr-world auth revoke-sessions` refuses meanwhile, because those devices would
+come back with the vault's key; run it once the vault opens again. Put the right
 key back and restart World, and every secret is back. If the key is truly gone, `herdr-world vault reset` keeps the
 old vault as `vault.unreadable-<n>.json` (with its `vault.key` as
 `vault.unreadable-<n>.key`), lets World start a new one and restarts the

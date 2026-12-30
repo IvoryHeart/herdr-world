@@ -289,6 +289,9 @@ provideVaultStatus({
   subscribe: () => () => {},
 });
 let registryReads = 0;
+// The next Jira save is refused, as while World can't open its vault.
+let refuseJira = false;
+const JIRA_REFUSAL = "World can't open its vault: test refusal.";
 const worldFetch = (url: string, init?: RequestInit) => {
   if (url === "/api/world/integrations") {
     registryReads++;
@@ -304,6 +307,10 @@ const worldFetch = (url: string, init?: RequestInit) => {
       actions: [],
     });
   const source = /^\/api\/world\/sources\/(github|jira)$/u.exec(url)?.[1];
+  if (source === "jira" && init?.method === "PUT" && refuseJira) {
+    refuseJira = false;
+    return Response.json({ error: JIRA_REFUSAL }, { status: 503 });
+  }
   if (source && init?.method === "PUT") {
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
     sourceRequests.push({ id: source, body });
@@ -828,6 +835,35 @@ async function integrationsScreen(dialog: Element) {
   check(
     sourceRequests.length === 2,
     "Connect Jira acted before its settings were filled in",
+  );
+  // A refused save says why beside its button, not below the whole list.
+  refuseJira = true;
+  const pressIn = (scope: string, text: string) => {
+    const found = Array.from(
+      dialog.querySelectorAll<HTMLButtonElement>(`${scope} button`),
+    ).find((element) => element.textContent?.trim() === text);
+    if (!found) throw new Error(`Missing button: ${text}`);
+    flushSync(() => found.click());
+  };
+  pressIn('form[aria-label="Jira settings"]', "Save Jira");
+  await waitFor(
+    () =>
+      dialog
+        .querySelector('[data-integration="source:jira"] [role="alert"]')
+        ?.textContent?.includes(JIRA_REFUSAL) === true,
+  );
+  check(
+    !dialog.querySelector('.integrations-settings > [role="alert"]'),
+    "A refused Jira save also showed its reason below the list",
+  );
+  // The next change replaces it.
+  pressIn(".integrations-settings", "Refresh Sources");
+  await waitFor(
+    () =>
+      !dialog.querySelector('[role="alert"]') &&
+      dialog
+        .querySelector('.integrations-settings > [role="status"]')
+        ?.textContent?.includes("Sources refreshed.") === true,
   );
   click("Jira settings");
   check(

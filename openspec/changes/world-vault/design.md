@@ -75,8 +75,13 @@ real ones. The stand-in session secret is kept owner-only in
 agents' commands) signs with the running World's key and later broken starts
 reuse it; devices signed in earlier stay paused in `sign-in.json` (with any
 earlier sessions still able to join) and return with the vault's key. The
-vault's key wins once it reads again and the file goes; a vault that opens
-without one takes the stand-in in. Web Push stays off while locked unless an
+vault's key wins at the next start once it reads again and the file goes; a
+vault that opens without one takes the stand-in in. Until that start the CLI
+reads the stand-in first, since the running World still signs with it.
+`herdr-world auth revoke-sessions` refuses, changing nothing, while the vault
+can't be opened or a version 3 keychain vault is locked: the vault's session key
+(and the paused devices tied to it) would come back with the key, so dropping
+only the stand-in would promise a sign-out that doesn't hold. Web Push stays off while locked unless an
 older `web-push.json` still holds its key, and returns when World restarts
 after the keychain is unlocked; a device change rewrites that file
 with the key until the vault takes it.

@@ -134,10 +134,13 @@ fails as busy). `herdr-world rollback` stops before a release older than the
 vault until `--yes`, saying who signs out and what stays off. A token is entered in its
 integration's settings and is write-only from the browser; links, symlinks or
 unreadable files are refused. A vault World can't open is never replaced: it
-stays as it is, saves are refused (a Jira token's save says why), and
+stays as it is, saves are refused (a Jira token's save says why in Jira's
+row, as every change's result shows in the row it started in), and
 meanwhile World signs with a stand-in session key kept in owner-only
 `session-standin.json`, so `herdr-world open`, `pair` and agents' commands
-keep working while earlier devices wait paused; putting its key back and
+keep working while earlier devices wait paused (the CLI keeps the stand-in
+until World restarts, also once the key is back, and `herdr-world auth
+revoke-sessions` refuses until the vault opens); putting its key back and
 restarting brings every secret and those devices back; only `herdr-world vault reset` sets it aside as
 `vault.unreadable-<n>.json` for a new one (`herdr-world vault show` and
 `doctor` report it too). Try the migration with

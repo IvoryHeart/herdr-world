@@ -21,6 +21,7 @@ import { loadOrCreateAuthToken, findAuthToken } from "../config/auth-token";
 import {
   loadOrCreateSessionSecret,
   readWorldCliToken,
+  revokeSessionSecret,
   worldCliToken,
 } from "../config/session-secret";
 import {
@@ -518,6 +519,11 @@ describe("a keychain locked when World starts", () => {
     vault.set("login.token", rotated);
     expect(vault.get("login.token")).toBe(rotated);
     expect(keychainPart()).toEqual(sealed);
+    // `herdr-world auth revoke-sessions` while locked: its key is in the key
+    // file's part, so it goes for good.
+    expect(revokeSessionSecret(join(later, "session-secret.json"))).toBe(true);
+    expect(vault.get("session.secret")).toBeUndefined();
+    expect(keychainPart()).toEqual(sealed);
 
     store.state = "unlocked";
     const unlocked = worldVault(restart(later, true), {
@@ -587,6 +593,13 @@ describe("a keychain locked when World starts", () => {
       "the CLI work meanwhile; devices signed in earlier come back once it is unlocked and World restarts",
     );
     expect(locked.status().detail).toContain("Web Push once World restarts");
+    // Signing every browser out can't reach the keychain's session key, which
+    // would bring them back once it is unlocked: refused, nothing changed.
+    expect(() =>
+      revokeSessionSecret(join(root, "session-secret.json")),
+    ).toThrow(VaultUnavailableError);
+    expect(existsSync(join(root, "session-standin.json"))).toBe(true);
+    expect(readFileSync(join(root, "vault.json"), "utf8")).toBe(before);
 
     store.state = "unlocked";
     const open = worldVault(restart(root, false), {

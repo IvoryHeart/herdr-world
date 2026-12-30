@@ -1,8 +1,20 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findAuthToken } from "../config/auth-token";
-import { loadOrCreateSessionSecret } from "../config/session-secret";
+import {
+  loadOrCreateSessionSecret,
+  readWorldCliToken,
+  worldCliToken,
+} from "../config/session-secret";
 import { EXIT_FAILURE, EXIT_OK } from "./command";
 import { runCli } from "./index";
 import { createTestCli, type TestCli } from "./test-context";
@@ -124,6 +136,40 @@ describe("herdr-world auth", () => {
       EXIT_OK,
     );
     expect(cli.output.at(-1)).toContain("no sessions to revoke");
+  });
+
+  test("revoke-sessions refuses, changing nothing, while World can't open its vault", async () => {
+    cli = createTestCli();
+    cli.writeConfig("");
+    const data = join(cli.home, ".config", "herdr-world");
+    // A vault made elsewhere, so this folder's vault was never opened with
+    // its right key; then a wrong key beside it.
+    const other = mkdtempSync(join(tmpdir(), "herdr-world-auth-vault-"));
+    try {
+      loadOrCreateSessionSecret(["credential"], join(other, "s.json"));
+      writeFileSync(
+        join(data, "vault.json"),
+        readFileSync(join(other, "vault.json")),
+        { mode: 0o600 },
+      );
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+    writeFileSync(join(data, "vault.key"), `${"c".repeat(64)}\n`, {
+      mode: 0o600,
+    });
+    const secretPath = join(data, "session-secret.json");
+    const standIn = loadOrCreateSessionSecret(["credential"], secretPath);
+    const vault = readFileSync(join(data, "vault.json"), "utf8");
+    expect(
+      await runCli(["auth", "revoke-sessions", "--no-restart"], cli.context),
+    ).toBe(EXIT_FAILURE);
+    expect(cli.errors.join("\n")).toContain("no browser was signed out");
+    expect(cli.errors.join("\n")).toContain("herdr-world vault show");
+    expect(cli.output.join("\n")).not.toContain("must sign in again");
+    expect(readFileSync(join(data, "vault.json"), "utf8")).toBe(vault);
+    expect(existsSync(join(data, "session-standin.json"))).toBe(true);
+    expect(readWorldCliToken(secretPath)).toBe(worldCliToken(standIn));
   });
 
   test("restarts a running managed service after rotation", async () => {

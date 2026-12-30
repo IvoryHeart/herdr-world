@@ -22,8 +22,18 @@ reason; a closed storage owner SHALL refuse writes.
 - **THEN** World starts without replacing it, refuses to save secrets, and the
   Vault tab, the log and `herdr-world vault show` say why
 - **AND** putting the right key back and restarting brings every secret back
+- **AND** until World restarts, this computer's agent CLI keeps signing with the
+  key the running World signs with, also after the right key is back
 - **AND** only `herdr-world vault reset` sets it aside under a numbered name and
   lets World start a new vault
+
+#### Scenario: Signing every browser out while the vault can't be opened
+
+- **WHEN** `herdr-world auth revoke-sessions` runs while World can't open its
+  vault, or while a version 3 keychain vault is locked
+- **THEN** it signs nobody out, says why and changes no file, because the
+  vault's session key would bring earlier devices back with its key
+- **AND** once the vault opens again it signs every browser out for good
 
 #### Scenario: Every World secret in the vault
 

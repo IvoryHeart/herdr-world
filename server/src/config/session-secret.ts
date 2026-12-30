@@ -150,7 +150,10 @@ function sessionVault(path: string) {
  * The signing state: an older file first (moved into the vault when it can
  * be), then the vault, then a stand-in kept while the vault couldn't take
  * it. Invalid state fails closed, never replaced. `owned`: the caller holds
- * the session lock, so it may drop or take in the stand-in.
+ * the session lock (a listener's start), so it may drop or take in the
+ * stand-in. Any other reader (the CLI) takes a stand-in first: only a start
+ * removes it, so while it is there the running World still signs with it,
+ * even after the vault's key came back.
  */
 function readSessionSecret(
   path: string,
@@ -163,10 +166,15 @@ function readSessionSecret(
     vault.migrate();
     return legacy;
   }
+  if (!owned) {
+    const standIn = readStateFile(standInPath(path));
+    if (standIn) return standIn;
+  }
   const stored = vault.get("session.secret");
   if (stored === undefined) {
+    if (!owned) return undefined;
     const standIn = readStateFile(standInPath(path));
-    if (!standIn || !owned) return standIn;
+    if (!standIn) return standIn;
     // A vault that opens (or keeps sign-in keys apart while locked) takes it.
     if (vault.state() !== "unreadable") {
       try {
@@ -286,6 +294,9 @@ export function sessionSecretPath(root = dataRoot()): string {
 /**
  * Discard the signing secret so the next startup signs with fresh material and
  * every existing browser session becomes invalid. Returns false when absent.
+ * Throws VaultUnavailableError, changing nothing, while World can't open its
+ * vault or a version 3 keychain vault is locked: the vault's key would come
+ * back with its key or unlock, and with it every browser signed in before.
  */
 export function revokeSessionSecret(path = sessionSecretPath()): boolean {
   path = resolve(path);
@@ -300,8 +311,15 @@ export function revokeSessionSecret(path = sessionSecretPath()): boolean {
   try {
     if (!readSessionSecret(path)) return false;
     const vault = sessionVault(path);
-    // A stand-in alone needs no vault write (the vault may not open).
-    if (vault.get("session.secret") !== undefined)
+    // A vault that can't be read or written now may hold a key it would give
+    // back later: removing it refuses (VaultUnavailableError) before the
+    // stand-in or an older file goes, so nothing is half revoked.
+    const state = vault.state();
+    if (
+      vault.get("session.secret") !== undefined ||
+      state === "unreadable" ||
+      state === "locked"
+    )
       vault.set("session.secret", undefined);
     removeLegacySessionSecret(path);
     removeStandIn(path);
