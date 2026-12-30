@@ -123,6 +123,38 @@ test("one group per machine holding each runtime, or one per runtime, in World's
   );
 });
 
+test("a host the user named is called by that name wherever it stands as a whole machine", () => {
+  const hosts = groupingHosts(
+    [local("box", { ...remote, label: "Herdr TUI" }), local("tui")],
+    [core("box-core", remote)],
+  );
+  const names = new Map([
+    ["box", "Build Box"],
+    ["box-core", "Build Box"],
+  ]);
+  const byMachine = deriveHostGrouping(hosts, "machine", live, names);
+  expect(byMachine.hosts.map((host) => [host.key, host.label])).toEqual([
+    ["ssh:box.example.test", "Build Box"],
+    ["local", "tui"],
+  ]);
+  expect(byMachine.groups.map((group) => group.label)).toEqual([
+    "Build Box",
+    "tui",
+  ]);
+  // Its runtimes keep their own names, and so do per-runtime buildings.
+  expect(byMachine.hosts[0]!.members.map((member) => member.label)).toEqual([
+    "box-core",
+    "Herdr TUI",
+  ]);
+  const byRuntime = deriveHostGrouping(hosts, "runtime", live, names);
+  expect(byRuntime.hosts).toEqual(byMachine.hosts);
+  expect(byRuntime.groups.map((group) => group.label)).toEqual([
+    "box-core",
+    "Herdr TUI",
+    "tui",
+  ]);
+});
+
 test("a missing or unknown setting groups by machine", () => {
   const hosts = groupingHosts([local("tui")]);
   expect(deriveHostGrouping(hosts, undefined, live).grouping).toBe("machine");

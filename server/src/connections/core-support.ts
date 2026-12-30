@@ -30,6 +30,7 @@ export type RoutedManager = Pick<
   | "unregister"
   | "markReconnecting"
   | "retireFailedRuntime"
+  | "retireUnanswering"
 >;
 
 export type CoreConnectionListItem = ReturnType<

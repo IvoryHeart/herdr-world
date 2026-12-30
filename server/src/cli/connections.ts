@@ -92,6 +92,10 @@ The host catalogue groups this computer and each exact SSH destination; runtime
 connection IDs and generations remain separate. Offline discovery saves for the
 next start and cannot connect rooms until World runs.
 
+With no ids, test checks every saved Herdr TUI connection and skips herdr-core.
+With ids, test checks the named connections, including herdr-core through its
+endpoint and hello. If any check fails, test exits 1.
+
 Legacy runtime profile options (retained for existing scripts):
   --label <text>     display name (default: the id)
   --auto-connect     connect at startup and at once on a running World
@@ -531,6 +535,14 @@ export function createConnectionsCommand(
             : profiles;
           const results = await Promise.all(
             selected.map(async (profile) => {
+              // Without ids, a saved herdr-core connection is skipped, not
+              // failed. Name it to check its endpoint and hello (#1919).
+              if (!positionals.length && isCoreProfile(profile))
+                return {
+                  id: profile.id,
+                  ok: true,
+                  skipped: `run connections test ${profile.id} to check this herdr-core connection`,
+                };
               try {
                 const core = isCoreProfile(profile);
                 const result = core
@@ -556,9 +568,11 @@ export function createConnectionsCommand(
           else
             for (const result of results) {
               context.log(
-                result.ok
-                  ? `ok    ${result.id}  ${result.runtime ?? "Herdr"} ${result.version ?? "(unknown version)"}, protocol ${result.protocol}`
-                  : `fail  ${result.id}  ${result.error}`,
+                "skipped" in result
+                  ? `skip  ${result.id}  ${result.skipped}`
+                  : result.ok
+                    ? `ok    ${result.id}  ${result.runtime ?? "Herdr"} ${result.version ?? "(unknown version)"}, protocol ${result.protocol}`
+                    : `fail  ${result.id}  ${result.error}`,
               );
             }
           return results.every((result) => result.ok) ? EXIT_OK : EXIT_FAILURE;
