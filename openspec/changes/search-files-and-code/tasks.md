@@ -1,0 +1,6 @@
+## 1. Browser
+
+- [x] 1.1 Files and In files rows after every other group, selection kept, opened at the line, stale searches dropped, **No matches** (`web/src/commandBoxKey.dom.test.ts`).
+- [x] 1.2 Projects in front or shown, each search on its own connection and generation, with limits and notes for a cut list, an offline host, a host not answering and too many projects (`web/src/world/worldCodeSearch.test.ts`).
+- [x] 1.3 A phrase sharing one word with a command does not list it (`web/src/components/CommandCombobox.test.ts`).
+- [x] 1.4 Desk shows Markdown links as their text (`web/src/world/DeskView.test.ts`); Files says "1 match" (`web/src/fileSearch.test.ts`).

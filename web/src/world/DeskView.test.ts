@@ -8,6 +8,7 @@ import {
   otherHostSummaries,
   partitionDesk,
 } from "./DeskView";
+import { linkText } from "./DeskScreen";
 import { deskHostLabel } from "./deskOtherHostsModel";
 import { agentThreadTitle } from "../../../shared/worldFacts";
 import {
@@ -705,5 +706,17 @@ describe("Desk read admission across refreshes", () => {
     release();
     await progressed;
     expect(calls).toEqual(["old", "new"]);
+  });
+});
+
+describe("linkText", () => {
+  test("a Markdown link reads as its text, and other brackets stay", () => {
+    expect(linkText('Fixed [cart.ts](src/cart.ts) and [a b](x.md "t").')).toBe(
+      "Fixed cart.ts and a b.",
+    );
+    expect(linkText("![logo](a.png) \\[x](y) [plain] (z)")).toBe(
+      "![logo](a.png) \\[x](y) [plain] (z)",
+    );
+    expect(linkText(null)).toBeNull();
   });
 });

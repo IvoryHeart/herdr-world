@@ -1,3 +1,4 @@
+import { worldLocalStorage } from "../../browserStorage";
 import type {
   WorldLeafObject,
   WorldObject,
@@ -24,6 +25,17 @@ export type CodeProject = {
   leaves: WorldLeafObject[];
   stale: boolean;
 };
+
+/** This browser's chosen Code project (a codeProjectKey), a presentation choice. */
+export const CODE_PROJECT_KEY = "code.project";
+
+export function readCodeProjectKey() {
+  try {
+    return worldLocalStorage.getItem(CODE_PROJECT_KEY);
+  } catch {
+    return null;
+  }
+}
 
 export function codeProjectKey(connectionId: string, folder: string) {
   return `${connectionId}\u0000${folder}`;

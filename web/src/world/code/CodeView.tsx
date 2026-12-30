@@ -17,7 +17,13 @@ import { AgentIcon } from "../../components/AgentIcon";
 import { CloseButton } from "../../components/CloseButton";
 import { useViewTheme } from "../../themeScope";
 import type { WorldLeafObject, WorldObject } from "../worldObject";
-import { type CodeProject, codeProjects, displayFolder } from "./codeProjects";
+import {
+  CODE_PROJECT_KEY,
+  type CodeProject,
+  codeProjects,
+  displayFolder,
+  readCodeProjectKey,
+} from "./codeProjects";
 import {
   type IdeClient,
   type IdeInstance,
@@ -53,7 +59,6 @@ import "./CodeView.css";
 
 export { IdeIntegrationsSettings } from "./IdeIntegrationsSettings";
 
-const PROJECT_KEY = "code.project";
 const RAIL_KEY = "code.rail";
 /** Below this width the rail starts collapsed, leaving VS Code the room. */
 const RAIL_OPEN_MIN_WIDTH = 1100;
@@ -66,17 +71,9 @@ const STATUS_LABELS: Record<WorldLeafObject["status"], string> = {
   unknown: "Unknown",
 };
 
-function readProjectKey() {
-  try {
-    return worldLocalStorage.getItem(PROJECT_KEY);
-  } catch {
-    return null;
-  }
-}
-
 function writeProjectKey(key: string) {
   try {
-    worldLocalStorage.setItem(PROJECT_KEY, key);
+    worldLocalStorage.setItem(CODE_PROJECT_KEY, key);
   } catch {
     // Storage off: the choice lasts for this page.
   }
@@ -141,7 +138,7 @@ export default function CodeView({
   // change alone doesn't fire the frame's prefers-color-scheme change event.
   const theme = useViewTheme();
   const projects = useMemo(() => codeProjects(world), [world]);
-  const [chosen, setChosen] = useState<string | null>(readProjectKey);
+  const [chosen, setChosen] = useState<string | null>(readCodeProjectKey);
   const local = new Set(ide.status?.localConnections ?? []);
   const instances = ide.status?.instances ?? [];
   // The remembered project; else one with a running IDE; else the first

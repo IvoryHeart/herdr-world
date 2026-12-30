@@ -1,5 +1,5 @@
 import { CORE_WATCH_TITLE, viewOnlyMessage } from "./viewOnly";
-import { Screen } from "./DeskScreen";
+import { linkText, Screen } from "./DeskScreen";
 import { useDrawReadiness } from "./useDrawReadiness";
 import { agentDirectory } from "./deskDirectory";
 export { agentDirectory, type DirectoryGroup } from "./deskDirectory";
@@ -186,8 +186,7 @@ export function focusIndexOf(
   fallback = 0,
 ) {
   const index = order.findIndex((item) => item.leaf.id === focusedId);
-  // A focused agent that left the list hands focus to the card now nearest
-  // its last position, not to the top of the queue.
+  // An agent that left the list hands focus to the card nearest its place.
   return index >= 0 ? index : Math.max(0, Math.min(fallback, order.length - 1));
 }
 
@@ -409,9 +408,8 @@ export function DeskBoard({
       (card ?? rootRef.current)?.focus({ preventScroll: true });
     });
   };
-  // Whether keyboard focus was last inside the Desk. If whatever held it is
-  // removed, focus falls to the page body without any event; the effect
-  // below returns it to the Desk so it stays inside the terminal focus guard.
+  // Whether focus was last in the Desk. When its holder is removed, focus falls
+  // silently to the body; the effect below returns it inside the focus guard.
   const focusWasInDesk = useRef(false);
   useEffect(() => {
     const track = (event: FocusEvent) => {
@@ -518,9 +516,8 @@ export function DeskBoard({
           order[Math.min(order.length - 1, Math.max(0, focusIndex + step))];
         if (!next) return;
         setFocusedId(next.leaf.id);
-        // With the reading pane open, moving previews the next agent there,
-        // once the operator pauses: holding J must not attach a terminal for
-        // every agent it passes.
+        // With the reading pane open, moving previews the next agent once the
+        // operator pauses: holding J must not attach every agent it passes.
         if (reading && onPreview) {
           window.clearTimeout(previewTimer.current);
           const id = next.leaf.id;
@@ -573,7 +570,7 @@ export function DeskBoard({
     const { leaf, receipt } = item;
     const screen = screens(leaf) ?? "";
     const isFocused = index === focusIndex;
-    const ask = receipt?.ask ?? leaf.taskSummary ?? null;
+    const ask = linkText(receipt?.ask ?? leaf.taskSummary);
     const age = item.since ? formatSpan(now - item.since) : null;
     const isExpanded = expanded === item.handoffId;
     return (
@@ -649,9 +646,11 @@ export function DeskBoard({
             <p
               className={`desk-card-report${isExpanded ? " is-expanded" : ""}`}
             >
-              {isExpanded
-                ? (fullReports.get(item.handoffId) ?? receipt.report)
-                : receipt.report}
+              {linkText(
+                isExpanded
+                  ? (fullReports.get(item.handoffId) ?? receipt.report)
+                  : receipt.report,
+              )}
             </p>
             {receipt.report.length > 360 || receipt.report_truncated ? (
               <button
@@ -761,8 +760,9 @@ export function DeskBoard({
 
   const row = (leaf: WorldLeafObject, showWorkspace = false) => {
     const { receipt } = receiptFor(leaf);
-    const line =
-      asking.get(leaf.id)?.question ?? receipt?.ask ?? leaf.taskSummary ?? null;
+    const line = linkText(
+      asking.get(leaf.id)?.question ?? receipt?.ask ?? leaf.taskSummary,
+    );
     const at = activeAt(leaf);
     const meta = [
       agentRuntime(leaf),
