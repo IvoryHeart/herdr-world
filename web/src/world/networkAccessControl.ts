@@ -15,6 +15,9 @@ import type { PublishedNetworkAccess } from "../../../shared/networkAccess";
  */
 type NetworkAccessControl = {
   get(): PublishedNetworkAccess | null;
+  /** Whether this page still reaches World (its bridge is connected). */
+  connected(): boolean;
+  /** Called when the published switch or the connection changes. */
   subscribe(listener: () => void): () => void;
   /** Resolves with why World did not store it, or null once it did. */
   set(on: boolean): Promise<string | null>;
@@ -38,6 +41,7 @@ export function provideNetworkAccessControl(next: NetworkAccessControl) {
 export const networkAccessControl = {
   /** The published switch; null before World publishes one. */
   get: (): PublishedNetworkAccess | null => control?.get() ?? null,
+  connected: (): boolean => control?.connected() ?? false,
   set: (on: boolean): Promise<string | null> =>
     control?.set(on) ?? Promise.resolve("World is not connected yet."),
   subscribe(listener: () => void) {

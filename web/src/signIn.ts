@@ -108,3 +108,21 @@ export function reachesOverNetwork(hostname: string): boolean {
     /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
   );
 }
+
+/**
+ * Where a confirmed "Turn off" from a page that reaches World over the
+ * network stands: "sent" until the page loses World (or World refuses),
+ * "gone" while it is cut off, and back to "no" once it reaches World again.
+ * A page that stays connected (one behind a proxy on this computer) stays
+ * "sent" and simply shows the switch World publishes.
+ */
+export type TurnedOffHere = "no" | "sent" | "gone";
+
+export function turnedOffHere(
+  now: TurnedOffHere,
+  connected: boolean,
+): TurnedOffHere {
+  if (now === "sent" && !connected) return "gone";
+  if (now === "gone" && connected) return "no";
+  return now;
+}
