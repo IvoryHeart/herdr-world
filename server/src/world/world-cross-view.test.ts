@@ -4282,15 +4282,57 @@ test("needs you: one set places each question and blocked agent alike in every v
     const office = projectWorldOffice(worldObject, 0);
     const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
       needs_you?: number;
+      asks?: { ask_id: string; connection_id?: string; pane_id?: string }[];
       groups: {
         runtimes: {
           connection_id: string;
           workspaces?: {
+            workspace_id: string;
+            needs_you?: number;
             tabs?: { panes: { pane_id: string; needs_you?: true }[] }[];
           }[];
         }[];
       }[];
+      town: {
+        buildings: {
+          key: string;
+          connection_ids: string[];
+          needs_you: number;
+          unreachable_rooms: number;
+        }[];
+      };
     };
+    // What needs you in each room and building, as `ls` publishes it for
+    // the views that read it (the Herdr app view's rooms and Town).
+    const rooms = Object.fromEntries(
+      listed.groups.flatMap((group) =>
+        group.runtimes.flatMap((runtime) =>
+          (runtime.workspaces ?? []).flatMap((room) =>
+            room.needs_you
+              ? [
+                  [
+                    `${runtime.connection_id}/${room.workspace_id}`,
+                    room.needs_you,
+                  ],
+                ]
+              : [],
+          ),
+        ),
+      ),
+    );
+    const buildings = listed.town.buildings.map((building) => ({
+      runtimes: building.connection_ids,
+      needs: building.needs_you,
+      unreachable: building.unreachable_rooms,
+      // The same count Desk's other hosts read from World's set.
+      published: building.connection_ids.reduce(
+        (sum, id) =>
+          sum +
+          (published.byConnection[id]?.asks ?? 0) +
+          (published.byConnection[id]?.blocked ?? 0),
+        0,
+      ),
+    }));
     const cliPanes = listed.groups.flatMap((group) =>
       group.runtimes.flatMap((runtime) =>
         (runtime.workspaces ?? []).flatMap((room) =>
@@ -4340,11 +4382,20 @@ test("needs you: one set places each question and blocked agent alike in every v
         marked: [...asksForWorld(asks, worldObject, published)].map(
           ([leaf, each]) => [where(leaf), each.id],
         ),
+        // `ls` lists every question it counts, where World placed it.
+        cli: Object.fromEntries(
+          (listed.asks ?? []).map((each) => [
+            each.ask_id,
+            each.connection_id ? `${each.connection_id}/${each.pane_id}` : null,
+          ]),
+        ),
       },
       blocked: items
         .filter((item) => item.kind === "needs")
         .map((item) => where(item.leaf?.id)),
       cli: cliPanes.sort(),
+      rooms,
+      buildings,
     };
   };
 
@@ -4379,9 +4430,15 @@ test("needs you: one set places each question and blocked agent alike in every v
       needsYou: { "q-placed": "tui/w1:p1", "q-bare": null },
       town: { "q-placed": "tui/w1:p1", "q-bare": null },
       marked: [["tui/w1:p1", "q-placed"]],
+      cli: { "q-placed": "tui/w1:p1", "q-bare": null },
     },
     blocked: ["box/w1:p1"],
     cli: ["box/w1:p1", "tui/w1:p1"],
+    rooms: { "tui/w1": 1, "box/w1": 1 },
+    buildings: [
+      { runtimes: ["tui", "core"], needs: 1, published: 1, unreachable: 0 },
+      { runtimes: ["box"], needs: 1, published: 1, unreachable: 0 },
+    ],
   });
 
   // Both hosts stop answering: World cannot tell what they do now. The
@@ -4405,8 +4462,18 @@ test("needs you: one set places each question and blocked agent alike in every v
     needsYou: { "q-placed": null, "q-bare": null },
     town: { "q-placed": null, "q-bare": null },
     marked: [],
+    cli: { "q-placed": null, "q-bare": null },
   });
   expect([away.blocked, away.cli]).toEqual([[], []]);
+  // Nothing is placed in a room World cannot reach, and each building says
+  // how many of its rooms it holds as World last saw them.
+  expect([away.rooms, away.buildings]).toEqual([
+    {},
+    [
+      { runtimes: ["tui", "core"], needs: 0, published: 0, unreachable: 1 },
+      { runtimes: ["box"], needs: 0, published: 0, unreachable: 1 },
+    ],
+  ]);
 
   // The laptop answers again under a new generation: a question asked on
   // the old one never moves to whatever now runs at that pane.
@@ -4416,6 +4483,46 @@ test("needs you: one set places each question and blocked agent alike in every v
   expect(back.asks.needsYou).toEqual({ "q-placed": null, "q-bare": null });
   expect(back.blocked).toEqual(["box/w1:p1"]);
   expect(back.count.cli).toBe(3);
+
+  // Two questions from the same pane count twice, and a blocked agent that
+  // also asked counts for both, in its room and building alike.
+  for (const [id, at] of [
+    ["q-again", 30],
+    ["q-twice", 40],
+  ] as const)
+    await ask(id, at, {
+      label: "terminal in w1:p1",
+      verified: true,
+      connection_id: "tui",
+      connection_generation: 2,
+      pane_id: "w1:p1",
+      terminal_id: "tui-w1",
+    });
+  await ask("q-box", 50, {
+    label: "claude in w1:p1",
+    verified: true,
+    connection_id: "box",
+    connection_generation: 1,
+    pane_id: "w1:p1",
+    terminal_id: "box-w1",
+  });
+  world.world.publishWorld();
+  const again = await everyView();
+  expect(again.count.cli).toBe(6);
+  expect(again.asks.cli).toEqual({
+    "q-placed": null,
+    "q-bare": null,
+    "q-again": "tui/w1:p1",
+    "q-twice": "tui/w1:p1",
+    "q-box": "box/w1:p1",
+  });
+  expect([again.rooms, again.buildings]).toEqual([
+    { "tui/w1": 2, "box/w1": 2 },
+    [
+      { runtimes: ["tui", "core"], needs: 2, published: 2, unreachable: 0 },
+      { runtimes: ["box"], needs: 2, published: 2, unreachable: 0 },
+    ],
+  ]);
 });
 
 /**
