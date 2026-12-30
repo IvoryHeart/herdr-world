@@ -46,7 +46,7 @@ export function roomGrowth({ base, grown, open }: RoomOpening) {
   };
 }
 
-/** How far the point (x, z) moves, in metres; every opening adds its own. */
+/** @internal How far the point (x, z) moves, in metres; every opening adds its own. */
 export function roomShift(
   x: number,
   z: number,
@@ -157,13 +157,3 @@ export function roomGround(
     d: base.d + grown.d * 2,
   };
 }
-
-/** How deep two rectangles overlap; 0 when they stand apart. */
-export const roomOverlap = (a: RoomRect, b: RoomRect) =>
-  Math.max(
-    0,
-    Math.min(
-      (a.w + b.w) / 2 - Math.abs(a.x - b.x),
-      (a.d + b.d) / 2 - Math.abs(a.z - b.z),
-    ),
-  );

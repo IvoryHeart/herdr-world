@@ -107,7 +107,12 @@ describe("an opened room", () => {
     const { w, d } = islesOfficePlan(plot);
     expect(place.name).toBe("web");
     expect(place.hasUpper).toBe(false);
-    expect(place.ground(1, null)).toEqual({ x: 0, z: 0, w, d });
+    // Whole, and the street before its gate, where its + New stands.
+    const framed = place.ground(1, null);
+    expect({ x: framed.x, w: framed.w }).toEqual({ x: 0, w });
+    expect(framed.z - framed.d / 2).toBeCloseTo(-d / 2, 9);
+    // It stands 1.2 m out from the gate (islesTargets.ts).
+    expect(framed.z + framed.d / 2).toBeGreaterThan(d / 2 + 1.2);
     expect(place.campus.opening.grown).toEqual({ w, d });
   });
 });

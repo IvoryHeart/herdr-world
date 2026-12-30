@@ -40,7 +40,7 @@ export const islesElevation = (aspect: number) =>
  * it. A place on one floor keeps the one angle (islesCampusPose).
  */
 const PLACE_ELEVATION = 0.42;
-/** A building opens no smaller than this on screen, in pixels a metre. */
+/** @internal A building opens no smaller than this on screen, in pixels a metre. */
 export const ISLES_READABLE = 47;
 /** How close the camera may come while a place is open. */
 export const ISLES_PLACE_MIN = 2.5;

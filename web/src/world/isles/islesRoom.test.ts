@@ -12,10 +12,10 @@ import {
 import {
   type RoomOpening,
   roomGround,
-  roomOverlap,
   type RoomRect,
   roomShiftOn,
 } from "../spatial/makeRoom";
+import { roomOverlap } from "../testing/roomOverlap";
 import { groups } from "./islesBus.fixture";
 import { islesBeaches } from "./islesPlaces";
 import {

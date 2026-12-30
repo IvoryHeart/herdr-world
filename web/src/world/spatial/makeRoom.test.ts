@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
+import { roomOverlap } from "../testing/roomOverlap";
 import {
   type RoomOpening,
   roomGround,
-  roomOverlap,
   roomShift,
   roomShiftOn,
 } from "./makeRoom";

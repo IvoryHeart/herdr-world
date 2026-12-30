@@ -17,9 +17,11 @@ import {
 } from "../spatial/InPlaceChrome";
 import {
   type IslesAnyPlace,
+  type IslesCampusPlace,
   IslesInPlaceController,
   type IslesRect,
 } from "./islesPlaceController";
+import "./islesCampus.css";
 import type { IslesStageHandle } from "./islesStage";
 
 /**
@@ -86,16 +88,38 @@ function targetBox(box: NonNullable<ReturnType<typeof screenBox>>) {
   };
 }
 
-/** The box of a rectangle that turns to the camera, its size at its middle. */
-function facingBox(stage: IslesStageHandle, rect: IslesRect) {
-  const at = stage.project(rect.x, rect.y, rect.z);
-  const over = stage.project(rect.x, rect.y + 0.5, rect.z);
+/** Pixels a metre facing the camera takes at a spot; null behind it. */
+function metreAt(
+  stage: IslesStageHandle,
+  { x, y, z }: Pick<IslesRect, "x" | "y" | "z">,
+) {
+  const at = stage.project(x, y, z);
+  const over = stage.project(x, y + 0.5, z);
   const pose = stage.view;
   if (!at.front || !over.front || !pose) return null;
   // Half a metre straight up, seen at the camera's angle.
-  const metre =
+  return (
     Math.hypot(over.x - at.x, over.y - at.y) /
-    (0.5 * Math.max(0.2, Math.cos(pose.elevation)));
+    (0.5 * Math.max(0.2, Math.cos(pose.elevation)))
+  );
+}
+
+/**
+ * Zoomed out until a metre takes less than this, in pixels, a campus shows
+ * its signs alone: its smaller plates would cover each other.
+ */
+const CAMPUS_SIGNS_ONLY = 26;
+
+const campusFar = (stage: IslesStageHandle, { campus }: IslesCampusPlace) => {
+  const { x, z } = campus.opening.base;
+  return (metreAt(stage, { x, y: 0, z }) ?? Infinity) < CAMPUS_SIGNS_ONLY;
+};
+
+/** The box of a rectangle that turns to the camera, its size at its middle. */
+function facingBox(stage: IslesStageHandle, rect: IslesRect) {
+  const at = stage.project(rect.x, rect.y, rect.z);
+  const metre = metreAt(stage, rect);
+  if (!metre) return null;
   const width = rect.w * metre;
   const height = rect.h * metre;
   return { left: at.x - width / 2, top: at.y - height / 2, width, height };
@@ -277,6 +301,7 @@ export function IslesInPlaceStage({
       data-place={place.key}
       data-level={open.level}
       data-campus={"campus" in place || undefined}
+      data-far={("campus" in place && campusFar(stage, place)) || undefined}
     >
       <div className="isles-in-place-dim" aria-hidden="true" />
       <div className="isles-in-place-controls">

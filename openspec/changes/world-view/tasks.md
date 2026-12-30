@@ -157,11 +157,11 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 ## 7c. Game UX
 
 - [x] 7c.1 Groundwork: the World view's keys work on load and N from an open place; the Find button shows its real key; one position function, selection and action list in `web/src/world/spatial/play/`; `IslesLayer.tsx` and `islesStage.ts` split (design: as built, game UX, groundwork).
-- [ ] 7c.31 The town makes room for a building that opens: islands, streets, coast, sea, bridges, labels, presses, agents and the bus move by one rule; closing restores them (design D7).
+- [x] 7c.31 The town makes room for a building that opens: islands, streets, coast, sea, bridges, labels, presses, agents and the bus move by one rule; closing restores them (design D7).
 - [x] 7c.32 Every office is one floor, its closed size told by its chimneys; opened, Town's own rows (design D7).
 - [x] 7c.33 One camera angle at every level; a building opens from its gate at no less than 47 px a metre.
-- [ ] 7c.34 The University as a campus: the hiring hall at the gate, a school per harness behind it.
-- [ ] 7c.35 A second building opened while the first moves closes it in the same movement; reduced motion cuts.
+- [x] 7c.34 The University as a campus: the hiring hall at the gate, a school per harness behind it.
+- [x] 7c.35 A second building opened while the first moves closes it in the same movement; reduced motion cuts.
 - [ ] 7c.36 The Apartments, Library, Warehouse, Observatory and Post office on one floor (their own change).
 
 ## 8. Merge readiness (checkpoint 8, owner)

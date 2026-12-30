@@ -180,6 +180,8 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       asked,
       shifts,
       moved,
+      /** What the camera frames now. */
+      frame: () => frame,
       /** The screen changes shape (a phone turned). */
       resize(width: number, height: number) {
         handle.size = { width, height };
@@ -876,6 +878,18 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       );
       // The lecture hall's "+ Enrol", as the prototype's, enrols one.
       expect(view.control("enrol:claude")?.textContent).toBe("+ Enrol");
+      // Zoomed far out it says so, and its small plates step aside
+      // (isles.css); as it opened, all of them stand.
+      const far = () =>
+        view.host.querySelector<HTMLElement>(".isles-in-place")!.dataset.far;
+      expect(far()).toBeUndefined();
+      const at = view.stage.frame()!;
+      await act(async () =>
+        view.stage.handle.settlePlace({ ...at, w: at.w * 6, h: at.h * 6 }),
+      );
+      expect(far()).toBe("true");
+      expect(view.place()).toBe("university");
+      await act(async () => view.stage.handle.settlePlace(at));
       // A signed-out school has no rooms to open: its plaque says Log in.
       expect(view.control("skills:codex")).toBeNull();
       expect(view.host.querySelector('[data-label="note"]')).toBeNull();

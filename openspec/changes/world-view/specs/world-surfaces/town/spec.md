@@ -534,6 +534,11 @@ exactly.
 - **WHEN** a building is open and the user zooms, pans or turns
 - **THEN** it stays open and the camera's angle over the ground does not change
 
+#### Scenario: Press an agent in an open room
+
+- **WHEN** a room is open and the user presses an agent, a desk or the room's "+ New"
+- **THEN** it opens as it does with nothing open, and the room stays open
+
 #### Scenario: Reduced motion
 
 - **WHEN** reduced or calm motion is on and the user opens a building

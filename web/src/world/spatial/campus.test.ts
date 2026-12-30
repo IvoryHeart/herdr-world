@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { CAMPUS_MARGIN, officePlan, universityCampus } from "./campus";
-import { roomOverlap } from "./makeRoom";
+import { roomOverlap } from "../testing/roomOverlap";
 
 const schools = (n: number) => Array.from({ length: n }, (_, k) => `h${k}`);
 

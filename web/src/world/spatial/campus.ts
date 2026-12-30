@@ -12,13 +12,13 @@ import type { RoomRect } from "./makeRoom";
  *   phone.
  */
 
-/** Garden round a campus, clear of its neighbours, in metres. */
+/** @internal Garden round a campus, clear of its neighbours, in metres. */
 export const CAMPUS_MARGIN = 1.6;
 
 /** A zone of a campus: its key, centre and size, from the campus's middle. */
 export type CampusZone = RoomRect & { key: string };
 
-export type Campus = {
+type Campus = {
   /** The ground it covers, its garden margin included. */
   w: number;
   d: number;
@@ -142,7 +142,7 @@ export type OfficeCell = {
 };
 
 /** One pane's place in an office, in metres from the office's middle. */
-export type OfficeSeat = {
+type OfficeSeat = {
   /** Where its agent sits. */
   x: number;
   z: number;
