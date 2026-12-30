@@ -117,6 +117,22 @@ test("a round of many stops on a grid of equal ways keeps its order and roads", 
   ]);
   expect(way.length).toBe(540);
   const roads = way.legs.map((leg) => leg.map((point) => nodes.indexOf(point)));
-  expect(roads[0]).toEqual([0, 12, 24]);
-  expect(roads.at(-1)).toEqual([3, 2, 1, 0]);
+  expect(roads).toEqual([
+    [0, 12, 24],
+    [24, 25, 26, 38],
+    [38, 39, 40, 52],
+    [52, 51, 50, 49, 61, 73],
+    [73, 74, 75, 87],
+    [87, 88, 89, 101],
+    [101, 89, 77, 65, 66],
+    [66, 67, 68, 80],
+    [80, 81, 82, 94],
+    [94, 82, 70, 58, 59],
+    [59, 47, 46, 45],
+    [45, 33, 21, 9, 10],
+    [10, 9, 8, 7, 19, 31],
+    [31, 19, 18, 17],
+    [17, 5, 4, 3],
+    [3, 2, 1, 0],
+  ]);
 });
