@@ -37,6 +37,7 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
     HTMLButtonElement: browser.HTMLButtonElement,
     KeyboardEvent: browser.KeyboardEvent,
     MouseEvent: browser.MouseEvent,
+    MutationObserver: browser.MutationObserver,
     PointerEvent: browser.PointerEvent ?? browser.MouseEvent,
     FocusEvent: browser.FocusEvent,
     ResizeObserver: browser.ResizeObserver,
@@ -95,7 +96,8 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
   /** A stage that answers what the layer reads and records what it is sent. */
   function fakeStage() {
     const drawings: IslesDeliveryDrawing[] = [];
-    const places: (string | null)[] = [];
+    /** The buildings open on their floors, as last drawn. */
+    const campuses: string[][] = [];
     const flights: string[] = [];
     let tap: (x: number, y: number) => void = () => {};
     let hover: (at: { x: number; y: number } | null) => void = () => {};
@@ -120,8 +122,8 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
       focus: (x: number, z: number) =>
         flights.push(`focus ${x.toFixed(1)},${z.toFixed(1)}`),
       setDelivery: (drawing: IslesDeliveryDrawing) => drawings.push(drawing),
-      setPlace: (drawing: { key: string } | null) =>
-        places.push(drawing?.key ?? null),
+      setCampuses: (drawn: readonly { opening: { key: string } }[]) =>
+        campuses.push(drawn.map((one) => one.opening.key)),
       project: () => ({ x: 720, y: 450, front: true }),
       truckAt: () => null,
     };
@@ -133,7 +135,7 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
       handle,
       known,
       drawings,
-      places,
+      campuses,
       flights,
       tap: () => act(async () => tap(9, 9)).then(settle),
       hover: () => act(async () => hover({ x: 9, y: 9 })).then(settle),
@@ -251,7 +253,7 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
   test("while the Warehouse is open its floor is its own: a press where a truck or its checker stood opens nothing", async () => {
     const view = await mount();
     await view.open("warehouse");
-    expect(view.stage.places.at(-1)).toBe("warehouse");
+    expect(view.stage.campuses.at(-1)).toEqual(["warehouse"]);
     expect(view.yard()).toBe(0);
     // Its walls let the press through, as from an angle that sees the floor.
     view.stage.known.ghosts = ["warehouse"];
@@ -261,7 +263,7 @@ if (process.env.ISLES_ROBOTS_DOM !== "1") {
     await view.stage.tap();
     expect(view.card()).toBeNull();
     expect(view.stage.flights).toEqual([]);
-    expect(view.stage.places.at(-1)).toBe("warehouse");
+    expect(view.stage.campuses.at(-1)).toEqual(["warehouse"]);
     await view.unmount();
   });
 

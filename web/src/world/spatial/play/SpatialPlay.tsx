@@ -613,6 +613,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
       {subject ? (
         <PlayCard
           phone={phone}
+          small={selected === inside}
           under={ports.choosing}
           name={name}
           status={agent?.semanticStatus ?? subject.kind}

@@ -39,7 +39,6 @@ import {
 import type { IslesStarsBy } from "./islesSkyBoard";
 import { islesCampusBase } from "./islesCampus";
 import { IslesCollegeChooser } from "./IslesCollegeChooser";
-import { islesCivicSpot } from "./islesGeometry";
 import {
   type IslesUniversityFacts,
   islesUniversityPlace,
@@ -63,6 +62,13 @@ import { useIslesPlace } from "./IslesInPlace";
  * the Warehouse and the harbour (world-view design D6, D7): each reads the
  * same shared state its Town place reads and draws it in 3D.
  */
+
+/** The home island's building `key`, as its campus opens from it. */
+export function campusOf(layout: ArchipelagoLayout, key: string) {
+  const home = layout.islands.find((island) => island.home);
+  const plot = home?.plots.find((one) => one.key === key);
+  return home && plot ? islesCampusBase(home, plot) : null;
+}
 
 /** Whether `key` is the place on screen in the World view. */
 function useShown(controller: IslesInPlaceController, key: string) {
@@ -88,7 +94,7 @@ export function useIslesLibrary(
   const shown = useShown(controller, "library");
   const lib = useLibrary(OPENING, shown);
   const looks = usePublishedLooks();
-  const spot = useMemo(() => islesCivicSpot(layout, "library"), [layout]);
+  const spot = useMemo(() => campusOf(layout, "library"), [layout]);
   const { host, catalog, state } = lib;
   const facts = useMemo((): IslesLibraryFacts | null => {
     if (!host) return null;
@@ -151,10 +157,7 @@ export function useIslesLibrary(
     [hosts, host],
   );
   const place = useMemo(
-    () =>
-      spot && facts
-        ? islesLibraryPlace(facts, spot.at, spot.building, spot.dz, phone, slot)
-        : null,
+    () => (spot && facts ? islesLibraryPlace(facts, spot, phone, slot) : null),
     [spot, facts, phone, slot],
   );
   useIslesPlace(controller, place);
@@ -180,7 +183,7 @@ export function useIslesPost(
   const published = useWorldNeedsYou();
   const looks = usePublishedLooks();
   const { checks, waiting } = useAnswerDeliveryCounts();
-  const spot = useMemo(() => islesCivicSpot(layout, "post-office"), [layout]);
+  const spot = useMemo(() => campusOf(layout, "post-office"), [layout]);
   const facts = useMemo((): IslesPostFacts => {
     const items = needsYouItems(
       world,
@@ -218,7 +221,7 @@ export function useIslesPost(
   const place = useMemo(
     () =>
       spot
-        ? islesPostPlace(facts, spot.at, spot.building, spot.dz, phone, (key) =>
+        ? islesPostPlace(facts, spot, phone, (key) =>
             openNeedsYou(key, { window: true }),
           )
         : null,
@@ -263,7 +266,7 @@ export function useIslesObservatory(
   const shown = useShown(controller, "observatory");
   const state = useUsageAnalytics("run", "7d", shown);
   const looks = usePublishedLooks();
-  const spot = useMemo(() => islesCivicSpot(layout, "observatory"), [layout]);
+  const spot = useMemo(() => campusOf(layout, "observatory"), [layout]);
   const published = world.coverage.atWork;
   const facts = useMemo((): IslesObservatoryFacts => {
     const atWork = townObservatoryAtWork(published);
@@ -329,7 +332,7 @@ export function useIslesObservatory(
   const place = useMemo(
     () =>
       spot
-        ? islesObservatoryPlace(facts, spot.at, spot.building, spot.dz, phone, {
+        ? islesObservatoryPlace(facts, spot, phone, {
             chosen,
             choose,
             starsBy,
@@ -357,11 +360,7 @@ export function useIslesUniversity(
   phone: boolean,
 ) {
   const { document } = useAgentProfiles();
-  const spot = useMemo(() => {
-    const home = layout.islands.find((island) => island.home);
-    const plot = home?.plots.find((one) => one.key === "university");
-    return home && plot ? islesCampusBase(home, plot) : null;
-  }, [layout]);
+  const spot = useMemo(() => campusOf(layout, "university"), [layout]);
   const published = useWorldColleges();
   const colleges = worldCollegeHost(published, world, null);
   const hostName = colleges

@@ -118,6 +118,8 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     let frame: IslesRect | null = null;
     const listeners = new Set<() => void>();
     const asked: string[] = [];
+    /** The campuses last drawn open. */
+    let open = "";
     /** The free area's shifts of the view's centre (islesStage `shiftView`). */
     const shifts: [number, number][] = [];
     /** A view change, as a pan, turn or zoom by the user fires it. */
@@ -143,7 +145,8 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       // The town stands still here: the motion is the controller test's.
       setCampuses(drawings: readonly { opening: { key: string } }[]) {
         const keys = drawings.map((one) => one.opening.key).join();
-        if (keys) asked.push(`campus ${keys}`);
+        if (keys || open) asked.push(`campus ${keys || "none"}`);
+        open = keys;
       },
       makeRoom() {},
       settleGround(ground: { x: number; z: number; w: number; d: number }) {
@@ -467,6 +470,18 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
   }
   type View = Awaited<ReturnType<typeof mount>>;
   /** Every control stands on the stage where a finger can press it. */
+  /** The camera goes back first, then the building stands closed again. */
+  function closedAgain(view: View) {
+    const { asked } = view.stage;
+    const back = asked.lastIndexOf("back");
+    expect(back).toBeGreaterThanOrEqual(0);
+    const after = asked.slice(back + 1);
+    const closed = after.indexOf("campus none");
+    expect(closed).toBeGreaterThanOrEqual(0);
+    // Nothing is drawn open, nor framed, after it.
+    expect(new Set(after.slice(closed + 1))).toEqual(new Set(["draw none"]));
+  }
+
   function onStage(view: View) {
     const boxes = view.boxes();
     expect(boxes.length).toBeGreaterThan(0);
@@ -481,7 +496,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     }
   }
 
-  test("Apartments opens in place, a block's older floors grow above, a floor's card opens beside it, and World closes it", async () => {
+  test("Apartments opens on one floor, a harness's older days open behind its lane, a day's card opens beside it, and World closes it", async () => {
     const view = await mount();
     let opened = false;
     await act(async () => {
@@ -492,7 +507,8 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(view.place()).toBe("apartments");
     expect(view.level()).toBe("1");
     expect(view.path()).toEqual(["World", "Apartments"]);
-    expect(view.stage.asked).toContain("draw apartments");
+    expect(view.stage.asked).toContain("campus apartments");
+    expect(view.stage.asked).not.toContain("draw apartments");
     onStage(view);
     const plate = view.controls().find((id) => id.startsWith("plate:"));
     expect(plate).toBeDefined();
@@ -507,12 +523,11 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(view.control(day!)!.getAttribute("aria-expanded")).toBe("true");
     await view.step("World");
     expect(view.place()).toBeNull();
-    // The camera goes back, then the building is drawn closed again.
-    expect(view.stage.asked.slice(-2)).toEqual(["back", "draw none"]);
+    closedAgain(view);
     await view.unmount();
   });
 
-  test("the Library opens in place: its readers at their tables and their cards, a reader's card, and its tower of shelves above", async () => {
+  test("the Library opens in place: its readers in the garden, a reader's card, and its shelves nearer", async () => {
     const view = await mount();
     let opened = false;
     await act(async () => {
@@ -522,8 +537,10 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(opened).toBe(true);
     expect(view.place()).toBe("library");
     expect(view.level()).toBe("1");
-    expect(view.path()).toEqual(["World", "Library", "Reading room"]);
-    expect(view.stage.asked).toContain("draw library");
+    expect(view.path()).toEqual(["World", "Library", "Reading garden"]);
+    expect(view.stage.asked).toContain("campus library");
+    expect(view.stage.asked).not.toContain("draw library");
+    onStage(view);
     // The path names the host read in its chooser, as the prototype's,
     // even when it is the only one.
     const chooser = view.host.querySelector<HTMLSelectElement>(
@@ -532,24 +549,20 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect([...(chooser?.options ?? [])].map((one) => one.text)).toEqual([
       "Laptop",
     ]);
-    // Its search field stands in its bar, as the prototype's, not under
-    // the path.
+    // Its search field stands under the path, as every campus's does.
     for (let turn = 0; turn < 50 && !view.search(); turn += 1) await settle();
-    expect(view.search()?.closest('[data-label="search"]')).not.toBeNull();
+    expect(view.search()).not.toBeNull();
     expect(
       view.host.querySelectorAll(".town-in-place-chrome .town-in-place-search"),
-    ).toHaveLength(0);
-    // Every reader the catalog seats, and a card for each in front.
+    ).toHaveLength(1);
+    // Every reader the catalog seats, each named and with its card.
     const readers = view.controls().filter((id) => id.startsWith("reader:"));
     expect(readers.length).toBeGreaterThan(0);
-    expect(view.controls().filter((id) => id.startsWith("card:")).length).toBe(
-      readers.length,
-    );
-    await view.press(
-      view.control(`card:${readers[0]!.slice("reader:".length)}`),
-    );
+    for (const id of readers)
+      expect(view.control(id)?.textContent?.length).toBeGreaterThan(0);
+    await view.press(view.control(readers[0]!));
     expect(view.card()).not.toBeNull();
-    // A shelf's sign per case on the back wall.
+    // A wing per case, its name over its back wall.
     expect(
       view.host.querySelectorAll('[data-label^="case:"]').length,
     ).toBeGreaterThan(0);
@@ -558,11 +571,11 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(view.path()).toEqual([
       "World",
       "Library",
-      "Reading room",
+      "Reading garden",
       "All shelves",
     ]);
     expect(
-      view.host.querySelectorAll('[data-label^="floor:"]').length,
+      view.host.querySelectorAll('[data-label^="shelf:"]').length,
     ).toBeGreaterThan(0);
     await view.step("World");
     expect(view.place()).toBeNull();
@@ -583,6 +596,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       await settle();
       expect(opened).toBe(true);
       expect(view.place()).toBe("library");
+      expect(view.stage.asked).toContain("campus library");
       const chooser = view.host.querySelector<HTMLSelectElement>(
         'select[aria-label="Host"]',
       );
@@ -591,10 +605,10 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
         "Desktop",
       ]);
       // Drawn once on opening, and not again while nothing changes.
-      const draws = view.stage.asked.filter((one) => one === "draw library");
+      const draws = view.stage.asked.filter((one) => one === "campus library");
       await settle();
       expect(
-        view.stage.asked.filter((one) => one === "draw library").length,
+        view.stage.asked.filter((one) => one === "campus library").length,
       ).toBe(draws.length);
       await view.step("World");
       expect(view.place()).toBeNull();
@@ -614,7 +628,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(opened).toBe(true);
     expect(view.place()).toBe("post-office");
     expect(view.path()).toEqual(["World", "Post office", "Counter"]);
-    expect(view.stage.asked).toContain("draw post-office");
+    expect(view.stage.asked).toContain("campus post-office");
     const label = (id: string) =>
       view.host.querySelector<HTMLElement>(`[data-label="${id}"]`)
         ?.textContent ?? null;
@@ -628,7 +642,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     await view.unmount();
   });
 
-  test("the Observatory opens in place at its dome and raises its sky chart", async () => {
+  test("the Observatory opens in place at its gauges, its sky chart behind them", async () => {
     const view = await mount();
     let opened = false;
     await act(async () => {
@@ -637,15 +651,15 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     await settle();
     expect(opened).toBe(true);
     expect(view.place()).toBe("observatory");
-    expect(view.path()).toEqual(["World", "Observatory", "The dome"]);
-    expect(view.stage.asked).toContain("draw observatory");
+    expect(view.path()).toEqual(["World", "Observatory", "Gauges"]);
+    expect(view.stage.asked).toContain("campus observatory");
     onStage(view);
     await view.press(view.control("sky"));
     expect(view.level()).toBe("2");
     expect(view.path()).toEqual([
       "World",
       "Observatory",
-      "The dome",
+      "Gauges",
       "The sky chart",
     ]);
     await view.press(view.control("runs"));
@@ -953,7 +967,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     }
   });
 
-  test("the Warehouse opens in place: a crate's card, Merged this week above, and a pull request's card there", async () => {
+  test("the Warehouse opens in place: a crate's card, Merged this week in its yard, and a pull request's card there", async () => {
     const merged = [0, 1].map((index) =>
       fixturePullRequest(100 + index, {
         lane: "merged",
@@ -1100,7 +1114,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(close?.getAttribute("aria-label")).toBe("Close Apartments");
     await view.press(close);
     expect(view.place()).toBeNull();
-    expect(view.stage.asked.slice(-2)).toEqual(["back", "draw none"]);
+    closedAgain(view);
     await view.unmount();
   });
 
@@ -1154,7 +1168,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(view.level()).toBe("1");
     await escape();
     expect(view.place()).toBeNull();
-    expect(view.stage.asked.slice(-2)).toEqual(["back", "draw none"]);
+    closedAgain(view);
     await view.unmount();
   });
 }

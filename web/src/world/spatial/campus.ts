@@ -18,7 +18,7 @@ export const CAMPUS_MARGIN = 1.6;
 /** A zone of a campus: its key, centre and size, from the campus's middle. */
 export type CampusZone = RoomRect & { key: string };
 
-type Campus = {
+export type Campus = {
   /** The ground it covers, its garden margin included. */
   w: number;
   d: number;
@@ -26,7 +26,7 @@ type Campus = {
 };
 
 /** Rows of `keys` in reading order, the first row at the back. */
-function wrapped(
+export function wrapped(
   keys: readonly string[],
   columns: number,
   size: { w: number; d: number },
@@ -53,7 +53,7 @@ function wrapped(
 }
 
 /** Zones measured from their back edge, as a campus round its own middle. */
-const centred = (zones: CampusZone[], w: number, d: number): Campus => ({
+export const centred = (zones: CampusZone[], w: number, d: number): Campus => ({
   w: w + CAMPUS_MARGIN * 2,
   d: d + CAMPUS_MARGIN * 2,
   zones: zones.map((zone) => ({ ...zone, z: zone.z - d / 2 })),

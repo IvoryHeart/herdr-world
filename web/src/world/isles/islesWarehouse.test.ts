@@ -5,22 +5,18 @@ import type {
   WarehouseLabel,
   WarehouseSpot,
 } from "../places/warehouse/useWarehouseInPlace";
-import type { IslesRect } from "./islesPlaceController";
+import { campusBuilding, onCampus, overlapping } from "./islesCampus.fixture";
 import { islesWarehouseFit, islesWarehousePlace } from "./islesWarehouse";
 
 /*
- * The Warehouse drawn open in the World view (task 6.2): the fit it gives
- * the shared model matches where it places the crates; every crate stands
- * in its storey, its lane's crates never overlap and a lane says "+N more"
- * exactly when it holds more than it shows; every control and label stands
- * on the building's front, the first level's in and over the building and
- * the second's in what grows above it. A desktop draws the prototype's
- * loading floor instead (islesWarehouseFloor.tsx): two rows a bay a storey,
- * each bay's rows one column under its head, never overlapping.
+ * The Warehouse opened on one floor in the World view (task 6.2, 7c.36):
+ * the fit it gives the shared model matches where it places the crates;
+ * every crate lies in its own bay, no two over each other, and a bay says
+ * "+N more" exactly when it holds more than it shows; the merged days stand
+ * at the gate, before the bays, and nothing stands off the campus.
  */
 
-const building = { w: 2.8, h: 2.2, d: 1.5 };
-const at = { x: -6, y: 0.5, z: 3 };
+const BUILDING = campusBuilding("warehouse");
 const EPS = 1e-9;
 
 /** Lane counts per storey: one crowded, one sparse, one empty but a lane. */
@@ -34,7 +30,7 @@ let COUNTS = WIDE;
 
 function shared(phone: boolean): WarehouseInPlace {
   COUNTS = phone ? PHONE : WIDE;
-  const fit = islesWarehouseFit(building, phone);
+  const fit = islesWarehouseFit(phone);
   const storeys = fit.storeys(COUNTS);
   const control = (id: string, spot: WarehouseSpot): WarehouseControl => ({
     id,
@@ -136,18 +132,11 @@ function shared(phone: boolean): WarehouseInPlace {
   };
 }
 
-const inside = (inner: IslesRect, outer: { y0: number; y1: number }) => {
-  expect(Math.abs(inner.x - at.x) + inner.w / 2).toBeLessThanOrEqual(
-    building.w / 2 + 0.2 + EPS,
-  );
-  expect(inner.y - inner.h / 2).toBeGreaterThanOrEqual(outer.y0 - EPS);
-  expect(inner.y + inner.h / 2).toBeLessThanOrEqual(outer.y1 + EPS);
-};
-
 for (const phone of [false, true]) {
-  test(`${phone ? "a phone" : "a desktop"}: the fit matches the drawing, crates stay in their lanes`, () => {
+  const on = phone ? "a phone" : "a desktop";
+  test(`${on}: the fit matches the drawing, every crate in its own bay under its name, none over another`, () => {
     COUNTS = phone ? PHONE : WIDE;
-    const fit = islesWarehouseFit(building, phone);
+    const fit = islesWarehouseFit(phone);
     expect(COUNTS.length).toBeLessThanOrEqual(fit.atOnce);
     const storeys = fit.storeys(COUNTS);
     expect(storeys.length).toBe(COUNTS.length);
@@ -161,153 +150,113 @@ for (const phone of [false, true]) {
         expect(lane.head).toBe(phone);
       });
     });
-    const place = islesWarehousePlace(shared(phone), at, building, phone);
-    const rows = place
-      .controls(1, null)
-      .filter((control) => control.id.startsWith("row:"));
-    const byLane = new Map<string, IslesRect[]>();
+    const place = islesWarehousePlace(shared(phone), BUILDING, phone);
+    const controls = place.controls(1, null);
+    const rows = controls.filter(({ id }) => id.startsWith("row:"));
+    expect(rows.length).toBeGreaterThan(5);
+    expect(overlapping(place, controls, phone)).toEqual([]);
+    // A bay's crates in one column under its name, nearer the gate than it.
+    const heads = place.labels!(1, null).filter(({ id }) =>
+      id.startsWith(phone ? "lane:" : "head:"),
+    );
+    expect(heads.length).toBe(6);
+    const bays = place.campus.opening.grown;
     for (const { id, rect } of rows) {
-      const lane = id.split(":").slice(0, 3).join(":");
-      byLane.set(lane, [...(byLane.get(lane) ?? []), rect]);
-    }
-    expect(byLane.size).toBeGreaterThan(0);
-    for (const crates of byLane.values()) {
-      const sorted = [...crates].sort((a, b) => b.y - a.y);
-      for (let n = 1; n < sorted.length; n++)
-        expect(sorted[n]!.y + sorted[n]!.h / 2).toBeLessThanOrEqual(
-          sorted[n - 1]!.y - sorted[n - 1]!.h / 2 + EPS,
-        );
-    }
-    if (!phone) {
-      // A desktop's bay cards: every row of a bay in one column under its
-      // head, across the storeys, never overlapping.
-      const heads = place.labels!(1, null).filter((label) =>
-        label.id.startsWith("head:"),
-      );
-      const byBay = new Map<number, IslesRect[]>();
-      for (const { id, rect } of rows) {
-        const bay = Number(id.split(":")[2]);
-        expect(rect.x).toBeCloseTo(heads[bay]!.rect.x, 9);
-        expect(rect.y + rect.h / 2).toBeLessThanOrEqual(
-          heads[bay]!.rect.y - heads[bay]!.rect.h / 2 + EPS,
-        );
-        byBay.set(bay, [...(byBay.get(bay) ?? []), rect]);
-      }
-      for (const column of byBay.values()) {
-        const sorted = [...column].sort((a, b) => b.y - a.y);
-        for (let n = 1; n < sorted.length; n++)
-          expect(sorted[n]!.y + sorted[n]!.h / 2).toBeLessThanOrEqual(
-            sorted[n - 1]!.y - sorted[n - 1]!.h / 2 + EPS,
-          );
-      }
-      return;
-    }
-    // Crates of one storey never reach into another's.
-    const signs = place.labels!(1, null)
-      .filter((label) => label.id.startsWith("storey:"))
-      .map((label) => label.rect);
-    for (const { id, rect } of rows) {
-      const storey = Number(id.split(":")[1]);
-      expect(rect.y + rect.h / 2).toBeLessThanOrEqual(
-        signs[storey]!.y - signs[storey]!.h / 2 + EPS,
-      );
-      const below = signs[storey + 1];
-      if (below)
-        expect(rect.y - rect.h / 2).toBeGreaterThanOrEqual(
-          below.y + below.h / 2 - EPS,
-        );
+      const lane = Number(id.split(":")[2]);
+      const at = onCampus(place, rect);
+      const head = onCampus(place, heads[lane]!.rect);
+      if (!phone) expect(at.x).toBeCloseTo(head.x, 9);
+      expect(at.z).toBeGreaterThan(head.z);
+      const next = phone ? heads[lane - 1] : undefined;
+      if (next) expect(at.z).toBeLessThan(onCampus(place, next.rect).z);
+      expect(Math.abs(at.x) + rect.w / 2).toBeLessThanOrEqual(bays.w / 2);
     }
   });
 
-  test(`${phone ? "a phone" : "a desktop"}: every control and label stands on the front, in its level`, () => {
-    const place = islesWarehousePlace(shared(phone), at, building, phone);
-    // The camera frames the second level above the first.
-    expect(place.frame(2, null).y).toBeGreaterThan(place.frame(1, null).y);
-    if (!phone) {
-      // A desktop's second level stands over its first: the shelf's days
-      // over the loading floor's cards.
-      const top = (level: 1 | 2, prefix: string) =>
-        place
-          .controls(level, null)
-          .filter((control) => control.id.startsWith(prefix))
-          .map((control) => control.rect.y);
-      expect(Math.min(...top(2, "day:"))).toBeGreaterThan(
-        Math.max(...top(1, "row:")),
-      );
-      // The filter board docks under the path, off the back wall; nothing
-      // else docks.
-      for (const level of [1, 2] as const)
-        expect(
-          place.labels!(level, null)
-            .filter((label) => label.dock)
-            .map((label) => [label.id, label.dock]),
-        ).toEqual(level === 1 ? [["board", "top-left"]] : []);
-      return;
-    }
-    const rise = place.drawing.rise;
-    const front = at.z + building.d / 2 - 0.02;
+  test(`${on}: everything stands on the campus, the merged days and their list at the gate before the bays`, () => {
+    const place = islesWarehousePlace(shared(phone), BUILDING, phone);
+    const { grown } = place.campus.opening;
     for (const level of [1, 2] as const) {
       const all = [
         ...place.controls(level, null),
         ...place.labels!(level, null),
       ];
       for (const { id, rect } of all) {
-        expect(rect.z).toBeCloseTo(front, 9);
-        if (
-          level === 2 &&
-          !id.startsWith("storey:") &&
-          !id.startsWith("head:") &&
-          !id.startsWith("lane:")
-        )
-          inside(rect, { y0: at.y + building.h, y1: at.y + building.h + rise });
-        else if (id === "board")
-          // A desktop's filter board stands over the roof.
-          expect(rect.y - rect.h / 2).toBeGreaterThanOrEqual(
-            at.y + building.h - EPS,
-          );
-        else inside(rect, { y0: at.y, y1: at.y + building.h });
+        const at = onCampus(place, rect);
+        expect({
+          id,
+          on:
+            Math.abs(at.x) + rect.w / 2 <= grown.w / 2 + EPS &&
+            Math.abs(at.z) <= grown.d / 2 + EPS,
+        }).toEqual({ id, on: true });
+      }
+      expect(overlapping(place, place.controls(level, null), phone)).toEqual(
+        [],
+      );
+      // The filter board docks under the path, off the bays; nothing else
+      // docks.
+      expect(
+        place.labels!(level, null)
+          .filter((label) => label.dock)
+          .map((label) => [label.id, label.dock]),
+      ).toEqual(level === 1 && !phone ? [["board", "top-left"]] : []);
+    }
+    const z = (level: 1 | 2, prefix: string) =>
+      place
+        .controls(level, null)
+        .filter(({ id }) => id.startsWith(prefix))
+        .map(({ rect }) => onCampus(place, rect).z);
+    expect(Math.min(...z(2, "day:"))).toBeGreaterThan(
+      Math.max(...z(1, "row:")),
+    );
+    expect(Math.min(...z(2, "merged:"))).toBeGreaterThan(
+      Math.max(...z(2, "day:")),
+    );
+    // Each level frames its own part of that ground, controls and all.
+    for (const [level, prefix] of [
+      [1, "row:"],
+      [2, "day:"],
+      [2, "merged:"],
+    ] as const) {
+      const ground = place.ground(level, null);
+      for (const at of z(level, prefix)) {
+        expect(at).toBeGreaterThan(ground.z - ground.d / 2);
+        expect(at).toBeLessThan(ground.z + ground.d / 2);
       }
     }
-    // The camera frames the second level above the first.
-    expect(place.frame(2, null).y).toBeGreaterThan(place.frame(1, null).y);
   });
 }
 
-test("each crate shown is drawn: a phone's box and stripe, a desktop's redraw", () => {
-  const empty = shared(true);
-  const without = {
-    ...empty,
-    art: {
-      ...empty.art,
-      storeys: empty.art.storeys.map((storey) => ({ ...storey, crates: [] })),
-    },
-  };
-  const crates = empty.art.storeys.reduce(
-    (sum, storey) => sum + storey.crates.length,
-    0,
-  );
-  expect(crates).toBeGreaterThan(0);
-  const phoneNone = islesWarehousePlace(without, at, building, true);
-  const phoneFull = islesWarehousePlace(empty, at, building, true);
-  expect(
-    phoneFull.drawing.inside.length - phoneNone.drawing.inside.length,
-  ).toBe(crates * 2);
-  // A desktop paints its crates with the prototype's art: a change of
-  // crates changes what it draws.
-  const wide = shared(false);
-  const wideNone = islesWarehousePlace(
-    {
-      ...wide,
+test("each crate shown is drawn, and redrawn when the crates change", () => {
+  for (const phone of [false, true]) {
+    const full = shared(phone);
+    const none = {
+      ...full,
       art: {
-        ...wide.art,
-        storeys: wide.art.storeys.map((storey) => ({ ...storey, crates: [] })),
+        ...full.art,
+        storeys: full.art.storeys.map((storey) => ({ ...storey, crates: [] })),
       },
-    },
-    at,
-    building,
-    false,
-  );
-  const wideFull = islesWarehousePlace(wide, at, building, false);
-  expect(wideFull.drawing.art?.inside).toBeDefined();
-  expect(wideFull.drawing.facts).not.toBe(wideNone.drawing.facts);
+    };
+    const crates = full.art.storeys.reduce(
+      (sum, storey) => sum + storey.crates.length,
+      0,
+    );
+    expect(crates).toBeGreaterThan(0);
+    const drawn = islesWarehousePlace(full, BUILDING, phone).campus;
+    const empty = islesWarehousePlace(none, BUILDING, phone).campus;
+    expect(drawn.facts).not.toBe(empty.facts);
+    const points = (campus: typeof drawn) => {
+      const { lit, glow } = campus.draw();
+      let sum = 0;
+      for (const geometry of [...lit, ...glow]) {
+        sum += geometry.getAttribute("position").count;
+        geometry.dispose();
+      }
+      return sum;
+    };
+    const one = (points(drawn) - points(empty)) / crates;
+    // As many boxes a crate, whichever bay it lies in.
+    expect(one).toBeGreaterThan(0);
+    expect(Number.isInteger(one)).toBe(true);
+  }
 });

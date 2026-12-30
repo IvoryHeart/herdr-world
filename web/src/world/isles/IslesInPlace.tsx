@@ -41,6 +41,9 @@ const CARD_WIDTH = 320;
  */
 const PANEL_GAP = 32;
 const DOCK_HEIGHT = 76;
+/** The open building's own one-row card over the bottom bar,
+ * (spatial/play/PlayCard.tsx); a phone's lies over its tray. */
+const OPEN_CARD = 54;
 
 /** The World view's controller, made once and attached while the view shows. */
 export function useIslesInPlaceController(stage: IslesStageHandle | null) {
@@ -208,7 +211,9 @@ function campusBand(view: HTMLElement, phone: boolean, card: number) {
   const rail = phone && view.querySelector(".isles-controls[data-phone]");
   return {
     top: Math.round(top - box.top) + 8,
-    bottom: Math.round(bottom - box.top - (phone ? 8 : DOCK_HEIGHT)),
+    bottom: Math.round(
+      bottom - box.top - (phone ? 8 : DOCK_HEIGHT + OPEN_CARD),
+    ),
     ...(rail
       ? { right: Math.round(rail.getBoundingClientRect().left - box.left) - 8 }
       : card
@@ -228,7 +233,10 @@ function phoneEdges(view: HTMLElement) {
     );
   const top = Math.max(
     box.top,
-    ...edge(".town-in-place-path, .town-in-place-search", "bottom"),
+    ...edge(
+      ".town-in-place-path, .town-in-place-search, .isles-in-place-label[data-dock]",
+      "bottom",
+    ),
   );
   const bottom = Math.min(
     box.bottom,

@@ -281,19 +281,24 @@ export function islesSkyBoard(options: {
   /** The chart's floor, in prototype units over the ground. */
   up: number;
   at(x: number, y: number, w: number, h: number): IslesInPlaceControl["rect"];
-}): { labels: IslesInPlaceLabel[]; controls: IslesInPlaceControl[] } {
+}): {
+  labels: IslesInPlaceLabel[];
+  controls: IslesInPlaceControl[];
+  /** The board's lower edge. */
+  bottom: number;
+} {
   const { by, phone, top, at } = options;
   // A phone's 44 px targets need its rows wider and further apart.
   // A phone's title stands in a row of its own, over the layouts.
-  const row = phone ? 2.4 : 0.62;
-  const one = top - (phone ? 3.0 : 0.42);
+  const row = phone ? 2.4 : 0.95;
+  const one = top - (phone ? 3.0 : 0.62);
   const two = one - row;
-  const bottom = two - (phone ? 1.3 : 0.31);
+  const bottom = two - (phone ? 1.3 : 0.5);
   const labels: IslesInPlaceLabel[] = [
     {
       id: "stars-board",
       look: "library-bar-back",
-      rect: at(0, (top + bottom) / 2, phone ? 22 : 8.6, top - bottom),
+      rect: at(0, (top + bottom) / 2, phone ? 21 : 12.8, top - bottom),
       content: <span data-rows="2">Stars by</span>,
     },
   ];
@@ -303,7 +308,7 @@ export function islesSkyBoard(options: {
     look: "obs-sky",
     rect: phone
       ? at(0, top + 1.1, ISLES_SKY_PHONE_WIDTH, 1.1)
-      : at(0, top + 0.85, 8, 0.3),
+      : at(0, top + 0.75, 11, 0.45),
     content: (
       <span>
         One star per run this week:{phone ? <br /> : " "}higher read more
@@ -317,7 +322,12 @@ export function islesSkyBoard(options: {
     labels.push({
       id: `group:${group.key}`,
       look: "obs-star",
-      rect: at(centre.x, options.up + centre.top, 2.6, 0.3),
+      rect: at(
+        centre.x,
+        options.up + centre.top,
+        phone ? 2.6 : 3.8,
+        phone ? 0.3 : 0.45,
+      ),
       content: (
         <span>
           {group.label} · {tok(group.tokens)}
@@ -325,7 +335,7 @@ export function islesSkyBoard(options: {
       ),
     });
   });
-  const layoutX = phone ? [-7.5, -2.5, 2.5, 7.5] : [-1.55, -0.15, 1.35, 2.75];
+  const layoutX = phone ? [-7.5, -2.5, 2.5, 7.5] : [-2.3, -0.2, 2, 4.1];
   const controls: IslesInPlaceControl[] = LAYOUTS.map(([key, name], n) => ({
     id: `stars:${key}`,
     label: `Stars by ${name.toLowerCase()}`,
@@ -333,11 +343,11 @@ export function islesSkyBoard(options: {
     text: name,
     pressed: key === by,
     run: () => options.choose(key),
-    rect: at(layoutX[n]!, one, phone ? 4.4 : 1.25, phone ? 1.6 : 0.45),
+    rect: at(layoutX[n]!, one, phone ? 4.4 : 1.9, phone ? 1.6 : 0.68),
   }));
   // A phone's three a clear 1.2 apart, filling the board (X28).
-  const cardX = phone ? [-8.6, -2.6, 6] : [-2.2, -0.55, 1.95];
-  const cardW = phone ? [4.4, 5.2, 9.6] : [1.2, 1.5, 3.1];
+  const cardX = phone ? [-8.6, -2.6, 6] : [-4.1, -1.75, 2.45];
+  const cardW = phone ? [4.4, 5.2, 9.6] : [1.9, 2.3, 4.8];
   const cards: [string, string, IslesInPlaceControl["card"]][] = [
     ["runs", "Table", options.table],
     [
@@ -361,8 +371,8 @@ export function islesSkyBoard(options: {
       look: "library-bar-sec",
       text,
       card,
-      rect: at(cardX[n]!, two, cardW[n]!, phone ? 1.6 : 0.45),
+      rect: at(cardX[n]!, two, cardW[n]!, phone ? 1.6 : 0.68),
     }),
   );
-  return { labels, controls };
+  return { labels, controls, bottom };
 }

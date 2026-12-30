@@ -93,7 +93,7 @@ export type WarehouseLabel = {
 };
 
 /** How one storey on show fits: crates a lane shows, and its lanes in order. */
-export type WarehouseStoreyFit = {
+type WarehouseStoreyFit = {
   room: number;
   lanes: readonly { bay: PullRequestBay; more: boolean; head: boolean }[];
 };
@@ -106,6 +106,8 @@ export type WarehouseFit = {
   dayRows: number;
   /** Heads over the bays once along the floor's top (a desktop). */
   heads: boolean;
+  /** The merged days stand on the same floor: no way up or down to say. */
+  oneFloor?: boolean;
   /** The storeys on show, `counts[storey][bay]` in the floor's bay order. */
   storeys(counts: readonly (readonly number[])[]): WarehouseStoreyFit[];
 };
@@ -469,12 +471,12 @@ export function useWarehouseInPlace({
         ...pager,
         {
           id: "up",
-          label: `${windowName}: ${mergedCount}. Go up`,
+          label: `${windowName}: ${mergedCount}. ${fit.oneFloor ? "Show them" : "Go up"}`,
           spot: { at: "up" },
           look: "up",
           content: (
             <span className="town-warehouse-in town-warehouse-in-up">
-              {windowName}: {mergedCount} ↑
+              {windowName}: {mergedCount} {fit.oneFloor ? "›" : "↑"}
             </span>
           ),
           up: { target: null },
@@ -564,12 +566,14 @@ export function useWarehouseInPlace({
       }
       controls.push({
         id: "down",
-        label: "Down to the loading floor",
+        label: fit.oneFloor
+          ? "Back to the loading floor"
+          : "Down to the loading floor",
         spot: { at: "down" },
         look: "up",
         content: (
           <span className="town-warehouse-in town-warehouse-in-up">
-            Loading floor ↓
+            {fit.oneFloor ? "‹ Loading floor" : "Loading floor ↓"}
           </span>
         ),
         run: () => driver?.stepTo(1),

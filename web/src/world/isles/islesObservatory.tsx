@@ -13,23 +13,27 @@ import { usagePaceVerdict } from "../../../../shared/usageDerived";
 import type { TownDomeGauge } from "../places/observatory/model";
 import type { ObservatoryGrouping } from "../places/observatory/runGroups";
 import type { TownInPlaceLevel, TownInPlaceStep } from "../spatial/inPlace";
-import type { TownLook } from "../spatial/look";
-import { BudgetCard, reset, ringColour, used } from "./IslesBudgetCard";
-import { islesFigure } from "./islesFigure";
 import {
-  gableGeo,
-  type IslesKit,
-  islesPrototypeFrame,
-  islesPrototypeRect,
-  flat,
-  lit,
-} from "./islesKit";
+  OBSERVATORY_SKY,
+  observatoryCampus,
+  zoneOf,
+} from "../spatial/civicCampus";
+import type { TownLook } from "../spatial/look";
+import type { RoomOpening } from "../spatial/makeRoom";
+import { BudgetCard, reset, ringColour, used } from "./IslesBudgetCard";
+import {
+  ISLES_CAMPUS_FLOOR,
+  IslesCampusBuilder,
+  type IslesCampusParts,
+  islesCampusPlates,
+} from "./islesCampus";
+import { islesFigure } from "./islesFigure";
+import { type IslesKit, flat, lit } from "./islesKit";
 import type {
   IslesInPlaceControl,
   IslesInPlaceLabel,
-  IslesInPlacePlace,
+  IslesCampusPlace,
 } from "./islesPlaceController";
-import { ISLES_GROUND } from "./islesPlaces";
 import "./islesCivicInside.css";
 import "./islesSkyChart.css";
 import {
@@ -43,7 +47,6 @@ import {
 } from "./islesSkyBoard";
 import {
   islesDrawSkyline,
-  islesGaugeX,
   islesSkyline,
   islesSkylineBoard,
   islesSkylineHarness,
@@ -51,48 +54,39 @@ import {
 
 /**
  * The Observatory opened in place in the World view (world-view design D6,
- * D7): the prototype's dome and sky chart (docs/design/world-view/
- * prototype.html, the observatory's `build`, `buildGauges`, `buildAgents`
- * and `buildSky`), in its units. Every figure is the usage read's and
- * World's: a gauge per harness from the shared gauges
- * (places/observatory/model.ts `townDomeGauges`: the inner ring the 5-hour
- * window, the outer the week, a white tick where even use would be now, a
- * covered gauge for a harness with no reading, never 0%), the agents World
- * publishes at work standing under their harness's gauge in their looks,
- * and above, the sky chart: one star per run this week, placed by when it
- * started and how many tokens it read.
+ * D7), on one floor: the sky chart lies on the ground as a round plaza, a
+ * gauge per harness stands at the gate (spatial/civicCampus.ts
+ * `observatoryCampus`). Every figure is the usage read's and World's: the
+ * gauges the shared ones (places/observatory/model.ts `townDomeGauges`: the
+ * inner ring the 5-hour window, the outer the week, a white tick where even
+ * use would be now, a covered gauge for a harness with no reading, never
+ * 0%), the agents World publishes at work standing by their harness's gauge
+ * in their looks, and one star per run this week on the chart, placed by
+ * when it started and how many tokens it read. The chart's parts are in the
+ * prototype's units (its plan's `unit`) from the middle of its horizon.
  */
 
-const P = 0.5;
-const FL = 0.27;
-const CEIL = 3.35;
-const TB = CEIL + 0.12;
-const TT = 6.75;
-const GY = 2.2;
-const GZ = -1.74;
-const AX = [-0.8, 0, 0.8] as const;
-/** The planetarium: its radius, its stars' span and its disc's plane. */
-const R = 11;
+/** Up to three agents at work stand before a gauge, apart by a share of its
+ * pad. */
+const AX = [-0.3, 0, 0.3] as const;
+/** The plaza: its radius and its stars' span. */
+const R = OBSERVATORY_SKY;
 const XS = R * 0.76;
-// In front of the tower's dome (the prototype hides its tower up here).
-const DZ = -0.9;
-/** The sky chart stands this far over the hall's roof. */
-const LIFT = 0.5;
-/** The sky chart's disc, unlit as the prototype's (#070d27 to #1d2c60). */
+/** The chart, unlit as the prototype's (#070d27 to #1d2c60). */
 const SKY = "#111b44";
 const WHITE = new Color(0xffffff);
 /** At most this many stars, the newest. */
 const STARS = 240;
+/** How much larger a star lies on the ground than on the prototype's wall. */
+const STAR = 1.5;
 
 const ROLE = ISLES_RUN_ROLES;
 const NO_ROLE = "#d8dce8";
 
 const gold = lit("#d8a94c");
-const creamD = lit("#ddd0b6");
 const stone = lit("#efe4cc");
 const wood = lit("#7a5135");
 const woodD = lit("#5e3c26");
-const teal = lit("#6fb8a6");
 
 export type IslesObservatoryAgent = {
   id: string;
@@ -179,30 +173,34 @@ function arc(
   );
 }
 
-function gauge(k: IslesKit, g: TownDomeGauge, x: number) {
-  const at = k.grp(x, GY, GZ);
-  k.box(1.15, 0.22, 0.04, lit("#d9ad55"), 0, 1.0, 0, at);
+/** A gauge on its round stone, tilted to be read from the gate. */
+function gauge(k: IslesKit, g: TownDomeGauge) {
+  k.cyl(1.3, 1.4, 0.5, 20, stone, 0, 0.25, 0);
+  k.cyl(1.22, 1.22, 0.04, 20, lit("#ddd0b6"), 0, 0.52, 0);
   if (g.covered) {
     // No reading: a covered gauge, never 0%.
-    k.cyl(0.8, 0.88, 0.9, 16, lit("#9a9a96"), 0, -0.45, 0.05, at);
     k.mesh(
-      new SphereGeometry(0.8, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+      new SphereGeometry(1.05, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2),
       lit("#a3a39e"),
       0,
+      0.5,
       0,
-      0.05,
-      at,
-    );
-    k.box(1.9, 0.12, 0.5, lit("#8d8d88"), 0, -0.92, 0.1, at);
+    ).scale.y = 0.55;
+    k.cyl(1.12, 1.16, 0.1, 18, lit("#8d8d88"), 0, 0.56, 0);
     return;
   }
+  k.box(0.9, 0.5, 0.5, woodD, 0, 0.7, -0.45);
+  const at = k.grp(0, 0.95, 0);
+  at.rotation.x = -Math.PI / 2 + 0.5;
+  at.scale.setScalar(1.45);
+  k.cyl(0.84, 0.84, 0.1, 24, woodD, 0, 0, -0.06, at).rotation.x = Math.PI / 2;
   k.mesh(new TorusGeometry(0.82, 0.065, 6, 24), gold, 0, 0, 0.02, at);
   k.mesh(new CircleGeometry(0.8, 28), lit("#16204a"), 0, 0, 0, at);
   for (const [a, b] of [
     [0.45, 0.57],
     [0.62, 0.75],
   ] as const)
-    k.mesh(new RingGeometry(a, b, 32), lit("#2a355e"), 0, 0, 0.005, at);
+    k.mesh(new RingGeometry(a, b, 32), lit("#2a355e"), 0, 0, 0.012, at);
   const [five, week] = g.rings;
   arc(k, 0.45, 0.57, used(five), ringColour(five, g.harness), at);
   arc(k, 0.62, 0.75, used(week), ringColour(week, g.harness), at);
@@ -219,140 +217,96 @@ function gauge(k: IslesKit, g: TownDomeGauge, x: number) {
       lit("#ffffff"),
       (Math.cos(a) * (r0 + r1)) / 2,
       (Math.sin(a) * (r0 + r1)) / 2,
-      0.02,
+      0.04,
       at,
     ).rotation.z = a - Math.PI / 2;
   }
-  k.box(0.5, 0.6, 0.14, woodD, 0, -1.2, 0.05, at);
 }
 
-/** The hall: plank floor, a starry wall over wainscot, stone sides, the tower. */
-function hall(k: IslesKit, facts: IslesObservatoryFacts, phone: boolean) {
-  // The prototype's plank floor.
-  k.planks(9.2, 4.3, 0, FL + 0.04, 0.25, undefined, ["#c9a77a", "#b8966a"]);
-  const wallH = CEIL - 1.05;
-  k.box(9.2, wallH, 0.1, lit("#18245a"), 0, FL + 0.9 + wallH / 2 - 0.05, -1.95);
-  // Stars on the wall.
-  let seed = 4051;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-  for (let i = 0; i < 46; i++)
-    k.box(
-      0.05,
-      0.05,
-      0.01,
-      lit("#fff6dc"),
-      -4.4 + rand() * 8.8,
-      FL + 1.0 + rand() * (wallH - 0.2),
-      -1.89,
-    );
-  k.box(9.2, 0.9, 0.14, wood, 0, FL + 0.45, -1.9);
-  for (let i = 0; i < 9; i++)
-    k.box(0.9, 0.6, 0.03, woodD, -4 + i, FL + 0.45, -1.82);
-  k.box(9.2, 0.08, 0.2, gold, 0, FL + 0.92, -1.87);
-  k.box(9.4, 0.14, 0.3, creamD, 0, CEIL + 0.02, -1.95);
-  for (const x of [-4.75, 4.75]) {
-    k.box(0.32, CEIL, 4.4, stone, x, FL + CEIL / 2 - 0.15, 0.2);
-    k.box(0.44, 0.2, 4.5, creamD, x, CEIL + 0.05, 0.2);
-  }
-  for (const s of [-1, 1])
-    k.mesh(
-      gableGeo(3.2, 1.6, 0.75),
-      lit("#4f5f86"),
-      s * 3.2,
-      CEIL + 0.1,
-      -2.75,
-    );
-  for (const x of [-1.55, 1.55])
-    k.sphere(0.1, lit("#fff1cf"), x, CEIL - 0.3, -1.8);
-
-  // The tower chamber: brick, a framed constellation, the brass telescope.
-  const tower = k.grp(0, TB - 0.12, -2.75);
-  const tH = TT - TB;
-  k.box(3.4, tH, 0.12, lit("#3a445e"), 0, tH / 2, -0.8, tower);
-  for (const x of [-1.62, 1.62])
-    k.box(0.22, tH, 1.7, stone, x, tH / 2, 0, tower);
-  k.box(3.3, 0.1, 1.7, lit("#c9a77a"), 0, 0.02, 0, tower);
-  k.box(3.7, 0.22, 1.9, creamD, 0, tH, 0, tower);
-  const dome = k.grp(0, tH + 0.1, 0, tower);
-  k.mesh(
-    new SphereGeometry(1.62, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-    teal,
-    0,
-    0,
-    0,
-    dome,
-  );
-  k.mesh(
-    new TorusGeometry(1.66, 0.07, 6, 16),
-    gold,
-    0,
-    0.02,
-    0,
-    dome,
-  ).rotation.x = Math.PI / 2;
-  k.box(1.0, 1.25, 0.06, gold, -0.8, 1.95, -0.72, tower);
-  k.box(0.88, 1.12, 0.07, lit("#0f1838"), -0.8, 1.95, -0.69, tower);
-  for (const [x, y] of [
-    [-1.0, 2.35],
-    [-0.85, 2.15],
-    [-0.65, 2.25],
-    [-0.7, 1.8],
-    [-0.9, 1.6],
-    [-0.6, 1.5],
-  ] as const)
-    k.box(0.06, 0.06, 0.02, lit("#ffffff"), x, y, -0.65, tower);
-  const scope = k.grp(0.55, 0.06, -0.15, tower);
+/** The brass telescope on its tripod, beside the plaza. */
+function telescope(k: IslesKit) {
+  k.cyl(1.1, 1.2, 0.2, 18, stone, 0, 0.1, 0);
+  const scope = k.grp(0, 0.2, 0);
   for (const a of [0, 2.1, 4.2]) {
     const leg = k.cyl(
-      0.03,
-      0.04,
-      0.9,
+      0.05,
+      0.07,
+      1.3,
       5,
       wood,
-      Math.cos(a) * 0.22,
-      0.42,
-      Math.sin(a) * 0.22,
+      Math.cos(a) * 0.34,
+      0.62,
+      Math.sin(a) * 0.34,
       scope,
     );
-    leg.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25);
+    leg.rotation.set(Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3);
   }
-  k.box(0.3, 0.14, 0.3, woodD, 0, 0.88, 0, scope);
-  const tube = k.grp(0, 0.98, 0, scope);
-  tube.rotation.z = 0.42;
-  tube.rotation.x = -0.18;
-  k.cyl(0.09, 0.13, 2.5, 12, gold, 0, 1.0, 0, tube);
-  k.cyl(0.15, 0.15, 0.14, 12, lit("#8a6424"), 0, 2.2, 0, tube);
+  k.box(0.4, 0.2, 0.4, woodD, 0, 1.28, 0, scope);
+  const tube = k.grp(0, 1.45, 0, scope);
+  tube.rotation.z = -0.75;
+  tube.rotation.x = -0.3;
+  k.cyl(0.14, 0.2, 2.6, 12, gold, 0, 0.7, 0, tube);
+  k.cyl(0.23, 0.23, 0.18, 12, lit("#8a6424"), 0, 1.95, 0, tube);
+}
 
-  // A gauge per harness and its agents at work in front.
-  shownGauges(facts).forEach((g, i, all) => {
-    const x = islesGaugeX(i, all.length, phone);
-    gauge(k, g, x);
+/** Draws the Observatory: the plaza, its telescope and the gauges. */
+function drawObservatory(
+  plan: ReturnType<typeof observatoryCampus>,
+  facts: IslesObservatoryFacts,
+  harness: string | null,
+  by: IslesStarsBy,
+): IslesCampusParts {
+  const build = new IslesCampusBuilder();
+  const y = ISLES_CAMPUS_FLOOR;
+  build.garden(plan.w, plan.d);
+  build.hedge(plan.w, plan.d);
+  build.walks(plan);
+  build.kit(0, 0, plan.horizon, (k) => sky(k, facts, harness, by, plan));
+  const plaza = zoneOf(plan, "sky");
+  build.kit(
+    plaza.x - plaza.w / 2 + 0.7,
+    0,
+    plaza.z - plaza.d / 2 + 0.7,
+    telescope,
+  );
+  shownGauges(facts).forEach((g) => {
+    const pad = zoneOf(plan, g.key);
+    build.box(pad.w, y, pad.d, 0xe4d6b8, pad.x, y / 2, pad.z);
+    build.kit(pad.x, y, pad.z + GAUGE.dial, (k) => gauge(k, g));
     ((g.stands && facts.agents.get(g.harness)) || [])
       .slice(0, AX.length)
       .forEach((agent, n) =>
-        islesFigure(
-          k,
-          agent.look,
-          "stand",
-          { x: x + AX[n]!, y: FL, z: -0.95 + (n === 1 ? 0.45 : 0) },
-          { scale: 0.72 },
+        build.kit(pad.x + AX[n]! * pad.w, y, pad.z + GAUGE.agents, (k) =>
+          islesFigure(k, agent.look, "stand", { x: 0, y: 0, z: 0 }),
         ),
       );
   });
+  return build.parts;
 }
+
+/** Where a gauge and its agents stand on their pad, from its middle. */
+const GAUGE = { dial: -0.55, agents: 0.85 };
 
 /** The newest runs, as stars. */
 const starsOf = (facts: IslesObservatoryFacts) =>
   [...facts.runs].sort((a, b) => b.at - a.at).slice(0, STARS);
+
+type ChartPlan = ReturnType<typeof observatoryCampus>;
+
+/** How far up the chart its days run at `x`: under the disc's rim, and on a
+ * desktop under the board at its top. */
+const roof = ({ low }: ChartPlan, x: number) =>
+  Math.min(low ? 10.6 : R, low + Math.sqrt(R * R - x * x) - 0.3);
+
+/** A desktop's chart is taller over its horizon than the prototype's. */
+const stretch = ({ low }: ChartPlan) => (low ? 1.3 : 1);
 
 /** A run's star: across by when it started, up by the tokens it read. */
 function starAt(
   window: { from: number; until: number },
   run: IslesObservatoryRun,
   scale: { lo: number; hi: number },
+  plan: ChartPlan,
 ) {
   const fill =
     run.tokens === null
@@ -364,12 +318,13 @@ function starAt(
           1,
         );
   const x = xAt(window, run.at);
-  // Never above the dome's rim at its edges.
-  const top = Math.sqrt(R * R - x * x) - 1.0;
   return {
     x,
-    y: fill === null ? 2.2 : Math.min(top, 2.7 + fill * 5.2),
-    size: fill === null ? 0.07 : 0.07 + fill * 0.13,
+    y:
+      fill === null
+        ? 2.2
+        : Math.min(roof(plan, x) - 0.7, 2.7 + fill * 5.2 * stretch(plan)),
+    size: STAR * (fill === null ? 0.07 : 0.07 + fill * 0.13),
     fill,
   };
 }
@@ -399,19 +354,27 @@ function chains(facts: IslesObservatoryFacts) {
  * Where each shown run's star stands: by when it began, or (gathered) in
  * its group's constellation, with each shown group's centre.
  */
-function starPlaces(facts: IslesObservatoryFacts, by: IslesStarsBy) {
+function starPlaces(
+  facts: IslesObservatoryFacts,
+  by: IslesStarsBy,
+  plan: ChartPlan,
+) {
   const groups = by === "day" ? [] : islesStarGroups(facts.groups?.[by] ?? []);
   const shown = new Set(starsOf(facts).map((run) => run.key));
   const cluster = islesStarCluster(groups, shown);
   const scale = tokenScale(facts);
   const place = (run: IslesObservatoryRun) => {
     if (!facts.window) return null;
-    const star = starAt(facts.window, run, scale);
+    const star = starAt(facts.window, run, scale, plan);
     if (by === "day") return star;
     const at = cluster.at.get(run.key);
-    return at ? { ...star, ...at } : null;
+    return at ? { ...star, x: at.x, y: at.y * stretch(plan) } : null;
   };
-  return { groups, centres: cluster.centres, place };
+  const centres = cluster.centres.map((centre) => ({
+    ...centre,
+    top: centre.top + centre.y * (stretch(plan) - 1),
+  }));
+  return { groups, centres, place };
 }
 
 /** Pull requests labelled on the chart: the ones whose runs read the most. */
@@ -439,18 +402,38 @@ function days(window: { from: number; until: number }) {
   return out;
 }
 
-/** The sky chart, from the upper level's floor. */
+/** The sky chart on the ground, its days running away from the gate. */
 function sky(
   k: IslesKit,
   facts: IslesObservatoryFacts,
   harness: string | null,
   by: IslesStarsBy,
+  plan: ChartPlan,
 ) {
-  const g = k.grp(0, LIFT, 0);
-  k.mesh(new CircleGeometry(R, 48, 0, Math.PI), flat(SKY), 0, 0, DZ, g);
-  k.mesh(new TorusGeometry(R, 0.14, 6, 48, Math.PI), gold, 0, 0, DZ, g);
-  k.box(2 * R + 0.3, 0.22, 0.3, gold, 0, -0.05, DZ, g);
-  k.box(2 * R - 0.4, 0.02, 0.01, lit("#5a6aa0"), 0, 1.62, DZ + 0.01, g);
+  const { low, terrace } = plan;
+  // The kit draws at half a metre a unit.
+  const ground = k.grp();
+  ground.scale.setScalar(plan.unit / 0.5);
+  // The plaza's stone, and on a phone the terrace its switches lie on.
+  k.cyl(R + 0.35, R + 0.45, 0.24, 48, stone, 0, 0.12, -low, ground);
+  if (terrace)
+    k.box(2 * R, 0.24, terrace, stone, 0, 0.115, terrace / 2, ground);
+  // Laid flat: across stays across, up runs away from the gate.
+  const g = k.grp(0, 0.25, 0, ground);
+  g.rotation.x = -Math.PI / 2;
+  const DZ = 0.01;
+  k.mesh(new CircleGeometry(R, 56), flat(SKY), 0, low, DZ, g);
+  k.mesh(new TorusGeometry(R, 0.12, 6, 56), gold, 0, low, DZ, g);
+  if (terrace) {
+    const bottom = 0.3 - terrace;
+    k.box(2 * R - 0.3, -bottom, 0.02, flat(SKY), 0, bottom / 2, DZ + 0.01, g);
+    k.box(2 * R - 0.3, 0.12, 0.04, gold, 0, bottom, DZ + 0.02, g);
+    for (const x of [-R + 0.15, R - 0.15])
+      k.box(0.12, -bottom, 0.04, gold, x, bottom / 2, DZ + 0.02, g);
+  }
+  const across = 2 * Math.sqrt(R * R - low * low) - 0.3;
+  k.box(across, 0.05, 0.02, gold, 0, -0.05, DZ + 0.03, g);
+  k.box(across, 0.03, 0.01, lit("#5a6aa0"), 0, 1.62, DZ + 0.03, g);
   let seed = 917;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -458,7 +441,7 @@ function sky(
   };
   const speck = new Color();
   for (let i = 0; i < 220; i++) {
-    const a = rand() * Math.PI;
+    const a = rand() * Math.PI * 2;
     const r = 1.8 + rand() * (R - 2.2);
     speck.set(SKY).lerp(WHITE, 0.15 + rand() * 0.35);
     k.box(
@@ -467,28 +450,28 @@ function sky(
       0.01,
       flat(speck.getHex()),
       Math.cos(a) * r,
-      Math.sin(a) * r,
+      low + Math.sin(a) * r,
       DZ + 0.01,
       g,
     );
   }
-  islesDrawSkyline(k, g, facts.atOnce, harness, XS, DZ + 0.02);
+  islesDrawSkyline(k, g, facts.atOnce, harness, XS, DZ + 0.04);
   const window = facts.window;
   if (!window) return;
   // A line at each midnight.
   for (const day of days(window).slice(1)) {
     const x = xAt(window, day.from);
-    const h = Math.sqrt(R * R - x * x) - 1.9;
+    const h = roof(plan, x) - 1.62;
     k.box(0.025, h, 0.01, lit("#3a4a86"), x, 1.62 + h / 2, DZ + 0.01, g);
   }
   // As the prototype's: a faint line joins the runs that worked on one
   // pull request, oldest to newest, while the stars stand by day.
   const scale = tokenScale(facts);
-  const { place } = starPlaces(facts, by);
+  const { place } = starPlaces(facts, by, plan);
   for (const chain of by === "day" ? chains(facts) : [])
     chain.slice(1).forEach((run, n) => {
-      const a = starAt(window, chain[n]!, scale);
-      const b = starAt(window, run, scale);
+      const a = starAt(window, chain[n]!, scale, plan);
+      const b = starAt(window, run, scale, plan);
       const len = Math.hypot(b.x - a.x, b.y - a.y);
       const line = k.box(
         len,
@@ -497,7 +480,7 @@ function sky(
         lit("#8fa2e0"),
         (a.x + b.x) / 2,
         (a.y + b.y) / 2,
-        DZ + 0.02,
+        DZ + 0.04,
         g,
       );
       line.rotation.z = Math.atan2(b.y - a.y, b.x - a.x);
@@ -506,7 +489,7 @@ function sky(
     const star = place(run);
     if (!star) return;
     const { x, y, size, fill } = star;
-    const z = DZ + 0.03 + i * 0.0005;
+    const z = DZ + 0.06 + i * 0.0005;
     const colour = (run.role && ROLE[run.role]?.[1]) || NO_ROLE;
     if (fill === null) {
       k.mesh(
@@ -570,15 +553,10 @@ const day = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
 // A phone's days by one letter, so a part day's never crowds (X28).
 const dayLetter = new Intl.DateTimeFormat("en-GB", { weekday: "narrow" });
 
-/**
- * The Observatory opened in place at `at` (its floor's centre in world
- * metres; its building's centre `dz` in front of its plot's).
- */
+/** The Observatory opened in place from `building` (islesCampusBase). */
 export function islesObservatoryPlace(
   facts: IslesObservatoryFacts,
-  at: { x: number; y: number; z: number },
-  building: { w: number; h: number; d: number },
-  dz: number,
+  building: Pick<RoomOpening, "key" | "island" | "base">,
   phone: boolean,
   /**
    * The skyline's chosen harness and how to choose another; how the stars
@@ -593,16 +571,32 @@ export function islesObservatoryPlace(
     chosen: null,
     choose: () => {},
   },
-): IslesInPlacePlace {
+): IslesCampusPlace {
   const by = horizon.starsBy ?? "day";
-  const rect = islesPrototypeRect(at, ISLES_GROUND, dz);
   const skyline = {
     harness: islesSkylineHarness(facts.atOnce, horizon.chosen),
     choose: horizon.choose,
   };
-  // The upper level's floor, in the prototype's units over the ground.
-  const UP = (at.y + building.h - ISLES_GROUND) / P + LIFT;
   const gauges = shownGauges(facts);
+  const plan = observatoryCampus(
+    gauges.map((g) => g.key),
+    phone,
+  );
+  const { opening, plate } = islesCampusPlates(building, plan);
+  const plaza = zoneOf(plan, "sky");
+  const { unit } = plan;
+  /**
+   * A plate on the chart: x across, y away from the gate, in its units; a
+   * phone's rows under the horizon a finger apart as the ground is seen.
+   */
+  const chart = (x: number, y: number, w: number, h: number) =>
+    plate(
+      x * unit,
+      0.05,
+      plan.horizon - y * unit * (phone && y < 0 ? 1.2 : 1),
+      w * unit,
+      h * unit,
+    );
   const reading =
     facts.status === "ready"
       ? null
@@ -612,25 +606,19 @@ export function islesObservatoryPlace(
 
   const firstLabels: IslesInPlaceLabel[] = [];
   const firstControls: IslesInPlaceControl[] = [];
-  gauges.forEach((g, i) => {
-    const x = islesGaugeX(i, gauges.length, phone);
+  gauges.forEach((g) => {
+    const pad = zoneOf(plan, g.key);
     const agents = facts.agents.get(g.harness) ?? [];
     const card = {
       title: g.name,
       body: <BudgetCard gauge={g} agents={agents} now={facts.now} />,
     };
-    firstLabels.push({
-      id: `plate:${g.key}`,
-      look: "obs-plate",
-      rect: rect(x, GY + 1.0, GZ + 0.1, 1.15, 0.24),
-      content: <span>{g.name}</span>,
-    });
     const [five, week] = g.rings;
     if (!g.covered)
       firstLabels.push({
         id: `dial:${g.key}`,
         look: "obs-dial",
-        rect: rect(x, GY, GZ + 0.1, 0.9, 0.9),
+        rect: plate(pad.x, 0.5, pad.z + GAUGE.dial, 0.9, 0.9),
         content: (
           <span>
             <small>5 h</small>
@@ -648,7 +636,14 @@ export function islesObservatoryPlace(
       id: `budget:${g.key}`,
       label: `${g.name} budget: ${g.covered ? "no reading" : `5 hours ${used(five)}% used, week ${used(week)}% used`}, ${g.atWork} at work`,
       look: "obs-tag",
-      rect: rect(x, 0.2, 2.9, phone ? 2.6 : 2.85, phone ? 0.95 : 1.12),
+      // Over its dial, at the pad's back.
+      rect: plate(
+        pad.x,
+        phone ? 0.55 : 0.7,
+        pad.z - pad.d / 2,
+        pad.w + (phone ? -0.1 : 0.12),
+        phone ? 0.6 : 1.4,
+      ),
       card,
       content: (
         <span
@@ -686,12 +681,13 @@ export function islesObservatoryPlace(
       firstLabels.push({
         id: `agent:${agent.id}`,
         look: "obs-agent",
-        rect: rect(
-          x + AX[n]!,
-          FL + 0.05,
-          -0.95 + (n === 1 ? 0.45 : 0) + 0.4,
-          1.4,
-          0.3,
+        rect: plate(
+          pad.x + AX[n]! * pad.w,
+          // The middle one's name a line lower, clear of its neighbours'.
+          -0.05,
+          pad.z + GAUGE.agents + (n === 1 ? 0.62 : 0.3),
+          1,
+          0.24,
         ),
         content: (
           <span
@@ -708,7 +704,7 @@ export function islesObservatoryPlace(
         label: `${agents.length - AX.length} more ${g.name} agents at work`,
         look: "post-more",
         text: `+${agents.length - AX.length} more`,
-        rect: rect(x + 1.05, FL + 0.2, -1.0, 1.1, 0.4),
+        rect: plate(pad.x + pad.w / 2 - 0.5, 0.1, pad.z + 0.1, 0.9, 0.3),
         card,
       });
   });
@@ -716,7 +712,7 @@ export function islesObservatoryPlace(
     firstLabels.push({
       id: "note",
       look: "post-none",
-      rect: rect(0, GY, GZ + 0.2, 4.2, 0.5),
+      rect: plate(0, 0.2, plan.d / 2 - 1.9, 4.2, 0.5),
       content: (
         <span>{reading ?? "No harness has a reading or agents at work."}</span>
       ),
@@ -725,11 +721,12 @@ export function islesObservatoryPlace(
     id: "sky",
     label: `Open the sky chart: ${tok(facts.tokens)} tokens over ${facts.runs.length} runs this week`,
     look: "library-bar",
-    text: `▲ Open the sky chart · ${facts.runs.length} runs this week`,
+    text: `Sky chart · ${facts.runs.length} runs this week`,
     up: { target: null },
+    // At the chart's back; on a phone at its front, by the gauges.
     rect: phone
-      ? rect(0, TT + 2.3, -2.75, 3.6, 0.5)
-      : rect(3.8, TT + 0.3, -2.75, 3.6, 0.5),
+      ? plate(0, 0.05, plaza.z + plaza.d / 2 - 0.45, 5, 0.6)
+      : plate(0, 0.35, plaza.z - plaza.d / 2, 4.6, 0.5),
   });
 
   const secondLabels: IslesInPlaceLabel[] = [];
@@ -741,10 +738,9 @@ export function islesObservatoryPlace(
       secondLabels.push({
         id: `day:${i}`,
         look: "obs-sky",
-        rect: rect(
+        rect: chart(
           (xAt(window, d.from) + xAt(window, d.until)) / 2,
-          UP + 1.3,
-          DZ + 0.05,
+          1.3,
           2.0,
           0.3,
         ),
@@ -769,17 +765,11 @@ export function islesObservatoryPlace(
       .sort((a, b) => b.total - a.total)
       .slice(0, LABELLED)
       .forEach(({ pr, total, top }) => {
-        const star = starAt(window, top, tokenScale(facts));
+        const star = starAt(window, top, tokenScale(facts), plan);
         secondLabels.push({
           id: `pr:${pr}`,
           look: "obs-star",
-          rect: rect(
-            star.x,
-            UP + star.y + star.size + 0.28,
-            DZ + 0.05,
-            1.9,
-            0.3,
-          ),
+          rect: chart(star.x, star.y + star.size + 0.35, 1.9, 0.3),
           content: (
             <span>
               #{pr} · {tok(total)}
@@ -788,7 +778,23 @@ export function islesObservatoryPlace(
         });
       });
   }
-  const gathered = starPlaces(facts, by);
+  const gathered = starPlaces(facts, by, plan);
+  // Under the horizon: the skyline's switches, then how the stars stand.
+  const horizonParts = islesSkylineBoard({
+    atOnce: facts.atOnce,
+    harness: skyline.harness,
+    choose: skyline.choose,
+    phone,
+    up: 0,
+    xs: XS,
+    dials: new Map(
+      gauges.flatMap((g) =>
+        g.stands ? [[g.harness, zoneOf(plan, g.key).x / unit] as const] : [],
+      ),
+    ),
+    dialY: 0.3,
+    at: chart,
+  });
   const board = islesSkyBoard({
     by,
     gathered,
@@ -810,53 +816,34 @@ export function islesObservatoryPlace(
       ),
     },
     phone,
-    top: phone ? UP + R + 5.4 : UP + R - 0.25,
-    up: UP,
-    at: (x, y, w, h) => rect(x, y, DZ + 0.1, w, h),
+    // Over the chart; on a phone under its switches.
+    top: phone ? horizonParts.bottom - 3.4 : plan.low + R - 1.7,
+    up: 0,
+    at: chart,
   });
-  secondLabels.push(...board.labels);
-  const horizonParts = islesSkylineBoard({
-    atOnce: facts.atOnce,
-    harness: skyline.harness,
-    choose: skyline.choose,
-    phone,
-    up: UP,
-    xs: XS,
-    dials: new Map(
-      gauges.flatMap((g, i) =>
-        g.stands
-          ? [[g.harness, islesGaugeX(i, gauges.length, phone)] as const]
-          : [],
-      ),
-    ),
-    dialY: GY,
-    at: (x, y, w, h) => rect(x, y, DZ + 0.1, w, h),
-  });
-  secondLabels.push(...horizonParts.labels);
+  secondLabels.push(...horizonParts.labels, ...board.labels);
   const secondControls: IslesInPlaceControl[] = [
     ...horizonParts.controls,
     ...board.controls,
     {
-      id: "dome",
-      label: "Back to the dome",
+      id: "gauges",
+      label: "Back to the gauges",
       look: "library-bar",
-      text: "▼ Back to the dome",
+      text: "Back to the gauges",
       down: true,
-      // A phone's stands a row under its switches, clear of the dials
-      // and the hours (X28).
       rect: phone
-        ? rect(0, horizonParts.bottom - 2.9, DZ + 0.1, 10.4, 0.5)
-        : rect(R * 0.55, UP - 0.9, DZ + 0.1, 3.0, 0.5),
+        ? chart(0, board.bottom - 1.7, 10.4, 1.6)
+        : chart(0, horizonParts.bottom - 1.25, 5, 0.72),
     },
   ];
 
   const steps = (level: TownInPlaceLevel): readonly TownInPlaceStep[] =>
     level === 2
       ? [
-          { label: "The dome", level: 1, target: null },
+          { label: "Gauges", level: 1, target: null },
           { label: "The sky chart", level: 2, target: null },
         ]
-      : [{ label: "The dome", level: 1, target: null }];
+      : [{ label: "Gauges", level: 1, target: null }];
   return {
     key: "observatory",
     name: "Observatory",
@@ -864,17 +851,23 @@ export function islesObservatoryPlace(
     search: { placeholder: "Search runs: agent, item, project" },
     hasUpper: true,
     steps,
-    controls: (level) => (level === 2 ? secondControls : firstControls),
-    labels: (level) => (level === 2 ? secondLabels : firstLabels),
-    drawing: {
-      key: "observatory",
-      at,
-      size: building,
-      rise: (R + LIFT + 0.4) * P,
-      upperWidth: 2 * R * P,
-      walls: 0xefe6d2,
-      civic: true,
+    // A phone stands as near at both levels, so its chart reads at both.
+    controls: (level) =>
+      level === 2
+        ? secondControls
+        : phone
+          ? [...firstControls, ...secondControls.filter((c) => !c.down)]
+          : firstControls,
+    labels: (level) =>
+      level === 2
+        ? secondLabels
+        : phone
+          ? [...firstLabels, ...secondLabels]
+          : firstLabels,
+    campus: {
+      opening,
       facts: JSON.stringify([
+        phone,
         gauges.map((g) => [
           g.key,
           g.covered,
@@ -890,23 +883,12 @@ export function islesObservatoryPlace(
         facts.window,
         islesSkyline(facts.atOnce, skyline.harness),
       ]),
-      inside: [],
-      upper: [],
-      art: {
-        inside: (k) => hall(k, facts, phone),
-        upper: (k) => sky(k, facts, skyline.harness, by),
-      },
+      draw: () => drawObservatory(plan, facts, skyline.harness, by),
     },
-    // Level 1 nearer than the prototype's 25 and aimed higher: World's dome
-    // holds fewer harnesses and stands taller.
-    frame: (level) =>
-      islesPrototypeFrame(
-        rect,
-        0,
-        level === 2 ? UP + (phone ? 1.5 : 4.9) : phone ? 3.5 : 3.75,
-        level === 2 ? DZ : -0.6,
-        level === 2 ? (phone ? 92 : 31) : phone ? 42 : 23.5,
-        phone,
-      ),
+    // The chart nearer at its own level; nothing is made or moved for it.
+    ground: (level) =>
+      level === 2
+        ? { x: plaza.x, z: plaza.z, w: plaza.w, d: plaza.d }
+        : { x: 0, z: 0, w: plan.w, d: plan.d },
   };
 }

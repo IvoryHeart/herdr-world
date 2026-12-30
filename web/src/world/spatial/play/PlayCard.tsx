@@ -3,7 +3,8 @@
  * its state, its question and how full it is, then what can be done, nine
  * places that never move, each with its key. What can't run is dimmed where
  * it stands and says why. On a phone it is a sheet with the six most used,
- * and no keys.
+ * and no keys. For the building that is open it is one row with what can be
+ * done now, so it hides nothing of what is inside; its keys all still work.
  */
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -43,6 +44,8 @@ type PlayCardAnswer = {
 
 type Props = {
   phone: boolean;
+  /** One row: its building is open round it. */
+  small?: boolean;
   /** Hidden, in its place, while a window it opened is up. */
   under: boolean;
   name: string;
@@ -74,6 +77,7 @@ export function PlayCard(props: Props) {
   // Another selection starts with its own first row.
   useEffect(() => setMore(false), [name]);
   const shown = phone && !more ? PHONE : actions.map(({ id }) => id);
+  const small = !!props.small && !answer.open && !confirm;
   const button = (action: PlayAction) => (
     <PlayButton
       key={action.id}
@@ -82,9 +86,21 @@ export function PlayCard(props: Props) {
       onPress={(byPointer) => props.onAction(action, byPointer)}
     />
   );
+  // The open building's Open is done; what can't run now keeps its place in
+  // the full card, and says why on its key.
+  const row = actions.filter(({ id, why }) => !why && id !== "chat");
+  const next = (
+    <button
+      type="button"
+      className="play-button is-next"
+      onClick={props.onNext}
+    >
+      Next
+    </button>
+  );
   return (
     <section
-      className={`play-card${phone ? " is-phone" : ""}`}
+      className={`play-card${phone ? " is-phone" : ""}${small ? " is-small" : ""}`}
       data-status={status}
       data-under={props.under || undefined}
       tabIndex={-1}
@@ -100,6 +116,16 @@ export function PlayCard(props: Props) {
           </small>
         </div>
         {props.bars}
+        {small && row.length + (phone ? 1 : 0) ? (
+          <div
+            className="play-card-row"
+            role="group"
+            aria-label={`What to do with ${name}`}
+          >
+            {row.map(button)}
+            {phone ? next : null}
+          </div>
+        ) : null}
         <button
           type="button"
           className="play-card-close"
@@ -109,7 +135,7 @@ export function PlayCard(props: Props) {
           ×
         </button>
       </header>
-      {answer.question && !confirm ? (
+      {small ? null : answer.question && !confirm ? (
         <PlayAnswer answer={answer} phone={phone} />
       ) : answer.open && !confirm ? (
         <p className="play-card-note" role="status">
@@ -137,41 +163,37 @@ export function PlayCard(props: Props) {
           </button>
         </div>
       ) : null}
-      <div
-        className="play-card-grid"
-        role="group"
-        aria-label={`What to do with ${name}`}
-      >
-        {phone && !more ? (
-          <>
-            {actions
-              .filter(({ id }) => shown.includes(id))
-              .slice(0, 2)
-              .map(button)}
-            <button
-              type="button"
-              className="play-button is-next"
-              onClick={props.onNext}
-            >
-              Next
-            </button>
-            {actions
-              .filter(({ id }) => shown.includes(id))
-              .slice(2)
-              .map(button)}
-            <button
-              type="button"
-              className="play-button"
-              aria-expanded={false}
-              onClick={() => setMore(true)}
-            >
-              More
-            </button>
-          </>
-        ) : (
-          actions.map(button)
-        )}
-      </div>
+      {small ? null : (
+        <div
+          className="play-card-grid"
+          role="group"
+          aria-label={`What to do with ${name}`}
+        >
+          {phone && !more ? (
+            <>
+              {actions
+                .filter(({ id }) => shown.includes(id))
+                .slice(0, 2)
+                .map(button)}
+              {next}
+              {actions
+                .filter(({ id }) => shown.includes(id))
+                .slice(2)
+                .map(button)}
+              <button
+                type="button"
+                className="play-button"
+                aria-expanded={false}
+                onClick={() => setMore(true)}
+              >
+                More
+              </button>
+            </>
+          ) : (
+            actions.map(button)
+          )}
+        </div>
+      )}
       {props.hint && !phone ? (
         <p className="play-card-hint" role="status">
           Next time: <kbd>{props.hint.key}</kbd> {props.hint.label}

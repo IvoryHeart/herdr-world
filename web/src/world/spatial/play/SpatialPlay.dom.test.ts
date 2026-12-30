@@ -93,7 +93,7 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
     }) as unknown as PlayPorts["world"];
   const office = (leaves: Leaf[]) =>
     ({
-      rooms: [],
+      rooms,
       deskRoster: [],
       paneRoster: [],
       roster: leaves.map((one) => ({
@@ -122,6 +122,8 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
   let leaves: Leaf[] = [];
   let windowsOpen = 0;
   let choosing = false;
+  /** The rooms the view shows. */
+  let rooms: object[] = [];
   /** The open building, and what its Escape closes. */
   let inside: PlayPorts["inside"] = null;
   let toasts: string[] = [];
@@ -597,6 +599,68 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
   });
 
   describe("the card", () => {
+    test("is one row for the building that is open: only what can be done now, every key still answering", async () => {
+      const building = { kind: "place" as const, key: "university" };
+      spatialSelection.set([building]);
+      await draw();
+      expect(host.querySelectorAll(".play-card-grid .play-button").length).toBe(
+        9,
+      );
+      inside = building;
+      await draw();
+      expect(card()?.classList.contains("is-small")).toBe(true);
+      expect(card()?.getAttribute("aria-label")).toStartWith("university");
+      expect(host.querySelector(".play-card-grid")).toBeNull();
+      expect(host.querySelectorAll(".play-card-row .play-button").length).toBe(
+        0,
+      );
+      await press("t");
+      expect(host.querySelector(".play-said")?.textContent).toBe(
+        "Terminal: For an agent, not a building",
+      );
+      // An agent selected in it has the whole card.
+      await press("n");
+      expect(card()?.classList.contains("is-small")).toBe(false);
+      expect(host.querySelectorAll(".play-card-grid .play-button").length).toBe(
+        9,
+      );
+      // An open office still offers a new agent and a shell.
+      const { connectionId, generation } = leaves[0]!;
+      rooms = [
+        {
+          key: "room",
+          displayLabel: "Payments",
+          stale: false,
+          connectionId,
+          generation,
+          workspaceRef: { connectionId, generation },
+        },
+      ];
+      const room = {
+        kind: "room" as const,
+        key: "room",
+        connectionId,
+        generation,
+      };
+      spatialSelection.set([room]);
+      inside = room;
+      await draw();
+      expect(card()?.classList.contains("is-small")).toBe(true);
+      expect(
+        [...host.querySelectorAll(".play-card-row .play-button")].map((one) =>
+          one.getAttribute("data-action"),
+        ),
+      ).toContain("newAgent");
+      await act(async () =>
+        host
+          .querySelector<HTMLButtonElement>(
+            '.play-card-row [data-action="newAgent"]',
+          )!
+          .click(),
+      );
+      rooms = [];
+      expect(calls.at(-1)).toBe("new room");
+    });
     test("names itself, its actions, their keys and why one can't run", async () => {
       await press("n");
       expect(
