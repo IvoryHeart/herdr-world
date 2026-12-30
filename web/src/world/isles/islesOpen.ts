@@ -1,3 +1,4 @@
+import type { IslesRoom } from "./islesRoom";
 import {
   type BufferGeometry,
   Float32BufferAttribute,
@@ -172,6 +173,8 @@ export function createIslesOpenMaterials<T extends Material>(
   lit: T,
   glow: Material,
   roof?: Material,
+  /** Slides the buildings apart for one opened in place (islesRoom.ts). */
+  room?: Pick<IslesRoom, "moving">,
 ) {
   const open: IslesOpenUniform = { value: 0 };
   const ghost: IslesGhostUniform = {
@@ -184,6 +187,9 @@ export function createIslesOpenMaterials<T extends Material>(
     new MeshDepthMaterial({ depthPacking: RGBADepthPacking }),
     open,
   );
+  if (room)
+    for (const material of [opened, glow, depth, ...(roof ? [roof] : [])])
+      room.moving(material);
   return {
     open,
     ghost,
