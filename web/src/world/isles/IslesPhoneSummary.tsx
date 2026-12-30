@@ -1,4 +1,5 @@
 import { sharedGreeting } from "../townMasterGreeting";
+import { useWorldBin } from "../bin/useWorldBin";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { itemName, needsYouItems, openNeedsYou } from "../needsYou";
 import { useStageShellControls } from "../spatial/StageMoreButton";
@@ -75,11 +76,12 @@ export function IslesPhoneSummary({
     [world, asks, toReview, published, now],
   );
   // The lists the find keys step through, so a count is what its key finds.
+  const bin = useWorldBin();
   const queues = useMemo(() => {
     // It reads what was reviewed and what is published itself.
     void [published, toReview, now];
-    return spatialQueues(world, asks);
-  }, [world, asks, published, toReview, now]);
+    return spatialQueues(world, asks, bin);
+  }, [world, asks, bin, published, toReview, now]);
   const review = queues.finished.length;
   const shown = !placeOpen;
   const card = useRef<HTMLElement | null>(null);

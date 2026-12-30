@@ -21,6 +21,7 @@ import { useLayer } from "../../../layerStack";
 import { useLayoutPreferences } from "../../../layoutPreferences";
 import type { ShortcutId, ShortcutNumber } from "../../../shortcutBindings";
 import { putInBin } from "../../bin/putInBin";
+import { useWorldBin } from "../../bin/useWorldBin";
 import { sharedDeskStore } from "../../deskStateStore";
 import { openRoomShell } from "../../floatShell";
 import { openNeedsYou } from "../../needsYou";
@@ -136,7 +137,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
   const published = useWorldNeedsYou();
   // A stop noticed or reviewed moves work between the lists.
   useReviewedWork();
-  const queues = spatialQueues(world, asks);
+  const queues = spatialQueues(world, asks, useWorldBin());
   const [askId, setAskId] = useState<string | null>(null);
   const now = usePlaySubject({ ports, queues, asks, published, askId });
   const { ref, subject, agent, room, leaf } = now;

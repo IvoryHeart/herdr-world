@@ -569,7 +569,7 @@ agent.
 
 N SHALL step only through open questions and blocked agents, comma through
 finished work to review, full stop through quiet agents and B through working
-agents; Shift SHALL step back. Each count shown beside a key SHALL be the
+agents, neither stopping at an agent in the bin; Shift SHALL step back. Each count shown beside a key SHALL be the
 length of the list the key steps through. In every view E SHALL mark finished
 work reviewed.
 
@@ -577,6 +577,11 @@ work reviewed.
 
 - **WHEN** four agents need the user and N is pressed four times
 - **THEN** each of the four is selected once, and a fifth press returns to the first
+
+#### Scenario: A working agent is in the bin
+
+- **WHEN** one of three working agents waits at a bus stop and B is pressed
+- **THEN** B steps through the other two and its count says two
 
 ### Requirement: The selection's actions are one table
 
