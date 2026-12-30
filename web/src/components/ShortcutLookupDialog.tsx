@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CloseButton } from "./CloseButton";
 import { ThemedSelect } from "./ThemedSelect";
 import { focusDialogElement } from "./dialogFocus";
-import { SHORTCUT_CATALOG } from "../shortcutCatalog";
+import { FIXED_SHORTCUTS, SHORTCUT_CATALOG } from "../shortcutCatalog";
 import {
   defaultShortcutBindings,
   formatShortcut,
@@ -17,6 +17,7 @@ import {
   deleteShortcutPreset,
   exportShortcutPreset,
   importShortcutPreset,
+  saveGridShortcuts,
   saveShortcutPreset,
   selectShortcutPreset,
   updateShortcut,
@@ -120,6 +121,11 @@ export function ShortcutLookupDialog({
       .includes(search.toLowerCase()),
   );
   const groups = [...new Set(visible.map((item) => item.group))];
+  const fixed = FIXED_SHORTCUTS.filter((item) =>
+    `${item.label} ${item.group} ${format([...item.keys])}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
   const exportPreset = () => {
     const url = URL.createObjectURL(
       new Blob([exportShortcutPreset(preset)], { type: "application/json" }),
@@ -225,6 +231,19 @@ export function ShortcutLookupDialog({
               }
             >
               Save as
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              title="A preset with the card's keys where its buttons sit: QWE, ASD, ZXC"
+              onClick={() =>
+                attempt(() => {
+                  saveGridShortcuts();
+                  clearEditor();
+                })
+              }
+            >
+              Grid keys
             </button>
             <button type="button" className="ghost" onClick={exportPreset}>
               Export
@@ -435,8 +454,8 @@ export function ShortcutLookupDialog({
                             </button>
                           </div>
                           <p className="muted">
-                            Separate alternatives with a semicolon. Letter and
-                            number shortcuts use physical keys.{" "}
+                            Separate alternatives with a semicolon. In Town and
+                            the World view, a space makes two keys in turn: G A.{" "}
                             {item.id === "terminal.link"
                               ? "For links, enter a modifier plus Click."
                               : "Escape and ordinary dialog navigation stay available."}
@@ -455,6 +474,23 @@ export function ShortcutLookupDialog({
           ))}
           {visible.length === 0 ? (
             <p className="muted">No matching shortcuts.</p>
+          ) : null}
+          {fixed.length ? (
+            <section className="shortcut-section">
+              <h3>Desk and Board (fixed)</h3>
+              <dl>
+                {fixed.map((item) => (
+                  <div className="shortcut-row" key={item.group + item.label}>
+                    <dt>
+                      {item.group}: {item.label}
+                    </dt>
+                    <dd>
+                      <kbd>{format([...item.keys])}</kbd>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           ) : null}
           {!search ? (
             <section className="shortcut-section keybinding-reference">
