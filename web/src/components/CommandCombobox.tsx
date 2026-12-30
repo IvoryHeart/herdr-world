@@ -24,7 +24,7 @@ import {
   SplitSquareVertical,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { playSearch } from "../world/spatial/play/playSearch";
 import { useCommandLook } from "./useCommandLook";
 import {
@@ -60,7 +60,6 @@ import type { FileExplorerEntry, Pane, Tab, Workspace } from "../types";
 import { shortId } from "../utils";
 import { canCreateWorktree, worktreeCreationSource } from "../worktree";
 import { ActionItem, runSecondaryKey } from "./CommandActionItem";
-import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
 import { ConfirmDialog, TextInputDialog } from "./ModalDialogs";
 import {
   Command,
@@ -74,10 +73,7 @@ import {
   offeredArrangementChoices,
   type WindowArrangementControl,
 } from "./WindowArrangementMenu";
-import { WorktreeHooksDialog } from "./WorktreeHooksDialog";
-import { LazyWorktreeLifecycleDialog } from "./LazyWorktreeLifecycleDialog";
-import { WorktreeLocationDialog } from "./WorktreeLocationDialog";
-import { WorktreeOpenDialog } from "./WorktreeOpenDialog";
+import { CommandBoxWorktreeDialogs } from "./CommandBoxWorktreeDialogs";
 import { worktreeCommandActions } from "./worktreeCommandActions";
 import {
   rankCommand,
@@ -271,6 +267,7 @@ function OwnedCommandCombobox({
   opening,
   finderSearch,
   onShowShortcuts,
+  connectionKey,
 }: {
   operationalShortcutsEnabled?: boolean;
   onOpenFileExplorer?: (workspaceId?: string) => void;
@@ -286,6 +283,8 @@ function OwnedCommandCombobox({
   /** The search shared with the current view (CommandExtension.finderSearch). */
   finderSearch?: FinderSearch;
   onShowShortcuts?: () => void;
+  /** The connection and run its dialogs act on. */
+  connectionKey?: string;
 }) {
   useCreationProgress();
   const store = useOperationalStore();
@@ -358,15 +357,22 @@ function OwnedCommandCombobox({
   // The box opened on a selection closes when that is gone, as when its host
   // is filtered out; a host that only reconnects keeps the selection.
   useEffect(() => setOpen(false), [extension.selectedId]);
-  // A host that reconnects closes the dialogs about the old connection. The
-  // box itself stays, with what is typed in it: closed under the user's hands,
-  // the rest of the word would be the view's keys. Its rows are read anew, and
-  // the actions of the old selection say so instead of running.
-  useEffect(closeDialogs, [
-    extension.captureKey,
+  // The dialogs belong to one run of a connection. Another one closes them as
+  // it is first drawn, and their key drops the steps they keep while closed,
+  // so nothing asked about the old run is sent to the new one. The box itself
+  // stays, with what is typed in it: closed under the user's hands, the rest
+  // of the word would be the view's keys. Its rows are read anew.
+  const dialogsKey = JSON.stringify([
+    connectionKey,
     s.activeConnectionId,
     s.connectionGeneration,
   ]);
+  const dialogsFor = `${dialogsKey} ${extension.captureKey}`;
+  const [dialogsOf, setDialogsOf] = useState(dialogsFor);
+  if (dialogsOf !== dialogsFor) {
+    setDialogsOf(dialogsFor);
+    closeDialogs();
+  }
 
   const composerDraftWarningFor = (paneIds: string[]) =>
     terminalComposerCloseWarning(
@@ -1316,133 +1322,120 @@ function OwnedCommandCombobox({
         </PopoverContent>
       </Popover>
 
-      <CreateWorkspaceDialog
-        open={operationalShortcutsEnabled && createWorkspaceOpen}
-        onClose={() => setCreateWorkspaceOpen(false)}
-      />
-      <WorktreeOpenDialog
-        open={operationalShortcutsEnabled && !!openWorktreeWorkspaceId}
-        workspaceId={openWorktreeWorkspaceId}
-        onClose={() => setOpenWorktreeWorkspaceId(null)}
-      />
-      <WorktreeHooksDialog
-        open={operationalShortcutsEnabled && !!worktreeHooksWorkspaceId}
-        workspaceId={worktreeHooksWorkspaceId ?? undefined}
-        onClose={() => setWorktreeHooksWorkspaceId(null)}
-      />
-      <WorktreeLocationDialog
-        open={!!locationWorkspaceId}
-        workspaceId={locationWorkspaceId}
-        onClose={() => setLocationWorkspaceId(null)}
-      />
-      <LazyWorktreeLifecycleDialog
-        open={operationalShortcutsEnabled && !!lifecycleWorkspaceId}
-        workspaceId={lifecycleWorkspaceId}
-        onClose={() => setLifecycleWorkspaceId(null)}
-      />
-      <ConfirmDialog
-        open={operationalShortcutsEnabled && !!pendingCloseWorkspace}
-        title="Close Workspace"
-        message={
-          pendingCloseWorkspace
-            ? `Close workspace "${workspaceName(pendingCloseWorkspace)}"?${composerDraftWarningFor(
+      <Fragment key={dialogsKey}>
+        <CommandBoxWorktreeDialogs
+          enabled={operationalShortcutsEnabled}
+          create={[createWorkspaceOpen, setCreateWorkspaceOpen]}
+          open={[openWorktreeWorkspaceId, setOpenWorktreeWorkspaceId]}
+          hooks={[worktreeHooksWorkspaceId, setWorktreeHooksWorkspaceId]}
+          location={[locationWorkspaceId, setLocationWorkspaceId]}
+          lifecycle={[lifecycleWorkspaceId, setLifecycleWorkspaceId]}
+        />
+        <ConfirmDialog
+          open={operationalShortcutsEnabled && !!pendingCloseWorkspace}
+          title="Close Workspace"
+          message={
+            pendingCloseWorkspace
+              ? `Close workspace "${workspaceName(pendingCloseWorkspace)}"?${composerDraftWarningFor(
+                  s.panes
+                    .filter(
+                      (pane) =>
+                        pane.workspace_id ===
+                        pendingCloseWorkspace.workspace_id,
+                    )
+                    .map((pane) => pane.pane_id),
+                )}`
+              : "Close this workspace?"
+          }
+          confirmLabel="Close"
+          danger
+          onClose={() => setPendingCloseWorkspace(null)}
+          onConfirm={() => {
+            if (operationalShortcutsEnabled && pendingCloseWorkspace) {
+              clearComposerDraftsFor(
                 s.panes
                   .filter(
                     (pane) =>
                       pane.workspace_id === pendingCloseWorkspace.workspace_id,
                   )
                   .map((pane) => pane.pane_id),
-              )}`
-            : "Close this workspace?"
-        }
-        confirmLabel="Close"
-        danger
-        onClose={() => setPendingCloseWorkspace(null)}
-        onConfirm={() => {
-          if (operationalShortcutsEnabled && pendingCloseWorkspace) {
-            clearComposerDraftsFor(
-              s.panes
-                .filter(
-                  (pane) =>
-                    pane.workspace_id === pendingCloseWorkspace.workspace_id,
-                )
-                .map((pane) => pane.pane_id),
-            );
-            store.closeWorkspace(pendingCloseWorkspace.workspace_id);
+              );
+              store.closeWorkspace(pendingCloseWorkspace.workspace_id);
+            }
+          }}
+        />
+        <ConfirmDialog
+          open={operationalShortcutsEnabled && !!pendingCloseTab}
+          title="Close Tab"
+          message={
+            pendingCloseTab
+              ? `Close "${tabName(pendingCloseTab)}"?${composerDraftWarningFor(
+                  s.panes
+                    .filter((pane) => pane.tab_id === pendingCloseTab.tab_id)
+                    .map((pane) => pane.pane_id),
+                )}`
+              : "Close this tab?"
           }
-        }}
-      />
-      <ConfirmDialog
-        open={operationalShortcutsEnabled && !!pendingCloseTab}
-        title="Close Tab"
-        message={
-          pendingCloseTab
-            ? `Close "${tabName(pendingCloseTab)}"?${composerDraftWarningFor(
+          confirmLabel="Close"
+          danger
+          onClose={() => setPendingCloseTab(null)}
+          onConfirm={() => {
+            if (operationalShortcutsEnabled && pendingCloseTab) {
+              clearComposerDraftsFor(
                 s.panes
                   .filter((pane) => pane.tab_id === pendingCloseTab.tab_id)
                   .map((pane) => pane.pane_id),
-              )}`
-            : "Close this tab?"
-        }
-        confirmLabel="Close"
-        danger
-        onClose={() => setPendingCloseTab(null)}
-        onConfirm={() => {
-          if (operationalShortcutsEnabled && pendingCloseTab) {
-            clearComposerDraftsFor(
-              s.panes
-                .filter((pane) => pane.tab_id === pendingCloseTab.tab_id)
-                .map((pane) => pane.pane_id),
-            );
-            store.closeTab(pendingCloseTab.tab_id);
-          }
-        }}
-      />
-      <ConfirmDialog
-        open={operationalShortcutsEnabled && !!pendingClosePane}
-        title="Close Pane"
-        message={
-          pendingClosePane
-            ? `Close pane "${shortId(pendingClosePane.pane_id)}"?${composerDraftWarningFor(
-                [pendingClosePane.pane_id],
-              )}`
-            : "Close this pane?"
-        }
-        confirmLabel="Close"
-        danger
-        onClose={() => setPendingClosePane(null)}
-        onConfirm={() => {
-          if (operationalShortcutsEnabled && pendingClosePane) {
-            clearComposerDraftsFor([pendingClosePane.pane_id]);
-            store.closePane(pendingClosePane.pane_id);
-          }
-        }}
-      />
-      <ConfirmDialog
-        open={operationalShortcutsEnabled && !!pendingRemoveWorktree}
-        title="Remove Worktree"
-        message={
-          pendingRemoveWorktree
-            ? `Remove worktree "${workspaceName(pendingRemoveWorktree)}"?`
-            : "Remove this worktree?"
-        }
-        confirmLabel="Remove"
-        danger
-        onClose={() => setPendingRemoveWorktree(null)}
-        onConfirm={() => {
-          if (operationalShortcutsEnabled && pendingRemoveWorktree) {
-            store.removeWorktree(pendingRemoveWorktree.workspace_id, false);
-          }
-        }}
-      />
-      {textDialogProps ? (
-        <TextInputDialog
-          open={operationalShortcutsEnabled && !!textAction}
-          {...textDialogProps}
-          onClose={() => setTextAction(null)}
-          onSubmit={submitTextAction}
+              );
+              store.closeTab(pendingCloseTab.tab_id);
+            }
+          }}
         />
-      ) : null}
+        <ConfirmDialog
+          open={operationalShortcutsEnabled && !!pendingClosePane}
+          title="Close Pane"
+          message={
+            pendingClosePane
+              ? `Close pane "${shortId(pendingClosePane.pane_id)}"?${composerDraftWarningFor(
+                  [pendingClosePane.pane_id],
+                )}`
+              : "Close this pane?"
+          }
+          confirmLabel="Close"
+          danger
+          onClose={() => setPendingClosePane(null)}
+          onConfirm={() => {
+            if (operationalShortcutsEnabled && pendingClosePane) {
+              clearComposerDraftsFor([pendingClosePane.pane_id]);
+              store.closePane(pendingClosePane.pane_id);
+            }
+          }}
+        />
+        <ConfirmDialog
+          open={operationalShortcutsEnabled && !!pendingRemoveWorktree}
+          title="Remove Worktree"
+          message={
+            pendingRemoveWorktree
+              ? `Remove worktree "${workspaceName(pendingRemoveWorktree)}"?`
+              : "Remove this worktree?"
+          }
+          confirmLabel="Remove"
+          danger
+          onClose={() => setPendingRemoveWorktree(null)}
+          onConfirm={() => {
+            if (operationalShortcutsEnabled && pendingRemoveWorktree) {
+              store.removeWorktree(pendingRemoveWorktree.workspace_id, false);
+            }
+          }}
+        />
+        {textDialogProps ? (
+          <TextInputDialog
+            open={operationalShortcutsEnabled && !!textAction}
+            {...textDialogProps}
+            onClose={() => setTextAction(null)}
+            onSubmit={submitTextAction}
+          />
+        ) : null}
+      </Fragment>
     </>
   );
 }

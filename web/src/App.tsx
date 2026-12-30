@@ -414,6 +414,7 @@ export default function App(props: AppProps = {}) {
         <div className="topbar-command-group">
           {!mobile ? assistantEntry : null}
           <CommandCombobox
+            connectionKey={resourceUiKey}
             operationalShortcutsEnabled={shellActionsEnabled}
             arrangementControl={arrangementControl}
             onSelectTab={focusExplicitTab}

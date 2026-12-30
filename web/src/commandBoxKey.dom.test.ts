@@ -34,6 +34,8 @@ if (process.env.COMMAND_BOX_KEY_DOM !== "1") {
     MutationObserver: browser.MutationObserver,
     FocusEvent: browser.FocusEvent,
     PointerEvent: browser.PointerEvent,
+    localStorage: browser.localStorage,
+    sessionStorage: browser.sessionStorage,
     requestAnimationFrame: browser.requestAnimationFrame.bind(browser),
     cancelAnimationFrame: browser.cancelAnimationFrame.bind(browser),
     getComputedStyle: browser.getComputedStyle.bind(browser),
@@ -368,6 +370,140 @@ if (process.env.COMMAND_BOX_KEY_DOM !== "1") {
       element.remove();
     }
   });
+  test.each(["run", "connection", "host run"])(
+    "a removal asked about before a new %s is gone when the worktree manager opens again",
+    async (change) => {
+      selectShortcutPreset("linux");
+      const { __storeTesting, store } = await import("./store");
+      const { bridge } = await import("./api");
+      await import("./components/WorktreeLifecycleDialog");
+      const before = store.get();
+      const synthetic = bridge.synthetic;
+      const checkout = (id: string, path: string, focused: boolean) => ({
+        workspace_id: id,
+        label: id,
+        number: 1,
+        focused,
+        pane_count: 1,
+        tab_count: 1,
+        agent_status: "idle",
+        worktree: {
+          repo_key: "/synthetic/repo/.git",
+          repo_name: "Synthetic",
+          repo_root: "/synthetic/repo",
+          checkout_path: path,
+          is_linked_worktree: !focused,
+        },
+      });
+      const workspaces = [
+        checkout("source", "/synthetic/repo", true),
+        checkout("feature", "/synthetic/feature", false),
+      ];
+      bridge.synthetic = (connectionId) =>
+        ({
+          connectionId,
+          generation: 1,
+          serverRuntimeGeneration: 1,
+          isCurrent: () => true,
+          acceptsServerGeneration: () => true,
+          call: async (method: string) =>
+            method === "workspace.list"
+              ? { workspaces }
+              : method === "worktree.list"
+                ? {
+                    type: "worktree_list",
+                    source: {
+                      ...workspaces[0]!.worktree,
+                      source_checkout_path: "/synthetic/repo",
+                      source_workspace_id: "source",
+                    },
+                    worktrees: [
+                      {
+                        path: "/synthetic/feature",
+                        label: "feature",
+                        branch: "feature",
+                        is_linked_worktree: true,
+                        is_bare: false,
+                        is_detached: false,
+                        is_prunable: false,
+                      },
+                    ],
+                  }
+                : {},
+        }) as unknown as ReturnType<typeof bridge.connection>;
+      const element = document.createElement("div");
+      document.body.append(element);
+      const root = createRoot(element);
+      const draw = (connectionKey: string) =>
+        act(async () =>
+          root.render(
+            createElement(CommandCombobox, {
+              connectionKey,
+              extension: { captureKey: null, groups: [] },
+            }),
+          ),
+        );
+      /** The first of `selector` the page draws with `text` in it. */
+      const drawn = (selector: string, text = "") =>
+        new Promise<HTMLElement>((found) => {
+          const look = () => {
+            const match = [
+              ...document.querySelectorAll<HTMLElement>(selector),
+            ].find((node) => node.textContent!.includes(text));
+            if (!match) return false;
+            watch.disconnect();
+            found(match);
+            return true;
+          };
+          const watch = new MutationObserver(look);
+          if (!look())
+            watch.observe(document.body, { childList: true, subtree: true });
+        });
+      const openManager = async () => {
+        act(() => openCommandBox({ query: "Open worktree lifecycle" }));
+        const row = await drawn("[cmdk-item]", "Open worktree lifecycle");
+        act(() => row.click());
+        return drawn(".lifecycle-row", "/synthetic/feature");
+      };
+      const asked = () =>
+        document.body.textContent!.includes('Remove worktree "feature"?');
+      try {
+        act(() =>
+          __storeTesting.replaceState({
+            ...before,
+            workspaces,
+            tabs: [],
+            panes: [],
+          } as typeof before),
+        );
+        await draw("run 1");
+        const row = await openManager();
+        act(() =>
+          row.querySelector<HTMLElement>(".lifecycle-remove-button")!.click(),
+        );
+        expect(asked()).toBe(true);
+        if (change === "host run") await draw("run 2");
+        else
+          await act(async () =>
+            __storeTesting.replaceState({
+              ...store.get(),
+              ...(change === "run"
+                ? { connectionGeneration: before.connectionGeneration + 1 }
+                : { activeConnectionId: "beta" }),
+            }),
+          );
+        expect(document.querySelector(".lifecycle-row")).toBeNull();
+        expect(asked()).toBe(false);
+        await openManager();
+        expect(asked()).toBe(false);
+      } finally {
+        act(() => root.unmount());
+        element.remove();
+        bridge.synthetic = synthetic;
+        act(() => __storeTesting.replaceState(before));
+      }
+    },
+  );
   test("finds that read alike page, and every one can be chosen", () => {
     selectShortcutPreset("linux");
     const chosen: string[] = [];

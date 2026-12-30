@@ -608,6 +608,7 @@ word whose field went away while it was typed SHALL NOT act on the map.
 
 - **WHEN** an agent is selected, the user is typing in the search and the host comes back on a new run
 - **THEN** the search keeps its words and the focus, and the next letter goes to it
+- **AND** a dialog about the old run, such as a worktree's removal, closes and does not come back
 
 #### Scenario: Move from the card
 
