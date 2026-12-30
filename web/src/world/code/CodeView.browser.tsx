@@ -19,8 +19,11 @@ import {
   type IdeOpenRequest,
   type IdeOpenResult,
   type IdeProviderStatus,
+  type IdeRevealRequest,
+  type IdeRevealResult,
   type IdeStatus,
 } from "./ideClient";
+import { requestCodeOpen } from "./codeOpenRequest";
 
 const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
@@ -235,6 +238,10 @@ function fakeClient() {
       state.instances = state.instances.filter((entry) => entry.id !== id);
       return status();
     },
+    reveal: async () => ({
+      ok: false,
+      refusal: { code: "not-open", message: "Not open." },
+    }),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -243,6 +250,27 @@ function fakeClient() {
   return { client, state, changed, vscode };
 }
 
+/** A frame's server route, without the page mark its URL carries. */
+const frameOf = (frame: Element | null | undefined) =>
+  frame?.getAttribute("src")?.split("?")[0];
+/** The page mark in a frame's workbench URL (VS Code's payload), if only that. */
+function pageMark(frame: Element | null | undefined) {
+  const src = frame?.getAttribute("src");
+  if (!src) return null;
+  const query = new URL(src, location.href).searchParams;
+  if ([...query.keys()].join() !== "payload") return null;
+  const payload = JSON.parse(query.get("payload") ?? "[]") as [
+    string,
+    string,
+  ][];
+  if (payload.length !== 1 || payload[0]![0] !== "extensionEnvironment")
+    return null;
+  const environment = JSON.parse(payload[0]![1]) as Record<string, string>;
+  const keys = Object.keys(environment);
+  return keys.length === 1 && keys[0] === "HERDR_WORLD_IDE_PAGE"
+    ? environment.HERDR_WORLD_IDE_PAGE!
+    : null;
+}
 const box = (selector: string) => $(selector)?.getBoundingClientRect();
 const near = (a: number, b: number) => Math.abs(a - b) < 1;
 
@@ -426,8 +454,12 @@ async function run() {
   if (framed) {
     const frame = $<HTMLIFrameElement>(".code-view-frame")!;
     check(
-      frame.getAttribute("src") === `/ide/${INSTANCE_ID}/`,
+      frameOf(frame) === `/ide/${INSTANCE_ID}/`,
       "the frame stays on World's origin under /ide/",
+    );
+    check(
+      /^[A-Za-z0-9_-]{16,64}$/.test(pageMark(frame) ?? ""),
+      "the frame carries only its page mark, for Open in Code",
     );
     await until(
       () =>
@@ -506,9 +538,8 @@ async function run() {
   fake.changed();
   await until(
     () =>
-      $<HTMLIFrameElement>('.code-view-frame[data-front="true"]')?.getAttribute(
-        "src",
-      ) === `/ide/${SSH_INSTANCE_ID}/`,
+      frameOf($('.code-view-frame[data-front="true"]')) ===
+      `/ide/${SSH_INSTANCE_ID}/`,
     "the SSH host's IDE shows in a frame on World's origin",
   );
   check(localStorage.length > 0, "the chosen project is remembered");
@@ -520,9 +551,8 @@ async function run() {
   select.dispatchEvent(new Event("change", { bubbles: true }));
   await advance();
   check(
-    $<HTMLIFrameElement>('.code-view-frame[data-front="true"]')?.getAttribute(
-      "src",
-    ) === `/ide/${INSTANCE_ID}/`,
+    frameOf($('.code-view-frame[data-front="true"]')) ===
+      `/ide/${INSTANCE_ID}/`,
     "coming back shows the same loaded frame",
   );
   button("Stop")?.click();
@@ -543,13 +573,13 @@ async function run() {
     "Stop stops this server",
   );
   await until(
-    () => !$(`.code-view-frame[src="/ide/${INSTANCE_ID}/"]`),
+    () => !$(`.code-view-frame[src^="/ide/${INSTANCE_ID}/?"]`),
     "a stopped server's frame goes away",
   );
 
   // The SSH link drops: World lets go, the server runs on and is listed.
   const sshFrame = $<HTMLIFrameElement>(
-    `.code-view-frame[src="/ide/${SSH_INSTANCE_ID}/"]`,
+    `.code-view-frame[src^="/ide/${SSH_INSTANCE_ID}/?"]`,
   );
   const startedAt = new Date(Date.now() - 2 * 60_000).toISOString();
   fake.state.instances = fake.state.instances.map((entry) => ({
@@ -617,7 +647,7 @@ async function run() {
   // VS Code reconnects in it; the same frame comes back, not a new load.
   check(
     Boolean(sshFrame) &&
-      $(`.code-view-frame[src="/ide/${SSH_INSTANCE_ID}/"]`) === sshFrame &&
+      $(`.code-view-frame[src^="/ide/${SSH_INSTANCE_ID}/?"]`) === sshFrame &&
       sshFrame?.getAttribute("data-front") === "false",
     "a detached server's loaded workbench stays mounted behind",
   );
@@ -653,7 +683,7 @@ async function run() {
   );
   await advance();
   check(
-    $(`.code-view-frame[src="/ide/${SSH_INSTANCE_ID}/"]`) === sshFrame,
+    $(`.code-view-frame[src^="/ide/${SSH_INSTANCE_ID}/?"]`) === sshFrame,
     "a Stop that failed keeps the still-running server's workbench loaded",
   );
   fake.state.failStop = false;
@@ -753,6 +783,8 @@ async function run() {
   await checkFailures(host);
   await checkRestartEnded(host);
   await checkTryAgain(host);
+  await checkOpenInCode(host, fake);
+  await checkOpenInCodeWithoutIde(host);
 
   // Settings shows the same rows.
   const settings = createRoot(host);
@@ -849,9 +881,7 @@ async function checkShowPicksServer(
     ),
   );
   const shown = () =>
-    $<HTMLIFrameElement>('.code-view-frame[data-front="true"]')?.getAttribute(
-      "src",
-    ) === running.url;
+    frameOf($('.code-view-frame[data-front="true"]')) === running.url;
   await until(shown, "the running code-server shows before any IDE is picked");
   const picker = $<HTMLSelectElement>(".code-view-provider select");
   check(Boolean(picker), "two enabled IDEs show the IDE picker");
@@ -1415,6 +1445,329 @@ async function checkTryAgain(host: HTMLElement) {
     opens.length === 4 &&
       opens.every((request) => request.folder === "/srv/example/api"),
     "every Try again opened that project",
+  );
+  flushSync(() => root.unmount());
+}
+
+// Open in Code: a Herdr room and an SSH host's room, and a herdr-core
+// room, each with its own folder and runtime generation.
+const openWorld = {
+  spaces: [
+    {
+      ...room("s-api", "local", "This computer", "api", "/srv/example/api"),
+      nativeId: "w-api",
+    },
+    {
+      ...room(
+        "s-core",
+        "core-1",
+        "This computer",
+        "notes",
+        "/srv/example/notes",
+      ),
+      nativeId: "w-core",
+    },
+    {
+      ...room("s-docs", "ssh-1", "devbox", "docs", "/srv/example/docs"),
+      nativeId: "w-docs",
+    },
+  ],
+  leaves: [],
+} as unknown as WorldObject;
+
+/**
+ * Open in Code: a file opens in the project's workbench in place (the same
+ * frame, so open editors and unsaved edits stay), qualified by the page's
+ * own mark; a room switches Code's project and back without reloading; an
+ * SSH project is opened first; a changed connection is refused.
+ */
+async function checkOpenInCode(
+  host: HTMLElement,
+  fake: ReturnType<typeof fakeClient>,
+) {
+  localStorage.clear();
+  const [, codeServer] = (await fake.client.status()).providers;
+  const listeners = new Set<() => void>();
+  const ready = (id: string, connectionId: string, folder: string) =>
+    ({
+      id,
+      provider: "code-server",
+      connectionId,
+      folder,
+      state: "ready",
+      url: `/ide/${id}/`,
+      startedAt: new Date().toISOString(),
+    }) satisfies IdeInstance;
+  let instances: IdeInstance[] = [
+    ready("browserFixture0101", "local", "/srv/example/api"),
+  ];
+  const opens: IdeOpenRequest[] = [];
+  const reveals: IdeRevealRequest[] = [];
+  let answer: IdeRevealResult = { ok: true };
+  const status = (): IdeStatus => ({
+    providers: [fake.vscode, { ...codeServer!, enabled: true }],
+    instances,
+    localConnections: ["local", "core-1"],
+  });
+  const client: IdeClient = {
+    ...fake.client,
+    status: async () => status(),
+    open: async (request) => {
+      opens.push(request);
+      const id = `browserFixture01${String(opens.length + 1).padStart(2, "0")}`;
+      const instance = ready(id, request.connectionId, request.folder);
+      instances = [...instances, instance];
+      return { ok: true, instance };
+    },
+    reveal: async (request) => {
+      reveals.push(request);
+      return answer;
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const root = createRoot(host);
+  flushSync(() =>
+    root.render(
+      <CodeView
+        world={openWorld}
+        client={client}
+        secure
+        onOpenAgent={() => {}}
+        onOpenTerminal={() => {}}
+      />,
+    ),
+  );
+  const front = () =>
+    $<HTMLIFrameElement>('.code-view-frame[data-front="true"]');
+  const shows = (id: string) => () => frameOf(front()) === `/ide/${id}/`;
+  if (!(await until(shows("browserFixture0101"), "the api workbench shows"))) {
+    flushSync(() => root.unmount());
+    return;
+  }
+  const apiFrame = front()!;
+  const apiSrc = apiFrame.getAttribute("src");
+
+  // A file in the loaded workbench: revealed there, nothing opened again.
+  requestCodeOpen({
+    connectionId: "local",
+    generation: 7,
+    path: "/srv/example/api/src/a.ts",
+    line: 12,
+    label: "a.ts:12",
+  });
+  await until(() => reveals.length === 1, "Open in Code asks for the file");
+  const first = reveals[0];
+  check(
+    first?.instanceId === "browserFixture0101" &&
+      first.connectionId === "local" &&
+      first.generation === 7 &&
+      first.path === "/srv/example/api/src/a.ts" &&
+      first.line === 12 &&
+      first.page === pageMark(apiFrame),
+    "the file goes to the page's own window, on its connection and generation",
+  );
+  requestCodeOpen({
+    connectionId: "local",
+    generation: 7,
+    path: "/srv/example/api/src/b.ts",
+    label: "b.ts",
+  });
+  await until(() => reveals.length === 2, "a second file is asked for too");
+  check(
+    reveals[1]?.page === first?.page &&
+      reveals[1]?.line === undefined &&
+      front() === apiFrame &&
+      apiFrame.getAttribute("src") === apiSrc &&
+      opens.length === 0,
+    "opening files keeps the same loaded workbench: nothing reloads",
+  );
+
+  // A herdr-core room chosen in the navigator: Code switches to its
+  // project and starts nothing; Open in Code on it opens it. Going back
+  // finds the first workbench as it was left.
+  requestCodeOpen({
+    connectionId: "core-1",
+    generation: 7,
+    workspaceId: "w-core",
+    label: "notes",
+  });
+  await until(
+    () =>
+      $(".code-view-where")?.textContent?.includes("/srv/example/notes") ===
+        true && Boolean(button("Open in code-server")),
+    "choosing a herdr-core room switches Code to its project",
+  );
+  check(
+    opens.length === 0 && apiFrame.isConnected,
+    "switching starts no IDE and keeps the loaded workbench",
+  );
+  requestCodeOpen({
+    connectionId: "core-1",
+    generation: 7,
+    workspaceId: "w-core",
+    open: true,
+    label: "notes",
+  });
+  await until(
+    () => opens.some((request) => request.connectionId === "core-1"),
+    "Open in Code on a herdr-core room opens its project",
+  );
+  check(
+    opens[0]?.folder === "/srv/example/notes" && opens[0].generation === 7,
+    "the core room's project opens with its folder and generation",
+  );
+  listeners.forEach((listener) => listener());
+  await until(shows("browserFixture0102"), "the core room's workbench shows");
+  requestCodeOpen({
+    connectionId: "local",
+    generation: 7,
+    workspaceId: "w-api",
+    label: "api",
+  });
+  await until(
+    () => front() === apiFrame,
+    "back on the Herdr room, its loaded workbench is in front again",
+  );
+  check(
+    apiFrame.getAttribute("src") === apiSrc && opens.length === 1,
+    "going back reloads nothing and opens nothing",
+  );
+
+  // A file on an SSH host whose project isn't open: opened, then revealed
+  // once its workbench is ready.
+  requestCodeOpen({
+    connectionId: "ssh-1",
+    generation: 7,
+    path: "/srv/example/docs/guide.md",
+    line: 3,
+    label: "guide.md:3",
+  });
+  await until(
+    () => opens.some((request) => request.connectionId === "ssh-1"),
+    "a file on an SSH host opens its project first",
+  );
+  listeners.forEach((listener) => listener());
+  await until(() => reveals.length === 3, "then the file is asked for");
+  check(
+    reveals[2]?.connectionId === "ssh-1" &&
+      reveals[2].instanceId === "browserFixture0103" &&
+      reveals[2].path === "/srv/example/docs/guide.md" &&
+      reveals[2].line === 3 &&
+      reveals[2].page === pageMark(front()),
+    "the SSH file goes to that host's workbench in this page",
+  );
+
+  // A connection that changed since the view showed it: refused, never
+  // opened on another connection.
+  requestCodeOpen({
+    connectionId: "local",
+    generation: 6,
+    path: "/srv/example/api/src/a.ts",
+    label: "a.ts",
+  });
+  await until(
+    () =>
+      $(".code-view-open-note")?.textContent?.includes(
+        "connection changed or went stale",
+      ) === true,
+    "a stale connection is refused and says so",
+  );
+  check(
+    reveals.length === 3 &&
+      opens.length === 2 &&
+      frameOf(front()) === "/ide/browserFixture0103/",
+    "a stale request opens and reveals nothing, and stays on the project shown",
+  );
+  requestCodeOpen({
+    connectionId: "gone",
+    generation: 7,
+    path: "/srv/example/api/src/a.ts",
+    label: "a.ts",
+  });
+  await until(
+    () =>
+      $(".code-view-open-note")?.textContent?.includes(
+        "no longer where World saw it",
+      ) === true,
+    "an unknown connection is refused",
+  );
+
+  // The IDE server can't do it: its reason shows.
+  answer = {
+    ok: false,
+    refusal: {
+      code: "unsupported",
+      message:
+        "This IDE server on devbox can't open files from World. Open the file from its Explorer instead.",
+    },
+  };
+  requestCodeOpen({
+    connectionId: "ssh-1",
+    generation: 7,
+    path: "/srv/example/docs/b.md",
+    label: "b.md",
+  });
+  await until(
+    () =>
+      $(".code-view-open-note")?.textContent?.includes(
+        "can't open files from World",
+      ) === true,
+    "a server that can't open files says so in Code",
+  );
+  flushSync(() => root.unmount());
+}
+
+/** No IDE enabled: Open in Code shows Code's own explanation. */
+async function checkOpenInCodeWithoutIde(host: HTMLElement) {
+  localStorage.clear();
+  const detected = onThisComputer(fixtureIdeClient("detected"));
+  const reveals: IdeRevealRequest[] = [];
+  const opens: IdeOpenRequest[] = [];
+  const client: IdeClient = {
+    ...detected,
+    open: async (request) => {
+      opens.push(request);
+      return detected.open(request);
+    },
+    reveal: async (request) => {
+      reveals.push(request);
+      return detected.reveal(request);
+    },
+  };
+  requestCodeOpen({
+    connectionId: "ssh-1",
+    generation: 7,
+    path: "/srv/example/docs/guide.md",
+    label: "guide.md",
+  });
+  const root = createRoot(host);
+  flushSync(() =>
+    root.render(
+      <CodeView
+        world={openWorld}
+        client={client}
+        secure
+        onOpenAgent={() => {}}
+        onOpenTerminal={() => {}}
+      />,
+    ),
+  );
+  await until(
+    () =>
+      $(".code-view-integration")?.textContent?.includes(
+        "Your own VS Code, inside World",
+      ) === true &&
+      $(".code-view-where")?.textContent?.includes("/srv/example/docs") ===
+        true,
+    "a request taken before Code loads shows its project and Code's explanation",
+  );
+  await advance();
+  check(
+    opens.length === 0 && reveals.length === 0,
+    "with no IDE enabled nothing opens",
   );
   flushSync(() => root.unmount());
 }

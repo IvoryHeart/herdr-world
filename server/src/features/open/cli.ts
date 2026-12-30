@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { parseCommandArgs, UsageError } from "../../cli/command";
 import {
   WORLD_OPEN_KIND_NAMES,
@@ -12,6 +13,7 @@ import { openRequest, resolveOpen } from "./resolve";
 
 const OPEN_HELP = `Usage: herdr-world open <kind> <id> [--chat|--terminal|--files] [--all] [--print]
   [--connection ID] [--json]
+       herdr-world open file PATH[:LINE] --code [--connection ID] [--all] [--print] [--json]
 
 Show the owner one part of World: World resolves the id, then opens the
 element in the World browser page the owner used last (--all: every open
@@ -21,6 +23,10 @@ changes anything. A caller World cannot verify opens nothing and gets the link.
 With --json, any caller also gets the element, and for a Herdr TUI agent
 "attach": the program that shows its terminal inside another terminal, and
 whether it runs on World's computer.
+
+open file --code opens the file in the Code view, at that line, in the
+project whose folder holds it on the host (the caller's own host first). A
+workbench already open keeps its editors and unsaved edits.
 
 Kinds:
 ${WORLD_OPEN_KIND_NAMES.map((kind) => `  ${kind.padEnd(9)}${WORLD_OPEN_KINDS[kind].summary}\n           id: ${WORLD_OPEN_KINDS[kind].ids}`).join("\n")}
@@ -39,6 +45,7 @@ function parseOpenArgs(args: string[]) {
       files: { type: "boolean" },
       all: { type: "boolean" },
       print: { type: "boolean" },
+      code: { type: "boolean" },
     },
     2,
   );
@@ -48,9 +55,12 @@ function parseOpenArgs(args: string[]) {
     throw new UsageError("choose one of --chat, --terminal and --files");
   if (values.all && values.print)
     throw new UsageError("--print only prints the link; drop --all");
+  const id = rest.join(" ");
   const params: Record<string, unknown> = {
     kind: kind ?? "",
-    id: rest.join(" "),
+    // A file's path is the caller's folder's when it is relative.
+    id: kind === "file" && id && !id.startsWith("/") ? resolve(id) : id,
+    ...(values.code ? { code: true } : {}),
     ...(shows[0] ? { show: shows[0] } : {}),
     ...(values.connection !== undefined
       ? { connection_id: values.connection }
@@ -123,6 +133,7 @@ export const cli: readonly FeatureCli[] = [
         "--files",
         "--all",
         "--print",
+        "--code",
       ],
       help: () => OPEN_HELP,
       run: async (args, context) =>

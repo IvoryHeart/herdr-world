@@ -38,6 +38,39 @@ function noteLoaded(id: string): Reloaded | null {
   return earlier.includes(id) ? "page" : null;
 }
 
+/**
+ * Each frame's page mark: a random ID made once per server and page load,
+ * passed to VS Code in the workbench URL as an environment variable of that
+ * page's extension host (`HERDR_WORLD_IDE_PAGE`, server/src/ide/host.ts).
+ * Every page has its own window there, and its own CLI socket; the mark is
+ * how World finds this page's window to open a file in, and never guesses
+ * between two. It stays the same while the page lives, so the frame never
+ * loads again for it.
+ */
+const pageMarks = new Map<string, string>();
+
+export function workbenchPage(instanceId: string) {
+  let mark = pageMarks.get(instanceId);
+  if (!mark) {
+    const bytes = crypto.getRandomValues(new Uint8Array(18));
+    mark = btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    pageMarks.set(instanceId, mark);
+  }
+  return mark;
+}
+
+/** The workbench URL with this page's mark (VS Code's `payload` parameter). */
+export function workbenchSrc(entry: Pick<IdeInstance, "id" | "url">) {
+  const environment = JSON.stringify({
+    HERDR_WORLD_IDE_PAGE: workbenchPage(entry.id),
+  });
+  const payload = JSON.stringify([["extensionEnvironment", environment]]);
+  return `${entry.url}?payload=${encodeURIComponent(payload)}`;
+}
+
 const live = (listed: readonly IdeInstance[], id: string) =>
   listed.some((entry) => entry.id === id && entry.state !== "failed");
 
@@ -144,7 +177,7 @@ export function WorkbenchFrames({
         data-front={shown ? "true" : "false"}
         aria-hidden={shown ? undefined : true}
         tabIndex={shown ? undefined : -1}
-        src={entry.url}
+        src={workbenchSrc(entry)}
         title={title(entry)}
         style={{ colorScheme: theme }}
         allow="clipboard-read; clipboard-write"

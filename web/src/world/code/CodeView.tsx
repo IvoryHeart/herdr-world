@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   Blocks,
   Bot,
@@ -17,7 +17,18 @@ import { AgentIcon } from "../../components/AgentIcon";
 import { CloseButton } from "../../components/CloseButton";
 import { useViewTheme } from "../../themeScope";
 import type { WorldLeafObject, WorldObject } from "../worldObject";
-import { type CodeProject, codeProjects, displayFolder } from "./codeProjects";
+import {
+  type CodeProject,
+  type CodeProjectFound,
+  codeProjectFor,
+  codeProjects,
+  displayFolder,
+} from "./codeProjects";
+import {
+  type CodeOpenRequest,
+  onCodeOpenRequest,
+  takeCodeOpen,
+} from "./codeOpenRequest";
 import {
   type IdeClient,
   type IdeInstance,
@@ -30,6 +41,7 @@ import {
   ReloadedNote,
   useKeptWorkbenches,
   WorkbenchFrames,
+  workbenchPage,
 } from "./keptWorkbenches";
 import { IdeProviderList } from "./IdeProviders";
 import {
@@ -111,6 +123,26 @@ const usable = (provider: IdeProviderStatus) => provider.enabled;
 /** A refusal and the IDE it was for: another IDE chosen clears it. */
 type ProjectRefusal = { provider: IdeProviderId; refusal: IdeRefusal };
 
+/** A project (and file) waiting for its workbench to be ready. */
+type Reveal = {
+  key: string;
+  path?: string;
+  line?: number;
+  /** Whether Code already asked to open the project for it. */
+  opened: boolean;
+};
+
+const REFUSED: Record<
+  Extract<CodeProjectFound, { refused: string }>["refused"],
+  (label: string) => string
+> = {
+  gone: (label) => `Can't show ${label}: it is no longer where World saw it.`,
+  stale: (label) =>
+    `Can't show ${label}: its connection changed or went stale since. Open it again once it's connected.`,
+  "no-folder": (label) =>
+    `Can't open ${label}: no project on its host holds that folder.`,
+};
+
 /**
  * Code: the complete VS Code (or code-server / OpenVSCode Server) of the
  * host a project is on, World's own computer or an SSH host, filling the
@@ -178,6 +210,11 @@ export default function CodeView({
   const [barRef, dockClear] = useBarClearOfDock();
   // The restart note over a workbench World started again, until closed.
   const [restartSeen, setRestartSeen] = useState<string | null>(null);
+  // Open in Code and the navigator (codeOpenRequest.ts): the request Code
+  // took, the file waiting for its workbench, and what came of it.
+  const [wanted, setWanted] = useState<CodeOpenRequest | null>(null);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const [openNote, setOpenNote] = useState<string | null>(null);
 
   const providers = ide.status?.providers ?? [];
   const enabledProviders = providers.filter(usable);
@@ -234,6 +271,98 @@ export default function CodeView({
     writeProjectKey(key);
     setOpenError(null);
   };
+
+  useEffect(() => {
+    const take = () => {
+      const request = takeCodeOpen();
+      if (request) setWanted(request);
+    };
+    take();
+    return onCodeOpenRequest(take);
+  }, []);
+
+  // A request shows its project, on its own connection and generation only.
+  useEffect(() => {
+    if (!wanted || !ide.status) return;
+    setWanted(null);
+    const found = codeProjectFor(projects, wanted);
+    if ("refused" in found) {
+      setReveal(null);
+      setOpenNote(REFUSED[found.refused](wanted.label));
+      return;
+    }
+    setOpenNote(null);
+    choose(found.project.key);
+    setReveal(
+      wanted.path || wanted.open
+        ? {
+            key: found.project.key,
+            ...(wanted.path ? { path: wanted.path } : {}),
+            ...(wanted.line ? { line: wanted.line } : {}),
+            opened: false,
+          }
+        : null,
+    );
+  }, [wanted, ide.status, projects]);
+
+  // The file opens once its workbench is ready: in place when this page has
+  // it loaded (its editors and unsaved edits stay), else after Code opens
+  // the project. No IDE, or one this address can't run, leaves the panel
+  // to explain.
+  const revealProject = reveal && project?.key === reveal.key ? project : null;
+  useEffect(() => {
+    if (!reveal || !revealProject) return;
+    if (!provider || insecure || revealProject.stale) {
+      setReveal(null);
+      return;
+    }
+    if (showingFrame && instance) {
+      setReveal(null);
+      if (!reveal.path) return;
+      const pending = `Opening ${reveal.path.slice(reveal.path.lastIndexOf("/") + 1)}…`;
+      setOpenNote(pending);
+      client
+        .reveal({
+          instanceId: instance.id,
+          connectionId: revealProject.connectionId,
+          generation: revealProject.generation,
+          page: workbenchPage(instance.id),
+          path: reveal.path,
+          ...(reveal.line ? { line: reveal.line } : {}),
+        })
+        .then(
+          (result) =>
+            setOpenNote((current) =>
+              current === pending
+                ? result.ok
+                  ? null
+                  : result.refusal.message
+                : current,
+            ),
+          (cause: unknown) =>
+            setOpenNote(cause instanceof Error ? cause.message : String(cause)),
+        );
+      return;
+    }
+    if (reveal.opened) {
+      // Opening was refused or failed: the panel says why.
+      if (!opening && (refusedOver || instance?.state === "failed"))
+        setReveal(null);
+      return;
+    }
+    if (opening || instance?.state === "starting") return;
+    setReveal({ ...reveal, opened: true });
+    void open(revealProject);
+  }, [
+    reveal,
+    revealProject,
+    provider,
+    insecure,
+    showingFrame,
+    instance,
+    opening,
+    refusedOver,
+  ]);
 
   const open = async (target: CodeProject, using = provider) => {
     if (!using) return;
@@ -336,7 +465,11 @@ export default function CodeView({
             <select
               id={selectId}
               value={project?.key ?? ""}
-              onChange={(event) => choose(event.target.value)}
+              onChange={(event) => {
+                setReveal(null);
+                setOpenNote(null);
+                choose(event.target.value);
+              }}
             >
               {groupByHost(projects).map(([host, entries]) => (
                 <optgroup key={host} label={host}>
@@ -518,7 +651,12 @@ export default function CodeView({
             }
             theme={theme}
           />
-          {showingFrame && restartNote ? (
+          {openNote ? (
+            <p className="code-view-reloaded code-view-open-note" role="status">
+              <span>{openNote}</span>
+              <CloseButton onClick={() => setOpenNote(null)} />
+            </p>
+          ) : showingFrame && restartNote ? (
             <p className="code-view-reloaded" role="status">
               <span>{RESTARTED}</span>
               <CloseButton onClick={() => setRestartSeen(restartNote)} />
