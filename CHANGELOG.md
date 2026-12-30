@@ -7,6 +7,34 @@ are optional because the merged PR history records their source. New entries arr
 fragments under [changes/](changes/README.md) and are added here when a stable release is
 prepared.
 
+## [0.4.2](https://github.com/IvoryHeart/herdr-world/compare/v0.4.1...v0.4.2) (2026-12-30)
+
+### Changes you may notice
+
+- As in 0.4.1, the World service stays reachable from other devices on your network by default. They need your password or sign-in link to get in. To keep World on this computer only, run `herdr-world config set HOST=localhost --restart`.
+- `herdr-world rollback` checks that the previous version can read your data before replacing World. If it can't, nothing changes. Going back to 0.4.0 requires restoring a backup from before the upgrade. You'll lose changes made since that backup.
+
+### Added
+
+- `herdr-world ls --json` lists open questions, oldest first, and shows how many items need you in each room and building.
+
+### Changed
+
+- Town, Board and the CLI show the cost of the models World could price and say when some prices are missing. A `+` after an amount marks a partial total.
+- `herdr-world connections test` skips herdr-core connections unless you name them. Use `herdr-world connections test <id>` to check one.
+
+### Fixed
+
+- The Herdr app's Post office shows a letter for every question and every blocked agent. When World stops answering, the last view stays visible with a **Start World** button.
+- You can reinstall the Herdr app view after removing it and switch back to this computer's World when another computer goes offline.
+- Settings links open the right page at startup. Opening Price settings closes the City expenses card.
+- On phones, the Warehouse stays readable when you open a card. Board controls stay clear of floating buttons.
+- World shows your host names and explains when Herdr stops answering. Reconnect replaces a frozen connection.
+- The Library refreshes when a host reconnects. If Herdr TUI and herdr-core find the same file on that computer, it counts once.
+- Each login shows one set of usage limits.
+- With herdr-core alone, you can ask questions and use `me` to set a colour, pin a card or move a desk. `ask --wait` keeps waiting through a World restart.
+- On Linux, service installation warns when another program holds the port, and stopping World normally no longer looks like a failure.
+
 ## [0.4.1](https://github.com/IvoryHeart/herdr-world/compare/v0.4.0...v0.4.1) (2026-12-29)
 
 ### Changes you may notice

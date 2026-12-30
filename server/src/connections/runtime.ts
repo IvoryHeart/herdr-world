@@ -129,6 +129,11 @@ export function createLegacyConnectionRuntime(args: {
   taskNotificationSource?: TaskNotificationSource;
   onError?: (error: unknown, identity: ConnectionIdentity) => void;
   onTransportExit?: (error: SshTunnelError) => void;
+  /**
+   * The event stream could not be opened again after it closed, or at all:
+   * on this computer that means Herdr's server is gone (#1919).
+   */
+  onTransportLost?: (error: Error) => void;
   /** Shared across connections: local ports are a single machine-wide space. */
   forwards?: SshForwards;
   /** Test seam for deterministic shutdown coverage. */
@@ -192,7 +197,10 @@ export function createLegacyConnectionRuntime(args: {
     shQuote,
   });
   const usage = createRuntimeUsage({
-    folderOptions: () => agentSessionFiles.folderCache?.options(),
+    // Keyed by this connection from the first read, as its harness folders
+    // are, so one login never shows under two folder keys (#1919).
+    folderOptions: () =>
+      agentSessionFiles.folderCache?.options() ?? { hostId: identity.id },
     host: sshUsageHost(config, remotePlatform, runBinaryProcessWithTimeout),
   });
   // These helper groups run Unix shell commands over SSH.
@@ -781,6 +789,7 @@ export function createLegacyConnectionRuntime(args: {
     logger,
     onEvent: args.onEvent,
     resetActivity: () => paneActivity.reset(),
+    onSubscribeError: args.onTransportLost,
   });
 
   let transportStart: Promise<void> | null = null;
@@ -957,8 +966,22 @@ export function createLegacyConnectionRuntime(args: {
     startTransport,
     startBackground,
     stop,
+    /** Whether Herdr still answers on this transport, within a few seconds. */
+    probe: async () => {
+      try {
+        await herdr.call("ping", {}, PROBE_TIMEOUT_MS);
+      } catch (error) {
+        throw new Error(
+          `Herdr did not answer (${error instanceof Error ? error.message : String(error)})`,
+          { cause: error },
+        );
+      }
+    },
   };
 }
+
+/** How long an explicit Reconnect waits for a ready Herdr to answer. */
+const PROBE_TIMEOUT_MS = 3_000;
 
 export type LegacyConnectionRuntime = ReturnType<
   typeof createLegacyConnectionRuntime

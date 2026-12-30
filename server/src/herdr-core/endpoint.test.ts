@@ -144,6 +144,17 @@ describe("remote endpoint over SSH", () => {
     expect(() => remoteCoreEndpointResult(gone.code, gone.stdout)).toThrow(
       "not running on the host",
     );
+    // OpenSSH's own failure reads as the TUI link's reason (#1919).
+    expect(() =>
+      remoteCoreEndpointResult(
+        255,
+        "",
+        "ssh: connect to host box.example port 22: Connection timed out",
+      ),
+    ).toThrow("SSH destination is temporarily unreachable");
+    expect(() => remoteCoreEndpointResult(255, "", "")).toThrow(
+      "reading the remote core.lock failed (255)",
+    );
     const never = await run(remoteCoreEndpointCommand("other", ""), env);
     expect(() => remoteCoreEndpointResult(never.code, never.stdout)).toThrow(
       "no herdr-core has run",

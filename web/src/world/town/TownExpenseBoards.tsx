@@ -21,7 +21,8 @@ import {
   townExpenseHosts,
   townPriceCaveat,
   townHostExpenses,
-  townUsd,
+  townCostText,
+  townShortCost,
   useTownExpensesUsage,
   type TownExpenseTotal,
   type TownCityExpenses,
@@ -91,12 +92,10 @@ function Board({
 }
 
 /** A listed room: its tokens, and its estimate when it has one. */
-const townRoomText = (total: TownExpenseTotal) =>
-  `${formatOfficeUsage(total.tokens)}${
-    total.price === "priced" && total.costUsd !== null
-      ? ` · ${townUsd(total.costUsd)}`
-      : ""
-  }`;
+const townRoomText = (total: TownExpenseTotal) => {
+  const cost = townShortCost(total);
+  return `${formatOfficeUsage(total.tokens)}${cost ? ` · ${cost}` : ""}`;
+};
 
 /** The figures in words, for a folded sign's name. */
 const spokenText = (expenses: TownCityExpenses | TownHostExpenses) =>
@@ -116,9 +115,7 @@ const signText = (expenses: TownCityExpenses | TownHostExpenses) => {
   if (expenses.status !== "ready") return SIGN_WAITING[expenses.status];
   const { total } = expenses;
   if (!total.records) return "none";
-  return total.price === "priced" && total.costUsd !== null
-    ? townUsd(total.costUsd)
-    : `${formatOfficeUsage(total.tokens)} tok`;
+  return townShortCost(total) ?? `${formatOfficeUsage(total.tokens)} tok`;
 };
 
 /**
@@ -230,7 +227,9 @@ export function TownReceptionExpenses({
               <span>
                 {roomLabel(room.workspaceId, room.generation) ?? "closed room"}
               </span>
-              <b>{townRoomText(room.total)}</b>
+              <b title={townCostText(room.total) ?? undefined}>
+                {townRoomText(room.total)}
+              </b>
             </li>
           ))}
           {expenses.moreRooms ? (

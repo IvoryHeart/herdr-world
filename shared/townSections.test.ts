@@ -283,6 +283,65 @@ describe("the Library's, Observatory's and Apartments' sections", () => {
     });
   });
 
+  test("the Library counts every file a machine's runtimes found, a shared one once (#1919)", () => {
+    const file = (path: string) => `/work/${path}`;
+    const counts = new Map([
+      // Agents in different projects on each runtime of one machine.
+      [
+        "tui-b",
+        {
+          generation: 3,
+          as_of: 8,
+          count: 2,
+          names: ["CLAUDE.md", "AGENTS.md"],
+          files: [file("web/CLAUDE.md"), file("web/AGENTS.md")],
+        },
+      ],
+      [
+        "core-b",
+        {
+          generation: 5,
+          as_of: 9,
+          count: 3,
+          names: ["CLAUDE.md", "notes.md"],
+          files: [
+            file("api/CLAUDE.md"),
+            file("api/notes.md"),
+            file("lab/CLAUDE.md"),
+          ],
+        },
+      ],
+    ]);
+    const library = placeSectionsOf(
+      "library",
+      hosts,
+      connections,
+      {},
+      counts,
+    )[1];
+    expect(library).toMatchObject({
+      state: "live",
+      count: 5,
+      as_of: 8,
+      connection_id: "core-b",
+      names: ["CLAUDE.md", "notes.md", "AGENTS.md"],
+    });
+    // A file both runtimes found is one file.
+    const shared = new Map(counts);
+    shared.set("tui-b", {
+      ...counts.get("tui-b")!,
+      count: 3,
+      files: [...counts.get("tui-b")!.files, file("api/CLAUDE.md")],
+    });
+    expect(
+      placeSectionsOf("library", hosts, connections, {}, shared)[1],
+    ).toMatchObject({ count: 5 });
+    // The other places keep the host's first current runtime.
+    expect(
+      placeSectionsOf("observatory", hosts, connections, {}, counts)[1],
+    ).toMatchObject({ count: 2, connection_id: "tui-b" });
+  });
+
   test("a first read under way is reading; one World cannot read is unavailable; needs-you comes with the count", () => {
     const [reading, unavailable, counted] = placeSectionsOf(
       "observatory",

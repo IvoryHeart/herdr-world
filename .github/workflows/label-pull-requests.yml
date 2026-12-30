@@ -1,7 +1,11 @@
 name: Label Pull Requests
 
+# GitHub refuses pull_request_target on public repositories by default, so
+# this runs on pull_request. Same-repository PRs (including Dependabot's) get
+# the write token labelling needs; fork PRs get a read-only token and are
+# skipped, so a maintainer labels them by hand.
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, reopened, ready_for_review, edited]
 
 permissions:
@@ -18,10 +22,11 @@ jobs:
     # author and changed files, so a description-only edit has nothing to do.
     if: >-
       github.event.pull_request.state == 'open' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action != 'edited' || github.event.changes.title || github.event.changes.base)
     runs-on: ubuntu-latest
     steps:
-      # pull_request_target checks out the trusted base branch, never PR code.
+      # The classifier runs from the base branch, never the PR's own code.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}

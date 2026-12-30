@@ -32,6 +32,7 @@ import { renderGroupMarkdown } from "../../../shared/groupMarkdown";
 import type { GroupView } from "../../../shared/groupViews";
 import { readFileSync } from "node:fs";
 import { askQuestionHint } from "../../../shared/askCommands";
+import { systemClock, systemScheduler } from "../service/clock";
 
 /**
  * The agent CLI: `herdr-world board|town|colour|ask|result|spawned-by|whoami|
@@ -56,6 +57,20 @@ export const WORLD_EXIT = {
 
 /** One held `ask get` call; the service holds at most 20 s. */
 const POLL_MS = 20_000;
+/** How soon --wait asks a World that stopped answering again (#1919). */
+const UNREACHABLE_RETRY_MS = 2_000;
+
+/** Time for --wait: elapsed milliseconds and a pause between tries. */
+export type CliWaitTime = {
+  monotonic(): number;
+  pause(ms: number): Promise<void>;
+};
+
+const systemWaitTime: CliWaitTime = {
+  monotonic: () => systemClock.monotonic(),
+  pause: (ms) =>
+    new Promise((resolve) => systemScheduler.schedule(resolve, ms)),
+};
 
 const CODE_EXIT: Record<string, number> = {
   usage: WORLD_EXIT.usage,
@@ -683,6 +698,7 @@ export async function runWorldCommand(
   transport: WorldCliTransport = httpTransport(context),
   isTty = Boolean(process.stdout.isTTY),
   alert: OwnerAlert = herdrAlert(context),
+  time: CliWaitTime = systemWaitTime,
 ): Promise<number> {
   if (wantsHelp(args) && !(word === "ask" && args[0] === "help")) {
     context.log(
@@ -773,35 +789,61 @@ export async function runWorldCommand(
     };
   }
   // --wait: ask again until the owner (or an agent) answers.
+  let waitingFor: string | undefined;
   if (reply.ok && wait && (command === "ask" || command === "ask get")) {
     const id = String((reply.result as { id?: unknown }).id);
-    const started = Date.now();
+    waitingFor = id;
+    const started = time.monotonic();
+    let unreachable = false;
     for (;;) {
-      const left = timeoutMs ? timeoutMs - (Date.now() - started) : POLL_MS;
-      reply = {
-        ...(await transport("ask get", {
-          id,
-          wait_ms: Math.max(0, Math.min(POLL_MS, left)),
-        })),
-        ...outcome,
-      };
-      const answered = Boolean(
-        reply.ok && (reply.result as { answer?: unknown })?.answer,
-      );
-      const closed = reply.result as {
-        withdrawn?: unknown;
-        dismissed?: unknown;
-      };
-      if (!reply.ok || answered || closed?.withdrawn || closed?.dismissed)
-        break;
-      if (timeoutMs && Date.now() - started >= timeoutMs) {
+      const left = timeoutMs
+        ? timeoutMs - (time.monotonic() - started)
+        : POLL_MS;
+      const polled = await transport("ask get", {
+        id,
+        wait_ms: Math.max(0, Math.min(POLL_MS, left)),
+      });
+      // World stopped answering (a restart, say). The question is stored in
+      // World, so keep waiting for its answer rather than failing (#1919).
+      const lost = !polled.ok && polled.code === "unavailable";
+      if (lost && !unreachable)
+        context.error(
+          `${id}: World is not answering (${polled.error ?? "unavailable"}); still waiting for the answer`,
+        );
+      unreachable = lost;
+      if (!lost) {
+        reply = { ...polled, ...outcome };
+        const answered = Boolean(
+          reply.ok && (reply.result as { answer?: unknown })?.answer,
+        );
+        const closed = reply.result as {
+          withdrawn?: unknown;
+          dismissed?: unknown;
+        };
+        if (!reply.ok || answered || closed?.withdrawn || closed?.dismissed)
+          break;
+      }
+      if (timeoutMs && time.monotonic() - started >= timeoutMs) {
         (asJson ? context.log : context.error)(
           asJson
-            ? JSON.stringify({ ...reply, timed_out: true })
+            ? JSON.stringify({
+                ...(lost ? { ...polled, ...outcome } : reply),
+                id,
+                timed_out: true,
+              })
             : `${id}: no answer yet`,
         );
         return WORLD_EXIT.timeout;
       }
+      if (lost)
+        await time.pause(
+          timeoutMs
+            ? Math.min(
+                UNREACHABLE_RETRY_MS,
+                Math.max(0, timeoutMs - (time.monotonic() - started)),
+              )
+            : UNREACHABLE_RETRY_MS,
+        );
     }
   }
   const line =
@@ -820,7 +862,10 @@ export async function runWorldCommand(
       context.error("herdr-world: could not write standard output");
       return EXIT_FAILURE;
     }
-  } else context.error(`herdr-world ${word}: ${reply.error ?? "failed"}`);
+  } else
+    context.error(
+      `herdr-world ${word}: ${reply.error ?? "failed"}${waitingFor ? ` (question ${waitingFor})` : ""}`,
+    );
   if (
     reply.ok &&
     reply.actor?.verified &&

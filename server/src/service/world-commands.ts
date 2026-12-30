@@ -4,6 +4,7 @@ import {
   type PublishedNetworkAccess,
 } from "../../../shared/networkAccess";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
+import { hostNames } from "../connections/hosts";
 import { HostReachPublication } from "../host-access/reach";
 import type { PublishedHostReach } from "../../../shared/hostGrouping";
 import type { PullRequestWatch } from "../world/pull-request-watch";
@@ -140,6 +141,8 @@ export function composeWorldPublication(
     profiles?(): {
       list(): readonly GroupingProfile[];
       coreList(): readonly GroupingProfile[];
+      /** The host catalogue: a host the user named is called by that name. */
+      hosts?: { list(): Parameters<typeof hostNames>[0] };
     };
     /** World's agents, attributed in each reply (world-agent-identity). */
     agents?: Pick<ReturnType<typeof createAgentRecords>, "publish">;
@@ -369,6 +372,7 @@ export function composeWorldPublication(
             {
               connections: profiles().list(),
               core: profiles().coreList(),
+              hostNames: hostNames(profiles().hosts?.list() ?? []),
             },
             (published.ui_settings as { ui?: Record<string, unknown> })?.ui?.[
               RUNTIME_GROUPING_SETTING_KEY

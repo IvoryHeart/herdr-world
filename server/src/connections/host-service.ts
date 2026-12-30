@@ -6,6 +6,7 @@ import {
   type DiscoveredRuntime,
 } from "./host-discovery";
 import {
+  defaultHostLabel,
   hostId,
   migrateHosts,
   runtimeKind,
@@ -180,11 +181,7 @@ export class HostConnectionService {
         host = validateHostProfile({
           ...input,
           id: hostId(target),
-          label:
-            input.label ??
-            (input.type === "local"
-              ? "This computer"
-              : String(input.ssh_destination).slice(0, 80)),
+          label: input.label ?? defaultHostLabel(target),
           auto_connect: input.auto_connect ?? true,
         });
       } catch (error) {

@@ -1,5 +1,5 @@
 import { homedir, networkInterfaces, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { createSecureContext } from "node:tls";
 import { parseArgs } from "node:util";
@@ -362,10 +362,14 @@ export function herdrConfigDir(
   platform: string = process.platform,
   appData: string | null | undefined = process.env.APPDATA,
   homeDir: string = homedir(),
+  env: Record<string, string | undefined> = process.env,
 ): string {
   if (platform === "win32") {
     return join(appData ?? join(homeDir, "AppData", "Roaming"), "herdr");
   }
+  // Herdr keeps its folder under XDG_CONFIG_HOME when that is set (#1919).
+  const xdg = env.XDG_CONFIG_HOME;
+  if (xdg && isAbsolute(xdg)) return join(xdg, "herdr");
   return join(homeDir, ".config", "herdr");
 }
 

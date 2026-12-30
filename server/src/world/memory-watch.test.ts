@@ -84,6 +84,9 @@ test("a new host's shelves are read at once on its own connection, counted and n
     count: 2,
     unavailable: null,
     names: ["deploy notes.md", "runbook.md"],
+    // By path, so a machine's runtimes count a shared file once; never
+    // published (only the section's count and names are).
+    files: ["notes/deploy notes.md", "a/b/runbook.md"],
   });
   // No browser: nothing more is read.
   expect(h.scheduler.delays()).toEqual([]);
@@ -167,6 +170,43 @@ test("a new generation reads again and shows none of the old answer; a gone host
   expect(h.watch.published([]).size).toBe(0);
   h.watch.stop();
   expect(h.scheduler.delays()).toEqual([]);
+});
+
+test("a reconnecting host's cached row is not read; its new generation is read once it is live (#1919)", async () => {
+  // The service refuses a read until the runtime is ready again.
+  let ready = false;
+  const h = library(async () => {
+    if (!ready)
+      throw new Error(
+        "Memory connection is disconnected or its generation changed; refresh it",
+      );
+    return shelves("one.md", "two.md");
+  });
+  h.watch.published([host()]);
+  ready = true;
+  await h.scheduler.fire();
+  // The host drops: World publishes its cached snapshot under the new
+  // generation, stale and with no actions, while it reconnects.
+  ready = false;
+  const cached = {
+    ...host("host-a", 2),
+    stale: true,
+    actionable: false,
+  };
+  h.watch.published([cached]);
+  await h.scheduler.fire();
+  expect(h.reads).toEqual([{ connection_id: "host-a", generation: 1 }]);
+  // Back: the live row of that generation is read at once, without waiting
+  // five minutes or a restart.
+  ready = true;
+  h.watch.published([host("host-a", 2)]);
+  await h.scheduler.fire();
+  expect(h.reads.at(-1)).toEqual({ connection_id: "host-a", generation: 2 });
+  expect(h.watch.published([host("host-a", 2)]).get("host-a")).toMatchObject({
+    generation: 2,
+    count: 2,
+    unavailable: null,
+  });
 });
 
 test("names are bounded per host", async () => {

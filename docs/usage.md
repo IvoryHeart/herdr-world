@@ -336,8 +336,12 @@ city, reception, room/table and Town boards, including compact phone signs.
   progress. **Missing** means World has no current data for that computer.
   The total includes tokens **not tied to an agent** or room and entries
   hidden from the detail list.
-- A null cost stays null: "no price table" when no counted row has a table
-  version, otherwise "some models unpriced".
+- With no priced row the cost stays null: "no price table" when no counted
+  row has a table version, otherwise "some models unpriced". When only some
+  rows are priced, Town, the Board and the usage CLI show the priced rows'
+  dollars with the same note, for example "$7.79 est., some models unpriced".
+  A phone's folded expenses sign and a room's row, with room for a few
+  characters, show "$7.79+"; their label and tooltip say the note in full.
 - After collection, a host with no available or partial source reads "no data", and the city
   board counts such hosts. A readable host with no records reads "none
   recorded". Neither is shown as zero.
@@ -381,8 +385,10 @@ Estimated dollars use one price list, in this order per model:
 
 A model is looked up as recorded, in lower case, without a provider prefix and
 without a trailing release date. Unknown models leave estimated cost null
-while retaining tokens; aggregate estimated cost is null if any included row
-is unpriced, and `unpriced_records` explains the gap. Each row reports the
+while retaining tokens. An aggregate's estimated cost sums its priced rows and
+is null only when none is priced; `unpriced_records` counts the rows it
+leaves out, and every view and the CLI say "some models unpriced" when it is
+not zero. Each row reports the
 price table version it was estimated with; changing prices reprices the
 retained observations. City hall, the usage CLI (`Prices:` line) and Settings
 show the same list and its date.

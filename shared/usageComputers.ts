@@ -52,6 +52,7 @@ export function usageComputers(
     let tokens = 0,
       records = 0,
       cost = 0,
+      priced = false,
       unpriced = false;
     for (const { connection_id: id } of members) {
       const generation = usageGeneration(snapshot, id);
@@ -80,8 +81,12 @@ export function usageComputers(
       }
       records += total.records;
       tokens += total.total_tokens;
-      if (total.estimated_cost_usd === null) unpriced = true;
-      else cost += total.estimated_cost_usd;
+      // A host's estimate covers its priced rows; any unpriced row is said.
+      if (total.unpriced_records > 0) unpriced = true;
+      if (total.estimated_cost_usd !== null) {
+        priced = true;
+        cost += total.estimated_cost_usd;
+      }
     }
     if (!ready && !loading && !missing) return [];
     return [
@@ -90,7 +95,9 @@ export function usageComputers(
         label,
         tokens,
         records,
-        costUsd: records && !unpriced ? cost : null,
+        costUsd: records && priced ? cost : null,
+        /** Some models had no price: the estimate leaves their rows out. */
+        unpriced,
         loading: !records && loading,
         missing: !records && missing && !loading,
         partial: records > 0 && (loading || missing),

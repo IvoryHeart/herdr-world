@@ -1,7 +1,11 @@
 name: Cancel closed PR runs
 
+# GitHub refuses pull_request_target on public repositories by default, so
+# this runs on pull_request. Same-repository PRs (including Dependabot's) get
+# the write token cancelling needs; fork PRs get a read-only token and are
+# skipped. Never checks out or executes PR code.
 on:
-    pull_request_target: # zizmor: ignore[dangerous-triggers]
+    pull_request:
         types: [closed]
 
 permissions:
@@ -10,7 +14,7 @@ permissions:
 jobs:
     cancel-closed:
         name: Cancel closed PR runs
-        # Trusted base workflow only; never checks out or executes PR code.
+        if: github.event.pull_request.head.repo.full_name == github.repository
         runs-on: ubuntu-latest
         steps:
             - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

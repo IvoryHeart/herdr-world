@@ -71,6 +71,7 @@ Example response (synthetic, selected fields; all metric keys are shown):
       "total_tokens": {"value":1700,"coverage":"partial"},
       "reported_cost_usd": {"value":null,"coverage":"unknown"},
       "estimated_cost_usd": {"value":null,"coverage":"unknown"},
+      "unpriced_records": 0,
       "prs_opened": {"value":1,"coverage":"partial"},
       "prs_merged": {"value":1,"coverage":"partial"}
     },
@@ -115,7 +116,13 @@ by the usual CLI envelope, for example
 `window` defaults to `today`; `7d` starts six UTC midnights earlier. `group_by`
 defaults to `day` and accepts `agent`, `project`, `room`, `day`, `run`. All windows are
 half-open, ending at the response observation time. Empty days are explicit
-unknown buckets. `total` includes admitted facts before row clipping.
+unknown buckets. `total` includes admitted facts before row clipping. Its
+tokens and estimated cost come from the usage read's retained summary for the
+requested scope (the city total, or the host, room or pane rollups), computed
+before transport limits clip detail rows, so it agrees with Town's boards; a
+project scope, or a room or pane whose rollup was clipped, counts its detail
+rows. `estimated_cost_usd` sums the priced rows and `unpriced_records` counts
+the rows it leaves out; the CLI then says "some models unpriced".
 
 Filters are `connection_id` plus `connection_generation` together, optional
 `pane_id`, `workspace_id` and `project_id`. Pane/room filters require the

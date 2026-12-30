@@ -13,6 +13,8 @@ import {
   requestArtefactShelf,
   useArtefactShelves,
 } from "../memory/artefactShelfClient";
+import type { TownSection } from "../../../../shared/townSections";
+import { useTownSection } from "./townSections";
 import { useTownPlace } from "./useTownPlace";
 import { memorySummary } from "../memory/memoryModel";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
@@ -40,8 +42,15 @@ export type TownLibraryCounts =
       memory?: false;
     };
 
-/** The sign's counts over the hosts' cached catalogs and shelves. */
-export function townLibraryCounts(): TownLibraryCounts {
+/**
+ * The sign's counts over the hosts' cached catalogs and shelves. Its files
+ * are the ones World counted in the Library's sections, each machine's file
+ * once over all its runtimes (#1919), once World has counted any; the
+ * catalogs stand in until then.
+ */
+export function townLibraryCounts(
+  sections: readonly Pick<TownSection, "count" | "state">[] = [],
+): TownLibraryCounts {
   const hosts = libraryHosts().slice(0, SIGN_HOSTS);
   if (!hosts.length) return { status: "none" };
   let files = 0;
@@ -62,6 +71,14 @@ export function townLibraryCounts(): TownLibraryCounts {
       ready += 1;
     } else if (!state || state.status === "loading") loading = true;
   }
+  // An offline host's last count is not counted, as its catalog is not.
+  const counted = sections.filter(
+    (section) =>
+      section.count !== null &&
+      (section.state === "live" || section.state === "unavailable"),
+  );
+  if (counted.length)
+    files = counted.reduce((sum, section) => sum + section.count!, 0);
   if (ready) return { status: "ready", files, stale, shared, made };
   // Only hosts whose agents have all gone: what they made (#1342).
   if (!hosts.some(hostHasMemory))
@@ -109,7 +126,7 @@ export const TownLibrary = memo(function TownLibrary({
       void requestArtefactShelf(host);
     }
   }, [hostKeys]);
-  const counts = townLibraryCounts();
+  const counts = townLibraryCounts(useTownSection("library").sections);
   // The building opens what its sign does (#1170), while a host serves it.
   useTownPlace("library", counts.status === "none" ? null : openLibrary);
   if (counts.status === "none") return null;
