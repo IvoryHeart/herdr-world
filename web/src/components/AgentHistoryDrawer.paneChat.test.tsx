@@ -92,6 +92,7 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
     );
     initializeLayoutPreferences();
     const { AgentHistoryDrawer } = await import("./AgentHistoryDrawer");
+    const { useSpatialKeys } = await import("../world/spatial/play/keys");
     const { createRoot } = await import("react-dom/client");
     const container = document.createElement("div");
     document.body.append(container);
@@ -226,6 +227,124 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
       expect(yes.getAttribute("aria-current")).toBe("true");
       await click(yes);
       expect(activeKeys.mock.calls).toEqual([["2"], ["1"]]);
+
+      // The World view's map listens on the same page, and first: while the
+      // question waits its keys are the question's, then the map's again.
+      const map = document.createElement("div");
+      document.body.append(map);
+      const mapRoot = createRoot(map);
+      const flown: string[] = [];
+      const actions = (
+        [
+          "stage.island1",
+          "stage.island2",
+          "stage.lens",
+          "town.next",
+          "stage.turnLeft",
+        ] as const
+      ).map((shortcut) => ({
+        id: shortcut,
+        label: shortcut,
+        shortcut,
+        why: null,
+        run: () => void flown.push(shortcut),
+      }));
+      const WorldMap = () => (useSpatialKeys(actions), null);
+      await React.act(async () => root.render(null));
+      await React.act(async () => mapRoot.render(<WorldMap />));
+      const typed = async (...keys: [string, string][]) => {
+        for (const [code, key] of keys) {
+          (document.activeElement as HTMLElement | null)?.blur();
+          expect(document.activeElement).toBe(document.body);
+          await React.act(async () => {
+            document.body.dispatchEvent(
+              new window.KeyboardEvent("keydown", {
+                code,
+                key,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          });
+        }
+      };
+      const mapKeys: [string, string][] = [
+        ["Digit2", "2"],
+        ["KeyL", "l"],
+        ["KeyN", "n"],
+        ["KeyQ", "q"],
+      ];
+      const asking = (typing: boolean) =>
+        React.act(async () => {
+          root.render(
+            <AgentHistoryDrawer
+              pane={{ ...pane, agent_status: "blocked", status: "blocked" }}
+              open
+              embedded
+              paneChat={{
+                prompt: typing
+                  ? {
+                      lines: ["Your answer?"],
+                      options: [
+                        {
+                          key: "1",
+                          label: "Type something.",
+                          input: "",
+                          freeText: true,
+                          cursor: true,
+                        },
+                      ],
+                    }
+                  : prompt,
+                active: true,
+                onKeys: activeKeys,
+                onShowTerminal,
+              }}
+              onOpenChange={() => {}}
+            />,
+          );
+        });
+      await asking(false);
+      activeKeys.mockClear();
+      await typed(...mapKeys);
+      expect(activeKeys.mock.calls).toEqual([["2"], ["\x1b[C"]]);
+      expect(flown).toEqual([]);
+      // Its terminal parked out of sight, as when another view shows: the
+      // chat stays mounted and active, but no key reaches a question nobody
+      // sees, and the map has its keys. Shown again, it takes them again.
+      const rule = /\.world-terminal-parking \{[^}]*\}/.exec(
+        await Bun.file(
+          new URL("../world/world-stage.css", import.meta.url),
+        ).text(),
+      )![0];
+      const style = document.createElement("style");
+      style.textContent = rule;
+      const parking = document.createElement("div");
+      parking.className = "world-terminal-parking";
+      document.body.append(style, parking);
+      parking.append(container);
+      activeKeys.mockClear();
+      expect(container.querySelector(".agent-chat-prompt")).not.toBeNull();
+      // Enter, which the map leaves alone, would confirm the choice.
+      await typed(["Enter", "Enter"], ["Digit1", "1"], ...mapKeys);
+      expect(activeKeys.mock.calls).toEqual([]);
+      expect(flown.splice(0)).toEqual(actions.map((action) => action.id));
+      document.body.append(container);
+      await typed(["Enter", "Enter"], ["Digit1", "1"], ...mapKeys);
+      expect(activeKeys.mock.calls).toEqual([["\r"], ["1"], ["2"], ["\x1b[C"]]);
+      expect(flown).toEqual([]);
+      parking.remove();
+      style.remove();
+      // A question that wants words takes a letter to its message box.
+      await asking(true);
+      await typed(["KeyN", "n"]);
+      expect(document.activeElement).toBe(container.querySelector("textarea"));
+      expect(flown).toEqual([]);
+      await render("idle");
+      await typed(["Digit1", "1"], ...mapKeys);
+      expect(flown).toEqual(actions.map((action) => action.id));
+      await React.act(async () => mapRoot.unmount());
+      map.remove();
 
       // An active pane's free-text question must focus its own box, even
       // when another pane's composer appears first in the document.

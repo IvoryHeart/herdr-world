@@ -5,6 +5,11 @@ import { shortcutMatches } from "../shortcutPreferences";
 const KEYBOARD_OWNERS =
   '.modal-backdrop, .command-popover, .context-menu, .pane-jump-backdrop, .shortcut-modal, [role="menu"]';
 
+/** Whether a dialog, menu or the pane switcher is open and owns the keys. */
+export function keyboardIsOwned(): boolean {
+  return document.querySelector(KEYBOARD_OWNERS) !== null;
+}
+
 /**
  * Whether a key aimed at `target` stays with it: a terminal (Ctrl+F is a
  * shell key), a text field or Chat composer ("/" starts slash commands), or
@@ -28,7 +33,7 @@ export function viewSearchShortcutApplies(event: KeyboardEvent): boolean {
     return false;
   if (!shortcutMatches(event, "view.search")) return false;
   if (keyBelongsToTarget(event.target)) return false;
-  return !document.querySelector(KEYBOARD_OWNERS);
+  return !keyboardIsOwned();
 }
 
 const takenBySearch = new WeakSet<Event>();

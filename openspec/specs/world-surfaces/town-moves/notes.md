@@ -17,7 +17,7 @@
 - `web/src/world/officeRoomActions.test.ts`
 - `web/src/world/spatial/move/` (shared by Town and the World view): `townMoveActions.tsx` (desk, agent and team moves, the chooser and the room-closing confirmation), `townMoveMenu.ts`, `townTeamActions.ts`, `townRuntimeMove.ts`, `townMoveEligibility.ts`, `TownChooser.tsx`, `TownToasts.tsx`, `townMoves.ts` (`requestPlacement` reads a published `placement` command as a move outcome)
 - `web/src/world/town/townRoomPlaceActions.ts` (Town's room placement within a building, Tidy and Undo)
-- `web/src/world/isles/useIslesMoves.tsx` (the World view's move state), `web/src/world/isles/IslesLayer.tsx` (peek Move), `web/src/world/isles/IslesOverlay.tsx` (M in the list)
+- `web/src/world/isles/useIslesMoves.tsx` (the World view's move state), `web/src/world/isles/IslesPeekPanel.tsx` (peek Move), `web/src/world/isles/IslesOverlay.tsx` (M in the list)
 - `web/src/world/worldCommands.ts` (`placeThroughWorld`)
 - `web/src/world/board/boardPaneMove.ts`
 - `server/src/service/world-moves.ts`

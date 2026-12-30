@@ -7,6 +7,7 @@ import {
   ISLES_TOWN_HALL,
   type IslesFootprint,
 } from "../spatial/islands";
+import { shownAt, shownBox } from "../spatial/play/shownAt";
 import type { IslesCameraPose } from "./islesCamera";
 import { civicBuilding } from "./islesGeometry";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
@@ -92,6 +93,15 @@ export function islesFootprintBox(
   );
 }
 
+/** A building's box (the layout's) where it is drawn. */
+export function drawnBox({ min, max }: Box3) {
+  const at = shownBox({ x0: min.x, z0: min.z, x1: max.x, z1: max.z });
+  return new Box3(
+    new Vector3(at.x0, min.y, at.z0),
+    new Vector3(at.x1, max.y, at.z1),
+  );
+}
+
 /** Points on the open place's floor (and its middle), in world metres. */
 function floorPoints(open: IslesInPlaceDrawing) {
   const { at, size } = open;
@@ -143,16 +153,18 @@ function upperPoints(open: IslesInPlaceDrawing) {
 /**
  * The keys of the plots on `home` that cover the open place from `pose`:
  * any whose box a sight line from the camera to the place's floor crosses.
- * Empty when no place is open.
+ * Empty when no place is open. Judged where both are drawn, as the camera
+ * sees them.
  *
  * @internal exported for islesCutaway.test.ts.
  */
 export function islesCutaway(
   home: IslandLayout | undefined,
-  open: IslesInPlaceDrawing | null,
+  place: IslesInPlaceDrawing | null,
   pose: IslesCameraPose,
 ): string[] {
-  if (!home || !open) return [];
+  if (!home || !place) return [];
+  const open = { ...place, at: shownAt(place.at) };
   const from = islesEye(pose);
   const sight = (to: Vector3) => {
     const direction = to.clone().sub(from);
@@ -175,12 +187,13 @@ export function islesCutaway(
   for (const plot of home.plots) {
     // The Town centre is a plaza, ground that never covers anything.
     if (plot.key === open.key || plot.key === "town-centre") continue;
-    if (covers(islesPlotBox(home, plot), plot.kind !== "civic"))
+    if (covers(drawnBox(islesPlotBox(home, plot)), plot.kind !== "civic"))
       cut.push(plot.key);
   }
   // The town's scenery: the Town hall and the bus depot.
   for (const [key, footprint, top] of ISLES_SCENERY)
-    if (covers(islesFootprintBox(home, footprint, top))) cut.push(key);
+    if (covers(drawnBox(islesFootprintBox(home, footprint, top))))
+      cut.push(key);
   return cut.sort();
 }
 
