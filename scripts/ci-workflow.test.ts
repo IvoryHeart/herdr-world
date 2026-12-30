@@ -265,15 +265,20 @@ test("new PR code and closure cancel obsolete work while metadata retains active
   const cancellation = Bun.YAML.parse(
     readFileSync(".github/workflows/cancel-closed.yml", "utf8"),
   ) as {
-    on: { pull_request_target: { types: string[] } };
+    on: { pull_request: { types: string[] } };
     permissions: Record<string, string>;
     jobs: Record<string, WorkflowJob>;
   };
+  // pull_request_target is refused on public repositories by default.
   expect(cancellation.on).toEqual({
-    pull_request_target: { types: ["closed"] },
+    pull_request: { types: ["closed"] },
   });
   expect(cancellation.permissions).toEqual({ actions: "write" });
   const closed = cancellation.jobs["cancel-closed"]!;
+  // Fork PRs get a read-only token, which cannot cancel runs.
+  expect(closed.if).toBe(
+    "github.event.pull_request.head.repo.full_name == github.repository",
+  );
   expect(closed.steps).toHaveLength(1);
   expect(closed.steps[0]!.uses).toStartWith("actions/github-script@");
   const script = (closed.steps[0]!.with as unknown as { script: string })
@@ -692,12 +697,13 @@ test("release-note labels skip closed PRs and description-only edits", async () 
       new URL("../.github/workflows/label-pull-requests.yml", import.meta.url),
     ).text(),
   ) as {
-    on: { pull_request_target: { types: string[] } };
+    on: { pull_request: { types: string[] } };
     jobs: Record<string, WorkflowJob>;
   };
-  expect(label.on.pull_request_target.types).toContain("edited");
+  expect(label.on.pull_request.types).toContain("edited");
+  // Fork PRs get a read-only token, which cannot label.
   expect(label.jobs.label.if).toBe(
-    "github.event.pull_request.state == 'open' && (github.event.action != 'edited' || github.event.changes.title || github.event.changes.base)",
+    "github.event.pull_request.state == 'open' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'edited' || github.event.changes.title || github.event.changes.base)",
   );
   // The classifier reads no description, so skipping body edits loses nothing.
   const classify = label.jobs.label.steps.find(

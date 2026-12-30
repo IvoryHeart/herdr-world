@@ -21,6 +21,7 @@ const staticCommands = [
   "check:dead",
   "check:world-reads",
   "check:harness-names",
+  "check:workflows",
   "check:size",
   "check:test-waits",
   "check:test-budgets",
