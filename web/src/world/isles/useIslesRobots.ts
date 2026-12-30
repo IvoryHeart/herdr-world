@@ -7,6 +7,7 @@ import {
   type Checker,
   type Machine,
   machineAlert,
+  type MachinePose,
   MachineTrips,
   machineWords,
   pullRequestChecker,
@@ -121,6 +122,19 @@ export function islesTickWay(
   return here && { path: here, ms: 0, stop: 0 };
 }
 
+/**
+ * @internal Exported for its test. Where a tick is named and pressed: where
+ * its failed run stopped it, else at home, also while it is out, so its label
+ * never covers the cup at its handler's door.
+ */
+export function islesTickRest(
+  path: Parameters<typeof islesRobotStand>[0],
+  pose: MachinePose,
+): Pick<IslesTick, "at" | "out"> {
+  const out = !pose.stopped && (pose.share > 0 || pose.heading !== "still");
+  return { at: islesRobotStand(path, out ? { ...pose, share: 0 } : pose), out };
+}
+
 /** The preview scene's tick and looks, or null on every other page. */
 function usePreview() {
   const [preview, setPreview] = useState<IslesRobotsPreview | null>(null);
@@ -229,13 +243,11 @@ export function useIslesRobots(
         lamp: machine.state === "late" ? "pending" : "idle",
         way: { path, pose },
       });
-      const here = pose(clock.monotonic());
       ticks.push({
         key,
         machine,
         island: islandOf.get(machine.room) ?? "",
-        at: islesRobotStand(path, here),
-        out: here.heading !== "still",
+        ...islesTickRest(path, pose(clock.monotonic())),
         words: machineWords(machine, clock.now()),
         alert: machineAlert(machine, clock.now()),
       });

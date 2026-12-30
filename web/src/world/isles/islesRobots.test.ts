@@ -19,7 +19,7 @@ import {
 } from "./islesRobots";
 import { islesYard } from "./islesYard";
 import { islesWalkGraph } from "./islesWalk";
-import { islesCheckers, islesTickWay } from "./useIslesRobots";
+import { islesCheckers, islesTickRest, islesTickWay } from "./useIslesRobots";
 
 /*
  * What is drawn for a robot: one instance in its look, its lamp in its
@@ -257,4 +257,22 @@ test("a tick's way runs from beside its door to its handler's doorstep", () => {
   for (const handler of ["a", null, "gone"])
     expect(islesTickWay(layout, graph, "a", handler)).toMatchObject({ ms: 0 });
   expect(islesTickWay(layout, graph, "gone", "b")).toBeNull();
+});
+
+test("a tick is named at home while it is out, and where a failed run stopped it", () => {
+  const home = islesTickRest(PATH, pose());
+  expect(home).toMatchObject({ at: { x: 0, z: 0 }, out: false });
+  // On its way, at its handler's door, and coming back.
+  for (const away of [
+    pose({ share: 0.4, heading: "out" }),
+    pose({ share: 1 }),
+    pose({ share: 0.4, heading: "back" }),
+  ]) {
+    const rest = islesTickRest(PATH, away);
+    expect(rest.out).toBe(true);
+    expect([rest.at.x, rest.at.z]).toEqual([home.at.x, home.at.z]);
+  }
+  const stopped = islesTickRest(PATH, pose({ share: 0.5, stopped: true }));
+  expect(stopped.out).toBe(false);
+  expect(stopped.at.x).toBeGreaterThan(1);
 });
