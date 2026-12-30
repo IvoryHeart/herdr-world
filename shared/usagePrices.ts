@@ -14,6 +14,12 @@
  * never what a subscriber pays, and never added to a cost a harness reported.
  */
 
+/**
+ * An estimate that leaves some rows out: their models have no price. Town,
+ * Board and the usage CLI add it to the priced rows' dollars (#1918).
+ */
+export const USAGE_UNPRICED_NOTE = "some models unpriced";
+
 /** USD per million tokens for the four disjoint token categories. */
 export type UsageRates = {
   input: number;

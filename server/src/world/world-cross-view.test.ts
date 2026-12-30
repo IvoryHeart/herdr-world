@@ -7220,6 +7220,120 @@ test("one harness look: Apartments, the Observatory closed and open, the lens an
   );
 });
 
+// Partly priced usage (#1918): one model missing from the price list leaves
+// the priced dollars standing, marked "some models unpriced". Town's city
+// and host boards and `herdr-world usage` read the one usage read and say
+// the same dollars with the same note; none of them hides the dollars or
+// prints them as the whole. The Board's host line is the host board's text
+// (boardTotalText, asserted in web/src/world/town/townExpenses.test.ts).
+test("partly priced usage: Town's boards and the CLI's usage say the same priced dollars and that some models are unpriced", async () => {
+  const { usageFixture } = await import(
+    "../../../web/src/world/testing/usageFixture"
+  );
+  const { townCityExpenses, townHostExpenses, townCostText, townUsd } =
+    await import("../../../web/src/world/town/townExpenses");
+  const { USAGE_UNPRICED_NOTE } = await import("../../../shared/usagePrices");
+  const { WorldUsageAnalyticsService } = await import("../usage/analytics");
+  const { UsageActivity } = await import("../usage/activity");
+  const world = service(twoMachines);
+  const reply = (await world.reply()) as WorldSnapshotResult;
+  const usage = usageFixture({
+    rows: [
+      { connection: "tui", workspace: "alpha", input: 10_000 },
+      {
+        connection: "tui",
+        workspace: "alpha",
+        model: "example-unlisted",
+        input: 10_000,
+      },
+    ],
+    sources: [{ connection: "tui", state: "available" }],
+  });
+  const now = usage.observed_at;
+  const priced = usage.entities.find(
+    (entity) => entity.estimated_cost_usd !== null,
+  )!.estimated_cost_usd!;
+  expect(priced).toBeGreaterThan(0);
+  const tokens = usage.total.total_tokens;
+  // The whole read, and one whose detail rows the transport clipped: the
+  // priced row is gone, the retained summary still counts it.
+  const clipped = {
+    ...usage,
+    entities: usage.entities.filter((e) => e.estimated_cost_usd === null),
+    details_truncated: true,
+  };
+  for (const read of [usage, clipped]) {
+    const analytics = new WorldUsageAnalyticsService({
+      usage: async () => read,
+      topology: async () => reply,
+      sources: async () => ({
+        observedAt: now,
+        refreshing: false,
+        sources: [],
+        links: [],
+        actions: [],
+        items: [],
+      }),
+      activity: new UsageActivity(),
+      project: async () => null,
+      current: () => true,
+    });
+    // `herdr-world usage`, for the city and for the host Town's board shows.
+    for (const args of [
+      [],
+      [
+        "--connection",
+        "tui",
+        "--generation",
+        String(
+          read.rollups.find((r) => r.level === "host")!.connection_generation,
+        ),
+      ],
+    ]) {
+      const out: string[] = [];
+      await runWorldCommand(
+        "usage",
+        args,
+        {
+          version: "0.0.0-test",
+          runtime: { env: {} },
+          log: (line: string) => out.push(line),
+          error: (line: string) => out.push(line),
+        } as unknown as CliContext,
+        async (_command, params) => ({
+          ok: true,
+          result: await analytics.get(params as Record<string, unknown>),
+        }),
+        true,
+      );
+      const total = out
+        .join("\n")
+        .split("\n")
+        .find((line) => line.startsWith("Total: "));
+      const cli = /tokens (\d+), estimated USD ([\d.]+) \(([^)]+)\)/.exec(
+        total ?? "",
+      );
+      if (!cli)
+        throw new Error(`no partly priced CLI total in ${out.join("\n")}`);
+      expect(Number(cli[1])).toBe(tokens);
+      expect(Number(cli[2])).toBeCloseTo(priced, 4);
+      expect(cli[3]).toBe(USAGE_UNPRICED_NOTE);
+      expect(townUsd(Number(cli[2]))).toBe(townUsd(priced));
+    }
+
+    const state = { status: "ready", snapshot: read, receivedAt: now } as const;
+    const city = townCityExpenses(state);
+    const host = townHostExpenses(state, "tui");
+    if (city.status !== "ready" || host.status !== "ready")
+      throw new Error("expected Town's figures");
+    const want = `${townUsd(priced)} est., ${USAGE_UNPRICED_NOTE}`;
+    expect(city.total.tokens).toBe(tokens);
+    expect(host.total.tokens).toBe(tokens);
+    expect(townCostText(city.total)).toBe(want);
+    expect(townCostText(host.total)).toBe(want);
+  }
+});
+
 // The Observatory's at-work count (#1691): World counts each harness's
 // agents at work once, from the status it publishes (shared/agentStatus.ts
 // `publishedAtWork`). The closed Observatory's lights, its open limit boards

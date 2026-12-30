@@ -4,7 +4,13 @@
   position: absolute;
   left: max(12px, env(safe-area-inset-left, 0px));
   right: max(12px, env(safe-area-inset-right, 0px));
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  /* BoardControls.tsx lifts the row above floating controls it can't fit
+     beside (the bin's dock, the phone's Zen corner). */
+  bottom: calc(
+    env(safe-area-inset-bottom, 0px) +
+    12px +
+    var(--board-controls-lift, 0px)
+  );
   display: flex;
   justify-content: flex-end;
   pointer-events: none;

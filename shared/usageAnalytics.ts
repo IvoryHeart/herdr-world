@@ -38,6 +38,12 @@ export type UsageAnalyticsMetrics = {
   total_tokens: UsageMetric;
   reported_cost_usd: UsageMetric;
   estimated_cost_usd: UsageMetric;
+  /**
+   * Usage rows whose model has no price: `estimated_cost_usd` covers the
+   * priced rows only, and every reader says "some models unpriced" (#1918).
+   * Absent from older services.
+   */
+  unpriced_records?: number;
   prs_opened: UsageMetric;
   prs_merged: UsageMetric;
 };

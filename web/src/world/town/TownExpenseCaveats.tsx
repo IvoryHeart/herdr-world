@@ -1,5 +1,5 @@
 import { Info } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Popover,
   PopoverContent,
@@ -22,6 +22,12 @@ export function TownExpenseCaveats({
   action?: { label: string; run: () => void };
 }) {
   const [mode, setMode] = useState<"preview" | "pinned" | null>(null);
+  // The action leads elsewhere: focus coming back to the trigger as the card
+  // closes must not reopen it as a preview over that place (#1918).
+  const leaving = useRef(false);
+  useEffect(() => {
+    if (mode === null) leaving.current = false;
+  }, [mode]);
   if (!caveats.length && !hosts.length) return null;
   const line = hosts.length
     ? caveats
@@ -53,6 +59,7 @@ export function TownExpenseCaveats({
           }}
           onPointerLeave={leave}
           onFocus={(event) => {
+            if (leaving.current) return;
             if (event.currentTarget.matches(":focus-visible")) preview();
           }}
           onBlur={leave}
@@ -92,7 +99,13 @@ export function TownExpenseCaveats({
           <button
             type="button"
             className="town-expenses-action"
-            onClick={action.run}
+            // The card stands above dialogs (z-index), so it closes before
+            // the place it opens, such as Settings, appears (#1918).
+            onClick={() => {
+              leaving.current = true;
+              setMode(null);
+              action.run();
+            }}
           >
             {action.label}
           </button>
