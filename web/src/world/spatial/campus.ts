@@ -60,11 +60,17 @@ const centred = (zones: CampusZone[], w: number, d: number): Campus => ({
 });
 
 /** A school: its library, laboratory and lecture hall side by side. */
-const SCHOOL = { w: 7.6, d: 3.4 };
+const SCHOOL = { w: 7.6, d: 3 };
 /** One agent's place in the hiring hall, its tag over it. */
 const PLACE = { w: 1.9, d: 2.35 };
-/** Gardens between the schools, and before the hall. */
-const GARDEN = { x: 2, z: 1.45 };
+/**
+ * Gardens between the schools, and before the hall. A desktop's schools are
+ * named at their gates, so the hall's garden also clears its agents' cards.
+ */
+const GARDEN = {
+  desk: { x: 2, z: 1.1, hall: 1.5 },
+  phone: { x: 2, z: 1.45, hall: 1.45 },
+};
 
 export type UniversityPlan = Campus & {
   /** Each place in the hall, a row at a time, from the campus's middle. */
@@ -85,7 +91,8 @@ export function universityCampus(
     : schools.length > 4
       ? 3
       : Math.max(1, Math.min(2, schools.length));
-  const court = wrapped(schools, columns, SCHOOL, GARDEN);
+  const garden = phone ? GARDEN.phone : GARDEN.desk;
+  const court = wrapped(schools, columns, SCHOOL, garden);
   const widest = Math.max(court.w, SCHOOL.w);
   const row = Math.max(1, Math.floor((widest - 0.4) / PLACE.w));
   const rows = Math.max(1, Math.ceil(places / row));
@@ -94,7 +101,7 @@ export function universityCampus(
     w: Math.max(SCHOOL.w, across * PLACE.w + 0.4),
     d: rows * PLACE.d + 0.5,
   };
-  const front = court.d ? court.d + GARDEN.z : 0;
+  const front = court.d ? court.d + garden.hall : 0;
   const d = front + hall.d;
   return {
     ...centred(

@@ -159,7 +159,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
         for (const listener of listeners) listener();
       },
       project(x: number, y: number, z: number) {
-        if (!frame) return { x: 0, y: 0, front: false };
+        if (!frame) return { x: 0, y: 0, front: false, metre: 1 };
         const turn = frame.turn ?? 0;
         const pitch = frame.pitch ?? 0;
         const across =
@@ -172,6 +172,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
           x: W / 2 + across * scale,
           y: H / 2 - up * scale,
           front: true,
+          metre: scale,
         };
       },
     };
