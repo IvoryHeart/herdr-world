@@ -124,6 +124,8 @@ export function useAppShellState(ctx: AppShellStateScope) {
     onTerminalPopOut,
     inspectorContext = null,
     topbarHidden = false,
+    tabBarHidden = false,
+    navigatorFold = null,
     zenScope,
     zenDefault = false,
     zenOnMobile = false,
@@ -301,8 +303,20 @@ export function useAppShellState(ctx: AppShellStateScope) {
   useEffect(() => {
     if (mobile) setShortcutCheatSheetOpen(false);
   }, [mobile]);
-  const [sidebarHidden, setSidebarHidden] = useState(() =>
+  const [ownSidebarHidden, setOwnSidebarHidden] = useState(() =>
     loadZenMode(zenKey, zenDefault),
+  );
+  // A view that keeps its own navigator fold (Code) is shown and told.
+  const navigatorFoldRef = useRef(navigatorFold);
+  navigatorFoldRef.current = navigatorFold;
+  const sidebarHidden = navigatorFold ? navigatorFold.hidden : ownSidebarHidden;
+  const setSidebarHidden = useCallback(
+    (next: boolean | ((hidden: boolean) => boolean)) => {
+      const fold = navigatorFoldRef.current;
+      if (!fold) return setOwnSidebarHidden(next);
+      fold.onChange(typeof next === "function" ? next(fold.hidden) : next);
+    },
+    [],
   );
   // What the sidebar was doing before Zen hid it, restored when Zen ends.
   const sidebarBeforeZenRef = useRef(false);
@@ -626,11 +640,11 @@ export function useAppShellState(ctx: AppShellStateScope) {
   const applyZenMode = useCallback(
     (next: boolean) => {
       if (next === zenMode) return;
-      if (next) sidebarBeforeZenRef.current = sidebarHidden;
-      setSidebarHidden(next ? true : sidebarBeforeZenRef.current);
+      if (next) sidebarBeforeZenRef.current = ownSidebarHidden;
+      setOwnSidebarHidden(next ? true : sidebarBeforeZenRef.current);
       setZenMode(next);
     },
-    [sidebarHidden, zenMode],
+    [ownSidebarHidden, zenMode],
   );
   // Only a choice the user makes is stored, so a scope's default stays a
   // default until someone picks otherwise.
@@ -677,6 +691,7 @@ export function useAppShellState(ctx: AppShellStateScope) {
     onTerminalPopOut,
     inspectorContext,
     topbarHidden,
+    tabBarHidden,
     zenOnMobile,
     zenOnMobileList,
     renderZenControl,

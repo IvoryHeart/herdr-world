@@ -10,6 +10,7 @@ export const CODE_HELP: readonly HelpEntry[] = [
       "Choose Code beside the views; on a phone, in the views menu.",
       "Pick a project in the bar at the top.",
       "Press Open (enable an IDE the first time), or Try again if it stopped.",
+      "To open a file there, press Open in Code on it in Files or Changes; a room's menu and an agent's window ⋯ open their project.",
     ],
     place: "code",
     where: "Code, the project picker at the left of its top bar",

@@ -1,3 +1,5 @@
+import type { WorldObjectNode } from "../worldObject";
+
 /**
  * What the Code view should show next: a project (a room or agent chosen
  * while Code is in front) or a file in it at a line (Open in Code, and
@@ -43,4 +45,21 @@ export function takeCodeOpen() {
 export function onCodeOpenRequest(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/** The Code request for a room or agent World published. */
+export function codeOpenOf(node: WorldObjectNode): CodeOpenRequest {
+  return {
+    connectionId: node.connectionId,
+    generation: node.generation,
+    label: node.label,
+    ...(node.kind === "space" ? { workspaceId: node.nativeId } : {}),
+    ...(node.kind === "agent" || node.kind === "terminal"
+      ? {
+          label: node.name,
+          workspaceId: node.workspaceId,
+          paneId: node.nativeId,
+        }
+      : {}),
+  };
 }

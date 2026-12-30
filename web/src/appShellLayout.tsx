@@ -88,6 +88,7 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
     renderZenControl,
     hasWorkspaceSurface,
     spacesSurfaceShown,
+    tabBarHidden,
     focusExplicitTab,
     s,
     mobile,
@@ -660,7 +661,7 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
           >
             {spacesSurfaceShown ? (
               spacesSurface!.tabs
-            ) : (
+            ) : tabBarHidden ? null : (
               <TabBar
                 key={`${hasWorkspaceSurface && workspaceSurfaceContext ? JSON.stringify(workspaceSurfaceContext) : resourceUiKey}:tabs`}
                 mobile={mobile}

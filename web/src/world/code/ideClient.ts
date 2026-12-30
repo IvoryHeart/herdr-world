@@ -117,7 +117,7 @@ export type IdeOpenRequest = {
   folder: string;
 };
 
-/** Open a file in the workbench one Code frame of this page shows. */
+/** Open a file in the workbench one Code frame of this page shows. @internal */
 export type IdeRevealRequest = {
   instanceId: string;
   connectionId: string;
@@ -129,7 +129,7 @@ export type IdeRevealRequest = {
   line?: number;
 };
 
-export type IdeRevealRefusal = {
+type IdeRevealRefusal = {
   code:
     | "stale"
     | "unknown-connection"
@@ -142,6 +142,7 @@ export type IdeRevealRefusal = {
   message: string;
 };
 
+/** @internal */
 export type IdeRevealResult =
   { ok: true } | { ok: false; refusal: IdeRevealRefusal };
 
@@ -323,7 +324,7 @@ const REVEAL_REFUSALS = new Set<string>([
   "failed",
 ]);
 
-export function parseIdeRevealResult(value: unknown): IdeRevealResult {
+function parseIdeRevealResult(value: unknown): IdeRevealResult {
   if (record(value) && value.ok === true) return { ok: true };
   const refusal =
     record(value) && record(value.refusal) ? value.refusal : undefined;

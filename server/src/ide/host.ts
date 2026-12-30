@@ -420,7 +420,7 @@ export function hostStopScript(
   ].join("\n");
 }
 
-/** The page mark a Code page gives its workbench's extension host. */
+/** The page mark a Code page gives its workbench's extension host. @internal */
 export const IDE_PAGE_ENV = "HERDR_WORLD_IDE_PAGE";
 
 /** A page mark: random, URL- and shell-safe. */

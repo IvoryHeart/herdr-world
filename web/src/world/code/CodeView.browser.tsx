@@ -344,7 +344,7 @@ async function run() {
     "the first live project on this computer is chosen",
   );
 
-  // The rail starts folded on a window narrower than 1100 px.
+  // The rail starts folded on a window narrower than 1600 px.
   const toggle = button("Agents and terminals")!;
   check(
     Boolean(toggle) &&

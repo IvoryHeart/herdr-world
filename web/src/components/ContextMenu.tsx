@@ -88,6 +88,7 @@ export function ContextMenu({
   pinnedWorkspaceKeys,
   onPinnedChange,
   onBrowseFiles,
+  onOpenInCode,
   onReviewChanges,
   onClose,
   workspaces: hostWorkspaces,
@@ -97,6 +98,7 @@ export function ContextMenu({
   pinnedWorkspaceKeys: ReadonlySet<string>;
   onPinnedChange: (workspace: Workspace, pinned: boolean) => void;
   onBrowseFiles?: (workspace: Workspace) => void;
+  onOpenInCode?: (workspace: Workspace) => void;
   onReviewChanges?: (workspace: Workspace) => void;
   onClose: () => void;
   /**
@@ -329,6 +331,11 @@ export function ContextMenu({
       action: () => onReviewChanges?.(w),
     },
   ];
+  if (onOpenInCode)
+    inspectItems.push({
+      label: "Open in Code",
+      action: () => onOpenInCode(w),
+    });
   const review = workspacePullRequest(reviewStatus);
   if (review) {
     inspectItems.push({

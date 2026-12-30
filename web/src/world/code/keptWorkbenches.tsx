@@ -63,7 +63,7 @@ export function workbenchPage(instanceId: string) {
 }
 
 /** The workbench URL with this page's mark (VS Code's `payload` parameter). */
-export function workbenchSrc(entry: Pick<IdeInstance, "id" | "url">) {
+function workbenchSrc(entry: Pick<IdeInstance, "id" | "url">) {
   const environment = JSON.stringify({
     HERDR_WORLD_IDE_PAGE: workbenchPage(entry.id),
   });

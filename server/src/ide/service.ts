@@ -7,10 +7,10 @@ import {
   IdeInstances,
   type IdeInstanceView,
   IdeLimitError,
-  type IdeRevealResult,
   IdeStaleError,
   type IdeStopResult,
 } from "./instances";
+import type { IdeRevealResult } from "./instance-types";
 import {
   detectIdeProvider,
   IDE_PROVIDER_IDS,

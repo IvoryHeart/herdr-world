@@ -140,6 +140,7 @@ export function WorkspaceTree({
   observedTopology,
   onSelect,
   onBrowseFiles,
+  onOpenInCode,
   onReviewChanges,
   onSelectAgent,
   onBrowseFilesForAgent,
@@ -157,6 +158,8 @@ export function WorkspaceTree({
   observedTopology?: { workspaces: Workspace[]; tabs: Tab[]; panes: Pane[] };
   onSelect?: (workspace: Workspace) => void;
   onBrowseFiles?: (workspace: Workspace) => void;
+  /** Show the room's project in the Code view. */
+  onOpenInCode?: (workspace: Workspace) => void;
   onReviewChanges?: (workspace: Workspace) => void;
   onSelectAgent?: (pane: Pane) => void;
   onBrowseFilesForAgent?: (pane: Pane) => void;
@@ -908,6 +911,7 @@ export function WorkspaceTree({
         onPinnedChange={updatePinnedWorkspace}
         onBrowseFiles={onBrowseFiles}
         onReviewChanges={onReviewChanges}
+        onOpenInCode={onOpenInCode}
         onClose={() => setMenu(null)}
       />
       <AgentContextMenu
