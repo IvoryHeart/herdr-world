@@ -30,6 +30,13 @@ describe("runCli", () => {
     expect(await runCli(["--help"], cli.context)).toBeNull();
   });
 
+  test("--world-schema prints the newest data schema this executable reads", async () => {
+    cli = createTestCli();
+    const { worldMigrations } = await import("../storage/world-schema");
+    expect(await runCli(["--world-schema"], cli.context)).toBe(EXIT_OK);
+    expect(cli.output).toEqual([String(worldMigrations.length)]);
+  });
+
   test("rejects unknown commands with a usage exit code", async () => {
     cli = createTestCli();
     expect(await runCli(["sevrice"], cli.context)).toBe(EXIT_USAGE);
@@ -52,6 +59,14 @@ describe("runCli", () => {
     expect(await runCli(["help", "doctor"], cli.context)).toBe(EXIT_OK);
     expect(cli.output.join("\n")).toContain("herdr-world doctor [--offline]");
     expect(await runCli(["help", "nope"], cli.context)).toBe(EXIT_USAGE);
+  });
+
+  test("help stamp prints stamp's usage, not a pointer to it", async () => {
+    cli = createTestCli();
+    expect(await runCli(["help", "stamp"], cli.context)).toBe(EXIT_OK);
+    expect(cli.output.join("\n")).toContain(
+      "Usage: herdr-world stamp CHILD_PANE PARENT_PANE",
+    );
   });
 
   test("maps usage errors and failures to distinct exit codes", async () => {

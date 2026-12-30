@@ -20,7 +20,8 @@ It is a separate thing from the Herdr TUI plugin (`herdr-plugin.toml`).
    ```
 
 3. In the app, press `ctrl-shift-l` until World shows. The key goes through your
-   layouts in turn, so it also takes you back; yours stay as they were.
+   layouts in turn, Herdr's own first (such as its Windows 98 one), so it also
+   takes you back; yours stay as they were.
 
 `herdr-world update` keeps it in step with World. `herdr-world integration
 uninstall herdr-app` removes it, and later updates leave it out.

@@ -308,7 +308,10 @@ or why it did not. Restart an unmanaged World process yourself.
 
 Put `HERDR_WORLD_SKIP_HERDR=1` before `sh` to leave Herdr and its integrations/plugin
 alone while still restarting World. To undo the World replacement, run
-`herdr-world rollback`; this leaves Herdr and integrations as they are.
+`herdr-world rollback`; this leaves Herdr and integrations as they are. Once
+the new World has started, its data may be too new for the previous version:
+rollback then refuses and changes nothing. See
+[Roll back an update](#roll-back-an-update).
 
 Every standalone installer run and `herdr-world update` also discovers supported
 harness configuration folders and installs or refreshes World's skill for each
@@ -418,6 +421,30 @@ origin, so opening the same service through a different hostname or port shows t
 browser's separate state. Saved connection profiles and service settings remain in
 the service user's config directory.
 
+### Roll back an update
+
+`herdr-world rollback` puts back the executable `herdr-world update` or the
+installer replaced, and restarts a running managed service that uses it. It
+first checks that the previous version can read World's data. A newer World
+upgrades `world.sqlite` when it starts (0.4.1 uses schema 20; 0.4.0 reads up
+to 19), and an older World refuses newer data and does not start. In that case
+rollback refuses, says which schema each side has and changes nothing. It
+checks the data folder the managed service uses, whatever the calling shell's
+`HERDR_WORLD_DATA_DIR` says, and that folder too when it differs.
+
+To go back anyway, restore the snapshot World kept when it upgraded the data;
+the refusal names it. Changes made since that upgrade are lost.
+
+1. `herdr-world service stop`.
+2. In World's data folder, move `world.sqlite`, `world.sqlite-wal` and
+   `world.sqlite-shm` aside.
+3. Copy the named `world.sqlite.v<schema>.<id>.bak` to `world.sqlite`.
+4. Run `herdr-world rollback` again.
+5. `herdr-world service start`; rollback restarts only a running service.
+
+When no matching snapshot exists, the data cannot go back to that version;
+stay on the current one.
+
 ### Upgrade an npm managed service
 
 Use the same account and npm prefix that installed the service. On Linux and
@@ -488,9 +515,12 @@ brew upgrade herdr-world
 ```
 
 If switching from one of those channels to the standalone installer, remove its
-old launcher first:
+service and old launcher first. npm cannot stop a service when it uninstalls a
+package, so without `service uninstall` World keeps running the removed
+version; the installer sets the service up again:
 
 ```bash
+herdr-world service uninstall
 npm uninstall --global @ivoryheart/herdr-world
 brew uninstall herdr-world
 ```
@@ -988,9 +1018,10 @@ the other process alone; it does not silently switch ports. On macOS, inspect th
 owner with `lsof -nP -iTCP:8787 -sTCP:LISTEN`; on Linux use
 `ss -ltnp '( sport = :8787 )'`. Stop an old World process before replacing it, or
 give World a free port, for example `herdr-world --port 8788`.
-On macOS, `herdr-world service install` checks its configured listener before
-registering the launchd job and reports a port conflict without claiming the
-service started. It leaves the preserved service config available for a port change.
+`herdr-world service install` (and the installer's service step) checks its
+configured listener before registering the launchd job or systemd unit, unless
+World's own service already holds it, and reports a port conflict without
+claiming the service started or printing its address. It leaves the preserved service config available for a port change.
 
 For a managed World service, set `PORT=8788` in the preserved
 `~/.config/herdr-world/herdr-world.env` (or `%APPDATA%\herdr-world\herdr-world.env`)
@@ -1135,6 +1166,9 @@ herdr-world service restart
 herdr-world service reload
 herdr-world service uninstall
 ```
+
+Run `herdr-world service uninstall` before removing World's package: npm
+removes the files but cannot stop the service, which would keep running.
 
 `service install` listens on `0.0.0.0:8787` by default and generates a login
 token. It prints the token and sign-in URLs only in a terminal; elsewhere (a

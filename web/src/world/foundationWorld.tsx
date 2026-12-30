@@ -5,7 +5,7 @@
  * follow it, through the small components here; handlers that act on World
  * read the current one when they run (currentFoundationWorld).
  */
-import { openSettings } from "../settings/host";
+import { closeSettings, openSettings } from "../settings/host";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { store, useStoreSelector } from "../store";
 import { libraryAvailable, libraryDecided } from "./memory/memoryTargets";
@@ -96,7 +96,7 @@ export function FoundationStartupRelease({
 export function FoundationWorldOpen(
   props: Omit<
     WorldOpenDeps,
-    "world" | "openLibrary" | "libraryReady" | "openSettings"
+    "world" | "openLibrary" | "libraryReady" | "openSettings" | "closeSettings"
   > & {
     openMemoryLibrary(request: MemoryLibraryRequest): void;
   },
@@ -107,6 +107,7 @@ export function FoundationWorldOpen(
     ...deps,
     world: full,
     openSettings,
+    closeSettings,
     openLibrary: (request) => {
       if (!libraryAvailable(full, request)) return false;
       openMemoryLibrary(request);

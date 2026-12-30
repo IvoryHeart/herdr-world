@@ -6,6 +6,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
+import { Database } from "bun:sqlite";
 import { dirname, join } from "node:path";
 import { EXIT_FAILURE, EXIT_OK } from "./command";
 import { createUpdateCommand, rollbackCommand } from "./update";
@@ -223,5 +224,98 @@ describe("herdr-world rollback", () => {
     chmodSync(`${current}.previous`, 0o755);
     expect(await rollbackCommand.run([], cli.context)).toBe(EXIT_FAILURE);
     expect(readFileSync(current, "utf8")).toContain("herdr-world 1.2.3");
+  });
+
+  function worldData(schema: number) {
+    const folder = join(cli.home, ".config", "herdr-world");
+    mkdirSync(folder, { recursive: true });
+    const db = new Database(join(folder, "world.sqlite"));
+    db.exec(`PRAGMA user_version=${schema}`);
+    db.close();
+    return folder;
+  }
+
+  test("refuses, changing nothing, when the previous release cannot read World's data", async () => {
+    cli = createTestCli();
+    const current = cli.context.runtime.execPath;
+    mkdirSync(join(cli.home, "bin"));
+    executable(current, "0.4.1");
+    // 0.4.0 predates --world-schema; it answers every argument with its version.
+    executable(`${current}.previous`, "0.4.0");
+    const folder = worldData(20);
+    writeFileSync(join(folder, "world.sqlite.v19.abcdefgh.bak"), "");
+    expect(await rollbackCommand.run([], cli.context)).toBe(EXIT_FAILURE);
+    expect(readFileSync(current, "utf8")).toContain("herdr-world 0.4.1");
+    expect(readFileSync(`${current}.previous`, "utf8")).toContain(
+      "herdr-world 0.4.0",
+    );
+    const message = cli.errors.join("\n");
+    expect(message).toContain(
+      "schema 20) is newer than herdr-world 0.4.0 can read (schema 19)",
+    );
+    expect(message).toContain("Nothing changed.");
+    expect(message).toContain("copy world.sqlite.v19.abcdefgh.bak");
+    expect(cli.output).toEqual([]);
+  });
+
+  test("checks the managed service's data even when the shell names another folder", async () => {
+    // The service restarts on its own data; the shell's override is not it.
+    cli = createTestCli();
+    const shellFolder = join(cli.home, "shell-data");
+    cli.context.runtime.env.HERDR_WORLD_DATA_DIR = shellFolder;
+    const current = cli.context.runtime.execPath;
+    mkdirSync(join(cli.home, "bin"));
+    executable(current, "0.4.1");
+    executable(`${current}.previous`, "0.4.0");
+    const serviceFolder = join(cli.home, "service-data");
+    mkdirSync(dirname(cli.configPath), { recursive: true });
+    writeFileSync(cli.configPath, `HERDR_WORLD_DATA_DIR=${serviceFolder}\n`);
+    for (const [folder, schema] of [
+      [serviceFolder, 20],
+      [shellFolder, 19],
+    ] as const) {
+      mkdirSync(folder, { recursive: true });
+      const db = new Database(join(folder, "world.sqlite"));
+      db.exec(`PRAGMA user_version=${schema}`);
+      db.close();
+    }
+    expect(await rollbackCommand.run([], cli.context)).toBe(EXIT_FAILURE);
+    expect(readFileSync(current, "utf8")).toContain("herdr-world 0.4.1");
+    expect(cli.errors.join("\n")).toContain(
+      `${join(serviceFolder, "world.sqlite")}, schema 20) is newer than herdr-world 0.4.0`,
+    );
+    expect(cli.output).toEqual([]);
+  });
+
+  test("rolls back when the previous executable reads the current schema", async () => {
+    cli = createTestCli();
+    const current = cli.context.runtime.execPath;
+    mkdirSync(join(cli.home, "bin"));
+    executable(current, "1.2.3");
+    writeFileSync(
+      `${current}.previous`,
+      `#!/bin/sh\n[ "$1" = --world-schema ] && { echo 30; exit 0; }\necho 'herdr-world 1.1.0'\n`,
+    );
+    chmodSync(`${current}.previous`, 0o755);
+    worldData(30);
+    expect(await rollbackCommand.run([], cli.context)).toBe(EXIT_OK);
+    expect(cli.output[0]).toBe("Rolled back herdr-world 1.2.3 -> 1.1.0.");
+  });
+
+  test("a release reading an older schema with no snapshot is refused plainly", async () => {
+    cli = createTestCli();
+    const current = cli.context.runtime.execPath;
+    mkdirSync(join(cli.home, "bin"));
+    executable(current, "1.2.3");
+    writeFileSync(
+      `${current}.previous`,
+      `#!/bin/sh\n[ "$1" = --world-schema ] && { echo 29; exit 0; }\necho 'herdr-world 1.1.0'\n`,
+    );
+    chmodSync(`${current}.previous`, 0o755);
+    worldData(30);
+    expect(await rollbackCommand.run([], cli.context)).toBe(EXIT_FAILURE);
+    expect(cli.errors.join("\n")).toContain(
+      "No schema 29 snapshot was found beside it",
+    );
   });
 });

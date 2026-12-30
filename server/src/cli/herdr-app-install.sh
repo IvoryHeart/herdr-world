@@ -45,6 +45,10 @@ among() {
 plain "$marker"
 owned=
 was=
+# The app writes these into every mod folder it runs: a mods/world holding
+# only them is a view removed before, and they go with it.
+app_writes='gpui-kit.d.ts jsconfig.json'
+left=
 if [ -e "$marker" ]; then
   # Exactly what World writes, line by line; anything else is not World's.
   owned=$(awk '
@@ -71,7 +75,13 @@ if [ -e "$marker" ]; then
     grep -vF '..') || owned=
   was=$(sed -n 's/^  "layout": "\([0-9a-f]*\)",$/\1/p' "$marker")
 elif [ -e mods/world ]; then
-  fail "A mod named world is already there and not World's. Rename it first."
+  left=1
+  for name in $(ls -A mods/world); do
+    among "$name" "$(printf '%s\n' $app_writes)" && plain "mods/world/$name" &&
+      [ -f "mods/world/$name" ] || left=
+  done
+  [ -n "$left" ] ||
+    fail "A mod named world is already there and not World's. Rename it first."
 fi
 for file in $files; do
   plain "$file"
@@ -96,6 +106,12 @@ mkdir -p "$stage/layouts" "$stage/mods/world/art"
   printf '  ]\n}\n'
 } >"$stage/unfinished"
 mkdir -p layouts mods
+if [ -n "$left" ]; then
+  for name in $app_writes; do
+    rm -f "mods/world/$name"
+  done
+  rmdir mods/world
+fi
 if [ -e "$marker" ]; then
   mv -f "$stage/unfinished" "$marker"
 else
@@ -132,4 +148,4 @@ for file in $owned; do
   among "$file" "$files" || rm -f "$file"
 done
 mv -f "$stage/$marker" "$marker"
-echo "Installed. In the Herdr app, press ctrl-shift-l until World shows."
+echo "Installed. In the Herdr app, press ctrl-shift-l until World shows; Herdr's own layouts come first."

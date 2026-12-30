@@ -169,6 +169,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `server/src/config/service-manager.ts`, `server/src/config/service-manager.test.ts`
   (TTY-gated access output, owner-only service log preparation)
 - `server/src/cli/update-finish.ts`
+- `server/src/cli/rollback-schema.ts`, `server/src/cli/update.ts`, `server/src/cli/update.test.ts` (rollback schema probe, frozen release schemas and refusal)
 - `server/src/config/homebrew-handoff.ts` (Homebrew upgrade restart from the post-install sandbox, signalling only the launchd job for World's label or the systemd unit's main process; startup move of a keg-pinned definition)
 - `scripts/release-walk/`
 - `server/src/config/service-discovery.ts`
@@ -302,7 +303,13 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
   or why it did not.
   `HERDR_WORLD_SKIP_HERDR=1` skips Herdr and its integration/plugin changes while
   keeping the World restart. `herdr-world rollback` restores the previous World
-  binary, leaving Herdr and integrations as they are.
+  binary, leaving Herdr and integrations as they are. It first asks that binary
+  which data schema it reads (`--world-schema`; `server/src/cli/rollback-schema.ts`
+  holds a frozen table for releases without the flag) and refuses, changing
+  nothing, when `world.sqlite` is newer, naming the matching
+  `world.sqlite.v<schema>.<id>.bak` snapshot to restore. `service install` on
+  systemd refuses a port another program holds (World's own active unit
+  excepted); SIGTERM from a service stop exits 0.
 - **Managed installs and upgrades.** Standalone fresh installs and global npm
   lifecycle scripts start and enable World's user service on Linux/macOS.
   The documented Homebrew one-liner runs service setup in the user's terminal

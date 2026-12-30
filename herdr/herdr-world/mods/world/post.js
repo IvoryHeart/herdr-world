@@ -1,6 +1,7 @@
-// World's Post office: what waits for you. Agents that are blocked or asked
-// something are letters, finished ones are parcels to look over. Questions are
-// read and answered in World; here is who asks, and since when.
+// World's Post office: what waits for you. Agents that are blocked and every
+// question World counts (from an agent, a plain terminal or nowhere here) are
+// letters, finished agents are parcels to look over. Questions are read and
+// answered in World; here is who asks, and since when.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
@@ -9,6 +10,7 @@ import { openDesk } from "./desks.js";
 import { LS, town } from "./facts.js";
 import { counter, floor, hall, heading, person, pixel, quiet } from "./kit.js";
 import { MOODS, tip } from "./office.js";
+import { openInWorld } from "./world.js";
 
 export class Post {
   feeds() {
@@ -35,7 +37,7 @@ export class Post {
                 .flex_1()
                 .text_size(13)
                 .child(
-                  `${plural(needsYou, "thing")} for you. Open a letter to go to its agent.`,
+                  `${plural(needsYou, "thing")} for you. Open a letter to go to who asks.`,
                 ),
             ),
           )
@@ -45,8 +47,8 @@ export class Post {
               .min_h(0)
               .child(
                 floor("post-floor", [
-                  heading("Letters", "agents that cannot go on without you"),
-                  this.shelf(letters, "No agent is waiting for an answer."),
+                  heading("Letters", "what cannot go on without you"),
+                  this.shelf(letters, "Nothing is waiting for an answer."),
                   heading("Parcels", "finished, not looked over yet"),
                   this.shelf(parcels, "Nothing finished is waiting."),
                 ]),
@@ -66,10 +68,18 @@ export class Post {
       .children(items.map((one) => this.letter(one)));
   }
 
-  letter({ agent, at: since }) {
-    const mood = MOODS[agent.mood] ?? MOODS.idle;
+  letter({ kind, agent, at: since, askId }) {
+    const mood = MOODS[kind] ?? MOODS.idle;
+    // A question World placed on no terminal here opens at itself in World.
+    const nowhere = !agent;
+    const who = agent ?? {
+      name: "A question for you",
+      doing: "asked from no terminal here",
+      room: "",
+      host: "",
+    };
     return h_flex()
-      .id(`letter-${agent.key}`)
+      .id(`letter-${askId || agent.key}`)
       .flex_none()
       .w(330)
       .h(74)
@@ -79,13 +89,19 @@ export class Post {
       .rounded(2)
       .bg(C.paper)
       .border(2)
-      .border_color(agent.mood === "done" ? "#b98a5b" : "#b44a3f")
+      .border_color(kind === "done" ? "#b98a5b" : "#b44a3f")
       .shadow_sm()
       .cursor_pointer()
       .hover((s) => s.bg(C.cream))
-      .tooltip(tip(agent))
-      .on_click((_event, cx) => openDesk(agent, cx))
-      .child(person(agent, "stand", 20))
+      .tooltip(nowhere ? "Click to answer it in World" : tip(agent))
+      .on_click((_event, cx) =>
+        nowhere ? openInWorld(["question", askId], cx) : openDesk(agent, cx),
+      )
+      .child(
+        agent?.mood === "shell" || nowhere
+          ? pixel("laptop-shell", 16, 9).flex_none()
+          : person(agent, "stand", 20),
+      )
       .child(
         v_flex()
           .flex_1()
@@ -96,14 +112,14 @@ export class Post {
               .text_size(13)
               .font_semibold()
               .text_color(C.ink)
-              .child(agent.name),
+              .child(who.name),
           )
           .child(
             div()
               .truncate()
               .text_size(12)
               .text_color(C.inkDim)
-              .child(agent.doing || agent.room),
+              .child(who.doing || who.room),
           )
           .child(
             div()
@@ -111,11 +127,7 @@ export class Post {
               .text_size(11)
               .text_color(C.inkDim)
               .child(
-                [
-                  agent.room,
-                  agent.host,
-                  since ? span(clock.now() - since) : null,
-                ]
+                [who.room, who.host, since ? span(clock.now() - since) : null]
                   .filter(Boolean)
                   .join(" · "),
               ),

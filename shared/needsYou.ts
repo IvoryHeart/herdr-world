@@ -205,3 +205,46 @@ export function needsYou(
   entries.push(...blocked);
   return { entries, count: entries.length, by_connection: byConnection };
 }
+
+/** The published pane key of a needs-you entry: its connection's own pane. */
+const paneOf = (connectionId: string, paneId: string) =>
+  JSON.stringify([connectionId, paneId]);
+
+/**
+ * How many entries World placed on each pane, by `[connection, pane]`: its
+ * placed questions, as many as were asked there, and its blocked agent. A
+ * room's needs-you count is the sum over its panes, so a view shows it
+ * without counting who needs you itself.
+ */
+export function needsYouOnPanes(
+  needs: Pick<WorldNeedsYou, "entries"> | undefined,
+): ReadonlyMap<string, number> {
+  const result = new Map<string, number>();
+  for (const entry of needs?.entries ?? []) {
+    if (!entry.connection_id || !entry.pane_id) continue;
+    const key = paneOf(entry.connection_id, entry.pane_id);
+    result.set(key, (result.get(key) ?? 0) + 1);
+  }
+  return result;
+}
+
+/** A room's or pane's needs-you count from `needsYouOnPanes`. */
+export const needsYouOnPane = (
+  counts: ReadonlyMap<string, number>,
+  connectionId: string,
+  paneId: string,
+) => counts.get(paneOf(connectionId, paneId)) ?? 0;
+
+/**
+ * What needs you on these connections (a Town building's runtimes): their
+ * placed questions and blocked agents, as `by_connection` counts them.
+ */
+export function needsYouOn(
+  needs: Pick<WorldNeedsYou, "by_connection"> | undefined,
+  connectionIds: readonly string[],
+) {
+  return connectionIds.reduce((sum, id) => {
+    const counts = needs?.by_connection[id];
+    return sum + (counts ? counts.asks + counts.blocked : 0);
+  }, 0);
+}

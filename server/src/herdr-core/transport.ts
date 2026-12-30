@@ -18,7 +18,10 @@ import {
   remoteCoreEndpointResult,
   resolveLocalCoreEndpoint,
 } from "./endpoint";
+import { CoreClient } from "./client";
+import { CoreUnavailableError } from "./errors";
 import type { CoreTransport } from "./runtime";
+import { connectUnixStream } from "./stream";
 import { windowsLocalCoreTransport, windowsSshCoreTransport } from "./windows";
 
 /** @internal A local core: the lock is read again on every connect. */
@@ -129,4 +132,37 @@ export function coreTransportForProfile(
   return localCoreTransport(
     profile.core_state_dir || defaultCoreStateDir(profile.core_session),
   );
+}
+
+/**
+ * Checks that a herdr-core connection answers: its endpoint, then `hello`.
+ * Read-only: it never starts a core and sends no other call.
+ */
+export async function testCoreConnectionProfile(
+  profile: CoreConnectionProfile,
+  options: { timeoutMs?: number } = {},
+): Promise<{ version: string; protocol: number }> {
+  const transport = coreTransportForProfile(profile, {
+    connectionId: profile.id,
+  });
+  const abort = new AbortController();
+  try {
+    const endpoint = await transport.open(abort.signal);
+    const stream =
+      typeof endpoint === "string"
+        ? await connectUnixStream(endpoint, abort.signal).catch((error) => {
+            throw new CoreUnavailableError("herdr-core is not running", {
+              cause: error,
+            });
+          })
+        : endpoint;
+    const client = await CoreClient.open(stream, {
+      timeoutMs: options.timeoutMs ?? 5_000,
+    });
+    client.close("connection test finished");
+    return { version: client.hello.version, protocol: client.hello.generation };
+  } finally {
+    abort.abort();
+    await transport.close();
+  }
 }
