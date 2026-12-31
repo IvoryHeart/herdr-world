@@ -1721,17 +1721,23 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
-  test("R takes the roofs off and looks straight down, V tilts the camera back alone; a stage that comes later is told", async () => {
+  test("R takes the roofs off and never moves the camera, V looks straight down; a stage that comes later is told", async () => {
     islesPlanView.reset();
     const view = await mount();
     const { raw } = view.stage;
     const seen = () => ({ roofless: raw.roofless, down: raw.down });
     expect(seen()).toEqual({ roofless: false, down: false });
     (document.activeElement as HTMLElement | null)?.blur();
+    const flights = [...view.stage.flights];
     await view.key(document.body, "r", { code: "KeyR" });
-    expect(seen()).toEqual({ roofless: true, down: true });
-    await view.key(document.body, "v", { code: "KeyV" });
     expect(seen()).toEqual({ roofless: true, down: false });
+    await view.key(document.body, "v", { code: "KeyV" });
+    expect(seen()).toEqual({ roofless: true, down: true });
+    await view.key(document.body, "r", { code: "KeyR" });
+    expect(seen()).toEqual({ roofless: false, down: true });
+    await view.key(document.body, "r", { code: "KeyR" });
+    await view.key(document.body, "v", { code: "KeyV" });
+    expect(view.stage.flights).toEqual(flights);
     await view.unmount();
     const again = await mount();
     expect(again.stage.raw.roofless).toBe(true);

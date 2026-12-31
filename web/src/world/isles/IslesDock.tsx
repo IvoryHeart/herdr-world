@@ -247,7 +247,7 @@ export function IslesDock({
                 label: TOWN_LENS_NAMES[id],
                 checked: lens === id,
               })),
-              // The town as a plan: no roofs, seen from above (islesPlanView.ts).
+              // The town as a plan: no roofs; seen from above (islesPlanView.ts).
               { key: ROOFS, label: "Roofs off", on: plan.roofless },
               { key: DOWN, label: "Straight down", on: plan.down },
               { key: NEXT, label: "Next that needs you" },

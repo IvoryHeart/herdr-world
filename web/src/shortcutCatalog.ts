@@ -147,7 +147,7 @@ const descriptions: [ShortcutId, string, string][] = [
   ["stage.turnRight", "Turn the World view right", "World view"],
   ["stage.zoomIn", "Zoom the World view in", "World view"],
   ["stage.zoomOut", "Zoom the World view out", "World view"],
-  ["stage.roofs", "Take every roof off, seen from above", "World view"],
+  ["stage.roofs", "Take every roof off", "World view"],
   ["stage.down", "Look straight down", "World view"],
   ["stage.lens", "Next World view lens", "World view"],
   ["stage.lensPrevious", "Previous World view lens", "World view"],

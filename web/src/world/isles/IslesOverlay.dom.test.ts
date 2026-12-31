@@ -677,11 +677,11 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       );
     expect(on()).toEqual(["false", "false"]);
     click('[aria-label="Roofs off"]');
-    expect(on()).toEqual(["true", "true"]);
-    click('[aria-label="Straight down"]');
     expect(on()).toEqual(["true", "false"]);
+    click('[aria-label="Straight down"]');
+    expect(on()).toEqual(["true", "true"]);
     click('[aria-label="Roofs off"]');
-    expect(on()).toEqual(["false", "false"]);
+    expect(on()).toEqual(["false", "true"]);
     islesPlanView.reset();
     done();
   });
@@ -1004,9 +1004,9 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         act(() =>
           items()[3].dispatchEvent(new MouseEvent("click", { bubbles: true })),
         );
-        expect(islesPlanView.get()).toEqual({ roofless: true, down: true });
+        expect(islesPlanView.get()).toEqual({ roofless: true, down: false });
         click('.isles-controls [aria-label="Lenses and islands"]');
-        expect(switches()).toEqual(["true", "true"]);
+        expect(switches()).toEqual(["true", "false"]);
         act(() => islesPlanView.reset());
         act(() =>
           items()[5].dispatchEvent(new MouseEvent("click", { bubbles: true })),
