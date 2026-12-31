@@ -825,10 +825,13 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
 
 /**
  * The screen the view's furniture holds, in the overlay's pixels: its
- * summary card, map corner and controls, and the Town Master's figure, so
- * no label hides under them (the prototype's island names clear its card).
+ * summary card, map corner and controls, the Town Master's figure and an
+ * open room's name, so no label hides under them (the prototype's island
+ * names clear its card).
+ *
+ * @internal Exported for its test.
  */
-function furniture(overlay: HTMLElement | null): IslesScreenBox[] {
+export function furniture(overlay: HTMLElement | null): IslesScreenBox[] {
   if (!overlay) return [];
   const origin = overlay.getBoundingClientRect();
   const pieces = [
@@ -838,6 +841,7 @@ function furniture(overlay: HTMLElement | null): IslesScreenBox[] {
     ...(overlay.parentElement?.querySelectorAll<HTMLElement>(
       ":scope > .town-master-figure",
     ) ?? []),
+    ...overlay.querySelectorAll<HTMLElement>(".isles-office-name"),
   ];
   return pieces.flatMap((piece) => {
     const box = piece.getBoundingClientRect();

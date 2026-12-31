@@ -20,22 +20,24 @@
   display: none;
 }
 
-/* An opened room's name, on its back wall. */
+/* An opened room's name, on its back wall: whole and the same size at every
+   zoom, wider than the wall once that is far off, on more rows only where
+   the screen is narrower. Labels keep clear of it (IslesOverlay.tsx). */
 .isles-office-name {
   position: absolute;
   bottom: 0;
   left: 50%;
-  max-width: 100%;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 24px));
   padding: 6px 14px;
   transform: translateX(-50%);
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: #f6eed6;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  text-align: center;
   background: #3a2a20;
   border-radius: 5px;
   font:
-    700 13px / 1 ui-sans-serif,
+    700 13px / 1.2 ui-sans-serif,
     system-ui,
     sans-serif;
 }

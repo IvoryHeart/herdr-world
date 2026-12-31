@@ -1007,8 +1007,7 @@ export function islesNameEnd(
   const open = shownFloor(target);
   const size = (shape?: IslesShape) => (open ? 1 : (shape?.size ?? 1));
   const chair = (target.kind === "desk" ? 0.65 : 0.3) * size(target.shape);
-  const under = project(target.x, 0, target.z + chair).y;
-  const end = under + NAME_HEIGHT;
+  const end = project(target.x, 0, target.z + chair).y + NAME_HEIGHT;
   if (!below?.at) return end;
   const back = below.at.z - (below.at.z - below.z0) * size(below);
   // As its foot or its top stands higher on the screen.
@@ -1017,5 +1016,5 @@ export function islesNameEnd(
     project(target.x, below.y1, back).y,
   );
   // Turned about, the next row is up the screen, out of the name's way.
-  return row > under ? Math.min(end, row) : end;
+  return row > project(target.x, 0, target.z).y ? Math.min(end, row) : end;
 }

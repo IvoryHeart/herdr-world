@@ -1,7 +1,8 @@
 /*
  * The selection's card, the finders and what the keys show, in every
- * spatial view. It takes the view's own glass tokens (Town's by day and
- * night, the World view's light ones) and names no colour of its own but
+ * spatial view. It takes Town's glass tokens (town/townOverlay.css): in Town
+ * always, in the World view in the dark theme. The fallbacks here are the
+ * World view's glass in the light theme. It names no colour of its own but
  * the state dots.
  */
 .spatial-play {

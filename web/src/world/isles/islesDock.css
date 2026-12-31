@@ -127,8 +127,8 @@
     var(--town-glass, rgb(251 250 247 / 0.8));
 }
 
-/* A switch that is on: Roofs off, Straight down. */
-.isles-dock-button[aria-pressed="true"] {
+/* A switch that is on, hovered or not: Roofs off, Straight down. */
+.isles-controls .isles-dock-button[aria-pressed="true"] {
   color: #fbfaf7;
   background: #2c6b70;
 }

@@ -1540,6 +1540,11 @@ test("from straight above a name stands under its chair, and stops short of the 
   // Closer rows: down to the next one's desk, as large as it is drawn.
   const shut = [seat("a", 6, 0.6), seat("b", 7.2, 0.6)];
   expect(end(shut)).toBeCloseTo((7.2 - 0.36) * 40, 6);
+  // So close, as in a real office, that the next desk reaches past the chair.
+  expect(end([seat("a", 6, 0.96), seat("b", 6.77, 0.96)])).toBeCloseTo(
+    (6.77 - 0.576) * 40,
+    6,
+  );
   // Turned half round, the next row is up the screen.
   const turned = (_x: number, _y: number, z: number) => ({ y: -z * 40 });
   expect(end(shut, turned)).toBeCloseTo(-6.39 * 40 + 22, 6);
