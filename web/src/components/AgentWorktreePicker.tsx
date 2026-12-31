@@ -247,7 +247,7 @@ export function AgentWorktreeResource({
   retain,
   held,
   onChoose,
-  hostClient,
+  files,
   children,
 }: {
   className: string;
@@ -257,15 +257,19 @@ export function AgentWorktreeResource({
   held: boolean;
   onChoose(): void;
   /**
-   * Shown without a current worktree: a file a Chat link opened on the host
-   * (or the reason it could not open), read through this unbound client.
+   * Set only on Files. `hostClient`: shown without a current worktree, a file
+   * a Chat link opened on the host (or the reason it could not open), read
+   * through this unbound client.
    */
-  hostClient?: ConnectionClient;
+  files?: { hostClient?: ConnectionClient };
   children: ReactNode;
 }) {
   // A file kept after the worktree changed reads from its own folder (#1975).
-  const kept = view?.kept;
-  const client = kept?.client ?? (view && !view.target ? hostClient : null);
+  // Only Files shows it: Changes and Commits keep reading the agent's current
+  // worktree through the gate's bound client.
+  const kept = files ? view?.kept : undefined;
+  const client =
+    kept?.client ?? (files && view && !view.target ? files.hostClient : null);
   return (
     <div
       ref={(element) => {

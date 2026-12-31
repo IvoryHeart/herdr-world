@@ -233,8 +233,14 @@ if (process.env.INSPECTOR_KEPT_FILE_DOM_TEST !== "1") {
       }) => h("pre", { className: "preview-text" }, preview?.text ?? error),
       FilePreviewLoading: () => null,
     }));
+    // Changes records the worktree its reads are bound to.
+    const changesWorktrees: (string | undefined)[] = [];
     mock.module("../components/DiffViewerPanel", () => ({
-      DiffViewerPanel: forwardRef(() => null),
+      DiffViewerPanel: forwardRef(() => {
+        const client = useContext(realClient.ResourceConnectionClientContext);
+        changesWorktrees.push(client?.agentWorktree?.candidateId);
+        return null;
+      }),
     }));
 
     const View = (await import("./WorldInspectorConversation")).default;
@@ -312,6 +318,9 @@ if (process.env.INSPECTOR_KEPT_FILE_DOM_TEST !== "1") {
           .querySelector(".inspector-files-resource")
           ?.hasAttribute("inert"),
       ).toBe(false);
+
+      // Only Files keeps the file: Changes reads the agent's new worktree.
+      expect(changesWorktrees.at(-1)).toBe("/project/other");
 
       // It refreshes by its own path: read in its folder, not the new one.
       text = "# Notes, updated\n";

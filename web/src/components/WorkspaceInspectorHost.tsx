@@ -831,7 +831,7 @@ export function WorkspaceInspectorHost({
             retain={presentationStale}
             held={worktreeStale}
             onChoose={() => setLocationOpen(true)}
-            hostClient={hostFile}
+            files={{ hostClient: hostFile }}
           >
             <div
               id={navigationIds.files}
