@@ -15,7 +15,9 @@
 - Known breaks by fact, as found: [audit.md](audit.md).
 - Planned runtime-neutral agent operations and CLI-first principle:
   [world-agent-operations](../../changes/world-agent-operations/proposal.md).
-  The design uses one `get` read path, per-thing actions and `rm`/`restore`.
+  The design uses kind-first `ls`/`show`/property `get` over one query path,
+  generic `set`, separate agents/panes, channel authority and `rm`/`restore`.
+  CLI and Cmd+K share a service parser/executor and published help/completion.
   Its tasks retain the ordered prerequisite refreshes and cross-view acceptance;
   the plan does not advertise unimplemented CLI verbs.
 
@@ -66,6 +68,13 @@
   [world-adapters notes](../world-adapters/notes.md).
 
 **Code:**
+
+- Planned shared command boundary: `server/src/cli/world.ts`,
+  `server/src/world/world-cli.ts`, `world-cli-protocol.ts`, `world-cli-actor.ts`
+  and `caller-identity.ts`; publication in `server/src/world/snapshot.ts` and
+  `server/src/service/world-commands.ts`; cross-view acceptance in
+  `server/src/world/world-cross-view.test.ts`. The active tasks add catalog,
+  pane-less actor and channel authority coverage here, not in a view store.
 
 - `shared/hostHarnesses.ts`, `server/src/agent/host-harnesses.ts` and `server/src/world/harness-watch.ts` publish the folders with the harness. `server/src/cli/world.ts`, `web/src/world/ProfileEditor.tsx` and `web/src/world/town/TownUniversityCards.tsx` show skill and server labels from these rows. `server/src/world/world-cross-view.test.ts` checks publication.
 - `server/src/agent/session-census-files.ts`, `server/src/agent/session-resolver.ts`, `server/src/agent/session-file-access.ts`, `server/src/agent/runtime-session-files.ts`, `server/src/agent/codex-session-watch.ts`, `server/src/agent/agent-sessions.ts`, `server/src/herdr-core/agent-sessions.ts`, `server/src/agent/claude-process-session.ts`, `server/src/agent/process-file-evidence.ts`, `server/src/agent/process-transcript.ts`, `server/src/agent/antigravity-session.ts`, `server/src/agent/grok-session.ts`, `server/src/agent/muse-session.ts` and `server/src/connections/agent-tab-title.ts` consume the registry's session roots. `scripts/chat-conformance.ts` checks the same roots.

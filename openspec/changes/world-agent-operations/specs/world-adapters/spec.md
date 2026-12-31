@@ -2,7 +2,7 @@
 
 ### Requirement: Runtime adapters own agent operation translation
 
-World SHALL define agent operations independently of runtime names. Each
+World SHALL define agent and pane operations independently of runtime names. Each
 runtime integration SHALL implement its own typed operation translation and
 declare support. Shared CLI resolution and command admission SHALL use those
 declarations, with no raw runtime CLI or arbitrary native RPC escape hatch.
@@ -37,3 +37,11 @@ declarations, with no raw runtime CLI or arbitrary native RPC escape hatch.
 - **THEN** World reports that harness's operation as planned or unsupported with
   a reason before creating or modifying its agent
 - **AND** availability is not inferred from a fixed list of harnesses in CLI code
+
+#### Scenario: Foreign actor or headless source
+
+- **WHEN** a source adapter publishes an agent without a terminal
+- **THEN** World uses its source-qualified identity and declared work actions
+- **AND** terminal actions do not appear as supported for that agent
+- **AND** discovery, help and completion share its published descriptor, including
+  property schemas and unavailable-action reasons

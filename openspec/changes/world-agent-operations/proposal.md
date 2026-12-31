@@ -9,20 +9,34 @@ applies to every World user's agents on every supported harness.
 
 ## What Changes
 
-- Read anything World knows through one query path: `herdr-world get agents`,
-  `get agent builder`, `get questions --agent builder`. Queries read the World
-  object; they do not require a new command for each fact.
-- Give each thing its own actions. Keep `ls`, `show`, `rm` and `restore`
-  consistent where applicable; `ls` and `show` use the same query path.
-  Agents afford `send`, `wait`, `start`, `move`, `rename` and `close`.
+- Keep `herdr-world` as the executable behind one command-name constant.
+  Use `<kind> <verb> [target]`: `agent ls`, `agent show builder`,
+  `question ls --where asker=AGENT_ID`. All reads query one World object.
+  Kinds, properties and extra actions come from World, not source-specific
+  command families. Shared `get`/`set` access properties uniformly; renaming
+  uses `agent set builder name NAME`, not a separate property grammar.
+- Separate work agents from optional terminal panes. Empty panes, headless
+  agents and foreign actors retain their own identities and capabilities.
+  Agent messages target agents; terminal reads/input/close target panes.
 - Use `agent rm TARGET` for soft removal to the Bin and `agent restore TARGET`
   for return. These replace the original proposed bin/unbin spellings.
-  `room rm` removes a room, never an agent.
+  Any verified agent may remove any agent; residents remain recoverable.
+  `room rm` refuses a nonempty room, never implicitly removes its agents.
 - Treat questions as World things, readable independently and from their
-  asking agent; `question answer` is an action under existing answer authority.
+  asking agent; `question answer` requires channel-derived owner authority.
 - Resolve targets from World's snapshot, retaining connection ID, runtime
-  generation and entity identity through command admission and dispatch.
+  generation and entity identity where runtime-backed, or the real source
+  binding for actors without panes, through command admission and dispatch.
   Mutations use `world.command` and its history and observation rules.
+- Derive caller identity from the channel: signed-in owner device, verified
+  pane/process, or unverified. Terminal requests for owner-only actions need
+  approval on a signed-in device; a supplied `from` never confers authority.
+- Make Cmd+K a first consumer of the same service grammar and execution call.
+  Completion and help read World's published command catalog; results open as
+  clickable World things, including files through #1988. Non-kind text searches.
+- Ship grammar and exit-code changes in one breaking release, migrating guides
+  and consumers together; drop `memory`, `@me`, feature-specific property
+  switches and runtime/source/view-based command alternatives. No exec passthrough.
 - Put native operations behind each runtime's adapter. Herdr TUI and herdr-core
   are integrations, not names or routing choices agents must learn.
 - Teach agents to prefer World's installed skill for agents, panes, tabs,
@@ -45,19 +59,19 @@ them with these system-wide requirements rather than create another API.
 - `world-model`: the CLI as the agent operation surface, snapshot-qualified
   targeting, the common query path, thing actions, history and cross-view agreement.
 - `ask-answer-delivery`: questions as queryable World things, stable asker
-  association and the question action boundary without changing answer authority.
+  association, channel-derived answer authority and guarded delivery.
 - `world-adapters`: runtime-neutral agent verbs with native translation and
   explicit per-runtime support at the adapter boundary.
-- `world-harness-integration`: skill wording, operation discovery, help pointer
-  and versioned delivery across the supported harness registry.
-- `world-surfaces/town-master`: World-only operational guidance and an
-  exhaustive guide coverage check with issue-backed exceptions.
+- `world-harness-integration`: skill wording, operation discovery, help pointer,
+  versioned delivery, Town master/FirstMate guides and exhaustive guide coverage.
+- `world-surfaces/shell-navigation`: shared palette grammar, completion,
+  structured result navigation, owner channel authority and preserved search.
 
 ## Impact
 
 CLI parsing/help, World CLI admission and dispatch, runtime adapter ports,
-World command composition, the existing ledger and Bin lifecycle, installed
-World/Town master skills, FirstMate guidance and cross-view tests.
+World command composition, the existing ledger and Bin lifecycle, Cmd+K,
+installed World/Town master skills, FirstMate guidance and cross-view tests.
 No new store or browser-local World state is proposed. Questions retain the
 existing World-owned asks store; the new read path publishes its retained facts.
 

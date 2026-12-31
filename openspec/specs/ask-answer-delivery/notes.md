@@ -6,7 +6,10 @@
 
 - Planned questions as World things, common queries and question actions:
   [world-agent-operations](../../changes/world-agent-operations/proposal.md).
-  This preserves the existing asks store, answer authority and delivery guards;
+  Kind-first question actions replace ask spellings together in the planned
+  breaking release. This preserves the asks store, original-recipient delivery
+  guards and self-answer checks, with owner authority derived from a signed-in
+  device or its exact-command approval rather than caller identity fields;
   current commands below remain accurate until implementation is delivered.
 - Needs you, agent ask/get and Chat answer delivery.
 - Agent `ask ls [--json]` lists retained questions for the verified calling
@@ -28,6 +31,11 @@
   through `server/src/features/shares/store.ts`.
 
 **Code:**
+
+- Planned question queries/actions reuse `server/src/world/world-cli-asks.ts`
+  and `server/src/world/world-cli.ts`; `server/src/world/world-cross-view.test.ts`
+  will cover stable asker links and retained questions across move/Bin. No
+  second question store or query-triggered acknowledgement is proposed.
 
 - `server/src/world/answer-foreground.test.ts`
 - `server/src/world/answer-dispatch.ts`

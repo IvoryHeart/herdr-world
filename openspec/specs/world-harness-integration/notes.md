@@ -6,7 +6,10 @@
 
 - Planned CLI-first skill wording, operation discovery and AI-agent help pointer:
   [world-agent-operations](../../changes/world-agent-operations/proposal.md).
-  Its revised grammar teaches `get`, questions and `agent rm`/`agent restore`.
+  Its revised grammar teaches kind-first queries, generic properties, distinct
+  panes/agents, channel authority and `agent rm`/`agent restore`. This capability
+  owns Town master/FirstMate operational guides and their coverage check; the
+  scripted greeting remains in world-surfaces/town-master.
   The current guide is unchanged until the ordered runtime prerequisites land.
 
 - Settings Integrations Agents and local harness installation.
@@ -24,6 +27,12 @@
   The ordinary New agent start never reads them.
 
 **Code:**
+
+- `server/src/cli/world-skill.ts`, `server/src/cli/integration.ts` and
+  `server/src/cli/integration.test.ts` own managed skill wording/versioning.
+  The active tasks reconcile #1508's Town master skill and add guide coverage
+  against `server/src/world/world-cli.ts` and published action declarations;
+  the implementing stage must record the check and public FirstMate source paths.
 
 - `server/src/world/harness-watch.ts`, `server/src/agent/harness-inventory.ts`, `harness-readiness.ts`, `shared/hostHarnesses.ts` and `server/src/cli/world.ts` report each folder's sign-in using its harness command. Unreadable status stays unknown. Live agents can supply additional folders without a Settings list.
 - `server/src/cli/integration-preferences.ts` keeps harness-wide removals effective for newly discovered folders. An explicit selected install records its exception by key. `server/src/agent/harness-inventory.ts` counts shared and built-in skills once.

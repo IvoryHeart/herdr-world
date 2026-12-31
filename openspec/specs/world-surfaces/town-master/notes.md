@@ -10,8 +10,10 @@
 - TUI/core show the same scripted greeter; it has no agent or native operation authority.
 - Planned World-only agent guidance and guide-operation coverage:
   [world-agent-operations](../../../changes/world-agent-operations/proposal.md).
-  Queries use `get`; agent soft removal and return use `rm`/`restore`.
-  This affects the agent skill, separately from the scripted greeting.
+  The operational skill and coverage contract belong to
+  [harness integration](../../world-harness-integration/notes.md), separately
+  from this scripted greeting. The active design uses kind-first queries,
+  generic properties, channel authority and agent `rm`/`restore`.
 
 **Code:**
 

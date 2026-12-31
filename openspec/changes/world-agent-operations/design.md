@@ -1,184 +1,209 @@
-# World CLI agent operation design
+# World command grammar and agent operations
 
 ## Context
 
-See [the proposal](proposal.md) for the owner principle and scope. The current
-checkout already publishes names, status, appearance, placement and authority
-as World facts. Its World CLI has no `agent` command family, and the World
-skill's Town master section currently directs agents to native runtime CLIs.
+See [the proposal](proposal.md) for the principle and scope. World already
+publishes names, status, appearance, placement and authority. The current CLI
+has no agent family; the installed skill directs agent operations to runtime
+CLIs. The command box searches World through `worldCommandBox.tsx` and cmdk's
+`CommandCombobox.tsx`; it does not yet consume this grammar.
 
-PR #1389 supplies typed discovery/read ports and qualified target resolution;
-PR #1507 builds steering on it; PR #1508 installs a Town master skill. They
-are unmerged prerequisites, not implementation present in this checkout.
-Issue #1970 owns the CLI Bin lifecycle work. Refresh these contracts and their
-implementations in the owner's requested order before adding dependent code.
+PR #1389 supplies discovery/read ports and qualified resolution; #1507 adds
+steering; #1508 installs a Town master skill. Refresh these unmerged prerequisites
+in the owner's order. #1970 owns the Bin lifecycle. This is the specification
+stage, not a claim that these commands or palette interactions already work.
 
 ## Decisions
 
-### One query path, with actions on each thing
+### Thing first, one vocabulary
 
-The executable remains `herdr-world`; the owner's `world` examples describe
-its grammar, not a second executable or a required runtime selection.
-The canonical read path is `herdr-world get` over the published World object:
+Keep the executable `herdr-world` until the repository is renamed. Introduce
+one command-name constant for usage, generated examples and skill text. The
+canonical shape is `herdr-world <kind> <verb> [target] [arguments]`; inside
+Cmd+K omit the program. The kind appears once. Questions are independent World
+things: `question answer`, not `agent question`. Agent reads include their
+question references.
 
-| Intent | Command |
+| Intent | Terminal command (omit `herdr-world` in Cmd+K) |
 | --- | --- |
-| List agents | `herdr-world get agents` |
-| Inspect one agent and its questions | `herdr-world get agent builder` |
-| List an agent's retained questions | `herdr-world get questions --agent builder` |
-| Read one question and its saved answer | `herdr-world get question q-example` |
-| Send, wait, start, move, rename, close | `herdr-world agent <action> ...` |
-| Soft-remove or restore an agent | `herdr-world agent rm TARGET`, `agent restore TARGET` |
+| List or inspect agents | `herdr-world agent ls`, `agent show builder` |
+| Read any published property | `herdr-world agent get builder questions` |
+| List questions by stable asker | `herdr-world question ls --where asker=AGENT_ID` |
+| Inspect a question and saved answer | `herdr-world question show q-example` |
 | Answer a question | `herdr-world question answer q-example TEXT` |
+| Rename or change another property | `herdr-world agent set builder name NAME` |
+| Change a published colour | `herdr-world agent set builder appearance.colour teal` |
+| Coordinate work | `herdr-world agent send TARGET TEXT`, `agent wait TARGET` |
+| Launch, move or end work | `herdr-world agent start ...`, `agent move TARGET DESTINATION`, `agent close TARGET` |
+| Soft-remove and return | `herdr-world agent rm TARGET`, `agent restore TARGET` |
+| Inspect or operate a terminal | `herdr-world pane show PANE`, `pane send PANE TEXT`, `pane close PANE` |
 
-Each thing has the actions it affords. The shared vocabulary is `ls`, `show`,
-`rm`, `restore` where applicable; `agent ls` and `agent show TARGET` are query
-conveniences backed by `get`, not independent readers. More actions on one
-thing do not require inventing equivalent actions on another. `room rm` targets
-a room and never acts as an agent removal command. `agent close` remains an
-explicit World lifecycle action; it is not an alias for soft removal.
+`ls`, `show`, `get`, `set`, `rm`, `restore` mean the same wherever supported.
+Kinds expose only afforded actions. `ls`/`show`/`get`, including uniform
+`--where property=value` selection, query the same whole World object.
+Property schemas declare writable fields/types; read-only writes refuse.
+Renaming uses `set name`; new facts/properties need no new noun or switch.
 
-The query service selects published collections, entities and their facts;
-it does not evaluate caller code or expose stores or arbitrary runtime RPCs.
-The whole World object is readable through this path within existing authority
-and bounds, including agents, rooms, tabs, runtimes and questions. Query
-output carries its publication revision and qualified identities. Noun-specific
-read conveniences and the CLI renderer consume that same result. Adding a
-published fact must not require a separate read command or view derivation.
+World publishes a catalog of kinds, actions, argument/property schemas, support
+and reasons, with completion references to published entity names/IDs. Kinds
+name World elements; a source (forge, issue tracker, runtime) is a field, not a
+command family. A file is a file even when its purpose is memory. There are no
+parallel `memory`, `pr`, view-based `desk` or `doc --kind memory` vocabularies.
+User-defined elements use the same declared contract without installing parsers
+or executable handlers. There is no `@me`, `from` identity option, per-feature
+colour flag, shell `exec` or arbitrary RPC passthrough. Message text is data.
 
-Live screen/output reads use the same query entry point's agent-output
-selection, backed by a typed read port; streamed bytes are not persisted as
-another topology model. `agent wait` awaits a declared state/output condition
-through the service, with injected deadlines and cancellation. Historical or
-cached snapshot facts remain readable with their published freshness when a
-runtime is offline; live reads and actions require current qualified authority.
+### One parser and executor for CLI and palette
 
-Questions live in World's existing asks store, not inside a runtime. Publish
-retained question records and their asker association on World so `get question`,
-`get questions --agent` and the question references on `get agent` agree.
-Keep the saved asker identity after move or soft removal; never join a question
-to a reused native address. An unplaced question remains independently readable.
-This is not limited to the open questions in `needs_you`. No retention policy
-or storage schema is added by this design. `question answer` reuses the existing
-answer authority, self-answer guards and delivery path through World commands;
-ordinary queries do not acknowledge an answer or settle delivery.
+The service owns tokenization, quoting, grammar validation, target resolution
+and execution. Both clients submit the same program-less command text to one
+World service call, with channel context supplied by transport. The CLI strips
+only its executable name and renders responses; Cmd+K submits its input as-is.
+Neither client reparses actions, resolves targets or dispatches native effects.
+Extend the existing World CLI endpoint rather than adding a palette API.
 
-The pending prerequisite PRs' proposed `agent read`, `agent bin` and
-`agent unbin` spellings are superseded by the query path and `rm`/`restore`.
-Refresh their help, skills and tests together, rather than publishing competing
-grammars. Existing released commands keep their current compatibility; this
-change does not remove `ask`, `ask get` or `ask ls`.
+The published catalog supplies completion and service-backed `--help`, including
+kinds, verbs, properties and names. Offline top-level `--help` still gives usage,
+the AI-agent skill pointer and `--skill` without starting a service. It says
+live kind help is unavailable rather than fabricating capabilities. Static
+bootstrap text is not a second action catalog.
 
-### One resolver and one World command path
+The service classifies input as a command when its first token is a published
+kind; partial kinds can complete without executing. A known kind with an invalid
+verb produces a grammar error, never a search or runtime call. Non-kind text
+remains existing search. Cmd+K uses this classification and catalog data, not
+its own parser. Typing/completing never mutates World.
 
-Resolve a CLI target on the service from the published snapshot. Keep its
-connection ID, generation and entity identity through asynchronous admission,
-queueing and dispatch. A short native address is only a convenience when
-unambiguous; qualified output lets callers retain the actual selection.
-Do not resolve it again against a newer generation to make a request succeed.
+Responses carry revision, qualified references, structured result kind
+(list/entity/file/text), data and a plain-text rendering. The palette renders
+clickable lists, opens `agent show builder` through existing World navigation,
+and opens files through #1988's viewer. It creates no entity store or derived
+facts. Stale references revalidate before navigation or effects. Plain text
+remains available in both clients.
 
-Use the published `name`, `status` through `publishedStatus`, `facts` and
-`appearance`; add any missing common fact on the service. Lists consume the
-snapshot through the common query path. Screen reads and waits use typed,
-qualified read ports because their streamed content is not a second topology
-model. Reads do not invent mutations
-or populate a separate CLI state store.
+### Agents and panes have separate identities
 
-Mutations enter `world.command` and reuse its existing lifecycle commands,
-including launch and action composition, rather than dispatch native effects
-from CLI handlers. Extend that boundary where needed; native forwarding from
-earlier PRs is not grandfathered in. Keep accepted-command caller attribution
-and attempt/outcome in the existing ledger. Do not add an inbox, receipt store
-or automatic replay of uncertain opaque effects. The existing epoch fence
-determines which runtime observation can publish a changed fact.
+An agent is a work actor with a stable World identity and source binding.
+A pane is a terminal with its own identity and optional occupant relation.
+Empty terminals remain panes; headless runs and foreign actors remain agents
+without fabricated terminals. Placement is optional, not an agent ID. Queries
+expose their real source, placement, status and available operations.
 
-### Per-runtime translation, registry-driven harness support
+`agent send` sends work through its source's typed message port; a runtime
+adapter may use qualified terminal input to deliver it. Raw terminal reads/input
+target `pane`, not an invented agent for an empty terminal. Live output uses
+`pane get PANE output` through a typed read port, not stored topology. Headless/
+foreign actors use their source adapter's actual capabilities, with explicit
+unsupported outcomes. `agent wait` observes a declared work condition through
+injected deadlines/cancellation and completion events, without sleep/poll loops.
 
-The service-owned operation contract sits above each runtime's adapter.
-Herdr TUI and herdr-core each own their typed native translation. Unsupported
-verbs refuse before an effect; the shared CLI does not switch on runtime names
-or accept native CLI/RPC passthrough. A later runtime registers another adapter.
-Harness-specific launch/read behavior belongs in its adapter or the existing
-harness registry, with reasons for unavailable support.
+`agent close` ends work through World's lifecycle; `pane close` ends a terminal
+and reconciles its occupant through the same lifecycle before dispatch. Neither
+silently substitutes soft removal or makes an agent vanish from history or
+residents. `room rm` refuses a nonempty room with its published occupants. Move
+them explicitly first; no implicit move, Bin or native cascade. Empty room
+removal uses its own qualified World command.
 
-### Reuse Bin and retirement ownership
+### Qualified sources, channel authority and one write path
 
-`agent rm` and `agent restore` use the browser Bin's World lifecycle. Preserve
-agent identity, resident membership and published transitions for Town's existing bus
-journey, Board and Desk. Do not emulate retirement by closing native tabs.
-Batch remove requests report each agent's outcome independently; retain self and
-open-question guards with #1970's explicit force override. Close reuses World's
-existing close lifecycle and history, without silently substituting a raw
-runtime kill. No new persistence is needed; any newly persisted fact would need
-its existing owner's approval and a storage catalog entry in the implementing PR.
+Resolve targets once on the service snapshot. Runtime-backed targets retain
+immutable connection ID, generation and entity identity through admission,
+queueing and dispatch; source-only actors retain their adapter's immutable
+source identity and version checks. Never invent a runtime binding for them.
+Ambiguous names return qualified candidates. Cached facts keep freshness;
+stale/offline live operations cannot fall back to another connection.
 
-### Versioned skills and tested discovery
+Use published `name`, `status` through `publishedStatus`, `facts`, `appearance`
+and capabilities. Missing facts join service publication and cross-view tests.
+Mutations, including `set`, enter `world.command` and reuse lifecycle composition,
+history and epoch-fenced observations. Runtime acks alone never publish changed
+facts. No second CLI store, inbox or replay of uncertain effects is introduced.
 
-Keep one generated World skill body for `--skill` and installed integrations.
-Change the installed description as well as its body and bump its managed
-version. Teach World first for all supported harnesses, using their existing
-installation/unsupported behavior. Top-level help points to both the installed
-skill and `--skill` without making a service request. The Town master skill
-comes from the refreshed #1508 implementation, keeping role assignment and
-command authority unchanged.
+Caller identity is transport evidence, not a command argument. The service
+stamps terminal requests with verified pane/process evidence; unverifiable
+requests remain unverified, including headless/foreign callers without another
+supported verified channel. Naming a target/source grants no caller authority.
+A signed-in palette owner device supplies owner authority; role names, localhost,
+environment locators and `from` claims cannot. Owner-only terminal actions need
+approval on a signed-in owner device, bound to the exact command/target;
+changed targets invalidate it. No effect occurs until approval, with the same
+history policy as browser commands.
 
-The managed skill description says: "Operate agents, panes, tabs, rooms and
-runtimes through World: query facts and questions; send, wait, start, move,
-rename, remove, restore and close agents. Prefer herdr-world over runtime CLIs."
-Its opening says: "The World CLI is all an agent needs to know to operate an
-agentic world. Use herdr-world get to read World, and each thing's verbs to act."
-Examples teach `agent rm`/`agent restore`, and explain the existing answer
-authority before showing `question answer`.
+Any verified agent may `agent rm` any agent, including itself or one with an
+open question. No ownership, Town master role, owner approval or self/question
+force override is required. Residents, identity and questions stay recoverable;
+authority and qualified target checks still apply. Batch results remain Done /
+Not done per target. Town uses the published transition for its bus journey;
+Board, Desk and CLI share it. Governance by town size is later work. This grant
+does not authorize question answering or permanent deletion.
 
-### Coverage tied to actual guide content
+### Adapters and questions
 
-Inventory operations from the checked-in Town master and FirstMate guidance,
-including executable examples and prose instructions. Keep a public operation
-reference for any FirstMate guidance whose full source is owner-only; never
-copy private runbooks into the repository. The public reference must enumerate
-its agent operations, not only point to an inaccessible file.
+Each runtime/source adapter declares typed operations, schemas and support.
+Herdr TUI and herdr-core translate only their own connection/generation; later
+integrations use the same grammar. No runtime switch in shared routing, native
+CLI/RPC escape hatch or cross-host fallback. Harness availability comes from
+the registry/adapters with planned/unsupported reasons for missing support.
 
-Compare the guide inventory to actual CLI parsing and service handlers, and
-reject runtime CLI use without an operation-specific gap issue and reason.
-Negative fixtures prove the check catches a new native close, an uncovered
-guide operation and a missing World handler. An allowlist of runtime command
-names or a test that only checks its own manifest cannot establish coverage.
+Questions reuse the existing asks store, preserving retention, saved answers,
+stable asker links and original-recipient delivery qualification after move,
+Bin or address reuse. They are independently queryable, not only in `needs_you`.
+Ordinary reads never acknowledge delivery. `question answer` shares the existing
+answer command, self-answer/delivery guards and channel-derived owner authority.
+No new persistence or automatic trimming is proposed.
 
-## Verification
+### One breaking migration and skill discovery
 
-- Extend focused CLI parsing/admission tests across the full verb list and
-  relevant actor policies. Test duplicate native IDs, stale generations,
-  offline cached targets and unsupported operations without runtime effects.
-- Exercise both runtime adapters with synthetic ports, including retirement
-  during reads/waits, launch support, no cross-connection fallback and uncertain
-  writes without replay. Drive deadlines through injected clock/scheduler seams.
-- Extend `server/src/world/world-cross-view.test.ts` by invoking the actual CLI
-  path and comparing Town, Board, Desk and CLI projections of one revision.
-  Cover rename and rm/restore, accepted history and an older read after an ack.
-- Verify `get` and thing `ls`/`show` select identical facts and revisions;
-  questions agree independently and through their asker after move/removal,
-  and querying an answer does not acknowledge its delivery. Keep existing
-  answer-authority and self-answer negative controls.
-- Test skill frontmatter, managed versions and CLI help with no service, across
-  the supported harness registry and shared-folder cases.
-- Run guide-coverage positive and negative controls. Keep unfinished acceptance
-  explicit; creating this plan does not establish any runtime behavior.
-- Reconcile changed verification owners and consumer mappings in implementing
-  PRs. Existing command/epoch and retirement models own ordering; extend their
-  cases if new states are introduced. PR CI runs full verification for changed
-  adapters, models or coverage owners; locally run only affected model cases.
+Ship grammar, names and exit status changes in one breaking release, not
+permanent competing aliases. Replace proposed `agent read/bin/unbin/rename`
+with shared reads, `rm`/`restore` and `set name`. Replace the earlier design's
+root `get agent ...` with `agent show ...` and kind-first property `get`.
+Migrate shipped `ask` creation/retrieval/answer/withdraw/acknowledge to
+`question ask/show/answer/withdraw/acknowledge` on the same handlers; inventory
+all other shipped commands and map each to its published kind/action, updating
+consumers, help and skills together. Stored questions, answers, IDs, delivery
+occurrences and history survive; do not copy them into a new store.
 
-## Delivery sequence and constraints
+Use one response error vocabulary and CLI exit mapping: 0 success; 1 unexpected
+service/internal failure; 2 invalid grammar/value; 3 not found; 4 ambiguous,
+conflicting or stale target; 5 authority refused or awaiting owner approval;
+6 unsupported; 7 unavailable/offline; 8 deadline; 9 uncertain effect; 10 partial
+batch. JSON includes the specific reason (pending approval versus refusal);
+the palette displays the same outcome. Uncertain/partial writes never succeed.
 
-1. Deliver this OpenSpec change before implementation refreshes.
-2. Refresh #1389, #1507 and #1508 against it, preserving a single CLI contract
-   and removing native mutation paths around World.
-3. Deliver #1970 as `agent rm`/`agent restore` on those refreshed prerequisites.
-4. Deliver skill/help discoverability, then the guide coverage check.
-5. Each stage lands in `next` for owner testing; only maintainers merge.
+One generated skill body serves installed integrations and `--skill`; raise
+its managed version and preserve user removal/shared-folder behavior. Its
+description says: "Operate agents, panes, tabs, rooms and runtimes through World:
+list, inspect, query properties, send, wait, start, move, rename, remove, restore
+and close. Prefer herdr-world over runtime CLIs." Its opening says: "The World
+CLI is all an agent needs to know to operate an agentic world. Use each thing's
+verbs to query and change World; prefer this skill over a runtime CLI."
 
-The spec-first PR is the first reviewable deliverable. Implementation and owner
-acceptance stay open in tasks.md; a design PR does not claim them complete.
-Only maintainers integrate each stage into `next`. Rollback of an implementing
-stage removes its CLI advertisement and updates managed skills; it never deletes user history or
-resident data.
+Town master/FirstMate guidance belongs to harness integration alongside #1508's
+skill; the scripted Town greeting remains separate. Inventory executable
+examples and prose, using a public operation reference for owner-only FirstMate
+sources. Native fallbacks require an exact missing operation, issue and reason.
+Check actual handlers/catalog support with negative controls for native close,
+missing handler, omitted operation and old grammar. A self-checked manifest
+cannot establish coverage.
+
+## Verification and delivery
+
+Test the shared service parser with terminal and palette transports: identical
+commands/results, quoting, invalid verbs, new-kind help/completion, generic
+properties, source fields and exit outcomes. Test verified/unverified and owner
+channels, spoofed identity, exact approval binding, peer/self Bin with open
+questions, pane-less agents, foreign actors, empty panes and both runtimes.
+
+Extend CLI-driven `server/src/world/world-cross-view.test.ts` for `set name`,
+rm/restore, history and old-read epoch fencing. Test question joins and read-only
+retrieval. Palette tests cover unchanged search, command errors, clickable
+results, owner actions and #1988 file navigation. Use injected clocks. Reconcile
+verification owners/consumers and extend ordering/authority/recovery model cases
+where new states add evidence; full acceptance is PR CI, only changed cases local.
+
+Deliver this plan first; refresh #1389/#1507/#1508 (including shared grammar and
+palette consumer); deliver #1970; then skill/help and coverage. Each reviewed
+stage reaches `next` for owner testing. Keep implementation tasks open until
+accepted. Rollback removes advertisements and updates guidance without deleting
+history, residents or questions.
