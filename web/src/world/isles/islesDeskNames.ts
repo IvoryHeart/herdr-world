@@ -30,12 +30,6 @@ export function islesRowsBelow(targets: readonly IslesTarget[]) {
 
 type Project = (x: number, y: number, z: number) => { y: number };
 
-/** How much smaller a desk is drawn: as large as it is once its office is open. */
-const drawnSize = (
-  target: Pick<IslesTarget, "x" | "z">,
-  shape: IslesShape | undefined,
-) => (shownFloor(target) ? 1 : (shape?.size ?? 1));
-
 /**
  * How far down the screen a desk's or its agent's name may reach: to the
  * screens of the row `below`, in a shut office close behind the chair.
@@ -45,8 +39,9 @@ export function islesNameLimit(
   below: IslesShape | undefined,
   project: Project,
 ) {
-  if (!below?.at) return Number.POSITIVE_INFINITY;
-  const back = below.at.z - (below.at.z - below.z0) * drawnSize(target, below);
+  // An open room's rows stand apart.
+  if (!below?.at || shownFloor(target)) return Number.POSITIVE_INFINITY;
+  const back = below.at.z - (below.at.z - below.z0) * (below.size ?? 1);
   const foot = project(target.x, 0, back).y;
   // Turned about, the next row is up the screen, out of the name's way.
   if (foot <= project(target.x, 0, target.z).y) return Number.POSITIVE_INFINITY;
@@ -65,8 +60,9 @@ export function islesNameEnd(
   below: IslesShape | undefined,
   project: Project,
 ) {
-  const chair =
-    (target.kind === "desk" ? 0.65 : 0.3) * drawnSize(target, target.shape);
+  // Drawn smaller in a shut office, whole once it is open.
+  const size = shownFloor(target) ? 1 : (target.shape?.size ?? 1);
+  const chair = (target.kind === "desk" ? 0.65 : 0.3) * size;
   return Math.min(
     project(target.x, 0, target.z + chair).y + NAME_HEIGHT,
     islesNameLimit(target, below, project),
