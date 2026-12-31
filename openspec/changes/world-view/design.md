@@ -1183,6 +1183,10 @@ Any open place:
   chat and the terminal); the ring's other actions stay in the top bar,
   the finder and the places. The preview scene publishes a Town master (its Studio
   checkout agent).
+- **Flags read as flags.** A small plain plate on a thin pole read as a
+  letter F from afar. The Town hall, the University and the gatehouses fly
+  larger swallowtails; the Apartments fly none, as each harness's colour is
+  already on its front.
 - **As built (port, gatehouse size).** The gatehouse at each bridge's
   island end is as large as the prototype's arch (towers 2.3 m over the
   deck, was 1.7), so it reads as the island's front door beside its
@@ -1908,6 +1912,8 @@ and never for a guess: a command line does not prove that a program is a tick.
     second opens its chat. The selected thing has a blue ring, and its card
     stands over the dock with nine actions that never move; one that can't
     run is dimmed there with its reason.
+  - F's letters are placed once, so a camera that moves puts them away rather
+    than leave them on the wrong things. F itself is no letter: it closes them.
   - A count and its key read one list (`spatial/next.ts` `spatialQueues`),
     on the card at the top left too.
   - Answering in the card sends through Needs you's own path. Enter with no

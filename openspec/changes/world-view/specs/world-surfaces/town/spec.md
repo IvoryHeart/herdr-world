@@ -880,6 +880,29 @@ work reviewed.
 - **WHEN** one of three working agents waits at a bus stop and B is pressed
 - **THEN** B steps through the other two and its count says two
 
+### Requirement: Letters on everything in view
+
+In Town and the World view F SHALL show a letter, or two, on everything in
+view, and typing it SHALL select that thing. The key that shows the letters
+SHALL put them away again and SHALL be on nothing. The letters SHALL go when
+the camera shows another view. No letter SHALL cover another; one that stands
+away from its thing SHALL have a line to it.
+
+#### Scenario: Putting the letters away
+
+- **WHEN** the letters show and F is pressed again
+- **THEN** they go and nothing is selected
+
+#### Scenario: The camera moves under the letters
+
+- **WHEN** the letters show and the user zooms
+- **THEN** they go, and F shows them where things are now
+
+#### Scenario: Agents crowd at a gate
+
+- **WHEN** several agents stand on one spot and F is pressed
+- **THEN** each one's letter can be read whole
+
 ### Requirement: The selection's actions are one table
 
 Town and the World view SHALL offer the same actions, in the same places, with

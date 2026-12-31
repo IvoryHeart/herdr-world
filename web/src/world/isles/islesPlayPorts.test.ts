@@ -35,7 +35,11 @@ const targets = [
 ];
 
 /** `showing`: the target an open room shows, its camera with it. */
-function setup(placeOpen = false, showing: string | null = null) {
+function setup(
+  placeOpen = false,
+  showing: string | null = null,
+  own?: IslesStageHandle,
+) {
   const calls: string[] = [];
   const log =
     (name: string) =>
@@ -60,7 +64,7 @@ function setup(placeOpen = false, showing: string | null = null) {
     } as unknown as HerdrOfficeProjection,
     windowsOpen: 0,
     choosing: false,
-    stage,
+    stage: own ?? stage,
     targets,
     byKey: new Map(targets.map((target) => [target.key, target])),
     hides: (target) => target.key === "agent:hidden",
@@ -140,4 +144,29 @@ test("roofs off and straight down switch alone, while a building is open as well
     // The open building stays, and the camera is the stage's own to move.
     expect(calls).toEqual([]);
   }
+});
+
+test("a camera that moves says so; a frame of the same view doesn't", () => {
+  const listeners = new Set<() => void>();
+  let pan = 0;
+  const stage = {
+    size: { width: 100, height: 100 },
+    project: (x: number, _y: number, z: number) => ({ x: x - pan, y: z }),
+    onView(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  } as unknown as IslesStageHandle;
+  const { ports } = setup(false, null, stage);
+  let moved = 0;
+  const stop = ports.onCamera(() => moved++);
+  const frame = () => listeners.forEach((listener) => listener());
+  // The stage tells a new listener of its next frame, moved or not.
+  frame();
+  expect(moved).toBe(0);
+  pan = 30;
+  frame();
+  expect(moved).toBe(1);
+  stop();
+  expect(listeners.size).toBe(0);
 });

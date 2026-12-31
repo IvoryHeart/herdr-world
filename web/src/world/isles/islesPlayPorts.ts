@@ -79,6 +79,13 @@ type Ports = {
   "windowsOpen" | "choosing" | "inside" | "openChat" | "move" | "team" | "toast"
 >;
 
+/** Points of the sea that tell one view of the camera from another. */
+const CAMERA_MARKS = [
+  [0, 0],
+  [20, 0],
+  [0, 20],
+] as const;
+
 export function islesPlayPorts(ports: Ports): PlayPorts {
   const { world, office, stage, targets, byKey, rooms, toast } = ports;
   const islands = targets.filter(({ kind }) => kind === "island");
@@ -118,6 +125,19 @@ export function islesPlayPorts(ports: Ports): PlayPorts {
     choosing: ports.choosing,
     inside: ports.inside,
     spots,
+    onCamera(moved) {
+      if (!stage) return () => {};
+      // A view is told of its next frame too, though nothing moved.
+      const view = () =>
+        CAMERA_MARKS.map(([x, z]) => {
+          const at = stage.project(x, 0, z);
+          return `${Math.round(at.x)},${Math.round(at.y)}`;
+        }).join(" ");
+      const was = view();
+      return stage.onView(() => {
+        if (view() !== was) moved();
+      });
+    },
     goTo,
     islands: () => islands.map(({ text }) => text),
     goIsland: (index) => fly(islands[index]),

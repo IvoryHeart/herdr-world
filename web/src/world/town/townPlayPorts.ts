@@ -100,6 +100,7 @@ export function townPlayPorts({
     windowsOpen,
     choosing,
     spots,
+    onCamera: (moved) => townPlayStage.get()?.onCamera(moved) ?? (() => {}),
     goTo: (ref) =>
       townPlayStage
         .get()

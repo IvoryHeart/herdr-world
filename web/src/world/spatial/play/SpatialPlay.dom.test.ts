@@ -127,6 +127,8 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
   /** The open building, and what its Escape closes. */
   let inside: PlayPorts["inside"] = null;
   let toasts: string[] = [];
+  /** Who hears the camera move. */
+  const cameraMoved = new Set<() => void>();
   /** How a question's answer ends: at once, or as the test says. */
   let answering: (id: string) => Promise<void> | void = () => {};
   let host: HTMLElement;
@@ -161,6 +163,10 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
         x: index * 100,
         y: 0,
       })),
+    onCamera: (moved) => {
+      cameraMoved.add(moved);
+      return () => void cameraMoved.delete(moved);
+    },
     goTo: ({ key }) => void calls.push(`goTo ${key}`),
     islands: () => ["Home"],
     goIsland: (index) => {
@@ -623,6 +629,32 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
       );
       await press("t");
       expect(calls).toEqual(["terminal beacon"]);
+    });
+    test("F's letters go away with a second F or a camera that moves, and choose nothing", async () => {
+      const labels = () =>
+        [...host.querySelectorAll(".play-letter")].map(
+          (one) => one.textContent,
+        );
+      await draw();
+      await press("f");
+      expect(labels()).toHaveLength(leaves.length);
+      expect(labels()).not.toContain("F");
+      await press("f");
+      expect(labels()).toEqual([]);
+      expect(spatialSelection.get()).toEqual([]);
+      expect(cameraMoved.size).toBe(0);
+      await press("f");
+      expect(labels()).toHaveLength(leaves.length);
+      await act(async () => {
+        for (const moved of cameraMoved) moved();
+      });
+      expect(labels()).toEqual([]);
+      expect(spatialSelection.get()).toEqual([]);
+      // They still choose: the letter on a thing selects it.
+      await press("f");
+      await press(labels()[0]!.toLowerCase());
+      expect(labels()).toEqual([]);
+      expect(spatialSelection.get()).toHaveLength(1);
     });
     test("typing in a field is never a key of the map", async () => {
       const field = host.querySelector(".elsewhere")!;

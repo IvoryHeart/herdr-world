@@ -63,6 +63,9 @@ export function playKey(
 ): PlayKey | null {
   const key = shortcutFromEvent(event);
   if (!key) return null;
+  // The key that shows the letters puts them away again.
+  if (mode === "letters" && matchesShortcut(event, "play.letters", bindings))
+    return event.repeat ? null : { kind: "shortcut", id: "play.letters" };
   if (mode === "letters" && /^[A-Z]$/.test(key))
     return event.repeat ? null : { kind: "letter", letter: key };
   if (mode === "answer") {

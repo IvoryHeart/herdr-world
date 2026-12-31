@@ -35,6 +35,11 @@ export type PlayPorts = {
   inside?: Pick<SpatialRef, "kind" | "key"> | null;
   /** What is in view, read when a key asks. */
   spots(): readonly PlaySpot[];
+  /**
+   * Calls `moved` once the camera shows another view than now, however it
+   * moves: what stands over the map at `spots` is no longer there.
+   */
+  onCamera(moved: () => void): () => void;
   /** Brings the camera to a thing; it leaves an open building first. */
   goTo(ref: SpatialRef): void;
   /** The islands' names by place, for the Go to menu. */

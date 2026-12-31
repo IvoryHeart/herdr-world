@@ -16,6 +16,7 @@ import {
   type IslandPlot,
 } from "../spatial/islands";
 import type { IslesDressing } from "./islesDressing";
+import { islesFlagGeometry } from "./islesFlag";
 import {
   gableGeo,
   glass,
@@ -383,8 +384,8 @@ function university(k: IslesKit, part: IslesCivicPart) {
     k.box(0.38, 0.8, 0.06, lit("#2a2f3a"), x, 4.55, 0.86, t);
   k.mesh(new ConeGeometry(1.35, 1.8, 4), slate, 0, 6.05, 0, t).rotation.y =
     Math.PI / 4;
-  k.cyl(0.03, 0.03, 1.1, 5, IRON, 0, 7.4, 0, t);
-  k.box(0.5, 0.3, 0.02, crimson, 0.26, 7.75, 0, t);
+  k.cyl(0.04, 0.04, 1.7, 5, IRON, 0, 7.6, 0, t);
+  k.mesh(islesFlagGeometry(1.4, 0.8, 0.04), crimson, 0, 8.0, 0, t);
 }
 
 /**
@@ -534,9 +535,8 @@ function apartments(
       undefined,
       "serif",
     );
-    blocks.forEach((harness, b) => {
+    blocks.forEach((_, b) => {
       const x = bx(b);
-      const colour = lit(harness ? harnessColour(harness) : "#9aa0a6");
       k.box(
         BW,
         top - 0.2,
@@ -562,8 +562,6 @@ function apartments(
       k.box(BW + 0.3, 0.12, 0.16, roofD, 0, 0.28, 2.25, r);
       k.box(0.5, 0.7, 0.5, lit("#8a5a44"), BW / 2 - 0.7, 0.55, -1.2, r);
       k.box(0.58, 0.08, 0.58, roofD, BW / 2 - 0.7, 0.92, -1.2, r);
-      k.cyl(0.02, 0.02, 0.9, 5, IRON, -BW / 2 + 0.4, 0.65, 1.6, r);
-      k.box(0.36, 0.22, 0.02, colour, -BW / 2 + 0.58, 0.98, 1.6, r);
     });
     for (let i = 0; i < 9; i++)
       k.mesh(
@@ -874,8 +872,8 @@ function townHall(k: IslesKit) {
   for (const x of [-3.2, -1.6, 1.6, 3.2])
     k.box(0.6, 1.2, 0.08, WIN, x, 2.2, 2.52);
   for (const x of [-4.3, 4.3]) {
-    k.cyl(0.04, 0.04, 2, 6, lit("#3d4650"), x, 5.2, 2.2);
-    k.box(0.8, 0.5, 0.03, lit("#2c6b70"), x + 0.42, 5.9, 2.2);
+    k.cyl(0.05, 0.05, 2.5, 6, lit("#3d4650"), x, 5.45, 2.2);
+    k.mesh(islesFlagGeometry(1.6, 0.95, 0.04), lit("#2c6b70"), x, 6.2, 2.2);
   }
 }
 
