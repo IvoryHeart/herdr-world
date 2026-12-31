@@ -619,7 +619,7 @@ stored or published.
 #### Scenario: A building open
 
 - **WHEN** a building is open and the user turns Roofs off on
-- **THEN** the building stays open and is framed whole from straight above, its names and controls over what they name
+- **THEN** the building stays open and is framed from straight above as it opens at the usual angle, whole unless its names would be too small to read, its names and controls over what they name
 
 ### Requirement: World view keeps a map with the camera's controls
 

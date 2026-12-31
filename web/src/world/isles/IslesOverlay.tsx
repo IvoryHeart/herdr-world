@@ -15,6 +15,8 @@ import {
   type IslesLabelFit,
   type IslesLabelSpot,
   type IslesScreenBox,
+  islesNameEnd,
+  islesRowsBelow,
   islesVisibleLabels,
 } from "./islesLabels";
 import type { IslesLensId } from "./islesLens";
@@ -115,8 +117,6 @@ const PIN_INK: Record<IslesPinMark, string> = {
 
 /** A bubble's width before the page has laid it out: its widest, 210 px. */
 const BUBBLE_WIDTH = 214;
-/** A name plate's height, in CSS pixels. */
-const NAME_HEIGHT = 22;
 /** A plain name at a desk, not a pin that calls for the user. */
 const namesDesk = ({ kind, mark }: IslesTarget) =>
   kind === "desk" || (kind === "agent" && !mark);
@@ -200,6 +200,8 @@ export function IslesOverlay({
     [targets],
   );
 
+  const rowsBelow = useMemo(() => islesRowsBelow(targets), [targets]);
+
   /** Projects every label and shows those that fit. */
   const place = useCallback(() => {
     if (!stage) return;
@@ -208,10 +210,9 @@ export function IslesOverlay({
       const { y, z } = (stage.roofless && target.low) || target;
       const spot = stage.project(target.x, y, z);
       if (stage.down && namesDesk(target)) {
-        // From above, under its chair: over its head, as from the usual
-        // angle, its name would hide the agent and its screen.
-        const under = z + (target.kind === "desk" ? 0.65 : 0.3);
-        spot.y = stage.project(target.x, 0, under).y + NAME_HEIGHT;
+        spot.y = islesNameEnd(target, rowsBelow.get(target.key), (...at) =>
+          stage.project(...at),
+        );
       }
       const middle = target.middle
         ? stage.project(target.middle.x, 0, target.middle.z)
@@ -329,7 +330,7 @@ export function IslesOverlay({
       );
     }
     root.current?.setAttribute("data-labels", String(shown.size));
-  }, [stage, labelled]);
+  }, [stage, labelled, rowsBelow]);
   const placeRef = useRef(place);
   placeRef.current = place;
   useLayoutEffect(() => place(), [place, focused, hovered]);

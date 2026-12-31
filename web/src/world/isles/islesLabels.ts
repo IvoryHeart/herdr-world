@@ -7,9 +7,10 @@
  */
 
 import type { IslandLayout } from "../spatial/islands";
-import { shownAt } from "../spatial/play/shownAt";
+import { shownAt, shownFloor } from "../spatial/play/shownAt";
 import { ISLES_FOV, type IslesNameSpan } from "./islesCamera";
 import {
+  type IslesShape,
   CALM_PINS,
   type IslesTarget,
   type IslesTargetKind,
@@ -959,9 +960,62 @@ const FIRST_VIEW_PLATES = 2.4;
 const LAND_CORE = 0.5;
 /** A building under its label's anchor, as far as an island's name must clear it, in pixels. */
 const MARK = { half: 10, below: 24 };
+/** A name plate's height, in CSS pixels. */
+const NAME_HEIGHT = 22;
 /** An island's name's step up or down from its anchor, in pixels. */
 const WALK = 6;
 /** The gap between furniture and an island's name moved beside it, in pixels. */
 const ASIDE = 8;
 /** The least gap between an island's name and the screen's edge, in pixels. */
 const EDGE = 4;
+
+/** The desk of the next row, towards the street, behind each one's chair in its room. */
+export function islesRowsBelow(targets: readonly IslesTarget[]) {
+  const rooms = new Map<
+    string,
+    { key: string; z: number; back: IslesShape }[]
+  >();
+  for (const { key, kind, lean, plot, shape } of targets) {
+    if (!plot || !shape?.at || (kind !== "desk" && !lean)) continue;
+    const room = rooms.get(plot) ?? [];
+    room.push({ key, z: shape.at.z, back: shape });
+    rooms.set(plot, room);
+  }
+  const below = new Map<string, IslesShape>();
+  for (const room of rooms.values()) {
+    room.sort((a, b) => a.z - b.z);
+    for (const { key, z } of room) {
+      // One row's chairs stand in one line.
+      const next = room.find((other) => other.z > z + 0.2);
+      if (next) below.set(key, next.back);
+    }
+  }
+  return below;
+}
+
+/**
+ * Seen from straight above, how far down the screen a desk's or its agent's
+ * name ends: whole under the chair, as over the head it would hide the agent
+ * and its screen, but never on the screens of the row `below`. In a shut
+ * office of many rows desks are smaller and stand closer.
+ */
+export function islesNameEnd(
+  target: Pick<IslesTarget, "kind" | "x" | "z" | "shape">,
+  below: IslesShape | undefined,
+  project: (x: number, y: number, z: number) => { y: number },
+) {
+  const open = shownFloor(target);
+  const size = (shape?: IslesShape) => (open ? 1 : (shape?.size ?? 1));
+  const chair = (target.kind === "desk" ? 0.65 : 0.3) * size(target.shape);
+  const under = project(target.x, 0, target.z + chair).y;
+  const end = under + NAME_HEIGHT;
+  if (!below?.at) return end;
+  const back = below.at.z - (below.at.z - below.z0) * size(below);
+  // As its foot or its top stands higher on the screen.
+  const row = Math.min(
+    project(target.x, 0, back).y,
+    project(target.x, below.y1, back).y,
+  );
+  // Turned about, the next row is up the screen, out of the name's way.
+  return row > under ? Math.min(end, row) : end;
+}

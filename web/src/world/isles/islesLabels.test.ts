@@ -26,6 +26,8 @@ import {
   type IslesScreenBox,
   islesLabelSize,
   islesNameSpans,
+  islesNameEnd,
+  islesRowsBelow,
   islesVisibleLabels,
 } from "./islesLabels";
 import { islesBeaches } from "./islesPlaces";
@@ -1505,4 +1507,51 @@ test("with every roof off each building is named with nothing hovered, from as f
     expect(named(pixels, false)).toEqual([]);
   }
   expect(named(5, true)).toEqual([]);
+});
+
+test("from straight above a name stands under its chair, and stops short of the next row's screens in a shut office of smaller, closer desks", () => {
+  // Forty pixels a metre, south down the screen.
+  const project = (_x: number, _y: number, z: number) => ({ y: z * 40 });
+  const seat = (key: string, z: number, size?: number) =>
+    ({
+      key,
+      kind: "desk",
+      plot: "room",
+      x: 4,
+      z,
+      shape: {
+        at: { x: 4, z },
+        ...(size ? { size, floor: 0 } : {}),
+        x0: 3.4,
+        x1: 4.6,
+        y0: 0,
+        y1: 1.1,
+        z0: z - 0.6,
+        z1: z + 0.25,
+      },
+    }) as unknown as IslesTarget;
+  const end = (targets: IslesTarget[], at = project) =>
+    islesNameEnd(targets[0]!, islesRowsBelow(targets).get("a"), at);
+  // The last row, and one with room to spare: whole under the chair.
+  expect(end([seat("a", 6)])).toBeCloseTo(6.65 * 40 + 22, 6);
+  expect(end([seat("a", 6), seat("b", 9)])).toBeCloseTo(6.65 * 40 + 22, 6);
+  // Beside it is no next row.
+  expect(islesRowsBelow([seat("a", 6), seat("b", 6)]).size).toBe(0);
+  // Closer rows: down to the next one's desk, as large as it is drawn.
+  const shut = [seat("a", 6, 0.6), seat("b", 7.2, 0.6)];
+  expect(end(shut)).toBeCloseTo((7.2 - 0.36) * 40, 6);
+  // Turned half round, the next row is up the screen.
+  const turned = (_x: number, _y: number, z: number) => ({ y: -z * 40 });
+  expect(end(shut, turned)).toBeCloseTo(-6.39 * 40 + 22, 6);
+  // Open, its desks are whole.
+  setMakeRoom(
+    Object.assign((spot: { x: number; z: number }) => spot, {
+      floor: () => ({ x0: 0, x1: 9, z0: 0, z1: 9 }),
+    }),
+  );
+  try {
+    expect(end([shut[0]!])).toBeCloseTo(6.65 * 40 + 22, 6);
+  } finally {
+    setMakeRoom(null);
+  }
 });

@@ -739,7 +739,13 @@ export class IslesStage extends IslesStageCamera {
       (bus && !this.still());
     this.aimCamera();
     this.judge();
-    this.signs.frame(this.camera, this.size.height, !this.open, this.roofless);
+    this.signs.frame(
+      this.camera,
+      this.size.height,
+      !this.open,
+      this.roofless,
+      this.down ? (this.pose?.azimuth ?? 0) : null,
+    );
     this.sky.mesh.position.copy(this.camera.position);
     this.renderer.info.reset();
     if (this.bloom?.shown) this.bloom.composer.render(dt);

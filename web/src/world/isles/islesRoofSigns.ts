@@ -211,9 +211,23 @@ export function islesRoomLights(input: {
   return lights;
 }
 
-/** Which of a sign's faces a camera at (x, z) reads: the side it stands on. */
-export const islesRoofSide = (sign: IslesRoofSign, camera: { z: number }) =>
-  camera.z >= (shownAt(sign.faces[0]).z + shownAt(sign.faces[1]).z) / 2 ? 0 : 1;
+/** Where a camera reads the roofs from. */
+export type IslesRoofReader = {
+  z: number;
+  /** Its turn, while it looks straight down; null at the usual angle. */
+  down: number | null;
+};
+
+/**
+ * Which of a sign's faces a camera reads: the side it stands on. Straight
+ * down it stands over some rooms and past others, so there it is the side
+ * that is at the foot of the screen, where a name reads upright.
+ */
+export function islesRoofSide(sign: IslesRoofSign, camera: IslesRoofReader) {
+  if (camera.down !== null) return Math.cos(camera.down) >= 0 ? 0 : 1;
+  const [front, back] = sign.faces;
+  return camera.z >= (shownAt(front).z + shownAt(back).z) / 2 ? 0 : 1;
+}
 
 /**
  * `text` on at most two lines of `width`, broken at words, its end cut with
