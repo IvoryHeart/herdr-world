@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { setMakeRoom } from "../spatial/play/shownAt";
-import { islesNameEnd, islesRowsBelow } from "./islesDeskNames";
+import { islesNameEnd, islesNameLimit, islesRowsBelow } from "./islesDeskNames";
 import type { IslesTarget } from "./islesTargets";
 
 test("from straight above a name stands under its chair, and stops short of the next row's screens in a shut office of smaller, closer desks", () => {
@@ -39,6 +39,14 @@ test("from straight above a name stands under its chair, and stops short of the 
     (6.77 - 0.576) * 40,
     6,
   );
+  // At the usual angle its screens stand up over the floor: to their top.
+  const tilted = (_x: number, y: number, z: number) => ({ y: z * 30 - y * 25 });
+  const [front, behind] = [seat("a", 6, 0.96), seat("b", 6.77, 0.96)];
+  expect(islesNameLimit(front, behind.shape, tilted)).toBeCloseTo(
+    (6.77 - 0.576) * 30 - 1.1 * 25,
+    6,
+  );
+  expect(islesNameLimit(front, undefined, tilted)).toBe(Infinity);
   // Turned half round, the next row is up the screen.
   const turned = (_x: number, _y: number, z: number) => ({ y: -z * 40 });
   expect(end(shut, turned)).toBeCloseTo(-6.39 * 40 + 22, 6);

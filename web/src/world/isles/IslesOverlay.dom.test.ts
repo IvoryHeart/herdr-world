@@ -305,8 +305,9 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       host.remove();
     };
     /** The camera straight down or not, with what is pointed at or selected. */
-    const look = (down: boolean, next: typeof meant = {}) => {
+    const look = (down: boolean, next: typeof meant = {}, roofless = false) => {
       stage.down = down;
+      stage.roofless = roofless;
       meant = next;
       render();
       act(() => view.forEach((listener) => listener()));
@@ -1051,7 +1052,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     done();
   });
 
-  test("from straight above a shut office's desks say their work on their screens; a bubble stands only for the one pointed at or selected", () => {
+  test("with the roofs off or from straight above a shut office's desks say their work on their screens; a bubble stands only for the one pointed at or selected", () => {
     const desk = (key: string, x: number) =>
       target(key, "agent", "home", x, {
         plot: "r1",
@@ -1077,6 +1078,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     look(true, { hovered: "agent:one" });
     expect(silent()).toEqual(["agent:two"]);
     look(true, { selected: "agent:two" });
+    expect(silent()).toEqual(["agent:one"]);
+    look(false, { selected: "agent:two" }, true);
     expect(silent()).toEqual(["agent:one"]);
     // Open, its desks are whole and apart: all say it.
     setMakeRoom(

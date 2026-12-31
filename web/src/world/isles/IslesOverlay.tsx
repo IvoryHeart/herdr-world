@@ -17,7 +17,12 @@ import {
   type IslesScreenBox,
   islesVisibleLabels,
 } from "./islesLabels";
-import { islesNameEnd, islesRowsBelow, islesSaysWork } from "./islesDeskNames";
+import {
+  islesNameEnd,
+  islesNameLimit,
+  islesRowsBelow,
+  islesSaysWork,
+} from "./islesDeskNames";
 import type { IslesLensId } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
 import {
@@ -207,13 +212,17 @@ export function IslesOverlay({
   const place = useCallback(() => {
     if (!stage) return;
     const next = new Map<string, IslesLabelSpot>();
+    // Shut offices show their desks: names and bubbles keep off their screens.
+    const plan = stage.down || stage.roofless;
+    const project = (x: number, y: number, z: number) => stage.project(x, y, z);
     for (const target of labelled) {
       const { y, z } = (stage.roofless && target.low) || target;
       const spot = stage.project(target.x, y, z);
-      if (stage.down && namesDesk(target)) {
-        spot.y = islesNameEnd(target, rowsBelow.get(target.key), (...at) =>
-          stage.project(...at),
-        );
+      if (plan && namesDesk(target)) {
+        const below = rowsBelow.get(target.key);
+        spot.y = stage.down
+          ? islesNameEnd(target, below, project)
+          : Math.min(spot.y, islesNameLimit(target, below, project));
       }
       const middle = target.middle
         ? stage.project(target.middle.x, 0, target.middle.z)
@@ -252,7 +261,7 @@ export function IslesOverlay({
     const meant = [focusedRef.current, hoveredRef.current, selectedRef.current];
     const silent = new Set(
       labelled.flatMap((target) =>
-        stage.down && namesDesk(target) && !islesSaysWork(target, meant)
+        plan && namesDesk(target) && !islesSaysWork(target, meant)
           ? [target.key]
           : [],
       ),

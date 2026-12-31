@@ -618,9 +618,9 @@ stored or published.
 - **WHEN** the camera looks straight down on an open room
 - **THEN** each desk's screen lies flat to be read, and an agent's name stands clear of its head and its screen
 
-#### Scenario: Reading a shut office from above
+#### Scenario: Reading a shut office
 
-- **WHEN** the camera looks straight down on a shut office whose agents are named
+- **WHEN** a shut office whose agents are named is seen with the roofs off, or from straight above
 - **THEN** no name lies on another row's screens, and only the agent pointed at or selected has a bubble with its work
 
 #### Scenario: Roofs off from the usual angle
