@@ -37,6 +37,12 @@ The kit constructs a child environment from an allowlist: inherited
 with its own endpoints/session, and inherited `HERDR_PANE_ID` is absent. This
 also applies when starting it from a Herdr pane; keep using the `exec` wrapper
 below so later commands receive the same isolated environment.
+For World CLI commands, `exec` also sets `HERDR_WORLD_URL` to this kit's recorded
+loopback address and `HERDR_WORLD_DATA_DIR` to its token folder. It drops any
+inherited World URL or token. A CLI without service settings must have an
+explicit `HERDR_WORLD_URL`; it refuses before HTTP rather than trying the default
+port. Commands entered directly in a runtime terminal need the printed World
+URL set explicitly; use `exec` for CLI checks to supply it automatically.
 Keep this World attached to its generated
 connections. The listener uses a free ephemeral port; the kit refuses a port
 range containing 8787/8788.

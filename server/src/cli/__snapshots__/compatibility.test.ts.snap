@@ -1173,7 +1173,10 @@ exports[`every command retains its full help bytes and help-topic route 20`] = `
   "YWNrKSwgd2hpY2ggaXQKZmluZHMgZnJvbSBpdHMgc2VydmljZSBzZXR0aW5ncywgd2l0aCBhIENMSSB0b2tlbiBkZXJpdmVkIGZy",
   "b20gdGhlIHNlcnZpY2UncwpzaWduaW5nIHNlY3JldDsgdGhhdCB0b2tlbiBjYW5ub3QgbG9nIGEgYnJvd3NlciBpbi4gSEVSRFJf",
   "V09STERfVVJMIChhCmxvb3BiYWNrIFVSTCkgYW5kIEhFUkRSX1dPUkxEX1RPS0VOIHJlYWNoIGFub3RoZXIgbG9jYWwgaW5zdGFu",
-  "Y2UuCg==",
+  "Y2UuIFdpdGhvdXQgc2VydmljZQpzZXR0aW5ncywgSEVSRFJfV09STERfVVJMIGlzIHJlcXVpcmVkOiB0aGUgQ0xJIHJlZnVzZXMg",
+  "YmVmb3JlIHNlbmRpbmcgYSByZXF1ZXN0CnJhdGhlciB0aGFuIGd1ZXNzaW5nIHRoZSBkZWZhdWx0IHBvcnQuIEZvciBwcmV2aWV3",
+  "cywgc2V0IEhFUkRSX1dPUkxEX1VSTCBhbmQgdGhlCm1hdGNoaW5nIEhFUkRSX1dPUkxEX0RBVEFfRElSIHNvIHRoZSBDTEkgcmVh",
+  "ZHMgdGhhdCBpbnN0YW5jZSdzIHRva2VuLgo=",
 ]
 `;
 

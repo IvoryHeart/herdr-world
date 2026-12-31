@@ -33,3 +33,32 @@ inherited sockets SHALL retain their existing behavior.
 
 - **WHEN** startup has inherited socket settings and no explicit session
 - **THEN** World continues to select the inherited endpoints
+
+### Requirement: Explicit CLI instance selection without service settings
+
+When its service settings file is absent, the agent CLI SHALL refuse before any
+World HTTP request unless `HERDR_WORLD_URL` explicitly selects a loopback World.
+The diagnostic SHALL name the missing settings and how to select an instance.
+An explicit URL SHALL retain existing CLI token lookup. The isolated runtime
+kit's exec environment SHALL supply its observed World URL and data folder,
+without inheriting a World URL or token.
+
+#### Scenario: Preview CLI has a token but no service settings
+
+- **WHEN** an agent CLI command has no service settings and no explicit World URL, even with a CLI token or a data-folder signing secret
+- **THEN** it fails with a diagnostic before sending any World request, and an ask reports confirmed non-recording
+
+#### Scenario: Preview CLI selects its World explicitly
+
+- **WHEN** the CLI has an explicit loopback World URL and an explicit CLI token or that instance's data-folder signing secret
+- **THEN** it sends only to that URL even when the service settings file is absent
+
+#### Scenario: Configured service remains selected
+
+- **WHEN** the CLI has an existing service settings file and no explicit World URL
+- **THEN** it continues to use the configured service address and existing CLI token lookup
+
+#### Scenario: Runtime kit wrapper selects its own World
+
+- **WHEN** a command runs through the isolated runtime kit's exec wrapper after World startup
+- **THEN** its World URL uses the kit's observed port and its data folder supplies the token, regardless of inherited World URL or token variables

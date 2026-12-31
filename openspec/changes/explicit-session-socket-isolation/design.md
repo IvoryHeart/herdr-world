@@ -1,4 +1,4 @@
-# Startup session isolation design
+# Preview instance isolation design
 
 ## Context
 
@@ -18,6 +18,19 @@ An explicit socket flag is deliberate and retains precedence. Validate each
 inherited endpoint only when its corresponding flag is absent. Matching or
 absent inherited settings and startup without a session retain their behavior.
 
+The shared agent CLI endpoint resolver refuses a missing service settings file
+before constructing a default address. An explicit `HERDR_WORLD_URL` still
+selects a loopback listener with either an explicit CLI token or the existing
+data-folder signing secret. Existing configured listeners retain their behavior.
+This also covers Shipyard, which uses the same resolver. Ask reports a confirmed
+non-recording; existing unavailable/fallback-alert behavior stays unchanged.
+
+The kit's allowlisted `exec` environment supplies its recorded World port as
+`HERDR_WORLD_URL` once startup has observed it. No URL is fabricated before that
+observation, and inherited URLs/tokens are never copied. Original runtime
+processes start before the World port is known, so commands typed directly there
+must set the printed URL or use the wrapper.
+
 ## Evidence
 
 Fresh-process startup configuration tests cover both session sources and each
@@ -26,6 +39,10 @@ selection. A server-entry process test exercises refusal before listener/runtime
 creation. The kit's existing environment test adds both sockets and the pane ID.
 These are synchronous selection decisions with no new ordering states: direct
 process and environment cases provide evidence without a new Quint model.
+Temporary-home CLI tests with intercepted HTTP cover the finite settings/URL/token
+selection branches and assert zero requests for missing settings, including
+`ask` and Shipyard. Explicit URL and configured endpoint cases assert the exact
+destination and authorization. No concurrency or recovery state is added.
 
 ## Risks and migration
 

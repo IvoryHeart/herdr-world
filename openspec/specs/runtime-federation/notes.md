@@ -14,9 +14,13 @@
   [explicit-session-socket-isolation](../../changes/explicit-session-socket-isolation/specs/runtime-federation/spec.md).
   [Preview recipe](../../../docs/development.md#isolated-worktree-preview) clears
   pane variables and checks the synthetic connection before use.
+- `server/src/cli/world.ts`, `server/src/cli/world-endpoint.test.ts`
+  (agent CLI and Shipyard refuse missing service settings before HTTP unless
+  `HERDR_WORLD_URL` selects the instance; explicit URLs retain token lookup).
 - `scripts/runtime-isolated-kit.ts`, `scripts/runtime-isolated.test.ts`
   (allowlisted child environment replaces both inherited sockets/session and
-  removes the pane ID); [kit recipe](../../../docs/isolated-runtimes.md) checks
+  removes the pane ID; `exec` supplies its own World URL/data folder and drops
+  inherited World credentials); [kit recipe](../../../docs/isolated-runtimes.md) checks
   that only its generated TUI and core connections appear.
 
 - `server/src/connections/network-retry.ts` wakes scheduled SSH retries on external address changes. Disconnect cancels the wait. `server/src/terminal/ssh-sessions.ts` retries refused reads only, and `server/src/terminal/ssh-master.ts` drains a repeatedly refused master.

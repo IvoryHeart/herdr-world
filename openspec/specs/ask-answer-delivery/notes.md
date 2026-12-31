@@ -17,6 +17,9 @@
   rejection, and `null` when a lost or unreadable reply leaves recording unknown.
   Service/transport failures retain one Herdr fallback alert and exit 1; a
   recorded ask never falls back. There are no new browser controls.
+- With no service settings, the agent CLI needs `HERDR_WORLD_URL`; it refuses
+  before HTTP and reports `recorded: false` rather than guessing a listener.
+  Preview CLI calls also need that instance's data folder or explicit CLI token.
 
 - Answer attachments and Chat's shared files (#1837) use one upload store
   (`server/src/http/terminal-upload.ts`: `localUploadRoot`,
@@ -48,6 +51,8 @@
 - `shared/askCommands.ts`
 - `shared/questionAsker.ts`
 - `server/src/cli/world.ts`, `server/src/cli/world.test.ts`
+- `server/src/cli/world-endpoint.test.ts` (missing settings, explicit URL/token
+  sources and configured endpoint selection with no network requests)
 - `server/src/cli/world-skill.ts`, `server/src/cli/integration.ts`, `server/src/cli/integration.test.ts`
 - `server/src/world/world-cli.ts`, `server/src/world/world-cli-protocol.ts`
 - `server/src/http/world-cli-endpoint.ts`, `server/src/http/world-cli-endpoint.test.ts` (platform refusal reasons and injected caller lookup)

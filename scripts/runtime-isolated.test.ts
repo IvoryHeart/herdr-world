@@ -81,6 +81,8 @@ linux(
       HERDR_UNKNOWN_FUTURE_VARIABLE: "owner",
       HC_UNKNOWN_FUTURE_VARIABLE: "owner",
       HERDR_WORLD_DATA_DIR: "/owner/world",
+      HERDR_WORLD_URL: "http://world.example.test:19050",
+      HERDR_WORLD_TOKEN: "owner-token",
       CLAUDE_CONFIG_DIR: "/owner/claude",
       CODEX_HOME: "/owner/codex",
       ANTHROPIC_API_KEY: "synthetic-secret",
@@ -96,8 +98,12 @@ linux(
     expect(env.HC_SESSION).toBe(kit.session);
     expect(env.HERDR_SOCKET_PATH).toBe(paths(kit).tui);
     expect(env.HERDR_CLIENT_SOCKET_PATH).toBe(paths(kit).render);
+    expect(env.HERDR_WORLD_URL).toBeUndefined();
+    kit.port = 19051;
+    expect(kitEnv(kit).HERDR_WORLD_URL).toBe("http://127.0.0.1:19051");
     for (const key of [
       "HERDR_PANE_ID",
+      "HERDR_WORLD_TOKEN",
       "HC_SOCKET",
       "HERDR_UNKNOWN_FUTURE_VARIABLE",
       "HC_UNKNOWN_FUTURE_VARIABLE",

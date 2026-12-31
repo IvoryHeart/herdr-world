@@ -315,6 +315,9 @@ found, 5 --wait timed out, 6 ask recorded but no one was alerted.
 The CLI talks only to a World service on this machine (loopback), which it
 finds from its service settings, with a CLI token derived from the service's
 signing secret; that token cannot log a browser in. HERDR_WORLD_URL (a
-loopback URL) and HERDR_WORLD_TOKEN reach another local instance.
+loopback URL) and HERDR_WORLD_TOKEN reach another local instance. Without service
+settings, HERDR_WORLD_URL is required: the CLI refuses before sending a request
+rather than guessing the default port. For previews, set HERDR_WORLD_URL and the
+matching HERDR_WORLD_DATA_DIR so the CLI reads that instance's token.
 "
 `;

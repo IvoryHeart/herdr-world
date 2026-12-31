@@ -104,7 +104,10 @@ Create demo workspaces and terminals in that TUI, then check Town and its Inspec
 Rebuild the frontend and reload after edits. Stop your preview before replacing
 it; leave other worktrees' listeners and data alone. For CLI checks, point
 `HERDR_WORLD_URL` at this listener and use the same `HERDR_WORLD_DATA_DIR` so the
-CLI locates its token. Preview data and built assets stay untracked.
+CLI locates its token. The data folder alone does not select a listener. If the
+CLI cannot find its service settings and no `HERDR_WORLD_URL` is set, it refuses
+before sending a request rather than trying the default port. Preview data and
+built assets stay untracked.
 
 Previews share Shipyard's private per-user instance registry by default, even
 with different data folders. Set `HERDR_WORLD_INSTANCE_REGISTRY_DIR` in a
