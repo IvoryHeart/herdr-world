@@ -38,8 +38,15 @@ plain() {
       fail "Refusing to write through $at: it is not an ordinary folder."
   done
 }
+# Whether $1 is one of the lines of $2. A shell match, not grep: it runs once
+# per file, and a process each time made a large install slow.
+nl='
+'
 among() {
-  printf '%s\n' "$2" | grep -qxF -- "$1"
+  case "$nl$2$nl" in
+    *"$nl$1$nl"*) true ;;
+    *) false ;;
+  esac
 }
 
 plain "$marker"

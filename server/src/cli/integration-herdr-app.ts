@@ -304,7 +304,8 @@ export async function syncHerdrApp(runtime: CliRuntime) {
     : null;
 }
 
-const END = "END_OF_HERDR_WORLD_FILE";
+/** `text` as one single-quoted shell word. */
+const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 /**
  * The same install as a shell script (herdr-app-install.sh), for a computer
  * whose Herdr app is connected to this one and has no World: it runs there,
@@ -320,9 +321,8 @@ export async function herdrAppScript() {
     HASH: markerOf(files).layout,
     FILES: Object.keys(files).join("\n"),
     WRITE: Object.entries(all)
-      .map(
-        ([file, text]) => `cat >"$stage/${file}" <<'${END}'\n${text}${END}\n`,
-      )
+      // The shell's own printf: no process for each file.
+      .map(([file, text]) => `printf '%s' ${quoted(text)} >"$stage/${file}"\n`)
       .join(""),
   };
   return script
