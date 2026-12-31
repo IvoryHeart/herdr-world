@@ -465,6 +465,8 @@ function service(
   },
   /** Files agents shared, as the shares feature publishes them (#1837). */
   shares?: () => readonly WorldShare[],
+  /** The opt-in usage ping, as world-service.ts passes it (#1936). */
+  usagePing?: Parameters<typeof composeWorldPublication>[0]["usagePing"],
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -1128,6 +1130,7 @@ function service(
     : undefined;
   const world = composeWorldPublication({
     ...(shares ? { shares } : {}),
+    ...(usagePing ? { usagePing } : {}),
     ...(branches ? { pullRequests } : {}),
     ...(library ? { library } : {}),
     ...(towns?.usage ? { usage: () => towns.usage! } : {}),
@@ -7941,4 +7944,108 @@ test("usage prices: City hall, Settings and the CLI's usage say World's one pric
   ]);
   await book.close();
   rmSync(pricesDir, { recursive: true, force: true });
+});
+
+// usage-ping (#1936): World derives the usage ping's status once. Every
+// browser's Settings card and Settings → Privacy read the published
+// `usage_ping` from the replica, so they ask, hide and preview alike; the
+// choice changes only through World's setting command, which the CLI's
+// history lists, and the ping sends exactly the payload every view previews.
+test("usage ping: every browser asks alike, a choice through World reaches all, and the ping sends the previewed payload", async () => {
+  const { UsagePing } = await import("../service/usage-ping");
+  const made: { ping?: InstanceType<typeof UsagePing> } = {};
+  const world = service(
+    twoMachines,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => made.ping ?? null,
+  );
+  const tasks: (() => void)[] = [];
+  const bodies: string[] = [];
+  let sent: () => void = () => {};
+  const ping = new UsagePing({
+    settings: world.settings,
+    clock: { now: () => Date.UTC(2026, 11, 20), monotonic: () => 0 } as never,
+    scheduler: {
+      schedule(run: () => void) {
+        tasks.push(run);
+        return { cancel() {} };
+      },
+    } as never,
+    version: "0.4.2",
+    os: "linux",
+    arch: "x64",
+    channel: "npm",
+    env: { HERDR_WORLD_USAGE_PING_URL: "https://collector.example.org/ping" },
+    random: () => 0,
+    fetch: async (_url, init) => {
+      bodies.push(String(init?.body));
+      sent();
+      return new Response(null, { status: 204 });
+    },
+  });
+  made.ping = ping;
+  await ping.start();
+  world.world.publishWorld();
+  const replicas = [browser(world.reply), browser(world.reply)];
+  /** What every browser's card and Privacy page read. */
+  const agree = async () => {
+    for (const replica of replicas) await replica.refresh();
+    const published = ((await world.reply()) as { usage_ping?: unknown })
+      .usage_ping;
+    for (const replica of replicas)
+      expect(replica.get().usagePing).toEqual(published as never);
+    return replicas[0]!.get().usagePing!;
+  };
+
+  // A fresh World asks in every browser and sends nothing.
+  expect(await agree()).toMatchObject({
+    choice: null,
+    ask: true,
+    sending: false,
+    endpoint: "https://collector.example.org/ping",
+  });
+  expect(tasks).toHaveLength(0);
+
+  // Ask later, chosen in one browser, stops the card in every browser.
+  expect(
+    await world.world.settingCommands.submit({
+      id: "ping-1",
+      entity: { kind: "setting", key: "usagePing" },
+      field: "value",
+      expected: null,
+      value: "later",
+    }),
+  ).toMatchObject({ state: "stored" });
+  expect(await agree()).toMatchObject({ choice: "later", ask: false });
+  expect(bodies).toEqual([]);
+
+  // Yes: every browser shows it on, and the ping carries the payload they preview.
+  await world.world.settingCommands.submit({
+    id: "ping-2",
+    entity: { kind: "setting", key: "usagePing" },
+    field: "value",
+    expected: "later",
+    value: "on",
+  });
+  const on = await agree();
+  expect(on).toMatchObject({ choice: "on", ask: false, sending: true });
+  const delivered = new Promise<void>((done) => {
+    sent = done;
+  });
+  tasks.shift()!();
+  await delivered;
+  expect(bodies).toEqual([JSON.stringify(on.payload)]);
+
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary).sort()).toEqual([
+    "Usage ping ask later",
+    "Usage ping on",
+  ]);
+  await ping.close();
 });

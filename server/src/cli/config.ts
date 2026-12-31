@@ -11,6 +11,10 @@ import {
   prepareServiceAccess,
 } from "../config/service-manager";
 import { normalizeUpdateBaseUrl } from "../http/update";
+import {
+  normalizeUsagePingUrl,
+  usagePingForcedOff,
+} from "../service/usage-ping";
 import { parseTaskNotificationSource } from "../notifications/herdr-notification-listener";
 import { assertValidPushSubject } from "../notifications/web-push";
 import { parseLogLevel } from "../utils/logger";
@@ -139,6 +143,19 @@ const SETTINGS: readonly Setting[] = [
     key: "HERDR_WORLD_DISABLE_UPDATE_CHECK",
     description: "1 disables update checks",
     validate: assertFlag,
+  },
+  {
+    key: "HERDR_WORLD_USAGE_PING",
+    description: "off turns the opt-in usage ping off",
+    validate: (value) => {
+      if (!usagePingForcedOff({ HERDR_WORLD_USAGE_PING: value }))
+        throw new Error("must be off, 0, false or no");
+    },
+  },
+  {
+    key: "HERDR_WORLD_USAGE_PING_URL",
+    description: "usage ping collector address; none sends nothing",
+    validate: normalizeUsagePingUrl,
   },
   {
     key: "HERDR_WORLD_ALLOW_FILE_REVEAL",

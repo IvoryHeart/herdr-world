@@ -363,3 +363,32 @@ test("usage price commands carry your own rates whole and the daily download as 
   const on = await toggled.settings.submit(parseSettingCommand(refresh)!);
   expect(settingCommandSummary(on)).toBe("Daily price download on");
 });
+
+test("a usage-ping command carries on, off or later and names the choice in history", async () => {
+  const choice = {
+    id: "cmd-ping",
+    entity: { kind: "setting", key: "usagePing" },
+    field: "value",
+    expected: null,
+    value: "later",
+  } as const;
+  expect(parseSettingCommand(choice)).toEqual(choice);
+  for (const value of ["yes", true, "", null])
+    expect(() => parseSettingCommand({ ...choice, value })).toThrow(
+      "invalid World setting command",
+    );
+  const { settings } = commands(async (value, before) => ({ before, value }), {
+    held: null,
+  });
+  for (const [value, summary] of [
+    ["later", "Usage ping ask later"],
+    ["on", "Usage ping on"],
+    ["off", "Usage ping off"],
+  ] as const) {
+    const stored = await settings.submit(
+      parseSettingCommand({ ...choice, id: `cmd-${value}`, value })!,
+    );
+    expect(stored.state).toBe("stored");
+    expect(settingCommandSummary(stored)).toBe(summary);
+  }
+});
