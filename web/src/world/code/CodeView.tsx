@@ -358,6 +358,7 @@ export default function CodeView({
     Boolean(ide.status) && project !== null && (!provider || insecure);
   const desktopCard =
     project &&
+    !project.stale &&
     codeOpen.desktop?.key === project.key &&
     desktopPrefs.preferDesktop &&
     !panelOffersDesktop;

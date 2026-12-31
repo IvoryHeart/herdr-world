@@ -48,7 +48,10 @@ export function DesktopEditorOpen({
   launch,
   onClose,
 }: {
-  project: Pick<CodeProject, "key" | "connectionId" | "folder">;
+  project: Pick<
+    CodeProject,
+    "key" | "connectionId" | "generation" | "folder" | "stale"
+  >;
   /** The latest Open in Code sent to the desktop editor, for any project. */
   asked: DesktopRequest | null;
   /** The computer the files are on, as Code names it. */
@@ -58,7 +61,15 @@ export function DesktopEditorOpen({
   launch: (href: string) => void;
   onClose?: (() => void) | undefined;
 }) {
-  const asked = request?.key === project.key ? request : null;
+  // A stale project, or a request sent under another generation, offers
+  // nothing to open: cached evidence is never actionable.
+  const live = !project.stale;
+  const asked =
+    live &&
+    request?.key === project.key &&
+    request.generation === project.generation
+      ? request
+      : null;
   const target: DesktopTarget = {
     path: asked?.path ?? project.folder,
     ...(asked?.line ? { line: asked.line } : {}),
@@ -71,7 +82,7 @@ export function DesktopEditorOpen({
     pageOnWorldComputer,
     aliases: prefs.aliases,
   });
-  const href = desktopEditorHref(prefs.editor, target, route);
+  const href = live ? desktopEditorHref(prefs.editor, target, route) : null;
   const [editing, setEditing] = useState(false);
   const [opened, setOpened] = useState(false);
   const titleId = useId();
@@ -83,7 +94,7 @@ export function DesktopEditorOpen({
     setOpened(true);
   }, [asked?.request, href]);
 
-  const needsAlias = route.kind === "alias-needed" || editing;
+  const needsAlias = live && (route.kind === "alias-needed" || editing);
   return (
     <section className="code-view-desktop" aria-labelledby={titleId}>
       <div className="code-view-desktop-head">
@@ -96,7 +107,12 @@ export function DesktopEditorOpen({
         <code>{targetName(target)}</code> on {computer}, in the {editor.label}{" "}
         installed on the device you're using.
       </p>
-      {needsAlias ? (
+      {!live ? (
+        <p className="code-view-muted" role="status">
+          This project's connection is stale. Reconnect it to open it in desktop{" "}
+          {editor.label}.
+        </p>
+      ) : needsAlias ? (
         <AliasForm
           hostKey={route.hostKey}
           computer={computer}
@@ -113,7 +129,7 @@ export function DesktopEditorOpen({
           <ExternalLink size={14} aria-hidden /> Open in desktop {editor.label}
         </a>
       ) : null}
-      {route.kind === "ssh" && !editing ? (
+      {live && route.kind === "ssh" && !editing ? (
         <p className="code-view-muted">
           Over SSH as <code>{route.alias}</code> from this device.{" "}
           <button
@@ -125,7 +141,7 @@ export function DesktopEditorOpen({
           </button>
         </p>
       ) : null}
-      {opened && !needsAlias ? (
+      {live && opened && !needsAlias ? (
         <p className="code-view-muted" role="status">
           Asked this device to open it in {editor.label}. Nothing opened? Check
           that {editor.label}

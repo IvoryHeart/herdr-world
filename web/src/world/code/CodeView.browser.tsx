@@ -1950,6 +1950,80 @@ async function checkDesktopFallback(host: HTMLElement) {
   );
   flushSync(() => root.unmount());
 
+  // Stale project evidence: no desktop link, and a request waiting for an
+  // alias is dropped, never opened under the project's next generation.
+  localStorage.clear();
+  worldLocalStorage.setItem(
+    "code.desktop",
+    JSON.stringify({ editor: "vscode", preferDesktop: true, aliases: {} }),
+  );
+  const noIde = onThisComputer(fixtureIdeClient("detected"));
+  const apiAs = (stale: boolean, generation: number) =>
+    ({
+      ...openWorld,
+      spaces: openWorld.spaces.map((space) =>
+        space.connectionId === "local"
+          ? { ...space, stale, generation }
+          : space,
+      ),
+    }) as WorldObject;
+  root = createRoot(host);
+  const show = (shown: WorldObject) =>
+    flushSync(() =>
+      root.render(
+        <CodeView
+          world={shown}
+          client={noIde}
+          secure={false}
+          pageOnHost={false}
+          openDesktop={(href) => launches.push(href)}
+          onOpenAgent={() => {}}
+          onOpenTerminal={() => {}}
+        />,
+      ),
+    );
+  show(openWorld);
+  const launched = launches.length;
+  requestCodeOpen({
+    connectionId: "local",
+    generation: 7,
+    path: "/srv/example/api/src/c.ts",
+    line: 3,
+    label: "c.ts:3",
+  });
+  await until(
+    () =>
+      desktop()?.textContent?.includes("c.ts:3") === true &&
+      desktop()?.textContent?.includes("SSH alias for") === true,
+    "desktop first waits for this device's alias",
+  );
+  show(apiAs(true, 7));
+  await until(
+    () =>
+      desktop()?.textContent?.includes("connection is stale") === true &&
+      !$(".code-view-desktop-alias") &&
+      !openLink(),
+    "a stale project offers no desktop link and asks no alias",
+  );
+  show(apiAs(false, 8));
+  await until(
+    () =>
+      desktop()?.textContent?.includes("SSH alias for") === true &&
+      desktop()?.textContent?.includes("c.ts") === false,
+    "the request sent under the old generation is dropped",
+  );
+  typeInto(input(), "worldbox");
+  button("Save", desktop()!)?.click();
+  await until(
+    () =>
+      openLink()?.getAttribute("href") ===
+      "vscode://vscode-remote/ssh-remote+worldbox/srv/example/api",
+    "the reconnected project offers its folder",
+  );
+  await advance();
+  check(launches.length === launched, "the dropped request never opens");
+  flushSync(() => root.unmount());
+
   // Desktop first over a loaded workbench: a card, no reveal in the browser.
   localStorage.clear();
   worldLocalStorage.setItem(

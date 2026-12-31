@@ -28,6 +28,8 @@ type Reveal = {
  */
 export type DesktopRequest = {
   key: string;
+  /** The project's generation when it was sent; another revokes it. */
+  generation: number;
   path?: string;
   line?: number;
   request: number;
@@ -127,6 +129,7 @@ export function useCodeOpen(state: CodeOpenState) {
       setReveal(null);
       setDesktop({
         key: target.key,
+        generation: target.generation,
         ...(reveal.path ? { path: reveal.path } : {}),
         ...(reveal.line ? { line: reveal.line } : {}),
         request: ++desktopRequests,
@@ -180,10 +183,24 @@ export function useCodeOpen(state: CodeOpenState) {
     state.failed,
   ]);
 
+  // A desktop request is revoked once its project's evidence goes stale,
+  // disappears or moves to another generation: never opened later.
+  const desktopProject = desktop
+    ? projects.find((entry) => entry.key === desktop.key)
+    : undefined;
+  const desktopLive =
+    desktop !== null &&
+    desktopProject !== undefined &&
+    !desktopProject.stale &&
+    desktopProject.generation === desktop.generation;
+  useEffect(() => {
+    if (desktop && !desktopLive) setDesktop(null);
+  }, [desktop, desktopLive]);
+
   return {
     note,
     closeNote: () => setNote(null),
-    desktop,
+    desktop: desktopLive ? desktop : null,
     closeDesktop: () => setDesktop(null),
     drop() {
       setReveal(null);

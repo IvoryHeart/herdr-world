@@ -194,7 +194,9 @@ installs or updates one, and nothing in Code opens an IDE on a desktop.
   Remote - SSH. Tick **Open in Code opens files in desktop VS Code on this
   device** to make it the default; Settings → Integrations lists and removes
   the aliases. A browser may refuse a link opened without a click (from
-  `--code`); the link stays on screen.
+  `--code`); the link stays on screen. A stale project (its connection gone
+  or reconnected under another generation) offers no desktop link, and a
+  waiting desktop request for it is dropped.
 - **Theme.** VS Code's light or dark follows World's theme (Settings →
   Appearance), or the system's when World follows the system, and switches
   live when it changes. World turns on VS Code's **Auto Detect Color Scheme**
