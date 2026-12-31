@@ -31,11 +31,11 @@ import {
 } from "../annotations";
 import { worldLocalStorage } from "../browserStorage";
 import { type ActiveDiffSelection } from "../components/DiffViewerPanel";
+import { requestFilePreview } from "../components/fileExplorerResources";
 import {
-  absolutePath,
-  requestFilePreview,
-} from "../components/fileExplorerResources";
-import { useFileViewerStore } from "./fileViewer/fileViewerState";
+  fileViewerPath,
+  useFileViewerStore,
+} from "./fileViewer/fileViewerState";
 import type { ActiveFilePreviewSelection } from "../components/FilePreviewContent";
 import { lazyWithReload } from "../lazyWithReload";
 import { InspectorLoadingShell } from "../components/InspectorLoadingShell";
@@ -453,17 +453,13 @@ function InspectorResources({
       options: { line?: number; fragment?: string; error?: string } = {},
     ) => {
       if (!workspace) return;
-      const absolute =
-        /^(?:\/|[a-z]:[\\/])/i.test(path) || !fileRoot
-          ? path
-          : absolutePath(fileRoot, inspectorFileEntry(path));
       fileViewerStore.open({
         connectionId: conversation.connectionId,
         workspaceId: workspace.workspace_id,
         line: options.line,
         fragment: options.fragment,
         error: options.error,
-        path: absolute,
+        path: fileViewerPath(path, fileRoot),
         besideId: agentWindowId,
       });
     },

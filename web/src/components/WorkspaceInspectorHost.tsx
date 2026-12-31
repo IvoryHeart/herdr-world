@@ -83,8 +83,10 @@ import {
   type DiffViewerPanelHandle,
   type DiffViewerPanelProps,
 } from "./DiffViewerPanel";
-import type { FileExplorerOpenFile } from "./FileExplorerDialog";
-import { FileExplorerPanel } from "./FileExplorerDialog";
+import {
+  type FileExplorerOpenFile,
+  FileExplorerPanel,
+} from "./FileExplorerDialog";
 import type { ActiveFilePreviewSelection } from "./FilePreviewContent";
 import { InspectorFilePreview } from "./LazyFilePreviewContent";
 import { FilePreviewTabs } from "./FilePreviewTabs";
@@ -122,6 +124,7 @@ export function WorkspaceInspectorHost({
   onEditAnnotation,
   onOpenDocument,
   onOpenFileInViewer,
+  onOpenChatFileInViewer,
   onRefreshFile,
   onTerminalPortalChange,
   onTerminalPopOut,
@@ -185,6 +188,8 @@ export function WorkspaceInspectorHost({
   onOpenDocument: (path: string, fragment?: string) => void;
   /** World's file viewer (#1988): Files is tree-only, links open there. */
   onOpenFileInViewer?: FileExplorerOpenFile;
+  /** Spaces (#1988): only Chat source links open in the file viewer. */
+  onOpenChatFileInViewer?: FileExplorerOpenFile;
   onRefreshFile: () => void;
   onTerminalPortalChange?: (element: HTMLDivElement | null) => void;
   onTerminalPopOut?: () => void;
@@ -536,7 +541,6 @@ export function WorkspaceInspectorHost({
       onOpenChange={setLocationOpen}
     />
   );
-  // In viewer mode (#1988) files open in the file viewer window instead.
   const filesSplit = splitEnabled && !onOpenFileInViewer;
   const filesDetail = onOpenFileInViewer ? null : (
     <div
@@ -550,10 +554,7 @@ export function WorkspaceInspectorHost({
         tabs={fileTabs}
         panelId={detailIds.files}
         onSelect={(path) => {
-          setDrillInByView((current) => ({
-            ...current,
-            files: true,
-          }));
+          setDrillInByView((current) => ({ ...current, files: true }));
           onSelectFileTab(path);
         }}
         onPin={onPinFileTab}
@@ -581,10 +582,7 @@ export function WorkspaceInspectorHost({
             ? {
                 label: "Files",
                 onClick: () => {
-                  setDrillInByView((current) => ({
-                    ...current,
-                    files: false,
-                  }));
+                  setDrillInByView((current) => ({ ...current, files: false }));
                   onBack();
                 },
               }
@@ -1163,7 +1161,7 @@ export function WorkspaceInspectorHost({
                 previewRequestRef,
                 hostClient: hostConnectionClient,
                 onSelection: onFileSelectionChange,
-                onOpenFile: onOpenFileInViewer,
+                onOpenFile: onOpenFileInViewer ?? onOpenChatFileInViewer,
                 onOpen: () => {
                   setDrillInByView((current) => ({
                     ...current,

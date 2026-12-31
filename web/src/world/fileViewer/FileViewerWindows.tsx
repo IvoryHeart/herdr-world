@@ -20,6 +20,7 @@ import {
   FILE_VIEWER_REFRESH_MS,
   fileViewerReadSpace,
   fileViewerTitle,
+  fileViewerUnavailable,
   isMissingFileError,
   keepUnchangedPreview,
   type FileViewerSpace,
@@ -96,23 +97,27 @@ export function FileViewerRoomView({
   store: FileViewerStore;
 }) {
   const readSpace = fileViewerReadSpace(room, spaces);
-  return readSpace ? (
-    // Reads go on the room's own connection and published generation.
+  // The body owns the last text, so it stays mounted while the room's host
+  // goes offline or stale and comes back: only what it may read changes. The
+  // provider keeps the room's connection and last generation meanwhile, so
+  // nothing is read from another connection.
+  const lastGeneration = useRef<number | null>(null);
+  if (readSpace) lastGeneration.current = readSpace.generation;
+  return (
     <OperationalContext.Provider
       value={{
         connectionId: room.connectionId,
-        runtimeGeneration: readSpace.generation,
+        runtimeGeneration:
+          readSpace?.generation ?? lastGeneration.current ?? -1,
       }}
     >
       <FileViewerBody
         room={room}
-        readWorkspaceId={readSpace.nativeId}
+        readWorkspaceId={readSpace?.nativeId ?? null}
+        unavailable={fileViewerUnavailable(room, spaces)}
         store={store}
       />
     </OperationalContext.Provider>
-  ) : (
-    // No open room on this connection: nothing is read, the tabs remain.
-    <FileViewerBody room={room} readWorkspaceId={null} store={store} />
   );
 }
 
@@ -151,10 +156,13 @@ function entryFor(
 function FileViewerBody({
   room,
   readWorkspaceId,
+  unavailable,
   store,
 }: {
   room: FileViewerRoom;
   readWorkspaceId: string | null;
+  /** Why nothing is read now; the last text stays. */
+  unavailable: string | null;
   store: FileViewerStore;
 }) {
   const client = useConnectionClient();
@@ -171,13 +179,14 @@ function FileViewerBody({
   const read = useCallback(
     (path: string, refresh: boolean) => {
       if (!readWorkspaceId) {
+        const reason = unavailable ?? "No open room on this host";
         setReads((current) => ({
           ...current,
           [path]: {
             ...(current[path] ?? NOT_READ),
             loading: false,
-            stale: current[path]?.preview ? "This room is not open." : null,
-            error: current[path]?.preview ? null : "This room is not open.",
+            stale: current[path]?.preview ? reason : null,
+            error: current[path]?.preview ? null : reason,
           },
         }));
         return;
@@ -241,7 +250,7 @@ function FileViewerBody({
         },
       );
     },
-    [client, readWorkspaceId],
+    [client, readWorkspaceId, unavailable],
   );
 
   // Read the shown file when it changes or its connection comes back.

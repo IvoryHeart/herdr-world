@@ -15,6 +15,10 @@ import {
   resourceStateKey,
 } from "./workspaceResource";
 import type { useAppLayoutControls } from "./appLayoutControls";
+import {
+  fileViewerPath,
+  useFileViewerStore,
+} from "./world/fileViewer/fileViewerState";
 
 const WorkspaceInspectorHost = lazyWithReload("workspace-inspector", () =>
   import("./components/WorkspaceInspectorHost").then((module) => ({
@@ -79,6 +83,7 @@ export function useAppShellChrome(ctx: AppShellChromeScope) {
     setInspectorDock,
     clearInspectorDetail,
   } = ctx;
+  const fileViewerStore = useFileViewerStore();
   const inspectorSlot = inspectorState ? (
     <div
       className={`workspace-inspector-slot ${
@@ -117,6 +122,21 @@ export function useAppShellChrome(ctx: AppShellChromeScope) {
           }
           workspace={inspectorWorkspace}
           historyPane={inspectorHistoryPane}
+          onOpenChatFileInViewer={(path, options) => {
+            if (inspectorWorkspace)
+              fileViewerStore.open({
+                connectionId: connectionClient.connectionId,
+                workspaceId: inspectorWorkspace.workspace_id,
+                path: fileViewerPath(
+                  path,
+                  inspectorWorkspace.worktree?.checkout_path ??
+                    inspectorWorkspace.cwd,
+                ),
+                line: options.line,
+                fragment: options.fragment,
+                error: options.error,
+              });
+          }}
           onSelectFileTab={(path) => {
             if (inspectorWorkspace)
               openFileExplorerFile(

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { FileViewerSpace } from "../fileViewer/fileViewerRead";
 import {
@@ -11,7 +11,8 @@ import { FileViewerRoomView } from "../fileViewer/FileViewerWindows";
 /**
  * The file viewer window's body for a fixture without World's window layer
  * (where a WorldPanel renders nothing): files the fixture opens show in
- * `element`, read exactly as the viewer window reads them.
+ * `element`, read exactly as the viewer window reads them. `setSpaces`
+ * republishes the rooms, as a host going stale or current again does.
  */
 export function createFileViewerTestHost(
   spaces: readonly FileViewerSpace[],
@@ -23,8 +24,19 @@ export function createFileViewerTestHost(
     "height:60vh;width:96vw;position:relative;display:flex;flex-direction:column";
   parent.append(element);
   const store = createFileViewerStore(null);
+  let published = spaces;
+  const listeners = new Set<() => void>();
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  const setSpaces = (next: readonly FileViewerSpace[]) => {
+    published = next;
+    for (const listener of listeners) listener();
+  };
   function Rooms() {
     const state = useFileViewerState(store);
+    const current = useSyncExternalStore(subscribe, () => published);
     return createPortal(
       state.open.map((key) => {
         const room = state.rooms.find((entry) => entry.key === key);
@@ -32,7 +44,7 @@ export function createFileViewerTestHost(
           <FileViewerRoomView
             key={key}
             room={room}
-            spaces={spaces}
+            spaces={current}
             store={store}
           />
         ) : null;
@@ -48,5 +60,11 @@ export function createFileViewerTestHost(
       </FileViewerStoreContext.Provider>
     );
   }
-  return { element, store, Provider, dispose: () => element.remove() };
+  return {
+    element,
+    store,
+    Provider,
+    setSpaces,
+    dispose: () => element.remove(),
+  };
 }

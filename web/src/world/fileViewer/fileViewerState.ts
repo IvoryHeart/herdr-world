@@ -13,6 +13,8 @@
  */
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { worldLocalStorage } from "../../browserStorage";
+import { absolutePath } from "../../components/fileExplorerResources";
+import { inspectorFileEntry } from "../../components/inspectorCheckout";
 
 /** @internal */
 export const FILE_VIEWER_STORAGE_KEY = "fileViewer.v1";
@@ -68,6 +70,14 @@ type FileViewerOpen = {
 /** @internal */
 export function fileViewerRoomKey(connectionId: string, workspaceId: string) {
   return JSON.stringify([connectionId, workspaceId]);
+}
+
+/**
+ * The absolute path a file is held by: an absolute path as it is, a relative
+ * one from the room's folder it was opened in.
+ */
+export function fileViewerPath(path: string, root?: string | null): string {
+  return root ? absolutePath(root, inspectorFileEntry(path)) : path;
 }
 
 /** @internal */
@@ -340,7 +350,11 @@ function writeStorage(storage: Pick<Storage, "setItem"> | null, raw: string) {
   }
 }
 
-const fileViewerStore = createFileViewerStore(
+/**
+ * The page's viewer store.
+ * @internal
+ */
+export const fileViewerStore = createFileViewerStore(
   typeof window === "undefined" ? null : worldLocalStorage,
 );
 

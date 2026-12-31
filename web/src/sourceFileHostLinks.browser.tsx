@@ -37,7 +37,7 @@ const filler = Array.from({ length: 30 }, (_, i) => ({
   cwd: main,
   text: `Progress note ${i + 1}: checked the scratch folder and kept going with the next step.`,
 }));
-const { target, viewer, viewerStore, reads, changeView } =
+const { target, viewer, viewerStore, reads, changeView, setViewerHostStale } =
   mountSourceLinksFixture(
     {
       ...data,
@@ -168,6 +168,29 @@ async function run() {
   check(
     viewerStore.getState().rooms[0]?.activePath === paths.report,
     "The viewer must hold the file by its host path",
+  );
+  // A stale host keeps the last text and says so, reads nothing meanwhile,
+  // and reads again once it is current.
+  const readsBeforeStale = reads.length;
+  const notice = () =>
+    viewer.querySelector(".file-viewer-notice")?.textContent ?? "";
+  setViewerHostStale(true);
+  await opened(
+    () => notice() === "Host offline or stale · showing the last text",
+    "A stale host must say so in the viewer",
+  );
+  check(
+    viewer.querySelector(".cm-activeLine")?.textContent === "// report line 12",
+    "A stale host must keep the last text",
+  );
+  check(
+    reads.length === readsBeforeStale,
+    "Nothing may be read while the host is stale",
+  );
+  setViewerHostStale(false);
+  await opened(
+    () => !notice() && reads.length > readsBeforeStale,
+    "The viewer must read again once the host is current",
   );
   await backToChat();
   check(

@@ -36,6 +36,11 @@ import { MobileTabSheet } from "./components/MobileTabSheet";
 import { TabBar } from "./components/TabBar";
 import { WindowArrangementMenu } from "./components/WindowArrangementMenu";
 import { lazyWithReload } from "./lazyWithReload";
+import {
+  fileViewerRoomKey,
+  useFileViewerState,
+  useFileViewerStore,
+} from "./world/fileViewer/fileViewerState";
 import { OperationalContext, store } from "./store";
 import type { useAppShellChrome } from "./appShellChrome";
 
@@ -65,6 +70,32 @@ const WorkspaceTree = lazyWithReload("workspace-navigator", () =>
     default: module.WorkspaceTree,
   })),
 );
+
+const SpacesFileViewer = lazyWithReload(
+  "spaces-file-viewer",
+  () => import("./world/fileViewer/SpacesFileViewer"),
+);
+
+/** Spaces' file viewer (#1988), loaded only once the room has one open. */
+function SpacesFileViewerSlot(props: {
+  connectionId: string;
+  workspaceId: string;
+  mobile: boolean;
+}) {
+  const store = useFileViewerStore();
+  const state = useFileViewerState(store);
+  if (
+    !state.open.includes(
+      fileViewerRoomKey(props.connectionId, props.workspaceId),
+    )
+  )
+    return null;
+  return (
+    <Suspense fallback={null}>
+      <SpacesFileViewer {...props} />
+    </Suspense>
+  );
+}
 
 export type AppShellLayoutScope = ReturnType<typeof useAppShellChrome> & {
   topbar: ReactNode;
@@ -769,6 +800,15 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
               ) : null}
               {!hasWorkspaceSurface && !inspectorPortal ? inspectorSlot : null}
             </div>
+            {!hasWorkspaceSurface &&
+            focusedWorkspace &&
+            s.activeConnectionId ? (
+              <SpacesFileViewerSlot
+                connectionId={s.activeConnectionId}
+                workspaceId={focusedWorkspace.workspace_id}
+                mobile={mobile}
+              />
+            ) : null}
             <AnnotationPanel
               key={annotationStorageKey}
               open={annotationsOpen && !!annotationScope}

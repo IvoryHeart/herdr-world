@@ -32,6 +32,17 @@ export function fileViewerReadSpace(
   );
 }
 
+/** Why nothing can be read for the room now, or null when it can. */
+export function fileViewerUnavailable(
+  room: Pick<FileViewerRoom, "connectionId" | "workspaceId">,
+  spaces: readonly FileViewerSpace[],
+): string | null {
+  if (fileViewerReadSpace(room, spaces)) return null;
+  return spaces.some((space) => space.connectionId === room.connectionId)
+    ? "Host offline or stale"
+    : "No open room on this host";
+}
+
 export function fileViewerTitle(
   room: Pick<FileViewerRoom, "connectionId" | "workspaceId">,
   spaces: readonly FileViewerSpace[],

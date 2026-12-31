@@ -65,6 +65,23 @@ describe("local workspace file operations", () => {
     });
   });
 
+  test("an absolute path reads without the room folder; a relative one needs it", async () => {
+    await withTempDir(async (dir) => {
+      const file = join(dir, "kept", "notes.md");
+      await mkdir(join(dir, "kept"));
+      await writeFile(file, "still here");
+      const gone = join(dir, "moved-away");
+      expect(await readLocalFile(gone, file)).toMatchObject({
+        text: "still here",
+        root: join(dir, "kept"),
+      });
+      await expect(readLocalFile(gone, "notes.md")).rejects.toThrow("ENOENT");
+      await expect(
+        readLocalFile(gone, join(dir, "kept", "missing.md")),
+      ).rejects.toThrow("ENOENT");
+    });
+  });
+
   test("reads directory previews instead of rejecting them", async () => {
     await withTempDir(async (root) => {
       await mkdir(join(root, "src", "app"), { recursive: true });

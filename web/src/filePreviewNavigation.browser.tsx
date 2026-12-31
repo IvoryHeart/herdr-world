@@ -4,6 +4,7 @@ import { clock as fixtureTime } from "./world/testing/installTestClock";
 import { shellWorldFixture } from "./world/testing/shellWorldFixture";
 import { checkAnnotationUX } from "./annotations.browser";
 import { worldLocalStorage } from "./browserStorage";
+import { fileViewerStore } from "./world/fileViewer/fileViewerState";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -377,6 +378,58 @@ async function checkModalCopyFeedback() {
   }
 }
 
+// A terminal or Chat link in Spaces opens the room's file viewer docked
+// beside the stage, read by its absolute path; the Inspector keeps Files.
+async function checkSpacesFileViewer() {
+  flushSync(() =>
+    fileViewerStore.open({
+      connectionId: client.connectionId,
+      workspaceId: "one",
+      path: "/repo/C.md",
+    }),
+  );
+  await until(() => pending.has("one:/repo/C.md"), "Spaces viewer read");
+  request("/repo/C.md").resolve(response("/repo/C.md"));
+  await until(
+    () =>
+      document
+        .querySelector(".spaces-file-viewer .file-preview-markdown")
+        ?.textContent?.includes("Target"),
+    "Spaces viewer rendered",
+  );
+  const viewer = document
+    .querySelector(".spaces-file-viewer")!
+    .getBoundingClientRect();
+  const stage = document
+    .querySelector(".workspace-stage")!
+    .getBoundingClientRect();
+  check(
+    viewer.width >= 300 && viewer.left >= stage.right - 1,
+    `Spaces viewer must dock beside the stage (${viewer.left}/${stage.right})`,
+  );
+  check(
+    !!document.querySelector(".workspace-stage .file-row"),
+    "The Inspector must keep its Files tree beside the viewer",
+  );
+  check(
+    document
+      .querySelector(".spaces-file-viewer")
+      ?.getAttribute("aria-label") === "Files · one",
+    "Spaces viewer must name its room",
+  );
+  flushSync(() =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '.spaces-file-viewer button[aria-label="Close Files · one"]',
+      )!
+      .click(),
+  );
+  await until(
+    () => !document.querySelector(".spaces-file-viewer"),
+    "Spaces viewer closed",
+  );
+}
+
 async function run() {
   const world = shellWorldFixture();
   void fetch("/event", { method: "POST", body: "fixture started" });
@@ -427,6 +480,7 @@ async function run() {
     ),
   );
   await until(() => document.querySelector(".file-row"), "file tree");
+  await checkSpacesFileViewer();
 
   await showA();
   await until(

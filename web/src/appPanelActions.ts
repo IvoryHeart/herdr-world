@@ -16,6 +16,10 @@ import {
 import { worldLocalStorage } from "./browserStorage";
 import { activeTerminalInput } from "./activeTerminalInput";
 import { useCallback } from "react";
+import {
+  fileViewerPath,
+  useFileViewerStore,
+} from "./world/fileViewer/fileViewerState";
 import { paneHasAgentHistory } from "./components/agentSession";
 import { focusIfUnchanged } from "./components/dialogFocus";
 import { type ActiveDiffSelection } from "./components/DiffViewerPanel";
@@ -644,6 +648,7 @@ export function useAppPanelActions(ctx: AppPanelActionsScope) {
       }),
     [openInspector],
   );
+  const fileViewerStore = useFileViewerStore();
   const handleTerminalWorkspaceFile = useCallback(
     (request: TerminalWorkspaceFileRequest) => {
       if (
@@ -653,15 +658,24 @@ export function useAppPanelActions(ctx: AppPanelActionsScope) {
       ) {
         return;
       }
-      openFileExplorerFile(
-        request.workspaceId,
-        inspectorFileEntry(request.path),
-        request.paneId,
-        undefined,
-        request.line,
-      );
+      // A terminal's file opens in its room's file viewer beside the
+      // terminal (#1988), held by its absolute path on this connection.
+      const workspace = operations
+        .get()
+        .workspaces.find(
+          (candidate) => candidate.workspace_id === request.workspaceId,
+        );
+      fileViewerStore.open({
+        connectionId: connectionClient.connectionId,
+        workspaceId: request.workspaceId,
+        path: fileViewerPath(
+          request.path,
+          workspace?.worktree?.checkout_path ?? workspace?.cwd,
+        ),
+        line: request.line,
+      });
     },
-    [connectionClient, openFileExplorerFile],
+    [connectionClient, fileViewerStore, operations],
   );
   const openPaneNotification = useTaskNotificationTarget({
     client: connectionClient,

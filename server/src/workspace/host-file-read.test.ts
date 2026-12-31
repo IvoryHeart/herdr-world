@@ -35,7 +35,7 @@ function host() {
   });
   const read = (requestedPath: string) =>
     readHostFile({ shell, rootPath: checkout, requestedPath });
-  return { root, checkout, read, methods, argvs: core.argvs };
+  return { root, checkout, shell, read, methods, argvs: core.argvs };
 }
 
 test("a text file's content comes from hc's file.read, its facts from argv stat", async () => {
@@ -84,4 +84,21 @@ test("a link inside the checkout is followed; one leading out, or a missing file
   });
   await expect(h.read("out.md")).rejects.toThrow("escaped");
   await expect(h.read("missing.md")).rejects.toThrow();
+});
+
+test("an absolute path reads without the room folder; a relative one needs it", async () => {
+  const h = host();
+  mkdirSync(join(h.root, "kept"));
+  writeFileSync(join(h.root, "kept/notes.md"), "Still here\n");
+  // Gone two levels deep, so neither realpath nor readlink -f resolves it.
+  const gone = join(h.root, "moved/away");
+  const read = (requestedPath: string) =>
+    readHostFile({ shell: h.shell, rootPath: gone, requestedPath });
+  expect(await read(join(h.root, "kept/notes.md"))).toMatchObject({
+    root: join(h.root, "kept"),
+    path: join(h.root, "kept/notes.md"),
+    text: "Still here\n",
+  });
+  await expect(read("docs/readme.md")).rejects.toThrow();
+  await expect(read(join(h.root, "kept/missing.md"))).rejects.toThrow();
 });

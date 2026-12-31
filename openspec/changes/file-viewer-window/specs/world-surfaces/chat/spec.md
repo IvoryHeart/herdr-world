@@ -2,9 +2,9 @@
 
 ### Requirement: Chat source links use the admitted Inspector worktree
 
-In Town, Board and Desk, local source references in an agent conversation SHALL
-open in the file viewer window beside that same Inspector at the referenced line
-or Markdown heading, and the Inspector SHALL keep Chat shown.
+In Town, Board, Desk and Spaces, local source references in an agent
+conversation SHALL open in the file viewer of that Inspector's room at the
+referenced line or Markdown heading, and the Inspector SHALL keep Chat shown.
 
 #### Scenario: Chat source links use the admitted Inspector worktree acceptance rules
 
@@ -42,8 +42,9 @@ or Markdown heading, and the Inspector SHALL keep Chat shown.
 #### Scenario: Open a source reference on desktop or phone
 
 - **WHEN** a user activates a local source link with a line in Chat
-- **THEN** that Inspector selects Files and reveals the file and line using its
-  admitted agent worktree, including when opening the same file at another line
+- **THEN** the file viewer beside that Inspector shows the file at that line
+  using its admitted agent worktree, including when opening the same file at
+  another line, and the Inspector keeps Chat shown
 
 #### Scenario: Source link cannot use its originating worktree
 

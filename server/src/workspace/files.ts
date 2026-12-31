@@ -148,7 +148,9 @@ export function createFileHandlers({
     if (!path) throw new Error(`${method} requires path`);
     const workspace = await getWorkspace(workspaceId, params);
     const checkoutPath = await explorerRoot(workspaceId, workspace);
-    if (!checkoutPath) throw new Error("workspace has no directory path");
+    // An absolute path never needs the room's folder (#1988).
+    if (!checkoutPath && !isAbsolute(path))
+      throw new Error("workspace has no directory path");
     return { workspaceId, workspace, checkoutPath, path };
   }
 

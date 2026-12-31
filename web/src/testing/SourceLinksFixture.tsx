@@ -173,14 +173,13 @@ export function mountSourceLinksFixture(
   target.style.cssText = "height:90vh;width:96vw;position:relative";
   document.body.append(host, target);
   // The file viewer window's body: files open here, beside the agent.
-  const fileViewer = createFileViewerTestHost([
-    {
-      connectionId: "box",
-      nativeId: data.pane.workspace_id,
-      generation: data.generation,
-      label: "Example",
-    },
-  ]);
+  const viewerSpace = {
+    connectionId: "box",
+    nativeId: data.pane.workspace_id,
+    generation: data.generation,
+    label: "Example",
+  };
+  const fileViewer = createFileViewerTestHost([viewerSpace]);
   const viewer = fileViewer.element;
   const viewerStore = fileViewer.store;
   const initial: WorldInspectorConversation = {
@@ -304,6 +303,9 @@ export function mountSourceLinksFixture(
     host,
     viewer,
     viewerStore,
+    /** The room's host goes stale (true) or is current again (false). */
+    setViewerHostStale: (stale: boolean) =>
+      fileViewer.setSpaces([{ ...viewerSpace, stale }]),
     reads,
     resolves,
     initial,

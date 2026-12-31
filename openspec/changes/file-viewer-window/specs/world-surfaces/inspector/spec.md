@@ -3,13 +3,23 @@
 ### Requirement: Files open in a file viewer window beside the agent
 
 In Town, Board and Desk, a file opened from Files, a Chat or Ranger link, a terminal link, Changes
-or a document link SHALL open in the file viewer window of the agent's room, and the agent window
-SHALL keep its Chat or Terminal shown. The viewer SHALL use the same preview as Files.
+or a document link SHALL open in the file viewer of the agent's room, and the agent window SHALL
+keep its Chat or Terminal shown. In Spaces, a Chat or terminal link SHALL open in the room's file
+viewer. The viewer SHALL use the same preview as Files, and a room's open files SHALL be the same
+in every view of this browser.
+
+#### Scenario: Spaces keeps its Files preview
+
+- **WHEN** a file opens from the Inspector's own Files in Spaces
+- **THEN** the Inspector previews it in place, with review annotations and the file's changes
+- **AND WHEN** a Chat or terminal link opens a file in Spaces
+- **THEN** the file opens in the viewer docked beside the room's terminal and Inspector
 
 #### Scenario: Placement
 
 - **WHEN** a file opens on desktop
-- **THEN** the viewer is placed beside the agent window
+- **THEN** the viewer is placed beside the agent window; in Spaces it is docked beside the room's
+  terminal and Inspector
 - **AND WHEN** a file opens on a phone
 - **THEN** the viewer is a screen over the agent window with Back
 
@@ -21,10 +31,11 @@ SHALL keep its Chat or Terminal shown. The viewer SHALL use the same preview as 
 
 #### Scenario: A file is held by its own path
 
-- **WHEN** a file is open in the viewer and the agent's working folder moves or the agent is
-  replaced
+- **WHEN** a file is open in the viewer and the agent's working folder moves or is removed, or the
+  agent is replaced
 - **THEN** the viewer keeps reading that file by its absolute path on its originating connection,
-  without the agent's worktree binding, and its tab stays open
+  without the agent's worktree binding and without needing the room's current folder to exist, and
+  its tab stays open
 
 #### Scenario: The file changes or is deleted
 
@@ -38,10 +49,12 @@ SHALL keep its Chat or Terminal shown. The viewer SHALL use the same preview as 
 - **WHEN** the room's connection is offline or stale
 - **THEN** the viewer keeps the last text, says it is stale, and reads nothing from another
   connection
+- **AND WHEN** the connection is current again
+- **THEN** the viewer reads the file again on that connection
 
 #### Scenario: Files keeps its tree
 
-- **WHEN** the user opens a file from the agent window's Files tree
+- **WHEN** the user opens a file from the agent window's Files tree in Town, Board or Desk
 - **THEN** the tree stays in the agent window and the file opens in the viewer
 
 ## MODIFIED Requirements
@@ -57,8 +70,8 @@ window, read on the terminal's originating connection. The Inspector SHALL keep 
 - **WHEN** World opens, updates or uses an Inspector and its resources
 - **THEN** The action SHALL preserve the originating connection, runtime generation,
   workspace, pane and file location. It SHALL NOT change another Inspector's active resource or file
-  selection, redirect to a different pane, or require a prior manual Files selection. Spaces SHALL
-  retain its single-Inspector behavior.
+  selection, redirect to a different pane, or require a prior manual Files selection. In Spaces
+  the file opens in the docked file viewer of the terminal's room on the active connection.
 
 #### Scenario: Open a link from one of several visual windows
 

@@ -5,3 +5,9 @@
 - [x] 1.3 The viewer opens beside the agent window (`web/src/world/windows/windowManager.test.ts`); on a phone it is a screen with Back (`WorldPanel`).
 - [x] 1.4 Chat, terminal, Changes, document and Files tree opens go to the viewer; Chat stays shown (`server/src/herdr-core/source-links.quick.browser.test.ts`, `server/src/herdr-core/source-links-host.quick.browser.test.ts`).
 - [x] 1.5 Storage catalog lists `fileViewer.v1` and its in-page store.
+- [x] 1.6 Spaces: Chat and terminal links open the viewer docked beside the room's terminal and Inspector, a screen with Back on a phone; the Inspector's Files keeps its annotated preview (`web/src/world/fileViewer/SpacesFileViewer.tsx`, `web/src/filePreviewNavigation.browser.test.ts`).
+- [x] 1.7 An offline or stale host keeps the viewer's last text (`server/src/herdr-core/source-links-host.quick.browser.test.ts`).
+
+## 2. Server
+
+- [x] 2.1 An absolute path is read without the room's current folder; a relative one still needs it (`server/src/workspace/local-files.test.ts`, `server/src/workspace/host-file-read.test.ts`).
