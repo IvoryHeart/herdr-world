@@ -6,6 +6,7 @@ import type {
 } from "../../../shared/assistant";
 import {
   SourceFileLinkContext,
+  SourceFileWorkspaceContext,
   parseSourceFileLink,
   type SourceFileLink,
 } from "../sourceFileLinks";
@@ -42,7 +43,9 @@ function RangerSourceFiles({
   };
   return (
     <SourceFileLinkContext.Provider value={open}>
-      {children}
+      <SourceFileWorkspaceContext.Provider value>
+        {children}
+      </SourceFileWorkspaceContext.Provider>
       {pending ? (
         <div role="alert" className="assistant-hint">
           {origins.length
@@ -77,6 +80,7 @@ export function RangerAnswer({
   return (
     <RangerSourceFiles sources={message.sources} onOpen={onOpen}>
       <MarkdownPreview
+        agentText
         text={message.text}
         className="assistant-markdown"
         breaks

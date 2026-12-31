@@ -8,6 +8,8 @@ import {
   sourceFileWithinWorktree,
   sourceFileOnHost,
   sourceFileFromMessage,
+  sourceFileAsAsked,
+  sourceFilePathRule,
 } from "./sourceFileLinks";
 
 test("source links keep their line or Markdown heading, including escaped paths", () => {
@@ -368,4 +370,50 @@ test("link resolution stays inside an admitted worktree's paths and is bounded",
       files: [{ candidate: "a", path: "a" }, { candidate: 1 }, null],
     }),
   ).toEqual(new Set(["a"]));
+});
+
+test("a full path opens exactly as written, never against another folder (#1981)", () => {
+  const report = { path: "/srv/example/project/.agents/report.md", line: 7 };
+  // The explorer's root is the workspace folder, not where the file is read.
+  expect(sourceFileAsAsked("/srv/example/project", report)).toEqual(report);
+  expect(sourceFileAsAsked("/srv/example/other", report)).toEqual(report);
+  expect(
+    sourceFileAsAsked("/srv/example/project", { path: "src/a.ts" }),
+  ).toEqual({ path: "src/a.ts" });
+  expect(
+    sourceFileAsAsked("/srv/example/project", { path: "../a.ts" }),
+  ).toBeNull();
+  expect(sourceFilePathRule("https://example.test/x")).toBeUndefined();
+  expect(
+    sourceFilePathRule(
+      "/srv/example/project/.agents/report.md:7",
+      "/elsewhere",
+    ),
+  ).toEqual({
+    kind: "open",
+    link: report,
+    title: "Open /srv/example/project/.agents/report.md at line 7",
+  });
+  expect(sourceFilePathRule("C:\\work\\notes.md:2")).toMatchObject({
+    kind: "open",
+    link: { path: "C:/work/notes.md", line: 2 },
+  });
+  expect(sourceFilePathRule("notes.md:3", "/srv/example/web")).toMatchObject({
+    kind: "open",
+    link: { path: "/srv/example/web/notes.md", line: 3 },
+  });
+  // Parent steps from the agent's folder stay allowed, shown on hover.
+  expect(sourceFilePathRule("../up.md", "/srv/example/web")).toMatchObject({
+    kind: "open",
+    link: { path: "/srv/example/up.md" },
+    title: "../up.md, relative to /srv/example/web",
+  });
+  expect(sourceFilePathRule("notes.md")).toMatchObject({ kind: "refused" });
+  expect(sourceFilePathRule("notes.md", undefined, true)).toMatchObject({
+    kind: "open",
+    link: { path: "notes.md" },
+  });
+  expect(sourceFilePathRule("~/notes.md", "/srv/example/web")).toMatchObject({
+    kind: "refused",
+  });
 });

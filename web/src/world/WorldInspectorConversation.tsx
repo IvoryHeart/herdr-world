@@ -490,11 +490,15 @@ function InspectorResources({
     open: loadFile,
   });
 
-  useArtefactFileRequests(conversation, !!(scope && workspace), (entry) => {
-    onChange({ view: "files" });
-    onResourceFocus();
-    loadFile(entry);
-  });
+  useArtefactFileRequests(
+    conversation,
+    !!(scope && workspace),
+    (entry, line) => {
+      onChange({ view: "files" });
+      onResourceFocus();
+      loadFile(entry, undefined, line);
+    },
+  );
 
   useEffect(() => {
     if (conversation.view !== "files" || !scope || fileSelection.entry) return;

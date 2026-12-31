@@ -15,6 +15,8 @@ import { chooseTrust } from "../components/chat/blocks/trust";
 import type { AnswerResult, TrustChoice } from "../components/chat/types";
 import { MarkdownPreview } from "../components/markdown";
 import { AgentHoverCard } from "./AgentHoverCard";
+import { AgentFileLinks } from "./AgentFileLinks";
+import { requestArtefactFile } from "./artefactOpen";
 import { leafOwner, useConversationRead } from "./conversationRead";
 import { chatClient } from "../coreRecipient";
 import { townAgo } from "./town/TownRail";
@@ -101,6 +103,21 @@ export function NeedsYouMessage({
     .filter(Boolean)
     .join(" · ");
   const done = item.kind === "done";
+  // A file path in the question or report opens in the agent's window.
+  const fileLinks = (body: ReactNode) =>
+    leaf && (core || !leaf.viewOnly) ? (
+      <AgentFileLinks
+        open={(file) => {
+          requestArtefactFile(leaf.id, file.path, file.line);
+          onChat(leaf.id);
+          return true;
+        }}
+      >
+        {body}
+      </AgentFileLinks>
+    ) : (
+      body
+    );
   const head: Head = (close) => (
     <header>
       <AgentMark kind={kind} />
@@ -170,35 +187,37 @@ export function NeedsYouMessage({
           aria-hidden="true"
         />
       ) : null}
-      {item.kind === "asks" ? (
-        <NeedsYouAsk
-          ask={item.ask}
-          name={name}
-          who={who}
-          head={head}
-          onAnswer={onAnswer}
-          onAttach={onAttach}
-          onDismiss={onDismiss}
-        />
-      ) : item.leaf.viewOnly && !core ? (
-        <NeedsYouViewOnly
-          leaf={item.leaf}
-          name={name}
-          kind={item.kind}
-          reason={item.leaf.viewOnly}
-          head={head}
-          onOpenTerminal={() => onOpenTerminal(item.leaf.id)}
-        />
-      ) : (
-        <NeedsYouAgent
-          leaf={item.leaf}
-          name={name}
-          kind={item.kind}
-          stop={stop}
-          head={head}
-          onOpenTerminal={() => onOpenTerminal(item.leaf.id)}
-          onReviewed={onReviewed}
-        />
+      {fileLinks(
+        item.kind === "asks" ? (
+          <NeedsYouAsk
+            ask={item.ask}
+            name={name}
+            who={who}
+            head={head}
+            onAnswer={onAnswer}
+            onAttach={onAttach}
+            onDismiss={onDismiss}
+          />
+        ) : item.leaf.viewOnly && !core ? (
+          <NeedsYouViewOnly
+            leaf={item.leaf}
+            name={name}
+            kind={item.kind}
+            reason={item.leaf.viewOnly}
+            head={head}
+            onOpenTerminal={() => onOpenTerminal(item.leaf.id)}
+          />
+        ) : (
+          <NeedsYouAgent
+            leaf={item.leaf}
+            name={name}
+            kind={item.kind}
+            stop={stop}
+            head={head}
+            onOpenTerminal={() => onOpenTerminal(item.leaf.id)}
+            onReviewed={onReviewed}
+          />
+        ),
       )}
       {card && leaf ? (
         <AgentHoverCard
@@ -394,6 +413,7 @@ function NeedsYouAsk({
       )}
       <NeedsYouText id={questionId}>
         <MarkdownPreview
+          agentText
           text={question}
           className="needs-you-markdown"
           breaks
@@ -754,6 +774,8 @@ function NeedsYouAgent({
       {asking ? null : latest ? (
         <NeedsYouText>
           <MarkdownPreview
+            agentText
+            sourceCwd={latest.cwd}
             text={latest.text}
             className="needs-you-markdown"
             breaks

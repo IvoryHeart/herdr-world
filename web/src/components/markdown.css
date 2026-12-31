@@ -67,6 +67,13 @@
   text-underline-offset: 2px;
 }
 
+/* A path World can't open stays text; its reason shows on hover (#1981). */
+.file-preview-markdown .source-file-refused {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
 .file-preview-markdown blockquote {
   padding: 0.2em 0 0.2em 1em;
   border-left: 3px solid var(--accent);

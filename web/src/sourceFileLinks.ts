@@ -7,6 +7,9 @@ export const SourceFileLinkContext = createContext<
   ((href: string, cwd?: string) => void) | null
 >(null);
 
+/** Relative links open in the reply's source workspace (Ranger), not a folder. */
+export const SourceFileWorkspaceContext = createContext(false);
+
 /** Undefined is a web/fragment link; null is an invalid local reference. */
 export function parseSourceFileLink(
   href: string,
@@ -97,13 +100,19 @@ export function sourceFileWithinWorktree(
   return parts.length ? { ...link, path: parts.join("/") } : null;
 }
 
-/** Absolute references use the host's existing Files policy; relative ones stay confined. */
+/**
+ * Absolute references use the host's existing Files policy; relative ones stay
+ * confined. An absolute path under `root` is shown relative to it, so pass only
+ * the root the file is then read under (#1981); without a root the path stays
+ * exactly as written. @internal
+ */
 export function sourceFileOnHost(
   root: string | undefined,
   link: SourceFileLink,
   cwd = root,
 ): SourceFileLink | null {
-  const windows = /^[a-z]:[\\/]/i.test(root ?? "");
+  const windows =
+    /^[a-z]:[\\/]/i.test(root ?? "") || /^[a-z]:[\\/]/i.test(link.path);
   if (!windows && link.path.includes("\\")) return null;
   const path = windows ? link.path.replace(/\\/g, "/") : link.path;
   if (/^(?:\/|[a-z]:\/)/i.test(path)) {
@@ -113,6 +122,95 @@ export function sourceFileOnHost(
     );
   }
   return sourceFileWithinWorktree(root ?? "", link, cwd);
+}
+
+/**
+ * A file another view asks an Inspector to open: a full path exactly as
+ * written, since the explorer's root may not be the folder it is read under
+ * (#1981); a relative one confined under `root`.
+ */
+export function sourceFileAsAsked(
+  root: string | undefined,
+  link: SourceFileLink,
+): SourceFileLink | null {
+  return sourceFileOnHost(
+    /^(?:\/|[a-z]:[\\/])/i.test(link.path) ? undefined : root,
+    link,
+  );
+}
+
+/** What World does with one path an agent wrote, and the words on hover. */
+export type SourceFilePathRule =
+  | { kind: "open"; link: SourceFileLink; title: string }
+  | { kind: "refused"; reason: string };
+
+const lineSuffix = (link: SourceFileLink) =>
+  link.line !== undefined ? ` at line ${link.line}` : "";
+
+/**
+ * The one rule for a file path in agent text, in every view (Chat, results,
+ * questions, Library, phone): undefined is a web link. A full path opens
+ * exactly that path; a relative path opens only from the folder the agent
+ * published with the message (`folder`), or, for a Ranger reply, in the
+ * workspace its source names (`inWorkspace`); anything else stays plain text
+ * with a short reason.
+ */
+export function sourceFilePathRule(
+  href: string,
+  folder?: string,
+  inWorkspace = false,
+): SourceFilePathRule | undefined {
+  const parsed = parseSourceFileLink(href);
+  if (parsed === undefined) return undefined;
+  if (parsed === null)
+    return {
+      kind: "refused",
+      reason: "World can't open this: it isn't a plain file path.",
+    };
+  const path = parsed.path;
+  if (path.startsWith("~"))
+    return {
+      kind: "refused",
+      reason: "World can't open a ~ path. Ask the agent for the full path.",
+    };
+  if (/^(?:\/|[a-z]:[\\/])/i.test(path)) {
+    const file = sourceFileOnHost(undefined, parsed);
+    return file
+      ? {
+          kind: "open",
+          link: file,
+          title: `Open ${file.path}${lineSuffix(file)}`,
+        }
+      : {
+          kind: "refused",
+          reason:
+            "World opens a full path only as written, without '..' steps.",
+        };
+  }
+  const base = hostFolder(folder);
+  if (!base && inWorkspace)
+    return {
+      kind: "open",
+      link: parsed,
+      title: `${path}${lineSuffix(parsed)}, in the reply's workspace`,
+    };
+  if (!base)
+    return {
+      kind: "refused",
+      reason:
+        "A relative path, and the agent published no folder for this message. Ask for the full path.",
+    };
+  const file = sourceFileFromMessage(undefined, parsed, base);
+  return file
+    ? {
+        kind: "open",
+        link: file,
+        title: `${parsed.path}${lineSuffix(file)}, relative to ${base}`,
+      }
+    : {
+        kind: "refused",
+        reason: `World can't open this path from ${base}.`,
+      };
 }
 
 /** An absolute host folder recorded with a message or pane, normalized; else undefined. */

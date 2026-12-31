@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ConnectionClient } from "../api";
-import { sourceFileOnHost, type SourceFileLink } from "../sourceFileLinks";
+import { sourceFileAsAsked, type SourceFileLink } from "../sourceFileLinks";
 import { inspectorFileEntry } from "../components/inspectorCheckout";
 import type { FileExplorerEntry } from "../types";
 
@@ -25,7 +25,7 @@ export function useInspectorFileIntent(
       client.agentWorktree === null
     )
       return;
-    const file = sourceFileOnHost(options.root, intent);
+    const file = sourceFileAsAsked(options.root, intent);
     consumed.current = intent;
     options.consume();
     if (file)

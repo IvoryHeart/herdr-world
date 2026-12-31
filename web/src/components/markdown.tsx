@@ -7,8 +7,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { SourceFileLinkContext, parseSourceFileLink } from "../sourceFileLinks";
-import { decorateSourceFileLinks } from "../sourceFileMarkdown";
+import {
+  SourceFileLinkContext,
+  SourceFileWorkspaceContext,
+  parseSourceFileLink,
+} from "../sourceFileLinks";
+import {
+  decorateSourceFileLinks,
+  refuseSourceFileLink,
+} from "../sourceFileMarkdown";
 import { createPortal } from "react-dom";
 import { marked } from "marked";
 import { lazyWithReload } from "../lazyWithReload";
@@ -87,6 +94,12 @@ export function isSafeMarkdownUrl(value: string) {
 
 type MarkdownRenderOptions = {
   sourceFileLinks?: boolean;
+  /** The folder the agent published with the message (relative links). */
+  sourceFolder?: string;
+  /** Relative links open in the reply's source workspace (Ranger). */
+  sourceInWorkspace?: boolean;
+  /** Agent text where World can't open files: local paths stay plain text. */
+  refuseLocalLinks?: boolean;
   breaks?: boolean;
   imageUrlResolver?: (source: string) => string | null;
   documentPath?: string;
@@ -261,7 +274,23 @@ export function sanitizeMarkdownHtml(
     }
   }
 
-  if (options.sourceFileLinks) decorateSourceFileLinks(doc.body);
+  if (options.sourceFileLinks)
+    decorateSourceFileLinks(
+      doc.body,
+      options.sourceFolder,
+      options.sourceInWorkspace,
+    );
+  else if (options.refuseLocalLinks)
+    // With no way to open it in World here, a local path never becomes a
+    // browser address on World's own origin (#1981).
+    for (const anchor of doc.body.querySelectorAll("a[href]")) {
+      const href = anchor.getAttribute("href")!;
+      if (!href.startsWith("#") && parseSourceFileLink(href) !== undefined)
+        refuseSourceFileLink(
+          anchor,
+          "World can't open this file path here. Open the agent's Chat to follow it.",
+        );
+    }
   const headingIds = new Set<string>();
   for (const heading of doc.body.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
     const base = (heading.textContent ?? "")
@@ -296,6 +325,7 @@ export function renderMarkdown(
 export function MarkdownPreview({
   text,
   sourceCwd,
+  agentText = false,
   className = "",
   breaks = false,
   imageUrlResolver,
@@ -308,6 +338,11 @@ export function MarkdownPreview({
   text: string;
   /** Working folder recorded with this message, for local source links. */
   sourceCwd?: string;
+  /**
+   * The text is an agent's (#1981): where no view here can open files, its
+   * local paths stay plain text with a reason, never a browser address.
+   */
+  agentText?: boolean;
   className?: string;
   breaks?: boolean;
   imageUrlResolver?: (source: string) => string | null;
@@ -319,6 +354,7 @@ export function MarkdownPreview({
 }) {
   const openSourceFile = useContext(SourceFileLinkContext);
   const sourceFileLinks = Boolean(openSourceFile) && !documentPath;
+  const sourceInWorkspace = useContext(SourceFileWorkspaceContext);
   const html = useMemo(
     () =>
       renderMarkdown(text, {
@@ -327,6 +363,9 @@ export function MarkdownPreview({
         documentPath,
         linkUrlResolver,
         sourceFileLinks,
+        sourceFolder: sourceCwd,
+        sourceInWorkspace,
+        refuseLocalLinks: agentText && !documentPath,
       }),
     [
       text,
@@ -335,6 +374,9 @@ export function MarkdownPreview({
       documentPath,
       linkUrlResolver,
       sourceFileLinks,
+      sourceCwd,
+      sourceInWorkspace,
+      agentText,
     ],
   );
   const articleRef = useRef<HTMLElement | null>(null);

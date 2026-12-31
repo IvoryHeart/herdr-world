@@ -188,16 +188,79 @@ test("Chat source-file links retain their local navigation attributes", () => {
     const link = document(
       sanitizeMarkdownHtml(`<a href="${value}">source</a>`, {
         sourceFileLinks: true,
+        sourceFolder: "/project/demo",
       }),
     ).querySelector("a")!;
     expect(link.getAttribute("href")).toBe("#");
     expect(link.getAttribute("data-source-file")).toBe(value);
   }
   const link = document(
-    renderMarkdown("[source](my&#32;file.ts:9)", { sourceFileLinks: true }),
+    renderMarkdown("[source](my&#32;file.ts:9)", {
+      sourceFileLinks: true,
+      sourceFolder: "/project/demo",
+    }),
   ).querySelector("a")!;
   expect(link.getAttribute("href")).toBe("#");
   expect(link.getAttribute("data-source-file")).toBe("my file.ts:9");
+});
+
+test("agent file paths open exactly as written, with the rule on hover (#1981)", () => {
+  const body = (text: string, options: Parameters<typeof renderMarkdown>[1]) =>
+    document(renderMarkdown(text, options));
+  const linked = body(
+    "[report](/srv/example/project/.agents/report.md:7) [rel](notes.md:3) [home](~/notes.md) [up](/srv/example/../secret.md)",
+    { sourceFileLinks: true, sourceFolder: "/srv/example/project/web" },
+  );
+  const anchors = [...linked.querySelectorAll("a")];
+  expect(anchors.map((anchor) => anchor.textContent)).toEqual([
+    "report",
+    "rel",
+  ]);
+  expect(anchors[0]!.getAttribute("data-source-file")).toBe(
+    "/srv/example/project/.agents/report.md:7",
+  );
+  expect(anchors[0]!.getAttribute("title")).toBe(
+    "Open /srv/example/project/.agents/report.md at line 7",
+  );
+  expect(anchors[1]!.getAttribute("title")).toBe(
+    "notes.md at line 3, relative to /srv/example/project/web",
+  );
+  const refused = [...linked.querySelectorAll(".source-file-refused")];
+  expect(refused.map((span) => span.textContent)).toEqual(["home", "up"]);
+  expect(refused[0]!.getAttribute("title")).toContain("~ path");
+  expect(refused[1]!.getAttribute("title")).toContain("'..'");
+
+  // No folder published: a relative path stays plain text with a reason;
+  // a Ranger reply opens it in its source workspace instead.
+  const unknown = body("[rel](notes.md:3) see `src/a.ts:4`", {
+    sourceFileLinks: true,
+  });
+  expect(unknown.querySelector("a")).toBeNull();
+  expect(
+    unknown.querySelector(".source-file-refused")?.getAttribute("title"),
+  ).toContain("published no folder");
+  const ranger = body("[rel](notes.md:3)", {
+    sourceFileLinks: true,
+    sourceInWorkspace: true,
+  }).querySelector("a")!;
+  expect(ranger.getAttribute("data-source-file")).toBe("notes.md:3");
+  expect(ranger.getAttribute("title")).toContain("reply's workspace");
+
+  // Agent text with no opener here never becomes an address on World's
+  // origin; World's own routes and web links in other Markdown stay links.
+  const plain = body(
+    "[report](/srv/example/project/report.md) [web](https://example.test/x)",
+    { refuseLocalLinks: true },
+  );
+  expect([...plain.querySelectorAll("a")].map((a) => a.textContent)).toEqual([
+    "web",
+  ]);
+  expect(
+    plain.querySelector(".source-file-refused")?.getAttribute("title"),
+  ).toContain("Open the agent's Chat");
+  expect(
+    body("[review](/review/1)", {}).querySelector("a")?.getAttribute("href"),
+  ).toBe("/review/1");
 });
 
 test("Chat markdown preserves Unicode headings, nested lists and literal code", () => {

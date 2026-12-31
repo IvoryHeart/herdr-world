@@ -233,7 +233,18 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     const beforeUnresolved = calls.length;
     messageCwd = undefined;
     await render();
-    await click("bare");
+    // #1981: with no recorded folder a relative path is plain text with the
+    // reason on hover; the provider still refuses one if asked directly.
+    const bare = [...node.querySelectorAll(".source-file-refused")].find(
+      (item) => item.textContent === "bare",
+    );
+    expect(bare?.getAttribute("title")).toContain("published no folder");
+    expect(
+      [...node.querySelectorAll("a")].some(
+        (item) => item.textContent === "bare",
+      ),
+    ).toBe(false);
+    await act(async () => navigate?.("main.ts:9"));
     expect(calls.length).toBe(beforeUnresolved);
     failed("does not record");
     messageCwd = "/project/demo";
