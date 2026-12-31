@@ -8,7 +8,7 @@
 
 **Code:**
 
-- `server/src/agent/process-folder.ts`, `process-file-evidence.ts`, `server/src/world/harness-folders.ts`, `process-conversations.ts` and `server/src/service/world-agents.ts` qualify each foreground process by terminal, generation and start time. `server/src/agent/process-folder.test.ts` uses synthetic process inputs.
+- `server/src/agent/process-folder.ts`, `process-file-evidence.ts`, `server/src/world/harness-folders.ts`, `process-conversations.ts` and `server/src/service/world-agents.ts` qualify each foreground process by terminal, generation and start time. Another host's process facts come from one command each; World's own computer reads `/proc` and the harness folders with Bun's file calls (`localProcessFiles`), so polling local agents starts no program. `server/src/agent/process-folder.test.ts` uses synthetic process inputs; `process-transcript.test.ts` and `claude-process-session.test.ts` run each real-process case through both readers.
 - `server/src/agent/published-conversation.ts`, `session-resolver.ts`, `server/src/world/snapshot.ts` and `world-cli-ls.ts` carry the folder key through to Chat and the CLI. `shared/worldFacts.ts`, `web/src/world/deskAgentLabels.ts`, `officeAgent.ts`, `town/TownPeek.tsx` and `web/src/components/AgentChat.tsx` use the published label. Denied or ambiguous evidence leaves the key null. Herdr's own resume may drop a folder override.
 
 - `server/src/storage/world-ids.ts`

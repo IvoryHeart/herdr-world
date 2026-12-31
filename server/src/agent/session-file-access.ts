@@ -5,7 +5,10 @@ import {
 } from "./process-folder";
 import type { HarnessFolderCache } from "../world/harness-folders";
 import { commandHostShell, type HostShell } from "../host-access/host";
-import { processFileEvidence } from "./process-file-evidence";
+import {
+  localProcessFiles,
+  processFileEvidence,
+} from "./process-file-evidence";
 import { runtimeSessionFiles } from "./runtime-session-files";
 import { systemClock } from "../service/clock";
 import { readdir, stat } from "node:fs/promises";
@@ -294,7 +297,7 @@ export function createAgentSessionFileAccess(args: {
     local.listCensusFiles = () =>
       withAgentFolders(local.folderCache, undefined, listLocalCensusFiles);
     local.processFolders = processFolderReader(localShell, true);
-    const evidence = processFileEvidence(localShell);
+    const evidence = processFileEvidence(localShell, localProcessFiles);
     local.findClaudeSessionForProcess = async (pid) =>
       claudeProcessSession(pid, await evidence.claudeRecord(pid));
     local.findAgentSessionForProcess = async (agent, pid) =>
