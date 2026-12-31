@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  BoxGeometry,
   Color,
   type Mesh,
   MeshBasicMaterial,
@@ -11,8 +12,10 @@ import { setMakeRoom, shownAt, shownFloor } from "../spatial/play/shownAt";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
 import { placeFigures } from "./islesActors";
 import { createIslesGlow } from "./islesGlow";
+import { type IslesCampusDrawing, islesCampusSpot } from "./islesCampus";
+import { civicBuilding } from "./islesGeometry";
 import { islesOfficeDrawing } from "./islesOffice";
-import { islesBeaches } from "./islesPlaces";
+import { islesBeaches, islesOfficePlan, TOWER_DEPTH } from "./islesPlaces";
 import { islesBuildings, islesShapePick } from "./islesSight";
 import { IslesStageRoom } from "./islesStageRoom";
 import { islesTargets } from "./islesTargets";
@@ -141,4 +144,82 @@ test("a campus's lamps light at night as the town's do, and a lens that dims the
   expect(drawn("isles-campus").color).toEqual(new Color(1, 1, 1));
   room.dispose();
   glow.dispose();
+});
+
+test("with every roof off, a shut campus stands small inside its building's walls, and grows to its own size as it opens", () => {
+  const { layout, island, room } = town();
+  const plot = island.plots.find((one) => one.key === "university")!;
+  const campus: IslesCampusDrawing = {
+    opening: {
+      key: plot.key,
+      island: { key: island.key, x: island.x, z: island.z },
+      base: { x: island.x + plot.x, z: island.z + plot.z, w: 6, d: 4 },
+      grown: { w: 30, d: 20 },
+      open: 1,
+    },
+    facts: "",
+    draw: () => ({ lit: [new BoxGeometry(30, 1, 20)], glow: [] }),
+  };
+  const drawn = () => room.campuses.group.children.filter((one) => one.visible);
+  room.set([], [campus]);
+  expect(drawn()).toHaveLength(0);
+  room.roofless(true);
+  const [small] = drawn();
+  const { w, d, dz } = civicBuilding("university");
+  expect(30 * small!.scale.x).toBeLessThan(w);
+  expect(20 * small!.scale.z).toBeLessThan(d);
+  expect(small!.position.x).toBeCloseTo(island.x + plot.x, 9);
+  expect(small!.position.z).toBeCloseTo(island.z + plot.z + dz, 9);
+  // Opening, the same meshes grow; open, they are the campus itself.
+  room.set([campus], [campus]);
+  room.move([{ ...campus.opening, open: 0.5 }], [campus.opening]);
+  expect(drawn()).toEqual([small!]);
+  expect(small!.scale.x).toBeGreaterThan(0.5);
+  expect(small!.scale.x).toBeLessThan(1);
+  room.move([campus.opening]);
+  expect(small!.scale.x).toBe(1);
+  // Closed with the roofs back on, nothing of it is left.
+  room.move([]);
+  room.set([], [campus]);
+  room.roofless(false);
+  expect(drawn()).toHaveLength(0);
+  expect(room.rules(layout, []).now).toBeNull();
+});
+
+test("with every roof off, a shut office's agents take their own presses, and its bare floor the office's", () => {
+  const { layout, island, plot, targets } = town();
+  const pick = (x: number, z: number, roofless: boolean) =>
+    islesShapePick(
+      targets,
+      islesBuildings(layout),
+      new Ray(new Vector3(x, 60, z), new Vector3(0, -1, 0)),
+      { ghosts: new Set(), open: roofless, roofless },
+    )?.key;
+  const agents = targets.filter(
+    (target) => target.kind === "agent" && target.plot === plot.key,
+  );
+  expect(agents).toHaveLength(14);
+  expect(agents.map(({ x, z }) => pick(x, z, true))).toEqual(
+    agents.map(({ key }) => key),
+  );
+  const house = `house:${plot.key}`;
+  expect(agents.map(({ x, z }) => pick(x, z, false))).toEqual(
+    agents.map(() => house),
+  );
+  const door = island.z + plot.z + TOWER_DEPTH / 2 - 0.25;
+  expect(pick(island.x + plot.x + 1.7, door, true)).toBe(house);
+});
+
+test("an open office's name stays over its back wall, and never goes with the desk nearest to it", () => {
+  const { layout, room, drawing } = town();
+  room.move([drawing.opening]);
+  const move = room.rules(layout, []).now!;
+  const { base, grown } = drawing.opening;
+  const { floor } = islesOfficePlan(town().plot);
+  const name = islesCampusSpot(drawing.opening)(0, -floor.d / 2);
+  const at = move({ ...name, plate: true });
+  const middle = move({ x: base.x, z: base.z, plate: true });
+  expect(at.x).toBeCloseTo(middle.x, 6);
+  expect(middle.z - at.z).toBeCloseTo(floor.d / 2, 6);
+  expect(grown.d).toBeGreaterThan(floor.d);
 });

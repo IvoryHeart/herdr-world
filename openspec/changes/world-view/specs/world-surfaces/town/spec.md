@@ -563,7 +563,7 @@ exactly.
 ### Requirement: World view camera keeps one angle
 
 The camera SHALL keep one angle over the ground at every level: 0.98 rad, and
-1.08 rad on a phone. A building SHALL open in one movement of about half a
+1.08 rad on a phone, or straight down while the user asks for it. A building SHALL open in one movement of about half a
 second that the user can interrupt at any point, at no less than 47 px a
 metre.
 
@@ -576,6 +576,49 @@ metre.
 
 - **WHEN** a building opens that would need less than 47 px a metre to fit
 - **THEN** it opens at 47 px a metre with its gate at the bottom of the screen, and the rest is a pan away
+
+### Requirement: World view reads as a plan with its roofs off
+
+The World view SHALL offer Roofs off, by key and in its menu, on a phone too.
+While it is on, every building of every island SHALL stand without its roof
+and upper walls at any distance, its inside drawn where the building stands.
+Agents, desks, robots and buildings SHALL stay pressable where they are drawn,
+and every building SHALL be named without a hover from where rooms' names read.
+
+#### Scenario: The town as a plan
+
+- **WHEN** the user presses the Roofs off key on the map
+- **THEN** every room and office shows its desks, agents and screens, and every civic building its floor, holding its one-floor campus drawn small where it has one
+- **AND** pressing the key again puts the roofs and the usual angle back
+
+#### Scenario: Pressing an agent in a shut office
+
+- **GIVEN** the roofs are off and an office of nine desks is shut
+- **WHEN** the user presses an agent at one of its desks
+- **THEN** that agent is selected, and a press on bare floor selects the office
+
+### Requirement: World view looks straight down
+
+Roofs off SHALL come with the camera straight down, north up. Straight down
+SHALL also be a key and a menu item of its own, with the roofs on or off.
+Both SHALL be this page's own: kept while the user switches views, never
+stored or published.
+
+#### Scenario: Reading a desk from above
+
+- **WHEN** the camera looks straight down on an open room
+- **THEN** each desk's screen lies flat to be read, and an agent's name stands clear of its head and its screen
+
+#### Scenario: Roofs off from the usual angle
+
+- **GIVEN** the roofs are off
+- **WHEN** the user presses the Straight down key
+- **THEN** the camera returns to the usual angle and the roofs stay off
+
+#### Scenario: A building open
+
+- **WHEN** a building is open and the user turns Roofs off on
+- **THEN** the building stays open and is framed whole from straight above, its names and controls over what they name
 
 ### Requirement: The University is a campus on one floor
 

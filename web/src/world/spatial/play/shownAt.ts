@@ -10,7 +10,12 @@
  * With no rule each spot is drawn where the layout has it.
  */
 
-type GroundSpot = { x: number; z: number };
+type GroundSpot = {
+  x: number;
+  z: number;
+  /** A plate over a building's ground: it moves as that does, with no desk near it. */
+  plate?: boolean;
+};
 type GroundBox = {
   x0: number;
   x1: number;

@@ -48,6 +48,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
   const { act, createElement, useState } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { IslesOverlay } = await import("./IslesOverlay");
+  const { islesPlanView } = await import("./islesPlanView");
   const { islesPlayPorts } = await import("./islesPlayPorts");
   const { usePlayKeys } = await import("../spatial/play/usePlayKeys");
   const { deleteShortcutPreset, getShortcutSnapshot, updateShortcut } =
@@ -164,6 +165,11 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         throw new Error("The overlay casts no rays");
       },
       open: false,
+      closeUp: false,
+      roofless: false,
+      down: false,
+      setRoofless: () => undefined,
+      lookDown: () => undefined,
       setGhosts: () => undefined,
       onHands: () => () => undefined,
       setSelecting: () => undefined,
@@ -464,8 +470,14 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     expect(
       [...desk.host.querySelectorAll('[role^="menuitem"]')]
         .map((item) => item.getAttribute("aria-label"))
-        .slice(0, 3),
-    ).toEqual(["Sky", "Town Master", expect.stringMatching(/^Bin/)]);
+        .slice(0, 5),
+    ).toEqual([
+      "Roofs off",
+      "Straight down",
+      "Sky",
+      "Town Master",
+      expect.stringMatching(/^Bin/),
+    ]);
     expect(desk.host.querySelector('[role="menuitemradio"]')).toBeNull();
     desk.done();
   });
@@ -917,6 +929,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
           "Attention",
           "Spend",
           "Pull requests",
+          "Roofs off",
+          "Straight down",
           "Next that needs you",
           "Town Master",
           expect.stringMatching(/^Bin/),
@@ -935,8 +949,20 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         expect(host.querySelector('[role="menu"]')).toBeNull();
         calls.length = 0;
         click('.isles-controls [aria-label="Lenses and islands"]');
+        const switches = () =>
+          items()
+            .filter((item) => item.getAttribute("role") === "menuitemcheckbox")
+            .map((item) => item.getAttribute("aria-checked"));
+        expect(switches()).toEqual(["false", "false"]);
         act(() =>
           items()[3].dispatchEvent(new MouseEvent("click", { bubbles: true })),
+        );
+        expect(islesPlanView.get()).toEqual({ roofless: true, down: true });
+        click('.isles-controls [aria-label="Lenses and islands"]');
+        expect(switches()).toEqual(["true", "true"]);
+        act(() => islesPlanView.reset());
+        act(() =>
+          items()[5].dispatchEvent(new MouseEvent("click", { bubbles: true })),
         );
         expect(calls).toEqual(["next 1"]);
         click('.isles-controls [aria-label="More options"]');

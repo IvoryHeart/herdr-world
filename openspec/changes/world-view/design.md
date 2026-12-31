@@ -413,8 +413,15 @@ towers, and the camera's angle by level, in the "as built" notes under D8.
   movement (`isles/islesShallows.ts`).
 - **The camera** keeps one angle (`isles/islesCamera.ts`). A place that still
   opens upward is seen from its front as before.
+- **Roofs off and Straight down** (`isles/islesPlanView.ts`) are page memory,
+  as the camera's pose is: no other view needs to agree on them. Roofs off is
+  part of what an island is drawn from, so its insides
+  (`isles/islesFloorplan.ts`) are built once per toggle and cost nothing with
+  the roofs on. Buildings do not open to their full size: 14 of them would push
+  each other off the island. An office's desks stand inside its shut walls,
+  smaller when it has many rows, and a campus shrinks into its building.
 - **A room** (`isles/islesOffice.ts`, `isles/useIslesOffices.tsx`) opens on
-  Town's rows. An office keeps its roof while closed at every zoom; a house
+  Town's rows. An office keeps its roof while closed at every zoom, unless Roofs off; a house
   of up to six desks still lifts its roof close up.
 - **The University** (`isles/islesUniversity.tsx`,
   `isles/islesUniversityCampus.ts`): the first level is the campus, the

@@ -12,11 +12,13 @@ const light = (key: string, x: number, z = 0): IslesRoomLight => ({
   z,
   lifts: true,
   back: z - 1,
+  end: x + 1,
 });
 /** Looking down, `metre` pixels to a metre, the middle of the view at 0, 0. */
 const view = (metre: number, width = 1200) => ({
   size: { width, height: 800 },
   open: false,
+  roofless: false,
   project: (x: number, _y: number, z: number) => ({
     x: width / 2 + x * metre,
     y: 400 + z * metre,

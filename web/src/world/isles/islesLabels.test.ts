@@ -1459,3 +1459,50 @@ test("on the island view only a hovered building is named, or the one someone ho
   expect(shown(null)).toEqual(speaking);
   expect(shown(null, "house:b")).toEqual(expect.arrayContaining(["house:b"]));
 });
+
+test("with every roof off each building is named with nothing hovered, from as far as the rooms read and however near", () => {
+  const height = 800;
+  const at = (pixels: number) =>
+    (0.5 * height) / (2 * pixels * Math.tan((ISLES_FOV * Math.PI) / 360));
+  const one = (key: string, kind: IslesTarget["kind"], x: number) => ({
+    key,
+    kind,
+    island: "home",
+    name: key,
+    text: key,
+    x,
+    y: 0,
+    z: 0,
+    radius: 2,
+    priority: 2,
+    plot: key,
+    low: { y: 0, z: -1 },
+  });
+  const targets: IslesTarget[] = [
+    one("house:a", "house", 0),
+    one("place:hall", "place", 20),
+  ];
+  const spots = new Map(
+    targets.map(({ key }, n) => [
+      key,
+      { key, x: 300 + n * 300, y: 300, front: true },
+    ]),
+  );
+  const named = (pixels: number, roofless: boolean) => [
+    ...islesVisibleLabels(
+      targets,
+      spots,
+      { width: 1280, height, distance: at(pixels), roofless },
+      null,
+      undefined,
+      undefined,
+      [],
+      { hovered: null },
+    ),
+  ];
+  for (const pixels of [9.5, 20, 60]) {
+    expect(named(pixels, true).sort()).toEqual(["house:a", "place:hall"]);
+    expect(named(pixels, false)).toEqual([]);
+  }
+  expect(named(5, true)).toEqual([]);
+});

@@ -68,6 +68,8 @@ const LATE_SHORTCUT_IDS: ShortcutId[] = [
   "stage.turnRight",
   "stage.zoomIn",
   "stage.zoomOut",
+  "stage.roofs",
+  "stage.down",
   "stage.lens",
   "stage.lensPrevious",
   "stage.island1",

@@ -8,7 +8,7 @@ import {
 import { shoreWobble } from "./islesPlaces";
 import { islesFootprint } from "./islesStreets";
 
-type Spot = { x: number; z: number };
+type Spot = { x: number; z: number; plate?: boolean };
 
 /** A bridge as the layout has it: its islands and its ends. */
 type RoomBridge = {

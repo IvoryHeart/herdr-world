@@ -1,6 +1,6 @@
 import { Box3, type Camera, Ray, Vector3 } from "three";
 import type { ArchipelagoLayout } from "../spatial/islands";
-import { shownAt, shownBox } from "../spatial/play/shownAt";
+import { shownAt } from "../spatial/play/shownAt";
 import type { IslesCameraPose } from "./islesCamera";
 import {
   drawnBox,
@@ -10,6 +10,7 @@ import {
   islesPlotBox,
 } from "./islesCutaway";
 import { ISLES_GHOSTS } from "./islesOpen";
+import { islesShownShape } from "./islesShapes";
 import { islesSolidSpan } from "./islesSolids";
 import type { IslesShape, IslesTarget } from "./islesTargets";
 
@@ -67,7 +68,7 @@ export function islesBuildingOf(target: IslesTarget): string | null {
 }
 
 const boxOf = (shape: IslesShape) => {
-  const at = shownBox(shape);
+  const at = islesShownShape(shape);
   return new Box3(
     new Vector3(at.x0, at.y0, at.z0),
     new Vector3(at.x1, at.y1, at.z1),
@@ -102,17 +103,25 @@ function span(ray: Ray, box: Box3) {
   return far < 0 ? null : { near: Math.max(near, 0), far };
 }
 
+/** A building's box begins this far over its floor, so a low desk lies under it. */
+const FOOT_CLEAR = 0.6;
+
 /**
  * The target a press along `ray` lands on: the nearest building's walls
  * (one drawn see-through lets it pass), unless an agent or a desk stands in
- * front of them, or inside them while the houses are open close up.
+ * front of them, or inside them while the houses are open close up;
+ * `roofless`: inside any building, whose walls are only their foot.
  * Null when it lands on none: the labels' anchors decide then.
  */
 export function islesShapePick(
   targets: readonly IslesTarget[],
   buildings: ReadonlyMap<string, Box3>,
   ray: Ray,
-  options: { ghosts: ReadonlySet<string>; open: boolean },
+  options: {
+    ghosts: ReadonlySet<string>;
+    open: boolean;
+    roofless?: boolean;
+  },
 ): IslesTarget | null {
   let wall: { target: IslesTarget; near: number; far: number } | null = null;
   let small: { target: IslesTarget; near: number } | null = null;
@@ -128,7 +137,7 @@ export function islesShapePick(
       if (!inBox) continue;
       // In its box, but perhaps in the air beside its dome or tower.
       const solid =
-        target.kind === "place"
+        target.kind === "place" && !options.roofless
           ? islesSolidSpan(building, drawn, ray)
           : undefined;
       const hit = solid === undefined ? inBox : solid;
@@ -154,6 +163,8 @@ export function islesShapePick(
   // Close up a house's roof is off; an office's stays on, and opened in
   // place it is only its floor.
   const inside = options.open && !wall?.target.tower;
+  if (small && wall && options.roofless)
+    return small.near < wall.far + FOOT_CLEAR ? small.target : wall.target;
   if (small && (!wall || small.near < (inside ? wall.far : wall.near)))
     return small.target;
   return wall?.target ?? null;

@@ -80,10 +80,10 @@ export class IslesStageSigns {
     this.names.hide(keys);
   }
 
-  /** One frame: names face the camera's side, lamps the camera; `roofs`: while they are on. */
-  frame(camera: Camera, height: number, roofs: boolean) {
+  /** One frame: names face the camera's side, lamps the camera; `roofs`: while they are on, `none`: every one is off. */
+  frame(camera: Camera, height: number, roofs: boolean, none = false) {
     this.names.frame(camera, roofs);
-    this.lights.frame(camera, height, !roofs);
+    this.lights.frame(camera, height, !roofs, none);
   }
 
   dispose() {

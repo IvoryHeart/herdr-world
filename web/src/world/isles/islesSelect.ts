@@ -22,6 +22,8 @@ export type IslesSightline = {
   buildings: ReadonlyMap<string, Box3>;
   ghosts: ReadonlySet<string>;
   open: boolean;
+  /** Every building's roof is off. */
+  roofless?: boolean;
 };
 
 type Point = { x: number; y: number };

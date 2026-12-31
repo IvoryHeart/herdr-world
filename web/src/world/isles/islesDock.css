@@ -80,6 +80,12 @@
   min-width: 112px;
 }
 
+/* Its open menu stands over the shared card (spatial/play/play.css), which
+   floats just above the dock. */
+.isles-controls:has([role="menu"]) {
+  z-index: 31;
+}
+
 /* The top right: chimes and Spec. */
 .isles-topright {
   position: absolute;
@@ -158,6 +164,11 @@
     500 13px / 20px system-ui,
     sans-serif;
   text-align: left;
+}
+
+/* A switch that is on. */
+.isles-chooser [aria-checked="true"]::before {
+  content: "✓";
 }
 
 /* An island's number key stands at the row's end, as a shortcut does, so

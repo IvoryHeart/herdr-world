@@ -12,6 +12,7 @@ import { type SpatialRef, spatialRef } from "../spatial/play/selection";
 import type { RoomSeats } from "../spatial/roomSeats";
 import type { WorldObject } from "../worldObject";
 import { type IslesLensId, islesLensStep } from "./islesLens";
+import { islesPlanView } from "./islesPlanView";
 import type { IslesStageHandle } from "./islesStage";
 import type { IslesTarget } from "./islesTargets";
 import { islesFlyTo } from "./useIslesFollow";
@@ -139,7 +140,9 @@ export function islesPlayPorts(ports: Ports): PlayPorts {
       else if (id === "stage.all") {
         if (ports.placeOpen) ports.leavePlace();
         stage.frameAll(true);
-      } else if (ports.placeOpen) return PLACE_OPEN;
+      } else if (id === "stage.roofs") islesPlanView.toggleRoofs();
+      else if (id === "stage.down") islesPlanView.toggleDown();
+      else if (ports.placeOpen) return PLACE_OPEN;
       else if (id === "stage.lens") ports.onLens(islesLensStep(ports.lens, 1));
       else if (id === "stage.lensPrevious")
         ports.onLens(islesLensStep(ports.lens, -1));

@@ -112,6 +112,11 @@ const PIN_INK: Record<IslesPinMark, string> = {
 
 /** A bubble's width before the page has laid it out: its widest, 210 px. */
 const BUBBLE_WIDTH = 214;
+/** A name plate's height, in CSS pixels. */
+const NAME_HEIGHT = 22;
+/** A plain name at a desk, not a pin that calls for the user. */
+const namesDesk = ({ kind, mark }: IslesTarget) =>
+  kind === "desk" || (kind === "agent" && !mark);
 /** Its height before layout: three lines, 44 px. */
 const BUBBLE_HEIGHT = 44;
 /** A bubble under its label (a tower desk's) stands this far below it, as isles.css. */
@@ -195,7 +200,14 @@ export function IslesOverlay({
     if (!stage) return;
     const next = new Map<string, IslesLabelSpot>();
     for (const target of labelled) {
-      const spot = stage.project(target.x, target.y, target.z);
+      const { y, z } = (stage.roofless && target.low) || target;
+      const spot = stage.project(target.x, y, z);
+      if (stage.down && namesDesk(target)) {
+        // From above, under its chair: over its head, as from the usual
+        // angle, its name would hide the agent and its screen.
+        const under = z + (target.kind === "desk" ? 0.65 : 0.3);
+        spot.y = stage.project(target.x, 0, under).y + NAME_HEIGHT;
+      }
       const middle = target.middle
         ? stage.project(target.middle.x, 0, target.middle.z)
         : null;
@@ -214,6 +226,7 @@ export function IslesOverlay({
       {
         ...stage.size,
         distance: stage.distance,
+        roofless: stage.roofless,
         ...(stage.view ? { at: { x: stage.view.x, z: stage.view.z } } : {}),
       },
       focusedRef.current,

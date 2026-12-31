@@ -58,11 +58,12 @@ export type IslesRoomLight = {
   mark: "blocked" | "ask";
   /** The agents that need you there, blocked first. */
   agents: string[];
-  /** Where the light stands, in world metres, and the room's back wall. */
+  /** Where the light stands, in world metres, the room's back wall and that wall's right end. */
   x: number;
   y: number;
   z: number;
   back: number;
+  end: number;
   /** Close up its roof lifts; an office's stays on. */
   lifts: boolean;
 };
@@ -204,6 +205,7 @@ export function islesRoomLights(input: {
       z: island.z + plot.z,
       lifts: plot.kind === "house",
       back: island.z + plot.z - islesRoomSize(plot).d / 2,
+      end: island.x + plot.x + islesRoomSize(plot).w / 2,
     });
   }
   return lights;

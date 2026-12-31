@@ -5,7 +5,7 @@ import {
   MeshBasicMaterial,
   RingGeometry,
 } from "three";
-import { shownBox } from "../spatial/play/shownAt";
+import { islesShownShape } from "./islesShapes";
 import type { IslesShape } from "./islesTargets";
 
 /** The hover mark's colour: the label ring's light (isles.css). */
@@ -59,7 +59,7 @@ export class IslesHoverMark {
 
   /** Rings `shape`'s foot, or nothing; whether that changed what is drawn. */
   set(target: IslesShape | null): boolean {
-    const shape = target && shownBox(target);
+    const shape = target && islesShownShape(target);
     const key = shape ? JSON.stringify(shape) : "";
     if (key === this.shown) return false;
     this.shown = key;

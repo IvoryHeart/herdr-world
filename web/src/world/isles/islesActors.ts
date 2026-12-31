@@ -17,6 +17,7 @@ import {
 import {
   ISLES_ENDED_FACE,
   ISLES_OFFLINE_FACE,
+  ISLES_SCREEN_LAID,
   ISLES_TERMINAL_FACE,
   type IslesScreenFace,
   IslesScreens,
@@ -118,6 +119,8 @@ export type PlacedFigure = {
   walking?: boolean;
   /** How far it has walked, in metres: its waddle. */
   stride?: number;
+  /** How much smaller it is drawn, in a closed office of many rows (islesPlaces.ts `deskSpot`). */
+  size?: number;
 };
 
 /** How far apart agents sharing a desk sit, in metres. */
@@ -154,6 +157,7 @@ export function placeFigures(
     let seated = true;
     let enclosed = false;
     let mine: number | null = null;
+    let size: number | undefined;
     if (agent.place.kind === "queue") {
       if (!beach) continue;
       spot = queueSpot(beach, agent.place.slot);
@@ -176,6 +180,7 @@ export function placeFigures(
       spot = at.seat;
       // A tower tab's pane: its own stretch of the desk it shares, its
       // monitor's (port-66).
+      size = at.size;
       if (at.desk) mine = at.desk.share / 2;
       const count = sharing.get(deskOf(agent)) ?? 1;
       const seat = sat.get(deskOf(agent)) ?? 0;
@@ -197,6 +202,7 @@ export function placeFigures(
           },
           seated,
           enclosed,
+          ...(size ? { size } : {}),
           span: { x0: edge(seat), x1: edge(seat + 1) },
         });
         continue;
@@ -208,6 +214,7 @@ export function placeFigures(
       spot: { ...spot, x, z: spot.z + island.z },
       seated,
       enclosed,
+      ...(size ? { size } : {}),
       ...(mine !== null ? { span: { x0: x - mine, x1: x + mine } } : {}),
     });
   }
@@ -269,6 +276,8 @@ export class IslesActors {
   private readonly screens = new IslesScreens();
   /** The houses are open close up: their window panes are down. */
   private housesOpen = false;
+  /** The screens lie flat, for a camera straight above. */
+  private laid = false;
   /** The figures where they are drawn now (spatial/play/shownAt.ts). */
   private figures: PlacedFigure[] = [];
   /** The figures as placed, before any walk moves one (setFigures). */
@@ -363,6 +372,7 @@ export class IslesActors {
         seated: false,
         enclosed: false,
         walking: true,
+        size: 1,
         stride: length * Math.min(1, share),
       };
     });
@@ -380,9 +390,9 @@ export class IslesActors {
   private writeFigures() {
     this.marks.count = this.figures.length;
     this.figures.forEach((figure, index) => {
-      const { spot, seated, agent } = figure;
+      const { spot, seated, agent, size = 1 } = figure;
       const hidden = this.closeups.has(agent.key);
-      const lift = seated ? SEAT_LIFT : 0;
+      const lift = seated ? SEAT_LIFT * size : 0;
       // The figure's own frame: at its spot, turned to face, its units at
       // our scale (or nothing, behind its close-up); its head nodded about
       // its neck for its state, and waddling on its way.
@@ -391,7 +401,7 @@ export class IslesActors {
         y: spot.y + lift,
         z: spot.z,
         turn: Math.PI / 2 - spot.face,
-        scale: hidden ? 0 : S,
+        scale: hidden ? 0 : S * size,
         seated,
         nod: islesHeadPose(agent),
         roll: figure.walking ? islesBeanWaddle(figure.stride ?? 0) : 0,
@@ -400,8 +410,8 @@ export class IslesActors {
       });
       // A lantern over its head, in its mark's colour.
       const mark = figureMark(agent);
-      this.position.set(spot.x, spot.y + lift + LANTERN_Y, spot.z);
-      this.scale.setScalar(mark && !agent.grey ? LANTERN_SIZE * 2 : 0);
+      this.position.set(spot.x, spot.y + lift + LANTERN_Y * size, spot.z);
+      this.scale.setScalar(mark && !agent.grey ? LANTERN_SIZE * 2 * size : 0);
       this.rotation.identity();
       this.matrix.compose(this.position, this.rotation, this.scale);
       this.marks.setMatrixAt(index, this.matrix);
@@ -411,6 +421,16 @@ export class IslesActors {
     this.beans.show(this.figures.length);
     this.marks.instanceMatrix.needsUpdate = true;
     if (this.marks.instanceColor) this.marks.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * Lays every desk's screen flat over its desk, its top to the north, so it
+   * is read from straight above; or stands them up again.
+   */
+  layScreens(laid: boolean) {
+    if (laid === this.laid) return;
+    this.laid = laid;
+    this.setLights(this.lastLights);
   }
 
   /** Opens or closes the houses' window panes with their walls. */
@@ -433,41 +453,60 @@ export class IslesActors {
     }));
     // An offline desk's screen says so (port-54).
     this.screens.set(
-      lights.flatMap(({ seat, face, monitor }) =>
-        face ? [{ seat, face, ...(monitor ? { monitor } : {}) }] : [],
+      lights.flatMap(({ seat, face, monitor, size }) =>
+        face
+          ? [
+              {
+                seat,
+                face,
+                ...(monitor ? { monitor } : {}),
+                ...(size ? { size } : {}),
+              },
+            ]
+          : [],
       ),
     );
     this.lights = this.sized(this.lights, lights.length * 2);
     this.lights.count = lights.length * 2;
     this.rotation.identity();
-    lights.forEach(({ window, seat, light, grey, monitor = 1 }, index) => {
-      const lit = light && !grey ? WINDOW_COLOURS[light] : null;
-      // The window pane, flat against its wall.
-      this.euler.set(0, Math.PI / 2 - window.face, 0);
-      this.rotation.setFromEuler(this.euler);
-      this.position.set(window.x, window.y, window.z);
-      // An open house's walls are down: its panes go with them (islesOpen.ts).
-      if (this.housesOpen) this.scale.set(0, 0, 0);
-      else this.scale.set(0.42, 0.4, 0.03);
-      this.matrix.compose(this.position, this.rotation, this.scale);
-      this.lights.setMatrixAt(index * 2, this.matrix);
-      this.colour.set(lit ?? ISLES_PALETTE.glass);
-      this.lights.setColorAt(index * 2, this.colour);
-      // The screen on the desk, facing its seat (and the street behind it).
-      this.euler.set(0, Math.PI / 2 - seat.face, 0);
-      this.rotation.setFromEuler(this.euler);
-      this.position.set(
-        seat.x + Math.cos(seat.face) * SCREEN_AHEAD,
-        seat.y + SCREEN_UP,
-        seat.z + Math.sin(seat.face) * SCREEN_AHEAD,
-      );
-      this.scale.set(SCREEN_SIZE.w * monitor, SCREEN_SIZE.h, 0.02);
-      this.matrix.compose(this.position, this.rotation, this.scale);
-      this.lights.setMatrixAt(index * 2 + 1, this.matrix);
-      // Lit in its agent's mark's colour (working, or what it needs).
-      this.colour.set(lit ?? ISLES_PALETTE.glass);
-      this.lights.setColorAt(index * 2 + 1, this.colour);
-    });
+    lights.forEach(
+      ({ window, seat, light, grey, monitor = 1, size = 1 }, index) => {
+        const lit = light && !grey ? WINDOW_COLOURS[light] : null;
+        // The window pane, flat against its wall.
+        this.euler.set(0, Math.PI / 2 - window.face, 0);
+        this.rotation.setFromEuler(this.euler);
+        this.position.set(window.x, window.y, window.z);
+        // An open house's walls are down: its panes go with them (islesOpen.ts).
+        if (this.housesOpen) this.scale.set(0, 0, 0);
+        else this.scale.set(0.42, 0.4, 0.03);
+        this.matrix.compose(this.position, this.rotation, this.scale);
+        this.lights.setMatrixAt(index * 2, this.matrix);
+        this.colour.set(lit ?? ISLES_PALETTE.glass);
+        this.lights.setColorAt(index * 2, this.colour);
+        // The screen on the desk, facing its seat (and the street behind it).
+        const { ahead, up, tilt } = this.laid
+          ? { ...ISLES_SCREEN_LAID, tilt: Math.PI / 2 }
+          : { ahead: SCREEN_AHEAD, up: SCREEN_UP, tilt: 0 };
+        this.euler.set(tilt, Math.PI / 2 - seat.face, 0, "YXZ");
+        this.rotation.setFromEuler(this.euler);
+        this.euler.order = "XYZ";
+        this.position.set(
+          seat.x + Math.cos(seat.face) * ahead * size,
+          seat.y + up * size,
+          seat.z + Math.sin(seat.face) * ahead * size,
+        );
+        this.scale.set(
+          SCREEN_SIZE.w * monitor * size,
+          SCREEN_SIZE.h * size,
+          0.02,
+        );
+        this.matrix.compose(this.position, this.rotation, this.scale);
+        this.lights.setMatrixAt(index * 2 + 1, this.matrix);
+        // Lit in its agent's mark's colour (working, or what it needs).
+        this.colour.set(lit ?? ISLES_PALETTE.glass);
+        this.lights.setColorAt(index * 2 + 1, this.colour);
+      },
+    );
     this.lights.instanceMatrix.needsUpdate = true;
     if (this.lights.instanceColor) this.lights.instanceColor.needsUpdate = true;
   }
@@ -515,17 +554,18 @@ export class IslesActors {
         this.group.add(mesh);
       } else mesh.geometry = shape;
       // The prototype's close-up: a little into its chair, leaning to its desk.
-      const { spot, seated } = figure;
-      const lean = seated ? CLOSEUP_TO_DESK : 0;
+      const { spot, seated, size = 1 } = figure;
+      const lean = seated ? CLOSEUP_TO_DESK * size : 0;
+      mesh.scale.setScalar(size);
       mesh.position.set(
         spot.x + Math.cos(spot.face) * lean,
-        spot.y - (seated ? 0.02 * S : 0),
+        spot.y - (seated ? 0.02 * S * size : 0),
         spot.z + Math.sin(spot.face) * lean,
       );
       mesh.rotation.y = Math.PI / 2 - spot.face;
     }
     this.shapes.tick();
-    this.screens.frame(camera, this.housesOpen);
+    this.screens.frame(camera, this.housesOpen, this.laid);
     if (changed) this.writeFigures();
     return changed;
   }
@@ -572,6 +612,8 @@ type IslesDeskLight = {
   seat: IslesSpot;
   /** Its monitor's share of a whole one's width: a tower tab's panes share its desk (port-66). */
   monitor?: number;
+  /** How much smaller its desk is drawn, in a closed office of many rows. */
+  size?: number;
   light: IslesWindow;
   grey: boolean;
   face?: IslesScreenFace;
@@ -612,6 +654,7 @@ export function islesDeskLights(
             z: spot.seat.z + island.z,
           },
           ...(spot.monitor ? { monitor: spot.monitor } : {}),
+          ...(spot.size ? { size: spot.size } : {}),
           light: unit.light,
           grey: look.grey || unit.grey,
           // A desk no agent sits at shows its terminal's prompt, that it is

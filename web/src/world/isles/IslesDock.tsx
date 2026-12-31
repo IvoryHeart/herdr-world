@@ -50,6 +50,7 @@ import { usePlayKeyBadge } from "../spatial/play/playKeyBadge";
 import { TownSkyControl } from "../spatial/TownSkyControl";
 import { sharedGreeting } from "../townMasterGreeting";
 import { ISLES_LENSES, type IslesLensId } from "./islesLens";
+import { islesPlanView } from "./islesPlanView";
 import type { IslesStageHandle } from "./islesStage";
 import type { IslesTarget } from "./islesTargets";
 import "./islesDock.css";
@@ -70,6 +71,8 @@ const SKY = "sky";
 const MASTER = "town-master";
 const BIN = "bin";
 const NEXT = "next";
+const ROOFS = "roofs";
+const DOWN = "down";
 
 export function IslesDock({
   stage,
@@ -101,6 +104,7 @@ export function IslesDock({
     return binding ? formatShortcut(binding, platform) : "";
   };
   const [sky, setSky] = useState(false);
+  const plan = useSyncExternalStore(islesPlanView.subscribe, islesPlanView.get);
   const bin = useWorldBin();
   const held = bin.entries.length + bin.closing.length;
   // The prototype keeps its whole dock while a place is open: All, Next and
@@ -146,6 +150,21 @@ export function IslesDock({
       : "Bin, empty",
     name: held ? `Bin, ${held} ${held === 1 ? "agent" : "agents"}` : undefined,
   };
+  // The town as a plan: no roofs, seen from above (islesPlanView.ts).
+  const planItems = [
+    {
+      key: ROOFS,
+      label: "Roofs off",
+      kbd: keyOf("stage.roofs") || undefined,
+      on: plan.roofless,
+    },
+    {
+      key: DOWN,
+      label: "Straight down",
+      kbd: keyOf("stage.down") || undefined,
+      on: plan.down,
+    },
+  ];
   const turns = (
     <>
       {button(
@@ -168,6 +187,8 @@ export function IslesDock({
   );
   const pick = (key: string) => {
     if (key === NEXT) leave(onNext)();
+    else if (key === ROOFS) islesPlanView.toggleRoofs();
+    else if (key === DOWN) islesPlanView.toggleDown();
     else if (key === SKY) setSky(true);
     else if (key === MASTER) sharedGreeting().toggle();
     else if (key === BIN) openWorldBin();
@@ -225,6 +246,8 @@ export function IslesDock({
               label: TOWN_LENS_NAMES[id],
               checked: lens === id,
             })),
+            // A phone has no keys to show.
+            ...planItems.map((item) => ({ ...item, kbd: undefined })),
             { key: NEXT, label: "Next that needs you" },
             { key: MASTER, label: "Town Master" },
             binItem,
@@ -288,6 +311,7 @@ export function IslesDock({
         menu="More"
         icon={<MoreHorizontal size={18} aria-hidden="true" />}
         items={[
+          ...planItems,
           { key: SKY, label: "Sky" },
           { key: MASTER, label: "Town Master" },
           binItem,
@@ -396,7 +420,7 @@ export function IslesTopRight() {
 /**
  * A control that opens a menu: the dock's More, above it, or the phone
  * rail's, beside it. Arrow keys move through it and Escape closes it;
- * an item with `checked` is a radio item.
+ * an item with `checked` is a radio item, one with `on` a switch.
  */
 function IslesMenu({
   label,
@@ -413,7 +437,10 @@ function IslesMenu({
     label: string;
     name?: string;
     kbd?: string;
+    /** One of several to choose from. */
     checked?: boolean;
+    /** A switch of its own. */
+    on?: boolean;
   }[];
   onPick(key: string): void;
 }) {
@@ -465,8 +492,14 @@ function IslesMenu({
             <li key={item.key} role="none">
               <button
                 type="button"
-                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-                aria-checked={item.checked}
+                role={
+                  item.on !== undefined
+                    ? "menuitemcheckbox"
+                    : item.checked === undefined
+                      ? "menuitem"
+                      : "menuitemradio"
+                }
+                aria-checked={item.on ?? item.checked}
                 aria-label={item.name ?? item.label}
                 onClick={() => {
                   setOpen(false);
