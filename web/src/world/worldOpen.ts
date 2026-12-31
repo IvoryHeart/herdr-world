@@ -51,6 +51,7 @@ export type WorldOpenDeps = {
   notify(kind: "info" | "error", message: string, detail: string): void;
 };
 
+/** @internal Exported for its unit tests. */
 export type WorldDocumentTarget = Extract<WorldOpenTarget, { kind: "doc" }>;
 /** A document target placed in this page's World, with the folder allowing it. */
 export type PlacedWorldDocument = WorldDocumentTarget & { folder: string };
