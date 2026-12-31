@@ -493,55 +493,64 @@ test("the tap PR merges at the tested head only after both macOS checks pass", (
   }
 });
 
-test("a failed, cancelled, skipped or never-started tap check leaves the PR open and names it", () => {
-  const t = tapMerge();
-  try {
-    for (const [runs, reason] of [
-      [
-        [
-          t.check("macos-15", "completed", "success"),
-          t.check("macos-15-intel", "completed", "failure"),
-        ],
-        "Herdr reuse (macos-15-intel) concluded failure",
-      ],
-      [
-        [
-          t.check("macos-15", "completed", "cancelled"),
-          t.check("macos-15-intel", "in_progress"),
-        ],
-        "Herdr reuse (macos-15) concluded cancelled",
-      ],
-      [
-        [t.check("macos-15", "completed", "skipped"), t.green[1]],
-        "Herdr reuse (macos-15) concluded skipped",
-      ],
-      [
-        [
-          ...t.green,
-          {
-            name: "Other tap check",
-            status: "completed",
-            conclusion: "timed_out",
-          },
-        ],
-        "Other tap check concluded timed_out",
-      ],
-    ] as [unknown[], string][]) {
-      const failed = t.merge([runs]);
+// Each scenario starts from its own fixture, so each is its own test case.
+type TapMerge = ReturnType<typeof tapMerge>;
+for (const [reason, runs] of [
+  [
+    "Herdr reuse (macos-15-intel) concluded failure",
+    (t) => [
+      t.check("macos-15", "completed", "success"),
+      t.check("macos-15-intel", "completed", "failure"),
+    ],
+  ],
+  [
+    "Herdr reuse (macos-15) concluded cancelled",
+    (t) => [
+      t.check("macos-15", "completed", "cancelled"),
+      t.check("macos-15-intel", "in_progress"),
+    ],
+  ],
+  [
+    "Herdr reuse (macos-15) concluded skipped",
+    (t) => [t.check("macos-15", "completed", "skipped"), t.green[1]],
+  ],
+  [
+    "Other tap check concluded timed_out",
+    (t) => [
+      ...t.green,
+      { name: "Other tap check", status: "completed", conclusion: "timed_out" },
+    ],
+  ],
+] as [string, (t: TapMerge) => unknown[]][]) {
+  test(`a failed, cancelled or skipped tap check leaves the PR open and names it: ${reason}`, () => {
+    const t = tapMerge();
+    try {
+      const failed = t.merge([runs(t)]);
       expect(failed.exitCode).toBe(1);
       expect(failed.stdout.toString()).toContain(t.url);
       expect(failed.stdout.toString()).toContain(reason);
       expect(t.summary()).toContain(
         `Homebrew tap PR ${t.url}: ${reason}; not merged.`,
       );
+    } finally {
+      t.cleanup();
     }
-    // Never gets a runner, a required check never appears, or one stays queued.
-    for (const runs of [
-      [],
-      [t.green[0]],
-      [t.green[0], t.check("macos-15-intel", "queued")],
-    ]) {
-      const timedOut = t.merge([runs]);
+  });
+}
+
+// Never gets a runner, a required check never appears, or one stays queued.
+for (const [scenario, runs] of [
+  ["no check appears", () => []],
+  ["the Intel check never appears", (t) => [t.green[0]]],
+  [
+    "the Intel check stays queued",
+    (t) => [t.green[0], t.check("macos-15-intel", "queued")],
+  ],
+] as [string, (t: TapMerge) => unknown[]][]) {
+  test(`a never-started tap check leaves the PR open and names it: ${scenario}`, () => {
+    const t = tapMerge();
+    try {
+      const timedOut = t.merge([runs(t)]);
       expect(timedOut.exitCode).toBe(1);
       expect(t.polls()).toBe(21);
       expect(timedOut.stdout.toString()).toContain(
@@ -550,7 +559,15 @@ test("a failed, cancelled, skipped or never-started tap check leaves the PR open
       expect(timedOut.stdout.toString()).toContain(
         "Herdr reuse (macos-15-intel)",
       );
+    } finally {
+      t.cleanup();
     }
+  });
+}
+
+test("a refused squash merge leaves the tap PR open", () => {
+  const t = tapMerge();
+  try {
     const refused = t.merge([t.green], [t.pull()], { MERGE_FAIL: "1" });
     expect(refused.exitCode).toBe(1);
     expect(refused.stdout.toString()).toContain("refused the squash merge");
