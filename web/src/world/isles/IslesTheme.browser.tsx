@@ -2,14 +2,15 @@ import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "./isles.css";
 import "./islesCampus.css";
+import "./islesSummary.css";
 import "../town/townOverlay.css";
 import "../spatial/play/play.css";
 import { furniture } from "./IslesOverlay";
 
 /*
- * What a selection shows in the World view, in real Chrome with the real
- * stylesheets: its card follows the page's theme (Town's stays Town's dark
- * glass in both), and an open room's name is whole and as large however
+ * The World view's cards in real Chrome with the real stylesheets: the
+ * selection's card, the summary and a phone's tray follow the page's theme
+ * (Town's card stays Town's dark glass in both), and an open room's name is whole and as large however
  * small its wall is on the screen, with the labels told to keep clear of it.
  */
 
@@ -64,6 +65,69 @@ function card(shell: string, view: string) {
   });
 }
 
+/** The summary card and a phone's tray, in the colours they paint. */
+function summary() {
+  const root = document.createElement("div");
+  root.className = "isles-view";
+  root.innerHTML = `
+    <section class="isles-phone-card" data-form="desktop">
+      <header><strong>Herdr World</strong><span>3 agents</span>
+        <button class="isles-phone-card-fold" aria-expanded="true"></button></header>
+      <ul><li data-tile="busy"><b>2</b><span>Busy</span></li>
+        <li data-tile="needs"><b>1</b><span>Needs you</span></li></ul>
+      <div class="isles-phone-card-lenses">
+        <button aria-checked="true">Attention</button>
+        <button aria-checked="false">Spend</button></div>
+    </section>
+    <section class="isles-phone-tray">
+      <div class="isles-phone-tray-top">
+        <button class="isles-phone-tray-head"><strong>1 need you</strong><span>0 to review</span></button>
+        <div class="isles-phone-tray-filter"><button aria-pressed="true">All</button><button aria-pressed="false">Asks</button></div>
+      </div>
+      <ul><li><button><b data-kind="asks">?</b><span>auth</span><small>asks</small></button></li></ul>
+      <p class="isles-phone-tray-empty">Nothing needs you</p>
+    </section>`;
+  document.body.append(root);
+  return root;
+}
+
+type Rgba = [number, number, number, number];
+
+const rgba = (value: string): Rgba => {
+  const [r = 0, g = 0, b = 0, a = 1] = (value.match(/[\d.]+/g) ?? []).map(
+    Number,
+  );
+  return [r, g, b, a];
+};
+
+const over = ([r, g, b, a]: Rgba, [br, bg, bb]: Rgba): Rgba => [
+  r * a + br * (1 - a),
+  g * a + bg * (1 - a),
+  b * a + bb * (1 - a),
+  1,
+];
+
+const luminance = (colour: Rgba) => {
+  const [r, g, b] = colour.slice(0, 3).map((value) => {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+
+/** How a text reads on what is painted under it, over `scene`. */
+function contrast(element: Element, scene: Rgba) {
+  const under: Rgba[] = [];
+  for (let at: Element | null = element; at; at = at.parentElement) {
+    under.push(rgba(getComputedStyle(at).backgroundColor));
+    if (at.tagName === "SECTION") break;
+  }
+  const paper = under.reduceRight((below, paint) => over(paint, below), scene);
+  const ink = over(rgba(getComputedStyle(element).color), paper);
+  const [hi, lo] = [luminance(ink), luminance(paper)].sort((a, b) => b - a);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
 /** An open room's name on a wall `wall` pixels wide. */
 function roomName(wall: number, text: string) {
   const overlay = document.createElement("div");
@@ -97,6 +161,7 @@ function roomName(wall: number, text: string) {
 function run() {
   const world = card("isles-view", "world");
   const town = card("town-view-shell", "town");
+  const glance = summary();
   for (const [theme, wanted] of [
     ["light", LIGHT],
     ["dark", DARK],
@@ -107,6 +172,28 @@ function run() {
       same(`the World view's ${part}, ${theme}`, world(part), wanted);
       same(`Town's ${part}, ${theme}`, town(part), DARK);
     }
+    for (const part of [".isles-phone-card", ".isles-phone-tray"]) {
+      const style = getComputedStyle(glance.querySelector(part)!);
+      same(
+        `${part}, ${theme}`,
+        [style.backgroundColor, style.color],
+        theme === "dark"
+          ? [DARK.card, DARK.text]
+          : ["rgba(226, 236, 243, 0.92)", "rgb(31, 42, 51)"],
+      );
+    }
+    // Dark, every text on them reads over the brightest and darkest scene.
+    if (theme === "dark")
+      for (const text of glance.querySelectorAll(
+        "strong, span, b, small, p, button",
+      ))
+        for (const scene of [0, 255]) {
+          const ratio = contrast(text, [scene, scene, scene, 1]);
+          if (ratio < 4.5)
+            failures.push(
+              `"${text.textContent}" reads ${ratio.toFixed(2)} over ${scene}`,
+            );
+        }
   }
 
   const near = roomName(320, "design-system");

@@ -690,8 +690,9 @@ In Town and the World view every way of finding an agent or room SHALL select
 it: a press, a find key, the user's number, a letter, an arrow key or a search
 result. The selected thing SHALL have a ring on the map and a card at the foot
 of the view with its name, its state, its question and its actions. In the
-World view the card SHALL follow the page's light or dark theme. A second
-press on it, or Enter, SHALL open an agent's Chat.
+World view the card, the summary and a phone's Needs you tray SHALL follow
+the page's light or dark theme. A second press on it, or Enter, SHALL open
+an agent's Chat.
 
 #### Scenario: A first and a second press
 
@@ -706,7 +707,7 @@ press on it, or Enter, SHALL open an agent's Chat.
 #### Scenario: The card in the dark theme
 
 - **WHEN** something is selected in the World view and the page's theme changes from light to dark
-- **THEN** the card turns dark with light text, and turns light again with the light theme
+- **THEN** the card and the summary turn dark with light text, and turn light again with the light theme
 
 ### Requirement: A selection is one agent on one runtime generation
 
