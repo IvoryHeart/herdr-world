@@ -4,6 +4,7 @@ import {
   townBusPathAt,
   townBusTimeline,
   townBusPose,
+  townBusWay,
 } from "./busDrive";
 
 /*
@@ -93,4 +94,45 @@ test("on a diagonal road the bus fits its trip and comes home", () => {
   );
   expect(home.x).toBeCloseTo(0);
   expect(home.y).toBeCloseTo(0);
+});
+
+test("a round of many stops on a grid of equal ways keeps its order and roads", () => {
+  // Many ways are equally short here: the first road and stop of equals win.
+  const wide = 12;
+  const nodes = Array.from({ length: wide * 9 }, (_, i) => ({
+    x: (i % wide) * 10,
+    y: Math.floor(i / wide) * 10,
+  }));
+  const next = nodes.map((a) =>
+    nodes.flatMap((b, i) =>
+      Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 10 ? [i] : [],
+    ),
+  );
+  const halts = nodes
+    .map((at, i) => ({ key: `${i}`, at }))
+    .filter((_, i) => i % 7 === 3);
+  const way = townBusWay({ nodes, next }, nodes[0]!, halts);
+  expect(way.order.map(Number)).toEqual([
+    24, 38, 52, 73, 87, 101, 66, 80, 94, 59, 45, 10, 31, 17, 3,
+  ]);
+  expect(way.length).toBe(540);
+  const roads = way.legs.map((leg) => leg.map((point) => nodes.indexOf(point)));
+  expect(roads).toEqual([
+    [0, 12, 24],
+    [24, 25, 26, 38],
+    [38, 39, 40, 52],
+    [52, 51, 50, 49, 61, 73],
+    [73, 74, 75, 87],
+    [87, 88, 89, 101],
+    [101, 89, 77, 65, 66],
+    [66, 67, 68, 80],
+    [80, 81, 82, 94],
+    [94, 82, 70, 58, 59],
+    [59, 47, 46, 45],
+    [45, 33, 21, 9, 10],
+    [10, 9, 8, 7, 19, 31],
+    [31, 19, 18, 17],
+    [17, 5, 4, 3],
+    [3, 2, 1, 0],
+  ]);
 });
