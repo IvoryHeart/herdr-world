@@ -20,8 +20,8 @@ const AIMED = new Set<IslesTarget["kind"]>(["house", "place", "agent", "desk"]);
  * What the pointer means on the World view's stage (world-view design D11):
  * a press or a hover goes to the figure, desk or building it lands on, and
  * the buildings in front of the ones you mean (hovered, on the stage or by
- * its label; the keyboard's or the pressed target; the selected room) are
- * drawn see-through and
+ * its label; the keyboard's or the pressed target; close up, the selected
+ * room) are drawn see-through and
  * let a press through. A press that lands on none goes to the nearest
  * label's anchor, as before. While a place is open nothing is see-through:
  * the cutaway clears the place (islesCutaway.ts); everything else visible
@@ -127,9 +127,18 @@ export function useIslesAim({
   // What stands in front of them, judged again as the camera moves: see-
   // through before a hovered one, gone before the room in focus (the
   // keyboard's, a search's or the selected one), so a close-up of it is
-  // clear, its floors never seen through a haze (port-58).
+  // clear, its floors never seen through a haze (port-58). From farther out
+  // every building is drawn, one before a target you mean see-through. A
+  // building just closed changes nothing: still World's selected room, and
+  // the keyboard's as it goes back to where it was opened from, it is not
+  // meant again until it is hovered or reached anew.
   const aimedRef = useRef(aimed);
   aimedRef.current = aimed;
+  const shut = useShut(openPlace, focused);
+  const meantRef = useRef(aimed);
+  meantRef.current = aimed.filter(
+    ({ key }) => key === hovered || (key === focused && !shut),
+  );
   const chosen = aimed.filter(
     (target) =>
       target.key === focused ||
@@ -139,14 +148,18 @@ export function useIslesAim({
   chosenRef.current = chosen;
   const aimedKey =
     aimed
-      .map((target) => `${chosen.includes(target) ? "!" : ""}${target.key}`)
+      .map(
+        (target) =>
+          `${chosen.includes(target) ? "!" : ""}${meantRef.current.includes(target) ? "?" : ""}${target.key}`,
+      )
       .join("\n") || null;
   useEffect(() => {
     if (!stage) return;
     const judge = () => {
       const pose = stage.view;
+      const near = stage.open;
       const out =
-        placeOpen || !pose || !aimedKey
+        placeOpen || !pose || !aimedKey || !near
           ? []
           : islesGhosts(buildings, pose, chosenRef.current);
       const keys =
@@ -155,7 +168,11 @@ export function useIslesAim({
           : [
               ...new Set([
                 ...out,
-                ...islesGhosts(buildings, pose, aimedRef.current),
+                ...islesGhosts(
+                  buildings,
+                  pose,
+                  near ? aimedRef.current : meantRef.current,
+                ),
               ]),
             ].slice(0, ISLES_GHOSTS);
       ghosts.current = new Set(keys);
@@ -227,6 +244,21 @@ export function useIslesAim({
     sight,
     behindOpen,
   };
+}
+
+/** Whether `focused` is the building closed last, not left since. */
+function useShut(openPlace: string | null, focused: string | null) {
+  const was = useRef({ open: openPlace, shut: null as string | null });
+  const now = was.current;
+  if (now.open !== openPlace) {
+    now.shut = openPlace === null ? now.open : null;
+    now.open = openPlace;
+  }
+  const same =
+    now.shut !== null &&
+    (focused === `house:${now.shut}` || focused === `place:${now.shut}`);
+  if (focused !== null && !same) now.shut = null;
+  return same;
 }
 
 /** Pressed while a place is open, these open their window over it. */
