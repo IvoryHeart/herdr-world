@@ -6,7 +6,8 @@ import {
   RingGeometry,
 } from "three";
 import { ISLES_SELECTED } from "./islesHoverMark";
-import { islesShownShape } from "./islesShapes";
+import { shownBox } from "../spatial/play/shownAt";
+import { islesSized } from "./islesShapes";
 import type { IslesShape } from "./islesTargets";
 
 /** Its reach at most, in metres: just outside the hover's (islesHoverMark.ts). */
@@ -41,7 +42,7 @@ export class IslesSelectMarks {
     mesh.renderOrder = 3;
     const matrix = new Matrix4();
     shapes.forEach((shape, n) => {
-      const at = islesShownShape(shape);
+      const at = islesSized(shape, shownBox(shape));
       matrix.makeScale(
         Math.min(REACH.x, (at.x1 - at.x0) / 2 + 0.12),
         1,

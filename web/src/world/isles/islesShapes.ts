@@ -1,13 +1,12 @@
-import { shownBox, shownFloor } from "../spatial/play/shownAt";
+import { shownFloor } from "../spatial/play/shownAt";
 import type { IslesShape } from "./islesTargets";
 
 /**
- * `shape` where and as large as it is drawn: what stands in a closed office
- * of many rows is drawn smaller there (`size`), about its own spot, and whole
- * once the office stands open.
+ * `shown`, a shape where it is drawn (`shownBox`), as large as it is drawn:
+ * what stands in a closed office of many rows is drawn smaller there (`size`),
+ * about its own spot, and whole once the office stands open.
  */
-export function islesShownShape(shape: IslesShape): IslesShape {
-  const shown = shownBox(shape);
+export function islesSized(shape: IslesShape, shown: IslesShape): IslesShape {
   const { size = 1, at } = shape;
   if (size === 1 || !at || shownFloor(at)) return shown;
   const { x, z } = shown.at ?? at;

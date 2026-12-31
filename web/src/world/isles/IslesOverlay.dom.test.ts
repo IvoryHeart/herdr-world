@@ -268,6 +268,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
             placeOpen,
             hides,
             onLeavePlace: () => calls.push("leave"),
+            map: createElement("nav", { className: "isles-minimap" }),
+            legend: createElement("div", { className: "isles-legend" }),
             onLens: (next) => {
               lens = next;
               calls.push(`lens ${next}`);
@@ -470,14 +472,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     expect(
       [...desk.host.querySelectorAll('[role^="menuitem"]')]
         .map((item) => item.getAttribute("aria-label"))
-        .slice(0, 5),
-    ).toEqual([
-      "Roofs off",
-      "Straight down",
-      "Sky",
-      "Town Master",
-      expect.stringMatching(/^Bin/),
-    ]);
+        .slice(0, 3),
+    ).toEqual(["Sky", "Town Master", expect.stringMatching(/^Bin/)]);
     expect(desk.host.querySelector('[role="menuitemradio"]')).toBeNull();
     desk.done();
   });
@@ -609,6 +605,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       "Zoom in",
       "Turn left",
       "Turn right",
+      "Roofs off",
+      "Straight down",
       "Frame all islands",
       "Next that needs you",
       "More",
@@ -637,6 +635,45 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       false,
     );
     closed.done();
+  });
+
+  test("a desktop's map stands over the controls whatever is open, under a lens's legend; a phone has the legend alone", () => {
+    for (const placeOpen of [false, true]) {
+      const desk = mount(targets, false, placeOpen);
+      const corner = desk.host.querySelector(".isles-corner")!;
+      expect(corner.firstElementChild!.className).toBe("isles-legend");
+      const panel = corner.lastElementChild!;
+      expect([...panel.children].map((child) => child.classList[0])).toEqual([
+        "isles-minimap",
+        "isles-controls",
+      ]);
+      expect(panel.firstElementChild!.hasAttribute("hidden")).toBe(false);
+      desk.done();
+    }
+    const phone = mount(targets, true, false);
+    expect(phone.host.querySelector(".isles-minimap")).toBeNull();
+    expect(phone.host.querySelectorAll(".isles-legend")).toHaveLength(1);
+    phone.done();
+  });
+
+  test("Roofs off and Straight down are switches beside the turns, and show whether they are on", () => {
+    islesPlanView.reset();
+    const { host, click, done } = mount();
+    const on = () =>
+      ["Roofs off", "Straight down"].map((label) =>
+        host
+          .querySelector(`.isles-controls [aria-label="${label}"]`)!
+          .getAttribute("aria-pressed"),
+      );
+    expect(on()).toEqual(["false", "false"]);
+    click('[aria-label="Roofs off"]');
+    expect(on()).toEqual(["true", "true"]);
+    click('[aria-label="Straight down"]');
+    expect(on()).toEqual(["true", "false"]);
+    click('[aria-label="Roofs off"]');
+    expect(on()).toEqual(["false", "false"]);
+    islesPlanView.reset();
+    done();
   });
 
   test("the stage's keys turn, zoom, frame islands, step Next and lenses; never while typing", () => {

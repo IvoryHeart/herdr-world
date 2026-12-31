@@ -1314,17 +1314,23 @@ A place that opens upward:
   hall is centred on its slots, its width kept so its edge profiles stay
   on screen. A phone's colleges stand far enough back that the
   whole tower, clock to hall floor, fits between the search and the bar.
-- **As built (port, the desktop's minimap).** As the prototype's, a desktop
-  keeps a map of the archipelago from above at the bottom left: each shown
-  island's coast and name, the bridges between them (an offline machine's
-  island and bridge dashed), a dot where each thing that needs you stands
-  (an agent's pin, a machine down, a failing pull request, one for your
-  review), the yard's other trucks, the bin bus while it is out, and, once
-  the camera is closer than the whole world, the part on screen. A press there flies the camera to that
-  point from its turn and pitch. It is drawn from what the stage draws, so
+- **As built (the desktop's map and controls).** One card at the bottom left
+  (`isles/IslesDock.tsx`) holds the minimap (`isles/IslesMinimap.tsx`) over
+  the camera's controls, which were a bar at the bottom centre; the shared
+  card now stands there alone. It stays whatever is open, where the
+  prototype's went while a place was. The map shows each shown island's coast,
+  name and buildings (amber: an agent inside needs you), the bridges (an
+  offline machine's island and bridge dashed), a dot where each thing that
+  needs you stands, the yard's other trucks, the bin bus while it is out, and
+  what the camera shows, cut at the map's edge. A press flies there from the
+  camera's turn and pitch; a drag moves it along at its distance. An open
+  room stays open, as when the stage itself is dragged; a civic building
+  closes first, as for All and Next. It is drawn from what the stage draws, so
   it adds no fact of its own; the islands list and keys still reach every
-  island. A lens's legend stands above it. Not on a phone, nor while a
-  place is open, as the prototype's.
+  island. A lens's legend stands above it. A phone keeps its rail, with no map.
+  The card, a phone's rail and the top right follow the page's theme: Town's
+  glass tokens (`town/townOverlay.css`) in the dark one, light glass in the
+  light one.
 - **As built (port, the open place's chrome).** In the World view an open
   place's path is the prototype's wooden breadcrumb: a dark wood pill, cream
   steps, the current one in gold and a round back button with its return

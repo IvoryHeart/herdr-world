@@ -792,60 +792,60 @@
   line-height: 1.4;
 }
 
-/* The desktop's bottom left (IslesMinimap.tsx): a lens's legend above the
-   prototype's minimap, a glass card of the archipelago from above. */
-.isles-corner {
-  position: absolute;
-  z-index: 3;
-  left: 16px;
-  bottom: 14px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  pointer-events: none;
-}
-
-.isles-corner > .isles-legend {
-  position: static;
-}
-
-/* The prototype's glass: translucent, so it takes the scene's tint. */
+/* The desktop's minimap (IslesMinimap.tsx): the archipelago from above, in
+   the corner card (islesDock.css). */
 .isles-minimap {
-  width: 232px;
-  padding: 6px;
-  color: #4a5462;
-  background: rgb(251 250 247 / 0.8);
-  backdrop-filter: blur(22px) saturate(1.5);
-  border: 1px solid rgb(255 255 255 / 0.75);
-  border-radius: 18px;
-  box-shadow: 0 8px 24px rgb(9 30 48 / 0.25);
-  pointer-events: auto;
+  --land: #cee4d7;
+  --coast: rgb(23 32 42 / 0.25);
+  --built: rgb(23 32 42 / 0.22);
+  --built-ask: #f6cf8f;
+  --road: rgb(23 32 42 / 0.4);
+  --halo: rgb(251 250 247 / 0.85);
+  --view: #2c6b70;
+  margin-bottom: 4px;
 }
 
-.isles-minimap[hidden] {
-  display: none;
+:root[data-theme="dark"] .isles-minimap {
+  --land: #2b4a42;
+  --coast: rgb(255 255 255 / 0.28);
+  --built: rgb(255 255 255 / 0.26);
+  --built-ask: #8a5a14;
+  --road: rgb(255 255 255 / 0.45);
+  --halo: rgb(14 17 28 / 0.85);
+  --view: #7fd3d6;
 }
 
 .isles-minimap svg {
   display: block;
   width: 100%;
   height: auto;
+  border-radius: 13px;
   cursor: crosshair;
+  touch-action: none;
 }
 
 .isles-minimap .isl {
-  fill: #cee4d7;
-  stroke: rgb(23 32 42 / 0.25);
+  fill: var(--land);
+  stroke: var(--coast);
 }
 
 .isles-minimap .isl.down {
-  fill: rgb(23 32 42 / 0.1);
+  fill: color-mix(in srgb, var(--coast) 40%, transparent);
+}
+
+/* A building; amber while an agent inside needs you. */
+.isles-minimap .bld {
+  fill: var(--built);
+}
+
+.isles-minimap .bld.ask {
+  fill: var(--built-ask);
+  stroke: #e0911f;
 }
 
 .isles-minimap .br {
   fill: none;
-  stroke: rgb(23 32 42 / 0.4);
+  stroke: var(--road);
   stroke-linecap: round;
 }
 
@@ -857,12 +857,16 @@
   font-family: system-ui, sans-serif;
   font-weight: 600;
   fill: currentcolor;
+  /* Read over the buildings. */
+  stroke: var(--halo);
+  stroke-linejoin: round;
+  paint-order: stroke;
   pointer-events: none;
 }
 
 .isles-minimap .vp {
-  fill: rgb(44 107 112 / 0.12);
-  stroke: #2c6b70;
+  fill: color-mix(in srgb, var(--view) 12%, transparent);
+  stroke: var(--view);
 }
 
 .isles-minimap .truck {
@@ -874,7 +878,7 @@
 }
 
 .isles-minimap .dot {
-  stroke: rgb(252 251 249 / 0.96);
+  stroke: var(--halo);
 }
 
 /* The summary card's own colours for what needs you and finished work. */
@@ -888,18 +892,6 @@
 
 .isles-minimap .dot.fail {
   fill: #c9483a;
-}
-
-@media (max-width: 1100px) {
-  .isles-minimap {
-    width: 180px;
-  }
-}
-
-@media (max-width: 760px) {
-  .isles-minimap {
-    display: none;
-  }
 }
 
 /* A truck that wants you, tagged on the road as the prototype's: green for

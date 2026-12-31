@@ -1,26 +1,97 @@
-/* The prototype's dock (IslesDock.tsx): a glass bar at the bottom centre
-   with the lens, the time of day, the turns, All and Next. */
-.isles-controls {
+/* The desktop's bottom left (IslesDock.tsx): a lens's legend above one glass
+   card, the minimap over the camera's controls. */
+.isles-view {
+  --isles-panel: 236px;
+}
+
+/* A menu over its own card: near opaque, so neither reads through it. */
+:root[data-theme="dark"] .isles-view {
+  --isles-menu: rgb(14 17 28 / 0.97);
+}
+
+.isles-corner {
   position: absolute;
   /* Above an open place's boards (.isles-in-place), as Town's controls. */
   z-index: 5;
-  left: 50%;
+  left: 16px;
   bottom: 14px;
-  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.isles-corner > .isles-legend {
+  position: static;
+}
+
+.isles-panel {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--isles-panel);
+  padding: 6px;
+}
+
+.isles-controls {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 5px;
-  color: #4a5462;
-  background: rgb(251 250 247 / 0.8);
+}
+
+/* Two rows under the map: zoom, the turns and the two switches; then All,
+   Next and More. */
+.isles-panel .isles-controls {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.isles-panel .isles-controls .isles-dock-button {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border-radius: 11px;
+}
+
+.isles-panel .isles-controls [data-wide] {
+  grid-column: span 2;
+}
+
+.isles-panel .isles-controls [data-wide] + [data-wide] {
+  grid-column: span 3;
+}
+
+.isles-controls[data-phone] {
+  position: absolute;
+  z-index: 5;
+}
+
+/* The controls' glass: Town's tokens (town/townOverlay.css) in the dark
+   theme, the fallbacks here in the light one, as the shared card's. */
+.isles-panel,
+.isles-controls[data-phone],
+.isles-topright button {
+  color: var(--town-glass-text, #4a5462);
+  background: var(--town-glass, rgb(251 250 247 / 0.8));
   backdrop-filter: blur(22px) saturate(1.5);
-  border: 1px solid rgb(255 255 255 / 0.75);
+  border: 1px solid var(--town-glass-line, rgb(255 255 255 / 0.75));
   border-radius: 18px;
-  box-shadow:
+  box-shadow: var(
+    --town-glass-shadow,
     0 1px 0 rgb(255 255 255 / 0.6) inset,
     0 12px 40px -12px rgb(18 30 42 / 0.28),
-    0 2px 8px rgb(18 30 42 / 0.06);
+    0 2px 8px rgb(18 30 42 / 0.06)
+  );
   pointer-events: auto;
+}
+
+.isles-controls button {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 13px;
 }
 
 .isles-controls button,
@@ -32,10 +103,6 @@
   min-width: 40px;
   height: 40px;
   padding: 0 12px;
-  border: 0;
-  border-radius: 13px;
-  color: inherit;
-  background: transparent;
   font:
     600 13px / 1 system-ui,
     sans-serif;
@@ -46,29 +113,35 @@
 .isles-controls button:hover,
 .isles-controls button[aria-expanded="true"],
 .isles-topright button:hover {
-  color: #17202a;
-  background: rgb(23 32 42 / 0.06);
+  color: var(--town-glass-text, #17202a);
+  background: var(--town-glass-fill-hover, rgb(23 32 42 / 0.06));
 }
 
-/* The prototype's chosen lens: a light pill on the glass. */
-.isles-controls button[aria-pressed="true"] {
+/* On its own over the scene, so its glass stays under the tint. */
+.isles-topright button:hover {
+  background:
+    linear-gradient(
+      var(--town-glass-fill-hover, rgb(23 32 42 / 0.06)),
+      var(--town-glass-fill-hover, rgb(23 32 42 / 0.06))
+    ),
+    var(--town-glass, rgb(251 250 247 / 0.8));
+}
+
+/* A switch that is on: Roofs off, Straight down. */
+.isles-dock-button[aria-pressed="true"] {
+  color: #fbfaf7;
+  background: #2c6b70;
+}
+
+:root[data-theme="dark"] .isles-dock-button[aria-pressed="true"] {
   color: #17202a;
-  background: rgb(252 251 249 / 0.96);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.1);
+  background: var(--town-glass-focus, #f1efe6);
 }
 
 .isles-controls button:focus-visible,
 .isles-topright button:focus-visible {
-  outline: 2px solid #17202a;
+  outline: 2px solid var(--town-glass-focus, #17202a);
   outline-offset: 1px;
-}
-
-.isles-dock-sep {
-  flex: none;
-  width: 1px;
-  height: 24px;
-  margin: 0 4px;
-  background: rgb(23 32 42 / 0.1);
 }
 
 /* The time of day, named, as the prototype's time button. */
@@ -80,10 +153,28 @@
   min-width: 112px;
 }
 
-/* Its open menu stands over the shared card (spatial/play/play.css), which
-   floats just above the dock. */
-.isles-controls:has([role="menu"]) {
+/* Its open menu, or the sky's panel, stands over the shared card
+   (spatial/play/play.css). */
+.isles-corner:has([role="menu"], [role="dialog"]) {
   z-index: 31;
+}
+
+/* That card holds the bottom centre; on a narrow window it, and the Go to
+   menu, stand to the right of the corner. */
+:root:not([data-layout="mobile"]) .isles-view {
+  --play-card-bottom: 14px;
+  --play-card-left: min(
+    max(50%, calc(var(--isles-panel) + 242px)),
+    calc(100% - 222px)
+  );
+  --play-menu-left: calc(var(--isles-panel) + 32px);
+}
+
+/* A window too small for the map keeps the controls. */
+@media (max-width: 760px), (max-height: 520px) {
+  .isles-minimap {
+    display: none;
+  }
 }
 
 /* The top right: chimes and Spec. */
@@ -95,19 +186,12 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  color: #17202a;
   pointer-events: auto;
 }
 
 .isles-topright button {
+  color: var(--town-glass-text, #17202a);
   border-radius: 14px;
-  background: rgb(251 250 247 / 0.8);
-  backdrop-filter: blur(22px) saturate(1.5);
-  border: 1px solid rgb(255 255 255 / 0.75);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.6) inset,
-    0 12px 40px -12px rgb(18 30 42 / 0.28),
-    0 2px 8px rgb(18 30 42 / 0.06);
 }
 
 /* World's edge tab, bus pill and Town Master portrait: in this view the
@@ -145,10 +229,10 @@
   margin: 0;
   padding: 4px;
   list-style: none;
-  color: #17202a;
-  border: 1px solid rgb(255 255 255 / 0.75);
+  color: var(--town-glass-text, #17202a);
+  border: 1px solid var(--town-glass-line, rgb(255 255 255 / 0.75));
   border-radius: 14px;
-  background: rgb(252 251 249 / 0.96);
+  background: var(--isles-menu, rgb(252 251 249 / 0.96));
   box-shadow: 0 12px 40px -12px rgb(18 30 42 / 0.28);
 }
 
@@ -178,7 +262,7 @@
   padding-left: 12px;
   min-width: 14px;
   text-align: right;
-  color: #7b8492;
+  color: var(--town-glass-muted, #5d6773);
   font: inherit;
 }
 
@@ -187,6 +271,14 @@
   .isles-controls button {
     min-width: 48px;
     min-height: 48px;
+  }
+
+  :root:not([data-layout="mobile"]) .isles-view {
+    --isles-panel: 312px;
+  }
+
+  .isles-panel .isles-controls .isles-dock-button {
+    height: 48px;
   }
 }
 
@@ -242,11 +334,18 @@ body .app[data-mobile-more] .mobile-controls-stack .isles-more-rows {
   backdrop-filter: blur(12px);
 }
 
-/* A desktop's sky panel opens from the dock's More (IslesDock.tsx), over
-   the dock's end: no button of its own in the dock (owner try 5, item 13). */
-.isles-controls:not([data-phone="true"]) .isles-sky[data-bare] {
-  flex: none;
+/* A desktop's sky panel opens from the card's More (IslesDock.tsx), beside
+   the card: no button of its own (owner try 5, item 13). */
+.isles-panel .isles-sky[data-bare] {
+  position: absolute;
+  right: 0;
+  bottom: 0;
   width: 0;
   height: 0;
-  align-self: flex-start;
+}
+
+.isles-panel .isles-sky[data-bare] .town-sky {
+  right: auto;
+  bottom: 0;
+  left: 8px;
 }

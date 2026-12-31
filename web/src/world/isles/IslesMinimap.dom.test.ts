@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 
 /*
  * The desktop's minimap (IslesMinimap) in an isolated React DOM: it shows
- * the drawing at the bottom left with what else stands there above it, a
- * press flies the camera to the point under it, its outline follows the
- * camera once it is closer than the whole world, and it is not there on a
- * phone or while a place is open.
+ * the drawing, a press flies the camera to the point under it and a drag
+ * takes it along, out of an open building first, and its outline follows
+ * what the camera shows. Where it stands, over the controls, whatever is
+ * open and not on a phone, is IslesOverlay.dom.test.ts's.
  */
 if (process.env.ISLES_MINIMAP_DOM !== "1") {
   test("the desktop's minimap in an isolated React DOM", async () => {
@@ -49,33 +49,13 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { IslesMinimap } = await import("./IslesMinimap");
   const { injectClock } = await import("../../clock");
-  const { islesFitInBand } = await import("./islesCamera");
-  const { usePublishMobileControls } = await import(
-    "../../components/MobileControls"
-  );
   type Stage = import("./islesStage").IslesStageHandle;
   type Pose = import("./islesCamera").IslesCameraPose;
   type Drawing = import("./islesMinimapDrawing").IslesMinimapDrawing;
 
-  function PhoneShell() {
-    usePublishMobileControls({
-      tabCount: 1,
-      attention: false,
-      tabsDisabled: false,
-      tabsOpen: false,
-      showTabs: () => {},
-      moreOpen: false,
-      toggleMore: () => {},
-      workspacesOpen: false,
-      toggleWorkspaces: () => {},
-    });
-    return null;
-  }
-
   // A 40 by 30 metre map: two islands, a bridge, a dot and a truck.
   const drawing: Drawing = {
     box: { x: -20, z: -15, w: 40, d: 30 },
-    fit: { x0: -18, x1: 18, z0: -13, z1: 13 },
     unit: 40 / 202,
     islands: [
       {
@@ -93,6 +73,10 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
         down: true,
       },
     ],
+    buildings: [
+      { key: "api", x: -4, z: -4, w: 3, d: 2, ask: true },
+      { key: "web", x: 2, z: -4, w: 3, d: 2, ask: false },
+    ],
     bridges: [
       { key: "far", from: { x: 5, z: 2 }, to: { x: 10, z: 2 }, down: true },
     ],
@@ -101,15 +85,14 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
   };
 
   function mount({
-    phone = false,
     placeOpen = false,
     bus,
   }: {
-    phone?: boolean;
     placeOpen?: boolean;
     bus?: () => { x: number; z: number } | null;
   } = {}) {
     const flights: Pose[] = [];
+    const calls: (string | Pose)[] = [];
     const views = new Set<() => void>();
     const state = {
       pose: {
@@ -126,6 +109,12 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
       },
       size: { width: 1440, height: 900 },
       fly: (pose: Pose) => flights.push(pose),
+      frame: (pose: Pose) => {
+        calls.push(pose);
+        state.pose = pose;
+      },
+      // Where the camera stood before the building it looks into opened.
+      level: () => ({ pose: { ...state.pose, distance: 60 }, lift: 1 }),
       onView(listener: () => void) {
         views.add(listener);
         return () => views.delete(listener);
@@ -135,18 +124,20 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
     document.body.append(host);
     const root = createRoot(host);
     act(() =>
-      root.render([
-        phone ? createElement(PhoneShell, { key: "shell" }) : null,
-        createElement(
-          IslesMinimap,
-          { key: "map", stage, drawing, placeOpen, bus },
-          createElement("div", { className: "isles-legend" }, "Spend"),
-        ),
-      ]),
+      root.render(
+        createElement(IslesMinimap, {
+          stage,
+          drawing,
+          placeOpen,
+          onLeave: () => calls.push("leave"),
+          bus,
+        }),
+      ),
     );
     return {
       host,
       flights,
+      calls,
       move(pose: Pose) {
         state.pose = pose;
         for (const listener of views) listener();
@@ -158,16 +149,35 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
     };
   }
 
-  test("on a desktop: the map at the bottom left, under what else stands there, drawn from the drawing", () => {
+  /** The map, 220 by 165 CSS pixels at (100, 600). */
+  function laid(host: HTMLElement) {
+    const svg = host.querySelector("svg")!;
+    svg.getBoundingClientRect = () =>
+      ({ left: 100, top: 600, width: 220, height: 165 }) as DOMRect;
+    /** A pointer or mouse event at a part of the map's width and height. */
+    const at = (type: string, fx: number, fy: number, buttons = 1) =>
+      act(() => {
+        svg.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            buttons,
+            clientX: 100 + 220 * fx,
+            clientY: 600 + 165 * fy,
+          }),
+        );
+      });
+    return at;
+  }
+
+  test("drawn from the drawing, the buildings an agent needs you in marked", () => {
     const view = mount();
-    const corner = view.host.querySelector(".isles-corner")!;
-    expect(corner.firstElementChild!.className).toBe("isles-legend");
-    const nav = corner.querySelector<HTMLElement>("nav.isles-minimap")!;
+    const nav = view.host.querySelector<HTMLElement>("nav.isles-minimap")!;
     expect(nav.getAttribute("aria-label")).toBe("Archipelago map");
-    expect(nav.hidden).toBe(false);
     const svg = nav.querySelector("svg")!;
     expect(svg.getAttribute("viewBox")).toBe("-20 -15 40 30");
-    expect(svg.getAttribute("aria-label")).toBe("Minimap. Click to fly there.");
+    expect(svg.getAttribute("aria-label")).toBe(
+      "Minimap. Click to fly there, drag to move along.",
+    );
     expect(
       [...svg.querySelectorAll("text")].map((text) => text.textContent),
     ).toEqual(["Studio", "Far"]);
@@ -175,73 +185,90 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
     expect(svg.querySelectorAll("line.br.down")).toHaveLength(1);
     expect(svg.querySelector("circle.dot.ask")!.getAttribute("cx")).toBe("1");
     expect(svg.querySelectorAll("rect.truck")).toHaveLength(1);
+    expect(svg.querySelectorAll("rect.bld")).toHaveLength(2);
+    expect(
+      [...svg.querySelectorAll("rect.bld.ask")].map((one) =>
+        one.getAttribute("x"),
+      ),
+    ).toEqual(["-4"]);
     view.unmount();
   });
 
   test("a press flies the camera to the point under it, from its turn and pitch", () => {
     const view = mount();
-    const svg = view.host.querySelector("svg")!;
-    svg.getBoundingClientRect = () =>
-      ({ left: 100, top: 600, width: 220, height: 165 }) as DOMRect;
-    act(() =>
-      svg.dispatchEvent(
-        new MouseEvent("click", {
-          bubbles: true,
-          clientX: 100 + 220 * 0.75,
-          clientY: 600 + 165 * 0.5,
-        }),
-      ),
-    );
+    laid(view.host)("click", 0.75, 0.5);
     expect(view.flights).toEqual([
       { x: 10, z: 0, distance: 35, azimuth: 0.3, elevation: 0.92 },
     ]);
     view.unmount();
   });
 
-  test("its outline follows the camera once closer than the whole world, and goes when it steps back", () => {
+  test("a drag takes the camera along at its distance, and its release flies nowhere; the next press does", () => {
     const view = mount();
-    const outline = view.host.querySelector("polygon.vp")!;
-    // From far off, no outline.
-    expect(outline.getAttribute("points")).toBe("");
-    view.move({ x: 4, z: -2, distance: 15, azimuth: 0, elevation: 0.92 });
-    const points = outline
-      .getAttribute("points")!
-      .split(" ")
-      .map((pair) => pair.split(",").map(Number) as [number, number]);
-    expect(points).toHaveLength(4);
-    // Around the point looked at: the top edge north of it, the bottom south.
-    const [tl, tr, , bl] = points as [number, number][];
-    expect((tl![0] + tr![0]) / 2).toBeCloseTo(4, 1);
-    expect(tl![1]).toBeLessThan(-2);
-    expect(bl![1]).toBeGreaterThan(-2);
-    view.move({ x: 0, z: 0, distance: 200, azimuth: 0, elevation: 0.92 });
-    expect(outline.getAttribute("points")).toBe("");
-    // An island's view, a little closer than the whole world, shows it too.
-    const all = islesFitInBand(drawing.fit, 1440, 900, null).distance;
-    view.move({
-      x: 0,
-      z: 0,
-      distance: all * 0.85,
-      azimuth: 0,
-      elevation: 0.92,
-    });
-    expect(outline.getAttribute("points")).not.toBe("");
-    view.move({ x: 0, z: 0, distance: all, azimuth: 0, elevation: 0.92 });
-    expect(outline.getAttribute("points")).toBe("");
+    const at = laid(view.host);
+    const pose = { distance: 200, azimuth: 0.3, elevation: 0.92 };
+    at("pointerdown", 0.5, 0.5);
+    // Within a press's own shake: not a drag yet.
+    at("pointermove", 0.505, 0.5);
+    expect(view.calls).toEqual([]);
+    at("pointermove", 0.75, 0.5);
+    // Past the map's edge it stays on it.
+    at("pointermove", 1.4, 0.75);
+    expect(view.calls).toEqual([
+      { ...pose, x: 10, z: 0 },
+      { ...pose, x: 20, z: 7.5 },
+    ]);
+    at("click", 1, 0.75);
+    expect(view.flights).toEqual([]);
+    at("pointerdown", 0.25, 0.5);
+    at("click", 0.25, 0.5);
+    expect(view.flights).toEqual([{ ...pose, x: -10, z: 0, distance: 35 }]);
+    // With no button held, the mouse only passes over.
+    at("pointermove", 0.9, 0.9, 0);
+    expect(view.calls).toHaveLength(2);
     view.unmount();
   });
 
-  test("not on a phone, nor while a place is open; what stands at the bottom left stays", () => {
-    const phone = mount({ phone: true });
-    expect(phone.host.querySelector(".isles-minimap")).toBeNull();
-    expect(phone.host.querySelector(".isles-legend")).not.toBeNull();
-    phone.unmount();
-    const open = mount({ placeOpen: true });
-    expect(open.host.querySelector<HTMLElement>(".isles-minimap")!.hidden).toBe(
-      true,
-    );
-    expect(open.host.querySelector(".isles-legend")).not.toBeNull();
-    open.unmount();
+  test("with a civic building open, a press leaves it first and goes from where the camera stood before", () => {
+    const view = mount({ placeOpen: true });
+    laid(view.host)("click", 0.75, 0.5);
+    expect(view.calls).toEqual(["leave"]);
+    expect(view.flights.map((pose) => [pose.x, pose.distance])).toEqual([
+      [10, 35],
+    ]);
+    view.unmount();
+  });
+
+  test("its outline is what the camera shows, cut at the map's edge", () => {
+    const view = mount();
+    const outline = view.host.querySelector("polygon.vp")!;
+    const points = () =>
+      outline
+        .getAttribute("points")!
+        .split(" ")
+        .map((pair) => pair.split(",").map(Number) as [number, number]);
+    // From far off, the whole map.
+    const reach = (axis: 0 | 1) => {
+      const all = points().map((point) => point[axis]);
+      return [Math.min(...all), Math.max(...all)];
+    };
+    expect(reach(0)[0]).toBeCloseTo(-20, 0);
+    expect(reach(0)[1]).toBeCloseTo(20, 0);
+    expect(reach(1)[0]).toBeCloseTo(-15, 0);
+    expect(reach(1)[1]).toBeCloseTo(15, 0);
+    view.move({ x: 4, z: -2, distance: 15, azimuth: 0, elevation: 0.92 });
+    expect(points()).toHaveLength(4);
+    // Around the point looked at.
+    expect(reach(0)[0]!).toBeLessThan(4);
+    expect(reach(0)[1]!).toBeGreaterThan(4);
+    expect(reach(1)[0]!).toBeLessThan(-2);
+    expect(reach(1)[1]!).toBeGreaterThan(-2);
+    // Over the map's right edge: its part on the map, never past it.
+    view.move({ x: 19, z: 0, distance: 15, azimuth: 0, elevation: 0.92 });
+    expect(reach(0)[1]!).toBeLessThanOrEqual(20);
+    expect(reach(0)[1]!).toBeCloseTo(20, 0);
+    expect(reach(0)[0]!).toBeLessThan(19);
+    view.unmount();
   });
 
   test("the bin bus's square follows the bus while it is out, on the view's clock, and goes when it is home", () => {

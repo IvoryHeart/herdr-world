@@ -701,6 +701,16 @@ export function IslesLayer(props: Props) {
         onLens={setLens}
         placeOpen={insidePlace}
         onLeavePlace={() => places.controller.stepTo(0)}
+        map={
+          <IslesMinimap
+            stage={stage}
+            drawing={minimap}
+            placeOpen={insidePlace}
+            onLeave={() => places.controller.stepTo(0)}
+            bus={bus.busOut}
+          />
+        }
+        legend={<IslesLegends view={lensMarks} lens={lens} />}
         onMove={(target) => {
           if (!target.agent) return;
           setPeek(null);
@@ -744,14 +754,6 @@ export function IslesLayer(props: Props) {
         />
         <IslesInPlaceStage controller={places.controller} stage={stage} />
         <IslesInPlaceChrome controller={places.controller} />
-        <IslesMinimap
-          stage={stage}
-          drawing={minimap}
-          placeOpen={openKey !== null}
-          bus={bus.busOut}
-        >
-          <IslesLegends view={lensMarks} lens={lens} />
-        </IslesMinimap>
         {/* Under the selection's own layer: Escape lets go of it first. */}
         {levels.layers}
         <Suspense fallback={null}>

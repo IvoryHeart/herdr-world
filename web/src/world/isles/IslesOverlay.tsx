@@ -80,6 +80,9 @@ type Props = {
   placeOpen?: boolean;
   /** Leaves the open place (the dock's All, Next and islands). */
   onLeavePlace?: () => void;
+  /** The desktop card's minimap and a lens's legend (IslesDock.tsx). */
+  map?: ReactNode;
+  legend?: ReactNode;
   /** M on an agent in the list moves it, as in Town (useIslesMoves.tsx). */
   onMove?: (target: IslesTarget) => void;
   /** The overlay's element, for what listens on its labels (useIslesCarry.ts). */
@@ -161,6 +164,8 @@ export function IslesOverlay({
   onLens,
   placeOpen = false,
   onLeavePlace,
+  map,
+  legend,
   onMove,
   onRoot,
   children,
@@ -592,6 +597,8 @@ export function IslesOverlay({
         onNext={() => onNext(1)}
         placeOpen={placeOpen}
         onLeave={() => onLeavePlace?.()}
+        map={map}
+        legend={legend}
       />
       <IslesTopRight />
       <div className="world-sr-only" role="status" aria-live="polite">

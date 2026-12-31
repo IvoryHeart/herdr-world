@@ -10,7 +10,8 @@ import {
   islesPlotBox,
 } from "./islesCutaway";
 import { ISLES_GHOSTS } from "./islesOpen";
-import { islesShownShape } from "./islesShapes";
+import { shownBox } from "../spatial/play/shownAt";
+import { islesSized } from "./islesShapes";
 import { islesSolidSpan } from "./islesSolids";
 import type { IslesShape, IslesTarget } from "./islesTargets";
 
@@ -68,7 +69,7 @@ export function islesBuildingOf(target: IslesTarget): string | null {
 }
 
 const boxOf = (shape: IslesShape) => {
-  const at = islesShownShape(shape);
+  const at = islesSized(shape, shownBox(shape));
   return new Box3(
     new Vector3(at.x0, at.y0, at.z0),
     new Vector3(at.x1, at.y1, at.z1),

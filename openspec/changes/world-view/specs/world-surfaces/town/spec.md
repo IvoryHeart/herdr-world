@@ -579,7 +579,8 @@ metre.
 
 ### Requirement: World view reads as a plan with its roofs off
 
-The World view SHALL offer Roofs off, by key and in its menu, on a phone too.
+The World view SHALL offer Roofs off, by key and beside its map, in a phone's
+menu too.
 While it is on, every building of every island SHALL stand without its roof
 and upper walls at any distance, its inside drawn where the building stands.
 Agents, desks, robots and buildings SHALL stay pressable where they are drawn,
@@ -600,7 +601,7 @@ and every building SHALL be named without a hover from where rooms' names read.
 ### Requirement: World view looks straight down
 
 Roofs off SHALL come with the camera straight down, north up. Straight down
-SHALL also be a key and a menu item of its own, with the roofs on or off.
+SHALL also be a key and a control of its own, with the roofs on or off.
 Both SHALL be this page's own: kept while the user switches views, never
 stored or published.
 
@@ -619,6 +620,32 @@ stored or published.
 
 - **WHEN** a building is open and the user turns Roofs off on
 - **THEN** the building stays open and is framed whole from straight above, its names and controls over what they name
+
+### Requirement: World view keeps a map with the camera's controls
+
+On a desktop the World view SHALL always show a map of its islands from above,
+a room or a building open included, over zoom, the turns, Roofs off, Straight
+down, All, Next and More. The map SHALL mark the buildings holding an agent
+that needs the user and outline what the camera shows. A window too small for
+the map SHALL keep the controls; a phone has its rail and no map. All SHALL
+follow the page's light or dark theme.
+
+#### Scenario: Finding who needs you while a room is open
+
+- **GIVEN** a room is open and an agent of another room asks a question
+- **WHEN** the user looks at the map
+- **THEN** that room's building is marked, and a press on it flies the camera there while the open room stays open
+
+#### Scenario: Dragging on the map
+
+- **WHEN** the user drags across the map
+- **THEN** the camera follows the pointer at the distance it has, and releasing moves it no further
+
+#### Scenario: Leaving a civic building by the map
+
+- **GIVEN** the University is open
+- **WHEN** the user presses elsewhere on the map
+- **THEN** the University closes and the camera goes to the place pressed
 
 ### Requirement: The University is a campus on one floor
 

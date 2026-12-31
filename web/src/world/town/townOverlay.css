@@ -14,8 +14,13 @@
 .town-shell,
 .town-view-shell,
 .town-summary,
-.board-lens-dock {
-  /* Board view docks the Town lens legend and recap (BoardLenses.tsx). */
+.board-lens-dock,
+:root[data-theme="dark"] .isles-corner,
+:root[data-theme="dark"] .isles-topright,
+:root[data-theme="dark"] .isles-controls[data-phone] {
+  /* Board view docks the Town lens legend and recap (BoardLenses.tsx). The
+     World view's map, controls and top right (isles/islesDock.css), light of
+     themselves, take this glass in the dark theme. */
   /* 88 % opaque: text keeps WCAG AA over a white or a black town. No
      backdrop blur: the canvas below redraws every frame, so a blur would be
      recomputed each frame (it timed out software-GL browser tests). */
