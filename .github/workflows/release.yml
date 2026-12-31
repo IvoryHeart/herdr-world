@@ -104,7 +104,7 @@ jobs:
               done
             fi
           fi
-      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         id: release
         with:
           files: candidate/github/*
@@ -237,7 +237,7 @@ jobs:
       - name: Apply the exact tested product Formula and tap check
         if: steps.tap.outputs.merged != 'true'
         run: cp -R candidate/tap/. tap/
-      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+      - uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         if: steps.tap.outputs.merged != 'true'
         with:
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
