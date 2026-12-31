@@ -131,13 +131,15 @@ export function useIslesAim({
   // every building is drawn, one before a target you mean see-through. A
   // building just closed changes nothing: still World's selected room, and
   // the keyboard's as it goes back to where it was opened from, it is not
-  // meant again until it is hovered or reached anew.
+  // meant again until it is hovered or reached anew. While the camera flies
+  // back from it nothing is judged at all, nor under a pointer that rests.
   const aimedRef = useRef(aimed);
   aimedRef.current = aimed;
-  const shut = useShut(openPlace, focused);
+  const closing = useClosed(openPlace, focused);
   const meantRef = useRef(aimed);
   meantRef.current = aimed.filter(
-    ({ key }) => key === hovered || (key === focused && !shut),
+    ({ key }) =>
+      key === hovered || (key === focused && !isBuilding(key, closing.shut)),
   );
   const chosen = aimed.filter(
     (target) =>
@@ -158,23 +160,24 @@ export function useIslesAim({
     const judge = () => {
       const pose = stage.view;
       const near = stage.open;
+      // The flight back starts with the close, or within the same update.
+      if (closing.leaving === "back" && !stage.flying) closing.leaving = null;
+      if (closing.leaving) closing.leaving = "back";
+      const none = placeOpen || closing.leaving || !pose || !aimedKey;
       const out =
-        placeOpen || !pose || !aimedKey || !near
-          ? []
-          : islesGhosts(buildings, pose, chosenRef.current);
-      const keys =
-        placeOpen || !pose || !aimedKey
-          ? []
-          : [
-              ...new Set([
-                ...out,
-                ...islesGhosts(
-                  buildings,
-                  pose,
-                  near ? aimedRef.current : meantRef.current,
-                ),
-              ]),
-            ].slice(0, ISLES_GHOSTS);
+        none || !near ? [] : islesGhosts(buildings, pose, chosenRef.current);
+      const keys = none
+        ? []
+        : [
+            ...new Set([
+              ...out,
+              ...islesGhosts(
+                buildings,
+                pose,
+                near ? aimedRef.current : meantRef.current,
+              ),
+            ]),
+          ].slice(0, ISLES_GHOSTS);
       ghosts.current = new Set(keys);
       gone.current = new Set(out);
       stage.setGhosts(keys, gone.current);
@@ -246,19 +249,28 @@ export function useIslesAim({
   };
 }
 
-/** Whether `focused` is the building closed last, not left since. */
-function useShut(openPlace: string | null, focused: string | null) {
-  const was = useRef({ open: openPlace, shut: null as string | null });
-  const now = was.current;
-  if (now.open !== openPlace) {
-    now.shut = openPlace === null ? now.open : null;
-    now.open = openPlace;
+/** Whether target `key` is building `building`. */
+const isBuilding = (key: string | null, building: string | null) =>
+  building !== null &&
+  (key === `house:${building}` || key === `place:${building}`);
+
+/**
+ * The building closed last: `shut` while the keyboard, back on it, has not
+ * left it since; `leaving` from the close until the camera has flown back.
+ */
+function useClosed(openPlace: string | null, focused: string | null) {
+  const closed = useRef({
+    open: openPlace,
+    shut: null as string | null,
+    leaving: null as "closed" | "back" | null,
+  }).current;
+  if (closed.open !== openPlace) {
+    closed.shut = openPlace === null ? closed.open : null;
+    closed.leaving = closed.shut === null ? null : "closed";
+    closed.open = openPlace;
   }
-  const same =
-    now.shut !== null &&
-    (focused === `house:${now.shut}` || focused === `place:${now.shut}`);
-  if (focused !== null && !same) now.shut = null;
-  return same;
+  if (!isBuilding(focused, closed.shut)) closed.shut = null;
+  return closed;
 }
 
 /** Pressed while a place is open, these open their window over it. */

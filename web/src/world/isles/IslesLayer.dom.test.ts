@@ -932,6 +932,79 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       await act(async () => view.entry(`house:${one!.key}`)!.focus());
       await act(async () => view.entry(`house:${two!.key}`)!.focus());
       expect(await drawn()).toBe("see-through");
+      await act(async () => (document.activeElement as HTMLElement).blur());
+      // Pressed by its label and closed, no keyboard on it: reached next, it
+      // is meant.
+      const label = view
+        .all<HTMLElement>(".isles-label-house")
+        .find((element) => element.textContent?.includes(two!.displayLabel))!;
+      await view.press(label);
+      expect(view.stage.flights.at(-1)).toBe(`campus ${two!.key}`);
+      await view.key(document.body, "Escape");
+      expect(document.activeElement?.closest(".isles-tree")).toBeFalsy();
+      expect(await drawn()).toBe("drawn");
+      await act(async () => view.entry(`house:${two!.key}`)!.focus());
+      expect(await drawn()).toBe("see-through");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  test("a room closed close up leaves the building before it drawn all through the camera's flight back, by keyboard and by mouse; its flight over, still close up, the room is clear", async () => {
+    const [one, two] = office.rooms;
+    const node = [...fixture.world.nodeById.values()].find(
+      (node) => officeRoomKeyForSelection(fixture.world, node.id) === two!.key,
+    )!;
+    const view = await mount(fixture, { selectedId: node.id });
+    const { raw } = view.stage;
+    try {
+      const island = view.layout.islands.find((isle) =>
+        isle.plots.some((plot) => plot.key === two!.key),
+      )!;
+      const back = island.plots.find((plot) => plot.key === two!.key)!;
+      raw.view = {
+        x: island.x + back.x,
+        z: island.z + back.z,
+        distance: 6,
+        azimuth: Math.PI / 2,
+        elevation: 0.2,
+      };
+      raw.open = true;
+      const entry = view.entry(`house:${two!.key}`)!;
+      for (const keyboard of [true, false]) {
+        if (keyboard) await act(async () => entry.focus());
+        await view.press(entry);
+        await act(async () => view.stage.drawn());
+        expect(raw.gone).toEqual([]);
+        if (!keyboard)
+          await act(async () =>
+            (document.activeElement as HTMLElement | null)?.blur(),
+          );
+        // Everything drawn from here to the flight's end.
+        const seen: string[][] = [];
+        const set = raw.setGhosts;
+        raw.setGhosts = function (this: typeof raw, ...args) {
+          set.apply(this, args);
+          seen.push([...this.gone, ...this.ghosts]);
+        };
+        raw.flying = true;
+        await view.key(document.body, "Escape");
+        // A pointer resting where the room was means nothing yet either.
+        if (!keyboard) {
+          raw.ray = new Ray(
+            new Vector3(island.x + back.x, 40, island.z + back.z),
+            new Vector3(0, -1, 0),
+          );
+          await view.held(() => view.stage.hover({ x: 4, y: 4 }));
+        }
+        await act(async () => view.stage.drawn());
+        raw.setGhosts = set;
+        expect(seen.length).toBeGreaterThan(1);
+        expect(seen.flat()).not.toContain(one!.key);
+        raw.flying = false;
+        await act(async () => view.stage.drawn());
+        expect(raw.gone).toEqual([one!.key]);
+      }
     } finally {
       await view.unmount();
     }
