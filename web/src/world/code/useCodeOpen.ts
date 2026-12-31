@@ -21,6 +21,22 @@ type Reveal = {
   opened: boolean;
 };
 
+/**
+ * A file or project Open in Code sent to this device's desktop editor
+ * (DesktopEditor.tsx): when the browser editor can't run here, or this
+ * device opens files there first. `request` is new for each Open in Code.
+ */
+export type DesktopRequest = {
+  key: string;
+  path?: string;
+  line?: number;
+  request: number;
+  /** Sent while the device opens files there first: it opens at once. */
+  auto: boolean;
+};
+
+let desktopRequests = 0;
+
 const REFUSED: Record<
   Extract<CodeProjectFound, { refused: string }>["refused"],
   (label: string) => string
@@ -42,6 +58,8 @@ export type CodeOpenState = {
   showingFrame: boolean;
   instance: IdeInstance | undefined;
   opening: boolean;
+  /** This device opens files in its desktop editor first (desktopEditorLinks.ts). */
+  desktopFirst: boolean;
   /** Opening was refused or failed, and the panel says why. */
   failed: boolean;
   client: Pick<IdeClient, "reveal">;
@@ -55,13 +73,16 @@ export type CodeOpenState = {
  * a file opens once its workbench is ready, in place when this page has it
  * loaded (its editors and unsaved edits stay), else after Code opens the
  * project. No IDE, or one this address can't run, leaves the panel to
- * explain. Returns the note to show and a way to drop what is waiting.
+ * explain, beside Open in desktop VS Code for the same file; a device that
+ * opens files in its desktop editor first sends them there. Returns the
+ * note to show, the desktop request and a way to drop what is waiting.
  */
 export function useCodeOpen(state: CodeOpenState) {
   const { ready, projects, project, instance, client } = state;
   const [wanted, setWanted] = useState<CodeOpenRequest | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [desktop, setDesktop] = useState<DesktopRequest | null>(null);
 
   useEffect(() => {
     const take = () => {
@@ -98,8 +119,19 @@ export function useCodeOpen(state: CodeOpenState) {
   const target = reveal && project?.key === reveal.key ? project : null;
   useEffect(() => {
     if (!reveal || !target) return;
-    if (!state.canOpen || target.stale) {
+    if (target.stale) {
       setReveal(null);
+      return;
+    }
+    if (!state.canOpen || state.desktopFirst) {
+      setReveal(null);
+      setDesktop({
+        key: target.key,
+        ...(reveal.path ? { path: reveal.path } : {}),
+        ...(reveal.line ? { line: reveal.line } : {}),
+        request: ++desktopRequests,
+        auto: state.desktopFirst,
+      });
       return;
     }
     if (state.showingFrame && instance) {
@@ -141,6 +173,7 @@ export function useCodeOpen(state: CodeOpenState) {
     reveal,
     target,
     state.canOpen,
+    state.desktopFirst,
     state.showingFrame,
     instance,
     state.opening,
@@ -150,9 +183,12 @@ export function useCodeOpen(state: CodeOpenState) {
   return {
     note,
     closeNote: () => setNote(null),
+    desktop,
+    closeDesktop: () => setDesktop(null),
     drop() {
       setReveal(null);
       setNote(null);
+      setDesktop(null);
     },
   };
 }

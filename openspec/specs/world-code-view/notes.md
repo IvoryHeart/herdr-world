@@ -18,6 +18,9 @@ Navigation guidance only; OpenSpec ignores this file.
 - While Code is in front, the navigator's room or agent switches Code's project
   and opens no Files or agent window; a menu's Files, Changes or History still
   opens its window (`useCodeFront.ts` `follow`).
+- **Open in desktop VS Code**: where the browser editor can't open (plain HTTP
+  from another device, no IDE enabled), and as the default when ticked in
+  Settings → Integrations → Desktop VS Code on this device.
 
 **Code:**
 
@@ -52,6 +55,12 @@ Navigation guidance only; OpenSpec ignores this file.
   1600 px), `web/src/appShellState.ts` (`navigatorFold`, `tabBarHidden`),
   `web/src/world/windows/windowManager.ts` (`rightDockedWidth`),
   `WorldViewStage.tsx` and `world-stage.css` (`--world-code-beside`).
+- Desktop VS Code: `web/src/world/code/desktopEditorLinks.ts` (route, link,
+  per-device `code.desktop` choices), `DesktopEditor.tsx` and
+  `DesktopEditor.css` (the offer, alias form, Settings rows), `useCodeOpen.ts`
+  (`desktop`), `codeFailures.tsx` (`InsecurePage` children),
+  `IdeIntegrationsSettings.tsx`; `shared/sshDestination.ts` (alias rule shared
+  with `server/src/terminal/ssh-command.ts`).
 
 **Tests:**
 
@@ -71,6 +80,9 @@ Navigation guidance only; OpenSpec ignores this file.
   `server/src/features/open/open.test.ts`,
   `web/src/world/windows/WindowControls.test.ts`,
   `web/src/world/windows/windowManager.test.ts` (right docked width).
+- Desktop VS Code: `CodeView.browser.tsx` (`checkDesktopFallback`),
+  `web/src/world/code/desktopEditorLinks.test.ts`,
+  `shared/sshDestination.test.ts`.
 - `?ideFixture=` preview states (below).
 - `quint/ide-lifecycle.qnt` with its replay (`quint/ide-lifecycle.ts`) and
   [contract](../../../verification/contracts/ide-lifecycle.md): start, Stop,
@@ -171,6 +183,18 @@ installs or updates one, and nothing in Code opens an IDE on a desktop.
   explanation. VS Code (`code serve-web`) opens files in place; code-server and
   OpenVSCode Server use the same server CLI where present, and where a server
   has no CLI or window socket Code says it can't open files from World.
+- **Open in desktop VS Code.** Where the browser VS Code can't open (the page
+  is plain HTTP from another device, or no IDE is enabled), Code offers **Open
+  in desktop VS Code** for the same file and line. Your browser opens the link,
+  so VS Code starts on the device you're using; World never starts an editor
+  on its own computer. A page at `localhost` on World's computer gets a
+  `vscode://file/…` link; any other device asks once for that computer's SSH
+  alias (an OpenSSH alias or `user@host`, kept in this browser only) and gets a
+  `vscode://vscode-remote/ssh-remote+ALIAS/…` link, which needs VS Code's
+  Remote - SSH. Tick **Open in Code opens files in desktop VS Code on this
+  device** to make it the default; Settings → Integrations lists and removes
+  the aliases. A browser may refuse a link opened without a click (from
+  `--code`); the link stays on screen.
 - **Theme.** VS Code's light or dark follows World's theme (Settings →
   Appearance), or the system's when World follows the system, and switches
   live when it changes. World turns on VS Code's **Auto Detect Color Scheme**

@@ -1,4 +1,5 @@
 import { Blocks, Loader2 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { CodeProject } from "./codeProjects";
 import type { IdeRefusal } from "./ideClient";
 
@@ -55,10 +56,13 @@ export function InsecurePage({
   busy,
   onRetry,
   onChoose,
+  children,
 }: {
   label: string;
   computer: string;
   busy: boolean;
+  /** Open in desktop VS Code for the same file (DesktopEditor.tsx). */
+  children?: ReactNode;
   /** Checks again: this address stays plain HTTP until World is opened on HTTPS. */
   onRetry: () => void;
   onChoose: () => void;
@@ -79,6 +83,7 @@ export function InsecurePage({
         Server work on this address: choose one of them instead.
       </p>
       <FailureActions busy={busy} onRetry={onRetry} onChoose={onChoose} />
+      {children}
     </div>
   );
 }

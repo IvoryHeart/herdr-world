@@ -1,9 +1,6 @@
+import { isSshDestination } from "../../../shared/sshDestination";
 import { annotateSshArgv } from "./ssh-metrics";
 import { routeSshCommand, sshMasterControlPath } from "./ssh-sessions";
-
-const SSH_DESTINATION_MAX_LENGTH = 320;
-const SSH_USER_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/;
-const SSH_HOST_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/;
 
 export const SSH_NONINTERACTIVE_ARGS = [
   "-o",
@@ -34,27 +31,7 @@ export const SSH_NONINTERACTIVE_ARGS = [
 ] as const;
 
 export function validateSshDestination(value: unknown): string {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > SSH_DESTINATION_MAX_LENGTH ||
-    !/^[\x21-\x7e]+$/.test(value) ||
-    value.startsWith("-") ||
-    /[\s/=:,]/.test(value) ||
-    value.includes("://")
-  ) {
-    throw new Error("ssh_destination must be an OpenSSH alias or user@host");
-  }
-  const parts = value.split("@");
-  if (parts.length > 2) {
-    throw new Error("ssh_destination must be an OpenSSH alias or user@host");
-  }
-  const host = parts.length === 2 ? parts[1] : parts[0];
-  const user = parts.length === 2 ? parts[0] : undefined;
-  if (
-    !SSH_HOST_PATTERN.test(host) ||
-    (user !== undefined && !SSH_USER_PATTERN.test(user))
-  ) {
+  if (!isSshDestination(value)) {
     throw new Error("ssh_destination must be an OpenSSH alias or user@host");
   }
   return value;

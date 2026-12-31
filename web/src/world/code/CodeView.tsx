@@ -51,6 +51,11 @@ import {
   Refusal,
 } from "./codeFailures";
 import { useBarClearOfDock } from "./codeBarDock";
+import { DesktopEditorOpen, openDesktopLink } from "./DesktopEditor";
+import {
+  pageOnWorldComputer,
+  useDesktopEditorPrefs,
+} from "./desktopEditorLinks";
 import "./CodeView.css";
 
 export { IdeIntegrationsSettings } from "./IdeIntegrationsSettings";
@@ -117,7 +122,11 @@ type ProjectRefusal = { provider: IdeProviderId; refusal: IdeRefusal };
  * view on World's own origin. A thin bar picks the project; the rail of
  * the project's agents and terminals folds away. World starts a server
  * only when asked, reuses it per project folder, and leaves editing, Git
- * and extensions to the IDE. Nothing here opens a desktop app.
+ * and extensions to the IDE. Where that editor can't run (no IDE enabled,
+ * or a plain-HTTP page on another device), and on a device that asked for
+ * it first, Open in Code offers the same file in the desktop VS Code of
+ * the device this page is on (DesktopEditor.tsx); World never starts a
+ * desktop editor on its own computer.
  */
 export default function CodeView({
   world,
@@ -125,6 +134,8 @@ export default function CodeView({
   onOpenTerminal,
   client: clientProp,
   secure = window.isSecureContext,
+  pageOnHost = pageOnWorldComputer(),
+  openDesktop = openDesktopLink,
 }: {
   world: WorldObject;
   /** Opens an agent's Inspector at its chat history. */
@@ -133,6 +144,10 @@ export default function CodeView({
   client?: IdeClient;
   /** Whether this page is HTTPS or localhost; tests try a plain-HTTP one. */
   secure?: boolean;
+  /** Whether this page is at localhost on World's computer; tests vary it. */
+  pageOnHost?: boolean;
+  /** Opens a desktop-editor link on this device; tests record it. */
+  openDesktop?: (href: string) => void;
 }) {
   const client = useMemo(() => clientProp ?? pageIdeClient(), [clientProp]);
   const ide = useIdeStatus(client);
@@ -178,6 +193,7 @@ export default function CodeView({
   const [barRef, dockClear] = useBarClearOfDock();
   // The restart note over a workbench World started again, until closed.
   const [restartSeen, setRestartSeen] = useState<string | null>(null);
+  const desktopPrefs = useDesktopEditorPrefs();
 
   const providers = ide.status?.providers ?? [];
   const enabledProviders = providers.filter(usable);
@@ -285,6 +301,7 @@ export default function CodeView({
     projects,
     project,
     canOpen: Boolean(provider) && !insecure,
+    desktopFirst: desktopPrefs.preferDesktop,
     showingFrame,
     instance,
     opening: opening !== null,
@@ -319,6 +336,31 @@ export default function CodeView({
         candidate.connectionId === entry.connectionId &&
         candidate.folder === entry.folder,
     );
+
+  /**
+   * Open in desktop VS Code for the file Open in Code asked for in this
+   * project, else the project's folder.
+   */
+  const desktopOpen = (target: CodeProject, close?: () => void) => (
+    <DesktopEditorOpen
+      key={target.key}
+      project={target}
+      asked={codeOpen.desktop}
+      computer={computerName(target, local)}
+      localConnections={local}
+      pageOnWorldComputer={pageOnHost}
+      launch={openDesktop}
+      onClose={close}
+    />
+  );
+  // The panel offers it itself where the browser editor can't run here.
+  const panelOffersDesktop =
+    Boolean(ide.status) && project !== null && (!provider || insecure);
+  const desktopCard =
+    project &&
+    codeOpen.desktop?.key === project.key &&
+    desktopPrefs.preferDesktop &&
+    !panelOffersDesktop;
 
   const keptFrames = instances.filter(
     (entry) =>
@@ -555,6 +597,11 @@ export default function CodeView({
           {showingFrame ? null : (
             <div className="code-view-panel">{panel()}</div>
           )}
+          {desktopCard ? (
+            <div className="code-view-desktop-card">
+              {desktopOpen(project, codeOpen.closeDesktop)}
+            </div>
+          ) : null}
         </section>
         {project && railOpen ? (
           <ProjectContext
@@ -613,6 +660,7 @@ export default function CodeView({
             right here in World. The project's agents and terminals stay one
             click away. Enable one to start.
           </p>
+          {project ? desktopOpen(project) : null}
           {openError ? (
             <p className="code-view-error" role="alert">
               {openError}
@@ -644,7 +692,9 @@ export default function CodeView({
           busy={checking}
           onRetry={() => void checkAgain()}
           onChoose={chooseIde}
-        />
+        >
+          {desktopOpen(project)}
+        </InsecurePage>
       );
     if (instance?.state === "starting")
       return (

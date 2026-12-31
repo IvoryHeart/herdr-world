@@ -24,6 +24,7 @@ import {
   type IdeStatus,
 } from "./ideClient";
 import { requestCodeOpen } from "./codeOpenRequest";
+import { worldLocalStorage } from "../../browserStorage";
 
 const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
@@ -335,9 +336,10 @@ async function run() {
     "stock VS Code says it needs HTTPS or localhost",
   );
   check(
-    !/desktop/i.test($(".code-view")?.textContent ?? "") &&
-      !document.querySelector('a[href^="vscode:"]'),
-    "nothing in the Code view opens a desktop IDE",
+    [...document.querySelectorAll('a[href^="vscode:"]')].every((link) =>
+      link.closest(".code-view-desktop"),
+    ),
+    "desktop VS Code is offered only as a link this browser opens",
   );
   check(
     $(".code-view-where")?.textContent?.includes("/srv/example/api") === true,
@@ -785,6 +787,7 @@ async function run() {
   await checkTryAgain(host);
   await checkOpenInCode(host, fake);
   await checkOpenInCodeWithoutIde(host);
+  await checkDesktopFallback(host);
 
   // Settings shows the same rows.
   const settings = createRoot(host);
@@ -1770,6 +1773,238 @@ async function checkOpenInCodeWithoutIde(host: HTMLElement) {
     "with no IDE enabled nothing opens",
   );
   flushSync(() => root.unmount());
+}
+
+/** Types into a React input as a person would. */
+function typeInto(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )!.set!.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/**
+ * Open in desktop VS Code (#2001): where the browser editor can't run, Open
+ * in Code offers the same file and line in the desktop VS Code of the
+ * device the page is on, over SSH by the alias that device keeps, or as a
+ * local file at localhost. A device that opens files there first sends
+ * them there at once, also over a loaded workbench; World opens no IDE.
+ */
+async function checkDesktopFallback(host: HTMLElement) {
+  localStorage.clear();
+  const launches: string[] = [];
+  const opens: IdeOpenRequest[] = [];
+  const reveals: IdeRevealRequest[] = [];
+  const fake = fakeClient();
+  const vscodeOn: IdeClient = {
+    ...fake.client,
+    status: async () => {
+      const status = await fake.client.status();
+      return {
+        ...status,
+        providers: status.providers.map((entry) =>
+          entry.id === "vscode" ? { ...entry, enabled: true } : entry,
+        ),
+        localConnections: ["local", "core-1"],
+      };
+    },
+    open: async (request) => {
+      opens.push(request);
+      return fake.client.open(request);
+    },
+    reveal: async (request) => {
+      reveals.push(request);
+      return { ok: true };
+    },
+  };
+  const mount = (
+    client: IdeClient,
+    props: { secure: boolean; pageOnHost: boolean },
+  ) => {
+    const root = createRoot(host);
+    flushSync(() =>
+      root.render(
+        <CodeView
+          world={openWorld}
+          client={client}
+          {...props}
+          openDesktop={(href) => launches.push(href)}
+          onOpenAgent={() => {}}
+          onOpenTerminal={() => {}}
+        />,
+      ),
+    );
+    return root;
+  };
+  const desktop = () => $(".code-view-desktop");
+  const openLink = () => $<HTMLAnchorElement>(".code-view-desktop-open");
+
+  // Plain HTTP from another device: VS Code can't run here; the file is
+  // offered in this device's VS Code, once it knows how to reach World.
+  let root = mount(vscodeOn, { secure: false, pageOnHost: false });
+  requestCodeOpen({
+    connectionId: "core-1",
+    generation: 7,
+    path: "/srv/example/notes/todo list.md",
+    line: 12,
+    label: "todo list.md:12",
+  });
+  await until(
+    () =>
+      Boolean($('[data-code="insecure-page"] .code-view-desktop')) &&
+      desktop()?.textContent?.includes("todo list.md:12") === true &&
+      desktop()?.textContent?.includes("SSH alias for") === true,
+    "a plain-HTTP page offers desktop VS Code and asks this device's SSH alias",
+  );
+  const input = () => $<HTMLInputElement>(".code-view-desktop-alias input")!;
+  typeInto(input(), "host:22");
+  button("Save", desktop()!)?.click();
+  await until(
+    () =>
+      $(".code-view-desktop [role=alert]")?.textContent?.includes(
+        "OpenSSH alias or user@host",
+      ) === true,
+    "an alias with a port is refused",
+  );
+  typeInto(input(), "worldbox");
+  button("Save", desktop()!)?.click();
+  await until(
+    () =>
+      openLink()?.getAttribute("href") ===
+      "vscode://vscode-remote/ssh-remote+worldbox/srv/example/notes/todo%20list.md:12",
+    "the saved alias makes the remote link for the file and line",
+  );
+  check(launches.length === 0, "an offer opens nothing by itself");
+  const stored = JSON.parse(
+    worldLocalStorage.getItem("code.desktop") ?? "{}",
+  ) as { aliases?: Record<string, { alias: string }> };
+  check(
+    stored.aliases?.world?.alias === "worldbox",
+    "the alias is kept in this browser for World's computer",
+  );
+  // Open in Code goes to desktop VS Code first on this device from now on.
+  $<HTMLInputElement>(".code-view-desktop-default input")!.click();
+  requestCodeOpen({
+    connectionId: "local",
+    generation: 7,
+    path: "/srv/example/api/src/a.ts",
+    line: 4,
+    label: "a.ts:4",
+  });
+  await until(
+    () =>
+      launches.at(-1) ===
+      "vscode://vscode-remote/ssh-remote+worldbox/srv/example/api/src/a.ts:4",
+    "a device that opens files in desktop VS Code first opens it at once",
+  );
+  // An SSH host needs this device's alias for that host.
+  requestCodeOpen({
+    connectionId: "ssh-1",
+    generation: 7,
+    path: "/srv/example/docs/b.md",
+    label: "b.md",
+  });
+  await until(
+    () => desktop()?.textContent?.includes("SSH alias for devbox") === true,
+    "an SSH host asks its own alias",
+  );
+  check(launches.length === 1, "nothing opens without that host's alias");
+  flushSync(() => root.unmount());
+  // Settings lists this device's aliases, each with Remove.
+  root = createRoot(host);
+  flushSync(() => root.render(<IdeIntegrationsSettings client={vscodeOn} />));
+  await until(
+    () =>
+      $(".code-desktop-aliases")?.textContent?.includes("worldbox") === true &&
+      $<HTMLInputElement>(".code-desktop-settings input[type=checkbox]")
+        ?.checked === true,
+    "Settings shows the alias and the desktop-first choice",
+  );
+  button("Remove the SSH alias for the computer World runs on")?.click();
+  await until(
+    () => !$(".code-desktop-aliases"),
+    "Remove forgets the alias on this device",
+  );
+  flushSync(() => root.unmount());
+
+  // At localhost on World's computer, no IDE enabled: a local file link.
+  localStorage.clear();
+  root = mount(onThisComputer(fixtureIdeClient("detected")), {
+    secure: true,
+    pageOnHost: true,
+  });
+  requestCodeOpen({
+    connectionId: "local",
+    generation: 7,
+    path: "/srv/example/api/src/a.ts",
+    line: 9,
+    label: "a.ts:9",
+  });
+  await until(
+    () =>
+      Boolean($(".code-view-integration .code-view-desktop")) &&
+      openLink()?.getAttribute("href") ===
+        "vscode://file/srv/example/api/src/a.ts:9",
+    "with no IDE enabled, a page on World's computer offers the local file",
+  );
+  flushSync(() => root.unmount());
+
+  // Desktop first over a loaded workbench: a card, no reveal in the browser.
+  localStorage.clear();
+  worldLocalStorage.setItem(
+    "code.desktop",
+    JSON.stringify({ editor: "vscode", preferDesktop: true, aliases: {} }),
+  );
+  const ready: IdeInstance = {
+    id: "browserFixture0301",
+    provider: "code-server",
+    connectionId: "local",
+    folder: "/srv/example/api",
+    state: "ready",
+    url: "/ide/browserFixture0301/",
+    startedAt: new Date().toISOString(),
+  };
+  const [, codeServer] = (await fake.client.status()).providers;
+  root = mount(
+    {
+      ...vscodeOn,
+      status: async () => ({
+        providers: [{ ...codeServer!, enabled: true }],
+        instances: [ready],
+        localConnections: ["local", "core-1"],
+      }),
+    },
+    { secure: true, pageOnHost: true },
+  );
+  await until(
+    () => frameOf($('.code-view-frame[data-front="true"]')) === ready.url,
+    "the workbench shows",
+  );
+  const before = launches.length;
+  requestCodeOpen({
+    connectionId: "local",
+    generation: 7,
+    path: "/srv/example/api/src/b.ts",
+    line: 2,
+    label: "b.ts:2",
+  });
+  await until(
+    () =>
+      launches.length === before + 1 &&
+      launches.at(-1) === "vscode://file/srv/example/api/src/b.ts:2" &&
+      Boolean($(".code-view-desktop-card .code-view-desktop")),
+    "desktop first opens the file in desktop VS Code over the workbench",
+  );
+  await advance();
+  check(
+    reveals.length === 0 && opens.length === 0,
+    "desktop VS Code takes it: the browser workbench opens nothing",
+  );
+  button("Close", $(".code-view-desktop-card")!)?.click();
+  await until(() => !$(".code-view-desktop-card"), "the card closes");
+  flushSync(() => root.unmount());
+  localStorage.clear();
 }
 
 run()
