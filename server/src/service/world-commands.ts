@@ -1,3 +1,6 @@
+import { systemScheduler, type Scheduler } from "./clock";
+import { DESK_IDLE_WINDOW_MS } from "../../../shared/deskState";
+import { publishDeskColumns } from "../../../shared/deskPublication";
 import type { WorldShare } from "../../../shared/worldShares";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { hostNames } from "../connections/hosts";
@@ -35,11 +38,7 @@ import type {
   LedgerStore,
 } from "../world/world-ledger";
 import type { AgentsPort } from "../storage/agent-store";
-import {
-  needsYou,
-  type NeedsYouAsk,
-  type NeedsYouConnection,
-} from "../../../shared/needsYou";
+import { needsYou, type NeedsYouAsk } from "../../../shared/needsYou";
 import {
   waitingSinceOf,
   worldFinished,
@@ -237,20 +236,6 @@ export function composeWorldPublication(
   const profiles = deps.profiles;
   const asks = deps.asks;
   const finishes = deps.finishes;
-  /** The newest finished set and the connections it was derived from. */
-  let finishedFrom: {
-    connections: readonly NeedsYouConnection[];
-    key: string;
-  } | null = null;
-  const finishedOf = (connections: readonly NeedsYouConnection[]) => {
-    const finished = worldFinished(
-      connections,
-      finishes!.records(),
-      finishes!.seen,
-      deps.now(),
-    );
-    return { finished, key: JSON.stringify(finished) };
-  };
   const boardAppearance =
     deps.boardAppearance ?? (() => boardAppearanceOf(deps.board().get()));
   const boardRelations =
@@ -288,6 +273,24 @@ export function composeWorldPublication(
       prices.onChange(publishWorld);
     }
     return prices.status().catch(() => null);
+  };
+  let deskExpiry:
+    | { at: number; timer: ReturnType<Scheduler["schedule"]> }
+    | undefined;
+  const expireDeskAt = (at: number | undefined) => {
+    if (deskExpiry?.at === at) return;
+    deskExpiry?.timer.cancel();
+    deskExpiry = undefined;
+    if (at === undefined) return;
+    const timer = (deps.scheduler ?? systemScheduler).schedule(
+      () => {
+        deskExpiry = undefined;
+        publishWorld();
+      },
+      Math.max(0, at - deps.now()),
+    );
+    timer.unref?.();
+    deskExpiry = { at, timer };
   };
   deps.snapshots.publishWith({
     values: async () => {
@@ -338,6 +341,17 @@ export function composeWorldPublication(
       }
       return {
         file_reach,
+        board: (() => {
+          const document = deps.board().get();
+          return {
+            revision: document.revision,
+            layout: document.layout,
+            notes: document.notes,
+            strings: document.strings,
+            shapes: document.shapes ?? [],
+            elements: document.elements ?? [],
+          };
+        })(),
         ui_settings: await uiSettings("bridge.ui_settings.get", {}),
         commands: worldCommands.published(),
         // Files agents shared (#1837): Chat, Desk and Board read only these.
@@ -404,7 +418,31 @@ export function composeWorldPublication(
               })),
             ) ?? null)
           : null;
+      const at = deps.now();
+      const expiries = [
+        ...(finishes?.records() ?? []).flatMap((r) =>
+          r.stopped_at === null ? [] : [r.stopped_at + DESK_IDLE_WINDOW_MS + 1],
+        ),
+        ...connections.flatMap((c) =>
+          (c.snapshot?.panes ?? []).flatMap((p) => {
+            const end = Date.parse(
+              (p.desk_receipt as { ended_at?: string } | undefined)?.ended_at ??
+                "",
+            );
+            return Number.isFinite(end) ? [end + DESK_IDLE_WINDOW_MS + 1] : [];
+          }),
+        ),
+      ].filter((expiry) => expiry > at);
+      expireDeskAt(expiries.length ? Math.min(...expiries) : undefined);
+      const desk_columns = publishDeskColumns(
+        connections,
+        finishes?.records() ?? [],
+        asks ? needsYou(asks(), connections, askSessionFingerprint) : undefined,
+        publishedPins(connections, deps.deskPins(), anchors),
+        deps.now(),
+      );
       return {
+        desk_columns,
         ...(grouping ? { host_grouping: grouping } : {}),
         // Who needs you, from the questions and the connections this
         // reply carries (shared/needsYou.ts).
@@ -421,11 +459,14 @@ export function composeWorldPublication(
         // The finished agents not yet reviewed, from Desk's records and the
         // turn ends the service saw (shared/worldFinished.ts).
         ...(finishes
-          ? (() => {
-              const { finished, key } = finishedOf(connections);
-              finishedFrom = { connections, key };
-              return { finished };
-            })()
+          ? {
+              finished: worldFinished(
+                connections,
+                finishes.records(),
+                finishes.seen,
+                deps.now(),
+              ),
+            }
           : {}),
         // One pin per tab and room (shared/worldPins.ts).
         pins: (newest = {
@@ -583,14 +624,16 @@ export function composeWorldPublication(
   return {
     uiSettings,
     publishWorld,
+    stop() {
+      deskExpiry?.timer.cancel();
+      deskExpiry = undefined;
+    },
     /**
      * Desk's records changed (a review mark, a stop): World republishes when
      * the finished set it published changes with them.
      */
     deskChanged() {
-      if (!finishes || !finishedFrom) return;
-      if (finishedOf(finishedFrom.connections).key !== finishedFrom.key)
-        publishWorld();
+      publishWorld();
     },
     worldCommands,
     /** A CLI caller's colour, status or look, through World's commands. */
@@ -688,6 +731,7 @@ async function recordSettingCommand(
  */
 export function composeWorldCommands(deps: {
   now(): number;
+  scheduler?: Scheduler;
   connectionManager: ConnectionManager<LegacyConnectionRuntime>;
   core: () => CoreRpcServices | undefined;
   snapshots: ObservedSnapshots;
@@ -742,6 +786,7 @@ export function composeWorldCommands(deps: {
   const own = (entity: WorldCommandEntity, field: AppearanceField) =>
     field === "interest" ? interest.own(entity) : colours.own(entity, field);
   const moves = createWorldMoves({
+    core: deps.core,
     connectionManager: deps.connectionManager,
     snapshots: deps.snapshots,
     ...(deps.moves ? { moves: deps.moves } : {}),

@@ -1,3 +1,5 @@
+import { readDeskWatch } from "./desk-watch-read";
+import { deskSessionFingerprint } from "./desk-observation";
 import type { OperationOptions } from "../adapters/runtime-ports";
 import { readRuntimeSnapshot } from "../adapters/runtime-ports";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
@@ -232,10 +234,51 @@ export function hostReader<Runtime extends { operations: unknown }>(deps: {
     if (workspaces!.status === "rejected") throw workspaces!.reason;
     if (tabs!.status === "rejected") throw tabs!.reason;
     if (panes!.status === "rejected") throw panes!.reason;
+    const receiptPanes = rows(panes!.value, "panes").map((pane) => ({
+      ...pane,
+    }));
+    let nextReceipt = 0;
+    const readReceipts = async () => {
+      while (nextReceipt < receiptPanes.length && lease.isCurrent()) {
+        const pane = receiptPanes[nextReceipt++]!;
+        if (!pane.agent) continue;
+        try {
+          const result = await readDeskWatch(
+            connection,
+            "receipt",
+            {
+              connection_id: lease.connectionId,
+              connection_generation: lease.generation,
+              pane_id: String(pane.pane_id),
+              session: deskSessionFingerprint(pane.agent_session),
+            },
+            lease.isCurrent,
+          );
+          if ("result" in result) {
+            const turn = (
+              result.result as {
+                turn?: { started_at?: string; ended_at?: string };
+              }
+            )?.turn;
+            pane.desk_receipt = turn
+              ? {
+                  started_at: turn.started_at ?? null,
+                  ended_at: turn.ended_at ?? null,
+                }
+              : null;
+          }
+        } catch {
+          pane.desk_receipt = null;
+        }
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(4, receiptPanes.length) }, readReceipts),
+    );
     return [
       workspaces!.value,
       tabs!.value,
-      withoutScroll(panes!.value),
+      withoutScroll({ ...panes!.value, panes: receiptPanes }),
       agents!.status === "fulfilled" ? agents!.value : null,
       {
         navigation: navigationOf(workspaces!.value ?? {}),

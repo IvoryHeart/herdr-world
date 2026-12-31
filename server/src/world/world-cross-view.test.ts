@@ -1,3 +1,5 @@
+import { publishedDeskLeaves } from "../../../web/src/world/deskPublished";
+import { worldLs } from "./world-cli-ls";
 import { readRuntimeSnapshot } from "../adapters/runtime-ports";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -7941,4 +7943,100 @@ test("usage prices: City hall, Settings and the CLI's usage say World's one pric
   ]);
   await book.close();
   rmSync(pricesDir, { recursive: true, force: true });
+});
+
+test("app publication: Desk columns survive the browser replica and match ls without private text", async () => {
+  const source = service({
+    ...sharedSocket,
+    statuses: {
+      "tui-default": "blocked",
+      "tui-profile": "done",
+      second: "working",
+      remote: "idle",
+    },
+  });
+  const replicas = [browser(source.reply), browser(source.reply)];
+  await Promise.all(replicas.map((replica) => replica.refresh()));
+  const snapshot = await source.snapshots.snapshot();
+  const listed = JSON.parse(await source.cli(["ls", "--json"])).result;
+  expect(listed.contract_version).toBe(1);
+  const columns = snapshot.connections.flatMap((c) => c.desk_columns ?? []);
+  expect(listed.desk_columns).toEqual(columns);
+  expect(new Set(columns.map((entry) => entry.column))).toEqual(
+    new Set(["needs", "review", "working", "quiet"]),
+  );
+  for (const replica of replicas) {
+    const web = publishedDeskLeaves(
+      readWorldObject(replica.get().connections).leaves,
+    );
+    for (const [column, leaves] of Object.entries(web))
+      expect(leaves.map((leaf) => leaf.desk)).toEqual(
+        columns.filter((row) => row.column === column),
+      );
+  }
+  const privateText = "PRIVATE-TEXT-SENTINEL";
+  for (const connection of snapshot.connections)
+    for (const pane of connection.snapshot?.panes ?? [])
+      Object.assign(pane, {
+        request: privateText,
+        report: privateText,
+        question: privateText,
+        lines: [privateText],
+        desk_receipt: {
+          ask: privateText,
+          report: privateText,
+          started_at: null,
+          ended_at: null,
+        },
+      });
+  expect(JSON.stringify(worldLs(snapshot))).not.toContain(privateText);
+  const pane = listed.connections.flatMap(
+    (c: { workspaces: { tabs: { panes: unknown[] }[] }[] }) =>
+      c.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes)),
+  )[0];
+  expect(pane.actions).toEqual([
+    { id: "open-terminal", label: "Open terminal", why: null },
+    { id: "move-desk", label: "Move desk", why: null },
+  ]);
+});
+
+test("Board show reads the published complete document and zones without native effects", async () => {
+  const source = service();
+  await source.board.patch([
+    {
+      op: "note.put",
+      note: {
+        id: "note",
+        text: "Synthetic note",
+        color: "yellow",
+        x: 10,
+        y: 20,
+      },
+    },
+    {
+      op: "shape.put",
+      shape: {
+        id: "drawing",
+        kind: "rect",
+        color: "ink",
+        x: 5,
+        y: 6,
+        w: 100,
+        h: 50,
+      },
+    },
+  ]);
+  source.world.publishWorld();
+  const result = JSON.parse(
+    await source.cli(["board", "show", "--json"]),
+  ).result;
+  expect(result).toMatchObject({
+    revision: source.board.get().revision,
+    notes: [{ id: "note", text: "Synthetic note", x: 10, y: 20 }],
+    shapes: [{ id: "drawing", kind: "rect" }],
+  });
+  expect(result.layout).toEqual(source.board.get().layout);
+  expect(result.strings).toEqual(source.board.get().strings);
+  expect(result.zones.hosts.length).toBeGreaterThan(0);
+  expect(source.writes).toHaveLength(0);
 });

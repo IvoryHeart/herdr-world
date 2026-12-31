@@ -1,3 +1,4 @@
+import type { PublishedDeskColumn } from "../../../shared/deskPublication";
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
@@ -328,6 +329,28 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
     stale: item.stale,
     actionable: item.actionable,
     ...(authority ? { authority } : {}),
+    ...(Array.isArray(item.desk_columns)
+      ? {
+          deskColumns: Object.fromEntries(
+            records<PublishedDeskColumn>(item.desk_columns)
+              .filter(
+                (row) =>
+                  row.connection_id === item.connection_id &&
+                  row.connection_generation === item.snapshot_generation &&
+                  typeof row.pane_id === "string" &&
+                  ["needs", "review", "working", "quiet"].includes(
+                    row.column,
+                  ) &&
+                  Number.isSafeInteger(row.order) &&
+                  row.order >= 0 &&
+                  typeof row.reviewed === "boolean" &&
+                  (row.since === null || Number.isFinite(row.since)) &&
+                  typeof row.handoff_id === "string",
+              )
+              .map((row) => [row.pane_id, row]),
+          ),
+        }
+      : {}),
     ...(typeof error === "string" ? { error } : {}),
     ...(typeof item.snapshot_error === "string"
       ? { snapshotError: item.snapshot_error }

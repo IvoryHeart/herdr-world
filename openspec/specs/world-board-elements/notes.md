@@ -71,3 +71,26 @@ roots. Missing/binary sources are unavailable and retired reads are refused.
 Limits: 500 elements, 16,000-character inline text, 64 KiB source text, 32 directory
 entries, eight concurrent source reads, plus existing Board/writer limits.
 Truncation is explicit. Non-HTTP(S)/credential URLs and escaping paths are refused.
+
+
+## Desktop app publication (#1993)
+
+The active [app-view-publication change](../../changes/app-view-publication/proposal.md)
+adds kind-first desk moves and held reads. `agent move TARGET DESTINATION` and
+`pane move TARGET DESTINATION` retain the desk's connection and generation;
+`--allow-close-room` confirms a last-desk move, `--expected-room` retains its source.
+Use `ls --after REVISION --wait-ms 30000 --json` for one completed response on a
+change or an explicit unchanged timeout. `board show --json` reads the saved
+layout/folds, notes, strings, drawings, elements and zones. New fields retain
+contract version 1; removals or semantic changes increment it. These reads expose
+no requests, reports, questions or terminal lines and afford only terminal opening
+and desk movement to app consumers.
+
+Code: `server/src/world/world-cli-move.ts`, `server/src/world/revision-wait.ts`,
+`server/src/world/world-cli-ls.ts`, `shared/deskColumns.ts`,
+`shared/deskPublication.ts`, `shared/elements/index.ts`,
+`shared/elements/actions.ts`, `server/src/world/host-read.ts`,
+`server/src/service/world-moves.ts`, `server/src/world/snapshot.ts` and
+`web/src/world/DeskView.tsx`. Desk displays the published column, reviewed mark,
+order and since time; its existing text reads still supply card content.
+No new store or data file is introduced.

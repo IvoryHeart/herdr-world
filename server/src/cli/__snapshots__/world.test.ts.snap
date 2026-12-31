@@ -272,6 +272,25 @@ World has three control planes; use each for its own kind of target:
                 pane read|split. Read herdr --skill before your first write.
   hc            herdr-core: terminals like t9d; ls|read|send|wait|run --bg|events.
                 Read hc --skill before your first write.
+Read desktop views through World:
+- herdr-world ls --json returns contract_version (currently 1), revision, relations,
+  teams, pull_requests, desk_columns and per-pane actions (id, label, why).
+  Additive fields retain the contract version; removals or changed meanings raise it.
+  It never returns request/report/question text or terminal lines.
+- herdr-world ls --after REVISION --wait-ms 30000 --json holds one request until a
+  change, or returns unchanged:true on timeout. Maximum 30 seconds; disconnect
+  cancels it. Start the next wait with the returned revision, including via hc exec.
+- herdr-world board show --json reads positions, folds, notes, strings, drawings,
+  placed elements and zones without fetching sources or changing agents.
+- herdr-world agent move TARGET DESTINATION --json moves its whole desk; use
+  pane move TARGET DESTINATION for plain terminals. Names must resolve uniquely;
+  qualify with CONNECTION#GENERATION/pane:ID and CONNECTION#GENERATION/room:ID.
+  Use --expected-room ROOM_ID to retain the room you read. The last desk refuses
+  until --allow-close-room confirms closing its room. Cross-runtime/host and stale
+  moves refuse; unknown outcomes must be read again, never automatically retried.
+  The JSON address contains replacement tab and pane IDs. This is desk placement,
+  separate from migrating a running agent between runtimes.
+
 herdr-world ls --json lists hosts, their runtimes (kind herdr or herdr-core)
 and desks; take each desk's plane and connection from there. Short addresses
 are not unique across hosts. Never retry a write on another plane or

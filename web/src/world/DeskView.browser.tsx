@@ -1,3 +1,4 @@
+import { partitionDesk, receiptIdentity } from "../../../shared/deskColumns";
 import { clock as fixtureTime } from "./testing/installLightTownRenderer";
 import { checkDeskRevealHook } from "./testing/deskRevealHookAcceptance";
 import { checkDeskOtherHosts } from "./testing/deskOtherHostsAcceptance";
@@ -62,13 +63,17 @@ const world = {
 const opened: string[] = [];
 const alphaReceiptReads: Array<() => Promise<unknown>> = [];
 const receiptReadCounts = new Map<string, number>();
+const receiptMetadata = new Map<
+  string,
+  { started_at: string | null; ended_at: string | null }
+>();
 function receiptReply(
   id: string,
   fingerprint: unknown,
   turnId = `${id}-turn`,
   report = `Report from ${id}`,
 ) {
-  return {
+  const reply = {
     agent_session_fingerprint: fingerprint,
     turn: {
       turn_id: turnId,
@@ -84,6 +89,8 @@ function receiptReply(
       files_truncated: false,
     },
   };
+  receiptMetadata.set(id, reply.turn);
+  return reply;
 }
 const client = {
   connectionId: "local",
@@ -154,6 +161,78 @@ const deskRecords = new Map<string, DeskRecord>(
     return [deskKey(record), record];
   }),
 );
+/** Synthetic service publication; the component receives columns, never derives them. */
+function publishedDeskFixture(value: WorldObject) {
+  for (const leaf of value.leaves)
+    Object.defineProperty(leaf, "desk", {
+      configurable: true,
+      get() {
+        const agents = value.leaves.filter((entry) => !entry.stale);
+        const stops = new Map<string, number>(),
+          ids = new Map<string, string>();
+        const handled = new Set<string>();
+        const asking = new Map<string, { at: number }>();
+        for (const agent of agents) {
+          const record = deskRecords.get(
+            deskKey({
+              connection_id: agent.connectionId,
+              connection_generation: agent.generation,
+              terminal_id: agent.terminalId,
+              agent_session_fingerprint: agent.agentSessionFingerprint ?? null,
+            }),
+          );
+          if (record?.stopped_at != null)
+            stops.set(receiptIdentity(agent), record.stopped_at);
+          if (record?.observed_stop_id)
+            ids.set(receiptIdentity(agent), record.observed_stop_id);
+          if (record?.reviewed_stop)
+            handled.add(
+              JSON.stringify([receiptIdentity(agent), record.reviewed_stop]),
+            );
+          const question = sharedAsksStore()
+            .get()
+            .find(
+              (ask) =>
+                ask.actor.connection_id === agent.connectionId &&
+                ask.actor.pane_id === agent.pane.pane_id,
+            );
+          if (question) asking.set(agent.id, { at: question.at });
+        }
+        const lanes = partitionDesk(
+          agents,
+          (agent) => ({
+            receipt: receiptMetadata.get(agent.id) ?? null,
+            current: true,
+          }),
+          handled,
+          1,
+          stops,
+          ids,
+          asking,
+        );
+        for (const [column, rows] of Object.entries(lanes)) {
+          const index = rows.findIndex(
+            (item) => ("leaf" in item ? item.leaf : item).id === leaf.id,
+          );
+          if (index < 0) continue;
+          const item = rows[index]!;
+          return {
+            connection_id: leaf.connectionId,
+            connection_generation: leaf.generation,
+            terminal_id: leaf.terminalId,
+            pane_id: leaf.pane.pane_id,
+            column,
+            reviewed: "handled" in item ? item.handled : false,
+            order: index,
+            since: "since" in item ? item.since : null,
+            handoff_id: "handoffId" in item ? item.handoffId : "",
+          };
+        }
+        return undefined;
+      },
+    });
+  return value;
+}
 const deskControls = new Set<(control: BridgeControlMsg) => void>();
 let reviewReply: Promise<void> | undefined;
 const metadataOpens: string[] = [];
@@ -218,7 +297,7 @@ async function run() {
     root.render(
       <DeskBoard
         deskStore={deskStore}
-        world={world}
+        world={publishedDeskFixture(world)}
         client={client}
         onOpen={async (id) => {
           opened.push(id);
@@ -549,7 +628,7 @@ async function run() {
       <>
         <DeskBoard
           deskStore={deskStore}
-          world={world}
+          world={publishedDeskFixture(world)}
           client={client}
           onOpen={async (id) => {
             opened.push(id);
@@ -722,7 +801,7 @@ async function run() {
     root.render(
       <DeskBoard
         deskStore={deskStore}
-        world={filtered}
+        world={publishedDeskFixture(filtered)}
         client={resolve}
         onOpen={async (id) => {
           opened.push(id);
@@ -756,7 +835,11 @@ async function run() {
     root.render(
       <DeskBoard
         deskStore={deskStore}
-        world={{ ...filtered, leaves: [remote], hosts: [filtered.hosts[1]] }}
+        world={publishedDeskFixture({
+          ...filtered,
+          leaves: [remote],
+          hosts: [filtered.hosts[1]],
+        })}
         client={resolve}
         onOpen={async (id) => {
           opened.push(id);
@@ -804,7 +887,10 @@ async function run() {
       <DeskBoard
         deskStore={deskStore}
         key="slow-host"
-        world={{ ...filtered, leaves: [remote, leaves[0]] }}
+        world={publishedDeskFixture({
+          ...filtered,
+          leaves: [remote, leaves[0]],
+        })}
         client={independent}
         onOpen={async () => {}}
       />,
@@ -831,10 +917,10 @@ async function run() {
       <DeskBoard
         deskStore={deskStore}
         key="slow-host"
-        world={{
+        world={publishedDeskFixture({
           ...filtered,
           leaves: [{ ...remote, status: "blocked" }, leaves[0]],
-        }}
+        })}
         client={independent}
         onOpen={async () => {}}
       />,
@@ -901,7 +987,7 @@ async function run() {
       <DeskBoard
         key="asks"
         deskStore={deskStore}
-        world={{ ...world, leaves: [asker] }}
+        world={publishedDeskFixture({ ...world, leaves: [asker] })}
         client={client}
         onOpen={async (id) => {
           opened.push(id);

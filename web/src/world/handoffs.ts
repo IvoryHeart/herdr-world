@@ -8,7 +8,6 @@ import {
 } from "./worldObject";
 import { useDeskWatch } from "./useDeskWatch";
 import type { DeskReadNotice } from "../../../shared/deskAcquisition";
-import { deskReviewStop } from "../../../shared/deskState";
 
 /** Aggregate reads resolve the immutable owner of each observed leaf. */
 export type DeskClients =
@@ -167,27 +166,8 @@ export function deskHostGroups(
 }
 
 /** The agent session a receipt describes. */
-export function receiptIdentity(leaf: WorldLeafObject) {
-  return JSON.stringify([
-    leaf.connectionId,
-    leaf.generation,
-    leaf.id,
-    leaf.agentSessionFingerprint ?? null,
-  ]);
-}
-
-export function handoffId(
-  leaf: WorldLeafObject,
-  stoppedAt: number | undefined,
-  stopId?: string,
-) {
-  // Receipt coverage differs between browsers. Only shared observations name
-  // the stop; later service stops or native activity must need a fresh mark.
-  return JSON.stringify([
-    receiptIdentity(leaf),
-    deskReviewStop(stopId ?? stoppedAt, leaf.lastActivityAt),
-  ]);
-}
+export { receiptIdentity, handoffId } from "../../../shared/deskColumns";
+import { receiptIdentity } from "../../../shared/deskColumns";
 
 /** Changes that make a stored receipt worth fetching again. */
 export function receiptTrigger(leaf: WorldLeafObject, stopId?: string) {
@@ -266,15 +246,7 @@ function isReceipt(value: unknown): value is TurnReceipt {
   );
 }
 
-export function receiptEndedAt(receipt: TurnReceipt | null | undefined) {
-  const ended = Date.parse(receipt?.ended_at ?? "");
-  return Number.isFinite(ended) ? ended : null;
-}
-
-export function isRecent(receipt: TurnReceipt | null, now: number) {
-  const ended = receiptEndedAt(receipt);
-  return ended !== null && now - ended <= IDLE_WINDOW_MS;
-}
+export { receiptEndedAt } from "../../../shared/deskColumns";
 
 export function formatSpan(ms: number | null) {
   if (ms === null || !Number.isFinite(ms)) return null;

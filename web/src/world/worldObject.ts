@@ -146,6 +146,7 @@ export type WorldSpaceObject = WorldObjectBase & {
 };
 
 export type WorldLeafObject = WorldObjectBase & {
+  desk?: import("../../../shared/deskPublication").PublishedDeskColumn;
   appearance?: { status?: string; avatar?: string };
   kind: "agent" | "terminal";
   parentId: string;
@@ -580,7 +581,9 @@ function* constructHost(
     const roomPanes = panesByWorkspace.get(workspace.workspace_id) ?? [];
     const paneInputs: string[] = [];
     for (const pane of roomPanes) {
-      paneInputs.push(JSON.stringify(pane));
+      paneInputs.push(
+        JSON.stringify([pane, connection.deskColumns?.[pane.pane_id]]),
+      );
       yield 1;
     }
     const roomCache = roomInputCache(workspace, [
@@ -644,6 +647,7 @@ function* constructHost(
           : {}),
         capabilities: capabilitiesOf(authority, facts.kind, selectedHost),
         pane,
+        desk: connection.deskColumns?.[pane.pane_id],
         workspaceId: pane.workspace_id,
         tabId: pane.tab_id,
         terminalId: pane.terminal_id,
