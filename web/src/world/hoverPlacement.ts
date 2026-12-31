@@ -16,7 +16,7 @@ import { type Box, observeVisibleArea, visibleArea } from "./visibleArea";
 export type HoverSide = "top" | "bottom" | "left" | "right";
 
 /** Space kept between a card and the visible area's edges. */
-export const HOVER_EDGE_GAP = 8;
+const HOVER_EDGE_GAP = 8;
 
 /** Shared floating windows (windows/WindowSurface.tsx): cards keep clear. */
 const FLOATING_WINDOWS = ".world-managed-window";
