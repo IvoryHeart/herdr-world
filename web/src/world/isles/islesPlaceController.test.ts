@@ -394,6 +394,42 @@ test("a second building opened halfway closes the first from where it had got to
   expect(rooms.at(-1)).toEqual({});
 });
 
+test("the view hears once where the town stands each time a movement of it is over, and not before: opened, one for another, grown, closed", () => {
+  const { controller, rooms } = campuses();
+  const heard: { stands: string; room: Record<string, number> }[] = [];
+  let last = controller.stands;
+  controller.state.subscribe(() => {
+    if (controller.stands === last) return;
+    last = controller.stands;
+    heard.push({ stands: last, room: rooms.at(-1)! });
+  });
+  controller.enter("university", { from: "building" });
+  run(ISLES_ROOM_MS / 2);
+  expect(heard).toEqual([]);
+  rest();
+  expect(heard.map(({ room }) => room)).toEqual([{ university: 1 }]);
+  // Another part of the same ground moves nothing.
+  controller.stepTo(2, "claude");
+  rest();
+  expect(heard).toHaveLength(1);
+  controller.stepTo(0);
+  run(ISLES_ROOM_MS / 2);
+  controller.enter("room", { from: "building" });
+  run(ISLES_ROOM_MS / 2);
+  expect(heard).toHaveLength(1);
+  rest();
+  expect(heard.at(-1)!.room).toEqual({ room: 1 });
+  // A room that grew by a desk takes more ground at once.
+  const more = campus("room", 30);
+  more.campus.opening.grown.w += 4;
+  controller.define(more);
+  expect(heard).toHaveLength(3);
+  controller.stepTo(0);
+  rest();
+  expect(heard.map(({ room }) => room).slice(3)).toEqual([{}]);
+  expect(new Set(heard.map(({ stands }) => stands)).size).toBe(4);
+});
+
 test("a place that opens upward closes an open campus as it opens, and a campus an open place", () => {
   const { controller, rooms, calls } = campuses();
   controller.enter("university", { from: "building" });
