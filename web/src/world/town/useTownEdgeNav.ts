@@ -26,7 +26,11 @@ import type { TownModel } from "./townModel";
 import { townEdgeMarked, type TownEdgeMarked } from "./townEdgeMarked";
 import { townReceptionMark } from "../spatial/receptionFilter";
 import type { TownRendererHandle } from "./townRenderer";
-import { type TownPlayStage, townPlayStage } from "./townPlayStage";
+import {
+  TownCameraWatch,
+  type TownPlayStage,
+  townPlayStage,
+} from "./townPlayStage";
 import { type TownPlaces, townPlaceBoxes } from "./townPlaces";
 import { useTownHelpReveal } from "./useTownHelpReveal";
 import { townBuildingOf } from "../spatial/hostGroups";
@@ -224,10 +228,12 @@ export function useTownEdgeNav(
   const pulseSeq = useRef(0);
   /** A pulse whose camera is still on its way; the next still frame shows it. */
   const pulseComing = useRef<TownPulse | null>(null);
+  const cameraWatch = useRef(new TownCameraWatch());
   const frameArrows = (
     camera: TownRendererHandle["camera"],
     level: TownLevel,
   ) => {
+    cameraWatch.current.drawn(camera);
     // The pulse waits for the camera, whose glide runs on frame time and
     // can outlast its seconds when frames are slow.
     const coming = pulseComing.current;
@@ -328,6 +334,10 @@ export function useTownEdgeNav(
     all: () => view.fitAll(latest.current.layout),
     zoom: (direction) => view.zoomBy(direction === 1 ? 1.25 : 0.8),
     openPlace: (key) => places.opens(key) && places.open(key, "building"),
+    onCamera(moved) {
+      const camera = rendererRef.current?.camera;
+      return camera ? cameraWatch.current.watch(camera, moved) : () => {};
+    },
     spots() {
       const camera = rendererRef.current?.camera;
       const box = hostRef.current?.getBoundingClientRect();
@@ -374,6 +384,7 @@ export function useTownEdgeNav(
         all: () => latestStage.current.all(),
         zoom: (direction) => latestStage.current.zoom(direction),
         openPlace: (key) => latestStage.current.openPlace(key),
+        onCamera: (moved) => latestStage.current.onCamera(moved),
         spots: () => latestStage.current.spots(),
       }),
     [],

@@ -46,7 +46,7 @@ function heads(lamps: IslesLamp[], length: number) {
   ]);
   const colour = meshes.lamps.geometry.getAttribute("color");
   const position = meshes.lamps.geometry.getAttribute("position");
-  // A box head is 36 vertices; the gate's two lamps are boxes too.
+  // A box head is 36 vertices; the gate's flags and lamp come after them all.
   const counts = new Map<string, number>();
   const sides = new Set<number>();
   for (let v = 0; v < colour.count; v += 36) {

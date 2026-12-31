@@ -103,6 +103,17 @@ describe("what a key means in a spatial view", () => {
       letter: "N",
     });
   });
+  test("the key that shows the letters puts them away, whichever key it is", () => {
+    const letters = { mode: "letters" } as const;
+    const away = { kind: "shortcut", id: "play.letters" } as const;
+    expect(playKey(press("f"), bindings, letters)).toEqual(away);
+    // Held down, it doesn't flicker.
+    expect(
+      playKey({ ...press("f"), repeat: true }, bindings, letters),
+    ).toBeNull();
+    const own = { ...bindings, "play.letters": ["K"] };
+    expect(playKey(press("k"), own, letters)).toEqual(away);
+  });
   test("a changed key is followed, and its old one is free", () => {
     const own = { ...bindings, "play.answer": ["Y"] };
     expect(playKey(press("y"), own, map)).toEqual({

@@ -82,6 +82,16 @@ test("the Apartments' fronts are sandstone blocks, each block's pilasters its ha
     return box.max.y - box.min.y > 1;
   });
   expect(full.length).toBe(0);
+  // Its colour is on its front alone: nothing in it stands on the roof.
+  const eaves = Math.max(
+    ...of("#8f8f94").map((part) => {
+      part.computeBoundingBox();
+      return part.boundingBox!.min.y;
+    }),
+  );
+  const colours = of(`#${colour.getHexString()}`);
+  expect(colours.length).toBeGreaterThan(0);
+  for (const part of colours) expect(centreOf(part).y).toBeLessThan(eaves);
   for (const part of [...out.lit, ...out.glow]) part.dispose();
 });
 

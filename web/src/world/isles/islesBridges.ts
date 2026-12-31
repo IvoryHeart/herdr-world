@@ -13,6 +13,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { shownAt } from "../spatial/play/shownAt";
 import { AGENT_MARK_COLORS } from "../spatial/stateColors";
+import { islesFlagGeometry } from "./islesFlag";
 import type { IslesBridge, IslesGateState, IslesLamp } from "./islesModel";
 import {
   BRIDGE_HALO,
@@ -355,26 +356,23 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
       ),
       roof(side * tower),
       piece(
-        0.03,
-        0.8,
-        0.03,
+        0.04,
+        1.1,
+        0.04,
         GATE_SLATE,
         gx,
-        DECK_Y + GATE_H + 1.0,
+        DECK_Y + GATE_H + 1.15,
         side * tower,
       ),
     );
-    lamps.push(
-      piece(
-        0.04,
-        0.21,
-        0.34,
-        GATE_COLOURS[bridge.gate],
-        gx,
-        DECK_Y + GATE_H + 1.26,
-        side * tower + 0.18,
-      ),
-    );
+    const flag = islesFlagGeometry(0.76, 0.44, 0.04);
+    // Away from the deck, clear of who waits there.
+    flag.rotateY((-side * Math.PI) / 2);
+    flag.translate(gx, DECK_Y + GATE_H + 1.46, side * tower);
+    lamps.push({
+      geometry: flag,
+      colour: new Color(GATE_COLOURS[bridge.gate]),
+    });
   }
   structure.push(
     piece(

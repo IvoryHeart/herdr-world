@@ -45,7 +45,8 @@ import { keepsFocus } from "./keys";
 import { hintKey } from "./playHints";
 import type { PlayKey } from "./playKey";
 import { type PlaySearch, playSearch } from "./playSearch";
-import { playLetters, playLetterTyped } from "./playLetters";
+import { getShortcutSnapshot } from "../../../shortcutPreferences";
+import { playLetterPlaces, playLetters, playLetterTyped } from "./playLetters";
 import { playNearest } from "./playNearest";
 import { playNumber, playNumbers } from "./playNumbers";
 import { PlayGoMenu, type PlayLetterSpot, PlayLetters } from "./PlayOverlays";
@@ -89,6 +90,7 @@ const NOTHING = "Select something first";
 type Letters = {
   spots: readonly (PlayLetterSpot & { ref: SpatialRef })[];
   labels: ReadonlyMap<string, string>;
+  places: ReadonlyMap<string, { x: number; y: number }>;
   typed: string;
 };
 
@@ -355,6 +357,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
   /* ---------- Letters ---------- */
   const [letters, setLetters] = useState<Letters | null>(null);
   const showLetters = () => {
+    if (letters) return setLetters(null);
     const box = root.current?.getBoundingClientRect();
     const spots = ports.spots();
     if (!box || !spots.length) return say("Nothing in view");
@@ -365,12 +368,29 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
       x: spot.x - box.left,
       y: spot.y - box.top,
     }));
+    const labels = playLetters(
+      placed,
+      { x: box.width / 2, y: box.height / 2 },
+      getShortcutSnapshot().preset.bindings["play.letters"],
+    );
     setLetters({
       spots: placed,
-      labels: playLetters(placed, { x: box.width / 2, y: box.height / 2 }),
+      labels,
+      places: playLetterPlaces(placed, labels, box),
       typed: "",
     });
   };
+  // They stand where things were: a camera that moves puts them away.
+  const lettered = letters !== null;
+  const latestPorts = useRef(ports);
+  latestPorts.current = ports;
+  useEffect(
+    () =>
+      lettered
+        ? latestPorts.current.onCamera(() => setLetters(null))
+        : undefined,
+    [lettered],
+  );
   const typeLetter = (letter: string) => {
     if (!letters) return;
     const typed = letters.typed + letter;
@@ -595,6 +615,7 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
         <PlayLetters
           spots={letters.spots}
           labels={letters.labels}
+          places={letters.places}
           typed={letters.typed}
         />
       ) : null}

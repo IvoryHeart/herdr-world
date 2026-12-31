@@ -13,27 +13,52 @@ export type PlayLetterSpot = {
   y: number;
 };
 
-/** A letter on everything in view; what is typed so far dims the rest. */
+/** A label this far from its thing has a line to it, in pixels. */
+const LED = 14;
+
+/**
+ * A letter on everything in view; what is typed so far dims the rest. One
+ * that made room for others has a line to its thing.
+ */
 export function PlayLetters({
   spots,
   labels,
+  places,
   typed,
 }: {
   spots: readonly PlayLetterSpot[];
   labels: ReadonlyMap<string, string>;
+  /** Where each label's middle stands (playLetterPlaces). */
+  places: ReadonlyMap<string, { x: number; y: number }>;
   typed: string;
 }) {
   return (
     <div className="play-letters" role="status" aria-label="Type a letter">
+      <svg aria-hidden="true">
+        {spots.map(({ key, x, y }) => {
+          const at = places.get(key);
+          return at && Math.hypot(at.x - x, at.y - y) > LED ? (
+            <line
+              key={key}
+              x1={at.x}
+              y1={at.y}
+              x2={x}
+              y2={y}
+              data-off={labels.get(key)?.startsWith(typed) ? undefined : ""}
+            />
+          ) : null;
+        })}
+      </svg>
       {spots.map((spot) => {
         const letters = labels.get(spot.key);
-        if (!letters) return null;
+        const at = places.get(spot.key);
+        if (!letters || !at) return null;
         return (
           <span
             key={spot.key}
             className="play-letter"
             data-off={letters.startsWith(typed) ? undefined : ""}
-            style={{ left: spot.x, top: spot.y }}
+            style={{ left: at.x, top: at.y }}
             aria-label={`${letters}: ${spot.label}`}
           >
             {letters}

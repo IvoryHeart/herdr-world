@@ -52,6 +52,8 @@ import {
   shipyardFixtureCatalog,
   shipyardFixtureSnapshot,
 } from "../../world/shipyard/shipyardFixture";
+import type { SpatialQueues } from "../../world/spatial/next";
+import { PlayFinder } from "../../world/spatial/play/PlayFinder";
 import { WorldViewPicker } from "../../world/WorldViewPicker";
 import type { WorldView } from "../../world/worldViewRouting";
 import { findHelpTarget, HELP_REVEAL_EVENT } from "../helpTry";
@@ -239,6 +241,7 @@ const chatPane: Pane = {
 
 /** Shows or clears the quiet marks; set while the Town stage is mounted. */
 let setQuietShown: (shown: boolean) => void = noAction;
+let setFinderShown: (shown: boolean) => void = noAction;
 /** Swaps in the town of two runtimes; set while the Town stage is mounted. */
 let setRuntimesShown: (shown: boolean) => void = noAction;
 
@@ -268,6 +271,8 @@ const coreConnection: CoreConnectionSummary = {
 function Stage() {
   const [quietShown, setShown] = useState(false);
   setQuietShown = setShown;
+  const [finderShown, setFinder] = useState(false);
+  setFinderShown = setFinder;
   const [runtimesShown, setRuntimes] = useState(false);
   setRuntimesShown = setRuntimes;
   if (scene === "connections")
@@ -362,6 +367,16 @@ function Stage() {
         scene={runtimesShown ? runtimesTown! : town!}
         quiet={quietShown ? quiet! : undefined}
       />
+      {finderShown ? (
+        <div className="spatial-play">
+          <PlayFinder
+            queues={finds!}
+            onStep={noAction}
+            onNewAgent={noAction}
+            onFind={noAction}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -405,6 +420,23 @@ function quietMarks(scene: NonNullable<typeof town>): TownQuietMarks {
   };
 }
 const quiet = town ? quietMarks(town) : null;
+/**
+ * The find card's counts for the town shown. Only the keys' own picture
+ * shows the card (helpShots.show), as with the quiet agents.
+ */
+function findQueues(scene: NonNullable<typeof town>): SpatialQueues {
+  const having = (status: string) =>
+    scene.projection.roster
+      .filter(({ agent }) => agent.semanticStatus === status)
+      .map(({ agent: { key } }) => ({ key, leafId: key }));
+  return {
+    needs: having("blocked"),
+    finished: having("done"),
+    quiet: having("idle"),
+    busy: having("working"),
+  };
+}
+const finds = town ? findQueues(town) : null;
 const boardStore = scene === "board" ? siteBoardStore() : null;
 const boardWorld = scene === "board" ? siteBoardWorld() : null;
 const codeWorld = scene === "code" ? siteCodeWorld() : null;
@@ -470,6 +502,10 @@ const helpShots = {
       setQuietShown(true);
       await frames(20);
     }
+    if (control === "town.keys" && finds) {
+      setFinderShown(true);
+      await frames(20);
+    }
     if (control === "town.runtime" && runtimesTown) await swapTown(true);
     if (!onScreen(document.querySelector(`[data-help="${control}"]`))) {
       for (const selector of press) {
@@ -518,6 +554,7 @@ const helpShots = {
         throw new Error("An open Town place survived help capture cleanup");
     }
     setQuietShown(false);
+    setFinderShown(false);
     await frames(20);
     if (runtimesSwapped) await swapTown(false);
   },
