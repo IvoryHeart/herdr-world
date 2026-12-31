@@ -24,7 +24,7 @@ import {
 import { lazyWithReload } from "../../lazyWithReload";
 import { agentAt, agentShares } from "../../world/agentShares";
 import { worldRuntimeStore } from "../../world/runtimeStore";
-import { sharedText } from "./shareTexts";
+import { holdSharedText, sharedText } from "./shareTexts";
 import "./chatShares.css";
 
 // Files' viewers load only when Chat shows a file they draw (#1983).
@@ -64,6 +64,11 @@ export function useChatShares(
   return useMemo(() => agentShares(shares, agent), [agent, shares]);
 }
 
+/** Holds a shown share's text while its card or viewer is mounted. */
+function useHeldText(id: string) {
+  useEffect(() => holdSharedText(id), [id]);
+}
+
 type Viewing = { id: string } | null;
 
 const EXPIRED = "Expired: the agent can share it again";
@@ -82,6 +87,7 @@ function ShareViewer({
   onClose(): void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
+  useHeldText(share.id);
   useEffect(() => {
     close.current?.focus();
     const keydown = (event: KeyboardEvent) => {
@@ -163,6 +169,7 @@ function ShareFile({
   // download, and Retry asks again.
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  useHeldText(share.id);
   // Shown while World served the copy: it stays readable here after the
   // copy expires, without Download (#1983).
   const [shownOnMount] = useState(share.state === "shared");
