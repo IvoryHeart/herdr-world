@@ -127,6 +127,8 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
   /** The open building, and what its Escape closes. */
   let inside: PlayPorts["inside"] = null;
   let toasts: string[] = [];
+  /** How far the camera moved over the things, in pixels. */
+  let scrolled = 0;
   /** Who hears the camera move. */
   const cameraMoved = new Set<() => void>();
   /** How a question's answer ends: at once, or as the test says. */
@@ -160,7 +162,7 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
           generation: one.generation,
         },
         label: one.id,
-        x: index * 100,
+        x: index * 100 - scrolled,
         y: 0,
       })),
     onCamera: (moved) => {
@@ -240,6 +242,7 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
     sent = [];
     calls = [];
     toasts = [];
+    scrolled = 0;
     choosing = false;
     answering = () => {};
     // The page's one asks store takes only newer revisions.
@@ -655,6 +658,93 @@ if (process.env.SPATIAL_PLAY_DOM !== "1") {
       await press(labels()[0]!.toLowerCase());
       expect(labels()).toEqual([]);
       expect(spatialSelection.get()).toHaveLength(1);
+    });
+    describe("more things than letters", () => {
+      const MANY = Array.from({ length: 47 }, (_, index) => `agent-${index}`);
+      const shown = () =>
+        [...host.querySelectorAll<HTMLElement>(".play-letter")].map((one) => ({
+          code: one.textContent!,
+          name: one.getAttribute("aria-label")!.split(": ")[1]!,
+          left: one.style.left,
+        }));
+      const twos = () => shown().filter(({ code }) => code.length === 2);
+      const picked = () => spatialSelection.get().map(({ key }) => key);
+      const said = () => host.querySelector(".play-said")?.textContent;
+      const moveCamera = () =>
+        act(async () => {
+          for (const moved of cameraMoved) moved();
+        });
+      beforeEach(async () => {
+        leaves = MANY.map((name) => leaf(name));
+        await draw();
+      });
+
+      test("every two-letter code picks its own thing", async () => {
+        await press("f");
+        const codes = twos();
+        expect(shown()).toHaveLength(MANY.length);
+        expect(codes.length).toBeGreaterThan(20);
+        await press("f");
+        for (const { code, name } of codes) {
+          await press("f");
+          for (const letter of code) await press(letter.toLowerCase());
+          expect([code, picked()]).toEqual([code, [name]]);
+          expect(shown()).toEqual([]);
+        }
+      });
+      test("the first letter leaves only what it can still mean, itself dimmed", async () => {
+        await press("f");
+        const { code } = twos()[0]!;
+        const meant = twos().filter((one) => one.code[0] === code[0]);
+        await press(code[0]!.toLowerCase());
+        expect(shown()).toEqual(meant);
+        expect(host.querySelectorAll(".play-letter s")).toHaveLength(
+          meant.length,
+        );
+        expect(host.querySelector(".play-letter s")?.textContent).toBe(
+          code[0]!,
+        );
+        expect(picked()).toEqual([]);
+      });
+      test("a camera that moves between the two letters loses neither, and the letters follow", async () => {
+        // The test page has no size of its own to place letters in.
+        host.querySelector(".spatial-play")!.getBoundingClientRect = () =>
+          ({ left: 0, top: 0, width: 5_000, height: 400 }) as DOMRect;
+        await press("f");
+        const { code, name, left } = twos().at(-1)!;
+        await press(code[0]!.toLowerCase());
+        scrolled = 30;
+        await moveCamera();
+        const now = shown().find((one) => one.code === code)!;
+        expect(now.name).toBe(name);
+        expect(now.left).not.toBe(left);
+        await moveCamera();
+        calls = [];
+        await press(code[1]!.toLowerCase());
+        expect(picked()).toEqual([name]);
+        expect(shown()).toEqual([]);
+        // The second letter was never a key of the map.
+        expect(calls).toEqual([]);
+        expect(cameraMoved.size).toBe(0);
+      });
+      test("typed as the capitals they are drawn as, Shift and all", async () => {
+        await press("f");
+        const { code, name } = twos().find(({ code }) => code[0] === "N")!;
+        for (const letter of code)
+          await press(letter, { code: `Key${letter}`, shiftKey: true });
+        expect(picked()).toEqual([name]);
+        expect(calls).toEqual([]);
+      });
+      test("one that ended meanwhile says so", async () => {
+        await press("f");
+        const { code, name } = twos()[0]!;
+        await press(code[0]!.toLowerCase());
+        leaves = leaves.filter(({ id }) => id !== name);
+        await draw();
+        await press(code[1]!.toLowerCase());
+        expect(picked()).toEqual([]);
+        expect(said()).toBe(`Nothing at ${code}: it has ended`);
+      });
     });
     test("typing in a field is never a key of the map", async () => {
       const field = host.querySelector(".elsewhere")!;

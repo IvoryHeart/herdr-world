@@ -290,8 +290,10 @@
   border-radius: 5px;
   transform: translate(-50%, -50%);
 }
-.play-letters [data-off] {
-  opacity: 0.25;
+/* The first of two, typed already. */
+.play-letter s {
+  text-decoration: none;
+  opacity: 0.45;
 }
 
 /* Alt held: every button of the view that has a key says it. */

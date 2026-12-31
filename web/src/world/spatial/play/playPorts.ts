@@ -36,8 +36,8 @@ export type PlayPorts = {
   /** What is in view, read when a key asks. */
   spots(): readonly PlaySpot[];
   /**
-   * Calls `moved` once the camera shows another view than now, however it
-   * moves: what stands over the map at `spots` is no longer there.
+   * Calls `moved` each time the camera shows another view, however it moves:
+   * what stands over the map at `spots` is no longer there.
    */
   onCamera(moved: () => void): () => void;
   /** Brings the camera to a thing; it leaves an open building first. */

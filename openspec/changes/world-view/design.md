@@ -1914,6 +1914,9 @@ and never for a guess: a command line does not prove that a program is a tick.
     run is dimmed there with its reason.
   - F's letters are placed once, so a camera that moves puts them away rather
     than leave them on the wrong things. F itself is no letter: it closes them.
+    Between a code's two letters they stay and follow: a trackpad's last
+    pixel, or Town framing itself anew, must not lose the first and hand the
+    second to the map.
   - A count and its key read one list (`spatial/next.ts` `spatialQueues`),
     on the card at the top left too.
   - Answering in the card sends through Needs you's own path. Enter with no

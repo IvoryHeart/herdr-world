@@ -17,7 +17,7 @@ export type TownPlayStage = {
   all(): void;
   zoom(direction: 1 | -1): void;
   openPlace(key: TownPlaceKey): boolean;
-  /** Calls back once the camera shows another view than now. */
+  /** Calls back each time the camera shows another view. */
   onCamera(moved: () => void): () => void;
   /** What is in view: agents, then rooms and places, in client pixels. */
   spots(): readonly {
@@ -51,7 +51,7 @@ const viewOf = (camera: Camera) =>
     .map(({ x, y }) => `${Math.round(x)},${Math.round(y)}`)
     .join(" ");
 
-/** Who waits for the camera to show another view, told as frames are drawn. */
+/** Who is told of each other view the camera shows, as frames are drawn. */
 export class TownCameraWatch {
   private readonly watching = new Set<{ was: string; moved(): void }>();
 
@@ -64,6 +64,10 @@ export class TownCameraWatch {
   drawn(camera: Camera) {
     if (!this.watching.size) return;
     const view = viewOf(camera);
-    for (const { was, moved } of this.watching) if (view !== was) moved();
+    for (const one of this.watching)
+      if (view !== one.was) {
+        one.was = view;
+        one.moved();
+      }
   }
 }
