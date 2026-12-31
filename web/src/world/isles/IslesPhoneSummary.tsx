@@ -11,6 +11,7 @@ import { TOWN_LENS_NAMES } from "../spatial/lens";
 import { ISLES_LENSES, type IslesLensId } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
 import { spatialQueues } from "../spatial/next";
+import "../town/townOverlay.css";
 import "./islesSummary.css";
 
 /** The tray lists this many of what waits on you; Needs you has the rest. */

@@ -1,18 +1,19 @@
 /* World at a glance (IslesPhoneSummary.tsx), as the prototype: a card with
    World's four counts, across a phone's top or at a desktop's top left, and
    on a phone a tray at the bottom with what needs you; the phone's camera
-   rail stands between them. */
+   rail stands between them. Light glass, or in the dark theme Town's
+   (town/townOverlay.css sets the tokens these fall back from). */
 .isles-phone-card,
 .isles-phone-tray {
   position: absolute;
   left: 12px;
   right: 12px;
   z-index: 3;
-  color: #1f2a33;
-  background: rgb(226 236 243 / 0.92);
-  border: 1px solid rgb(255 255 255 / 0.7);
+  color: var(--town-glass-text, #1f2a33);
+  background: var(--town-glass, rgb(226 236 243 / 0.92));
+  border: 1px solid var(--town-glass-line, rgb(255 255 255 / 0.7));
   border-radius: 18px;
-  box-shadow: 0 8px 24px rgb(9 30 48 / 0.25);
+  box-shadow: var(--town-glass-shadow, 0 8px 24px rgb(9 30 48 / 0.25));
   pointer-events: auto;
 }
 
@@ -46,7 +47,7 @@
   place-items: center;
   margin-left: auto;
   padding: 0;
-  color: #5a6772;
+  color: var(--town-glass-muted, #5a6772);
   background: transparent;
   border: 0;
   border-radius: 8px;
@@ -69,7 +70,7 @@
 }
 
 .isles-phone-card-fold:is(:hover, :focus-visible) {
-  background: rgb(255 255 255 / 0.55);
+  background: var(--town-glass-fill-hover, rgb(255 255 255 / 0.55));
 }
 
 /* A desktop's card stands in Town's board slot (left 16px, 236px wide),
@@ -95,14 +96,14 @@
   gap: 3px;
   margin-top: 6px;
   padding: 2px;
-  background: rgb(255 255 255 / 0.45);
+  background: var(--town-glass-fill, rgb(255 255 255 / 0.45));
   border-radius: 10px;
 }
 
 .isles-phone-card-lenses button {
   flex: 1 1 auto;
   padding: 4px 4px;
-  color: #3b4752;
+  color: var(--town-glass-muted, #3b4752);
   font: inherit;
   font-size: 10.5px;
   white-space: nowrap;
@@ -113,13 +114,13 @@
 }
 
 .isles-phone-card-lenses button:is(:hover, :focus-visible) {
-  background: rgb(255 255 255 / 0.6);
+  background: var(--town-glass-fill, rgb(255 255 255 / 0.6));
 }
 
 .isles-phone-card-lenses button[aria-checked="true"] {
-  color: #10324a;
+  color: var(--town-glass-text, #10324a);
   font-weight: 600;
-  background: #fff;
+  background: var(--town-glass-fill-hover, #fff);
   box-shadow: 0 1px 2px rgb(9 30 48 / 0.18);
 }
 
@@ -153,7 +154,7 @@
 }
 
 .isles-phone-card header span {
-  color: #5a6772;
+  color: var(--town-glass-muted, #5a6772);
   font-size: 12px;
 }
 
@@ -170,7 +171,7 @@
   display: flex;
   flex-direction: column;
   padding: 6px 8px;
-  background: rgb(255 255 255 / 0.55);
+  background: var(--town-glass-fill, rgb(255 255 255 / 0.55));
   border-radius: 10px;
 }
 
@@ -183,7 +184,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #5a6772;
+  color: var(--town-glass-muted, #5a6772);
   font-size: 11px;
 }
 
@@ -205,8 +206,12 @@
   background: rgb(255 226 176 / 0.7);
 }
 
+:root[data-theme="dark"] .isles-phone-card li[data-tile="needs"] {
+  background: rgb(255 181 71 / 0.16);
+}
+
 .isles-phone-card li[data-tile="needs"] b {
-  color: #c97a10;
+  color: var(--town-attention, #c97a10);
 }
 
 .isles-phone-card li[data-tile="review"] {
@@ -249,7 +254,7 @@
   flex: none;
   gap: 2px;
   padding: 3px;
-  background: rgb(23 32 42 / 0.06);
+  background: var(--town-glass-fill, rgb(23 32 42 / 0.06));
   border-radius: 11px;
 }
 
@@ -257,7 +262,7 @@
   min-width: 44px;
   min-height: 36px;
   padding: 0 9px;
-  color: #4a5462;
+  color: var(--town-glass-muted, #4a5462);
   background: none;
   border: 0;
   border-radius: 8px;
@@ -266,15 +271,15 @@
 }
 
 .isles-phone-tray-filter button[aria-pressed="true"] {
-  color: #17202a;
-  background: rgb(252 251 249 / 0.96);
+  color: var(--town-glass-text, #17202a);
+  background: var(--town-glass-fill-hover, rgb(252 251 249 / 0.96));
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.1);
 }
 
 .isles-phone-tray-empty {
   margin: 0;
   padding: 10px;
-  color: #7a8491;
+  color: var(--town-glass-muted, #7a8491);
   font-size: 13px;
   font-weight: 600;
   text-align: center;
@@ -290,7 +295,7 @@
 }
 
 .isles-phone-tray-head span {
-  color: #5a6772;
+  color: var(--town-glass-muted, #5a6772);
   font-size: 12px;
 }
 
@@ -310,7 +315,7 @@
   gap: 8px;
   padding: 4px 10px;
   color: inherit;
-  background: rgb(255 255 255 / 0.7);
+  background: var(--town-glass-fill, rgb(255 255 255 / 0.7));
   border: 0;
   border-radius: 12px;
   text-align: left;
@@ -338,7 +343,7 @@
 
 .isles-phone-tray li small {
   flex: none;
-  color: #5a6772;
+  color: var(--town-glass-muted, #5a6772);
   font-size: 12px;
 }
 
