@@ -57,7 +57,7 @@ In Town and the World view, one key finds the next agent that needs you and anot
 2. Press F, then type the letter on a thing to select it; F again puts the letters away.
 3. Press ? for the list of all keys.
 
-Where: On a computer, anywhere on the map; hold Alt to see the keys on the buttons. Since 0.4.0.
+Where: Town or the World view on a computer, at the bottom while nothing is selected. Since 0.4.0.
 
 <a id="town-daylight"></a>
 

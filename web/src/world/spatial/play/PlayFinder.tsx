@@ -34,7 +34,11 @@ export function PlayFinder({
     return key ? <kbd aria-hidden="true">{key}</kbd> : null;
   };
   return (
-    <section className="play-card play-finder" aria-label="Find">
+    <section
+      className="play-card play-finder"
+      aria-label="Find"
+      data-help="town.keys"
+    >
       <div className="play-card-grid" role="group" aria-label="Find">
         {FINDS.map(({ queue, label, id }) => {
           const count = queues[queue].length;

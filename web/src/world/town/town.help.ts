@@ -32,8 +32,8 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     ],
     place: "town",
     where:
-      "On a computer, anywhere on the map; hold Alt to see the keys on the buttons",
-    control: "town.zoom",
+      "Town or the World view on a computer, at the bottom while nothing is selected",
+    control: "town.keys",
     since: "0.4.0",
     picture: { scene: "town", sizes: ["desktop"] },
   },
