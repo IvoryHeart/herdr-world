@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import {
   DOCUMENT_PATH_LIMIT,
+  documentFolderAllowed,
   documentPath,
   documentPlace,
+  documentRelativePath,
 } from "./worldDocument";
 
 test("a document path is absolute, with dots resolved and one separator", () => {
@@ -87,4 +89,40 @@ test("the caller's room is chosen first, then a room, then an agent's room", () 
       "w9",
     )?.workspace_id,
   ).toBe("w9");
+});
+
+test("a host read takes only a folder World shows for that room", () => {
+  expect(documentFolderAllowed("/example/harbour", "w1", rooms, agents)).toBe(
+    true,
+  );
+  expect(
+    documentFolderAllowed("/srv/example/scratch/", "w3", rooms, agents),
+  ).toBe(true);
+  expect(documentFolderAllowed("c:/work/lighthouse", "w4", rooms, agents)).toBe(
+    true,
+  );
+  for (const [folder, room] of [
+    ["/example/harbour", "w2"],
+    ["/example", "w1"],
+    ["/example/harbour/sub", "w1"],
+    ["/home/example", "w3"],
+    ["/", "w3"],
+    ["relative", "w1"],
+  ] as const)
+    expect(documentFolderAllowed(folder, room, rooms, agents)).toBe(false);
+});
+
+test("a document is read relative to the folder that allows it", () => {
+  expect(
+    documentRelativePath("/example/harbour/docs/plan.md", "/example/harbour"),
+  ).toBe("docs/plan.md");
+  expect(
+    documentRelativePath("C:/Work/Lighthouse/a.md", "c:\\Work\\Lighthouse"),
+  ).toBe("a.md");
+  expect(
+    documentRelativePath("/example/other/plan.md", "/example/harbour"),
+  ).toBeNull();
+  expect(
+    documentRelativePath("/example/harbour", "/example/harbour"),
+  ).toBeNull();
 });

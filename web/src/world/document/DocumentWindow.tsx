@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { lazyWithReload } from "../../lazyWithReload";
-import type { WorldDocumentTarget } from "../worldOpen";
+import type { PlacedWorldDocument } from "../worldOpen";
 import { WORLD_DOCUMENT_OPEN_EVENT } from "./documentEvents";
 
 // The reader loads when a document first opens, not with the view.
@@ -16,11 +16,11 @@ const DocumentBody = lazyWithReload("world-document", () =>
  * newest opened replacing the one shown.
  */
 export function DocumentWindow() {
-  const [target, setTarget] = useState<WorldDocumentTarget | null>(null);
+  const [target, setTarget] = useState<PlacedWorldDocument | null>(null);
   const [request, setRequest] = useState(0);
   useEffect(() => {
     const onOpen = (event: Event) => {
-      setTarget((event as CustomEvent<WorldDocumentTarget>).detail);
+      setTarget((event as CustomEvent<PlacedWorldDocument>).detail);
       setRequest((value) => value + 1);
     };
     window.addEventListener(WORLD_DOCUMENT_OPEN_EVENT, onOpen);

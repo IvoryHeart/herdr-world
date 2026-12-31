@@ -1,4 +1,4 @@
-import type { WorldDocumentTarget } from "../worldOpen";
+import type { PlacedWorldDocument } from "../worldOpen";
 
 /**
  * `herdr-world open doc` (#1975): the page's request to show a document,
@@ -6,7 +6,7 @@ import type { WorldDocumentTarget } from "../worldOpen";
  */
 export const WORLD_DOCUMENT_OPEN_EVENT = "herdr-world:document-open";
 
-export function requestWorldDocument(target: WorldDocumentTarget) {
+export function requestWorldDocument(target: PlacedWorldDocument) {
   window.dispatchEvent(
     new CustomEvent(WORLD_DOCUMENT_OPEN_EVENT, { detail: target }),
   );

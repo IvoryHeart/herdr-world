@@ -47,23 +47,27 @@ export type WorldOpenDeps = {
   /** Calls back whenever what the Library knows may have changed. */
   onLibraryChange(listener: () => void): () => void;
   /** Open a document's window (#1975), already checked against World. */
-  openDocument(target: WorldDocumentTarget): void;
+  openDocument(target: PlacedWorldDocument): void;
   notify(kind: "info" | "error", message: string, detail: string): void;
 };
 
 export type WorldDocumentTarget = Extract<WorldOpenTarget, { kind: "doc" }>;
+/** A document target placed in this page's World, with the folder allowing it. */
+export type PlacedWorldDocument = WorldDocumentTarget & { folder: string };
 
 /**
  * A document target checked against this page's World: its host's current
  * generation and a room there whose folder, or an agent's working folder,
  * holds it (shared/worldDocument.ts). A link made by hand, or for a folder
  * no room or agent works in any more, is refused here as on the service.
+ * The window then reads it relative to that folder, and the host read
+ * refuses a real path (symlinks followed) outside it.
  * @internal Exported for its unit tests.
  */
 export function placeWorldDocument(
   target: WorldDocumentTarget,
   world: Pick<WorldObject, "leaves" | "spaces">,
-): WorldDocumentTarget | string {
+): PlacedWorldDocument | string {
   const host = <T extends { connectionId: string; stale: boolean }>(
     nodes: readonly T[],
   ) =>
@@ -87,6 +91,7 @@ export function placeWorldDocument(
     generation,
     workspace_id: place.workspace_id,
     path: place.path,
+    folder: place.folder,
   };
 }
 

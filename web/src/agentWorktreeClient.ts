@@ -74,9 +74,14 @@ export function agentWorktreeClient(
 }
 
 export function agentWorktreeHttpEndpoint(
-  client: Pick<ConnectionClient, "agentWorktree">,
+  client: Pick<ConnectionClient, "agentWorktree" | "documentFolder">,
   endpoint: string,
 ) {
+  if (client.documentFolder !== undefined) {
+    const url = new URL(endpoint, "https://world.example.invalid");
+    url.searchParams.set("document_folder", client.documentFolder);
+    return `${url.pathname}${url.search}`;
+  }
   if (client.agentWorktree === undefined) return endpoint;
   if (!client.agentWorktree)
     throw new Error(

@@ -292,13 +292,14 @@ const roomFolder = String((room.workspace as { cwd?: unknown }).cwd);
 
 test("a document in a room's folder opens in its window, over Town from Spaces", async () => {
   const target = docTarget(`${roomFolder}/notes/plan.md`);
+  const placed = { ...target, folder: roomFolder };
   const town = page("town");
   expect(await openWorldTarget(target, town.deps)).toBe(true);
-  expect(town.calls).toEqual([`doc ${JSON.stringify(target)}`]);
+  expect(town.calls).toEqual([`doc ${JSON.stringify(placed)}`]);
   expect(town.closed).toEqual(["settings closed"]);
   const spaces = page("spaces");
   expect(await openWorldTarget(target, spaces.deps)).toBe(true);
-  expect(spaces.calls).toEqual(["view town", `doc ${JSON.stringify(target)}`]);
+  expect(spaces.calls).toEqual(["view town", `doc ${JSON.stringify(placed)}`]);
   expect(worldOpenReady(target, town.deps)).toBe(true);
   expect(
     worldOpenReady(target, {
@@ -331,6 +332,7 @@ test("a document link follows its host's current generation and room", () => {
     generation: room.generation,
     workspace_id: room.nativeId,
     path: `${roomFolder}/plan.md`,
+    folder: roomFolder,
   });
   expect(
     placeWorldDocument(docTarget(`${roomFolder}/plan.md`), {

@@ -12,7 +12,7 @@
 
 ### Requirement: Open shows only documents from folders World shows
 
-World SHALL show a document only from inside a room's folder or an agent's working folder on that host, as the World snapshot publishes them, and never from a disk's root or a home folder. The service SHALL refuse any other path with a message naming the allowed folders (exit 3), and a page SHALL refuse a link to one.
+World SHALL show a document only from inside a room's folder or an agent's working folder on that host, as the World snapshot publishes them, and never from a disk's root or a home folder. The service SHALL refuse any other path with a message naming the allowed folders (exit 3), and a page SHALL refuse a link to one. The host read SHALL check the folder again and SHALL refuse a document whose real path, symbolic links followed, is outside that folder.
 
 #### Scenario: A file outside World's folders is refused
 
@@ -20,9 +20,14 @@ World SHALL show a document only from inside a room's folder or an agent's worki
 - **THEN** the command exits 3 with a message naming the folders World shows, and no page changes
 - **AND** a hand-made link to that path opens nothing and says why
 
+#### Scenario: A symbolic link out of the folder is refused
+
+- **WHEN** a room's project folder holds `report.txt`, a symbolic link to a file outside every folder World shows, and an agent opens it
+- **THEN** the document window shows that World refused to read it, and nothing of the outside file
+
 ### Requirement: A document opens in a window that follows the file
 
-The page SHALL show the document in a window beside Town, Board or Desk, full screen on a phone. It SHALL render Markdown with its pictures, HTML, images and PDF, and other text as it is, and SHALL show the new version when the file changes while the window is open.
+The page SHALL show the document in a window beside Town, Board or Desk, full screen on a phone. It SHALL render Markdown with its pictures, HTML, images and PDF, and other text as it is, from an agent's working folder as from a room's folder, and SHALL show the new version when the file changes while the window is open.
 
 #### Scenario: The document follows the file
 

@@ -2,6 +2,8 @@ import type { AgentWorktreeTarget } from "../../shared/agentWorktree";
 
 export interface ConnectionClient {
   readonly agentWorktree?: AgentWorktreeTarget | null;
+  /** A document's folder (#1975): its files are read only inside it. */
+  readonly documentFolder?: string;
   readonly connectionId: string;
   readonly generation: number;
   readonly serverRuntimeGeneration: number | null;

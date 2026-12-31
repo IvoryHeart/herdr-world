@@ -4,9 +4,11 @@
  * shows there: a room's folder (the project folder it opens) or an agent's
  * working folder, as World publishes them in its snapshot. A disk's root and
  * a home folder are never such a folder, so a shell sitting in one opens
- * nothing. The check is on the path's words (".." resolved), on the service
- * when `open` resolves it and again in the browser when a link opens it, so
- * a hand-made link cannot name anything else. World only reads the file.
+ * nothing. The path's words (".." resolved) are checked on the service when
+ * `open` resolves it and again in the browser when a link opens it; the
+ * host read then checks the folder again and refuses a real path (symlinks
+ * followed) outside it, so neither a hand-made link nor a symlink reaches
+ * anything else. World only reads the file.
  */
 
 /** A room as the check reads it: its runtime ID and folder. */
@@ -73,22 +75,12 @@ function folder(path: unknown) {
 const inside = (path: { key: string }, parent: { key: string }) =>
   path.key.startsWith(`${parent.key}/`);
 
-/**
- * The room a document on this host is read through, and the folder that
- * allows it; null when the path is in none of the host's rooms' folders or
- * its agents' working folders. The caller's own room is chosen first, then
- * a room whose folder holds the document (so its links and pictures resolve
- * from there), then the room of an agent whose working folder holds it.
- */
-export function documentPlace(
-  path: string,
+/** Each folder documents may come from on a host, with the room it belongs to. */
+function documentFolders(
   rooms: readonly DocumentRoom[],
   agents: readonly DocumentAgent[],
-  prefer?: string,
-): { path: string; workspace_id: string; folder: string } | null {
-  const target = documentPath(path);
-  if (!target) return null;
-  const candidates = [
+) {
+  return [
     ...rooms.map((room) => ({
       workspace: text(room.workspace_id),
       folders: [folder(room.cwd)],
@@ -102,18 +94,74 @@ export function documentPlace(
   ].flatMap(({ workspace, folders, room }) =>
     workspace
       ? folders.flatMap((one) =>
-          one && inside(target, one)
-            ? [{ workspace, folder: one.path, room }]
-            : [],
+          one ? [{ workspace, folder: one, room }] : [],
         )
       : [],
+  );
+}
+
+/**
+ * The room a document on this host is read through, and the folder that
+ * allows it; null when the path is in none of the host's rooms' folders or
+ * its agents' working folders. The caller's own room is chosen first, then
+ * a room whose folder holds the document (so its links and pictures resolve
+ * from there), then the room of an agent whose working folder holds it.
+ * The page then reads the document relative to that folder, and the host
+ * read refuses it unless its real path, symlinks followed, is still inside
+ * the folder (documentFolderAllowed and `document_folder` on `file.*`).
+ */
+export function documentPlace(
+  path: string,
+  rooms: readonly DocumentRoom[],
+  agents: readonly DocumentAgent[],
+  prefer?: string,
+): { path: string; workspace_id: string; folder: string } | null {
+  const target = documentPath(path);
+  if (!target) return null;
+  const candidates = documentFolders(rooms, agents).filter((one) =>
+    inside(target, one.folder),
   );
   const order = (one: { workspace: string; room: boolean }) =>
     (one.workspace === prefer ? 0 : 2) + (one.room ? 0 : 1);
   const best = candidates.sort((a, b) => order(a) - order(b))[0];
   return best
-    ? { path: target.path, workspace_id: best.workspace, folder: best.folder }
+    ? {
+        path: target.path,
+        workspace_id: best.workspace,
+        folder: best.folder.path,
+      }
     : null;
+}
+
+/**
+ * Whether a host read may use this folder as a document's root: it is the
+ * room's own folder or one of its agents' working folders, as the host
+ * reports them now (never a disk root or home folder).
+ */
+export function documentFolderAllowed(
+  candidate: string,
+  workspaceId: string,
+  rooms: readonly DocumentRoom[],
+  agents: readonly DocumentAgent[],
+) {
+  const wanted = documentPath(candidate);
+  return (
+    !!wanted &&
+    documentFolders(rooms, agents).some(
+      (one) => one.workspace === workspaceId && one.folder.key === wanted.key,
+    )
+  );
+}
+
+/**
+ * A document's path relative to the folder that allows it, as the page
+ * sends it to the host read; null when it is not inside that folder.
+ */
+export function documentRelativePath(path: string, parent: string) {
+  const target = documentPath(path);
+  const root = documentPath(parent);
+  if (!target || !root || !inside(target, root)) return null;
+  return target.path.slice(root.path.length).replace(/^\/+/, "");
 }
 
 /** The refusal when a path is in no folder World shows. */
