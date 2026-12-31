@@ -1,4 +1,8 @@
-import { harnessSupports } from "../../../shared/hostHarnesses";
+import {
+  harnessInstalled,
+  type HostHarness,
+  type WorldHostHarnesses,
+} from "../../../shared/hostHarnesses";
 import { copyTextWithFeedback } from "../copyText";
 import {
   harnessLabel,
@@ -9,8 +13,11 @@ import {
 /** Evidence describes the last check, not profile configuration or enablement. */
 export function HarnessReadinessSummary({
   catalog,
+  host = null,
 }: {
   catalog: LauncherCatalog;
+  /** The host's harnesses as World publishes them (`harnesses` in world.snapshot). */
+  host?: WorldHostHarnesses | null;
 }) {
   // Every harness World lists for the host; the ones it found missing fold
   // into one line, as the University's lists do.
@@ -18,7 +25,14 @@ export function HarnessReadinessSummary({
     (ready) => ready.installed === false,
   );
   if (missing.length && missing.length === catalog.readiness.length)
-    return <FirstAgentStep kinds={missing.map((ready) => ready.kind)} />;
+    return (
+      <FirstAgentStep
+        kinds={missing.map((ready) => ready.kind)}
+        published={(host?.harnesses ?? []).filter(
+          (row) => !harnessInstalled(row.state),
+        )}
+      />
+    );
   return (
     <div className="agent-launcher-note" aria-label="Harness readiness">
       <p>
@@ -59,12 +73,26 @@ export function HarnessReadinessSummary({
 
 /**
  * No harness World lists for this host is installed there: one step to the
- * first agent. Every harness World supports, in its order, with how to
- * install it from World's harness registry (the install line World
- * publishes): a command to copy, its page, or its own documentation. World
- * never installs.
+ * first agent. Every harness the host's published row lists as not
+ * installed (`harnesses` in world.snapshot, the University's same list), in
+ * its order, with the install line World publishes for it there: a command
+ * to copy, its page, or its own documentation. Until World has read the
+ * host's harnesses, the launcher's kinds are named with no install line.
+ * World never installs.
  */
-function FirstAgentStep({ kinds }: { kinds: string[] }) {
+function FirstAgentStep({
+  kinds,
+  published,
+}: {
+  kinds: string[];
+  published: readonly HostHarness[];
+}) {
+  const entries = published.length
+    ? published.map((row) => ({
+        harness: row.harness,
+        install: row.supports.install,
+      }))
+    : kinds.map((harness) => ({ harness, install: null }));
   return (
     <div
       className="agent-launcher-note agent-launcher-first"
@@ -77,17 +105,19 @@ function FirstAgentStep({ kinds }: { kinds: string[] }) {
         <li>
           Install one of the agent tools World supports:
           <ul>
-            {kinds.map((kind) => {
-              const { command, url } = harnessSupports(kind).install;
+            {entries.map(({ harness, install }) => {
+              const name = harnessLabel(harness);
+              const command = install?.command;
+              const url = install?.url;
               return (
-                <li key={kind} data-harness={kind}>
-                  <b>{harnessLabel(kind)}</b>{" "}
+                <li key={harness} data-harness={harness}>
+                  <b>{name}</b>{" "}
                   {command ? (
                     <>
                       <code>{command}</code>{" "}
                       <button
                         type="button"
-                        aria-label={`Copy ${harnessLabel(kind)}'s install command`}
+                        aria-label={`Copy ${name}'s install command`}
                         onClick={() => void copyTextWithFeedback(command)}
                       >
                         Copy
