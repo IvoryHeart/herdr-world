@@ -93,7 +93,7 @@ export type WarehouseLabel = {
 };
 
 /** How one storey on show fits: crates a lane shows, and its lanes in order. */
-export type WarehouseStoreyFit = {
+type WarehouseStoreyFit = {
   room: number;
   lanes: readonly { bay: PullRequestBay; more: boolean; head: boolean }[];
 };
@@ -106,6 +106,8 @@ export type WarehouseFit = {
   dayRows: number;
   /** Heads over the bays once along the floor's top (a desktop). */
   heads: boolean;
+  /** The merged days stand on the same floor: no way up or down to say. */
+  oneFloor?: boolean;
   /** The storeys on show, `counts[storey][bay]` in the floor's bay order. */
   storeys(counts: readonly (readonly number[])[]): WarehouseStoreyFit[];
 };
@@ -235,8 +237,10 @@ export function useWarehouseInPlace({
       if (docked) driver.showCard(DOCK);
     }
     // Up to the merged days, the docked pull request stays open beside
-    // them, as the prototype keeps its card.
-    if (level === 2 && was === 1 && docked) driver.showCard(DOCK);
+    // them, as the prototype keeps its card. A phone's card would lie over
+    // the days of a yard on the same floor: it stays closed there.
+    if (level === 2 && was === 1 && docked && !(phone && fit.oneFloor))
+      driver.showCard(DOCK);
   }, [driver, level, docked]);
 
   const page = (key: string) => pages[key] ?? 0;
@@ -469,12 +473,12 @@ export function useWarehouseInPlace({
         ...pager,
         {
           id: "up",
-          label: `${windowName}: ${mergedCount}. Go up`,
+          label: `${windowName}: ${mergedCount}. ${fit.oneFloor ? "Show them" : "Go up"}`,
           spot: { at: "up" },
           look: "up",
           content: (
             <span className="town-warehouse-in town-warehouse-in-up">
-              {windowName}: {mergedCount} ↑
+              {windowName}: {mergedCount} {fit.oneFloor ? "›" : "↑"}
             </span>
           ),
           up: { target: null },
@@ -485,6 +489,8 @@ export function useWarehouseInPlace({
 
     const level2 = (): WarehouseControl[] => {
       const controls: WarehouseControl[] = [];
+      // A phone's week side by side: the title under it says merged.
+      const narrow = phone && fit.oneFloor;
       days.forEach((entry, index) => {
         controls.push({
           id: `day:${entry.day}`,
@@ -492,9 +498,15 @@ export function useWarehouseInPlace({
           spot: { at: "day", index },
           look: firstDay + index === openIndex ? "day-open" : "day",
           content: (
-            <span className="town-warehouse-in town-warehouse-in-day">
+            <span
+              className="town-warehouse-in town-warehouse-in-day"
+              data-narrow={narrow || undefined}
+            >
               <b>{(phone ? SHORT_DAY : DAY).format(entry.day)}</b>
-              <span>{entry.items.length} merged</span>
+              <span>
+                {entry.items.length}
+                {narrow ? "" : " merged"}
+              </span>
             </span>
           ),
           run: () => {
@@ -564,12 +576,14 @@ export function useWarehouseInPlace({
       }
       controls.push({
         id: "down",
-        label: "Down to the loading floor",
+        label: fit.oneFloor
+          ? "Back to the loading floor"
+          : "Down to the loading floor",
         spot: { at: "down" },
         look: "up",
         content: (
           <span className="town-warehouse-in town-warehouse-in-up">
-            Loading floor ↓
+            {fit.oneFloor ? "‹ Loading floor" : "Loading floor ↓"}
           </span>
         ),
         run: () => driver?.stepTo(1),

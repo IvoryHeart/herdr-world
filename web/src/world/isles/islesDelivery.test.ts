@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { MeshBasicMaterial } from "three";
+import { type Mesh, MeshBasicMaterial } from "three";
 import type { PullRequestBay } from "../../../../shared/worldSources";
 import type {
   TownWarehouse,
@@ -294,4 +294,37 @@ test("a walked pier stands alone: its neighbours, their boats and lamps go until
   expect(vertices()).toBe(alone.vertices);
   stage.walk(null);
   expect({ vertices: vertices(), lamps: lamps() }).toEqual(all);
+});
+
+test("an open Warehouse hides the whole yard, its lanes with its trucks, and the harbour stays", () => {
+  const stage = delivery();
+  const open = drawing([parcel(100, "waiting")]);
+  const vertices = () => {
+    const mesh = stage.group.children.find(
+      (one) => one.name === "isles-delivery",
+    ) as Mesh;
+    return mesh.geometry.getAttribute("position").count;
+  };
+  stage.set({ ...open, yard: { ...open.yard, lanes: [] } }, 0, false);
+  const harbour = vertices();
+  stage.set(open, 0, false);
+  stage.frame(0, 0, true);
+  const all = vertices();
+  expect(harbour).toBeGreaterThan(0);
+  expect(all).toBeGreaterThan(harbour);
+  const trucks = stage.group.getObjectByName("isles-trucks")!;
+  expect(trucks.visible).toBe(true);
+  stage.showTrucks(false);
+  stage.frame(1, 0, true);
+  expect(vertices()).toBe(harbour);
+  expect(trucks.visible).toBe(false);
+  // A pull request that moves while it is open brings nothing back.
+  stage.set(drawing([parcel(100, "ready")]), 2, false);
+  stage.frame(3, 0, true);
+  expect(vertices()).toBe(harbour);
+  expect(trucks.visible).toBe(false);
+  stage.showTrucks(true);
+  stage.frame(4, 0, true);
+  expect(vertices()).toBe(all);
+  expect(trucks.visible).toBe(true);
 });

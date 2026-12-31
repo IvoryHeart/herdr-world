@@ -185,6 +185,36 @@ export class IslesCampusBuilder {
     );
   }
 
+  /**
+   * A walk before each row of a campus's zones with a path to every gate,
+   * joined to the campus's own; through the middle where nothing stands.
+   */
+  walks({
+    zones,
+    d,
+  }: {
+    zones: readonly { x: number; z: number; w: number; d: number }[];
+    d: number;
+  }) {
+    const fronts = new Map<number, { x: number; w: number }[]>();
+    for (const zone of zones) {
+      const front = Math.round((zone.z + zone.d / 2) * 100) / 100;
+      fronts.set(front, [...(fronts.get(front) ?? []), zone]);
+    }
+    const walks = [...fronts].sort(([a], [b]) => a - b);
+    walks.forEach(([front, row], n) => {
+      const walk = front + 0.65;
+      const next = walks[n + 1];
+      const left = Math.min(0, ...row.map((zone) => zone.x - zone.w / 2));
+      const right = Math.max(0, ...row.map((zone) => zone.x + zone.w / 2));
+      this.path(left, walk, right, walk, 0.8);
+      for (const zone of row) this.path(zone.x, walk - 0.4, zone.x, front);
+      if (!next) this.path(0, walk, 0, d / 2);
+      else if (!next[1].some((zone) => Math.abs(zone.x) < zone.w / 2 + 0.6))
+        this.path(0, walk, 0, next[0] + 0.65);
+    });
+  }
+
   tree(x: number, z: number, n: number) {
     const size = 0.3 + (n % 3) * 0.05;
     this.standing(x, z, () => {
@@ -284,6 +314,28 @@ export function islesCampusSpot({ base, grown }: RoomOpening) {
     x: base.x + x * Math.min(1, base.w / grown.w),
     z: base.z + z * Math.min(1, base.d / grown.d),
   });
+}
+
+/** A campus's opening from `building`, and plates that stand on it. */
+export function islesCampusPlates(
+  building: Pick<RoomOpening, "key" | "island" | "base">,
+  plan: { w: number; d: number },
+) {
+  const opening: RoomOpening = {
+    ...building,
+    grown: { w: plan.w, d: plan.d },
+    open: 1,
+  };
+  const spot = islesCampusSpot(opening);
+  /** A plate at (x, z) on the campus, `y` over its floors, facing the camera. */
+  const plate = (x: number, y: number, z: number, w: number, h: number) => ({
+    ...spot(x, z),
+    y: ISLES_GROUND + FLOOR + y,
+    w,
+    h,
+    facing: true as const,
+  });
+  return { opening, plate };
 }
 
 /** A campus's floors stand this high over the island's ground. */

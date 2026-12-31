@@ -401,6 +401,10 @@ export class IslesStage extends IslesStageCamera {
   makeRoom(openings: readonly RoomOpening[], settled = openings) {
     if (this.disposed || !this.room.move(openings, settled)) return;
     this.islandMeshes.makeRoom(this.room.openings);
+    // An open Warehouse shows its own trucks, on its floor.
+    this.delivery.showTrucks(
+      !this.room.openings.some(({ key }) => key === "warehouse"),
+    );
     this.makeRules();
     this.asked();
     this.wake();
@@ -570,7 +574,6 @@ export class IslesStage extends IslesStageCamera {
   setPlace(drawing: IslesInPlaceDrawing | null) {
     const changed = this.place.set(drawing);
     this.placeOpen = this.place.key !== null;
-    this.delivery.showTrucks(this.place.key !== "warehouse");
     this.delivery.walk(drawing?.pier ?? null);
     if (changed) this.refresh();
     this.request("state");

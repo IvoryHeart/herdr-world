@@ -3,10 +3,6 @@
 .isles-in-place-label[data-look="obs-at-once"] {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-}
-
-:root[data-layout="mobile"] .isles-in-place-label[data-look="obs-at-once"] {
   justify-content: center;
 }
 

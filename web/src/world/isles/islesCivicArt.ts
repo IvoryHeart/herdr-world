@@ -79,7 +79,7 @@ const GLYPHS: Record<string, readonly string[]> = {
 };
 
 /** `text` in block letters of `cell` units, centred on (x, y), facing +z at z. */
-export function letters(
+function letters(
   k: IslesKit,
   text: string,
   cell: number,
@@ -392,7 +392,7 @@ function university(k: IslesKit, part: IslesCivicPart) {
  * `r` with a brown rim and a red envelope drawn on it, facing +z at `y`,
  * `z` in `parent`. The Post office's gable and its inside wall carry it.
  */
-export function envelopeClock(
+function envelopeClock(
   k: IslesKit,
   y: number,
   z: number,

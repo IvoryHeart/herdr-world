@@ -5,13 +5,21 @@ import {
   type IslesObservatoryFacts,
   islesObservatoryPlace,
 } from "./islesObservatory";
+import {
+  campusBuilding,
+  onCampus,
+  onScreen,
+  overlapping,
+} from "./islesCampus.fixture";
 import type { TownDomeGauge } from "../places/observatory/model";
 import type { IslesInPlaceControl } from "./islesPlaceController";
 import { islesSkyline, islesSkylineBoard } from "./islesSkyline";
+import { observatoryCampus } from "../spatial/civicCampus";
 import { townLookFor } from "../spatial/look";
 
 type Rect = IslesInPlaceControl["rect"];
 
+const BUILDING = campusBuilding("observatory");
 const HOUR = 3_600_000;
 const until = Date.UTC(2026, 0, 8, 12);
 const work = (building: number, checking: number, other: number) => ({
@@ -57,14 +65,10 @@ const place = (
   chosen: string | null = null,
   chose: string[] = [],
 ) =>
-  islesObservatoryPlace(
-    facts(atOnce),
-    { x: 0, y: 0, z: 0 },
-    { w: 4, h: 3, d: 4 },
-    0,
-    phone,
-    { chosen, choose: (harness) => chose.push(harness) },
-  );
+  islesObservatoryPlace(facts(atOnce), BUILDING, phone, {
+    chosen,
+    choose: (harness) => chose.push(harness),
+  });
 
 describe("the sky chart's skyline", () => {
   test("stacks one bar per hour of the last 24, oldest first, by work", () => {
@@ -103,8 +107,8 @@ describe("the sky chart's skyline", () => {
       "at most 5",
     );
     // The drawing changes with the choice, so the bars are drawn again.
-    expect(place(false, "beta").drawing.facts).not.toBe(
-      place(false, "alpha").drawing.facts,
+    expect(place(false, "beta").campus.facts).not.toBe(
+      place(false, "alpha").campus.facts,
     );
   });
 
@@ -115,13 +119,7 @@ describe("the sky chart's skyline", () => {
     expect(labels).toEqual(
       expect.arrayContaining(["at-once", "hour:day", "hour:half", "hour:now"]),
     );
-    const none = islesObservatoryPlace(
-      facts(null),
-      { x: 0, y: 0, z: 0 },
-      { w: 4, h: 3, d: 4 },
-      0,
-      false,
-    );
+    const none = islesObservatoryPlace(facts(null), BUILDING, false);
     expect(
       none.controls(2, null).some((c) => c.id.startsWith("at-once:")),
     ).toBe(false);
@@ -130,24 +128,12 @@ describe("the sky chart's skyline", () => {
 
   for (const phone of [false, true])
     test(`no two of the sky chart's controls overlap (${phone ? "phone" : "desktop"})`, () => {
-      const controls = place(phone).controls(2, null);
-      const box = (c: (typeof controls)[number]) => ({
-        x0: c.rect.x - c.rect.w / 2,
-        x1: c.rect.x + c.rect.w / 2,
-        y0: c.rect.y - c.rect.h / 2,
-        y1: c.rect.y + c.rect.h / 2,
-      });
-      for (const [i, a] of controls.entries())
-        for (const b of controls.slice(i + 1)) {
-          const p = box(a);
-          const q = box(b);
-          const apart =
-            p.x1 <= q.x0 || q.x1 <= p.x0 || p.y1 <= q.y0 || q.y1 <= p.y0;
-          expect({ pair: [a.id, b.id], apart }).toEqual({
-            pair: [a.id, b.id],
-            apart: true,
-          });
-        }
+      const open = place(phone);
+      const controls = open.controls(2, null);
+      expect(controls.length).toBeGreaterThan(8);
+      expect(overlapping(open, 2, phone, { backs: ["stars-board"] })).toEqual(
+        [],
+      );
     });
 });
 
@@ -179,74 +165,56 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
         ...facts({ ...atOnce, harnesses }),
         gauges: harnesses.map(gauge),
       },
-      { x: 0, y: 0, z: 0 },
-      { w: 4, h: 3, d: 4 },
-      0,
+      BUILDING,
       phone,
     );
   };
-  const apart = (a: { rect: Rect }, b: { rect: Rect }) =>
-    a.rect.x + a.rect.w / 2 <= b.rect.x - b.rect.w / 2 + 1e-9 ||
-    b.rect.x + b.rect.w / 2 <= a.rect.x - a.rect.w / 2 + 1e-9 ||
-    a.rect.y + a.rect.h / 2 <= b.rect.y - b.rect.h / 2 + 1e-9 ||
-    b.rect.y + b.rect.h / 2 <= a.rect.y - a.rect.h / 2 + 1e-9;
 
   for (const phone of [false, true])
-    test(`each harness's name stands at its own dial, the dials centred, for one to five harnesses (${phone ? "phone" : "desktop"})`, () => {
+    test(`each harness's switch stands on the chart in line with its own gauge, the gauges centred, for one to five harnesses (${phone ? "phone" : "desktop"})`, () => {
       for (let n = 1; n <= names.length; n += 1) {
         const place = many(n, phone);
-        const plates = (place.labels?.(1, null) ?? []).filter((l) =>
-          l.id.startsWith("plate:"),
-        );
-        // At most three dials, centred on the building whatever their number.
-        expect(plates.length).toBe(Math.min(n, 3));
-        const middle =
-          plates.reduce((sum, l) => sum + l.rect.x, 0) / plates.length;
+        const tags = place
+          .controls(1, null)
+          .filter((c) => c.id.startsWith("budget:"));
+        // At most three gauges, centred on the plaza whatever their number.
+        expect(tags.length).toBe(Math.min(n, 3));
+        const x = (part: { rect: Rect }) => onCampus(place, part.rect).x;
+        const middle = tags.reduce((sum, l) => sum + x(l), 0) / tags.length;
         expect(Math.abs(middle)).toBeLessThan(1e-9);
         const switches = place
           .controls(2, null)
           .filter((c) => c.id.startsWith("at-once:"));
         expect(switches.length).toBe(n);
-        const chips = plates.map(
-          (plate) =>
-            switches.find((c) => c.id === `at-once:${plate.id.slice(6)}`)!,
+        const chips = tags.map(
+          (tag) => switches.find((c) => c.id === `at-once:${tag.id.slice(7)}`)!,
         );
-        // Each centred on its own dial, all in one row, on a phone too:
-        // its dials stand wider apart and a long name wraps (X28).
+        // Each in line with its own gauge, all in one row, on a phone too.
         chips.forEach((chip, i) =>
-          expect({ chip: chip.id, x: chip.rect.x }).toEqual({
+          expect({ chip: chip.id, x: x(chip) }).toEqual({
             chip: chip.id,
-            x: expect.closeTo(plates[i]!.rect.x, 9),
+            x: expect.closeTo(x(tags[i]!), 9),
           }),
         );
-        expect(new Set(chips.map((c) => c.rect.y)).size).toBe(1);
+        const up = (part: { rect: Rect }) =>
+          onScreen(place, part.rect, phone).y;
+        expect(new Set(chips.map((c) => up(c).toFixed(6))).size).toBe(1);
+        const board = place.labels!(2, null).find((l) => l.id === "at-once")!;
         if (phone) {
-          // Under the dials' rings (0.88 round their centre, a unit under
-          // the plates), the phone's 44 px (2.9 unit) targets clear of them.
-          const ring = plates[0]!.rect.y - (1.0 + 0.88) * 0.5;
-          for (const chip of chips)
-            expect(chip.rect.y + (2.9 / 2) * 0.5).toBeLessThan(ring);
-          // The board's name under them, above those with no dial.
-          const board = place.labels!(2, null).find((l) => l.id === "at-once")!;
-          expect(board.rect.y).toBeLessThan(chips[0]!.rect.y);
+          // The board's name under them, above those with no gauge.
+          expect(up(board)).toBeLessThan(up(chips[0]!));
           for (const chip of switches.filter((c) => !chips.includes(c)))
-            expect(chip.rect.y).toBeLessThan(board.rect.y);
+            expect(up(chip)).toBeLessThan(up(board));
         }
-        // Those with no dial stand below those on one.
-        const onDial = switches.filter((c) =>
-          plates.some((l) => l.id === `plate:${c.id.slice(8)}`),
-        );
-        const lowest = Math.min(...onDial.map((c) => c.rect.y));
-        for (const chip of switches.filter((c) => !onDial.includes(c)))
-          expect(chip.rect.y).toBeLessThan(lowest);
-        // And none overlaps another control.
-        const controls = place.controls(2, null);
-        for (const [i, a] of controls.entries())
-          for (const b of controls.slice(i + 1))
-            expect({ pair: [a.id, b.id], apart: apart(a, b) }).toEqual({
-              pair: [a.id, b.id],
-              apart: true,
-            });
+        // Those with no gauge stand below those in line with one.
+        const lowest = Math.min(...chips.map(up));
+        for (const chip of switches.filter((c) => !chips.includes(c)))
+          expect(up(chip)).toBeLessThan(lowest);
+        // And none overlaps another control, here or by the gauges.
+        for (const level of [1, 2] as const)
+          expect(
+            overlapping(place, level, phone, { backs: ["stars-board"] }),
+          ).toEqual([]);
       }
     });
 
@@ -266,78 +234,86 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
           ["claude", [{ id: "a1", name: "Ada", look: townLookFor("a1") }]],
         ]),
       },
-      { x: 0, y: 0, z: 0 },
-      { w: 4, h: 3, d: 4 },
-      0,
+      BUILDING,
       false,
     );
     const labels = place.labels?.(1, null) ?? [];
     const ids = [...labels, ...place.controls(1, null)].map((one) => one.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.filter((id) => id.startsWith("plate:"))).toEqual([
-      "plate:claude",
-      "plate:claude/work",
+    expect(ids.filter((id) => id.startsWith("budget:"))).toEqual([
+      "budget:claude",
+      "budget:claude/work",
     ]);
     expect(ids.filter((id) => id.startsWith("agent:"))).toEqual(["agent:a1"]);
-    const first = labels.find((one) => one.id === "plate:claude")!;
-    expect(
-      place.controls(2, null).find((one) => one.id === "at-once:claude")!.rect
-        .x,
-    ).toBeCloseTo(first.rect.x, 9);
+    const at = (level: 1 | 2, id: string) =>
+      place.controls(level, null).find((one) => one.id === id)!.rect.x;
+    expect(at(2, "at-once:claude")).toBeCloseTo(at(1, "budget:claude"), 9);
   });
 
-  test("a phone's chart crowds nothing: names in one row, each on its own dial, wrapped to fit, days by one letter, its key on the screen, Back under the switches, its cards apart (X28)", () => {
+  test("a phone's chart crowds nothing: switches in one row, each in line with its gauge, days by one letter, the board below them with its cards apart and Back last (X28)", () => {
     const place = islesObservatoryPlace(
       {
         ...facts({ ...atOnce, harnesses: ["claude", "codex"] }),
         gauges: ["claude", "codex"].map(gauge),
       },
-      { x: 0, y: 0, z: 0 },
-      { w: 4, h: 3, d: 4 },
-      0,
+      BUILDING,
       true,
     );
     const controls = place.controls(2, null);
-    const one = (id: string) => controls.find((c) => c.id === id)!;
-    const [claude, codex] = [one("at-once:claude"), one("at-once:codex")];
-    expect(claude.rect.y).toBe(codex.rect.y);
-    expect(claude.look).toBe("obs-switch-wrap");
-    const plates = (place.labels?.(1, null) ?? []).filter((l) =>
-      l.id.startsWith("plate:"),
-    );
-    expect([claude.rect.x, codex.rect.x]).toEqual(plates.map((l) => l.rect.x));
-    expect(claude.rect.x + claude.rect.w / 2).toBeLessThan(
-      codex.rect.x - codex.rect.w / 2,
-    );
-    const back = one("dome");
-    for (const chip of [claude, codex])
-      expect(back.rect.y + back.rect.h / 2).toBeLessThan(
-        chip.rect.y - chip.rect.h / 2,
-      );
     const labels = place.labels?.(2, null) ?? [];
+    const see = (id: string) => {
+      const part = [...controls, ...labels].find((c) => c.id === id)!;
+      const at = onScreen(place, part.rect, true);
+      return {
+        x: at.x,
+        left: at.x - at.w / 2,
+        right: at.x + at.w / 2,
+        top: at.y + at.h / 2,
+        bottom: at.y - at.h / 2,
+        w: at.w,
+      };
+    };
+    const [claude, codex] = [see("at-once:claude"), see("at-once:codex")];
+    expect(claude.top).toBeCloseTo(codex.top, 9);
+    expect(claude.right).toBeLessThan(codex.left);
+    const gauges = place
+      .controls(1, null)
+      .map((c) => ({ id: c.id, x: onCampus(place, c.rect).x }))
+      .filter((c) => c.id.startsWith("budget:"));
+    expect([claude.x, codex.x]).toEqual(
+      gauges.map((g) => expect.closeTo(g.x, 9)),
+    );
     const days = labels.filter((l) => l.id.startsWith("day:"));
     expect(days.length).toBeGreaterThan(0);
     for (const d of days)
       expect(
         renderToStaticMarkup(<>{d.content}</>).replace(/<[^>]+>/g, ""),
       ).toHaveLength(1);
+    // Down the screen: the hours, the switches, the board, then Back.
     const hours = labels.filter((l) => l.id.startsWith("hour:"));
     expect(hours.length).toBe(3);
-    for (const hour of hours)
-      expect(back.rect.y + back.rect.h / 2).toBeLessThan(
-        hour.rect.y - hour.rect.h / 2,
+    for (const hour of hours) {
+      expect(claude.top).toBeLessThan(see(hour.id).bottom);
+      expect(codex.top).toBeLessThan(see(hour.id).bottom);
+    }
+    expect(see("stars-board").top).toBeLessThan(see("at-once").bottom);
+    expect(see("hollow").bottom).toBeGreaterThan(see("stars-board").top);
+    expect(see("hollow").w).toBeLessThanOrEqual(see("stars-board").w);
+    for (const card of ["runs", "role", "read"])
+      expect(see("gauges").top).toBeLessThan(see(card).bottom);
+    const { unit } = observatoryCampus(["claude", "codex"], true);
+    // Its cards a clear unit of the chart apart, 14 px on a phone.
+    expect(see("role").left - see("runs").right).toBeGreaterThanOrEqual(unit);
+    expect(see("read").left - see("role").right).toBeGreaterThanOrEqual(unit);
+    // Everything lies on the ground the camera frames for the chart.
+    const ground = place.ground(2, null);
+    for (const part of [...controls, ...labels]) {
+      const at = onCampus(place, part.rect);
+      expect(Math.abs(at.x - ground.x) + part.rect.w / 2).toBeLessThanOrEqual(
+        ground.w / 2,
       );
-    const board = labels.find((l) => l.id === "stars-board")!;
-    const key = labels.find((l) => l.id === "hollow")!;
-    expect(key.rect.w).toBeLessThanOrEqual(board.rect.w);
-    const cards = ["runs", "role", "read"].map(one);
-    for (const [a, b] of [
-      [cards[0]!, cards[1]!],
-      [cards[1]!, cards[2]!],
-    ])
-      expect(
-        b!.rect.x - b!.rect.w / 2 - (a!.rect.x + a!.rect.w / 2),
-      ).toBeGreaterThanOrEqual(0.5); // metres: a clear prototype unit
+      expect(Math.abs(at.z - ground.z)).toBeLessThanOrEqual(ground.d / 2);
+    }
   });
 
   test("the time ticks stand on the scale they name: −24 h at its first hour's start, now at its last hour's end, −12 h halfway", () => {
@@ -391,14 +367,12 @@ describe("the sky chart's layouts", () => {
     },
   };
   const opened = (by: "day" | "agent") =>
-    islesObservatoryPlace(
-      read,
-      { x: 0, y: 0, z: 0 },
-      { w: 4, h: 3, d: 4 },
-      0,
-      false,
-      { chosen: null, choose: () => {}, starsBy: by, chooseStars: () => {} },
-    );
+    islesObservatoryPlace(read, BUILDING, false, {
+      chosen: null,
+      choose: () => {},
+      starsBy: by,
+      chooseStars: () => {},
+    });
 
   test("by day the stars name their days and pull requests; gathered, their constellations", () => {
     const ids = (by: "day" | "agent") =>
@@ -413,7 +387,23 @@ describe("the sky chart's layouts", () => {
       ids("agent").some((id) => id.startsWith("day:") || id.startsWith("pr:")),
     ).toBe(false);
     // The chart redraws for a new layout.
-    expect(opened("agent").drawing.facts).not.toBe(opened("day").drawing.facts);
+    expect(opened("agent").campus.facts).not.toBe(opened("day").campus.facts);
+  });
+
+  test("pull requests that peak in the same hours keep their tags apart", () => {
+    const runs = [1, 2, 3, 4, 5].map((n) =>
+      run(`p${n}`, until - (20 + n) * HOUR, 50_000 + n * 1000, n),
+    );
+    for (const phone of [false, true]) {
+      const place = islesObservatoryPlace({ ...read, runs }, BUILDING, phone);
+      const tags = place.labels!(2, null).filter((label) =>
+        label.id.startsWith("pr:"),
+      );
+      expect(tags).toHaveLength(5);
+      expect(overlapping(place, 2, phone, { backs: ["stars-board"] })).toEqual(
+        [],
+      );
+    }
   });
 
   test("gathered, the Table card lists each constellation's runs and tokens", () => {

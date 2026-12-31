@@ -4,14 +4,18 @@ import {
   Float32BufferAttribute,
   Mesh,
   MeshBasicMaterial,
+  Ray,
   Raycaster,
   Vector3,
 } from "three";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
 import type { IslandLayout } from "../spatial/islands";
+import { roomShift, roomShiftOn } from "../spatial/makeRoom";
+import { islesCampusBase } from "./islesCampus";
 import {
   applyIslesPose,
   type IslesCameraPose,
+  islesCampusPose,
   islesPlacePose,
   turnIslesPose,
 } from "./islesCamera";
@@ -25,12 +29,10 @@ import {
   civicBuilding,
   type IslandDress,
   islandGeometry,
-  islesCivicSpot,
 } from "./islesGeometry";
-import { islesPrototypeRect } from "./islesKit";
 import { islesObservatoryPlace } from "./islesObservatory";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
-import { ISLES_FLOOR, ISLES_GROUND, islesBeaches } from "./islesPlaces";
+import { ISLES_FLOOR, islesBeaches } from "./islesPlaces";
 import { PerspectiveCamera } from "three";
 
 /*
@@ -279,8 +281,8 @@ test("without the cut, the same walk finds buildings in the way", () => {
   expect(covered).toBeGreaterThan(0);
 });
 
-test("the sky chart's dome, wider than the Observatory's floor, stays in sight across its day row from its own frame and every turn (port-69, X28)", () => {
-  const spot = islesCivicSpot(busy.layout, "observatory")!;
+test("the sky chart, opened on the ground, stays in sight across its day row and switches from its own frame and every turn: its neighbours made room (port-69, X28)", () => {
+  const plot = busy.home.plots.find((one) => one.key === "observatory")!;
   const until = 1_800_000_000_000;
   const place = islesObservatoryPlace(
     {
@@ -293,48 +295,59 @@ test("the sky chart's dome, wider than the Observatory's floor, stays in sight a
       atOnce: null,
       now: until,
     },
-    spot.at,
-    spot.building,
-    spot.dz,
+    islesCampusBase(busy.home, plot),
     false,
   );
-  const open = place.drawing!;
-  const frame = place.frame(2, null);
-  // The dome's day row and its "now" tick, out to today's column at its
-  // right edge (the prototype's units: radius 11, its face 0.9 back).
-  const P = 0.5;
-  const rect = islesPrototypeRect(spot.at, ISLES_GROUND, spot.dz);
-  const up = (spot.at.y + spot.building.h - ISLES_GROUND) / P + 0.5;
-  const row = [-8.4, -6, 6, 8.4].flatMap((x) =>
-    [0.6, 1.3].map((y) => {
-      const at = rect(x, up + y, -0.9, 0, 0);
-      return new Vector3(at.x, at.y, at.z);
-    }),
+  const { opening } = place.campus;
+  const seen = place.labels!(2, null).filter((label) =>
+    /^(day:|stars-board)/.test(label.id),
   );
-  for (let step = 0; step < 16; step++) {
-    const pose = turnIslesPose(
-      islesPlacePose(frame, ASPECT, frame.turn, frame.pitch),
-      step * TURN,
-    );
-    const cut = islesCutaway(busy.home, open, pose);
-    expect({
-      step,
-      covering: covering(open, pose, cut, row, busy),
-    }).toEqual({
-      step,
-      covering: [],
+  expect(seen.length).toBeGreaterThan(4);
+  const row = seen.map(({ rect }) => {
+    const by = roomShift(rect.x, rect.z, [opening]);
+    return new Vector3(rect.x + by.x, rect.y, rect.z + by.z);
+  });
+  const at = place.ground(2, null);
+  const frame = islesCampusPose(
+    { ...at, x: opening.base.x + at.x, z: opening.base.z + at.z },
+    { w: 1440, h: 900 },
+  );
+  // Every other building, where it stands once it made room.
+  const boxes = busy.home.plots
+    .filter((one) => one !== plot)
+    .map((one) => {
+      const by = roomShiftOn(
+        busy.home,
+        { x: busy.home.x + one.x, z: busy.home.z + one.z },
+        [opening],
+      );
+      const box = islesPlotBox(busy.home, one);
+      return box.translate(new Vector3(by.x, 0, by.z));
     });
-  }
-  // Why nothing can: every room is one floor, its chimneys lower than
-  // the top of the dome's day row, and the camera looks down on it.
-  const highest = Math.max(...row.map((point) => point.y));
-  const rooms = busy.home.plots.filter((plot) => plot.kind !== "civic");
-  expect(rooms.some((plot) => plot.kind === "tower")).toBe(true);
-  for (const plot of rooms)
-    expect(islesPlotBox(busy.home, plot).max.y).toBeLessThan(highest);
+  expect(boxes.length).toBeGreaterThan(16);
+  const crossed = (step: number, moved: typeof boxes) => {
+    const from = islesEye(turnIslesPose(frame, step * TURN));
+    return row.some((to) => {
+      const length = to.distanceTo(from);
+      const ray = new Ray(from, to.clone().sub(from).normalize());
+      return moved.some((box) => {
+        const hit = ray.intersectBox(box, new Vector3());
+        return hit !== null && hit.distanceTo(from) < length;
+      });
+    });
+  };
+  for (let step = 0; step < 16; step++)
+    expect({ step, covered: crossed(step, boxes) }).toEqual({
+      step,
+      covered: false,
+    });
+  // Had they not made room, some would stand on it.
+  const stayed = busy.home.plots
+    .filter((one) => one !== plot)
+    .map((one) => islesPlotBox(busy.home, one));
   expect(
-    islesEye(islesPlacePose(frame, ASPECT, frame.turn, frame.pitch)).y,
-  ).toBeGreaterThan(highest);
+    Array.from({ length: 16 }, (_, step) => crossed(step, stayed)),
+  ).toContain(true);
 });
 
 test("the box a sight line is judged by holds the whole building, roof and chimneys", () => {

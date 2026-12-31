@@ -111,6 +111,20 @@
   border: 0;
   border-radius: 8px;
 }
+/* The building that is open: one row over its gate. */
+.play-card.is-small {
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px 6px 12px;
+}
+.play-card.is-small .play-card-head > div:not(.play-card-row) {
+  flex: 0 1 auto;
+}
+.play-card-row {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
 .play-card-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -297,6 +311,16 @@
   width: 100%;
   max-height: 60%;
   border-radius: 16px 16px 0 0;
+}
+.play-card.is-phone.is-small {
+  align-content: center;
+  width: 100%;
+  max-width: none;
+  /* As tall as what the World view's tray holds there, which it covers. */
+  min-height: 68px;
+}
+.play-card.is-phone.is-small .play-card-head > div:not(.play-card-row) {
+  flex: 1;
 }
 .play-card.is-phone
   :is(.play-button, .play-answer button, .play-card-confirm button) {

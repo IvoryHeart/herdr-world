@@ -64,7 +64,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 
 - [x] 6.1 Open in place in 3D from the shared mechanism: shell fade, dimming, level 2 growth (the Shipyard's pier rule), stepping out (Back, Escape, the path, and Close; the zoom-out fold was removed when an open place came to stay open until closed, #1665), room lights, path rooted at World, focus in and out.
 - [x] 6.2 Each place, after its Town change ships its shared model: Apartments, Warehouse, Library, Observatory, Shipyard, Post office, University. Each runs its place scenarios in both views. Until a place is adopted, pressing it opens what Town opens. Adopting a place moves its cards and panels into `places/<place>/` (D6), off Town's renderer and layout.
-  - All seven are adopted, each with its shared model in `places/<place>/` and its World view in `isles/` (`islesApartments.tsx`, `islesWarehouse.ts`, `islesLibrary.tsx`, `islesObservatory.tsx`, `islesShipyard.ts`, `islesPost.tsx`, `islesUniversity.tsx`). Town's place tests run on the shared models; in the World view `isles/IslesPlaces.dom.test.ts` runs each place's open, level 2, card and close scenarios through the view's own hooks and overlay. The real-Chrome places case (`IslesPlacesTown` / `IslesPlacesThirty`) opens the Apartments, Warehouse and Shipyard within their draw-call budget; real-Chrome scenarios for the other four stay with 8.5.
+  - All seven are adopted, each with its shared model in `places/<place>/` and its World view in `isles/` (`islesApartments.tsx`, `islesWarehouse.tsx`, `islesLibrary.tsx`, `islesObservatory.tsx`, `islesShipyard.ts`, `islesPost.tsx`, `islesUniversity.tsx`). Town's place tests run on the shared models; in the World view `isles/IslesPlaces.dom.test.ts` runs each place's open, level 2, card and close scenarios through the view's own hooks and overlay. The real-Chrome places case (`IslesPlacesTown` / `IslesPlacesThirty`) opens the Apartments, Warehouse and Shipyard within their draw-call budget; real-Chrome scenarios for the other four stay with 8.5.
   - No dead ends (fidelity 2): the town centre opens the center ring, the same ring as Town's (`spatial/center/`, its Buildings listing the World view's places); with GitHub off or signed out the harbour's quay stands empty, its label the Warehouse's sign, and opens Integrations; place names outrank houses' at island distance and an island's name stands on its front beach. The University opens its hiring hall and colleges (no Coming soon card).
 
 ## 7. Calm and phone layout (checkpoint 7)
@@ -164,7 +164,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7c.34 The University as a campus: the hiring hall at the gate, a school per harness behind it.
 - [x] 7c.35 A second building opened while the first moves closes it in the same movement; reduced motion cuts.
 - [x] 7c.37 One Escape closes an open building that is itself the selection; an agent selected in it is let go of first. A find opens the agent's own office.
-- [ ] 7c.36 The Apartments, Library, Warehouse, Observatory and Post office on one floor (their own change).
+- [x] 7c.36 The Apartments, Library, Warehouse, Observatory and Post office on one floor (design D7).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

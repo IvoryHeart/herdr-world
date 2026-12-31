@@ -49,6 +49,12 @@ open that day's full list. A directory SHALL page through every day with
 residents back to the oldest. Growth SHALL rise over dimmed Town without
 moving any lot.
 
+#### Scenario: One floor in the World view
+
+- **WHEN** the World view shows Apartments, where every building is one floor
+- **THEN** a block is a lane, each of its days a row or a room on the ground,
+  the newest nearest the gate, with the same names, counts, lists and pages
+
 #### Scenario: Jump to an older day
 
 - **WHEN** the user opens the Claude Code block's directory and chooses its
