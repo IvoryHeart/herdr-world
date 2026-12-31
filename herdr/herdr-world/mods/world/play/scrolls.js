@@ -32,8 +32,9 @@ function alive(handle) {
 }
 
 /**
- * Makes the handles these floors keep their place in. Only a view's `init`
- * (or an event handler) may make one, so the Town calls it as it starts; a
+ * Makes the handles these floors keep their place in. Only a view's own call
+ * (`init`, its timer or an event handler) may make one, so the Town calls it
+ * as it starts and again when World tells of an Office it had not seen; a
  * handle already kept and still alive is used again.
  */
 export function keepScrolls(ids) {

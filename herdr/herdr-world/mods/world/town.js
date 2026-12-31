@@ -238,7 +238,17 @@ export class Town extends Measured {
 
   /** The first look opens the Office with your agents in it. */
   tick() {
-    if (memory.started || !town()) return;
+    const hosts = town()?.hosts;
+    if (!hosts) return;
+    // An Office World tells of after this copy started (the first reply comes
+    // after `init`, say) gets its kept handle here, in its own call, before it
+    // is first drawn and scrolled.
+    keepScrolls(
+      hosts
+        .map((host) => streetOf(host.key))
+        .filter((id) => !memory.floors[id]),
+    );
+    if (memory.started) return;
     memory.started = true;
     const first = this.opens === undefined ? yourOffice() : this.opens;
     const office = first ? lotOf(first) : null;

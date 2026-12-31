@@ -168,7 +168,12 @@ export function office(result, cores = {}) {
     };
   });
   const all = [...people.values()];
-  const waits = hosts.flatMap((host) => host.queue);
+  // Everyone at reception in World's own order across every building, never
+  // regrouped building by building.
+  const waits = reception.flatMap((entry) => {
+    const agent = people.get(paneKey(entry.connection_id, entry.pane_id));
+    return agent ? [{ kind: entry.kind, at: entry.at ?? null, agent }] : [];
+  });
   const queued = new Set(waits.map((one) => one.agent));
   const blocked = waits.filter((one) => one.kind === "blocked");
   // Each question is a letter of its own, also one from a plain terminal or

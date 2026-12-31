@@ -590,6 +590,34 @@ test("every question World counts is a letter, also one from a plain terminal", 
   ]);
 });
 
+test("reception keeps World's order across buildings, never building by building", () => {
+  // World lists the studio's blocked agent and finished work first.
+  const world: any = demoWorld(NOW);
+  const [rowan, aspen, maple, fern, willow] = world.reception;
+  world.reception = [aspen, rowan, willow, maple, fern];
+  const view = office.office(world);
+  const names = (rows: any[]) => rows.map((one) => one.agent?.name ?? null);
+  expect(
+    names(view.letters.filter((one: any) => one.kind === "blocked")),
+  ).toEqual(["Aspen", "Rowan"]);
+  expect(names(view.parcels)).toEqual(["Willow", "Maple", "Fern"]);
+  const blocked = view.waiting.filter((one: any) => one.kind === "blocked");
+  expect(names(blocked)).toEqual(
+    ["Aspen", "Rowan"].filter(
+      (name) =>
+        !view.waiting.some(
+          (one: any) => one.kind === "ask" && one.agent.name === name,
+        ),
+    ),
+  );
+  expect(blocked.length).toBeGreaterThan(0);
+  // Each building's own reception is still its own, in World's order.
+  expect(view.hosts.map((host: any) => names(host.queue))).toEqual([
+    ["Rowan", "Maple", "Fern"],
+    ["Aspen", "Willow"],
+  ]);
+});
+
 test("badges show World's counts: two questions from one terminal count twice", async () => {
   // A second question from the dev server, in the room where Rowan is
   // blocked: World counts the room 3 and the laptop 4 (shared/needsYou.ts).
@@ -2505,6 +2533,39 @@ test("an open building is where it was left after Herdr's own layout and back", 
   const again = await scrolled("post", "post-floor");
   expect(again).not.toBe(letters);
   expect(again.y).toBe(0);
+});
+
+test("an Office World tells of after the Town started keeps its place too", async () => {
+  // The Town starts before World's first reply.
+  let reply = () => {};
+  const replied = new Promise<void>((done) => {
+    reply = done;
+  });
+  fresh("town", async (_program, args) => {
+    if (args[0] !== "ls") return said({});
+    await replied;
+    return ls();
+  });
+  const starting = block("town", { view: true });
+  expect(Object.keys(memory.floors).some((id) => id.startsWith("street"))).toBe(
+    false,
+  );
+  reply();
+  const first = await starting;
+  await first.tick();
+  const office = memory.open as string;
+  expect(office).toMatch(/^office-/);
+  const street = `street-${office.slice("office-".length)}`;
+  // Its Office opens with a handle the window keeps, before it is scrolled.
+  await first.later();
+  const kept = find(first.draw(), street)!.scroll!;
+  expect(kept).toBe(memory.floors[street]);
+  kept.y = 90;
+  // Herdr's own layout and back: the same place.
+  const again = await block("town", { view: true });
+  await again.later();
+  expect(find(again.draw(), street)!.scroll).toBe(kept);
+  expect(kept.y).toBe(90);
 });
 
 test("letters typed in a building's own search are its own, not Town's", async () => {
