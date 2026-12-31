@@ -356,38 +356,61 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
 
   /* ---------- Letters ---------- */
   const [letters, setLetters] = useState<Letters | null>(null);
-  const showLetters = () => {
-    if (letters) return setLetters(null);
+  const latestPorts = useRef(ports);
+  latestPorts.current = ports;
+  /** What is in view now, from the corner the letters are placed from. */
+  const inView = () => {
     const box = root.current?.getBoundingClientRect();
-    const spots = ports.spots();
-    if (!box || !spots.length) return say("Nothing in view");
-    const placed = spots.map((spot) => ({
+    if (!box) return null;
+    const spots = latestPorts.current.spots().map((spot) => ({
       ref: spot.ref,
       key: spotKey(spot.ref),
       label: spot.label,
       x: spot.x - box.left,
       y: spot.y - box.top,
     }));
+    return { box, spots };
+  };
+  const showLetters = () => {
+    if (letters) return setLetters(null);
+    const seen = inView();
+    if (!seen?.spots.length) return say("Nothing in view");
+    const { box, spots } = seen;
     const labels = playLetters(
-      placed,
+      spots,
       { x: box.width / 2, y: box.height / 2 },
       getShortcutSnapshot().preset.bindings["play.letters"],
     );
     setLetters({
-      spots: placed,
+      spots,
       labels,
-      places: playLetterPlaces(placed, labels, box),
+      places: playLetterPlaces(spots, labels, box),
       typed: "",
     });
   };
-  // They stand where things were: a camera that moves puts them away.
+  // They stand where things were: a camera that moves puts them away. Not
+  // between a code's two letters, where the least scroll, or Town making room,
+  // would lose the first and leave the second to the map: those that can still
+  // be meant go along with their things.
   const lettered = letters !== null;
-  const latestPorts = useRef(ports);
-  latestPorts.current = ports;
   useEffect(
     () =>
       lettered
-        ? latestPorts.current.onCamera(() => setLetters(null))
+        ? latestPorts.current.onCamera(() =>
+            setLetters((held) => {
+              const seen = held?.typed ? inView() : null;
+              if (!held || !seen) return null;
+              return {
+                ...held,
+                // One out of view now can still be typed.
+                places: playLetterPlaces(seen.spots, held.labels, seen.box),
+                spots: held.spots.map(
+                  (spot) =>
+                    seen.spots.find(({ key }) => key === spot.key) ?? spot,
+                ),
+              };
+            }),
+          )
         : undefined,
     [lettered],
   );
@@ -395,11 +418,21 @@ export default function SpatialPlay({ ports }: { ports: PlayPorts }) {
     if (!letters) return;
     const typed = letters.typed + letter;
     const hit = playLetterTyped(letters.labels, typed);
-    if (hit === "more") return setLetters({ ...letters, typed });
+    if (hit === "more") {
+      const labels = new Map(
+        [...letters.labels].filter(([, label]) => label.startsWith(typed)),
+      );
+      const spots = letters.spots.filter(({ key }) => labels.has(key));
+      return setLetters({ ...letters, spots, labels, typed });
+    }
     setLetters(null);
     if (hit === "none") return say(`Nothing at ${typed}`);
-    const found = letters.spots.find(({ key }) => key === hit.key)?.ref;
-    if (found) pick(found);
+    const at = letters.spots.find(({ key }) => key === hit.key)?.ref;
+    if (!at) return;
+    // As it is now: it may have ended, or run anew, since the letters showed.
+    const now = at.kind === "place" ? at : spatialRef(office, at.kind, at.key);
+    if (now) pick(now);
+    else say(`Nothing at ${typed}: it has ended`);
   };
 
   /* ---------- Numbers ---------- */

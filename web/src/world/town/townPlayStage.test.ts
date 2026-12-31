@@ -18,6 +18,9 @@ test("a camera that pans or zooms tells who watches; a still one's frames don't"
   camera.x = 40;
   watch.drawn(camera);
   expect(moved).toBe(1);
+  // Each view once, though a still camera goes on drawing.
+  watch.drawn(camera);
+  expect(moved).toBe(1);
   stop();
   // From here on: what counts is a move since the watch began.
   stop = watching();

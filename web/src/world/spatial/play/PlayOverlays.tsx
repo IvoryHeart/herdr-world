@@ -17,8 +17,9 @@ export type PlayLetterSpot = {
 const LED = 14;
 
 /**
- * A letter on everything in view; what is typed so far dims the rest. One
- * that made room for others has a line to its thing.
+ * A letter on everything in view. Once the first of two is typed, only what
+ * it can still mean keeps its letters, the typed one dimmed. One that made
+ * room for others has a line to its thing.
  */
 export function PlayLetters({
   spots,
@@ -38,14 +39,7 @@ export function PlayLetters({
         {spots.map(({ key, x, y }) => {
           const at = places.get(key);
           return at && Math.hypot(at.x - x, at.y - y) > LED ? (
-            <line
-              key={key}
-              x1={at.x}
-              y1={at.y}
-              x2={x}
-              y2={y}
-              data-off={labels.get(key)?.startsWith(typed) ? undefined : ""}
-            />
+            <line key={key} x1={at.x} y1={at.y} x2={x} y2={y} />
           ) : null;
         })}
       </svg>
@@ -57,11 +51,11 @@ export function PlayLetters({
           <span
             key={spot.key}
             className="play-letter"
-            data-off={letters.startsWith(typed) ? undefined : ""}
             style={{ left: at.x, top: at.y }}
             aria-label={`${letters}: ${spot.label}`}
           >
-            {letters}
+            {typed ? <s>{typed}</s> : null}
+            {letters.slice(typed.length)}
           </span>
         );
       })}

@@ -103,6 +103,24 @@ describe("what a key means in a spatial view", () => {
       letter: "N",
     });
   });
+  test("typed with Shift, as they are drawn, they are the same letters", () => {
+    const letters = { mode: "letters" } as const;
+    const shifted = (key: string) =>
+      press(key, { code: `Key${key}`, shiftKey: true });
+    expect(playKey(shifted("N"), bindings, letters)).toEqual({
+      kind: "letter",
+      letter: "N",
+    });
+    expect(playKey(shifted("F"), bindings, letters)).toEqual({
+      kind: "shortcut",
+      id: "play.letters",
+    });
+    // On the map it is a key of its own.
+    expect(playKey(shifted("N"), bindings, map)).toEqual({
+      kind: "shortcut",
+      id: "town.previous",
+    });
+  });
   test("the key that shows the letters puts them away, whichever key it is", () => {
     const letters = { mode: "letters" } as const;
     const away = { kind: "shortcut", id: "play.letters" } as const;

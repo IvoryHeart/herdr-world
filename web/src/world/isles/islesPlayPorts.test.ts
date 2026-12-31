@@ -167,6 +167,12 @@ test("a camera that moves says so; a frame of the same view doesn't", () => {
   pan = 30;
   frame();
   expect(moved).toBe(1);
+  // Each view once: it stands still there, then moves on, or back.
+  frame();
+  expect(moved).toBe(1);
+  pan = 0;
+  frame();
+  expect(moved).toBe(2);
   stop();
   expect(listeners.size).toBe(0);
 });

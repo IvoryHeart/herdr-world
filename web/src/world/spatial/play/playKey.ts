@@ -66,8 +66,14 @@ export function playKey(
   // The key that shows the letters puts them away again.
   if (mode === "letters" && matchesShortcut(event, "play.letters", bindings))
     return event.repeat ? null : { kind: "shortcut", id: "play.letters" };
-  if (mode === "letters" && /^[A-Z]$/.test(key))
-    return event.repeat ? null : { kind: "letter", letter: key };
+  // They are drawn as capitals: typed with Shift, they are the same letters.
+  const letter = mode === "letters" && /^(?:Shift\+)?([A-Z])$/.exec(key)?.[1];
+  if (letter)
+    return event.repeat
+      ? null
+      : bindings["play.letters"].includes(letter)
+        ? { kind: "shortcut", id: "play.letters" }
+        : { kind: "letter", letter };
   if (mode === "answer") {
     const digit = /^(?:Shift\+)?([1-9])$/.exec(key);
     // Never a number of yours while a question is open, Shift or not.

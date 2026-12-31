@@ -903,6 +903,24 @@ away from its thing SHALL have a line to it.
 - **WHEN** several agents stand on one spot and F is pressed
 - **THEN** each one's letter can be read whole
 
+### Requirement: A thing's two letters are typed as one
+
+Once the first of two letters is typed, only the things it can still mean SHALL
+keep their letters. A camera that moves then SHALL NOT put them away: they SHALL
+follow their things, and the second letter SHALL select. Shift SHALL make no
+difference to a letter.
+
+#### Scenario: The camera moves between two letters
+
+- **WHEN** the first of a thing's two letters is typed, the camera moves and the
+  second is typed
+- **THEN** that thing is selected, and the second letter does nothing else
+
+#### Scenario: The thing ends between two letters
+
+- **WHEN** an agent ends after the first of its two letters is typed
+- **THEN** the second selects nothing, and the view says it has ended
+
 ### Requirement: The selection's actions are one table
 
 Town and the World view SHALL offer the same actions, in the same places, with

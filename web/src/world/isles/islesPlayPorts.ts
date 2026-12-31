@@ -133,9 +133,12 @@ export function islesPlayPorts(ports: Ports): PlayPorts {
           const at = stage.project(x, 0, z);
           return `${Math.round(at.x)},${Math.round(at.y)}`;
         }).join(" ");
-      const was = view();
+      let was = view();
       return stage.onView(() => {
-        if (view() !== was) moved();
+        const now = view();
+        if (now === was) return;
+        was = now;
+        moved();
       });
     },
     goTo,
