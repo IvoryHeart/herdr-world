@@ -2419,4 +2419,25 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await act(async () => spatialSelection.set([]));
     await view.unmount();
   });
+
+  test("a selection made anew during a drag stays under it: Escape ends the drag, the next lets the selection go", async () => {
+    const view = await mount();
+    const { raw } = view.stage;
+    document.elementsFromPoint = (() => []) as never;
+    const other = agents.find((agent) => agent.key !== first.key)!;
+    const at = { x: 10, y: 10 };
+    await act(async () => spatialSelection.set(refs([first])));
+    await act(async () =>
+      raw.hands.forEach((listener) =>
+        listener({ type: "lift", key: `agent:${first.key}`, at, held: false }),
+      ),
+    );
+    await act(async () => spatialSelection.set(refs([other])));
+    await view.key(document.body, "Escape");
+    expect(document.querySelector(".isles-bin-carry")).toBeNull();
+    expect(chosen()).toEqual([other.key]);
+    await view.key(document.body, "Escape");
+    expect(chosen()).toEqual([]);
+    await view.unmount();
+  });
 }

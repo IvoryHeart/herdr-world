@@ -741,7 +741,9 @@ A place that opens upward:
   building, a desk), flying back to where it stood; with none left it does
   nothing. Escape typed in a text field or a terminal stays there, unless
   the field is in a layer of its own: Escape in the search the camera flew
-  from closes the search first (`layerStack.ts` `escapeLayer`). A bus
+  from closes the search first (`layerStack.ts` `escapeLayer`). A drag is
+  `held`: it stays above whatever opens while it lasts, so Escape and Back
+  end it before the building or selection under it. A bus
   stopped from the map stays stopped only while a tray is open: a page
   whose first read of the bin finds it stopped, with its tray shut (a
   reload), lets it go on, in every view (`bin/WorldBin.tsx`). After a
