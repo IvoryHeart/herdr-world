@@ -9,6 +9,11 @@
  * host read then checks the folder again and refuses a real path (symlinks
  * followed) outside it, so neither a hand-made link nor a symlink reaches
  * anything else. World only reads the file.
+ *
+ * A document the owner has open keeps reading by its own path whatever the
+ * agent's working folder does next: the host read remembers each folder it
+ * has admitted (a document's folder, an agent worktree Files read) for the
+ * service's lifetime, a bounded few per host, and keeps admitting it.
  */
 
 /** A room as the check reads it: its runtime ID and folder. */
@@ -151,6 +156,14 @@ export function documentFolderAllowed(
       (one) => one.workspace === workspaceId && one.folder.key === wanted.key,
     )
   );
+}
+
+/**
+ * The key a host read remembers a folder by once World has shown documents
+ * from it; null for a disk root, a home folder or a malformed path.
+ */
+export function documentFolderKey(path: string) {
+  return folder(path)?.key ?? null;
 }
 
 /**

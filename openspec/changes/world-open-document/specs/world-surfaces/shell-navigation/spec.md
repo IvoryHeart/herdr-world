@@ -38,3 +38,13 @@ The page SHALL show the document in a window beside Town, Board or Desk, full sc
 
 - **WHEN** the owner opens the printed link on a phone
 - **THEN** the document opens full screen, and Back closes it
+
+### Requirement: An open document stays open when the agent's folder changes
+
+A document the owner has open, in the document window or in an agent window's Files, SHALL keep showing and refreshing by its own path whatever the agent's working folder does next. The service SHALL keep admitting a folder it once admitted for a document or an agent's worktree, in memory only and bounded, with the real-path check unchanged. Files MAY offer to switch to the agent's new folder, and SHALL change folder only when the owner chooses.
+
+#### Scenario: The agent moves while the owner reads
+
+- **WHEN** the owner reads a file from an agent window's Files, or a document the agent opened, and the agent's shell moves to another folder of the same repository
+- **THEN** the file stays on screen and shows the new version when it changes
+- **AND** Files says the agent's folder changed and offers "Switch to the agent's new folder", which opens Files there

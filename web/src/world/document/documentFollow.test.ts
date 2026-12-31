@@ -125,3 +125,33 @@ test("a hidden page skips its reads but keeps following", async () => {
   expect(doc.states.at(-1)!.preview!.text).toBe("two");
   doc.stop();
 });
+
+test("a read already on screen stays shown and following starts with the next read", async () => {
+  const time = fakeClock();
+  const states: DocumentReadState[] = [];
+  let reads = 0;
+  const kept = preview("kept");
+  const stop = followDocument({
+    read: async () => (++reads === 1 ? preview("kept") : preview("new", 2)),
+    visible: () => true,
+    clock: time.clock,
+    onState: (state) => states.push(state),
+    shown: kept,
+  });
+  // Nothing blanks the kept read, and nothing is read until the timer.
+  expect(states).toEqual([]);
+  expect(reads).toBe(0);
+  let timer = [...time.timers.keys()][0]!;
+  expect(time.timers.get(timer)!.delay).toBe(DOCUMENT_FOLLOW_MS);
+  let next = time.scheduled();
+  time.fire(timer);
+  timer = await next;
+  // The same file: still nothing new.
+  expect(states).toEqual([]);
+  next = time.scheduled();
+  time.fire(timer);
+  await next;
+  expect(states.map((state) => state.preview?.text)).toEqual(["new"]);
+  stop();
+  expect(time.timers.size).toBe(0);
+});

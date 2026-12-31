@@ -35,10 +35,15 @@ export function followDocument(deps: {
   visible(): boolean;
   clock: Pick<Clock, "setTimeout" | "clearTimeout">;
   onState(state: DocumentReadState): void;
+  /**
+   * A read already on screen (a Files preview kept after the agent moved):
+   * it stays shown, and following starts with the next read.
+   */
+  shown?: FilePreview;
 }): () => void {
   let live = true;
   let timer: number | undefined;
-  let shown: FilePreview | null = null;
+  let shown: FilePreview | null = deps.shown ?? null;
   const next = () => {
     if (live) timer = deps.clock.setTimeout(tick, DOCUMENT_FOLLOW_MS);
   };
@@ -67,8 +72,11 @@ export function followDocument(deps: {
     if (deps.visible()) void read();
     else next();
   }
-  deps.onState({ preview: null, loading: true, error: null });
-  void read();
+  if (shown) next();
+  else {
+    deps.onState({ preview: null, loading: true, error: null });
+    void read();
+  }
   return () => {
     live = false;
     deps.clock.clearTimeout(timer);

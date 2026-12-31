@@ -5,6 +5,7 @@ import { checkoutPath as getCheckoutPath } from "./utils";
 import {
   DOCUMENT_REFUSED,
   documentFolderAllowed,
+  documentFolderKey,
 } from "../../../shared/worldDocument";
 import {
   downloadContentDisposition,
@@ -71,6 +72,8 @@ import { readHostFile } from "./host-file-read";
 import type { HostShell } from "../host-access/host";
 
 const agentRoot = Symbol("agent worktree root");
+/** How many admitted document folders one host's reads remember. */
+const KEPT_DOCUMENT_FOLDERS = 64;
 
 /** A document's read names a path inside its folder, never an absolute one. */
 function refuseDocumentEscape(params: Record<string, unknown>, path: string) {
@@ -134,11 +137,31 @@ export function createFileHandlers({
     );
   }
 
+  // Folders World has shown documents from on this host (a document's
+  // folder, an agent worktree Files read), by room. In memory only, bounded,
+  // oldest dropped first: an open document keeps reading by its own path
+  // after the agent's working folder moves on (#1975).
+  const keptFolders = new Map<string, true>();
+  const keptFolder = (workspaceId: string, folder: string) => {
+    const key = documentFolderKey(folder);
+    return key ? JSON.stringify([workspaceId, key]) : null;
+  };
+  function keepFolder(workspaceId: string, folder: string) {
+    const key = keptFolder(workspaceId, folder);
+    if (!key) return;
+    keptFolders.delete(key);
+    keptFolders.set(key, true);
+    if (keptFolders.size > KEPT_DOCUMENT_FOLDERS)
+      keptFolders.delete(keptFolders.keys().next().value!);
+  }
+
   /**
    * `herdr-world open doc` (#1975): a document is read relative to the
-   * folder World showed it in, which must still be this room's folder or
-   * one of its agents' working folders. The read's own real-path check then
-   * refuses anything outside it, symlinks included. Only reads take it.
+   * folder World showed it in: this room's folder or one of its agents'
+   * working folders now, or a folder this host's reads already admitted
+   * (so an open document survives the agent moving away). The read's own
+   * real-path check then refuses anything outside it, symlinks included.
+   * Only reads take it.
    */
   async function documentWorkspace(
     workspaceId: string,
@@ -150,7 +173,9 @@ export function createFileHandlers({
     const panes = Array.isArray((paneResult as any)?.panes)
       ? (paneResult as any).panes
       : [];
+    const kept = keptFolder(workspaceId, folder);
     if (
+      !(kept && keptFolders.has(kept)) &&
       !documentFolderAllowed(
         folder,
         workspaceId,
@@ -159,6 +184,7 @@ export function createFileHandlers({
       )
     )
       throw new Error(DOCUMENT_REFUSED);
+    keepFolder(workspaceId, folder);
     return {
       ...workspace,
       cwd: folder,
@@ -187,6 +213,7 @@ export function createFileHandlers({
     const selected = await resolveAgentWorktreeTarget(params.agent_worktree);
     if (selected.workspaceId !== workspaceId)
       throw new Error("Agent worktree no longer belongs to this workspace.");
+    keepFolder(workspaceId, selected.root);
     return {
       ...workspace,
       cwd: selected.root,

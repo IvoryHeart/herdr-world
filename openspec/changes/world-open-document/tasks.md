@@ -6,6 +6,7 @@
 - [x] Rendering through the Files preview: Markdown with pictures, HTML, images, PDF and text, read relative to the allowed folder (HTML from an agent's folder renders too).
 - [x] The host read checks the folder and refuses a real path (symlinks followed) outside it, and any write.
 - [x] CLI help, skill text (version 17), capability notes.
+- [x] An open document, and a file open in an agent window's Files, keep showing and refreshing by their own path after the agent's folder changes; the service remembers admitted folders (memory only, bounded); Files offers to switch to the agent's new folder.
 - [x] Tests: shared check, resolution and CLI, browser open path, following the file with a fake clock.
 
 ## Acceptance

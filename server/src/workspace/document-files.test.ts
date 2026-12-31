@@ -40,13 +40,19 @@ async function documentHost() {
     '<!doctype html><link rel="stylesheet" href="style.css"><h1>Report</h1>',
   );
   await writeFile(join(scratch, "style.css"), "h1 { color: teal; }");
+  // Where the agent works now; a test moves it.
+  const agent = { folder: scratch };
   const herdr = {
     async call(method: string) {
       if (method === "workspace.get") return { workspace: { cwd: project } };
       if (method === "pane.list")
         return {
           panes: [
-            { workspace_id: "w1", cwd: project, foreground_cwd: scratch },
+            {
+              workspace_id: "w1",
+              cwd: project,
+              foreground_cwd: agent.folder,
+            },
             { workspace_id: "other", cwd: outside },
           ],
         };
@@ -61,8 +67,13 @@ async function documentHost() {
     sshHost: () => undefined,
     runProcessWithCodeTimeout,
     shQuote,
+    // An agent worktree Files read resolves to where the agent works now.
+    resolveAgentWorktreeTarget: async () => ({
+      root: agent.folder,
+      workspaceId: "w1",
+    }),
   });
-  return { directory, project, scratch, outside, files };
+  return { directory, project, scratch, outside, files, agent };
 }
 
 test("a document symlink leading out of its folder is refused at the host read", async () => {
@@ -152,6 +163,54 @@ test("HTML in an agent's working folder reads relative to it and renders with it
     url.searchParams.set("path", join(scratch, "report.html"));
     await expect(
       files.downloadWorkspaceFile(workspaceFileParams(url)),
+    ).rejects.toThrow(DOCUMENT_REFUSED);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("an open document keeps reading by its own path after the agent moves to another folder", async () => {
+  const { directory, scratch, outside, files, agent } = await documentHost();
+  const next = join(directory, "next");
+  const worktree = join(directory, "worktree");
+  await Promise.all([mkdir(next), mkdir(worktree)]);
+  await writeFile(join(worktree, "notes.md"), "# Notes\n");
+  try {
+    const read = (folder: string, path: string) =>
+      files.readWorkspaceFile({
+        workspace_id: "w1",
+        document_folder: folder,
+        path,
+      });
+    // Opened while the agent works in its scratch folder.
+    expect((await read(scratch, "report.html")).path).toBe("report.html");
+    // The agent moves on; the open document still reads, and refreshes.
+    agent.folder = next;
+    await writeFile(join(scratch, "report.html"), "<h1>Updated</h1>");
+    expect((await read(scratch, "report.html")).text).toBe("<h1>Updated</h1>");
+    // Its real-path containment still holds in the kept folder.
+    await symlink(join(outside, "report.txt"), join(scratch, "out.txt"));
+    await expect(read(scratch, "out.txt")).rejects.toThrow("escaped");
+    // A folder World never showed documents from stays refused.
+    await expect(read(outside, "report.txt")).rejects.toThrow(DOCUMENT_REFUSED);
+
+    // Files read the agent's worktree, then the agent moved: the file it
+    // showed keeps reading from that worktree folder as a document.
+    agent.folder = worktree;
+    await files.readWorkspaceFile({
+      workspace_id: "w1",
+      agent_worktree: { candidateId: "synthetic" },
+      path: "notes.md",
+    });
+    agent.folder = next;
+    expect((await read(worktree, "notes.md")).text).toBe("# Notes\n");
+    // Kept only for the room it was shown in.
+    await expect(
+      files.readWorkspaceFile({
+        workspace_id: "other",
+        document_folder: worktree,
+        path: "notes.md",
+      }),
     ).rejects.toThrow(DOCUMENT_REFUSED);
   } finally {
     await rm(directory, { recursive: true, force: true });

@@ -263,16 +263,19 @@ export function AgentWorktreeResource({
   hostClient?: ConnectionClient;
   children: ReactNode;
 }) {
+  // A file kept after the worktree changed reads from its own folder (#1975).
+  const kept = view?.kept;
+  const client = kept?.client ?? (view && !view.target ? hostClient : null);
   return (
     <div
       ref={(element) => {
-        element?.toggleAttribute("inert", held);
+        element?.toggleAttribute("inert", held && !kept);
       }}
       className={className}
       style={style}
     >
-      {hostClient && view && !view.target ? (
-        <ResourceConnectionClientContext.Provider value={hostClient}>
+      {client ? (
+        <ResourceConnectionClientContext.Provider value={client}>
           {children}
         </ResourceConnectionClientContext.Provider>
       ) : (
@@ -288,7 +291,11 @@ export function AgentWorktreeResource({
   );
 }
 
-/** Files' place for the tree while it shows a host file without a worktree. */
+/**
+ * Files' place for the tree while it shows a host file without a worktree,
+ * or a file kept open by its own path after the agent's worktree changed
+ * (#1975), which the owner switches from when they choose.
+ */
 export function AgentWorktreeHostNote({
   view,
   onChoose,
@@ -296,6 +303,20 @@ export function AgentWorktreeHostNote({
   view: AgentWorktreeView;
   onChoose(): void;
 }) {
+  const kept = view.kept;
+  if (kept)
+    return (
+      <div className="agent-worktree-host-note" role="status">
+        <strong>The agent&apos;s folder changed</strong>
+        <span title={kept.folder}>
+          This file stays open from {middleEllipsis(kept.folder, 48)} and
+          updates when it changes.
+        </span>
+        <button type="button" onClick={kept.onSwitch}>
+          Switch to the agent&apos;s new folder
+        </button>
+      </div>
+    );
   return (
     <div className="agent-worktree-host-note" role="status">
       <strong>
