@@ -5,7 +5,6 @@
 .isles-in-place-label:is(
   [data-look="library-sign"],
   [data-look="library-plate"],
-  [data-look="library-floor"],
   [data-look="library-shelf"],
   [data-look="library-note"]
 ) {
@@ -39,11 +38,7 @@
   text-transform: uppercase;
 }
 
-.isles-in-place-label:is(
-    [data-look="library-sign"],
-    [data-look="library-floor"]
-  )
-  small {
+.isles-in-place-label[data-look="library-sign"] small {
   font-size: 8.5px;
   font-weight: 500;
   opacity: 0.85;
@@ -58,22 +53,6 @@
   font-size: 8.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-
-.isles-in-place-label[data-look="library-floor"] {
-  justify-content: flex-end;
-}
-
-.isles-in-place-label[data-look="library-floor"] > span {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 3px 8px;
-  color: #3a2618;
-  background: #f0c35a;
-  border: 1px solid #8a6420;
-  border-radius: 4px;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
 }
 
 /* A shelf's plaque, as the prototype's: its kind and count over the file's
@@ -170,8 +149,8 @@
 /* Its other buttons, as the prototype's: outlined on the wood. */
 .isles-in-place-control[data-look="library-bar-sec"] .isles-in-place-tag {
   color: #fbf4e3;
-  background: transparent;
-  border-color: rgb(255 255 255 / 0.22);
+  background: #3a2618;
+  border-color: #c9a35a;
 }
 
 .isles-library-made {
@@ -191,51 +170,28 @@
   text-transform: capitalize;
 }
 
-/* A reader's name shows while it is pointed at or focused. */
-.isles-in-place-control[data-control^="reader:"] .isles-in-place-tag {
-  display: none;
-}
-
-.isles-in-place-control[data-control^="reader:"]:is(:hover, :focus-visible)
-  .isles-in-place-tag {
-  display: block;
-}
-
-/* A reader's card in the row before the Library. */
+/* A reader's name over its head in the garden. */
 .isles-library-reader {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1px;
-  padding: 2px 6px;
-  overflow: hidden;
-  color: #3a2618;
-  text-align: left;
-  background: #fbf3e2;
-  border: 2px solid var(--c, #c9a35a);
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
-  font:
-    500 9px / 1.2 ui-sans-serif,
-    system-ui,
-    sans-serif;
-  /* Its words in proportion to the card, up to the prototype's sizes. */
+  display: grid;
+  place-items: center;
+  /* Its name in proportion to the tag, up to the prototype's size. */
   container-type: size;
 }
 
 .isles-library-reader b {
+  max-width: 100%;
+  padding: 2px 7px;
   overflow: hidden;
-  font-size: clamp(10px, 24cqh, 13px);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.isles-library-reader small {
-  overflow: hidden;
-  color: #6b5a48;
-  font-size: clamp(8.5px, 19cqh, 11px);
+  color: #3a2618;
+  background: #fbf3e2;
+  border: 2px solid var(--c, #c9a35a);
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font-weight: 600;
+  font-size: clamp(10px, 42cqh, 13px);
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -251,7 +207,7 @@
   padding: 2px 6px;
   color: #fff;
   border-radius: 5px;
-  font-size: clamp(8.5px, 16cqh, 11px);
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -379,7 +335,10 @@
 }
 
 .isles-post-tag small {
+  overflow: hidden;
   color: #6b5a48;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 9px;
 }
 
@@ -505,6 +464,7 @@
 
 .isles-obs-tag b {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 5px;
   font-size: 10.5px;
@@ -759,45 +719,6 @@
   }
 }
 
-.isles-in-place-label:is([data-look="apt-side"], [data-look="apt-asleep"]) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-}
-
-.isles-in-place-label[data-look="apt-side"] > span {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 3px 10px;
-  color: #3a2618;
-  background: #f0c35a;
-  border: 1px solid #8a6420;
-  border-radius: 6px;
-  font:
-    700 11px / 1.1 ui-sans-serif,
-    system-ui,
-    sans-serif;
-}
-
-.isles-in-place-label[data-look="apt-side"] small {
-  font-size: 9px;
-  font-weight: 500;
-}
-
-.isles-in-place-label[data-look="apt-asleep"] > span {
-  padding: 1px 7px;
-  color: #3a2618;
-  background: #fbf4e3;
-  border: 1px solid #c9a24a;
-  border-radius: 999px;
-  font:
-    600 9.5px / 1.2 ui-sans-serif,
-    system-ui,
-    sans-serif;
-}
-
 .isles-in-place-control[data-look="apt-day"] .isles-in-place-tag {
   top: 50%;
   bottom: auto;
@@ -842,8 +763,8 @@
   }
 }
 
-/* The Warehouse on a desktop (islesWarehouseFloor.tsx): a bay card's row
-   carries its repository's stripe. */
+/* The Warehouse (islesWarehouse.tsx): a crate's row carries its
+   repository's stripe. */
 .isles-wh-row {
   position: absolute;
   inset: 0;
@@ -857,8 +778,29 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
 }
 
-/* A merged day's rows on the upper floor: the same paper label, so a
-   title never floats over the shelves. */
+/* On one floor its signs and days stand on the ground, on boards of their
+   own. */
+.isles-view
+  .place-world
+  .town-warehouse-in:is(
+    .town-warehouse-in-sign,
+    .town-warehouse-in-title,
+    .town-warehouse-in-day
+  ) {
+  background: #3b2a1c;
+  border: 1px solid #8a6420;
+  border-radius: 4px;
+  text-shadow: none;
+}
+.isles-view .place-world .town-warehouse-in.town-warehouse-in-head {
+  justify-content: center;
+  background: #f6ecd6;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+/* A merged day's rows in the yard: the same paper label, so a title never
+   floats over the ground. */
 .isles-view
   .place-world
   .town-warehouse-in.town-warehouse-in-row[data-state="merged"] {
@@ -866,30 +808,6 @@
   border-bottom: 0;
   border-radius: 3px;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
-}
-
-/* The loading floor's bay plaques on the back wall (islesWarehouseFloor.tsx):
-   the bay's name in capitals beside its colour, as the prototype's. */
-.isles-in-place-label[data-look="wh-plaque"] {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.isles-in-place-label[data-look="wh-plaque"] > span {
-  max-width: 100%;
-  overflow: hidden;
-  padding-left: 6px;
-  border-left: 4px solid var(--bay, transparent);
-  color: #f6ecd6;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
 }
 
 /* The sky chart's cards' tables (islesSkyBoard.tsx): By role, What World

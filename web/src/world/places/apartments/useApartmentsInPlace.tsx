@@ -312,6 +312,7 @@ export function useApartmentsInPlace({
   wide,
   flats,
   phone,
+  oneFloor = false,
   section = null,
   onResumed,
 }: {
@@ -332,6 +333,8 @@ export function useApartmentsInPlace({
   wide: number;
   flats: { lobby(blocks: number): number; upper: number };
   phone: boolean;
+  /** The view lays every day on one floor: "days", never "floors". */
+  oneFloor?: boolean;
   onResumed(
     resident: ApartmentResident,
     started: Started,
@@ -603,7 +606,7 @@ export function useApartmentsInPlace({
         return [
           {
             id: `plate:${apartmentsBlockKey(block.harness)}`,
-            label: `${name}: ${count} residents. Older floors`,
+            label: `${name}: ${count} residents. Older ${oneFloor ? "days" : "floors"}`,
             spot: { at: "plate", block: index },
             text: `${shownBlocks.length > 2 ? short(name, 9) : name} ${count}`,
             up: { target: olderTarget({ h: block.harness }) },
@@ -764,7 +767,7 @@ export function useApartmentsInPlace({
         return next
           ? [
               {
-                label: `${apartmentBlockName(next.h)} older floors`,
+                label: `${apartmentBlockName(next.h)} older ${oneFloor ? "days" : "floors"}`,
                 level: 2 as const,
                 target: value,
               },
@@ -844,6 +847,7 @@ export function useApartmentsInPlace({
     level,
     target?.h,
     phone,
+    oneFloor,
     wide,
     world,
     driver,

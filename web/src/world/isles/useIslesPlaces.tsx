@@ -19,8 +19,8 @@ import {
   islesApartmentsFlatsAsked,
   islesApartmentsPlace,
 } from "./islesApartments";
-import { civicBuilding, islesCivicSpot } from "./islesGeometry";
 import {
+  campusOf,
   useIslesLibrary,
   useIslesObservatory,
   useIslesPost,
@@ -48,7 +48,7 @@ function useIslesApartments(
   world: WorldObject,
   phone: boolean,
 ) {
-  const spot = useMemo(() => islesCivicSpot(layout, "apartments"), [layout]);
+  const spot = useMemo(() => campusOf(layout, "apartments"), [layout]);
   const flats = useMemo(() => islesApartmentsFlatsAsked(), []);
   const shared = useApartmentsInPlace({
     driver: controller,
@@ -56,16 +56,14 @@ function useIslesApartments(
     counts: useApartmentCounts(),
     wide: phone ? 1 : ISLES_APARTMENTS_WIDE,
     flats,
+    oneFloor: true,
     phone,
     // A resumed resident is handed on at once: its desk's arrival shows it.
     onResumed: (_resident, started) =>
       noteAgentStarted({ ...started, from: "elsewhere" }),
   });
   const place = useMemo(
-    () =>
-      spot
-        ? islesApartmentsPlace(shared, spot.at, spot.building, spot.dz, phone)
-        : null,
+    () => (spot ? islesApartmentsPlace(shared, spot, phone) : null),
     [shared, spot, phone],
   );
   useIslesPlace(controller, place);
@@ -79,12 +77,8 @@ function useIslesWarehouse(
   phone: boolean,
   now: number,
 ) {
-  const spot = useMemo(() => islesCivicSpot(layout, "warehouse"), [layout]);
-  const building = spot?.building ?? civicBuilding("warehouse");
-  const fit = useMemo(
-    () => islesWarehouseFit(building, phone),
-    [building.w, building.h, building.d, phone],
-  );
+  const spot = useMemo(() => campusOf(layout, "warehouse"), [layout]);
+  const fit = useMemo(() => islesWarehouseFit(phone), [phone]);
   const { place: shared, choose } = useWarehouseInPlace({
     driver: controller,
     snapshot: delivery.sources,
@@ -94,10 +88,7 @@ function useIslesWarehouse(
     fit,
   });
   const place = useMemo(
-    () =>
-      spot && shared
-        ? islesWarehousePlace(shared, spot.at, spot.building, phone, spot.dz)
-        : null,
+    () => (spot && shared ? islesWarehousePlace(shared, spot, phone) : null),
     [shared, spot, phone],
   );
   useIslesPlace(controller, place);

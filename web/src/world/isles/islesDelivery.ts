@@ -773,7 +773,7 @@ export class IslesDelivery {
     return this.robots.at(key);
   }
 
-  /** False while the Warehouse stands open: its yard's trucks would hide its floor. */
+  /** False while the Warehouse stands open: its yard would lie on its floor. */
   private trucksShown = true;
 
   /**
@@ -790,10 +790,14 @@ export class IslesDelivery {
   private build() {
     if (!this.drawing) return;
     const drawing = shownStatic(this.drawing);
-    const key = JSON.stringify([staticKey(drawing), this.walked]);
+    const shown = this.trucksShown;
+    const key = JSON.stringify([staticKey(drawing), this.walked, shown]);
     if (key === this.key) return;
     this.key = key;
-    const { parts, lamps, flash } = staticParts(drawing, this.walked);
+    const { parts, lamps, flash } = staticParts(
+      shown ? drawing : { ...drawing, yard: { ...drawing.yard, lanes: [] } },
+      this.walked,
+    );
     for (const [mesh, list] of [
       [this.structure, parts],
       [this.lamps, lamps],
@@ -805,8 +809,11 @@ export class IslesDelivery {
     }
   }
 
+  /** The yard whole: its lanes, its trucks and the checkers beside them. */
   showTrucks(shown: boolean) {
+    if (shown === this.trucksShown) return;
     this.trucksShown = shown;
+    this.build();
     for (const mesh of [this.bodies, this.cabs])
       mesh.visible = shown && mesh.count > 0;
   }

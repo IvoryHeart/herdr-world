@@ -26,16 +26,10 @@ import type {
   IslesInPlaceControl,
   IslesInPlaceLabel,
   IslesCampusPlace,
-  IslesRect,
 } from "./islesPlaceController";
 import type { RoomOpening } from "../spatial/makeRoom";
 import { universityCampus } from "../spatial/campus";
-import {
-  ISLES_CAMPUS_FLOOR,
-  ISLES_CAMPUS_WALL,
-  islesCampusSpot,
-} from "./islesCampus";
-import { ISLES_GROUND } from "./islesPlaces";
+import { ISLES_CAMPUS_WALL, islesCampusPlates } from "./islesCampus";
 import {
   drawUniversity,
   type School,
@@ -231,26 +225,7 @@ export function islesUniversityPlace(
     shown.length + 1,
     phone,
   );
-  const opening: RoomOpening = {
-    ...building,
-    grown: { w: plan.w, d: plan.d },
-    open: 1,
-  };
-  const spot = islesCampusSpot(opening);
-  /** A plate at (x, z) on the campus, `y` over its floors, facing the camera. */
-  const plate = (
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-  ): IslesRect => ({
-    ...spot(x, z),
-    y: ISLES_GROUND + ISLES_CAMPUS_FLOOR + y,
-    w,
-    h,
-    facing: true,
-  });
+  const { opening, plate } = islesCampusPlates(building, plan);
   const zoneOf = new Map(plan.zones.map((zone) => [zone.key, zone]));
   const hall = zoneOf.get("hall")!;
 

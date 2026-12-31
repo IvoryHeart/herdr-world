@@ -249,7 +249,19 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       setCampuses(drawings: readonly { opening: { key: string } }[]) {
         this.campus = drawings.at(-1)?.opening.key ?? "";
       },
-      makeRoom() {},
+      /** The buildings the town is making room for, by where they aim. */
+      making: [] as string[],
+      /** Those that closed, and how many flights went before. */
+      closed: [] as { key: string; before: number }[],
+      makeRoom(_now: unknown, aims: readonly { key: string; open: number }[]) {
+        const making = (aims ?? [])
+          .filter((one) => one.open > 0)
+          .map((one) => one.key);
+        for (const key of this.making)
+          if (!making.includes(key))
+            this.closed.push({ key, before: flights.length });
+        this.making = making;
+      },
       settleGround(ground: { x: number; z: number; w: number; d: number }) {
         const { x, z, w, d } = ground;
         const framed = JSON.stringify([this.campus, ground]);
@@ -749,7 +761,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         ),
       );
     await apartments();
-    expect(view.stage.flights).toContain("place apartments");
+    expect(view.stage.flights).toContain("campus apartments");
     view.stage.flights.length = 0;
     // A desk in a house standing open beside it: its peek on hover, its
     // chat on a second press, and the place stays open behind them.
@@ -761,7 +773,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await act(async () => view.stage.tap(4, 4));
     await settle();
     expect(opened).toEqual([`${first.nodeId} history`]);
-    expect(view.stage.flights).not.toContain("place none");
+    expect(view.stage.raw.closed).toEqual([]);
     await act(async () => view.stage.hover(null));
     await settle();
     // Another building pressed: the place closes and the camera goes to
@@ -769,27 +781,28 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     view.stage.raw.open = false;
     await act(async () => view.stage.tap(4, 4));
     await settle();
-    const closed = view.stage.flights.indexOf("place none");
+    const [closed] = view.stage.raw.closed;
     const house = view.stage.flights.indexOf(`campus ${first.roomKey}`);
-    expect(closed).toBeGreaterThanOrEqual(0);
-    expect(house).toBeGreaterThan(closed);
+    expect(closed?.key).toBe("apartments");
+    expect(house).toBeGreaterThanOrEqual(closed!.before);
     // One Escape goes back out of the building, not into the place.
     view.stage.flights.length = 0;
     await view.key(document.body, "Escape");
     expect(openPlace.get()).toBeNull();
     expect(view.stage.placed()).toBeNull();
     expect(spatialSelection.get()).toEqual([]);
-    expect(view.stage.flights).not.toContain("place apartments");
+    expect(view.stage.flights).not.toContain("campus apartments");
     // Control: a press on nothing while the place is open leaves it open.
     await apartments();
     view.stage.flights.length = 0;
+    view.stage.raw.closed.length = 0;
     view.stage.raw.ray = new Ray(
       new Vector3(0, 40, -9999),
       new Vector3(0, 1, 0),
     );
     await act(async () => view.stage.tap(4, 4));
     await settle();
-    expect(view.stage.flights).not.toContain("place none");
+    expect(view.stage.raw.closed).toEqual([]);
     await view.unmount();
   });
 
@@ -1603,21 +1616,21 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await act(async () => worldFinder.choose("world", "a", result));
     await settle();
     expect(view.stage.flights.some((f) => f.startsWith("island"))).toBe(true);
-    expect(view.stage.flights).not.toContain("place none");
+    expect(view.stage.raw.closed).toEqual([]);
     worldFinder.end("world");
     await view.press(
       view.host.querySelector<HTMLButtonElement>(
         'button[data-target="place:apartments"]',
       ),
     );
-    expect(view.stage.flights).toContain("place apartments");
+    expect(view.stage.flights).toContain("campus apartments");
     view.stage.flights.length = 0;
     await act(async () => worldFinder.choose("world", "b", result));
     await settle();
-    const closed = view.stage.flights.indexOf("place none");
+    const [closed] = view.stage.raw.closed;
     const flown = view.stage.flights.findIndex((f) => f.startsWith("island"));
-    expect(closed).toBeGreaterThanOrEqual(0);
-    expect(flown).toBeGreaterThan(closed);
+    expect(closed?.key).toBe("apartments");
+    expect(flown).toBeGreaterThanOrEqual(closed!.before);
     worldFinder.end("world");
     await view.unmount();
   });
@@ -1824,7 +1837,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(action("apartments")).not.toBeNull();
     await view.press(action("apartments"));
     expect(document.querySelector(".town-center-ring")).toBeNull();
-    expect(view.stage.flights).toContain("place apartments");
+    expect(view.stage.flights).toContain("campus apartments");
     await view.unmount();
     const again = await mount();
     await again.press(again.entry("place:university"));

@@ -390,11 +390,11 @@ the style guide. Neither view's art constrains the other.
 
 The *Places that open in place* rules apply, drawn in 3D.
 
-**One floor that makes room.** Every building is one floor. A room and the
-University open as a campus where they stand, and the town makes room; the
-Apartments, Library, Warehouse, Observatory and Post office follow in their
-own change and until then open upward, as described below. This replaces the
-towers, and the camera's angle by level, in the "as built" notes under D8.
+**One floor that makes room.** Every building is one floor. A room and every
+civic building open as a campus where they stand, and the town makes room;
+only the Shipyard, which has no building, opens as described below. This
+replaces the towers, the levels that grew upward, and the camera's angle by
+level, in the "as built" notes under D8.
 
 - **The rule** (`spatial/makeRoom.ts`) is a straight cut: a side moves by
   half the growth, and what lies beside the building moves by its share.
@@ -426,17 +426,36 @@ towers, and the camera's angle by level, in the "as built" notes under D8.
 - **The University** (`isles/islesUniversity.tsx`,
   `isles/islesUniversityCampus.ts`): the first level is the campus, the
   second a school framed with its panel beside it.
+- **The other civic buildings** (`spatial/civicCampus.ts`) follow one plan:
+  what is used most at the gate, a zone per real thing World publishes, zones
+  wrapping to the screen and one behind the other on a phone. Level 2 is part
+  of the same ground framed closer, so nothing beside it moves again. A name
+  or button is drawn at the camera's scale where it stands
+  (`isles/islesPlateBox.ts`), so what is apart on the ground is apart on the
+  screen; the tests compare them as drawn.
+  - *Apartments* (`isles/islesApartments.tsx`, `isles/islesApartmentsCampus.ts`):
+    the lobby, a lane per harness with its two newest days, and behind them
+    the older days of the harness whose name was pressed.
+  - *Library* (`isles/islesLibrary.tsx`, `isles/islesLibraryCampus.ts`): the
+    reading garden and what agents made, and a wing of shelves per case.
+  - *Warehouse* (`isles/islesWarehouse.tsx`): a bay per state, the trucks
+    before them, and Merged this week in the yard. The town's own yard
+    (`isles/islesDelivery.ts`) is not drawn while it is open.
+  - *Observatory* (`isles/islesObservatory.tsx`): a terrace per harness's
+    gauges, the sky chart laid out behind them.
+  - *Post office* (`isles/islesPost.tsx`): a counter per kind of mail, yours
+    first.
+- **The card of a building that is open** is one row at the screen's foot: the
+  building itself shows the rest.
 - **In the code** an office's plot kind keeps the name `tower`.
 
-A place that opens upward:
+Any open place:
 
 - **Opening.** Pressing a place or its sign, or choosing it in One search,
-  settles the camera in front of it. The shell fades and the building's
-  close-up interior shows at level 1; the building does not grow. The rest of
-  the world stays visible, dimmed by a soft vignette and closer fog.
-- **Level 2** grows the building upward and folds back when left. The
-  Shipyard follows its own contract: there is no building, and the walked
-  pier grows from its lowest berth row out over the sea.
+  opens it. The rest of the world stays visible, dimmed by a soft vignette.
+- **The Shipyard** follows its own contract: there is no building, the camera
+  settles in front of the quay, and at level 2 the walked pier grows from its
+  lowest berth row out over the sea.
 - **Stepping out.** Back, Escape and the path step out one level, and the
   path's Close (**×**) leaves at once. An open place stays open until the
   user closes it (owner decision 2026-12-03, as Town's #1665): zooming,

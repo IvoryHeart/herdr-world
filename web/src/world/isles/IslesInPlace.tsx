@@ -36,8 +36,8 @@ import type { IslesStageHandle } from "./islesStage";
 const CARD_WIDTH = 320;
 /**
  * The prototype's free area (`freeArea`) on a desktop: its panel and the gap
- * beside it off the right, its bottom bar's 76 px off the foot. An open place
- * centres in what is left.
+ * beside it off the right, and off the foot the 76 px its own small card
+ * takes (spatial/play/PlayCard.tsx). An open place centres in what is left.
  */
 const PANEL_GAP = 32;
 const DOCK_HEIGHT = 76;
@@ -126,7 +126,7 @@ export function phoneRail(view: HTMLElement) {
 }
 
 /**
- * What an open campus is framed in: under its path, over the bottom bar (a
+ * What an open campus is framed in: under its path, over its small card (a
  * phone's tray and sheet), left of the camera rail or the open card.
  */
 function campusBand(view: HTMLElement, phone: boolean, card: number) {
@@ -154,7 +154,10 @@ function phoneEdges(view: HTMLElement) {
     );
   const top = Math.max(
     box.top,
-    ...edge(".town-in-place-path, .town-in-place-search", "bottom"),
+    ...edge(
+      ".town-in-place-path, .town-in-place-search, .isles-in-place-label[data-dock]",
+      "bottom",
+    ),
   );
   const bottom = Math.min(
     box.bottom,

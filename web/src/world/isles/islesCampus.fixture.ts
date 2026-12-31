@@ -1,8 +1,11 @@
 import { PerspectiveCamera, Vector3 } from "three";
+import { layoutIslands } from "../spatial/islands";
+import { islesCampusBase } from "./islesCampus";
 import {
   applyIslesPose,
   ISLES_FOV,
   islesCampusPose,
+  islesElevation,
   islesProject,
 } from "./islesCamera";
 import { islesPlateBox, islesTargetBox } from "./islesPlateBox";
@@ -13,8 +16,14 @@ import type { IslesCampusPlace, IslesRect } from "./islesPlaceController";
  * its campus and on the screen, from the camera it opens with.
  */
 
+const HOME = layoutIslands([]).islands.find((island) => island.home)!;
+
+/** The home island's building `key` in a town without rooms. */
+export const campusBuilding = (key: string) =>
+  islesCampusBase(HOME, HOME.plots.find((plot) => plot.key === key)!);
+
 /** A plate's place on its campus, in metres from its middle. */
-function onCampus(place: IslesCampusPlace, rect: IslesRect) {
+export function onCampus(place: IslesCampusPlace, rect: IslesRect) {
   const { base, grown } = place.campus.opening;
   return {
     x: (rect.x - base.x) * Math.max(1, grown.w / base.w),
@@ -22,14 +31,30 @@ function onCampus(place: IslesCampusPlace, rect: IslesRect) {
   };
 }
 
+/** A plate as the camera shows it: across, up the screen, and its size. */
+export function onScreen(
+  place: IslesCampusPlace,
+  rect: IslesRect,
+  phone = false,
+) {
+  const tilt = islesElevation(phone ? 390 / 844 : 1440 / 900);
+  const at = onCampus(place, rect);
+  return {
+    x: at.x,
+    y: rect.y * Math.cos(tilt) - at.z * Math.sin(tilt),
+    w: rect.w,
+    h: rect.h,
+  };
+}
+
 /** The view on each screen, and what its path, search and bar leave free. */
 const SCREENS = {
   desktop: [
-    { w: 1876, h: 1036, top: 118, bottom: 906 },
-    { w: 1492, h: 820, top: 118, bottom: 690 },
-    { w: 1396, h: 856, top: 118, bottom: 726 },
-    { w: 1322, h: 724, top: 118, bottom: 594 },
-    { w: 1236, h: 676, top: 118, bottom: 546 },
+    { w: 1876, h: 1036, top: 118, bottom: 960 },
+    { w: 1492, h: 820, top: 118, bottom: 744 },
+    { w: 1396, h: 856, top: 118, bottom: 780 },
+    { w: 1322, h: 724, top: 118, bottom: 648 },
+    { w: 1236, h: 676, top: 118, bottom: 600 },
   ],
   phone: [{ w: 390, h: 844, top: 175, bottom: 690, right: 315 }],
 };
@@ -53,6 +78,8 @@ function drawn(
   level: 1 | 2,
   phone: boolean,
   target: string | null = null,
+  /** A desktop's card at the right, its width with the gap beside it. */
+  card = 0,
 ) {
   const parts = [
     ...place.controls(level, target).map((one) => ({ ...one, button: true })),
@@ -64,7 +91,10 @@ function drawn(
     const camera = new PerspectiveCamera(ISLES_FOV, screen.w / screen.h);
     applyIslesPose(
       camera,
-      islesCampusPose(place.ground(level, target), screen, screen),
+      islesCampusPose(place.ground(level, target), screen, {
+        ...screen,
+        ...(card ? { right: screen.w - card } : {}),
+      }),
     );
     camera.updateMatrixWorld();
     const size = { width: screen.w, height: screen.h };
@@ -112,6 +142,28 @@ export function overlapping(
       }),
     );
   });
+}
+
+/** The map with the camera's controls, at a desktop's bottom left. */
+const MAP = { right: 252, height: 304 };
+
+/**
+ * Of the names and buttons whose id starts with `prefix`, those that lie
+ * under a desktop's map card, beside an open card and without one.
+ */
+export function underMap(place: IslesCampusPlace, prefix: string) {
+  return [0, 424].flatMap((card) =>
+    drawn(place, 1, false, null, card).flatMap(({ screen, boxes }) =>
+      boxes
+        .filter(
+          ({ id, left, top, height }) =>
+            id.startsWith(prefix) &&
+            left < MAP.right &&
+            top + height > screen.h - MAP.height,
+        )
+        .map(({ id }) => `${screen.w}, card ${card}: ${id}`),
+    ),
+  );
 }
 
 /**

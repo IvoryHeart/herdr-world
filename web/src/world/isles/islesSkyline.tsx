@@ -47,19 +47,9 @@ const PHONE_ROW = 2.9;
 export const ISLES_SKY_PHONE_WIDTH = 20;
 const PHONE_WIDTH = ISLES_SKY_PHONE_WIDTH;
 
-/** A desktop's switch rows: 0.7 apart, as wide as the chart's scale. */
-const DESK_ROW = 0.7;
-const DESK_WIDTH = 14;
-
-/**
- * The Observatory's dials along the hall's back wall (at most three),
- * centred however many: on a phone spread as wide as the wall allows, so
- * each harness's name fits on its own dial (port-69, X28).
- */
-export function islesGaugeX(i: number, n: number, phone = false) {
-  const pitch = phone && n > 1 ? Math.min(4.4, 7.2 / (n - 1)) : 3.05;
-  return (i - (n - 1) / 2) * pitch;
-}
+/** A desktop's switch rows: 1.05 apart, as wide as the chart's scale. */
+const DESK_ROW = 1.05;
+const DESK_WIDTH = 17;
 
 /**
  * Where each harness's switch stands under the horizon (owner try 6, item
@@ -82,10 +72,10 @@ function islesSkylineSwitches(
   const width = (h: string) =>
     phone
       ? 1.6 + harnessName(h).length * 0.5
-      : 0.55 + harnessName(h).length * 0.16;
+      : 0.8 + harnessName(h).length * 0.24;
   const gap = phone ? 0.4 : 0.1;
   const rowY = (n: number) =>
-    phone ? dialY - 2.5 - PHONE_ROW * n : up - 0.9 - DESK_ROW * n;
+    phone ? dialY - 2.5 - PHONE_ROW * n : up - 2.4 - DESK_ROW * n;
   const limit = phone ? PHONE_WIDTH : DESK_WIDTH;
   const xs = [...dials.values()].sort((a, b) => a - b);
   const pitch = xs
@@ -212,10 +202,6 @@ export function islesSkylineBoard(options: {
     options.dials,
     options.dialY,
   );
-  // A desktop's board stands just left of its first row of switches.
-  const top = Math.max(...chips.map((chip) => chip.y));
-  const first = chips.filter((chip) => chip.y === top);
-  const left = Math.min(-2.4, ...first.map((chip) => chip.x - chip.w / 2));
   if (harnesses.length) {
     for (const [id, text, x] of [
       ["day", "−24 h", -xs],
@@ -225,18 +211,18 @@ export function islesSkylineBoard(options: {
       labels.push({
         id: `hour:${id}`,
         look: "obs-sky",
-        rect: at(x, up - 0.3, 1.0, 0.3),
+        rect: at(x, up - 0.4, phone ? 1 : 1.5, phone ? 0.3 : 0.45),
         content: <span>{text}</span>,
       });
     labels.push({
       id: "at-once",
       look: "obs-at-once",
-      // Right-aligned against its switches; on a phone a row under the
-      // names on the dials, clear of them.
+      // Over its switches; on a phone a row under the names on the dials,
+      // clear of them.
       rect:
         board !== null
           ? at(0, board, PHONE_WIDTH, 0.5)
-          : at(left - 2.7, up - 0.9, 5, 0.5),
+          : at(0, up - 1.3, 7.5, 0.72),
       content: <span>Runs at once · last 24 h</span>,
     });
   }
@@ -250,10 +236,10 @@ export function islesSkylineBoard(options: {
       text: harnessName(h),
       pressed: h === options.harness,
       run: () => options.choose(h),
-      rect: at(chips[n]!.x, chips[n]!.y, chips[n]!.w, 0.5),
+      rect: at(chips[n]!.x, chips[n]!.y, chips[n]!.w, phone ? 0.5 : 0.72),
     };
   });
   // The lowest row's middle, where a phone stands what comes after.
-  const bottom = Math.min(board ?? up - 0.9, ...chips.map((chip) => chip.y));
+  const bottom = Math.min(board ?? up - 1.3, ...chips.map((chip) => chip.y));
   return { labels, controls, bottom };
 }

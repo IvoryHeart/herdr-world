@@ -460,10 +460,9 @@ rather than jump.
 A place SHALL open in place in the World view with the shared place model:
 the same contents, facts, actions, cards and wording as Town. The World view
 draws its own art. Pressing a place SHALL settle the camera in front of it
-and open it. A building that opens on one floor (a room, the University)
-follows *A building that opens makes the town make room*; any other place
-SHALL fade its shell to show level 1 without growing it and dim the rest of
-the world.
+and open it, with the rest of the world dimmed. A building SHALL open on one
+floor as *A building that opens makes the town make room* says; its level 2
+SHALL be a part of that floor, framed nearer.
 
 #### Scenario: The world around an open place stays live
 
@@ -498,7 +497,7 @@ the world.
 #### Scenario: Look in at night
 
 - **WHEN** the time of day is night and the user opens the Library
-- **THEN** the reading room's lights are on, its text passes the place's contrast check, and the rest of the world stays dimmed
+- **THEN** the reading garden's lamps are on, its text passes the place's contrast check, and the rest of the world stays dimmed
 
 ### Requirement: A building that opens makes the town make room
 
@@ -688,6 +687,45 @@ its saved agents. Pressing a school SHALL frame it and open its panel.
 
 - **WHEN** the University opens on a phone
 - **THEN** it is one column with the hiring hall first, and the user scrolls it like a page
+
+### Requirement: Civic buildings open on one floor
+
+Opened, the Apartments, Library, Warehouse, Observatory and Post office SHALL
+each lie on one floor, what is used most at the gate, with a zone for each
+thing World publishes and none it does not. On a phone the zones SHALL stand
+one behind the other, the first at the gate. No name, tag or button SHALL
+cover another.
+
+#### Scenario: Apartments
+
+- **WHEN** the user opens Apartments and presses a harness's name
+- **THEN** a lane per harness shows its two newest days, the newest nearer the gate, and behind the lanes a room opens for each older day on that harness's directory page
+
+#### Scenario: Library
+
+- **WHEN** the user opens the Library and chooses All shelves
+- **THEN** its readers sit in the garden by project, and the camera comes nearer the wings behind it, one per case with a shelf for each source
+
+#### Scenario: Warehouse
+
+- **WHEN** the user opens the Warehouse
+- **THEN** a bay per state holds its pull requests, Merged this week stands in the yard, and the town's own trucks, lanes and checkers are not drawn under it
+- **AND** on a phone, going to Merged this week shows its days with no card open over them
+
+#### Scenario: Observatory
+
+- **WHEN** the user opens the Observatory and chooses the sky chart
+- **THEN** each harness's gauges stand at the gate and the camera comes nearer the chart behind them
+
+#### Scenario: Post office
+
+- **WHEN** letters wait and the user opens the Post office
+- **THEN** their agents wait at the first counter, and a counter World reads nothing for says it is not connected
+
+#### Scenario: The open building's card
+
+- **WHEN** a building is open and is itself the selection
+- **THEN** its card is one row with its name, its actions and Close, and covers none of the building's own controls
 
 ### Requirement: World view close-up agents
 

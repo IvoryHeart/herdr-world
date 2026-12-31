@@ -129,6 +129,12 @@
   font-size: 11px;
 }
 
+/* A phone's day board on the open floor is a truck wide. */
+.town-warehouse-in-day[data-narrow] b {
+  font-size: 10px;
+  letter-spacing: -0.03em;
+}
+
 .town-in-place[data-place="warehouse"] [data-look="day-open"],
 .isles-in-place[data-place="warehouse"] [data-look="day-open"] {
   outline: 2px solid #ffd166;
