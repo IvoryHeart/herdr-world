@@ -114,8 +114,8 @@
   },
   "devDependencies": {
     "@babel/parser": "^8.1.9",
-    "@biomejs/biome": "2.6.11",
-    "@fission-ai/openspec": "2.4.1",
+    "@biomejs/biome": "2.6.12",
+    "@fission-ai/openspec": "2.4.2",
     "@types/jsdom": "^30.0.0",
     "@types/proper-lockfile": "4.1.4",
     "@types/web-push": "^3.6.4",
@@ -123,8 +123,8 @@
     "happy-dom": "^21.0.4",
     "jscpd": "5.4.4",
     "jsdom": "^31.3.0",
-    "knip": "6.57.0",
-    "oxlint": "1.98.0",
+    "knip": "6.59.0",
+    "oxlint": "1.99.0",
     "semver": "7.8.6",
     "typescript": "^7.1.2"
   },
