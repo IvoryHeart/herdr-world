@@ -35,6 +35,24 @@ function changeFirstRoom(f: ReturnType<typeof observationFixture>) {
   snapshot.coverage.by_workspace[0]!.status.blocked++;
 }
 
+test("Desk rank and review updates preserve every Town and Board room", async () => {
+  const f = observationFixture();
+  await f.store.refresh();
+  const before = readWorldObject(f.store.get().connections);
+  const original = Object.values(f.store.get().connections[0]!.deskColumns!);
+  const changed = { ...original[0]!, order: 99, reviewed: true, since: 42 };
+  f.raw.connections[0]!.desk_columns = [changed, ...original.slice(1)];
+  let after!: typeof before;
+  const work = await countedWorldWork(async () => {
+    await f.store.refresh();
+    after = readWorldObject(f.store.get().connections);
+  });
+  expect(after.spaces.every((room, i) => room === before.spaces[i])).toBe(true);
+  expect(work["world.room-prepare"] ?? 0).toBe(0);
+  expect(after.deskColumns![before.leaves[0]!.id]).toEqual(changed);
+  expect(before.deskColumns![before.leaves[0]!.id]).toEqual(original[0]);
+});
+
 test("Town: one status change prepares one of twenty rooms, reusing every other presentation", async () => {
   const f = observationFixture(),
     release = f.store.retainView("town");

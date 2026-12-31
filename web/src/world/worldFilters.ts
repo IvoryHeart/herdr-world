@@ -114,6 +114,7 @@ export function worldObjectForHosts(
   );
   const filtered: WorldObject = {
     version: 1,
+    deskColumns: world.deskColumns,
     hosts,
     spaces,
     leaves,

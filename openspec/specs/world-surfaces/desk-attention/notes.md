@@ -112,3 +112,9 @@ Code: `server/src/world/world-cli-move.ts`, `server/src/world/revision-wait.ts`,
 `web/src/world/DeskView.tsx`. Desk displays the published column, reviewed mark,
 order and since time; its existing text reads still supply card content.
 No new store or data file is introduced.
+
+`web/src/world/deskPublished.ts` joins the published column index to Desk's
+leaves without invalidating Town or Board room models. Host reads request
+timestamp-only turn metadata through `server/src/world/desk-watch-read.ts` and
+`server/src/agent/agent-sessions.ts`; `server/src/agent/turn-receipt.ts` shares
+the turn boundaries with full receipts without constructing their private text.

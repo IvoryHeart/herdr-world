@@ -265,14 +265,17 @@ test("receipt timestamps refresh on a new source read even when native status is
       throw new Error(`unexpected ${method}`);
     }),
     agentSessions: {
-      readTurn: async () => ({
-        turn: {
-          started_at: null,
-          ended_at: ended,
-          ask: "PRIVATE-RECEIPT-TEXT",
-          report: "PRIVATE-RECEIPT-TEXT",
-        },
-      }),
+      readTurn: async (params: Record<string, unknown>) => {
+        expect(params.metadata_only).toBe(true);
+        return {
+          turn: {
+            started_at: null,
+            ended_at: ended,
+            ask: "PRIVATE-RECEIPT-TEXT",
+            report: "PRIVATE-RECEIPT-TEXT",
+          },
+        };
+      },
     },
   } as unknown as LegacyConnectionRuntime;
   const reader = hostReader({ tui: () => true, activity: activity() });

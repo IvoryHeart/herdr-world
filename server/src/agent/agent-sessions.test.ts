@@ -771,6 +771,21 @@ describe("agent_turn.get session fence", () => {
     expect(result.turn).toMatchObject({ ask: "Go", report: "Done" });
     expect(result.session_changed).toBeUndefined();
     expect(calls).toEqual(["agent.get", "pane.get"]);
+    const metadata = await handlers.readTurn({
+      pane_id: "p1",
+      agent: "codex",
+      agent_session_fingerprint: taskSummarySessionFingerprint(reported),
+      metadata_only: true,
+    });
+    expect(metadata).toEqual({
+      turn: {
+        started_at: "2026-01-01T09:00:00.000Z",
+        ended_at: "2026-01-01T09:01:00.000Z",
+      },
+      agent_session_fingerprint: taskSummarySessionFingerprint(reported),
+    });
+    expect(JSON.stringify(metadata)).not.toContain("Done");
+    expect(JSON.stringify(metadata)).not.toContain("Go");
   });
 
   test("preserves missing transcript details for a matching reported Codex session", async () => {

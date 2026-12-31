@@ -253,6 +253,7 @@ export function hostReader<Runtime extends { operations: unknown }>(deps: {
               session: deskSessionFingerprint(pane.agent_session),
             },
             lease.isCurrent,
+            true,
           );
           if ("result" in result) {
             const turn = (

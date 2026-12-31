@@ -207,7 +207,9 @@ export function DeskBoard({
     working: [] as Item[],
     quiet: [] as WorldLeafObject[],
   };
-  for (const leaf of Object.values(publishedDeskLeaves(agents)).flat()) {
+  for (const leaf of Object.values(
+    publishedDeskLeaves(agents, world.deskColumns),
+  ).flat()) {
     const desk = leaf.desk;
     if (!desk) continue;
     if (desk.column === "quiet") {

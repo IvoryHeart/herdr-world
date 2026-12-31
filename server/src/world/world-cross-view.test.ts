@@ -7966,9 +7966,8 @@ test("app publication: Desk columns survive the browser replica and match ls wit
     new Set(["needs", "review", "working", "quiet"]),
   );
   for (const replica of replicas) {
-    const web = publishedDeskLeaves(
-      readWorldObject(replica.get().connections).leaves,
-    );
+    const world = readWorldObject(replica.get().connections);
+    const web = publishedDeskLeaves(world.leaves, world.deskColumns);
     for (const [column, leaves] of Object.entries(web))
       expect(leaves.map((leaf) => leaf.desk)).toEqual(
         columns.filter((row) => row.column === column),

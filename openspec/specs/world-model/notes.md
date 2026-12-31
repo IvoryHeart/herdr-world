@@ -395,4 +395,6 @@ Per-connection `desk_columns` and `pane_actions` are published beside runtime
 topology, which retains its observation token across side-fact/lifecycle updates.
 `web/src/world/runtimeDecode.ts` parses the column records;
 `web/src/world/observationBase.ts` retains equal metadata and topology;
-`web/src/world/worldObject.ts` indexes each leaf's published record.
+`web/src/world/worldObject.ts` indexes the published columns separately from
+room topology. `web/src/world/deskPublished.ts` joins them to Desk's leaves;
+rank or review changes never prepare unrelated Town or Board rooms.

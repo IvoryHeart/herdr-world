@@ -1,4 +1,5 @@
 export { worldObjectWithWatches } from "./worldWatches";
+import { deskColumnIndex } from "./deskPublished";
 import { compareWorldOrder } from "../../../shared/hostGrouping";
 import { roomInputCache } from "./worldRoomCache";
 import { boundedLabel } from "./worldText";
@@ -146,7 +147,6 @@ export type WorldSpaceObject = WorldObjectBase & {
 };
 
 export type WorldLeafObject = WorldObjectBase & {
-  desk?: import("../../../shared/deskPublication").PublishedDeskColumn;
   appearance?: { status?: string; avatar?: string };
   kind: "agent" | "terminal";
   parentId: string;
@@ -188,6 +188,12 @@ export type WorldObjectNode =
 
 export type WorldObject = {
   version: 1;
+  deskColumns?: Readonly<
+    Record<
+      string,
+      import("../../../shared/deskPublication").PublishedDeskColumn
+    >
+  >;
   hosts: WorldHostObject[];
   spaces: WorldSpaceObject[];
   leaves: WorldLeafObject[];
@@ -474,6 +480,7 @@ export async function prepareWorldObject(
   }
   const world: WorldObject = {
     version: 1,
+    deskColumns: deskColumnIndex(connections),
     hosts,
     spaces,
     leaves,
@@ -581,9 +588,7 @@ function* constructHost(
     const roomPanes = panesByWorkspace.get(workspace.workspace_id) ?? [];
     const paneInputs: string[] = [];
     for (const pane of roomPanes) {
-      paneInputs.push(
-        JSON.stringify([pane, connection.deskColumns?.[pane.pane_id]]),
-      );
+      paneInputs.push(JSON.stringify(pane));
       yield 1;
     }
     const roomCache = roomInputCache(workspace, [
@@ -647,7 +652,6 @@ function* constructHost(
           : {}),
         capabilities: capabilitiesOf(authority, facts.kind, selectedHost),
         pane,
-        desk: connection.deskColumns?.[pane.pane_id],
         workspaceId: pane.workspace_id,
         tabId: pane.tab_id,
         terminalId: pane.terminal_id,
@@ -763,6 +767,7 @@ export function readWorldObject(
   );
   const world: WorldObject = {
     version: 1,
+    deskColumns: deskColumnIndex(connections),
     hosts,
     spaces,
     leaves,
@@ -795,6 +800,7 @@ export function worldObjectForConnection(
     : [];
   return {
     version: 1,
+    deskColumns: world.deskColumns,
     hosts,
     spaces,
     leaves,

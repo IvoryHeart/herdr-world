@@ -1,4 +1,5 @@
 import { partitionDesk, receiptIdentity } from "../../../shared/deskColumns";
+import type { PublishedDeskColumn } from "../../../shared/deskPublication";
 import { clock as fixtureTime } from "./testing/installLightTownRenderer";
 import { checkDeskRevealHook } from "./testing/deskRevealHookAcceptance";
 import { checkDeskOtherHosts } from "./testing/deskOtherHostsAcceptance";
@@ -163,74 +164,72 @@ const deskRecords = new Map<string, DeskRecord>(
 );
 /** Synthetic service publication; the component receives columns, never derives them. */
 function publishedDeskFixture(value: WorldObject) {
-  for (const leaf of value.leaves)
-    Object.defineProperty(leaf, "desk", {
-      configurable: true,
-      get() {
-        const agents = value.leaves.filter((entry) => !entry.stale);
-        const stops = new Map<string, number>(),
-          ids = new Map<string, string>();
-        const handled = new Set<string>();
-        const asking = new Map<string, { at: number }>();
-        for (const agent of agents) {
-          const record = deskRecords.get(
-            deskKey({
-              connection_id: agent.connectionId,
-              connection_generation: agent.generation,
-              terminal_id: agent.terminalId,
-              agent_session_fingerprint: agent.agentSessionFingerprint ?? null,
-            }),
-          );
-          if (record?.stopped_at != null)
-            stops.set(receiptIdentity(agent), record.stopped_at);
-          if (record?.observed_stop_id)
-            ids.set(receiptIdentity(agent), record.observed_stop_id);
-          if (record?.reviewed_stop)
-            handled.add(
-              JSON.stringify([receiptIdentity(agent), record.reviewed_stop]),
-            );
-          const question = sharedAsksStore()
-            .get()
-            .find(
-              (ask) =>
-                ask.actor.connection_id === agent.connectionId &&
-                ask.actor.pane_id === agent.pane.pane_id,
-            );
-          if (question) asking.set(agent.id, { at: question.at });
-        }
-        const lanes = partitionDesk(
-          agents,
-          (agent) => ({
-            receipt: receiptMetadata.get(agent.id) ?? null,
-            current: true,
+  Object.defineProperty(value, "deskColumns", {
+    configurable: true,
+    get() {
+      const agents = value.leaves.filter((entry) => !entry.stale);
+      const stops = new Map<string, number>(),
+        ids = new Map<string, string>();
+      const handled = new Set<string>();
+      const asking = new Map<string, { at: number }>();
+      for (const agent of agents) {
+        const record = deskRecords.get(
+          deskKey({
+            connection_id: agent.connectionId,
+            connection_generation: agent.generation,
+            terminal_id: agent.terminalId,
+            agent_session_fingerprint: agent.agentSessionFingerprint ?? null,
           }),
-          handled,
-          1,
-          stops,
-          ids,
-          asking,
         );
-        for (const [column, rows] of Object.entries(lanes)) {
-          const index = rows.findIndex(
-            (item) => ("leaf" in item ? item.leaf : item).id === leaf.id,
+        if (record?.stopped_at != null)
+          stops.set(receiptIdentity(agent), record.stopped_at);
+        if (record?.observed_stop_id)
+          ids.set(receiptIdentity(agent), record.observed_stop_id);
+        if (record?.reviewed_stop)
+          handled.add(
+            JSON.stringify([receiptIdentity(agent), record.reviewed_stop]),
           );
-          if (index < 0) continue;
-          const item = rows[index]!;
-          return {
+        const question = sharedAsksStore()
+          .get()
+          .find(
+            (ask) =>
+              ask.actor.connection_id === agent.connectionId &&
+              ask.actor.pane_id === agent.pane.pane_id,
+          );
+        if (question) asking.set(agent.id, { at: question.at });
+      }
+      const lanes = partitionDesk(
+        agents,
+        (agent) => ({
+          receipt: receiptMetadata.get(agent.id) ?? null,
+          current: true,
+        }),
+        handled,
+        1,
+        stops,
+        ids,
+        asking,
+      );
+      const columns: Record<string, PublishedDeskColumn> = {};
+      for (const column of ["needs", "review", "working", "quiet"] as const) {
+        for (const [order, item] of lanes[column].entries()) {
+          const leaf = "leaf" in item ? item.leaf : item;
+          columns[leaf.id] = {
             connection_id: leaf.connectionId,
             connection_generation: leaf.generation,
             terminal_id: leaf.terminalId,
             pane_id: leaf.pane.pane_id,
             column,
             reviewed: "handled" in item ? item.handled : false,
-            order: index,
+            order,
             since: "since" in item ? item.since : null,
             handoff_id: "handoffId" in item ? item.handoffId : "",
           };
         }
-        return undefined;
-      },
-    });
+      }
+      return columns;
+    },
+  });
   return value;
 }
 const deskControls = new Set<(control: BridgeControlMsg) => void>();
