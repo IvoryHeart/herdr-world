@@ -16,6 +16,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { shQuote } from "../server/src/utils/process-utils";
 import { WORLD_SKILL_VERSION } from "../server/src/cli/integration";
+import { defaultCliContext } from "../server/src/cli/command";
+import { runCli } from "../server/src/cli/index";
 import { renderStandaloneBootstrap } from "./herdr-bootstrap";
 import {
   FIXTURE_CORE_VERSION,
@@ -217,6 +219,63 @@ function runInstaller(
   });
 }
 
+// Each native installer/update check owns a fresh home. Arrange prior integration
+// state in process so unrelated CLI startups do not share its 5-second deadline.
+function createIntegrationInstallerFixture() {
+  const fixture = createInstallerFixture();
+  const entry = join(fixture.root, "world-cli.ts");
+  writeFileSync(
+    entry,
+    `
+import { runCli } from ${JSON.stringify(fileURLToPath(new URL("../server/src/cli/index.ts", import.meta.url)))};
+import { defaultCliContext } from ${JSON.stringify(fileURLToPath(new URL("../server/src/cli/command.ts", import.meta.url)))};
+const context = defaultCliContext("9.8.7");
+context.runtime.execPath = process.env.HERDR_WORLD_INSTALL_DIR + "/herdr-world";
+context.runtime.env = { HOME: process.env.HOME, HERDR_WORLD_SKIP_HERDR: "1" };
+context.runCommand = () => { throw new Error("fixture must not operate services"); };
+context.captureCommand = () => { throw new Error("fixture must not query services"); };
+process.exit(await runCli(process.argv.slice(2), context));
+`,
+  );
+  for (const folder of [".claude", ".codex", ".pi/agent"])
+    mkdirSync(join(fixture.root, folder), { recursive: true });
+  const settings = join(fixture.root, ".claude/settings.json");
+  const before =
+    '{ "statusLine": {"type":"command","command":"cat"}, "hooks":{"keep":true} }\n';
+  writeFileSync(settings, before);
+  const environment = {
+    HERDR_WORLD_SKIP_HERDR: "1",
+    HERDR_WORLD_NO_SERVICE: "1",
+    WORLD_INTEGRATION_FIXTURE: entry,
+  };
+  const context = defaultCliContext("9.8.7");
+  context.runtime = {
+    ...context.runtime,
+    homeDir: fixture.root,
+    execPath: join(fixture.installDir, "herdr-world"),
+    env: { HOME: fixture.root, HERDR_WORLD_SKIP_HERDR: "1" },
+  };
+  context.runCommand = () => {
+    throw new Error("fixture must not operate services");
+  };
+  context.captureCommand = () => {
+    throw new Error("fixture must not query services");
+  };
+  context.log = () => {};
+  context.error = (message) => {
+    throw new Error(message);
+  };
+  return {
+    ...fixture,
+    environment,
+    settings,
+    before,
+    shared: join(fixture.root, ".agents/skills/herdr-world/SKILL.md"),
+    claude: join(fixture.root, ".claude/skills/herdr-world/SKILL.md"),
+    arrange: (args: string[]) => runCli(args, context),
+  };
+}
+
 afterEach(() => {
   for (const root of temporaryRoots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
@@ -290,42 +349,25 @@ describe("release installer", () => {
     expect(existsSync(join(fixture.installDir, "herdr-world"))).toBe(true);
   });
 
-  test("throwaway HOME: installer discovers Claude/Codex/Pi, refreshes skills and update preserves uninstall", async () => {
-    const fixture = createInstallerFixture();
-    const entry = join(fixture.root, "world-cli.ts");
-    writeFileSync(
-      entry,
-      `
-import { runCli } from ${JSON.stringify(fileURLToPath(new URL("../server/src/cli/index.ts", import.meta.url)))};
-import { defaultCliContext } from ${JSON.stringify(fileURLToPath(new URL("../server/src/cli/command.ts", import.meta.url)))};
-const context = defaultCliContext("9.8.7");
-context.runtime.execPath = process.env.HERDR_WORLD_INSTALL_DIR + "/herdr-world";
-context.runtime.env = { HOME: process.env.HOME, HERDR_WORLD_SKIP_HERDR: "1" };
-context.runCommand = () => { throw new Error("fixture must not operate services"); };
-context.captureCommand = () => { throw new Error("fixture must not query services"); };
-process.exit(await runCli(process.argv.slice(2), context));
-`,
-    );
-    for (const folder of [".claude", ".codex", ".pi/agent"])
-      mkdirSync(join(fixture.root, folder), { recursive: true });
-    const settings = join(fixture.root, ".claude/settings.json");
-    const before =
-      '{ "statusLine": {"type":"command","command":"cat"}, "hooks":{"keep":true} }\n';
-    writeFileSync(settings, before);
-    const environment = {
-      HERDR_WORLD_SKIP_HERDR: "1",
-      HERDR_WORLD_NO_SERVICE: "1",
-      WORLD_INTEGRATION_FIXTURE: entry,
-    };
-    const installed = runInstaller(fixture, undefined, environment);
+  test("throwaway HOME: installer discovers Claude/Codex/Pi", () => {
+    const fixture = createIntegrationInstallerFixture();
+    const installed = runInstaller(fixture, undefined, fixture.environment);
     expect(installed.exitCode).toBe(0);
     for (const name of ["claude", "codex", "pi"])
       expect(installed.stdout.toString()).toContain(
         `${name}: installed World's integration`,
       );
-    const shared = join(fixture.root, ".agents/skills/herdr-world/SKILL.md");
-    const claude = join(fixture.root, ".claude/skills/herdr-world/SKILL.md");
-    for (const file of [shared, claude])
+    for (const file of [fixture.shared, fixture.claude])
+      expect(existsSync(file)).toBe(true);
+    expect(JSON.parse(readFileSync(fixture.settings, "utf8")).hooks).toEqual({
+      keep: true,
+    });
+  });
+
+  test("throwaway HOME: installer refreshes existing skills", async () => {
+    const fixture = createIntegrationInstallerFixture();
+    expect(await fixture.arrange(["integration", "sync"])).toBe(0);
+    for (const file of [fixture.shared, fixture.claude])
       writeFileSync(
         file,
         readFileSync(file, "utf8").replace(
@@ -333,35 +375,51 @@ process.exit(await runCli(process.argv.slice(2), context));
           "VERSION=1",
         ),
       );
-    const upgraded = runInstaller(fixture, undefined, environment);
+    const upgraded = runInstaller(fixture, undefined, fixture.environment);
     expect(upgraded.exitCode).toBe(0);
     for (const name of ["claude", "codex", "pi"])
       expect(upgraded.stdout.toString()).toContain(
         `${name}: updated World's integration`,
       );
-    const command = (args: string[]) =>
-      Bun.spawn([join(fixture.installDir, "herdr-world"), ...args], {
-        env: {
-          ...process.env,
-          HOME: fixture.root,
-          HERDR_WORLD_INSTALL_DIR: fixture.installDir,
-          ...environment,
-        },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-    for (const name of ["claude", "codex"]) {
-      const removed = command(["integration", "uninstall", name]);
-      expect(await removed.exited).toBe(0);
-    }
-    const updated = command(["update", "--finish-install"]);
-    const output = await new Response(updated.stdout).text();
-    expect(await updated.exited).toBe(0);
+    for (const file of [fixture.shared, fixture.claude])
+      expect(readFileSync(file, "utf8")).toContain(
+        `VERSION=${WORLD_SKILL_VERSION}`,
+      );
+    expect(JSON.parse(readFileSync(fixture.settings, "utf8")).hooks).toEqual({
+      keep: true,
+    });
+  });
+
+  test("throwaway HOME: native update preserves integration uninstall", async () => {
+    const fixture = createIntegrationInstallerFixture();
+    expect(await fixture.arrange(["integration", "sync"])).toBe(0);
+    for (const name of ["claude", "codex"])
+      expect(await fixture.arrange(["integration", "uninstall", name])).toBe(0);
+    mkdirSync(fixture.installDir, { recursive: true });
+    const binary = join(fixture.installDir, "herdr-world");
+    copyFileSync(fixture.binary, binary);
+    const updated = Bun.spawn([binary, "update", "--finish-install"], {
+      env: {
+        ...process.env,
+        HOME: fixture.root,
+        HERDR_WORLD_INSTALL_DIR: fixture.installDir,
+        ...fixture.environment,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [output, errors, code] = await Promise.all([
+      new Response(updated.stdout).text(),
+      new Response(updated.stderr).text(),
+      updated.exited,
+    ]);
+    expect(code).toBe(0);
+    expect(errors).toBe("");
     for (const name of ["claude", "codex", "pi"])
       expect(output).toContain(`${name}: skipped (previously uninstalled`);
-    expect(existsSync(shared)).toBe(false);
-    expect(existsSync(claude)).toBe(false);
-    expect(readFileSync(settings, "utf8")).toBe(before);
+    expect(existsSync(fixture.shared)).toBe(false);
+    expect(existsSync(fixture.claude)).toBe(false);
+    expect(readFileSync(fixture.settings, "utf8")).toBe(fixture.before);
   });
 
   test.each(["", "1"])(
