@@ -3,15 +3,18 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useLayoutPreferences } from "./layoutPreferences";
 
 /**
- * Phone Back closes popups, then nested navigation, then panels and terminal screens.
+ * Phone Back ends what is held (a drag), then closes popups, then nested
+ * navigation, then panels and terminal screens.
  * Equal levels close newest first.
  */
-export type SystemBackLevel = "screen" | "panel" | "navigation" | "popup";
+export type SystemBackLevel =
+  "screen" | "panel" | "navigation" | "popup" | "held";
 const LEVELS: Record<SystemBackLevel, number> = {
   screen: 0,
   panel: 1,
   navigation: 2,
   popup: 3,
+  held: 4,
 };
 
 type Layer = { level: number; order: number; close: () => void };

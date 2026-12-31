@@ -97,6 +97,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     "../places/apartments/useApartments"
   );
   const { sceneOf } = await import("../testing/isles-scale/islesSceneFixture");
+  const { officeRoomKeyForSelection } = await import("../officeRoomActions");
   const { createTownLookResolver } = await import("../spatial/look");
   const { IslesLayer } = await import("./IslesLayer");
   // Loaded with the view; here it is ready before the first test.
@@ -804,6 +805,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       azimuth: Math.PI / 2,
       elevation: 0.2,
     };
+    // So near, the houses stand open.
+    view.stage.raw.open = true;
     const ghosts = () => view.stage.raw.ghosts;
     await act(async () => view.stage.hover({ x: 4, y: 4 }));
     await settle();
@@ -857,7 +860,167 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       .all(".isles-label-house")
       .find((element) => element.textContent?.includes(one!.displayLabel));
     expect(before?.hidden).toBe(true);
+    // Back out over the whole town every house is drawn again: the one
+    // before the keyboard's room see-through, as before a hovered one.
+    view.stage.raw.open = false;
+    await act(async () => view.stage.hover(null));
+    await act(async () => view.stage.drawn());
+    await settle();
+    expect(view.stage.raw.gone).toEqual([]);
+    expect(ghosts()).toEqual([one!.key]);
     await view.unmount();
+  });
+
+  test("a room closed again but still World's selected one leaves the building in front of it drawn, from afar", async () => {
+    const [one, two] = office.rooms;
+    const node = [...fixture.world.nodeById.values()].find(
+      (node) => officeRoomKeyForSelection(fixture.world, node.id) === two!.key,
+    )!;
+    const view = await mount(fixture, { selectedId: node.id });
+    const island = view.layout.islands.find((isle) =>
+      isle.plots.some((plot) => plot.key === two!.key),
+    )!;
+    const back = island.plots.find((plot) => plot.key === two!.key)!;
+    // The first room's house before the second, as in the test above.
+    const pose = {
+      x: island.x + back.x,
+      z: island.z + back.z,
+      distance: 6,
+      azimuth: Math.PI / 2,
+      elevation: 0.2,
+    };
+    const look = async (distance: number) => {
+      view.stage.raw.view = { ...pose, distance };
+      view.stage.raw.open = distance < 25;
+      await act(async () => view.stage.drawn());
+      await settle();
+    };
+    // Close up, the room is clear.
+    await look(6);
+    expect(view.stage.raw.gone).toEqual([one!.key]);
+    // From afar nothing before it goes, nor turns see-through.
+    await look(40);
+    expect(view.stage.raw.gone).toEqual([]);
+    expect(view.stage.raw.ghosts).toEqual([]);
+    await view.unmount();
+  });
+
+  test("a room opened from the list and closed with Escape leaves the building before it drawn, though the keyboard is back on its entry; reached anew, that building shows see-through", async () => {
+    const [one, two] = office.rooms;
+    const view = await mount();
+    try {
+      const island = view.layout.islands.find((isle) =>
+        isle.plots.some((plot) => plot.key === two!.key),
+      )!;
+      const back = island.plots.find((plot) => plot.key === two!.key)!;
+      // From afar along the row: the first room's house before the second.
+      view.stage.raw.view = {
+        x: island.x + back.x,
+        z: island.z + back.z,
+        distance: 40,
+        azimuth: Math.PI / 2,
+        elevation: 0.05,
+      };
+      const drawn = async () => {
+        await act(async () => view.stage.drawn());
+        await settle();
+        const { ghosts, gone } = view.stage.raw;
+        return gone.includes(one!.key)
+          ? "gone"
+          : ghosts.includes(one!.key)
+            ? "see-through"
+            : "drawn";
+      };
+      const entry = view.entry(`house:${two!.key}`)!;
+      await act(async () => entry.focus());
+      expect(await drawn()).toBe("see-through");
+      await view.press(entry);
+      expect(view.stage.flights.at(-1)).toBe(`campus ${two!.key}`);
+      expect(await drawn()).toBe("drawn");
+      await view.key(document.body, "Escape");
+      // The keyboard is back on the entry, and the town as it was.
+      expect(document.activeElement).toBe(view.entry(`house:${two!.key}`));
+      expect(await drawn()).toBe("drawn");
+      // Control: gone elsewhere and back, the keyboard means it again.
+      await act(async () => view.entry(`house:${one!.key}`)!.focus());
+      await act(async () => view.entry(`house:${two!.key}`)!.focus());
+      expect(await drawn()).toBe("see-through");
+      await act(async () => (document.activeElement as HTMLElement).blur());
+      // Pressed by its label and closed, no keyboard on it: reached next, it
+      // is meant.
+      const label = view
+        .all<HTMLElement>(".isles-label-house")
+        .find((element) => element.textContent?.includes(two!.displayLabel))!;
+      await view.press(label);
+      expect(view.stage.flights.at(-1)).toBe(`campus ${two!.key}`);
+      await view.key(document.body, "Escape");
+      expect(document.activeElement?.closest(".isles-tree")).toBeFalsy();
+      expect(await drawn()).toBe("drawn");
+      await act(async () => view.entry(`house:${two!.key}`)!.focus());
+      expect(await drawn()).toBe("see-through");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  test("a room closed close up leaves the building before it drawn all through the camera's flight back, by keyboard and by mouse; its flight over, still close up, the room is clear", async () => {
+    const [one, two] = office.rooms;
+    const node = [...fixture.world.nodeById.values()].find(
+      (node) => officeRoomKeyForSelection(fixture.world, node.id) === two!.key,
+    )!;
+    const view = await mount(fixture, { selectedId: node.id });
+    const { raw } = view.stage;
+    try {
+      const island = view.layout.islands.find((isle) =>
+        isle.plots.some((plot) => plot.key === two!.key),
+      )!;
+      const back = island.plots.find((plot) => plot.key === two!.key)!;
+      raw.view = {
+        x: island.x + back.x,
+        z: island.z + back.z,
+        distance: 6,
+        azimuth: Math.PI / 2,
+        elevation: 0.2,
+      };
+      raw.open = true;
+      const entry = view.entry(`house:${two!.key}`)!;
+      for (const keyboard of [true, false]) {
+        if (keyboard) await act(async () => entry.focus());
+        await view.press(entry);
+        await act(async () => view.stage.drawn());
+        expect(raw.gone).toEqual([]);
+        if (!keyboard)
+          await act(async () =>
+            (document.activeElement as HTMLElement | null)?.blur(),
+          );
+        // Everything drawn from here to the flight's end.
+        const seen: string[][] = [];
+        const set = raw.setGhosts;
+        raw.setGhosts = function (this: typeof raw, ...args) {
+          set.apply(this, args);
+          seen.push([...this.gone, ...this.ghosts]);
+        };
+        raw.flying = true;
+        await view.key(document.body, "Escape");
+        // A pointer resting where the room was means nothing yet either.
+        if (!keyboard) {
+          raw.ray = new Ray(
+            new Vector3(island.x + back.x, 40, island.z + back.z),
+            new Vector3(0, -1, 0),
+          );
+          await view.held(() => view.stage.hover({ x: 4, y: 4 }));
+        }
+        await act(async () => view.stage.drawn());
+        raw.setGhosts = set;
+        expect(seen.length).toBeGreaterThan(1);
+        expect(seen.flat()).not.toContain(one!.key);
+        raw.flying = false;
+        await act(async () => view.stage.drawn());
+        expect(raw.gone).toEqual([one!.key]);
+      }
+    } finally {
+      await view.unmount();
+    }
   });
 
   test("a building the keyboard or a search reached hides the labels of the rooms behind it, the houses open or not", async () => {
@@ -2267,6 +2430,27 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(chosen()).toEqual([first.key]);
     expect(view.stage.flights.length).toBe(flights);
     await act(async () => spatialSelection.set([]));
+    await view.unmount();
+  });
+
+  test("a selection made anew during a drag stays under it: Escape ends the drag, the next lets the selection go", async () => {
+    const view = await mount();
+    const { raw } = view.stage;
+    document.elementsFromPoint = (() => []) as never;
+    const other = agents.find((agent) => agent.key !== first.key)!;
+    const at = { x: 10, y: 10 };
+    await act(async () => spatialSelection.set(refs([first])));
+    await act(async () =>
+      raw.hands.forEach((listener) =>
+        listener({ type: "lift", key: `agent:${first.key}`, at, held: false }),
+      ),
+    );
+    await act(async () => spatialSelection.set(refs([other])));
+    await view.key(document.body, "Escape");
+    expect(document.querySelector(".isles-bin-carry")).toBeNull();
+    expect(chosen()).toEqual([other.key]);
+    await view.key(document.body, "Escape");
+    expect(chosen()).toEqual([]);
     await view.unmount();
   });
 }

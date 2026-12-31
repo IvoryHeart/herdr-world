@@ -12,6 +12,7 @@ import { formatShortcut } from "../../../shortcutBindings";
 import { useShortcutPreferences } from "../../../shortcutPreferences";
 import type { PlayQuestion } from "./usePlayAnswer";
 import type { PlayAction, PlayActionId } from "./playTable";
+import "../../town/townOverlay.css";
 import "./play.css";
 
 /** How a shortcut reads on this platform, or null when it was taken off. */
