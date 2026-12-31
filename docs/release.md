@@ -51,7 +51,9 @@ tap check is a confirmation, not the first test. Pages deploys independently of 
 These are the only owner steps. There are no run IDs, receipts, authorization
 inputs or copied values.
 Write the short notes in `docs/changelog/vX.Y.Z.md` and `docs/releases/vX.Y.Z.md`
-before merging the release PR.
+before merging the release PR. Start the release file from
+[`docs/releases/TEMPLATE.md`](releases/TEMPLATE.md) and keep its last line,
+"Using World? Tell us", with its link.
 Release PR puts the changelog file in `CHANGELOG.md` and Release publishes the
 release file; without them the generated notes stay, and a stable release PR says so.
 
