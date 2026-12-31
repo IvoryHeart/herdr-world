@@ -15,10 +15,9 @@ import {
   type IslesLabelFit,
   type IslesLabelSpot,
   type IslesScreenBox,
-  islesNameEnd,
-  islesRowsBelow,
   islesVisibleLabels,
 } from "./islesLabels";
+import { islesNameEnd, islesRowsBelow } from "./islesDeskNames";
 import type { IslesLensId } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
 import {
