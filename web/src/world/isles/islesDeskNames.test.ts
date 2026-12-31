@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { setMakeRoom } from "../spatial/play/shownAt";
-import { islesNameEnd, islesRowsBelow } from "./islesDeskNames";
+import { islesNameEnd, islesNameLimit, islesRowsBelow } from "./islesDeskNames";
 import type { IslesTarget } from "./islesTargets";
 
 test("from straight above a name stands under its chair, and stops short of the next row's screens in a shut office of smaller, closer desks", () => {
@@ -39,17 +39,35 @@ test("from straight above a name stands under its chair, and stops short of the 
     (6.77 - 0.576) * 40,
     6,
   );
+  // At the usual angle its screens stand up over the floor: to their top.
+  const tilted = (_x: number, y: number, z: number) => ({ y: z * 30 - y * 25 });
+  const [front, behind] = [seat("a", 6, 0.96), seat("b", 6.77, 0.96)];
+  expect(islesNameLimit(front, behind.shape, tilted)).toBeCloseTo(
+    (6.77 - 0.576) * 30 - 1.1 * 25,
+    6,
+  );
+  expect(islesNameLimit(front, undefined, tilted)).toBe(Infinity);
   // Turned half round, the next row is up the screen.
   const turned = (_x: number, _y: number, z: number) => ({ y: -z * 40 });
   expect(end(shut, turned)).toBeCloseTo(-6.39 * 40 + 22, 6);
-  // Open, its desks are whole.
+  // Open, its desks are whole and its rows stand apart: each spot goes with
+  // the desk it is nearest to, so no name stops short, on its own screen.
+  const apart = ({ x, z }: { x: number; z: number }) => ({
+    x,
+    z: z < 6.385 ? z : z + 2,
+  });
   setMakeRoom(
-    Object.assign((spot: { x: number; z: number }) => spot, {
-      floor: () => ({ x0: 0, x1: 9, z0: 0, z1: 9 }),
-    }),
+    Object.assign(apart, { floor: () => ({ x0: 0, x1: 9, z0: 0, z1: 12 }) }),
   );
   try {
-    expect(end([shut[0]!])).toBeCloseTo(6.65 * 40 + 22, 6);
+    const drawn = (at: typeof tilted) => (x: number, y: number, z: number) =>
+      at(x, y, apart({ x, z }).z);
+    expect(islesNameLimit(front, behind.shape, drawn(tilted))).toBe(Infinity);
+    expect(islesNameLimit(front, behind.shape, drawn(project))).toBe(Infinity);
+    expect(end([{ ...front, kind: "agent" }, behind], drawn(project))).toBe(
+      end([{ ...front, kind: "agent" }], drawn(project)),
+    );
+    expect(end([front])).toBeCloseTo(6.65 * 40 + 22, 6);
   } finally {
     setMakeRoom(null);
   }
