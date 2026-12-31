@@ -107,3 +107,28 @@ test("an expired fresh marker cannot display fresh details or offer merge", () =
   expect(html).not.toContain('data-ready="true"');
   expect(html).not.toContain("Ready to merge");
 });
+
+test("a detailed card, as the Warehouse's dock shows one, opens with its readiness, checks and every action", () => {
+  const readAt = Date.now() - 1000;
+  const fresh = {
+    ...item,
+    prObservation: {
+      ...item.prObservation!,
+      state: "fresh" as const,
+      readAt,
+      expiresAt: readAt + 600000,
+    },
+  };
+  const closed = renderToStaticMarkup(
+    createElement(PullRequestCard, { item: fresh }),
+  );
+  expect(closed).toContain('aria-expanded="false"');
+  expect(closed).not.toContain('aria-label="Readiness"');
+  const open = renderToStaticMarkup(
+    createElement(PullRequestCard, { item: fresh, detailed: true }),
+  );
+  expect(open).toContain('aria-expanded="true"');
+  expect(open).toContain('aria-label="Readiness"');
+  expect(open).toContain("Merge…");
+  expect(open).toContain("Close…");
+});

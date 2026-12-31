@@ -6,7 +6,6 @@ import {
 import type { MemoryTarget } from "../../../../shared/memory";
 import { bridge } from "../../api";
 import type { FilePreview } from "../../types";
-import { artefactFixtureShelf, artefactFixtureRead } from "./artefactFixture";
 import {
   MEMORY_CALL_MS,
   memoryErrorText,
@@ -14,7 +13,7 @@ import {
   memoryTargetKey,
   noteHostMade,
 } from "./memoryClient";
-import { memoryFixtureGone, memoryFixtureOn } from "./memoryFixture";
+import { artefactFixtureService, memoryFixtureOn } from "./memoryFixtureSwitch";
 
 /**
  * The browser's side of `world.artefacts.list` (#1327): one host's "Made by
@@ -69,12 +68,6 @@ const bridgeClient: ArtefactShelfClient = {
   },
 };
 
-const fixtureClient: ArtefactShelfClient = {
-  list: async (target) =>
-    artefactFixtureShelf(target, Date.now(), memoryFixtureGone()),
-  read: async (_target, _workspaceId, path) => artefactFixtureRead(path),
-};
-
 let override: ArtefactShelfClient | null = null;
 /**
  * For tests: answer every shelf call with `client` (null restores).
@@ -94,7 +87,7 @@ export function setArtefactShelfClientForTests(
 
 export function artefactShelfClient(): ArtefactShelfClient {
   if (override) return override;
-  if (memoryFixtureOn()) return fixtureClient;
+  if (memoryFixtureOn()) return artefactFixtureService;
   return bridgeClient;
 }
 

@@ -107,11 +107,85 @@ const descriptions: [ShortcutId, string, string][] = [
     "Pre-fill agent with review feedback",
     "Preview & review",
   ],
-  ["town.next", "Go to the next thing that needs you", "Town"],
-  ["town.previous", "Go back to the previous thing that needs you", "Town"],
+  ["town.next", "Next that needs you", "Find"],
+  ["town.previous", "Previous that needs you", "Find"],
+  ["play.finished", "Next finished, to review", "Find"],
+  ["play.quiet", "Next quiet agent, free for work", "Find"],
+  ["play.busy", "Next busy agent", "Find"],
+  ["play.letters", "Show a letter on everything, then type it", "Find"],
+  ...SHORTCUT_NUMBERS.map((n): [ShortcutId, string, string] => [
+    `play.number${n}`,
+    `Select your number ${n}; press twice to go there`,
+    "Find",
+  ]),
+  ...SHORTCUT_NUMBERS.map((n): [ShortcutId, string, string] => [
+    `play.assign${n}`,
+    `Make the selection your number ${n}`,
+    "Find",
+  ]),
+  ["play.answer", "Answer", "Act on the selection"],
+  ["play.chat", "Chat, or open the building", "Act on the selection"],
+  ["play.terminal", "Terminal", "Act on the selection"],
+  ["play.move", "Move to…", "Act on the selection"],
+  ["play.newAgent", "New agent here", "Act on the selection"],
+  ["play.details", "Details: files, changes, history", "Act on the selection"],
+  ["play.done", "Mark done", "Act on the selection"],
+  ["play.team", "Team up with…", "Act on the selection"],
+  ["play.bin", "Put in bin, after a confirm", "Act on the selection"],
+  ["go.center", "Go to the town centre", "Go"],
+  ["go.apartments", "Go to the Apartments", "Go"],
+  ["go.library", "Go to the Library", "Go"],
+  ["go.postOffice", "Go to the Post office", "Go"],
+  ["go.observatory", "Go to the Observatory", "Go"],
+  ["go.warehouse", "Go to the Warehouse", "Go"],
+  ["go.university", "Go to the University", "Go"],
+  ["go.shipyard", "Go to the Shipyard", "Go"],
+  ["go.townMaster", "Go to the Town Master", "Go"],
+  ["play.help", "Show the keys for where you are", "Go"],
+  ["stage.all", "Show everything", "World view"],
+  ["stage.turnLeft", "Turn the World view left", "World view"],
+  ["stage.turnRight", "Turn the World view right", "World view"],
+  ["stage.zoomIn", "Zoom the World view in", "World view"],
+  ["stage.zoomOut", "Zoom the World view out", "World view"],
+  ["stage.roofs", "Take every roof off", "World view"],
+  ["stage.down", "Look straight down", "World view"],
+  ["stage.lens", "Next World view lens", "World view"],
+  ["stage.lensPrevious", "Previous World view lens", "World view"],
+  ...SHORTCUT_NUMBERS.map((n): [ShortcutId, string, string] => [
+    `stage.island${n}`,
+    `Go to island ${n}`,
+    "Go",
+  ]),
   ["town.sectionPrevious", "Show the previous host in a building", "Town"],
   ["town.sectionNext", "Show the next host in a building", "Town"],
 ];
 export const SHORTCUT_CATALOG: ShortcutDescription[] = descriptions.map(
   ([id, label, group]) => ({ id, label, group }),
 );
+
+/**
+ * Keys a view answers itself, listed so every key can be looked up. They are
+ * the usual list and drawing keys, so they are not changed here.
+ */
+export const FIXED_SHORTCUTS: readonly {
+  label: string;
+  group: string;
+  keys: readonly string[];
+}[] = [
+  { group: "Desk", label: "Next agent", keys: ["J", "ArrowDown"] },
+  { group: "Desk", label: "Previous agent", keys: ["K", "ArrowUp"] },
+  { group: "Desk", label: "Open the agent", keys: ["Enter"] },
+  { group: "Desk", label: "Mark done", keys: ["E"] },
+  {
+    group: "Board",
+    label: "Remove the selection",
+    keys: ["Delete", "Backspace"],
+  },
+  { group: "Board", label: "Open the selection", keys: ["Enter"] },
+  { group: "Board", label: "Undo in a drawing", keys: ["Ctrl+Z"] },
+  {
+    group: "Board",
+    label: "Redo in a drawing",
+    keys: ["Ctrl+Shift+Z", "Ctrl+Y"],
+  },
+];

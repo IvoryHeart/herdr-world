@@ -53,15 +53,69 @@
   outline: 2px dashed var(--danger-border);
   outline-offset: 2px;
 }
-/* A dragged agent is over it: a drop puts it in the bin. */
+/* A dragged agent rests on it: it fills while held (binDrop.ts
+   BIN_DROP_HOLD_MS); once full (armed) a drop puts it in the bin. */
 .world-bin-chip[data-bin-over] {
+  scale: 1.15;
+}
+.world-bin-chip[data-bin-armed] {
   color: var(--text);
   background: var(--danger, #c62828);
   border-color: var(--danger, #c62828);
-  scale: 1.15;
 }
-.world-bin-chip[data-bin-over] span {
+.world-bin-chip[data-bin-armed] span {
   color: inherit;
+}
+/* Every drop target (the chip, Town's and the World view's stops). */
+[data-bin-drop][data-bin-over]:not([data-bin-armed]) {
+  animation: bin-drop-arm 600ms linear both;
+}
+[data-bin-drop][data-bin-armed] {
+  box-shadow: 0 0 0 3px var(--danger, #c62828);
+}
+@keyframes bin-drop-arm {
+  from {
+    box-shadow: 0 0 0 0 var(--danger, #c62828);
+  }
+  to {
+    box-shadow: 0 0 0 3px var(--danger, #c62828);
+  }
+}
+
+/* An agent's window while it is in the bin (AgentBinNotice.tsx). */
+.agent-bin-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 6px 10px 0;
+  padding: 8px 10px;
+  color: var(--danger-text);
+  font-size: 13px;
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+  border-radius: 8px;
+}
+.agent-bin-notice > span {
+  flex: 1 1 12em;
+}
+.agent-bin-notice small {
+  display: block;
+  color: var(--muted);
+}
+.agent-bin-notice button {
+  padding: 4px 10px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.agent-bin-error {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .world-bin-tray {
@@ -174,4 +228,20 @@
   .world-bin-dock ~ .world-bin-tray {
     bottom: calc(132px + env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* Needs you's bin rows (NeedsYouBin.tsx): Needs you's look, Take out at
+   their end. */
+.needs-you-bin {
+  display: grid;
+  gap: 6px;
+}
+
+.needs-you-bin-item p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.needs-you-bin-item > button {
+  justify-self: start;
 }

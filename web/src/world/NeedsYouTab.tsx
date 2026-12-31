@@ -38,6 +38,7 @@ import {
   type NeedsYouState,
 } from "./needsYou";
 import { NeedsYouAskerActions } from "./NeedsYouAskerActions";
+import { NeedsYouBin } from "./bin/NeedsYouBin";
 import { NeedsYouMessage } from "./NeedsYouItem";
 import { askAttachmentUpload } from "./askAttachments";
 import { preloadWorkspaceInspector } from "./inspectorPreload";
@@ -543,6 +544,7 @@ export function NeedsYouList({
         </p>
       )}
       <NeedsYouAskerActions asks={asks} store={asksStore} />
+      <NeedsYouBin now={now} />
       {shownStart > 0 ? (
         <button
           type="button"

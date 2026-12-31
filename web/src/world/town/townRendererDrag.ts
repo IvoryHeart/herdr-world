@@ -23,8 +23,8 @@ import {
   townGroundedPose,
   type TownDragMotion,
 } from "./townDragMotion";
+import { TOWN_AGENT_SCALE } from "./townSprites";
 import {
-  TOWN_AGENT_SCALE,
   TOWN_TILE as T,
   townSeat,
   type TownCell,
@@ -32,11 +32,12 @@ import {
 } from "./townLayout";
 import type { TownModel } from "./townModel";
 import type { TownRoomPlacement } from "./townRoomPlace";
-import type { TownMoveResult } from "./townMoves";
+import type { TownMoveResult } from "../spatial/move/townMoves";
 import { createTownRoomGlide } from "./townRendererGlide";
 import { textureOf, type PodView } from "./townRendererScene";
 import type { TownCloseups } from "./townRendererCloseup";
-import type { TownLook, TownStaticSprites } from "./townSprites";
+import type { TownLook } from "../spatial/look";
+import type { TownStaticSprites } from "./townSprites";
 
 /** What the drag effects read from the renderer that owns them. */
 export type TownDragContext = {
@@ -324,7 +325,13 @@ export function createTownDragEffects(ctx: TownDragContext) {
         drag.slot = slot;
       }
     } else if (targetKey && drag.kind === "agent") {
-      const cell = layoutCells.get(targetKey);
+      // A desk, or the next free spot of a room that seats it (roomSeat.ts).
+      const cell =
+        layoutCells.get(targetKey) ??
+        layout.buildings
+          .flatMap((b) => b.rooms)
+          .find((candidate) => candidate.key === targetKey)
+          ?.cells.find((candidate) => !candidate.deskKey);
       if (cell)
         drag.target = {
           x: (cell.x + 1) * T - 3,

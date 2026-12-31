@@ -59,7 +59,7 @@ export type WorkDesk = {
 /**
  * The work item each desk's badge shows: its agents' open pull request
  * before a merged one, then a ticket. Town's Pull requests lens reads the
- * same items (townLens.ts).
+ * same items (spatial/lens.ts).
  */
 export function townDeskWork(
   projection: HerdrOfficeProjection,

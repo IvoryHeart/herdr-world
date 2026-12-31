@@ -9,7 +9,7 @@ import { clock as webClock } from "../../clock";
  */
 
 export type UsageFixtureMode =
-  "busy" | "stale" | "reached" | "empty" | "many" | "signin";
+  "busy" | "stale" | "reached" | "empty" | "many" | "signin" | "week";
 
 const PARAM = "usageFixture";
 let mode: UsageFixtureMode | null | undefined;
@@ -30,9 +30,14 @@ export function usageFixtureMode(): UsageFixtureMode | null {
     value === "empty" ||
     value === "stale" ||
     value === "many" ||
-    value === "signin"
+    value === "signin" ||
+    value === "week"
       ? value
-      : "busy";
+      : // The World view's preview scene (`?scene=world-preview`,
+        // scale/scaleScene.ts) shows a whole week: its sky chart.
+        url.searchParams.get("scene") === "world-preview"
+        ? "week"
+        : "busy";
   url.searchParams.delete(PARAM);
   history.replaceState(history.state, "", url);
   return mode;

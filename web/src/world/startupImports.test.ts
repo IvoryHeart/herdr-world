@@ -14,7 +14,7 @@ const LOADED_ON_FIRST_OPEN = [
   "world/WorldInspectorConversation.tsx",
   "features/town-master/TownMasterCard.tsx",
   "world/groups/GroupsBody.tsx",
-  "world/apartments/ApartmentsDialog.tsx",
+  "world/places/apartments/ApartmentsDialog.tsx",
   "components/AgentHistoryChat.tsx",
   "components/WorktreeLifecycleDialog.tsx",
 ];

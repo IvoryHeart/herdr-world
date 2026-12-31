@@ -1,3 +1,4 @@
+import { lazyWithReload } from "../lazyWithReload";
 import { worldAct } from "../../../shared/worldActions";
 import { useDrawReadiness } from "./useDrawReadiness";
 import { worldRuntimeStore } from "./runtimeStore";
@@ -23,7 +24,6 @@ import {
 } from "lucide-react";
 import {
   type CSSProperties,
-  lazy,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   Suspense,
@@ -61,7 +61,7 @@ import {
 import { publishBoardCardPins } from "./board/boardCardPins";
 import { useWorldPins, worldPins } from "./worldPins";
 import { colourThroughWorld, pinThroughWorld } from "./worldCommands";
-import { requestPlacement } from "./town/townMoves";
+import { requestPlacement } from "./spatial/move/townMoves";
 import { createBoardCardRefs } from "./board/boardCardRefs";
 import { useBoardSketch } from "./board/BoardSketch";
 import type { BoardShape } from "../../../shared/boardShapes";
@@ -134,7 +134,7 @@ import { paintShelfBands, shelfBand } from "./board/boardPinFirst";
 import { createFrameLoop, type FrameLoop } from "./board/boardScheduler";
 import { BoardZoneColor } from "./board/BoardZoneColor";
 import { WorkLens } from "./board/WorkLens";
-import { TOWN_LENS_NAMES } from "./town/townLens";
+import { TOWN_LENS_NAMES } from "./spatial/lens";
 import {
   BoardLensDock,
   BoardLensReading,
@@ -166,7 +166,7 @@ import {
 import { useBoardFacts } from "./board/useBoardFacts";
 import { TownStepStore } from "./town/townStepStore";
 import { useTownStepReads } from "./town/useTownStepReads";
-import { townScaleSceneRequested } from "./town/townScaleScene";
+import { townScaleSceneRequested } from "./scale/scaleScene";
 import { useBoardPaneMoves } from "./board/useBoardPaneMoves";
 import { useBoardHerdrActions } from "./board/useBoardHerdrActions";
 import type { BoardPaneMove } from "./board/boardPaneMove";
@@ -193,8 +193,8 @@ import {
   terminalKey,
   type TerminalRef,
 } from "../../../shared/relations";
-import { aimAtBin } from "./bin/binDrop";
-import { putInBin } from "./bin/WorldBin";
+import { aimAtBin, binDropArmed } from "./bin/binDrop";
+import { binnableAgent, putAllInBin } from "./bin/putInBin";
 import { BoardRoomName } from "./board/BoardRoomName";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
 import {
@@ -305,7 +305,7 @@ export type StartOutcome = {
   terminal_id?: string;
 };
 /** World's shared New workspace dialog, loaded when first opened. */
-const CreateWorkspaceDialog = lazy(() =>
+const CreateWorkspaceDialog = lazyWithReload("world-create-workspace", () =>
   import("../components/CreateWorkspaceDialog").then((m) => ({
     default: m.CreateWorkspaceDialog,
   })),
@@ -746,18 +746,17 @@ export default function BoardView({
   /** Put the panes' agents in the bin; a pane that is not an agent stays. */
   const binPanes = (panes: readonly BoardPane[]) => {
     const agents = panes.filter(
-      (pane) =>
-        pane.isAgent &&
-        pane.leaf.kind === "agent" &&
-        !pane.leaf.stale &&
-        (pane.leaf.actionable || pane.leaf.coreControl),
+      (pane) => pane.isAgent && binnableAgent(pane.leaf),
     );
     if (!agents.length) {
       const viewOnly = panes.find((pane) => pane.leaf.viewOnly)?.leaf.viewOnly;
       setToast({ text: viewOnly ?? "Only an agent can go in the bin" });
       return;
     }
-    for (const pane of agents) void putInBin(pane.leaf, "board");
+    void putAllInBin(
+      agents.map((pane) => pane.leaf),
+      "board",
+    );
   };
   const paneMoves = useBoardPaneMoves({
     model,
@@ -2430,6 +2429,8 @@ export default function BoardView({
     const card = cards.current.get(h.key);
     cardEls.current.get(h.key)?.classList.remove("board-lifted");
     const binned = overBin.current;
+    // Only a card rested on the bin until it armed puts its agents in.
+    const armed = binned && binDropArmed();
     overBin.current = false;
     aimAtBin(null);
     if (!card) return;
@@ -2437,7 +2438,7 @@ export default function BoardView({
       // The card goes back to its place; its agents wait for the bus.
       travelToLayout(m);
       const tab = m.tabByKey.get(h.key);
-      if (tab) binPanes(tab.panes);
+      if (tab && armed) binPanes(tab.panes);
       return;
     }
     if (isNoteKey(h.key)) {

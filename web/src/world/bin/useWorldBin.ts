@@ -1,12 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { bridge } from "../../api";
+import { townScaleRuntime } from "../scale/sceneRuntime";
 import { WorldBinStore, type WorldBin } from "./binStore";
 
 let shared: WorldBinStore | null = null;
 
-/** The page's one bin store, on World's bridge. */
+/** The page's one bin store, on World's bridge (the preview scene's own). */
 export function worldBinStore() {
-  shared ??= new WorldBinStore(bridge);
+  shared ??= new WorldBinStore(townScaleRuntime()?.binClient ?? bridge);
   return shared;
 }
 

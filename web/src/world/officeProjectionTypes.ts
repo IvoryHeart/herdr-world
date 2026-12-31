@@ -30,7 +30,7 @@ export type OfficeAgent = {
   hostKey: string;
   /**
    * Town only, display: the building it stands in when that is not its own
-   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * host's (a machine's later runtime, spatial/hostGroups.ts). Never identity:
    * actions read `hostKey` and the qualified refs.
    */
   buildingKey?: string;
@@ -44,12 +44,12 @@ export type OfficeAgent = {
   semanticStatus: WorldAgentStatus;
   /**
    * Set when Town shows the agent out of fuel: it stopped on a usage limit
-   * (town/townOutOfFuel.ts), and its status is presented as idle.
+   * (spatial/outOfFuel.ts), and its status is presented as idle.
    */
   usageStop?: AgentUsageStop;
   /**
    * Town only: its place in World's reception order, blocked agents oldest
-   * first then finished ones, as World published them (town/townWaiting.ts).
+   * first then finished ones, as World published them (spatial/waiting.ts).
    */
   receptionOrder?: number;
   /** Town only: when it started waiting or finished, as World published it. */
@@ -82,7 +82,7 @@ export type OfficePaneDevice = {
   hostKey: string;
   /**
    * Town only, display: the building it stands in when that is not its own
-   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * host's (a machine's later runtime, spatial/hostGroups.ts). Never identity:
    * actions read `hostKey` and the qualified refs.
    */
   buildingKey?: string;
@@ -118,7 +118,7 @@ export type OfficeDesk = {
   hostKey: string;
   /**
    * Town only, display: the building it stands in when that is not its own
-   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * host's (a machine's later runtime, spatial/hostGroups.ts). Never identity:
    * actions read `hostKey` and the qualified refs.
    */
   buildingKey?: string;
@@ -146,7 +146,7 @@ export type OfficeRoom = {
   hostKey: string;
   /**
    * Town only, display: the building it stands in when that is not its own
-   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * host's (a machine's later runtime, spatial/hostGroups.ts). Never identity:
    * actions read `hostKey` and the qualified refs.
    */
   buildingKey?: string;
@@ -155,7 +155,7 @@ export type OfficeRoom = {
   /**
    * Town only, display: the connection its saved spot and colour are read
    * and saved under, when Town shows it through a second view of the same
-   * Herdr endpoint (townBuildings.ts), so a takeover moves nothing. Never
+   * Herdr endpoint (spatial/hostGroups.ts), so a takeover moves nothing. Never
    * identity: actions read `workspaceRef`.
    */
   placeConnectionId?: string;
@@ -179,7 +179,7 @@ export type OfficeRoom = {
   deskFold?: "folded" | "expanded";
   /**
    * Town only: the room's runtime ("Herdr TUI", "herdr-core") when its
-   * building holds rooms of more than one runtime (townBuildings.ts).
+   * building holds rooms of more than one runtime (spatial/hostGroups.ts).
    */
   runtimeTag?: string;
   /** Town only: the runtime whose icon stands beside the room's name. */
@@ -191,7 +191,7 @@ export type OfficeReception = {
   hostKey: string;
   /**
    * Town only, display: the building it stands in when that is not its own
-   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * host's (a machine's later runtime, spatial/hostGroups.ts). Never identity:
    * actions read `hostKey` and the qualified refs.
    */
   buildingKey?: string;
@@ -209,7 +209,7 @@ export type OfficeRosterEntry = {
   hostKey: string;
   /**
    * Town only, display: the building it stands in when that is not its own
-   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * host's (a machine's later runtime, spatial/hostGroups.ts). Never identity:
    * actions read `hostKey` and the qualified refs.
    */
   buildingKey?: string;
@@ -231,7 +231,7 @@ export type OfficeRoomRosterEntry = {
   hostKey: string;
   /**
    * Town only, display: the building it stands in when that is not its own
-   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * host's (a machine's later runtime, spatial/hostGroups.ts). Never identity:
    * actions read `hostKey` and the qualified refs.
    */
   buildingKey?: string;

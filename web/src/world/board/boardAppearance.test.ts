@@ -6,7 +6,7 @@ import {
   boardGroundLayers,
   defaultBoardStatusColor,
 } from "./boardAppearance";
-import { TOWN_STATE_COLORS } from "../town/townStateColors";
+import { TOWN_STATE_COLORS } from "../spatial/stateColors";
 import type { WorldAgentStatus } from "../worldObject";
 
 test("Board surface and status colours validate independently of card colours", () => {

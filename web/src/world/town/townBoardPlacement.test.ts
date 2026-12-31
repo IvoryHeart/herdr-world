@@ -23,7 +23,7 @@ import {
 import { town, working } from "./scene/townScene.fixture";
 import { TownSceneCamera, townViewport } from "./scene/townSceneCamera";
 import { TownCamera } from "./townCamera";
-import { townScaleConnections } from "./townScaleScene";
+import { townScaleConnections } from "../scale/scaleScene";
 import { readWorldObject } from "../worldObject";
 import {
   projectWorldOffice,

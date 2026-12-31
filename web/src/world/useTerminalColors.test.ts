@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import "./scale/previewFixture";
+import { TownScaleRuntime } from "./scale/sceneRuntime";
 import { WorldRuntimeStore } from "./runtimeStore";
 import { resolveTerminalByKeys } from "./terminalColor";
 
@@ -49,4 +51,48 @@ test("views read World's published colours; one that changes no colour keeps the
     "host-a:w1:t1": "blue",
     "~host-a:w1:t2": "blue",
   });
+});
+
+test("a synthetic scene publishes its machines, groups, colours and Needs you through World's one replica", async () => {
+  const runtime = new WorldRuntimeStore({
+    call: async () => publication(1, { "host-a:w1:t1": "red" }),
+    onControl: () => () => undefined,
+    onStatus: () => () => undefined,
+  });
+  await runtime.refresh();
+  const world = runtime.get();
+  const scene = new TownScaleRuntime(() => 5_000, 1, "world-preview");
+  runtime.scene.from(() => scene);
+  const shown = runtime.get();
+  // The scene's machines and grouping stand in for World's.
+  expect(shown.hosts).toEqual(scene.hostRecords as Record<string, unknown>[]);
+  expect(shown.hostGrouping).toBe(scene.hostGrouping);
+  // Its rooms keep their colours beside World's, and World's still show.
+  expect(shown.appearance!.colours).toEqual({
+    ...scene.colours,
+    "host-a:w1:t1": "red",
+  });
+  // The same object while nothing changes, so no view renders again.
+  expect(runtime.get()).toBe(shown);
+  // Answering a question changes the scene's Needs you: the replica's
+  // readers hear it, and see the new set.
+  let heard = 0;
+  const stop = runtime.subscribe(() => heard++);
+  const asks = (set: typeof shown.needsYou) =>
+    set!.entries.filter((entry) => entry.kind === "ask").length;
+  const asked = asks(shown.needsYou);
+  expect(asked).toBe(2);
+  const ask = scene
+    .publication()
+    .needsYou!.entries.find((entry) => entry.kind === "ask")!;
+  await scene.asksClient!.call("world.ask.answer", {
+    id: (ask as { askId: string }).askId,
+    answer: "Only near expiry",
+  });
+  expect(heard).toBeGreaterThan(0);
+  expect(asks(runtime.get().needsYou)).toBe(asked - 1);
+  stop();
+  // An ordinary page shows World's own publication, unchanged.
+  runtime.scene.from(() => null);
+  expect(runtime.get()).toBe(world);
 });

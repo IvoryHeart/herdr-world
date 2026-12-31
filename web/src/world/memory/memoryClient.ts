@@ -12,11 +12,11 @@ import { bridge } from "../../api";
 import {
   MEMORY_FIXTURE_AGENT_NAMES,
   MEMORY_FIXTURE_TARGET,
-  memoryFixtureClient,
+  memoryFixtureService,
   memoryFixtureOn,
   memoryFixtureHasMemory,
   memoryFixtureGone,
-} from "./memoryFixture";
+} from "./memoryFixtureSwitch";
 
 /**
  * The browser's side of the memory API (docs/memory-api.md): every call
@@ -155,7 +155,7 @@ export function setMemoryClientForTests(client: MemoryClient | null) {
 /** The client: a test's, the `?memoryFixture` switch's, else the bridge. */
 export function memoryClient(): MemoryClient {
   if (override) return override;
-  if (memoryFixtureOn()) return memoryFixtureClient();
+  if (memoryFixtureOn()) return memoryFixtureService;
   return bridgeClient;
 }
 
@@ -290,6 +290,9 @@ export function noteHostMade(target: MemoryTarget | null, count = 0) {
 export const hostMade = (target: MemoryTarget) =>
   made.get(memoryTargetKey(target)) ?? 0;
 
+/** The last list libraryHosts() gave. */
+let offered: readonly MemoryHostTarget[] = [];
+
 /**
  * The hosts the Library offers, in World's order: those with memory, and
  * those without whose shelf holds something agents made (#1342). Town's
@@ -297,9 +300,18 @@ export const hostMade = (target: MemoryTarget) =>
  * hub and opening all use this one list.
  */
 export function libraryHosts(): readonly MemoryHostTarget[] {
-  return memoryHosts().filter(
+  const next = memoryHosts().filter(
     (host) => hostHasMemory(host) || hostMade(host) > 0,
   );
+  // The same list keeps its identity between reads, so a view that builds
+  // on it (the World view's Library and its host choice) settles instead of
+  // rebuilding on every render.
+  if (
+    next.length !== offered.length ||
+    next.some((host, index) => host !== offered[index])
+  )
+    offered = next;
+  return offered;
 }
 
 const fixtureHosts: readonly MemoryHostTarget[] = [

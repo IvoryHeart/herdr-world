@@ -1,6 +1,5 @@
 import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
 import type {
-  UsageAnalyticsIdentity,
   UsageHarnessTokens,
   UsageMetric,
   UsagePace,
@@ -8,8 +7,6 @@ import type {
   WorldUsageAnalytics,
 } from "../../../../shared/usageAnalytics";
 import {
-  usageEvenPercent,
-  usagePaceAt,
   usagePaceVerdict,
   usageResetText,
   usageTokenText,
@@ -22,11 +19,11 @@ import {
   type TownInPlaceShape,
 } from "./townInPlace";
 import { TOWN_TILE as T } from "./townLayout";
+import { type TownDomeRing, townDomeGauges } from "../places/observatory/model";
 import {
-  townObservatoryFrom,
-  type TownObservatoryCell,
-  type TownObservatoryDial,
-} from "./townObservatoryModel";
+  type ObservatoryRunNames,
+  observatoryGroupLabel,
+} from "../places/observatory/runGroups";
 
 /**
  * The observatory inside (change town-observatory-inside, v2): what its two
@@ -40,83 +37,6 @@ import {
  *
  * Pure: geometry and the read model for TownObservatoryInside.tsx and tests.
  */
-
-/** Below this share left a ring turns red, as on the sign (townLimits.ts). */
-const LOW_LEFT = 15;
-
-/** One ring of a gauge: the 5-hour window inside, the week outside. */
-type TownDomeRing = {
-  label: "5 h" | "week";
-  cell: TownObservatoryCell;
-  /** Its pace as it stands now; null without a reading. */
-  pace: UsagePace | null;
-  /** Where even use would be now, 0–100; null when unknown. */
-  even: number | null;
-  /** How the ring is coloured. */
-  tone: "normal" | "early" | "low" | "reached" | "none";
-};
-
-type TownDomeGauge = {
-  harness: string;
-  name: string;
-  /** No reading of either window: a covered gauge. */
-  covered: boolean;
-  /** Why a covered gauge has no reading, in words. */
-  why: string | null;
-  /** The service says its login must sign in again (`needs_sign_in`). */
-  signIn: boolean;
-  /** Its reading is out of date: dimmed, pace unknown. */
-  stale: boolean;
-  rings: [TownDomeRing, TownDomeRing];
-  atWork: number;
-  /** Every host's paces of this harness, for its budget card. */
-  hosts: UsagePace[];
-};
-
-/** Why a covered gauge has no reading. */
-function townDomeCoveredWhy(harness: string, note: string | null) {
-  if (note) return note;
-  return usageReader(harness).limits
-    ? "No reading seen on this host yet."
-    : `World has no limits reader for ${harnessName(harness)}.`;
-}
-
-function ring(
-  label: "5 h" | "week",
-  cell: TownObservatoryCell,
-  dial: TownObservatoryDial,
-  paces: readonly UsagePace[],
-  now: number,
-): TownDomeRing {
-  const minutes = label === "5 h" ? 300 : 10080;
-  // The pace of the very reading the cell shows: the same host connection,
-  // generation, observation and window, never another host's.
-  const reading = dial.reading;
-  const raw =
-    reading && cell.kind !== "none"
-      ? (paces.find(
-          (p) =>
-            p.connection_id === reading.connectionId &&
-            p.connection_generation === reading.generation &&
-            p.observed_at === reading.observedAt &&
-            (cell.kind === "reached"
-              ? p.used_percent === null &&
-                (p.window_minutes === minutes || p.window_minutes === null)
-              : p.used_percent !== null && p.window_minutes === minutes),
-        ) ?? null)
-      : null;
-  const pace = raw ? usagePaceAt(raw, now) : null;
-  const even =
-    pace && !dial.stale && pace.verdict !== "unknown"
-      ? usageEvenPercent(minutes, pace.resets_at, now)
-      : null;
-  let tone: TownDomeRing["tone"] = "normal";
-  if (cell.kind === "none") tone = "none";
-  else if (cell.kind === "reached") tone = "reached";
-  else if (100 - cell.used < LOW_LEFT) tone = "low";
-  else if (pace?.verdict === "early") tone = "early";
-  return { label, cell, pace, even, tone };
-}
 
 /**
  * The read as one host's section shows it (towns-per-host 3.2): only the
@@ -135,35 +55,6 @@ export function townObservatorySectionRead(
     paces: data.paces.filter((each) => member.has(each.connection_id)),
   };
 }
-
-/** @internal Each harness's limit readings, with agents at work or a reading. */
-export function townDomeGauges(
-  data: WorldUsageAnalytics,
-  working: ReadonlyMap<string, number>,
-  now: number,
-): TownDomeGauge[] {
-  const observatory = townObservatoryFrom(data, working, now);
-  if (observatory.status !== "ready") return [];
-  return observatory.dials.map((dial: TownObservatoryDial) => {
-    const hosts = data.paces.filter((p) => p.harness === dial.harness);
-    const covered = dial.cells.every((c) => c.kind === "none");
-    return {
-      harness: dial.harness,
-      name: dial.name,
-      covered,
-      why: covered ? townDomeCoveredWhy(dial.harness, dial.note) : null,
-      signIn: dial.signIn,
-      stale: dial.stale,
-      rings: [
-        ring("5 h", dial.cells[0]!, dial, hosts, now),
-        ring("week", dial.cells[1]!, dial, hosts, now),
-      ],
-      atWork: dial.atWork,
-      hosts,
-    };
-  });
-}
-
 // ── Where things stand ─────────────────────────────────────────────────
 
 /**
@@ -779,10 +670,7 @@ export const townWeekGroupOf = (target: string | null): TownWeekGroup =>
     : "work";
 
 /** Town's names for a run's agent and room (World's agents and rooms). */
-export type TownWeekNames = {
-  agent(id: UsageAnalyticsIdentity | null): string | null;
-  room(id: UsageAnalyticsIdentity | null): string | null;
-};
+export type TownWeekNames = ObservatoryRunNames;
 
 export type TownWeekRow = {
   /** The row's card is `group:<key>`. */
@@ -823,15 +711,7 @@ export function townWeekRows(
           runKeys: item.run_keys,
         }))
       : runs.groups[group].map((g) => {
-          const label =
-            group === "agent"
-              ? (names.agent(g.identity) ??
-                (g.dimension ? "Earlier agent" : "No agent"))
-              : group === "project"
-                ? (data.projects.find((p) => p.id === g.dimension)?.label ??
-                  (g.dimension ? "Earlier project" : "No project"))
-                : (names.room(g.identity) ??
-                  (g.dimension ? "Earlier room" : "No room"));
+          const label = observatoryGroupLabel(group, g, data.projects, names);
           return {
             key: `${group}:${g.dimension ?? "none"}`,
             label,

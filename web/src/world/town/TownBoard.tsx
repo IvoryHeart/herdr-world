@@ -7,13 +7,14 @@ import {
   formatOfficeModelNames,
   formatOfficeUsage,
 } from "../officeObservability";
+import { useLayer } from "../../layerStack";
 import { HELP_TRY_EVENT } from "../../help/helpEvents";
 import type {
   TownPlaceSummary,
   TownSummary,
   TownSummaryCounts,
 } from "./townSummary";
-import type { TownPlaceEconomy, TownUsageStore } from "./townPlaceUsage";
+import type { TownPlaceEconomy, TownUsageStore } from "../places/usage";
 import {
   townPriceNote,
   useCityExpenses,
@@ -29,7 +30,7 @@ import {
   townFuelNotes,
   townLimits,
   useTownLimits,
-} from "./townLimits";
+} from "../places/limits";
 import {
   TownFuel,
   TownFuelChip,
@@ -47,7 +48,7 @@ import {
 } from "./TownFocus";
 
 /**
- * Working agents whose sessions have not moved (townQuietWork.ts), under the
+ * Working agents whose sessions have not moved (spatial/quietWork.ts), under the
  * board's Busy count: "2 quiet 10 m+", which finds the first one.
  */
 export type TownBoardQuiet = {
@@ -106,28 +107,10 @@ export function TownBoard({
     setPinned(false);
     setHovered(false);
   };
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (
-        target &&
-        (chipRef.current?.contains(target) ||
-          boardRef.current?.contains(target))
-      )
-        return;
-      close();
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open]);
+  useLayer(open, close, {
+    element: () => boardRef.current,
+    anchors: () => [chipRef.current],
+  });
   useEffect(() => () => clock.clearTimeout(leaveTimer.current), []);
   // A focus session that ends here opens the board on its recap (#1131).
   useEffect(() => {
@@ -157,12 +140,6 @@ export function TownBoard({
     if (event.pointerType !== "mouse") return;
     clock.clearTimeout(leaveTimer.current);
     leaveTimer.current = clock.setTimeout(() => setHovered(false), 240);
-  };
-  const closeOnEscape = (event: React.KeyboardEvent) => {
-    if (open && event.key === "Escape") {
-      event.stopPropagation();
-      close();
-    }
   };
   const population = `${counts.agents} ${counts.agents === 1 ? "agent" : "agents"} in ${counts.buildings} ${counts.buildings === 1 ? "building" : "buildings"}`;
   // Subscription fuel: each harness's limit windows, from harness usage.
@@ -196,7 +173,6 @@ export function TownBoard({
         onClick={() => (pinned ? close() : setPinned(true))}
         onPointerEnter={hoverIn}
         onPointerLeave={hoverOut}
-        onKeyDown={closeOnEscape}
       >
         <Activity size={14} aria-hidden="true" />
         <TownFocusMark />
@@ -215,7 +191,6 @@ export function TownBoard({
         data-open={open}
         role="group"
         aria-label="Town board"
-        onKeyDown={closeOnEscape}
         onPointerEnter={hoverIn}
         onPointerLeave={hoverOut}
       >
@@ -398,7 +373,7 @@ const PLACE_ECONOMY: Record<
 /**
  * A room's or table's card: the Town board without its agents list, for
  * that place. The agent numbers are its part of the Town summary; the
- * economy numbers are today's harness usage there (townPlaceUsage.ts).
+ * economy numbers are today's harness usage there (places/usage.ts).
  */
 export function TownPlaceSummaryCard({
   place,

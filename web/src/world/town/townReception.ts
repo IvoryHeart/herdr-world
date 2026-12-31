@@ -2,8 +2,8 @@ import type { OfficeAgent, OfficePaneDevice } from "../herdrOfficeProjection";
 import {
   townReceptionMark,
   type TownReceptionMark,
-} from "./townReceptionFilter";
-import { townBuildingOf } from "./townBuildings";
+} from "../spatial/receptionFilter";
+import { townBuildingOf } from "../spatial/hostGroups";
 
 /** Reception keeps urgent blocking, owner questions and finishes in that order. */
 export function townReceptionVisitors(

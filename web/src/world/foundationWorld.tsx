@@ -15,6 +15,7 @@ import {
   useWorldRuntime,
   worldRuntimeStore,
 } from "./runtimeStore";
+import { townScaleRuntime } from "./scale/sceneRuntime";
 import { releaseTownStartup } from "./townStartup";
 import { worldObjectForHosts } from "./worldFilters";
 import { readWorldObject, type WorldObject } from "./worldObject";
@@ -39,9 +40,23 @@ const worldsOf = (
   return { runtime, full, shown: worldObjectForHosts(full, hostIds) };
 };
 
-/** The current World, for a handler as it runs. */
-export const currentFoundationWorld = (hostIds: readonly string[] | null) =>
-  worldsOf(worldRuntimeStore.get(), store.get().activeConnectionId, hostIds);
+/**
+ * The current World, for a handler as it runs; a page with a synthetic scene
+ * has the scene's, as its views do (useWorldObservation.ts).
+ */
+export const currentFoundationWorld = (
+  hostIds: readonly string[] | null,
+): FoundationWorld => {
+  const scene = townScaleRuntime()?.get();
+  if (!scene)
+    return worldsOf(
+      worldRuntimeStore.get(),
+      store.get().activeConnectionId,
+      hostIds,
+    );
+  const full = readWorldObject(scene, scene[0]!.connectionId);
+  return { runtime: worldRuntimeStore.get(), full, shown: full };
+};
 
 /** The World a component shows; it renders again with each revision. */
 function useFoundationWorld(

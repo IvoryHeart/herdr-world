@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { usageRunForPane, usageRunList } from "../../../../shared/usageDerived";
-import { townFuelGauges, townFuelNotes } from "../town/townLimits";
+import { townFuelGauges, townFuelNotes } from "../places/limits";
 import { type UsageFixturePane, usageFixture } from "./usageFixture";
 
 const NOW = Date.UTC(2026, 10, 18, 12);

@@ -15,10 +15,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../../components/ui/popover";
-import { useNow } from "../handoffs";
-import { needsYouAskKey, needsYouItems, openNeedsYou } from "../needsYou";
-import { useWorldNeedsYou } from "../useWorldNeedsYou";
-import { useReviewedWork } from "../useReviewedWork";
+import { usePostCounts } from "../places/post/usePostCounts";
+import { needsYouAskKey, openNeedsYou } from "../needsYou";
 import {
   sharedAnswerDeliveries,
   useAnswerDeliveryCounts,
@@ -35,23 +33,24 @@ import { BadgePopover } from "./DeskWorkBadge";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import {
   TOWN_POST_EMPTY,
-  TOWN_POST_TROLLEY,
   townLetterAge,
   townLetterFrom,
   townLetterLabel,
   townLetterLine,
-  townPostCounts,
   townPostOffice,
   townPostParts,
-  townPostSignAt,
-  townPostSlot,
   townPostSpoken,
   townPostWaiting,
-  townPostYardCount,
   type TownLetter,
   type TownPostCounts,
   type TownPostOffice as Office,
-} from "./townPostModel";
+} from "../places/post/model";
+import {
+  TOWN_POST_TROLLEY,
+  townPostSignAt,
+  townPostSlot,
+  townPostYardCount,
+} from "./townPostYard";
 import {
   TOWN_POST_WIDTH,
   TOWN_POST_YARD_ROWS,
@@ -93,21 +92,6 @@ export function TownPostProvider({
   );
 }
 
-/** Needs you's items by kind, from the same stores and clock as its list. */
-function useWorldCounts(
-  world: Pick<WorldObject, "leaves" | "nodeById">,
-): TownPostCounts {
-  const asks = useWorldAsks(sharedAsksStore());
-  const work = useReviewedWork();
-  const now = useNow(30_000);
-  const outbox = useAnswerDeliveryCounts().checks;
-  const published = useWorldNeedsYou();
-  return townPostCounts(
-    needsYouItems(world, asks, (leaf) => work.toReview(leaf, now), published),
-    outbox,
-  );
-}
-
 function CountedSign({
   world,
   children,
@@ -115,7 +99,7 @@ function CountedSign({
   world: Pick<WorldObject, "leaves" | "nodeById">;
   children(counts: TownPostCounts): ReactNode;
 }) {
-  return children(useWorldCounts(world));
+  return children(usePostCounts(world));
 }
 
 /**

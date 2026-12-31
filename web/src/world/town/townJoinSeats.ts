@@ -12,18 +12,11 @@ import { clock } from "../../clock";
  */
 
 import type { TownInput, TownLayout, TownHeldCells } from "./townLayout";
+import type { TownJoinRequest } from "../spatial/move/townTeamActions";
+
+export type { TownJoinRequest };
 
 type Cell = { col: number; row: number };
-
-export type TownJoinRequest = {
-  /** The joining desk, by its key in the team's room (a moved tab's new key). */
-  deskKey: string;
-  /** The desk it was dropped on. */
-  targetKey: string;
-  /** The desk's key and room before it joined: the side it came from. */
-  fromDeskKey: string;
-  fromRoomKey: string;
-};
 
 /** A request that has not shown up in the team's room by then is dropped. */
 export const TOWN_JOIN_WAIT_MS = 30_000;

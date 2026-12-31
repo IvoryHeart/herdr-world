@@ -2,6 +2,7 @@ import { inspectorFileEntry } from "../components/inspectorCheckout";
 import { useHostConnectionNotice } from "./HostConnectionNotice";
 import { emptyDiff, emptyFile } from "./inspectorEmptySelections";
 import { useInspectorFileIntent } from "./useInspectorFileIntent";
+import { InspectorNotices } from "./InspectorNotices";
 import { useChatOpening } from "./useChatOpening";
 import { useCoreRuntimeConnection } from "./runtimeHooks";
 import { useCoreSeen } from "./coreSeen";
@@ -76,7 +77,7 @@ import {
   inspectorTerminalFileAdmitted,
   type InspectorTerminalFileRequest,
 } from "./inspectorTerminalHandoff";
-import { townInspectorPortrait } from "./town/townAppearance";
+import { townInspectorPortrait } from "./spatial/portrait";
 import { useAgentContextFill } from "./agentContextFill";
 import {
   loadedWorkspaceInspector,
@@ -672,16 +673,12 @@ function InspectorResources({
                 historySessionFingerprint={conversation.agentSessionFingerprint}
                 chatPending={chatPending}
                 notice={
-                  focusNotice ??
-                  hostNotice ??
-                  (awaitingChat && !chatPending ? (
-                    // One plain line; the bar's Chat and Terminal buttons
-                    // are the choice, so it asks nothing.
-                    <p className="world-inspector-chat-wait" role="status">
-                      Showing Terminal until Chat can read {waitingName}
-                      &apos;s conversation. Chat opens here then.
-                    </p>
-                  ) : undefined)
+                  <InspectorNotices
+                    agent={conversation}
+                    notice={focusNotice ?? hostNotice}
+                    waiting={awaitingChat && !chatPending}
+                    waitingName={waitingName}
+                  />
                 }
                 chatFocusIntent={conversation.chatFocusIntent}
                 fileSelection={fileSelection}

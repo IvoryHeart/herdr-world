@@ -4,7 +4,7 @@ import {
 } from "./town/townRendererPort";
 import { worldSourcesStore } from "./worldSources";
 import { shipyardStore } from "./shipyard/shipyardStore";
-import { WorldApartmentsStore } from "./apartments/apartmentsStore";
+import { WorldApartmentsStore } from "./places/apartments/apartmentsStore";
 import { afterEach, expect, test } from "bun:test";
 import { injectClock } from "../clock";
 import {

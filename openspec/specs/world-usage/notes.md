@@ -19,7 +19,7 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
 
 - `web/src/world/usage/` (`usageStore.ts`: one `ServiceUsageRead` per usage
   request, shared by every view that shows it; Town's places read
-  `world.usage.get` through it in `web/src/world/town/townPlaceUsage.ts`, with no
+  `world.usage.get` through it in `web/src/world/places/usage.ts`, with no
   cache of their own)
 - `server/src/usage/analytics.ts` (`retainedTotal`: the total's tokens and
   estimate from the read's retained summary for the scope, so the CLI agrees

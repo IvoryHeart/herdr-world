@@ -56,7 +56,7 @@ if (process.env.TOWN_POST_DOM !== "1") {
     "../worldAnswerDeliveries"
   );
   const { needsYouState, resetNeedsYouForTest } = await import("../needsYou");
-  const { TOWN_POST_SLOTS } = await import("./townPostModel");
+  const { TOWN_POST_SLOTS } = await import("./townPostYard");
   const { publishedNeedsYou } = await import("../testing/needsYouFixture");
   const { publishNeedsYouForFixture } = await import("../useWorldNeedsYou");
   type Source = import("./TownPostOffice").TownPostSource;

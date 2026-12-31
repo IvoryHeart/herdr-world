@@ -4,7 +4,7 @@ import type { WorldUsageSnapshot } from "../../../../shared/usage";
 import { usageFixture } from "../testing/usageFixture";
 import { TownCityBillboard } from "./TownExpenseBoards";
 import { TOWN_CITY_BOARD_HEIGHT, type TownCenterLot } from "./townCenter";
-import { TownUsageStore, type TownUsageWindow } from "./townPlaceUsage";
+import { TownUsageStore, type TownUsageWindow } from "../places/usage";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../worldFonts.css";

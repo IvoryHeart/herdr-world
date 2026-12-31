@@ -25,12 +25,9 @@ import { viewOnlyMessage } from "./viewOnly";
 import { projectAgent } from "./officeAgent";
 import { projectBoard } from "./board/boardModel";
 import { projectWorldOffice } from "./herdrOfficeProjection";
-import { inspectTownTerminal, townTargetActionable } from "./town/townOpen";
-import {
-  worldInspectorContext,
-  worldIntentViews,
-  worldNodeOpenView,
-} from "./worldInspectorSelection";
+import { inspectTownTerminal, townTargetActionable } from "./spatial/press";
+import { worldInspectorContext } from "./worldInspectorSelection";
+import { worldIntentViews, worldNodeOpenView } from "./worldOpenView";
 import { worldSwitchTargets } from "./worldSwitchTargets";
 import {
   chatOpeningPane,

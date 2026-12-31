@@ -13,7 +13,7 @@ import {
 } from "../../../shared/worldOpen";
 import { PLACE_SETTINGS } from "../../../shared/placeSettings";
 import type { MemoryLibraryRequest } from "./memory/memoryEvents";
-import { worldIntentViews } from "./worldInspectorSelection";
+import { worldIntentViews } from "./worldOpenView";
 import type { WorldObject, WorldObjectNode } from "./worldObject";
 import { listenForWorldOpenRequests } from "./worldOpenRequest";
 import type { WorldView } from "./worldViewRouting";

@@ -24,7 +24,13 @@ import {
   SplitSquareVertical,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { playSearch } from "../world/spatial/play/playSearch";
+import { useCommandLook } from "./useCommandLook";
+import {
+  commandNumberedActions,
+  runCommandNumberShortcut,
+} from "./commandNumberShortcuts";
 import { COMMAND_BOX_OPEN_EVENT, commandBoxKey } from "../commandBoxKey";
 import { type TextAction, runTextAction } from "./commandTextActions";
 import { useViewSearchShortcut } from "../world/viewSearchShortcut";
@@ -32,10 +38,8 @@ import { type FinderSearch, useFinderBoxClosed } from "../world/worldFinder";
 import { useFindPages } from "./commandFindPages";
 import { luckyWorktreeBranchName } from "../luckyName";
 import { normalizeSearchText } from "../searchText";
-import { SHORTCUT_NUMBERS } from "../shortcutBindings";
 import {
   shortcutLabel,
-  shortcutMatches,
   shortcutTitle,
   useShortcutPreferences,
 } from "../shortcutPreferences";
@@ -56,7 +60,6 @@ import type { FileExplorerEntry, Pane, Tab, Workspace } from "../types";
 import { shortId } from "../utils";
 import { canCreateWorktree, worktreeCreationSource } from "../worktree";
 import { ActionItem, runSecondaryKey } from "./CommandActionItem";
-import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
 import { ConfirmDialog, TextInputDialog } from "./ModalDialogs";
 import {
   Command,
@@ -70,10 +73,7 @@ import {
   offeredArrangementChoices,
   type WindowArrangementControl,
 } from "./WindowArrangementMenu";
-import { WorktreeHooksDialog } from "./WorktreeHooksDialog";
-import { LazyWorktreeLifecycleDialog } from "./LazyWorktreeLifecycleDialog";
-import { WorktreeLocationDialog } from "./WorktreeLocationDialog";
-import { WorktreeOpenDialog } from "./WorktreeOpenDialog";
+import { CommandBoxWorktreeDialogs } from "./CommandBoxWorktreeDialogs";
 import { worktreeCommandActions } from "./worktreeCommandActions";
 import {
   rankCommand,
@@ -105,6 +105,8 @@ export type ActionDefinition = {
    * choosing it again opens it).
    */
   stay?: boolean | (() => boolean);
+  /** The highlight came to it by key: a map's camera goes there. */
+  look?: () => void;
   run: () => void;
 };
 
@@ -118,6 +120,8 @@ export type ActionGroupDefinition = {
 export type CommandExtension = {
   context?: OwnerContext;
   captureKey: string | null;
+  /** What is selected, whichever run of its host it is on. */
+  selectedId?: string | null;
   groups: readonly ActionGroupDefinition[];
   /**
    * What a search finds besides actions: World's agents, rooms and
@@ -125,6 +129,11 @@ export type CommandExtension = {
    * Spaces included (#1329).
    */
   find?: (search: string, from: number) => ActionGroupDefinition | null;
+  /**
+   * What the box opens on, first of all (nothing typed yet), and what the
+   * thing selected on a map can do, whatever is typed.
+   */
+  opening?: (search: string) => readonly ActionGroupDefinition[];
   /**
    * A visual view's own select for a World node, as clicking it there does:
    * what choosing a find does there. The box itself never calls it.
@@ -236,51 +245,6 @@ export function commandPathQuery(value: string) {
   return "";
 }
 
-type CommandNumberShortcutModifiers = Pick<
-  KeyboardEvent,
-  "altKey" | "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey"
->;
-
-type CommandNumberShortcutEvent = CommandNumberShortcutModifiers &
-  Pick<KeyboardEvent, "preventDefault" | "repeat" | "stopPropagation">;
-
-export function commandNumberShortcutIndex(
-  event: CommandNumberShortcutModifiers,
-) {
-  const number = SHORTCUT_NUMBERS.find((n) =>
-    shortcutMatches(event, `command.${n}`),
-  );
-  return number === undefined ? null : number - 1;
-}
-
-export function commandNumberedActions<T>(
-  groups: readonly { actions: readonly T[] }[],
-) {
-  return groups.flatMap((group) => group.actions).slice(0, 9);
-}
-
-export function commandNumberShortcutTarget<T>(
-  event: CommandNumberShortcutModifiers,
-  actions: readonly T[],
-) {
-  const index = commandNumberShortcutIndex(event);
-  return index === null ? null : (actions[index] ?? null);
-}
-
-export function runCommandNumberShortcut<T>(
-  event: CommandNumberShortcutEvent,
-  actions: readonly T[],
-  runAction: (action: T) => void,
-) {
-  if (event.repeat) return false;
-  const action = commandNumberShortcutTarget(event, actions);
-  if (action === null) return false;
-  event.preventDefault();
-  event.stopPropagation();
-  runAction(action);
-  return true;
-}
-
 export function CommandCombobox(
   props: Parameters<typeof OwnedCommandCombobox>[0],
 ) {
@@ -300,8 +264,10 @@ function OwnedCommandCombobox({
   arrangementControl,
   extension = EMPTY_COMMAND_EXTENSION,
   find,
+  opening,
   finderSearch,
   onShowShortcuts,
+  connectionKey,
 }: {
   operationalShortcutsEnabled?: boolean;
   onOpenFileExplorer?: (workspaceId?: string) => void;
@@ -312,9 +278,13 @@ function OwnedCommandCombobox({
   extension?: CommandExtension;
   /** World's finds (CommandExtension.find), in every view. */
   find?: CommandExtension["find"];
+  /** What it opens on (CommandExtension.opening). */
+  opening?: CommandExtension["opening"];
   /** The search shared with the current view (CommandExtension.finderSearch). */
   finderSearch?: FinderSearch;
   onShowShortcuts?: () => void;
+  /** The connection and run its dialogs act on. */
+  connectionKey?: string;
 }) {
   useCreationProgress();
   const store = useOperationalStore();
@@ -333,6 +303,8 @@ function OwnedCommandCombobox({
     shallowEqual,
   );
   const [open, setOpen] = useState(false);
+  /** The user closed the box: only then is its focus handed to the view. */
+  const left = useRef(false);
   const [capturedExtension, setCapturedExtension] =
     useState<CommandExtension | null>(null);
   useCloseGlobalMenuForDialog(open, setOpen);
@@ -361,35 +333,46 @@ function OwnedCommandCombobox({
   const [pendingRemoveWorktree, setPendingRemoveWorktree] =
     useState<Workspace | null>(null);
 
+  const closeDialogs = () => {
+    setCreateWorkspaceOpen(false);
+    setOpenWorktreeWorkspaceId(null);
+    setWorktreeHooksWorkspaceId(null);
+    setLocationWorkspaceId(null);
+    setLifecycleWorkspaceId(null);
+    setTextAction(null);
+    setPendingCloseWorkspace(null);
+    setPendingCloseTab(null);
+    setPendingClosePane(null);
+    setPendingRemoveWorktree(null);
+  };
   useEffect(() => {
     if (operationalShortcutsEnabled) return;
     setOpen(false);
     setSearch("");
     setSelectedActionValue("");
     setSelectedActionSearch("");
-    setCreateWorkspaceOpen(false);
-    setOpenWorktreeWorkspaceId(null);
-    setWorktreeHooksWorkspaceId(null);
-    setLifecycleWorkspaceId(null);
-    setTextAction(null);
-    setPendingCloseWorkspace(null);
-    setPendingCloseTab(null);
-    setPendingClosePane(null);
-    setPendingRemoveWorktree(null);
+    closeDialogs();
   }, [operationalShortcutsEnabled]);
 
-  useEffect(() => {
-    setOpen(false);
-    setCreateWorkspaceOpen(false);
-    setOpenWorktreeWorkspaceId(null);
-    setWorktreeHooksWorkspaceId(null);
-    setLifecycleWorkspaceId(null);
-    setTextAction(null);
-    setPendingCloseWorkspace(null);
-    setPendingCloseTab(null);
-    setPendingClosePane(null);
-    setPendingRemoveWorktree(null);
-  }, [extension.captureKey, s.activeConnectionId, s.connectionGeneration]);
+  // The box opened on a selection closes when that is gone, as when its host
+  // is filtered out; a host that only reconnects keeps the selection.
+  useEffect(() => setOpen(false), [extension.selectedId]);
+  // The dialogs belong to one run of a connection. Another one closes them as
+  // it is first drawn, and their key drops the steps they keep while closed,
+  // so nothing asked about the old run is sent to the new one. The box itself
+  // stays, with what is typed in it: closed under the user's hands, the rest
+  // of the word would be the view's keys. Its rows are read anew.
+  const dialogsKey = JSON.stringify([
+    connectionKey,
+    s.activeConnectionId,
+    s.connectionGeneration,
+  ]);
+  const dialogsFor = `${dialogsKey} ${extension.captureKey}`;
+  const [dialogsOf, setDialogsOf] = useState(dialogsFor);
+  if (dialogsOf !== dialogsFor) {
+    setDialogsOf(dialogsFor);
+    closeDialogs();
+  }
 
   const composerDraftWarningFor = (paneIds: string[]) =>
     terminalComposerCloseWarning(
@@ -454,14 +437,14 @@ function OwnedCommandCombobox({
       e.preventDefault();
       e.stopPropagation();
       if (open) {
+        left.current = true;
         setOpen(false);
         setSearch("");
       } else openBox();
     };
     const onOpen = (event: Event) => {
-      const resume =
-        event instanceof CustomEvent && event.detail?.resume === true;
-      if (!open) openBox(resume);
+      const detail = event instanceof CustomEvent ? event.detail : null;
+      if (!open) openBox(detail?.resume === true, detail?.query ?? null);
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener(COMMAND_BOX_OPEN_EVENT, onOpen);
@@ -481,15 +464,17 @@ function OwnedCommandCombobox({
    * `resume` (its search chip). A search chosen before stays in the view until
    * something new is typed.
    */
-  function openBox(resume = false) {
+  function openBox(resume = false, query: string | null = null) {
+    left.current = false;
     setCapturedExtension(extension);
-    setSearch(resume ? (finderSearch?.seed() ?? "") : "");
+    setSearch(query ?? (resume ? (finderSearch?.seed() ?? "") : ""));
     setFindFrom(0);
     setOpen(true);
   }
   useFinderBoxClosed(open, finderSearch);
 
   const run = (fn: () => void) => {
+    left.current = true;
     setOpen(false);
     setSearch("");
     if (!operationalShortcutsEnabled) return;
@@ -1059,6 +1044,7 @@ function OwnedCommandCombobox({
     : [];
   const findGroups = useFindPages(find, search, findFrom, setFindFrom);
   const actionGroups: ActionGroupDefinition[] = [
+    ...(open ? (opening?.(search) ?? []) : []),
     ...(!extension.groups.length || extension.context
       ? [
           {
@@ -1214,11 +1200,24 @@ function OwnedCommandCombobox({
     setSelectedActionSearch(normalizedSearch);
   }, [firstDisplayedActionValue, normalizedSearch, open]);
 
+  const lookByKey = useCommandLook(
+    open
+      ? displayedActionGroups
+          .flatMap((group) => group.actions)
+          .find((action) => actionCommandValue(action) === commandSelectedValue)
+          ?.look
+      : undefined,
+    `${normalizedSearch}\n${commandSelectedValue}`,
+  );
+
   const setCommandOpen = (next: boolean) => {
     if (next && !operationalShortcutsEnabled) return;
     if (next && !open) openBox();
     else setOpen(next);
-    if (!next) setSearch("");
+    if (!next) {
+      left.current = true;
+      setSearch("");
+    }
   };
 
   return (
@@ -1244,10 +1243,14 @@ function OwnedCommandCombobox({
           className="command-popover"
           align="end"
           onCloseAutoFocus={(event) => {
-            if (document.querySelector(".modal-backdrop:not([hidden])"))
+            if (
+              document.querySelector(".modal-backdrop:not([hidden])") ||
+              (left.current && playSearch.get()?.focus())
+            )
               event.preventDefault();
           }}
           onKeyDownCapture={(event) => {
+            lookByKey(/^Arrow(Up|Down)$/.test(event.key));
             if (!operationalShortcutsEnabled) return;
             const selected = displayedActionGroups
               .flatMap((group) => group.actions)
@@ -1272,6 +1275,7 @@ function OwnedCommandCombobox({
               onValueChange={(value) => {
                 setSearch(value);
                 setFindFrom(0);
+                lookByKey(value.trim() !== "");
                 finderSearch?.change(value);
               }}
               placeholder={
@@ -1318,133 +1322,120 @@ function OwnedCommandCombobox({
         </PopoverContent>
       </Popover>
 
-      <CreateWorkspaceDialog
-        open={operationalShortcutsEnabled && createWorkspaceOpen}
-        onClose={() => setCreateWorkspaceOpen(false)}
-      />
-      <WorktreeOpenDialog
-        open={operationalShortcutsEnabled && !!openWorktreeWorkspaceId}
-        workspaceId={openWorktreeWorkspaceId}
-        onClose={() => setOpenWorktreeWorkspaceId(null)}
-      />
-      <WorktreeHooksDialog
-        open={operationalShortcutsEnabled && !!worktreeHooksWorkspaceId}
-        workspaceId={worktreeHooksWorkspaceId ?? undefined}
-        onClose={() => setWorktreeHooksWorkspaceId(null)}
-      />
-      <WorktreeLocationDialog
-        open={!!locationWorkspaceId}
-        workspaceId={locationWorkspaceId}
-        onClose={() => setLocationWorkspaceId(null)}
-      />
-      <LazyWorktreeLifecycleDialog
-        open={operationalShortcutsEnabled && !!lifecycleWorkspaceId}
-        workspaceId={lifecycleWorkspaceId}
-        onClose={() => setLifecycleWorkspaceId(null)}
-      />
-      <ConfirmDialog
-        open={operationalShortcutsEnabled && !!pendingCloseWorkspace}
-        title="Close Workspace"
-        message={
-          pendingCloseWorkspace
-            ? `Close workspace "${workspaceName(pendingCloseWorkspace)}"?${composerDraftWarningFor(
+      <Fragment key={dialogsKey}>
+        <CommandBoxWorktreeDialogs
+          enabled={operationalShortcutsEnabled}
+          create={[createWorkspaceOpen, setCreateWorkspaceOpen]}
+          open={[openWorktreeWorkspaceId, setOpenWorktreeWorkspaceId]}
+          hooks={[worktreeHooksWorkspaceId, setWorktreeHooksWorkspaceId]}
+          location={[locationWorkspaceId, setLocationWorkspaceId]}
+          lifecycle={[lifecycleWorkspaceId, setLifecycleWorkspaceId]}
+        />
+        <ConfirmDialog
+          open={operationalShortcutsEnabled && !!pendingCloseWorkspace}
+          title="Close Workspace"
+          message={
+            pendingCloseWorkspace
+              ? `Close workspace "${workspaceName(pendingCloseWorkspace)}"?${composerDraftWarningFor(
+                  s.panes
+                    .filter(
+                      (pane) =>
+                        pane.workspace_id ===
+                        pendingCloseWorkspace.workspace_id,
+                    )
+                    .map((pane) => pane.pane_id),
+                )}`
+              : "Close this workspace?"
+          }
+          confirmLabel="Close"
+          danger
+          onClose={() => setPendingCloseWorkspace(null)}
+          onConfirm={() => {
+            if (operationalShortcutsEnabled && pendingCloseWorkspace) {
+              clearComposerDraftsFor(
                 s.panes
                   .filter(
                     (pane) =>
                       pane.workspace_id === pendingCloseWorkspace.workspace_id,
                   )
                   .map((pane) => pane.pane_id),
-              )}`
-            : "Close this workspace?"
-        }
-        confirmLabel="Close"
-        danger
-        onClose={() => setPendingCloseWorkspace(null)}
-        onConfirm={() => {
-          if (operationalShortcutsEnabled && pendingCloseWorkspace) {
-            clearComposerDraftsFor(
-              s.panes
-                .filter(
-                  (pane) =>
-                    pane.workspace_id === pendingCloseWorkspace.workspace_id,
-                )
-                .map((pane) => pane.pane_id),
-            );
-            store.closeWorkspace(pendingCloseWorkspace.workspace_id);
+              );
+              store.closeWorkspace(pendingCloseWorkspace.workspace_id);
+            }
+          }}
+        />
+        <ConfirmDialog
+          open={operationalShortcutsEnabled && !!pendingCloseTab}
+          title="Close Tab"
+          message={
+            pendingCloseTab
+              ? `Close "${tabName(pendingCloseTab)}"?${composerDraftWarningFor(
+                  s.panes
+                    .filter((pane) => pane.tab_id === pendingCloseTab.tab_id)
+                    .map((pane) => pane.pane_id),
+                )}`
+              : "Close this tab?"
           }
-        }}
-      />
-      <ConfirmDialog
-        open={operationalShortcutsEnabled && !!pendingCloseTab}
-        title="Close Tab"
-        message={
-          pendingCloseTab
-            ? `Close "${tabName(pendingCloseTab)}"?${composerDraftWarningFor(
+          confirmLabel="Close"
+          danger
+          onClose={() => setPendingCloseTab(null)}
+          onConfirm={() => {
+            if (operationalShortcutsEnabled && pendingCloseTab) {
+              clearComposerDraftsFor(
                 s.panes
                   .filter((pane) => pane.tab_id === pendingCloseTab.tab_id)
                   .map((pane) => pane.pane_id),
-              )}`
-            : "Close this tab?"
-        }
-        confirmLabel="Close"
-        danger
-        onClose={() => setPendingCloseTab(null)}
-        onConfirm={() => {
-          if (operationalShortcutsEnabled && pendingCloseTab) {
-            clearComposerDraftsFor(
-              s.panes
-                .filter((pane) => pane.tab_id === pendingCloseTab.tab_id)
-                .map((pane) => pane.pane_id),
-            );
-            store.closeTab(pendingCloseTab.tab_id);
-          }
-        }}
-      />
-      <ConfirmDialog
-        open={operationalShortcutsEnabled && !!pendingClosePane}
-        title="Close Pane"
-        message={
-          pendingClosePane
-            ? `Close pane "${shortId(pendingClosePane.pane_id)}"?${composerDraftWarningFor(
-                [pendingClosePane.pane_id],
-              )}`
-            : "Close this pane?"
-        }
-        confirmLabel="Close"
-        danger
-        onClose={() => setPendingClosePane(null)}
-        onConfirm={() => {
-          if (operationalShortcutsEnabled && pendingClosePane) {
-            clearComposerDraftsFor([pendingClosePane.pane_id]);
-            store.closePane(pendingClosePane.pane_id);
-          }
-        }}
-      />
-      <ConfirmDialog
-        open={operationalShortcutsEnabled && !!pendingRemoveWorktree}
-        title="Remove Worktree"
-        message={
-          pendingRemoveWorktree
-            ? `Remove worktree "${workspaceName(pendingRemoveWorktree)}"?`
-            : "Remove this worktree?"
-        }
-        confirmLabel="Remove"
-        danger
-        onClose={() => setPendingRemoveWorktree(null)}
-        onConfirm={() => {
-          if (operationalShortcutsEnabled && pendingRemoveWorktree) {
-            store.removeWorktree(pendingRemoveWorktree.workspace_id, false);
-          }
-        }}
-      />
-      {textDialogProps ? (
-        <TextInputDialog
-          open={operationalShortcutsEnabled && !!textAction}
-          {...textDialogProps}
-          onClose={() => setTextAction(null)}
-          onSubmit={submitTextAction}
+              );
+              store.closeTab(pendingCloseTab.tab_id);
+            }
+          }}
         />
-      ) : null}
+        <ConfirmDialog
+          open={operationalShortcutsEnabled && !!pendingClosePane}
+          title="Close Pane"
+          message={
+            pendingClosePane
+              ? `Close pane "${shortId(pendingClosePane.pane_id)}"?${composerDraftWarningFor(
+                  [pendingClosePane.pane_id],
+                )}`
+              : "Close this pane?"
+          }
+          confirmLabel="Close"
+          danger
+          onClose={() => setPendingClosePane(null)}
+          onConfirm={() => {
+            if (operationalShortcutsEnabled && pendingClosePane) {
+              clearComposerDraftsFor([pendingClosePane.pane_id]);
+              store.closePane(pendingClosePane.pane_id);
+            }
+          }}
+        />
+        <ConfirmDialog
+          open={operationalShortcutsEnabled && !!pendingRemoveWorktree}
+          title="Remove Worktree"
+          message={
+            pendingRemoveWorktree
+              ? `Remove worktree "${workspaceName(pendingRemoveWorktree)}"?`
+              : "Remove this worktree?"
+          }
+          confirmLabel="Remove"
+          danger
+          onClose={() => setPendingRemoveWorktree(null)}
+          onConfirm={() => {
+            if (operationalShortcutsEnabled && pendingRemoveWorktree) {
+              store.removeWorktree(pendingRemoveWorktree.workspace_id, false);
+            }
+          }}
+        />
+        {textDialogProps ? (
+          <TextInputDialog
+            open={operationalShortcutsEnabled && !!textAction}
+            {...textDialogProps}
+            onClose={() => setTextAction(null)}
+            onSubmit={submitTextAction}
+          />
+        ) : null}
+      </Fragment>
     </>
   );
 }

@@ -1,0 +1,84 @@
+/*
+ * Apartments opened in place, in every spatial view (useApartmentsInPlace):
+ * the path's slot (resume, block chooser) and the cards' lists.
+ */
+
+.town-apartments-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.town-apartments-slot .apartments-resume-agents {
+  margin: 0;
+}
+
+.town-apartments-slot .apartments-resume {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.town-apartments-slot .apartments-resume-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+}
+
+.town-apartments-chooser {
+  min-height: 32px;
+  max-width: 14rem;
+}
+
+.town-apartments-board,
+.town-apartments-rows,
+.town-apartments-pages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-apartments-board button,
+.town-apartments-pages button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.town-apartments-pages button {
+  display: block;
+}
+
+.town-apartments-board button:hover,
+.town-apartments-pages button:hover,
+.town-apartments-pages button[aria-current="page"] {
+  background: rgb(255 209 102 / 0.14);
+}
+
+.town-apartments-board small {
+  grid-column: 1 / -1;
+  opacity: 0.7;
+}
+
+.town-apartments-search {
+  width: 100%;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+
+.town-apartments-note {
+  margin: 4px 0;
+  opacity: 0.75;
+}

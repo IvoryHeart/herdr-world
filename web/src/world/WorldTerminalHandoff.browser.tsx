@@ -1,3 +1,4 @@
+import { openCommandBox } from "../commandBoxKey";
 import { actingHost } from "../testing/actingHost";
 import { createThroughWorldWith } from "./worldCreate";
 import { createLikeWorld } from "../store/testing/worldService";
@@ -98,6 +99,34 @@ const boardDocument: BoardDocument = {
 let failInterestPatch = false;
 // World publishes the outcome of every command it accepted.
 const publishedCommands: Record<string, unknown>[] = [];
+/**
+ * The open More sheet's rows share one icon column and one label edge,
+ * whichever group a row sits in and whatever its label is drawn as.
+ */
+function checkMoreRowsAligned(where: string) {
+  const rows = [
+    ...document.querySelectorAll<HTMLElement>(
+      ".app[data-mobile-more] .mobile-controls-stack :is(.mobile-nav button, .mobile-workspace-shortcut)",
+    ),
+  ].filter((row) => row.getBoundingClientRect().width > 0);
+  const icons = rows.map((row) =>
+    Math.round(row.querySelector("svg")!.getBoundingClientRect().left),
+  );
+  const labels = rows.map((row) => {
+    const label = row.querySelector<HTMLElement>(".mobile-nav-label");
+    if (label) return Math.round(label.getBoundingClientRect().left);
+    // A label drawn after the icon: the icon's right edge and the gap.
+    const icon = row.querySelector("svg")!.getBoundingClientRect();
+    return Math.round(
+      icon.right + Number.parseFloat(getComputedStyle(row).columnGap),
+    );
+  });
+  check(
+    rows.length >= 3 && new Set(icons).size === 1 && new Set(labels).size === 1,
+    `${where} More rows' icons stand at ${icons.join(",")} and labels at ${labels.join(",")}`,
+  );
+}
+
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
@@ -4642,6 +4671,7 @@ async function run() {
           .getBoundingClientRect().width > 0,
       "mobile arrangement access created another tab-strip icon",
     );
+    checkMoreRowsAligned("Board");
     document.querySelector<HTMLButtonElement>(".mobile-more-button")!.click();
     await until(
       () => !document.querySelector(".app[data-mobile-more]"),
@@ -6504,6 +6534,7 @@ async function run() {
       () => spacesMore()?.getAttribute("aria-expanded") === "true",
       "direct Spaces opens More",
     );
+    checkMoreRowsAligned("Spaces");
     await until(
       () => Number(history.state?.herdrBack) >= 1,
       "direct Spaces More registered its Back guard",
@@ -6536,6 +6567,33 @@ async function run() {
     );
     updateLayoutPreferences({ mode: "desktop" });
     await arrangeWindows("Open all terminal windows");
+
+    // A host that comes back on a new run leaves an open search where it is:
+    // the rest of the word being typed never lands on the view behind it.
+    openCommandBox();
+    const searchField = () =>
+      document.querySelector<HTMLInputElement>(".command-popover input");
+    await until(searchField, "the search opens in Town");
+    const typedIn = searchField();
+    const nextRun = runtimeGeneration + 1;
+    client = {
+      ...client,
+      generation: client.generation + 1,
+      serverRuntimeGeneration: nextRun,
+      isCurrent: () => true,
+    };
+    flushSync(() =>
+      __storeTesting.replaceState({
+        ...store.get(),
+        connectionGeneration: client.generation,
+        serverRuntimeGeneration: nextRun,
+      }),
+    );
+    await advance();
+    check(
+      typedIn!.isConnected && searchField() === typedIn,
+      "a host's new run closed the open search",
+    );
 
     // Desk: previewing the next agent in the docked reading pane must keep
     // keyboard focus in the queue, so triage keys never reach a terminal.

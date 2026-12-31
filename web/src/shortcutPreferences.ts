@@ -4,6 +4,7 @@ import {
   defaultShortcutBindings,
   detectShortcutPlatform,
   formatShortcut,
+  GRID_SHORTCUTS,
   matchesShortcut,
   SHORTCUT_IDS,
   SHORTCUT_PLATFORMS,
@@ -63,8 +64,28 @@ const LATE_SHORTCUT_IDS: ShortcutId[] = [
   "window.fitRight",
   "window.fitLeft",
   "pane.chat",
+  "stage.turnLeft",
+  "stage.turnRight",
+  "stage.zoomIn",
+  "stage.zoomOut",
+  "stage.roofs",
+  "stage.down",
+  "stage.lens",
+  "stage.lensPrevious",
+  "stage.island1",
+  "stage.island2",
+  "stage.island3",
+  "stage.island4",
+  "stage.island5",
+  "stage.island6",
+  "stage.island7",
+  "stage.island8",
+  "stage.island9",
   "town.sectionPrevious",
   "town.sectionNext",
+  // Every key of find and act, and the camera's Show everything.
+  ...SHORTCUT_IDS.filter((id) => /^(play|go)\./.test(id)),
+  "stage.all",
 ];
 export function validateShortcutPreset(value: unknown): ShortcutPreset {
   if (!value || typeof value !== "object")
@@ -479,6 +500,14 @@ export function saveShortcutPreset(
     ...preferences,
     active: preset.id,
     presets: [...preferences.presets, preset],
+  });
+}
+/** The grid keys, as a custom preset of the current one. */
+export function saveGridShortcuts() {
+  const { preset } = getShortcutSnapshot();
+  saveShortcutPreset("Grid", {
+    ...preset,
+    bindings: { ...preset.bindings, ...GRID_SHORTCUTS },
   });
 }
 export function updateShortcut(id: ShortcutId, keys: string[]) {

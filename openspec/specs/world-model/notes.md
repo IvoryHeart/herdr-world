@@ -157,7 +157,7 @@
   published stop, called first by `markReviewed`; a shown report's stop
   that is not the published one marks nothing), `web/src/world/shownReport.ts`
   (`currentReviewStop`: the published stop is the agent's current stop) and
-  `web/src/world/town/townWaiting.ts` (Town's and Board's reception order and
+  `web/src/world/spatial/waiting.ts` (Town's and Board's reception order and
   finished agents over the office projection); `ls --json` marks
   `finished: true` and lists `reception` (`worldReception`, the same queue)
   and the open questions `asks` (each with `at` and its placed pane, if any),
@@ -342,7 +342,9 @@
   gives Board's zones Town's buildings)
 - `shared/hostGrouping.ts` `standingRuntimes` (which runtimes Town draws, in which
   building; `herdr-world ls` publishes it as `town.buildings`)
-- `web/src/world/town/townBuildings.ts` (Town's rendering adapter over it)
+- `web/src/world/spatial/hostGroups.ts` (every spatial view's rendering adapter
+  over it; a merged building orders each runtime's rooms as one stretch, a
+  herdr-core room, which carries no number, by its runtime's offset alone)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
   view and the CLI; facts so far: grouping, agents, names, renames, status,

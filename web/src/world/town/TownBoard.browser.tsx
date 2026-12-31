@@ -5,7 +5,7 @@ import type { UsageLimit, WorldUsageSnapshot } from "../../../../shared/usage";
 import { townUsageFixture } from "../testing/usageFixture";
 import { TownBoard } from "./TownBoard";
 import { TownFuel } from "./TownFuelGauge";
-import { townFuelGauges, townFuelNotes } from "./townLimits";
+import { townFuelGauges, townFuelNotes } from "../places/limits";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../worldFonts.css";

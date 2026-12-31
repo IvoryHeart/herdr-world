@@ -179,6 +179,7 @@ async function fixture(
   const storage = await openWorldLedger(paths, realTime);
   storages.push(storage);
   const outcomes: Omit<BinOutcome, "label" | "view">[] = [];
+  const histories: number[] = [];
   const events = signals();
   const closer = createBinCloser({
     ledger: () => ledger?.(storage) ?? storage.ledger,
@@ -193,6 +194,7 @@ async function fixture(
       events.fire();
     },
     changed: () => events.fire(),
+    historyChanged: (revision) => histories.push(revision),
     log: () => {},
     retryDelay: () => options.retryDelay ?? 20,
   });
@@ -205,7 +207,7 @@ async function fixture(
     (await storage.outbox.forRecord(id)).find(
       (item) => item.kind === BIN_CLOSE_VERB,
     )?.state;
-  return { storage, closer, outcomes, settled, events, state };
+  return { storage, closer, outcomes, settled, events, state, histories };
 }
 
 let ids = 0;
@@ -240,6 +242,53 @@ test("closes a pane that shares its workspace with pane.close", async () => {
     { id: one.id, result: "closed", closed_tab: true },
   ]);
   expect(studio.host.calls).toEqual(['pane.close {"pane_id":"p1"}']);
+});
+
+test("each recorded close is a History entry naming where it was and who put it in the bin (owner try 6, item 16)", async () => {
+  const studio = fakeHerdr("studio", [pane("p1"), pane("p2", "t2")]);
+  const { closer, settled, storage, histories } = await fixture({ studio });
+  const one = {
+    ...entry("studio", pane("p1")),
+    view: "town" as const,
+    by: { client: "c7", device: "Android phone, Chrome" },
+    room: "Crew",
+  };
+  const two = entry("studio", pane("p2", "t2"));
+  await closer.commit([one, two]);
+  await settled(2);
+  const changes = storage.ledger.get().changes;
+  expect(
+    changes.map(({ actor, command, summary, undo }) => ({
+      by: actor.label,
+      command,
+      summary,
+      undo,
+    })),
+  ).toEqual([
+    {
+      by: "Android phone, Chrome",
+      command: "bin close",
+      summary:
+        "p1 in Crew was closed by the bin, put there by Android phone, Chrome from Town",
+      undo: null,
+    },
+    {
+      by: "World",
+      command: "bin close",
+      summary: "p2 was closed by the bin, put there from Board",
+      undo: null,
+    },
+  ]);
+  expect(histories).toEqual([storage.ledger.get().revision]);
+  // The close's own record names the browser too.
+  const close = (await storage.outbox.forRecord(one.id)).find(
+    (item) => item.kind === BIN_CLOSE_VERB,
+  );
+  const recorded = close && (await storage.effects.get(close.id));
+  expect(recorded?.contract?.actor.evidence).toEqual({
+    client: "c7",
+    device: "Android phone, Chrome",
+  });
 });
 
 test("the final socket-open fence prevents a close after runtime retirement", async () => {
@@ -778,7 +827,7 @@ test.each([false, true])(
     const retired: string[] = [];
     const service = createBinService({
       incarnation: storage.incarnation,
-      tabPinned: () => false,
+      tabPlace: () => ({ pinned: false, room: "Room" }),
       ...realTime,
       ledger: () => storage.ledger,
       outbox: () => storage.outbox,

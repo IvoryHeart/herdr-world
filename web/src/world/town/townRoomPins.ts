@@ -14,12 +14,8 @@ import type { TownRoomActions } from "./TownCanvas";
 import { townRoomDrag } from "./townDrag";
 import type { TownLayout } from "./townLayout";
 import type { OfficeRoom } from "../herdrOfficeProjection";
-import {
-  townPlaceConnectionOf,
-  townRoomColorKey,
-  type RoomPins,
-  type TownModel,
-} from "./townModel";
+import { townPlaceConnectionOf, townRoomColorKey } from "../spatial/placeKeys";
+import { type RoomPins, type TownModel } from "./townModel";
 import type { TownRendererHandle } from "./townRenderer";
 import {
   townBuildingSpots,

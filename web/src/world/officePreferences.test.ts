@@ -27,7 +27,18 @@ describe("View preferences", () => {
       townGreeting: true,
       tabBadge: true,
       townQuietMinutes: 10,
+      roomMarks: "attention",
     });
+  });
+
+  test("a room's label shows only the marks that need attention unless every desk was chosen (owner try 5, item 14)", () => {
+    const read = (roomMarks: unknown) =>
+      readOfficePreferences(memoryStorage(JSON.stringify({ roomMarks })))
+        .roomMarks;
+    expect(DEFAULT_OFFICE_PREFERENCES.roomMarks).toBe("attention");
+    expect(read("all")).toBe("all");
+    expect(read("attention")).toBe("attention");
+    expect(read("dots")).toBe("attention");
   });
 
   test("Town keeps a building per host unless per runtime was chosen", () => {
@@ -134,6 +145,7 @@ describe("View preferences", () => {
       townGreeting: false,
       tabBadge: false,
       townQuietMinutes: 30,
+      roomMarks: "all",
     });
     expect(storage.value).toEqual({
       key: OFFICE_PREFERENCES_KEY,
@@ -146,6 +158,7 @@ describe("View preferences", () => {
         townGreeting: false,
         tabBadge: false,
         townQuietMinutes: 30,
+        roomMarks: "all",
       }),
     });
   });

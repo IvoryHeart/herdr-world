@@ -1,5 +1,5 @@
 import { memoryHarness } from "../../../../shared/memory";
-import { memoryFixtureOn } from "./memoryFixture";
+import { memoryFixtureOn } from "./memoryFixtureSwitch";
 import type { MemoryLibraryRequest } from "./memoryEvents";
 import { useEffect, useMemo } from "react";
 import type { WorldObject } from "../worldObject";

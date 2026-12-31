@@ -6,7 +6,12 @@
 import {
   TOWN_QUIET_DEFAULT_MINUTES,
   townQuietMinutes,
-} from "./town/townQuietWork";
+} from "./spatial/quietWork";
+import {
+  ROOM_MARKS_DEFAULT,
+  type RoomMarks,
+  roomMarks,
+} from "./spatial/roomMarks";
 
 export type OfficeInspectorPresentation = "docked" | "floating";
 
@@ -38,9 +43,11 @@ export type OfficePreferences = {
   tabBadge: boolean;
   /**
    * Minutes a working agent's session may stay still before Town marks it
-   * quiet (townQuietWork.ts); 0 turns the mark off.
+   * quiet (spatial/quietWork.ts); 0 turns the mark off.
    */
   townQuietMinutes: number;
+  /** What a room's label shows of its desks (spatial/roomMarks.ts). */
+  roomMarks: RoomMarks;
 };
 
 export const DEFAULT_OFFICE_PREFERENCES: OfficePreferences = Object.freeze({
@@ -54,6 +61,7 @@ export const DEFAULT_OFFICE_PREFERENCES: OfficePreferences = Object.freeze({
   townGreeting: true,
   tabBadge: true,
   townQuietMinutes: TOWN_QUIET_DEFAULT_MINUTES,
+  roomMarks: ROOM_MARKS_DEFAULT,
 });
 
 export const OFFICE_PREFERENCES_KEY = "officePreferences:v1";
@@ -82,6 +90,7 @@ export function readOfficePreferences(
       townGreeting: value.townGreeting !== false,
       tabBadge: value.tabBadge !== false,
       townQuietMinutes: townQuietMinutes(value.townQuietMinutes),
+      roomMarks: roomMarks(value.roomMarks),
     };
   } catch {
     return { ...DEFAULT_OFFICE_PREFERENCES };
@@ -105,6 +114,7 @@ export function writeOfficePreferences(
     townGreeting: preferences.townGreeting !== false,
     tabBadge: preferences.tabBadge !== false,
     townQuietMinutes: townQuietMinutes(preferences.townQuietMinutes),
+    roomMarks: roomMarks(preferences.roomMarks),
   };
   try {
     storage.setItem(

@@ -87,7 +87,7 @@ async function setup() {
     snapshots.invalidate("box");
     await snapshots.snapshot();
   };
-  return { w, bin, id, lead, other, read, committed };
+  return { w, bin, id, lead, other, read, committed, now: () => time };
 }
 
 test("a held core agent stays while core still has its terminal", async () => {
@@ -98,7 +98,7 @@ test("a held core agent stays while core still has its terminal", async () => {
 });
 
 test("a held core agent that core removed leaves the bin with nothing closed", async () => {
-  const { w, bin, id, lead, read, committed } = await setup();
+  const { w, bin, id, lead, read, committed, now } = await setup();
   w.fake.remove(lead);
   await w.synchronize();
   await read();
@@ -113,6 +113,7 @@ test("a held core agent that core removed leaves the bin with nothing closed", a
       result: "gone",
       closed_tab: false,
       detail: ENDED_BEFORE_BUS,
+      at: now(),
     },
   ]);
   expect(committed).toEqual([]);

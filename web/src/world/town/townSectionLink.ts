@@ -10,7 +10,7 @@ import {
   TOWN_SECTION_PLACES,
   type TownSectionPlace,
 } from "../../../../shared/townSections";
-import { requestTownPlace } from "./townPlaceRequest";
+import { requestTownPlace } from "../spatial/placeRequest";
 
 const PARAM = "host";
 

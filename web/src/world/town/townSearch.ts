@@ -20,8 +20,8 @@ import type { TownModel } from "./townModel";
 import {
   townWarehouseLot,
   TOWN_WAREHOUSE_YARD_ROWS,
-} from "./townWarehouseModel";
-import { townBuildingOf } from "./townBuildings";
+} from "./townWarehouseYard";
+import { townBuildingOf } from "../spatial/hostGroups";
 
 /**
  * The warehouse's search key: Town's landmark, not a World node. It holds

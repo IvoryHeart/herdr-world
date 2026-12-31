@@ -73,7 +73,7 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
     settingsLink,
     settleSettingsLink,
   } = await import("./links");
-  const { townDaylightMode } = await import("../world/town/townDaylight");
+  const { townDaylightMode } = await import("../world/spatial/daylight");
   const { chimeDevice } = await import("../chimes/chimeCenter");
   type SettingsHost = import("./registry").SettingsHost;
 

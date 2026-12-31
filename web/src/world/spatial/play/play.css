@@ -1,0 +1,351 @@
+/*
+ * The selection's card, the finders and what the keys show, in every
+ * spatial view. It takes Town's glass tokens (town/townOverlay.css): in Town
+ * always, in the World view in the dark theme. The fallbacks here are the
+ * World view's glass in the light theme. It names no colour of its own but
+ * the state dots.
+ */
+.spatial-play {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  color: var(--town-glass-text, #17202a);
+}
+.play-card,
+.play-menu {
+  pointer-events: auto;
+  color: var(--town-glass-text, #17202a);
+  background: var(--town-glass, rgb(251 250 247 / 0.92));
+  border: 1px solid var(--town-glass-line, rgb(23 32 42 / 0.12));
+  border-radius: var(--town-glass-radius, 14px);
+  box-shadow: var(--town-glass-shadow, 0 12px 32px rgb(23 32 42 / 0.2));
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+.play-card {
+  position: absolute;
+  bottom: var(--play-card-bottom, 72px);
+  left: var(--play-card-left, 50%);
+  display: grid;
+  gap: 8px;
+  width: min(420px, calc(100% - 24px));
+  max-height: calc(100% - 140px);
+  padding: 10px;
+  overflow-y: auto;
+  transform: translateX(-50%);
+}
+/* The window it opened (Move, Team up) has its place, and its keys. It stays
+   drawn, so the focus comes back to it. */
+.play-card[data-under] {
+  visibility: hidden;
+}
+/* Focused by a find key so that it is read out; it is its own marker. */
+.play-card:focus {
+  outline: none;
+}
+.play-card-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.play-card-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.play-card-head b,
+.play-card-head small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.play-card-head small {
+  color: var(--town-glass-muted, #5d6773);
+}
+.play-card-state {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  background: var(--town-glass-muted, #5d6773);
+  border-radius: 50%;
+}
+.play-card-state[data-status="blocked"] {
+  background: #d9483b;
+}
+.play-card-state[data-status="done"] {
+  background: #2e9b5b;
+}
+.play-card-state[data-status="working"] {
+  background: #d79a1e;
+}
+.play-card-bars {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+}
+.play-fuel[role="img"] {
+  width: 34px;
+  height: 5px;
+  overflow: hidden;
+  background: rgb(127 127 127 / 0.28);
+  border-radius: 3px;
+}
+.play-fuel i {
+  display: block;
+  height: 100%;
+  background: #2e9b5b;
+}
+.play-fuel[data-level="low"] i {
+  background: #d9483b;
+}
+.play-card-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  line-height: 1;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+}
+/* The building that is open: one row over its gate. */
+.play-card.is-small {
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px 6px 12px;
+}
+.play-card.is-small .play-card-head > div:not(.play-card-row) {
+  flex: 0 1 auto;
+}
+.play-card-row {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.play-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.play-button,
+.play-answer button,
+.play-card-confirm button,
+.play-menu button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  text-align: left;
+  background: var(--town-glass-fill, rgb(23 32 42 / 0.05));
+  border: 1px solid var(--town-glass-line, rgb(23 32 42 / 0.1));
+  border-radius: 9px;
+}
+.play-button > span:first-child,
+.play-answer-choices button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.play-button[aria-disabled="true"],
+.play-answer button[aria-disabled="true"] {
+  opacity: 0.5;
+}
+.play-button:not([aria-disabled="true"]):hover,
+.play-answer button:hover,
+.play-menu button:hover,
+.play-card-close:hover {
+  background: var(--town-glass-fill-hover, rgb(23 32 42 / 0.1));
+}
+:is(.play-card, .play-menu) :is(button, input):focus-visible {
+  outline: 2px solid var(--town-glass-focus, #2c6b70);
+  outline-offset: 1px;
+}
+:is(.play-card, .play-menu) kbd {
+  flex: none;
+  min-width: 18px;
+  padding: 1px 5px;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  color: var(--town-glass-muted, #5d6773);
+  border: 1px solid var(--town-glass-line, rgb(23 32 42 / 0.18));
+  border-radius: 5px;
+}
+.play-answer,
+.play-card-confirm {
+  display: grid;
+  gap: 6px;
+}
+.play-answer-question {
+  max-height: 6.5em;
+  margin: 0;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+.play-answer-choices {
+  display: grid;
+  gap: 4px;
+}
+.play-answer-choices button {
+  justify-content: flex-start;
+}
+.play-answer-choices button[aria-checked="true"] {
+  border-color: var(--town-glass-focus, #2c6b70);
+  box-shadow: inset 0 0 0 1px var(--town-glass-focus, #2c6b70);
+}
+.play-answer input {
+  min-height: 34px;
+  padding: 0 9px;
+  font: inherit;
+  /* Smaller text makes a phone zoom the page on focus. */
+  font-size: 16px;
+}
+.play-answer-send,
+.play-card-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.play-card-confirm p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.play-card-confirm .is-danger {
+  color: #fff;
+  background: #b83a2e;
+}
+.play-card-confirm .is-danger kbd {
+  color: inherit;
+}
+.play-card-note,
+.play-card-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--town-glass-muted, #5d6773);
+}
+.play-card-note.is-error {
+  color: var(--danger-text, #a02a20);
+}
+
+.play-said {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  max-width: calc(100% - 32px);
+  padding: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+  background: var(--town-glass, rgb(251 250 247 / 0.92));
+  border-radius: 999px;
+  transform: translateX(-50%);
+}
+.play-said:empty {
+  display: none;
+}
+
+.play-menu {
+  position: absolute;
+  bottom: var(--play-card-bottom, 72px);
+  left: var(--play-menu-left, 16px);
+  display: grid;
+  gap: 4px;
+  max-height: calc(100% - 140px);
+  padding: 10px;
+  overflow-y: auto;
+}
+.play-menu button {
+  justify-content: flex-start;
+}
+
+.play-letters svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.play-letters line {
+  stroke: #ffd34d;
+  stroke-width: 2;
+}
+.play-letter {
+  position: absolute;
+  padding: 1px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #17202a;
+  background: #ffd34d;
+  border: 1px solid #8a6a00;
+  border-radius: 5px;
+  transform: translate(-50%, -50%);
+}
+/* The first of two, typed already. */
+.play-letter s {
+  text-decoration: none;
+  opacity: 0.45;
+}
+
+/* Alt held: every button of the view that has a key says it. */
+[data-play-keys] [data-play-key] {
+  position: relative;
+}
+[data-play-keys] [data-play-key]::after {
+  position: absolute;
+  right: -4px;
+  bottom: -6px;
+  z-index: 1;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  color: #17202a;
+  white-space: nowrap;
+  content: attr(data-play-key);
+  background: #ffd34d;
+  border-radius: 4px;
+}
+
+/* The phone's sheet: above the usual bar, for thumbs. */
+.play-card.is-phone {
+  /* Above the phone's usual bar (WorldViewPicker.css), which stays. */
+  bottom: var(--world-phone-controls-band, 0px);
+  width: 100%;
+  max-height: 60%;
+  border-radius: 16px 16px 0 0;
+}
+.play-card.is-phone.is-small {
+  align-content: center;
+  width: 100%;
+  max-width: none;
+  /* As tall as what the World view's tray holds there, which it covers. */
+  min-height: 68px;
+}
+.play-card.is-phone.is-small .play-card-head > div:not(.play-card-row) {
+  flex: 1;
+}
+.play-card.is-phone
+  :is(.play-button, .play-answer button, .play-card-confirm button) {
+  justify-content: center;
+  min-height: 44px;
+}
+.play-card.is-phone .play-card-close {
+  width: 44px;
+  height: 44px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .play-card,
+  .play-menu {
+    backdrop-filter: none;
+  }
+}

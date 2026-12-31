@@ -4,7 +4,7 @@ import {
   currentBuildFreshness,
   dismissReloadRequest,
 } from "./buildFreshness";
-import { importWithReload } from "./lazyWithReload";
+import { componentModule, importWithReload } from "./lazyWithReload";
 
 const COMPONENT_KEY = "diff-content-view";
 const RELOAD_ATTEMPTED_KEY = `herdr-world:foundation-v2:herdr:lazy-chunk-reload:${COMPONENT_KEY}`;
@@ -115,4 +115,29 @@ test("each lazy component has its own reload offer", async () => {
     );
   }
   expect(reloadCount).toBe(0);
+});
+
+test("a part whose module carries no component fails as a stale chunk: a reload is offered, then a clear error, never React's invalid element", async () => {
+  // A chunk read mid-rebuild can be empty: a module without exports, so a
+  // named export picked as the default is undefined.
+  const empty = componentModule(COMPONENT_KEY, () =>
+    Promise.resolve({} as Record<string, unknown>).then((module) => ({
+      default: module.DiffContentView as (() => null) | undefined,
+    })),
+  );
+  const placeholder = { default: (() => null) as (() => null) | undefined };
+  await expect(
+    importWithReload(COMPONENT_KEY, empty, placeholder),
+  ).resolves.toBe(placeholder);
+  expect(reloadOffered()).toBe(true);
+  await expect(
+    importWithReload(COMPONENT_KEY, empty, placeholder),
+  ).rejects.toThrow(`${COMPONENT_KEY} loaded without its component.`);
+  // Components React renders pass: a function and a memo-like object.
+  for (const component of [() => null, { $$typeof: Symbol.for("react.memo") }])
+    await expect(
+      componentModule(COMPONENT_KEY, () =>
+        Promise.resolve({ default: component }),
+      )(),
+    ).resolves.toEqual({ default: component });
 });

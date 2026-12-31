@@ -6,9 +6,9 @@ import { feature_testing_probe } from "../index.gen";
 
 // Exercise the real Town mount in every build path, with no runtime or service.
 const root = createRoot(document.body);
-const world = { hosts: [] } as unknown as FeatureSlotProps["town"]["world"];
+const world = { hosts: [] } as unknown as FeatureSlotProps["stage"]["world"];
 flushSync(() =>
-  root.render(<FeatureHosts slot="town" world={world} aggregate={world} />),
+  root.render(<FeatureHosts slot="stage" world={world} aggregate={world} />),
 );
 const figure = document.querySelector<HTMLButtonElement>(".town-master-figure");
 if (!figure || figure.parentElement !== document.body)

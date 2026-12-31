@@ -1,5 +1,7 @@
 import type { BridgeControlMsg, ConnectionStatus } from "../../api";
 import {
+  binActorField,
+  binRoomField,
   binStopField,
   EMPTY_BIN,
   type BinEntry,
@@ -16,6 +18,12 @@ export type WorldBin = BinState & {
   /** `performance.now()` when it was read: the bus's clock runs from here. */
   readAt: number;
   verified: boolean;
+  /**
+   * Those riding whom the bus a view draws (Town's or the World view's) has
+   * yet to take from their stops: the tray says they wait for it
+   * there till then (port-63).
+   */
+  yet?: readonly string[];
 };
 
 type Client = {
@@ -53,12 +61,14 @@ function entryOf(value: unknown): BinEntry | null {
     pane_id: value.pane_id,
     terminal_id: value.terminal_id,
     label: typeof value.label === "string" ? value.label : "Agent",
-    view: (["town", "board", "desk"].includes(value.view as string)
+    view: (["town", "board", "desk", "world"].includes(value.view as string)
       ? value.view
       : "other") as BinView,
     riding: value.riding === true,
     preserve_tab: value.preserve_tab === true,
     ...binStopField(value.stop),
+    ...binActorField(value.by),
+    ...binRoomField(value.room),
   };
 }
 
@@ -89,13 +99,20 @@ export function parseBinState(value: unknown): BinState | null {
     revision: value.revision as number,
     entries: entries(value.entries),
     closing: entries(value.closing),
-    outcomes: (Array.isArray(value.outcomes) ? value.outcomes : []).filter(
-      (outcome): outcome is BinOutcome =>
-        record(outcome) &&
-        text(outcome.id) &&
-        typeof outcome.label === "string" &&
-        RESULTS.has(outcome.result as string),
-    ),
+    outcomes: (Array.isArray(value.outcomes) ? value.outcomes : [])
+      .filter(
+        (outcome): outcome is BinOutcome =>
+          record(outcome) &&
+          text(outcome.id) &&
+          typeof outcome.label === "string" &&
+          RESULTS.has(outcome.result as string),
+      )
+      .map(({ by, room, at, ...outcome }) => ({
+        ...outcome,
+        ...binActorField(by),
+        ...binRoomField(room),
+        ...(typeof at === "number" && Number.isFinite(at) ? { at } : {}),
+      })),
     bus: {
       speed_kmh: bus.speed_kmh,
       route_m: bus.route_m,
@@ -142,6 +159,45 @@ export function binBusClock(bin: WorldBin, now: number) {
           ? next + next_trip_ms
           : null,
   };
+}
+
+/**
+ * The bin's entry for one agent, by its runtime's connection, generation
+ * and terminal (a herdr-core agent's pane is its terminal): held (`held`)
+ * or with its close under way (`closing`); null when it is not in the bin.
+ */
+export function binEntryOf(
+  bin: WorldBin,
+  agent: { connectionId: string; generation: number; terminalId: string },
+): { entry: BinEntry; closing: boolean } | null {
+  const same = (entry: BinEntry) =>
+    entry.connection_id === agent.connectionId &&
+    entry.connection_generation === agent.generation &&
+    entry.terminal_id === agent.terminalId;
+  const held = bin.entries.find(same);
+  if (held) return { entry: held, closing: false };
+  const closing = bin.closing.find(same);
+  return closing ? { entry: closing, closing: true } : null;
+}
+
+/**
+ * Until one held agent closes, at `now`: aboard the bus out, when that
+ * bus is back at Apartments; waiting, when the next bus that takes it is
+ * back. "stopped" while the bus it waits on or rides stands; null when no
+ * bus is due for it.
+ */
+export function binEntryCloses(
+  bin: WorldBin,
+  entry: BinEntry,
+  now: number,
+): number | "stopped" | null {
+  if (bin.bus.stopped && bin.bus.elapsed_ms !== null) return "stopped";
+  const { next } = binBusClock(bin, now);
+  if (entry.riding) {
+    const run = (bin.bus.elapsed_ms ?? 0) + Math.max(0, now - bin.readAt);
+    return Math.max(0, bin.bus.trip_ms - run);
+  }
+  return next === null ? null : next + bin.bus.next_trip_ms;
 }
 
 /** "2:05" */
@@ -322,7 +378,18 @@ export class WorldBinStore {
       next.revision < this.state.revision
     )
       return;
-    this.set({ ...next, readAt: this.now(), verified: true });
+    this.set({
+      ...next,
+      readAt: this.now(),
+      verified: true,
+      yet: this.state.yet,
+    });
+  }
+
+  /** Who the drawn bus has yet to take (WorldBin `yet`); none: []. */
+  setYet(ids: readonly string[]) {
+    if (`${ids}` !== `${this.state.yet ?? ""}`)
+      this.set({ ...this.state, yet: ids });
   }
 
   private set(state: WorldBin) {

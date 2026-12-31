@@ -1,0 +1,62 @@
+/* Buildings opened on one floor (world-view design D7), over isles.css. */
+
+/* A building on one floor stands open in the town: the town stays lit. */
+.isles-in-place[data-campus] .isles-in-place-dim {
+  opacity: 0;
+}
+
+/* Its signs come once it is nearly open: half open they would crowd. */
+.isles-in-place[data-campus] .isles-in-place-controls {
+  opacity: calc((var(--open, 1) - 0.6) * 2.5);
+}
+
+/* Zoomed far out: its schools' names and the hall's sign alone. */
+.isles-in-place[data-far]
+  :is(.isles-in-place-control, .isles-in-place-label):not(
+    [data-look="uni-college"],
+    [data-look="uni-hall"],
+    [data-look="office-name"]
+  ) {
+  display: none;
+}
+
+/* An opened room's name, on its back wall: whole and the same size at every
+   zoom, wider than the wall once that is far off, on more rows only where
+   the screen is narrower. Labels keep clear of it (IslesOverlay.tsx). */
+.isles-office-name {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 24px));
+  padding: 6px 14px;
+  transform: translateX(-50%);
+  overflow-wrap: anywhere;
+  color: #f6eed6;
+  text-align: center;
+  background: #3a2a20;
+  border-radius: 5px;
+  font:
+    700 13px / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-in-place[data-far] :is(.isles-uni-college, .isles-uni-hall) {
+  width: max-content;
+  height: auto;
+  min-width: 100%;
+  padding: 3px 8px;
+  container-type: normal;
+  white-space: nowrap;
+}
+
+.isles-in-place[data-far] .isles-uni-college small {
+  display: none;
+}
+
+.isles-in-place[data-far] .isles-uni-college b {
+  max-width: none;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}

@@ -19,6 +19,7 @@ import {
   townNearestStop,
   townQueueSpot,
 } from "../../web/src/world/town/townBus";
+import { TOWN_AGENT_SCALE } from "../../web/src/world/town/townSprites";
 import { townCenterEmblem } from "../../web/src/world/town/townCenter";
 import { paintTownCenter } from "../../web/src/world/town/townCenterPaint";
 import {
@@ -29,8 +30,8 @@ import {
   townHarbourPlaced,
   townLanePierAt,
   townLighthouseAt,
-  townProjectColor,
 } from "../../web/src/world/town/townHarbour";
+import { projectColor as townProjectColor } from "../../web/src/world/shipyard/shipyardLanes";
 import {
   TOWN_PIER_ART,
   paintTownLighthouse,
@@ -41,7 +42,6 @@ import {
   townShipUrl,
 } from "../../web/src/world/town/townHarbourArt";
 import {
-  TOWN_AGENT_SCALE,
   TOWN_FACADE,
   TOWN_TILE,
   layoutTown,
@@ -60,8 +60,8 @@ import {
   TOWN_POST_YARD_ROWS,
   townPostLotBeside,
 } from "../../web/src/world/town/townPostLot";
-import { townPostSlot } from "../../web/src/world/town/townPostModel";
-import { townWarehouseSlot } from "../../web/src/world/town/townWarehouseModel";
+import { townPostSlot } from "../../web/src/world/town/townPostYard";
+import { townWarehouseSlot } from "../../web/src/world/town/townWarehouseYard";
 import {
   paintTownPostHouse,
   paintTownPostYard,
@@ -73,7 +73,7 @@ import {
   paintTownUniversityHouse,
   paintTownUniversityYard,
 } from "../../web/src/world/town/townUniversityPaint";
-import { TOWN_STEP_WORDS } from "../../web/src/world/town/townSteps";
+import { TOWN_STEP_WORDS } from "../../web/src/world/spatial/steps";
 import { townUniversityGate } from "../../web/src/world/town/townUniversityInside";
 import {
   TOWN_HOST_THEMES,
@@ -87,9 +87,9 @@ import {
   TOWN_DESK_COLORS,
   buildTownSprites,
   townCharacter,
-  townLookFor,
   townScreen,
 } from "../../web/src/world/town/townSprites";
+import { townLookFor } from "../../web/src/world/spatial/look";
 
 /** The post office's lot, left of the town center, on a wide town. */
 const townPostLot = (layout: ReturnType<typeof layoutTown>["layout"]) =>

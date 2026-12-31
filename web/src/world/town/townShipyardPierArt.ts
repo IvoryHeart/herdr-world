@@ -16,7 +16,7 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   type TownBox,
   type TownInPlaceShape,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import {
   TOWN_LANE_PIER_ROW,
   TOWN_LANE_PITCH,

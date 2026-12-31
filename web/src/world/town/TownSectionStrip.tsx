@@ -11,6 +11,7 @@
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { TownSection } from "../../../../shared/townSections";
+import { useLayer } from "../../layerStack";
 import { useMediaQuery } from "../deskMediaQuery";
 import { writeHostsFilter } from "../hostsFilter";
 import { matchesShortcut } from "../../shortcutBindings";
@@ -19,7 +20,7 @@ import { TERMINAL_COLOR_HEX } from "../terminalColor";
 import { keyTakenByViewSearch } from "../viewSearchShortcut";
 import { TOWN_IN_PLACE_PHONE } from "./TownInPlaceLayer";
 import { HostConnectionNotice } from "../HostConnectionNotice";
-import { townKeyIgnored } from "./townNext";
+import { townKeyIgnored } from "../spatial/next";
 import {
   type TownSectionModel,
   townSectionStatus,
@@ -152,14 +153,7 @@ export function TownSectionStrip({
     return () => window.removeEventListener("keydown", keydown);
   }, []);
 
-  useEffect(() => {
-    if (!listing) return;
-    const away = (event: PointerEvent) => {
-      if (!list.current?.contains(event.target as Node)) setListing(false);
-    };
-    window.addEventListener("pointerdown", away, true);
-    return () => window.removeEventListener("pointerdown", away, true);
-  }, [listing]);
+  useLayer(listing, () => setListing(false), { element: () => list.current });
 
   if (!sections.length) return null;
   if (!shown.length)
@@ -232,12 +226,6 @@ export function TownSectionStrip({
                 role="menu"
                 aria-label={`Hosts (${shown.length})`}
                 data-phone={phone ? "" : undefined}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    event.stopPropagation();
-                    setListing(false);
-                  }
-                }}
               >
                 {shown.map((section) => (
                   <button

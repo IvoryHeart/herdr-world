@@ -254,3 +254,34 @@
   border-radius: 999px;
   font-size: 11px;
 }
+
+/* Its state across the card in its colour, as the prototype's warehouse
+   card ("Ready to merge"). */
+.pr-card-banner {
+  margin: 0;
+  padding: 7px 11px;
+  color: #fff;
+  background: var(--banner, #5d6773);
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.pr-card-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pr-card-links :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 12px;
+  color: inherit;
+  background: var(--panel, transparent);
+  border: 1px solid var(--border, currentColor);
+  border-radius: 10px;
+  font: inherit;
+  text-decoration: none;
+}

@@ -13,6 +13,8 @@ import { useSystemBack } from "./systemBack";
  * - A layer that `stays` (a place open in Town) is closed only by Escape,
  *   Back or its own controls: a press outside closes the layers above it and
  *   stops there, so the user can pan and zoom around it.
+ * - A layer that is `held` (a drag) stays on top of any that opens while it
+ *   lasts: Escape and Back end it before what opened under it.
  *
  * The
  * stack listens in the capture phase on window, before the terminal or any
@@ -33,6 +35,13 @@ type Layer = {
   close: (reason: LayerCloseReason) => void;
   /** A press outside does not close it, nor the layers below it. */
   stays: boolean;
+  /**
+   * Escape typed in a text field or a terminal closes it too. A view's
+   * camera level says no: that Escape is the field's (owner try 5).
+   */
+  fromFields: boolean | "own";
+  /** Above every layer that is not, whichever opened first. */
+  held: boolean;
   restore: HTMLElement | null;
   /** Where focus goes if `restore` is gone, e.g. a menu item that closed. */
   fallback: HTMLElement | null;
@@ -111,11 +120,27 @@ function closeTop(reason: LayerCloseReason) {
 
 // Whether the latest input was a press or a key: focus moved right after a
 // press follows the press, a key after it (a quick Tab) moves it by keyboard.
-let lastInput: "press" | "key" = "key";
+// A page just loaded has had neither; a click with no press before it is a
+// key's (Enter or Space on a button, or a script acting for one).
+let lastInput: "none" | "press" | "key" = "none";
 
 /** Whether focus is moving because of a press rather than a key. */
 export function lastInputWasPress() {
   return lastInput === "press";
+}
+
+/**
+ * Whether the page has had a press, click or key yet. Before any, as on a
+ * page a link opened, focus moved by the page would show the keyboard's
+ * ring though nobody used a keyboard.
+ */
+export function anyInputYet() {
+  return lastInput !== "none";
+}
+
+/** @internal A test's page as just loaded, before any input. */
+export function forgetInputForTest() {
+  lastInput = "none";
 }
 
 function rememberInputFocus(target: EventTarget | null) {
@@ -159,23 +184,58 @@ function listen() {
     true,
   );
   window.addEventListener(
+    "click",
+    () => {
+      if (lastInput === "none") lastInput = "key";
+    },
+    true,
+  );
+  window.addEventListener(
     "keydown",
     (event) => {
       inputFocus = null;
       lastInput = "key";
       const top = openTop();
+      const layer = top && escapeLayer(top, event.target);
       if (
-        top &&
+        layer &&
         event.key === "Escape" &&
         !event.isComposing &&
-        !belowUnstackedModal(top, event.target)
+        !belowUnstackedModal(layer, event.target)
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        closeTop("escape");
+        layer.closedBy = "escape";
+        layer.close("escape");
       }
     },
     true,
+  );
+}
+
+/**
+ * The layer an Escape closes: the top one; but Escape typed in a field
+ * that the top layer leaves to the field (a view's camera level) belongs
+ * to the layer holding that field, as a search the camera flew from, if it
+ * takes it (owner try 5, X14); else to none.
+ */
+function escapeLayer(top: Layer, target: EventTarget | null) {
+  if (top.fromFields === true || !inField(target)) return top;
+  if (!isNode(target)) return undefined;
+  for (let index = stack.length - 1; index >= 0; index--) {
+    const layer = stack[index]!;
+    if (!layer.closedBy && contains(layer, target))
+      return layer.fromFields ? layer : undefined;
+  }
+  return undefined;
+}
+
+/** A text field or a terminal, where Escape belongs to what is typed in. */
+function inField(target: EventTarget | null) {
+  return (
+    isElement(target) &&
+    target.closest("input, textarea, select, [contenteditable], .xterm") !==
+      null
   );
 }
 
@@ -211,7 +271,9 @@ export function openLayerCount() {
  * content; presses inside it or on an anchor (its trigger) are not outside.
  * `close` must close the layer; the reason says why. A layer that `stays`
  * is not closed by a press outside (nor is any layer below it); Escape, Back
- * and the layer's own controls still close it.
+ * and the layer's own controls still close it. With `phoneBackOnly` it takes
+ * a phone's Back but never joins the browser's Back on a desktop. A `held`
+ * layer stays on top of those that open after it.
  */
 export function useLayer(
   open: boolean,
@@ -220,10 +282,17 @@ export function useLayer(
     element,
     anchors = () => [],
     stays = false,
+    fromFields = true,
+    phoneBackOnly = false,
+    held = false,
   }: {
     element: () => Element | null;
     anchors?: () => Iterable<Element | null>;
     stays?: boolean;
+    /** Escape typed in a field closes it; "own": in a field of its own. */
+    fromFields?: boolean | "own";
+    phoneBackOnly?: boolean;
+    held?: boolean;
   },
 ) {
   listen();
@@ -258,7 +327,8 @@ export function useLayer(
       layer.closedBy = "back";
       layer.close("back");
     },
-    "popup",
+    held ? "held" : "popup",
+    { desktop: phoneBackOnly ? false : "stacked" },
   );
   useEffect(() => {
     if (!open) return;
@@ -267,10 +337,13 @@ export function useLayer(
       anchors: () => latest.current.anchors(),
       close: (reason) => latest.current.close(reason),
       stays,
+      fromFields,
+      held,
       restore: opener.current.restore,
       fallback: opener.current.fallback,
     };
-    stack.push(layer);
+    const above = held ? -1 : stack.findIndex((other) => other.held);
+    stack.splice(above < 0 ? stack.length : above, 0, layer);
     current.current = layer;
     return () => {
       if (current.current === layer) current.current = null;

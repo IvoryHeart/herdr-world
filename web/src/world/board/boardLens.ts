@@ -20,7 +20,7 @@ import type {
   LensPlaces,
   TownLensMark,
   TownLensView,
-} from "../town/townLens";
+} from "../spatial/lens";
 import { townScaleLensFacts } from "../town/townScaleLens";
 import type { WorldLeafObject } from "../worldObject";
 import type { BoardModel, BoardTab, BoardWorkspace } from "./boardModel";

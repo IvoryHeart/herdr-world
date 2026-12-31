@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { BinEntry } from "../../../shared/bin";
+import type { BinEntry, BinView } from "../../../shared/bin";
 import {
   BinCloseNotRecorded,
   ENDED_BEFORE_BUS,
@@ -84,7 +84,7 @@ const ids = (batches: BinEntry[][]) =>
   batches.map((batch) => batch.map((entry) => entry.pane_id));
 
 test("holding closes nothing until the bus that takes it is back", async () => {
-  const { registry, committed, advance } = fixture();
+  const { registry, committed, advance, wall } = fixture();
   await advance(20_000);
   // Nobody waits: no bus is due.
   expect(registry.list().bus.next_ms).toBeNull();
@@ -128,6 +128,7 @@ test("holding closes nothing until the bus that takes it is back", async () => {
   expect(left.bus.elapsed_ms).toBeNull();
   registry.settle(id, { result: "closed", closed_tab: true });
   expect(registry.list().closing).toEqual([]);
+  // When it left the bin, on World's wall clock (owner try 6, item 16).
   expect(registry.list().outcomes).toEqual([
     {
       id,
@@ -135,6 +136,7 @@ test("holding closes nothing until the bus that takes it is back", async () => {
       view: "board",
       result: "closed",
       closed_tab: true,
+      at: wall(),
     },
   ]);
 });
@@ -346,6 +348,27 @@ test("the Town stop an agent was dropped on is kept with it; a malformed one is 
   for (const entry of [two, three, four]) expect(entry!.stop).toBeUndefined();
 });
 
+test("who put an agent in is kept with it, journaled and carried to its result; a malformed one is dropped", async () => {
+  const { registry, advance, journal } = fixture("run1", {
+    failCommit: "not-recorded",
+  });
+  const by = { client: "c7", device: "Android phone, Chrome" };
+  registry.add(agent("p1", { by }));
+  registry.add(
+    agent("p2", { by: { client: "", device: "x" } as BinAdd["by"] }),
+  );
+  const [one, two] = registry.list().entries;
+  expect(one!.by).toEqual(by);
+  expect(two!.by).toBeUndefined();
+  expect(journal[0]).toEndWith("for Android phone, Chrome (c7)");
+  await advance(70_000);
+  await Promise.resolve();
+  expect(registry.list().outcomes.map((outcome) => outcome.by)).toEqual([
+    by,
+    undefined,
+  ]);
+});
+
 test("invalid targets are refused before anything is staged", () => {
   const { registry } = fixture();
   expect(() => registry.add(agent("", {}))).toThrow("invalid bin target");
@@ -377,6 +400,7 @@ test("an agent that ends while held leaves the bin, and no bus comes for it", as
       result: "gone",
       closed_tab: false,
       detail: ENDED_BEFORE_BUS,
+      at: wall(),
     },
   ]);
   expect(timers.size).toBe(0);
@@ -608,4 +632,24 @@ test("the next bus waits for the one out to come back", async () => {
   await advance(1);
   expect(p2().riding).toBe(true);
   expect(registry.list().bus.trip).toBe(2);
+});
+
+test("each view's name is kept on its entry, the World view's too; anything else is other", () => {
+  const { registry } = fixture();
+  // A name from outside (a client sends any string) is checked here.
+  for (const [pane, view] of [
+    ["p1", "world"],
+    ["p2", "town"],
+    ["p3", "board"],
+    ["p4", "desk"],
+    ["p5", "spaces"],
+  ] as const)
+    registry.add(agent(pane, { view: view as BinView }));
+  expect(registry.list().entries.map((entry) => entry.view)).toEqual([
+    "world",
+    "town",
+    "board",
+    "desk",
+    "other",
+  ]);
 });

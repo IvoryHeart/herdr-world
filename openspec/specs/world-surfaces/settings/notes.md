@@ -19,7 +19,7 @@
 - `web/src/world/town/town.settings.tsx`
 - `web/src/world/officePreferences.ts`
 - `web/src/browserStorage.ts`
-- `web/src/world/town/townQuietWork.ts`
+- `web/src/world/spatial/quietWork.ts`
 - `web/src/world/town/townLensStore.ts`
 - `web/src/settings/`
 - `web/src/features/appearance/appearance.settings.tsx` (discovered through the feature index)

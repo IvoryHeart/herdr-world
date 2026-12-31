@@ -1,0 +1,247 @@
+/* The University's cards (UniversityCards.tsx), the same in Town and the
+   World view: the hire card, + New agent, one harness's panel and Other
+   harnesses. */
+
+.town-university-hire,
+.town-university-new {
+  display: grid;
+  gap: 8px;
+}
+
+.town-university-hire label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.town-university-hire textarea,
+.town-university-hire select {
+  min-height: 32px;
+  font: inherit;
+}
+
+.town-university-primary {
+  min-height: 36px;
+  font-weight: 700;
+}
+
+/* The Lecture hall's Enrol a new agent: its primary action, filled brass
+   like the seat's Enrol. */
+.town-university-primary.town-university-enrol {
+  justify-self: stretch;
+  min-height: 36px;
+  padding: 0 12px;
+  color: #2a1a0e;
+  background: #e8b84a;
+  border: 2px solid #6d4f22;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.town-university-primary.town-university-enrol:is(:hover, :focus-visible):not(
+  :disabled
+) {
+  background: #f5c95c;
+}
+
+.town-university-primary.town-university-enrol:disabled {
+  color: #5a4a3a;
+  background: #cdbb94;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .town-university-primary.town-university-enrol {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+.town-university-link {
+  justify-self: start;
+  min-height: 32px;
+  text-align: left;
+}
+
+.town-university-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.town-university-actions button,
+.town-university-list button {
+  min-height: 32px;
+}
+
+/* A skill or server turned on for that agent. */
+.town-university-shelf-item button[aria-pressed="true"] {
+  color: #2a2014;
+  background: #f5c95c;
+  font-weight: 600;
+}
+
+.town-university-shelf-item button[aria-pressed="false"] {
+  opacity: 0.75;
+}
+
+.town-university-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-university-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.town-university-warning,
+.town-university-refused p {
+  margin: 0;
+  color: #b3412c;
+}
+
+.town-university-note {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+/* One harness's panel: its status, then Skills, MCP servers and Saved
+   agents, each a plain list of rows with the item's name, where it comes
+   from and who uses it, and one action at the end. */
+.town-university-harness {
+  display: grid;
+  gap: 8px;
+}
+
+.town-university-harness h4 {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid rgb(255 255 255 / 14%);
+  font-size: 13px;
+  scroll-margin-top: 8px;
+}
+
+.town-university-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.town-university-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.town-university-item > span:first-child {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 12em;
+}
+
+.town-university-item b {
+  overflow-wrap: anywhere;
+}
+
+.town-university-item small,
+.town-university-aside {
+  opacity: 0.8;
+}
+
+/* A skill's Copy to… menu opens under its button, inside the row. */
+.town-university-copy {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.town-university-copy-menu {
+  display: grid;
+  gap: 6px;
+  min-width: 14em;
+  padding: 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+
+.town-university-copy-menu ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-university-copy-menu li {
+  display: grid;
+  gap: 2px;
+}
+
+.town-university-copy-menu li button {
+  justify-self: start;
+}
+
+.town-university-copy-menu small {
+  opacity: 0.8;
+}
+
+.town-university-copy button,
+.town-university-status button,
+.town-university-add summary,
+.town-university-more summary {
+  min-height: 32px;
+}
+
+.town-university-add,
+.town-university-more {
+  display: grid;
+  gap: 6px;
+}
+
+.town-university-add summary,
+.town-university-more summary {
+  cursor: pointer;
+  align-content: center;
+}
+
+.town-university-add code {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .town-university-copy button,
+  .town-university-status button,
+  .town-university-add summary,
+  .town-university-more summary {
+    min-height: 44px;
+  }
+}
+
+/* Other harnesses: each not installed, with its command to copy or its
+   install page. */
+.town-university-others {
+  display: grid;
+  gap: 8px;
+}
+
+.town-university-others code {
+  padding: 1px 4px;
+  font-size: 11px;
+  background: rgb(0 0 0 / 0.08);
+  border-radius: 2px;
+  user-select: all;
+}

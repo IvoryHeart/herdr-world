@@ -10,6 +10,7 @@ import {
 import { terminalUploadedPathsText } from "../../terminalFileDrop";
 import { TerminalComposer } from "../TerminalComposer";
 import { chatKeyName, chatKeyRows } from "./chatKeys";
+import { chatPrefillTarget, useChatPrefill } from "./chatPrefill";
 
 const noop = () => {};
 
@@ -78,6 +79,14 @@ export function ChatComposer({
   const keyRows = useMemo(() => (hasKeys ? chatKeyRows() : []), [hasKeys]);
   const composerRef = useRef<HTMLDivElement>(null);
   const draftKey = chatComposerDraftKey(client, pane, fingerprint);
+  useChatPrefill(
+    chatPrefillTarget({
+      connectionId: client.connectionId,
+      generation: connectionClientScopeGeneration(client),
+      terminalId: pane.terminal_id,
+    }),
+    draftKey,
+  );
   const attachmentScope = chatAttachmentScope(client, pane, fingerprint);
   useEffect(() => {
     if (!active || !focusIntent) return;

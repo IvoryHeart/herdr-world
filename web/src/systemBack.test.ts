@@ -93,6 +93,21 @@ async function registerDomTests() {
     });
   }
   Object.defineProperty(browser, "history", { value: history });
+  // The Navigation API lists only the origin's own entries; about:blank
+  // stands for another origin's page.
+  Object.defineProperty(browser, "navigation", {
+    value: {
+      get currentEntry() {
+        let first = index;
+        while (
+          first > 0 &&
+          !String(entries[first - 1]!.url).startsWith("about:")
+        )
+          first--;
+        return { index: index - first };
+      },
+    },
+  });
   // Simulate a refresh starting on a guard, before the module is imported.
   history.pushState(null, "", "/a");
   history.pushState(null, "", "/b");
@@ -101,7 +116,8 @@ async function registerDomTests() {
     "./systemBack"
   );
 
-  type Name = "sheet" | "more" | "composer" | "files" | "window" | "inner";
+  type Name =
+    "sheet" | "more" | "composer" | "files" | "window" | "inner" | "drag";
   const levels = {
     sheet: "popup",
     more: "popup",
@@ -110,6 +126,7 @@ async function registerDomTests() {
     // An agent window and its inner view: layers on a desktop too (#1636).
     window: "screen",
     inner: "panel",
+    drag: "held",
   } as const;
   // Popups stack above a desktop layer by default; Composer asks to.
   const desktopLayers: Partial<Record<Name, true | "stacked">> = {
@@ -151,6 +168,7 @@ async function registerDomTests() {
         createElement(Layer, { name: "more" }),
         createElement(Layer, { name: "window" }),
         createElement(Layer, { name: "inner" }),
+        createElement(Layer, { name: "drag" }),
       ),
     );
   }
@@ -366,6 +384,18 @@ async function registerDomTests() {
     await set([]);
   });
 
+  test("Back ends what is held before a popup that opened after it", async () => {
+    await start();
+    await set(["drag"]);
+    await set(["drag", "sheet"]);
+    await userBack();
+    expect(closed).toEqual(["drag"]);
+    await userBack();
+    expect(closed).toEqual(["drag", "sheet"]);
+    await userBack();
+    expect(at()).toBe("/a");
+  });
+
   test("a layer opened while a Back is pending keeps its entry", async () => {
     await start();
     await set(["sheet"]);
@@ -519,5 +549,36 @@ async function registerDomTests() {
     expect([at(), guarded()]).toEqual(["/b", false]);
     await act(async () => updateLayoutPreferences({ mode: "mobile" }));
     await set([]);
+  });
+
+  // Chrome, at its 50-entry cap, prunes entries pushed without a gesture
+  // first, so a guard's depth can count entries that are gone.
+  test("removing guards whose entries the browser pruned stays on World", async () => {
+    await start();
+    const base = { herdrBackBase: "pruned" };
+    entries = [
+      { state: null, url: "about:blank" },
+      { state: base, url: "/w" },
+      { state: { ...base, herdrBack: 2 }, url: "/w" },
+    ];
+    index = 2;
+    browser.dispatchEvent(new browser.Event("pageshow"));
+    await flushTasks();
+    expect([at(), guarded()]).toEqual(["/w", false]);
+    expect(index).toBe(1);
+    // Nothing of World's left below: the guard becomes the page's entry.
+    entries = [
+      { state: null, url: "about:blank" },
+      { state: { ...base, herdrBack: 2 }, url: "/w" },
+    ];
+    index = 1;
+    browser.dispatchEvent(new browser.Event("pageshow"));
+    await flushTasks();
+    expect([at(), guarded(), index]).toEqual(["/w", false, 1]);
+    // Layers opened there still guard it, and Back closes them on World.
+    await set(["more"]);
+    expect(guarded()).toBe(true);
+    await userBack();
+    expect([closed, at(), guarded()]).toEqual([["more"], "/w", false]);
   });
 }

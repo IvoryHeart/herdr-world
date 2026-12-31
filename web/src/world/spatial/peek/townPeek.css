@@ -1,0 +1,271 @@
+/* The agent peek (spatial/peek/TownPeek.tsx), shown by Town and the World
+   view: the card, its top row, its bottom action row and ⋯. Town's own peek parts (the
+   quiet line, the screen, the markdown) stay in town/town.css. */
+
+/* Peek: hover card beside the agent, or a bottom sheet on touch. */
+.town-peek {
+  position: absolute;
+  z-index: 8;
+  width: min(340px, calc(100% - 24px));
+  box-sizing: border-box;
+  animation: town-peek-in 0.16s ease-out;
+}
+
+@keyframes town-peek-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+/* Phone: a bottom sheet 16 px from both sides, above the dock (#1847). */
+.town-peek-sheet {
+  left: 16px;
+  right: 16px;
+  bottom: 74px;
+  width: auto;
+  max-height: 70%;
+  overflow: auto;
+}
+
+/* The top row: portrait, name with state and room, then Next and close.
+   Only these, so the name never wraps under actions (#1847). */
+.town-peek-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.town-peek-portrait {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  flex: none;
+}
+
+.town-peek-portrait .context-fill {
+  font-size: 10px;
+}
+
+.town-peek-head img {
+  width: 32px;
+  height: 44px;
+  image-rendering: pixelated;
+  background: #1b2230;
+  border-radius: 6px;
+  object-fit: contain;
+  flex: none;
+}
+
+.town-peek-head > div {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.town-peek-head b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font:
+    700 16px / 1.1 "Pixelify Sans",
+    ui-monospace,
+    monospace;
+}
+
+.town-peek-head small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town-peek .town-peek-next {
+  flex: none;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Chat and the ⋯ panel's ways on to the agent. */
+.town-peek .town-peek-chat,
+.town-peek .town-peek-terminal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-height: 30px;
+  padding: 0 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* "Also here": the other panes at the agent's desk, one quiet line each. */
+.town-peek-mates {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-peek .town-peek-mates button {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.town-peek .town-peek-mates button:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+
+.town-peek-mates b {
+  font-weight: 650;
+}
+
+/* A shell has no agent state: light text on the pill's dark ground. */
+.town-peek-mates .town-pill-shell {
+  color: #c9d3de;
+}
+
+/* The latest reply: four lines and its time, reserved before it arrives,
+   so the card never moves when it does (#1847). */
+.town-peek .town-peek-screen {
+  box-sizing: border-box;
+  /* Four 19.5 px lines, the time (4 px gap and its 1.5 line box), padding. */
+  height: calc(13px * 1.5 * 4 + 4px + 11px * 1.5 + 16px);
+  max-height: none;
+}
+
+.town-peek .town-peek-read {
+  display: block;
+  margin: 4px 0 0 auto;
+  min-height: 26px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--town-glass-muted);
+  font-size: 12px;
+}
+
+/* The bottom row, in thumb reach: the state's action filled, Mark reviewed
+   outlined, ⋯ at the end. */
+.town-peek-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.town-peek .town-peek-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.town-peek .town-peek-more-toggle {
+  position: relative;
+  margin-left: auto;
+  width: 40px;
+  padding: 0;
+}
+
+/* A usage warning stands: an amber dot on ⋯. */
+.town-peek-more-dot {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--town-attention, #f0a830);
+}
+
+/* ⋯: the card's other parts, one tap away. */
+.town-peek-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--town-glass-line);
+}
+
+.town-peek-more[hidden] {
+  display: none;
+}
+
+.town-peek-more-row {
+  display: flex;
+  gap: 6px;
+}
+
+.town-peek-more .agent-usage {
+  flex: 1 1 100%;
+}
+
+@media (pointer: coarse) {
+  .town-peek .town-peek-actions > button,
+  .town-peek .town-peek-next,
+  .town-peek .town-peek-close,
+  .town-peek .town-peek-more button {
+    min-height: 40px;
+  }
+
+  .town-peek .town-peek-close {
+    width: 40px;
+  }
+}
+
+.town-peek .town-peek-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
+}
+
+@media (min-width: 641px) {
+  .town-peek-sheet {
+    left: calc(50% - 230px);
+    right: auto;
+    bottom: 24px;
+    width: 460px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-peek {
+    animation: none;
+  }
+}
+
+/* The state's main action, filled (#1847); Chat beside offered answers
+   stays outlined. */
+.town-peek .town-peek-chat.is-main {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.town-peek .town-peek-chat.is-main:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 86%, black);
+}

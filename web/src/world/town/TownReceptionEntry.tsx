@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { OfficeAgent } from "../herdrOfficeProjection";
-import { useTownPortraits } from "./townAppearance";
-import { TownPortraitImage } from "./TownPortraitImage";
+import { useTownPortraits } from "../spatial/portrait";
+import { TownPortraitImage } from "../spatial/peek/TownPortraitImage";
 import { townReceptionName } from "./townNameplates";
 
 function ago(since: number, now: number) {

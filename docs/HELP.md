@@ -13,6 +13,7 @@ Every World screen answers this too: press ? beside the views (on a phone, the v
 
 ## New in 0.4.0
 
+- [Find and act with keys](#town-keys)
 - [Apartments: finished agents](#town-apartments)
 - [The Library: what agents read](#town-library)
 - [Shipyard: your projects' releases](#town-shipyard)
@@ -43,6 +44,20 @@ Town shows every agent at its desk. The camera buttons step between the whole to
 4. Pinching or scrolling zooms too.
 
 Where: Town, the buttons on the right edge. Since 0.2.5.
+
+<a id="town-keys"></a>
+
+### Find and act with keys
+
+![Find and act with keys](../web/public/help/town.keys.desktop.light.webp)
+
+In Town and the World view, one key finds the next agent that needs you and another puts a letter on everything in view.
+
+1. Press N for the next agent that needs you.
+2. Press F, then type the letter on a thing to select it; F again puts the letters away.
+3. Press ? for the list of all keys.
+
+Where: Town or the World view on a computer, at the bottom while nothing is selected. Since 0.4.0.
 
 <a id="town-daylight"></a>
 

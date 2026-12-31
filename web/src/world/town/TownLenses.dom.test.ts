@@ -41,7 +41,7 @@ if (process.env.TOWN_LENS_DOM !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { TownLensLayer, TownLensLegend, useTownLensKeys, useTownLensState } =
     await import("./TownLenses");
-  const { townLensView } = await import("./townLens");
+  const { townLensView } = await import("../spatial/lens");
   const {
     layoutTown,
     TOWN_TILE: T,

@@ -8,6 +8,7 @@
  * step contains the previous one.
  */
 
+import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
 import {
   townApartmentsLot,
   townApartmentsPathColumn,
@@ -31,6 +32,12 @@ import {
   type TownVerticalRoad,
 } from "./townLots";
 import { TOWN_SHAPES, townRoomColumnsFor, type TownShape } from "./townShape";
+import type { TownPinned } from "../spatial/pinOrder";
+import {
+  type TownHeldCells,
+  townPlaceRoomDesks,
+  townRoomTiers,
+} from "../spatial/roomDesks";
 import {
   NO_ROOM_SPOTS,
   townArrangeRooms,
@@ -46,38 +53,9 @@ export { LOBBY_HEIGHT as TOWN_LOBBY_HEIGHT } from "./townLots";
 
 export const TOWN_TILE = 16;
 
-/**
- * The initial layout capacity. Town reveals native-order desk prefixes in
- * steps while layout grows to reserve action cells for each target.
- */
-export const TOWN_DEFAULT_RENDERED_DESKS = 8 * 16 - 1;
-
-/**
- * Capacity steps as [columns, rows] for rooms at most `maxCols` desks wide;
- * each step contains the previous one. A room grows square until it is that
- * wide, then extends downward, until it holds every drawn desk and its free
- * spot, so agents that spawn agents never run out of desks at real scale.
- */
-export function townRoomTiers(
-  maxCols: number,
-  desks = TOWN_DEFAULT_RENDERED_DESKS,
-  minimumTier = 0,
-): readonly (readonly [number, number])[] {
-  const tiers = tierCache.get(maxCols) ?? [[2, 1] as const];
-  let [cols, rows] = tiers[tiers.length - 1]!;
-  const need = Math.max(TOWN_DEFAULT_RENDERED_DESKS + 1, desks + 1);
-  while (cols * rows < need || tiers.length <= minimumTier) {
-    if (rows < cols || cols >= maxCols) rows += 1;
-    else cols += 1;
-    tiers.push([cols, rows]);
-  }
-  tierCache.set(maxCols, tiers);
-  return tiers;
-}
-const tierCache = new Map<number, (readonly [number, number])[]>();
-
-/** The wide shape's steps: eight desks wide, then downward. */
 export const TOWN_ROOM_TIERS = townRoomTiers(8);
+// A room's desks in rows: one rule with the World view (spatial/roomDesks.ts).
+export type { TownHeldCells } from "../spatial/roomDesks";
 
 export {
   TOWN_SHAPES,
@@ -100,13 +78,11 @@ const LOBBY_TOP = 2;
 /** Walkable top-road tiles kept right of the last crossing for the bus stop. */
 const BUS_STOP_CLEARANCE = 4;
 
-/**
- * Agents are drawn larger than the furniture's pixel grid so they read as the
- * subject of a room, not as props. Hit-testing and drawing share it.
- */
-export const TOWN_AGENT_SCALE = 1.4;
 const PARK_HEIGHT = 12;
-const QUEUE_OFFSETS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5];
+/** Queue positions out from the counter: 0, 1, -1, 2, -2, … (shared bound). */
+const QUEUE_OFFSETS = Array.from({ length: RECEPTION_QUEUE_SLOTS }, (_, i) =>
+  i % 2 ? (i + 1) / 2 : 0 - i / 2,
+);
 
 export type TownFormFactor = "wide" | "narrow";
 
@@ -261,130 +237,10 @@ type RoomMemory = {
   rank?: number;
 };
 
-/** Cells desks keep by desk key: a team join's seats (townJoinSeats.ts). */
-export type TownHeldCells = ReadonlyMap<string, { col: number; row: number }>;
-
-/**
- * Pinned desks by desk key, with each one's saved place among its room's
- * pinned seats (null: none saved).
- */
-export type TownPinned = ReadonlyMap<string, number | null>;
-
 const NO_PINNED: TownPinned = new Map();
-
-/**
- * A room's pinned desks in seat order: by saved place, then the ones without
- * one in tab order, so a desk pinned later joins the end of the saved order.
- */
-export function townPinnedOrder(
-  deskKeys: readonly string[],
-  pinned: TownPinned,
-): string[] {
-  const rank = (key: string) => pinned.get(key) ?? Number.MAX_SAFE_INTEGER;
-  return deskKeys
-    .filter((key) => pinned.has(key))
-    .sort((a, b) => rank(a) - rank(b));
-}
 
 /** Placement memory carried between layouts of one live scene. */
 export type TownPlacementMemory = Map<string, RoomMemory>;
-
-export function townTierFor(
-  desks: number,
-  minimumTier = 0,
-  tiers = townRoomTiers(8, desks, minimumTier),
-) {
-  const need = desks + 1;
-  let tier = Math.min(Math.max(0, minimumTier), tiers.length - 1);
-  while (tier < tiers.length - 1 && tiers[tier]![0] * tiers[tier]![1] < need)
-    tier += 1;
-  return tier;
-}
-
-/**
- * Assign desks to grid coordinates. Desk slots follow Herdr's tab order: the
- * i-th tab takes the i-th cell in reading order, so a reorder in Herdr, Spaces
- * or Town moves desks, and a closed desk leaves no gap. Room size
- * follows the current desk count.
- *
- * Pinned desks go first, as pinned agents do in Herdr's apps: they take the
- * room's first cells and stand on its rug, in the order the user gave them
- * on the rug, else tab order (townPinnedOrder). A desk a team join
- * seated (`held`) keeps its cell unless a pinned desk needs it; the other
- * desks take the free cells in tab order.
- */
-function placeRoomDesks(
-  deskKeys: readonly string[],
-  maxCols: number,
-  held: TownHeldCells | undefined,
-  pinned: TownPinned,
-  reserveFoldActions: boolean,
-): { memory: RoomMemory; overflow: string[]; cols: number; rows: number } {
-  const lead = pinned.size ? townPinnedOrder(deskKeys, pinned) : [];
-  const fixed = new Map<string, { col: number; row: number }>();
-  if (held?.size)
-    for (const key of deskKeys) {
-      const cell = held.get(key);
-      if (cell && !pinned.has(key) && cell.col < maxCols) fixed.set(key, cell);
-    }
-  const needed = Math.max(
-    deskKeys.length + (reserveFoldActions ? 2 : 1),
-    ...[...fixed.values()].map(
-      ({ col, row }) => row * maxCols + col + (reserveFoldActions ? 3 : 1),
-    ),
-  );
-  const tiers = townRoomTiers(maxCols, needed);
-  let tier = townTierFor(
-    deskKeys.length + (reserveFoldActions ? 1 : 0),
-    0,
-    tiers,
-  );
-  const outside = (tier: number) =>
-    [...fixed.values()].some(
-      ({ col, row }) => col >= tiers[tier]![0] || row >= tiers[tier]![1],
-    );
-  while (
-    tier < tiers.length - 1 &&
-    (outside(tier) ||
-      (reserveFoldActions &&
-        [...fixed.values()].some(
-          ({ col, row }) =>
-            row * tiers[tier]![0] + col >=
-            tiers[tier]![0] * tiers[tier]![1] - 2,
-        )))
-  )
-    tier += 1;
-  const [cols, rows] = tiers[tier]!;
-  const capacity = cols * rows - (reserveFoldActions ? 2 : 1);
-  const cells = new Map<string, { col: number; row: number }>();
-  const taken = new Set<number>();
-  for (const key of lead) {
-    if (cells.size >= capacity) break;
-    const index = cells.size;
-    cells.set(key, { col: index % cols, row: Math.floor(index / cols) });
-    taken.add(index);
-  }
-  for (const [key, { col, row }] of fixed) {
-    const index = row * cols + col;
-    if (col >= cols || row >= rows || taken.has(index)) continue;
-    if (cells.size >= capacity) break;
-    cells.set(key, { col, row });
-    taken.add(index);
-  }
-  const overflow: string[] = [];
-  let index = 0;
-  for (const key of deskKeys) {
-    if (cells.has(key)) continue;
-    if (cells.size >= capacity) {
-      overflow.push(key);
-      continue;
-    }
-    while (taken.has(index)) index += 1;
-    cells.set(key, { col: index % cols, row: Math.floor(index / cols) });
-    taken.add(index);
-  }
-  return { memory: { cells }, overflow, cols, rows };
-}
 
 type DraftBuilding = Omit<
   TownBuilding,
@@ -411,18 +267,14 @@ function draftBuilding(
   pinned: TownPinned,
 ): DraftBuilding {
   const placed = rooms.map((room) => {
-    const {
-      memory: roomMemory,
-      overflow,
-      cols,
-      rows,
-    } = placeRoomDesks(
+    const { cells, overflow, cols, rows } = townPlaceRoomDesks(
       room.deskKeys,
       shape.deskColumns,
       held,
       pinned,
       !!room.deskFold,
     );
+    const roomMemory = { cells };
     nextMemory.set(room.key, roomMemory);
     return {
       key: room.key,

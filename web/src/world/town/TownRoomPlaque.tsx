@@ -14,6 +14,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
+import { useLayer } from "../../layerStack";
 import { ColorSwatchButton } from "../../components/ColorSwatch";
 import type { OfficeRoom } from "../herdrOfficeProjection";
 import type { PlaceColorChoice, TownRoomActions } from "./TownCanvas";
@@ -25,8 +26,8 @@ import {
   townUsageStore,
   useTownCurrentUsage,
   type TownUsagePlace,
-} from "./townPlaceUsage";
-import { TownRuntimeIcon } from "./TownRuntimeIcon";
+} from "../places/usage";
+import { TownRuntimeIcon } from "../spatial/TownRuntimeIcon";
 import { townPlaqueCard, useTownPlaqueCardOpen } from "./townPlaqueCard";
 import { useCardInView } from "./townCardInView";
 import "./townRoomPlaque.css";
@@ -160,25 +161,9 @@ export function TownRoomPlaque({
   useEffect(() => {
     if (shown) open();
   });
-  useEffect(() => {
-    if (!shown) return;
-    const outside = (event: PointerEvent) => {
-      if (!plaque.current?.contains(event.target as Node))
-        townPlaqueCard.close(room.key);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      townPlaqueCard.close(room.key);
-    };
-    document.addEventListener("pointerdown", outside, true);
-    window.addEventListener("keydown", escape, true);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      window.removeEventListener("keydown", escape, true);
-    };
-  }, [shown, room.key]);
+  useLayer(shown, () => townPlaqueCard.close(room.key), {
+    element: () => plaque.current,
+  });
   useEffect(() => () => townPlaqueCard.close(room.key), [room.key]);
   const movable = Boolean(
     actions.onMoveRoom && actions.canMoveRoom?.(room.key),
@@ -199,7 +184,7 @@ export function TownRoomPlaque({
     counts.outOfFuel ? `, ${counts.outOfFuel} out of fuel` : ""
   }`;
   // In a building of more than one runtime, the room's runtime tells two
-  // rooms of the same name apart (townBuildings.ts): an icon beside the
+  // rooms of the same name apart (spatial/hostGroups.ts): an icon beside the
   // name, so the name reads first, and words in its tooltip and label.
   const tag = room.runtimeTag;
   return (

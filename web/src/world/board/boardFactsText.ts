@@ -22,10 +22,10 @@ import {
   townSeenAge,
   type TownFuelGauge,
   type TownFuelNote,
-} from "../town/townLimits";
-import { townIdleWords } from "../town/townLens";
-import type { TownPlaceEconomy } from "../town/townPlaceUsage";
-import { townStepLabel, townStepLong, type TownStep } from "../town/townSteps";
+} from "../places/limits";
+import { townIdleWords } from "../spatial/lens";
+import type { TownPlaceEconomy } from "../places/usage";
+import { townStepLabel, townStepLong, type TownStep } from "../spatial/steps";
 import type { TownSummaryCounts } from "../town/townSummary";
 import type { WorldAgentStatus } from "../worldObject";
 

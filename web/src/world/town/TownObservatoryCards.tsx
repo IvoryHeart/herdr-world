@@ -16,7 +16,7 @@ import { usageReadsTokens } from "../../../../shared/usageHarnesses";
 import type { OfficeAgent } from "../officeProjectionTypes";
 import { usageRunCard } from "../usage/usageOpener";
 import { TownInPlaceContext } from "./TownInPlaceLayer";
-import { townLimitSourceName, townSeenAge } from "./townLimits";
+import { townLimitSourceName, townSeenAge } from "../places/limits";
 import {
   townHours,
   townWeekValue,

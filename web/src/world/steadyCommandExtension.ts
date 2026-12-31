@@ -15,6 +15,7 @@ export function commandExtensionSignature(extension: CommandExtension) {
     extension.context?.connectionId ?? null,
     extension.context?.runtimeGeneration ?? null,
     extension.captureKey,
+    extension.selectedId ?? null,
     extension.placeholder ?? null,
     !!extension.showNode,
     extension.groups.map((group) => [

@@ -84,13 +84,55 @@ const base = {
   // Town has no text entry: its keys are plain letters, ignored while typing.
   "town.next": ["N"],
   "town.previous": ["Shift+N"],
+  // Find, then act (spatial/play/): what a find key goes to is selected, and
+  // each act key is a button on the selection's card. Town and the World view
+  // share them.
+  "play.finished": ["Comma"],
+  "play.quiet": ["Period"],
+  "play.busy": ["B"],
+  "play.letters": ["F"],
+  "play.answer": ["A"],
+  "play.chat": ["Enter"],
+  "play.terminal": ["T"],
+  "play.move": ["M"],
+  "play.newAgent": ["C"],
+  "play.details": ["I"],
+  "play.done": ["E"],
+  "play.team": ["U"],
+  "play.bin": ["Delete"],
+  "play.help": ["Question"],
+  // Go: G, then a letter (two steps, one after the other).
+  "go.center": ["H"],
+  "go.apartments": ["G A"],
+  "go.library": ["G L"],
+  "go.postOffice": ["G P"],
+  "go.observatory": ["G O"],
+  "go.warehouse": ["G W"],
+  "go.university": ["G U"],
+  "go.shipyard": ["G S"],
+  "go.townMaster": ["G M"],
+  // The World view's camera keys, plain too.
+  "stage.turnLeft": ["Shift+ArrowLeft"],
+  "stage.turnRight": ["Shift+ArrowRight"],
+  "stage.zoomIn": ["Equal", "Plus"],
+  "stage.zoomOut": ["Minus"],
+  "stage.all": ["0"],
+  "stage.roofs": ["R"],
+  "stage.down": ["V"],
+  "stage.lens": ["L"],
+  "stage.lensPrevious": ["Shift+L"],
   // A per-host building's sections (towns-per-host D2), while it is open.
   "town.sectionPrevious": ["BracketLeft"],
   "town.sectionNext": ["BracketRight"],
 };
 export type ShortcutNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type ShortcutId =
-  keyof typeof base | `tab.${ShortcutNumber}` | `command.${ShortcutNumber}`;
+  | keyof typeof base
+  | `tab.${ShortcutNumber}`
+  | `command.${ShortcutNumber}`
+  | `stage.island${ShortcutNumber}`
+  | `play.number${ShortcutNumber}`
+  | `play.assign${ShortcutNumber}`;
 export type ShortcutBindings = Record<ShortcutId, string[]>;
 export const SHORTCUT_NUMBERS: ShortcutNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 export const SHORTCUT_IDS: ShortcutId[] = [
@@ -98,6 +140,9 @@ export const SHORTCUT_IDS: ShortcutId[] = [
   ...SHORTCUT_NUMBERS.flatMap((n): ShortcutId[] => [
     `tab.${n}`,
     `command.${n}`,
+    `stage.island${n}`,
+    `play.number${n}`,
+    `play.assign${n}`,
   ]),
 ];
 
@@ -110,6 +155,9 @@ export function defaultShortcutBindings(
   for (const n of SHORTCUT_NUMBERS) {
     bindings[`tab.${n}`] = [`${platform === "mac" ? "Ctrl" : "Ctrl+Alt"}+${n}`];
     bindings[`command.${n}`] = [`Alt+${n}`];
+    bindings[`stage.island${n}`] = [`G ${n}`];
+    bindings[`play.number${n}`] = [`${n}`];
+    bindings[`play.assign${n}`] = [`Shift+${n}`];
   }
   // Linux desktops commonly reserve Ctrl+Alt+T and Ctrl+Alt+D globally.
   if (platform === "linux")
@@ -160,6 +208,8 @@ export function defaultShortcutBindings(
       "terminal.copy": ["Meta+C"],
       "terminal.paste": ["Meta+V"],
       "terminal.link": ["Meta+Click"],
+      // A Mac's delete key is Backspace; its forward delete, Delete.
+      "play.bin": ["Backspace", "Delete"],
       "preview.search": ["Meta+F"],
       "view.search": ["Slash", "Meta+F"],
       "preview.selectAll": ["Meta+A"],
@@ -170,6 +220,19 @@ export function defaultShortcutBindings(
     });
   return bindings;
 }
+
+/** The card's keys where its buttons sit: QWE, ASD and ZXC (an option). */
+export const GRID_SHORTCUTS = {
+  "play.answer": ["Q"],
+  "play.chat": ["W", "Enter"],
+  "play.terminal": ["E"],
+  "play.move": ["A"],
+  "play.newAgent": ["S"],
+  "play.details": ["D"],
+  "play.done": ["Z"],
+  "play.team": ["X"],
+  "play.bin": ["C", "Delete"],
+} satisfies Partial<ShortcutBindings>;
 
 const modifiers = ["Ctrl", "Alt", "Meta", "Shift"] as const;
 const modifierAliases: Record<string, string> = {
@@ -211,9 +274,32 @@ const namedKeys = [
   "Period",
   "Slash",
   "Backquote",
+  // The characters, wherever a layout puts them.
+  "Question",
+  "Plus",
 ];
 
+/** A key's older spelling on a US layout, for bindings saved with it. */
+const RESPELLED: Record<string, string> = {
+  "Shift+Slash": "Question",
+  "Shift+Equal": "Plus",
+};
+
+/**
+ * One key press (`Ctrl+Alt+K`), or two plain ones in turn (`G A`): the steps
+ * of a two-step key are separated by a space.
+ */
 export function normalizeShortcut(value: string): string | null {
+  const steps = value
+    .trim()
+    .replace(/\s*\+\s*/g, "+")
+    .split(/\s+/);
+  if (steps.length > 2) return null;
+  const normalized = steps.map(normalizeStep);
+  return normalized.includes(null) ? null : normalized.join(" ");
+}
+
+function normalizeStep(value: string): string | null {
   const parts = value
     .trim()
     .split("+")
@@ -227,9 +313,11 @@ export function normalizeShortcut(value: string): string | null {
       ? key.toUpperCase()
       : namedKeys.find((name) => name.toLowerCase() === key.toLowerCase());
   if (!normalized) return null;
-  return [...modifiers.filter((mod) => mods.includes(mod)), normalized].join(
-    "+",
-  );
+  const step = [
+    ...modifiers.filter((mod) => mods.includes(mod)),
+    normalized,
+  ].join("+");
+  return RESPELLED[step] ?? step;
 }
 
 const keySymbols: Record<string, string> = {
@@ -244,6 +332,8 @@ const keySymbols: Record<string, string> = {
   Period: ".",
   Slash: "/",
   Backquote: "`",
+  Question: "?",
+  Plus: "+",
 };
 
 const symbolKeys = new Map(
@@ -284,6 +374,10 @@ export function shortcutFromEvent(event: ShortcutEvent): string | null {
   if (!event.ctrlKey && !event.altKey && !event.metaKey) {
     const symbol = symbolKeys.get(event.key);
     if (symbol) return symbol;
+    // So is a letter: A is where the layout has it (AZERTY's is a US Q). A
+    // layout without Latin letters keeps the key's place.
+    if (/^[a-z]$/i.test(event.key))
+      return normalizeShortcut(`${event.shiftKey ? "Shift+" : ""}${event.key}`);
   }
   let key = event.key;
   // Modifier-produced characters (Option+1, Shift+2) still address the same key.
@@ -322,10 +416,32 @@ export function matchesShortcut(
   return key !== null && bindings[id].includes(key);
 }
 
+/** A two-step key's first step, or null for a key pressed at once. */
+export function shortcutLeader(binding: string): string | null {
+  const [leader, then] = binding.split(" ");
+  return then ? leader! : null;
+}
+
+/** What a two-step key does once its first step was pressed. */
+export function matchesShortcutAfter(
+  leader: string,
+  event: ShortcutEvent,
+  id: ShortcutId,
+  bindings: ShortcutBindings,
+): boolean {
+  const key = shortcutFromEvent(event);
+  return key !== null && bindings[id].includes(`${leader} ${key}`);
+}
+
 export function formatShortcut(
   binding: string,
   platform: ShortcutPlatform,
 ): string {
+  if (shortcutLeader(binding))
+    return binding
+      .split(" ")
+      .map((step) => formatShortcut(step, platform))
+      .join(" ");
   return binding
     .split("+")
     .map(
@@ -345,7 +461,8 @@ export function formatShortcut(
 }
 
 export function shortcutScope(id: ShortcutId): string {
-  if (id.startsWith("town.")) return "town";
+  // The spatial views' keys (Town, the World view): plain, never while typing.
+  if (/^(town|stage|play|go)\./.test(id)) return "town";
   if (id.startsWith("command.") && id !== "command.menu") return "command";
   if (
     id === "terminal.focus" ||
@@ -381,8 +498,15 @@ export function shortcutConflicts(
       otherScope !== "global"
     )
       return false;
-    return keys.some((key) => bindings[other].includes(key));
+    return keys.some((key) =>
+      bindings[other].some((theirs) => shortcutsClash(key, theirs)),
+    );
   });
+}
+
+/** The same key, or one that is the other's first step. */
+function shortcutsClash(a: string, b: string) {
+  return a === b || shortcutLeader(a) === b || shortcutLeader(b) === a;
 }
 
 export function validateShortcutKeys(id: ShortcutId, keys: unknown): string[] {
@@ -397,6 +521,13 @@ export function validateShortcutKeys(id: ShortcutId, keys: unknown): string[] {
     );
   const result = [...new Set(normalized as string[])];
   for (const key of result) {
+    if (
+      shortcutLeader(key) &&
+      (shortcutScope(id) !== "town" || /\+|Enter|Delete|Backspace/.test(key))
+    )
+      throw new Error(
+        "Two-step keys are two plain keys, for actions in Town and the World view only.",
+      );
     if ((id === "terminal.link") !== key.endsWith("Click"))
       throw new Error(
         "Use a modified Click for terminal links and keyboard keys for other actions.",

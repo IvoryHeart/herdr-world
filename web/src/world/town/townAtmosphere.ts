@@ -1,6 +1,6 @@
 /**
- * Town's atmosphere: depth that follows the time of day (townDaylight.ts)
- * and the weather (townWeather.ts). By day each building casts a sun shadow
+ * Town's atmosphere: depth that follows the time of day (spatial/daylight.ts)
+ * and the weather (spatial/weather.ts). By day each building casts a sun shadow
  * that swings with the hour, and cloud shadows drift across the land, faster
  * in wind; at night street lamps glow at their heads (their pools of light
  * are townLighting.ts's) and fireflies wander over the grass. Fog and wet or
@@ -24,7 +24,7 @@ import {
   Sprite,
   Texture,
 } from "pixi.js";
-import type { TownSky } from "./townDaylight";
+import type { TownSky } from "../spatial/daylight";
 import { TownLand, townLandscape } from "./townLandscape";
 import {
   TOWN_FACADE,
@@ -38,7 +38,8 @@ import {
   softRectTexture,
   TOWN_LIGHT_FEATHER,
 } from "./townLighting";
-import { townHash, townCanvas } from "./townSprites";
+import { townHash } from "../spatial/look";
+import { townCanvas } from "./townSprites";
 import type { TownRect } from "./townTransition";
 import { createTownWeatherArt } from "./townWeatherArt";
 

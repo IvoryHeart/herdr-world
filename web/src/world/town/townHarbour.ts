@@ -16,7 +16,7 @@ import {
  * ship), its latest releases moored along it as ships in the project's
  * colours (a pennant while a World here runs one), and at its head a
  * beacon for main's checks. Open pull requests are not the harbour's: they
- * are cargo in the warehouse on the shore (townWarehouseModel.ts).
+ * are cargo in the warehouse on the shore (places/warehouse/model.ts).
  *
  * Pure geometry for the layout, the landscape, the DOM layer
  * (TownShipyard.tsx) and tests.
@@ -89,25 +89,6 @@ export const TOWN_LIGHTHOUSE = {
   foot: 0,
   lamp: { x: 4, y: 4, w: 12, h: 5 },
 } as const;
-
-/**
- * The project colours, in lane order: Town's shirt palette (townSprites.ts),
- * so ships and flags read as Town's. Eight lanes at most show, one colour
- * each.
- */
-export const TOWN_PROJECT_COLORS = [
-  "#4f7cc9",
-  "#d9644a",
-  "#59a86b",
-  "#e0b33c",
-  "#9b6ad6",
-  "#3fa7a3",
-  "#d65c8e",
-  "#6b7a8f",
-] as const;
-
-export const townProjectColor = (lane: number) =>
-  TOWN_PROJECT_COLORS[lane % TOWN_PROJECT_COLORS.length]!;
 
 /**
  * Lane `lane`'s pier in world pixels: from the promenade's water edge out

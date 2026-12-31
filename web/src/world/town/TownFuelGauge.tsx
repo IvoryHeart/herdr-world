@@ -1,5 +1,6 @@
 import { Fuel } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { useLayer } from "../../layerStack";
 import {
   townFuelAge,
   townFuelClock,
@@ -11,7 +12,7 @@ import {
   type TownFuelNote,
   type TownFuelWindow,
   townFuelNoteText,
-} from "./townLimits";
+} from "../places/limits";
 import "./townFuel.css";
 
 /** A window's level in words: "5 h 60 % left", or "5 h limit reached". */
@@ -79,8 +80,10 @@ function TownFuelTip({
 }) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  useLayer(open, () => setOpen(false), { element: () => root.current });
   return (
-    <div className="town-fuel-gauge" data-open={open}>
+    <div ref={root} className="town-fuel-gauge" data-open={open}>
       <button
         type="button"
         data-stale={stale ? true : undefined}
@@ -90,12 +93,6 @@ function TownFuelTip({
         aria-describedby={detailsId}
         aria-label={label}
         onClick={() => setOpen((value) => !value)}
-        onKeyDown={(event) => {
-          if (open && event.key === "Escape") {
-            event.stopPropagation();
-            setOpen(false);
-          }
-        }}
       >
         {children}
       </button>

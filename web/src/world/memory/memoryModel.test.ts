@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { MemoryCatalog } from "../../../../shared/memory";
+import { memoryFixtureClient, setMemoryFixtureForTests } from "./memoryFixture";
 import {
   MEMORY_FIXTURE_AGENT_NAMES as NAMES,
   MEMORY_FIXTURE_TARGET,
-  memoryFixtureClient,
-  setMemoryFixtureForTests,
-} from "./memoryFixture";
+} from "./memoryFixtureSwitch";
 import {
   formatAge,
   formatBytes,
@@ -22,7 +21,7 @@ import {
   hallReads,
   hallTables,
   LIBRARY_KINDS,
-} from "../town/townLibraryHallModel";
+} from "../places/library/model";
 
 let catalog: MemoryCatalog;
 beforeAll(async () => {

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   APARTMENT_DAYS_PER_PAGE,
-  APARTMENT_DIRECTORY_PAGES,
   APARTMENT_PAGE_BYTES,
   apartmentBlockName,
   apartmentBlockOrder,
@@ -160,7 +159,7 @@ describe("apartment blocks", () => {
     ).toEqual({
       harness: null,
       flats: 1,
-      page: APARTMENT_DIRECTORY_PAGES - 1,
+      page: 99,
       day: "2026-11-01",
       resident: "r1",
     });
@@ -174,7 +173,7 @@ describe("apartment blocks", () => {
     ).toEqual({ harness: "codex", flats: 2 });
   });
 
-  test("the lobby shows every block's today and yesterday, newest flats first, with how many more", () => {
+  test("the lobby shows every block's two newest days with residents, newest first, newest flats first, with how many more (owner try 6, item 9)", () => {
     const today = many(28, "claude", 0);
     const residents = [
       ...today,
@@ -208,30 +207,19 @@ describe("apartment blocks", () => {
           ["2026-11-26", 3, 3],
         ],
       ],
+      // No one moved in yesterday: its floors are today and three days
+      // ago, each named by its real day.
       [
         "codex",
         3,
         [
           ["2026-11-27", 2, 2],
-          ["2026-11-26", 0, 0],
+          ["2026-11-24", 1, 1],
         ],
       ],
-      [
-        "pi",
-        1,
-        [
-          ["2026-11-27", 1, 1],
-          ["2026-11-26", 0, 0],
-        ],
-      ],
-      [
-        "omp",
-        2,
-        [
-          ["2026-11-27", 0, 0],
-          ["2026-11-26", 2, 2],
-        ],
-      ],
+      // One day with residents: one floor, never an empty day.
+      ["pi", 1, [["2026-11-27", 1, 1]]],
+      ["omp", 2, [["2026-11-26", 2, 2]]],
     ]);
     // Today's floor holds its newest three: "+25 more".
     expect(result.blocks[0]!.floors[0]!.residents.map((r) => r.id)).toEqual(
@@ -246,8 +234,8 @@ describe("apartment blocks", () => {
     ).toHaveLength(1);
   });
 
-  test("a block's directory pages its days, six per page, newest first, with earlier residents beyond them", () => {
-    // 130 days of one resident each: 21 full pages, 20 offered.
+  test("a block's directory pages its days, six per page, newest first, back to its oldest day (owner try 6, item 9)", () => {
+    // 130 days of one resident each: 22 pages, the last holding four.
     const residents = Array.from({ length: 130 }, (_, back) =>
       resident("claude", on(back)),
     );
@@ -258,14 +246,19 @@ describe("apartment blocks", () => {
       1,
     );
     expect(first.directory?.page).toBe(0);
-    expect(first.directory?.pages).toHaveLength(APARTMENT_DIRECTORY_PAGES);
+    expect(first.directory?.pages).toHaveLength(22);
     expect(first.directory?.pages[0]).toEqual({
       from: apartmentDay(on(5)),
       to: apartmentDay(on(0)),
       days: APARTMENT_DAYS_PER_PAGE,
       residents: 6,
     });
-    expect(first.directory?.earlier).toBe(130 - 120);
+    expect(first.directory?.pages.at(-1)).toEqual({
+      from: apartmentDay(on(129)),
+      to: apartmentDay(on(126)),
+      days: 4,
+      residents: 4,
+    });
     expect(first.blocks[0]!.floors.map((floor) => floor.day)).toEqual(
       [0, 1, 2, 3, 4, 5].map((back) => apartmentDay(on(back))),
     );
@@ -278,6 +271,17 @@ describe("apartment blocks", () => {
     expect(second.directory?.page).toBe(1);
     expect(second.blocks[0]!.floors.map((floor) => floor.day)).toEqual(
       [6, 7, 8, 9, 10, 11].map((back) => apartmentDay(on(back))),
+    );
+    // The oldest page holds the oldest day; a page past it shows the last.
+    const last = apartmentBlocks(
+      residents,
+      { harness: "claude", page: 99, flats: 3 },
+      NOW,
+      1,
+    );
+    expect(last.directory?.page).toBe(21);
+    expect(last.blocks[0]!.floors.map((floor) => floor.day)).toEqual(
+      [126, 127, 128, 129].map((back) => apartmentDay(on(back))),
     );
   });
 

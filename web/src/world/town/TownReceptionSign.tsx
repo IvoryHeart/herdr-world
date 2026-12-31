@@ -16,11 +16,11 @@ import {
   withTownReceptionReset,
   type TownReceptionFilter,
   type TownReceptionMark,
-} from "./townReceptionFilter";
+} from "../spatial/receptionFilter";
 import {
   saveTownReceptionFilter,
   useTownReceptionFilter,
-} from "./townReceptionSetting";
+} from "../spatial/receptionSetting";
 
 const word = (mark: TownReceptionMark) => AGENT_MARKS[MARK[mark]].word;
 

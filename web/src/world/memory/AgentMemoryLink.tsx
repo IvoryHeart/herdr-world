@@ -1,5 +1,5 @@
 import { memoryHarness } from "../../../../shared/memory";
-import { memoryFixtureOn, memoryFixtureHasMemory } from "./memoryFixture";
+import { memoryFixtureOn, memoryFixtureHasMemory } from "./memoryFixtureSwitch";
 import { openMemoryLibrary } from "./memoryEvents";
 
 /**

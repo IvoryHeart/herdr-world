@@ -32,7 +32,7 @@ import { sharedDeskStore, type WorldDeskStore } from "../deskStateStore";
 import { useSystemBack } from "../../systemBack";
 import { markReviewed } from "../useReviewedWork";
 import { useWorldFinished } from "../useWorldFinished";
-import { townPaneIdentity } from "../town/townChat";
+import { townPaneIdentity } from "../spatial/peek/townChat";
 import { endpointAnchors } from "../../../../shared/hostGrouping";
 import { worldRuntimeStore } from "../runtimeStore";
 import type { WorldLeafObject } from "../worldObject";
@@ -48,7 +48,7 @@ import {
   otherRuntimeRooms,
   requestAgentHandoff,
   workspaceRoom,
-} from "../town/townRuntimeMove";
+} from "../spatial/move/townRuntimeMove";
 
 type Notify = (kind: "ok" | "error", text: string) => void;
 

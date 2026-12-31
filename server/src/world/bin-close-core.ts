@@ -1,4 +1,5 @@
-import type { BinEntry } from "../../../shared/bin";
+import { binActorLabel, type BinEntry } from "../../../shared/bin";
+import type { LedgerChange } from "./world-ledger";
 import type { EffectDriver } from "../effects/runner";
 import type { EffectEntry } from "../effects/types";
 import type { ReadyRuntimeLease } from "../connections/manager";
@@ -19,6 +20,51 @@ import type { OutboxEffect } from "../storage/world-protocol";
  * that read shows it still running the confirmed program.
  */
 export const BIN_CORE_CLOSE_VERB = "world.bin.close_core";
+
+/** The bin close's actor: the owner, from the browser that put it in. */
+export function binCloseActor(entry: BinEntry) {
+  return {
+    kind: "browser" as const,
+    subject: "owner",
+    evidence: entry.by
+      ? { client: entry.by.client, device: entry.by.device }
+      : {},
+  };
+}
+
+const VIEW_NAME: Record<BinEntry["view"], string> = {
+  town: "Town",
+  board: "Board",
+  desk: "Desk",
+  world: "the World view",
+  other: "World",
+};
+
+/**
+ * The History entry for a close the bin records (the bus left with it, or
+ * Close now): who put it in, from which view. World cannot take a close
+ * back, so it has no undo.
+ */
+export function binCloseChange(
+  entry: BinEntry,
+  id: string,
+  at: number,
+): LedgerChange {
+  return {
+    id,
+    at,
+    actor: {
+      label: entry.by ? binActorLabel(entry.by) : "World",
+      verified: false,
+      connection_id: entry.connection_id,
+    },
+    command: "bin close",
+    // Where it was and who put it there, so nobody wonders where an agent
+    // went (owner try 6, item 16); History shows the time.
+    summary: `${entry.label}${entry.room ? ` in ${entry.room}` : ""} was closed by the bin, put there ${entry.by ? `by ${binActorLabel(entry.by)} ` : ""}from ${VIEW_NAME[entry.view]}`,
+    undo: null,
+  };
+}
 
 type CoreLease = ReadyRuntimeLease<CoreConnectionRuntime>;
 
@@ -63,7 +109,7 @@ export function binCoreCloseEffect(
           evidence: { terminal_id: entry.terminal_id },
         },
       ],
-      actor: { kind: "browser", subject: "owner", evidence: {} },
+      actor: binCloseActor(entry),
       authorization: { policy: "owner-bin" },
       idempotency_key: entry.id,
       preconditions: {

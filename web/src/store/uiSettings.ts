@@ -9,7 +9,7 @@ import {
   TOWN_RECEPTION_SETTING_KEY,
   adoptTownReceptionFilter,
   connectTownReceptionFilter,
-} from "../world/town/townReceptionSetting";
+} from "../world/spatial/receptionSetting";
 import { RUNTIME_GROUPING_SETTING_KEY } from "../../../shared/hostGrouping";
 import {
   adoptRuntimeGroupingSetting,

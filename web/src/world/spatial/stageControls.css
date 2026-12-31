@@ -1,0 +1,15 @@
+/* On the phone, a spatial view's camera group carries the shell's More
+   button (StageMoreButton.tsx), so the shell's own floating controls stay
+   hidden until More opens its sheet. */
+:root[data-stage-controls]
+  .app:not([data-mobile-more="open"])
+  .mobile-controls-stack {
+  display: none !important;
+}
+
+/* A card's bottom sheet (the peek's, an open place's) stands where the
+   bin's chip floats on a phone: the chip steps aside while a sheet is open,
+   unless an agent is being carried to it. */
+:root[data-stage-sheet]:not([data-bin-carry]) .world-bin-chip {
+  visibility: hidden;
+}

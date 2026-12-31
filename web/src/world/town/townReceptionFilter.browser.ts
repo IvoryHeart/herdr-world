@@ -1,4 +1,4 @@
-import { connectTownReceptionFilter } from "./townReceptionSetting";
+import { connectTownReceptionFilter } from "../spatial/receptionSetting";
 
 /**
  * The reception filter's visibility rule in the real Town scene (#501): with

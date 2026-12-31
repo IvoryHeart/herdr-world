@@ -18,6 +18,7 @@ import { installCanvas, PixelCanvas, pixelSvg } from "./canvas";
 installCanvas();
 // After the canvas: some of Town's modules draw while they load.
 const sprites = await import("../../web/src/world/town/townSprites");
+const { townRandom } = await import("../../web/src/world/spatial/look");
 const { TOWN_HOST_THEMES, paintTownFacade, paintTownRoof } = await import(
   "../../web/src/world/town/townPaint"
 );
@@ -177,7 +178,7 @@ function layoutArt(): Map<string, string> {
   save(
     "planks",
     draw(780, 480, (R) => {
-      const random = sprites.townRandom(7);
+      const random = townRandom(7);
       for (let row = 0; row < 120; row += 1) {
         for (let x = -((row * 9) % 26); x < 780; x += 26) {
           const v = (random() - 0.5) * 0.12;
@@ -360,7 +361,7 @@ function layoutArt(): Map<string, string> {
     R("#141b36", 0, 0, 368, 40);
     R("#1d2749", 0, 20, 368, 12);
     R("#2a3660", 0, 28, 368, 6);
-    const random = sprites.townRandom(21);
+    const random = townRandom(21);
     for (let k = 0; k < 90; k += 1) {
       const x = Math.floor(random() * 368);
       const y = Math.floor(random() * 28);

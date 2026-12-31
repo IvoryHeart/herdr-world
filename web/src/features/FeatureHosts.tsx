@@ -1,8 +1,24 @@
-import type { ComponentProps, ComponentType } from "react";
+import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import type { WorldObject } from "../world/worldObject";
+import type { WorldLeafObject, WorldObject } from "../world/worldObject";
+import type { DeskRevealResult } from "../world/deskReveal";
+import type { SpatialViewProps } from "../world/spatial/spatialView";
 import type { BinView } from "../../../shared/bin";
 import * as discovered from "./index.gen";
+
+/**
+ * What every view feature receives. A view that declares `spatial: true`
+ * also receives SpatialViewProps, as Town does.
+ */
+type ViewSlotProps = {
+  world: WorldObject;
+  aggregate?: WorldObject;
+  onOpen(id: string): Promise<void>;
+  onReveal?: (leaf: WorldLeafObject) => Promise<DeskRevealResult>;
+  reading?: string | null;
+  onPreview?: ((id: string) => Promise<void>) | null;
+  onCloseReading?: () => void;
+} & Partial<SpatialViewProps>;
 
 /**
  * Named places in the World shell where features mount, and the props each
@@ -10,10 +26,14 @@ import * as discovered from "./index.gen";
  * `bun run features:generate` lists it in index.gen.ts.
  */
 export type FeatureSlotProps = {
-  /** In town-stage before the canvas, preserving host order; no DOM wrapper. */
-  town: { world: WorldObject; aggregate: WorldObject };
+  /**
+   * The view-neutral stage slot every spatial view hosts (the runtime setup
+   * offer and the Town master): in Town, in town-stage before the canvas,
+   * preserving host order; no DOM wrapper.
+   */
+  stage: { world: WorldObject; aggregate: WorldObject };
   /** Inside the shell's existing view loading and failure boundaries. */
-  view: ComponentProps<Extract<Declared, { slot: "view" }>["Host"]>;
+  view: ViewSlotProps;
   /** After sounds and before the launcher, whichever view is open. */
   editors: { world: WorldObject; onLaunch(profileId: string): void };
   /** Beside the launcher in AgentDialogs, whichever view is open. */
@@ -35,6 +55,19 @@ type ViewOptions = {
   reveal?: boolean;
   binOrigin?: BinView;
   greeting?: boolean;
+  /**
+   * A spatial view: it receives SpatialViewProps and hosts the stage slot,
+   * and the shell treats it as it treats Town (world-view design D1).
+   */
+  spatial?: boolean;
+  /** False keeps the view out of the phone's navigation (reached by address). */
+  phone?: boolean;
+  /**
+   * Whether the view opens at the root, unknown paths and invalid view
+   * values; asked once per page load (worldViewRouting.ts). Town opens when
+   * no view claims it.
+   */
+  opensFirst?: () => boolean;
 };
 
 export type WebFeature = {

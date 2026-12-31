@@ -1,11 +1,14 @@
-import { useContext, useEffect, useSyncExternalStore } from "react";
-import { EllipsisVertical } from "lucide-react";
-import { useMobileControls } from "../../components/MobileControls";
+import { useContext, useSyncExternalStore } from "react";
+import {
+  StageMoreButton,
+  useStageShellControls,
+} from "../spatial/StageMoreButton";
+import { usePlayKeyBadge } from "../spatial/play/playKeyBadge";
+import { TownSkyControl } from "../spatial/TownSkyControl";
 import {
   TownInPlaceContext,
   type TownInPlaceController,
 } from "./TownInPlaceLayer";
-import { TownSkyControl } from "./TownSkyControl";
 
 const NONE = () => () => {};
 const CLOSED = () => false;
@@ -29,7 +32,8 @@ export function TownZoomControls({
   onAll(): void;
   inPlace?: TownInPlaceController;
 }) {
-  const shellControls = useMobileControls();
+  const badge = usePlayKeyBadge();
+  const shellControls = useStageShellControls();
   const controller = useContext(TownInPlaceContext) ?? inPlace ?? null;
   const state = controller?.state;
   // A building open in place, not a hall, which covers Town itself.
@@ -43,14 +47,6 @@ export function TownZoomControls({
       : CLOSED,
     CLOSED,
   );
-  const ownsShellControls = shellControls !== null;
-  useEffect(() => {
-    if (!ownsShellControls) return;
-    document.documentElement.dataset.townControls = "";
-    return () => {
-      delete document.documentElement.dataset.townControls;
-    };
-  }, [ownsShellControls]);
   return (
     <div
       className="town-zoom"
@@ -60,16 +56,27 @@ export function TownZoomControls({
       data-in-place={open ? "" : undefined}
       data-more={shellControls ? "" : undefined}
     >
-      <button type="button" aria-label="Zoom in" onClick={() => onStep(1)}>
+      <button
+        type="button"
+        aria-label="Zoom in"
+        data-play-key={badge("stage.zoomIn")}
+        onClick={() => onStep(1)}
+      >
         +
       </button>
-      <button type="button" aria-label="Zoom out" onClick={() => onStep(-1)}>
+      <button
+        type="button"
+        aria-label="Zoom out"
+        data-play-key={badge("stage.zoomOut")}
+        onClick={() => onStep(-1)}
+      >
         −
       </button>
       <button
         type="button"
         className="town-zoom-all"
         aria-label="Show the whole town"
+        data-play-key={badge("stage.all")}
         onClick={onAll}
       >
         ALL
@@ -78,16 +85,7 @@ export function TownZoomControls({
       {shellControls ? (
         // The shell's More menu joins the camera group on the phone, so
         // Town has one set of floating controls.
-        <button
-          type="button"
-          className="town-zoom-more"
-          aria-label="More options"
-          aria-haspopup="menu"
-          aria-expanded={shellControls.moreOpen}
-          onClick={shellControls.toggleMore}
-        >
-          <EllipsisVertical size={18} aria-hidden="true" />
-        </button>
+        <StageMoreButton controls={shellControls} className="town-zoom-more" />
       ) : null}
     </div>
   );

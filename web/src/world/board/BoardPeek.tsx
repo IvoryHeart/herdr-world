@@ -20,7 +20,7 @@ import {
   townQuestion,
   townScreenLines,
   useTownScreen,
-} from "../town/townChat";
+} from "../spatial/peek/townChat";
 import type { WorldLeafObject } from "../worldObject";
 import { useCoreSeen } from "../coreSeen";
 import { coreSharedOf } from "../coreShared";

@@ -24,7 +24,7 @@ import {
   townPlaceEconomy,
   townUsageCurrent,
   type TownUsageState,
-} from "./townPlaceUsage";
+} from "../places/usage";
 
 const ready = (snapshot: WorldUsageSnapshot): TownUsageState => ({
   status: "ready",

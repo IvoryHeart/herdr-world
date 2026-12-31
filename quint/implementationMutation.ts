@@ -580,7 +580,8 @@ export async function mutateImplementation(
       );
       contents = original.replace(guard, "true");
     } else if (fault === "catalogue") {
-      const getter = "get = () => this.state;";
+      const getter =
+        "get = (): WorldRuntimeState => this.scene.present(this.state);";
       assert.equal(
         original.split(getter).length,
         2,
@@ -588,7 +589,7 @@ export async function mutateImplementation(
       );
       contents = original.replace(
         getter,
-        "get = () => ({ ...this.state, connections: [] });",
+        "get = (): WorldRuntimeState =>\n    this.scene.present({ ...this.state, connections: [] });",
       );
     } else {
       assert(original.includes("observationEpoch !== this.observationEpoch"));

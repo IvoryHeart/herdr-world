@@ -125,6 +125,13 @@
       "town.focus.phone.dark.webp"
     ]
   },
+  "town.keys": {
+    "fingerprint": "44345f09761c2fea",
+    "files": [
+      "town.keys.desktop.light.webp",
+      "town.keys.desktop.dark.webp"
+    ]
+  },
   "town.library": {
     "fingerprint": "70a6de7c829ca5fd",
     "files": [

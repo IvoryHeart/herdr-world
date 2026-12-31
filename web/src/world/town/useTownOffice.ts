@@ -11,7 +11,7 @@ import { useRoomPins } from "./townRoomPins";
 import { DEVTOOLS } from "../devtools/flag";
 import { countWorldWork } from "../devtools/renderer";
 import type { WorldObject } from "../worldObject";
-import { createTownBuildings } from "./townBuildings";
+import { createTownBuildings } from "../spatial/hostGroups";
 import { useHostGrouping } from "../useHostGroups";
 
 /** Town reveals the first 24 native-order tabs, then 20 more per expansion. */
@@ -81,7 +81,7 @@ export function useTownOffice(world: WorldObject, selectedId: string | null) {
     () => new Set(pinnedTabKeys ? pinnedTabKeys.split("\n") : []),
     [pinnedTabKeys],
   );
-  // Buildings are World's published groups (townBuildings.ts).
+  // Buildings are World's published groups (spatial/hostGroups.ts).
   const buildings = useMemo(() => createTownBuildings(), []);
   const observedOffice = useMemo((): HerdrOfficeProjection => {
     if (DEVTOOLS) countWorldWork("office.project");

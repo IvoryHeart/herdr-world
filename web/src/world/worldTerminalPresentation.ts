@@ -116,6 +116,33 @@ export function worldInspectorWindowId(
   ]);
 }
 
+/**
+ * Whether an Inspector window's terminal takes the keyboard: the active
+ * window's, once its pane's focus is admitted, and only when it shows
+ * Terminal by choice. A window opened for Chat shows Terminal while it waits
+ * for the conversation; there the keyboard stays with the window, so Escape
+ * closes it rather than reaching the agent (port-65, item 2).
+ */
+export function worldTerminalTakesFocus(
+  conversation: Pick<
+    WorldInspectorConversation,
+    | "connectionId"
+    | "runtimeGeneration"
+    | "workspaceId"
+    | "tabId"
+    | "nodeId"
+    | "focusPending"
+    | "awaitChatSession"
+  >,
+  activeWindowId: string | null,
+) {
+  return (
+    activeWindowId === worldInspectorWindowId(conversation) &&
+    !conversation.focusPending &&
+    conversation.awaitChatSession !== true
+  );
+}
+
 export function worldInspectorWindowIdForNode(node: WorldObjectNode) {
   return worldInspectorWindowId({
     connectionId: node.connectionId,

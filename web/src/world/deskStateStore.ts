@@ -6,7 +6,7 @@ import {
   type DeskIdentity,
 } from "../../../shared/deskState";
 import type { BridgeControlMsg, ConnectionStatus } from "../api";
-import { townScaleRuntime } from "./town/townScaleRuntime";
+import { townScaleRuntime } from "./scale/sceneRuntime";
 
 type Client = {
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;

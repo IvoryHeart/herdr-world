@@ -9,21 +9,44 @@ import type { WorldView } from "./worldViewRouting";
 import { featuresIn } from "../features/FeatureHosts";
 import "./WorldMobileNav.css";
 
-export const WORLD_VIEW_DESTINATIONS: readonly {
+type WorldViewDestination = {
   view: WorldView;
   label: string;
   Icon: LucideIcon;
-}[] = [
-  { view: "town", label: "Town", Icon: Castle },
-  { view: "board", label: "Board", Icon: StickyNote },
-  ...featuresIn("view").map(({ id: view, label, Icon }) => ({
-    view,
-    label,
-    Icon,
-  })),
-  { view: "code", label: "Code", Icon: Code2 },
-  { view: "spaces", label: "Spaces", Icon: PanelsTopLeft },
+  /** False: not in the phone's navigation (reached there by address). */
+  phone: boolean;
+};
+
+const featureDestination = ({
+  id: view,
+  label,
+  Icon,
+  phone,
+}: ReturnType<typeof featuresIn<"view">>[number]): WorldViewDestination => ({
+  view,
+  label,
+  Icon,
+  phone: phone !== false,
+});
+
+/** Every view in WORLD_VIEWS order: features before Town, then the rest. */
+export const WORLD_VIEW_DESTINATIONS: readonly WorldViewDestination[] = [
+  ...featuresIn("view")
+    .filter(({ order }) => order < 0)
+    .map(featureDestination),
+  { view: "town", label: "Town", Icon: Castle, phone: true },
+  { view: "board", label: "Board", Icon: StickyNote, phone: true },
+  ...featuresIn("view")
+    .filter(({ order }) => order >= 0)
+    .map(featureDestination),
+  { view: "code", label: "Code", Icon: Code2, phone: true },
+  { view: "spaces", label: "Spaces", Icon: PanelsTopLeft, phone: true },
 ];
+
+/** The phone's destinations: the views it lists, in the same order. */
+export const WORLD_PHONE_DESTINATIONS = WORLD_VIEW_DESTINATIONS.filter(
+  ({ phone }) => phone,
+);
 
 export function worldViewLabel(view: WorldView) {
   return view[0].toUpperCase() + view.slice(1);
@@ -43,7 +66,7 @@ export function WorldMobileNav({
 }) {
   return (
     <nav className="world-mobile-nav" aria-label="World views">
-      {WORLD_VIEW_DESTINATIONS.map(({ view: destination, label, Icon }) => (
+      {WORLD_PHONE_DESTINATIONS.map(({ view: destination, label, Icon }) => (
         <button
           key={destination}
           type="button"

@@ -1,6 +1,6 @@
 /**
  * Town's light is its status language. The scene is multiplied by a
- * half-resolution lightmap: the sky's ambient colour (townDaylight.ts) plus
+ * half-resolution lightmap: the sky's ambient colour (spatial/daylight.ts) plus
  * every light in town, which shows as the sky darkens. Light follows where
  * agents are, not where they are going: a desk throws its seated agent's
  * state colour (blue-white working, amber waiting, green done); a room is lit
@@ -37,7 +37,7 @@ import {
 } from "pixi.js";
 import type { OfficePaneDevice } from "../herdrOfficeProjection";
 import type { TownActor } from "./townActors";
-import { TOWN_NO_WEATHER, type TownSky } from "./townDaylight";
+import { TOWN_NO_WEATHER, type TownSky } from "../spatial/daylight";
 import {
   TOWN_LOBBY_HEIGHT,
   TOWN_TILE as T,
@@ -46,7 +46,7 @@ import {
 } from "./townLayout";
 import type { TownModel } from "./townModel";
 import { townCanvas } from "./townSprites";
-import { townBuildingOf } from "./townBuildings";
+import { townBuildingOf } from "../spatial/hostGroups";
 
 /**
  * A desk's light: its most urgent agent's state, or `open` for an agent you

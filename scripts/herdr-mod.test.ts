@@ -6,7 +6,7 @@ import { TOWN_PLAN } from "../shared/townPlan";
 import { CORE_FLOAT_LABEL } from "../server/src/herdr-core/topology";
 import { defaultRoomColorFor } from "../shared/terminalColor";
 import { townCarpetFor, townHostTheme } from "../web/src/world/town/townPaint";
-import { townLookFor } from "../web/src/world/town/townSprites";
+import { townLookFor } from "../web/src/world/spatial/look";
 import { townLookOf } from "../web/src/world/agentProfiles";
 import { TERMINAL_COLOR_HEX } from "../web/src/world/terminalColor";
 import { LIST, listing } from "./herdr-app/files";

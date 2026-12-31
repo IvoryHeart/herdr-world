@@ -3,14 +3,14 @@ import { Sprite } from "pixi.js";
 import { TownAmbient } from "./townAmbient";
 import { TownCamera } from "./townCamera";
 import { TOWN_CLOSEUP_SIZE } from "./townCloseup";
-import { TOWN_AGENT_SCALE } from "./townLayout";
+import { TOWN_AGENT_SCALE } from "./townSprites";
 import {
   createTownCloseups,
   TOWN_CLOSEUP_ART_PIXEL,
   townCloseupAt,
   townOnScreen,
 } from "./townRendererCloseup";
-import type { TownLook } from "./townSprites";
+import type { TownLook } from "../spatial/look";
 
 /** A canvas stand-in: the painters only fill rectangles and copy canvases. */
 class FakeCanvas {

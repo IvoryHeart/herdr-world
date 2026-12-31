@@ -2,58 +2,57 @@ import { lazyIndex } from "./town/lazyIndex";
 import { TownContexts, useTownLenses } from "./town/TownWorkLens";
 import { TownStepStore } from "./town/townStepStore";
 import { useTownStepReads } from "./town/useTownStepReads";
-import { townScaleSceneRequested } from "./town/townScaleScene";
+import { townScaleSceneRequested } from "./scale/scaleScene";
 import { askingKeysForWorld } from "./worldAskTargets";
-import { publishedNeedsYou, useWorldNeedsYou } from "./useWorldNeedsYou";
+import { useWorldNeedsYou } from "./useWorldNeedsYou";
 import {
   inspectTownTerminal,
-  townDeskEmptyReason,
-  townDeskOpenKey,
+  openPeekTerminal,
+  openTownDeskMate,
+  townDeskMates,
+  townDeskPress,
   townTargetActionable,
-} from "./town/townOpen";
+} from "./spatial/press";
 import { questMark, useAgentDeskReads } from "./agentQuests";
-import { useCurrentUsageStops, withTownOutOfFuel } from "./town/townOutOfFuel";
+import { useCurrentUsageStops } from "./spatial/outOfFuel";
 import { useOutOfFuelTrial } from "./town/townOutOfFuelTrial";
 import { useCreationProgress } from "../creationRequests";
 import { isMobileLayout } from "../layoutPreferences";
 import { useSystemBack } from "../systemBack";
-import { useTownWaiting, withTownWaiting } from "./town/townWaiting";
+import { usePresentedOffice } from "./spatial/presentedOffice";
+import { QUIET_CHECK_MS } from "./spatial/quietWork";
 import { DEVTOOLS, NO_TRACE } from "./devtools/flag";
 import { openTrace, rememberTrace, TRACE_TOGGLE_EVENT } from "./devtools/trace";
 import { TraceOverlay } from "./devtools/TraceOverlay";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { worldLocalStorage } from "../browserStorage";
+import { useLayer } from "../layerStack";
 import { useStoreSelector } from "../store";
 import { useTownSummary } from "./town/TownSummaryPanel";
 import { offerTownSummary } from "./town/townSummaryRequest";
 import { useTownOffice } from "./town/useTownOffice";
-import { useTownToasts } from "./town/TownToasts";
+import { useTownToasts } from "./spatial/move/TownToasts";
 import { townFoldedActivity } from "./town/townFoldedActivity";
 import { TownCanvas } from "./town/TownCanvas";
 import { putTownDropInBin } from "./town/townBinDrop";
 import type { TownQuestMark } from "./town/townQuestPennant";
-import { townDeskColorTarget, townPlaceConnectionOf } from "./town/townModel";
+import { townPlaceConnectionOf } from "./spatial/placeKeys";
 import { TOWN_HOST_THEMES } from "./town/townPaint";
-import { resolveTerminal, type TerminalColor } from "./terminalColor";
-import {
-  setTerminalColor,
-  usePlaceColorChoices,
-  useTerminalColors,
-} from "./useTerminalColors";
+import { usePlaceColorChoices, useTerminalColors } from "./useTerminalColors";
 import { useRelations } from "./relations";
-import {
-  sendTownReply,
-  townChoices,
-  townLeaf,
-  townPaneIdentity,
-  townQuestion,
-  townScreenLines,
-  useTownScreen,
-} from "./town/townChat";
+import { townLeaf, townPaneIdentity } from "./spatial/peek/townChat";
 import { requestTerminalComposer } from "./terminalComposerRequest";
-import { TownChooser } from "./town/TownChooser";
-import { TownPeek, townStatusText } from "./town/TownPeek";
+import { TownChooser } from "./spatial/move/TownChooser";
+import { TownPeek, townStatusText } from "./spatial/peek/TownPeek";
 import { useTownQuiet } from "./town/useTownQuiet";
 import { useTownSummoned } from "./town/useTownSummoned";
 import { nextTownCall, townLocation } from "./town/TownRail";
@@ -73,8 +72,7 @@ import {
   WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
   type OfficePreferences,
 } from "./officePreferences";
-import { worldNodeOpenView } from "./worldInspectorSelection";
-import { useTownCenter } from "./town/useTownCenter";
+import { useTownCenter } from "./spatial/center/centerActions";
 import { FeatureHosts } from "../features/FeatureHosts";
 import { TownWorldObjectContext } from "./town/townWorldObject";
 import { TownNoHosts } from "../features/setup/WorldStatus";
@@ -83,23 +81,42 @@ import {
   useTownRoomActions,
   type TownRoomDialog,
 } from "./town/useTownRoomActions";
-import { townMoveActions, type TownMoveConfirm } from "./town/townMoveActions";
-import type { TownMoveFlow } from "./town/townMoveMenu";
+import {
+  townMoveActions,
+  type TownMoveConfirm,
+} from "./spatial/move/townMoveActions";
+import type { TownMoveFlow } from "./spatial/move/townMoveMenu";
+import { townRoomPlaceActions } from "./town/townRoomPlaceActions";
+import { sharedTownJoinSeats } from "./town/townJoinSeats";
 import { useTownReception } from "./town/useTownReception";
 import type { WorldObject } from "./worldObject";
 import { WorldViewToolbar } from "./WorldViewToolbar";
 import { useTownSearch } from "./town/useTownSearch";
+import { townPlayPorts } from "./town/townPlayPorts";
+import { spatialRef, spatialSelection } from "./spatial/play/selection";
 import { officeRoomKeyForSelection } from "./officeRoomActions";
-import { awaitsReviewNow, useReviewedWork } from "./useReviewedWork";
-import { useShownReport } from "./shownReport";
+import { useReviewedWork } from "./useReviewedWork";
+import { spatialNextOrder } from "./spatial/next";
 import {
-  needsYouItems,
-  needsYouLeafKey,
-  offerNeedsYouOutbox,
-  openNeedsYou,
-} from "./needsYou";
+  peekDeskColor,
+  sendPeekReply,
+  useAgentPeek,
+} from "./spatial/peek/useAgentPeek";
+import { usePeekHover } from "./spatial/peek/usePeekHover";
+import { townAgentOpens } from "./spatial/agentOpens";
+import { needsYouLeafKey, offerNeedsYouOutbox, openNeedsYou } from "./needsYou";
 import { preferredOfficeConnectorAnchor } from "./worldConnectorGeometry";
 import { officeCreationInputsEqual } from "./officeCreationInputs";
+
+/**
+ * Town's peek on a phone is a bottom sheet above the dock, as the World
+ * view's (world-view checkpoint 7). Town is the phone's default view, so
+ * this is a Town phone change awaiting the owner's word at checkpoint 8;
+ * false restores the peek beside the agent on phones.
+ */
+const TOWN_PHONE_PEEK_SHEET = true;
+
+const SpatialPlay = lazy(() => import("./spatial/play/SpatialPlay"));
 
 const TOWN_CHROME = { left: 0, right: 0 };
 
@@ -152,8 +169,6 @@ export default function TownView({
     roomFocus,
     focusRoom,
   } = useTownOffice(world, selectedId);
-  // World's reception order and finished agents (town/townWaiting.ts).
-  const waiting = useTownWaiting(world);
   // Terminal frames and unrelated store updates must not reconcile the scene.
   // These are exactly the inputs read by endpointCreationReason below.
   const creationProgress = useCreationProgress();
@@ -198,11 +213,9 @@ export default function TownView({
   const usageStops = useCurrentUsageStops(
     useOutOfFuelTrial(world.leaves, deskReads.stops),
   );
-  const office = useMemo(
-    () =>
-      withTownOutOfFuel(withTownWaiting(observedOffice, waiting), usageStops),
-    [observedOffice, waiting, usageStops],
-  );
+  // The office as every spatial view presents it (spatial/presentedOffice.ts):
+  // World's reception order and finished agents, and who is out of fuel.
+  const office = usePresentedOffice(aggregate, observedOffice, usageStops);
   const selectedKey = officePresentationKey(office, selectedId);
   const selectedRoomKey = officeRoomKeyForSelection(world, selectedId);
   const conversationTargets = useMemo(
@@ -280,7 +293,8 @@ export default function TownView({
   };
 
   /* ---------- Town attention, peek, replies and toasts ---------- */
-  const now = useNow(5_000);
+  // Also the cadence quiet work is judged on, in every view.
+  const now = useNow(QUIET_CHECK_MS);
   // Built on first use: a dense town's roster is large, and these lookups are
   // only needed by taps, hovers and an open peek.
   const agentByKey = useMemo(
@@ -429,18 +443,11 @@ export default function TownView({
     key: string;
     anchor: { x: number; y: number };
   } | null>(null);
-  const holdPeek = useRef(false);
-  const peekTimer = useRef<number | undefined>(undefined);
-  const schedulePeek = (next: typeof peek, delay: number) => {
-    window.clearTimeout(peekTimer.current);
-    peekTimer.current = window.setTimeout(() => setPeek(next), delay);
-  };
-  useEffect(() => () => window.clearTimeout(peekTimer.current), []);
+  // When it opens and closes, shared with the World view (usePeekHover.ts).
+  const peekHover = usePeekHover(peek !== null, setPeek);
   /** Find's card: held open on one agent until closed or stepped on. */
   const showFound = (key: string, anchor: { x: number; y: number }) => {
-    window.clearTimeout(peekTimer.current);
-    holdPeek.current = true;
-    setPeek({ key, anchor });
+    peekHover.show({ key, anchor });
   };
   // Reception's filter keeps some agents at their desks; find shows them (#501).
   const reception = useTownReception(office, askingKeys, showFound);
@@ -450,9 +457,9 @@ export default function TownView({
     key: string | null,
     anchor?: { x: number; y: number },
   ) => {
-    if (key && agentByKey.has(key) && anchor)
-      schedulePeek({ key, anchor }, peek ? 60 : 280);
-    else if (!holdPeek.current) schedulePeek(null, 320);
+    peekHover.hover(
+      key && agentByKey.has(key) && anchor ? { key, anchor } : null,
+    );
   };
 
   /**
@@ -466,11 +473,9 @@ export default function TownView({
       : null;
   };
   const {
-    deskForKey,
     runDeskMove,
     runDeskReorder,
     runAgentMove,
-    roomMoves,
     teams,
     dialogs: moveDialogs,
   } = townMoveActions({
@@ -489,23 +494,31 @@ export default function TownView({
     roomForKey,
     toast,
     trace,
+    seatJoin: (request) => sharedTownJoinSeats().request(request),
+  });
+  const roomMoves = townRoomPlaceActions({
+    world,
+    movingKey,
+    setMovingKey,
+    roomForKey,
+    toast,
+    trace,
   });
   const openReply = (tapped: string) => {
     // A desk opens its default pane (townDeskOpenKey); a crowded desk with
     // nothing to go by lists them all.
     const isDesk = office.deskRoster.some(({ desk }) => desk.key === tapped);
-    const key = isDesk ? townDeskOpenKey(office, tapped) : tapped;
-    if (key === null) {
-      if (crowdedDesk(tapped) && townTargetActionable(office, tapped)) {
-        window.clearTimeout(peekTimer.current);
-        setPeek(null);
-        setChooser(tapped);
-        return;
-      }
-      const empty = isDesk ? townDeskEmptyReason(office, tapped) : null;
-      if (empty) toast("error", empty);
+    const press = isDesk ? townDeskPress(office, tapped) : null;
+    if (press?.kind === "choose") {
+      peekHover.close();
+      setChooser(tapped);
       return;
     }
+    if (press?.kind === "none") {
+      if (press.reason) toast("error", press.reason);
+      return;
+    }
+    const key = press?.kind === "open" ? press.key : tapped;
     // A cached target only inspects as history; a live herdr-core one opens
     // as a Herdr one does (its view-only reason is for review controls).
     if (!townTargetActionable(office, key)) return;
@@ -522,8 +535,7 @@ export default function TownView({
     const nodeId =
       deviceByKey.get(key)?.device.nodeId ?? agentByKey.get(key)?.agent.nodeId;
     const leaf = townLeaf(world, nodeId);
-    window.clearTimeout(peekTimer.current);
-    setPeek(null);
+    peekHover.close();
     // Desktop World has no visible composer; an open one would take the
     // terminal's keystrokes, so it is requested only on the phone layout.
     if (leaf && mobile)
@@ -534,15 +546,14 @@ export default function TownView({
       });
     openOfficeTerminal(key);
   };
-  // Phone Back closes the composer, then the peek or chooser, then Town.
-  useSystemBack(
-    peek !== null,
-    () => {
-      holdPeek.current = false;
-      setPeek(null);
-    },
-    "panel",
-  );
+  // Phone Back closes the composer, then the peek or chooser, then Town. The
+  // peek is a step of Escape too, over the selection it was opened from.
+  useLayer(peek !== null, () => peekHover.close(), {
+    element: () => document.querySelector(".town-view-shell .town-peek"),
+    stays: true,
+    fromFields: false,
+    phoneBackOnly: true,
+  });
   useSystemBack(chooser !== null, () => setChooser(null), "popup");
   useSystemBack(moveFlow !== null, () => setMoveFlow(null), "popup");
   const peekEntry = peek ? agentByKey.get(peek.key) : undefined;
@@ -556,53 +567,16 @@ export default function TownView({
         .filter(({ device }) => device.deskKey === chooserDesk.key)
         .sort((a, b) => a.device.order - b.device.order)
     : [];
-  const peekLeaf = townLeaf(world, peekAgent?.nodeId);
-  // The screen is read only for a waiting agent's question and answers; the
-  // peek's message comes from Chat's conversation read model.
-  const peekBlocked = peekAgent?.semanticStatus === "blocked";
-  const peekScreen = useTownScreen(
-    peekLeaf,
-    Boolean(peekAgent) && peekBlocked,
-    2_000,
-  );
-  // The peek's report and its stop: Mark reviewed names only that stop.
-  const peekReport = useShownReport(
-    peekLeaf,
-    Boolean(peekAgent),
-    peekAgent?.semanticStatus === "done",
-  );
-  const peekConversation = peekReport.conversation;
-  const peekCanReply =
-    Boolean(peekLeaf) && !!peekAgent?.canOpenInSpaces && !peekAgent.stale;
-  // Answers come only from the question at the bottom of a waiting screen.
-  const peekChoices = peekBlocked
-    ? townChoices(townScreenLines(peekScreen, 12))
-    : [];
-  const peekQuestion = peekBlocked
-    ? townQuestion(
-        townScreenLines(peekScreen),
-        peekChoices.length > 0 && peekCanReply,
-      ).question
-    : [];
-  const reply = async (
-    leaf: ReturnType<typeof townLeaf>,
-    label: string,
-    text: string,
-    submit: boolean,
-  ) => {
-    if (!leaf) return false;
-    try {
-      await sendTownReply(leaf, text, submit);
-      toast("ok", text ? `Sent to ${label}` : `Pressed Enter for ${label}`);
-      return true;
-    } catch (cause) {
-      toast(
-        "error",
-        `Not sent to ${label}: ${cause instanceof Error ? cause.message : String(cause)}`,
-      );
-      return false;
-    }
-  };
+  // The peek's pane, message, report, question and answers (shared with
+  // the World view, spatial/peek/useAgentPeek.ts).
+  const {
+    leaf: peekLeaf,
+    report: peekReport,
+    conversation: peekConversation,
+    canReply: peekCanReply,
+    choices: peekChoices,
+    question: peekQuestion,
+  } = useAgentPeek(world, peekAgent);
   const nextCall = (currentKey: string | null) =>
     nextTownCall(calls, currentKey);
   /**
@@ -613,22 +587,14 @@ export default function TownView({
   const openAgent = (agentKey: string) => {
     const agent = agentByKey.get(agentKey)?.agent;
     if (!agent) return;
-    // World only watches it: its peek says why (a live core agent opens).
-    if (agent.viewOnly && !agent.coreChat) {
-      window.clearTimeout(peekTimer.current);
-      holdPeek.current = true;
-      setPeek({ key: agentKey, anchor: lastPointer.current ?? { x: 0, y: 0 } });
-      return;
-    }
-    const node = world.nodeById.get(agent.nodeId);
-    const opens = node
-      ? worldNodeOpenView(node, preferences.townOpens)
-      : preferences.townOpens === "chat"
-        ? "history"
-        : "terminal";
-    if (opens === "history") return openChat(agentKey);
-    window.clearTimeout(peekTimer.current);
-    setPeek(null);
+    const opens = townAgentOpens(world, agent, preferences.townOpens);
+    if (opens === "peek")
+      return peekHover.show({
+        key: agentKey,
+        anchor: lastPointer.current ?? { x: 0, y: 0 },
+      });
+    if (opens === "chat") return openChat(agentKey);
+    peekHover.close();
     summon(agentKey);
     openOfficeTerminal(agentKey, false);
   };
@@ -637,9 +603,7 @@ export default function TownView({
     const agent = agentByKey.get(agentKey)?.agent;
     if (!agent || !townTargetActionable(office, agentKey)) return;
     if (DEVTOOLS) trace.record("peek", { key: agentKey });
-    window.clearTimeout(peekTimer.current);
-    holdPeek.current = false;
-    setPeek(null);
+    peekHover.close();
     summon(agentKey);
     if (onOpenInspectorView)
       onOpenInspectorView(agent.nodeId, "history", focus);
@@ -648,13 +612,43 @@ export default function TownView({
   const center = { selectedRoomKey, townRoomActions, townSummary, openChat };
   const townCenter = useTownCenter(world, office, center, toast);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  /** The agent or room selected on the map (spatial/play/selection.ts). */
+  const [pickedRef] = useSyncExternalStore(
+    spatialSelection.subscribe,
+    spatialSelection.get,
+    spatialSelection.get,
+  );
+  const picked = pickedRef?.kind === "agent" ? pickedRef.key : null;
+  const selectSpot = (kind: "agent" | "room", key: string) => {
+    const ref = spatialRef(office, kind, key);
+    if (ref) spatialSelection.set([ref]);
+  };
+  /** The agent a press on a figure, desk or pane means, if any. */
+  const agentAt = (key: string) => {
+    if (agentByKey.has(key)) return key;
+    const isDesk = office.deskRoster.some(({ desk }) => desk.key === key);
+    const press = isDesk ? townDeskPress(office, key) : null;
+    const pane = press?.kind === "open" ? press.key : isDesk ? null : key;
+    if (!pane) return null;
+    return agentByKey.has(pane)
+      ? pane
+      : (deviceByKey.get(pane)?.device.agentKey ?? null);
+  };
   /**
-   * Tapping an agent opens it (openAgent). Tapping a desk opens its default
+   * Tapping an agent selects it; tapping it again opens it (openAgent), so
+   * finding never opens a window. Tapping a desk opens its default
    * pane (openReply, townDeskOpenKey): its one or focused pane, else an
    * agent there that needs you even while it is away at reception or in the
    * lounge, else its latest active pane; a pane opens its agent if it has one.
    */
-  const tapTown = (key: string) => {
+  const tapTown = (key: string | null) => {
+    // Open ground clears the selection.
+    if (key === null) return void spatialSelection.set([]);
+    // The first press selects the agent, the second opens it.
+    const agentKey = agentAt(key);
+    const [held] = spatialSelection.get();
+    if (agentKey && !(held?.kind === "agent" && held.key === agentKey))
+      return selectSpot("agent", agentKey);
     if (agentByKey.has(key)) {
       openAgent(key);
       return;
@@ -673,35 +667,30 @@ export default function TownView({
    * the service's stop notices do not re-render Town.
    */
   const needsYouOrder = () =>
-    needsYouItems(
-      latestWorld.current,
-      townSummary.summary.asks,
-      awaitsReviewNow(),
-      publishedNeedsYou(),
-    ).map((item) => ({
-      itemKey: item.key,
-      leafId: item.leaf?.id ?? null,
-      mark: item.kind,
-    }));
-  /** The peeked agent's desk colour: its terminal's, shared across World. */
-  const peekDeskColor = (agentKey: string) => {
-    const deskKey = office.paneRoster.find(
-      ({ device }) => device.agentKey === agentKey,
-    )?.device.deskKey;
-    const desk = deskKey ? deskForKey(deskKey) : null;
-    const target = desk ? townDeskColorTarget(office, desk) : null;
-    if (!target) return null;
-    const { color, own } = resolveTerminal(terminalColors, target);
-    return {
-      current: color,
-      // Only the tab's own colour can be reset; a workspace's is not its.
-      custom: own,
-      onColor: (color: TerminalColor | null) =>
-        void setTerminalColor(target, color),
-    };
-  };
-
+    spatialNextOrder(latestWorld.current, townSummary.summary.asks).map(
+      (item) => ({
+        itemKey: item.key,
+        leafId: item.leaf?.id ?? null,
+        mark: item.kind,
+      }),
+    );
   const search = useTownSearch(world, office, onSelect);
+  const playPorts = townPlayPorts({
+    world,
+    office,
+    windowsOpen: floatingTerminals.length,
+    choosing: moveFlow !== null || moveConfirm !== null,
+    rooms: townRoomActions,
+    openChat,
+    openTerminal: (nodeId) => {
+      const at = office.roster.find(({ agent }) => agent.nodeId === nodeId);
+      if (at) openOfficeTerminal(at.agent.key, false);
+    },
+    openCard: (key, anchor) => peekHover.show({ key, anchor }),
+    move: (deskKey) => setMoveFlow({ step: "room", deskKey }),
+    team: (deskKey) => setMoveFlow({ step: "group", deskKey }),
+    toast,
+  });
 
   if (!world.hosts.length) return <TownNoHosts />;
 
@@ -750,6 +739,7 @@ export default function TownView({
         ) : null}
         {peekAgent ? (
           <TownPeek
+            phoneSheet={TOWN_PHONE_PEEK_SHEET}
             // One card per agent session: late upload or reply results of
             // another agent never land in this one.
             key={peekLeaf ? townPaneIdentity(peekLeaf) : peekAgent.key}
@@ -761,9 +751,15 @@ export default function TownView({
             canReply={peekCanReply}
             anchor={peek!.anchor}
             onAnswer={(key) =>
-              void reply(peekLeaf, peekAgent.displayLabel, key, false)
+              void sendPeekReply(
+                peekLeaf,
+                peekAgent.displayLabel,
+                key,
+                false,
+                toast,
+              )
             }
-            deskColor={peekDeskColor(peekAgent.key)}
+            deskColor={peekDeskColor(office, terminalColors, peekAgent.key)}
             review={peekReport.review}
             onReviewed={() =>
               void peekReport.markShown(
@@ -775,8 +771,22 @@ export default function TownView({
             onChat={() => openChat(peekAgent.key)}
             onTerminal={() => {
               setPeek(null);
-              if (!peekAgent.viewOnly?.watch) openOfficeTerminal(peekAgent.key);
-              else void onOpenTerminal(peekAgent.nodeId).catch(() => undefined);
+              void openPeekTerminal(
+                office,
+                peekAgent,
+                onOpenTerminal,
+                markCompletionSeen,
+              ).catch(() => undefined);
+            }}
+            deskMates={townDeskMates(office, peekAgent)}
+            onMateTerminal={(key) => {
+              setPeek(null);
+              void openTownDeskMate(
+                office,
+                key,
+                onOpenTerminal,
+                markCompletionSeen,
+              ).catch(() => undefined);
             }}
             leaf={peekLeaf}
             artefacts={peekLeaf && deskReads.artefacts.get(peekLeaf.id)}
@@ -785,8 +795,7 @@ export default function TownView({
               onOpenInspectorView &&
               world.nodeById.get(peekAgent.nodeId)?.capabilities.files
                 ? () => {
-                    holdPeek.current = false;
-                    setPeek(null);
+                    peekHover.close();
                     onOpenInspectorView(peekAgent.nodeId, "files", true);
                   }
                 : null
@@ -801,22 +810,20 @@ export default function TownView({
                 : null)
             }
             onClose={() => {
-              holdPeek.current = false;
               reception.clear();
               quiet.clear();
-              setPeek(null);
+              peekHover.close();
             }}
-            onHold={(hold) => {
-              holdPeek.current = hold;
-              if (hold) window.clearTimeout(peekTimer.current);
-              else schedulePeek(null, 320);
-            }}
+            onHold={peekHover.hold}
           />
         ) : null}
         {toastsView}
+        <Suspense fallback={null}>
+          <SpatialPlay ports={playPorts} />
+        </Suspense>
         <div className="town-stage">
           <TownWorldObjectContext.Provider value={world}>
-            <FeatureHosts slot="town" world={world} aggregate={aggregate} />
+            <FeatureHosts slot="stage" world={world} aggregate={aggregate} />
             <TownCanvas
               trace={trace}
               projection={office}
@@ -826,7 +833,7 @@ export default function TownView({
               deskPins={deskPins}
               roomPins={roomPins}
               foldRevision={foldRevision}
-              selectedKey={peek?.key ?? selectedKey}
+              selectedKey={peek?.key ?? picked ?? selectedKey}
               completionSeenKeys={NO_SEEN}
               summonedKeys={summonedKeys}
               askingKeys={askingKeys}
@@ -841,9 +848,8 @@ export default function TownView({
               conversationTargets={conversationTargets}
               onSelect={tapTown}
               onActivateAgent={openReply}
-              onActivateRoom={() => {
-                // In the town a room tap only zooms; it never opens an Inspector.
-              }}
+              // A room press zooms and selects; it never opens an Inspector.
+              onActivateRoom={(key) => selectSpot("room", key)}
               onHover={(hover) => {
                 if (hover)
                   lastPointer.current = { x: hover.clientX, y: hover.clientY };

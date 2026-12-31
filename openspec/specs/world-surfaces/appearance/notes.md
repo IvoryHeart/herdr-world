@@ -18,7 +18,7 @@
   (the saved Board rows it reads and each terminal's profile: World's assignment,
   else the pane's World tokens)
 - `web/src/world/useTerminalColors.ts` (views read the published colours),
-  `web/src/world/town/townAppearance.ts` (Town draws and redraws the published looks)
+  `web/src/world/spatial/portrait.ts` (Town draws and redraws the published looks)
 - Close-ups of the same look: `web/src/world/town/townCloseup.ts` (painter), `townAppearance.ts` portraits (`townPortrait`, `useTownPortraits`, `townInspectorPortrait`), `web/src/world/ProfileSprite.tsx` (profile editor, Apartments card: close-up where it is shown large enough, `townPortraitIsCloseup`)
 - `web/src/world/TerminalAppearanceEditor.tsx`
 - `web/src/world/terminalColor.ts`
@@ -37,7 +37,7 @@
 - `server/src/world/appearance.quick.browser.test.ts`, `server/src/world/town-move.test.ts` (cross-browser appearance and edits during moves)
 - `web/src/world/terminalColor.test.ts`
 - `shared/worldAppearance.test.ts`, `server/src/service/world-appearance.test.ts`,
-  `web/src/world/useTerminalColors.test.ts`, `web/src/world/town/townAppearance.test.ts`;
+  `web/src/world/useTerminalColors.test.ts`, `web/src/world/spatial/portrait.test.ts`;
   `server/src/world/world-cross-view.test.ts` fact 8 (one published appearance in Town,
   Board and Spaces; pickers and the CLI write and undo through one World command)
 - `web/src/world/appearance.test.ts` (page convergence and Town/Board colour projections)

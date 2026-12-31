@@ -1,11 +1,14 @@
 import { bridge } from "../../api";
-import { requestPlacement, type TownMoveOutcome } from "../town/townMoves";
+import {
+  requestPlacement,
+  type TownMoveOutcome,
+} from "../spatial/move/townMoves";
 import { placeThroughWorld } from "../worldCommands";
 import {
   cardAgentAddress,
   requestAgentHandoff,
   workspaceRoom,
-} from "../town/townRuntimeMove";
+} from "../spatial/move/townRuntimeMove";
 import type { BoardPane, BoardTab, BoardWorkspace } from "./boardModel";
 
 export type BoardPaneMoveRequest = {

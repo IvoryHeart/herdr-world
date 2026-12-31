@@ -41,12 +41,12 @@ import {
   townReachedText,
   townResetTime,
   townSeenAge,
-} from "./townLimits";
+} from "../places/limits";
 import {
   townUsageStore,
   useTownUsage,
   type TownUsageState,
-} from "./townPlaceUsage";
+} from "../places/usage";
 import type { UsageLimit } from "../../../../shared/usage";
 import { usageLimitReason } from "../../../../shared/usageLimitText";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";

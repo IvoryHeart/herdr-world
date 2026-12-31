@@ -21,12 +21,12 @@ Town, Desk, Board, Spaces and the CLI.
   host's group under the World revision.
 - [x] 2.2 Town buildings, the hosts control, Desk, the navigator, Board and CLI `ls`
   read the published groups. Delete Town's own grouping
-  (`web/src/world/town/townBuildings.ts`) and the `?townBuildings=` override; the hosts
+  (`web/src/world/spatial/hostGroups.ts`) and the `?townBuildings=` override; the hosts
   control follows the setting. A grouping change gets a history entry. Add the
   cross-view test with grouping as its first fact.
   Delivered: `shared/hostGrouping.ts` derives `host_grouping` (groups in World's host
   order, endpoint anchors and the view Town shows) in every `world.snapshot` reply;
-  nothing about it is stored. `townBuildings.ts` keeps only the rendering adapter.
+  nothing about it is stored. `spatial/hostGroups.ts` keeps only the rendering adapter.
   An explicit change is a `world.command` on the setting, recorded in
   `ledger_changes`; regrouping from topology records nothing. The cross-view test is
   `server/src/world/world-cross-view.test.ts`.
@@ -151,7 +151,7 @@ Town, Desk, Board, Spaces and the CLI.
   `world.desk.review` with that stop marks it in `world-finishes.ts`, qualified
   by generation, terminal, session and occupant. Town's queue and rail, Board's
   facts and `ls` (`finished: true`, and the ordered `reception` queue) read it
-  through `web/src/world/town/townWaiting.ts` and `worldReception`; Town's and
+  through `web/src/world/spatial/waiting.ts` and `worldReception`; Town's and
   Board's `blockedSince` maps, the scene's blocked map and
   `town/townFinished.ts` are deleted. Known limit: what the service saw of a
   herdr-core agent (its finish, waiting start and review mark) lives in memory
@@ -440,7 +440,7 @@ places.
 - [x] 3.2 Town, Board, Desk, Spaces, Apartments and the CLI read the resolved values.
   Delete Board's own resolution and colour target building
   (`web/src/world/BoardView.tsx`), Town's look rule
-  (`web/src/world/town/townAppearance.ts`), `web/src/world/apartments/residentLook.ts`
+  (`web/src/world/town/townAppearance.ts`), `web/src/world/places/apartments/residentLook.ts`
   and the copy in `server/src/features/apartments/service.ts`. Pickers write through
   `agent.set` and the place equivalent (task 8.2 of `world-agent-identity`), with
   history.

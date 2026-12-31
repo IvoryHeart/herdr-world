@@ -21,6 +21,23 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     firstRun: 1,
   },
   {
+    id: "town.keys",
+    title: "Find and act with keys",
+    summary:
+      "In Town and the World view, one key finds the next agent that needs you and another puts a letter on everything in view.",
+    steps: [
+      "Press N for the next agent that needs you.",
+      "Press F, then type the letter on a thing to select it; F again puts the letters away.",
+      "Press ? for the list of all keys.",
+    ],
+    place: "town",
+    where:
+      "Town or the World view on a computer, at the bottom while nothing is selected",
+    control: "town.keys",
+    since: "0.4.0",
+    picture: { scene: "town", sizes: ["desktop"] },
+  },
+  {
     id: "town.daylight",
     title: "Time of day",
     summary:

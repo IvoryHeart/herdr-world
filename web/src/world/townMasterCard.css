@@ -3,10 +3,13 @@
  * and its greeting card. Shell tokens; the title uses Town's sign lettering.
  */
 
-/* Beside the town board (townBoard.css: left 16px, 236px wide). */
+/*
+ * Beside the town board (townBoard.css: left 16px, 236px wide), far enough
+ * off it that its name tag, centred below it, clears the board's last tile.
+ */
 .town-master-figure {
   position: absolute;
-  left: 260px;
+  left: 290px;
   top: 16px;
   z-index: 2;
   display: grid;

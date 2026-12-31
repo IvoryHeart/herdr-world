@@ -4,8 +4,8 @@ import {
   type WorldOpenTarget,
 } from "../../../shared/worldOpen";
 import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
-import { townScaleConnections } from "./town/townScaleScene";
-import { worldIntentViews } from "./worldInspectorSelection";
+import { townScaleConnections } from "./scale/scaleScene";
+import { worldIntentViews } from "./worldOpenView";
 import {
   openWorldTarget,
   worldOpenReady,

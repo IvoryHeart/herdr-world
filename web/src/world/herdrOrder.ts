@@ -23,7 +23,7 @@ import {
 } from "../../../shared/worldOrder";
 import { store } from "../store";
 import { worldRuntimeStore } from "./runtimeStore";
-import { townScaleRuntime } from "./town/townScaleRuntime";
+import { townScaleRuntime } from "./scale/sceneRuntime";
 import {
   orderThroughWorld,
   type OrderedEntity,

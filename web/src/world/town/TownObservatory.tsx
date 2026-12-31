@@ -7,16 +7,18 @@ import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import {
   TOWN_OBSERVATORY_WINDOW,
   TOWN_OBSERVATORY_WINDOWS,
+  townObservatoryLit,
+  townObservatoryLot,
+} from "./townObservatoryLot";
+import {
   townObservatory,
   townObservatoryCellSpoken,
   townObservatoryCellText,
-  townObservatoryLit,
-  townObservatoryLot,
   townObservatorySpoken,
   townObservatoryAtWork,
   type TownObservatory as Observatory,
   type TownObservatoryCell,
-} from "./townObservatoryModel";
+} from "../places/observatory/model";
 import { townCivicSigns } from "./townCivicSigns";
 import { townInPlaceFixtureOn } from "./TownInPlaceFixture";
 import { useTownObservatoryInside } from "./TownObservatoryInside";
@@ -139,7 +141,7 @@ function SignBody({ observatory }: { observatory: Observatory }) {
       <span className="town-observatory-head">week</span>
       {observatory.dials.map((dial) => (
         <span
-          key={dial.harness}
+          key={dial.key}
           className="town-observatory-row"
           data-stale={dial.stale || undefined}
         >

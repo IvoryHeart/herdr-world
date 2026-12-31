@@ -15,7 +15,6 @@ import {
 } from "../../../../shared/agentProfile";
 import { harnessName } from "../../../../shared/harnessLabels";
 import {
-  harnessInstalled,
   hireWarning,
   type HostHarness,
   hostHarness,
@@ -29,9 +28,14 @@ import {
   useAgentProfiles,
 } from "../agentProfiles";
 import { noteAgentStarted } from "../agentStarts";
-import { useWorldColleges, worldCollegeHost } from "../colleges";
+import {
+  collegeFloorState,
+  collegeTower,
+  useWorldColleges,
+  worldCollegeHost,
+} from "../colleges";
 import { useMediaQuery } from "../deskMediaQuery";
-import type { TownUniversityHired } from "./TownUniversityCards";
+import type { UniversityHired } from "../places/university/UniversityCards";
 import {
   TOWN_IN_PLACE_PHONE,
   type TownInPlaceControl,
@@ -123,15 +127,15 @@ function useTownUniversityLook() {
 }
 
 // The cards load when the first opens, not with Town's first frame.
-const cards = () => import("./TownUniversityCards");
+const cards = () => import("../places/university/UniversityCards");
 const HireBody = lazyWithReload("town-university-hire", () =>
-  cards().then((module) => ({ default: module.TownUniversityHire })),
+  cards().then((module) => ({ default: module.UniversityHire })),
 );
 const NewAgentBody = lazyWithReload("town-university-new", () =>
-  cards().then((module) => ({ default: module.TownUniversityNewAgent })),
+  cards().then((module) => ({ default: module.UniversityNewAgent })),
 );
 const HarnessBody = lazyWithReload("town-university-harness", () =>
-  cards().then((module) => ({ default: module.TownUniversityHarness })),
+  cards().then((module) => ({ default: module.UniversityHarness })),
 );
 const DiplomaBody = lazyWithReload("town-university-diploma", () =>
   import("../ProfileEditor").then((module) => ({
@@ -139,7 +143,7 @@ const DiplomaBody = lazyWithReload("town-university-diploma", () =>
   })),
 );
 const OthersBody = lazyWithReload("town-university-others", () =>
-  cards().then((module) => ({ default: module.TownUniversityNotInstalled })),
+  cards().then((module) => ({ default: module.UniversityNotInstalled })),
 );
 
 /**
@@ -164,44 +168,27 @@ const collegeColour = (harness: string): CSSProperties =>
   ({ "--college": townCollegeColours(harness).main }) as CSSProperties;
 
 /**
- * How a college's floor stands on the University's host (D4), from the
- * college state World published: stale when World has no fresh read of it,
- * missing when not installed (no floor: it is listed under Other
- * harnesses), locked when logged out, else open.
+ * How a college's floor stands on the University's host (D4): World's one
+ * rule, colleges.ts `collegeFloorState`.
  * @internal exported for tests.
  */
-export function townUniversityFloorState(
+export const townUniversityFloorState: (
   host: WorldHostHarnesses | null,
   harness: string,
-): TownUniversityFloorState {
-  const row = hostHarness(host, harness);
-  if (!row || !harnessInstalled(row.state)) return "missing";
-  if (host?.stale) return "stale";
-  if (row.state === "logged-out") return "locked";
-  return "open";
-}
+) => TownUniversityFloorState = collegeFloorState;
 
 /**
- * The colleges' tower on the University's host, from World's one published
- * harness list: a floor per installed harness, in World's order, and the
- * rest (not installed, or not checked yet) in one Other harnesses band.
+ * The colleges' tower on the University's host (colleges.ts
+ * `collegeTower`): a floor per installed harness, in World's order, and the
+ * rest in one Other harnesses band.
  * @internal exported for tests.
  */
 export function townUniversityTower(host: WorldHostHarnesses | null): {
   tower: TownUniversityTower;
   others: HostHarness[];
 } {
-  const rows = host?.harnesses ?? [];
-  const others = rows.filter((row) => !harnessInstalled(row.state));
-  return {
-    tower: {
-      floors: rows
-        .filter((row) => harnessInstalled(row.state))
-        .map((row) => row.harness),
-      others: others.length > 0,
-    },
-    others,
-  };
+  const { floors, others } = collegeTower(host);
+  return { tower: { floors, others: others.length > 0 }, others };
 }
 
 type Leaving = {
@@ -209,7 +196,7 @@ type Leaving = {
   look: TownLook;
   /** Where it starts: its spot in the hall, or the lift. */
   from: TownBox;
-  started: TownUniversityHired;
+  started: UniversityHired;
 };
 
 /**
@@ -333,7 +320,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
    * or the University already left, Town's still highlight shows it at once.
    */
   const walkOut = useCallback(
-    (profile: AgentProfile, started: TownUniversityHired, from: TownBox) => {
+    (profile: AgentProfile, started: UniversityHired, from: TownBox) => {
       controller?.showCard(null);
       if (
         reducedMotion() ||

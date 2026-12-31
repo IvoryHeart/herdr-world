@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { TownCamera, type TownLevel } from "../townCamera";
-import { TOWN_MAGNET_MS } from "../townDrag";
+import { TOWN_MAGNET_MS } from "../../spatial/move/townDropRules";
 import { TOWN_HOLD_MS } from "../townGesture";
+import { BIN_DROP_HOLD_MS } from "../../bin/binDrop";
 import {
   layoutTown,
   TOWN_TILE as T,
@@ -10,10 +11,16 @@ import {
   type TownCell,
 } from "../townLayout";
 import { townModelFromProjection } from "../townModel";
-import type { TownMoveResult } from "../townMoves";
+import type { TownMoveResult } from "../../spatial/move/townMoves";
 import { townRoomSpotAt, type TownRoomPlacement } from "../townRoomPlace";
 import { townPlaceBoxes } from "../townPlaces";
 import { NO_TOWN_TEAMS, type TownTeams } from "../townTeams";
+import { spatialWheel } from "../../spatial/wheel";
+
+const still = { deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false };
+/** A mouse wheel's notch, as Chrome reports it (wheelDeltaY ±120). */
+const notch = (deltaY: number) =>
+  spatialWheel({ ...still, deltaY, wheelDeltaY: deltaY < 0 ? 120 : -120 })!;
 import type { TownFrames } from "./ports";
 import {
   TownInteraction,
@@ -119,6 +126,9 @@ function setup(
   /** The bus stop the bin lies under, when a test puts it on one. */
   let binStop: string | null = null;
   const binned: unknown[] = [];
+  /** The fake bin's hold: over it since, armed once held (binDrop.ts). */
+  let rest: { armed: boolean; cancel(): void } | null = null;
+  let onArmed: (() => void) | undefined;
   const interaction = new TownInteraction({
     clock: time.clock,
     frames: frames.frames,
@@ -160,7 +170,25 @@ function setup(
       remove: () => ghost.push(["remove"]),
     },
     held: () => log.push(["held"]),
-    binAt: (at) => (at && binAt?.(at) ? { stop: binStop } : null),
+    binAt: (at, armed) => {
+      onArmed = armed;
+      if (!at || !binAt?.(at)) {
+        rest?.cancel();
+        rest = null;
+        return null;
+      }
+      if (!rest) {
+        const held = {
+          armed: false,
+          cancel: time.clock.after(BIN_DROP_HOLD_MS, () => {
+            held.armed = true;
+            onArmed?.();
+          }),
+        };
+        rest = held;
+      }
+      return { stop: binStop, armed: rest.armed };
+    },
     bin: (drag, stop) => binned.push(stop ? { ...drag, stop } : drag),
   });
   /** Draw a frame, as the renderer does, so presses hit what is drawn. */
@@ -460,7 +488,7 @@ test("a drop outside every building springs back and asks nothing", () => {
   expect(t.log).toContainEqual(["end", "cancel"]);
 });
 
-test("a desk dropped on the bin is put in it and moves nowhere", () => {
+test("a desk rested on the bin until it arms is put in it and moves nowhere", () => {
   const t = setup();
   t.setBin((at) => at.x < 10 && at.y < 10);
   const cell = t.deskCell(0);
@@ -468,10 +496,40 @@ test("a desk dropped on the bin is put in it and moves nowhere", () => {
   const pointer = t.press(at);
   t.moveTo(pointer, offset(at, 20));
   t.moveTo(pointer, { x: 4, y: 4 });
+  expect(last(t.ghost)).toEqual([
+    "aim",
+    "Hold to put in the bin",
+    false,
+    "bin",
+  ]);
+  t.time.advance(BIN_DROP_HOLD_MS);
   expect(last(t.ghost)).toEqual(["aim", "Put in the bin", true, "bin"]);
   t.lift(pointer, { x: 4, y: 4 });
   expect(t.moves).toEqual([]);
   expect(t.binned).toEqual([{ kind: "desk", key: cell.deskKey }]);
+  expect(t.log).toContainEqual(["end", "cancel"]);
+});
+
+test("a desk let go on the bin before it arms is not put in it", () => {
+  // Owner try 6, item 15: a drag that merely ended on a stop binned an
+  // agent the owner was talking to.
+  const t = setup();
+  t.setBin((at) => at.x < 10 && at.y < 10, "7:12");
+  const cell = t.deskCell(0);
+  const at = t.deskCentre(cell);
+  const pointer = t.press(at);
+  t.moveTo(pointer, offset(at, 20));
+  t.moveTo(pointer, { x: 4, y: 4 });
+  t.time.advance(BIN_DROP_HOLD_MS - 1);
+  expect(last(t.ghost)).toEqual([
+    "aim",
+    "Hold to put in the bin",
+    false,
+    "bin",
+  ]);
+  t.lift(pointer, { x: 4, y: 4 });
+  expect(t.binned).toEqual([]);
+  expect(t.moves).toEqual([]);
   expect(t.log).toContainEqual(["end", "cancel"]);
 });
 
@@ -551,6 +609,7 @@ test("an agent dropped on a bus stop is put in the bin at that stop", () => {
   const pointer = t.press(at);
   t.moveTo(pointer, offset(at, 20));
   t.moveTo(pointer, { x: 4, y: 4 });
+  t.time.advance(BIN_DROP_HOLD_MS);
   expect(last(t.ghost)).toEqual(["aim", "Put in the bin", true, "bin"]);
   t.lift(pointer, { x: 4, y: 4 });
   expect(t.moves).toEqual([]);
@@ -565,7 +624,12 @@ test("a carry resting on the bin in the edge band holds the town still", () => {
   const pointer = t.press(at);
   t.moveTo(pointer, offset(at, 20));
   t.moveTo(pointer, { x: 720, y: 890 });
-  expect(last(t.ghost)).toEqual(["aim", "Put in the bin", true, "bin"]);
+  expect(last(t.ghost)).toEqual([
+    "aim",
+    "Hold to put in the bin",
+    false,
+    "bin",
+  ]);
   const { x, y } = t.camera;
   t.reasons.length = 0;
   t.frames.step();
@@ -608,7 +672,7 @@ test("the wheel zooms about the pointer", () => {
   const at = { x: 300, y: 200 };
   const world = t.camera.toWorld(at.x, at.y);
   const z = t.camera.z;
-  expect(t.interaction.wheel(at, -100, false)).toBe(true);
+  expect(t.interaction.wheel(at, notch(-100))).toBe(true);
   t.camera.update(1);
   expect(t.camera.z).toBeGreaterThan(z);
   const after = t.camera.toScreen(world.x, world.y);
@@ -616,7 +680,7 @@ test("the wheel zooms about the pointer", () => {
   expect(after.y).toBeCloseTo(at.y, 0);
   expect(t.reasons).toContain("wheel");
   t.setReady(false);
-  expect(t.interaction.wheel(at, -100, false)).toBe(false);
+  expect(t.interaction.wheel(at, notch(-100))).toBe(false);
 });
 
 test("a double tap opens a desk's agent, or zooms in elsewhere", () => {
@@ -883,16 +947,30 @@ test("an agent carried from its seat to another desk asks to move there", () => 
   ]);
 });
 
-test("a trackpad pinch (ctrl wheel) zooms faster than a wheel step", () => {
+test("a trackpad pinch (ctrl wheel) zooms faster than a wheel step; two fingers pan (owner try 5)", () => {
   const plain = setup();
   const pinch = setup();
+  const fingers = setup();
   const at = { x: 300, y: 200 };
-  plain.interaction.wheel(at, -10, false);
-  pinch.interaction.wheel(at, -10, true);
+  plain.interaction.wheel(at, notch(-10));
+  pinch.interaction.wheel(
+    at,
+    spatialWheel({ ...still, deltaY: -10, ctrlKey: true })!,
+  );
+  const { x, y, z } = fingers.camera;
+  fingers.interaction.wheel(
+    at,
+    spatialWheel({ ...still, deltaX: 8, deltaY: 4 })!,
+  );
   plain.camera.update(1);
   pinch.camera.update(1);
+  fingers.camera.update(1);
   expect(pinch.camera.z / 1.2).toBeCloseTo(Math.exp(0.1), 2);
   expect(plain.camera.z / 1.2).toBeCloseTo(Math.exp(0.018), 2);
+  // The map moves with the fingers; the zoom stays.
+  expect(fingers.camera.z).toBe(z);
+  expect(fingers.camera.x).toBeCloseTo(x + 8 / z, 5);
+  expect(fingers.camera.y).toBeCloseTo(y + 4 / z, 5);
 });
 
 test("a release judges the drop where it lifts, without another move", () => {

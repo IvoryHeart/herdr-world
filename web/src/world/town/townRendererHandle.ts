@@ -1,5 +1,5 @@
 import type { TownCamera, TownLevel, TownViewport } from "./townCamera";
-import type { TownMoveResult } from "./townMoves";
+import type { TownMoveResult } from "../spatial/move/townMoves";
 import type { TownRoomPlacement } from "./townRoomPlace";
 import type { TownSceneFrame } from "./scene/townSceneDiff";
 
