@@ -248,7 +248,6 @@ if (process.env.WORLD_RESOURCE_RESUME_DOM_TEST !== "1") {
       terminalActive: false,
       onChange() {},
       onClose() {},
-      onResourceFocus() {},
       onTerminalPortalChange() {},
     };
     // Let what the fakes resolved, and React's work on it, run: a few macrotask turns.

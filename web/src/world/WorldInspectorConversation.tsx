@@ -31,7 +31,11 @@ import {
 } from "../annotations";
 import { worldLocalStorage } from "../browserStorage";
 import { type ActiveDiffSelection } from "../components/DiffViewerPanel";
-import { requestFilePreview } from "../components/fileExplorerResources";
+import {
+  absolutePath,
+  requestFilePreview,
+} from "../components/fileExplorerResources";
+import { useFileViewerStore } from "./fileViewer/fileViewerState";
 import type { ActiveFilePreviewSelection } from "../components/FilePreviewContent";
 import { lazyWithReload } from "../lazyWithReload";
 import { InspectorLoadingShell } from "../components/InspectorLoadingShell";
@@ -127,7 +131,6 @@ function InspectorResources({
   onDockOut,
   onDockIn,
   onFocus,
-  onResourceFocus,
   windowControls,
   terminalColor,
   townSkin = false,
@@ -159,7 +162,6 @@ function InspectorResources({
   onDockOut?(): void;
   onDockIn?(): void;
   onFocus?(): void;
-  onResourceFocus(): void;
   windowControls?: ManagedWindowControls;
   terminalColor?: ManagedWindowControls["color"];
   /** Town draws the agent with its Town portrait, as the town shows it. */
@@ -437,6 +439,43 @@ function InspectorResources({
     [connectionClient, hostClient, workspace, resourceBinding],
   );
 
+  // Files open in the room's file viewer beside this window, each held by
+  // its absolute path on this connection, so Chat and Terminal stay here.
+  const fileRoot =
+    worktree.view?.selected?.canonicalRoot ??
+    workspace?.worktree?.checkout_path ??
+    workspace?.cwd;
+  const agentWindowId = worldInspectorWindowId(conversation);
+  const fileViewerStore = useFileViewerStore();
+  const openInViewer = useCallback(
+    (
+      path: string,
+      options: { line?: number; fragment?: string; error?: string } = {},
+    ) => {
+      if (!workspace) return;
+      const absolute =
+        /^(?:\/|[a-z]:[\\/])/i.test(path) || !fileRoot
+          ? path
+          : absolutePath(fileRoot, inspectorFileEntry(path));
+      fileViewerStore.open({
+        connectionId: conversation.connectionId,
+        workspaceId: workspace.workspace_id,
+        line: options.line,
+        fragment: options.fragment,
+        error: options.error,
+        path: absolute,
+        besideId: agentWindowId,
+      });
+    },
+    [
+      workspace,
+      fileRoot,
+      conversation.connectionId,
+      agentWindowId,
+      fileViewerStore,
+    ],
+  );
+
   useEffect(() => {
     const openTerminalFile = (event: Event) => {
       const request = (event as CustomEvent<InspectorTerminalFileRequest>)
@@ -460,9 +499,7 @@ function InspectorResources({
       )
         return;
       event.preventDefault();
-      onChange({ view: "files" });
-      onResourceFocus();
-      loadFile(inspectorFileEntry(request.path), undefined, request.line);
+      openInViewer(request.path, { line: request.line });
     };
     window.addEventListener(INSPECTOR_TERMINAL_FILE_EVENT, openTerminalFile);
     return () =>
@@ -470,31 +507,19 @@ function InspectorResources({
         INSPECTOR_TERMINAL_FILE_EVENT,
         openTerminalFile,
       );
-  }, [
-    connectionClient,
-    conversation,
-    loadFile,
-    onChange,
-    onResourceFocus,
-    target,
-    workspace,
-  ]);
+  }, [connectionClient, conversation, openInViewer, target, workspace]);
 
   useInspectorFileIntent(conversation.fileIntent, connectionClient, {
-    root:
-      worktree.view?.selected?.canonicalRoot ??
-      workspace?.worktree?.checkout_path ??
-      workspace?.cwd,
+    root: fileRoot,
     ready: !!(scope && workspace),
     consume: () => onChange({ fileIntent: undefined }),
-    open: loadFile,
+    open: (entry, fragment, line) =>
+      openInViewer(entry.path, { fragment, line }),
   });
 
-  useArtefactFileRequests(conversation, !!(scope && workspace), (entry) => {
-    onChange({ view: "files" });
-    onResourceFocus();
-    loadFile(entry);
-  });
+  useArtefactFileRequests(conversation, !!(scope && workspace), (entry) =>
+    openInViewer(entry.path),
+  );
 
   useEffect(() => {
     if (conversation.view !== "files" || !scope || fileSelection.entry) return;
@@ -590,9 +615,13 @@ function InspectorResources({
     onChange({ expanded });
     writeInspectorPreferences(worldLocalStorage, next);
   };
-  const openFile = (path: string, fragment?: string) => {
+  const openFile = (path: string, fragment?: string) =>
+    openInViewer(path, { fragment });
+  // The Inspector's own file tabs (shown only without the viewer) still load
+  // in place.
+  const selectFileTab = (path: string) => {
     changeView("files");
-    loadFile(inspectorFileEntry(path), fragment);
+    loadFile(inspectorFileEntry(path));
   };
 
   const openAnnotation = (annotation: ReviewAnnotation) => {
@@ -731,8 +760,9 @@ function InspectorResources({
                   );
                   if (annotation) openAnnotation(annotation);
                 }}
-                onSelectFileTab={openFile}
+                onSelectFileTab={selectFileTab}
                 onOpenDocument={openFile}
+                onOpenFileInViewer={openInViewer}
                 onRefreshFile={() => {
                   if (fileSelection.entry) {
                     loadFile(

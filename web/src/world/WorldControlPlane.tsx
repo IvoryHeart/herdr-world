@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { FileViewerWindows } from "./fileViewer/FileViewerWindows";
 import { worldLocalStorage } from "../browserStorage";
 import { useChimeHost, WORLD_SOUNDS_EVENT } from "../chimes/chimeHost";
 import { FocusDialogHost } from "./FocusControls";
@@ -240,8 +241,6 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
     contextRailInspector,
     visibleFloatingInspectorIds,
     visibleFloatingInspectors,
-    raiseInspector,
-    revealInspector,
     conversationNodeIds,
     inspectorClose,
     setInspectorClose,
@@ -443,6 +442,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       ) : null}
       <CoreKillConfirmHost />
       <CoreWorktreesHost />
+      {active ? <FileViewerWindows spaces={aggregateWorld.spaces} /> : null}
       <WorldBin
         always={view === "town" || view === "board"}
         bus={view === "town"}
@@ -934,12 +934,6 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
                 .loadConnectionSession(conversation.connectionId)
                 .catch(() => undefined)
             }
-            onResourceFocus={() => {
-              intentRequestRef.current++;
-              const id = worldInspectorWindowId(conversation);
-              raiseInspector(id);
-              revealInspector(id);
-            }}
             onTerminalPortalChange={(portal) =>
               onInspectorTerminalPortal(
                 worldInspectorWindowId(conversation),

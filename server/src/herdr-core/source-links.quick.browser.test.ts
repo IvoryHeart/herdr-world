@@ -18,7 +18,7 @@ const chrome =
   Bun.env.CHROME_BIN || Bun.which("google-chrome") || Bun.which("chromium");
 for (const width of [1280, 390])
   test.skipIf(!chrome)(
-    `Chat source links open the existing Inspector Files at the line (${width}px)`,
+    `Chat source links open in the file viewer at the line (${width}px)`,
     async () => {
       const dir = await mkdtemp(join(tmpdir(), "source-file-inspector-"));
       const files = await sourceLinksFixture();

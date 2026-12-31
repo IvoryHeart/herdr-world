@@ -11,6 +11,7 @@ import {
 import { useLayoutPreferences } from "../layoutPreferences";
 import {
   DOCKED_WINDOW_WIDTH,
+  besideWindowRect,
   fitDock,
   fitWindow,
   initialWindowRect,
@@ -21,7 +22,12 @@ import {
   useWindowManager,
   useWindowWorkArea,
 } from "./windows/useWindowManager";
-import { type SnapDock, visibleWindowIds } from "./windows/windowManager";
+import {
+  type SnapDock,
+  type WindowManagerState,
+  visibleWindowIds,
+  windowGeometry,
+} from "./windows/windowManager";
 import { useWorldPanels } from "./windows/WorldPanel";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { worldLocalStorage } from "../browserStorage";
@@ -144,24 +150,41 @@ export function useWorldInspectorWindows({
       })),
     [inspectorConversations, windowStage, view, officeInspectorPresentation],
   );
+  // A panel opened beside a window (a file viewer beside its agent) starts
+  // on that window's larger free side, measured once as it opens.
+  const managedWindowsRef = useRef<WindowManagerState | null>(null);
   const managedInputs = useMemo(
     () =>
       panels.length
         ? [
             ...windowInputs,
-            ...panels.map(({ id, label, initialSnap }) => ({
-              id,
-              label,
-              initialSnap,
-            })),
+            ...panels.map(({ id, label, initialSnap, besideId }) => {
+              const beside =
+                besideId && managedWindowsRef.current
+                  ? windowGeometry(
+                      managedWindowsRef.current,
+                      besideId,
+                      windowStage,
+                    )
+                  : null;
+              return {
+                id,
+                label,
+                initialSnap: beside ? undefined : initialSnap,
+                ...(beside
+                  ? { initialGeometry: besideWindowRect(beside, windowStage) }
+                  : {}),
+              };
+            }),
           ]
         : windowInputs,
-    [windowInputs, panels],
+    [windowInputs, panels, windowStage],
   );
   const { state: managedWindows, dispatch: windowCommand } = useWindowManager(
     managedInputs,
     windowStage,
   );
+  managedWindowsRef.current = managedWindows;
   const activeInspectorId = managedWindows.activeId;
   // A panel window in front means no Inspector is active.
   useLayoutEffect(

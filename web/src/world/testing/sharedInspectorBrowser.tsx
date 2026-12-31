@@ -308,7 +308,8 @@ export async function runSharedInspectorChecks(
     const sourceFile = { path: "/synthetic/reference/main.ts", line: 12 };
     const openedFile = reaches((value) =>
       value.inspectorConversations.some(
-        (c) => c.fileIntent?.path === sourceFile.path && c.view === "files",
+        // The file opens in the file viewer; the window keeps its view.
+        (c) => c.fileIntent?.path === sourceFile.path && c.view !== "files",
       ),
     );
     check(

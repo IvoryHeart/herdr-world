@@ -1,0 +1,26 @@
+/* The file viewer window: its open files as tabs, then the shared preview. */
+.file-viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+.file-viewer-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.file-viewer-detail > .file-preview {
+  flex: 1;
+  min-height: 0;
+}
+.file-viewer-notice {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 12px;
+}

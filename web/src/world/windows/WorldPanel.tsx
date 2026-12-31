@@ -31,6 +31,8 @@ export type WorldPanelEntry = {
   id: string;
   label: string;
   initialSnap?: SnapTarget;
+  /** Open beside this window (an agent's), on its larger free side. */
+  besideId?: string;
   onClose(): void;
 };
 
@@ -174,6 +176,7 @@ export function WorldPanel({
   name,
   label,
   initialSnap,
+  besideId,
   focusKey,
   onClose,
   children,
@@ -181,6 +184,7 @@ export function WorldPanel({
   name: string;
   label: string;
   initialSnap?: SnapTarget;
+  besideId?: string;
   /** A launcher increments this to restore and raise an already-open panel. */
   focusKey?: number;
   onClose(): void;
@@ -198,9 +202,10 @@ export function WorldPanel({
         id,
         label,
         initialSnap,
+        besideId,
         onClose: () => close.current(),
       }),
-    [register, id, label, initialSnap],
+    [register, id, label, initialSnap, besideId],
   );
   useLayoutEffect(() => {
     if (focusKey !== undefined) focus?.(id);

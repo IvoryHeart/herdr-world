@@ -5,9 +5,10 @@ import {
   type SourceLinksFixtureData,
 } from "./testing/SourceLinksFixture";
 
-// #1790: Chat links of an agent with no worktree open in Files on the host's
-// Files rules; media previews or explains; a link that cannot open says why in
-// Files; Chat keeps its width and its place.
+// #1790, #1988: Chat links of an agent with no worktree open in the file
+// viewer on the host's Files rules; media previews or explains; a link that
+// cannot open says why in the viewer; Chat stays shown with its width and its
+// place.
 const failures: string[] = [];
 const check = (condition: unknown, message: string) => {
   if (!condition) failures.push(message);
@@ -36,48 +37,49 @@ const filler = Array.from({ length: 30 }, (_, i) => ({
   cwd: main,
   text: `Progress note ${i + 1}: checked the scratch folder and kept going with the next step.`,
 }));
-const { target, reads, changeView } = mountSourceLinksFixture(
-  {
-    ...data,
-    chat: [
-      ...filler,
-      {
-        cwd: main,
-        text: "[Report](report.ts:12) [Clip](clip.mp4) [Data](data.bin) [Missing](missing.ts:3)",
-      },
-      // An older transcript without its working folder.
-      { text: "[Unrecorded](notes.ts:2)" },
-    ],
-  },
-  (method, params) => {
-    const call = (async () => {
-      const answer = await fetch("/rpc", {
-        method: "POST",
-        body: JSON.stringify({ method, params }),
-      }).then((response) => response.json());
-      if (answer.error) throw new Error(answer.error);
-      return answer.result;
-    })();
-    hostCalls.add(call);
-    void call.then(
-      () => hostCalls.delete(call),
-      () => hostCalls.delete(call),
-    );
-    return call;
-  },
-  { window: true },
-);
+const { target, viewer, viewerStore, reads, changeView } =
+  mountSourceLinksFixture(
+    {
+      ...data,
+      chat: [
+        ...filler,
+        {
+          cwd: main,
+          text: "[Report](report.ts:12) [Clip](clip.mp4) [Data](data.bin) [Missing](missing.ts:3)",
+        },
+        // An older transcript without its working folder.
+        { text: "[Unrecorded](notes.ts:2)" },
+      ],
+    },
+    (method, params) => {
+      const call = (async () => {
+        const answer = await fetch("/rpc", {
+          method: "POST",
+          body: JSON.stringify({ method, params }),
+        }).then((response) => response.json());
+        if (answer.error) throw new Error(answer.error);
+        return answer.result;
+      })();
+      hostCalls.add(call);
+      void call.then(
+        () => hostCalls.delete(call),
+        () => hostCalls.delete(call),
+      );
+      return call;
+    },
+    { window: true },
+  );
 
 const chat = () => target.querySelector(".inspector-history-resource");
 const list = () => target.querySelector<HTMLElement>(".agent-history-chat");
-const filesSelected = () =>
-  [
-    ...target.querySelectorAll<HTMLElement>(
-      '[role=tab][aria-label="Files"][aria-selected="true"], .workspace-inspector-view-select[aria-label="Inspector view: Files"]',
-    ),
-  ].some((element) => element.getBoundingClientRect().width > 0);
-const filesShown = () =>
-  !!target.querySelector(".inspector-files-resource:not(.is-hidden)");
+// Reading a file never takes the agent window away from Chat.
+const chatShown = () =>
+  !!target.querySelector(".inspector-history-resource:not(.is-hidden)");
+const viewerShown = () => {
+  const detail = viewer.querySelector<HTMLElement>(".file-viewer-detail");
+  const box = detail?.getBoundingClientRect();
+  return !!box && box.width > 0 && box.height > 0;
+};
 const clickLink = (label: string) => {
   const link = [...chat()!.querySelectorAll<HTMLAnchorElement>("a")].find(
     (anchor) => anchor.textContent === label,
@@ -91,11 +93,9 @@ const backToChat = async () => {
   await advance();
 };
 const reason = () =>
-  target.querySelector(
-    ".inspector-files-resource .file-preview-state[role=alert]",
-  )?.textContent ?? "";
+  viewer.querySelector(".file-preview-state[role=alert]")?.textContent ?? "";
 const downloadOf = (selector: string) =>
-  target.querySelector<HTMLAnchorElement>(`${selector} a[download]`);
+  viewer.querySelector<HTMLAnchorElement>(`${selector} a[download]`);
 const fileUrl = (href: string | null | undefined) =>
   new URL(href ?? "/", location.href).searchParams;
 const width = innerWidth;
@@ -133,7 +133,7 @@ async function run() {
     !data.observation.selectedCandidateId,
     "The synthetic agent must have no worktree",
   );
-  // Read back in Chat; the place must survive a trip to Files.
+  // Read back in Chat; the place must survive opening files.
   await opened(
     () => (list()?.scrollHeight ?? 0) > (list()?.clientHeight ?? 0) * 2,
     "Chat did not render a long conversation",
@@ -145,16 +145,16 @@ async function run() {
   await advance();
   const place = scroller.scrollTop;
 
-  // A file in the agent's working folder opens in Files, Files selected.
+  // A file in the agent's working folder opens in the viewer; Chat stays.
   clickLink("Report");
   await opened(
     () =>
-      target.querySelector(".cm-activeLine")?.textContent ===
+      viewer.querySelector(".cm-activeLine")?.textContent ===
       "// report line 12",
     "Report did not open at line 12",
   );
-  check(filesShown(), "Report must open in Files");
-  check(filesSelected(), `The tab selection must say Files at ${width}px`);
+  check(viewerShown(), "Report must open in the file viewer");
+  check(chatShown(), `Chat must stay shown at ${width}px`);
   check(
     reads.some(
       (read) => read.path === paths.report && !("agent_worktree" in read),
@@ -162,23 +162,12 @@ async function run() {
     "Without a worktree the read must use the host's Files rules (no binding)",
   );
   check(
-    !target.querySelector(
-      ".inspector-files-resource .workspace-inspector-unavailable",
-    ),
-    "Files must show the file, not ask to choose a worktree",
+    !viewer.querySelector(".workspace-inspector-unavailable"),
+    "The viewer must show the file, not ask to choose a worktree",
   );
   check(
-    target.querySelector(".inspector-files-resource .agent-worktree-host-note"),
-    "Files must say the file is read without a worktree",
-  );
-  const detail = target.querySelector<HTMLElement>(
-    ".workspace-inspector-file-detail",
-  );
-  check(
-    detail &&
-      detail.getBoundingClientRect().width > 0 &&
-      detail.getBoundingClientRect().height > 0,
-    "Files detail must be visible",
+    viewerStore.getState().rooms[0]?.activePath === paths.report,
+    "The viewer must hold the file by its host path",
   );
   await backToChat();
   check(
@@ -190,12 +179,12 @@ async function run() {
   clickLink("Clip");
   await opened(
     () =>
-      !!target.querySelector(".file-preview-video video") ||
-      !!target.querySelector(".file-preview-unpreviewable"),
+      !!viewer.querySelector(".file-preview-video video") ||
+      !!viewer.querySelector(".file-preview-unpreviewable"),
     "Clip did not open",
   );
-  check(filesSelected(), "Clip must select Files");
-  const video = target.querySelector<HTMLVideoElement>(
+  check(chatShown(), "Clip must leave Chat shown");
+  const video = viewer.querySelector<HTMLVideoElement>(
     ".file-preview-video video",
   );
   check(video, "A video file must get a video preview");
@@ -213,7 +202,7 @@ async function run() {
     );
   await opened(
     () =>
-      !!target
+      !!viewer
         .querySelector(".file-preview-unpreviewable")
         ?.textContent?.includes("can't play"),
     "An unplayable video must explain itself",
@@ -231,7 +220,7 @@ async function run() {
   clickLink("Data");
   await opened(
     () =>
-      !!target
+      !!viewer
         .querySelector(".file-preview-unpreviewable")
         ?.textContent?.includes("can't be previewed"),
     "An unpreviewable file must explain itself",
@@ -244,18 +233,18 @@ async function run() {
   );
   await chatKeepsWidth("after an unpreviewable file");
 
-  // A link that cannot open gives its reason in one line in Files.
+  // A link that cannot open gives its reason in one line in the viewer.
   clickLink("Missing");
   await opened(() => reason().includes(paths.missing), "Missing did not open");
-  check(filesSelected(), "A missing file must select Files");
+  check(chatShown(), "A missing file must leave Chat shown");
   await chatKeepsWidth("after a missing file");
   clickLink("Unrecorded");
   await opened(
     () => reason().includes("does not record"),
-    "An unrecorded link must give its reason in Files",
+    "An unrecorded link must give its reason in the viewer",
   );
-  check(filesShown(), "The reason must show in Files");
-  check(filesSelected(), "An unopened link must select Files");
+  check(viewerShown(), "The reason must show in the viewer");
+  check(chatShown(), "An unopened link must leave Chat shown");
   await chatKeepsWidth("after a link that cannot open");
   await fetch("/result", {
     method: "POST",

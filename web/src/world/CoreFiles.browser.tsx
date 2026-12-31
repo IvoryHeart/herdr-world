@@ -9,6 +9,7 @@ import { initializeLayoutPreferences } from "../layoutPreferences";
 import { initializeShortcutPreferences } from "../shortcutPreferences";
 import { __storeTesting, emptyServerSessionState, store } from "../store";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
+import { createFileViewerTestHost } from "./testing/fileViewerHost";
 import { CoreWorktreesHost, openCoreWorktrees } from "./CoreWorktrees";
 import { spaceRoomActionCapabilities } from "./officeRoomActions";
 import { worldRuntimeStore } from "./runtimeStore";
@@ -155,7 +156,6 @@ function CoreAgentWindow({
         setConversation((current) => ({ ...current, ...change }))
       }
       onClose={() => {}}
-      onResourceFocus={() => {}}
       onTerminalPortalChange={() => {}}
     />
   );
@@ -253,16 +253,18 @@ async function run() {
     { dock: "right", expanded: true, size: 640 },
   );
   if (!conversation) throw new Error("the core agent's window opens on Files");
+  // Files opens a file in the room's file viewer (#1988), read on core.
+  const fileViewer = createFileViewerTestHost(before.spaces);
   const root = document.createElement("div");
   document.body.append(root);
   flushSync(() =>
     createRoot(root).render(
-      <>
+      <fileViewer.Provider>
         <CaptureSurface element={host} />
         <CoreAgentWindow agent={agent} initial={conversation} target={target} />
         <CoreWorktreesHost />
         <CoreKillConfirmHost />
-      </>,
+      </fileViewer.Provider>,
     ),
   );
   // Files lists the agent's worktree (its live folder), and opens a file.
@@ -320,8 +322,8 @@ async function run() {
     ?.closest<HTMLElement>("button, [role=treeitem], .file-row")
     ?.click();
   await until(
-    () => document.body.textContent?.includes("hello from core") === true,
-    "the file preview shows the file",
+    () => fileViewer.element.textContent?.includes("hello from core") === true,
+    "the file viewer shows the file",
   );
   // Its tabs: Chat first, then core's Terminal, Files and Changes.
   const tabs = () =>
