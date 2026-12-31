@@ -160,6 +160,8 @@ export function WindowControls({
           },
         ]
       : []),
+    ...(controls.compact ? pinItems : []),
+    // After the phone desk pin, which stays the first ⋯ item.
     ...(offerMenu && !menuInBar
       ? [
           {
@@ -171,7 +173,6 @@ export function WindowControls({
           },
         ]
       : []),
-    ...(controls.compact ? pinItems : []),
     ...(controls.attention?.onDefault
       ? [
           {

@@ -178,6 +178,8 @@ if (process.env.WINDOW_CONTROLS_DOM !== "1") {
             controls: {
               compact: bar.compact ?? false,
               narrow: bar.narrow,
+              // A phone bar's desk pin stays the first ⋯ item.
+              pin: bar.compact ? { pinned: false, onPin() {} } : undefined,
               maximized: false,
               onMinimize() {},
               onMaximize() {},
@@ -225,6 +227,13 @@ if (process.env.WINDOW_CONTROLS_DOM !== "1") {
         expect(menuButton()).toBeNull();
         await openMore();
         const item = menuItem();
+        if (bar.compact)
+          expect(
+            Array.from(
+              document.querySelectorAll('[role="menu"] [role^="menuitem"]'),
+              (entry) => entry.querySelector("span")?.textContent,
+            ).slice(0, 2),
+          ).toEqual(["Pin desk in Town", "Menu"]);
         expect(item?.querySelector("small")?.textContent).toBe(
           "Settings, Help and more",
         );
