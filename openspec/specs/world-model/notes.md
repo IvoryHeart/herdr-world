@@ -13,6 +13,10 @@
   whose migration steps are in its
   [tasks.md](../../changes/archive/2026-12-04-world-one-object/tasks.md).
 - Known breaks by fact, as found: [audit.md](audit.md).
+- Planned runtime-neutral agent operations and CLI-first principle:
+  [world-agent-operations](../../changes/world-agent-operations/proposal.md).
+  Its tasks retain the ordered prerequisite refreshes and cross-view acceptance;
+  the plan does not advertise unimplemented CLI verbs.
 
 **Harnesses (one list for all of World):**
 

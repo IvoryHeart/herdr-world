@@ -4,6 +4,10 @@
 
 **Surfaces:**
 
+- Planned CLI-first skill wording, operation discovery and AI-agent help pointer:
+  [world-agent-operations](../../changes/world-agent-operations/proposal.md).
+  The current guide is unchanged until the ordered runtime prerequisites land.
+
 - Settings Integrations Agents and local harness installation.
 - `herdr-world harnesses [--connection <id>] [--json]` lists each host's
   harnesses as World published them (`harnesses` in `world.snapshot`): per

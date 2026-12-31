@@ -8,6 +8,9 @@
 - Phone greeting is a Back-dismissable sheet; desktop waits only for overlapping windows.
 - The card and Settings share Show this on start; news Try uses feature help declarations.
 - TUI/core show the same scripted greeter; it has no agent or native operation authority.
+- Planned World-only agent guidance and guide-operation coverage:
+  [world-agent-operations](../../../changes/world-agent-operations/proposal.md).
+  This affects the agent skill, separately from the scripted greeting.
 
 **Code:**
 

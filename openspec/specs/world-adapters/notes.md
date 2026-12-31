@@ -5,6 +5,10 @@
 **Surfaces:**
 
 - Harness detection, status, transcripts and runtime adapters.
+- Planned agent operation boundary:
+  [world-agent-operations design](../../changes/world-agent-operations/design.md).
+  Runtime-specific translation stays behind typed adapters; implementation and
+  consumer mappings remain tracked in the change's tasks.
 
 **Code:**
 
