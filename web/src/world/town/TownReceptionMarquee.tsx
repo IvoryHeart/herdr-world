@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { useHoverPlacement } from "../hoverPlacement";
 import "./townReceptionMarquee.css";
 import type { TownPortrait } from "./townAppearance";
 import { TownPortraitImage } from "./TownPortraitImage";
@@ -47,6 +49,43 @@ export function TownReceptionMarquee({
           +{faces.length - shown.length}
         </span>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * A reception's full board, standing on the marquee's foot. It opens over
+ * the marquee on hover, focus or a lobby tap (`open`), and by the shared
+ * rule (hoverPlacement.ts, #2005) a reception near the top of the screen, or
+ * under a window, has it below the marquee or beside it instead, shifted
+ * along that edge to stay clear of the top bar and the screen's edges.
+ */
+export function TownReceptionBoard({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: ReactNode;
+}) {
+  const placed = useHoverPlacement<HTMLDivElement>({
+    shown: open,
+    hover: true,
+    // The marquee's foot: the board rises from it, or hangs below it.
+    anchor: (board) => {
+      const marquee = board.parentElement?.getBoundingClientRect();
+      return marquee
+        ? {
+            left: marquee.left,
+            right: marquee.right,
+            top: marquee.bottom,
+            bottom: marquee.bottom,
+          }
+        : null;
+    },
+  });
+  return (
+    <div className="town-reception-board" ref={placed.ref}>
+      {children}
     </div>
   );
 }

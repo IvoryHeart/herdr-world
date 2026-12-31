@@ -1,5 +1,11 @@
 import type { OfficeCallout } from "./officeSelection";
+import { useHoverPlacement } from "./hoverPlacement";
 
+/**
+ * A hover callout over a point on a World canvas. Its CSS hangs it above the
+ * point; the shared rule (hoverPlacement.ts, #2005) flips it to the side with
+ * the most room and keeps it inside the visible area.
+ */
 export function OfficeCanvasCallout({
   callout,
   left,
@@ -11,9 +17,15 @@ export function OfficeCanvasCallout({
   top: number;
   persistent?: boolean;
 }) {
+  const placed = useHoverPlacement<HTMLDivElement>({
+    shown: callout !== null,
+    anchor: () => ({ left, right: left, top, bottom: top }),
+    key: `${left},${top},${callout?.title ?? ""},${callout?.detail ?? ""}`,
+  });
   if (!callout) return null;
   return (
     <div
+      ref={placed.ref}
       className={`world-canvas-callout${persistent ? " world-canvas-callout-persistent" : ""}`}
       data-kind={callout.kind}
       data-status={callout.status ?? undefined}

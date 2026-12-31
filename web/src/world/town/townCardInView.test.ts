@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { shiftInto } from "./townCardInView";
+import { shiftInto } from "../hoverPlacement";
 import { areaClearOf, type Box } from "../visibleArea";
 
 const box = (

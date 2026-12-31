@@ -1,7 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { type HoverSide, placeBeside } from "../world/hoverPlacement";
 import "./GlobalTooltip.css";
 
 type TooltipPlacement = "top" | "bottom";
+
+/** Where the shared placement rule put a shown tooltip, in CSS pixels. */
+type TooltipFit = {
+  for: TooltipState;
+  left: number;
+  top: number;
+  side: HoverSide;
+  /** The arrow's distance along the tooltip's edge to the anchor's middle. */
+  arrow: number;
+};
 
 type TooltipState = {
   text: string;
@@ -41,12 +58,14 @@ function estimatedTooltipWidth(text: string) {
   );
 }
 
+const uiScale = () =>
+  Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue("--ui-scale"),
+  ) || 1;
+
 function tooltipPosition(element: HTMLElement, text: string) {
   const rect = element.getBoundingClientRect();
-  const scale =
-    Number.parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--ui-scale"),
-    ) || 1;
+  const scale = uiScale();
   const center = rect.left + rect.width / 2;
   const halfWidth = Math.min(
     (estimatedTooltipWidth(text) * scale) / 2,
@@ -104,6 +123,52 @@ export function GlobalTooltip() {
   const activeElementRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<number | null>(null);
   const anchorRef = useRef<Anchor | null>(null);
+  const tipRef = useRef<HTMLDivElement | null>(null);
+  const [fit, setFit] = useState<TooltipFit | null>(null);
+
+  // Once shown, the tooltip's measured box is placed by the shared rule
+  // (world/hoverPlacement.ts, #2005): above its element, else on the side
+  // with the most room, shifted along that edge to stay inside the window.
+  useLayoutEffect(() => {
+    const tip = tipRef.current;
+    const element = activeElementRef.current;
+    if (!tooltip || !tip || !element) return;
+    const size = tip.getBoundingClientRect();
+    if (size.width <= 0 || size.height <= 0) return;
+    const rect = element.getBoundingClientRect();
+    const anchor = {
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+    };
+    const placed = placeBeside({
+      anchor,
+      size: { width: size.width, height: size.height },
+      area: {
+        left: 0,
+        top: 0,
+        right: window.innerWidth,
+        bottom: window.innerHeight,
+      },
+      side: "top",
+      offset: 9,
+      gap: VIEWPORT_PADDING,
+    });
+    const scale = uiScale();
+    const vertical = placed.side === "top" || placed.side === "bottom";
+    const along = vertical
+      ? (anchor.left + anchor.right) / 2 - placed.left
+      : (anchor.top + anchor.bottom) / 2 - placed.top;
+    const extent = vertical ? size.width : size.height;
+    setFit({
+      for: tooltip,
+      left: placed.left / scale,
+      top: placed.top / scale,
+      side: placed.side,
+      arrow: Math.min(Math.max(along, 10), extent - 10) / scale,
+    });
+  }, [tooltip]);
 
   useEffect(() => {
     const clearTimer = () => {
@@ -216,11 +281,21 @@ export function GlobalTooltip() {
   }, []);
 
   if (!tooltip) return null;
+  const placed = fit?.for === tooltip ? fit : null;
 
   return (
     <div
-      className={`global-tooltip global-tooltip-${tooltip.placement}`}
-      style={{ left: tooltip.left, top: tooltip.top }}
+      ref={tipRef}
+      className={`global-tooltip global-tooltip-${placed?.side ?? tooltip.placement}${placed ? " global-tooltip-placed" : ""}`}
+      style={
+        placed
+          ? ({
+              left: placed.left,
+              top: placed.top,
+              "--global-tooltip-arrow": `${placed.arrow}px`,
+            } as CSSProperties)
+          : { left: tooltip.left, top: tooltip.top }
+      }
       role="tooltip"
     >
       {tooltip.text}
