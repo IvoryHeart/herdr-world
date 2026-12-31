@@ -5,7 +5,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { type HoverSide, placeBeside } from "../world/hoverPlacement";
+import {
+  floatingWindowBoxes,
+  type HoverSide,
+  placeBeside,
+} from "../world/hoverPlacement";
+import {
+  type Box,
+  observeVisibleArea,
+  visibleArea,
+} from "../world/visibleArea";
 import "./GlobalTooltip.css";
 
 type TooltipPlacement = "top" | "bottom";
@@ -83,6 +92,54 @@ function tooltipPosition(element: HTMLElement, text: string) {
   };
 }
 
+const boxOf = (rect: DOMRect): Box => ({
+  left: rect.left,
+  top: rect.top,
+  right: rect.right,
+  bottom: rect.bottom,
+});
+
+/**
+ * Where a tooltip of `size` goes beside `anchor` by the shared rule, in CSS
+ * pixels at `scale` (--ui-scale), with its arrow's distance along its edge
+ * to the anchor's middle.
+ * @internal Test seam.
+ */
+export function placeTooltip({
+  anchor,
+  size,
+  area,
+  obstacles,
+  scale,
+}: {
+  anchor: Box;
+  size: { width: number; height: number };
+  area: Box;
+  obstacles: readonly Box[];
+  scale: number;
+}): Omit<TooltipFit, "for"> {
+  const placed = placeBeside({
+    anchor,
+    size,
+    area,
+    side: "top",
+    obstacles,
+    offset: 9,
+    gap: VIEWPORT_PADDING,
+  });
+  const vertical = placed.side === "top" || placed.side === "bottom";
+  const along = vertical
+    ? (anchor.left + anchor.right) / 2 - placed.left
+    : (anchor.top + anchor.bottom) / 2 - placed.top;
+  const extent = vertical ? size.width : size.height;
+  return {
+    left: placed.left / scale,
+    top: placed.top / scale,
+    side: placed.side,
+    arrow: Math.min(Math.max(along, 10), extent - 10) / scale,
+  };
+}
+
 /** Where a shown tooltip's anchor sat, to tell a move from an unrelated scroll. */
 type Anchor = {
   left: number;
@@ -128,46 +185,52 @@ export function GlobalTooltip() {
 
   // Once shown, the tooltip's measured box is placed by the shared rule
   // (world/hoverPlacement.ts, #2005): above its element, else on the side
-  // with the most room, shifted along that edge to stay inside the window.
+  // with the most room, shifted along that edge to stay inside the visible
+  // area (clear of the top bar and navigator) and off open floating windows.
+  // It follows camera moves, resizes and windows opening, moving or closing.
   useLayoutEffect(() => {
-    const tip = tipRef.current;
     const element = activeElementRef.current;
-    if (!tooltip || !tip || !element) return;
-    const size = tip.getBoundingClientRect();
-    if (size.width <= 0 || size.height <= 0) return;
-    const rect = element.getBoundingClientRect();
-    const anchor = {
-      left: rect.left,
-      top: rect.top,
-      right: rect.right,
-      bottom: rect.bottom,
+    if (!tooltip || !element) return;
+    const place = () => {
+      const tip = tipRef.current;
+      if (!tip || !element.isConnected) return;
+      const size = tip.getBoundingClientRect();
+      if (size.width <= 0 || size.height <= 0) return;
+      const next = placeTooltip({
+        anchor: boxOf(element.getBoundingClientRect()),
+        size: { width: size.width, height: size.height },
+        // Chrome holding the element (a top bar button's own bar) is no cover.
+        area: visibleArea(tip, undefined, element),
+        obstacles: floatingWindowBoxes(element),
+        scale: uiScale(),
+      });
+      setFit((shown) =>
+        shown?.for === tooltip &&
+        shown.side === next.side &&
+        Math.abs(shown.left - next.left) < 0.5 &&
+        Math.abs(shown.top - next.top) < 0.5 &&
+        Math.abs(shown.arrow - next.arrow) < 0.5
+          ? shown
+          : { for: tooltip, ...next },
+      );
     };
-    const placed = placeBeside({
-      anchor,
-      size: { width: size.width, height: size.height },
-      area: {
-        left: 0,
-        top: 0,
-        right: window.innerWidth,
-        bottom: window.innerHeight,
-      },
-      side: "top",
-      offset: 9,
-      gap: VIEWPORT_PADDING,
-    });
-    const scale = uiScale();
-    const vertical = placed.side === "top" || placed.side === "bottom";
-    const along = vertical
-      ? (anchor.left + anchor.right) / 2 - placed.left
-      : (anchor.top + anchor.bottom) / 2 - placed.top;
-    const extent = vertical ? size.width : size.height;
-    setFit({
-      for: tooltip,
-      left: placed.left / scale,
-      top: placed.top / scale,
-      side: placed.side,
-      arrow: Math.min(Math.max(along, 10), extent - 10) / scale,
-    });
+    // A DOM without layout observers (a unit test's) places it once.
+    if (
+      typeof MutationObserver !== "function" ||
+      typeof ResizeObserver !== "function"
+    ) {
+      place();
+      return;
+    }
+    const stop = observeVisibleArea(element, place);
+    // Its own size can change once moved (wrapping near an edge).
+    const tip = tipRef.current;
+    const resized = new ResizeObserver(place);
+    if (tip) resized.observe(tip);
+    return () => {
+      stop();
+      resized.disconnect();
+    };
   }, [tooltip]);
 
   useEffect(() => {

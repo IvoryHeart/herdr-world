@@ -1,28 +1,4 @@
-import { HOVER_EDGE_GAP, useHoverPlacement } from "../hoverPlacement";
-import type { Box } from "../visibleArea";
-
-/** Cap a place card to the visible area, scrolling inside when it must. */
-function fitCard(card: HTMLElement, area: Box) {
-  const rect = card.getBoundingClientRect();
-  const cardScale =
-    card.offsetWidth > 0 && rect.width > 0 ? rect.width / card.offsetWidth : 1;
-  for (const [axis, extent] of [
-    ["width", area.right - area.left],
-    ["height", area.bottom - area.top],
-  ] as const) {
-    const property = `--town-card-${axis}`;
-    const value = `${Math.max(1, extent - HOVER_EDGE_GAP * 2) / cardScale}px`;
-    if (card.style.getPropertyValue(property) !== value)
-      card.style.setProperty(property, value);
-  }
-  // Overview summaries normally pass input through to Town. A constrained
-  // summary needs its own pointer input so every clipped row is reachable.
-  card.classList.toggle(
-    "is-scrollable",
-    card.scrollHeight > card.clientHeight ||
-      card.scrollWidth > card.clientWidth,
-  );
-}
+import { fitToArea, useHoverPlacement } from "../hoverPlacement";
 
 /**
  * Keeps a place card on screen (#1392) by the shared hover placement rule
@@ -45,7 +21,9 @@ export function useCardInView<T extends HTMLElement>(
   return useHoverPlacement<T>({
     shown: open,
     hover: true,
-    fit: fitCard,
+    // Capped to the visible area; overview summaries normally pass input
+    // through to Town, and a capped one scrolls and takes the pointer.
+    fit: fitToArea,
     key: built ? 1 : 0,
   });
 }

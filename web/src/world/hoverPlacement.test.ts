@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { placeBeside } from "./hoverPlacement";
+import { placeTooltip } from "../components/GlobalTooltip";
+import { fitExtent, placeBeside } from "./hoverPlacement";
 import { areaClearOf, type Box } from "./visibleArea";
 
 const box = (
@@ -178,6 +179,76 @@ describe("hover cards and tooltips stay on screen (#2005)", () => {
     });
     expect(placed.left).toBe(8);
     expect(placed.top).toBeGreaterThanOrEqual(56);
+  });
+
+  test("phone width: a full reception board is capped to the screen and fits whole", () => {
+    const phone = areaClearOf(box(0, 0, 390, 844), [box(0, 0, 390, 48)]);
+    // Its CSS allows 420px; the cap (fitToArea) is the room on screen.
+    const cap = fitExtent(phone);
+    expect(cap.width).toBe(390 - 16);
+    const board = { width: Math.min(420, cap.width), height: 240 };
+    const placed = placeBeside({
+      anchor: box(180, 70, 30, 0),
+      size: board,
+      area: phone,
+      side: "top",
+    });
+    expect(placed.fits).toBe(true);
+    expect(inside(placed, board, phone)).toBe(true);
+  });
+
+  test("a zoomed-in board is capped in screen pixels", () => {
+    const phone = areaClearOf(box(0, 0, 390, 844), [box(0, 0, 390, 48)]);
+    // At 1.5x zoom one board pixel covers 1.5 screen pixels.
+    const cap = fitExtent(phone, 1.5);
+    const board = { width: 420 * 1.5, height: 1200 * 1.5 };
+    const shown = {
+      width: Math.min(board.width, cap.width * 1.5),
+      height: Math.min(board.height, cap.height * 1.5),
+    };
+    expect(shown.width).toBeCloseTo(390 - 16);
+    expect(shown.height).toBeCloseTo(844 - 48 - 16);
+    const placed = placeBeside({
+      anchor: box(180, 400, 30, 0),
+      size: shown,
+      area: phone,
+      side: "top",
+    });
+    // Too tall for either side, it still lies whole inside the screen.
+    expect(inside(placed, shown, phone)).toBe(true);
+  });
+
+  test("a title tooltip under the top bar flips off it, clear of the bar", () => {
+    const tip = { width: 120, height: 32 };
+    const control = box(300, 64, 40, 24);
+    const placed = placeTooltip({
+      anchor: control,
+      size: tip,
+      area,
+      obstacles: [],
+      scale: 1,
+    });
+    // Above would cross the 48px bar; it goes to the side with most room.
+    expect(placed.side).not.toBe("top");
+    expect(placed.top).toBeGreaterThanOrEqual(48 + 12);
+    expect(inside(placed, tip, area, 12)).toBe(true);
+    expect(overlaps(placed, tip, control)).toBe(false);
+  });
+
+  test("a title tooltip keeps clear of an open floating window", () => {
+    const tip = { width: 160, height: 32 };
+    const control = box(600, 300, 40, 24);
+    const floating = box(450, 100, 400, 190);
+    const placed = placeTooltip({
+      anchor: control,
+      size: tip,
+      area,
+      obstacles: [floating],
+      scale: 1,
+    });
+    expect(placed.side).not.toBe("top");
+    expect(overlaps(placed, tip, floating)).toBe(false);
+    expect(inside(placed, tip, area, 12)).toBe(true);
   });
 
   test("a side panel narrows the area and pushes the card beside it", () => {

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useHoverPlacement } from "../hoverPlacement";
+import { fitToArea, useHoverPlacement } from "../hoverPlacement";
 import "./townReceptionMarquee.css";
 import type { TownPortrait } from "./townAppearance";
 import { TownPortraitImage } from "./TownPortraitImage";
@@ -58,7 +58,9 @@ export function TownReceptionMarquee({
  * the marquee on hover, focus or a lobby tap (`open`), and by the shared
  * rule (hoverPlacement.ts, #2005) a reception near the top of the screen, or
  * under a window, has it below the marquee or beside it instead, shifted
- * along that edge to stay clear of the top bar and the screen's edges.
+ * along that edge to stay clear of the top bar and the screen's edges. A
+ * board with more than the visible area holds (a phone, a zoomed-in camera)
+ * is capped to it and scrolls, so every row stays reachable.
  */
 export function TownReceptionBoard({
   open,
@@ -70,6 +72,7 @@ export function TownReceptionBoard({
   const placed = useHoverPlacement<HTMLDivElement>({
     shown: open,
     hover: true,
+    fit: fitToArea,
     // The marquee's foot: the board rises from it, or hangs below it.
     anchor: (board) => {
       const marquee = board.parentElement?.getBoundingClientRect();

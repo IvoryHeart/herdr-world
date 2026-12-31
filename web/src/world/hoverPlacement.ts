@@ -186,8 +186,48 @@ export function placeBeside({
   return { left: best.left, top: best.top, side: best.side, fits: best.fits };
 }
 
+/**
+ * The largest a card may be inside `area`, in its own CSS pixels, keeping
+ * `gap` from each edge: `scale` is how many screen pixels one of its pixels
+ * covers (the camera's zoom), so a zoomed card is capped in screen pixels.
+ * @internal Test seam.
+ */
+export function fitExtent(area: Box, scale = 1, gap = HOVER_EDGE_GAP) {
+  const by = scale > 0 ? scale : 1;
+  return {
+    width: Math.max(1, area.right - area.left - gap * 2) / by,
+    height: Math.max(1, area.bottom - area.top - gap * 2) / by,
+  };
+}
+
+/**
+ * Caps a card to the visible area, a `fit` for useHoverPlacement: a card can
+ * be no bigger than the room it is placed in, so no shift is left that
+ * would hide part of it. It sets `--hover-fit-width` and
+ * `--hover-fit-height`, which the card's CSS takes as its largest size, and
+ * marks it `is-scrollable` when its content then overflows, so its CSS lets
+ * it scroll and take the pointer and every row stays reachable.
+ */
+export function fitToArea(card: HTMLElement, area: Box) {
+  const rect = card.getBoundingClientRect();
+  const scale =
+    card.offsetWidth > 0 && rect.width > 0 ? rect.width / card.offsetWidth : 1;
+  const extent = fitExtent(area, scale);
+  for (const axis of ["width", "height"] as const) {
+    const property = `--hover-fit-${axis}`;
+    const value = `${extent[axis]}px`;
+    if (card.style.getPropertyValue(property) !== value)
+      card.style.setProperty(property, value);
+  }
+  card.classList.toggle(
+    "is-scrollable",
+    card.scrollHeight > card.clientHeight ||
+      card.scrollWidth > card.clientWidth,
+  );
+}
+
 /** The open floating windows, other than one holding `element`. */
-function floatingWindowBoxes(element: Element): Box[] {
+export function floatingWindowBoxes(element: Element): Box[] {
   return [...document.querySelectorAll<HTMLElement>(FLOATING_WINDOWS)]
     .filter((frame) => !frame.contains(element))
     .filter((frame) => {
