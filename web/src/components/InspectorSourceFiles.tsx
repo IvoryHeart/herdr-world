@@ -27,11 +27,6 @@ export type InspectorSourceFilesProps = {
   worktree?: AgentWorktreeView;
   paneId: string;
   sessionFingerprint?: string;
-  /**
-   * The agent's starting folder. A relative link that is not under the
-   * message's folder or its repository root may be relative to it (#1875).
-   */
-  startCwd?: string;
   workspaceId: string;
   previewRequestRef: React.MutableRefObject<number>;
   onSelection?: (selection: ActiveFilePreviewSelection) => void;
@@ -40,10 +35,11 @@ export type InspectorSourceFilesProps = {
 
 /**
  * A Chat link opens in this Inspector's Files: through its admitted worktree
- * binding, or, when the agent has no worktree, on the host. A relative link
- * opens the first file that exists under the message's folder, its repository
- * root or the agent's starting folder (`resolveSourceFileLink`). A link that
- * cannot open says why in Files; Chat itself never shows the notice.
+ * binding, or, when the agent has no worktree, on the host. It opens exactly
+ * the target its hover named: a full path as written, a relative one only
+ * under the folder recorded with the message, never a repository root or
+ * starting folder (`resolveSourceFileLink`, #1981). A link that cannot open
+ * says why in Files; Chat itself never shows the notice.
  */
 export function InspectorSourceFiles({
   source,
@@ -167,7 +163,7 @@ export function InspectorSourceFiles({
     void resolveSourceFileLink(
       worktree?.selected?.canonicalRoot,
       parsed,
-      { cwd, startCwd: source.startCwd },
+      cwd,
       async (paths) =>
         existingFromResolve(
           await reader.call("file.resolve", {

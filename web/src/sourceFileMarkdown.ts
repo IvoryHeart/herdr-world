@@ -159,13 +159,9 @@ export function refuseSourceFileLink(element: Element, reason: string) {
  * relative path opens only from it. Every link says on hover what it opens;
  * a path World won't open stays plain text with the reason (#1981).
  */
-export function decorateSourceFileLinks(
-  root: HTMLElement,
-  folder?: string,
-  inWorkspace = false,
-) {
+export function decorateSourceFileLinks(root: HTMLElement, folder?: string) {
   const mark = (anchor: HTMLAnchorElement, href: string) => {
-    const rule = sourceFilePathRule(href, folder, inWorkspace);
+    const rule = sourceFilePathRule(href, folder);
     if (rule?.kind === "refused")
       return refuseSourceFileLink(anchor, rule.reason);
     anchor.setAttribute("data-source-file", href);

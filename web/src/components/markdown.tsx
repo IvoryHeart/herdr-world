@@ -7,11 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  SourceFileLinkContext,
-  SourceFileWorkspaceContext,
-  parseSourceFileLink,
-} from "../sourceFileLinks";
+import { SourceFileLinkContext, parseSourceFileLink } from "../sourceFileLinks";
 import {
   decorateSourceFileLinks,
   refuseSourceFileLink,
@@ -96,8 +92,6 @@ type MarkdownRenderOptions = {
   sourceFileLinks?: boolean;
   /** The folder the agent published with the message (relative links). */
   sourceFolder?: string;
-  /** Relative links open in the reply's source workspace (Ranger). */
-  sourceInWorkspace?: boolean;
   /** Agent text where World can't open files: local paths stay plain text. */
   refuseLocalLinks?: boolean;
   breaks?: boolean;
@@ -275,11 +269,7 @@ export function sanitizeMarkdownHtml(
   }
 
   if (options.sourceFileLinks)
-    decorateSourceFileLinks(
-      doc.body,
-      options.sourceFolder,
-      options.sourceInWorkspace,
-    );
+    decorateSourceFileLinks(doc.body, options.sourceFolder);
   else if (options.refuseLocalLinks)
     // With no way to open it in World here, a local path never becomes a
     // browser address on World's own origin (#1981).
@@ -354,7 +344,6 @@ export function MarkdownPreview({
 }) {
   const openSourceFile = useContext(SourceFileLinkContext);
   const sourceFileLinks = Boolean(openSourceFile) && !documentPath;
-  const sourceInWorkspace = useContext(SourceFileWorkspaceContext);
   const html = useMemo(
     () =>
       renderMarkdown(text, {
@@ -364,7 +353,6 @@ export function MarkdownPreview({
         linkUrlResolver,
         sourceFileLinks,
         sourceFolder: sourceCwd,
-        sourceInWorkspace,
         refuseLocalLinks: agentText && !documentPath,
       }),
     [
@@ -375,7 +363,6 @@ export function MarkdownPreview({
       linkUrlResolver,
       sourceFileLinks,
       sourceCwd,
-      sourceInWorkspace,
       agentText,
     ],
   );

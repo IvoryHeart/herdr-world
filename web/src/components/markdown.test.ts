@@ -230,8 +230,7 @@ test("agent file paths open exactly as written, with the rule on hover (#1981)",
   expect(refused[0]!.getAttribute("title")).toContain("~ path");
   expect(refused[1]!.getAttribute("title")).toContain("'..'");
 
-  // No folder published: a relative path stays plain text with a reason;
-  // a Ranger reply opens it in its source workspace instead.
+  // No folder published: a relative path stays plain text with a reason.
   const unknown = body("[rel](notes.md:3) see `src/a.ts:4`", {
     sourceFileLinks: true,
   });
@@ -239,12 +238,6 @@ test("agent file paths open exactly as written, with the rule on hover (#1981)",
   expect(
     unknown.querySelector(".source-file-refused")?.getAttribute("title"),
   ).toContain("published no folder");
-  const ranger = body("[rel](notes.md:3)", {
-    sourceFileLinks: true,
-    sourceInWorkspace: true,
-  }).querySelector("a")!;
-  expect(ranger.getAttribute("data-source-file")).toBe("notes.md:3");
-  expect(ranger.getAttribute("title")).toContain("reply's workspace");
 
   // Agent text with no opener here never becomes an address on World's
   // origin; World's own routes and web links in other Markdown stay links.
