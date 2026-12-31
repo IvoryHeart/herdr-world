@@ -6,6 +6,7 @@
 
 - Planned CLI-first skill wording, operation discovery and AI-agent help pointer:
   [world-agent-operations](../../changes/world-agent-operations/proposal.md).
+  Its revised grammar teaches `get`, questions and `agent rm`/`agent restore`.
   The current guide is unchanged until the ordered runtime prerequisites land.
 
 - Settings Integrations Agents and local harness installation.

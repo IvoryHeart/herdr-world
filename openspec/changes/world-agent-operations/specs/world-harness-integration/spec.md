@@ -5,7 +5,8 @@
 The installed World skill SHALL say that the World CLI is all an agent needs
 to operate an agentic world and to prefer it over runtime CLIs. Its description
 SHALL trigger on operating agents, panes, tabs, rooms and runtimes, including
-list, read, send, wait, start, move, rename, bin, unbin and close.
+list, inspect, send, wait, start, move, rename, remove, restore and close,
+and querying questions and other World facts.
 
 #### Scenario: An agent discovers its operating skill
 
@@ -14,6 +15,8 @@ list, read, send, wait, start, move, rename, bin, unbin and close.
   operations, rather than describing only asks, results and metadata
 - **AND** its body teaches the World verb set, snapshot-qualified targets,
   refusals and reading before repeating an uncertain write
+- **AND** it teaches `get` for reads, per-thing actions, `agent rm` for the Bin,
+  `agent restore` for return and `question answer` under existing authority
 
 #### Scenario: Install or refresh on supported harnesses
 

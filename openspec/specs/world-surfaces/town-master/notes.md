@@ -10,6 +10,7 @@
 - TUI/core show the same scripted greeter; it has no agent or native operation authority.
 - Planned World-only agent guidance and guide-operation coverage:
   [world-agent-operations](../../../changes/world-agent-operations/proposal.md).
+  Queries use `get`; agent soft removal and return use `rm`/`restore`.
   This affects the agent skill, separately from the scripted greeting.
 
 **Code:**

@@ -10,10 +10,12 @@ and reason. A role or installed skill SHALL NOT confer extra command authority.
 #### Scenario: Routine agent coordination
 
 - **WHEN** an agent follows the Town master or FirstMate guide to list, read,
-  send, wait, start, move, rename, bin, unbin or close an agent
+  send, wait, start, move, rename, remove, restore or close an agent
 - **THEN** it uses `herdr-world` on snapshot-qualified targets without selecting
   a native runtime CLI
 - **AND** it retains the existing owner, role and destructive-action restrictions
+- **AND** reads use the common `get` path, including questions from their asker;
+  soft removal uses `agent rm` and `agent restore`
 
 #### Scenario: A temporary missing World operation
 
@@ -43,3 +45,11 @@ an undocumented guide operation or a claimed World verb with no implementation.
 - **THEN** the coverage check fails
 - **AND** tests prove failure by introducing an unrecorded fallback and a
   missing World handler as negative controls
+
+#### Scenario: A guide teaches the superseded CLI shape
+
+- **WHEN** a guide teaches `agent bin`, `agent unbin` or a separate `agent read`
+  as the routine interface instead of `rm`, `restore` and the query path
+- **THEN** the check fails with the guide location and the replacement command
+- **AND** `ls` and `show` conveniences count as covered only through the common
+  query implementation

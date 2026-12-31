@@ -15,6 +15,7 @@
 - Known breaks by fact, as found: [audit.md](audit.md).
 - Planned runtime-neutral agent operations and CLI-first principle:
   [world-agent-operations](../../changes/world-agent-operations/proposal.md).
+  The design uses one `get` read path, per-thing actions and `rm`/`restore`.
   Its tasks retain the ordered prerequisite refreshes and cross-view acceptance;
   the plan does not advertise unimplemented CLI verbs.
 

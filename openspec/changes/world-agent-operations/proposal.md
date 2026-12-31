@@ -9,8 +9,17 @@ applies to every World user's agents on every supported harness.
 
 ## What Changes
 
-- Make `herdr-world agent ls | read | send | wait | start | move | rename |
-  bin | unbin | close` the runtime-neutral agent operation surface.
+- Read anything World knows through one query path: `herdr-world get agents`,
+  `get agent builder`, `get questions --agent builder`. Queries read the World
+  object; they do not require a new command for each fact.
+- Give each thing its own actions. Keep `ls`, `show`, `rm` and `restore`
+  consistent where applicable; `ls` and `show` use the same query path.
+  Agents afford `send`, `wait`, `start`, `move`, `rename` and `close`.
+- Use `agent rm TARGET` for soft removal to the Bin and `agent restore TARGET`
+  for return. These replace the original proposed bin/unbin spellings.
+  `room rm` removes a room, never an agent.
+- Treat questions as World things, readable independently and from their
+  asking agent; `question answer` is an action under existing answer authority.
 - Resolve targets from World's snapshot, retaining connection ID, runtime
   generation and entity identity through command admission and dispatch.
   Mutations use `world.command` and its history and observation rules.
@@ -34,7 +43,9 @@ them with these system-wide requirements rather than create another API.
 ### Modified Capabilities
 
 - `world-model`: the CLI as the agent operation surface, snapshot-qualified
-  targeting, command history and cross-view agreement.
+  targeting, the common query path, thing actions, history and cross-view agreement.
+- `ask-answer-delivery`: questions as queryable World things, stable asker
+  association and the question action boundary without changing answer authority.
 - `world-adapters`: runtime-neutral agent verbs with native translation and
   explicit per-runtime support at the adapter boundary.
 - `world-harness-integration`: skill wording, operation discovery, help pointer
@@ -47,7 +58,8 @@ them with these system-wide requirements rather than create another API.
 CLI parsing/help, World CLI admission and dispatch, runtime adapter ports,
 World command composition, the existing ledger and Bin lifecycle, installed
 World/Town master skills, FirstMate guidance and cross-view tests.
-No new store or browser-local World state is proposed.
+No new store or browser-local World state is proposed. Questions retain the
+existing World-owned asks store; the new read path publishes its retained facts.
 
 Delivery follows the owner's sequence: this OpenSpec change first; refresh
 PRs #1389, #1507 and #1508; #1970 Bin verbs; skill/help discovery; coverage

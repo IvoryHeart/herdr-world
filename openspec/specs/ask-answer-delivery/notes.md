@@ -4,6 +4,10 @@
 
 **Surfaces:**
 
+- Planned questions as World things, common queries and question actions:
+  [world-agent-operations](../../changes/world-agent-operations/proposal.md).
+  This preserves the existing asks store, answer authority and delivery guards;
+  current commands below remain accurate until implementation is delivered.
 - Needs you, agent ask/get and Chat answer delivery.
 - Agent `ask ls [--json]` lists retained questions for the verified calling
   terminal, newest first, including closed questions. It follows `result ls`'s

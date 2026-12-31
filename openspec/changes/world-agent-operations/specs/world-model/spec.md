@@ -9,9 +9,9 @@ and the same authority, ownership and observation rules as browser commands.
 
 #### Scenario: Discover and inspect an agent
 
-- **WHEN** an agent runs `herdr-world agent ls` or `agent read TARGET`
+- **WHEN** an agent runs `herdr-world get agents` or `get agent TARGET`
 - **THEN** the list uses World's published names, status, placement and runtime
-  support, and read obtains output for the selected snapshot entity through World
+  support, and inspection selects the published entity's facts through World
 - **AND** the reply identifies the target's connection ID and runtime generation
 - **AND** neither operation requires a runtime CLI or a browser-local state copy
 
@@ -35,7 +35,7 @@ and the same authority, ownership and observation rules as browser commands.
 
 #### Scenario: Retire and restore
 
-- **WHEN** an authorized agent uses `agent bin`, `agent unbin` or `agent close`
+- **WHEN** an authorized agent uses `agent rm`, `agent restore` or `agent close`
 - **THEN** World invokes the corresponding World lifecycle command and records
   its outcome, without closing a native tab or terminal around World
 - **AND** Bin uses the browser Bin's retirement and restoration behavior,
@@ -44,12 +44,68 @@ and the same authority, ownership and observation rules as browser commands.
   own agent and agents with an open question are refused unless `--force`
 - **AND** `--force` does not bypass connection, generation or authority checks
 
+### Requirement: World facts share one query path
+
+World SHALL expose one `herdr-world get` read path over its published object,
+including every published collection, entity and fact within existing authority
+and bounds. Thing-specific `ls` and `show` conveniences SHALL use that path.
+Queries SHALL NOT derive facts in the CLI or require a new command per fact.
+
+#### Scenario: Query collections and entities
+
+- **WHEN** a caller uses `get agents`, `get agent builder`, `get rooms`,
+  `get questions` or another published collection or entity selection
+- **THEN** World returns the selected facts with their revision and qualified
+  identities from the same object the browser views display
+- **AND** a corresponding thing's `ls` or `show` returns the same selected facts
+- **AND** an ambiguous name is refused with qualified candidates, never guessed
+
+#### Scenario: Read a newly published fact
+
+- **WHEN** World publishes another fact on an entity
+- **THEN** the existing query path can read it without adding a fact-specific
+  command or a second source of truth in the CLI
+
+#### Scenario: Inspect output and offline facts
+
+- **WHEN** a caller requests an agent's live output through the query path
+- **THEN** World uses that selected agent's typed, qualified runtime read port
+- **AND** a stale, offline or unsupported live read is explicitly refused
+- **AND** published cached facts remain queryable with their freshness and
+  authority; reading them does not make them actionable
+
+### Requirement: Each World thing has its own actions
+
+World SHALL group actions by the thing they act on, use `ls`, `show`, `rm` and
+`restore` consistently where applicable, and offer further verbs only where
+that thing affords them. `agent rm` SHALL soft-remove an agent to the Bin and
+`agent restore` SHALL restore it; separate bin/unbin vocabulary SHALL NOT be
+required. `room rm` SHALL remove a room, never an agent.
+
+#### Scenario: Choose the thing and its action
+
+- **WHEN** a caller sends to an agent or answers a question
+- **THEN** it uses `agent send` or `question answer` respectively
+- **AND** these actions use World commands with the existing authority checks
+- **AND** unrelated things do not acquire those verbs merely for symmetry
+
+#### Scenario: Remove means soft removal of the selected thing
+
+- **WHEN** a caller uses `agent rm TARGET` and later `agent restore TARGET`
+- **THEN** the agent follows World's Bin and restoration lifecycle with history
+- **AND** it keeps its resident identity and Town's published bus transition
+- **AND** `room rm` never substitutes for retiring an agent
+- **AND** `agent close` remains an explicit lifecycle action rather than an
+  alternative spelling for soft removal
+
 ### Requirement: Agent operations retain snapshot target identity
 
 Every agent operation SHALL retain the selected entity's immutable connection
 ID and observed runtime generation through resolution, admission and native
 dispatch. World SHALL refuse unknown, ambiguous, stale, offline or unsupported
-targets explicitly and SHALL never retry on another connection or generation.
+targets for live reads and actions explicitly and SHALL never retry on another
+connection or generation. Snapshot queries SHALL retain published freshness
+and authority for cached entities.
 
 #### Scenario: Two connections reuse a native address
 
@@ -82,8 +138,8 @@ SHALL retain the CLI caller in World's existing history.
 
 #### Scenario: Bin through the CLI
 
-- **WHEN** `herdr-world agent bin` retires an agent through the World Bin command
+- **WHEN** `herdr-world agent rm` retires an agent through the World Bin command
 - **THEN** the published Bin and Apartments membership, agent identity and
   placement agree in Town, Board, Desk and the CLI from one snapshot
 - **AND** Town uses that change for its usual walk, bus ride and Apartments arrival
-- **AND** unbin is observed through the same World path by all four surfaces
+- **AND** restore is observed through the same World path by all four surfaces
