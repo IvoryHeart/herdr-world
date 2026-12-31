@@ -104,7 +104,7 @@ const CRATE = {
 const TRUCKS = 7;
 
 type WarehousePlan = Campus & {
-  /** The bays' ground, and the lane before them where their signs stand. */
+  /** The bays' ground, and the lane before them with its buttons (a phone's sign too). */
   floor: RoomRect;
   lane: RoomRect;
   /** Where a bay's `n`th crate stands, the newest at its back. */
@@ -120,7 +120,7 @@ type WarehousePlan = Campus & {
  * The Warehouse: a bay per state with `rows` lines of crates each, side by
  * side (one behind the other on a phone, as deep as each needs, the first
  * nearest the gate, where the camera arrives), then the
- * lane with their signs, a truck per merged day and the yard at the gate.
+ * lane with its buttons, a truck per merged day and the yard at the gate.
  */
 export function warehouseCampus(
   rows: readonly number[],

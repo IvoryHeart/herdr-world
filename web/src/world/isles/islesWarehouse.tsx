@@ -42,6 +42,8 @@ const ROOM = 2;
 /** Crates a phone's bays show together, and a bay at most. */
 const PHONE_ROWS = 10;
 const UNKNOWN = "#6b7a8f";
+/** The repositories' names over the bays', from middle to middle, in metres. */
+const NAMES_APART = 0.7;
 
 const wood = lit("#b9834f");
 const woodD = lit("#8a5f38");
@@ -270,9 +272,17 @@ export function islesWarehousePlace(
         );
       }
       case "sign":
+        // A desktop's over the bays' own names: the map's card stands over
+        // the ground before them.
         return phone
           ? plate(0, 0.1, laneRow(0), 5.6, 0.8)
-          : plate(left + 2 + spot.storey * 3.1, 0.1, lane.z, 3.05, 0.44);
+          : plate(
+              left + 1.6 + spot.storey * 3.2,
+              ISLES_CAMPUS_WALL + 0.12 + NAMES_APART,
+              floor.z - floor.d / 2,
+              3.05,
+              0.44,
+            );
       case "floors":
         return phone
           ? plate(0, 0.1, laneRow(1), 5.6, 0.9)
@@ -399,6 +409,10 @@ export function islesWarehousePlace(
         ? span(lane.z + lane.d / 2 - 0.6, yard.z + yard.d / 2 + 0.2)
         : // The bays and their signs; the trucks before them show where the
           // screen has room, and are a pan or a step away where it has not.
-          span(-plan.d / 2 + 0.8, lane.z + lane.d / 2),
+          // A desktop's repositories' names take a row more behind.
+          span(
+            -plan.d / 2 + 0.8 - (phone ? 0 : NAMES_APART),
+            lane.z + lane.d / 2,
+          ),
   };
 }

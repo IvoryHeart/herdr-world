@@ -50,11 +50,11 @@ export function onScreen(
 /** The view on each screen, and what its path, search and bar leave free. */
 const SCREENS = {
   desktop: [
-    { w: 1876, h: 1036, top: 118, bottom: 906 },
-    { w: 1492, h: 820, top: 118, bottom: 690 },
-    { w: 1396, h: 856, top: 118, bottom: 726 },
-    { w: 1322, h: 724, top: 118, bottom: 594 },
-    { w: 1236, h: 676, top: 118, bottom: 546 },
+    { w: 1876, h: 1036, top: 118, bottom: 960 },
+    { w: 1492, h: 820, top: 118, bottom: 744 },
+    { w: 1396, h: 856, top: 118, bottom: 780 },
+    { w: 1322, h: 724, top: 118, bottom: 648 },
+    { w: 1236, h: 676, top: 118, bottom: 600 },
   ],
   phone: [{ w: 390, h: 844, top: 175, bottom: 690, right: 315 }],
 };
@@ -78,6 +78,8 @@ function drawn(
   level: 1 | 2,
   phone: boolean,
   target: string | null = null,
+  /** A desktop's card at the right, its width with the gap beside it. */
+  card = 0,
 ) {
   const parts = [
     ...place.controls(level, target).map((one) => ({ ...one, button: true })),
@@ -89,7 +91,10 @@ function drawn(
     const camera = new PerspectiveCamera(ISLES_FOV, screen.w / screen.h);
     applyIslesPose(
       camera,
-      islesCampusPose(place.ground(level, target), screen, screen),
+      islesCampusPose(place.ground(level, target), screen, {
+        ...screen,
+        ...(card ? { right: screen.w - card } : {}),
+      }),
     );
     camera.updateMatrixWorld();
     const size = { width: screen.w, height: screen.h };
@@ -137,6 +142,28 @@ export function overlapping(
       }),
     );
   });
+}
+
+/** The map with the camera's controls, at a desktop's bottom left. */
+const MAP = { right: 252, height: 304 };
+
+/**
+ * Of the names and buttons whose id starts with `prefix`, those that lie
+ * under a desktop's map card, beside an open card and without one.
+ */
+export function underMap(place: IslesCampusPlace, prefix: string) {
+  return [0, 424].flatMap((card) =>
+    drawn(place, 1, false, null, card).flatMap(({ screen, boxes }) =>
+      boxes
+        .filter(
+          ({ id, left, top, height }) =>
+            id.startsWith(prefix) &&
+            left < MAP.right &&
+            top + height > screen.h - MAP.height,
+        )
+        .map(({ id }) => `${screen.w}, card ${card}: ${id}`),
+    ),
+  );
 }
 
 /**

@@ -5,7 +5,12 @@ import type {
   WarehouseLabel,
   WarehouseSpot,
 } from "../places/warehouse/useWarehouseInPlace";
-import { campusBuilding, onCampus, overlapping } from "./islesCampus.fixture";
+import {
+  campusBuilding,
+  onCampus,
+  overlapping,
+  underMap,
+} from "./islesCampus.fixture";
 import { islesWarehouseFit, islesWarehousePlace } from "./islesWarehouse";
 
 /*
@@ -224,6 +229,13 @@ for (const phone of [false, true]) {
     }
   });
 }
+
+test("a desktop's map card covers no repository's name, a pull request's card open or not", () => {
+  COUNTS = WIDE;
+  const place = islesWarehousePlace(shared(false), BUILDING, false);
+  expect(underMap(place, "storey:")).toEqual([]);
+  expect(underMap(place, "head:")).toEqual([]);
+});
 
 test("each crate shown is drawn, and redrawn when the crates change", () => {
   for (const phone of [false, true]) {

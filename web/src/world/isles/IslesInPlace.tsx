@@ -36,14 +36,11 @@ import type { IslesStageHandle } from "./islesStage";
 const CARD_WIDTH = 320;
 /**
  * The prototype's free area (`freeArea`) on a desktop: its panel and the gap
- * beside it off the right, its bottom bar's 76 px off the foot. An open place
- * centres in what is left.
+ * beside it off the right, and off the foot the 76 px its own small card
+ * takes (spatial/play/PlayCard.tsx). An open place centres in what is left.
  */
 const PANEL_GAP = 32;
 const DOCK_HEIGHT = 76;
-/** The open building's own one-row card over the bottom bar,
- * (spatial/play/PlayCard.tsx); a phone's lies over its tray. */
-const OPEN_CARD = 54;
 
 /** The World view's controller, made once and attached while the view shows. */
 export function useIslesInPlaceController(stage: IslesStageHandle | null) {
@@ -129,7 +126,7 @@ export function phoneRail(view: HTMLElement) {
 }
 
 /**
- * What an open campus is framed in: under its path, over the bottom bar (a
+ * What an open campus is framed in: under its path, over its small card (a
  * phone's tray and sheet), left of the camera rail or the open card.
  */
 function campusBand(view: HTMLElement, phone: boolean, card: number) {
@@ -137,9 +134,7 @@ function campusBand(view: HTMLElement, phone: boolean, card: number) {
   const rail = phone && view.querySelector(".isles-controls[data-phone]");
   return {
     top: Math.round(top - box.top) + 8,
-    bottom: Math.round(
-      bottom - box.top - (phone ? 8 : DOCK_HEIGHT + OPEN_CARD),
-    ),
+    bottom: Math.round(bottom - box.top - (phone ? 8 : DOCK_HEIGHT)),
     ...(rail
       ? { right: Math.round(rail.getBoundingClientRect().left - box.left) - 8 }
       : card

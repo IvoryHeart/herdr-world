@@ -647,6 +647,8 @@
 .isles-in-place-label[data-dock="top-left"] {
   top: 64px;
   left: 16px;
+  /* Over any sign of a building larger than the screen: it stays usable. */
+  z-index: 1;
   width: min(720px, calc(100% - 32px));
 }
 
