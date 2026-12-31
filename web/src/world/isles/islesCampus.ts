@@ -16,12 +16,13 @@ import {
 import {
   ROOM_OPENINGS,
   type RoomOpening,
+  type RoomRect,
   roomShiftOn,
 } from "../spatial/makeRoom";
 import type { createIslesGlow } from "./islesGlow";
 import { IslesKit } from "./islesKit";
 import { merge, part } from "./islesParts";
-import { ISLES_GROUND } from "./islesPlaces";
+import { ISLES_FLOOR, ISLES_GROUND } from "./islesPlaces";
 import { islesFootprint } from "./islesStreets";
 import type { IslandLayout, IslandPlot } from "../spatial/islands";
 
@@ -56,10 +57,11 @@ export type IslesCampusDrawing = {
   /**
    * How far a spot of the layout inside its closed walls has moved from it,
    * the building's own movement aside, where its contents do not simply
-   * stretch out with its floor (a house's desks take Town's rows).
+   * stretch out with its floor (a house's desks take Town's rows). A
+   * `plate` belongs to the floor, never to a desk near it.
    */
   within?(
-    spot: { x: number; z: number },
+    spot: { x: number; z: number; plate?: boolean },
     open: number,
   ): {
     x: number;
@@ -341,6 +343,9 @@ export const ISLES_CAMPUS_FLOOR = FLOOR;
 /** The top of a campus room's back wall, over the island's ground. */
 export const ISLES_CAMPUS_WALL = FLOOR + BACK + 0.1;
 
+/** The walls' own thickness and a little floor round a shut campus, in metres. */
+const INSIDE = 0.25;
+
 type Unfolding = {
   uIslesUnfold: { value: Vector3 };
 };
@@ -387,6 +392,8 @@ class CampusSlot {
   private readonly glow: Mesh;
   private built = "";
   drawing: IslesCampusDrawing | null = null;
+  /** Its building's walls, which it stands in shut; null: shown only open. */
+  private walls: RoomRect | null = null;
 
   constructor(lit: IslesLitMaterial, glow: IslesCampusGlow) {
     this.lit = new Mesh(undefined, unfolding(litLike(lit), this.uniforms));
@@ -403,8 +410,9 @@ class CampusSlot {
   }
 
   /** Builds `drawing`, when it draws anything else than it did. */
-  set(drawing: IslesCampusDrawing | null) {
+  set(drawing: IslesCampusDrawing | null, walls: RoomRect | null = null) {
     this.drawing = drawing;
+    this.walls = walls;
     this.group.visible = drawing !== null;
     if (!drawing) return;
     const built = `${drawing.opening.key} ${drawing.facts}`;
@@ -427,6 +435,9 @@ class CampusSlot {
     const opening = openings.find(
       (one) => one.key === key && one.island.key === island.key,
     );
+    if (this.walls)
+      return this.shrunk(this.walls, opening?.open ?? 0, openings);
+    this.group.scale.setScalar(1);
     this.group.visible = Boolean(opening && opening.open > 0);
     if (!opening) return;
     const { base, grown, open } = opening;
@@ -437,6 +448,32 @@ class CampusSlot {
       (1 - Math.min(1, base.d / grown.d)) * (1 - open),
       Math.max(0.001, open),
     );
+  }
+
+  /**
+   * Shut with its building's roof off: the whole campus as small as its walls
+   * hold it, growing out of them to its own size as it opens.
+   */
+  private shrunk(
+    walls: RoomRect,
+    open: number,
+    openings: readonly RoomOpening[],
+  ) {
+    const { island, base, grown } = this.drawing!.opening;
+    const small = Math.min(
+      (walls.w - INSIDE) / grown.w,
+      (walls.d - INSIDE) / grown.d,
+    );
+    const by = roomShiftOn(island, base, openings);
+    const shut = 1 - open;
+    this.group.visible = true;
+    this.group.scale.setScalar(small + (1 - small) * open);
+    this.group.position.set(
+      base.x + by.x + (walls.x - base.x) * shut,
+      ISLES_GROUND + (ISLES_FLOOR + 0.02 - ISLES_GROUND) * shut,
+      base.z + by.z + (walls.z - base.z) * shut,
+    );
+    this.uniforms.uIslesUnfold.value.set(0, 0, 1);
   }
 
   dispose() {
@@ -452,21 +489,48 @@ export class IslesCampusMeshes {
   readonly group = new Group();
   private readonly slots: CampusSlot[];
 
-  constructor(lit: IslesLitMaterial, glow: IslesCampusGlow) {
+  constructor(
+    private readonly lit: IslesLitMaterial,
+    private readonly glow: IslesCampusGlow,
+  ) {
     this.group.name = "isles-campuses";
-    this.slots = Array.from(
-      { length: ROOM_OPENINGS },
-      () => new CampusSlot(lit, glow),
-    );
-    for (const slot of this.slots) this.group.add(slot.group);
+    this.slots = [];
+    this.room(ROOM_OPENINGS);
   }
 
-  /** The campuses on screen; each keeps its meshes while another comes or goes. */
-  set(drawings: readonly IslesCampusDrawing[]) {
-    const wanted = drawings.slice(0, ROOM_OPENINGS);
+  /** At least `count` slots. */
+  private room(count: number) {
+    while (this.slots.length < count) {
+      const slot = new CampusSlot(this.lit, this.glow);
+      this.slots.push(slot);
+      this.group.add(slot.group);
+    }
+  }
+
+  /**
+   * The campuses on screen; each keeps its meshes while another comes or
+   * goes. `shut`: those standing small in their building's walls, its roof
+   * off.
+   */
+  set(
+    drawings: readonly IslesCampusDrawing[],
+    shut: readonly { drawing: IslesCampusDrawing; walls: RoomRect }[] = [],
+  ) {
+    const open = drawings.slice(0, ROOM_OPENINGS);
+    const is = (a: IslesCampusDrawing, b: IslesCampusDrawing) =>
+      a.opening.key === b.opening.key &&
+      a.opening.island.key === b.opening.island.key;
+    const wallsOf = (one: IslesCampusDrawing) =>
+      shut.find(({ drawing }) => is(drawing, one))?.walls ?? null;
+    const wanted = [
+      ...open,
+      ...shut
+        .map(({ drawing }) => drawing)
+        .filter((one) => !open.some((each) => is(each, one))),
+    ];
+    this.room(wanted.length);
     const holds = (slot: CampusSlot, one: IslesCampusDrawing) =>
-      slot.drawing?.opening.key === one.opening.key &&
-      slot.drawing.opening.island.key === one.opening.island.key;
+      slot.drawing !== null && is(slot.drawing, one);
     const taken = new Set<CampusSlot>();
     const fresh: IslesCampusDrawing[] = [];
     for (const one of wanted) {
@@ -474,11 +538,14 @@ export class IslesCampusMeshes {
       if (!slot) fresh.push(one);
       else {
         taken.add(slot);
-        slot.set(one);
+        slot.set(one, wallsOf(one));
       }
     }
     for (const slot of this.slots)
-      if (!taken.has(slot)) slot.set(fresh.shift() ?? null);
+      if (!taken.has(slot)) {
+        const next = fresh.shift() ?? null;
+        slot.set(next, next && wallsOf(next));
+      }
   }
 
   /** The movement now: each campus where its opening has it. */

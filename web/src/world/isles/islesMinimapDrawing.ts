@@ -2,25 +2,28 @@ import type {
   ArchipelagoLayout,
   IslandBridge,
   IslandLayout,
+  IslandPlot,
 } from "../spatial/islands";
-import { shownAt } from "../spatial/play/shownAt";
+import { houseSize, plotRect } from "../spatial/islands";
+import { shownAt, shownFloor } from "../spatial/play/shownAt";
+import { type IslesCameraPose, islesLayoutBox } from "./islesCamera";
 import {
-  type IslesBox,
-  type IslesCameraPose,
-  islesLayoutBox,
-} from "./islesCamera";
-import { islesRoads, shoreWobble } from "./islesPlaces";
+  islesRoads,
+  shoreWobble,
+  TOWER_DEPTH,
+  TOWER_WIDTH,
+} from "./islesPlaces";
 import { CALM_PINS, type IslesTarget } from "./islesTargets";
 import type { IslesTruck } from "./islesYard";
 
 /**
- * The desktop's minimap, as the prototype's (docs/design/world-view/
+ * The desktop's minimap, grown from the prototype's (docs/design/world-view/
  * prototype.html, `buildMinimap` and `updateMinimap`): the archipelago from
- * above, north up, with each shown island's coast and name, the bridges
- * between them, a dot for each thing that needs you where it stands, the
- * pull requests' trucks in the yard, and the part of the world on screen
- * while the camera is closer than the whole. A press there flies the camera
- * to that point. Everything comes from what the stage draws: the layout,
+ * above, north up, with each shown island's coast and name, its buildings,
+ * marked where an agent inside needs you, the bridges between them, a dot for
+ * each thing that needs you where it stands, the pull requests' trucks in the
+ * yard, and the part of the world on screen. A press there flies the camera
+ * to that point, and a drag moves it along. Everything comes from what the stage draws: the layout,
  * World's bridges, the targets' pins and the yard.
  */
 
@@ -49,6 +52,17 @@ type MinimapIsland = {
   down: boolean;
 };
 
+type MinimapBuilding = {
+  key: string;
+  /** Its ground where it is drawn, its floor while it stands open. */
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  /** An agent of its room needs you. */
+  ask: boolean;
+};
+
 type MinimapBridge = {
   key: string;
   from: { x: number; z: number };
@@ -67,11 +81,10 @@ type MinimapDot = {
 export type IslesMinimapDrawing = {
   /** The map's box in metres: x, z, width and depth. */
   box: { x: number; z: number; w: number; d: number };
-  /** The whole archipelago's coasts, as the camera frames it whole. */
-  fit: IslesBox;
   /** Metres per prototype unit, for strokes, text and dots. */
   unit: number;
   islands: MinimapIsland[];
+  buildings: MinimapBuilding[];
   bridges: MinimapBridge[];
   dots: MinimapDot[];
   /** Trucks in the yard that are not failing: small grey squares. */
@@ -110,6 +123,28 @@ function mapBox(islands: readonly IslandLayout[]) {
     x1 += grow;
   }
   return { x: x0, z: z0, w: x1 - x0, d: z1 - z0 };
+}
+
+/** A building's ground, where it is drawn now. */
+function ground(island: IslandLayout, plot: IslandPlot) {
+  const spot = { x: island.x + plot.x, z: island.z + plot.z };
+  const open = shownFloor(spot);
+  if (open)
+    return {
+      x: open.x0,
+      z: open.z0,
+      w: open.x1 - open.x0,
+      d: open.z1 - open.z0,
+    };
+  const rect = plotRect(plot);
+  const { w, d } =
+    plot.kind === "house"
+      ? houseSize(plot)
+      : plot.kind === "tower"
+        ? { w: TOWER_WIDTH, d: TOWER_DEPTH }
+        : { w: rect.x1 - rect.x0, d: rect.z1 - rect.z0 };
+  const at = shownAt(spot);
+  return { x: at.x - w / 2, z: at.z - d / 2, w, d };
 }
 
 /** What the minimap draws for the islands `shown`. */
@@ -174,9 +209,16 @@ export function islesMinimap(input: {
     else trucks.push({ key: truck.key, x: truck.x, z: truck.z });
   }
   apart(dots, unit);
+  const asking = new Set(
+    targets
+      .filter(
+        ({ kind, mark }) =>
+          kind === "agent" && mark && mark !== "done" && !CALM_PINS.has(mark),
+      )
+      .map((target) => target.plot),
+  );
   return {
     box,
-    fit: islesLayoutBox(layout.islands.map(shownAt)),
     unit,
     islands: islands.map((island) => ({
       key: island.key,
@@ -190,6 +232,13 @@ export function islesMinimap(input: {
       },
       down: down.has(island.key),
     })),
+    buildings: layout.islands.filter(input.shown).flatMap((island) =>
+      island.plots.map((plot) => ({
+        key: plot.key,
+        ...ground(island, plot),
+        ask: asking.has(plot.key),
+      })),
+    ),
     bridges: islesRoads(layout, input.bridges, input.shown).map((road) => ({
       key: road.bridge.island,
       from: shownAt(road.start),
@@ -201,14 +250,52 @@ export function islesMinimap(input: {
   };
 }
 
-/** The point under a press at (`fx`, `fy`), each a fraction of the map's width and height. */
+type MapPoint = { x: number; z: number };
+
+/**
+ * The part of the map the camera shows: its view's corners on the ground
+ * (`islesFootprint`), cut to the map's own box, `inset` metres in, so that an
+ * edge of the view beyond the map still shows, along the map's edge.
+ */
+export function islesMinimapView(
+  corners: readonly MapPoint[],
+  { box }: Pick<IslesMinimapDrawing, "box">,
+  inset: number,
+): MapPoint[] {
+  // Sutherland–Hodgman: one side of the box at a time.
+  const sides: [axis: "x" | "z", edge: number, keep: 1 | -1][] = [
+    ["x", box.x + inset, 1],
+    ["x", box.x + box.w - inset, -1],
+    ["z", box.z + inset, 1],
+    ["z", box.z + box.d - inset, -1],
+  ];
+  let points = [...corners];
+  for (const [axis, edge, keep] of sides) {
+    const inside = (p: MapPoint) => (p[axis] - edge) * keep >= 0;
+    points = points.flatMap((to, n) => {
+      const from = points.at(n - 1)!;
+      const kept = inside(to) ? [to] : [];
+      if (inside(from) === inside(to)) return kept;
+      const t = (edge - from[axis]) / (to[axis] - from[axis]);
+      const cut = {
+        x: from.x + t * (to.x - from.x),
+        z: from.z + t * (to.z - from.z),
+      };
+      return [cut, ...kept];
+    });
+  }
+  return points;
+}
+
+/** The point under a press at (`fx`, `fy`), each a fraction of the map's width and height; one past the map's edge is on it. */
 export function islesMinimapPoint(
   drawing: Pick<IslesMinimapDrawing, "box">,
   fx: number,
   fy: number,
 ) {
   const { box } = drawing;
-  return { x: box.x + fx * box.w, z: box.z + fy * box.d };
+  const on = (part: number) => Math.min(1, Math.max(0, part));
+  return { x: box.x + on(fx) * box.w, z: box.z + on(fy) * box.d };
 }
 
 /**

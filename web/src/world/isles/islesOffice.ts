@@ -157,8 +157,8 @@ function desks(
 }
 
 /**
- * A house's desks stand two by two behind its walls; opened, they take
- * Town's rows. Each desk's agent, screen and plate move with it.
+ * A room's desks stand close behind its walls; opened, they take their places
+ * in Town's rows. Each desk's agent, screen and plate move with it.
  */
 function unpacked(
   island: IslandLayout,
@@ -176,6 +176,7 @@ function unpacked(
     };
   });
   return (spot, open) => {
+    if (spot.plate) return null;
     let near = from[0];
     let least = Infinity;
     for (const one of from) {
@@ -213,7 +214,7 @@ export function islesOfficeDrawing(
       look?.units.length ?? plot.desks ?? 0,
       plot.cells ?? null,
     ]),
-    ...(plot.kind === "house" ? { within: unpacked(island, plot, look) } : {}),
+    within: unpacked(island, plot, look),
     draw() {
       const build = new IslesCampusBuilder(grey);
       const rug = islesRugOf(colour);

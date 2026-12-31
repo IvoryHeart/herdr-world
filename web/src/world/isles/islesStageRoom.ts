@@ -11,6 +11,7 @@ import {
   IslesCampusMeshes,
   type IslesLitMaterial,
 } from "./islesCampus";
+import { civicBuilding, isCivicBuilding } from "./islesGeometry";
 import { islesRoomRule } from "./islesRoomRule";
 
 type Spot = { x: number; z: number };
@@ -26,6 +27,8 @@ type IslesDeskLight = ReturnType<typeof islesDeskLights>[number];
 export class IslesStageRoom {
   readonly campuses: IslesCampusMeshes;
   private drawings: readonly IslesCampusDrawing[] = [];
+  private shut: readonly IslesCampusDrawing[] = [];
+  private small = false;
   openings: readonly RoomOpening[] = [];
   /** How they stand once the movement under way is over. */
   private settled: readonly RoomOpening[] = [];
@@ -36,10 +39,25 @@ export class IslesStageRoom {
     this.campuses = new IslesCampusMeshes(lit, glow);
   }
 
-  /** The campuses on screen, opening, open or closing. */
-  set(drawings: readonly IslesCampusDrawing[]) {
+  /** The campuses on screen, opening, open or closing, and those shut. */
+  set(
+    drawings: readonly IslesCampusDrawing[],
+    shut: readonly IslesCampusDrawing[] = [],
+  ) {
     this.drawings = drawings;
-    this.campuses.set(drawings);
+    // A room draws its own floor on its island (islesFloorplan.ts).
+    this.shut = shut.filter(({ opening }) => isCivicBuilding(opening.key));
+    this.show();
+  }
+
+  /** Draws the shut campuses too, small, while every roof is off. */
+  roofless(off: boolean) {
+    this.small = off;
+    this.show();
+  }
+
+  private show() {
+    this.campuses.set(this.drawings, this.small ? this.shut.map(standing) : []);
     this.campuses.frame(this.openings);
   }
 
@@ -105,34 +123,51 @@ export class IslesStageRoom {
     );
   }
 
-  /** Whether `at` lies on a building that stands open, its walls included. */
+  /** The building standing open that `at` lies on, its walls included. */
   private holds(at: Spot) {
-    return this.openings.some((one) => within(at, one.base));
+    return this.openings.find((one) => within(at, one.base));
   }
 
   /** An opened building's walls are gone: its windows' panes go with them. */
   lights(lights: IslesDeskLight[]): IslesDeskLight[] {
     if (!this.openings.length) return lights;
-    return lights.map((light) =>
-      this.holds(light.window)
-        ? { ...light, window: { ...light.window, y: SUNK } }
-        : light,
-    );
+    return lights.map((light) => {
+      const by = this.holds(light.window);
+      return by
+        ? {
+            ...light,
+            window: { ...light.window, y: SUNK },
+            ...grown(light.size, by),
+          }
+        : light;
+    });
   }
 
   /** No roof stands over an opened building's agents. */
   figures(figures: PlacedFigure[]): PlacedFigure[] {
     if (!this.openings.length) return figures;
-    return figures.map((figure) =>
-      figure.enclosed && this.holds(figure.spot)
-        ? { ...figure, enclosed: false }
-        : figure,
-    );
+    return figures.map((figure) => {
+      const by = figure.enclosed && this.holds(figure.spot);
+      return by
+        ? { ...figure, enclosed: false, ...grown(figure.size, by) }
+        : figure;
+    });
   }
 
   dispose() {
     this.campuses.dispose();
   }
+}
+
+/** What stands `size` as large in a closed office grows whole as it opens. */
+const grown = (size: number | undefined, { open }: RoomOpening) =>
+  size ? { size: size + (1 - size) * open } : {};
+
+/** A shut campus and the walls its building stands in. */
+function standing(drawing: IslesCampusDrawing) {
+  const { key, base } = drawing.opening;
+  const { w, d, dz } = civicBuilding(key);
+  return { drawing, walls: { x: base.x, z: base.z + dz, w, d } };
 }
 
 /** Whether `at` lies in `base`, its walls included. */

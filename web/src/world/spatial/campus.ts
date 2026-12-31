@@ -172,6 +172,8 @@ export type OfficePlan = {
   /** Inside its walls. */
   floor: { w: number; d: number };
   rows: number;
+  /** Floor round each desk, from one to the next. */
+  pitch: { x: number; z: number };
   /** A place per pane, in the cells' order. */
   seats: readonly OfficeSeat[];
 };
@@ -204,6 +206,7 @@ export function officePlan(
     d: floor.d + CAMPUS_MARGIN * 2,
     floor,
     rows,
+    pitch: { x: pitch, z: DESK.d },
     seats: cells.map((cell) => {
       const x = (cell.slot - (cell.across - 1) / 2) * pitch;
       const width = cell.of > 1 ? Math.min(most, cell.of) * PANE.w : DESK_ALONE;

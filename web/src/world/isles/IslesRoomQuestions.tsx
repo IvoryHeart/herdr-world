@@ -18,7 +18,10 @@ const MOST = 3;
 const SIZE = { w: 232, h: 76, gap: 22 };
 
 type Point = { x: number; y: number };
-type Stage = Pick<IslesStageHandle, "onView" | "project" | "size" | "open">;
+type Stage = Pick<
+  IslesStageHandle,
+  "onView" | "project" | "size" | "open" | "roofless"
+>;
 
 /**
  * Which lights' questions are read from here, and where each stands: near
@@ -28,13 +31,13 @@ type Stage = Pick<IslesStageHandle, "onView" | "project" | "size" | "open">;
  */
 export function islesQuestionsShown(
   lights: readonly IslesRoomLight[],
-  stage: Pick<Stage, "project" | "size" | "open">,
+  stage: Pick<Stage, "project" | "size" | "open" | "roofless">,
   keepOut: readonly EdgeRect[] = [],
 ): { light: IslesRoomLight; at: Point }[] {
   const { width, height } = stage.size;
   const near = lights
     .flatMap((light) => {
-      const { x, y, z } = islesLampAt(light, stage.open);
+      const { x, y, z } = islesLampAt(light, stage.open, stage.roofless);
       const lamp = stage.project(x, y, z);
       const up = stage.project(x, y + 1, z);
       const across = stage.project(x + 1, y, z);

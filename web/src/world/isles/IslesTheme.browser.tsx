@@ -3,13 +3,15 @@ import "../../styles/base.css";
 import "./isles.css";
 import "./islesCampus.css";
 import "./islesSummary.css";
+import "./islesDock.css";
 import "../town/townOverlay.css";
 import "../spatial/play/play.css";
 import { furniture } from "./IslesOverlay";
 
 /*
  * The World view's cards in real Chrome with the real stylesheets: the
- * selection's card, the summary and a phone's tray follow the page's theme
+ * selection's card, the summary, a phone's tray and the map's card with its
+ * controls, menu and top right follow the page's theme
  * (Town's card stays Town's dark glass in both), and an open room's name is whole and as large however
  * small its wall is on the screen, with the labels told to keep clear of it.
  */
@@ -91,6 +93,27 @@ function summary() {
   return root;
 }
 
+/** The map's card, its menu, the top right and a phone's rail. */
+function dock() {
+  const root = document.createElement("div");
+  root.className = "isles-view";
+  const buttons = `
+    <button class="isles-dock-button" data-rest>All</button>
+    <button class="isles-dock-button" aria-pressed="true">Roofs off</button>`;
+  root.innerHTML = `
+    <div class="isles-corner"><div class="isles-panel">
+      <div class="isles-controls isles-dock">${buttons}
+        <div class="isles-chooser"><ul role="menu"><li><button>Studio<kbd>G 1</kbd></button></li></ul></div>
+      </div></div></div>
+    <div class="isles-controls isles-dock" data-phone="true">${buttons}</div>
+    <div class="isles-topright"><button>Spec</button></div>`;
+  document.body.append(root);
+  return (selector: string) => {
+    const style = getComputedStyle(root.querySelector(selector)!);
+    return [style.backgroundColor, style.color];
+  };
+}
+
 type Rgba = [number, number, number, number];
 
 const rgba = (value: string): Rgba => {
@@ -128,6 +151,23 @@ function contrast(element: Element, scene: Rgba) {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
+/** How a desk's work bubble is drawn, with its icon and without. */
+function bubble(silent: boolean) {
+  const label = document.createElement("div");
+  label.className = "isles-label isles-label-agent";
+  label.dataset.named = "true";
+  label.dataset.silent = String(silent);
+  label.innerHTML = `
+    <span class="isles-pin-work"><span class="isles-pin-work-icon"></span></span>
+    <span class="isles-pin-work">Redraw</span>`;
+  document.body.append(label);
+  const drawn = [...label.querySelectorAll(".isles-pin-work")].map(
+    (work) => getComputedStyle(work).display !== "none",
+  );
+  label.remove();
+  return drawn;
+}
+
 /** An open room's name on a wall `wall` pixels wide. */
 function roomName(wall: number, text: string) {
   const overlay = document.createElement("div");
@@ -162,6 +202,7 @@ function run() {
   const world = card("isles-view", "world");
   const town = card("town-view-shell", "town");
   const glance = summary();
+  const controls = dock();
   for (const [theme, wanted] of [
     ["light", LIGHT],
     ["dark", DARK],
@@ -182,6 +223,28 @@ function run() {
           : ["rgba(226, 236, 243, 0.92)", "rgb(31, 42, 51)"],
       );
     }
+    const dark = theme === "dark";
+    const glass = dark ? DARK.card : "rgba(251, 250, 247, 0.8)";
+    const clear = "rgba(0, 0, 0, 0)";
+    const ink = dark ? DARK.text : "rgb(74, 84, 98)";
+    const on = dark
+      ? ["rgb(241, 239, 230)", "rgb(23, 32, 42)"]
+      : ["rgb(44, 107, 112)", "rgb(251, 250, 247)"];
+    const strong = dark ? DARK.text : LIGHT.text;
+    for (const [part, painted] of [
+      [".isles-panel", [glass, ink]],
+      [".isles-panel [data-rest]", [clear, ink]],
+      [".isles-panel [aria-pressed]", on],
+      [
+        ".isles-chooser ul",
+        [dark ? "rgba(14, 17, 28, 0.97)" : "rgba(252, 251, 249, 0.96)", strong],
+      ],
+      [".isles-chooser kbd", [clear, dark ? DARK.muted : LIGHT.muted]],
+      [".isles-controls[data-phone]", [glass, ink]],
+      [".isles-controls[data-phone] [aria-pressed]", on],
+      [".isles-topright button", [glass, strong]],
+    ] as const)
+      same(`${part}, ${theme}`, controls(part), painted);
     // Dark, every text on them reads over the brightest and darkest scene.
     if (theme === "dark")
       for (const text of glance.querySelectorAll(
@@ -195,6 +258,9 @@ function run() {
             );
         }
   }
+
+  same("a desk's bubble", bubble(false), [true, true]);
+  same("a silent desk's bubble", bubble(true), [false, false]);
 
   const near = roomName(320, "design-system");
   same("a name near", [near.whole, near.font], [true, "13px"]);

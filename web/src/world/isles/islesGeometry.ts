@@ -11,6 +11,7 @@ import { ISLES_PALETTE } from "./islesPalette";
 import { islesCivicArt, islesTownScenery } from "./islesCivicArt";
 import { type IslesDressing, islesDressing } from "./islesDressing";
 import { islesHouse } from "./islesHouses";
+import { islesCivicFloor, islesOfficeFloor } from "./islesFloorplan";
 import { islesOffice } from "./islesOffice";
 import { islesGhostId, islesGhostTag, withOpenings } from "./islesOpen";
 import { box, merge, part } from "./islesParts";
@@ -18,10 +19,13 @@ import { islesAnchored, withAnchors } from "./islesRoom";
 import { islandLand } from "./islesGround";
 import { islesGardenParts, islesLoungeCentre } from "./islesLounge";
 import {
+  houseSize,
   ISLES_BEACH,
+  ISLES_FLOOR,
   ISLES_GROUND,
   type IslesBeach,
   receptionSpot,
+  TOWER_DEPTH,
 } from "./islesPlaces";
 
 /**
@@ -59,6 +63,8 @@ export type IslandDress = {
    * stand between the camera and it (islesCutaway.ts).
    */
   cut?: readonly string[];
+  /** Every building's roof and upper walls are off (islesPlanView.ts). */
+  roofless?: boolean;
 };
 
 function pad(plot: IslandPlot, grey: boolean) {
@@ -92,6 +98,9 @@ const CIVIC_BUILDINGS: Record<
   warehouse: { w: 5.8, h: 1.93, d: 2.8, dz: -1.1, top: 3.25 },
 };
 
+/** Whether `key` is a civic place with a building, not a room. */
+export const isCivicBuilding = (key: string) => key in CIVIC_BUILDINGS;
+
 /**
  * A civic place's building on its plot: its size and where its floor's
  * centre stands relative to the plot (a shallower one at the back).
@@ -118,6 +127,12 @@ function plotParts(
     // The plaza is the Town centre's ground: no pad under it.
     if (plot.key !== "town-centre") out.lit.push(pad(plot, grey));
     if (plot.key === dress.open || dress.cut?.includes(plot.key)) return;
+    if (dress.roofless && plot.key !== "town-centre") {
+      const { w, d, dz } = civicBuilding(plot.key);
+      const at = { x: plot.x, z: plot.z + dz, w, d };
+      out.lit.push(...islesCivicFloor(at, grey).lit);
+      return;
+    }
     islesCivicArt(plot, out, { grey, harnesses: dress.harnesses ?? [] });
     return;
   }
@@ -126,7 +141,11 @@ function plotParts(
   if (cut && plot.kind === "tower") return;
   const building =
     plot.kind === "tower"
-      ? islesOffice(plot, look, dress.grey)
+      ? (dress.roofless ? islesOfficeFloor : islesOffice)(
+          plot,
+          look,
+          dress.grey,
+        )
       : islesHouse(plot, look, dress.grey, !cut);
   out.lit.push(...building.lit);
   out.glow.push(...building.glow);
@@ -231,12 +250,17 @@ export function islandGeometry(
     tagged(plot.key, plot, () => plotParts(plot, dress, out));
   if (island.home) {
     const cut = dress.cut ?? [];
-    tagged("town-hall", ISLES_TOWN_HALL, () =>
-      islesTownScenery(out, dress.grey, [...cut, "bus-depot"]),
-    );
-    tagged("bus-depot", ISLES_BUS_DEPOT, () =>
-      islesTownScenery(out, dress.grey, [...cut, "town-hall"]),
-    );
+    for (const [key, at, other] of [
+      ["town-hall", ISLES_TOWN_HALL, "bus-depot"],
+      ["bus-depot", ISLES_BUS_DEPOT, "town-hall"],
+    ] as const)
+      tagged(key, at, () => {
+        if (!dress.roofless)
+          return void islesTownScenery(out, dress.grey, [...cut, other]);
+        if (cut.includes(key)) return;
+        const walls = { ...at, w: at.w - 0.6, d: at.d - 0.6 };
+        out.lit.push(...islesCivicFloor(walls, dress.grey).lit);
+      });
   }
   const halos = islesHaloGeometry(out.halos);
   withAnchors(out.glow);
@@ -265,10 +289,23 @@ export function islandSignature(island: IslandLayout, dress: IslandDress) {
     dress.rooms,
     dress.open ?? null,
     dress.cut ?? [],
+    Boolean(dress.roofless),
     island.home ? (dress.harnesses ?? []) : [],
     island.plots.map((plot) => {
       const look = dress.looks.get(plot.key);
       return look ? [look.colour, look.grey, look.units.length] : null;
     }),
   ]);
+}
+
+/**
+ * Where the name of the building on `plot` stands with every roof off: at its
+ * back wall, on its floor, the plot's middle at `z`.
+ */
+export function islesLowLabel(z: number, plot: IslandPlot) {
+  const { d, dz } =
+    plot.kind === "civic"
+      ? civicBuilding(plot.key)
+      : { d: plot.kind === "tower" ? TOWER_DEPTH : houseSize(plot).d, dz: 0 };
+  return { y: ISLES_FLOOR, z: z + dz - d / 2 };
 }

@@ -30,7 +30,7 @@ export function islesTargetBox(
 
 /** The box of a rectangle that turns to the camera, its size at its middle. */
 function facingBox(stage: IslesProjected, rect: IslesRect) {
-  const at = stage.project(rect.x, rect.y, rect.z);
+  const at = stage.project(rect.x, rect.y, rect.z, true);
   if (!at.front) return null;
   const width = rect.w * at.metre;
   const height = rect.h * at.metre;

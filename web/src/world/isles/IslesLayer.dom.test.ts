@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 
 /*
  * The World view's interaction layer (IslesLayer) in a real React DOM, on a
@@ -21,6 +21,10 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         env: { ...process.env, ISLES_LAYER_DOM: "1" },
         stdout: "pipe",
         stderr: "pipe",
+        // Stopped before this test's own limit, a stall says below how far
+        // it came.
+        timeout: 20_000,
+        killSignal: "SIGKILL",
       },
     );
     const [out, err, code] = await Promise.all([
@@ -100,6 +104,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const { officeRoomKeyForSelection } = await import("../officeRoomActions");
   const { createTownLookResolver } = await import("../spatial/look");
   const { IslesLayer } = await import("./IslesLayer");
+  const { islesPlanView } = await import("./islesPlanView");
   // Loaded with the view; here it is ready before the first test.
   await import("../spatial/play/SpatialPlay");
   const { Ray, Vector3 } = await import("three");
@@ -172,6 +177,15 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         return this.ray;
       },
       open: false,
+      /** The town as a plan: every roof off, the camera straight above. */
+      roofless: false,
+      down: false,
+      setRoofless(off: boolean) {
+        this.roofless = off;
+      },
+      lookDown(on: boolean) {
+        this.down = on;
+      },
       /** The camera's pose, for what stands in front (null: none yet). */
       view: null as null | Record<string, number>,
       ghosts: [] as readonly string[],
@@ -332,6 +346,13 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       });
   }
 
+  // A view left mounted keeps its timers and its place on the Escape stack:
+  // its hover card would open over a later test and take its Escape.
+  const mounted = new Set<() => Promise<void>>();
+  afterEach(async () => {
+    for (const unmount of [...mounted]) await unmount();
+  });
+
   async function mount(
     shown: typeof fixture = fixture,
     extra: Partial<Props> = {},
@@ -343,6 +364,12 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
+    const unmount = async () => {
+      if (!mounted.delete(unmount)) return;
+      await act(async () => root.unmount());
+      host.remove();
+    };
+    mounted.add(unmount);
     const stage = fakeStage();
     const props: Props = {
       stage: stage.handle,
@@ -491,10 +518,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         });
         await settle();
       },
-      async unmount() {
-        await act(async () => root.unmount());
-        host.remove();
-      },
+      unmount,
     };
   }
 
@@ -1708,6 +1732,27 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(openPlace.get()?.key).toBe(first.roomKey);
     await view.key(document.body, "Escape");
     await view.unmount();
+  });
+
+  test("R takes the roofs off and looks straight down, V tilts the camera back alone; a stage that comes later is told", async () => {
+    islesPlanView.reset();
+    const view = await mount();
+    const { raw } = view.stage;
+    const seen = () => ({ roofless: raw.roofless, down: raw.down });
+    expect(seen()).toEqual({ roofless: false, down: false });
+    (document.activeElement as HTMLElement | null)?.blur();
+    await view.key(document.body, "r", { code: "KeyR" });
+    expect(seen()).toEqual({ roofless: true, down: true });
+    await view.key(document.body, "v", { code: "KeyV" });
+    expect(seen()).toEqual({ roofless: true, down: false });
+    await view.unmount();
+    const again = await mount();
+    expect(again.stage.raw.roofless).toBe(true);
+    expect(again.stage.raw.down).toBe(false);
+    await again.key(document.body, "r", { code: "KeyR" });
+    expect(again.stage.raw.roofless).toBe(false);
+    await again.unmount();
+    islesPlanView.reset();
   });
 
   test("N on the page as it loads goes to the agent that needs you; with the University open it leaves it first, then goes", async () => {

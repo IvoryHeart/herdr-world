@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import type { AgentDeskReads } from "../agentQuests";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
@@ -28,6 +36,7 @@ import type { WorldObject } from "../worldObject";
 import type { IslesScene } from "./islesModel";
 import { type IslesAnchor, IslesOverlay } from "./IslesOverlay";
 import { islesBeaches } from "./islesPlaces";
+import { islesPlanView } from "./islesPlanView";
 import { islesPlayPorts, islesRefOf, islesTargetKey } from "./islesPlayPorts";
 import type { IslesStageHandle } from "./islesStage";
 import type { IslesLensId } from "./islesLens";
@@ -201,6 +210,13 @@ export function IslesLayer(props: Props) {
     return () => stage.setSelectMark(null);
   }, [stage, ringed]);
   const focusedRoom = focused ? (byKey.get(focused)?.plot ?? null) : null;
+
+  /* ---------- As a plan: roofs off, from above ---------- */
+  const plan = useSyncExternalStore(islesPlanView.subscribe, islesPlanView.get);
+  useEffect(() => {
+    stage?.setRoofless(plan.roofless);
+    stage?.lookDown(plan.down);
+  }, [stage, plan]);
 
   /* ---------- Lens ---------- */
   const [lens, setLens] = useState<IslesLensId>("attention");
@@ -517,6 +533,7 @@ export function IslesLayer(props: Props) {
         closed: (roomKey) =>
           stage !== null &&
           roomKey !== openKey &&
+          !stage.roofless &&
           (!stage.open || Boolean(byKey.get(`house:${roomKey}`)?.tower)),
         open: (roomKey) => void places.open(roomKey),
       }),
@@ -684,6 +701,16 @@ export function IslesLayer(props: Props) {
         onLens={setLens}
         placeOpen={insidePlace}
         onLeavePlace={() => places.controller.stepTo(0)}
+        map={
+          <IslesMinimap
+            stage={stage}
+            drawing={minimap}
+            placeOpen={insidePlace}
+            onLeave={() => places.controller.stepTo(0)}
+            bus={bus.busOut}
+          />
+        }
+        legend={<IslesLegends view={lensMarks} lens={lens} />}
         onMove={(target) => {
           if (!target.agent) return;
           setPeek(null);
@@ -727,14 +754,6 @@ export function IslesLayer(props: Props) {
         />
         <IslesInPlaceStage controller={places.controller} stage={stage} />
         <IslesInPlaceChrome controller={places.controller} />
-        <IslesMinimap
-          stage={stage}
-          drawing={minimap}
-          placeOpen={openKey !== null}
-          bus={bus.busOut}
-        >
-          <IslesLegends view={lensMarks} lens={lens} />
-        </IslesMinimap>
         {/* Under the selection's own layer: Escape lets go of it first. */}
         {levels.layers}
         <Suspense fallback={null}>

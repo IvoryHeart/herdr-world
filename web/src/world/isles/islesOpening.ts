@@ -47,11 +47,12 @@ export function islesOpeningPose(
   width: number,
   height: number,
   band: IslesFrameBand | null,
+  angle?: Parameters<typeof islesFitInBand>[5],
 ): IslesCameraPose | null {
   const [island, ...others] = layout.islands;
   const box = island && !others.length ? roomsBox(island) : null;
   if (!box) return null;
-  const pose = islesFitInBand(box, width, height, band);
+  const pose = islesFitInBand(box, width, height, band, [], angle);
   return {
     ...pose,
     // More rooms than fit at a readable size: start over their middle.

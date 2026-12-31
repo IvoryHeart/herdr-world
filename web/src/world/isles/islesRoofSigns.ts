@@ -58,11 +58,12 @@ export type IslesRoomLight = {
   mark: "blocked" | "ask";
   /** The agents that need you there, blocked first. */
   agents: string[];
-  /** Where the light stands, in world metres, and the room's back wall. */
+  /** Where the light stands, in world metres, the room's back wall and that wall's right end. */
   x: number;
   y: number;
   z: number;
   back: number;
+  end: number;
   /** Close up its roof lifts; an office's stays on. */
   lifts: boolean;
 };
@@ -204,14 +205,29 @@ export function islesRoomLights(input: {
       z: island.z + plot.z,
       lifts: plot.kind === "house",
       back: island.z + plot.z - islesRoomSize(plot).d / 2,
+      end: island.x + plot.x + islesRoomSize(plot).w / 2,
     });
   }
   return lights;
 }
 
-/** Which of a sign's faces a camera at (x, z) reads: the side it stands on. */
-export const islesRoofSide = (sign: IslesRoofSign, camera: { z: number }) =>
-  camera.z >= (shownAt(sign.faces[0]).z + shownAt(sign.faces[1]).z) / 2 ? 0 : 1;
+/** Where a camera reads the roofs from. */
+export type IslesRoofReader = {
+  z: number;
+  /** Its turn, while it looks straight down; null at the usual angle. */
+  down: number | null;
+};
+
+/**
+ * Which of a sign's faces a camera reads: the side it stands on. Straight
+ * down it stands over some rooms and past others, so there it is the side
+ * that is at the foot of the screen, where a name reads upright.
+ */
+export function islesRoofSide(sign: IslesRoofSign, camera: IslesRoofReader) {
+  if (camera.down !== null) return Math.cos(camera.down) >= 0 ? 0 : 1;
+  const [front, back] = sign.faces;
+  return camera.z >= (shownAt(front).z + shownAt(back).z) / 2 ? 0 : 1;
+}
 
 /**
  * `text` on at most two lines of `width`, broken at words, its end cut with

@@ -68,6 +68,7 @@ export function useIslesAim({
       islesShapePick(targets, buildings, stage.rayAt(x, y), {
         ghosts: ghosts.current,
         open: stage.open,
+        roofless: stage.roofless,
       }) ??
       islesPick(
         targets,
@@ -90,6 +91,7 @@ export function useIslesAim({
       buildings: latest.current.buildings,
       ghosts: ghosts.current,
       open: stage.open,
+      roofless: stage.roofless,
     };
   const pickRef = useRef(pickAt);
   pickRef.current = pickAt;
@@ -158,7 +160,8 @@ export function useIslesAim({
   useEffect(() => {
     if (!stage) return;
     const judge = () => {
-      const pose = stage.view;
+      // With every roof off no building stands before another.
+      const pose = stage.roofless ? null : stage.view;
       const near = stage.open;
       // The flight back starts with the close, or within the same update.
       if (closing.leaving === "back" && !stage.flying) closing.leaving = null;
@@ -215,7 +218,7 @@ export function useIslesAim({
    * its floors or facade.
    */
   const behindOpen = (target: IslesTarget) => {
-    if (!stage || placeOpen) return false;
+    if (!stage || placeOpen || stage.roofless) return false;
     // A building gone before the room in focus takes its labels with it.
     const own = islesBuildingOf(target) ?? target.plot;
     if (own && gone.current.has(own)) return true;

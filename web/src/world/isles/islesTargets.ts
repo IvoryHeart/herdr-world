@@ -28,6 +28,7 @@ import {
   type IslandLayout,
 } from "../spatial/islands";
 import type { PlacedFigure } from "./islesActors";
+import { islesLowLabel } from "./islesGeometry";
 import type { IslesHarbour } from "./islesHarbour";
 import { type IslesYard, ISLES_YARD_TOP, islesTruckWords } from "./islesYard";
 import { type RoomMarks, roomMarksShown } from "../spatial/roomMarks";
@@ -50,7 +51,6 @@ import {
   type IslesBeach,
   ISLES_DESK_HALF,
   receptionSpot,
-  islesOfficePlan,
   TOWER_DEPTH,
   towerHeight,
 } from "./islesPlaces";
@@ -81,6 +81,9 @@ export type IslesShape = {
   z1: number;
   /** The spot it belongs to: it moves as that does (spatial/play/shownAt.ts). */
   at?: { x: number; z: number };
+  /** How much smaller it is drawn in a closed office (islesShapes.ts), about `at` on this floor. */
+  size?: number;
+  floor?: number;
 };
 
 /**
@@ -93,10 +96,13 @@ function bodyShape(
   desk: boolean,
   /** Its own stretch of a desk it shares (islesActors.ts `span`). */
   span?: { x0: number; x1: number },
+  /** How much smaller it is drawn in a closed office (islesPlaces.ts `deskSpot`). */
+  size?: number,
 ): IslesShape {
   const half = desk ? ISLES_DESK_HALF : 0.3;
   return {
     at: { x: at.x, z: at.z },
+    ...(size ? { size, floor: at.y } : {}),
     x0: span?.x0 ?? at.x - half,
     y0: at.y,
     // Seated: its desk's back edge 0.56 m behind the chair, its chair's
@@ -145,6 +151,8 @@ export type IslesTarget = {
   x: number;
   y: number;
   z: number;
+  /** A building's: where its label stands with every roof off, at its back wall. */
+  low?: { y: number; z: number };
   /** How much room it needs around it when the camera flies to it. */
   radius: number;
   /**
@@ -429,6 +437,11 @@ export function islesTargets(input: {
             x: island.x + plot.x,
             y: HOUSE_HEIGHT + 2.4,
             z: island.z + plot.z,
+            ...(plot.key === "town-centre"
+              ? {}
+              : {
+                  low: islesLowLabel(island.z + plot.z, plot),
+                }),
             radius: 6,
             priority: PRIORITY.place,
             plot: plot.key,
@@ -446,6 +459,10 @@ export function islesTargets(input: {
         x: island.x + ISLES_BUS_DEPOT.x,
         y: HOUSE_HEIGHT + 2.4,
         z: island.z + ISLES_BUS_DEPOT.z,
+        low: {
+          y: ISLES_FLOOR,
+          z: island.z + ISLES_BUS_DEPOT.z - ISLES_BUS_DEPOT.d / 2 + 0.3,
+        },
         radius: 5,
         priority: PRIORITY.place,
       });
@@ -579,6 +596,7 @@ export function islesTargets(input: {
             ? plot.floors * TOWER_STOREY + 1.2
             : HOUSE_HEIGHT + 1.3),
         z: island.z + plot.z,
+        low: islesLowLabel(island.z + plot.z, plot),
         radius: 4,
         priority: PRIORITY.house,
         plot: plot.key,
@@ -643,6 +661,8 @@ export function islesTargets(input: {
         const shape = bodyShape(
           { x: island.x + spot.x, y: spot.y, z: island.z + spot.z },
           true,
+          undefined,
+          head.size,
         );
         islands.push({
           key: `desk:${desk.key}`,
@@ -653,15 +673,7 @@ export function islesTargets(input: {
           // At the desk, before its chair, as an agent's name plate.
           x: island.x + spot.x,
           y: spot.y + 0.15,
-          // An office opened stretches its floor out: told at its plan's scale.
-          z:
-            island.z +
-            spot.z +
-            Math.sin(spot.face) *
-              0.39 *
-              (plot.kind === "tower"
-                ? TOWER_DEPTH / islesOfficePlan(plot).d
-                : 1),
+          z: island.z + spot.z + Math.sin(spot.face) * 0.39 * (head.size ?? 1),
           radius: 3,
           priority: PRIORITY.desk,
           plot: plot.key,
@@ -691,7 +703,7 @@ export function islesTargets(input: {
             : "right"
           : undefined;
       const sits = figure.agent.place.kind === "desk";
-      const shape = bodyShape(figure.spot, sits, figure.span);
+      const shape = bodyShape(figure.spot, sits, figure.span, figure.size);
       islands.push({
         key: `agent:${figure.agent.key}`,
         kind: "agent",

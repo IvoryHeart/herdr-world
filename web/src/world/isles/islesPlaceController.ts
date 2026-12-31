@@ -202,17 +202,14 @@ export class IslesInPlaceController implements InPlaceDriver {
     this.places.set(place.key, place);
     if (before === place) return;
     if (this.state.shown?.key === place.key) this.state.refresh();
-    if (
-      this.state.shown?.key === place.key ||
-      this.campuses.some((one) => one.key === place.key)
-    )
-      this.draw();
+    if (this.state.shown?.key === place.key || "campus" in place) this.draw();
     if (this.state.open?.place.key === place.key) this.settle();
     this.take();
   }
 
   forget(key: string) {
     this.places.delete(key);
+    this.draw();
     if (this.state.open?.place.key === key) this.stepTo(0);
   }
 
@@ -329,6 +326,13 @@ export class IslesInPlaceController implements InPlaceDriver {
     });
   }
 
+  /** Every place that opens as a campus, open or shut. */
+  private known() {
+    return [...this.places.values()].flatMap((place) =>
+      "campus" in place ? [place.campus] : [],
+    );
+  }
+
   private room() {
     const rooms = this.rooms();
     this.handle?.makeRoom(
@@ -344,7 +348,10 @@ export class IslesInPlaceController implements InPlaceDriver {
     if (!this.handle) return;
     this.drawn = place !== null || this.campuses.length > 0;
     this.handle.setPlace(place && "drawing" in place ? place.drawing : null);
-    this.handle.setCampuses(this.rooms().map(({ drawing }) => drawing));
+    this.handle.setCampuses(
+      this.rooms().map(({ drawing }) => drawing),
+      this.known(),
+    );
     this.room();
   }
 
