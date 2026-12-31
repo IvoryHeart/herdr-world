@@ -1095,3 +1095,39 @@ describe("answer stdout acknowledgements", () => {
     expect(legacy).toEqual(["ask get"]);
   });
 });
+
+test("app reads and qualified desk move grammar", () => {
+  expect(
+    parseWorldArgs("ls", ["--after", "7", "--wait-ms", "1000", "--json"]),
+  ).toMatchObject({
+    command: "ls",
+    params: { after: 7, wait_ms: 1000 },
+    json: true,
+  });
+  expect(() => parseWorldArgs("ls", ["--wait-ms", "1000"])).toThrow("--after");
+  for (const kind of ["agent", "pane"]) {
+    expect(
+      parseWorldArgs(kind, [
+        "move",
+        "box#2/pane:p1",
+        "recipes",
+        "--allow-close-room",
+        "--json",
+      ]),
+    ).toMatchObject({
+      command: `${kind} move`,
+      params: {
+        target: "box#2/pane:p1",
+        destination: "recipes",
+        allow_close_room: true,
+      },
+      json: true,
+    });
+    expect(() => parseWorldArgs(kind, ["move", "p1"])).toThrow("destination");
+  }
+  expect(parseWorldArgs("board", ["show", "--json"])).toMatchObject({
+    command: "board show",
+    params: {},
+    json: true,
+  });
+});

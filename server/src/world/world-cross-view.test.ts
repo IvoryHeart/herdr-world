@@ -1,3 +1,5 @@
+import { publishedDeskLeaves } from "../../../web/src/world/deskPublished";
+import { worldLs } from "./world-cli-ls";
 import { readRuntimeSnapshot } from "../adapters/runtime-ports";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -5169,6 +5171,16 @@ test("status: a finished, unreviewed herdr-core agent is done in every view, cou
     for (const [view, statuses] of Object.entries(seen))
       expect([view, statuses]).toEqual([view, want]);
   };
+  /** The core agent's published Desk column, as every Desk shows it. */
+  const coreDesk = () => {
+    const object = readWorldObject(replica.get().connections);
+    const lanes = publishedDeskLeaves(object.leaves, object.deskColumns);
+    return Object.entries(lanes).flatMap(([column, leaves]) =>
+      leaves
+        .filter((leaf) => leaf.connectionId === "core")
+        .map((leaf) => ({ column, reviewed: leaf.desk.reviewed })),
+    );
+  };
   /** The core host's status counts: published, World's object, its room. */
   const coreCounts = async () => {
     const reply = (await world.reply()) as {
@@ -5208,6 +5220,7 @@ test("status: a finished, unreviewed herdr-core agent is done in every view, cou
     "core/w1:p1": "done",
     "box/w1:p1": "working",
   });
+  expect(coreDesk()).toEqual([{ column: "review", reviewed: false }]);
   const done = { working: 0, idle: 0, blocked: 0, done: 1, unknown: 0 };
   expect(await coreCounts()).toEqual({
     published: done,
@@ -5229,6 +5242,8 @@ test("status: a finished, unreviewed herdr-core agent is done in every view, cou
     "core/w1:p1": "idle",
     "box/w1:p1": "working",
   });
+  // Desk keeps no stop of its own for a herdr-core agent, so it goes quiet.
+  expect(coreDesk()).toEqual([{ column: "quiet", reviewed: false }]);
   const idle = { working: 0, idle: 1, blocked: 0, done: 0, unknown: 0 };
   expect(await coreCounts()).toEqual({
     published: idle,
@@ -8447,4 +8462,99 @@ test("usage ping: every browser asks alike, a choice through World reaches all, 
     "Usage ping on",
   ]);
   await ping.close();
+});
+
+test("app publication: Desk columns survive the browser replica and match ls without private text", async () => {
+  const source = service({
+    ...sharedSocket,
+    statuses: {
+      "tui-default": "blocked",
+      "tui-profile": "done",
+      second: "working",
+      remote: "idle",
+    },
+  });
+  const replicas = [browser(source.reply), browser(source.reply)];
+  await Promise.all(replicas.map((replica) => replica.refresh()));
+  const snapshot = await source.snapshots.snapshot();
+  const listed = JSON.parse(await source.cli(["ls", "--json"])).result;
+  expect(listed.contract_version).toBe(1);
+  const columns = snapshot.connections.flatMap((c) => c.desk_columns ?? []);
+  expect(listed.desk_columns).toEqual(columns);
+  expect(new Set(columns.map((entry) => entry.column))).toEqual(
+    new Set(["needs", "review", "working", "quiet"]),
+  );
+  for (const replica of replicas) {
+    const world = readWorldObject(replica.get().connections);
+    const web = publishedDeskLeaves(world.leaves, world.deskColumns);
+    for (const [column, leaves] of Object.entries(web))
+      expect(leaves.map((leaf) => leaf.desk)).toEqual(
+        columns.filter((row) => row.column === column),
+      );
+  }
+  const privateText = "PRIVATE-TEXT-SENTINEL";
+  for (const connection of snapshot.connections)
+    for (const pane of connection.snapshot?.panes ?? [])
+      Object.assign(pane, {
+        request: privateText,
+        report: privateText,
+        question: privateText,
+        lines: [privateText],
+        desk_receipt: {
+          ask: privateText,
+          report: privateText,
+          started_at: null,
+          ended_at: null,
+        },
+      });
+  expect(JSON.stringify(worldLs(snapshot))).not.toContain(privateText);
+  const pane = listed.connections.flatMap(
+    (c: { workspaces: { tabs: { panes: unknown[] }[] }[] }) =>
+      c.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes)),
+  )[0];
+  expect(pane.actions).toEqual([
+    { id: "open-terminal", label: "Open terminal", why: null },
+    { id: "move-desk", label: "Move desk", why: null },
+  ]);
+});
+
+test("Board show reads the published complete document and zones without native effects", async () => {
+  const source = service();
+  await source.board.patch([
+    {
+      op: "note.put",
+      note: {
+        id: "note",
+        text: "Synthetic note",
+        color: "yellow",
+        x: 10,
+        y: 20,
+      },
+    },
+    {
+      op: "shape.put",
+      shape: {
+        id: "drawing",
+        kind: "rect",
+        color: "ink",
+        x: 5,
+        y: 6,
+        w: 100,
+        h: 50,
+      },
+    },
+  ]);
+  source.world.publishWorld();
+  const result = JSON.parse(
+    await source.cli(["board", "show", "--json"]),
+  ).result;
+  expect(result).toMatchObject({
+    revision: source.board.get().revision,
+    notes: [{ id: "note", text: "Synthetic note", x: 10, y: 20 }],
+    shapes: [{ id: "drawing", kind: "rect" }],
+  });
+  expect(result.layout).toEqual(source.board.get().layout);
+  expect(result.strings).toEqual(source.board.get().strings);
+  expect(result.zones.hosts.length).toBeGreaterThan(0);
+  expect(source.writes).toHaveLength(0);
 });

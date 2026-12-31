@@ -419,6 +419,8 @@ test("composed World publication: real Bridge/store and second socket over two r
     ]);
     expect(alpha.screens).toBe(1);
     expect(alpha.turns).toBe(1);
+    // Host observations publish timing metadata, never full Desk receipts.
+    expect(alpha.turnMetadata).toBeGreaterThan(0);
     expect(storeFrame).toEqual(screenFrame);
     expect(turnFrame.trigger).toBe("stop-a");
     await browser.command("call", {

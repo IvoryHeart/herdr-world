@@ -1,6 +1,6 @@
 {
   "limits": {
-    "quint/run.ts": 1361,
+    "quint/run.ts": 1360,
     "server/src/assistant/actions.ts": 1002,
     "server/src/assistant/context.ts": 1142,
     "server/src/assistant/pi-driver.ts": 1270,
@@ -19,10 +19,10 @@
     "web/src/components/FileExplorerDialog.tsx": 2453,
     "web/src/components/FilePreviewContent.tsx": 1147,
     "web/src/components/TerminalComposer.tsx": 1066,
-    "web/src/components/WorkspaceInspectorHost.tsx": 1205,
+    "web/src/components/WorkspaceInspectorHost.tsx": 1203,
     "web/src/store.ts": 2864,
     "web/src/styles/layout/app.css": 1075,
-    "web/src/world/DeskView.tsx": 1125,
+    "web/src/world/DeskView.tsx": 1051,
     "web/src/world/board/board.css": 1173,
     "web/src/world/town/town.css": 1159,
     "web/src/world/useWorldInspectorController.ts": 1028

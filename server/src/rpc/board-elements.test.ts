@@ -122,7 +122,24 @@ const doc = {
 
 test("browser RPC and CLI share committed rows, conflict responses and notifications", async () => {
   const f = await fixture();
-  expect((await f.call("types")).types).toHaveLength(11);
+  expect(
+    (await f.call("types")).types.map((type: { kind: string }) => type.kind),
+  ).toEqual([
+    "host",
+    "workspace",
+    "tab",
+    "pane",
+    "note",
+    "string",
+    "work",
+    "memory",
+    "log",
+    "document",
+    "link",
+    "agent",
+    "drawing",
+    "zone",
+  ]);
   const pending = f.call("put", { element: doc });
   expect(f.events).toEqual([]);
   expect(f.storage.board().get().elements).toBeUndefined();
@@ -269,11 +286,11 @@ test("CLI ls selectors support successful project reads for every file-backed ki
     return JSON.parse(output[0]!);
   };
   const listed = await run("ls", []);
-  expect(listed.result).toMatchObject([
+  expect(listed.result.connections).toMatchObject([
     { connection_id: "studio", generation: 7, current: true },
     { connection_id: "archive", generation: 11, current: false },
   ]);
-  const connection = listed.result.find(
+  const connection = listed.result.connections.find(
     (row: { current: boolean }) => row.current,
   );
   const workspace = connection.workspaces[0];

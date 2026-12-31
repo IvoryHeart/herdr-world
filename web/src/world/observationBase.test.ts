@@ -274,3 +274,30 @@ test("a newer reply that changes only the host catalogue is adopted with its rev
   expect(store.get().hosts).toMatchObject(hosts("After"));
   expect(store.get().revision).toBe(2);
 });
+
+test("column changes arrive beside an unchanged topology token and retain the peer", async () => {
+  const { store, raw } = observationFixture(1);
+  raw.connections[0]!.desk_columns = [
+    {
+      connection_id: "alpha",
+      connection_generation: 1,
+      pane_id: "p-0",
+      terminal_id: "term-0",
+      column: "review",
+      reviewed: false,
+      order: 0,
+      since: 1,
+      handoff_id: "stop",
+    },
+  ];
+  await store.refresh();
+  const held = store.get().connections;
+  raw.connections[0]!.desk_columns[0]!.reviewed = true;
+  raw.revision++;
+  await store.refresh();
+  const next = store.get().connections;
+  expect(next[0]!.snapshot).toBe(held[0]!.snapshot);
+  expect(next[0]!.deskColumns?.["p-0"]).toMatchObject({ reviewed: true });
+  expect(next[0]).not.toBe(held[0]);
+  expect(next[1]).toBe(held[1]);
+});

@@ -15,6 +15,7 @@ export async function readDeskWatch(
   kind: DeskReadKind,
   target: DeskReadTarget,
   isCurrent: () => boolean,
+  metadataOnly = false,
 ): Promise<DeskReadResult> {
   const pane = async () => {
     if (!isCurrent()) return null;
@@ -64,6 +65,7 @@ export async function readDeskWatch(
             workspace_id: before.workspace_id,
             tab_id: before.tab_id,
             agent: before.agent,
+            ...(metadataOnly ? { metadata_only: true } : {}),
             ...(target.session
               ? { agent_session_fingerprint: target.session }
               : {}),

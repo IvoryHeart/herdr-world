@@ -236,3 +236,54 @@ test("other runtimes are read with their four lists", async () => {
     "workspace.list",
   ]);
 });
+
+test("receipt timestamps refresh on a new source read even when native status is unchanged", async () => {
+  const session = {
+    source: "runtime",
+    agent: "synthetic",
+    kind: "id",
+    value: "example",
+  };
+  const pane = {
+    pane_id: "p",
+    terminal_id: "terminal",
+    workspace_id: "w",
+    tab_id: "t",
+    agent: "synthetic",
+    agent_session: session,
+  };
+  let ended = "2026-01-01T00:00:00Z";
+  const connection = {
+    ...tuiHost(async (method) => {
+      if (method === "workspace.list")
+        return { workspaces: [{ workspace_id: "w" }] };
+      if (method === "tab.list")
+        return { tabs: [{ tab_id: "t", workspace_id: "w" }] };
+      if (method === "pane.list") return { panes: [pane] };
+      if (method === "agent.list") return { agents: [] };
+      if (method === "pane.get") return { pane };
+      throw new Error(`unexpected ${method}`);
+    }),
+    agentSessions: {
+      readTurn: async (params: Record<string, unknown>) => {
+        expect(params.metadata_only).toBe(true);
+        return {
+          turn: {
+            started_at: null,
+            ended_at: ended,
+            ask: "PRIVATE-RECEIPT-TEXT",
+            report: "PRIVATE-RECEIPT-TEXT",
+          },
+        };
+      },
+    },
+  } as unknown as LegacyConnectionRuntime;
+  const reader = hostReader({ tui: () => true, activity: activity() });
+  const first = await reader(lease(connection), null);
+  ended = "2026-01-01T00:01:00Z";
+  const next = await reader(lease(connection), first);
+  expect(
+    (next[2] as { panes: { desk_receipt: unknown }[] }).panes[0]!.desk_receipt,
+  ).toEqual({ started_at: null, ended_at: ended });
+  expect(JSON.stringify(next[2])).not.toContain("PRIVATE-RECEIPT-TEXT");
+});

@@ -33,7 +33,11 @@ import {
 } from "./session-history";
 import { taskSummarySessionFingerprint } from "../herdr/task-summary";
 import { isRecord } from "./session-utils";
-import { FULL_REPORT_CHARS, latestTurnReceipt } from "./turn-receipt";
+import {
+  FULL_REPORT_CHARS,
+  latestTurnReceipt,
+  latestTurnTiming,
+} from "./turn-receipt";
 
 const MAX_MESSAGES_PER_AGENT = 200;
 
@@ -264,6 +268,13 @@ export function createAgentSessionHandlers(args: {
       }
       if (expected !== null && !reportedSession) return changed;
       const projection = await cache.get(resolved);
+      if (params.metadata_only === true) {
+        if (!(await sessionIsCurrent())) return changed;
+        return {
+          turn: latestTurnTiming(projection.trajectory),
+          agent_session_fingerprint: expected,
+        };
+      }
       const turn = latestTurnReceipt(
         projection.file,
         projection.trajectory,

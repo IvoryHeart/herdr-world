@@ -1,3 +1,6 @@
+import { systemScheduler, type Scheduler } from "./clock";
+import { DESK_IDLE_WINDOW_MS } from "../../../shared/deskState";
+import { publishDeskColumns } from "../../../shared/deskPublication";
 import type { WorldShare } from "../../../shared/worldShares";
 import {
   NETWORK_ACCESS_SETTING_KEY,
@@ -44,13 +47,10 @@ import type {
   LedgerStore,
 } from "../world/world-ledger";
 import type { AgentsPort } from "../storage/agent-store";
-import {
-  needsYou,
-  type NeedsYouAsk,
-  type NeedsYouConnection,
-} from "../../../shared/needsYou";
+import { needsYou, type NeedsYouAsk } from "../../../shared/needsYou";
 import {
   waitingSinceOf,
+  withFinishedStatuses,
   worldFinished,
   type FinishSeen,
 } from "../../../shared/worldFinished";
@@ -63,13 +63,18 @@ import { createWorldColours } from "./world-colours";
 import { createWorldMoves, type WorldMovePorts } from "./world-moves";
 import { createWorldOrder } from "./world-order";
 import { createCommandHistory, recordOf } from "./world-command-history";
+import {
+  recordRuntimeRename,
+  recordSettingCommand,
+  type RuntimeRename,
+} from "./world-setting-history";
+import { apartmentSectionCounts, NO_COUNTS } from "./apartment-section-counts";
 import { randomUUID } from "node:crypto";
 import type { BoardStorePort } from "../world/board-store";
 import { observationWrites } from "../world/observation-writes";
 import type { createAgentRecords } from "../world/agent-records";
 import {
   createSettingCommands,
-  settingCommandSummary,
   settingValue,
   type SettingCommandInput,
   type SettingCommandRecord,
@@ -89,7 +94,6 @@ import {
 import { tabCardKey, hostColorKey } from "../../../shared/terminalColor";
 import {
   placeSectionsOf,
-  type TownSectionCounts,
   universitySections,
 } from "../../../shared/townSections";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
@@ -267,20 +271,6 @@ export function composeWorldPublication(
   const profiles = deps.profiles;
   const asks = deps.asks;
   const finishes = deps.finishes;
-  /** The newest finished set and the connections it was derived from. */
-  let finishedFrom: {
-    connections: readonly NeedsYouConnection[];
-    key: string;
-  } | null = null;
-  const finishedOf = (connections: readonly NeedsYouConnection[]) => {
-    const finished = worldFinished(
-      connections,
-      finishes!.records(),
-      finishes!.seen,
-      deps.now(),
-    );
-    return { finished, key: JSON.stringify(finished) };
-  };
   const boardAppearance =
     deps.boardAppearance ?? (() => boardAppearanceOf(deps.board().get()));
   const boardRelations =
@@ -330,6 +320,24 @@ export function composeWorldPublication(
       ping.onChange(publishWorld);
     }
     return ping.status().catch(() => null);
+  };
+  let deskExpiry:
+    | { at: number; timer: ReturnType<Scheduler["schedule"]> }
+    | undefined;
+  const expireDeskAt = (at: number | undefined) => {
+    if (deskExpiry?.at === at) return;
+    deskExpiry?.timer.cancel();
+    deskExpiry = undefined;
+    if (at === undefined) return;
+    const timer = (deps.scheduler ?? systemScheduler).schedule(
+      () => {
+        deskExpiry = undefined;
+        publishWorld();
+      },
+      Math.max(0, at - deps.now()),
+    );
+    timer.unref?.();
+    deskExpiry = { at, timer };
   };
   deps.snapshots.publishWith({
     values: async () => {
@@ -381,6 +389,17 @@ export function composeWorldPublication(
       }
       return {
         file_reach,
+        board: (() => {
+          const document = deps.board().get();
+          return {
+            revision: document.revision,
+            layout: document.layout,
+            notes: document.notes,
+            strings: document.strings,
+            shapes: document.shapes ?? [],
+            elements: document.elements ?? [],
+          };
+        })(),
         ui_settings: await uiSettings("bridge.ui_settings.get", {}),
         commands: worldCommands.published(),
         // Files agents shared (#1837): Chat, Desk and Board read only these.
@@ -454,7 +473,42 @@ export function composeWorldPublication(
               })),
             ) ?? null)
           : null;
+      const at = deps.now();
+      const expiries = [
+        ...(finishes?.records() ?? []).flatMap((r) =>
+          r.stopped_at === null ? [] : [r.stopped_at + DESK_IDLE_WINDOW_MS + 1],
+        ),
+        ...connections.flatMap((c) =>
+          (c.snapshot?.panes ?? []).flatMap((p) => {
+            const end = Date.parse(
+              (p.desk_receipt as { ended_at?: string } | undefined)?.ended_at ??
+                "",
+            );
+            return Number.isFinite(end) ? [end + DESK_IDLE_WINDOW_MS + 1] : [];
+          }),
+        ),
+      ].filter((expiry) => expiry > at);
+      expireDeskAt(expiries.length ? Math.min(...expiries) : undefined);
+      // The finished agents not yet reviewed, from Desk's records and the
+      // turn ends the service saw (shared/worldFinished.ts).
+      const finished = finishes
+        ? worldFinished(
+            connections,
+            finishes.records(),
+            finishes.seen,
+            deps.now(),
+          )
+        : undefined;
+      // Desk routes a finished agent by the status the reply gives its row.
+      const desk_columns = publishDeskColumns(
+        withFinishedStatuses(connections, finished),
+        finishes?.records() ?? [],
+        asks ? needsYou(asks(), connections, askSessionFingerprint) : undefined,
+        publishedPins(connections, deps.deskPins(), anchors),
+        deps.now(),
+      );
       return {
+        desk_columns,
         ...(grouping ? { host_grouping: grouping } : {}),
         // Who needs you, from the questions and the connections this
         // reply carries (shared/needsYou.ts).
@@ -468,15 +522,7 @@ export function composeWorldPublication(
               ),
             }
           : {}),
-        // The finished agents not yet reviewed, from Desk's records and the
-        // turn ends the service saw (shared/worldFinished.ts).
-        ...(finishes
-          ? (() => {
-              const { finished, key } = finishedOf(connections);
-              finishedFrom = { connections, key };
-              return { finished };
-            })()
-          : {}),
+        ...(finished ? { finished } : {}),
         // One pin per tab and room (shared/worldPins.ts).
         pins: (newest = {
           pins: publishedPins(connections, deps.deskPins(), anchors),
@@ -652,14 +698,16 @@ export function composeWorldPublication(
   return {
     uiSettings,
     publishWorld,
+    stop() {
+      deskExpiry?.timer.cancel();
+      deskExpiry = undefined;
+    },
     /**
      * Desk's records changed (a review mark, a stop): World republishes when
      * the finished set it published changes with them.
      */
     deskChanged() {
-      if (!finishes || !finishedFrom) return;
-      if (finishedOf(finishedFrom.connections).key !== finishedFrom.key)
-        publishWorld();
+      publishWorld();
     },
     worldCommands,
     /** A CLI caller's colour, status or look, through World's commands. */
@@ -692,63 +740,6 @@ export function composeWorldPublication(
   };
 }
 
-type RuntimeRename = {
-  agent: string;
-  from: string;
-  to: string;
-  connectionId: string;
-  runtime: string;
-};
-
-async function recordRuntimeRename(
-  ledger: LedgerStore,
-  change: RuntimeRename,
-  at: number,
-) {
-  const id = await ledger.nextId("c");
-  await ledger.update((document) => {
-    document.changes.push({
-      id,
-      at,
-      actor: {
-        label: change.runtime === "herdr-core" ? "herdr-core" : "Herdr",
-        verified: false,
-        connection_id: change.connectionId,
-      },
-      command: "agent rename",
-      summary: `Renamed agent “${change.from}” to “${change.to}” in ${change.runtime === "herdr-core" ? "herdr-core" : "Herdr"}`,
-      undo: null,
-    });
-  });
-}
-
-/**
- * A setting command's one record in the ledger's change history, created
- * when it is accepted and replaced in place by its outcome.
- */
-async function recordSettingCommand(
-  ledger: LedgerStore,
-  record: SettingCommandRecord,
-  actor?: CliActor,
-) {
-  const existing = recordOf(ledger.get().changes, record.id);
-  const id = existing?.id ?? (await ledger.nextId("c"));
-  await ledger.update((document) => {
-    const change: LedgerChange = {
-      id,
-      at: existing?.at ?? record.at,
-      actor: existing?.actor ?? actor ?? { label: "World", verified: false },
-      command: "setting change",
-      summary: settingCommandSummary(record),
-      undo: null,
-      world_command: record,
-    };
-    const index = document.changes.findIndex((each) => each.id === id);
-    if (index >= 0) document.changes[index] = change;
-    else document.changes.push(change);
-  });
-}
-
 /**
  * World commands composed over the service: the entity's own connection and
  * generation for sending, the snapshot service's epoch fence for settling,
@@ -757,6 +748,7 @@ async function recordSettingCommand(
  */
 export function composeWorldCommands(deps: {
   now(): number;
+  scheduler?: Scheduler;
   connectionManager: ConnectionManager<LegacyConnectionRuntime>;
   core: () => CoreRpcServices | undefined;
   snapshots: ObservedSnapshots;
@@ -811,6 +803,7 @@ export function composeWorldCommands(deps: {
   const own = (entity: WorldCommandEntity, field: AppearanceField) =>
     field === "interest" ? interest.own(entity) : colours.own(entity, field);
   const moves = createWorldMoves({
+    core: deps.core,
     connectionManager: deps.connectionManager,
     snapshots: deps.snapshots,
     ...(deps.moves ? { moves: deps.moves } : {}),
@@ -940,59 +933,3 @@ const RENAMED = new Set(["host", "room", "tab", "agent", "pane"]);
 const isRenameCommand = (
   command: LedgerChange["world_command"],
 ): command is PublishedCommand => !!command && RENAMED.has(command.entity.kind);
-
-const NO_COUNTS: TownSectionCounts = new Map();
-
-/**
- * The Apartments' count per host for its section, under the connection the
- * host's residents are read through.
- */
-function apartmentSectionCounts(
-  grouping: {
-    hosts: readonly {
-      key: string;
-      members: readonly { connection_id: string }[];
-    }[];
-  },
-  connections: readonly {
-    connection_id: string;
-    stale?: boolean;
-    generation?: number;
-  }[],
-  perHost: {
-    at: number;
-    counts: Record<string, WorldApartmentCounts>;
-    names?: Record<string, string[]>;
-  } | null,
-): TownSectionCounts {
-  const counts = new Map<
-    string,
-    {
-      generation: number | null;
-      as_of: number | null;
-      count: number;
-      names?: string[];
-    }
-  >();
-  if (!perHost) return counts;
-  const current = new Map(
-    connections.map((each) => [each.connection_id, each]),
-  );
-  for (const host of grouping.hosts) {
-    const counted = perHost.counts[host.key];
-    if (!counted) continue;
-    const ids = host.members.map((member) => member.connection_id);
-    const id =
-      ids.find((each) => current.has(each) && !current.get(each)?.stale) ??
-      ids[0];
-    if (id === undefined) continue;
-    counts.set(id, {
-      generation: current.get(id)?.generation ?? null,
-      // Read while the first census still reads a long history.
-      as_of: counted.reading ? null : perHost.at,
-      count: counted.total,
-      ...(perHost.names?.[host.key] ? { names: perHost.names[host.key] } : {}),
-    });
-  }
-  return counts;
-}

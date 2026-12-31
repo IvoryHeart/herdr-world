@@ -89,3 +89,32 @@
     the counts on phones. Cached, unavailable or replaced agents explain why they
     cannot open. Leaving Desk or starting another opening cancels a pending
     reveal permanently; supersession keeps current agents available to retry.
+
+
+## Desktop app publication (#1993)
+
+The active [app-view-publication change](../../../changes/app-view-publication/proposal.md)
+adds kind-first desk moves and held reads. `agent move TARGET DESTINATION` and
+`pane move TARGET DESTINATION` retain the desk's connection and generation;
+`--allow-close-room` confirms a last-desk move, `--expected-room` retains its source.
+Use `ls --after REVISION --wait-ms 30000 --json` for one completed response on a
+change or an explicit unchanged timeout. `board show --json` reads the saved
+layout/folds, notes, strings, drawings, elements and zones. New fields retain
+contract version 1; removals or semantic changes increment it. These reads expose
+no requests, reports, questions or terminal lines and afford only terminal opening
+and desk movement to app consumers.
+
+Code: `server/src/world/world-cli-move.ts`, `server/src/world/revision-wait.ts`,
+`server/src/world/world-cli-ls.ts`, `shared/deskColumns.ts`,
+`shared/deskPublication.ts`, `shared/elements/index.ts`,
+`shared/elements/actions.ts`, `server/src/world/host-read.ts`,
+`server/src/service/world-moves.ts`, `server/src/world/snapshot.ts` and
+`web/src/world/DeskView.tsx`. Desk displays the published column, reviewed mark,
+order and since time; its existing text reads still supply card content.
+No new store or data file is introduced.
+
+`web/src/world/deskPublished.ts` joins the published column index to Desk's
+leaves without invalidating Town or Board room models. Host reads request
+timestamp-only turn metadata through `server/src/world/desk-watch-read.ts` and
+`server/src/agent/agent-sessions.ts`; `server/src/agent/turn-receipt.ts` shares
+the turn boundaries with full receipts without constructing their private text.

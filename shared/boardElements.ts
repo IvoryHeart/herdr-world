@@ -1,45 +1,5 @@
-/** Closed, built-in Board registry. Renderer keys are a UI contract, not executable plugins. */
-const native = <K extends string>(
-  kind: K,
-  source: string,
-  actions: readonly string[],
-) => ({
-  kind,
-  renderer: kind,
-  source,
-  actions,
-  placement: "existing" as const,
-});
-const placed = <K extends string>(kind: K, source: string) => ({
-  kind,
-  renderer: kind,
-  source,
-  actions: ["read", "edit", "move", "remove"] as const,
-  placement: "element" as const,
-});
-export const BOARD_ELEMENT_TYPES = Object.freeze(
-  [
-    native("host", "world.snapshot", ["inspect"]),
-    native("workspace", "world.snapshot", [
-      "inspect",
-      "move",
-      "fold",
-      "colour",
-    ]),
-    native("tab", "world.snapshot", ["inspect", "move", "pin", "colour"]),
-    native("pane", "world.snapshot", ["inspect"]),
-    native("note", "world.board.notes", ["edit", "move", "remove", "send"]),
-    native("string", "world.board.strings", ["edit", "remove"]),
-    native("work", "world.sources", ["inspect", "open"]),
-    placed("memory", "project-memory-files"),
-    placed("log", "saved-project-transcript"),
-    placed("document", "inline-or-project-file"),
-    placed("link", "http-url"),
-  ].map((entry) =>
-    Object.freeze({ ...entry, actions: Object.freeze(entry.actions) }),
-  ),
-);
-
+import { ELEMENT_TYPES as BOARD_ELEMENT_TYPES } from "./elements";
+export { ELEMENT_TYPES as BOARD_ELEMENT_TYPES } from "./elements";
 export type BoardRegistryKind = (typeof BOARD_ELEMENT_TYPES)[number]["kind"];
 export const BOARD_ANCHOR_KINDS = BOARD_ELEMENT_TYPES.filter(
   (

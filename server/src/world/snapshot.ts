@@ -1,3 +1,5 @@
+import { publishedViewFacts } from "./snapshot-view-facts";
+import { RevisionWaiters } from "./revision-wait";
 import { withFolderLabels } from "./harness-folders";
 import { groupHostSnapshots } from "./host-snapshots";
 import { HostInvalidations } from "./snapshot-invalidation";
@@ -24,26 +26,16 @@ export type {
   WorldHostSnapshot,
 } from "./snapshot-types";
 import { parseSnapshotParameters } from "./snapshot-parameters";
-import { hostAuthority, withFacts } from "../../../shared/worldFacts";
 import type { WorldFinished } from "../../../shared/worldFinished";
 import { withFinishedStatuses } from "../../../shared/worldFinished";
 import { WorldObservation, parseObservationBase } from "./observation-v1";
 import * as observation from "./snapshot-observers";
-import { nativeId, priorityKey } from "./snapshot-identity";
+import { priorityKey } from "./snapshot-identity";
 import {
   fallbackConnection,
-  boundedReservedRelevantRecords,
-  publishedHostFacts,
-  matchWatchedPanes,
-  isAgentPane,
   namedRecords,
-  paneParentRelevance,
-  paneStatusPriority,
-  rankedRelevantRecords,
   records,
   runtimeOf,
-  retainedAgents,
-  topologyCoverage,
 } from "./snapshot-records";
 import {
   readRuntimeSnapshot,
@@ -60,16 +52,13 @@ import type { WorldRuntimeStatus } from "./runtime-registry";
 import type { WorldHost } from "../../../shared/hosts";
 import * as timing from "../service/clock";
 import { settleSnapshotObservations } from "./snapshot-deadline";
-const MAX_WORKSPACES = 512;
-/** Tabs one host publishes; its read publishes geometry for as many. */
-export const MAX_TABS = 2_048;
-const MAX_PANES = 4_096;
+import {
+  projectSnapshot,
+  type SnapshotProjections,
+} from "./snapshot-projection";
 const MAX_CONCURRENT_CONNECTIONS = 4;
 const SNAPSHOT_RESPONSE_DEADLINE_MS = 20_000;
 const SNAPSHOT_FRESH_MS = 15_000;
-const MAX_PRESENTED_SPACES = 128;
-const MAX_PRESENTED_TABS_PER_SPACE = 8;
-const MAX_PRESENTED_LEAVES_PER_SPACE = 16;
 
 type RuntimeWithOperations = { operations: RuntimeReader };
 
@@ -115,11 +104,9 @@ type HostWork<Runtime> = {
 export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
   readonly observation: WorldObservation;
   private revision = 0;
+  private readonly waiters: RevisionWaiters;
   private readonly cache = new Map<string, CachedSnapshot>();
-  private readonly projections = new WeakMap<
-    RawHostSnapshot,
-    Map<string, WorldSnapshot>
-  >();
+  private readonly projections: SnapshotProjections = new WeakMap();
   private readonly invalidations = new HostInvalidations();
   private readonly workByConnection = new Map<string, HostWork<Runtime>>();
   private readonly queue: HostWork<Runtime>[] = [];
@@ -164,6 +151,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     private readonly taskTurn: timing.TaskTurn = timing.systemTaskTurn,
   ) {
     this.observation = new WorldObservation(incarnation);
+    this.waiters = new RevisionWaiters(() => this.revision, scheduler);
   }
 
   /** How each host is read (default: its four lists, nothing more). */
@@ -184,6 +172,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
   /** A published value beside topology changed: advance the revision. */
   publish(): number {
     this.revision += 1;
+    this.waiters.changed();
     return this.revision;
   }
 
@@ -245,7 +234,12 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       const cached = this.cache.get(connectionId);
       if (cached) cached.dirty = true;
     }
+    this.waiters.changed();
     return this.revision;
+  }
+
+  waitForRevision(after: number, ms: number, signal?: AbortSignal) {
+    return this.waiters.wait(after, ms, signal);
   }
 
   async snapshot(params?: unknown): Promise<WorldSnapshotResult> {
@@ -351,12 +345,9 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       if (hostWork) hostWork.late = true;
       return this.fallback(status, "observation deadline exceeded");
     });
-    // One coherent publication: the revision is taken first, World's own
-    // values are read after it, and every host is then brought up to the
-    // newest admitted read, all with no await in between. Each value is
-    // therefore at least as new as the revision it is published under, so a
-    // value a browser already adopted is never published again as older data
-    // under a newer revision.
+    // Read own values after taking the revision, then join the newest host
+    // observations without another await. Every value is at least that new;
+    // a newer response must never regress a value a browser already adopted.
     let revision = this.revision;
     let published: WorldPublished = {};
     for (let attempt = 0; this.publication; attempt++) {
@@ -366,7 +357,8 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     }
     const newest = this.newest(gathered, priorities);
     const attributed = this.publication?.attribute?.(newest);
-    const derived = this.publication?.derive?.(published, newest);
+    const { desk_columns: columns, ...derived } =
+      this.publication?.derive?.(published, newest) ?? {};
     const inventory = derived?.harnesses ?? published.harnesses;
     // A finished, unreviewed agent is `done` (shared/worldFinished.ts).
     const connections = withFinishedStatuses(
@@ -380,14 +372,9 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     return {
       ...published,
       ...derived,
-      ...(attributed ? { agents: attributed.agents } : {}),
+      ...publishedViewFacts(connections, attributed?.agents, columns),
       revision,
       observed_at: this.now(),
-      // What World may do on each host (shared/worldFacts.ts).
-      connections: connections.map((connection) => ({
-        ...connection,
-        authority: hostAuthority(connection),
-      })),
       ...(this.registry.hosts
         ? { hosts: groupHostSnapshots(this.registry.hosts(), connections) }
         : {}),
@@ -628,7 +615,8 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
         outcome = { raw };
       } else {
         this.lastApplied.set(work.status.id, work.readNumber);
-        const snapshot = this.projectSnapshot(
+        const snapshot = projectSnapshot(
+          this.projections,
           work.status,
           raw,
           work.priorities,
@@ -804,7 +792,8 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
         snapshot_generation: status.generation,
         stale: false,
         actionable: true,
-        snapshot: this.projectSnapshot(
+        snapshot: projectSnapshot(
+          this.projections,
           status,
           raw,
           priorities,
@@ -819,182 +808,5 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     const cached = this.cache.get(status.id);
     const row = fallbackConnection(status, cached, snapshotError);
     return this.sourced(row, cached?.readNumber);
-  }
-
-  private projectSnapshot(
-    status: WorldRuntimeStatus,
-    raw: RawHostSnapshot,
-    priorities: readonly WorldSnapshotPriority[],
-    watchlist: WorldWatchlist,
-  ): WorldSnapshot {
-    const key = JSON.stringify([
-      status.id,
-      status.generation,
-      priorityKey(status.id, priorities),
-      watchlist.revision,
-    ]);
-    let projections = this.projections.get(raw);
-    const cached = projections?.get(key);
-    if (cached) return cached;
-    if (!projections) this.projections.set(raw, (projections = new Map()));
-    const connectionPriorities = priorities.filter(
-      ({ connection_id }) => connection_id === status.id,
-    );
-    const [allTabs, allPanes, allAgents, allWorkspaces] = namedRecords(raw);
-    const watched = watchlist.records.filter(
-      (watch) =>
-        watch.connection_id === status.id &&
-        watch.connection_generation === status.generation,
-    );
-    const {
-      matchedWatchedPanes,
-      watchedWorkspaceIds,
-      watchedTabIds,
-      missing,
-      unresolved,
-    } = matchWatchedPanes(watched, allWorkspaces, allTabs, allPanes);
-    const matched = matchedWatchedPanes.size;
-    const explicitPanes = allPanes.filter((pane) =>
-      connectionPriorities.some(
-        (priority) =>
-          (priority.pane_id && priority.pane_id === pane.pane_id) ||
-          (priority.terminal_id && priority.terminal_id === pane.terminal_id),
-      ),
-    );
-    const priorityWorkspaceIds = new Set([
-      ...connectionPriorities.map(({ workspace_id }) => workspace_id),
-      ...explicitPanes.flatMap((pane) => {
-        const workspaceId = nativeId(pane.workspace_id);
-        return workspaceId ? [workspaceId] : [];
-      }),
-    ]);
-    const workspaceRelevance = paneParentRelevance(allPanes, "workspace_id");
-    const workspaceRelevanceTuple = (workspace: Record<string, unknown>) => {
-      const workspaceId = nativeId(workspace.workspace_id);
-      const relevance = workspaceId
-        ? workspaceRelevance.get(workspaceId)
-        : undefined;
-      return [
-        Number(Boolean(workspaceId && priorityWorkspaceIds.has(workspaceId))),
-        Number(workspace.focused === true || relevance?.focused === true),
-        Number(relevance?.attention === true),
-        relevance?.agentCount ?? 0,
-      ];
-    };
-    const workspaces = boundedReservedRelevantRecords(
-      allWorkspaces,
-      MAX_WORKSPACES,
-      new Set(
-        allWorkspaces.filter((workspace) =>
-          watchedWorkspaceIds.has(String(workspace.workspace_id)),
-        ),
-      ),
-      workspaceRelevanceTuple,
-    );
-    const retainedWorkspaceIds = new Set(
-      workspaces.flatMap((workspace) => {
-        const workspaceId = nativeId(workspace.workspace_id);
-        return workspaceId ? [workspaceId] : [];
-      }),
-    );
-    const presentedWorkspaceIds = new Set(
-      rankedRelevantRecords(workspaces, workspaceRelevanceTuple)
-        .slice(0, MAX_PRESENTED_SPACES)
-        .flatMap((workspace) => {
-          const workspaceId = nativeId(workspace.workspace_id);
-          return workspaceId ? [workspaceId] : [];
-        }),
-    );
-    const panesInRetainedWorkspaces = allPanes.filter((pane) =>
-      retainedWorkspaceIds.has(String(pane.workspace_id)),
-    );
-    const paneIsExplicit = (pane: Record<string, unknown>) =>
-      connectionPriorities.some(
-        (priority) =>
-          (priority.pane_id && priority.pane_id === pane.pane_id) ||
-          (priority.terminal_id && priority.terminal_id === pane.terminal_id),
-      );
-    const paneRelevanceTuple = (pane: Record<string, unknown>) => [
-      Number(matchedWatchedPanes.has(pane)),
-      Number(paneIsExplicit(pane)),
-      Number(pane.focused === true),
-      paneStatusPriority(pane),
-      Number(isAgentPane(pane)),
-    ];
-    const panes = boundedReservedRelevantRecords(
-      panesInRetainedWorkspaces,
-      MAX_PANES,
-      new Set(
-        panesInRetainedWorkspaces.filter((pane) =>
-          matchedWatchedPanes.has(pane),
-        ),
-      ),
-      paneRelevanceTuple,
-      (pane) => nativeId(pane.workspace_id),
-      presentedWorkspaceIds,
-      MAX_PRESENTED_LEAVES_PER_SPACE,
-    );
-    const priorityTabIds = new Set(
-      explicitPanes.flatMap((pane) => {
-        const tabId = nativeId(pane.tab_id);
-        return tabId ? [tabId] : [];
-      }),
-    );
-    for (const workspace of workspaces) {
-      const activeTabId = nativeId(workspace.active_tab_id);
-      if (activeTabId) priorityTabIds.add(activeTabId);
-    }
-    const tabRelevance = paneParentRelevance(allPanes, "tab_id");
-    const tabs = boundedReservedRelevantRecords(
-      allTabs.filter((tab) =>
-        retainedWorkspaceIds.has(String(tab.workspace_id)),
-      ),
-      MAX_TABS,
-      new Set(allTabs.filter((tab) => watchedTabIds.has(String(tab.tab_id)))),
-      (tab) => {
-        const tabId = nativeId(tab.tab_id);
-        const relevance = tabId ? tabRelevance.get(tabId) : undefined;
-        return [
-          Number(Boolean(tabId && priorityTabIds.has(tabId))),
-          Number(tab.focused === true || relevance?.focused === true),
-          Number(relevance?.attention === true),
-          relevance?.agentCount ?? 0,
-        ];
-      },
-      (tab) => nativeId(tab.workspace_id),
-      presentedWorkspaceIds,
-      MAX_PRESENTED_TABS_PER_SPACE,
-    );
-    const admitted = [...matchedWatchedPanes].filter((pane) =>
-      panes.includes(pane),
-    ).length;
-    const snapshot: WorldSnapshot = {
-      ...withFacts({ workspaces, panes, agents: allAgents }),
-      tabs,
-      agents: retainedAgents(allAgents, panes, connectionPriorities),
-      coverage: topologyCoverage(
-        allWorkspaces,
-        allTabs,
-        allPanes,
-        workspaces,
-        allAgents,
-      ),
-      watch_admission: {
-        revision: watchlist.revision,
-        registered: watched.length,
-        missing,
-        unresolved,
-        matched,
-        admitted,
-        admission_failed: matched - admitted,
-      },
-      ...publishedHostFacts(raw[4], tabs),
-    };
-    // Concurrent browsers may request distinct projections of the same acquired host.
-    // Bound retained projection variants even if many sockets share one read.
-    if (projections.size >= 64)
-      projections.delete(projections.keys().next().value!);
-    projections.set(key, snapshot);
-    return snapshot;
   }
 }

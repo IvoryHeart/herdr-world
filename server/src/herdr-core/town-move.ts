@@ -18,6 +18,8 @@ export type CoreMoveRequest = {
   tab_id: string;
   pane_id?: string;
   workspace_id: string;
+  expected_source_workspace_id?: string;
+  allow_close_room?: boolean;
 };
 
 /** World moves the shared object, on the admitted connection and programs. */
@@ -45,6 +47,25 @@ export async function moveCore(
       );
     const sourceWorkspace = String(selected[0]!.workspace_id);
     const sourceTab = String(selected[0]!.tab_id);
+    if (
+      request.expected_source_workspace_id !== undefined &&
+      request.expected_source_workspace_id !== sourceWorkspace
+    )
+      throw new CoreLayoutRefused(
+        "The desk changed rooms since you read it; look again.",
+      );
+    if (
+      request.kind === "desk" &&
+      request.allow_close_room === false &&
+      (tabs ?? []).filter((t) => t.workspace_id === sourceWorkspace).length <= 1
+    )
+      return {
+        status: "refused",
+        reason: "room_would_close",
+        message:
+          "Moving the last desk closes its room; use --allow-close-room to confirm.",
+      };
+
     const sources = selected.map((p) => String(p.pane_id));
     const targetTab =
       request.kind === "pane"
@@ -118,6 +139,15 @@ export async function moveCore(
           lease,
           () => (document) => {
             programs.forEach((p) => p.check("dispatch"));
+            if (
+              request.kind === "desk" &&
+              request.allow_close_room === false &&
+              sourceSpace &&
+              (document.space(sourceSpace.id)?.tabs?.length ?? 0) <= 1
+            )
+              throw new CoreLayoutRefused(
+                "Moving the last desk closes its room; confirm with --allow-close-room.",
+              );
             if (targetSpace && !document.space(destinationId))
               throw new CoreLayoutRefused(
                 "The destination space disappeared in Herdr.",

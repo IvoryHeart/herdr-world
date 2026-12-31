@@ -54,7 +54,7 @@ import {
  * the colours and looks World resolved (shared/worldAppearance.ts), each only
  * when it has one: without, a view draws World's default for its key.
  */
-export function worldLs(snapshot: WorldSnapshotResult) {
+function projectLs(snapshot: WorldSnapshotResult) {
   // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
   const needed = new Set(
     (snapshot.needs_you?.entries ?? []).flatMap((entry) =>
@@ -70,6 +70,11 @@ export function worldLs(snapshot: WorldSnapshotResult) {
     (snapshot.finished?.entries ?? []).map((entry) =>
       JSON.stringify([entry.connection_id, entry.pane_id]),
     ),
+  );
+  const desks = new Map(
+    snapshot.connections
+      .flatMap((c) => c.desk_columns ?? [])
+      .map((row) => [JSON.stringify([row.connection_id, row.pane_id]), row]),
   );
   const pins = snapshot.pins;
   const profiles = snapshot.profiles;
@@ -211,6 +216,8 @@ export function worldLs(snapshot: WorldSnapshotResult) {
                     : undefined,
                 ),
                 status: publishedStatus(pane.status, connection.stale),
+                actions: connection.pane_actions?.[String(pane.pane_id)],
+                desk: desks.get(JSON.stringify([id, pane.pane_id])),
                 ...(needed.has(
                   JSON.stringify([connection.connection_id, pane.pane_id]),
                 )
@@ -411,5 +418,32 @@ function profileFields(
     ...(isTownMaster(profiles, connectionId, terminalId)
       ? { town_master: true }
       : {}),
+  };
+}
+
+/** Version 1 is additive; removed fields or changed meanings require a bump. */
+export const WORLD_CLI_CONTRACT_VERSION = 1;
+export function worldLs(snapshot: WorldSnapshotResult) {
+  const projected = projectLs(snapshot);
+  return {
+    contract_version: WORLD_CLI_CONTRACT_VERSION,
+    revision: snapshot.revision,
+    unchanged: false,
+    agents: (snapshot.agents ?? []).map((agent) => ({
+      agent_id: agent.agent_id,
+      name: agent.name,
+      harness: agent.harness,
+      state: agent.state,
+      seat: agent.seat,
+      actions: agent.actions,
+      desk: agent.desk,
+    })),
+    relations: snapshot.relations ?? [],
+    teams: snapshot.groups ?? null,
+    pull_requests: snapshot.pull_requests ?? [],
+    desk_columns: snapshot.connections.flatMap((c) => c.desk_columns ?? []),
+    ...(Array.isArray(projected)
+      ? { hosts: [], connections: projected }
+      : projected),
   };
 }

@@ -188,8 +188,10 @@ test("a core desk moves to a room; unavailable native desk ordering has a specif
   expect(
     townDropTarget(drag!, { kind: "room", key: room }, s.model),
   ).toMatchObject({ key: room, action: "move" });
-  expect(await s.actions.runDeskMove(desk.key, room)).toBe("moved");
-  expect(s.confirmations).toEqual([]);
+  expect(await s.actions.runDeskMove(desk.key, room)).toBe("returned");
+  expect(s.confirmations).toHaveLength(1);
+  expect(s.requests).toEqual([]);
+  expect(await s.actions.runDeskMove(desk.key, room, true)).toBe("moved");
   expect(s.requests).toEqual([
     {
       method: "world.core.move",
@@ -199,6 +201,8 @@ test("a core desk moves to a room; unavailable native desk ordering has a specif
         kind: "desk",
         tab_id: "desk-t3",
         workspace_id: "source",
+        allow_close_room: true,
+        expected_source_workspace_id: "target",
       },
     },
   ]);
@@ -238,8 +242,12 @@ test("grouping a core desk across rooms now moves it to its teammate", async () 
   try {
     expect(
       await s.actions.teams.runGroupDesk(s.desk(2).key, s.desk(0).key),
+    ).toBe("returned");
+    expect(s.confirmations).toHaveLength(1);
+    expect(writes).toEqual([]);
+    expect(
+      await s.actions.teams.runGroupDesk(s.desk(2).key, s.desk(0).key, true),
     ).toBe("moved");
-    expect(s.confirmations).toEqual([]);
     expect(writes.flat().some((op) => op.op === "group.join")).toBe(true);
     expect(s.requests[0]).toMatchObject({
       method: "world.core.move",

@@ -35,8 +35,10 @@
 - `server/src/world/agent-activity-cache.ts` (per-session activity maximum World publishes)
 - `server/src/world/agent-activity-cache.test.ts`
 - `server/src/world/snapshot.ts`
+- `server/src/world/snapshot-projection.ts` (each host's bounded projection)
 - `server/src/world/snapshot.test.ts`
 - `server/src/connections/runtime.ts` (event forwarding)
+- `server/src/service/connection-runtime-factory.ts` (each Herdr connection's runtime and its event routing)
 - `server/src/connections/event-subscription.ts` (subscription ACK and closure lifecycle invalidations)
 - `server/src/world/snapshot-invalidation.ts` (read epochs and generation-scoped subscription recovery)
 - `server/src/storage/catalog.ts` (in-memory observation cache and recovery-fence ownership and limits)

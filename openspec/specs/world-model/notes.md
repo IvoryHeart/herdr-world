@@ -68,6 +68,8 @@
 - `server/src/world/snapshot.ts` (aggregate observation, per-host epoch fence, one
   publication revision for topology, hosts, settings, commands and grouping;
   `WorldPublication` in `snapshot-types.ts`)
+- `server/src/world/snapshot-projection.ts` (one host's published topology,
+  projected from its admitted read: bounds, presented rooms and watched panes)
 - `server/src/world/snapshot-records.ts` (bounded record selection and coverage counts)
 - `server/src/world/host-read.ts` (World's host read: each Herdr TUI host's four
   enriched lists, its navigation facts and the geometry of every admitted split
@@ -220,7 +222,12 @@
   room rename on Herdr and core; each accepted
   command and its outcome recorded in
   the ledger history, unsettled ones settled as uncertain after a restart; a
-  runtime's own agent rename recorded with the runtime as actor)
+  runtime's own agent rename recorded with the runtime as actor);
+  `server/src/service/world-setting-history.ts` (the history entry of a setting
+  change and of a runtime's own rename)
+- `server/src/service/connection-runtime-factory.ts` (builds each Herdr
+  connection's runtime for `world-service.ts` and routes what it reports to
+  World's revision, the Board, alerts and browsers)
 - `server/src/service/world-colours.ts` (host, room and tab colours, a tab's status
   text and an agent's look as `world.command` fields, committed to World's store:
   the agents seated there own the value on their records, so it follows them
@@ -363,3 +370,40 @@
 - Terminal input and output are not World facts.
 - A stale host's cached snapshot is published unchanged (going stale re-sends no
   topology); read its statuses through `publishedStatus`, never the raw row.
+
+
+## Desktop app publication (#1993)
+
+The active [app-view-publication change](../../changes/app-view-publication/proposal.md)
+adds kind-first desk moves and held reads. `agent move TARGET DESTINATION` and
+`pane move TARGET DESTINATION` retain the desk's connection and generation;
+`--allow-close-room` confirms a last-desk move, `--expected-room` retains its source.
+Use `ls --after REVISION --wait-ms 30000 --json` for one completed response on a
+change or an explicit unchanged timeout. `board show --json` reads the saved
+layout/folds, notes, strings, drawings, elements and zones. New fields retain
+contract version 1; removals or semantic changes increment it. These reads expose
+no requests, reports, questions or terminal lines and afford only terminal opening
+and desk movement to app consumers.
+
+Code: `server/src/world/world-cli-move.ts`, `server/src/world/revision-wait.ts`,
+`server/src/world/world-cli-ls.ts`, `shared/deskColumns.ts`,
+`shared/deskPublication.ts`, `shared/elements/index.ts`,
+`shared/elements/actions.ts`, `server/src/world/host-read.ts`,
+`server/src/service/world-moves.ts`, `server/src/world/snapshot.ts` and
+`web/src/world/DeskView.tsx`. Desk displays the published column, reviewed mark,
+order and since time; its existing text reads still supply card content.
+No new store or data file is introduced.
+
+Read-path helpers: `server/src/world/world-cli-read.ts`,
+`server/src/cli/world-app-args.ts` and `server/src/world/snapshot-view-facts.ts`
+keep transport grammar, held reads and pane/agent publication outside the
+existing bounded entry-point files. `web/src/world/deskPublished.ts` indexes
+columns for Desk without routing from browser state.
+
+Per-connection `desk_columns` and `pane_actions` are published beside runtime
+topology, which retains its observation token across side-fact/lifecycle updates.
+`web/src/world/runtimeDecode.ts` parses the column records;
+`web/src/world/observationBase.ts` retains equal metadata and topology;
+`web/src/world/worldObject.ts` indexes the published columns separately from
+room topology. `web/src/world/deskPublished.ts` joins them to Desk's leaves;
+rank or review changes never prepare unrelated Town or Board rooms.
