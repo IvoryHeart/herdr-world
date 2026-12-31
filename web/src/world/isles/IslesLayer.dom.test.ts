@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 
 /*
  * The World view's interaction layer (IslesLayer) in a real React DOM, on a
@@ -320,6 +320,13 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       });
   }
 
+  // A view left mounted keeps its timers and its place on the Escape stack:
+  // its hover card would open over a later test and take its Escape.
+  const mounted = new Set<() => Promise<void>>();
+  afterEach(async () => {
+    for (const unmount of [...mounted]) await unmount();
+  });
+
   async function mount(
     shown: typeof fixture = fixture,
     extra: Partial<Props> = {},
@@ -331,6 +338,12 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
+    const unmount = async () => {
+      if (!mounted.delete(unmount)) return;
+      await act(async () => root.unmount());
+      host.remove();
+    };
+    mounted.add(unmount);
     const stage = fakeStage();
     const props: Props = {
       stage: stage.handle,
@@ -479,10 +492,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         });
         await settle();
       },
-      async unmount() {
-        await act(async () => root.unmount());
-        host.remove();
-      },
+      unmount,
     };
   }
 
