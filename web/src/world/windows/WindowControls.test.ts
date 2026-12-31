@@ -37,6 +37,10 @@ if (process.env.WINDOW_CONTROLS_DOM !== "1") {
   const { act, createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { WindowControls } = await import("./WindowControls");
+  const { OPEN_MENU_EVENT, setMenuParked } = await import(
+    "../../components/menuReach"
+  );
+  const { injectClock } = await import("../../clock");
 
   const renderMenu = async (
     compact: boolean,
@@ -149,6 +153,99 @@ if (process.env.WINDOW_CONTROLS_DOM !== "1") {
       } finally {
         await menu.unmount();
       }
+    }
+  });
+  test("an agent window offers the Menu only while the topbar is parked: on its bar, or in ⋯ when the bar is compact or narrow (#1998)", async () => {
+    let opened = 0;
+    const onOpen = () => opened++;
+    window.addEventListener(OPEN_MENU_EVENT, onOpen);
+    const timers: Array<() => void> = [];
+    const restore = injectClock({
+      setTimeout: (callback) => timers.push(callback),
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const render = (
+      appMenu: boolean,
+      bar: { compact?: boolean; narrow?: boolean } = {},
+    ) =>
+      act(async () =>
+        root.render(
+          createElement(WindowControls, {
+            label: "Inspector window",
+            appMenu,
+            controls: {
+              compact: bar.compact ?? false,
+              narrow: bar.narrow,
+              maximized: false,
+              onMinimize() {},
+              onMaximize() {},
+              onClose() {},
+              onFloat() {},
+              onSnap() {},
+              onFit() {},
+            },
+          }),
+        ),
+      );
+    const menuButton = () =>
+      host.querySelector<HTMLButtonElement>('button[aria-label="Menu"]');
+    const openMore = () =>
+      act(async () =>
+        host
+          .querySelector<HTMLButtonElement>(
+            'button[aria-label="More actions for Inspector window"]',
+          )!
+          .click(),
+      );
+    const menuItem = () =>
+      Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          '[role="menu"] [role="menuitem"]',
+        ),
+      ).find((item) => item.querySelector("span")?.textContent === "Menu");
+    try {
+      await render(true);
+      expect(menuButton()).toBeNull();
+      await act(async () => setMenuParked(true));
+      expect(menuButton()?.getAttribute("aria-haspopup")).toBe("dialog");
+      await act(async () => menuButton()!.click());
+      expect(opened).toBe(1);
+      // Other windows' bars, such as a view window's, never offer it.
+      await render(false);
+      expect(menuButton()).toBeNull();
+      await openMore();
+      expect(menuItem()).toBeUndefined();
+      await openMore();
+      // A compact (phone) or narrow bar keeps its room for Back to chat:
+      // the Menu is a ⋯ item, opened once ⋯ has closed.
+      for (const bar of [{ compact: true }, { narrow: true }]) {
+        await render(true, bar);
+        expect(menuButton()).toBeNull();
+        await openMore();
+        const item = menuItem();
+        expect(item?.querySelector("small")?.textContent).toBe(
+          "Settings, Help and more",
+        );
+        const before = opened;
+        await act(async () => item!.click());
+        expect(document.querySelector('[role="menu"]')).toBeNull();
+        expect(opened).toBe(before);
+        expect(timers).toHaveLength(1);
+        timers.shift()!();
+        expect(opened).toBe(before + 1);
+      }
+      await act(async () => setMenuParked(false));
+      expect(menuButton()).toBeNull();
+      await openMore();
+      expect(menuItem()).toBeUndefined();
+    } finally {
+      restore();
+      setMenuParked(false);
+      window.removeEventListener(OPEN_MENU_EVENT, onOpen);
+      await act(async () => root.unmount());
+      host.remove();
     }
   });
 }

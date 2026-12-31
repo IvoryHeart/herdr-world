@@ -82,7 +82,11 @@ export function InspectorLoadingShell({
           </div>
         )}
         {windowControls ? (
-          <WindowControls controls={windowControls} label="Inspector window" />
+          <WindowControls
+            controls={windowControls}
+            label="Inspector window"
+            appMenu
+          />
         ) : (
           <div className="workspace-inspector-actions">
             <button

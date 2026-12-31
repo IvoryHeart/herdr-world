@@ -74,12 +74,14 @@
   **Menu → Help → What's new**. Testing switch:
   `?whatsNewSince=0.3.0` shows what is new after 0.3.0, `?whatsNewSince=new`
   the first-run path; the address drops the parameter at once.
-- **Tell us you use World**: a small link at the foot of help and of the
-  greeting's **What's new** opens the Show and tell discussions (the pinned
-  "Using World? Tell us" sits on top; `TELL_US_URL` in
-  `web/src/settings/publicLinks.ts`). It sends nothing. Its **✕** hides it
-  everywhere in this browser for good (`help.tellUsDismissed`,
-  `web/src/help/TellUs.tsx`).
+- **Using World? Tell us**: a small line atop help's **What's new** (at the
+  foot of help's other tabs) and of the greeting's **What's new**. Its first
+  link opens the community Discord (`DISCORD_INVITE`), its second the Show and
+  tell discussions (the pinned "Using World? Tell us" sits on top;
+  `TELL_US_URL`, both in `web/src/settings/publicLinks.ts`). It sends nothing.
+  Its **✕** hides it everywhere in this browser for good
+  (`help.tellUsDismissed`, `web/src/help/TellUs.tsx`); **Menu → Tell us on
+  Discord** and **Tell us in Discussions** stay.
 - The same entries make [docs/HELP.md](../../../../docs/HELP.md) and the website's help
   page. Help covers Town, Board, Code, Chat and controls on every screen;
   Desk and Spaces are not described there yet.

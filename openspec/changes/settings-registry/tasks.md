@@ -20,5 +20,6 @@ can apply it without a duplicate ADDED requirement.
 - [x] 2.3 Shared stores for view-only controls so Settings changes them directly (#1065, PR #1140); Settings/store DOM and live Board browser regressions.
 - [x] 2.4 One Town master setting (#1066, PR #1140); legacy-name migration matrix, exact-holder docking and Town/Board browser consumers; complete verification gate.
 - [ ] 2.5 Upstream settings proposal (#1067).
+- [x] 2.6 Menu grouped by what people do, the same order on desktop and phone, with Integrations, Agent profiles and Tell us rows; Menu reachable from an agent window's bar and Zen's view controls while the topbar is parked (#1998); Menu, window bar and Zen control DOM tests.
 
 Capability path after the feature-map split: `world-surfaces/settings`. Existing delivery and pending tasks are unchanged.

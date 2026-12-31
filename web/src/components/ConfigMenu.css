@@ -83,6 +83,28 @@
   padding-bottom: 0;
 }
 
+/* The Menu's groups by what people do (#1998): a quiet heading each, the
+   same on desktop and phone. */
+.config-menu-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.config-menu-group + .config-menu-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.config-menu-group-title {
+  margin: 4px 8px 2px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+}
+
 .config-logout-error {
   grid-column: 1 / -1;
   margin: 6px 8px;

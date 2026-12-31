@@ -119,6 +119,20 @@ if (process.env.HERDR_USAGE_PING_DOM_TEST !== "1") {
     expect(text()).toContain("Tell the World authors it is running?");
     expect(text()).toContain("https://collector.example.org/ping");
     expect(preview()).toBeUndefined();
+    // Condensed (#1998): the heading, the notice, one row with the three
+    // choices and the preview, and one footnote.
+    const card = document.querySelector(".usage-ping-card")!;
+    expect(
+      [...card.children].map((each) => each.tagName.toLowerCase()),
+    ).toEqual(["h3", "p", "div", "p"]);
+    expect(
+      [...card.querySelectorAll(".usage-ping-actions button")].map(
+        (each) => each.textContent,
+      ),
+    ).toEqual(["Yes", "No", "Ask later", "See what would be sent"]);
+    expect(card.lastElementChild!.textContent).toBe(
+      "It goes to https://collector.example.org/ping. Change it any time in Settings → This World → Privacy.",
+    );
     await click("See what would be sent");
     expect(JSON.parse(preview()!)).toEqual(payload);
     await click("Yes");

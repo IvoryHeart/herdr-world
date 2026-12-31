@@ -30,12 +30,17 @@
 - `web/src/components/CommandCombobox.tsx`
 - `web/src/help/helpEntry.ts`
 - `web/src/settings/publicLinks.ts` (repository and Discord invite links, one place)
+- `web/src/settings/ShortMenu.tsx` (the Menu's groups)
+- `web/src/components/menuReach.ts` (Menu from a window bar or Zen's controls while the topbar is parked)
+- `web/src/world/windows/WindowControls.tsx`, `web/src/world/WorldViewPicker.tsx` (their Menu buttons)
 
 **Tests:**
 
 - `web/src/world/BoardView.quick.browser.test.ts`
 - `web/src/settings/settings.dom.test.ts`
 - `web/src/commandBoxKey.dom.test.ts`
+- `web/src/settings/ShortMenu.test.tsx`
+- `web/src/world/windows/WindowControls.test.ts`, `web/src/world/WorldViewPicker.test.tsx` (Menu in Zen)
 - `scripts/check-knowledge-map-links.test.ts`
 
 **Pitfalls:**
@@ -54,11 +59,23 @@
 one search. Paths in this file such as **Settings → Theme** name a row you can
 also find by typing its name.
 
-- **Menu** lists **Settings**, **Find or act**, **Focus**, **Zen mode**,
-  **Chimes**, **Upgrade** (only when one is offered), **Join our Discord**,
-  **Help** and **Log out** (only when World asks for a password). **Help** opens
-  Settings at its Help tab; **Join our Discord** opens the community invite in a
-  new tab, and search finds it too.
+- **Menu** groups its rows by what people do, in the same order on desktop
+  and phone (`web/src/settings/ShortMenu.tsx`): **Upgrade** first (only when
+  one is offered); **Agents and rooms**: **Find or act**, **Agent profiles**;
+  **Views**: **Zen mode** (where Zen changes something), **Focus**,
+  **Chimes**; **Integrations and Settings**: **Settings**, **Integrations**
+  (Settings at its Integrations page), **Log out** (only when World asks for a
+  password); **Help and community**: **Help** (Settings at its Help tab),
+  **Tell us on Discord** (the community invite, which search finds too) and
+  **Tell us in Discussions** (Show and tell), each in a new tab.
+- **Menu in Zen** (#1998): Zen, and a phone's agent window, park the topbar.
+  The agent window's bar then shows a **Menu** button (left of **⋯**; on a
+  compact phone or narrow bar it is the **⋯ → Menu** item instead, so Back to
+  chat stays on the bar), Zen's
+  desktop view row a **Menu** button after **?**, and the phone's Zen corner
+  menu a **Menu** item; each opens the Menu with the topbar slid in
+  (`web/src/components/menuReach.ts`, `WindowControls.tsx` `appMenu`,
+  `web/src/world/WorldViewPicker.tsx`, `web/src/styles/layout/topbar.css`).
 - **Menu → Settings** lists every setting and command under **All** and nine
   tabs: Appearance, Town & views, Notifications & sounds, Agents, Keyboard,
   Integrations, This World, Commands and Help. Each row names where it applies
