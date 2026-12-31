@@ -6,7 +6,7 @@ import type { LegacyConnectionRuntime } from "../connections/runtime";
 import type { AgentActivityCache, ActivityOwner } from "./agent-activity-cache";
 import type { HostReader, RawHostSnapshot } from "./snapshot-types";
 import type { WorldHostNavigation } from "./snapshot-types";
-import { MAX_TABS } from "./snapshot";
+import { MAX_TABS } from "./snapshot-projection";
 
 export const HOST_LIST_METHODS = [
   "workspace.list",

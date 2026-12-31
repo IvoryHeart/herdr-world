@@ -68,6 +68,8 @@
 - `server/src/world/snapshot.ts` (aggregate observation, per-host epoch fence, one
   publication revision for topology, hosts, settings, commands and grouping;
   `WorldPublication` in `snapshot-types.ts`)
+- `server/src/world/snapshot-projection.ts` (one host's published topology,
+  projected from its admitted read: bounds, presented rooms and watched panes)
 - `server/src/world/snapshot-records.ts` (bounded record selection and coverage counts)
 - `server/src/world/host-read.ts` (World's host read: each Herdr TUI host's four
   enriched lists, its navigation facts and the geometry of every admitted split
@@ -220,7 +222,12 @@
   room rename on Herdr and core; each accepted
   command and its outcome recorded in
   the ledger history, unsettled ones settled as uncertain after a restart; a
-  runtime's own agent rename recorded with the runtime as actor)
+  runtime's own agent rename recorded with the runtime as actor);
+  `server/src/service/world-setting-history.ts` (the history entry of a setting
+  change and of a runtime's own rename)
+- `server/src/service/connection-runtime-factory.ts` (builds each Herdr
+  connection's runtime for `world-service.ts` and routes what it reports to
+  World's revision, the Board, alerts and browsers)
 - `server/src/service/world-colours.ts` (host, room and tab colours, a tab's status
   text and an agent's look as `world.command` fields, committed to World's store:
   the agents seated there own the value on their records, so it follows them

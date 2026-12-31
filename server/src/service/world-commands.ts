@@ -63,13 +63,18 @@ import { createWorldColours } from "./world-colours";
 import { createWorldMoves, type WorldMovePorts } from "./world-moves";
 import { createWorldOrder } from "./world-order";
 import { createCommandHistory, recordOf } from "./world-command-history";
+import {
+  recordRuntimeRename,
+  recordSettingCommand,
+  type RuntimeRename,
+} from "./world-setting-history";
+import { apartmentSectionCounts, NO_COUNTS } from "./apartment-section-counts";
 import { randomUUID } from "node:crypto";
 import type { BoardStorePort } from "../world/board-store";
 import { observationWrites } from "../world/observation-writes";
 import type { createAgentRecords } from "../world/agent-records";
 import {
   createSettingCommands,
-  settingCommandSummary,
   settingValue,
   type SettingCommandInput,
   type SettingCommandRecord,
@@ -89,7 +94,6 @@ import {
 import { tabCardKey, hostColorKey } from "../../../shared/terminalColor";
 import {
   placeSectionsOf,
-  type TownSectionCounts,
   universitySections,
 } from "../../../shared/townSections";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
@@ -736,63 +740,6 @@ export function composeWorldPublication(
   };
 }
 
-type RuntimeRename = {
-  agent: string;
-  from: string;
-  to: string;
-  connectionId: string;
-  runtime: string;
-};
-
-async function recordRuntimeRename(
-  ledger: LedgerStore,
-  change: RuntimeRename,
-  at: number,
-) {
-  const id = await ledger.nextId("c");
-  await ledger.update((document) => {
-    document.changes.push({
-      id,
-      at,
-      actor: {
-        label: change.runtime === "herdr-core" ? "herdr-core" : "Herdr",
-        verified: false,
-        connection_id: change.connectionId,
-      },
-      command: "agent rename",
-      summary: `Renamed agent “${change.from}” to “${change.to}” in ${change.runtime === "herdr-core" ? "herdr-core" : "Herdr"}`,
-      undo: null,
-    });
-  });
-}
-
-/**
- * A setting command's one record in the ledger's change history, created
- * when it is accepted and replaced in place by its outcome.
- */
-async function recordSettingCommand(
-  ledger: LedgerStore,
-  record: SettingCommandRecord,
-  actor?: CliActor,
-) {
-  const existing = recordOf(ledger.get().changes, record.id);
-  const id = existing?.id ?? (await ledger.nextId("c"));
-  await ledger.update((document) => {
-    const change: LedgerChange = {
-      id,
-      at: existing?.at ?? record.at,
-      actor: existing?.actor ?? actor ?? { label: "World", verified: false },
-      command: "setting change",
-      summary: settingCommandSummary(record),
-      undo: null,
-      world_command: record,
-    };
-    const index = document.changes.findIndex((each) => each.id === id);
-    if (index >= 0) document.changes[index] = change;
-    else document.changes.push(change);
-  });
-}
-
 /**
  * World commands composed over the service: the entity's own connection and
  * generation for sending, the snapshot service's epoch fence for settling,
@@ -986,59 +933,3 @@ const RENAMED = new Set(["host", "room", "tab", "agent", "pane"]);
 const isRenameCommand = (
   command: LedgerChange["world_command"],
 ): command is PublishedCommand => !!command && RENAMED.has(command.entity.kind);
-
-const NO_COUNTS: TownSectionCounts = new Map();
-
-/**
- * The Apartments' count per host for its section, under the connection the
- * host's residents are read through.
- */
-function apartmentSectionCounts(
-  grouping: {
-    hosts: readonly {
-      key: string;
-      members: readonly { connection_id: string }[];
-    }[];
-  },
-  connections: readonly {
-    connection_id: string;
-    stale?: boolean;
-    generation?: number;
-  }[],
-  perHost: {
-    at: number;
-    counts: Record<string, WorldApartmentCounts>;
-    names?: Record<string, string[]>;
-  } | null,
-): TownSectionCounts {
-  const counts = new Map<
-    string,
-    {
-      generation: number | null;
-      as_of: number | null;
-      count: number;
-      names?: string[];
-    }
-  >();
-  if (!perHost) return counts;
-  const current = new Map(
-    connections.map((each) => [each.connection_id, each]),
-  );
-  for (const host of grouping.hosts) {
-    const counted = perHost.counts[host.key];
-    if (!counted) continue;
-    const ids = host.members.map((member) => member.connection_id);
-    const id =
-      ids.find((each) => current.has(each) && !current.get(each)?.stale) ??
-      ids[0];
-    if (id === undefined) continue;
-    counts.set(id, {
-      generation: current.get(id)?.generation ?? null,
-      // Read while the first census still reads a long history.
-      as_of: counted.reading ? null : perHost.at,
-      count: counted.total,
-      ...(perHost.names?.[host.key] ? { names: perHost.names[host.key] } : {}),
-    });
-  }
-  return counts;
-}

@@ -4,6 +4,10 @@ import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { composeWorldPublication } from "./world-commands";
+import {
+  connectionRuntimeFactory,
+  type RuntimeProfiles,
+} from "./connection-runtime-factory";
 import { savedBoardRows } from "./world-appearance";
 import {
   composeAgentRecords,
@@ -16,7 +20,6 @@ import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
 import { randomUUID } from "node:crypto";
 import { startServiceUsagePing } from "./usage-ping";
-import { rmSync } from "node:fs";
 import type { Server, ServerWebSocket } from "bun";
 import { appearanceKey } from "../features/appearance/register";
 import { republishingProfileServices } from "../features/appearance/service";
@@ -30,18 +33,11 @@ import { publishInstanceAddress } from "./instance-address";
 import { listenerSessionSecret } from "../config/session-secret";
 import {
   ConnectionManager,
-  type ConnectionRuntimeContext,
   sanitizeConnectionError,
 } from "../connections/manager";
-import {
-  ConnectionProfileService,
-  connectionIdentityForProfile,
-  type StartupLocalProfile,
-} from "../connections/profile-service";
-import { transportLossHandlers } from "../connections/profile-probe";
+import { ConnectionProfileService } from "../connections/profile-service";
 import { bootstrapConnectionProfiles } from "../connections/first-run";
 import { connectionFailureReporters } from "../connections/failure-reporters";
-import { type TuiConnectionProfile } from "../connections/profiles";
 import { composeCore } from "../rpc/core";
 import { coreCallerSource } from "../herdr-core/ask-caller";
 import { ownedBy, worldRuntimeRegistry } from "../world/runtime-registry";
@@ -52,16 +48,13 @@ import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
 import type { IdeService } from "../ide/service";
 import { createWorldIde } from "../ide/world-ide";
 import { createWebPushService } from "../notifications/web-push";
-import { connectionTaskPush } from "../notifications/task-push";
 import type { ObservedSnapshots, RpcServices } from "../rpc/context";
 import { composeSources, runSourceProcess } from "../sources/composition";
 import { composeShipyard } from "../shipyard/composition";
 import { profileCheckoutHost, WorldProjects } from "../world/projects";
 import { integrationsKey } from "../features/integrations/register";
 import { createIntegrations } from "../features/integrations/service";
-import { herdrEventName } from "../utils/herdr-events";
 import { serverLogger } from "../utils/logger";
-import { afterHerdrClose } from "../world/board-closing";
 import { apartmentsKey } from "../features/apartments/register";
 import { sharesKey } from "../features/shares/register";
 import { logHerdrReachable } from "./herdr-reachable";
@@ -79,13 +72,12 @@ import { composeWorldUsage, type ComposedWorldUsage } from "./usage-analytics";
 import { createUsageTelemetry } from "./usage-telemetry";
 import { createRevisionPublisher } from "../world/revision-publisher";
 import { startSettingsFocus } from "../world/focus";
-import { profileRuntimeConfig } from "./profile-runtime-config";
 import { WorldSnapshotService } from "../world/snapshot";
 import { createWorldCliService } from "../world/world-cli-service";
 import { ownerAlertConnection } from "../world/owner-alert-connection";
 import { createWorldAskPeers } from "./world-ask-peers";
 import { createAssistantLoader } from "./assistant-loader";
-import { createBrowserClients, relayHerdrEvent } from "./clients";
+import { createBrowserClients } from "./clients";
 import { createServiceHttpHandlers } from "./http-handlers";
 import { listen } from "./listener";
 import type { WorldServiceDeps } from "./ports";
@@ -187,7 +179,7 @@ async function compose(
     sockets: () => [...(features?.acquisitions ?? []), core.pages],
     countChanged: publishConnectionsChanged,
   });
-  const { clients, safeSend, broadcast, clientLabel, markRpcError } = browsers;
+  const { clients, safeSend, broadcast, markRpcError } = browsers;
   const forwards = createServiceForwards(
     config,
     logger,
@@ -570,103 +562,6 @@ async function compose(
     profiles: () => connectionProfiles,
   });
 
-  function runtimeFactoryForProfile(
-    profile: TuiConnectionProfile | StartupLocalProfile,
-  ) {
-    const identity = connectionIdentityForProfile(profile);
-    return (context: ConnectionRuntimeContext) => {
-      const profileConfig = profileRuntimeConfig(profile, config);
-      let runtime: LegacyConnectionRuntime;
-      try {
-        runtime = adapters.herdr.createRuntime({
-          clock,
-          scheduler,
-          identity,
-          connectionGeneration: context.generation,
-          conversations: conversations.port,
-          config: profileConfig,
-          settings,
-          runtimeStatus: storage.runtimeStatus,
-          forwards: forwards.registry,
-          logger: logger.child("connection"),
-          safeSend,
-          broadcast,
-          clientLabel,
-          markRpcError,
-          taskNotificationSource: config.taskNotificationSource,
-          // Herdr's agent auto-rename, as a World rename command.
-          renameTab: async (tab_id, seen, label) => {
-            if (!late.world) throw new Error("World is starting");
-            const { generation } = context;
-            const tab = { connection_id: identity.id, generation, tab_id };
-            const entity = { kind: "tab" as const, ...tab };
-            await late.world.autoRenameTab(entity, seen, label);
-          },
-          onTaskEvent: (event) => {
-            if (context.isCurrent()) askPeers.observeAlert(event);
-            webPush.notify(
-              connectionTaskPush(
-                event,
-                identity.id,
-                context.generation,
-                [
-                  ...connectionProfiles.list(),
-                  ...connectionProfiles.coreList(),
-                ],
-                identity.label,
-              ),
-              context.isCurrent,
-            );
-          },
-          onEvent: (event, eventIdentity, kind) => {
-            if (!context.isCurrent()) return;
-            publishWorldInvalidation(
-              eventIdentity.id,
-              context.generation,
-              kind,
-            );
-            afterHerdrClose(
-              board(),
-              eventIdentity.id,
-              herdrEventName(event),
-              event,
-              {
-                call: (rpc, rpcParams) =>
-                  runtime.tui.call(rpc, rpcParams, 10_000),
-                isCurrent: context.isCurrent,
-                changed: publishBoardChanged,
-                placeClosed: (kind, id) =>
-                  agentRecords.placeClosed(eventIdentity.id, kind, id),
-              },
-            );
-            relayHerdrEvent(
-              logger,
-              broadcast,
-              eventIdentity.id,
-              event,
-              context.generation,
-            );
-          },
-          ...transportLossHandlers(
-            connectionProfiles,
-            profile.id,
-            context,
-            Boolean(profileConfig.sshHost),
-          ),
-        });
-      } catch (error) {
-        if (profileConfig.ownedRuntimeDirectory) {
-          rmSync(profileConfig.ownedRuntimeDirectory, {
-            recursive: true,
-            force: true,
-          });
-        }
-        throw error;
-      }
-      return runtime;
-    };
-  }
-
   const connectionProfiles = new ConnectionProfileService({
     manager: connectionManager,
     core: core.support,
@@ -674,7 +569,26 @@ async function compose(
     changed: publishConnectionsChanged,
     bootstrap: connectionBootstrap,
     discoverHost: deps.adapters.herdr.discoverHost,
-    createRuntime: runtimeFactoryForProfile,
+    createRuntime: connectionRuntimeFactory({
+      config,
+      clock,
+      scheduler,
+      adapters,
+      settings,
+      storage,
+      logger,
+      conversations,
+      forwards,
+      browsers,
+      askPeers,
+      webPush,
+      agentRecords,
+      world: () => late.world,
+      profiles: (): RuntimeProfiles => connectionProfiles,
+      board,
+      publishBoardChanged,
+      publishWorldInvalidation,
+    }),
     // The setup card's lookup; a ready implicit local server is Herdr (#935).
     noHerdrTui: () =>
       findHerdrBinary() === null &&
