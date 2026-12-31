@@ -642,6 +642,11 @@ that needs the user and outline what the camera shows. A window too small for
 the map SHALL keep the controls; a phone has its rail and no map. All SHALL
 follow the page's light or dark theme.
 
+#### Scenario: A building opens and the islands make room
+
+- **WHEN** a building has opened, or closed, and the islands have come to rest
+- **THEN** the map shows them where they now stand, with the camera's outline over the same ground
+
 #### Scenario: Finding who needs you while a room is open
 
 - **GIVEN** a room is open and an agent of another room asks a question

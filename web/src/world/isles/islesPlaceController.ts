@@ -150,6 +150,8 @@ export class IslesInPlaceController implements InPlaceDriver {
   private frame: number | null = null;
   /** A place is drawn on the stage, open or fading. */
   private drawn = false;
+  /** The room the town makes for open buildings, as of its last rest. */
+  stands = "";
 
   /** The stage it draws on; returns the undo. */
   use(handle: IslesStageHandle | null) {
@@ -168,6 +170,7 @@ export class IslesInPlaceController implements InPlaceDriver {
       if (!this.drawn) return;
       this.drawn = false;
       this.campuses = [];
+      this.stands = "";
       handle.setCampuses([]);
       handle.makeRoom([]);
       handle.setPlace(null);
@@ -204,6 +207,7 @@ export class IslesInPlaceController implements InPlaceDriver {
     if (this.state.shown?.key === place.key) this.state.refresh();
     if (this.state.shown?.key === place.key || "campus" in place) this.draw();
     if (this.state.open?.place.key === place.key) this.settle();
+    this.rested();
     this.take();
   }
 
@@ -341,6 +345,17 @@ export class IslesInPlaceController implements InPlaceDriver {
     );
   }
 
+  /** Tells the view once what stands on the town stays where it is drawn. */
+  private rested() {
+    if (this.campuses.some((one) => one.at !== one.aim)) return;
+    const stands = JSON.stringify(
+      this.rooms().map(({ drawing }) => drawing.opening),
+    );
+    if (stands === this.stands) return;
+    this.stands = stands;
+    this.state.refresh();
+  }
+
   /** The building drawn open, while a place shows. */
   private draw() {
     const shown = this.state.shown;
@@ -434,6 +449,7 @@ export class IslesInPlaceController implements InPlaceDriver {
       ...this.campuses.map((one) => (one.aim ? ease(one.at) : 0)),
     );
     this.stage?.style.setProperty("--open", String(open));
+    this.rested();
     if (moving) this.frame = clock.requestAnimationFrame(this.step);
     else if (!this.state.open) {
       this.state.closed();

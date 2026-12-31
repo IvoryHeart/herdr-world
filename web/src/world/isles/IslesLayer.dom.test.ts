@@ -105,6 +105,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const { createTownLookResolver } = await import("../spatial/look");
   const { IslesLayer } = await import("./IslesLayer");
   const { islesPlanView } = await import("./islesPlanView");
+  const { setMakeRoom } = await import("../spatial/play/shownAt");
   // Loaded with the view; here it is ready before the first test.
   await import("../spatial/play/SpatialPlay");
   const { Ray, Vector3 } = await import("three");
@@ -1759,6 +1760,54 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(again.stage.raw.roofless).toBe(false);
     await again.unmount();
     islesPlanView.reset();
+  });
+
+  test("the map is drawn again as soon as the town has made room: a building opened, opened right after a room closed, and closed", async () => {
+    let now = 0;
+    let frames: FrameRequestCallback[] = [];
+    const restore = injectClock({
+      monotonic: () => now,
+      requestAnimationFrame: (callback) => frames.push(callback),
+      cancelAnimationFrame: () => {},
+    });
+    try {
+      const view = await mount();
+      // The town spreads by a metre in ten for each building that is open.
+      view.stage.raw.makeRoom = (all: unknown) => {
+        let by = 1;
+        for (const { open } of all as { open: number }[]) by += open / 10;
+        setMakeRoom(({ x, z }) => ({ x: x * by, z: z * by + (by - 1) * 40 }));
+      };
+      const rest = async () => {
+        for (let n = 0; n < 100 && frames.length; n++) {
+          now += 50;
+          const next = frames;
+          frames = [];
+          await act(async () => next.forEach((frame) => frame(now)));
+        }
+        expect(frames).toEqual([]);
+      };
+      const box = () =>
+        view.host.querySelector(".isles-minimap svg")!.getAttribute("viewBox");
+      const shut = box();
+      await view.press(view.entry("place:university"));
+      await rest();
+      const open = box();
+      expect(open).not.toBe(shut);
+      await view.key(document.body, "Escape");
+      await rest();
+      expect(box()).toBe(shut);
+      await view.press(view.entry(`house:${first.roomKey}`));
+      await rest();
+      await view.key(document.body, "Escape");
+      await view.press(view.entry("place:university"));
+      await rest();
+      expect(box()).toBe(open);
+      await view.unmount();
+    } finally {
+      setMakeRoom(null);
+      restore();
+    }
   });
 
   test("N on the page as it loads goes to the agent that needs you; with the University open it leaves it first, then goes", async () => {

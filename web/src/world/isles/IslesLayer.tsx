@@ -146,8 +146,8 @@ export function IslesLayer(props: Props) {
   );
   const { places, leave: leavePlace } = place;
   const openKey = places.controller.state.open?.place.key ?? null;
-  // The map is drawn from where things stand: again once they are back.
-  const settled = places.controller.state.shown === null;
+  // The map is drawn from where things stand: again once they came to rest.
+  const { stands } = places.controller;
   const bus = useIslesBus(
     stage,
     layout,
@@ -179,7 +179,7 @@ export function IslesLayer(props: Props) {
         trucks: delivery.yard.trucks,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [layout, scene.bridges, visible, targets, delivery.yard.trucks, settled],
+    [layout, scene.bridges, visible, targets, delivery.yard.trucks, stands],
   );
   const [focused, setFocused] = useState<string | null>(null);
   const { mobile } = useLayoutPreferences();
