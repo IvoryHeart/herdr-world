@@ -885,11 +885,8 @@ work reviewed.
 In Town and the World view F SHALL show a letter, or two, on everything in
 view, and typing it SHALL select that thing. The key that shows the letters
 SHALL put them away again and SHALL be on nothing. The letters SHALL go when
-the camera shows another view, unless the first of two is typed: then only the
-things it can still mean SHALL keep their letters, which SHALL follow them, and
-the second SHALL select as if the camera had stood still. Shift SHALL make no
-difference to a letter. No letter SHALL cover another; one that stands away from
-its thing SHALL have a line to it.
+the camera shows another view. No letter SHALL cover another; one that stands
+away from its thing SHALL have a line to it.
 
 #### Scenario: Putting the letters away
 
@@ -901,16 +898,28 @@ its thing SHALL have a line to it.
 - **WHEN** the letters show and the user zooms
 - **THEN** they go, and F shows them where things are now
 
+#### Scenario: Agents crowd at a gate
+
+- **WHEN** several agents stand on one spot and F is pressed
+- **THEN** each one's letter can be read whole
+
+### Requirement: A thing's two letters are typed as one
+
+Once the first of two letters is typed, only the things it can still mean SHALL
+keep their letters. A camera that moves then SHALL NOT put them away: they SHALL
+follow their things, and the second letter SHALL select. Shift SHALL make no
+difference to a letter.
+
 #### Scenario: The camera moves between two letters
 
 - **WHEN** the first of a thing's two letters is typed, the camera moves and the
   second is typed
 - **THEN** that thing is selected, and the second letter does nothing else
 
-#### Scenario: Agents crowd at a gate
+#### Scenario: The thing ends between two letters
 
-- **WHEN** several agents stand on one spot and F is pressed
-- **THEN** each one's letter can be read whole
+- **WHEN** an agent ends after the first of its two letters is typed
+- **THEN** the second selects nothing, and the view says it has ended
 
 ### Requirement: The selection's actions are one table
 
