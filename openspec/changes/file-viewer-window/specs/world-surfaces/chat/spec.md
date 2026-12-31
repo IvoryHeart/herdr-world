@@ -3,7 +3,7 @@
 ### Requirement: Chat source links use the admitted Inspector worktree
 
 In Town, Board, Desk and Spaces, local source references in an agent
-conversation SHALL open in the file viewer of that Inspector's room at the
+conversation SHALL open in the file viewer of that Inspector's pane at the
 referenced line or Markdown heading, and the Inspector SHALL keep Chat shown.
 
 #### Scenario: Chat source links use the admitted Inspector worktree acceptance rules

@@ -35,6 +35,7 @@ import { requestFilePreview } from "../components/fileExplorerResources";
 import {
   fileViewerPath,
   useFileViewerStore,
+  useViewerTreeFolders,
 } from "./fileViewer/fileViewerState";
 import type { ActiveFilePreviewSelection } from "../components/FilePreviewContent";
 import { lazyWithReload } from "../lazyWithReload";
@@ -253,6 +254,14 @@ function InspectorResources({
       ? coreSharedOf(conversation.connectionId, core.generation, historyPane)
       : null;
   useCoreSeen(coreShared ? { ...coreShared, stale: !coreLive } : null);
+  // The pane's viewer remembers its files, folders and worktree (#1988).
+  const fileViewerStore = useFileViewerStore();
+  const viewerPane = {
+    connectionId: conversation.connectionId,
+    paneId: conversation.paneId,
+    workspaceId: conversation.workspaceId,
+  };
+  const treeFolders = useViewerTreeFolders(viewerPane);
   const worktree = useAgentWorktree(baseConnectionClient, {
     enabled: conversation.context.kind === "agent",
     active: ["files", "changes", "commits"].includes(conversation.view),
@@ -260,6 +269,8 @@ function InspectorResources({
     terminalId: historyPane?.terminal_id,
     sessionFingerprint: conversation.agentSessionFingerprint,
     foregroundCwd: historyPane?.foreground_cwd,
+    rememberedChoice: fileViewerStore.pane(viewerPane)?.worktree,
+    onSelect: (id) => fileViewerStore.chooseWorktree(viewerPane, id),
   });
   const connectionClient = worktree.client;
   // With no worktree selected, absolute paths read on the host's Files rules.
@@ -446,7 +457,6 @@ function InspectorResources({
     workspace?.worktree?.checkout_path ??
     workspace?.cwd;
   const agentWindowId = worldInspectorWindowId(conversation);
-  const fileViewerStore = useFileViewerStore();
   const openInViewer = useCallback(
     (
       path: string,
@@ -455,6 +465,7 @@ function InspectorResources({
       if (!workspace) return;
       fileViewerStore.open({
         connectionId: conversation.connectionId,
+        paneId: conversation.paneId,
         workspaceId: workspace.workspace_id,
         line: options.line,
         fragment: options.fragment,
@@ -467,6 +478,7 @@ function InspectorResources({
       workspace,
       fileRoot,
       conversation.connectionId,
+      conversation.paneId,
       agentWindowId,
       fileViewerStore,
     ],
@@ -759,6 +771,7 @@ function InspectorResources({
                 onSelectFileTab={selectFileTab}
                 onOpenDocument={openFile}
                 onOpenFileInViewer={openInViewer}
+                treeFolders={treeFolders}
                 onRefreshFile={() => {
                   if (fileSelection.entry) {
                     loadFile(

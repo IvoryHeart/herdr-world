@@ -87,9 +87,13 @@ if (process.env.WORKTREE_DOM_TEST !== "1") {
     function Probe({
       occupant,
       foregroundCwd,
+      remembered,
+      onSelect,
     }: {
       occupant: string;
       foregroundCwd?: string;
+      remembered?: string;
+      onSelect?: (id: string) => void;
     }) {
       latest = useAgentWorktree(client, {
         enabled: true,
@@ -97,6 +101,8 @@ if (process.env.WORKTREE_DOM_TEST !== "1") {
         terminalId: `terminal-${occupant}`,
         sessionFingerprint: occupant.repeat(64),
         foregroundCwd,
+        rememberedChoice: remembered,
+        onSelect,
       });
       return null;
     }
@@ -188,6 +194,38 @@ if (process.env.WORKTREE_DOM_TEST !== "1") {
         pending[3]!.deferred.resolve(observation(pending[3]!.subject)),
       );
       expect(latest.view?.observation?.state).toBe("resolved");
+
+      // The pane's remembered choice (#1988) wins while it is offered, and a
+      // new choice is handed back to be remembered.
+      const chosen: string[] = [];
+      const resolveLatest = () =>
+        act(async () =>
+          pending
+            .at(-1)!
+            .deferred.resolve(observation(pending.at(-1)!.subject)),
+        );
+      await act(async () =>
+        root.render(
+          createElement(Probe, {
+            occupant: "c",
+            remembered: "c-main",
+            onSelect: (id) => chosen.push(id),
+          }),
+        ),
+      );
+      await resolveLatest();
+      expect(latest.view?.selected?.canonicalRoot).toBe("/project/c/main");
+      await act(async () => latest.view!.select("c-agent"));
+      expect(latest.view?.selected?.canonicalRoot).toBe("/project/c/agent");
+      expect(chosen).toEqual(["c-agent"]);
+      // A remembered choice the observation no longer offers is ignored.
+      await act(async () =>
+        root.render(
+          createElement(Probe, { occupant: "d", remembered: "c-main" }),
+        ),
+      );
+      await resolveLatest();
+      expect(latest.view?.selected?.canonicalRoot).toBe("/project/d/agent");
     } finally {
       await act(async () => root.unmount());
       bridge.onControl = originalOnControl;

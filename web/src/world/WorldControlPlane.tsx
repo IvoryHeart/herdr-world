@@ -1,5 +1,8 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { FileViewerWindows } from "./fileViewer/FileViewerWindows";
+import {
+  FileViewerWindows,
+  useFileViewerPruning,
+} from "./fileViewer/FileViewerWindows";
 import { worldLocalStorage } from "../browserStorage";
 import { useChimeHost, WORLD_SOUNDS_EVENT } from "../chimes/chimeHost";
 import { FocusDialogHost } from "./FocusControls";
@@ -350,6 +353,8 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
   // one: its Chat, its watched Terminal (World holds the size that fits it
   // while no Herdr app leads), Files and Changes.
   useCoreTerminalDrafts([aggregateWorld, world]);
+  // A closed pane takes its viewer state with it, in every view (#1988).
+  useFileViewerPruning(aggregateWorld);
   const coreNode = (id: string) =>
     aggregateWorld.nodeById.get(id) ?? world.nodeById.get(id);
   const openTerminalById = openInspectorTerminalById;

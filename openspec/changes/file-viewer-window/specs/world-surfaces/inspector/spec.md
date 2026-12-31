@@ -2,18 +2,17 @@
 
 ### Requirement: Files open in a file viewer window beside the agent
 
-In Town, Board and Desk, a file opened from Files, a Chat or Ranger link, a terminal link, Changes
-or a document link SHALL open in the file viewer of the agent's room, and the agent window SHALL
-keep its Chat or Terminal shown. In Spaces, a Chat or terminal link SHALL open in the room's file
-viewer. The viewer SHALL use the same preview as Files, and a room's open files SHALL be the same
-in every view of this browser.
+In every view (Town, Board, Desk and Spaces), a file opened from Files, quick open, a Chat or
+Ranger link, a terminal link, Changes or a document link SHALL open in the file viewer of the
+pane it was opened from, and the agent window or Spaces Inspector SHALL keep its Chat, Terminal
+or Files tree shown. The viewer SHALL use the same preview as Files.
 
-#### Scenario: Spaces keeps its Files preview
+#### Scenario: Spaces opens files in the viewer
 
-- **WHEN** a file opens from the Inspector's own Files in Spaces
-- **THEN** the Inspector previews it in place, with review annotations and the file's changes
-- **AND WHEN** a Chat or terminal link opens a file in Spaces
-- **THEN** the file opens in the viewer docked beside the room's terminal and Inspector
+- **WHEN** a file opens in Spaces from the Inspector's Files tree, quick open, Changes, a link in a
+  preview, a Chat link or a terminal link
+- **THEN** the file opens in the viewer of the room's active pane, docked beside the room's
+  terminal and Inspector, and the Inspector keeps its Files tree
 
 #### Scenario: Placement
 
@@ -25,8 +24,8 @@ in every view of this browser.
 
 #### Scenario: Several files
 
-- **WHEN** the user opens a second file in the same room
-- **THEN** the viewer shows both as tabs, and the room's open files return after a reload in this
+- **WHEN** the user opens a second file from the same pane
+- **THEN** the viewer shows both as tabs, and the pane's open files return after a reload in this
   browser
 
 #### Scenario: A file is held by its own path
@@ -54,15 +53,32 @@ in every view of this browser.
 
 #### Scenario: Files keeps its tree
 
-- **WHEN** the user opens a file from the agent window's Files tree in Town, Board or Desk
-- **THEN** the tree stays in the agent window and the file opens in the viewer
+- **WHEN** the user opens a file from the Files tree of an agent window or the Spaces Inspector
+- **THEN** the tree stays where it is and the file opens in the viewer
+
+### Requirement: The file viewer belongs to the pane
+
+Each pane's viewer state (open files, the shown file, each file's scroll position, the Files
+tree's open folders and the chosen worktree) SHALL be keyed by the pane's connection and pane id,
+never by the agent's current folder, and SHALL be the same in every view of this browser.
+
+#### Scenario: The viewer belongs to the pane
+
+- **WHEN** the user opens files, scrolls, opens tree folders or chooses a worktree in one pane, and
+  then shows another pane of the same room
+- **THEN** the other pane shows its own viewer state, and the first pane's state returns when it is
+  shown again or after a reload in this browser
+- **AND WHEN** the pane's agent finishes or waits in the bin
+- **THEN** the pane keeps its viewer state
+- **AND WHEN** the pane closes on a host whose panes are all observed
+- **THEN** its viewer state is forgotten; an offline or stale host forgets nothing
 
 ## MODIFIED Requirements
 
 ### Requirement: Terminal file links use the originating Inspector
 
 Activating a workspace file link in a terminal presented by Town or Board SHALL open the linked
-file in the file viewer window of that terminal's room, beside that terminal's exact Inspector
+file in the file viewer window of that terminal's pane, beside that terminal's exact Inspector
 window, read on the terminal's originating connection. The Inspector SHALL keep its Terminal.
 
 #### Scenario: Terminal file links use the originating Inspector acceptance rules
@@ -71,7 +87,7 @@ window, read on the terminal's originating connection. The Inspector SHALL keep 
 - **THEN** The action SHALL preserve the originating connection, runtime generation,
   workspace, pane and file location. It SHALL NOT change another Inspector's active resource or file
   selection, redirect to a different pane, or require a prior manual Files selection. In Spaces
-  the file opens in the docked file viewer of the terminal's room on the active connection.
+  the file opens in the docked file viewer of the terminal's pane on the active connection.
 
 #### Scenario: Open a link from one of several visual windows
 

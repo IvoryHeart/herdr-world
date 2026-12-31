@@ -17,8 +17,11 @@ import {
 import type { useAppLayoutControls } from "./appLayoutControls";
 import {
   fileViewerPath,
+  spacesViewerPaneId,
   useFileViewerStore,
+  useViewerTreeFolders,
 } from "./world/fileViewer/fileViewerState";
+import type { FileExplorerOpenFile } from "./components/FileExplorerDialog";
 
 const WorkspaceInspectorHost = lazyWithReload("workspace-inspector", () =>
   import("./components/WorkspaceInspectorHost").then((module) => ({
@@ -78,12 +81,38 @@ export function useAppShellChrome(ctx: AppShellChromeScope) {
     setInspectorExpanded,
     handleDiffSelectionChange,
     handleFilePreviewChange,
-    openDiffFileInExplorer,
     setInspectorView,
     setInspectorDock,
     clearInspectorDetail,
   } = ctx;
   const fileViewerStore = useFileViewerStore();
+  // Spaces (#1988): every file the Inspector opens goes to the viewer of the
+  // room's active pane, held by its absolute path on this connection.
+  const viewerPane = inspectorWorkspace
+    ? {
+        connectionId: connectionClient.connectionId,
+        workspaceId: inspectorWorkspace.workspace_id,
+        paneId: spacesViewerPaneId(
+          s.panes,
+          activePaneId,
+          inspectorWorkspace.workspace_id,
+        ),
+      }
+    : null;
+  const treeFolders = useViewerTreeFolders(viewerPane);
+  const openInViewer: FileExplorerOpenFile = (path, options) => {
+    if (!viewerPane || !inspectorWorkspace) return;
+    fileViewerStore.open({
+      ...viewerPane,
+      path: fileViewerPath(
+        path,
+        inspectorWorkspace.worktree?.checkout_path ?? inspectorWorkspace.cwd,
+      ),
+      line: options.line,
+      fragment: options.fragment,
+      error: options.error,
+    });
+  };
   const inspectorSlot = inspectorState ? (
     <div
       className={`workspace-inspector-slot ${
@@ -122,21 +151,8 @@ export function useAppShellChrome(ctx: AppShellChromeScope) {
           }
           workspace={inspectorWorkspace}
           historyPane={inspectorHistoryPane}
-          onOpenChatFileInViewer={(path, options) => {
-            if (inspectorWorkspace)
-              fileViewerStore.open({
-                connectionId: connectionClient.connectionId,
-                workspaceId: inspectorWorkspace.workspace_id,
-                path: fileViewerPath(
-                  path,
-                  inspectorWorkspace.worktree?.checkout_path ??
-                    inspectorWorkspace.cwd,
-                ),
-                line: options.line,
-                fragment: options.fragment,
-                error: options.error,
-              });
-          }}
+          onOpenFileInViewer={openInViewer}
+          treeFolders={treeFolders}
           onSelectFileTab={(path) => {
             if (inspectorWorkspace)
               openFileExplorerFile(
@@ -169,23 +185,8 @@ export function useAppShellChrome(ctx: AppShellChromeScope) {
                 activeFilePreview.line,
               );
           }}
-          onOpenDiffFile={openDiffFileInExplorer}
-          onOpenDocument={(path, fragment) => {
-            if (inspectorWorkspace)
-              openFileExplorerFile(
-                inspectorWorkspace.workspace_id,
-                {
-                  name: path.split("/").pop() ?? path,
-                  path,
-                  type: "file",
-                  size: 0,
-                  mtime_ms: 0,
-                  hidden: false,
-                },
-                undefined,
-                fragment,
-              );
-          }}
+          onOpenDiffFile={(entry) => entry && openInViewer(entry.path, {})}
+          onOpenDocument={(path, fragment) => openInViewer(path, { fragment })}
           onTerminalPortalChange={setInspectorTerminalPortal}
           onTerminalPopOut={onTerminalPopOut}
           terminalDetached={Boolean(inspectorFloatingTerminal)}

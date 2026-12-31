@@ -17,11 +17,7 @@ import {
   defaultShortcutBindings,
   detectShortcutPlatform,
 } from "./shortcutBindings";
-import {
-  readResourceFileSelection,
-  resourceScopeForWorkspace,
-  WORKSPACE_INSPECTOR_REQUEST_EVENT,
-} from "./workspaceResource";
+import { WORKSPACE_INSPECTOR_REQUEST_EVENT } from "./workspaceResource";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/vendor.css";
@@ -51,15 +47,20 @@ const pending = new Map<
 >();
 const calledMethods: string[] = [];
 const fileNames = ["A.md", "B.md", "C.md", "alias.md"];
+// Spaces opens every file in the room's file viewer (#1988), which holds and
+// reads it by its absolute path.
+const abs = (path: string) => (path.startsWith("/") ? path : `/repo/${path}`);
 function response(path: string, workspaceId = "one"): FilePreview {
+  const name = path.split("/").pop() ?? path;
   return {
     workspace_id: workspaceId,
     root: "/repo",
     checkout_path: "/repo",
-    path: path === "alias.md" ? "real.md" : path,
-    text: path.endsWith("A.md")
-      ? "# A\n[B](B.md#section)\n[alias](alias.md#section)\n[root](/alias.md#section)\n[escape](../etc/passwd)\n![logo](/assets/logo.png)"
-      : `# ${path}\n${"paragraph\n\n".repeat(80)}\n## Section\nTarget`,
+    path: name === "alias.md" ? path.replace(/alias\.md$/, "real.md") : path,
+    text:
+      name === "A.md"
+        ? "# A\n[B](B.md#section)\n[alias](alias.md#section)\n[root](/alias.md#section)\n[escape](../etc/passwd)\n![logo](/assets/logo.png)"
+        : `# ${name}\n${"paragraph\n\n".repeat(80)}\n## Section\nTarget`,
     binary: false,
     size: 100,
     mtime_ms: 1,
@@ -120,7 +121,7 @@ const client: ConnectionClient = {
   },
 };
 function request(path: string, workspaceId = "one") {
-  const key = `${workspaceId}:${path}`;
+  const key = `${workspaceId}:${abs(path)}`;
   const result = pending.get(key);
   if (!result) throw new Error(`Missing request: ${key}`);
   pending.delete(key);
@@ -159,16 +160,18 @@ function link(label: string) {
   if (!anchor) throw new Error(`Missing link: ${label}`);
   flushSync(() => anchor.click());
 }
-function selected(workspace = workspaces[0]) {
-  return readResourceFileSelection(
-    worldLocalStorage,
-    resourceScopeForWorkspace(client.connectionId, workspace),
-  );
+/** The file the room's viewer shows. */
+function selected(workspaceId = "one") {
+  return fileViewerStore.pane({
+    connectionId: client.connectionId,
+    workspaceId,
+  })?.activePath;
 }
 async function showA(path = "A.md") {
   if (path === "A.md") tree(path);
   else await quickOpen(path);
-  request(path).resolve(response(path));
+  // Opening the file the viewer already shows reads nothing new.
+  if (pending.has(`one:${abs(path)}`)) request(path).resolve(response(path));
   await until(
     () =>
       document.querySelector(
@@ -250,7 +253,7 @@ async function quickOpen(path: string) {
     (element) => element.textContent?.includes("Open path:"),
   )!;
   flushSync(() => item.click());
-  await until(() => pending.has(`one:${path}`), "quick-open request");
+  await until(() => selected() === abs(path), "quick-open in the viewer");
 }
 
 async function checkModalCopyFeedback() {
@@ -378,8 +381,8 @@ async function checkModalCopyFeedback() {
   }
 }
 
-// A terminal or Chat link in Spaces opens the room's file viewer docked
-// beside the stage, read by its absolute path; the Inspector keeps Files.
+// A file opened in Spaces opens the room's file viewer docked beside the
+// stage, read by its absolute path; the Inspector keeps its Files tree.
 async function checkSpacesFileViewer() {
   flushSync(() =>
     fileViewerStore.open({
@@ -482,16 +485,32 @@ async function run() {
   await until(() => document.querySelector(".file-row"), "file tree");
   await checkSpacesFileViewer();
 
-  await showA();
-  await until(
-    () => document.querySelector(".file-preview-changes-toggle"),
-    "file changes available",
-  );
+  // The Inspector's Changes keeps its compact mode, view controls and wrap
+  // preference at both widths (a file's own changes left with the preview).
+  const requestInspector = (view: "files" | "changes") =>
+    flushSync(() =>
+      window.dispatchEvent(
+        new CustomEvent(WORKSPACE_INSPECTOR_REQUEST_EVENT, {
+          detail: {
+            connectionId: client.connectionId,
+            generation: 1,
+            workspaceId: "one",
+            view,
+          },
+        }),
+      ),
+    );
+  requestInspector("changes");
+  const changedRow = () =>
+    [...document.querySelectorAll<HTMLElement>(".diff-tree-file")].find(
+      (row) => row.querySelector(".diff-tree-name")?.textContent === "A.md",
+    );
+  await until(changedRow, "changed file listed");
+  flushSync(() => changedRow()!.click());
   const inspector = document.querySelector<HTMLElement>(
     ".workspace-inspector",
   )!;
   const previousStyle = inspector.style.cssText;
-  flushSync(() => previewButton("Changes").click());
   for (const width of [380, 900]) {
     inspector.style.cssText = `width:${width}px;min-width:${width}px;max-width:${width}px;flex-basis:${width}px`;
     await until(
@@ -500,32 +519,31 @@ async function run() {
     );
     await until(
       () =>
-        !!inspector.querySelector(".file-preview-changes .diff-content-view"),
-      "embedded diff mounted",
+        !!inspector.querySelector(
+          ".workspace-inspector-detail .diff-content-view .diff-wrap-toggle",
+        ),
+      "Changes diff mounted",
     );
     const diff = inspector.querySelector<HTMLElement>(
-      ".file-preview-changes .diff-content-view",
+      ".workspace-inspector-detail .diff-content-view",
     )!;
     check(
       diff.classList.contains("is-mobile") === width < 640,
-      "embedded Changes lost compact mode",
+      "Inspector Changes lost compact mode",
     );
     check(
       !!diff.querySelector(".diff-view-toggle") === width >= 640,
-      "embedded Changes uses wrong view controls",
+      "Inspector Changes uses wrong view controls",
     );
     check(
       diff.querySelector(".diff-wrap-toggle")?.getAttribute("aria-pressed") ===
         String(width < 640),
-      "embedded Changes uses the wrong wrap preference",
+      "Inspector Changes uses the wrong wrap preference",
     );
   }
   inspector.style.cssText = previousStyle;
-  flushSync(() => previewButton("Changes").click());
-  await until(
-    () => document.querySelector(".file-preview-markdown"),
-    "return to preview",
-  );
+  requestInspector("files");
+  await until(() => document.querySelector(".file-row"), "return to Files");
 
   // The reviewed bug: B starts from a link, then C starts in the tree. Check
   // both completion orders; B must not publish even while C is still loading.
@@ -539,7 +557,7 @@ async function run() {
       b.resolve(response("B.md"));
       await advance();
       check(
-        selected() === "C.md",
+        selected() === abs("C.md"),
         "older link replaced pending tree selection",
       );
       check(
@@ -556,7 +574,7 @@ async function run() {
     }
     await advance();
     check(
-      selected() === "C.md",
+      selected() === abs("C.md"),
       `tree selection lost (olderFirst=${olderFirst})`,
     );
     check(
@@ -576,7 +594,7 @@ async function run() {
   oldTree.resolve(response("B.md"));
   await advance();
   check(
-    selected() === "/repo/A.md",
+    selected() === abs("A.md"),
     "tree response replaced quick-open selection",
   );
   const escape = [
@@ -619,7 +637,9 @@ async function run() {
     );
     scrolled.length = 0;
     tree("alias.md");
-    request("alias.md").resolve(response("alias.md"));
+    // The viewer already shows it, so the tree reads nothing new.
+    if (pending.has(`one:${abs("alias.md")}`))
+      request("alias.md").resolve(response("alias.md"));
     await advance();
     check(
       scrolled.length === 0,
@@ -638,7 +658,7 @@ async function run() {
       "Updated from disk",
     "refreshed content",
   );
-  check(selected() === "A.md", "refresh changed the selected file");
+  check(selected() === abs("A.md"), "refresh changed the selected file");
   flushSync(() => previewButton("Source mode").click());
   await until(() => document.querySelector(".cm-content"), "raw content");
   refreshPreview();
@@ -656,10 +676,11 @@ async function run() {
   );
   refreshPreview();
   request("A.md").reject(new Error("file disappeared"));
+  // The viewer says the read failed and keeps the last text.
   await until(
     () =>
       document
-        .querySelector(".file-preview .is-error")
+        .querySelector(".file-viewer-notice")
         ?.textContent?.includes("file disappeared"),
     "refresh error",
   );
@@ -685,7 +706,10 @@ async function run() {
     if (olderFirst) {
       oldRefresh.resolve(response("A.md"));
       await advance();
-      check(selected() === "C.md", "refresh replaced a pending tree selection");
+      check(
+        selected() === abs("C.md"),
+        "refresh replaced a pending tree selection",
+      );
       current.resolve(response("C.md"));
     } else {
       current.resolve(response("C.md"));
@@ -693,7 +717,10 @@ async function run() {
       oldRefresh.resolve(response("A.md"));
     }
     await advance();
-    check(selected() === "C.md", "late refresh replaced the selected file");
+    check(
+      selected() === abs("C.md"),
+      "late refresh replaced the selected file",
+    );
     check(
       document.querySelector(".file-preview-markdown h1")?.textContent ===
         "C.md",
@@ -720,7 +747,7 @@ async function run() {
     "newest error",
   );
   check(
-    selected() === "/repo/missing.md",
+    selected() === abs("missing.md"),
     "newest failed selection was not retained",
   );
 
@@ -739,7 +766,7 @@ async function run() {
   retiredWorkspace.resolve(response("B.md"));
   await advance();
   check(
-    selected(workspaces[1]) !== "B.md",
+    selected("two") !== abs("B.md"),
     "retired workspace request persisted under new workspace",
   );
   check(

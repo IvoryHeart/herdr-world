@@ -166,7 +166,7 @@ async function run() {
     "The viewer must show the file, not ask to choose a worktree",
   );
   check(
-    viewerStore.getState().rooms[0]?.activePath === paths.report,
+    viewerStore.getState().panes[0]?.activePath === paths.report,
     "The viewer must hold the file by its host path",
   );
   // A stale host keeps the last text and says so, reads nothing meanwhile,

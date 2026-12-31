@@ -37,7 +37,8 @@ import { TabBar } from "./components/TabBar";
 import { WindowArrangementMenu } from "./components/WindowArrangementMenu";
 import { lazyWithReload } from "./lazyWithReload";
 import {
-  fileViewerRoomKey,
+  fileViewerPaneKey,
+  spacesViewerPaneId,
   useFileViewerState,
   useFileViewerStore,
 } from "./world/fileViewer/fileViewerState";
@@ -76,20 +77,16 @@ const SpacesFileViewer = lazyWithReload(
   () => import("./world/fileViewer/SpacesFileViewer"),
 );
 
-/** Spaces' file viewer (#1988), loaded only once the room has one open. */
+/** Spaces' file viewer (#1988), loaded only once the pane has one open. */
 function SpacesFileViewerSlot(props: {
   connectionId: string;
+  paneId?: string;
   workspaceId: string;
   mobile: boolean;
 }) {
   const store = useFileViewerStore();
   const state = useFileViewerState(store);
-  if (
-    !state.open.includes(
-      fileViewerRoomKey(props.connectionId, props.workspaceId),
-    )
-  )
-    return null;
+  if (!state.open.includes(fileViewerPaneKey(props))) return null;
   return (
     <Suspense fallback={null}>
       <SpacesFileViewer {...props} />
@@ -231,6 +228,7 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
     selectWorkspaceSurfaceInspectorView,
     assistantEntry,
     topbar,
+    activePaneId,
   } = ctx;
   return (
     <div
@@ -805,6 +803,11 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
             s.activeConnectionId ? (
               <SpacesFileViewerSlot
                 connectionId={s.activeConnectionId}
+                paneId={spacesViewerPaneId(
+                  s.panes,
+                  activePaneId,
+                  focusedWorkspace.workspace_id,
+                )}
                 workspaceId={focusedWorkspace.workspace_id}
                 mobile={mobile}
               />

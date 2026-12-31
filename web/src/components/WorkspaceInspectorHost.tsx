@@ -84,6 +84,7 @@ import {
   type DiffViewerPanelProps,
 } from "./DiffViewerPanel";
 import {
+  type FileExplorerFolders,
   type FileExplorerOpenFile,
   FileExplorerPanel,
 } from "./FileExplorerDialog";
@@ -124,7 +125,7 @@ export function WorkspaceInspectorHost({
   onEditAnnotation,
   onOpenDocument,
   onOpenFileInViewer,
-  onOpenChatFileInViewer,
+  treeFolders,
   onRefreshFile,
   onTerminalPortalChange,
   onTerminalPopOut,
@@ -188,8 +189,8 @@ export function WorkspaceInspectorHost({
   onOpenDocument: (path: string, fragment?: string) => void;
   /** World's file viewer (#1988): Files is tree-only, links open there. */
   onOpenFileInViewer?: FileExplorerOpenFile;
-  /** Spaces (#1988): only Chat source links open in the file viewer. */
-  onOpenChatFileInViewer?: FileExplorerOpenFile;
+  /** The pane's open folders in Files, kept by its file viewer (#1988). */
+  treeFolders?: FileExplorerFolders;
   onRefreshFile: () => void;
   onTerminalPortalChange?: (element: HTMLDivElement | null) => void;
   onTerminalPopOut?: () => void;
@@ -950,6 +951,7 @@ export function WorkspaceInspectorHost({
                 />
               ) : (
                 <FileExplorerPanel
+                  folders={treeFolders}
                   open
                   workspaceId={workspace.workspace_id}
                   resourceKey={resourceKey}
@@ -1161,7 +1163,7 @@ export function WorkspaceInspectorHost({
                 previewRequestRef,
                 hostClient: hostConnectionClient,
                 onSelection: onFileSelectionChange,
-                onOpenFile: onOpenFileInViewer ?? onOpenChatFileInViewer,
+                onOpenFile: onOpenFileInViewer,
                 onOpen: () => {
                   setDrillInByView((current) => ({
                     ...current,

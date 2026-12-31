@@ -6,7 +6,7 @@ import {
   createFileViewerStore,
   useFileViewerState,
 } from "../fileViewer/fileViewerState";
-import { FileViewerRoomView } from "../fileViewer/FileViewerWindows";
+import { FileViewerPaneView } from "../fileViewer/FileViewerWindows";
 
 /**
  * The file viewer window's body for a fixture without World's window layer
@@ -34,16 +34,16 @@ export function createFileViewerTestHost(
     published = next;
     for (const listener of listeners) listener();
   };
-  function Rooms() {
+  function Panes() {
     const state = useFileViewerState(store);
     const current = useSyncExternalStore(subscribe, () => published);
     return createPortal(
       state.open.map((key) => {
-        const room = state.rooms.find((entry) => entry.key === key);
-        return room ? (
-          <FileViewerRoomView
+        const pane = state.panes.find((entry) => entry.key === key);
+        return pane ? (
+          <FileViewerPaneView
             key={key}
-            room={room}
+            pane={pane}
             spaces={current}
             store={store}
           />
@@ -55,7 +55,7 @@ export function createFileViewerTestHost(
   function Provider({ children }: { children: ReactNode }) {
     return (
       <FileViewerStoreContext.Provider value={store}>
-        <Rooms />
+        <Panes />
         {children}
       </FileViewerStoreContext.Provider>
     );

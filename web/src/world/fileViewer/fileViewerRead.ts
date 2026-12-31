@@ -1,5 +1,5 @@
 import type { FilePreview } from "../../types";
-import type { FileViewerRoom } from "./fileViewerState";
+import type { FileViewerPane } from "./fileViewerState";
 
 /** How often the shown file is read again while the page is visible. */
 export const FILE_VIEWER_REFRESH_MS = 4000;
@@ -21,7 +21,7 @@ export type FileViewerSpace = {
  * another connection never can.
  */
 export function fileViewerReadSpace(
-  room: Pick<FileViewerRoom, "connectionId" | "workspaceId">,
+  room: Pick<FileViewerPane, "connectionId" | "workspaceId">,
   spaces: readonly FileViewerSpace[],
 ): FileViewerSpace | null {
   const own = spaces.filter(
@@ -34,7 +34,7 @@ export function fileViewerReadSpace(
 
 /** Why nothing can be read for the room now, or null when it can. */
 export function fileViewerUnavailable(
-  room: Pick<FileViewerRoom, "connectionId" | "workspaceId">,
+  room: Pick<FileViewerPane, "connectionId" | "workspaceId">,
   spaces: readonly FileViewerSpace[],
 ): string | null {
   if (fileViewerReadSpace(room, spaces)) return null;
@@ -44,7 +44,7 @@ export function fileViewerUnavailable(
 }
 
 export function fileViewerTitle(
-  room: Pick<FileViewerRoom, "connectionId" | "workspaceId">,
+  room: Pick<FileViewerPane, "connectionId" | "workspaceId">,
   spaces: readonly FileViewerSpace[],
 ): string {
   const space = spaces.find(

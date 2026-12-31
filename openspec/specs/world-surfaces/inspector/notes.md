@@ -27,7 +27,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/WorldInspectorConversation.tsx`, `web/src/components/WorkspaceInspectorHost.tsx`
 - Back to chat: `web/src/components/InspectorWindowBack.tsx` (control, inner-view and desktop window layers); `web/src/systemBack.ts` with `web/src/systemBack.test.ts` (`desktop`; stacked popups and Composer join it above an agent window); `web/src/world/SharedViewCreation.browser.tsx` (Files → Chat → closed, desktop and phone); `web/src/world/WorldTerminalHandoff.browser.tsx` (‹ beside maximize at 548px, ⋯ fallback in narrow Columns); `web/src/world/windows/WindowControls.test.ts` (`backItem`).
 - Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
-- `web/src/world/fileViewer/` — file viewer (#1988): `fileViewerState.ts` (tabs per room, `fileViewer.v1`), `fileViewerRead.ts` (read space, refresh, deleted), `FileViewerWindows.tsx` (a `WorldPanel` per room, opened from `web/src/world/WorldControlPlane.tsx`), `besideWindowRect` in `web/src/world/windows/windowManager.ts` with `web/src/world/useWorldInspectorWindows.ts`; `SpacesFileViewer.tsx` (Spaces' docked viewer, mounted by `SpacesFileViewerSlot` in `web/src/appShellLayout.tsx`); opens come from `openInViewer` in `web/src/world/WorldInspectorConversation.tsx`, `handleTerminalWorkspaceFile` in `web/src/appPanelActions.ts` and `onOpenChatFileInViewer` in `web/src/appShellChrome.tsx` (Spaces), and the tree-only Files in `web/src/components/WorkspaceInspectorHost.tsx` / `web/src/components/FileExplorerDialog.tsx` (`onOpenFile`)
+- `web/src/world/fileViewer/` — file viewer (#1988): `fileViewerState.ts` (per-pane tabs, scroll, tree folders and worktree, pruning, `fileViewer.v1`; `useViewerTreeFolders` feeds `FileExplorerPanel`'s `folders`), `fileViewerRead.ts` (read space, refresh, deleted), `FileViewerWindows.tsx` (a `WorldPanel` per room, opened from `web/src/world/WorldControlPlane.tsx`), `besideWindowRect` in `web/src/world/windows/windowManager.ts` with `web/src/world/useWorldInspectorWindows.ts`; `SpacesFileViewer.tsx` (Spaces' docked viewer, mounted by `SpacesFileViewerSlot` in `web/src/appShellLayout.tsx`); opens come from `openInViewer` in `web/src/world/WorldInspectorConversation.tsx`, `handleTerminalWorkspaceFile` in `web/src/appPanelActions.ts` `openInFileViewer` (quick open, Changes, App commands) in `web/src/appPanelActions.ts`, and `openInViewer` in `web/src/appShellChrome.tsx` (Spaces, the active pane via `spacesViewerPaneId`); pruning by `useFileViewerPruning` in `FileViewerWindows.tsx` (called from `WorldControlPlane.tsx` and `SpacesFileViewer.tsx`); the remembered worktree through `rememberedChoice`/`onSelect` in `web/src/useAgentWorktree.ts`; and the tree-only Files in `web/src/components/WorkspaceInspectorHost.tsx` / `web/src/components/FileExplorerDialog.tsx` (`onOpenFile`)
 - `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`; no worktree (#1790): `agentHasNoWorktree` in `web/src/useAgentWorktree.ts`, host reads and the **No worktree** note (`AgentWorktreeResource` `hostClient`, `AgentWorktreeHostNote`) in `web/src/components/AgentWorktreePicker.tsx`
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
@@ -48,7 +48,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`
 - `web/src/chatFocus.test.ts`, `web/src/sourceFileNavigation.test.ts`
 - `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.quick.browser.test.ts`, `server/src/agent/worktree.test.ts`; `server/src/herdr-core/source-links-host.quick.browser.test.ts` with `web/src/sourceFileHostLinks.browser.tsx` and `server/src/herdr-core/testing/host-source-links.fixture.ts` — an agent without a worktree in Town's agent window at 1280px and 390px: the file viewer opens with Chat shown, media, failures in the viewer, Chat width and scroll place, a stale host keeping the last text
-- `web/src/filePreviewNavigation.browser.test.ts` with `web/src/filePreviewNavigation.browser.tsx` — Spaces: the file viewer docks beside the stage while the Inspector keeps Files (`checkSpacesFileViewer`)
+- `web/src/filePreviewNavigation.browser.test.ts` with `web/src/filePreviewNavigation.browser.tsx` — Spaces: the file viewer docks beside the stage while the Inspector keeps Files (`checkSpacesFileViewer`); Files tree, quick open and preview links open the viewer, with link/tree/refresh ordering, alias fragments, refresh and its failure, and the Inspector's Changes at two widths
 
 **Pitfalls:**
 
@@ -166,17 +166,27 @@ See [resource ownership](../../../../docs/ARCHITECTURE.md#workspace-resource-own
 
 ## File viewer
 
-Any file opened in Town, Board or Desk (a Files tree click, a Chat, Ranger or
-terminal link, Changes, a document link) opens in the room's **Files · room**
-viewer. On desktop it opens beside the agent window; on a phone it is a screen
-over the agent with Back. In Spaces a Chat or terminal link opens the same
-viewer docked to the right of the room's terminal and Inspector (close it with
-×; Back on a phone), while the Inspector's own Files (tree, tabs, quick open,
-Changes, links inside a preview) keeps its preview with review annotations and
-the file's changes. A room's tabs are the same in every view of the browser. The agent window keeps Chat or Terminal. The viewer has its
-own tabs (close one with ×; closing the last closes the window) and remembers
-each room's open files in this browser (`fileViewer.v1`, 24 rooms × 12 files).
-Closing the window keeps the tabs for the next open.
+Any file opened in Town, Board or Desk (a Files tree click, quick open, a
+Chat, Ranger or terminal link, Changes, a document link) opens in the pane's
+**Files · room** viewer. On desktop it opens beside the agent window; on a
+phone it is a screen over the agent with Back. In Spaces every file the room
+opens (the Inspector's Files tree, quick open, Changes, links in a preview,
+Chat and terminal links) opens the viewer of the room's active pane, docked to
+the right of the room's terminal and Inspector (close it with ×; Back on a
+phone); the Inspector keeps its Files tree, as in Town. The agent window keeps
+Chat or Terminal. The viewer has its own tabs (close one with ×; closing the
+last closes the window). Closing the window keeps the tabs for the next open.
+
+The navigator and viewer belong to the pane: each pane keeps its open files,
+shown file, scroll position per file, the Files tree's open folders and the
+chosen worktree, keyed by connection and pane id, never by the agent's
+current folder. The state stays while the pane lives (its agent finishing or
+waiting in the bin keeps it) and is forgotten once a fully observed host no
+longer has the pane; an offline or stale host forgets nothing. It is
+remembered in this browser (`fileViewer.v1`, 24 panes × 12 files, 64 folders
+and one worktree each; older per-room entries are read as their room's
+viewer), and every view of the browser shows the same state for a pane. It is
+not shared across devices.
 
 Each tab holds the file's absolute path on the room's connection and reads it
 without the agent's worktree binding (on the host's Files rules, through the
@@ -184,7 +194,9 @@ room or another live room on the same connection), so a moved working folder
 never closes or blanks it. The host reads an absolute path without the room's
 current folder, so a room whose folder was moved or removed still reads its
 open files; a relative path still needs that folder. The shown file is read
-again every 4 s while the viewer is visible. A deleted file shows **Deleted · showing the last text**; an
+again every 4 s while the viewer is visible, and a cached text shows at once
+while a newly shown file is read again. **Refresh preview** is busy until its
+read returns. A deleted file shows **Deleted · showing the last text**; an
 offline or stale host keeps the last text and shows **Host offline or stale ·
 showing the last text** until the host is current again. The Files tree stays in
 the agent window (tree-only) because the viewer then needs no side panel of its

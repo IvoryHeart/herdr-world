@@ -9,18 +9,24 @@ or blank it.
 ## What Changes
 
 - In Town, Board and Desk, a file opened from Files, a Chat or Ranger link, a
-  terminal link, Changes or a document link opens in the room's **file
+  terminal link, Changes or a document link opens in the pane's **file
   viewer**: a window beside the agent window on desktop and a screen with Back
   on a phone. Chat and Terminal stay shown.
-- In Spaces, a Chat link or a terminal link opens the same viewer, docked
-  beside the room's terminal and Inspector on desktop and a screen with Back
-  on a phone. The Inspector's own Files (tree, tabs, quick open, Changes and
-  links inside a Files preview) keeps its preview there, because it carries
-  review annotations and the file's changes, which the viewer does not have
-  yet.
-- The viewer has its own tabs and remembers the files each room has open in
-  this browser (`fileViewer.v1`, listed in the storage catalog); every view of
-  the browser shows the same tabs for a room.
+- In Spaces, every file the Inspector or the room opens (Files tree, quick
+  open, Changes, links in a preview, Chat and terminal links) opens in the
+  viewer of the room's active pane, docked beside the room's terminal and
+  Inspector on desktop and a screen with Back on a phone. The Inspector keeps
+  its Files tree, as in Town.
+- The navigator and viewer belong to the pane. Each pane keeps its own open
+  files, shown file, scroll position per file, the Files tree's open folders
+  and the chosen worktree, keyed by connection and pane id, never by the
+  agent's current folder. The state stays while the pane lives (its agent
+  finishing or waiting in the bin does not clear it) and is forgotten when a
+  fully observed host no longer has the pane. It is remembered in this
+  browser (`fileViewer.v1`, listed in the storage catalog; older per-room
+  entries are read as their room's viewer); every view of the browser shows
+  the same state for a pane. It is per-browser presentation, not shared
+  across devices: cross-device viewer state would be new stored data.
 - Each open file is held by its absolute path and the room's connection and is
   read without the agent's worktree binding, so a moved working folder never
   closes or blanks it. The host reads an absolute path without the room's
@@ -58,6 +64,7 @@ or blank it.
 - One browser storage key (`fileViewer.v1`) and its in-page store, catalogued in
   `server/src/storage/catalog.ts`. No new RPC: the viewer uses the existing
   `file.read` on the room's own connection under the host's Files rules.
-- In Town, Board and Desk the Files preview leaves the agent window. The
-  viewer does not offer review annotations on a file yet; Changes keeps its
-  diff annotations.
+- In every view the Files preview leaves the agent window and the Spaces
+  Inspector. The viewer does not offer review annotations on a file or the
+  file's changes yet; Changes keeps its diff annotations.
+- `web/src/useAgentWorktree.ts` takes the pane's remembered worktree choice.

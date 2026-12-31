@@ -2,63 +2,90 @@
  * The file viewer: a window beside the agent that shows files on their own,
  * separate from Chat, so Chat and Terminal stay visible while reading.
  *
- * There is one viewer per room. Its tabs are the room's open files, each held
- * by its own absolute path on its own connection and room, never by an
- * agent's current folder, so a moved working folder never closes or blanks
- * it. Which files a room had open is remembered per browser (like open
- * windows, this is presentation, not a World fact) and comes back the next
- * time a file of that room is opened.
+ * The navigator and viewer belong to the pane (#1988). Each pane, keyed by
+ * its connection and pane id, keeps its own viewer state: open tabs, the
+ * selected file, each file's scroll position, the Files tree's expanded
+ * folders and the chosen worktree. A pane is never keyed by an agent's
+ * current folder, so a moving working folder never resets it; an agent that
+ * finishes or is binned leaves its pane's state with the pane, and a pane
+ * that closes takes its state with it (`pruneFileViewer`). Each tab is held
+ * by its own absolute path on its connection, read through the room the pane
+ * is in.
+ *
+ * It is remembered per browser (like open windows, this is presentation, not
+ * a World fact): following the owner across devices would be new stored data.
  *
  * Everything here but the store instance and its hook is pure.
  */
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { worldLocalStorage } from "../../browserStorage";
+import type { FileExplorerFolders } from "../../components/FileExplorerDialog";
 import { absolutePath } from "../../components/fileExplorerResources";
 import { inspectorFileEntry } from "../../components/inspectorCheckout";
 
 /** @internal */
 export const FILE_VIEWER_STORAGE_KEY = "fileViewer.v1";
 /**
- * Rooms whose open files are remembered, most recently used first.
+ * Panes whose viewer state is remembered, most recently used first.
  * @internal
  */
-export const FILE_VIEWER_ROOM_LIMIT = 24;
+export const FILE_VIEWER_PANE_LIMIT = 24;
 /**
- * Open files (tabs) per room; the oldest inactive one closes first.
+ * Open files (tabs) per pane; the oldest inactive one closes first.
  * @internal
  */
 export const FILE_VIEWER_FILE_LIMIT = 12;
+/** Expanded Files tree folders remembered per pane. @internal */
+export const FILE_VIEWER_EXPANDED_LIMIT = 64;
 const PATH_LIMIT = 4096;
+const ID_LIMIT = 256;
+/** A pane id standing for a room that has no pane to own its viewer. */
+const ROOM_PANE_PREFIX = "room:";
 
 type FileViewerFile = {
-  /** Absolute path on the room's host. */
+  /** Absolute path on the pane's host. */
   path: string;
   line?: number;
   fragment?: string;
   /** Why the file could not be opened (not remembered across reloads). */
   error?: string;
+  /** How far the file was scrolled, in pixels. */
+  scroll?: number;
 };
 
-export type FileViewerRoom = {
+export type FileViewerPane = {
   key: string;
   connectionId: string;
+  /** The pane's id, or `room:<room id>` when no pane owns the open. */
+  paneId: string;
+  /** The room the pane is in; its files are read through it. */
   workspaceId: string;
   files: readonly FileViewerFile[];
   activePath: string | null;
+  /** The pane's Files tree folders that are open. */
+  expanded?: readonly string[];
+  /** The worktree chosen in the pane's Files and Changes. */
+  worktree?: string;
 };
 
 type FileViewerState = {
-  /** Every remembered room, most recently used first. */
-  rooms: readonly FileViewerRoom[];
-  /** Rooms whose viewer window is open, oldest first. */
+  /** Every remembered pane, most recently used first. */
+  panes: readonly FileViewerPane[];
+  /** Panes whose viewer window is open, oldest first. */
   open: readonly string[];
-  /** Per open room: the window it opened beside, and a raise counter. */
+  /** Per open pane: the window it opened beside, and a raise counter. */
   windows: Readonly<Record<string, { besideId?: string; focus: number }>>;
 };
 
-type FileViewerOpen = {
+/** Which pane a request is for: its connection, pane and room. */
+export type FileViewerPaneRef = {
   connectionId: string;
+  /** The pane's id; without one the room's own viewer is used. */
+  paneId?: string;
   workspaceId: string;
+};
+
+type FileViewerOpen = FileViewerPaneRef & {
   path: string;
   line?: number;
   fragment?: string;
@@ -67,9 +94,28 @@ type FileViewerOpen = {
   besideId?: string;
 };
 
+function paneIdFor(ref: FileViewerPaneRef): string {
+  return ref.paneId || `${ROOM_PANE_PREFIX}${ref.workspaceId}`;
+}
+
 /** @internal */
-export function fileViewerRoomKey(connectionId: string, workspaceId: string) {
-  return JSON.stringify([connectionId, workspaceId]);
+export function fileViewerPaneKey(ref: FileViewerPaneRef) {
+  return JSON.stringify([ref.connectionId, paneIdFor(ref)]);
+}
+
+/**
+ * The pane whose viewer Spaces shows and opens files in: the room's active
+ * pane, or none (the room's own viewer) when the active pane is elsewhere.
+ */
+export function spacesViewerPaneId(
+  panes: readonly { pane_id: string; workspace_id: string }[],
+  activePaneId: string | undefined,
+  workspaceId: string,
+): string | undefined {
+  return panes.find(
+    (pane) =>
+      pane.pane_id === activePaneId && pane.workspace_id === workspaceId,
+  )?.pane_id;
 }
 
 /**
@@ -82,7 +128,7 @@ export function fileViewerPath(path: string, root?: string | null): string {
 
 /** @internal */
 export const EMPTY_FILE_VIEWER: FileViewerState = {
-  rooms: [],
+  panes: [],
   open: [],
   windows: {},
 };
@@ -90,6 +136,18 @@ export const EMPTY_FILE_VIEWER: FileViewerState = {
 function validPath(path: unknown): path is string {
   return (
     typeof path === "string" && path.length > 0 && path.length <= PATH_LIMIT
+  );
+}
+
+function validId(id: unknown): id is string {
+  return typeof id === "string" && id.length > 0 && id.length <= ID_LIMIT;
+}
+
+function validRef(ref: FileViewerPaneRef) {
+  return (
+    validId(ref.connectionId) &&
+    validId(ref.workspaceId) &&
+    (ref.paneId === undefined || ref.paneId === "" || validId(ref.paneId))
   );
 }
 
@@ -105,51 +163,94 @@ function boundFiles(
   return kept;
 }
 
-function withRoom(
+function boundExpanded(paths: readonly unknown[]): string[] {
+  const kept: string[] = [];
+  for (const path of paths) {
+    if (typeof path !== "string" || path.length > PATH_LIMIT) continue;
+    if (kept.includes(path)) continue;
+    kept.push(path);
+    if (kept.length >= FILE_VIEWER_EXPANDED_LIMIT) break;
+  }
+  return kept;
+}
+
+function paneFor(
   state: FileViewerState,
-  room: FileViewerRoom,
-): FileViewerState["rooms"] {
-  return [room, ...state.rooms.filter((entry) => entry.key !== room.key)].slice(
+  ref: FileViewerPaneRef,
+): FileViewerPane {
+  const key = fileViewerPaneKey(ref);
+  const previous = state.panes.find((pane) => pane.key === key);
+  return {
+    files: [],
+    activePath: null,
+    ...previous,
+    key,
+    connectionId: ref.connectionId,
+    paneId: paneIdFor(ref),
+    // The pane's latest room: a pane moved to another room reads there.
+    workspaceId: ref.workspaceId,
+  };
+}
+
+function withPane(
+  state: FileViewerState,
+  pane: FileViewerPane,
+): FileViewerState["panes"] {
+  return [pane, ...state.panes.filter((entry) => entry.key !== pane.key)].slice(
     0,
-    FILE_VIEWER_ROOM_LIMIT,
+    FILE_VIEWER_PANE_LIMIT,
   );
 }
 
+function updatePane(
+  state: FileViewerState,
+  key: string,
+  change: (pane: FileViewerPane) => FileViewerPane,
+): FileViewerState {
+  const pane = state.panes.find((entry) => entry.key === key);
+  if (!pane) return state;
+  const next = change(pane);
+  return next === pane
+    ? state
+    : {
+        ...state,
+        panes: state.panes.map((entry) => (entry.key === key ? next : entry)),
+      };
+}
+
 /**
- * Open a file in its room's viewer, opening or raising the window.
+ * Open a file in its pane's viewer, opening or raising the window.
  * @internal
  */
 export function openFileInViewer(
   state: FileViewerState,
   request: FileViewerOpen,
 ): FileViewerState {
-  if (!validPath(request.path) || !request.connectionId || !request.workspaceId)
-    return state;
-  const key = fileViewerRoomKey(request.connectionId, request.workspaceId);
-  const previous = state.rooms.find((room) => room.key === key);
+  if (!validPath(request.path) || !validRef(request)) return state;
+  const pane = paneFor(state, request);
+  const previous = pane.files.find((entry) => entry.path === request.path);
   const file: FileViewerFile = {
     path: request.path,
     ...(request.line !== undefined ? { line: request.line } : {}),
     ...(request.fragment ? { fragment: request.fragment } : {}),
     ...(request.error ? { error: request.error } : {}),
+    // Reopening a file without a place to jump to keeps where it was read.
+    ...(previous?.scroll && request.line === undefined && !request.fragment
+      ? { scroll: previous.scroll }
+      : {}),
   };
-  const files = previous?.files ?? [];
-  const existing = files.findIndex((entry) => entry.path === file.path);
-  const nextFiles =
-    existing < 0
-      ? [...files, file]
-      : files.map((entry, index) => (index === existing ? file : entry));
-  const room: FileViewerRoom = {
-    key,
-    connectionId: request.connectionId,
-    workspaceId: request.workspaceId,
-    files: boundFiles(nextFiles, file.path),
-    activePath: file.path,
-  };
+  const nextFiles = previous
+    ? pane.files.map((entry) => (entry === previous ? file : entry))
+    : [...pane.files, file];
+  const key = pane.key;
   const isOpen = state.open.includes(key);
   const window = state.windows[key];
   return {
-    rooms: withRoom(state, room),
+    panes: withPane(state, {
+      ...pane,
+      files: boundFiles(nextFiles, file.path),
+      activePath: file.path,
+    }),
     open: isOpen ? state.open : [...state.open, key],
     windows: {
       ...state.windows,
@@ -167,15 +268,11 @@ export function selectViewerFile(
   key: string,
   path: string,
 ): FileViewerState {
-  const room = state.rooms.find((entry) => entry.key === key);
-  if (!room || room.activePath === path) return state;
-  if (!room.files.some((file) => file.path === path)) return state;
-  return {
-    ...state,
-    rooms: state.rooms.map((entry) =>
-      entry.key === key ? { ...entry, activePath: path } : entry,
-    ),
-  };
+  return updatePane(state, key, (pane) =>
+    pane.activePath === path || !pane.files.some((file) => file.path === path)
+      ? pane
+      : { ...pane, activePath: path },
+  );
 }
 
 /** Close one tab; closing the last one closes the window. @internal */
@@ -184,33 +281,25 @@ export function closeViewerFile(
   key: string,
   path: string,
 ): FileViewerState {
-  const room = state.rooms.find((entry) => entry.key === key);
-  if (!room) return state;
-  const index = room.files.findIndex((file) => file.path === path);
+  const pane = state.panes.find((entry) => entry.key === key);
+  if (!pane) return state;
+  const index = pane.files.findIndex((file) => file.path === path);
   if (index < 0) return state;
-  const files = room.files.filter((file) => file.path !== path);
-  if (!files.length)
-    return closeViewerRoom(
-      { ...state, rooms: state.rooms.filter((entry) => entry.key !== key) },
-      key,
-    );
-  const activePath =
-    room.activePath === path
+  const files = pane.files.filter((file) => file.path !== path);
+  const activePath = !files.length
+    ? null
+    : pane.activePath === path
       ? (files[Math.min(index, files.length - 1)]?.path ?? null)
-      : room.activePath;
-  return {
-    ...state,
-    rooms: state.rooms.map((entry) =>
-      entry.key === key ? { ...entry, files, activePath } : entry,
-    ),
-  };
+      : pane.activePath;
+  const next = updatePane(state, key, () => ({ ...pane, files, activePath }));
+  return files.length ? next : closeViewerWindow(next, key);
 }
 
 /**
- * Close a room's window; its tabs stay remembered for the next open.
+ * Close a pane's window; its tabs stay remembered for the next open.
  * @internal
  */
-export function closeViewerRoom(
+export function closeViewerWindow(
   state: FileViewerState,
   key: string,
 ): FileViewerState {
@@ -224,33 +313,142 @@ export function closeViewerRoom(
   };
 }
 
-type StoredRoom = {
+/** Remember how far a pane's file is scrolled. @internal */
+export function scrollViewerFile(
+  state: FileViewerState,
+  key: string,
+  path: string,
+  scroll: number,
+): FileViewerState {
+  const top = Math.max(0, Math.round(scroll));
+  return updatePane(state, key, (pane) => {
+    const file = pane.files.find((entry) => entry.path === path);
+    if (!file || (file.scroll ?? 0) === top) return pane;
+    const next: FileViewerFile = { ...file, scroll: top };
+    // Once read on, the file no longer jumps back to the line it opened at.
+    delete next.line;
+    delete next.fragment;
+    if (!top) delete next.scroll;
+    return {
+      ...pane,
+      files: pane.files.map((entry) => (entry === file ? next : entry)),
+    };
+  });
+}
+
+/** Remember the pane's Files tree folders that are open. @internal */
+export function expandViewerFolders(
+  state: FileViewerState,
+  ref: FileViewerPaneRef,
+  expanded: readonly string[],
+): FileViewerState {
+  if (!validRef(ref)) return state;
+  const paths = boundExpanded(expanded);
+  const pane = paneFor(state, ref);
+  const known = pane.expanded ?? [];
+  // A tree refresh reports the same folders again: keep the pane where it is.
+  if (known.length === paths.length && paths.every((p) => known.includes(p)))
+    return state;
+  return { ...state, panes: withPane(state, { ...pane, expanded: paths }) };
+}
+
+/** Remember the worktree chosen in the pane. @internal */
+export function chooseViewerWorktree(
+  state: FileViewerState,
+  ref: FileViewerPaneRef,
+  worktree: string,
+): FileViewerState {
+  if (!validRef(ref) || !validId(worktree)) return state;
+  const pane = paneFor(state, ref);
+  if (pane.worktree === worktree && state.panes[0]?.key === pane.key)
+    return state;
+  return { ...state, panes: withPane(state, { ...pane, worktree }) };
+}
+
+/**
+ * Forget the panes that have closed: those absent from a connection whose
+ * every pane is observed now (`livePanes` answers null for a connection that
+ * is not, such as one offline or stale, whose panes stay remembered).
+ * @internal
+ */
+export function pruneFileViewer(
+  state: FileViewerState,
+  livePanes: (connectionId: string) => ReadonlySet<string> | null,
+): FileViewerState {
+  const gone = new Set<string>();
+  for (const pane of state.panes) {
+    const live = livePanes(pane.connectionId);
+    if (!live) continue;
+    const id = pane.paneId.startsWith(ROOM_PANE_PREFIX)
+      ? pane.paneId
+      : `pane:${pane.paneId}`;
+    if (!live.has(id)) gone.add(pane.key);
+  }
+  if (!gone.size) return state;
+  const windows = { ...state.windows };
+  for (const key of gone) delete windows[key];
+  return {
+    panes: state.panes.filter((pane) => !gone.has(pane.key)),
+    open: state.open.filter((key) => !gone.has(key)),
+    windows,
+  };
+}
+
+/**
+ * The ids `pruneFileViewer` matches: `pane:<id>` for each live pane and
+ * `room:<id>` for each live room.
+ */
+export function livePaneIds(
+  panes: readonly string[],
+  rooms: readonly string[],
+): Set<string> {
+  return new Set([
+    ...panes.map((id) => `pane:${id}`),
+    ...rooms.map((id) => `${ROOM_PANE_PREFIX}${id}`),
+  ]);
+}
+
+type StoredPane = {
   c: string;
+  p?: string;
   w: string;
-  f: { p: string; l?: number }[];
+  f: { p: string; l?: number; s?: number }[];
   a?: string;
+  e?: string[];
+  t?: string;
 };
 
 /**
- * What is kept across reloads: each room's tabs, never error notices.
+ * What is kept across reloads: each pane's tabs, scroll, tree and worktree,
+ * never error notices.
  * @internal
  */
 export function serializeFileViewer(state: FileViewerState): string {
-  const rooms: StoredRoom[] = state.rooms.map((room) => {
-    const files = room.files.filter((file) => !file.error);
+  const panes: StoredPane[] = state.panes.map((pane) => {
+    const files = pane.files.filter((file) => !file.error);
     return {
-      c: room.connectionId,
-      w: room.workspaceId,
+      c: pane.connectionId,
+      p: pane.paneId,
+      w: pane.workspaceId,
       f: files.map((file) => ({
         p: file.path,
         ...(file.line !== undefined ? { l: file.line } : {}),
+        ...(file.scroll ? { s: file.scroll } : {}),
       })),
-      ...(room.activePath && files.some((file) => file.path === room.activePath)
-        ? { a: room.activePath }
+      ...(pane.activePath && files.some((file) => file.path === pane.activePath)
+        ? { a: pane.activePath }
         : {}),
+      ...(pane.expanded?.length ? { e: [...pane.expanded] } : {}),
+      ...(pane.worktree ? { t: pane.worktree } : {}),
     };
   });
-  return JSON.stringify(rooms.filter((room) => room.f.length));
+  return JSON.stringify(
+    panes.filter((pane) => pane.f.length || pane.e || pane.t),
+  );
+}
+
+function positive(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) > 0;
 }
 
 /** @internal */
@@ -263,45 +461,48 @@ export function parseFileViewer(raw: string | null): FileViewerState {
     return EMPTY_FILE_VIEWER;
   }
   if (!Array.isArray(value)) return EMPTY_FILE_VIEWER;
-  const rooms: FileViewerRoom[] = [];
-  const seen = new Set<string>();
-  for (const entry of value.slice(0, FILE_VIEWER_ROOM_LIMIT)) {
+  const panes: FileViewerPane[] = [];
+  for (const entry of value.slice(0, FILE_VIEWER_PANE_LIMIT)) {
     if (!entry || typeof entry !== "object") continue;
-    const { c, w, f, a } = entry as Partial<StoredRoom>;
-    if (typeof c !== "string" || !c || typeof w !== "string" || !w) continue;
-    if (!Array.isArray(f)) continue;
-    const key = fileViewerRoomKey(c, w);
-    if (seen.has(key)) continue;
+    const { c, p, w, f, a, e, t } = entry as Partial<StoredPane>;
+    // An entry from before panes owned the viewer is its room's viewer.
+    const ref = { connectionId: c ?? "", workspaceId: w ?? "", paneId: p };
+    if (!validRef(ref) || !Array.isArray(f)) continue;
+    const key = fileViewerPaneKey(ref);
+    if (panes.some((pane) => pane.key === key)) continue;
     const files: FileViewerFile[] = [];
     for (const file of f) {
       if (!file || !validPath(file.p)) continue;
       if (files.some((existing) => existing.path === file.p)) continue;
       files.push({
         path: file.p,
-        ...(Number.isInteger(file.l) && (file.l as number) > 0
-          ? { line: file.l }
-          : {}),
+        ...(positive(file.l) ? { line: file.l } : {}),
+        ...(positive(file.s) ? { scroll: file.s } : {}),
       });
     }
-    if (!files.length) continue;
+    const expanded = Array.isArray(e) ? boundExpanded(e) : [];
+    const worktree = validId(t) ? t : undefined;
+    if (!files.length && !expanded.length && !worktree) continue;
     const bounded = boundFiles(files, typeof a === "string" ? a : null);
-    seen.add(key);
-    rooms.push({
+    panes.push({
       key,
-      connectionId: c,
-      workspaceId: w,
+      connectionId: ref.connectionId,
+      paneId: paneIdFor(ref),
+      workspaceId: ref.workspaceId,
       files: bounded,
       activePath:
         typeof a === "string" && bounded.some((file) => file.path === a)
           ? a
           : (bounded[bounded.length - 1]?.path ?? null),
+      ...(expanded.length ? { expanded } : {}),
+      ...(worktree ? { worktree } : {}),
     });
   }
-  return { rooms, open: [], windows: {} };
+  return { panes, open: [], windows: {} };
 }
 
 /**
- * The browser's viewer state: remembered tabs plus the open windows.
+ * The browser's viewer state: remembered panes plus the open windows.
  * @internal
  */
 export function createFileViewerStore(
@@ -323,12 +524,24 @@ export function createFileViewerStore(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    pane: (ref: FileViewerPaneRef) => {
+      const key = fileViewerPaneKey(ref);
+      return state.panes.find((pane) => pane.key === key) ?? null;
+    },
     open: (request: FileViewerOpen) => update(openFileInViewer(state, request)),
     select: (key: string, path: string) =>
       update(selectViewerFile(state, key, path)),
     closeFile: (key: string, path: string) =>
       update(closeViewerFile(state, key, path)),
-    closeRoom: (key: string) => update(closeViewerRoom(state, key)),
+    closeWindow: (key: string) => update(closeViewerWindow(state, key)),
+    scroll: (key: string, path: string, top: number) =>
+      update(scrollViewerFile(state, key, path, top)),
+    expand: (ref: FileViewerPaneRef, expanded: readonly string[]) =>
+      update(expandViewerFolders(state, ref, expanded)),
+    chooseWorktree: (ref: FileViewerPaneRef, worktree: string) =>
+      update(chooseViewerWorktree(state, ref, worktree)),
+    prune: (livePanes: (connectionId: string) => ReadonlySet<string> | null) =>
+      update(pruneFileViewer(state, livePanes)),
   };
 }
 
@@ -346,7 +559,7 @@ function writeStorage(storage: Pick<Storage, "setItem"> | null, raw: string) {
   try {
     storage?.setItem(FILE_VIEWER_STORAGE_KEY, raw);
   } catch {
-    // A full or blocked storage only forgets the tabs on reload.
+    // A full or blocked storage only forgets the panes' state on reload.
   }
 }
 
@@ -367,6 +580,19 @@ export const FileViewerStoreContext =
 
 export function useFileViewerStore(): FileViewerStore {
   return useContext(FileViewerStoreContext);
+}
+
+/** The Files tree's open folders, remembered for the pane (#1988). */
+export function useViewerTreeFolders(
+  pane: FileViewerPaneRef | null,
+): FileExplorerFolders | undefined {
+  const store = useFileViewerStore();
+  if (!pane) return undefined;
+  return {
+    key: fileViewerPaneKey(pane),
+    expanded: store.pane(pane)?.expanded ?? [],
+    onChange: (paths) => store.expand(pane, paths),
+  };
 }
 
 export function useFileViewerState(store: FileViewerStore = fileViewerStore) {

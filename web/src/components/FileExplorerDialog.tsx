@@ -155,12 +155,14 @@ export function FileExplorerPanel({
   onPinFileTab,
   onActiveDiffEntriesChange,
   onOpenFile,
+  folders,
 }: {
   open: boolean;
   workspaceId?: string;
   resourceKey?: string;
   initialDirectory?: string;
   activePath?: string;
+  folders?: FileExplorerFolders;
   previewRequestRef?: React.MutableRefObject<number>;
   keyboardActive?: boolean;
   onClose: () => void;
@@ -178,6 +180,7 @@ export function FileExplorerPanel({
   return (
     <aside className="file-explorer-side" aria-label="File Explorer">
       <FileExplorerContent
+        key={folders?.key}
         open={open}
         workspaceId={workspaceId}
         resourceKey={resourceKey}
@@ -192,10 +195,20 @@ export function FileExplorerPanel({
         onPinFileTab={onPinFileTab}
         onActiveDiffEntriesChange={onActiveDiffEntriesChange}
         onOpenFile={onOpenFile}
+        expandedPaths={folders?.expanded}
+        onExpandedChange={folders?.onChange}
       />
     </aside>
   );
 }
+
+/** A pane's remembered open folders, used instead of the shared tree cache's (#1988). */
+export type FileExplorerFolders = {
+  /** The pane; a new pane starts a fresh tree with its own folders. */
+  key: string;
+  expanded: readonly string[];
+  onChange: (paths: string[]) => void;
+};
 
 /** Open a file by absolute path in World's file viewer window. */
 export type FileExplorerOpenFile = (
@@ -218,6 +231,8 @@ function FileExplorerContent({
   onPinFileTab,
   onActiveDiffEntriesChange,
   onOpenFile,
+  expandedPaths,
+  onExpandedChange,
 }: {
   open: boolean;
   workspaceId?: string;
@@ -225,6 +240,8 @@ function FileExplorerContent({
   initialDirectory?: string;
   onClose: () => void;
   showCloseButton: boolean;
+  expandedPaths?: readonly string[];
+  onExpandedChange?: (paths: string[]) => void;
   onOpenFile?: FileExplorerOpenFile;
   previewPlacement?: "inline" | "external";
   previewRequestRef?: React.MutableRefObject<number>;
@@ -353,6 +370,17 @@ function FileExplorerContent({
   const runtimeContextRef = useRef(runtimeContext);
   runtimeContextRef.current = runtimeContext;
   const { search, rootInfo, children, expanded, error } = cache;
+  const expandedPathsRef = useRef(expandedPaths);
+  expandedPathsRef.current = expandedPaths;
+  const onExpandedChangeRef = useRef(onExpandedChange);
+  onExpandedChangeRef.current = onExpandedChange;
+  const reportedExpandedRef = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    // The first value is the shared cache before the pane's folders are applied.
+    if (reportedExpandedRef.current)
+      onExpandedChangeRef.current?.([...expanded]);
+    reportedExpandedRef.current = expanded;
+  }, [expanded]);
   const gitSummaryState = useGitDiffSummaryState(
     connectionClient,
     cacheWorkspaceId,
@@ -563,7 +591,9 @@ function FileExplorerContent({
       initialDirectory && isWorkspaceRelativePath(initialDirectory)
         ? directoryPaths(initialDirectory)
         : [];
-    const initialExpanded = new Set(cached.expanded);
+    const initialExpanded = new Set(
+      expandedPathsRef.current ?? cached.expanded,
+    );
     for (const path of initialPaths) initialExpanded.add(path);
     const initialCache = { ...cached, expanded: initialExpanded };
     writeExplorerCache(
