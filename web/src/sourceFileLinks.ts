@@ -124,14 +124,17 @@ export function sourceFileOnHost(
 /**
  * A file another view asks an Inspector to open: a full path exactly as
  * written, since the explorer's root may not be the folder it is read under
- * (#1981); a relative one confined under `root`.
+ * (#1981); a relative one confined under `root`. A full path inside the
+ * agent's selected worktree (`worktreeRoot`) is read through that worktree,
+ * as a Chat link is, so its read stays confined to the checkout.
  */
 export function sourceFileAsAsked(
   root: string | undefined,
   link: SourceFileLink,
+  worktreeRoot?: string,
 ): SourceFileLink | null {
   return sourceFileOnHost(
-    /^(?:\/|[a-z]:[\\/])/i.test(link.path) ? undefined : root,
+    /^(?:\/|[a-z]:[\\/])/i.test(link.path) ? worktreeRoot : root,
     link,
   );
 }

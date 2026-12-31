@@ -10,6 +10,8 @@ export function useInspectorFileIntent(
   client: ConnectionClient,
   options: {
     root?: string;
+    /** The agent's selected worktree, where a full path inside it is read. */
+    worktreeRoot?: string;
     ready: boolean;
     consume(): void;
     open(entry: FileExplorerEntry, fragment?: string, line?: number): void;
@@ -25,7 +27,7 @@ export function useInspectorFileIntent(
       client.agentWorktree === null
     )
       return;
-    const file = sourceFileAsAsked(options.root, intent);
+    const file = sourceFileAsAsked(options.root, intent, options.worktreeRoot);
     consumed.current = intent;
     options.consume();
     if (file)

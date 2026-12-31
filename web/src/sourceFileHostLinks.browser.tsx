@@ -249,13 +249,27 @@ async function run() {
   await opened(() => reason().includes(paths.missing), "Missing did not open");
   check(filesSelected(), "A missing file must select Files");
   await chatKeepsWidth("after a missing file");
-  clickLink("Unrecorded");
-  await opened(
-    () => reason().includes("does not record"),
-    "An unrecorded link must give its reason in Files",
+  // A relative link with no recorded folder stays plain text, its reason on
+  // hover, and never opens a guessed file (#1981).
+  await backToChat();
+  const unrecorded = [
+    ...chat()!.querySelectorAll<HTMLElement>(".source-file-refused"),
+  ].find((element) => element.textContent === "Unrecorded");
+  check(unrecorded, "An unrecorded link must stay plain text");
+  check(
+    unrecorded?.getAttribute("title")?.includes("published no folder"),
+    "An unrecorded link must give its reason on hover",
   );
-  check(filesShown(), "The reason must show in Files");
-  check(filesSelected(), "An unopened link must select Files");
+  check(
+    ![...chat()!.querySelectorAll("a")].some(
+      (anchor) => anchor.textContent === "Unrecorded",
+    ),
+    "An unrecorded link must not be clickable",
+  );
+  check(
+    !reads.some((read) => String(read.path).endsWith("notes.ts")),
+    "An unrecorded link must read no file",
+  );
   await chatKeepsWidth("after a link that cannot open");
   await fetch("/result", {
     method: "POST",

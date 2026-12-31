@@ -383,6 +383,14 @@ test("a full path opens exactly as written, never against another folder (#1981)
   // The explorer's root is the workspace folder, not where the file is read.
   expect(sourceFileAsAsked("/srv/example/project", report)).toEqual(report);
   expect(sourceFileAsAsked("/srv/example/other", report)).toEqual(report);
+  // Inside the selected worktree it is read through that worktree, as a Chat
+  // link is; outside it, still exactly as written.
+  expect(
+    sourceFileAsAsked("/srv/example/project", report, "/srv/example/project"),
+  ).toEqual({ path: ".agents/report.md", line: 7 });
+  expect(
+    sourceFileAsAsked("/srv/example/other", report, "/srv/example/other"),
+  ).toEqual(report);
   expect(
     sourceFileAsAsked("/srv/example/project", { path: "src/a.ts" }),
   ).toEqual({ path: "src/a.ts" });
