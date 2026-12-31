@@ -296,8 +296,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
       ),
     })),
   }));
-  return snapshot.hosts || grouping
+  return snapshot.hosts || grouping || snapshot.bin
     ? {
+        ...(snapshot.bin ? { bin: snapshot.bin } : {}),
         ...(snapshot.needs_you
           ? {
               needs_you: snapshot.needs_you.count,

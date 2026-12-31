@@ -1217,12 +1217,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/world/bin/binStore.ts": {
-      "counts": {
-        "performance.now": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "web/src/world/board/boardClock.ts": {
       "counts": {
         "Date.now": 4,

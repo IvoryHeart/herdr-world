@@ -136,6 +136,15 @@ export function binStopField(value: unknown): { stop?: BinStop } {
   return { stop: { building, corner: corner as BinStop["corner"] } };
 }
 
+export type BinAdd = BinTarget & {
+  label: string;
+  view: BinView;
+  /** Its tab is pinned: never close the tab's last pane. */
+  preserve_tab?: boolean;
+  /** The Town bus stop it was dropped on, where it waits. */
+  stop?: BinStop;
+};
+
 export type BinEntry = BinTarget & {
   id: string;
   /** The agent's name, for the bin, the bus and the receipt. */

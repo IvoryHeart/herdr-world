@@ -1,3 +1,4 @@
+import { createWorldBinCommands } from "./world-bin-commands";
 import type { WorldShare } from "../../../shared/worldShares";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { hostNames } from "../connections/hosts";
@@ -340,6 +341,7 @@ export function composeWorldPublication(
         file_reach,
         ui_settings: await uiSettings("bridge.ui_settings.get", {}),
         commands: worldCommands.published(),
+        ...(deps.bin ? { bin: deps.bin().registry.list() } : {}),
         // Files agents shared (#1837): Chat, Desk and Board read only these.
         shares: deps.shares?.() ?? [],
         // Apartments' counts by harness, so the sign, Board's hub and the
@@ -687,6 +689,7 @@ async function recordSettingCommand(
  * accepted command and its outcome (no new table or file).
  */
 export function composeWorldCommands(deps: {
+  bin?: () => import("./bin-service").BinService;
   now(): number;
   connectionManager: ConnectionManager<LegacyConnectionRuntime>;
   core: () => CoreRpcServices | undefined;
@@ -758,6 +761,11 @@ export function composeWorldCommands(deps: {
     board: deps.board,
     publishBoard: deps.publishBoard,
   });
+  const bin = createWorldBinCommands({
+    snapshots: deps.snapshots,
+    bin: deps.bin,
+    runtime: (id) => (herdr(id) ? "herdr" : core(id) ? "herdr-core" : null),
+  });
   const history = createCommandHistory({
     ledger: deps.ledger,
     log: deps.log,
@@ -774,8 +782,10 @@ export function composeWorldCommands(deps: {
     observedPin: (entity, read) => pins.observedPin(entity, read),
     placed: (entity) => moves.placed(entity),
     ordered: (entity) => order.ordered(entity),
+    binned: bin.current,
     agent: (entity, field) => identity.current(entity, field),
     async send(command: WorldCommandInput) {
+      if (command.field === "binned") return bin.send(command);
       if (command.field === "same_as" || command.field === "ended")
         return identity.send(command);
       if (command.field === "placement") return moves.send(command);

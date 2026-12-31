@@ -47,6 +47,8 @@ write pane metadata through Herdr; they do not require the World service.
 
 ## Examples
 
+    herdr-world agent bin pane:w1:p3 pane:w1:p4
+    herdr-world agent unbin pane:w1:p3
     herdr-world whoami
     herdr-world ls --json
     herdr-world usage --window 7d --group-by agent --json
@@ -87,6 +89,15 @@ Targets are on your own host; add --connection ID for another one.
 
 ## Commands
 
+  agent bin TARGET... | agent unbin TARGET... [--force] [--connection ID] [--json]
+         put one to 64 agents in the Bin, or put them back before closing begins.
+         Each prints Done / Not done; any failure exits 3 and other targets continue.
+         Protects your own pane and agents with an open question unless --force.
+         Uses World's command and history on the exact connection and generation.
+         Town shows the usual walk to a stop, bus ride and move into Apartments.
+         Force never bypasses stale targets, pinned desks or core close confirmation:
+         use the web Bin when a core agent has child terminals that would also end.
+         ls --json includes the same published bin holding and bus state.
   whoami | ls | history [--actor A] [--limit N] | undo CHANGE
   usage [--window today|7d] [--group-by agent|project|room|day|run] [--json]
          read numeric usage and observed status time; missing values are unknown.

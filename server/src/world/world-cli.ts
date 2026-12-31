@@ -1,3 +1,4 @@
+import { runAgentBin } from "./world-cli-bin";
 import { runBoardElementCommand } from "./world-cli-elements";
 import { planBoardPatch } from "./board-plan";
 import { featureCliHandlers } from "../features/cli-catalog";
@@ -124,6 +125,11 @@ export type WorldCliDeps = {
   /** Herdr connection alerting for a core/unplaced asker; absent: default. */
   ownerAlertConnectionId?(): string | null;
   snapshot(): Promise<WorldSnapshotResult>;
+  binPlan?(
+    connectionId: string,
+    generation: number,
+    terminalId: string,
+  ): Promise<import("../herdr-core/operations").CoreKillPlanView>;
   sources?(): Promise<GroupWorkSources>;
   elements?: import("./board-element-service").BoardElementService;
   groupMove?(request: GroupMoveRequest, recheck?: () => void): Promise<unknown>;
@@ -593,6 +599,8 @@ export function createWorldCli(
     host: CliHost | undefined,
     recheck: () => void,
   ): Promise<unknown> {
+    if (command === "agent bin" || command === "agent unbin")
+      return runAgentBin(deps, command, params, actor, recheck);
     const handler = handlers.get(command);
     if (handler) {
       if (!deps.features)

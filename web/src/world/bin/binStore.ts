@@ -1,3 +1,4 @@
+import { clock } from "../../clock";
 import type { BridgeControlMsg, ConnectionStatus } from "../../api";
 import {
   binStopField,
@@ -16,6 +17,15 @@ export type WorldBin = BinState & {
   /** `performance.now()` when it was read: the bus's clock runs from here. */
   readAt: number;
   verified: boolean;
+};
+
+type Publication = {
+  get(): { bin?: BinState; status: string };
+  subscribe(listener: () => void): () => void;
+  start(): void;
+  stop(): void;
+  refresh(): Promise<unknown>;
+  refreshAfterNow?(): Promise<unknown>;
 };
 
 type Client = {
@@ -58,6 +68,17 @@ function entryOf(value: unknown): BinEntry | null {
       : "other") as BinView,
     riding: value.riding === true,
     preserve_tab: value.preserve_tab === true,
+    ...(value.runtime === "herdr-core"
+      ? {
+          runtime: "herdr-core" as const,
+          ...(record(value.confirmation)
+            ? {
+                confirmation:
+                  value.confirmation as unknown as BinEntry["confirmation"],
+              }
+            : {}),
+        }
+      : {}),
     ...binStopField(value.stop),
   };
 }
@@ -223,6 +244,7 @@ export function binAddRequest(
  */
 export class WorldBinStore {
   private state: WorldBin = { ...EMPTY_BIN, readAt: 0, verified: false };
+  private lastPublished?: BinState;
   private listeners = new Set<() => void>();
   private users = 0;
   private generation = 0;
@@ -230,7 +252,8 @@ export class WorldBinStore {
 
   constructor(
     private readonly client: Client,
-    private readonly now: () => number = () => performance.now(),
+    private readonly now: () => number = () => clock.monotonic(),
+    private readonly publication?: Publication,
   ) {}
 
   get = () => this.state;
@@ -245,6 +268,20 @@ export class WorldBinStore {
   start() {
     this.users += 1;
     if (this.users > 1) return;
+    if (this.publication) {
+      this.publication.start();
+      const read = () => {
+        const { bin, status } = this.publication!.get();
+        if (bin && status === "ready") {
+          if (bin !== this.lastPublished || !this.state.verified)
+            this.accept(bin);
+          this.lastPublished = bin;
+        } else this.set({ ...this.state, verified: false });
+      };
+      this.unlisten = [this.publication.subscribe(read)];
+      read();
+      return;
+    }
     this.unlisten = [
       this.client.onControl((control) => {
         if (control.type === "world_bin_changed") void this.refresh();
@@ -262,11 +299,17 @@ export class WorldBinStore {
     this.users = Math.max(0, this.users - 1);
     if (this.users) return;
     this.generation += 1;
+    this.publication?.stop();
     for (const unlisten of this.unlisten) unlisten();
     this.unlisten = [];
   }
 
   async refresh() {
+    if (this.publication) {
+      await (this.publication.refreshAfterNow?.() ??
+        this.publication.refresh());
+      return;
+    }
     const generation = this.generation;
     try {
       const next = parseBinState(await this.client.call("world.bin.list"));
@@ -278,10 +321,40 @@ export class WorldBinStore {
   }
 
   add(request: BinAddRequest) {
-    return this.act("world.bin.add", { ...request });
+    return this.change(request, "false", "true");
   }
   restore(id: string) {
-    return this.act("world.bin.restore", { id });
+    const entry = this.state.entries.find((entry) => entry.id === id);
+    return entry
+      ? this.change(entry, "true", "false")
+      : Promise.resolve("That agent is no longer in the bin.");
+  }
+  private async change(
+    request: BinAddRequest,
+    expected: string,
+    value: string,
+  ) {
+    try {
+      const result = (await this.client.call("world.command", {
+        id: crypto.randomUUID(),
+        entity: {
+          kind: "pane",
+          connection_id: request.connection_id,
+          generation: request.connection_generation,
+          pane_id: request.pane_id,
+        },
+        field: "binned",
+        expected,
+        value,
+        options: { bin: request },
+      })) as { state?: string; detail?: string };
+      await this.refresh();
+      return result.state === "stored"
+        ? null
+        : (result.detail ?? "World did not change the bin.");
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
   }
   closeNow(ids: readonly string[]) {
     return this.act("world.bin.close_now", { ids: [...ids] });
@@ -305,7 +378,7 @@ export class WorldBinStore {
   private async act(method: string, params: Record<string, unknown>) {
     try {
       const next = parseBinState(await this.client.call(method, params));
-      if (next) this.accept(next);
+      if (next && !this.publication) this.accept(next);
       else await this.refresh();
       return null;
     } catch (error) {

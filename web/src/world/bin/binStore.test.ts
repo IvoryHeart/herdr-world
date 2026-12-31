@@ -117,7 +117,10 @@ test("the subscription is shared and ends with its last user", async () => {
 
 test("actions take the service's reply, and report its refusal", async () => {
   const f = fixture();
-  f.replies.push(state({ revision: 2, entries: [entry("a")] }));
+  f.replies.push(
+    { state: "stored" },
+    state({ revision: 2, entries: [entry("a")] }),
+  );
   expect(
     await f.store.add({
       ...entry("a"),
@@ -125,8 +128,13 @@ test("actions take the service's reply, and report its refusal", async () => {
       view: "town",
     }),
   ).toBeNull();
-  expect(f.calls[0]![0]).toBe("world.bin.add");
-  expect(f.calls[0]![1]).toMatchObject({ pane_id: "p-a" });
+  expect(f.calls[0]![0]).toBe("world.command");
+  expect(f.calls[0]![1]).toMatchObject({
+    entity: { pane_id: "p-a", connection_id: "studio", generation: 1 },
+    field: "binned",
+    expected: "false",
+    value: "true",
+  });
   expect(f.store.get().entries).toHaveLength(1);
   f.replies.push(new Error("invalid bin target"), state());
   expect(await f.store.restore("a")).toBe("invalid bin target");

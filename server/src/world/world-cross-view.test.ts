@@ -1,3 +1,6 @@
+import { WorldBinRegistry } from "./bin";
+import type { BinService } from "../service/bin-service";
+import { WorldBinStore } from "../../../web/src/world/bin/binStore";
 import { readRuntimeSnapshot } from "../adapters/runtime-ports";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -465,6 +468,7 @@ function service(
   },
   /** Files agents shared, as the shares feature publishes them (#1837). */
   shares?: () => readonly WorldShare[],
+  bin?: BinService,
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -1127,6 +1131,7 @@ function service(
       })
     : undefined;
   const world = composeWorldPublication({
+    ...(bin ? { bin: () => bin } : {}),
     ...(shares ? { shares } : {}),
     ...(branches ? { pullRequests } : {}),
     ...(library ? { library } : {}),
@@ -7941,4 +7946,109 @@ test("usage prices: City hall, Settings and the CLI's usage say World's one pric
   ]);
   await book.close();
   rmSync(pricesDir, { recursive: true, force: true });
+});
+
+test("CLI bin and unbin publish one holding to Town, Board, Desk and another browser", async () => {
+  const registry = new WorldBinRegistry({
+    epoch: "cross-view",
+    clock: { now: () => 1, monotonic: () => 1 },
+    scheduler: { schedule: () => ({ cancel() {} }) },
+    commit: async () => {},
+    publish: () => serviceWorld.world.publishWorld(),
+  });
+  const bin = {
+    registry,
+    tabPinned: (id: string, tab: string) =>
+      serviceWorld.world.tabPinned(id, tab),
+    lease: (id: string) => {
+      const lease = serviceWorld.connections.readyRuntimeLease(id);
+      return lease
+        ? {
+            generation: lease.generation,
+            isCurrent: lease.isCurrent,
+            call: (method: string, params: Record<string, unknown>) =>
+              lease.runtime.tui.call(method, params),
+          }
+        : null;
+    },
+    coreLease: () => null,
+  } as unknown as BinService;
+  const serviceWorld = service(
+    sharedSocket,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    bin,
+  );
+  const first = browser(serviceWorld.reply);
+  const second = browser(serviceWorld.reply);
+  await first.refresh();
+  await second.refresh();
+  const pane = first
+    .get()
+    .connections.find((c) => c.connectionId === "tui-default")!.snapshot!
+    .panes[0]!;
+  expect(
+    await serviceWorld.cli([
+      "agent",
+      "bin",
+      `pane:${pane.pane_id}`,
+      "--connection",
+      "tui-default",
+    ]),
+  ).toContain(`Done: pane:${pane.pane_id}`);
+  const reply = await serviceWorld.reply();
+  const stores = [first, second].flatMap((replica) =>
+    ["Town", "Board", "Desk"].map(() => {
+      const store = new WorldBinStore(
+        {
+          call: async () => {
+            throw new Error("views read only their replica");
+          },
+          onControl: () => () => {},
+          onStatus: () => () => {},
+        },
+        () => 1,
+        {
+          get: replica.get,
+          subscribe: replica.subscribe,
+          start: () => {},
+          stop: () => {},
+          refresh: () => replica.refresh(),
+        },
+      );
+      store.start();
+      return store;
+    }),
+  );
+  // Both browsers consume exactly the same publication.
+  const one = browser(async () => reply);
+  await one.refresh();
+  await first.refresh();
+  await second.refresh();
+  const listed = JSON.parse(await serviceWorld.cli(["ls", "--json"]));
+  for (const store of stores) {
+    expect(store.get().entries).toEqual(one.get().bin!.entries);
+    expect(store.get().entries).toEqual(listed.result.bin.entries);
+  }
+  expect(serviceWorld.ledger.get().changes.at(-1)?.world_command).toMatchObject(
+    { field: "binned", state: "stored" },
+  );
+  expect(
+    await serviceWorld.cli([
+      "agent",
+      "unbin",
+      `pane:${pane.pane_id}`,
+      "--connection",
+      "tui-default",
+    ]),
+  ).toContain(`Done: pane:${pane.pane_id}`);
+  await first.refresh();
+  await second.refresh();
+  for (const store of stores) {
+    expect(store.get().entries).toEqual([]);
+    store.stop();
+  }
 });

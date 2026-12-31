@@ -61,6 +61,13 @@ export const cliVerbs = [
   cli("board element put", { element: object() }),
   cli("board element delete", { id: text, rev: Type.Integer({ minimum: 1 }) }),
   cli("board element read", { id: text }, "read"),
+  ...["agent bin", "agent unbin"].map((name) =>
+    cli(name, {
+      targets: Type.Array(text, { minItems: 1, maxItems: 64 }),
+      connection: optionalText,
+      force: Type.Optional(Type.Boolean()),
+    }),
+  ),
   cli("whoami", {}, "read"),
   cli("ls", {}, "read"),
   cli("harnesses", { connection: Type.Optional(text) }, "read"),

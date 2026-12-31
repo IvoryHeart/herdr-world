@@ -69,6 +69,7 @@ export function createWorldCliService(deps: {
   townMoveQueues: TownMoveContext["queues"];
   /** Colour, status and look through World's commands (world-commands.ts). */
   appearance?: WorldCliDeps["appearance"];
+  binPlan?: WorldCliDeps["binPlan"];
   /** A setting change's undo through World's setting commands. */
   undoSetting?: WorldCliDeps["undoSetting"];
   publishBoard(revision: number): void;
@@ -352,6 +353,7 @@ export function createWorldCliService(deps: {
     },
     sources: deps.sources,
     appearance: deps.appearance,
+    binPlan: deps.binPlan,
     undoSetting: deps.undoSetting,
     groupMove: (request, recheck) => {
       const lease = deps.connections().readyRuntimeLease(request.connection_id);

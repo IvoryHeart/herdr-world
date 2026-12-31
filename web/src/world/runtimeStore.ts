@@ -126,6 +126,7 @@ export type WorldRuntimeConnection = {
 };
 
 export type WorldRuntimeState = {
+  bin?: import("../../../shared/bin").BinState;
   serviceIncarnation?: string;
   status: "idle" | "loading" | "ready" | "error";
   /** World's publication revision; only newer ones are adopted. */

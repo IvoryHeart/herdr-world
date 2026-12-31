@@ -1,3 +1,8 @@
+import {
+  parseAgentBinArgs,
+  agentBinHuman,
+  agentBinFailed,
+} from "./world-agent";
 import { localWorldRequest } from "../http/local-world";
 import { harnessName } from "../../../shared/harnessLabels";
 import {
@@ -338,6 +343,8 @@ export function parseWorldArgs(
       : {}),
   });
   switch (word) {
+    case "agent":
+      return parseAgentBinArgs(args);
     case "whoami":
     case "ls":
     case "harnesses": {
@@ -628,6 +635,8 @@ function human(command: string, reply: Reply): string {
   const who = reply.actor
     ? `${reply.actor.label}${reply.actor.verified ? "" : " (unverified)"}`
     : "";
+  if (command === "agent bin" || command === "agent unbin")
+    return agentBinHuman(reply.result);
   if (command === "whoami") return who;
   if (Array.isArray(result))
     return result.map((entry) => JSON.stringify(entry)).join("\n") || "(none)";
@@ -898,10 +907,21 @@ export async function runWorldCommand(
       }
     }
   }
+  if (
+    reply.ok &&
+    (command === "agent bin" || command === "agent unbin") &&
+    agentBinFailed(reply.result)
+  )
+    return WORLD_EXIT.refused;
   return reply.ok ? EXIT_OK : (CODE_EXIT[reply.code ?? ""] ?? EXIT_FAILURE);
 }
 
 const WORDS: { name: string; summary: string; actions?: string[] }[] = [
+  {
+    name: "agent",
+    summary: "agents: bin or put back agents through World",
+    actions: ["bin", "unbin"],
+  },
   {
     name: "group",
     summary: "list Groups and edit World-owned Teams and Pods",
@@ -954,7 +974,7 @@ export function worldCommands(): CliCommand[] {
     name,
     summary,
     actions,
-    flags: ["--json", "--connection"],
+    flags: ["--json", "--connection", ...(name === "agent" ? ["--force"] : [])],
     help: () => WORLD_SKILL,
     run: (args, context) => runWorldCommand(name, args, context),
   }));

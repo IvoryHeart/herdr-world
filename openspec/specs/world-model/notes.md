@@ -60,7 +60,40 @@
 - Adding a harness: its adapter and one registry entry, see the
   [world-adapters notes](../world-adapters/notes.md).
 
+**Agent bin from the CLI:**
+
+- `herdr-world agent bin pane:w1:p3 pane:w1:p4` holds agents through the same
+  World command as the web Bin; `agent unbin pane:w1:p3` puts one back until
+  closing starts, even while riding. Up to 64 targets, each with Done / Not done;
+  any refusal exits 3. Targets use the caller's connection; `--connection ID`
+  chooses another. `--json` gives each target's result.
+- The caller's own pane and agents with open questions need `--force`. It never
+  overrides stale/unknown targets, a changed generation or pinned desks. Core
+  agents with child terminals require the web Bin's existing explicit cascade
+  confirmation. Both runtimes and every harness use their normal bus and
+  Apartments path; the CLI never closes a runtime at admission.
+- `world.snapshot.bin` and `ls --json` carry the one service holding, including
+  closing entries and the bus. Browser views read it through their shared replica.
+  Holding remains in memory and drops on service restart without closing agents.
+
 **Code:**
+
+- `server/src/world/world-cli-bin.ts`, `server/src/cli/world-agent.ts`, `server/src/cli/world.ts`,
+  `server/src/cli/world-skill.ts` (multi-target bin/unbin and per-agent output);
+  `server/src/service/world-bin-commands.ts`, `server/src/world/bin-admission.ts`
+  (qualified World command, reused runtime admission),
+  `server/src/rpc/bin.ts` (legacy add/restore delegate to World commands),
+  `shared/bin.ts`, `server/src/world/bin.ts` (existing holding and bus),
+  `server/src/world/world-cli-ls.ts`, `server/src/world/snapshot-types.ts`,
+  `server/src/service/world-commands.ts` (publication),
+  `server/src/service/world-command-history.ts`, `server/src/storage/catalog.ts`
+  (existing ledger history and ownership), `web/src/world/bin/binStore.ts`,
+  `web/src/world/bin/useWorldBin.ts`, `web/src/world/runtimeDecode.ts`,
+  `web/src/world/runtimeStore.ts`, `web/src/world/worldReplica.ts` (shared replica
+  and Bin presentation). Tests: `server/src/world/world-cli-bin.test.ts`,
+  `server/src/world/world-cross-view.test.ts`, `server/src/rpc/bin.test.ts`,
+  `server/src/cli/world.test.ts`, `web/src/world/bin/binStore.test.ts`.
+
 
 - `shared/hostHarnesses.ts`, `server/src/agent/host-harnesses.ts` and `server/src/world/harness-watch.ts` publish the folders with the harness. `server/src/cli/world.ts`, `web/src/world/ProfileEditor.tsx` and `web/src/world/town/TownUniversityCards.tsx` show skill and server labels from these rows. `server/src/world/world-cross-view.test.ts` checks publication.
 - `server/src/agent/session-census-files.ts`, `server/src/agent/session-resolver.ts`, `server/src/agent/session-file-access.ts`, `server/src/agent/runtime-session-files.ts`, `server/src/agent/codex-session-watch.ts`, `server/src/agent/agent-sessions.ts`, `server/src/herdr-core/agent-sessions.ts`, `server/src/agent/claude-process-session.ts`, `server/src/agent/process-file-evidence.ts`, `server/src/agent/process-transcript.ts`, `server/src/agent/antigravity-session.ts`, `server/src/agent/grok-session.ts`, `server/src/agent/muse-session.ts` and `server/src/connections/agent-tab-title.ts` consume the registry's session roots. `scripts/chat-conformance.ts` checks the same roots.

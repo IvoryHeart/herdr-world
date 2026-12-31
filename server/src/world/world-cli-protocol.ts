@@ -40,6 +40,8 @@ export type WorldCliResponse = (
 /** The commands the endpoint accepts, as the CLI spells them. */
 const LEGACY_WORLD_CLI_COMMANDS = [
   ...GROUP_CLI_COMMANDS,
+  "agent bin",
+  "agent unbin",
   "whoami",
   "ls",
   "harnesses",

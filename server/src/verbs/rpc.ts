@@ -708,6 +708,7 @@ export const rpcVerbs = [
         value: Type.String({ maxLength: WORLD_COMMAND_TEXT }),
         options: Type.Optional(
           object({
+            bin: Type.Optional(object()),
             allow_close_room: Type.Optional(Type.Boolean()),
             inherited_color: Type.Optional(Type.Boolean()),
             spots_follow: Type.Optional(Type.Boolean()),
