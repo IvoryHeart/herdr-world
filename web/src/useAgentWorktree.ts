@@ -33,8 +33,8 @@ export function useAgentWorktree(
     terminalId?: string;
     sessionFingerprint?: string;
     foregroundCwd?: string;
-    /** The pane's remembered worktree choice (#1988), used while offered. */
-    rememberedChoice?: string;
+    /** The checkout picked for the pane on this page (#1988), used while offered. */
+    pageChoice?: string;
     onSelect?: (id: string) => void;
   },
 ) {
@@ -166,10 +166,10 @@ export function useAgentWorktree(
     input.foregroundCwd,
   ]);
   const observation = read.owner === owner ? read.observation : null;
-  const remembered = observation?.candidates.some(
-    (candidate) => candidate.candidateId === input.rememberedChoice,
+  const picked = observation?.candidates.some(
+    (candidate) => candidate.candidateId === input.pageChoice,
   )
-    ? input.rememberedChoice
+    ? input.pageChoice
     : undefined;
   const selected =
     observation?.candidates.find(
@@ -177,7 +177,7 @@ export function useAgentWorktree(
         candidate.candidateId ===
         (choice?.owner === owner
           ? choice.id
-          : (remembered ?? observation.selectedCandidateId)),
+          : (picked ?? observation.selectedCandidateId)),
     ) ?? null;
   const current = client.isCurrent();
   const target = useMemo<AgentWorktreeTarget | null>(

@@ -4,7 +4,6 @@ import {
   FILE_VIEWER_EXPANDED_LIMIT,
   FILE_VIEWER_FILE_LIMIT,
   FILE_VIEWER_PANE_LIMIT,
-  FILE_VIEWER_STORAGE_KEY,
   chooseViewerWorktree,
   closeViewerFile,
   closeViewerWindow,
@@ -13,11 +12,10 @@ import {
   fileViewerPaneKey,
   livePaneIds,
   openFileInViewer,
-  parseFileViewer,
   pruneFileViewer,
   scrollViewerFile,
   selectViewerFile,
-  serializeFileViewer,
+  spacesFileViewerPane,
   spacesViewerPaneId,
 } from "./fileViewerState";
 
@@ -25,15 +23,6 @@ const pane = { connectionId: "local", paneId: "p1", workspaceId: "w1" };
 const key = fileViewerPaneKey(pane);
 const open = (state = EMPTY_FILE_VIEWER, path = "/repo/a.md", extra = {}) =>
   openFileInViewer(state, { ...pane, path, ...extra });
-
-function memoryStorage(initial: Record<string, string> = {}) {
-  const values = new Map(Object.entries(initial));
-  return {
-    values,
-    getItem: (name: string) => values.get(name) ?? null,
-    setItem: (name: string, value: string) => void values.set(name, value),
-  };
-}
 
 describe("file viewer state", () => {
   test("opening a file opens its pane's window beside the agent", () => {
@@ -116,6 +105,31 @@ describe("file viewer state", () => {
     expect(spacesViewerPaneId(panes, undefined, "w1")).toBeUndefined();
   });
 
+  test("Spaces docks the viewer a file was last opened in on its connection", () => {
+    expect(spacesFileViewerPane(EMPTY_FILE_VIEWER, "local")).toBeUndefined();
+    // The Inspector shows another room than the focused one: its open still
+    // lands in the docked viewer.
+    let state = open();
+    state = openFileInViewer(state, {
+      connectionId: "local",
+      workspaceId: "w2",
+      path: "/other/b.md",
+    });
+    const other = fileViewerPaneKey({
+      connectionId: "local",
+      workspaceId: "w2",
+    });
+    expect(spacesFileViewerPane(state, "local")?.key).toBe(other);
+    state = open(state, "/repo/c.md");
+    expect(spacesFileViewerPane(state, "local")?.key).toBe(key);
+    // Closing it shows the other open viewer; another connection shows none.
+    state = closeViewerWindow(state, key);
+    expect(spacesFileViewerPane(state, "local")?.key).toBe(other);
+    expect(spacesFileViewerPane(state, "remote")).toBeUndefined();
+    state = closeViewerWindow(state, other);
+    expect(spacesFileViewerPane(state, "local")).toBeUndefined();
+  });
+
   test("refuses a request without a path, connection or room", () => {
     expect(open(EMPTY_FILE_VIEWER, "")).toBe(EMPTY_FILE_VIEWER);
     expect(
@@ -177,7 +191,7 @@ describe("file viewer state", () => {
     expect(state.panes[0]?.files[0]).toEqual({ path: "/repo/a.md", line: 3 });
   });
 
-  test("remembers the tree's open folders and the chosen worktree per pane", () => {
+  test("keeps the tree's open folders and the picked checkout per pane", () => {
     let state = expandViewerFolders(EMPTY_FILE_VIEWER, pane, [
       "",
       "src",
@@ -229,7 +243,7 @@ describe("file viewer state", () => {
     ).toBe(pruned);
   });
 
-  test("bounds tabs per pane and remembered panes", () => {
+  test("bounds tabs per pane and kept panes", () => {
     let state = EMPTY_FILE_VIEWER;
     for (let index = 0; index <= FILE_VIEWER_FILE_LIMIT; index += 1)
       state = open(state, `/repo/${index}.ts`);
@@ -247,112 +261,25 @@ describe("file viewer state", () => {
     expect(state.panes.some((entry) => entry.key === key)).toBe(false);
   });
 
-  test("remembers tabs, scroll, folders and worktree across reloads, never windows or notices", () => {
-    let state = open(EMPTY_FILE_VIEWER, "/repo/a.md", { line: 7 });
-    state = open(state, "/repo/missing.md", { error: "File not found" });
-    state = open(state, "/repo/b.ts");
-    state = scrollViewerFile(state, key, "/repo/b.ts", 80);
-    state = expandViewerFolders(state, pane, ["src"]);
-    state = chooseViewerWorktree(state, pane, "candidate-1");
-    state = expandViewerFolders(state, { ...pane, paneId: "p2" }, []);
-    const restored = parseFileViewer(serializeFileViewer(state));
-    expect(restored.open).toEqual([]);
-    expect(restored.panes).toEqual([
-      {
-        key,
-        connectionId: "local",
-        paneId: "p1",
-        workspaceId: "w1",
-        files: [
-          { path: "/repo/a.md", line: 7 },
-          { path: "/repo/b.ts", scroll: 80 },
-        ],
-        activePath: "/repo/b.ts",
-        expanded: ["src"],
-        worktree: "candidate-1",
-      },
-    ]);
-  });
-
-  test("reads an entry stored per room as that room's viewer", () => {
-    const parsed = parseFileViewer(
-      JSON.stringify([{ c: "local", w: "w1", f: [{ p: "/a" }] }]),
-    );
-    expect(parsed.panes).toEqual([
-      {
-        key: fileViewerPaneKey({ connectionId: "local", workspaceId: "w1" }),
-        connectionId: "local",
-        paneId: "room:w1",
-        workspaceId: "w1",
-        files: [{ path: "/a" }],
-        activePath: "/a",
-      },
-    ]);
-  });
-
-  test("ignores damaged stored values", () => {
-    expect(parseFileViewer("not json")).toBe(EMPTY_FILE_VIEWER);
-    expect(parseFileViewer('{"c":1}')).toBe(EMPTY_FILE_VIEWER);
-    const parsed = parseFileViewer(
-      JSON.stringify([
-        null,
-        { c: "local", p: "p1", w: "", f: [{ p: "/a" }] },
-        {
-          c: "local",
-          p: "p1",
-          w: "w1",
-          f: [{ p: "" }, { p: "/a", l: -2, s: "x" }, { p: "/a" }],
-          a: "/gone",
-          e: [3, "src"],
-          t: 5,
-        },
-        { c: "local", p: "p1", w: "w1", f: [{ p: "/dup" }] },
-        { c: "local", p: "p3", w: "w1", f: [] },
-      ]),
-    );
-    expect(parsed.panes).toEqual([
-      {
-        key,
-        connectionId: "local",
-        paneId: "p1",
-        workspaceId: "w1",
-        files: [{ path: "/a" }],
-        activePath: "/a",
-        expanded: ["src"],
-      },
-    ]);
-  });
-
-  test("the store persists changes and survives a failing storage", () => {
-    const storage = memoryStorage();
-    const store = createFileViewerStore(storage);
+  test("the store keeps panes in page memory only; a new page starts fresh", () => {
+    const store = createFileViewerStore();
     let notified = 0;
     store.subscribe(() => {
       notified += 1;
     });
     store.open({ ...pane, path: "/repo/a.md" });
     expect(notified).toBe(1);
-    expect(storage.values.get(FILE_VIEWER_STORAGE_KEY)).toBe(
-      serializeFileViewer(store.getState()),
-    );
     store.expand(pane, ["src"]);
     store.chooseWorktree(pane, "candidate-1");
-    const again = createFileViewerStore(storage);
-    expect(again.pane(pane)).toMatchObject({
+    expect(store.pane(pane)).toMatchObject({
       activePath: "/repo/a.md",
       expanded: ["src"],
       worktree: "candidate-1",
     });
-    expect(again.pane({ ...pane, paneId: "p2" })).toBeNull();
-    const broken = createFileViewerStore({
-      getItem: () => {
-        throw new Error("blocked");
-      },
-      setItem: () => {
-        throw new Error("full");
-      },
-    });
-    broken.open({ ...pane, path: "/repo/a.md" });
-    expect(broken.getState().open).toEqual([key]);
+    expect(store.getState().open).toEqual([key]);
+    // Nothing is stored (#1988): a reload is a new store with nothing in it.
+    const reloaded = createFileViewerStore();
+    expect(reloaded.getState()).toBe(EMPTY_FILE_VIEWER);
+    expect(reloaded.pane(pane)).toBeNull();
   });
 });

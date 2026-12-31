@@ -254,7 +254,7 @@ function InspectorResources({
       ? coreSharedOf(conversation.connectionId, core.generation, historyPane)
       : null;
   useCoreSeen(coreShared ? { ...coreShared, stale: !coreLive } : null);
-  // The pane's viewer remembers its files, folders and worktree (#1988).
+  // The pane's viewer keeps its files, folders and checkout in page memory (#1988).
   const fileViewerStore = useFileViewerStore();
   const viewerPane = {
     connectionId: conversation.connectionId,
@@ -269,7 +269,7 @@ function InspectorResources({
     terminalId: historyPane?.terminal_id,
     sessionFingerprint: conversation.agentSessionFingerprint,
     foregroundCwd: historyPane?.foreground_cwd,
-    rememberedChoice: fileViewerStore.pane(viewerPane)?.worktree,
+    pageChoice: fileViewerStore.pane(viewerPane)?.worktree,
     onSelect: (id) => fileViewerStore.chooseWorktree(viewerPane, id),
   });
   const connectionClient = worktree.client;

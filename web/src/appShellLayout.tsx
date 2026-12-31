@@ -37,8 +37,7 @@ import { TabBar } from "./components/TabBar";
 import { WindowArrangementMenu } from "./components/WindowArrangementMenu";
 import { lazyWithReload } from "./lazyWithReload";
 import {
-  fileViewerPaneKey,
-  spacesViewerPaneId,
+  spacesFileViewerPane,
   useFileViewerState,
   useFileViewerStore,
 } from "./world/fileViewer/fileViewerState";
@@ -77,16 +76,14 @@ const SpacesFileViewer = lazyWithReload(
   () => import("./world/fileViewer/SpacesFileViewer"),
 );
 
-/** Spaces' file viewer (#1988), loaded only once the pane has one open. */
+/** Spaces' file viewer (#1988), loaded only once a viewer is open. */
 function SpacesFileViewerSlot(props: {
   connectionId: string;
-  paneId?: string;
-  workspaceId: string;
   mobile: boolean;
 }) {
   const store = useFileViewerStore();
   const state = useFileViewerState(store);
-  if (!state.open.includes(fileViewerPaneKey(props))) return null;
+  if (!spacesFileViewerPane(state, props.connectionId)) return null;
   return (
     <Suspense fallback={null}>
       <SpacesFileViewer {...props} />
@@ -228,7 +225,6 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
     selectWorkspaceSurfaceInspectorView,
     assistantEntry,
     topbar,
-    activePaneId,
   } = ctx;
   return (
     <div
@@ -798,17 +794,9 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
               ) : null}
               {!hasWorkspaceSurface && !inspectorPortal ? inspectorSlot : null}
             </div>
-            {!hasWorkspaceSurface &&
-            focusedWorkspace &&
-            s.activeConnectionId ? (
+            {!hasWorkspaceSurface && s.activeConnectionId ? (
               <SpacesFileViewerSlot
                 connectionId={s.activeConnectionId}
-                paneId={spacesViewerPaneId(
-                  s.panes,
-                  activePaneId,
-                  focusedWorkspace.workspace_id,
-                )}
-                workspaceId={focusedWorkspace.workspace_id}
                 mobile={mobile}
               />
             ) : null}

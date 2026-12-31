@@ -402,7 +402,7 @@ function FileViewerBody({
   );
 }
 
-/** How long scrolling rests before its position is remembered. */
+/** How long scrolling rests before its position is kept. */
 const SCROLL_REMEMBER_MS = 250;
 /** Frames a restored position waits for the file's text to lay out. */
 const SCROLL_RESTORE_FRAMES = 30;
@@ -423,9 +423,9 @@ function scrollerIn(root: HTMLElement): HTMLElement | null {
 }
 
 /**
- * Each pane's file keeps where it was read: scrolling is remembered with the
- * pane, and showing the file again (another tab, leaving the pane and coming
- * back, a reload) returns there, unless it opens at a line.
+ * Each pane's file keeps where it was read: scrolling is kept with the pane
+ * in page memory, and showing the file again (another tab, leaving the pane
+ * and coming back) returns there, unless it opens at a line.
  */
 function useViewerScroll(
   store: FileViewerStore,

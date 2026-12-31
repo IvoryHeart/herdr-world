@@ -11,8 +11,10 @@ or Files tree shown. The viewer SHALL use the same preview as Files.
 
 - **WHEN** a file opens in Spaces from the Inspector's Files tree, quick open, Changes, a link in a
   preview, a Chat link or a terminal link
-- **THEN** the file opens in the viewer of the room's active pane, docked beside the room's
-  terminal and Inspector, and the Inspector keeps its Files tree
+- **THEN** the file opens in the viewer of the room's active pane (or the room's own viewer when
+  the Inspector shows another room), and that viewer is docked beside the terminal and Inspector,
+  whichever room the Inspector shows; the Inspector keeps its Files tree, so reading never requires
+  leaving Chat
 
 #### Scenario: Placement
 
@@ -25,8 +27,7 @@ or Files tree shown. The viewer SHALL use the same preview as Files.
 #### Scenario: Several files
 
 - **WHEN** the user opens a second file from the same pane
-- **THEN** the viewer shows both as tabs, and the pane's open files return after a reload in this
-  browser
+- **THEN** the viewer shows both as tabs, until the page reloads
 
 #### Scenario: A file is held by its own path
 
@@ -59,19 +60,27 @@ or Files tree shown. The viewer SHALL use the same preview as Files.
 ### Requirement: The file viewer belongs to the pane
 
 Each pane's viewer state (open files, the shown file, each file's scroll position, the Files
-tree's open folders and the chosen worktree) SHALL be keyed by the pane's connection and pane id,
-never by the agent's current folder, and SHALL be the same in every view of this browser.
+tree's open folders and a checkout picked instead of the pane's own working folder) SHALL be keyed
+by the pane's connection and pane id, never by the agent's current folder, SHALL be the same in
+every view of the open page, and SHALL be held in page memory only: nothing is stored, so a reload
+or another device starts fresh.
 
 #### Scenario: The viewer belongs to the pane
 
-- **WHEN** the user opens files, scrolls, opens tree folders or chooses a worktree in one pane, and
-  then shows another pane of the same room
+- **WHEN** the user opens files, scrolls, opens tree folders or picks another checkout in one pane,
+  and then shows another pane of the same room
 - **THEN** the other pane shows its own viewer state, and the first pane's state returns when it is
-  shown again or after a reload in this browser
+  shown again on this page
 - **AND WHEN** the pane's agent finishes or waits in the bin
 - **THEN** the pane keeps its viewer state
 - **AND WHEN** the pane closes on a host whose panes are all observed
 - **THEN** its viewer state is forgotten; an offline or stale host forgets nothing
+
+#### Scenario: Nothing is stored
+
+- **WHEN** the page reloads or the same room is opened on another device
+- **THEN** every pane shows its own working folder with no open files, and no viewer state,
+  folder or checkout choice is read from browser storage or World
 
 ## MODIFIED Requirements
 

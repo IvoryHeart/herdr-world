@@ -23,7 +23,7 @@ export function createFileViewerTestHost(
   element.style.cssText =
     "height:60vh;width:96vw;position:relative;display:flex;flex-direction:column";
   parent.append(element);
-  const store = createFileViewerStore(null);
+  const store = createFileViewerStore();
   let published = spaces;
   const listeners = new Set<() => void>();
   const subscribe = (listener: () => void) => {

@@ -27,7 +27,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/WorldInspectorConversation.tsx`, `web/src/components/WorkspaceInspectorHost.tsx`
 - Back to chat: `web/src/components/InspectorWindowBack.tsx` (control, inner-view and desktop window layers); `web/src/systemBack.ts` with `web/src/systemBack.test.ts` (`desktop`; stacked popups and Composer join it above an agent window); `web/src/world/SharedViewCreation.browser.tsx` (Files → Chat → closed, desktop and phone); `web/src/world/WorldTerminalHandoff.browser.tsx` (‹ beside maximize at 548px, ⋯ fallback in narrow Columns); `web/src/world/windows/WindowControls.test.ts` (`backItem`).
 - Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
-- `web/src/world/fileViewer/` — file viewer (#1988): `fileViewerState.ts` (per-pane tabs, scroll, tree folders and worktree, pruning, `fileViewer.v1`; `useViewerTreeFolders` feeds `FileExplorerPanel`'s `folders`), `fileViewerRead.ts` (read space, refresh, deleted), `FileViewerWindows.tsx` (a `WorldPanel` per room, opened from `web/src/world/WorldControlPlane.tsx`), `besideWindowRect` in `web/src/world/windows/windowManager.ts` with `web/src/world/useWorldInspectorWindows.ts`; `SpacesFileViewer.tsx` (Spaces' docked viewer, mounted by `SpacesFileViewerSlot` in `web/src/appShellLayout.tsx`); opens come from `openInViewer` in `web/src/world/WorldInspectorConversation.tsx`, `handleTerminalWorkspaceFile` in `web/src/appPanelActions.ts` `openInFileViewer` (quick open, Changes, App commands) in `web/src/appPanelActions.ts`, and `openInViewer` in `web/src/appShellChrome.tsx` (Spaces, the active pane via `spacesViewerPaneId`); pruning by `useFileViewerPruning` in `FileViewerWindows.tsx` (called from `WorldControlPlane.tsx` and `SpacesFileViewer.tsx`); the remembered worktree through `rememberedChoice`/`onSelect` in `web/src/useAgentWorktree.ts`; and the tree-only Files in `web/src/components/WorkspaceInspectorHost.tsx` / `web/src/components/FileExplorerDialog.tsx` (`onOpenFile`)
+- `web/src/world/fileViewer/` — file viewer (#1988): `fileViewerState.ts` (per-pane tabs, scroll, tree folders and picked checkout in page memory, pruning, `spacesFileViewerPane`; `useViewerTreeFolders` feeds `FileExplorerPanel`'s `folders`), `fileViewerRead.ts` (read space, refresh, deleted), `FileViewerWindows.tsx` (a `WorldPanel` per room, opened from `web/src/world/WorldControlPlane.tsx`), `besideWindowRect` in `web/src/world/windows/windowManager.ts` with `web/src/world/useWorldInspectorWindows.ts`; `SpacesFileViewer.tsx` (Spaces' docked viewer: the open one last used on the connection, mounted by `SpacesFileViewerSlot` in `web/src/appShellLayout.tsx`); opens come from `openInViewer` in `web/src/world/WorldInspectorConversation.tsx`, `handleTerminalWorkspaceFile` in `web/src/appPanelActions.ts` `openInFileViewer` (quick open, Changes, App commands) in `web/src/appPanelActions.ts`, and `openInViewer` in `web/src/appShellChrome.tsx` (Spaces, the active pane via `spacesViewerPaneId`); pruning by `useFileViewerPruning` in `FileViewerWindows.tsx` (called from `WorldControlPlane.tsx` and `SpacesFileViewer.tsx`); the checkout picked on this page through `pageChoice`/`onSelect` in `web/src/useAgentWorktree.ts`; and the tree-only Files in `web/src/components/WorkspaceInspectorHost.tsx` / `web/src/components/FileExplorerDialog.tsx` (`onOpenFile`)
 - `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`; no worktree (#1790): `agentHasNoWorktree` in `web/src/useAgentWorktree.ts`, host reads and the **No worktree** note (`AgentWorktreeResource` `hostClient`, `AgentWorktreeHostNote`) in `web/src/components/AgentWorktreePicker.tsx`
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
@@ -171,22 +171,25 @@ Chat, Ranger or terminal link, Changes, a document link) opens in the pane's
 **Files · room** viewer. On desktop it opens beside the agent window; on a
 phone it is a screen over the agent with Back. In Spaces every file the room
 opens (the Inspector's Files tree, quick open, Changes, links in a preview,
-Chat and terminal links) opens the viewer of the room's active pane, docked to
-the right of the room's terminal and Inspector (close it with ×; Back on a
-phone); the Inspector keeps its Files tree, as in Town. The agent window keeps
+Chat and terminal links) opens the viewer of the room's active pane (the
+room's own viewer when the Inspector shows another room), docked to the right
+of the terminal and Inspector (close it with ×; Back on a phone). Spaces docks
+the open viewer a file was last opened in on its connection, whichever room
+the Inspector shows; closing it shows the next open one, if any. The Inspector
+keeps its Files tree, as in Town, so reading never requires leaving Chat. The agent window keeps
 Chat or Terminal. The viewer has its own tabs (close one with ×; closing the
 last closes the window). Closing the window keeps the tabs for the next open.
 
 The navigator and viewer belong to the pane: each pane keeps its open files,
-shown file, scroll position per file, the Files tree's open folders and the
-chosen worktree, keyed by connection and pane id, never by the agent's
-current folder. The state stays while the pane lives (its agent finishing or
+shown file, scroll position per file, the Files tree's open folders and a
+checkout picked instead of its own working folder, keyed by connection and
+pane id, never by the agent's current folder. The state stays while the pane lives (its agent finishing or
 waiting in the bin keeps it) and is forgotten once a fully observed host no
-longer has the pane; an offline or stale host forgets nothing. It is
-remembered in this browser (`fileViewer.v1`, 24 panes × 12 files, 64 folders
-and one worktree each; older per-room entries are read as their room's
-viewer), and every view of the browser shows the same state for a pane. It is
-not shared across devices.
+longer has the pane; an offline or stale host forgets nothing. Nothing is
+stored for now: the state lives in page memory only (24 panes × 12 files, 64
+folders and one checkout each), every view of the page shows the same state
+for a pane, and a reload or another device starts fresh, each pane showing its
+own working folder. A picked checkout lasts until reload.
 
 Each tab holds the file's absolute path on the room's connection and reads it
 without the agent's worktree binding (on the host's Files rules, through the
