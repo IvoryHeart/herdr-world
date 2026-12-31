@@ -20,6 +20,9 @@
   one-time link `--open` opens),
   `server/src/http/sign-in-page.ts` (the sign-in page; with
   `HERDR_WORLD_PIN` it asks for the PIN first, code and password one tap away;
+  a link pasted into an open tab signs in on `hashchange`; it shows the full
+  path of `herdr-world` (`worldCommandPath`) for "command not found" and names
+  `herdr-world auth show --reveal` where the recovery key is asked for;
   page script tests in `sign-in-page.test.ts`), `server/src/http/auth.ts`
   (`/api/login/link`, `/api/login/code`, device admission, `sessionLive` for
   open sockets; Secure cookies under native TLS or the host of an `https://`
@@ -40,7 +43,11 @@
   written through `setNetworkAccessThroughWorld` in
   `web/src/world/worldCommands.ts`) and
   `web/src/components/DevicesSettings.tsx` (**Settings → Add a device**,
-  **Devices and password**). Every browser sign-in or device change needs the
+  **Devices and password**; saving a password reconnects World and mounts the
+  Menu again, so `keepSettingsAt` in `web/src/settings/links.ts` reopens the
+  page and the confirmation carries over, tested in
+  `DevicesSettings.dom.test.tsx`). Wrong codes stop that code after five
+  tries (`redeemCode` returns `off`), never the address. Every browser sign-in or device change needs the
   `x-herdr-world-sign-in: 1` header; a password change signs every device out
   and renews the asking browser's cookie. The network switch is the only
   sign-in fact in `world.snapshot` (`network_access`), changed by a

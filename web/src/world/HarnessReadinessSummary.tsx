@@ -1,3 +1,5 @@
+import { harnessSupports } from "../../../shared/hostHarnesses";
+import { copyTextWithFeedback } from "../copyText";
 import {
   harnessLabel,
   readinessNote,
@@ -15,6 +17,8 @@ export function HarnessReadinessSummary({
   const missing = catalog.readiness.filter(
     (ready) => ready.installed === false,
   );
+  if (missing.length && missing.length === catalog.readiness.length)
+    return <FirstAgentStep kinds={missing.map((ready) => ready.kind)} />;
   return (
     <div className="agent-launcher-note" aria-label="Harness readiness">
       <p>
@@ -49,6 +53,61 @@ export function HarnessReadinessSummary({
           <p>{missing.map((ready) => harnessLabel(ready.kind)).join(", ")}</p>
         </details>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * No harness World lists for this host is installed there: one step to the
+ * first agent. Every harness World supports, in its order, with how to
+ * install it from World's harness registry (the install line World
+ * publishes): a command to copy, its page, or its own documentation. World
+ * never installs.
+ */
+function FirstAgentStep({ kinds }: { kinds: string[] }) {
+  return (
+    <div
+      className="agent-launcher-note agent-launcher-first"
+      aria-label="First agent"
+    >
+      <p>
+        <b>No agent tool is installed on this host yet.</b>
+      </p>
+      <ol>
+        <li>
+          Install one of the agent tools World supports:
+          <ul>
+            {kinds.map((kind) => {
+              const { command, url } = harnessSupports(kind).install;
+              return (
+                <li key={kind} data-harness={kind}>
+                  <b>{harnessLabel(kind)}</b>{" "}
+                  {command ? (
+                    <>
+                      <code>{command}</code>{" "}
+                      <button
+                        type="button"
+                        aria-label={`Copy ${harnessLabel(kind)}'s install command`}
+                        onClick={() => void copyTextWithFeedback(command)}
+                      >
+                        Copy
+                      </button>
+                    </>
+                  ) : url ? (
+                    <a href={url} target="_blank" rel="noopener noreferrer">
+                      {url.replace(/^https:\/\//, "")}
+                    </a>
+                  ) : (
+                    <small>see its documentation</small>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </li>
+        <li>Sign in to it: open a Terminal here and run it once.</li>
+        <li>Then press Check again.</li>
+      </ol>
     </div>
   );
 }

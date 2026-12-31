@@ -7,6 +7,7 @@ import {
   type SignInClient,
   type SignInOverview,
 } from "../signIn";
+import { keepSettingsAt } from "../settings/links";
 import { AddDevice } from "./AddDevice";
 import "./SignIn.css";
 
@@ -73,6 +74,26 @@ function ago(seconds: number): string {
 }
 
 /**
+ * A password change ends this browser's session too and gives it a new one,
+ * so World reconnects and Settings mounts this page again. What the change
+ * said reaches the page shown then: every mounted page hears it, and with
+ * none mounted the next one to mount takes it.
+ */
+const hearers = new Set<(message: string) => void>();
+let unheard = "";
+
+function tell(message: string, carry: boolean) {
+  if (hearers.size) for (const hear of hearers) hear(message);
+  else if (carry) unheard = message;
+}
+
+function takeUnheard() {
+  const message = unheard;
+  unheard = "";
+  return message;
+}
+
+/**
  * Settings → This World → Devices and password. Menu → Add a device opens it
  * with a code already showing (`focus` "add").
  */
@@ -88,8 +109,14 @@ export function DevicesSettings({
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(takeUnheard);
   const [error, setError] = useState("");
+  useEffect(() => {
+    hearers.add(setMessage);
+    return () => {
+      hearers.delete(setMessage);
+    };
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -103,13 +130,19 @@ export function DevicesSettings({
     if (!adding) void load();
   }, [load, adding]);
 
-  const change = async (work: () => Promise<unknown>, done: string) => {
+  /** `renews`: the change signs this browser in anew, so World reconnects. */
+  const change = async (
+    work: () => Promise<unknown>,
+    done: string,
+    renews = false,
+  ) => {
     setBusy(true);
     setError("");
     setMessage("");
+    if (renews) keepSettingsAt("system.devices");
     try {
       await work();
-      setMessage(done);
+      tell(done, renews);
       setDraft("");
       setEditing(false);
       await load();
@@ -218,6 +251,7 @@ export function DevicesSettings({
                     password === "chosen"
                       ? "Password changed. Every other device is signed out; this one stays signed in."
                       : "Password saved. Every other device is signed out; this one stays signed in.",
+                    true,
                   );
                 }}
               >
@@ -233,6 +267,7 @@ export function DevicesSettings({
                 />
                 <p id="sign-in-password-hint" className="sign-in-muted">
                   At least 15 characters. Three or four random words work well.
+                  Saving signs out every other device; this one stays signed in.
                 </p>
                 <div className="sign-in-actions">
                   <button type="submit" disabled={busy || !draft}>
@@ -265,6 +300,7 @@ export function DevicesSettings({
                     void change(
                       () => client.removePassword(),
                       "Password removed. Every other device is signed out; this one stays signed in.",
+                      true,
                     )
                   }
                 >

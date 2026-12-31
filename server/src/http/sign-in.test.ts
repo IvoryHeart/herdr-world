@@ -133,14 +133,20 @@ describe("one-time links", () => {
     expect(signIns.list(null)).toHaveLength(1);
   });
 
-  test("wrong codes from one address never block a link from it", async () => {
+  test("wrong codes pause the code, not the address", async () => {
     const { signIns, auth, post } = setup();
     const { code } = signIns.startPairing();
     for (let tries = 0; tries < 6; tries++)
       await auth.handleCodeLogin(post({ code: wrongFor(code) }), "192.0.2.1");
+    const off = await auth.handleCodeLogin(post({ code }), "192.0.2.1");
+    expect(off.status).toBe(401);
+    expect(await off.json()).toEqual({ error: "code off" });
+    // A new code works at once from the same address, and so does a link.
+    const next = signIns.startPairing();
     expect(
-      (await auth.handleCodeLogin(post({ code }), "192.0.2.1")).status,
-    ).toBe(429);
+      (await auth.handleCodeLogin(post({ code: next.code }), "192.0.2.1"))
+        .status,
+    ).toBe(200);
     const { secret } = signIns.openLink();
     expect(
       (await auth.handleLinkLogin(post({ secret }), "192.0.2.1")).status,

@@ -5,7 +5,13 @@ import { createSignInHttp } from "../http/sign-in-http";
 import { memorySignInStorage } from "../http/sign-in-store";
 import type { Scheduler } from "../service/clock";
 import type { CliContext } from "./command";
-import { browserCommand, opensWorld, runOpenWorld, runPair } from "./sign-in";
+import {
+  browserCommand,
+  opensWorld,
+  runOpenWorld,
+  runPair,
+  START_WAIT_MS,
+} from "./sign-in";
 
 // The CLI against the real sign-in endpoint on a loopback port of its own.
 
@@ -121,7 +127,18 @@ describe("herdr-world open", () => {
     });
     expect(launched).toBe(false);
     expect(out.join("\n")).toContain("open  http://192.0.2.20:");
+    // The network address may be out of reach: the forward is always there.
+    expect(out.join("\n")).toContain("Can't open it?");
+    expect(out.join("\n")).toContain("ssh -L");
     expect(signIns.redeemCode(codeIn(out), "Phone")).toBe("paired");
+  });
+
+  test("with no screen but no SSH, it offers no port forward", async () => {
+    const { url } = world(["192.0.2.20"]);
+    const { context, out } = cli(url);
+    await runOpenWorld([], context);
+    expect(out.join("\n")).toContain("open  http://192.0.2.20:");
+    expect(out.join("\n")).not.toContain("ssh -L");
   });
 
   test("with no address to offer, it explains the port forward", async () => {
@@ -144,22 +161,66 @@ describe("herdr-world open", () => {
     expect(out[0]).toStartWith(`${local}/login#k=`);
   });
 
-  test("a stopped World gets a plain way out", async () => {
-    // Kept bound for the whole test, closing every connection unanswered,
-    // so no other process can take the port meanwhile.
+  /** A port kept bound for the whole test, closing every connection unanswered. */
+  async function refusingPort(): Promise<{ url: string; close(): void }> {
     const refusing = createServer((socket) => socket.destroy());
     await new Promise<void>((resolve) =>
       refusing.listen(0, "127.0.0.1", resolve),
     );
     const { port } = refusing.address() as AddressInfo;
+    return {
+      url: `http://127.0.0.1:${port}`,
+      close: () => refusing.close(),
+    };
+  }
+
+  test("a stopped World is waited for 30 seconds, then gets a plain way out", async () => {
+    const refusing = await refusingPort();
     try {
-      const { context } = cli(`http://127.0.0.1:${port}`, { DISPLAY: ":0" });
-      await expect(runOpenWorld(["--print"], context)).rejects.toThrow(
-        "World isn't running",
-      );
+      const { context, out } = cli(refusing.url, { DISPLAY: ":0" });
+      let waits = 0;
+      await expect(
+        runOpenWorld(["--print"], context, {
+          scheduler: instantScheduler(() => waits++),
+        }),
+      ).rejects.toThrow("World isn't running");
+      expect(waits).toBe(START_WAIT_MS / 1_000);
+      expect(out).toEqual(["Starting World…"]);
     } finally {
       refusing.close();
     }
+  });
+
+  test("a World still starting is waited for, not reported as stopped", async () => {
+    const refusing = await refusingPort();
+    const { url, local } = world();
+    try {
+      const { context, out } = cli(refusing.url, { DISPLAY: ":0" });
+      let waits = 0;
+      // World answers on its own port after a few seconds.
+      const scheduler = instantScheduler(() => {
+        if (++waits === 3) context.runtime.env.HERDR_WORLD_URL = url;
+      });
+      expect(await runOpenWorld(["--print"], context, { scheduler })).toBe(0);
+      expect(out[0]).toBe("Starting World…");
+      expect(out[1]).toStartWith(`${local}/login#k=`);
+    } finally {
+      refusing.close();
+    }
+  });
+
+  test("a World with no CLI key yet is still starting", async () => {
+    const { url } = world();
+    const { context, out } = cli(url, { DISPLAY: ":0" });
+    delete context.runtime.env.HERDR_WORLD_TOKEN;
+    context.runtime.env.XDG_CONFIG_HOME = "/nonexistent/herdr-world-test";
+    context.runtime.env.HERDR_WORLD_DATA_DIR = "/nonexistent/herdr-world-test";
+    let waits = 0;
+    const scheduler = instantScheduler(() => {
+      if (++waits === 2) context.runtime.env.HERDR_WORLD_TOKEN = "synthetic";
+    });
+    expect(await runOpenWorld(["--print"], context, { scheduler })).toBe(0);
+    expect(out[0]).toBe("Starting World…");
   });
 
   test("only element-free arguments mean sign in", () => {

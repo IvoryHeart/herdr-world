@@ -68,3 +68,31 @@ test("missing harnesses fold into one Not installed line; the rest keep a row ea
   expect(html).toContain("<summary>Not installed (2)</summary>");
   expect(html).toContain("Kimi Code, Cline");
 });
+
+test("with no harness installed, one step names every listed harness and how to install it", () => {
+  const missing = (kind: string) => ({
+    ...unknownHarnessReadiness(kind, "complete", 1),
+    installed: false,
+    logged_in: null,
+    probe: {
+      source: "world-harness-probe" as const,
+      state: "ok" as const,
+      reason: "complete" as const,
+      observed_at: 1,
+    },
+  });
+  const kinds = ["claude", "codex", "pi", "kimi"];
+  const html = renderToStaticMarkup(
+    createElement(HarnessReadinessSummary, {
+      catalog: parseLauncherCatalog({ kinds, readiness: kinds.map(missing) }),
+    }),
+  );
+  expect(html).toContain("No agent tool is installed on this host yet.");
+  // Every harness World lists, not a fixed pair.
+  expect(html.match(/data-harness=/g)).toHaveLength(kinds.length);
+  expect(html).toContain("npm install -g @openai/codex");
+  expect(html).toContain('href="https://pi.dev"');
+  expect(html).toContain("Sign in to it");
+  expect(html).toContain("Check again");
+  expect(html).not.toContain("Not installed (");
+});

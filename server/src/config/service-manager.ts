@@ -460,6 +460,7 @@ function printServiceAccess(
   access: ServiceAccess,
   resolveLanIPs: () => string[],
   log: (message: string) => void,
+  configPath: string,
 ) {
   if (access.usesFixedPassword) {
     log("Authentication: fixed password from the service config");
@@ -473,6 +474,11 @@ function printServiceAccess(
     for (const ip of resolveLanIPs()) {
       log(`LAN: ${access.tls ? "https" : "http"}://${ip}:${access.port}`);
     }
+    // SECURITY.md: the managed service listens on the network on purpose,
+    // and every device must sign in; say so, with the way back to local.
+    log(
+      `World answers on your network too; every device must sign in. To keep it on this computer only, set HOST=127.0.0.1 in ${configPath} and run \`herdr-world service restart\`.`,
+    );
   }
   log(
     "Sign in: run `herdr-world open` on this computer, or `herdr-world pair` for a phone.",
@@ -640,7 +646,7 @@ function installService(
     if (customSystemdExecStart) {
       log(`Preserved custom ExecStart: ${customSystemdExecStart}`);
     }
-    printServiceAccess(access, resolveLanIPs, log);
+    printServiceAccess(access, resolveLanIPs, log, paths.config);
   }
   return code;
 }

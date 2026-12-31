@@ -480,12 +480,16 @@ export function createSignIns(deps: {
       return null;
     },
 
-    /** Spend the six digits; a wrong one counts against the code itself. */
+    /**
+     * Spend the six digits; a wrong one counts against the code itself, so
+     * five wrong tries end these digits (from any address) and the next code
+     * shown works at once. "off" says the digits shown now stopped working.
+     */
     redeemCode(
       code: unknown,
       name: string,
       address?: string,
-    ): SignInHow | null | "busy" {
+    ): SignInHow | null | "busy" | "off" {
       if (!codeBudget()) return "busy";
       const live = livePairing();
       const typed = typeof code === "string" ? code.replace(/[\s-]/g, "") : "";
@@ -497,7 +501,7 @@ export function createSignIns(deps: {
         live.wrong++;
       }
       refuse("code", address);
-      return null;
+      return live && live.wrong >= CODE_MAX_WRONG ? "off" : null;
     },
 
     /** Record a wrong password, recovery key or PIN. */

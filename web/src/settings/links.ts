@@ -42,6 +42,15 @@ export function settleSettingsLink() {
   pendingLink = null;
 }
 
+/**
+ * Settings opens at `id` again if the Menu mounts afresh before it moves on:
+ * a password change renews this browser's session, so World reconnects and
+ * the Menu, keyed by the connection, mounts again.
+ */
+export function keepSettingsAt(id: string) {
+  pendingLink = id;
+}
+
 /** The address that opens Settings at an entry or category. */
 export function settingsLink(id: string, page = location.href) {
   const url = new URL(page);

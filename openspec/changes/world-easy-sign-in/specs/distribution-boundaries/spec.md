@@ -5,7 +5,8 @@
 Managed-service installation SHALL NOT print the generated login token or
 tokenized URLs. It SHALL print World's plain local and available LAN URLs,
 how to sign in (`herdr-world open`, `herdr-world pair`) and the recovery-key
-file's path. Service log files SHALL be owner-only before the service starts.
+file's path. When the service listens on the network it SHALL say so plainly,
+that every device must sign in, and how to keep it on this computer only. Service log files SHALL be owner-only before the service starts.
 Commands that exist to print a sign-in link (`herdr-world url`,
 `herdr-world plugin url`, `herdr-world auth rotate`) are outside this rule.
 
@@ -27,5 +28,9 @@ Commands that exist to print a sign-in link (`herdr-world url`,
 #### Scenario: Standalone installer finish
 
 - **WHEN** the standalone installer has installed and started the service
-- **THEN** it runs `herdr-world open`, which opens a signed-in browser when a
-  screen is present or prints the address and a 6-digit code otherwise
+- **THEN** it says "Starting World..." and runs `herdr-world open`, trying
+  again for up to 30 seconds while World starts, which opens a signed-in
+  browser when a screen is present or prints the address and a 6-digit code
+  otherwise; its last lines say how to run `herdr-world open`, and when
+  `herdr-world` is not on this terminal's PATH they give the exact
+  `export PATH=…` line to paste and the full path to run it now

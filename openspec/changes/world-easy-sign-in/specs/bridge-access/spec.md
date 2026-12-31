@@ -5,15 +5,16 @@
 World SHALL sign a browser in through a one-time link or a 6-digit pairing
 code, from `herdr-world open`, `herdr-world pair` or **Add a device** in
 Settings. Links and codes SHALL be stored only as digests, SHALL work once and
-SHALL end after two minutes. Five wrong codes SHALL end a pairing's code;
-wrong codes SHALL be throttled per client and globally.
+SHALL end after two minutes. Five wrong codes SHALL end a pairing's code,
+never the client's address; tries SHALL be throttled per client and globally.
 
 #### Scenario: One click on this computer
 
 - **WHEN** a person runs `herdr-world open` on the World computer with a screen
 - **THEN** the browser opens World signed in, and the link no longer signs in
   another browser; with no screen, World's address and a 6-digit code are
-  printed instead
+  printed instead, and over SSH also the `ssh -L` line that forwards World's
+  port to the device the person signs in from
 
 
 #### Scenario: Pairing a phone
@@ -26,14 +27,32 @@ wrong codes SHALL be throttled per client and globally.
 
 - **WHEN** a signed-out browser opens World
 - **THEN** the sign-in page offers the code and says to use Add a device on a
-  signed-in device or `herdr-world pair` on the World computer
+  signed-in device or `herdr-world pair` on the World computer; on the World
+  computer it also shows the full path to `herdr-world` for a terminal that
+  does not find it, and where a password is asked it names
+  `herdr-world auth show --reveal` for the recovery key
 
 #### Scenario: Guessing a code
 
 - **WHEN** a client sends five wrong codes, or wrong codes arrive in a burst
   from many clients
-- **THEN** that pairing's code stops working, the client waits out a cooldown,
-  and a global limit refuses further tries without changing other sign-ins
+- **THEN** that pairing's code stops working and the page says so, naming a
+  new code, `herdr-world open` on the World computer and the QR code; a new
+  code from the same address works at once, and a global limit refuses
+  further tries without changing other sign-ins
+
+#### Scenario: Link pasted into an open sign-in page
+
+- **WHEN** a person pastes a one-time link into a sign-in tab that is already
+  open, so only the part after `#` changes
+- **THEN** the page takes the link out of the address and signs in with it
+
+#### Scenario: Starting World answers late
+
+- **WHEN** `herdr-world open` or `herdr-world pair` runs while World is still
+  starting
+- **THEN** it says "Starting World…" and keeps trying for up to 30 seconds
+  before it reports that World isn't running
 
 #### Scenario: Expired or reused link
 
@@ -122,7 +141,8 @@ configuration SHALL take priority and disable the choice.
 - **WHEN** a person chooses a password in Settings
 - **THEN** it signs in on the sign-in page, every device is signed out, the
   person's own browser continues on a new session, and the recovery key still
-  signs in
+  signs in; Devices and password stays open and confirms it, and the Save
+  button's hint says beforehand that every other device will be signed out
 
 ### Requirement: A password change signs every device out
 
