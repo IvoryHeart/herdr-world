@@ -16,10 +16,12 @@ import {
   InPlaceSearch,
 } from "../spatial/InPlaceChrome";
 import {
-  type IslesInPlacePlace,
+  type IslesAnyPlace,
+  type IslesCampusPlace,
   IslesInPlaceController,
-  type IslesRect,
 } from "./islesPlaceController";
+import { islesPlateBox, islesTargetBox } from "./islesPlateBox";
+import "./islesCampus.css";
 import type { IslesStageHandle } from "./islesStage";
 
 /**
@@ -56,7 +58,7 @@ export function useIslesInPlaceController(stage: IslesStageHandle | null) {
 /** A place that opens in place in the World view: kept current while shown. */
 export function useIslesPlace(
   controller: IslesInPlaceController,
-  place: IslesInPlacePlace | null,
+  place: IslesAnyPlace | null,
 ) {
   useLayoutEffect(() => {
     if (place) controller.define(place);
@@ -69,52 +71,16 @@ export function useIslesPlace(
 }
 
 /**
- * Town's compact target (24 CSS pixels): a control projected smaller, a far
- * floor or a bed, grows to it about its centre so a finger can press it.
+ * Zoomed out until a metre takes less than this, in pixels, a campus shows
+ * its signs alone: its smaller plates would cover each other.
  */
-const TARGET = 24;
+const CAMPUS_SIGNS_ONLY = 26;
 
-/** A control's box: its rectangle's, at least a target wide and tall. */
-function targetBox(box: NonNullable<ReturnType<typeof screenBox>>) {
-  const width = Math.max(TARGET, box.width);
-  const height = Math.max(TARGET, box.height);
-  return {
-    left: box.left - (width - box.width) / 2,
-    top: box.top - (height - box.height) / 2,
-    width,
-    height,
-  };
-}
-
-/** A rectangle's box on the stage, in CSS pixels; null when behind the camera. */
-function screenBox(stage: IslesStageHandle, rect: IslesRect) {
-  // Its width runs across the way it faces.
-  const turn = rect.turn ?? 0;
-  const across = { x: Math.cos(turn), z: -Math.sin(turn) };
-  const corners = [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ].map(([sx, sy]) =>
-    stage.project(
-      rect.x + (sx! * rect.w * across.x) / 2,
-      rect.y + (sy! * rect.h) / 2,
-      rect.z + (sx! * rect.w * across.z) / 2,
-    ),
-  );
-  if (corners.some((corner) => !corner.front)) return null;
-  const xs = corners.map((corner) => corner.x);
-  const ys = corners.map((corner) => corner.y);
-  const left = Math.min(...xs);
-  const top = Math.min(...ys);
-  return {
-    left,
-    top,
-    width: Math.max(...xs) - left,
-    height: Math.max(...ys) - top,
-  };
-}
+const campusFar = (stage: IslesStageHandle, { campus }: IslesCampusPlace) => {
+  const { x, z } = campus.opening.base;
+  const at = stage.project(x, 0, z);
+  return at.front && at.metre < CAMPUS_SIGNS_ONLY;
+};
 
 /**
  * A phone's free band over the stage: under the place's path and search,
@@ -159,6 +125,24 @@ export function phoneRail(view: HTMLElement) {
   };
 }
 
+/**
+ * What an open campus is framed in: under its path, over the bottom bar (a
+ * phone's tray and sheet), left of the camera rail or the open card.
+ */
+function campusBand(view: HTMLElement, phone: boolean, card: number) {
+  const { box, top, bottom } = phoneEdges(view);
+  const rail = phone && view.querySelector(".isles-controls[data-phone]");
+  return {
+    top: Math.round(top - box.top) + 8,
+    bottom: Math.round(bottom - box.top - (phone ? 8 : DOCK_HEIGHT)),
+    ...(rail
+      ? { right: Math.round(rail.getBoundingClientRect().left - box.left) - 8 }
+      : card
+        ? { right: Math.round(box.width) - card - PANEL_GAP }
+        : {}),
+  };
+}
+
 /** How much of the width a phone's rail leaves an open place fills. */
 const PHONE_PLACE_ROOM = 0.9;
 
@@ -192,12 +176,30 @@ export function IslesInPlaceStage({
   // The controls follow the camera.
   const [, viewed] = useReducer((n: number) => n + 1, 0);
   useEffect(() => stage?.onView(viewed), [stage]);
+  // So does what a campus is framed in: a search field that arrives.
+  const shown = state.open?.place;
+  useEffect(() => {
+    const chrome = controller.chrome;
+    if (!shown || !("campus" in shown) || !chrome) return;
+    const watch = new MutationObserver(viewed);
+    watch.observe(chrome, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [controller, shown]);
   const panel = useRef<HTMLDivElement>(null);
   const framed = !!state.open && !phone;
   useLayoutEffect(() => {
     // A phone centres in the band its path, tray and sheets leave free, as
     // the prototype's phone `freeArea` does.
     const view = controller.stage?.closest<HTMLElement>(".isles-view");
+    const card = framed ? (panel.current?.offsetWidth ?? 0) : 0;
+    // A campus is framed whole in what is left free, at the one angle.
+    if (state.open && view && "campus" in state.open.place) {
+      if (phone)
+        view.style.setProperty("--isles-place-top", `${phoneRailTop(view)}px`);
+      controller.frameIn(campusBand(view, phone, card));
+      stage?.shiftView(0, 0);
+      return;
+    }
     if (state.open && phone && view) {
       view.style.setProperty("--isles-place-top", `${phoneRailTop(view)}px`);
       const rail = phoneRail(view);
@@ -205,9 +207,8 @@ export function IslesInPlaceStage({
       return;
     }
     view?.style.removeProperty("--isles-place-top");
-    const width = framed ? (panel.current?.offsetWidth ?? 0) : 0;
     stage?.shiftView(
-      width ? (width + PANEL_GAP) / 2 : 0,
+      card ? (card + PANEL_GAP) / 2 : 0,
       framed ? DOCK_HEIGHT / 2 : 0,
     );
   });
@@ -219,17 +220,19 @@ export function IslesInPlaceStage({
   const card = open.card
     ? controls.find((control) => control.id === open.card)
     : undefined;
-  const cardBox = card ? screenBox(stage, card.rect) : null;
+  const cardBox = card ? islesPlateBox(stage, card.rect) : null;
   return (
     <div
       className="isles-in-place place-world"
       data-place={place.key}
       data-level={open.level}
+      data-campus={"campus" in place || undefined}
+      data-far={("campus" in place && campusFar(stage, place)) || undefined}
     >
       <div className="isles-in-place-dim" aria-hidden="true" />
       <div className="isles-in-place-controls">
         {place.labels?.(open.level, open.target).map((label) => {
-          const box = label.dock ? null : screenBox(stage, label.rect);
+          const box = label.dock ? null : islesPlateBox(stage, label.rect);
           if (!label.dock && !box) return null;
           return (
             <div
@@ -256,9 +259,9 @@ export function IslesInPlaceStage({
         })}
         {controls.map((control) => {
           if (control.pinned) return null;
-          const rect = screenBox(stage, control.rect);
+          const rect = islesPlateBox(stage, control.rect);
           if (!rect) return null;
-          const box = targetBox(rect);
+          const box = islesTargetBox(rect);
           return (
             <button
               key={control.id}

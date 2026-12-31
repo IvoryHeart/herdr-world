@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { defaultShortcutBindings } from "./shortcutBindings";
-import { SHORTCUT_CATALOG } from "./shortcutCatalog";
+import { FIXED_SHORTCUTS, SHORTCUT_CATALOG } from "./shortcutCatalog";
 import { shortcutCheatSheet, shortcutKeyCaps } from "./shortcutCheatSheet";
 
 const rows = (groups: ReturnType<typeof shortcutCheatSheet>) =>
@@ -30,7 +30,19 @@ test("numbered tab and command shortcuts collapse into ranges", () => {
     ["Option", "1-9"],
   ]);
   expect(sheet.some((row) => /^(tab|command)\.\d$/.test(row.key))).toBe(false);
-  expect(sheet).toHaveLength(SHORTCUT_CATALOG.length - 16);
+  expect(sheet.find((row) => row.key === "play.number.range")?.combos).toEqual([
+    ["1-9"],
+  ]);
+  expect(sheet.find((row) => row.key === "stage.island.range")?.combos).toEqual(
+    [["G", "1-9"]],
+  );
+  // Five sets of nine take a row each; a view's fixed keys are listed too.
+  expect(sheet).toHaveLength(
+    SHORTCUT_CATALOG.length - 5 * 8 + FIXED_SHORTCUTS.length,
+  );
+  expect(sheet.find((row) => row.key === "Desk:Mark done")?.combos).toEqual([
+    ["E"],
+  ]);
 });
 
 test("customized numbered shortcuts stay listed individually", () => {
@@ -89,7 +101,13 @@ test("collapsed numbered rows stay findable by number", () => {
   expect(keys("action 5")).toEqual(["command.range"]);
   expect(keys("Option+5")).toEqual(["command.range"]);
   expect(keys("command menu")).toContain("command.menu");
-  expect(keys("1-9")).toEqual(["tab.range", "command.range"]);
+  expect(keys("1-9")).toEqual([
+    "tab.range",
+    "command.range",
+    "play.number.range",
+    "play.assign.range",
+    "stage.island.range",
+  ]);
   expect(keys("Switch to tab 1-9")).toEqual(["tab.range"]);
   expect(keys("Option+1-9")).toEqual(["command.range"]);
 });

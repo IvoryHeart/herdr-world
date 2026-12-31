@@ -1,4 +1,4 @@
-import { Color, MeshBasicMaterial } from "three";
+import { Color, type Material, MeshBasicMaterial } from "three";
 import { createIslesHalos } from "./islesHalos";
 import { ISLES_PALETTE } from "./islesPalette";
 
@@ -50,7 +50,7 @@ export function createIslesGlow() {
   // A part in the lamps' own colour takes the lamp's light, a flat part
   // (stored negated, islesKit.ts flat) its own colour, every other part
   // the multiply. Other hooks (islesOpen.ts) chain after this one.
-  material.onBeforeCompile = (shader) => {
+  const light: Material["onBeforeCompile"] = (shader) => {
     shader.uniforms.uIslesLamp = lamp;
     shader.uniforms.uIslesFlat = flat;
     shader.fragmentShader = `uniform vec3 uIslesLamp;\nuniform float uIslesFlat;\n${shader.fragmentShader.replace(
@@ -62,10 +62,25 @@ export function createIslesGlow() {
       #endif`,
     )}`;
   };
-  material.customProgramCacheKey = () => "isles-glow";
+  const lit = (own: MeshBasicMaterial) => {
+    own.onBeforeCompile = light;
+    own.customProgramCacheKey = () => "isles-glow";
+    return own;
+  };
+  lit(material);
   const halos = createIslesHalos();
   return {
     material,
+    /**
+     * Another material with the same light, day and night, and none of the
+     * hooks the islands chain to `material`: for meshes that move another
+     * way (islesCampus.ts).
+     */
+    another() {
+      const own = lit(material.clone());
+      own.color = material.color;
+      return own;
+    },
     /** The lamps' pools of light, following the same night. */
     halos,
     /** The lamps' colour now (for tests). */

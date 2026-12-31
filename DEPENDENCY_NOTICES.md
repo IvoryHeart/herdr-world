@@ -443,7 +443,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | whatwg-url | 17.2.0 | MIT |
 | whatwg-url | 17.3.2 | MIT |
 | which | 2.0.2 | ISC |
-| ws | 8.23.1 | MIT |
+| ws | 8.23.2 | MIT |
 | xml-name-validator | 5.0.0 | Apache-2.0 |
 | xmlchars | 2.2.0 | MIT |
 | yallist | 5.0.0 | BlueOak-1.0.0 |

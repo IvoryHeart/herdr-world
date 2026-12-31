@@ -5,6 +5,7 @@ import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { ArchipelagoLayout, IslandBridge } from "../spatial/islands";
 import { TownArrivals, townAgentsByTerminal } from "../spatial/arrivals";
 import { islesStill } from "./islesCalm";
+import { IslesMovedWalks } from "./islesMovedWalks";
 import {
   islesArrivalDoors,
   islesGroundedWalk,
@@ -20,7 +21,8 @@ import {
  * another, never after a reload, none with reduced motion), walked from
  * the University's door to its office's along the roads (islesWalk.ts).
  * A start played in Town is not played here again, nor one played here
- * in Town.
+ * in Town. An agent that moved to another room walks from its old door to
+ * its new one (islesMovedWalks.ts).
  */
 
 /** The walk from the University to `room`, each point on its island's ground or a bridge's deck; null with no way. */
@@ -33,6 +35,18 @@ function walkTo(
   return doors && islesGroundedWalk(layout, graph(), doors.from, doors.to);
 }
 
+/** The walk from one room's door to another's; null with no way. */
+function walkBetween(
+  layout: ArchipelagoLayout,
+  graph: () => ReturnType<typeof islesWalkGraph>,
+  from: string,
+  to: string,
+) {
+  const start = islesArrivalDoors(layout, from)?.to;
+  const end = islesArrivalDoors(layout, to)?.to;
+  return start && end ? islesGroundedWalk(layout, graph(), start, end) : null;
+}
+
 /** The walks the World view plays now; the same array while they are unchanged. */
 export function useIslesArrivals(
   office: HerdrOfficeProjection,
@@ -41,6 +55,7 @@ export function useIslesArrivals(
 ): readonly IslesWalk[] {
   const starts = useAgentStarts();
   const [planner] = useState(() => new TownArrivals());
+  const [movers] = useState(() => new IslesMovedWalks());
   const [version, setVersion] = useState(0);
   // The roads' graph, made the first time an agent walks them.
   const graph = useMemo(() => {
@@ -65,20 +80,37 @@ export function useIslesArrivals(
       now,
       islesStill(),
     );
-    if (changed) setVersion((n) => n + 1);
+    const moved = movers.update(
+      agents.values(),
+      (from, to) => {
+        const path = walkBetween(layout, graph, from, to);
+        return path && islesWalkMs(islesWalkLength(path));
+      },
+      now,
+      islesStill(),
+    );
+    if (changed || moved) setVersion((n) => n + 1);
     // Wake when one reaches its door.
-    const next = planner.nextChange(now);
-    if (next === null) return;
+    const ends = [planner.nextChange(now), movers.nextChange()].filter(
+      (at) => at !== null,
+    );
+    if (!ends.length) return;
+    const next = Math.min(...ends);
     const timer = clock.setTimeout(
       () => setVersion((n) => n + 1),
       next - now + 20,
     );
     return () => clock.clearTimeout(timer);
-  }, [planner, starts, agents, layout, graph, version]);
+  }, [planner, movers, starts, agents, layout, graph, version]);
   const arrivals = planner.arrivals;
+  const moves = movers.walks;
   return useMemo(() => {
     void version;
-    return arrivals.flatMap((arrival) => {
+    const walking = moves.flatMap(({ agentKey, from, to, begin, end }) => {
+      const path = walkBetween(layout, graph, from, to);
+      return path ? [{ key: agentKey, path, begin, end }] : [];
+    });
+    const arriving = arrivals.flatMap((arrival) => {
       const room = agents.get(arrival.agentKey)?.roomKey;
       const path =
         !arrival.still && arrival.end > arrival.begin && room
@@ -95,5 +127,8 @@ export function useIslesArrivals(
           ]
         : [];
     });
-  }, [arrivals, agents, layout, graph, version]);
+    // A new agent moved before it arrived walks its latest way.
+    const moved = new Set(walking.map(({ key }) => key));
+    return [...arriving.filter(({ key }) => !moved.has(key)), ...walking];
+  }, [arrivals, moves, agents, layout, graph, version]);
 }

@@ -49,7 +49,7 @@ test("each framing takes the prototype's turn and pitch at its subject", () => {
     overview.z,
     overview.azimuth,
     overview.elevation,
-  ]).toEqual([(box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2, 0.2, 0.92]);
+  ]).toEqual([(box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2, 0.2, 0.98]);
   const buildbox = layout.islands.find((one) => one.key === "buildbox")!;
   const island = islesPreviewPose(
     { kind: "island", label: "Buildbox" },
@@ -62,7 +62,7 @@ test("each framing takes the prototype's turn and pitch at its subject", () => {
   const coast = islesLayoutBox([buildbox]);
   expect(island.x).toBeCloseTo((coast.x0 + coast.x1) / 2, 9);
   expect(island.z).toBeCloseTo((coast.z0 + coast.z1) / 2, 9);
-  expect([island.azimuth, island.elevation]).toEqual([0.62, 0.95]);
+  expect([island.azimuth, island.elevation]).toEqual([0.62, 0.98]);
   expect(island.distance).toBeLessThan(overview.distance);
   // A landscape screen keeps the prototype's 76 px tool bar free.
   const tall = islesPreviewPose(
@@ -90,7 +90,7 @@ test("each framing takes the prototype's turn and pitch at its subject", () => {
   expect([house.x, house.z, house.elevation]).toEqual([
     studio.x + plot.x,
     studio.z + plot.z + 0.2,
-    1,
+    0.98,
   ]);
   // The prototype's `view=api` stands 19 of its units away, 9.5 at half
   // scale; the branch's close-up is within a metre of it.
@@ -108,7 +108,7 @@ test("each framing takes the prototype's turn and pitch at its subject", () => {
     roomKey,
   )!;
   expect([street.distance, street.azimuth, street.elevation]).toEqual([
-    15, 0.3, 0.9,
+    15, 0.3, 0.98,
   ]);
   // A name nothing here carries frames nothing.
   expect(
@@ -162,7 +162,7 @@ test("the closed Shipyard is seen from off its pier heads: the piers come toward
     1.6,
     roomKey,
   )!;
-  expect(pose.elevation).toBe(0.95);
+  expect(pose.elevation).toBe(0.98);
   // The camera's side of its target, on the ground.
   const toward = { x: Math.sin(pose.azimuth), z: Math.cos(pose.azimuth) };
   const quay = {

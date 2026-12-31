@@ -1,19 +1,23 @@
 import { islesHaloGeometry } from "./islesHalos";
 import type { BufferGeometry } from "three";
-import type {
-  ArchipelagoLayout,
-  IslandLayout,
-  IslandPlot,
+import {
+  type ArchipelagoLayout,
+  type IslandLayout,
+  type IslandPlot,
+  ISLES_BUS_DEPOT,
+  ISLES_TOWN_HALL,
 } from "../spatial/islands";
 import type { IslesPlotLook } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
 import { islesCivicArt, islesTownScenery } from "./islesCivicArt";
 import { type IslesDressing, islesDressing } from "./islesDressing";
-import { islesHouse, islesTower } from "./islesHouses";
+import { islesHouse } from "./islesHouses";
+import { islesOffice } from "./islesOffice";
 import { islesGhostId, islesGhostTag, withOpenings } from "./islesOpen";
 import { box, merge, part } from "./islesParts";
+import { islesAnchored, withAnchors } from "./islesRoom";
 import { islandLand } from "./islesGround";
-import { islesGardenParts } from "./islesLounge";
+import { islesGardenParts, islesLoungeCentre } from "./islesLounge";
 import {
   ISLES_BEACH,
   ISLES_GROUND,
@@ -24,8 +28,8 @@ import {
 /**
  * One island's static geometry, merged with vertex colours so it draws in
  * one call with the shared island material (design D2: merged per island
- * per material). Low-poly and flat-shaded. Houses and towers are the
- * prototype's (islesHouses.ts); civic places stand as their silhouettes
+ * per material). Low-poly and flat-shaded. Houses are the
+ * prototype's (islesHouses.ts), offices one floor (islesOffice.ts); civic places stand as their silhouettes
  * (islesCivicArt.ts). The reception pavilion stands on the beach by the
  * gate; the lounge is in the island's centre (islesLounge.ts). Roofs are a second
  * geometry in the tiled roof material, so the stage can lift them when the
@@ -144,7 +148,7 @@ function plotParts(
   if (cut && plot.kind === "tower") return;
   const building =
     plot.kind === "tower"
-      ? islesTower(plot, look, dress.grey)
+      ? islesOffice(plot, look, dress.grey)
       : islesHouse(plot, look, dress.grey, !cut);
   out.lit.push(...building.lit);
   out.glow.push(...building.glow);
@@ -211,10 +215,16 @@ export function islandGeometry(
   /** The lamps' pools of light (islesHalos.ts). */
   halos: BufferGeometry | null;
 } {
+  // Everything carries the point it moves as when a building opened in
+  // place makes room (islesRoom.ts): objects their own, the land itself.
+  const reception = receptionSpot(dress.beach);
+  const garden = islesLoungeCentre(island);
   const parts = [
-    ...islandLand(island, dress.grey),
-    ...(island.group !== null || island.home ? pavilion(dress) : []),
-    ...islesGardenParts(island, dress.grey),
+    ...withAnchors(islandLand(island, dress.grey)),
+    ...(island.group !== null || island.home
+      ? islesAnchored(pavilion(dress), reception.x, reception.z)
+      : []),
+    ...islesAnchored(islesGardenParts(island, dress.grey), garden.x, garden.z),
   ];
   const shown = island.plots.filter(
     (plot) => dress.rooms || plot.kind === "civic",
@@ -225,24 +235,33 @@ export function islandGeometry(
   };
   // Each building's parts carry its id, so it can be drawn see-through
   // (islesOpen.ts `islesGhostTag`).
-  const tagged = (key: string, draw: () => void) => {
+  const tagged = (
+    key: string,
+    at: { x: number; z: number },
+    draw: () => void,
+  ) => {
     const from = [out.lit.length, out.glow.length, out.roof.length];
     draw();
     const id = islesGhostId(key);
     [out.lit, out.glow, out.roof].forEach((list, n) => {
-      for (const geometry of list.slice(from[n])) islesGhostTag(geometry, id);
+      const drawn = list.slice(from[n]);
+      for (const geometry of drawn) islesGhostTag(geometry, id);
+      islesAnchored(drawn, at.x, at.z, id);
     });
   };
-  for (const plot of shown) tagged(plot.key, () => plotParts(plot, dress, out));
+  for (const plot of shown)
+    tagged(plot.key, plot, () => plotParts(plot, dress, out));
   if (island.home) {
     const cut = dress.cut ?? [];
-    tagged("town-hall", () =>
+    tagged("town-hall", ISLES_TOWN_HALL, () =>
       islesTownScenery(out, dress.grey, [...cut, "bus-depot"]),
     );
-    tagged("bus-depot", () =>
+    tagged("bus-depot", ISLES_BUS_DEPOT, () =>
       islesTownScenery(out, dress.grey, [...cut, "town-hall"]),
     );
   }
+  const halos = islesHaloGeometry(out.halos);
+  withAnchors(out.glow);
   withOpenings(parts);
   withOpenings(out.lit);
   withOpenings(out.glow);
@@ -250,7 +269,7 @@ export function islandGeometry(
     lit: merge([...parts, ...out.lit]),
     glow: out.glow.length ? merge(out.glow) : null,
     roof: out.roof.length ? merge(out.roof) : null,
-    halos: islesHaloGeometry(out.halos),
+    halos: halos ? withAnchors([halos])[0]! : null,
   };
 }
 

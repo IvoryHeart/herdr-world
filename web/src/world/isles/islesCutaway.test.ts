@@ -1,5 +1,12 @@
 import { afterAll, expect, test } from "bun:test";
-import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three";
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  Mesh,
+  MeshBasicMaterial,
+  Raycaster,
+  Vector3,
+} from "three";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
 import type { IslandLayout } from "../spatial/islands";
 import {
@@ -8,7 +15,12 @@ import {
   islesPlacePose,
   turnIslesPose,
 } from "./islesCamera";
-import { IslesCutaway, islesCutaway } from "./islesCutaway";
+import {
+  IslesCutaway,
+  islesCutaway,
+  islesEye,
+  islesPlotBox,
+} from "./islesCutaway";
 import {
   civicBuilding,
   type IslandDress,
@@ -51,7 +63,7 @@ const small = townOf("small", [
   ["idle"],
 ]);
 const { layout, home } = small;
-// Sixteen rooms, the one beside the Observatory a tower of desks, as on a
+// Sixteen rooms, the one beside the Observatory an office of 14 desks, as on a
 // busy host (port-69, X28).
 const busy = townOf("busy", [
   ["working"],
@@ -87,6 +99,55 @@ function poseFor(open: IslesInPlaceDrawing): IslesCameraPose {
   );
 }
 
+/** The ground `onBuilding` counts as a plot's building, on its island. */
+const halfOf = (plot: IslandLayout["plots"][number]) => ({
+  w: plot.kind === "civic" ? civicBuilding(plot.key).w / 2 : 1.45,
+  d: 1.45,
+});
+
+/**
+ * The triangles a hit could count on: those reaching over some plot's
+ * building, above its floor. The rest (ground, roads, trees, beach) are most
+ * of the island, and `onBuilding` drops every hit on them.
+ */
+function nearBuildings(town: Town, geometry: BufferGeometry) {
+  const at = geometry.getAttribute("position");
+  const order = geometry.getIndex();
+  const count = order?.count ?? at.count;
+  const kept: number[] = [];
+  const plots = town.home.plots.map((plot) => ({
+    ...plot,
+    half: halfOf(plot),
+  }));
+  for (let n = 0; n < count; n += 3) {
+    const corners = [n, n + 1, n + 2].map((k) => order?.getX(k) ?? k);
+    const xs = corners.map((k) => at.getX(k));
+    const zs = corners.map((k) => at.getZ(k));
+    if (Math.max(...corners.map((k) => at.getY(k))) < ISLES_FLOOR + 0.5)
+      continue;
+    const [x0, x1, z0, z1] = [
+      Math.min(...xs),
+      Math.max(...xs),
+      Math.min(...zs),
+      Math.max(...zs),
+    ];
+    if (
+      plots.some(
+        ({ x, z, half }) =>
+          x1 > x - half.w - 0.01 &&
+          x0 < x + half.w + 0.01 &&
+          z1 > z - half.d - 0.01 &&
+          z0 < z + half.d + 0.01,
+      )
+    )
+      for (const k of corners) kept.push(at.getX(k), at.getY(k), at.getZ(k));
+  }
+  return new BufferGeometry().setAttribute(
+    "position",
+    new Float32BufferAttribute(kept, 3),
+  );
+}
+
 /**
  * The island and its roofs as drawn with `cut`, in world metres, built once
  * per open place and cut: most turn steps share a cut, and the geometry is
@@ -111,7 +172,8 @@ function drawn(town: Town, open: string, cut: readonly string[]) {
   const { lit, roof } = islandGeometry(island, dress);
   const meshes = [lit, roof].flatMap((geometry) => {
     if (!geometry) return [];
-    const mesh = new Mesh(geometry, material);
+    const mesh = new Mesh(nearBuildings(town, geometry), material);
+    geometry.dispose();
     mesh.position.set(island.x, 0, island.z);
     mesh.updateMatrixWorld();
     return [mesh];
@@ -131,10 +193,10 @@ function onBuilding(town: Town, point: Vector3, open: string) {
   if (point.y < ISLES_FLOOR + 0.5) return null;
   for (const plot of home.plots) {
     if (plot.key === open) continue;
-    const w = plot.kind === "civic" ? civicBuilding(plot.key).w / 2 : 1.45;
+    const { w, d } = halfOf(plot);
     if (
       Math.abs(point.x - home.x - plot.x) < w &&
-      Math.abs(point.z - home.z - plot.z) < 1.45
+      Math.abs(point.z - home.z - plot.z) < d
     )
       return plot.key;
   }
@@ -185,9 +247,13 @@ const civic = home.plots
   .filter((plot) => plot.kind === "civic")
   .map((plot) => plot.key);
 
-test("from every turn step round every civic place, no other building covers its floor", () => {
+test("the town has its civic places to walk round", () => {
   expect(civic.length).toBeGreaterThanOrEqual(6);
-  for (const key of civic) {
+});
+
+// A case each: the island is built anew for every place and what it cuts.
+for (const key of civic)
+  test(`from every turn step round the civic place ${key}, no other building covers its floor`, () => {
     const open = opened(key);
     for (let step = 0; step < 16; step++) {
       const pose = turnIslesPose(poseFor(open), step * TURN);
@@ -199,8 +265,7 @@ test("from every turn step round every civic place, no other building covers its
         covering: [],
       });
     }
-  }
-});
+  });
 
 test("without the cut, the same walk finds buildings in the way", () => {
   let covered = 0;
@@ -246,7 +311,6 @@ test("the sky chart's dome, wider than the Observatory's floor, stays in sight a
       return new Vector3(at.x, at.y, at.z);
     }),
   );
-  let narrow = 0;
   for (let step = 0; step < 16; step++) {
     const pose = turnIslesPose(
       islesPlacePose(frame, ASPECT, frame.turn, frame.pitch),
@@ -260,15 +324,45 @@ test("the sky chart's dome, wider than the Observatory's floor, stays in sight a
       step,
       covering: [],
     });
-    // Judged by the floor's width alone, a neighbour covers the dome.
-    const floorOnly = islesCutaway(
-      busy.home,
-      { ...open, upperWidth: undefined },
-      pose,
-    );
-    if (covering(open, pose, floorOnly, row, busy).length) narrow++;
   }
-  expect(narrow).toBeGreaterThan(0);
+  // Why nothing can: every room is one floor, its chimneys lower than
+  // the top of the dome's day row, and the camera looks down on it.
+  const highest = Math.max(...row.map((point) => point.y));
+  const rooms = busy.home.plots.filter((plot) => plot.kind !== "civic");
+  expect(rooms.some((plot) => plot.kind === "tower")).toBe(true);
+  for (const plot of rooms)
+    expect(islesPlotBox(busy.home, plot).max.y).toBeLessThan(highest);
+  expect(
+    islesEye(islesPlacePose(frame, ASPECT, frame.turn, frame.pitch)).y,
+  ).toBeGreaterThan(highest);
+});
+
+test("the box a sight line is judged by holds the whole building, roof and chimneys", () => {
+  for (const plot of busy.home.plots.filter((one) => one.kind !== "civic")) {
+    const { max } = islesPlotBox(busy.home, plot);
+    const alone: IslandLayout = { ...busy.home, plots: [plot] };
+    const { lit, roof } = islandGeometry(alone, {
+      looks: busy.scene.plots,
+      beach: busy.beach,
+      lounge: 0,
+      grey: false,
+      rooms: true,
+      open: null,
+      cut: [],
+    });
+    let top = 0;
+    for (const geometry of [lit, roof]) {
+      const at = geometry?.getAttribute("position");
+      for (let i = 0; at && i < at.count; i++)
+        if (
+          Math.abs(at.getX(i) - plot.x) < 0.8 &&
+          Math.abs(at.getZ(i) - plot.z) < 0.8
+        )
+          top = Math.max(top, at.getY(i));
+      geometry?.dispose();
+    }
+    expect(top).toBeLessThanOrEqual(max.y + 0.05);
+  }
 });
 
 test("the cut is only what covers: no place open cuts nothing, and the overview cuts little", () => {

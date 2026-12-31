@@ -2,6 +2,7 @@ import { syntheticScene } from "../scale/scaleScene";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import {
   type IslesCameraPose,
+  islesElevation,
   islesFitBox,
   islesHousePose,
   islesIslandPose,
@@ -106,7 +107,7 @@ export function islesPreviewPose(
     // The prototype's start, a phone's steeper and straighter one included.
     return islesFitBox(islesLayoutBox(layout.islands), aspect);
   if (view.kind === "place" && view.place === "shipyard") {
-    // The prototype's `view=yard`: from above at its pitch 0.95, nearer
+    // The prototype's `view=yard`: from above, nearer
     // than its 56, as World's harbour is smaller than its yard island, over
     // the water its piers stand in. The camera stands off the pier heads,
     // turned a little, so the island and the hut are on the left, the quay
@@ -123,7 +124,7 @@ export function islesPreviewPose(
       z: home.z + Math.sin(ISLES_HARBOUR_ANGLE) * out + Math.sin(side) * 2.8,
       distance: 42,
       azimuth: Math.PI / 2 - side - 0.32,
-      elevation: 0.95,
+      elevation: islesElevation(aspect),
     };
   }
   if (view.kind === "place") {
@@ -154,7 +155,7 @@ export function islesPreviewPose(
           z: island.z + plot.z,
           distance: CLOSE_DISTANCE,
           azimuth: 0.3,
-          elevation: 0.9,
+          elevation: islesElevation(aspect),
         };
       if (plot)
         return islesHousePose(

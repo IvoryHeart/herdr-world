@@ -7,6 +7,7 @@ import {
   ISLES_TOWN_HALL,
   type IslesFootprint,
 } from "../spatial/islands";
+import { shownAt, shownBox, shownFloor } from "../spatial/play/shownAt";
 import type { IslesCameraPose } from "./islesCamera";
 import { civicBuilding } from "./islesGeometry";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
@@ -46,7 +47,8 @@ export function islesPlotBox(island: IslandLayout, plot: IslandPlot) {
   if (plot.kind === "tower") {
     w = TOWER_WIDTH;
     d = TOWER_DEPTH;
-    top = ISLES_FLOOR + plot.floors * TOWER_STOREY + 0.3;
+    // Its gable and chimneys (islesOffice.ts).
+    top = ISLES_FLOOR + TOWER_STOREY + 1.3;
   } else if (plot.kind === "civic") {
     const building = civicBuilding(plot.key);
     w = building.w;
@@ -88,6 +90,27 @@ export function islesFootprintBox(
       ISLES_FLOOR + top,
       z + footprint.d / 2 - 0.3,
     ),
+  );
+}
+
+/** An open building's floor, as thick as a press on it needs. */
+const FLOOR_SLAB = 0.05;
+
+/**
+ * A building's box (the layout's) where it is drawn; one that stands open is
+ * its floor, its walls being down.
+ */
+export function drawnBox({ min, max }: Box3) {
+  const floor = shownFloor({ x: (min.x + max.x) / 2, z: (min.z + max.z) / 2 });
+  if (floor)
+    return new Box3(
+      new Vector3(floor.x0, min.y, floor.z0),
+      new Vector3(floor.x1, min.y + FLOOR_SLAB, floor.z1),
+    );
+  const at = shownBox({ x0: min.x, z0: min.z, x1: max.x, z1: max.z });
+  return new Box3(
+    new Vector3(at.x0, min.y, at.z0),
+    new Vector3(at.x1, max.y, at.z1),
   );
 }
 
@@ -142,16 +165,18 @@ function upperPoints(open: IslesInPlaceDrawing) {
 /**
  * The keys of the plots on `home` that cover the open place from `pose`:
  * any whose box a sight line from the camera to the place's floor crosses.
- * Empty when no place is open.
+ * Empty when no place is open. Judged where both are drawn, as the camera
+ * sees them.
  *
  * @internal exported for islesCutaway.test.ts.
  */
 export function islesCutaway(
   home: IslandLayout | undefined,
-  open: IslesInPlaceDrawing | null,
+  place: IslesInPlaceDrawing | null,
   pose: IslesCameraPose,
 ): string[] {
-  if (!home || !open) return [];
+  if (!home || !place) return [];
+  const open = { ...place, at: shownAt(place.at) };
   const from = islesEye(pose);
   const sight = (to: Vector3) => {
     const direction = to.clone().sub(from);
@@ -174,12 +199,13 @@ export function islesCutaway(
   for (const plot of home.plots) {
     // The Town centre is a plaza, ground that never covers anything.
     if (plot.key === open.key || plot.key === "town-centre") continue;
-    if (covers(islesPlotBox(home, plot), plot.kind !== "civic"))
+    if (covers(drawnBox(islesPlotBox(home, plot)), plot.kind !== "civic"))
       cut.push(plot.key);
   }
   // The town's scenery: the Town hall and the bus depot.
   for (const [key, footprint, top] of ISLES_SCENERY)
-    if (covers(islesFootprintBox(home, footprint, top))) cut.push(key);
+    if (covers(drawnBox(islesFootprintBox(home, footprint, top))))
+      cut.push(key);
   return cut.sort();
 }
 

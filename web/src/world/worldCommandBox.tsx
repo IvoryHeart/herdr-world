@@ -24,6 +24,7 @@ import {
   Cpu,
   DoorOpen,
   Landmark,
+  MousePointerClick,
   Server,
   SquareTerminal,
 } from "lucide-react";
@@ -51,7 +52,15 @@ import {
   type WorldObject,
   type WorldObjectNode,
 } from "./worldObject";
-import { worldSearchResults, type WorldSearchResult } from "./worldSearch";
+import {
+  worldAgentResult,
+  worldSearchResults,
+  type WorldSearchResult,
+} from "./worldSearch";
+import { shortcutLabel } from "../shortcutPreferences";
+import { spatialQueues } from "./spatial/next";
+import type { PlaySearch } from "./spatial/play/playSearch";
+import type { WorldAsk } from "./worldAsks";
 import { WORLD_VIEW_DESTINATIONS } from "./WorldMobileNav";
 import type { WorldView } from "./worldViewRouting";
 
@@ -86,6 +95,10 @@ const KIND_ICONS = {
  * a name ties with an action whose title has the search.
  */
 const RANK_SCORES = [0.95, 0.8, 0.6];
+/** Above every action and setting: "idle" means the idle agents. */
+const STATE_SCORE = 1.1;
+/** How many agents the box opens on, besides those that need you. */
+const RECENT_AGENTS = 5;
 
 /**
  * Where opening a found node goes: its connection, that connection's runtime
@@ -336,6 +349,8 @@ export type WorldFindHandlers = {
    */
   go?: {
     shows?(node: WorldObjectNode): boolean;
+    /** The highlight moved to it by key: a map's camera follows. */
+    look?(result: WorldSearchResult): void;
     /** Whether choosing it now leaves the box open (a map's first choice). */
     stays?(result: WorldSearchResult): boolean;
     run(result: WorldSearchResult): void;
@@ -454,7 +469,10 @@ function findAction(
         {mark ? <AgentMark kind={mark} /> : null}
       </>
     ) : undefined,
-    score: RANK_SCORES[result.rank] ?? 0.5,
+    score: result.state ? STATE_SCORE : (RANK_SCORES[result.rank] ?? 0.5),
+    ...(goes && handlers.go!.look
+      ? { look: () => handlers.go!.look!(result) }
+      : {}),
     run: () => {
       if (goes) handlers.go!.run(result);
       else open?.run();
@@ -503,6 +521,61 @@ export function worldFindGroup(
     actions,
     page: { from: start, size: WORLD_COMMAND_FINDS, total: results.length },
   };
+}
+
+/**
+ * What the box opens on before anything is typed: who needs you, in Needs
+ * you's order, then the agents active last. Choosing one is choosing a find.
+ */
+export function worldOpeningGroups(
+  world: WorldObject,
+  asks: readonly WorldAsk[],
+  handlers: WorldFindHandlers,
+): ActionGroupDefinition[] {
+  const isCore = (connectionId: string) =>
+    world.hosts.find((host) => host.connectionId === connectionId)?.connection
+      .runtime === "herdr-core";
+  const rows = (leaves: readonly WorldLeafObject[]) =>
+    leaves.map((leaf) =>
+      findAction(worldAgentResult(leaf), leaf, handlers, isCore),
+    );
+  const waiting = new Map(
+    spatialQueues(world, asks, worldBinStore().get()).needs.flatMap(
+      ({ leafId }) => {
+        const node = leafId ? world.nodeById.get(leafId) : undefined;
+        return node?.kind === "agent" ? [[node.id, node] as const] : [];
+      },
+    ),
+  );
+  const recent = world.leaves
+    .filter(
+      (leaf) => leaf.kind === "agent" && !leaf.stale && !waiting.has(leaf.id),
+    )
+    .sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))
+    .slice(0, RECENT_AGENTS);
+  return [
+    { heading: "Needs you", actions: rows([...waiting.values()]) },
+    { heading: "Recent agents", actions: rows(recent) },
+  ].filter(({ actions }) => actions.length > 0);
+}
+
+/** What the thing selected on the map can do, each with its own key. */
+export function worldSelectionGroup(
+  selected: ReturnType<PlaySearch["selected"]>,
+): ActionGroupDefinition | null {
+  return selected
+    ? {
+        heading: "Selected",
+        actions: selected.actions.map(({ id, label, shortcut, why, run }) => ({
+          key: `selected-${id}`,
+          icon: <MousePointerClick size={15} />,
+          title: `${label.replace("…", "")}: ${selected.name}`,
+          shortcut: shortcutLabel(shortcut),
+          disabledReason: why,
+          run,
+        })),
+      }
+    : null;
 }
 
 /** Going to each view but the current one. */

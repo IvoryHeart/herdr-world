@@ -7,6 +7,7 @@
  * One search all read this one list, so they never disagree.
  */
 
+import { islesDeskSolids } from "./islesShapes";
 import type { PullRequestBay } from "../../../../shared/worldSources";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import {
@@ -49,6 +50,7 @@ import {
   type IslesBeach,
   ISLES_DESK_HALF,
   receptionSpot,
+  islesOfficePlan,
   TOWER_DEPTH,
   towerHeight,
 } from "./islesPlaces";
@@ -65,7 +67,9 @@ export type IslesTargetKind =
   | "truck"
   | "pier"
   | "rider"
-  | "stop";
+  | "stop"
+  /** A program that runs by itself (islesRobots.ts): never an agent, so it carries no `agent`. */
+  | "robot";
 
 /** A box in world metres: what a press on the stage lands on (islesSight.ts). */
 export type IslesShape = {
@@ -75,6 +79,8 @@ export type IslesShape = {
   x1: number;
   y1: number;
   z1: number;
+  /** The spot it belongs to: it moves as that does (spatial/play/shownAt.ts). */
+  at?: { x: number; z: number };
 };
 
 /**
@@ -90,6 +96,7 @@ function bodyShape(
 ): IslesShape {
   const half = desk ? ISLES_DESK_HALF : 0.3;
   return {
+    at: { x: at.x, z: at.z },
     x0: span?.x0 ?? at.x - half,
     y0: at.y,
     // Seated: its desk's back edge 0.56 m behind the chair, its chair's
@@ -153,7 +160,7 @@ export type IslesTarget = {
   detail?: string;
   /**
    * A truck's work item key; a pier's repository; a rider's bin entry; a
-   * desk's key.
+   * desk's key; a robot's machine or checker.
    */
   item?: string;
   /** A working agent's current step, its bubble over its desk. */
@@ -216,8 +223,10 @@ export type IslesTarget = {
   number?: number;
   /** A room's apartment block's height: the camera sees it from the front. */
   tower?: number;
-  /** An agent's figure (and its desk) or a desk: where a press lands. */
+  /** An agent's figure (and its desk), a desk or a robot: where a press lands. */
   shape?: IslesShape;
+  /** The parts of its box a desk and its sitter fill, for a press to land on. */
+  solids?: readonly IslesShape[];
 };
 
 /**
@@ -264,6 +273,8 @@ const PRIORITY: Record<IslesTargetKind, number> = {
   rider: 6,
   // A stop is named as its island's gate is.
   stop: 3,
+  // Its look tells it from an agent; its name comes last, close up.
+  robot: 6,
 };
 
 /**
@@ -629,6 +640,10 @@ export function islesTargets(input: {
         const end = deskSpot(plot, last, tabs).seat;
         // A tower tab's desk its panes share (port-66): at its middle.
         const spot = { ...one, x: head.desk?.x ?? (one.x + end.x) / 2 };
+        const shape = bodyShape(
+          { x: island.x + spot.x, y: spot.y, z: island.z + spot.z },
+          true,
+        );
         islands.push({
           key: `desk:${desk.key}`,
           kind: "desk",
@@ -638,15 +653,21 @@ export function islesTargets(input: {
           // At the desk, before its chair, as an agent's name plate.
           x: island.x + spot.x,
           y: spot.y + 0.15,
-          z: island.z + spot.z + Math.sin(spot.face) * 0.39,
+          // An office opened stretches its floor out: told at its plan's scale.
+          z:
+            island.z +
+            spot.z +
+            Math.sin(spot.face) *
+              0.39 *
+              (plot.kind === "tower"
+                ? TOWER_DEPTH / islesOfficePlan(plot).d
+                : 1),
           radius: 3,
           priority: PRIORITY.desk,
           plot: plot.key,
           item: desk.key,
-          shape: bodyShape(
-            { x: island.x + spot.x, y: spot.y, z: island.z + spot.z },
-            true,
-          ),
+          shape,
+          solids: islesDeskSolids(shape, false),
         });
       });
     }
@@ -669,6 +690,8 @@ export function islesTargets(input: {
             ? "left"
             : "right"
           : undefined;
+      const sits = figure.agent.place.kind === "desk";
+      const shape = bodyShape(figure.spot, sits, figure.span);
       islands.push({
         key: `agent:${figure.agent.key}`,
         kind: "agent",
@@ -696,11 +719,8 @@ export function islesTargets(input: {
         ...(pin ? { mark: pin } : {}),
         ...(lean ? { lean } : {}),
         ...(lean && figure.enclosed ? { under: true } : {}),
-        shape: bodyShape(
-          figure.spot,
-          figure.agent.place.kind === "desk",
-          figure.span,
-        ),
+        shape,
+        ...(sits ? { solids: islesDeskSolids(shape, true) } : {}),
       });
     }
   }
@@ -887,6 +907,7 @@ const PICK_ORDER: Record<IslesTargetKind, number> = {
   pier: 2,
   truck: 0,
   rider: 0,
+  robot: 0,
   stop: 1,
   island: 3,
 };
@@ -902,6 +923,7 @@ const REACH: Record<IslesTargetKind, number> = {
   place: 40,
   pier: 34,
   truck: 18,
+  robot: 18,
   rider: 22,
   stop: 26,
   island: 56,

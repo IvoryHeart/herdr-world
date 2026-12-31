@@ -23,15 +23,28 @@ export type IslesCameraPose = {
 export const ISLES_FOV = 30;
 /** The prototype's nearest zoom (6.5 of its units, at half scale). */
 const MIN_DISTANCE = 3.25;
-/** The prototype's overview pitch, 0.92 rad. */
-const ELEVATION = 0.92;
-/** The prototype's overview pitch on a phone. */
-const PHONE_ELEVATION = 1.08;
 /**
- * A place opened in place is seen from the front at the prototype's pitch
- * for every place (`viewFor`: 0.42 rad), looking down into it (design D7).
+ * One angle at every level (world-view design D7): the archipelago, an
+ * island, a house and a building opened on one floor are all seen from this
+ * high, so nothing but the user ever tilts the world.
+ */
+const ELEVATION = 0.98;
+/** A phone looks down more steeply. */
+const PHONE_ELEVATION = 1.08;
+/** The one angle for a screen this wide over its height. */
+export const islesElevation = (aspect: number) =>
+  aspect < 1 / 1.05 ? PHONE_ELEVATION : ELEVATION;
+/**
+ * A place that still opens upward, a level over another, is seen from the
+ * front at the prototype's pitch (`viewFor`: 0.42 rad), looking down into
+ * it. A place on one floor keeps the one angle (islesCampusPose).
  */
 const PLACE_ELEVATION = 0.42;
+/** @internal A building opens no smaller than this on screen, in pixels a metre. */
+export const ISLES_READABLE = 47;
+/** The camera's distance at that size, on a screen `height` pixels high. */
+export const islesReadableDistance = (height: number) =>
+  height / (ISLES_READABLE * 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2)));
 /** How close the camera may come while a place is open. */
 export const ISLES_PLACE_MIN = 2.5;
 
@@ -56,7 +69,7 @@ export function islesFrame(
     z,
     distance: Math.max(MIN_DISTANCE, 1.1 * Math.max(vertical, horizontal)),
     azimuth,
-    elevation: ELEVATION,
+    elevation: islesElevation(aspect),
   };
 }
 
@@ -74,57 +87,87 @@ export function islesFramedStill(
   return framed !== null && framed === JSON.stringify(flyingTo ?? pose);
 }
 
-/** How much of the frame's height a tower's close-up fills. */
-const TOWER_FILL = 0.8;
-/** A tower's close-up looks from just above its middle, as the prototype's. */
-const TOWER_ELEVATION = 0.16;
-
-/**
- * The prototype's close-up of one room (`focusOnHouse`), at half scale: a
- * house from above and a little in front, so its open walls show its
- * desks; a tower square on and low, close enough that it fills the frame's
- * height (and its width on a narrow screen), so its open floors read.
- */
-/** The width a house's close-up holds, in metres: its widest walls and a margin. */
+/** The width a room's close-up holds, in metres: its widest walls and a margin. */
 const HOUSE_SPAN = 3.8;
+const OFFICE_SPAN = TOWER_WIDTH * 1.15;
 
+/** The prototype's close-up of one room (`focusOnHouse`), at half scale. */
 export function islesHousePose(
   x: number,
   z: number,
-  /** A tower's height, which the camera aims halfway up; 0 for a house. */
-  tower: number,
+  /** An office's height (islesPlaces.ts `towerHeight`); 0 for a house. */
+  office: number,
   azimuth = 0,
   /** The screen's width over its height. */
   aspect = 16 / 10,
 ): IslesCameraPose {
   const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
-  // A house is framed whole across a narrow screen (a phone's) too.
-  if (tower <= 0)
-    return {
-      x,
-      z: z + 0.2,
-      distance: Math.max(10, HOUSE_SPAN / (k * aspect)),
-      azimuth,
-      elevation: 1,
-    };
-  const distance = Math.max(
-    8,
-    tower / TOWER_FILL / k,
-    // Its walls across a narrow screen with a little sea either side: a
-    // Town row of desks a floor stays near enough for its screens (port-64).
-    (TOWER_WIDTH * 1.15) / (k * aspect),
-  );
   return {
     x,
-    y: tower / 2,
-    z: z + 0.5,
-    distance,
-    azimuth: 0,
-    elevation: TOWER_ELEVATION,
+    z: z + 0.2,
+    // Framed whole across a narrow screen (a phone's) too.
+    distance: Math.max(
+      10,
+      (office > 0 ? OFFICE_SPAN : HOUSE_SPAN) / (k * aspect),
+    ),
+    azimuth,
+    elevation: islesElevation(aspect),
   };
 }
 
-/** A box on the sea, in metres. */
+/** Room over a campus's back wall for its names, in metres. */
+const CAMPUS_HEADROOM = 2;
+
+/**
+ * In front of a building opened on one floor, `ground` its plan as it lies
+ * now: whole in the screen's free `band`, but never under ISLES_READABLE
+ * pixels a metre. One too big for that starts at its gate, the rest a pan
+ * away.
+ */
+export function islesCampusPose(
+  ground: { x: number; z: number; w: number; d: number },
+  screen: { w: number; h: number },
+  band: IslesFrameBand | null = null,
+): IslesCameraPose {
+  const elevation = islesElevation(screen.w / Math.max(1, screen.h));
+  const free = {
+    w: Math.max(80, band?.right ?? screen.w),
+    top: band?.top ?? 0,
+    bottom: Math.max((band?.top ?? 0) + 80, band?.bottom ?? screen.h),
+  };
+  const k = (2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2))) / screen.h;
+  const sin = Math.sin(elevation);
+  const cos = Math.cos(elevation);
+  // The free band's edges as slopes from the camera's line: how much ground
+  // shows before and behind what it looks at, a metre of distance, with
+  // perspective (what is nearer shows larger).
+  const below = (free.bottom - screen.h / 2) * k;
+  const above = (screen.h / 2 - free.top) * k;
+  const before = below / (sin + below * cos);
+  const behind = above / Math.max(0.05, sin - above * cos);
+  // The names over its back wall take this much of the ground behind.
+  const names =
+    (CAMPUS_HEADROOM * (cos + above * sin)) / Math.max(0.05, sin - above * cos);
+  const distance = Math.min(
+    islesReadableDistance(screen.h),
+    Math.max(
+      MIN_DISTANCE,
+      (ground.d + names) / (before + behind),
+      // Its front edge is its nearest, so its widest.
+      ground.w / (free.w * k * (1 - before * cos)),
+    ),
+  );
+  // Room to spare lies evenly round it; with none its gate is at the bottom.
+  const spare = Math.max(0, distance * (before + behind) - names - ground.d);
+  return {
+    x: ground.x + ((screen.w - free.w) / 2) * k * distance,
+    z: ground.z + ground.d / 2 + spare / 2 - distance * before,
+    distance,
+    azimuth: 0,
+    elevation,
+  };
+}
+
 export type IslesBox = { x0: number; x1: number; z0: number; z1: number };
 
 /** Room above a framed box for its labels: the prototype's 26 units, at half scale. */
@@ -142,7 +185,6 @@ export function islesFitBox(
   box: IslesBox,
   aspect: number,
   options: {
-    elevation?: number;
     azimuth?: number;
     pad?: number;
     squeeze?: number;
@@ -153,9 +195,7 @@ export function islesFitBox(
   } = {},
 ): IslesCameraPose {
   const portrait = aspect < 1 / 1.05;
-  // A phone looks down more steeply (the prototype's 1.08 on a phone).
-  const elevation =
-    options.elevation ?? (portrait ? PHONE_ELEVATION : ELEVATION);
+  const elevation = islesElevation(aspect);
   const azimuth = options.azimuth ?? (portrait ? 0.08 : 0.2);
   const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
   // A phone frames most of the archipelago's width, the cluster rather than
@@ -217,12 +257,9 @@ export function islesLayoutBox(islands: readonly IslandLayout[]): IslesBox {
   };
 }
 
-/** The prototype's pitch for an island framed whole (`islandView`). */
-const ISLES_ISLAND_PITCH = 0.95;
-
 /**
  * One island framed whole from `azimuth`, as the prototype's `islandView`:
- * its coast and a margin at the island pitch, with the archipelago's room
+ * its coast and a margin, with the archipelago's room
  * for labels above, so a big island fills the frame and a small one shows
  * among its neighbours' shores; a portrait screen squeezes its width.
  */
@@ -241,7 +278,6 @@ export function islesIslandPose(
     z1: coast.z1 + ISLAND_VIEW_PAD,
   };
   return islesFitBox(box, aspect, {
-    elevation: ISLES_ISLAND_PITCH,
     azimuth,
     squeeze: aspect < 1 ? 0.78 : 1,
     headroom: ISLAND_VIEW_HEADROOM,
@@ -290,6 +326,26 @@ export function applyIslesPose(
     );
   } else if (view?.enabled) camera.clearViewOffset();
   camera.updateProjectionMatrix();
+}
+
+/**
+ * Where `spot` shows on a screen, in CSS pixels from its top left; whether it
+ * is in front of the camera; and the pixels a metre facing the camera takes
+ * there. `spot` is used up.
+ */
+export function islesProject(
+  { matrixWorldInverse, projectionMatrix }: PerspectiveCamera,
+  spot: Vector3,
+  { width, height }: { width: number; height: number },
+) {
+  const away = -spot.applyMatrix4(matrixWorldInverse).z;
+  const point = spot.applyMatrix4(projectionMatrix);
+  return {
+    x: ((point.x + 1) / 2) * width,
+    y: ((1 - point.y) / 2) * height,
+    front: point.z > -1 && point.z < 1,
+    metre: (projectionMatrix.elements[5]! * height) / 2 / away,
+  };
 }
 
 /** Moves the target by a screen drag of (dx, dy) CSS pixels in a view `height` tall. */
@@ -452,13 +508,16 @@ export function blendIslesPose(
 }
 
 /** `pose` as the world is seen: from above, looking at the sea. */
-export function islesWorldPose(pose: IslesCameraPose): IslesCameraPose {
+export function islesWorldPose(
+  pose: IslesCameraPose,
+  aspect = 16 / 10,
+): IslesCameraPose {
   return {
     x: pose.x,
     z: pose.z,
     distance: pose.distance,
     azimuth: pose.azimuth,
-    elevation: ELEVATION,
+    elevation: islesElevation(aspect),
   };
 }
 

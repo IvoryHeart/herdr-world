@@ -57,6 +57,7 @@ import TownView from "./TownView";
 import WorldInspectorConversationView from "./WorldInspectorConversation";
 import { readWorldObject, worldObjectId } from "./worldObject";
 import { publishedConnection } from "./testing/publishedNames";
+import { spatialSelection } from "./spatial/play/selection";
 import { worldFinder } from "./worldFinder";
 import { WORLD_COMMAND_FINDS } from "./worldCommandBox";
 import type { WorldCanvasAnchor } from "./worldConnectorGeometry";
@@ -3592,17 +3593,21 @@ async function run() {
       // Choosing goes to it in the view; it never opens its terminal.
       const phone = isMobileLayout();
       result.click();
-      // Town flies there and Board pans to its card, each keeping the list,
-      // except on a phone, where the list covers the map and closes;
-      // choosing it again opens it (one choose path, #1356).
+      // Town selects it and closes the list; its card opens it. Board pans to
+      // its card and keeps the list, except on a phone, where the list covers
+      // the board and closes; choosing it again opens it (#1356).
+      const townSelected = (id: string) =>
+        spatialSelection.get().some(({ key }) => key === id);
       check(
-        worldFinder.get()?.chosen?.result.nodeId === needle,
+        view === "town"
+          ? townSelected(needle)
+          : worldFinder.get()?.chosen?.result.nodeId === needle,
         `${title} did not go to the chosen result`,
       );
-      if (phone)
+      if (phone || view === "town")
         await waitFor(
           () => !document.querySelector(".command-popover"),
-          `${title} kept the list over a phone's map on the first choice`,
+          `${title} kept the list over the map on the first choice`,
         );
       else
         check(
@@ -3641,7 +3646,19 @@ async function run() {
           `${title} selected the card on the first choice`,
         );
       }
-      if (phone) {
+      if (view === "town") {
+        await waitFor(
+          () => !!document.querySelector(".play-card"),
+          `${title} shows no card for the chosen result`,
+        );
+        check(
+          worldFinder.get() === null,
+          `${title} kept a search running over its selection`,
+        );
+        [...document.querySelectorAll<HTMLButtonElement>(".play-card button")]
+          .find((button) => button.textContent?.includes("Chat"))!
+          .click();
+      } else if (phone) {
         // The view's search chip opens the box again on its search.
         document
           .querySelector<HTMLButtonElement>(".world-view-search-query")!
@@ -3651,7 +3668,7 @@ async function run() {
           `${title} search chip did not reopen the box on its find`,
         );
       }
-      findRow(needle)!.click();
+      if (view === "board") findRow(needle)!.click();
       await waitFor(
         () => !document.querySelector(".command-popover"),
         `${title} kept the box open when the shown find was chosen again`,
@@ -3660,7 +3677,7 @@ async function run() {
         () =>
           calls.filter((method) => method === "focus:beta").length >
           focusedBefore,
-        `${title} did not open the Inspector when chosen again`,
+        `${title} did not open the Inspector when asked again`,
       );
       if (view === "board") {
         await waitFor(
@@ -3677,12 +3694,14 @@ async function run() {
         store.get().activeConnectionId === "alpha",
         `${title} selection replaced another operational context`,
       );
-      // The chosen search stays in the view until its end.
-      check(
-        !!document.querySelector(`[aria-label="${title} search"]`),
-        `${title} ended the search on a choice`,
-      );
-      namedButton("End search")?.click();
+      // Board keeps the chosen search until its end.
+      if (view === "board") {
+        check(
+          !!document.querySelector(`[aria-label="${title} search"]`),
+          `${title} ended the search on a choice`,
+        );
+        namedButton("End search")?.click();
+      }
       await frame();
       check(
         !document.querySelector(`[aria-label="${title} search"]`) &&
@@ -3733,16 +3752,18 @@ async function run() {
           `${title} paging lost the later qualified match with colliding labels`,
         );
       laterResult.click();
-      // A map keeps the list after a first choice, a phone's closes it;
+      // Board keeps the list after a first choice, a phone's closes it;
       // closing keeps the choice.
-      if (!phone)
+      if (!phone && view === "board")
         document.querySelector<HTMLButtonElement>(".command-trigger")?.click();
       await waitFor(
         () => !document.querySelector(".command-popover"),
         `${title} kept the box open after choosing the paged match`,
       );
       check(
-        worldFinder.get()?.chosen?.result.nodeId === later,
+        view === "town"
+          ? townSelected(later)
+          : worldFinder.get()?.chosen?.result.nodeId === later,
         `${title} did not go to the later paged match`,
       );
       if (view === "board")
@@ -3750,7 +3771,7 @@ async function run() {
           () => !!foundCard(),
           `${title} did not mark the later paged match`,
         );
-      namedButton("End search")?.click();
+      if (view === "board") namedButton("End search")?.click();
       await frame();
       check(worldFinder.get() === null, `${title} paged search did not end`);
       namedButton("Find in World")?.click();

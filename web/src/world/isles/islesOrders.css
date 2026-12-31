@@ -1,0 +1,30 @@
+/* The box a selection is drawn with, and the words of the order the pointer would give (useIslesOrders.tsx); both at page pixels. */
+.isles-select-box {
+  position: fixed;
+  z-index: 40;
+  border: 2px solid #4fe0ff;
+  border-radius: 4px;
+  background: rgb(79 224 255 / 0.16);
+  box-shadow: 0 0 0 1px rgb(10 20 32 / 0.55);
+  pointer-events: none;
+}
+
+.isles-order-hint {
+  position: fixed;
+  z-index: 40;
+  max-width: 260px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  color: #fff;
+  background: rgb(23 32 42 / 0.92);
+  font:
+    600 12px / 1.35 system-ui,
+    sans-serif;
+  transform: translate(14px, 18px);
+  pointer-events: none;
+}
+
+.isles-order-hint[data-refused] {
+  font-weight: 500;
+  background: rgb(92 45 40 / 0.94);
+}

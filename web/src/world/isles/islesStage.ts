@@ -3,13 +3,12 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PCFSoftShadowMap,
-  PerspectiveCamera,
   Scene,
   SRGBColorSpace,
-  Vector3,
   WebGLRenderer,
 } from "three";
 import { clock } from "../../clock";
+import { detectShortcutPlatform } from "../../shortcutBindings";
 import { worldRendererCountersEnabled } from "../devtools/renderer";
 import { WORLD_OFFICE_PREFERENCES_CHANGED_EVENT } from "../officePreferences";
 import {
@@ -20,26 +19,7 @@ import {
 import { createTownSky } from "../spatial/weather";
 import { registerWorldFrames, type WorldFrames } from "../worldFrameScheduler";
 import { islesCalmSetting } from "./islesCalm";
-import {
-  applyIslesPose,
-  type IslesCameraPose,
-  type IslesFrameBand,
-  blendIslesPose,
-  ISLES_FOV,
-  islesFitInBand,
-  islesFrame,
-  islesHousePose,
-  islesPoseInBand,
-  islesIslandPose,
-  islesFramedStill,
-  islesLayoutBox,
-  islesPlacePose,
-  ISLES_PLACE_MIN,
-  islesWorldPose,
-  turnIslesPose,
-  zoomIslesPose,
-} from "./islesCamera";
-import { islesNameSpans } from "./islesLabels";
+import type { IslesCameraPose } from "./islesCamera";
 import { IslesBloom } from "./islesBloom";
 import { createIslesGlow } from "./islesGlow";
 import { createIslesGrass } from "./islesGround";
@@ -49,7 +29,6 @@ import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslandDress } from "./islesGeometry";
 import { type IslesBusDrawing, IslesBusMeshes } from "./islesBusMeshes";
 import { IslesLights } from "./islesLighting";
-import { IslesCutaway } from "./islesCutaway";
 import { IslesDelivery, type IslesDeliveryDrawing } from "./islesDelivery";
 import { hasRooms, IslesIslands } from "./islesIslands";
 import {
@@ -58,22 +37,19 @@ import {
   IslesLensMeshes,
 } from "./islesLens";
 import type { IslesScene } from "./islesModel";
-import type { IslesRect } from "./islesPlaceController";
-import {
-  type IslesInPlaceDrawing,
-  IslesInPlaceMeshes,
-} from "./islesInPlaceMeshes";
+import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
 import { islesBeaches, islesRoads } from "./islesPlaces";
-import {
-  type IslesCameraMove,
-  IslesGestures,
-  movedIslesPose,
-  pointerAt as at,
-} from "./islesGesture";
 import { islesGhostIds } from "./islesOpen";
-import { IslesHoverMark } from "./islesHoverMark";
+import { ISLES_SELECTED, IslesHoverMark } from "./islesHoverMark";
 import type { IslesShape } from "./islesTargets";
-import { islesRayAt } from "./islesSight";
+import { IslesStageCamera } from "./islesStageCamera";
+import { IslesStageInput } from "./islesStageInput";
+import { IslesStagePlace } from "./islesStagePlace";
+import { type IslesSigns, IslesStageSigns } from "./islesStageSigns";
+import { IslesStageRoom } from "./islesStageRoom";
+import type { IslesCampusDrawing } from "./islesCampus";
+import type { RoomOpening } from "../spatial/makeRoom";
+import { setMakeRoom } from "../spatial/play/shownAt";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
 import {
@@ -92,18 +68,10 @@ import {
 import {
   AMBIENT_AWAKE_MS,
   AMBIENT_FRAME_MS,
-  FLIGHT_MS,
-  islesOpensWithin,
   LENS_DIM,
   RESTORE_MS,
-  ROOF_LIFT,
   SKY_RADIUS,
-  TURN_STEP,
-  ZOOM_STEP,
 } from "./islesStageTuning";
-import type { SpatialWheel } from "../spatial/wheel";
-import type { IslesCameraLevel } from "./islesStageHandle";
-import { type IslesPoseBounds, IslesWheelZoom } from "./islesWheelZoom";
 
 /**
  * The World view's stage (world-view design D1, D2): one WebGL renderer,
@@ -133,11 +101,9 @@ type AttachOptions = {
 export type { IslesStageHandle } from "./islesStageHandle";
 
 /** The page's 3D stage; the view drives it through IslesStageHandle. */
-export class IslesStage {
-  readonly canvas = document.createElement("canvas");
+export class IslesStage extends IslesStageCamera {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(ISLES_FOV, 1, 0.5, 4000);
   private readonly lights = new IslesLights();
   private readonly islandMaterial = new MeshStandardMaterial({
     vertexColors: true,
@@ -175,36 +141,42 @@ export class IslesStage {
     this.lampMaterial,
   );
   private readonly bus = new IslesBusMeshes(this.islandMaterial);
-  private readonly place = new IslesInPlaceMeshes(
+  private readonly place = new IslesStagePlace(
     this.islandMaterial,
     this.glow.material,
   );
-  private readonly cutaway = new IslesCutaway();
-  private placeMotion = { open: 0, rise: 0 };
-  /** Where the camera was when a place opened, to settle back to. */
-  private beforePlace: IslesCameraPose | null = null;
+  /** The buildings open on one floor, and the room the town makes. */
+  private readonly room = new IslesStageRoom(this.islandMaterial, this.glow);
+  private roomPlaced = 0;
+  /** What stands on the layout, to place again as the town moves. */
+  private standing: {
+    roads: Parameters<IslesBridgeMeshes["set"]>[0];
+    lights: ReturnType<typeof islesDeskLights>;
+    figures: ReturnType<typeof placeFigures>;
+  } = { roads: [], lights: [], figures: [] };
+  private lensArgs: [IslesLensDrawing, IslesLensColors] | null = null;
+  private deliveryDrawn: IslesDeliveryDrawing | null = null;
+  private busDrawn: IslesBusDrawing | null = null;
+  private hovered: IslesShape | null = null;
+  private ringed: IslesShape | null = null;
   private readonly hoverMark = new IslesHoverMark();
-  private shift: [number, number, number] = [0, 0, 1];
+  private readonly signs = new IslesStageSigns();
+  /** The buildings drawn see-through, or not at all, before the one meant. */
+  private ghosts: readonly string[] = [];
+  private readonly selectMark = new IslesHoverMark(ISLES_SELECTED);
   private shownArgs: Parameters<IslesStage["show"]> | null = null;
   private shownScene: IslesScene | null = null;
   /** The pose the last close-ups, roofs and bridges were judged for. */
   private judgedPose: IslesCameraPose | null = null;
-  /** Closer than this the houses open: ROOF_LIFT, or a house close-up's. */
-  private lift = ROOF_LIFT;
-  private layout: ArchipelagoLayout | null = null;
-  private pose: IslesCameraPose | null = null;
   /**
    * The pose framing a layout with no rooms yet (startup, a reconnect),
    * while the camera has not moved from it: the first layout with rooms
    * frames again, as machines' islands take their slots once observed.
    */
   private emptyFrame: string | null = null;
-  private band: IslesFrameBand | null = null;
-  private framed: string | null = null;
   private bloom: IslesBloom | null = null;
   private profile: IslesQualityProfile = ISLES_QUALITY_PROFILES.high;
   private frames: WorldFrames | null = null;
-  private container: HTMLElement | null = null;
   private options: AttachOptions | null = null;
   private resize: ResizeObserver | null = null;
   private readonly watch = new IslesFrameWatch();
@@ -220,28 +192,22 @@ export class IslesStage {
   private requestedAt: number | null = null;
   private ambientTime = 0;
   private activeAt = 0;
-  /** Pans, turns, pinches and taps (islesGesture.ts). */
-  private gestures = new IslesGestures();
-  /** The camera flying to a target, eased from `from` to `to`. */
-  private flight: {
-    from: IslesCameraPose;
-    to: IslesCameraPose;
-    start: number;
-  } | null = null;
-  private readonly wheelZoom = new IslesWheelZoom();
   private readonly listening = new AbortController(); // gone with the stage
+  /** Pans, turns, pinches, taps and hovers (islesStageInput.ts). */
+  private readonly input = new IslesStageInput(
+    this.canvas,
+    (move) => this.moveBy(move),
+    this.listening.signal,
+    detectShortcutPlatform() === "mac",
+  );
   /** The pose and size the labels last projected from. */
   private viewKey = "";
   private readonly viewListeners = new Set<() => void>();
-  private readonly tapListeners = new Set<(x: number, y: number) => void>();
-  private readonly hoverListeners = new Set<
-    (at: { x: number; y: number } | null) => void
-  >();
-  private readonly projected = new Vector3();
   disposed = false;
   readonly stats: IslesStats = islesStatsAtStart();
 
   constructor() {
+    super();
     this.canvas.className = "isles-canvas";
     this.renderer = new WebGLRenderer({
       canvas: this.canvas,
@@ -256,7 +222,8 @@ export class IslesStage {
     this.renderer.info.autoReset = false;
     this.scene.fog = this.lights.fog;
     this.scene.add(
-      this.place.group,
+      this.place.meshes.group,
+      this.room.campuses.group,
       ...this.lights.objects,
       this.sea.mesh,
       this.sky.mesh,
@@ -268,17 +235,13 @@ export class IslesStage {
       this.bus.group,
       this.lens.group,
       this.hoverMark.group,
+      this.signs.group,
+      this.selectMark.group,
     );
     const on = { signal: this.listening.signal };
     const canvas = this.canvas;
     canvas.addEventListener("webglcontextlost", this.onLost, on);
     canvas.addEventListener("webglcontextrestored", this.onRestored, on);
-    canvas.addEventListener("pointerdown", this.onPointerDown, on);
-    canvas.addEventListener("pointermove", this.onPointerMove, on);
-    canvas.addEventListener("pointerup", this.onPointerUp, on);
-    canvas.addEventListener("pointercancel", this.onPointerUp, on);
-    canvas.addEventListener("pointerleave", this.onPointerLeave, on);
-    canvas.addEventListener("contextmenu", preventDefault, on);
     window.addEventListener("pagehide", this.onPageHide, on);
     const preferences = WORLD_OFFICE_PREFERENCES_CHANGED_EVENT;
     window.addEventListener(preferences, this.onPreferences, on);
@@ -318,7 +281,7 @@ export class IslesStage {
     this.container = null;
     this.options = null;
     this.stats.attached = false;
-    this.gestures = new IslesGestures();
+    this.input.reset();
   }
 
   /**
@@ -338,7 +301,7 @@ export class IslesStage {
     const key = archipelagoKey(layout, visible);
     const moved = key !== this.shownKey;
     if (!moved && scene === this.shownScene) return;
-    this.place.harnesses = scene.harnesses;
+    this.place.meshes.harnesses = scene.harnesses;
     this.shownKey = key;
     this.shownScene = scene;
     const first = this.layout === null;
@@ -357,7 +320,7 @@ export class IslesStage {
     const islandShown = (island: IslandLayout) =>
       island.home || roomsShown(island);
     const keys = new Set<string>();
-    const cut = this.cutaway.keys;
+    const { cut } = this.place;
     for (const island of layout.islands) {
       keys.add(island.key);
       const dress: IslandDress = {
@@ -375,32 +338,89 @@ export class IslesStage {
       this.islandMeshes.set(island, dress, islandShown(island));
     }
     this.islandMeshes.keepOnly(keys);
-    this.stats.bridges = this.bridges.set(
-      islesRoads(layout, scene.bridges, islandShown),
-    );
-    this.actors.setLights(islesDeskLights(layout, scene, roomsShown, cut));
     const figures = scene.agents.filter((agent) => {
       const island = byKey.get(agent.island);
       return island ? roomsShown(island) : false;
     });
     this.actors.setWalks(scene.walks ?? []);
-    this.actors.setFigures(placeFigures(figures, byKey, beaches, scene.plots));
+    this.standing = {
+      roads: islesRoads(layout, scene.bridges, islandShown),
+      lights: islesDeskLights(layout, scene, roomsShown, cut),
+      figures: placeFigures(figures, byKey, beaches, scene.plots),
+    };
+    this.makeRules();
+    this.stand();
     this.judgedPose = null;
     this.stats.figures = figures.length;
     if (moved) {
       const reach = layout.extent + 20;
       this.sea.resize(Math.max(600, reach * 8));
-      this.sea.setShores(layout.islands);
+      this.sea.setShores(layout.islands, this.room.openings);
       this.stats.islands = layout.islands.length;
       this.stats.visibleIslands = layout.islands.filter((island) =>
         this.islandMeshes.shown(island.key),
       ).length;
       if (first || !this.pose || refill) {
-        this.frameAll();
+        this.frameStart();
         this.emptyFrame = hasRooms(layout) ? null : JSON.stringify(this.pose);
-      }
+      } else this.frameMore();
       this.wake();
     } else this.request("state");
+  }
+
+  /** Bridges, the desks' lights, figures and signs, where they are drawn now. */
+  private stand() {
+    const { roads, lights, figures } = this.standing;
+    this.stats.bridges = this.bridges.set(roads);
+    this.actors.setLights(this.room.lights(lights));
+    this.actors.setFigures(this.room.figures(figures));
+    if (this.layout) this.signs.lay(this.layout);
+    this.hideNames();
+  }
+
+  /** The campuses on screen (islesPlaceController.ts), opening, open or closing. */
+  setCampuses(drawings: readonly IslesCampusDrawing[]) {
+    if (this.disposed) return;
+    this.room.set(drawings);
+    this.makeRules();
+    this.request("state");
+  }
+
+  /**
+   * The town makes room (spatial/makeRoom.ts): how far each building stands
+   * open now, and once the movement is over. What it moves is placed again
+   * with the next frame.
+   */
+  makeRoom(openings: readonly RoomOpening[], settled = openings) {
+    if (this.disposed || !this.room.move(openings, settled)) return;
+    this.islandMeshes.makeRoom(this.room.openings);
+    this.makeRules();
+    this.asked();
+    this.wake();
+  }
+
+  private makeRules() {
+    const { now, then } = this.room.rules(this.layout, this.standing.roads);
+    setMakeRoom(now);
+    // Closing, all goes back to where the layout has it.
+    this.landed = then ?? (now && ((spot) => spot));
+  }
+
+  /** Places all that stands on the layout again, once a step of the room made. */
+  private standAgain() {
+    if (this.roomPlaced === this.room.version) return;
+    this.roomPlaced = this.room.version;
+    this.stand();
+    this.sea.setShores(this.layout?.islands ?? [], this.room.openings);
+    const now = clock.monotonic();
+    if (this.deliveryDrawn)
+      this.delivery.set(this.deliveryDrawn, now, this.still());
+    if (this.busDrawn) this.bus.set(this.busDrawn);
+    if (this.lensArgs) this.lens.set(...this.lensArgs);
+    this.hoverMark.set(this.hovered);
+    this.selectMark.set(this.ringed);
+    this.place.meshes.set(this.place.meshes.open);
+    this.judgedPose = null;
   }
 
   /** What depends on the camera, judged once per pose: roofs lift close up, long bridges show lanes, near figures turn close-ups, plots cut away. */
@@ -409,7 +429,7 @@ export class IslesStage {
     if (!pose || pose === this.judgedPose) return;
     this.judgedPose = pose;
     const to = this.flight?.to ?? pose;
-    if (this.cutaway.judge(this.layout, this.place.open, to)) this.refresh();
+    if (this.place.judge(this.layout, to)) this.refresh();
     this.islandMeshes.showRoofs(pose.distance >= this.lift);
     this.actors.openHouses(pose.distance < this.lift);
     const height = this.canvas.clientHeight || 1;
@@ -417,99 +437,6 @@ export class IslesStage {
     this.bridges.judge(this.camera, width, height);
     this.actors.frame(this.camera, height, this.camera.fov);
     this.stats.closeups = this.actors.closeupCount;
-  }
-
-  /** Frames every island in the band left free; `fly` eases the camera there. */
-  frameAll(fly = false) {
-    if (!this.layout) return;
-    // The prototype's start: the archipelago's box at its pitch and turn.
-    const { clientWidth: w, clientHeight: h } = this.canvas;
-    const box = islesLayoutBox(this.layout.islands);
-    const names = islesNameSpans(this.layout.islands);
-    const pose = islesFitInBand(box, w || 1, h || 1, this.band, names);
-    this.framed = JSON.stringify(pose);
-    if (fly) this.fly(pose);
-    else this.frame(pose);
-  }
-
-  /** The screen's band left free (a phone's card and bar); a framing of all that wasn't moved frames again. */
-  setFrameBand(band: IslesFrameBand | null) {
-    if (JSON.stringify(band) === JSON.stringify(this.band)) return;
-    this.band = band;
-    const to = this.flight?.to;
-    if (islesFramedStill(this.framed, this.pose, to)) this.frameAll(!!to);
-  }
-
-  /**
-   * The prototype's free area (`freeArea`): the view's centre moved `x`, `y`
-   * CSS pixels, so an open place stands clear of a panel and the dock.
-   */
-  shiftView(x: number, y: number, scale = 1) {
-    if (this.shift[0] === x && this.shift[1] === y && this.shift[2] === scale)
-      return;
-    this.shift = [x, y, scale];
-    this.request("state");
-  }
-
-  /** Puts the camera at `pose` at once (the preview scene's framings). */
-  frame(pose: IslesCameraPose) {
-    this.flight = null;
-    this.pose = pose;
-    this.wake();
-  }
-
-  /** Flies the camera to frame a circle of `radius` around (x, z). */
-  focus(x: number, z: number, radius: number, azimuth?: number) {
-    const turn = azimuth ?? this.pose?.azimuth ?? 0;
-    this.flyClose(islesFrame(x, z, radius, this.camera.aspect, turn));
-  }
-
-  /** Closes in on one room's house, as the prototype's `focusOnHouse`. */
-  focusHouse(x: number, z: number, tower: number) {
-    const { aspect } = this.camera;
-    this.flyClose(
-      islesHousePose(x, z, tower, this.pose?.azimuth ?? 0, aspect),
-      true,
-    );
-  }
-
-  /** Flies to a close-up, in a phone's free band (islesCamera.ts). */
-  private flyClose(close: IslesCameraPose, house = false) {
-    const { clientWidth: w, clientHeight: h } = this.canvas;
-    const pose = islesPoseInBand(close, w || 1, h || 1, this.band);
-    this.lift = islesOpensWithin(pose, house);
-    this.fly(pose);
-  }
-
-  /** Frames one island, by key; false when there is no such island. */
-  frameIsland(key: string) {
-    const island = this.layout?.islands.find((one) => one.key === key);
-    if (!island) return false;
-    const { aspect } = this.camera;
-    const h = this.canvas.clientHeight;
-    this.flyClose(islesIslandPose(island, aspect, this.pose?.azimuth, h));
-    return true;
-  }
-
-  /** One step of zoom in (1) or out (-1). */
-  zoomStep(direction: 1 | -1) {
-    const pose = this.flight?.to ?? this.pose;
-    if (!pose || !this.layout) return;
-    this.fly(
-      zoomIslesPose(
-        pose,
-        direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP,
-        this.layout.extent,
-        this.place.key ? ISLES_PLACE_MIN : undefined,
-      ),
-    );
-  }
-
-  /** One turn: 1 turns the scene clockwise on screen (Turn right), -1 back. */
-  turnStep(direction: 1 | -1) {
-    const pose = this.flight?.to ?? this.pose;
-    if (!pose) return;
-    this.fly(turnIslesPose(pose, direction * TURN_STEP));
   }
 
   /** After each frame drawn from a new pose or size (not one that moved only the sea), so labels project again. Returns the unsubscribe. */
@@ -524,86 +451,80 @@ export class IslesStage {
 
   /** Calls `listener` for a press that did not drag, in CSS pixels. */
   onTap(listener: (x: number, y: number) => void) {
-    this.tapListeners.add(listener);
-    return () => void this.tapListeners.delete(listener);
+    return this.input.onTap(listener);
   }
 
   /** Calls `listener` as a mouse moves over the stage with no button down, in CSS pixels; null as it leaves. */
   onHover(listener: (at: { x: number; y: number } | null) => void) {
-    this.hoverListeners.add(listener);
-    return () => void this.hoverListeners.delete(listener);
+    return this.input.onHover(listener);
   }
 
-  /** The camera's ray through (x, y) on the stage, in CSS pixels. */
-  rayAt(x: number, y: number) {
-    const size = this.container;
-    return islesRayAt(this.camera, x, y, size?.clientWidth, size?.clientHeight);
+  /** Calls `listener` for what the hands do on the stage (islesGesture.ts), in page pixels; `grab`: the figure a press could pick up. */
+  onHands(...args: Parameters<IslesStageInput["onHands"]>) {
+    return this.input.onHands(...args);
   }
 
-  /** The houses stand open: the roofs lifted close up. */
-  get open() {
-    return this.distance < this.lift;
+  /** Takes a press on a label over the canvas as the canvas's own. */
+  takePointer(event: PointerEvent) {
+    this.input.take(event);
+  }
+
+  /** The phone's Select: one finger draws a box. */
+  setSelecting(on: boolean) {
+    this.input.setSelecting(on);
+  }
+
+  /** Escape: ends the box or carry under way. */
+  cancelHands() {
+    this.input.cancel();
+  }
+
+  /** The names on the roofs, the lights, the selection and a carry's answers (islesStageSigns.ts). */
+  setSigns(signs: Partial<IslesSigns>) {
+    if (!this.disposed && this.signs.set(signs, this.layout))
+      this.request("state");
+  }
+
+  /** A roof cut away, see-through or opened in place carries no name. */
+  private hideNames() {
+    const open = this.room.openings.map(({ key }) => key);
+    this.signs.hide(new Set([...this.place.cut, ...this.ghosts, ...open]));
   }
 
   /** Draws the buildings `keys` see-through, `gone` ones not (islesSight). */
   setGhosts(keys: readonly string[], gone?: ReadonlySet<string>) {
+    this.ghosts = keys;
+    this.hideNames();
     const ids = islesGhostIds(keys, gone);
     if (this.islandMeshes.ghost(ids)) this.request("state");
   }
 
   /** Outlines the hovered figure or desk (islesHoverMark.ts), or nothing. */
   setHoverMark(shape: IslesShape | null) {
+    this.hovered = shape;
     if (!this.disposed && this.hoverMark.set(shape)) this.request("state");
+  }
+
+  /** Rings the selected figure, or nothing. */
+  setSelectMark(shape: IslesShape | null) {
+    this.ringed = shape;
+    if (!this.disposed && this.selectMark.set(shape)) this.request("state");
   }
 
   /** Draws a lens (islesLens.ts): its pillars and beacons, and the land dimmed while it is on, so the lens's marks read. */
   setLens(drawing: IslesLensDrawing, colors: IslesLensColors) {
+    this.lensArgs = [drawing, colors];
     if (this.disposed || !this.lens.set(drawing, colors)) return;
     this.islandMaterial.color.setScalar(drawing.dim ? LENS_DIM : 1);
     this.islandMeshes.tint(drawing.dim ? LENS_DIM : 1);
     this.request("state");
   }
 
-  /** The camera is on one of its own flights. */
-  get flying() {
-    return this.flight !== null;
-  }
-
-  /** How far the camera stands from what it looks at, in metres. */
-  get distance() {
-    return this.pose?.distance ?? Number.POSITIVE_INFINITY;
-  }
-
-  /** The camera's pose: what it looks at, from how far, its turn and pitch. */
-  get view() {
-    return this.pose;
-  }
-
-  /** Where a world point falls on the stage, in CSS pixels from its top left, and whether it is in front of the camera. */
-  project(x: number, y: number, z: number) {
-    const point = this.projected.set(x, y, z).project(this.camera);
-    const width = this.container?.clientWidth ?? 0;
-    const height = this.container?.clientHeight ?? 0;
-    return {
-      x: ((point.x + 1) / 2) * width,
-      y: ((1 - point.y) / 2) * height,
-      front: point.z > -1 && point.z < 1,
-    };
-  }
-
-  /** The stage's size in CSS pixels. */
-  get size() {
-    return {
-      width: this.container?.clientWidth ?? 0,
-      height: this.container?.clientHeight ?? 0,
-    };
-  }
-
   /** The Warehouse yard's trucks and the harbour (islesDelivery.ts): a truck drives only because its bay changed or it merged; at once under calm. */
   setDelivery(drawing: IslesDeliveryDrawing) {
     if (this.disposed) return;
-    const still = this.calm || this.frames?.motionAllowed === false;
-    this.delivery.set(drawing, clock.monotonic(), still);
+    this.deliveryDrawn = drawing;
+    this.delivery.set(drawing, clock.monotonic(), this.still());
     this.stats.trucks = this.delivery.truckCount;
     this.request("state");
   }
@@ -611,17 +532,18 @@ export class IslesStage {
   /** The bin bus and its stops' riders (islesBusMeshes.ts): drawn each frame while it drives; under calm, set again each second. */
   setBus(drawing: IslesBusDrawing) {
     if (this.disposed) return;
+    this.busDrawn = drawing;
     this.bus.set(drawing);
     this.request("state");
   }
 
   /** A place opened in place (islesPlaceController.ts), drawn instead of its massing. */
   setPlace(drawing: IslesInPlaceDrawing | null) {
-    const was = this.place.key;
-    this.place.set(drawing);
+    const changed = this.place.set(drawing);
+    this.placeOpen = this.place.key !== null;
     this.delivery.showTrucks(this.place.key !== "warehouse");
     this.delivery.walk(drawing?.pier ?? null);
-    if (this.place.key !== was) this.refresh();
+    if (changed) this.refresh();
     this.request("state");
   }
 
@@ -634,52 +556,13 @@ export class IslesStage {
 
   /** The open place's motion: the front's fade and the dimming, the growth. */
   movePlace(open: number, rise: number) {
-    this.placeMotion = { open, rise };
+    this.place.motion = { open, rise };
     this.request("state");
-  }
-
-  /**
-   * Settle in front of an open level's rectangle; with null, back where the
-   * camera was before, or (`stay`: the user's zoom stepped out) where it is.
-   */
-  settlePlace(rect: IslesRect | null, stay = false) {
-    const pose = this.flight?.to ?? this.pose;
-    if (!pose) return;
-    if (rect) {
-      this.beforePlace ??= pose;
-      this.fly(islesPlacePose(rect, this.camera.aspect, rect.turn, rect.pitch));
-      return;
-    }
-    const back = stay ? islesWorldPose(pose) : this.beforePlace;
-    this.beforePlace = null;
-    if (back) this.fly(back);
   }
 
   /** Where a truck stands now, for its label. */
   truckAt(key: string) {
     return this.delivery.truckAt(key, clock.monotonic());
-  }
-
-  /** Where the camera stands or flies to, and its roofs' lift (Escape). */
-  level(): IslesCameraLevel | null {
-    const pose = this.flight?.to ?? this.pose;
-    return pose ? { pose, lift: this.lift } : null;
-  }
-
-  /** Flies back to a level `level()` gave, its roofs as they were. */
-  back(level: IslesCameraLevel) {
-    this.lift = level.lift;
-    this.fly(level.pose);
-  }
-
-  /** Eases the camera to `to`; at once under calm or reduced motion. */
-  fly(to: IslesCameraPose) {
-    if (!this.pose || this.calm || this.frames?.motionAllowed === false) {
-      this.flight = null;
-      this.pose = to;
-    } else this.flight = { from: this.pose, to, start: clock.monotonic() };
-    this.asked();
-    this.wake();
   }
 
   /** Releases the context and everything it holds; the stage is gone. */
@@ -693,9 +576,13 @@ export class IslesStage {
     this.islandMeshes.dispose();
     this.lens.dispose();
     this.hoverMark.dispose();
+    this.signs.dispose();
+    this.selectMark.dispose();
     this.delivery.dispose();
     this.bus.dispose();
     this.place.dispose();
+    this.room.dispose();
+    setMakeRoom(null);
     this.bridges.dispose();
     this.actors.dispose();
     this.lampMaterial.dispose();
@@ -718,17 +605,21 @@ export class IslesStage {
     if (stage === this) stage = null;
   }
 
-  private request(kind: "state" | "motion") {
+  protected still() {
+    return this.calm || this.frames?.motionAllowed === false;
+  }
+
+  protected request(kind: "state" | "motion") {
     this.frames?.request(kind);
   }
 
   /** Input or a moving sky asks for the next frame: note when, once. */
-  private asked() {
+  protected asked() {
     this.requestedAt ??= clock.monotonic();
   }
 
   /** An interaction or a change: draw, and let ambient motion run a while. */
-  private wake() {
+  protected wake() {
     this.activeAt = clock.monotonic();
     this.request("state");
   }
@@ -799,23 +690,16 @@ export class IslesStage {
       renderer: this.renderer,
       target: this.pose ?? undefined,
       distance: this.pose?.distance ?? 200,
-      place: this.placeMotion.open,
+      place: this.place.motion.open,
     });
     this.sky.apply(look, this.ambientTime);
     this.bloom?.night(look.night);
     this.glow.night(look.night);
     this.sea.light(look);
-    const { open, rise } = this.placeMotion;
-    this.place.frame(open, rise, look.night, this.pose?.azimuth ?? 0);
+    this.place.frame(look.night, this.pose?.azimuth ?? 0);
     this.sea.time = this.ambientTime;
-    const zoomed = this.wheelZoom.frame(this.pose, dt || 1 / 60, this.bounds());
-    if (zoomed) this.pose = zoomed;
-    const flight = this.flight;
-    if (flight) {
-      const t = Math.min(1, (clock.monotonic() - flight.start) / FLIGHT_MS);
-      this.pose = blendIslesPose(flight.from, flight.to, t);
-      if (t >= 1) this.flight = null;
-    }
+    this.standAgain();
+    const steering = this.steer(dt);
     this.weather.update(sky, this.pose, animated ? dt : 0);
     const bus = this.bus.frame();
     this.stats.riders = this.bus.waiting;
@@ -823,11 +707,10 @@ export class IslesStage {
     const driving =
       this.delivery.frame(clock.monotonic(), this.ambientTime, animated) ||
       walking ||
-      (bus && !this.calm && this.frames?.motionAllowed !== false);
-    if (this.pose)
-      applyIslesPose(this.camera, this.pose, this.shift, this.size.height);
-    this.camera.updateMatrixWorld();
+      (bus && !this.still());
+    this.aimCamera();
     this.judge();
+    this.signs.frame(this.camera, this.size.height, !this.open);
     this.sky.mesh.position.copy(this.camera.position);
     this.renderer.info.reset();
     if (this.bloom?.shown) this.bloom.composer.render(dt);
@@ -836,7 +719,7 @@ export class IslesStage {
     // The labels follow the camera, never the sea's motion.
     const pose = this.pose;
     const view = pose
-      ? `${pose.x},${pose.y},${pose.z},${pose.distance},${pose.azimuth},${pose.elevation},${this.camera.aspect},${this.container.clientWidth}`
+      ? `${pose.x},${pose.y},${pose.z},${pose.distance},${pose.azimuth},${pose.elevation},${this.camera.aspect},${this.container.clientWidth},${this.room.version}`
       : "";
     if (view !== this.viewKey) {
       this.viewKey = view;
@@ -846,7 +729,7 @@ export class IslesStage {
     // weather draws back to back; ambient motion every 33 ms while awake;
     // a sky that follows the clock looks again later.
     this.stopAmbient();
-    if (this.flight || this.wheelZoom.active || zoomed || driving) {
+    if (steering || driving) {
       this.asked();
       this.request("state");
     } else if (moving || hourMoving) {
@@ -897,87 +780,6 @@ export class IslesStage {
     this.calm = islesCalmSetting();
     this.wake();
   };
-
-  private readonly onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 && event.button !== 2) return;
-    this.canvas.setPointerCapture?.(event.pointerId);
-    this.apply(
-      this.gestures.down(event.pointerId, at(event), clock.monotonic(), {
-        button: event.button,
-        shift: event.shiftKey,
-        primary: event.isPrimary,
-        pointerType: event.pointerType,
-      }),
-    );
-  };
-
-  private readonly onPointerMove = (event: PointerEvent) => {
-    if (event.pointerType === "mouse" && event.buttons === 0) {
-      const box = this.canvas.getBoundingClientRect();
-      const point = { x: event.clientX - box.left, y: event.clientY - box.top };
-      for (const listener of this.hoverListeners) listener(point);
-    }
-    this.apply(
-      this.gestures.move(event.pointerId, at(event), clock.monotonic()),
-    );
-  };
-
-  private readonly onPointerUp = (event: PointerEvent) => {
-    this.apply(
-      this.gestures.up(
-        event.pointerId,
-        event.type === "pointerup" ? at(event) : null,
-        clock.monotonic(),
-      ),
-    );
-  };
-
-  private readonly onPointerLeave = () => {
-    for (const listener of this.hoverListeners) listener(null);
-  };
-
-  /** Carries out the gestures' camera moves. */
-  private apply(moves: readonly IslesCameraMove[]) {
-    for (const move of moves) {
-      if (move.type === "tap") {
-        const box = this.canvas.getBoundingClientRect();
-        for (const listener of this.tapListeners)
-          listener(move.at.x - box.left, move.at.y - box.top);
-        continue;
-      }
-      if (move.type === "stop") {
-        this.flight = null;
-        this.wake();
-        continue;
-      }
-      if (!this.pose || !this.layout) continue;
-      this.pose = movedIslesPose(this.pose, move, this.bounds());
-      this.asked();
-      this.wake();
-    }
-  }
-
-  /** A wheel or trackpad over the view and its overlays (islesWheelZoom.ts). */
-  wheel(wheel: SpatialWheel, client: { x: number; y: number }) {
-    if (!this.pose || !this.layout) return;
-    this.flight = null;
-    this.pose = this.wheelZoom.wheel(this.pose, wheel, client, this.canvas);
-    this.asked();
-    this.wake();
-  }
-
-  /** What a camera move may reach now. */
-  private bounds(): IslesPoseBounds {
-    return {
-      extent: this.layout?.extent ?? 0,
-      nearest: this.place.key ? ISLES_PLACE_MIN : undefined,
-      height: this.canvas.clientHeight,
-    };
-  }
-}
-
-function preventDefault(event: Event) {
-  event.preventDefault();
 }
 
 let stage: IslesStage | null = null;

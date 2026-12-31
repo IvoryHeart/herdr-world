@@ -38,6 +38,7 @@ if (process.env.LAYER_STACK_DOM !== "1") {
   const closed: string[] = [];
   let searchOpen = true;
   let levelOpen = false;
+  let levelFields: boolean | "own" = false;
 
   function Search() {
     const ref = useRef<HTMLDivElement>(null);
@@ -52,9 +53,9 @@ if (process.env.LAYER_STACK_DOM !== "1") {
   }
   function Level() {
     useLayer(levelOpen, () => closed.push("level"), {
-      element: () => null,
+      element: () => document.querySelector(".level"),
       stays: true,
-      fromFields: false,
+      fromFields: levelFields,
     });
     return null;
   }
@@ -105,6 +106,22 @@ if (process.env.LAYER_STACK_DOM !== "1") {
     expect(closed).toEqual(["search", "level"]);
     await escape(document.body);
     expect(closed).toEqual(["search", "level", "level"]);
+    // A level with fields of its own takes the Escape typed in those only.
+    levelFields = "own";
+    levelOpen = false;
+    await render();
+    levelOpen = true;
+    await render();
+    closed.length = 0;
+    await escape(loose);
+    expect(closed).toEqual([]);
+    const level = document.createElement("div");
+    level.className = "level";
+    const own = document.createElement("input");
+    level.append(own);
+    document.body.append(level);
+    await escape(own);
+    expect(closed).toEqual(["level"]);
     await act(async () => root.unmount());
   });
 }

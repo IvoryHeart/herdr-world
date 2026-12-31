@@ -11,6 +11,7 @@ import {
 } from "three";
 import type { IslandLayout } from "../spatial/islands";
 import { part } from "./islesParts";
+import { withAnchors } from "./islesRoom";
 import { ISLES_BEACH, ISLES_GROUND, shoreWobble } from "./islesPlaces";
 
 /**
@@ -122,6 +123,7 @@ export function islandGrass(
   top.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   top.computeVertexNormals();
   top.computeBoundingSphere();
+  withAnchors([top]);
   return top;
 }
 

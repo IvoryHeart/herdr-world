@@ -10,19 +10,14 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { matchesShortcut } from "../../shortcutBindings";
-import {
-  getShortcutSnapshot,
-  useShortcutPreferences,
-} from "../../shortcutPreferences";
-import { townKeyIgnored } from "../spatial/next";
+import { useShortcutPreferences } from "../../shortcutPreferences";
 import {
   type IslesLabelFit,
   type IslesLabelSpot,
   type IslesScreenBox,
   islesVisibleLabels,
 } from "./islesLabels";
-import { type IslesLensId, islesLensStep } from "./islesLens";
+import type { IslesLensId } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
 import {
   type IslesBox,
@@ -63,22 +58,25 @@ type Props = {
   targets: readonly IslesTarget[];
   /** The target the keyboard or Next is on; its label always shows. */
   focused: string | null;
+  /** What is selected: its label is ringed. */
+  selected?: string | null;
   /** What a mouse over the stage or a label would press (useIslesAim.ts). */
   hovered?: string | null;
   onHover?(key: string | null): void;
   /** A label out of sight: behind the building opened close up (useIslesAim.ts). */
   hides?(target: IslesTarget): boolean;
-  onFocus(key: string | null): void;
+  /** True when an open room shows it already: the camera stays with the room. */
+  onFocus(key: string | null): unknown;
   /** Press a target: an agent's peek, a room's selection, an island framed. */
   onActivate(target: IslesTarget, anchor: IslesAnchor): void;
-  /** N and Shift+N: the next thing that needs you. */
+  /** The dock's Next: the next thing that needs you, as N. */
   onNext(direction: 1 | -1): void;
-  /** Next's "2 of 7 · N next", read out as it changes. */
+  /** What the view says for a moment, read out as it changes. */
   status: string;
   /** The lens on (islesLens.ts) and how to change it. */
   lens: IslesLensId;
   onLens(lens: IslesLensId): void;
-  /** A place is open in place: the world's keys wait (design D7). */
+  /** A place is open in place: lenses and island keys wait (design D7). */
   placeOpen?: boolean;
   /** Leaves the open place (the dock's All, Next and islands). */
   onLeavePlace?: () => void;
@@ -139,13 +137,14 @@ const PIN_COLORS: Record<IslesPinMark, string> = {
  * The World view's DOM over its stage (world-view design D2, D11): labels
  * projected over their anchors, placed only when the camera or the facts
  * change; the list tree (island, room, agent) that keyboards and screen
- * readers use; the visible controls for every gesture; and the stage's keys,
- * which work only while focus is in it, never while typing.
+ * readers use; and the visible controls for every gesture. The view's keys
+ * are every spatial view's (spatial/play/usePlayKeys.ts).
  */
 export function IslesOverlay({
   stage,
   targets,
   focused,
+  selected = null,
   hovered = null,
   onHover,
   hides,
@@ -335,57 +334,12 @@ export function IslesOverlay({
 
   /** The keyboard reached a target: the camera goes to it. */
   const reach = (target: IslesTarget) => {
-    onFocus(target.key);
+    if (onFocus(target.key) === true) return;
     if (target.kind === "island") stage?.frameIsland(target.island);
     else stage?.focus(target.x, target.z, target.radius * 4);
   };
 
   const islands = targets.filter((target) => target.kind === "island");
-  const keydown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented || !stage || townKeyIgnored(event.target))
-      return;
-    const { bindings } = getShortcutSnapshot().preset;
-    const is = (id: Parameters<typeof matchesShortcut>[1]) =>
-      matchesShortcut(event.nativeEvent, id, bindings);
-    let handled = true;
-    // Left as its button's icon shows: the scene counter-clockwise (owner
-    // try 6, item 3).
-    if (is("stage.turnLeft")) stage.turnStep(-1);
-    else if (is("stage.turnRight")) stage.turnStep(1);
-    else if (is("stage.zoomIn")) stage.zoomStep(1);
-    else if (is("stage.zoomOut")) stage.zoomStep(-1);
-    // While a place is open the camera keys stay (its controls follow the
-    // camera, and the place stays open however far it zooms out); the
-    // world's own keys wait, so the
-    // camera never flies off with the place left open behind it.
-    else if (placeOpen) handled = false;
-    else if (!event.repeat && is("town.next")) onNext(1);
-    else if (!event.repeat && is("town.previous")) onNext(-1);
-    else if (!event.repeat && is("stage.lens")) onLens(islesLensStep(lens, 1));
-    else if (!event.repeat && is("stage.lensPrevious"))
-      onLens(islesLensStep(lens, -1));
-    else {
-      const n = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).find((k) =>
-        is(`stage.island${k}`),
-      );
-      const island = n ? islands[n - 1] : undefined;
-      if (island) reach(island);
-      else if (
-        event.target === event.currentTarget &&
-        /^Arrow(Up|Down|Left|Right)$/.test(event.key)
-      )
-        // The arrow keys on the map step into its list (design D11): the
-        // keyboard's target, else the first island.
-        root.current
-          ?.querySelector<HTMLButtonElement>(
-            '.isles-tree button[data-target][tabindex="0"]',
-          )
-          ?.focus({ preventScroll: true });
-      else handled = false;
-    }
-    if (handled) event.preventDefault();
-  };
-
   useStageFocusReturn(root);
   usePressFocus(root);
 
@@ -455,6 +409,13 @@ export function IslesOverlay({
       {nested ? <ul>{nested}</ul> : null}
     </li>
   );
+  // Robots have no agent. A pull request's checker (`item`) is listed under
+  // its truck; a tick (`plot`) in its room, or on its island without one.
+  const robots = targets.filter((target) => target.key.startsWith("robot:"));
+  const robotsAt = (at: "item" | "plot", key: string | undefined) =>
+    robots
+      .filter((robot) => key !== undefined && robot[at] === key)
+      .map((robot) => treeItem(robot));
   const riders = (own: readonly IslesTarget[]) =>
     own.filter((target) => target.kind === "rider");
   const tree = islands.map((island) => {
@@ -495,12 +456,18 @@ export function IslesOverlay({
         {houses.map((house) =>
           treeItem(
             house,
-            agentsOf(house.plot).map((a) => treeItem(a)),
+            <>
+              {agentsOf(house.plot).map((a) => treeItem(a))}
+              {robotsAt("plot", house.plot)}
+            </>,
           ),
         )}
         {own
           .filter(
-            (target) => target.kind === "agent" && !housed.has(target.plot),
+            (target) =>
+              !housed.has(target.plot) &&
+              (target.kind === "agent" ||
+                (robots.includes(target) && target.plot !== undefined)),
           )
           .map((target) => treeItem(target))}
       </>,
@@ -512,13 +479,11 @@ export function IslesOverlay({
   const piers = targets.filter((target) => target.kind === "pier");
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the stage's keys
     <div
       ref={rootRef}
       className="isles-overlay"
       // The stage shows a hand where a press would open something.
       data-pointing={hovered ? "true" : undefined}
-      onKeyDown={keydown}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the stage takes focus for its keys
       tabIndex={0}
       aria-label="World map: use the list of islands, or the controls"
@@ -535,6 +500,7 @@ export function IslesOverlay({
               else labels.current.delete(target.key);
             }}
             className={`isles-label isles-label-${target.kind}`}
+            data-names={target.key}
             style={
               target.kind === "agent" && target.mark
                 ? {
@@ -544,6 +510,7 @@ export function IslesOverlay({
                 : undefined
             }
             data-focused={target.key === focused ? "true" : undefined}
+            data-selected={target.key === selected ? "true" : undefined}
             data-hover={target.key === hovered ? "true" : undefined}
             onPointerEnter={() => onHover?.(target.key)}
             onPointerLeave={() => onHover?.(null)}
@@ -590,7 +557,10 @@ export function IslesOverlay({
                   treeItem(
                     place,
                     place.plot === "warehouse" && trucks.length
-                      ? trucks.map((truck) => treeItem(truck))
+                      ? trucks.map((truck) => {
+                          const own = robotsAt("item", truck.item);
+                          return treeItem(truck, own.length ? own : undefined);
+                        })
                       : undefined,
                   ),
                 )}

@@ -24,9 +24,18 @@ import { QUIET_CHECK_MS } from "./spatial/quietWork";
 import { DEVTOOLS, NO_TRACE } from "./devtools/flag";
 import { openTrace, rememberTrace, TRACE_TOGGLE_EVENT } from "./devtools/trace";
 import { TraceOverlay } from "./devtools/TraceOverlay";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { worldLocalStorage } from "../browserStorage";
+import { useLayer } from "../layerStack";
 import { useStoreSelector } from "../store";
 import { useTownSummary } from "./town/TownSummaryPanel";
 import { offerTownSummary } from "./town/townSummaryRequest";
@@ -83,6 +92,8 @@ import { useTownReception } from "./town/useTownReception";
 import type { WorldObject } from "./worldObject";
 import { WorldViewToolbar } from "./WorldViewToolbar";
 import { useTownSearch } from "./town/useTownSearch";
+import { townPlayPorts } from "./town/townPlayPorts";
+import { spatialRef, spatialSelection } from "./spatial/play/selection";
 import { officeRoomKeyForSelection } from "./officeRoomActions";
 import { useReviewedWork } from "./useReviewedWork";
 import { spatialNextOrder } from "./spatial/next";
@@ -104,6 +115,8 @@ import { officeCreationInputsEqual } from "./officeCreationInputs";
  * false restores the peek beside the agent on phones.
  */
 const TOWN_PHONE_PEEK_SHEET = true;
+
+const SpatialPlay = lazy(() => import("./spatial/play/SpatialPlay"));
 
 const TOWN_CHROME = { left: 0, right: 0 };
 
@@ -533,8 +546,14 @@ export default function TownView({
       });
     openOfficeTerminal(key);
   };
-  // Phone Back closes the composer, then the peek or chooser, then Town.
-  useSystemBack(peek !== null, () => peekHover.close(), "panel");
+  // Phone Back closes the composer, then the peek or chooser, then Town. The
+  // peek is a step of Escape too, over the selection it was opened from.
+  useLayer(peek !== null, () => peekHover.close(), {
+    element: () => document.querySelector(".town-view-shell .town-peek"),
+    stays: true,
+    fromFields: false,
+    phoneBackOnly: true,
+  });
   useSystemBack(chooser !== null, () => setChooser(null), "popup");
   useSystemBack(moveFlow !== null, () => setMoveFlow(null), "popup");
   const peekEntry = peek ? agentByKey.get(peek.key) : undefined;
@@ -593,13 +612,43 @@ export default function TownView({
   const center = { selectedRoomKey, townRoomActions, townSummary, openChat };
   const townCenter = useTownCenter(world, office, center, toast);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  /** The agent or room selected on the map (spatial/play/selection.ts). */
+  const [pickedRef] = useSyncExternalStore(
+    spatialSelection.subscribe,
+    spatialSelection.get,
+    spatialSelection.get,
+  );
+  const picked = pickedRef?.kind === "agent" ? pickedRef.key : null;
+  const selectSpot = (kind: "agent" | "room", key: string) => {
+    const ref = spatialRef(office, kind, key);
+    if (ref) spatialSelection.set([ref]);
+  };
+  /** The agent a press on a figure, desk or pane means, if any. */
+  const agentAt = (key: string) => {
+    if (agentByKey.has(key)) return key;
+    const isDesk = office.deskRoster.some(({ desk }) => desk.key === key);
+    const press = isDesk ? townDeskPress(office, key) : null;
+    const pane = press?.kind === "open" ? press.key : isDesk ? null : key;
+    if (!pane) return null;
+    return agentByKey.has(pane)
+      ? pane
+      : (deviceByKey.get(pane)?.device.agentKey ?? null);
+  };
   /**
-   * Tapping an agent opens it (openAgent). Tapping a desk opens its default
+   * Tapping an agent selects it; tapping it again opens it (openAgent), so
+   * finding never opens a window. Tapping a desk opens its default
    * pane (openReply, townDeskOpenKey): its one or focused pane, else an
    * agent there that needs you even while it is away at reception or in the
    * lounge, else its latest active pane; a pane opens its agent if it has one.
    */
-  const tapTown = (key: string) => {
+  const tapTown = (key: string | null) => {
+    // Open ground clears the selection.
+    if (key === null) return void spatialSelection.set([]);
+    // The first press selects the agent, the second opens it.
+    const agentKey = agentAt(key);
+    const [held] = spatialSelection.get();
+    if (agentKey && !(held?.kind === "agent" && held.key === agentKey))
+      return selectSpot("agent", agentKey);
     if (agentByKey.has(key)) {
       openAgent(key);
       return;
@@ -626,6 +675,22 @@ export default function TownView({
       }),
     );
   const search = useTownSearch(world, office, onSelect);
+  const playPorts = townPlayPorts({
+    world,
+    office,
+    windowsOpen: floatingTerminals.length,
+    choosing: moveFlow !== null || moveConfirm !== null,
+    rooms: townRoomActions,
+    openChat,
+    openTerminal: (nodeId) => {
+      const at = office.roster.find(({ agent }) => agent.nodeId === nodeId);
+      if (at) openOfficeTerminal(at.agent.key, false);
+    },
+    openCard: (key, anchor) => peekHover.show({ key, anchor }),
+    move: (deskKey) => setMoveFlow({ step: "room", deskKey }),
+    team: (deskKey) => setMoveFlow({ step: "group", deskKey }),
+    toast,
+  });
 
   if (!world.hosts.length) return <TownNoHosts />;
 
@@ -753,6 +818,9 @@ export default function TownView({
           />
         ) : null}
         {toastsView}
+        <Suspense fallback={null}>
+          <SpatialPlay ports={playPorts} />
+        </Suspense>
         <div className="town-stage">
           <TownWorldObjectContext.Provider value={world}>
             <FeatureHosts slot="stage" world={world} aggregate={aggregate} />
@@ -765,7 +833,7 @@ export default function TownView({
               deskPins={deskPins}
               roomPins={roomPins}
               foldRevision={foldRevision}
-              selectedKey={peek?.key ?? selectedKey}
+              selectedKey={peek?.key ?? picked ?? selectedKey}
               completionSeenKeys={NO_SEEN}
               summonedKeys={summonedKeys}
               askingKeys={askingKeys}
@@ -780,9 +848,8 @@ export default function TownView({
               conversationTargets={conversationTargets}
               onSelect={tapTown}
               onActivateAgent={openReply}
-              onActivateRoom={() => {
-                // In the town a room tap only zooms; it never opens an Inspector.
-              }}
+              // A room press zooms and selects; it never opens an Inspector.
+              onActivateRoom={(key) => selectSpot("room", key)}
               onHover={(hover) => {
                 if (hover)
                   lastPointer.current = { x: hover.clientX, y: hover.clientY };

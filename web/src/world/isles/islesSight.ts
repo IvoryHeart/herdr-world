@@ -1,22 +1,28 @@
 import { Box3, type Camera, Ray, Vector3 } from "three";
 import type { ArchipelagoLayout } from "../spatial/islands";
+import { shownAt, shownBox } from "../spatial/play/shownAt";
 import type { IslesCameraPose } from "./islesCamera";
 import {
+  drawnBox,
   ISLES_SCENERY,
   islesEye,
   islesFootprintBox,
   islesPlotBox,
 } from "./islesCutaway";
 import { ISLES_GHOSTS } from "./islesOpen";
+import { islesSolidSpan } from "./islesSolids";
 import type { IslesShape, IslesTarget } from "./islesTargets";
 
 /**
  * What the pointer means and what stands in its way (world-view design
  * D11). A press goes to what it lands on: an agent's figure, a desk, or a
- * building's walls, by a ray from the camera against their boxes, not to
- * whichever label anchor is nearest. The buildings that stand between the
+ * building's walls, by a ray from the camera against their boxes (a civic
+ * building's own shape, islesSolids.ts), not to whichever label anchor is
+ * nearest. The buildings that stand between the
  * camera and the one you mean (hovered, selected or the keyboard's) are
  * drawn see-through (islesOpen.ts), and a press passes through them.
+ * Boxes and targets come as the layout has them, and are judged where they
+ * are drawn (spatial/play/shownAt.ts), as the camera and its rays see them.
  */
 
 /** `camera`'s ray through (x, y) on a stage `width` by `height` CSS pixels. */
@@ -60,11 +66,19 @@ export function islesBuildingOf(target: IslesTarget): string | null {
   return target.key === "place:bus-depot" ? BUS_DEPOT : (target.plot ?? null);
 }
 
-const boxOf = (shape: IslesShape) =>
-  new Box3(
-    new Vector3(shape.x0, shape.y0, shape.z0),
-    new Vector3(shape.x1, shape.y1, shape.z1),
+const boxOf = (shape: IslesShape) => {
+  const at = shownBox(shape);
+  return new Box3(
+    new Vector3(at.x0, at.y0, at.z0),
+    new Vector3(at.x1, at.y1, at.z1),
   );
+};
+
+/** A spot of the layout where it is drawn. */
+const drawnPoint = (at: { x: number; y: number; z: number }) => {
+  const { x, z } = shownAt(at);
+  return new Vector3(x, at.y, z);
+};
 
 /** Where `ray` enters and leaves `box`, in metres along it; null if it misses. */
 function span(ray: Ray, box: Box3) {
@@ -102,21 +116,45 @@ export function islesShapePick(
 ): IslesTarget | null {
   let wall: { target: IslesTarget; near: number; far: number } | null = null;
   let small: { target: IslesTarget; near: number } | null = null;
+  // Only the air in a desk's box: it answers when nothing solid does.
+  let air: { target: IslesTarget; near: number } | null = null;
   for (const target of targets) {
     const building = islesBuildingOf(target);
     if (building) {
       const box = buildings.get(building);
       if (!box || options.ghosts.has(building)) continue;
-      const hit = span(ray, box);
+      const drawn = drawnBox(box);
+      const inBox = span(ray, drawn);
+      if (!inBox) continue;
+      // In its box, but perhaps in the air beside its dome or tower.
+      const solid =
+        target.kind === "place"
+          ? islesSolidSpan(building, drawn, ray)
+          : undefined;
+      const hit = solid === undefined ? inBox : solid;
       if (hit && (!wall || hit.near < wall.near)) wall = { target, ...hit };
       continue;
     }
     if (!target.shape) continue;
     const hit = span(ray, boxOf(target.shape));
-    if (hit && (!small || hit.near < small.near))
-      small = { target, near: hit.near };
+    if (!hit) continue;
+    let { near } = hit;
+    if (target.solids) {
+      near = Number.POSITIVE_INFINITY;
+      for (const solid of target.solids)
+        near = Math.min(near, span(ray, boxOf(solid))?.near ?? near);
+      if (near === Number.POSITIVE_INFINITY) {
+        if (!air || hit.near < air.near) air = { target, near: hit.near };
+        continue;
+      }
+    }
+    if (!small || near < small.near) small = { target, near };
   }
-  if (small && (!wall || small.near < (options.open ? wall.far : wall.near)))
+  small ??= air;
+  // Close up a house's roof is off; an office's stays on, and opened in
+  // place it is only its floor.
+  const inside = options.open && !wall?.target.tower;
+  if (small && (!wall || small.near < (inside ? wall.far : wall.near)))
     return small.target;
   return wall?.target ?? null;
 }
@@ -142,17 +180,19 @@ export function islesGhosts(
     // A building is its own; an agent or a desk in its house is the
     // house's, and one elsewhere (the queue, the lounge) its own figure's.
     let own = islesBuildingOf(target);
-    let box = own ? (buildings.get(own)?.clone() ?? null) : null;
+    const walls = own ? buildings.get(own) : undefined;
+    let box = walls ? drawnBox(walls) : null;
     if (!own && target.shape) {
       const body = boxOf(target.shape);
-      const house = target.plot ? buildings.get(target.plot) : undefined;
+      const plot = target.plot ? buildings.get(target.plot) : undefined;
+      const house = plot && drawnBox(plot);
       if (house?.containsPoint(body.getCenter(new Vector3()))) {
         own = target.plot ?? null;
-        box = house.clone();
+        box = house;
       } else box = body;
     }
     if (own) owns.add(own);
-    points.push(new Vector3(target.x, target.y, target.z));
+    points.push(drawnPoint(target));
     if (box) {
       // A hair inside, so a sight line to a corner never grazes a neighbour.
       box.expandByScalar(-0.1);
@@ -172,8 +212,9 @@ export function islesGhosts(
   });
   const ray = { origin: from, direction: new Vector3() } as Ray;
   const covering: { key: string; near: number }[] = [];
-  for (const [key, building] of buildings) {
+  for (const [key, walls] of buildings) {
     if (owns.has(key)) continue;
+    const building = drawnBox(walls);
     let near = Number.POSITIVE_INFINITY;
     for (const sight of sights) {
       ray.direction = sight.direction;
@@ -199,9 +240,10 @@ export function islesBehind(
   key: string,
   point: { x: number; y: number; z: number },
 ) {
-  const box = buildings.get(key);
-  if (!box) return false;
-  const to = new Vector3(point.x, point.y, point.z);
+  const walls = buildings.get(key);
+  if (!walls) return false;
+  const box = drawnBox(walls);
+  const to = drawnPoint(point);
   if (box.containsPoint(to)) return false;
   const from = islesEye(pose);
   const direction = to.clone().sub(from);

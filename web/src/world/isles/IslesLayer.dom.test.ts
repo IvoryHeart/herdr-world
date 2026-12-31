@@ -36,6 +36,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   for (const [key, value] of Object.entries({
     matchMedia: browser.matchMedia.bind(browser),
     HTMLButtonElement: browser.HTMLButtonElement,
+    MutationObserver: browser.MutationObserver,
     KeyboardEvent: browser.KeyboardEvent,
     MouseEvent: browser.MouseEvent,
     PointerEvent: browser.PointerEvent ?? browser.MouseEvent,
@@ -78,6 +79,13 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const { worldSourcesStore } = await import("../worldSources");
   const { worldFinder } = await import("../worldFinder");
   const { openPlace } = await import("../spatial/openPlace");
+  const { spatialRef, spatialSelection } = await import(
+    "../spatial/play/selection"
+  );
+  const { needsYouState } = await import("../needsYou");
+  const { publishNeedsYouForFixture } = await import("../useWorldNeedsYou");
+  const { publishedNeedsYou } = await import("../testing/needsYouFixture");
+  const { townLeaf } = await import("../spatial/peek/townChat");
   const { ISLES_TOWN_HALL } = await import("../spatial/islands");
   const { WORLD_BIN_OPEN_EVENT } = await import("../bin/worldBinEvents");
   const { worldBinStore } = await import("../bin/useWorldBin");
@@ -91,8 +99,12 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const { sceneOf } = await import("../testing/isles-scale/islesSceneFixture");
   const { createTownLookResolver } = await import("../spatial/look");
   const { IslesLayer } = await import("./IslesLayer");
+  // Loaded with the view; here it is ready before the first test.
+  await import("../spatial/play/SpatialPlay");
   const { Ray, Vector3 } = await import("three");
   type IslesStageHandle = import("./islesStage").IslesStageHandle;
+  type IslesHandMove = import("./islesGesture").IslesHandMove;
+  type IslesSigns = import("./islesStageSigns").IslesSigns;
   type IslesRect = import("./islesPlaceController").IslesRect;
   type WorldRuntimeState = import("../runtimeStore").WorldRuntimeState;
   type Props = Parameters<typeof IslesLayer>[0];
@@ -131,6 +143,28 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         hovers.add(listener);
         return () => hovers.delete(listener);
       },
+      /** What the hands are told, as the canvas would. */
+      hands: new Set<(move: IslesHandMove) => void>(),
+      grab: null as null | ((at: { x: number; y: number }) => unknown),
+      onHands(
+        listener: (move: IslesHandMove) => void,
+        grab: (at: { x: number; y: number }) => unknown,
+      ) {
+        this.hands.add(listener);
+        this.grab = grab;
+        return () => this.hands.delete(listener);
+      },
+      selecting: false,
+      setSelecting(on: boolean) {
+        this.selecting = on;
+      },
+      cancelHands() {},
+      takePointer() {},
+      /** The names, lights, rings and answers last given. */
+      signs: {} as Partial<IslesSigns>,
+      setSigns(signs: Partial<IslesSigns>) {
+        Object.assign(this.signs, signs);
+      },
       // Straight down from far above the stage's corner: it lands on nothing.
       ray: new Ray(new Vector3(-9999, 500, -9999), new Vector3(0, -1, 0)),
       rayAt() {
@@ -150,6 +184,11 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       mark: null as unknown,
       setHoverMark(shape: unknown) {
         this.mark = shape;
+      },
+      /** The selected figure's ring, null for none. */
+      ring: null as unknown,
+      setSelectMark(shape: unknown) {
+        this.ring = shape;
       },
       focusHouse(x: number, z: number) {
         flights.push(`house ${Math.round(x)},${Math.round(z)}`);
@@ -181,15 +220,39 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       setDelivery() {},
       truckAt: () => null,
       setBus() {},
+      /** The place opened upward, null with none. */
+      upward: null as string | null,
       setPlace(drawing: { key: string } | null) {
-        flights.push(`place ${drawing?.key ?? "none"}`);
+        const key = drawing?.key ?? null;
+        if (key !== this.upward) flights.push(`place ${key ?? "none"}`);
+        this.upward = key;
       },
       movePlace() {},
+      /** The room or campus opening, and the ground last framed of it. */
+      campus: "",
+      ground: "",
+      setCampuses(drawings: readonly { opening: { key: string } }[]) {
+        this.campus = drawings.at(-1)?.opening.key ?? "";
+      },
+      makeRoom() {},
+      settleGround(ground: { x: number; z: number; w: number; d: number }) {
+        const { x, z, w, d } = ground;
+        const framed = JSON.stringify([this.campus, ground]);
+        if (framed !== this.ground) flights.push(`campus ${this.campus}`);
+        this.ground = framed;
+        this.settlePlace({ x, y: 0, z, w, h: d });
+      },
+      /** Spots of the open room the camera was asked to show. */
+      seen: [] as string[],
+      seeOnGround({ x, z }: { x: number; z: number }) {
+        this.seen.push(`${x.toFixed(2)},${z.toFixed(2)}`);
+      },
       settlePlace(rect: IslesRect | null) {
+        if (!rect) this.ground = "";
         frame = rect;
         for (const listener of views) listener();
       },
-      project: () => ({ x: W / 2, y: H / 2, front: true }),
+      project: () => ({ x: W / 2, y: H / 2, front: true, metre: 40 }),
     };
     return {
       handle: handle as unknown as IslesStageHandle,
@@ -262,6 +325,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   ) {
     const { office, layout, scene, world } = shown;
     openPlace.set(null);
+    spatialSelection.set([]);
     commands.length = 0;
     const host = document.createElement("div");
     document.body.append(host);
@@ -455,7 +519,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     let source = new browser.DOMRect(572, 146, 126, 20);
     view.stage.raw.open = true;
     view.stage.raw.distance = 10;
-    view.stage.raw.project = () => ({ x: 613, y: 134, front: true });
+    view.stage.raw.project = () => ({ x: 613, y: 134, front: true, metre: 40 });
     await act(async () => view.stage.drawn());
     const originalRect = HTMLElement.prototype.getBoundingClientRect;
     const measured = spyOn(
@@ -589,9 +653,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await settle();
     // Roofs on: the house is what shows, and it is what opens.
     expect(peek()).toBeNull();
-    expect(view.stage.flights.at(-1)).toBe(
-      `house ${Math.round(island.x + plot.x)},${Math.round(island.z + plot.z)}`,
-    );
+    expect(view.stage.flights.at(-1)).toBe(`campus ${first.roomKey}`);
     view.stage.raw.open = true;
     await view.held(() => view.stage.hover({ x: 4, y: 4 }));
     // Its peek, after the hover's moment, as Town's.
@@ -616,7 +678,13 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(
       document.querySelector<HTMLElement>('.isles-label[data-hover="true"]'),
     ).not.toBeNull();
-    // A press opens its chat, as Town's does.
+    // A press selects it, a ring round its figure; the next opens its chat.
+    await act(async () => view.stage.tap(4, 4));
+    await settle();
+    expect(opened).toEqual([]);
+    expect(spatialSelection.get().map(({ key }) => key)).toEqual([first.key]);
+    expect(view.stage.raw.ring).toEqual(mark);
+    expect(peek()).toBeNull();
     await act(async () => view.stage.tap(4, 4));
     await settle();
     expect(opened).toEqual([`${first.nodeId} history`]);
@@ -659,11 +727,12 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(view.stage.flights).toContain("place apartments");
     view.stage.flights.length = 0;
     // A desk in a house standing open beside it: its peek on hover, its
-    // chat on a press, and the place stays open behind them.
+    // chat on a second press, and the place stays open behind them.
     view.stage.raw.open = true;
     view.stage.raw.ray = onChair;
     await view.held(() => view.stage.hover({ x: 4, y: 4 }));
     expect(peek()?.dataset.agentKey).toBe(first.key);
+    await act(async () => view.stage.tap(4, 4));
     await act(async () => view.stage.tap(4, 4));
     await settle();
     expect(opened).toEqual([`${first.nodeId} history`]);
@@ -676,14 +745,15 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await act(async () => view.stage.tap(4, 4));
     await settle();
     const closed = view.stage.flights.indexOf("place none");
-    const house = view.stage.flights.indexOf(
-      `house ${Math.round(island.x + plot.x)},${Math.round(island.z + plot.z)}`,
-    );
+    const house = view.stage.flights.indexOf(`campus ${first.roomKey}`);
     expect(closed).toBeGreaterThanOrEqual(0);
     expect(house).toBeGreaterThan(closed);
     // One Escape goes back out of the building, not into the place.
     view.stage.flights.length = 0;
     await view.key(document.body, "Escape");
+    expect(openPlace.get()).toBeNull();
+    expect(view.stage.placed()).toBeNull();
+    expect(spatialSelection.get()).toEqual([]);
     expect(view.stage.flights).not.toContain("place apartments");
     // Control: a press on nothing while the place is open leaves it open.
     await apartments();
@@ -777,7 +847,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
-  test("a room the keyboard or a search reached hides the labels behind it, its houses open or not", async () => {
+  test("a building the keyboard or a search reached hides the labels of the rooms behind it, the houses open or not", async () => {
     // Port review 48: a search framed a tower from further than the houses
     // open, and the plates of the rooms behind it stood on its facade.
     const { islesBuildings, islesBehind } = await import("./islesSight");
@@ -795,17 +865,24 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     ]);
     const view = await mount(towered);
     const island = view.layout.islands[0]!;
-    const tower = island.plots.find((plot) => plot.kind === "tower")!;
+    // Rooms stand one storey high, below each other's plates: a civic
+    // building is what is tall enough to hide one.
+    const civic = island.plots.filter(
+      (plot) => plot.kind === "civic" && plot.key !== "town-centre",
+    );
     const buildings = islesBuildings(view.layout);
-    // A low look at the tower with a room's house straight behind it.
+    // A low look at it with a room's house straight behind it.
     let behindKey = "";
+    let front = "";
     let pose = null as null | Record<string, number>;
-    for (const plot of island.plots)
+    for (const [tall, plot] of civic.flatMap((one) =>
+      island.plots.map((plot) => [one, plot] as const),
+    ))
       for (let turn = 0; turn < 126 && !pose; turn++) {
-        if (plot.kind !== "house" || plot.key === tower.key) break;
+        if (plot.kind !== "house") break;
         const at = {
-          x: island.x + tower.x,
-          z: island.z + tower.z,
+          x: island.x + tall.x,
+          z: island.z + tall.z,
           distance: 40,
           azimuth: turn / 20,
           elevation: 0.25,
@@ -815,9 +892,10 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
           y: ISLES_FLOOR + HOUSE_HEIGHT + 1.3,
           z: island.z + plot.z,
         };
-        if (islesBehind(buildings, at, tower.key, plate)) {
+        if (islesBehind(buildings, at, tall.key, plate)) {
           pose = at;
           behindKey = plot.key;
+          front = tall.key;
         }
       }
     expect(pose).not.toBeNull();
@@ -847,7 +925,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.hoverOver(plate());
     expect(plate().hidden).toBe(false);
     await act(async () =>
-      view.entry(`house:${tower.key}`)!.focus({ preventScroll: true }),
+      view.entry(`place:${front}`)!.focus({ preventScroll: true }),
     );
     await act(async () => view.stage.drawn());
     await settle();
@@ -900,7 +978,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     }
   });
 
-  test("a room pressed, on a phone or a desktop, is zoomed into and opens no Inspector, pressed again neither (owner try 6, item 2)", async () => {
+  test("a room pressed, on a phone or a desktop, opens on its floor and opens no Inspector, pressed again neither (owner try 6, item 2)", async () => {
     const { updateLayoutPreferences } = await import("../../layoutPreferences");
     const room = office.rooms[0]!;
     for (const mode of ["mobile", "desktop"] as const) {
@@ -911,7 +989,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       } as Partial<Props>);
       try {
         await view.press(view.entry(`house:${room.key}`));
-        expect(view.stage.flights.at(-1)).toStartWith("house ");
+        expect(view.stage.flights.at(-1)).toBe(`campus ${room.key}`);
         await view.press(view.entry(`house:${room.key}`));
         expect({ mode, selected }).toEqual({ mode, selected: [] });
       } finally {
@@ -966,14 +1044,14 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     }
   });
 
-  test("Escape goes back one level each time: the peek, then the building, then where the camera stood; Escape typed in a field stays there (owner try 5)", async () => {
+  test("Escape goes back one level each time: the peek, the selection, then the building, then where the camera stood; Escape typed in a field stays there (owner try 5)", async () => {
     const view = await mount();
     const peek = () => document.querySelector<HTMLElement>(".town-peek");
     view.stage.flights.length = 0;
     // In: the agent's building, then the agent's peek on it.
     await view.press(view.entry(`house:${first.roomKey}`));
     const house = view.stage.flights.at(-1)!;
-    expect(house).toStartWith("house ");
+    expect(house).toBe(`campus ${first.roomKey}`);
     await view.hoverPeek(`agent:${first.key}`);
     expect(peek()?.dataset.agentKey).toBe(first.key);
     // Open chat first on the bottom row, the card's main way on (owner try
@@ -999,9 +1077,15 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.key(field, "Escape");
     field.remove();
     expect(view.stage.flights.at(-1)).toBe(house);
+    // An agent in it selected: Escape lets go of it, and the camera stays.
+    await view.press(view.entry(`agent:${first.key}`));
+    await view.key(document.body, "Escape");
+    expect(spatialSelection.get()).toEqual([]);
+    expect(view.stage.flights.at(-1)).toBe(house);
     // Then out of the building, back where the camera stood before it.
     await view.key(document.body, "Escape");
-    expect(view.stage.flights.at(-1)).toBe("back to start");
+    expect(openPlace.get()).toBeNull();
+    expect(view.stage.placed()).toBeNull();
     // Nothing left to go back to: Escape moves nothing.
     const flown = view.stage.flights.length;
     await view.key(document.body, "Escape");
@@ -1009,7 +1093,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
-  test("a building press opens no window, so one Escape goes back out of the building, closing nothing (owner try 6, item 2; owner try 5, X14)", async () => {
+  test("a building press opens no window, so one Escape goes back out of the building it opened and selected, closing nothing (owner try 6, item 2; owner try 5, X14)", async () => {
     const room = first.roomKey;
     const closed: string[] = [];
     const view = await mount(fixture, {
@@ -1021,16 +1105,45 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       view.stage.flights.length = 0;
       await view.press(view.entry(`house:${room}`));
       const house = view.stage.flights.at(-1)!;
-      expect(house).toStartWith("house ");
+      expect(house).toBe(`campus ${first.roomKey}`);
       // Escape in a field stays there.
       const field = document.createElement("input");
       document.body.append(field);
       await view.key(field, "Escape");
       field.remove();
       expect(view.stage.flights.at(-1)).toBe(house);
-      // The first Escape: out of the building.
+      expect(openPlace.get()?.key).toBe(room);
+      expect(spatialSelection.get().map(({ key }) => key)).toEqual([room]);
+      // The building itself is selected: out of it and let go of in one.
       await view.key(document.body, "Escape");
-      expect(view.stage.flights.at(-1)).toBe("back to start");
+      expect(openPlace.get()).toBeNull();
+      expect(view.stage.placed()).toBeNull();
+      expect(spatialSelection.get()).toEqual([]);
+      // Its name on the map goes with it, as before it was pressed.
+      expect(view.host.querySelector(".isles-label[data-focused]")).toBeNull();
+      // With an agent in it selected, Escape lets go of that first.
+      await view.press(view.entry(`house:${room}`));
+      await view.press(view.entry(`agent:${first.key}`));
+      await view.key(document.body, "Escape");
+      expect(spatialSelection.get()).toEqual([]);
+      expect(openPlace.get()?.key).toBe(room);
+      // So does a press on the building's own floor.
+      const plot = view.layout.islands
+        .flatMap((one) =>
+          one.plots.map((at) => ({ ...at, x: one.x + at.x, z: one.z + at.z })),
+        )
+        .find((at) => at.key === room)!;
+      await view.press(view.entry(`agent:${first.key}`));
+      expect(spatialSelection.get()).toHaveLength(1);
+      view.stage.raw.ray = new Ray(
+        new Vector3(plot.x, 40, plot.z),
+        new Vector3(0, -1, 0),
+      );
+      await act(async () => view.stage.tap(4, 4));
+      expect(spatialSelection.get()).toEqual([]);
+      expect(openPlace.get()?.key).toBe(room);
+      await view.key(document.body, "Escape");
+      expect(openPlace.get()).toBeNull();
       expect(closed).toEqual([]);
     } finally {
       await view.unmount();
@@ -1045,17 +1158,15 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       view.stage.flights.length = 0;
       await view.press(view.entry(`house:${a}`));
       await view.press(view.entry(`house:${b}`));
-      const second = view.stage.flights.at(-1)!;
-      expect(
-        view.stage.flights.filter((f) => f.startsWith("house ")),
-      ).toHaveLength(2);
+      expect(view.stage.flights).toEqual([`campus ${a}`, `campus ${b}`]);
       await view.key(document.body, "Escape");
-      expect(view.stage.flights.at(-1)).toBe("back to start");
+      expect(openPlace.get()).toBeNull();
+      expect(view.stage.placed()).toBeNull();
+      expect(spatialSelection.get()).toEqual([]);
       // Nothing left to go back to: the next Escape moves nothing.
       const flown = view.stage.flights.length;
       await view.key(document.body, "Escape");
       expect(view.stage.flights.length).toBe(flown);
-      expect(second).toStartWith("house ");
     } finally {
       await view.unmount();
     }
@@ -1074,6 +1185,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       },
     } as Partial<Props>);
     await view.press(view.entry(`agent:${first.key}`));
+    expect(opened).toEqual([]);
+    await view.press(view.entry(`agent:${first.key}`));
     expect(opened).toEqual([`${first.nodeId} history`]);
     await view.update({ floatingTerminals: [{ nodeId: first.nodeId }] });
     await view.key(document.body, "Escape");
@@ -1085,7 +1198,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
-  test("a building pressed by its label on the map (a mouse press focuses the label before its click) is zoomed into, one level: Escape goes back out of it (port-64, X14; owner try 6, item 2)", async () => {
+  test("a building pressed by its label on the map (a mouse press focuses the label before its click) opens, one level: Escape goes back out of it (port-64, X14; owner try 6, item 2)", async () => {
     const room = office.rooms.find((one) => one.key === first.roomKey)!;
     const view = await mount(fixture, {
       onSelect: () => undefined,
@@ -1099,15 +1212,17 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       await view.hoverOver(label);
       await act(async () => label.focus());
       await view.press(label);
-      expect(view.stage.flights.at(-1)).toStartWith("house ");
+      expect(view.stage.flights.at(-1)).toBe(`campus ${room.key}`);
       await view.key(document.body, "Escape");
-      expect(view.stage.flights.at(-1)).toBe("back to start");
+      expect(openPlace.get()).toBeNull();
+      expect(view.stage.placed()).toBeNull();
+      expect(spatialSelection.get()).toEqual([]);
     } finally {
       await view.unmount();
     }
   });
 
-  test("after a close the camera keeps to its building: a tower that shrank is framed again, a room closed gives way to its island; a camera the user moved stays (owner try 5)", async () => {
+  test("after a close the camera keeps to its building: an open office that shrank is framed again, one whose room closed gives way to the town (owner try 5)", async () => {
     const rooms = (tower: number, last: boolean) =>
       sceneOf([
         {
@@ -1129,30 +1244,24 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       island.plots.some((one) => one.key === plot(key) && one.kind === "tower"),
     )!;
     view.stage.flights.length = 0;
-    // Close up on the tower, its roofs lifted.
+    // The office open on its floor.
     await view.press(view.entry(tower));
-    view.stage.raw.open = true;
     expect(view.stage.flights).toHaveLength(1);
     // Half its tabs close: it is framed again where it stands now.
     await view.show(rooms(8, true));
     expect(view.stage.flights).toHaveLength(2);
-    expect(view.stage.flights[1]).toStartWith("house ");
+    expect(view.stage.flights[1]).toBe(`campus ${plot(tower)}`);
     // Nothing changed: the camera stays.
     await view.show(rooms(8, true));
     expect(view.stage.flights).toHaveLength(2);
-    // The user moves the camera; a change then leaves it alone.
-    view.stage.flights.push("moved by the user");
-    await view.show(rooms(4, true));
-    expect(view.stage.flights).toHaveLength(3);
-
-    // Close up on the last room, then the room closes: its island.
+    // Into the last room, then the room closes: back to the town.
     const last = houses.find((key) => key.includes("local-room-3"))!;
     await view.press(view.entry(last));
-    const flown = view.stage.flights.length;
-    await view.show(rooms(4, false));
+    expect(openPlace.get()?.key).toBe(plot(last));
+    await view.show(rooms(8, false));
     expect(view.entry(last)).toBeNull();
-    expect(view.stage.flights.slice(flown)).toEqual([`island ${island.key}`]);
-    view.stage.raw.open = false;
+    expect(openPlace.get()).toBeNull();
+    expect(view.stage.placed()).toBeNull();
     await view.unmount();
   });
 
@@ -1295,17 +1404,18 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
 
   test("with a place open, a search result steps out of the place before the camera flies", async () => {
     const view = await mount();
+    const island = view.layout.islands[0]!;
     const result = {
-      kind: "agent",
-      id: first.key,
-      nodeId: first.nodeId,
-      label: first.displayLabel,
+      kind: "island",
+      id: island.key,
+      nodeId: island.key,
+      label: island.label,
     } as never;
     // Control: with no place open the result flies, and nothing closes.
     view.stage.flights.length = 0;
     await act(async () => worldFinder.choose("world", "a", result));
     await settle();
-    expect(view.stage.flights.some((f) => f.startsWith("focus"))).toBe(true);
+    expect(view.stage.flights.some((f) => f.startsWith("island"))).toBe(true);
     expect(view.stage.flights).not.toContain("place none");
     worldFinder.end("world");
     await view.press(
@@ -1318,10 +1428,167 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await act(async () => worldFinder.choose("world", "b", result));
     await settle();
     const closed = view.stage.flights.indexOf("place none");
-    const flown = view.stage.flights.findIndex((f) => f.startsWith("focus"));
+    const flown = view.stage.flights.findIndex((f) => f.startsWith("island"));
     expect(closed).toBeGreaterThanOrEqual(0);
     expect(flown).toBeGreaterThan(closed);
     worldFinder.end("world");
+    await view.unmount();
+  });
+
+  test("search and the list bring an agent in its room into view: a closed room opens for it, the room it sits in stays open and framed", async () => {
+    const view = await mount();
+    const flights = view.stage.flights;
+    const [, second] = agents.filter(
+      (agent) => agent.roomKey === first.roomKey,
+    );
+    const other = agents.find((agent) => agent.roomKey !== first.roomKey)!;
+    const find = async (query: string, agent: typeof first) => {
+      flights.length = 0;
+      view.stage.raw.seen.length = 0;
+      await act(async () =>
+        worldFinder.choose("world", query, {
+          kind: "agent",
+          id: agent.key,
+          nodeId: agent.nodeId,
+          label: agent.displayLabel,
+        } as never),
+      );
+      await settle();
+      worldFinder.end("world");
+    };
+    const list = async (agent: typeof first) => {
+      flights.length = 0;
+      view.stage.raw.seen.length = 0;
+      await act(async () =>
+        view.entry(`agent:${agent.key}`)!.focus({ preventScroll: true }),
+      );
+      await settle();
+    };
+    const current = (agent: typeof first) =>
+      view.entry(`agent:${agent.key}`)?.getAttribute("aria-current");
+    // From the town, its room opens instead of a flight over its roof.
+    await find("a", first);
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    expect(flights).toEqual([`campus ${first.roomKey}`]);
+    expect(current(first)).toBe("true");
+    // The camera is asked to show it: an office can be wider than a phone.
+    expect(view.stage.raw.seen).toHaveLength(1);
+    const [seat] = view.stage.raw.seen;
+    // Another agent there, searched or stepped to: the room stays, and the
+    // camera is asked for that desk (islesStageCamera.test.ts: it stays when
+    // the desk is in sight).
+    await find("b", second!);
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    expect(flights).toEqual([]);
+    expect(current(second!)).toBe("true");
+    expect(view.stage.raw.seen).toHaveLength(1);
+    expect(view.stage.raw.seen[0]).not.toBe(seat);
+    await list(first);
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    expect(flights).toEqual([]);
+    expect(current(first)).toBe("true");
+    expect(view.stage.raw.seen).toEqual([seat!]);
+    // One in the next room, from the list: that room opens instead.
+    await list(other);
+    expect(openPlace.get()?.key).toBe(other.roomKey);
+    expect(flights).toEqual([`campus ${other.roomKey}`]);
+    // Its neighbour waits outside, not at its desk: the room closes and the
+    // camera goes to where it stands.
+    const waiting = agents.find((agent) => agent.semanticStatus === "blocked")!;
+    expect(waiting.roomKey).toBe(other.roomKey);
+    await list(waiting);
+    expect(openPlace.get()).toBeNull();
+    expect(flights.some((one) => one.startsWith("focus"))).toBe(true);
+    await list(other);
+    expect(openPlace.get()?.key).toBe(other.roomKey);
+    // Stepped to a house, the room closes and the keyboard keeps its place;
+    // so it does when Escape closes a room from another entry than opened it.
+    const resting = view.entry(`house:${first.roomKey}`)!;
+    await act(async () => resting.focus({ preventScroll: true }));
+    await settle();
+    expect(openPlace.get()).toBeNull();
+    expect(document.activeElement).toBe(resting);
+    await list(first);
+    await list(second!);
+    await view.key(view.entry(`agent:${second!.key}`)!, "Escape");
+    expect(openPlace.get()).toBeNull();
+    expect(document.activeElement).toBe(view.entry(`agent:${second!.key}`));
+    // Opened from the list, a building gives the keyboard back to its entry
+    // as it closes, and the camera goes back, not to the entry.
+    const university = view.entry("place:university")!;
+    await act(async () => university.focus({ preventScroll: true }));
+    await view.press(university);
+    expect(openPlace.get()?.key).toBe("university");
+    await act(async () => university.blur());
+    flights.length = 0;
+    await view.key(document.body, "Escape");
+    expect(openPlace.get()).toBeNull();
+    expect(document.activeElement).toBe(university);
+    expect(flights.filter((one) => one.startsWith("focus"))).toEqual([]);
+    // With a building open, that closes and the room opens.
+    await view.press(view.entry("place:university"));
+    expect(openPlace.get()?.key).toBe("university");
+    await find("c", first);
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    await view.key(document.body, "Escape");
+    await view.unmount();
+  });
+
+  test("N on the page as it loads goes to the agent that needs you; with the University open it leaves it first, then goes", async () => {
+    const waiting = agents.find((agent) => agent.semanticStatus === "blocked")!;
+    const leaf = townLeaf(fixture.world, waiting.nodeId)!;
+    publishNeedsYouForFixture(publishedNeedsYou({ blocked: [leaf] }));
+    const view = await mount();
+    const spot = view.stage.flights;
+    spot.length = 0;
+    (document.activeElement as HTMLElement | null)?.blur();
+    await view.key(document.body, "n", { code: "KeyN" });
+    expect(spatialSelection.get().map(({ key }) => key)).toEqual([waiting.key]);
+    expect(needsYouState().open).toBe(false);
+    const flight = spot.find((one) => one.startsWith("focus"))!;
+    expect(flight).toBeDefined();
+    expect(
+      view.entry(`agent:${waiting.key}`)?.getAttribute("aria-current"),
+    ).toBe("true");
+    await view.press(view.entry("place:university"));
+    expect(openPlace.get()).not.toBeNull();
+    spot.length = 0;
+    await view.key(document.body, "n", { code: "KeyN" });
+    expect(openPlace.get()).toBeNull();
+    expect(view.stage.placed()).toBeNull();
+    // The camera goes to the agent last, after the place let it go.
+    expect(spot.filter((one) => /^(focus|back)/.test(one))).toEqual([flight]);
+    expect(spot.at(-1)).toBe(flight);
+    expect(spatialSelection.get().map(({ key }) => key)).toEqual([waiting.key]);
+    publishNeedsYouForFixture(null);
+    await view.unmount();
+  });
+
+  test("a press selects what it lands on, held with its connection and generation; a press on nothing selects nothing", async () => {
+    const view = await mount();
+    await view.press(view.entry(`house:${first.roomKey}`));
+    expect(spatialSelection.get()).toEqual([
+      spatialRef(office, "room", first.roomKey)!,
+    ]);
+    await view.press(view.entry(`agent:${first.key}`));
+    expect(spatialSelection.get()).toEqual([
+      {
+        kind: "agent",
+        key: first.key,
+        connectionId: first.currentPaneRef.connectionId,
+        generation: first.currentPaneRef.generation,
+      },
+    ]);
+    // Open ground lets go of it, and the room stays open.
+    await act(async () => view.stage.tap(1, 1));
+    expect(spatialSelection.get()).toEqual([]);
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    await view.key(document.body, "Escape");
+    expect(openPlace.get()).toBeNull();
+    await view.press(view.entry(`agent:${first.key}`));
+    expect(spatialSelection.get()).toHaveLength(1);
+    await act(async () => view.stage.tap(1, 1));
+    expect(spatialSelection.get()).toEqual([]);
     await view.unmount();
   });
 
@@ -1353,7 +1620,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
     const again = await mount();
     await again.press(again.entry("place:university"));
-    expect(again.stage.flights).toContain("place university");
+    expect(again.stage.flights).toContain("campus university");
     expect(document.querySelector(".isles-card-note")).toBeNull();
     await again.unmount();
   });
@@ -1740,6 +2007,253 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       '[data-place-window="integrations"]',
     );
     expect(window?.getAttribute("aria-label")).toBe("Integrations");
+    await view.unmount();
+  });
+
+  /* ---------- Hands and signs ---------- */
+  const refs = (list: readonly { key: string }[]) =>
+    list.map(({ key }) => spatialRef(fixture.office, "agent", key)!);
+  const chosen = () => spatialSelection.get().map(({ key }) => key);
+
+  test("selected agents wear a ring; Escape lets go of them; rooms carry their names and the lights of those that need you", async () => {
+    const view = await mount();
+    const { signs } = view.stage.raw;
+    expect(signs.names!.length).toBe(fixture.office.rooms.length);
+    expect(signs.lights!.flatMap((light) => light.agents).sort()).toEqual(
+      fixture.scene.agents
+        .filter(
+          ({ mark, grey }) => !grey && (mark === "blocked" || mark === "ask"),
+        )
+        .map(({ key }) => key)
+        .sort(),
+    );
+    await act(async () => spatialSelection.set(refs(agents.slice(0, 2))));
+    // The last one's ring is the one its card tells of; the others' are signs.
+    expect(signs.selected).toHaveLength(1);
+    expect(view.stage.raw.ring).not.toBeNull();
+    expect(view.stage.raw.ring).not.toEqual(signs.selected![0]);
+    expect(view.host.querySelector(".play-card b")?.textContent).toBe(
+      agents[1]!.displayLabel,
+    );
+    expect(view.host.querySelector(".isles-select-bar")?.textContent).toContain(
+      "2 agents selected",
+    );
+    await view.key(document.body, "Escape");
+    expect(chosen()).toEqual([]);
+    expect(signs.selected).toEqual([]);
+    expect(view.stage.raw.ring).toBeNull();
+    expect(view.host.querySelector(".isles-select-bar")).toBeNull();
+    await view.unmount();
+  });
+
+  test("a press on one of several selected agents selects it alone; the next opens its chat", async () => {
+    const opened: string[] = [];
+    const view = await mount(fixture, {
+      onOpenInspectorView: (id: string, tab: string) =>
+        void opened.push(`${id} ${tab}`),
+    } as Partial<Props>);
+    const [one, two] = agents;
+    await act(async () => spatialSelection.set(refs([one!, two!])));
+    await view.press(view.entry(`agent:${two!.key}`));
+    expect({ opened, chosen: chosen() }).toEqual({
+      opened: [],
+      chosen: [two!.key],
+    });
+    await view.press(view.entry(`agent:${two!.key}`));
+    expect(opened).toEqual([`${two!.nodeId} history`]);
+    await act(async () => spatialSelection.set([]));
+    await view.unmount();
+  });
+
+  test("Escape typed in a terminal is the terminal's, with agents selected, while Select is on and while an order waits", async () => {
+    const { updateLayoutPreferences } = await import("../../layoutPreferences");
+    updateLayoutPreferences({ mode: "mobile" });
+    const terminal = document.createElement("div");
+    terminal.className = "xterm";
+    const input = document.createElement("textarea");
+    terminal.append(input);
+    document.body.append(terminal);
+    let reached = 0;
+    input.addEventListener("keydown", () => void (reached += 1));
+    try {
+      const view = await mount();
+      const button = (name: string) =>
+        [
+          ...view.host.querySelectorAll<HTMLButtonElement>(
+            ".isles-select-bar button, .isles-select-button",
+          ),
+        ].find((one) => (one.ariaLabel ?? one.textContent)?.includes(name))!;
+      await act(async () => spatialSelection.set(refs([first])));
+      await view.key(input, "Escape");
+      expect({ reached, chosen: chosen() }).toEqual({
+        reached: 1,
+        chosen: [first.key],
+      });
+      await view.press(button("Move or message"));
+      await view.key(input, "Escape");
+      expect(reached).toBe(2);
+      expect(button("Cancel")).toBeDefined();
+      await view.press(button("Cancel"));
+      await act(async () => spatialSelection.set([]));
+      await view.press(button("Select"));
+      await view.key(input, "Escape");
+      expect(reached).toBe(3);
+      expect(view.stage.raw.selecting).toBe(true);
+      await view.unmount();
+    } finally {
+      terminal.remove();
+      updateLayoutPreferences({ mode: "auto" });
+    }
+  });
+
+  test("with Select on, a tap on an agent's name selects it once: the click that follows is that tap's, a key's is its own", async () => {
+    const { updateLayoutPreferences } = await import("../../layoutPreferences");
+    const { deskSpot } = await import("./islesPlaces");
+    updateLayoutPreferences({ mode: "mobile" });
+    try {
+      const view = await mount();
+      const { layout, stage } = view;
+      const island = layout.islands.find((one) =>
+        one.plots.some((plot) => plot.key === first.roomKey),
+      )!;
+      const plot = island.plots.find((one) => one.key === first.roomKey)!;
+      const room = office.rooms.find((one) => one.key === first.roomKey)!;
+      const index = room.desks.findIndex((desk) => desk.key === first.deskKey);
+      const seat = deskSpot(plot, index, room.desks.length).seat;
+      stage.raw.open = true;
+      stage.raw.ray = new Ray(
+        new Vector3(island.x + seat.x, 40, island.z + seat.z),
+        new Vector3(0, -1, 0),
+      );
+      await view.press(
+        view.host.querySelector<HTMLElement>(".isles-select-button"),
+      );
+      // This view's own: the page may still hold another's.
+      const name = [
+        ...view.host.querySelectorAll<HTMLElement>(".isles-label"),
+      ].find((one) => one.dataset.label === `agent:${first.key}`)!;
+      const click = (detail: number) =>
+        act(async () => {
+          name.dispatchEvent(
+            new window.MouseEvent("click", {
+              bubbles: true,
+              detail,
+            }) as unknown as Event,
+          );
+        });
+      // As a finger does it: down on the name, the map's tap, then the click.
+      const tap = async () => {
+        await act(async () => {
+          name.dispatchEvent(
+            new window.PointerEvent("pointerdown", {
+              bubbles: true,
+              pointerType: "touch",
+              button: 0,
+            }) as unknown as Event,
+          );
+        });
+        await act(async () => stage.tap(4, 4));
+        await click(1);
+      };
+      await tap();
+      expect(chosen()).toEqual([first.key]);
+      await tap();
+      expect(chosen()).toEqual([]);
+      await click(0);
+      expect(chosen()).toEqual([first.key]);
+      await act(async () => spatialSelection.set([]));
+      await view.unmount();
+    } finally {
+      updateLayoutPreferences({ mode: "auto" });
+    }
+  });
+
+  test("on a phone Select makes a press add or remove an agent; Move then waits for the place, and Cancel lets it be", async () => {
+    const { updateLayoutPreferences } = await import("../../layoutPreferences");
+    updateLayoutPreferences({ mode: "mobile" });
+    try {
+      const view = await mount();
+      const button = (name: string) =>
+        [
+          ...view.host.querySelectorAll<HTMLButtonElement>(
+            ".isles-select-bar button, .isles-select-button",
+          ),
+        ].find((one) => (one.ariaLabel ?? one.textContent)?.includes(name))!;
+      const [one, two] = agents;
+      await view.press(button("Select"));
+      expect(view.stage.raw.selecting).toBe(true);
+      await view.press(view.entry(`agent:${one!.key}`));
+      // The sheet makes way: the map under it is drawn and tapped on.
+      const sheet = () => view.host.querySelector(".play-card");
+      expect(sheet()?.hasAttribute("data-under")).toBe(true);
+      await view.press(view.entry(`agent:${two!.key}`));
+      expect(chosen()).toEqual([one!.key, two!.key]);
+      expect(document.querySelector(".town-peek")).toBeNull();
+      await view.press(view.entry(`agent:${two!.key}`));
+      expect(chosen()).toEqual([one!.key]);
+      await view.press(button("Move or message"));
+      // One finger moves the map again while the place is found.
+      expect(view.stage.raw.selecting).toBe(false);
+      const flown = view.stage.flights.length;
+      // Its own room can't take it: said, and still waiting.
+      await view.press(view.entry(`house:${one!.roomKey}`));
+      expect(view.stage.flights.length).toBe(flown);
+      expect(view.host.textContent).toContain("already");
+      expect(button("Cancel")).toBeDefined();
+      expect(sheet()?.hasAttribute("data-under")).toBe(true);
+      await view.press(button("Cancel"));
+      expect(sheet()?.hasAttribute("data-under")).toBe(false);
+      expect(button("Move or message")).toBeDefined();
+      expect(chosen()).toEqual([one!.key]);
+      await act(async () => spatialSelection.set([]));
+      await view.unmount();
+    } finally {
+      updateLayoutPreferences({ mode: "auto" });
+    }
+  });
+
+  test("with a building open, a press on open ground lets go of the selection and leaves it open", async () => {
+    const view = await mount();
+    await view.press(view.entry("place:university"));
+    const open = openPlace.get();
+    expect(open).not.toBeNull();
+    await act(async () => spatialSelection.set(refs([first])));
+    await act(async () => view.stage.tap(4, 4));
+    expect(chosen()).toEqual([]);
+    expect(openPlace.get()).toEqual(open);
+    await view.unmount();
+  });
+
+  test("with a room open on its floor the hands and the orders stay, and its own floor lets go of the selection", async () => {
+    const view = await mount();
+    await view.press(view.entry(`house:${first.roomKey}`));
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    await act(async () => spatialSelection.set(refs(agents.slice(0, 2))));
+    expect(view.host.querySelector(".isles-select-bar")).not.toBeNull();
+    await act(async () => view.stage.tap(4, 4));
+    expect(chosen()).toEqual([]);
+    expect(openPlace.get()?.key).toBe(first.roomKey);
+    await view.unmount();
+  });
+
+  test("a figure dragged by the stage's hands lights the rooms that take it, and Escape ends only the drag", async () => {
+    const view = await mount();
+    const { raw } = view.stage;
+    document.elementsFromPoint = (() => []) as never;
+    const hand = (move: IslesHandMove) =>
+      act(async () => raw.hands.forEach((listener) => listener(move)));
+    await act(async () => spatialSelection.set(refs([first])));
+    const at = { x: 10, y: 10 };
+    await hand({ type: "lift", key: `agent:${first.key}`, at, held: false });
+    expect(document.querySelector(".isles-bin-carry")).not.toBeNull();
+    expect(raw.signs.answers?.get(first.roomKey)).toBeString();
+    const flights = raw.hands.size && view.stage.flights.length;
+    await view.key(document.body, "Escape");
+    expect(document.querySelector(".isles-bin-carry")).toBeNull();
+    expect(raw.signs.answers).toBeNull();
+    expect(chosen()).toEqual([first.key]);
+    expect(view.stage.flights.length).toBe(flights);
+    await act(async () => spatialSelection.set([]));
     await view.unmount();
   });
 }

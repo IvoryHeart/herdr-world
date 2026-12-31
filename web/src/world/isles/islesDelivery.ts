@@ -12,6 +12,8 @@
  *   reduced motion trucks arrive and leave at once.
  * - A failing lighthouse flashes while ambient motion runs, and stays
  *   steady red under calm.
+ * - The robots (islesRobots.ts) are drawn with it: a checker stands beside
+ *   its truck, so it goes where the truck goes.
  */
 
 import {
@@ -35,6 +37,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ShipyardBeacon } from "../shipyard/shipyardModel";
 import { WAREHOUSE_BAY_COLORS } from "../places/warehouse/model";
 import type { ArchipelagoLayout } from "../spatial/islands";
+import { shownAt } from "../spatial/play/shownAt";
 import { gableGeo } from "./islesKit";
 import { part } from "./islesParts";
 import {
@@ -44,6 +47,7 @@ import {
   islesTruckRoute,
 } from "./islesHarbour";
 import { ISLES_PALETTE } from "./islesPalette";
+import { type IslesRobot, IslesRobots } from "./islesRobots";
 import { type IslesTruck, type IslesYard, ISLES_YARD_TOP } from "./islesYard";
 
 /** What the stage is given: the yard, the harbour and the layout they stand on. */
@@ -51,6 +55,8 @@ export type IslesDeliveryDrawing = {
   layout: ArchipelagoLayout;
   yard: IslesYard;
   harbour: IslesHarbour | null;
+  /** The checkers beside the trucks and the ticks' robots (useIslesRobots.ts). */
+  robots?: readonly IslesRobot[];
 };
 
 type Point = { x: number; z: number };
@@ -465,6 +471,25 @@ const merge = (parts: BufferGeometry[]) => {
   return geometry;
 };
 
+/** The yard and the harbour where they are drawn (spatial/play/shownAt.ts). */
+function shownStatic(drawing: IslesDeliveryDrawing): IslesDeliveryDrawing {
+  const { yard, harbour } = drawing;
+  return {
+    ...drawing,
+    yard: { ...yard, lanes: yard.lanes.map(shownAt) },
+    harbour: harbour && {
+      ...harbour,
+      root: shownAt(harbour.root),
+      end: shownAt(harbour.end),
+      piers: harbour.piers.map((pier) => ({
+        ...pier,
+        root: shownAt(pier.root),
+        head: shownAt(pier.head),
+      })),
+    },
+  };
+}
+
 /** A stable key for the static meshes: the yard's lanes and the harbour. */
 function staticKey(drawing: IslesDeliveryDrawing) {
   return JSON.stringify([
@@ -495,6 +520,7 @@ export class IslesDelivery {
     vertexColors: true,
     toneMapped: false,
   });
+  private readonly robots = new IslesRobots();
   private readonly truckMaterial = new MeshStandardMaterial({
     flatShading: true,
     roughness: 0.8,
@@ -532,6 +558,7 @@ export class IslesDelivery {
       this.flash,
       this.bodies,
       this.cabs,
+      this.robots.group,
     );
   }
 
@@ -567,6 +594,7 @@ export class IslesDelivery {
    */
   set(drawing: IslesDeliveryDrawing, now: number, calm: boolean) {
     this.drawing = drawing;
+    this.robots.set(drawing.robots ?? []);
     this.build();
     const shown = drawing.yard.trucks.filter((truck) => truck.slot !== null);
     const listed = new Set(drawing.yard.trucks.map((truck) => truck.key));
@@ -697,10 +725,11 @@ export class IslesDelivery {
       const face = state.move ? here.face : state.face;
       this.rotation.setFromAxisAngle(this.up, face);
       this.scale.setScalar(size);
+      const shown = shownAt(here.at);
       this.position.set(
-        here.at.x,
+        shown.x,
         this.groundAt(here.at) + (TRUCK.h / 2) * size,
-        here.at.z,
+        shown.z,
       );
       this.matrix.compose(this.position, this.rotation, this.scale);
       this.bodies.setMatrixAt(n, this.matrix);
@@ -723,7 +752,25 @@ export class IslesDelivery {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-    return moving;
+    return this.robots.frame(now, (key) => this.standing(key, now)) || moving;
+  }
+
+  /** Where a drawn truck stands, on its road; null while none is drawn. */
+  private standing(key: string, now: number) {
+    const state = this.trucksShown ? this.trucks.get(key) : undefined;
+    if (!state) return null;
+    const { at } = this.where(state, now);
+    return { ...at, y: this.groundAt(at) };
+  }
+
+  /** How many robots are drawn. */
+  get robotCount() {
+    return this.robots.count;
+  }
+
+  /** Where a robot stands, for its label and a press; null when not drawn. */
+  robotAt(key: string) {
+    return this.robots.at(key);
   }
 
   /** False while the Warehouse stands open: its yard's trucks would hide its floor. */
@@ -741,8 +788,8 @@ export class IslesDelivery {
 
   /** The quay, piers, lamps and yard lanes, built again when they change. */
   private build() {
-    const drawing = this.drawing;
-    if (!drawing) return;
+    if (!this.drawing) return;
+    const drawing = shownStatic(this.drawing);
     const key = JSON.stringify([staticKey(drawing), this.walked]);
     if (key === this.key) return;
     this.key = key;
@@ -795,6 +842,7 @@ export class IslesDelivery {
       mesh.geometry.dispose();
       mesh.dispose();
     }
+    this.robots.dispose();
     this.flashMaterial.dispose();
     this.truckMaterial.dispose();
   }

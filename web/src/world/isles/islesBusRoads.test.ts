@@ -43,11 +43,14 @@ describe("the bin bus's roads", () => {
               point.z - w.z1,
             ),
           );
-        for (const one of spots)
+        for (const one of spots) {
+          // Already further off one way alone: it can't be the nearest.
+          if (Math.abs(point.x - one.x) - one.half >= spot) continue;
           spot = Math.min(
             spot,
             Math.hypot(point.x - one.x, point.z - one.z) - one.half,
           );
+        }
       }
       expect(wall).toBeGreaterThan(BUS);
       expect(spot).toBeGreaterThan(BUS);
@@ -62,7 +65,8 @@ describe("the bin bus's roads", () => {
           // The road's nearest sampled point, one expect per spot.
           let near = Number.POSITIVE_INFINITY;
           for (const point of road)
-            near = Math.min(near, Math.hypot(point.x - at.x, point.z - at.z));
+            if (Math.abs(point.x - at.x) < near)
+              near = Math.min(near, Math.hypot(point.x - at.x, point.z - at.z));
           expect({
             stop: stop.key,
             slot,

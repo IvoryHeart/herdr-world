@@ -125,17 +125,34 @@ SHALL change the view.
 #### Scenario: Choose goes to the result in Town
 
 - **WHEN** the user in Town types part of an agent's name and chooses it
-- **THEN** Town moves its camera to the agent's table and marks it, the view stays Town,
-  no terminal opens, and the box stays open with its list of matches
-- **AND** choosing the same result again closes the box and opens its Inspector
+- **THEN** the box closes, the agent is selected with its card and the camera on it, the
+  view stays Town and nothing opens, so the card's keys work at once
+- **AND** the World view does the same
+
+#### Scenario: The camera follows the list
+
+- **WHEN** the user in Town or the World view moves through the results with the arrow keys
+- **THEN** the camera goes to the highlighted result once the highlight rests, and the
+  selection does not change; a pointer over the list moves nothing
+
+#### Scenario: Opened with nothing typed
+
+- **WHEN** the user opens the box
+- **THEN** it lists who needs the user, then the agents active last, then the actions of
+  what is selected on the map with their real keys, then its commands
+
+#### Scenario: A state is searched
+
+- **WHEN** the user types "idle"
+- **THEN** the idle agents come before any setting or command with that word
 
 #### Scenario: Choose goes to the result in Board
 
 - **WHEN** the user in Board types part of an agent's name and chooses it
 - **THEN** Board pans to the agent's card, unfolding its workspace if folded, and marks
   it, the view stays Board, no window opens, and the box stays open with its list
-- **AND** choosing the same result again closes the box and opens its Inspector, as in
-  Town; Desk and Code, which have no map, open it on the first choice
+- **AND** choosing the same result again closes the box and opens its Inspector;
+  Desk and Code, which have no map, open it on the first choice
 
 #### Scenario: Choose closes the list on a phone
 
@@ -180,7 +197,7 @@ SHALL change the view.
 
 #### Scenario: The view keeps a chosen search
 
-- **WHEN** the user in Town or Board types a search and chooses a result
+- **WHEN** the user in Board types a search and chooses a result
 - **THEN** the view lights its matches and its toolbar shows the search and its count
   until the user ends it, presses Escape in the view or changes view
 - **AND** closing the box without choosing ends the search

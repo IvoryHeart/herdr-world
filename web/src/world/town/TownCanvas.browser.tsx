@@ -11,6 +11,7 @@ import { checkSlowTownFlight } from "./townSlowFlight.browser";
 import { checkCoreDesks } from "./coreTownMoves.browser";
 import { prepareTownEdgeDrop } from "./townEdgeScroll.browser";
 import { checkTownEdgeArrows } from "./townEdgeArrows.browser";
+import { selectThenOpen } from "./townSelectThenOpen.browser";
 import { prepareTownRoomCard } from "./townRoomCard.browser";
 import { checkTownBuildingSigns } from "./townBuildingSigns.browser";
 import { checkTownContextLoss } from "./townContextLoss.browser";
@@ -1466,6 +1467,9 @@ async function run() {
   const inspected: [string, string][] = [];
   /** Windows opened without focusing their pane (the docked Town master). */
   const unfocusedOpens: string[] = [];
+  const opens = () => opened.length + inspected.length;
+  const pressTwice = (press: () => void) =>
+    selectThenOpen({ press, host, opens, check, waitFor });
   /**
    * While set, opened windows stay open as World's open windows, as the
    * shell keeps them, until `setWindows` closes them (night lights, #1521).
@@ -3058,12 +3062,13 @@ async function run() {
     );
   }
   if (controls || phase === "peeks") {
-    // Tapping an agent opens its one window, World's Inspector, on Chat; no
-    // peek card opens. The card is only a preview on hover.
+    // Tapping an agent selects it, and tapping it again opens its one
+    // window, World's Inspector, on Chat; no peek card opens. The peek is
+    // only a preview on hover.
     const entry = host.querySelector<HTMLButtonElement>(
       ".town-reception-entry",
     )!;
-    entry.click();
+    await pressTwice(() => entry.click());
     await waitFor(
       () => inspected.length === 1,
       "tapping an agent did not open its window",
@@ -3438,7 +3443,7 @@ async function run() {
       check(target !== null, "the idle agent's target went away");
       keepWindows = true;
       opened.length = 0;
-      target?.click();
+      await pressTwice(() => target?.click());
       await waitFor(
         () => opened.length === 1,
         "tapping an idle agent did not open its terminal",
@@ -3631,7 +3636,7 @@ async function run() {
     );
     check(waitingDesk !== undefined, "the waiting agent's desk has no target");
     inspected.length = 0;
-    waitingDesk?.click();
+    await pressTwice(() => waitingDesk?.click());
     await waitFor(
       () => inspected.length === 1 && inspected[0]![1] === "history",
       "tapping a desk did not open its waiting agent's window on Chat",
@@ -3679,20 +3684,19 @@ async function run() {
       .getAttribute("aria-label")!
       .split(", ");
     const reviewsBefore = deskReviews.length;
-    [
+    const finishedTable = [
       ...host.querySelectorAll<HTMLButtonElement>(
         '.world-semantic-target[data-kind="desk"]',
       ),
-    ]
-      .find((target) =>
-        target
-          .getAttribute("aria-label")
-          ?.toLowerCase()
-          .includes(
-            `${finishedDesk}, ${finishedRoom}, ${finishedHost},`.toLowerCase(),
-          ),
-      )
-      ?.click();
+    ].find((target) =>
+      target
+        .getAttribute("aria-label")
+        ?.toLowerCase()
+        .includes(
+          `${finishedDesk}, ${finishedRoom}, ${finishedHost},`.toLowerCase(),
+        ),
+    );
+    await pressTwice(() => finishedTable?.click());
     await waitFor(
       () => opened.length === 1,
       "Terminal mode did not open the terminal",

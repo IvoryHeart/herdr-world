@@ -84,7 +84,7 @@ bounds. Two browsers at one revision SHALL draw the same world.
 #### Scenario: A room crosses six tabs
 
 - **WHEN** a room grows from six tabs to seven
-- **THEN** its house becomes a tower block on the same plot and no other house moves
+- **THEN** its house becomes an office on the same plot, of one floor like every building, and no other house moves
 
 #### Scenario: Thirty-one groups
 
@@ -152,27 +152,30 @@ camera SHALL still visit grey islands.
 
 Each room SHALL be a house in its room colour with a desk and screen per
 terminal (pane) of each tab, in tab order and each tab's pane order. Pinned
-desks SHALL come first by rank. A room with more than six desks SHALL be a
-tower block, a Town row a floor from the top down, each tab one desk with
-its panes as monitors side by side. The World view SHALL never fold desks
-or terminals into "+N". Windows SHALL glow in the
-room's most urgent published state.
+desks SHALL come first by rank. A room with more than six desks SHALL be an
+office of one floor, with a chimney for each row of its desks up to four.
+Opened, a room SHALL show Town's own rows, the first at the back. The World view SHALL never fold desks or terminals into "+N".
+Windows SHALL glow in the room's most urgent published state.
 
-#### Scenario: A tower's floors are Town's rows
+#### Scenario: An opened office is Town's rows
 
 - **GIVEN** a room of more than six desks whose Town rows are four desks,
   then five
-- **WHEN** the World view draws it
-- **THEN** its top floor holds the first row's four desks left to right
-- **AND** the next floor holds the five-desk row, its desks sharing the
-  floor evenly
+- **WHEN** the user opens it in the World view
+- **THEN** its back row holds the first row's four desks left to right
+- **AND** the five-desk row stands in front of it, on the same floor
 
-#### Scenario: A tab of several panes in a tower
+#### Scenario: A closed office shows its size
 
-- **GIVEN** a tower whose first Town row is four tabs, one of them with
+- **WHEN** a closed office holds three of Town's rows
+- **THEN** it stands one floor high with three chimneys, and a room of ten rows shows four
+
+#### Scenario: A tab of several panes in an office
+
+- **GIVEN** an office whose first Town row is four tabs, one of them with
   three panes
-- **WHEN** the World view draws it
-- **THEN** its top floor holds the four tabs' desks
+- **WHEN** the user opens it
+- **THEN** its back row holds the four tabs' desks
 - **AND** the three-pane tab's desk carries three monitors side by side,
   each showing its own terminal's status
 
@@ -184,12 +187,12 @@ room's most urgent published state.
 #### Scenario: Every tab and every terminal
 
 - **WHEN** a room has 40 tabs and one of them has three panes
-- **THEN** the World view draws a desk for each of the 40 tabs on 10 floors, with its own screen for each of the 42 panes, and shows no "+N"
+- **THEN** the opened room has a desk for each of the 40 tabs on its one floor, with its own screen for each of the 42 panes, and shows no "+N"
 
 #### Scenario: Frame an island
 
 - **WHEN** the user frames an island
-- **THEN** its roofs lift and walls drop so desks show, and each room plate shows its name and a state dot per agent
+- **THEN** its houses' roofs lift and walls drop so desks show, its offices keep their roofs until opened, and each room plate shows its name and a state dot per agent
 
 ### Requirement: World view agents use World's destinations and marks
 
@@ -244,6 +247,72 @@ merged.
 
 - **WHEN** the GitHub source is off or signed out
 - **THEN** there are no trucks or piers, and the Warehouse stays closed and opens Integrations, looking different from an empty result
+
+### Requirement: World view robots stand for deterministic programs
+
+A robot SHALL stand only for a program that runs without a model, never for
+an agent, and SHALL look unlike one without a label: metal, on wheels, with a
+lamp. Robots SHALL NOT be counted as agents or be sent messages.
+
+#### Scenario: Robots among agents
+
+- **WHEN** a robot is shown on an island with agents
+- **THEN** it has its own shape, and the island's agent counts leave it out
+
+### Requirement: World view checkers show published check results
+
+Each truck in the Warehouse yard whose pull request has checks SHALL have a
+checker beside it, its lamp World's published check result (passed, failed or
+pending), or unknown under World's unknown mark. A checker SHALL NOT move
+unless its truck does.
+
+#### Scenario: Failing checks
+
+- **WHEN** World publishes a pull request's checks as failed
+- **THEN** the checker beside its truck has a red lamp, and pressing it opens the pull request's card
+
+#### Scenario: Pending checks
+
+- **WHEN** World publishes a pull request's checks as pending
+- **THEN** its checker's lamp is amber and it stands still
+
+#### Scenario: The open Warehouse
+
+- **WHEN** the Warehouse stands open in place and the user presses where a truck or its checker stood
+- **THEN** the press is the Warehouse's own and no card of theirs opens
+
+### Requirement: World view ticks bring their news once
+
+A declared tick's robot SHALL make one trip to its handler per finished run,
+and one for all runs that finish while it is out. Runs already known on first
+load, after a reconnect or on a stale host SHALL NOT be played. A tick SHALL
+show as late only when its published state says so. Until World publishes
+ticks, only the preview scene SHALL show one.
+
+#### Scenario: Quick runs
+
+- **WHEN** three runs of a tick finish while its robot is out
+- **THEN** its next trip brings the news of all three
+
+#### Scenario: Reload
+
+- **WHEN** the page is reloaded after a tick's run
+- **THEN** its robot is at home and makes no trip for that run
+
+#### Scenario: No handler
+
+- **WHEN** a run of a tick without a handler finishes
+- **THEN** its robot stays at home
+
+#### Scenario: Failed run
+
+- **WHEN** a tick's run fails
+- **THEN** its robot stops on its way with a red lamp until the next run
+
+#### Scenario: Calm robots
+
+- **WHEN** calm or reduced motion is on and a tick's run finishes
+- **THEN** the cup is at its handler's door at once and the robot does not move
 
 ### Requirement: World view Shipyard piers
 
@@ -390,9 +459,11 @@ rather than jump.
 
 A place SHALL open in place in the World view with the shared place model:
 the same contents, facts, actions, cards and wording as Town. The World view
-draws its own art. Pressing a place SHALL settle the camera in front of it,
-fade its shell to show level 1 without growing it, and dim the rest of the
-world.
+draws its own art. Pressing a place SHALL settle the camera in front of it
+and open it. A building that opens on one floor (a room, the University)
+follows *A building that opens makes the town make room*; any other place
+SHALL fade its shell to show level 1 without growing it and dim the rest of
+the world.
 
 #### Scenario: The world around an open place stays live
 
@@ -429,6 +500,114 @@ world.
 - **WHEN** the time of day is night and the user opens the Library
 - **THEN** the reading room's lights are on, its text passes the place's contrast check, and the rest of the world stays dimmed
 
+### Requirement: A building that opens makes the town make room
+
+A building on one floor SHALL open where it stands. What lies to each side
+SHALL slide away by half of what the building grows, so nothing changes
+sides. Buildings SHALL move without stretching, streets and the coast SHALL
+stretch, and other islands SHALL move whole. Labels, presses, agents and the
+bus SHALL stand where the town is drawn. Closing SHALL put everything back
+exactly.
+
+#### Scenario: Open and close the University
+
+- **WHEN** the user presses the University and then Escape
+- **THEN** the town slides apart as it opens and every building, street, island and bridge is back where it stood
+
+#### Scenario: The bus while a building is open
+
+- **WHEN** a building opens beside a street the bin bus drives
+- **THEN** the bus follows the street where it now lies, and leaves and arrives at its published times
+
+#### Scenario: A bridge to an island that moved
+
+- **WHEN** a building opens on the home island and an island slides out
+- **THEN** the bridge between them stays straight between its two moved ends
+
+#### Scenario: Open a second building halfway
+
+- **WHEN** the user presses another building while the first is still opening
+- **THEN** the first closes in the same movement as the second opens, and one Escape returns to the world
+
+#### Scenario: Zoom, pan and turn
+
+- **WHEN** a building is open and the user zooms, pans or turns
+- **THEN** it stays open and the camera's angle over the ground does not change
+
+#### Scenario: Find an agent in its room
+
+- **WHEN** Next, a search or the keyboard's list goes to an agent at its desk
+- **THEN** its room opens, or stays open, and any other open building closes
+- **AND** the camera stays where it is while the agent is in sight and readable, and otherwise frames the room again, or the agent's desk where the room is larger than the screen
+
+#### Scenario: Leave an open room by the list
+
+- **WHEN** the keyboard steps from an open room to something outside it, or Escape closes the room
+- **THEN** the room closes and the keyboard stays where it is
+
+#### Scenario: A building open at night or under a lens
+
+- **WHEN** a building stands open as night falls or a lens dims the town
+- **THEN** its lamps light and its walls dim as the town's do
+
+#### Scenario: Press an agent in an open room
+
+- **WHEN** a room is open and the user presses an agent, a desk or the room's "+ New"
+- **THEN** it opens as it does with nothing open, and the room stays open
+
+#### Scenario: Reduced motion
+
+- **WHEN** reduced or calm motion is on and the user opens a building
+- **THEN** it and the town around it are at once as they are when open
+
+### Requirement: World view camera keeps one angle
+
+The camera SHALL keep one angle over the ground at every level: 0.98 rad, and
+1.08 rad on a phone. A building SHALL open in one movement of about half a
+second that the user can interrupt at any point, at no less than 47 px a
+metre.
+
+#### Scenario: From the archipelago into a room
+
+- **WHEN** the user goes from the whole archipelago to an island and into a room
+- **THEN** the camera comes nearer and its angle stays the same
+
+#### Scenario: A building bigger than the screen
+
+- **WHEN** a building opens that would need less than 47 px a metre to fit
+- **THEN** it opens at 47 px a metre with its gate at the bottom of the screen, and the rest is a pan away
+
+### Requirement: The University is a campus on one floor
+
+Opened, the University SHALL have its hiring hall at the gate, holding the
+saved agent profiles, and behind it a school for every harness World
+publishes for the host, the installed ones nearest the hall. A school SHALL hold a
+library of its skills, a laboratory of its MCP servers and a lecture hall of
+its saved agents. Pressing a school SHALL frame it and open its panel.
+
+#### Scenario: Schools by state
+
+- **GIVEN** Claude Code is ready, Codex signed out and Kimi Code not installed
+- **WHEN** the user opens the University
+- **THEN** Claude Code's school shows its three rooms, Codex's is grey with Log in, and Kimi Code's is a fenced plot
+- **AND** each names its harness
+
+#### Scenario: A host with every harness listed
+
+- **GIVEN** World lists 21 harnesses for the host and four of them are installed
+- **WHEN** the user opens the University on a desktop
+- **THEN** the four installed schools' names are in sight, clear of the path and the search field, and the fenced plots stand behind them
+
+#### Scenario: A stale host
+
+- **WHEN** World's read of the host is stale
+- **THEN** every school is grey, says when it was last checked and offers no actions
+
+#### Scenario: On a phone
+
+- **WHEN** the University opens on a phone
+- **THEN** it is one column with the hiring hall first, and the user scrolls it like a page
+
 ### Requirement: World view close-up agents
 
 The World view SHALL draw agents as close-up characters, from the look *Town
@@ -462,36 +641,259 @@ SHALL offer no search box of its own beyond those its place specs define.
 #### Scenario: Next
 
 - **WHEN** the user presses N
-- **THEN** the camera flies to the first item in Needs-you order and opens it, and pressing N again moves to the next
+- **THEN** the camera flies to the first question or blocked agent in Needs-you order and selects it, and pressing N again moves to the next
 
 #### Scenario: One search
 
 - **WHEN** the user chooses a room in the command box while in the World view
-- **THEN** the camera frames that room's house without changing the view
+- **THEN** the camera frames that room without changing the view
+
+### Requirement: World view shows from afar which rooms need the user
+
+A room's roof SHALL carry its name in the room's colour and a bar of its busy
+and waiting agents. Over a room with an agent waiting for the user a light
+SHALL stand, and at reading distance the agent's question beside it, where
+nothing that floats over the map covers it. A World of one island SHALL open
+close enough to read its rooms' names.
+
+#### Scenario: First look at one island
+
+- **WHEN** the World view first opens on a single island where one room has an agent waiting for the user
+- **THEN** every room in view shows its name on its roof, and a light stands over that room alone
+
+#### Scenario: A question under the summary card
+
+- **WHEN** a room's question would stand under the summary card
+- **THEN** the question is not shown there, and the light still marks the room
+
+### Requirement: World view points to rooms out of view
+
+Arrows at the view's edge SHALL point to agents out of view that need the
+user, by Town's own rules for whom, order, merging and pressing. An arrow
+SHALL stand clear of the controls that float over the map. None SHALL show
+while a building stands open in place.
+
+#### Scenario: An agent waits out of view
+
+- **WHEN** an agent that needs the user stands out of view and the user presses its arrow
+- **THEN** the camera goes to that agent
+
+### Requirement: Finding selects, a second press opens
+
+In Town and the World view every way of finding an agent or room SHALL select
+it: a press, a find key, the user's number, a letter, an arrow key or a search
+result. The selected thing SHALL have a ring on the map and a card at the foot
+of the view with its name, its state, its question and its actions. A second
+press on it, or Enter, SHALL open an agent's Chat.
+
+#### Scenario: A first and a second press
+
+- **WHEN** the user presses an agent, then presses it again
+- **THEN** the first press selects it and opens nothing, and the second opens its Chat
+
+#### Scenario: Open ground and hover
+
+- **WHEN** the user presses open ground beside an open building, or only hovers an agent
+- **THEN** the press clears the selection and the building stays open, and the hover previews the agent and selects nothing
+
+### Requirement: A selection is one agent on one runtime generation
+
+The selection SHALL hold an immutable connection ID and runtime generation and
+live only in the page's memory. When its agent ends, its host disconnects or
+its generation changes, the selection SHALL end; it SHALL never move to another
+agent.
+
+#### Scenario: The runtime is replaced
+
+- **WHEN** an agent is selected and its connection reconnects with another runtime generation
+- **THEN** nothing is selected, and no key acts on an agent that took its address
+
+### Requirement: Find keys step through the lists their counts show
+
+N SHALL step only through open questions and blocked agents, comma through
+finished work to review, full stop through quiet agents and B through working
+agents, neither stopping at an agent in the bin; Shift SHALL step back. Each count shown beside a key SHALL be the
+length of the list the key steps through. In every view E SHALL mark finished
+work reviewed.
+
+#### Scenario: Counts and keys agree
+
+- **WHEN** four agents need the user and N is pressed four times
+- **THEN** each of the four is selected once, and a fifth press returns to the first
+
+#### Scenario: A working agent is in the bin
+
+- **WHEN** one of three working agents waits at a bus stop and B is pressed
+- **THEN** B steps through the other two and its count says two
+
+### Requirement: The selection's actions are one table
+
+Town and the World view SHALL offer the same actions, in the same places, with
+the same keys, from one table for each kind of thing. An action that cannot run
+SHALL stay in its place, dimmed, with its reason. A button SHALL show its key
+on a desktop and none on a phone; the phone's sheet SHALL stand above the
+phone's own controls and only while something is selected.
+
+#### Scenario: An action that cannot run
+
+- **WHEN** the selected agent has no finished work
+- **THEN** Mark done stays in its place, dimmed, and says there is nothing to review yet
+
+### Requirement: The card keeps out of the way
+
+A key that selects or opens a question SHALL move the focus to the card as it
+does so, and nothing later SHALL take the focus from a field, a terminal or a
+dialog. The card SHALL make way for the Move or Team up window while it is up.
+An open search SHALL stay open when a host only reconnects, and the letters of a
+word whose field went away while it was typed SHALL NOT act on the map.
+
+#### Scenario: Typing after a map key
+
+- **WHEN** an agent is selected, the user turns the map, opens the search and types
+- **THEN** every letter goes to the search and no action runs on the agent
+
+#### Scenario: A host reconnects while the user types
+
+- **WHEN** an agent is selected, the user is typing in the search and the host comes back on a new run
+- **THEN** the search keeps its words and the focus, and the next letter goes to it
+- **AND** a dialog about the old run, such as a worktree's removal, closes and does not come back
+
+#### Scenario: Move from the card
+
+- **WHEN** the user presses M with an agent selected, then Escape
+- **THEN** the Move window shows whole with no card over it, and Escape brings the card back with the agent still selected
+
+### Requirement: An answer from the card is sent on purpose
+
+An answer SHALL go through the path Needs you uses. A digit SHALL only mark a
+choice and Enter SHALL send it; Enter with nothing marked SHALL send nothing,
+and while answering a digit SHALL never recall a number. Moving the selection
+SHALL drop the mark. Putting an agent in the bin SHALL wait for Enter. A send
+under way or refused SHALL belong to its own question: it SHALL NOT close, hold
+up or mark another one's.
+
+#### Scenario: Clear three questions by keyboard
+
+- **WHEN** three questions wait and the user presses N, A, 1 and Enter three times
+- **THEN** each question gets its first choice, and N then says nothing needs the user
+
+#### Scenario: Enter with no choice
+
+- **WHEN** the user presses N, A and Enter
+- **THEN** nothing is sent and the card asks for a choice
+
+#### Scenario: A slow answer
+
+- **WHEN** the user answers one agent, moves on and opens the next one's question before the first answer has arrived
+- **THEN** the next question stays open and can be answered, and a refusal of the first is shown on the first's card, with a notice meanwhile
+
+### Requirement: Your numbers
+
+The digits 1 to 9 SHALL start as the first nine islands (Town's buildings).
+Shift with a digit SHALL give that number to the selection, and the digit SHALL
+then select it; a second press SHALL bring the camera to it. Numbers SHALL live
+only in the page's memory. A number whose agent is gone SHALL be empty and SHALL
+never pick another. G then a digit SHALL always be an island.
+
+#### Scenario: A number's agent is gone
+
+- **WHEN** 3 was given to an agent that has ended and the user presses 3
+- **THEN** nothing is selected and the view says 3 is empty
+
+### Requirement: One step back at a time
+
+Escape and Back SHALL take one step: what opened last closes first, and the
+selection is cleared before an open building closes. An open building that is
+itself the selection SHALL close and be cleared in one step. On a phone, an agent's
+window opening SHALL let go of the selection, and what is chosen under a
+window SHALL take its step only once the map shows. On a desktop the browser's Back
+SHALL NOT take a step for the selection.
+
+#### Scenario: A chooser over a selection
+
+- **WHEN** an agent is selected, the user opens its Move chooser and presses Escape twice
+- **THEN** the first closes the chooser and keeps the agent selected, and the second clears the selection
+
+#### Scenario: Out of an open building
+
+- **WHEN** the user presses the University and then Escape
+- **THEN** the University closes and nothing is selected
+
+#### Scenario: Out of an open building with an agent selected
+
+- **WHEN** an agent in an open office is selected and the user presses Escape twice
+- **THEN** the first clears the selection with the office still open, and the second closes the office
+
+#### Scenario: Back from a phone's window
+
+- **WHEN** a selected agent's window covers the map on a phone and the user presses Back
+- **THEN** the window closes to the map with nothing selected, and the next Back leaves the map
+
+#### Scenario: Back from a desktop window
+
+- **WHEN** a selected agent's window is open on a desktop and the user presses the browser's Back
+- **THEN** the window closes and the agent stays selected
 
 ### Requirement: World view keyboard and screen-reader access
 
 Every island, gate, reception, house, agent pin, truck and place SHALL be
 reachable by keyboard in a defined order, with an accessible name that
 includes its state. A list tree of islands, rooms and agents SHALL be
-available to screen readers. Single-key shortcuts SHALL work only while the
-stage has focus, never while typing, and SHALL be registered in the shortcut
-editor, where they can be remapped or cleared.
+available to screen readers.
+
+#### Scenario: Robots in the list
+
+- **WHEN** a pull request's truck has a checker and a room has a tick
+- **THEN** the list holds the checker under its truck and the tick in its room, each named with its state
 
 #### Scenario: Close the command box
 
 - **WHEN** the user closes the command box with Escape
-- **THEN** focus returns to the stage and N, Q and E work again
+- **THEN** focus returns to the stage and N works again
 
 #### Scenario: Enter and leave a place
 
 - **WHEN** the user opens a place from its keyboard-focused label and then presses Escape
 - **THEN** focus moves into the place, and on leaving returns to the place's label
 
+### Requirement: World view shortcuts
+
+Single-key shortcuts SHALL work as soon as the World view is shown, with
+nothing pressed first, and from an open place's own controls; never while
+typing, in a terminal, or while a dialog, a menu or an agent's question has
+the keys. They SHALL be
+registered in the shortcut editor, where they can be remapped or cleared. A
+control that names its shortcut SHALL show the key bound now, or none.
+
+#### Scenario: Every key
+
+- **WHEN** the user presses the question-mark key on the map
+- **THEN** a sheet lists every key the view has
+
+#### Scenario: Keys on load
+
+- **WHEN** the World view has loaded and the user presses N without pressing the map
+- **THEN** the camera flies to the first item in Needs-you order
+
+#### Scenario: Next from an open place
+
+- **WHEN** a place is open and the user presses N
+- **THEN** the place closes and the camera flies to the item
+
+#### Scenario: An agent's question waits
+
+- **WHEN** a chat's question answers keys typed on the page and the user presses 2
+- **THEN** the question gets the 2 and the camera stays
+
+#### Scenario: A question out of sight
+
+- **WHEN** a terminal kept out of sight has a question waiting and the user presses 1
+- **THEN** the camera flies to the first island and nothing is sent to the agent
+
 ### Requirement: World view motion
 
-Figures, trucks, the bus and ships SHALL move only because a published fact
-changed. Under calm or reduced motion, figures SHALL arrive without walking,
+Figures, trucks, robots, the bus and ships SHALL move only because a published
+fact changed. Under calm or reduced motion, figures SHALL arrive without walking,
 camera moves SHALL cut, levels SHALL appear without growing, and nothing
 SHALL loop. Ambient motion SHALL run at no more than 30 frames per second and
 SHALL sleep after a quiet period.
@@ -559,3 +961,182 @@ view switches without leaking contexts or renderer resources.
 
 - **WHEN** the scale lane runs under software GL with the test-only probe override
 - **THEN** it checks the scene's counts against their recorded thresholds and checks no frame time; without the override it checks the WebGL fallback
+
+## MODIFIED Requirements
+
+### Requirement: Shared Town and Board fact projections
+
+Town and Board SHALL offer Attention, Idle time, Spend, Pull requests, Quests and
+Harness lenses from the same qualified facts.
+
+#### Scenario: Shared Town and Board fact projections acceptance rules
+
+- **WHEN** World presents or updates Town and its qualified agents
+- **THEN** Missing data SHALL remain distinct
+  from zero. Choosing a lens SHALL change presentation without changing agent
+  state or placement. Town search SHALL mark and frame admitted matches while
+  retaining navigation to them; offscreen attention arrows and Next SHALL go to
+  the same qualified agent as the shared attention list. Working-agent thought
+  bubbles SHALL use current reported work, without inventing work for unknown agents.
+
+#### Scenario: A fact is unavailable or a host becomes stale
+
+- **WHEN** a lens has no current usage, activity or linked-work fact for an entity
+- **THEN** its mark explains missing or stale data rather than asserting zero,
+  and the lens supplies no additional operation authority
+
+### Requirement: Town scene
+
+Town SHALL present a town in which each presented host is one building along a
+road, each admitted Herdr workspace of that host is a room on a carpet inside its
+building, and each admitted tab is a desk in its room.
+
+#### Scenario: Town machine buildings acceptance rules
+
+- **WHEN** World presents Town for a machine with more than one runtime or
+  connection
+- **THEN** by default the runtimes of one machine (its Herdr TUI and
+  herdr-core) SHALL share one building through a display-only building key,
+  each room naming its runtime there with an icon before its name on its
+  plate and its overview card (a terminal window for the Herdr TUI, a diamond
+  for herdr-core, told apart by shape as well as colour) whose tooltip names
+  the runtime on hover, keyboard focus or a tap, and whose words stay in the
+  room's accessible label. Move menus SHALL show the same icon beside a
+  room's name and add the runtime in words only where two entries would
+  otherwise read the same. A building of one runtime SHALL show no runtime
+  icon. World's Group runtimes setting (one per machine, the default, or one
+  per runtime) SHALL restore a building per runtime. The building key SHALL
+  NOT change any entity's host key, qualified references or actions, which
+  stay on the owning connection and generation. Two Herdr TUI connections to one endpoint SHALL present its
+  rooms once, preferring the writable connection.
+
+#### Scenario: One machine, two runtimes, a duplicated connection
+
+- **WHEN** a machine has two Herdr TUI connections to one socket and a
+  herdr-core, and Group runtimes is one per machine
+- **THEN** Town shows one building for the machine with each TUI room once and
+  every core room, each room naming its runtime with its icon
+- **AND** each room's Move handle, arrows, Rename, Close and New agent act on
+  its own runtime's connection and generation
+
+#### Scenario: Town scene acceptance rules
+
+- **WHEN** World presents or updates Town and its qualified agents
+- **THEN** A desk SHALL be a table
+  with one seat per admitted pane up to four drawn seats, sized to its panes: a
+  one-pane desk SHALL be a solo desk, a two-pane desk a small table with one seat on
+  each side, and three or four panes a four-seat team table; an agent pane SHALL show
+  its agent character at its seat while seated, and a non-agent pane SHALL show a
+  screen without a character. Panes beyond the drawn seats SHALL remain
+  individually reachable through an exact count and chooser. Each building SHALL
+  contain a lounge and a reception, and the reception SHALL show the user behind
+  its counter. Scene position SHALL NOT change an entity's authoritative host,
+  workspace, tab or pane ancestry.
+
+  A room's nameplate SHALL stand above the room, outside its floor, so that no
+  desk or agent of the room's top row is under it, and every agent SHALL stay
+  reachable by mouse and touch while no card is open. It SHALL fit within its
+  projected room width with padding.
+  Only the name SHALL truncate, at its end, with the full name available as a
+  tooltip and accessible label. The leading editable colour swatch, ACTIVE/TOTAL
+  agent count and trailing blocked badge SHALL retain their contents. ACTIVE SHALL
+  sum the room's existing per-agent working and blocked semantic status counts,
+  as used by the Town board. TOTAL SHALL count its canonical observed agents,
+  including done, idle and unknown reports, and exclude plain terminals. Done or
+  finished agents (seen or unseen), idle agents and unknown agents SHALL NOT count
+  as active. Needs-you items such as open asks SHALL NOT add to either agent count.
+  The counter SHALL explain its working/waiting breakdown in a tooltip and accessible
+  label. Its numerals SHALL be tabular, its total fraction muted, and its whole count
+  muted when ACTIVE is zero; it SHALL stay fixed ahead of the blocked badge while
+  only the room name truncates. One card SHALL
+  appear below the plate on a click or tap of its title, or Enter or Space on
+  the focused plate; hover and keyboard focus alone SHALL NOT open it. Another
+  click on the title, a press outside the plate or Escape SHALL close it, and
+  at most one room's card SHALL be open at a time. A press on the runtime
+  icon SHALL show only its tooltip, and dragging the name or the Move handle
+  SHALL move the room without opening the card. The card holds
+  the Town board's numbers for that room without its agents list (working,
+  needs-you, finished and quiet counted as the board counts them, its agents,
+  and its economy today from the harness usage of its exactly qualified Herdr
+  workspace), then Rename and Close with targets at least 40 CSS
+  pixels wide and tall. These controls SHALL NOT reserve name width while hidden.
+  A table's nameplate SHALL open the same kind of card for that table on hover,
+  focus or a touch, from the same summary read model and the usage of its
+  exactly qualified Herdr tab. The card SHALL read usage only once opened. Hovering the table itself
+  on the canvas SHALL open that card without covering the table; a press
+  on a table whose default pane is an agent SHALL select that agent (Finding selects,
+  a second press opens), and one on a table whose live default pane is a plain
+  terminal SHALL open that pane; on a touch screen, on
+  any other table, a tap whose card is closed SHALL open the card instead, and a
+  second tap SHALL do what a tap does. Opening a table SHALL open its default
+  pane: its only pane, else its focused pane, else an agent there that needs the
+  user, else its most recently active pane; only a table with more panes than
+  drawn seats and none focused SHALL open the chooser.
+  Live Herdr TUI and herdr-core tables and panes SHALL open alike, by the Agents
+  open preference; a view-only reason SHALL appear only on the review controls it
+  limits, never as a refusal to open. At the
+  overview level, where rooms show cards instead of plates, a mouse anywhere over
+  a room or its card SHALL show the room's numbers, as its plate's card does,
+  below its card without taking the pointer from the town when the summary fits
+  inside the visible area. When its content exceeds that area, the summary SHALL
+  accept wheel and scrollbar input to reach every row, SHALL remain visible while
+  the pointer is over it, and SHALL NOT pan or zoom Town while scrolling.
+  The dashed empty-seat **+** inside a room
+  SHALL open the existing launcher with that qualified room selected; Terminal
+  SHALL be its first choice for a plain tab, alongside profiles and agent kinds.
+  The plate SHALL NOT contain a separate New agent text button. If the selected
+  room or captured generation is unavailable, the launcher SHALL require a deliberate
+  choice of a current room before creation; an unqualified launcher entry MAY default
+  to an available room.
+
+  A building for a host whose topology is cached after failure SHALL be visibly
+  stale and its entities SHALL be non-actionable. Town SHALL NOT invent activity,
+  cost, completion or project data when no authoritative state or optional provider
+  supplies it.
+
+#### Scenario: A room's plaque opens its card on a click
+
+- **WHEN** the user hovers a room's plaque, then clicks its title, then clicks
+  the title again
+- **THEN** hovering opens nothing, the first click opens the room's card below
+  the plaque, and the second click closes it
+- **AND** while the card is closed every agent in the room's top row takes a
+  click or tap
+
+#### Scenario: Several hosts with different workspaces
+
+- **WHEN** three filtered hosts expose different numbers of workspaces, tabs and panes
+- **THEN** Town shows three buildings, each containing exactly its host's rooms,
+  desks and seats with qualified identities, and no room appears in another host's building
+
+#### Scenario: A tab has more panes than drawn seats
+
+- **WHEN** a tab contains six admitted panes
+- **THEN** its desk draws four seats, shows the exact count of six, and the two
+  remaining panes stay individually selectable through the chooser
+
+#### Scenario: A host's runtime fails
+
+- **WHEN** a presented host's connection fails and Town retains its cached topology
+- **THEN** its building is marked stale, its desks and agents cannot start
+  operations, and other buildings remain fully usable
+
+#### Scenario: No observation provider is configured
+
+- **WHEN** no optional provider supplies cost, activity or project data
+- **THEN** Town shows authoritative Herdr state only and omits or labels the
+  unavailable figures instead of showing estimates
+
+#### Scenario: Overview summary exceeds the visible height
+
+- **WHEN** a hovered room's overview summary is taller than the area left by
+  the viewport, navigator and top bar
+- **THEN** the summary stays inside that visible area and exposes a scrollbar
+- **AND** moving the pointer onto it keeps it open after canvas hover clears
+- **AND** wheel or scrollbar input can reach its last row without moving Town
+- **AND** leaving both the room and summary hides it
+
+#### Scenario: Overview summary fits the visible area
+
+- **WHEN** a room's overview summary fits entirely inside the visible area
+- **THEN** the summary passes pointer input through to Town

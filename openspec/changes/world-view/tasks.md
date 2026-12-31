@@ -152,6 +152,19 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.72 Port-70 X28, X29 and X32: a cut room shows no screens over the open place; Apartments' plates fit their words, older days wrap whole, the lobby frames its side plates; a stop where a landing's path leaves the ring or a street (design: as built, owner try 6).
 - [x] 7b.74 Item 12 (owner's pick, "Bean"): every World view figure is the same soft round bean in its look: far and close, at desks, in the lounge, walking, at the bin's stops and on its bus, asleep in Apartments and beside a carry's label; its lantern readable at island zoom; its head under its desk's screen (design: as built, owner try 6).
 - [x] 7b.73 Item 16: Put in bin asks first for the Town master and an agent whose chat is open, else goes in at once with a toast and Take out; Needs you lists who is in the bin and, for an hour, where each closed one was, when and who put it there; History keeps it; the finder shows an agent in the bin as in the bin, and readers see who by device and browser only (port-71, X34) (design: as built, owner try 6).
+- [x] 7b.75 Game UX, package 5a: robots. A checker beside each truck with checks, a tick's robot that brings its handler tea in the preview scene alone, and three looks to choose from (`&robots=crate|tin|trolley|all`, design D9b).
+
+## 7c. Game UX
+
+- [x] 7c.1 Groundwork: the World view's keys work on load and N from an open place; the Find button shows its real key; one position function, selection and action list in `web/src/world/spatial/play/`; `IslesLayer.tsx` and `islesStage.ts` split (design: as built, game UX, groundwork).
+- [x] 7c.2 Find and act: one card, one key listener and one selection in Town and the World view; find keys and their counts from one list; answering from the card; numbers, letters, the go menu, keys on a held Alt; Cmd+K selects; the phone's sheet (design: as built, game UX, find and act).
+- [x] 7c.31 The town makes room for a building that opens: islands, streets, coast, sea, bridges, labels, presses, agents and the bus move by one rule; closing restores them (design D7).
+- [x] 7c.32 Every office is one floor, its closed size told by its chimneys; opened, Town's own rows (design D7).
+- [x] 7c.33 One camera angle at every level; a building opens from its gate at no less than 47 px a metre.
+- [x] 7c.34 The University as a campus: the hiring hall at the gate, a school per harness behind it.
+- [x] 7c.35 A second building opened while the first moves closes it in the same movement; reduced motion cuts.
+- [x] 7c.37 One Escape closes an open building that is itself the selection; an agent selected in it is let go of first. A find opens the agent's own office.
+- [ ] 7c.36 The Apartments, Library, Warehouse, Observatory and Post office on one floor (their own change).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

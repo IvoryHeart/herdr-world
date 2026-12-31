@@ -327,8 +327,8 @@ Two browsers at one revision draw the same world.
   and never overlaps a neighbour.
 - **Within an island,** a new room is added at the edge of the island's
   street. A reorder in the runtime moves houses, as *Stable Town placement*
-  moves desks in Town. A room crossing six tabs turns from a house into a
-  tower on the same plot.
+  moves desks in Town. A room crossing six tabs turns from a house into an
+  office on the same plot: one floor, its size told by its chimneys.
 - **No groups yet, or no admitted runtime.** The home island shows the town
   centre and the setup offer (D13). With one group there are no bridges.
 - **Keys and choosers.** 1–9 frame the first nine islands. Past nine, the
@@ -336,7 +336,7 @@ Two browsers at one revision draw the same world.
   island.
 - **Tests** run at 1, 9, 30 and 31 groups. They check that two runs on the
   same structure give the same layout, and cover removal, insertion, reorder
-  (later islands move deterministically), house-to-tower changes and
+  (later islands move deterministically), house-to-office changes and
   outgrowing a slot.
 
 ### D6. Places share one model across views
@@ -388,7 +388,40 @@ the style guide. Neither view's art constrains the other.
 
 ### D7. Places in 3D
 
-The *Places that open in place* rules apply, drawn in 3D:
+The *Places that open in place* rules apply, drawn in 3D.
+
+**One floor that makes room.** Every building is one floor. A room and the
+University open as a campus where they stand, and the town makes room; the
+Apartments, Library, Warehouse, Observatory and Post office follow in their
+own change and until then open upward, as described below. This replaces the
+towers, and the camera's angle by level, in the "as built" notes under D8.
+
+- **The rule** (`spatial/makeRoom.ts`) is a straight cut: a side moves by
+  half the growth, and what lies beside the building moves by its share.
+  Openings add up, so one closes while another opens.
+- **Two readers of one rule.** The islands' merged meshes move in the vertex
+  shader (`isles/islesRoom.ts`): each part carries the point it stands on, a
+  building one for all of it, a street its two ends. Everything placed one
+  by one asks `spatial/play/shownAt.ts` where a spot of the layout is drawn
+  (`isles/islesRoomRule.ts`). All else, bus times and walks included, keeps
+  the layout's coordinates.
+- **The building** folds under the grass while its campus unfolds from its
+  walls (`isles/islesCampus.ts`). A campus's spots are told in the closed
+  building's walls and stretch out with it, so labels and presses need no
+  second rule. A house's desks move from its two columns to Town's rows.
+- **The sea** draws its shallows from a field worked out once per step of the
+  movement (`isles/islesShallows.ts`).
+- **The camera** keeps one angle (`isles/islesCamera.ts`). A place that still
+  opens upward is seen from its front as before.
+- **A room** (`isles/islesOffice.ts`, `isles/useIslesOffices.tsx`) opens on
+  Town's rows. An office keeps its roof while closed at every zoom; a house
+  of up to six desks still lifts its roof close up.
+- **The University** (`isles/islesUniversity.tsx`,
+  `isles/islesUniversityCampus.ts`): the first level is the campus, the
+  second a school framed with its panel beside it.
+- **In the code** an office's plot kind keeps the name `tower`.
+
+A place that opens upward:
 
 - **Opening.** Pressing a place or its sign, or choosing it in One search,
   settles the camera in front of it. The shell fades and the building's
@@ -1673,6 +1706,34 @@ The *Places that open in place* rules apply, drawn in 3D:
     in their shirt colour at every zoom; they do not switch to Town's
     close-up art yet.
 
+### D9b. Robots
+
+Agents think; robots only run. A robot stands for a program without a model,
+and never for a guess: a command line does not prove that a program is a tick.
+
+- **Checkers.** Beside each truck drawn in the yard, World's check result as a
+  lamp: green, red, amber, or grey under World's unknown mark. A pull request
+  without checks has none. A checker is drawn beside its truck wherever the
+  truck is, and never moves by itself, because pending does not prove a job
+  is running. Pressed, it opens the pull request's card. While the Warehouse
+  is open its yard is not drawn, so no checker can be pressed or named.
+- **Ticks.** `spatial/machines.ts` holds a tick's facts in the shape World
+  would publish, and the trip rules: one trip per finished run, quick runs
+  sharing one, none replayed. The robot waits beside its room's door, drives
+  the roads agents walk to its handler's doorstep, leaves a cup and comes
+  home. A cup with a flag means it found something; a failed run stops it on
+  the street with a red lamp; "Late 4 min" is World's word, with the time since
+  the run was due. The cup stands until the next trip's.
+- **Not published yet.** World has no tick, so only the preview scene shows
+  one. To say "×3" World must publish a count of runs, not only the last run.
+- **Looks.** Three are drawn (`isles/islesRobots.ts`): a brass crate, a round
+  tin and a tea trolley. The crate is used until one is chosen.
+- **Cost.** One instanced mesh per look, one for its lamps, and one each for
+  cups and flags, hidden while empty: with checkers alone, two draw calls and
+  a shadow.
+- **Town.** Town's own robot sprites come with published ticks. Its crates
+  already say a pull request's checks.
+
 ### D10. Motion
 
 - **Motion means change.** Figures, trucks, the bus and pier ships move only
@@ -1704,8 +1765,10 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **Visible controls.** Every gesture has a visible control: zoom in and out,
   turn left and right, frame all, and the island chooser (on a desktop, zoom
   and the islands are in the dock's More).
-- **Shortcuts.** Q, E, N, 1–9, + and − work only while the stage has focus,
-  never while typing. They are registered in the shortcut editor
+- **Shortcuts.** The keys to find, act, go and move the camera are Town's
+  (as built, game UX, find and act). They work from anywhere in the view as
+  soon as it shows, never while typing, in a terminal, a menu or a dialog.
+  They are registered in the shortcut editor
   (`keyboard.shortcuts`), where they can be remapped or cleared.
 - **Closing the command box** returns focus to the stage.
 - **Pressing what you see** (decided on 2026-12-09 after a desktop try,
@@ -1726,8 +1789,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   up (selected, or the keyboard's), labels standing behind it are not
   drawn over its floors. Nothing is see-through while a place is open (the
   cutaway clears it, D7). The keyboard reaches every room through the map's
-  list (one Tab stop; the arrow keys, from the map too, move through it),
-  and a label focused is the keyboard's target as its entry is.
+  list (one Tab stop; the arrow keys move through it; from the map they
+  select the nearest thing that way), and a label focused is the keyboard's target as its entry is.
 - **Several agents at one desk** (the same try). A tab with several panes
   is one desk, as in 2D Town: its agents sit side by side about its chair,
   each with its own stretch of the desk to press, and an agent's peek, in
@@ -1774,6 +1837,45 @@ The *Places that open in place* rules apply, drawn in 3D:
   - Before any room is known (startup, a reconnect) the camera frames the
     empty archipelago, and frames once more when the first rooms arrive,
     unless you have moved it.
+
+- **As built (game UX, groundwork).** The view's keys have one listener on
+  the page (`spatial/play/usePlayKeys.ts`), so they work on load
+  and from an open place's own panels, and stay out of fields, terminals,
+  menus, dialogs and an agent's question. A chat's question that answers
+  keys typed on the page holds them (`web/src/pageKeys.ts`), so the map
+  waits whichever listens first. A question out of sight, its terminal
+  parked, neither holds nor answers them. N leaves an open place and goes; lenses and island
+  keys still wait there. What a press lands on is the shared selection
+  (`spatial/play/selection.ts`), held in the page's memory with its
+  connection and generation and checked again before an action.
+  Everything drawn or pressed asks one function where its spot of the
+  layout is drawn (`spatial/play/shownAt.ts`): figures, screens, the bus,
+  trucks, bridges, labels, presses, the cutaway, the minimap and the
+  camera's aim. It
+  returns the spot unchanged until buildings make room for each other
+  (`islesShownAt.test.ts` moves the world and fails on one that skips it).
+
+- **As built (game UX, find and act).** Town and the World view share one
+  card, one key listener and one selection (`spatial/play/SpatialPlay.tsx`);
+  each view only says where things are, how its camera flies and what a
+  press opens (`playPorts.ts`; here `isles/islesPlayPorts.ts`).
+  - Every find selects: N and the other find keys, a number, a letter, an
+    arrow, Cmd+K, a click. The first press on an agent selects it, the
+    second opens its chat. The selected thing has a blue ring, and its card
+    stands over the dock with nine actions that never move; one that can't
+    run is dimmed there with its reason.
+  - A count and its key read one list (`spatial/next.ts` `spatialQueues`),
+    on the card at the top left too.
+  - Answering in the card sends through Needs you's own path. Enter with no
+    option chosen sends nothing.
+  - Escape lets go of the selection first; the next one goes back out. An
+    open building that is the selection itself closes with one. A press on
+    an open building's own floor lets go of the selection, as open ground does.
+    On a phone Back does the same, and opening an agent's window lets go of
+    the selection, so one Back returns to the plain map and the next leaves
+    it. On a desktop the browser's Back belongs to the window alone.
+  - The dock's Next is N. Finding and Needs you have one button each on
+    screen: the finder's Find and World's own Needs you.
 
 ### D12. Presentation state and storage
 
