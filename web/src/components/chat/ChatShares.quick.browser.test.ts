@@ -199,15 +199,20 @@ for (const [layout, viewport] of [
                 ? "application/pdf"
                 : name.endsWith(".html")
                   ? "text/html; charset=utf-8"
-                  : "text/csv; charset=utf-8",
+                  : name.endsWith(".md")
+                    ? "text/markdown; charset=utf-8"
+                    : "text/csv; charset=utf-8",
           kind: /\.(svg|png)$/.test(name)
             ? "image"
             : name.endsWith(".pdf")
               ? "pdf"
               : name.endsWith(".html")
                 ? "html"
-                : "file",
+                : name.endsWith(".md")
+                  ? "markdown"
+                  : "file",
           caption: null,
+          send: null,
           by: "agent",
           shared_at: 1000,
           expires_at: now + 24 * HOUR,
@@ -243,6 +248,13 @@ for (const [layout, viewport] of [
         shared_at: 1100,
         expires_at: now + HOUR,
       });
+      // A Markdown note shown in place, about to expire too (#1983).
+      await add(
+        "share-22222222222222222222",
+        "notes.md",
+        "# Release notes\n\n- First **point**\n\n![away](./local.png)\n",
+        { shared_at: 1050, expires_at: now + HOUR },
+      );
       // As World publishes them: no path, and the state by World's clock.
       const published = (): WorldShare[] =>
         [...fixtures.values()]
@@ -254,6 +266,7 @@ for (const [layout, viewport] of [
             type: share.type,
             kind: share.kind,
             caption: share.caption,
+            send: share.send,
             by: share.by,
             shared_at: share.shared_at,
             expires_at: share.expires_at,
@@ -333,26 +346,32 @@ for (const [layout, viewport] of [
                 auxData?: { isDefault?: boolean; frameId?: string };
               };
             };
-            // The viewer frame's own document (a frame target's ID is its
-            // frame's), not a frame it opens at the same origin.
-            const opened = viewer.event<Context>(
-              "Runtime.executionContextCreated",
-              ({ context }, sessionId) =>
-                !!sessionId &&
-                context.auxData?.isDefault === true &&
-                context.auxData.frameId === frames.get(sessionId) &&
-                `${context.origin}/` === PDF_VIEWER,
-            );
-            await viewer.call("Target.setAutoAttach", autoAttach);
-            const { params, sessionId } = await opened;
-            // The viewer's page count, once it has one (observed per frame).
-            const read = await viewer.call(
-              "Runtime.evaluate",
-              {
-                contextId: params.context.id,
-                returnByValue: true,
-                awaitPromise: true,
-                expression: `new Promise((resolve) => {
+            // A viewer frame's own document (a frame target's ID is its
+            // frame's), not a frame it opens at the same origin. The card
+            // shows the PDF inline too (#1983), and that viewer sits off
+            // screen behind the full-size one, where Chrome holds its frames
+            // back; so each viewer is asked for its page count and the
+            // first answer counts.
+            const pages = new Promise<number>((resolve) => {
+              viewer.each<Context>(
+                "Runtime.executionContextCreated",
+                ({ context }, sessionId) => {
+                  if (
+                    !sessionId ||
+                    context.auxData?.isDefault !== true ||
+                    context.auxData.frameId !== frames.get(sessionId) ||
+                    `${context.origin}/` !== PDF_VIEWER
+                  )
+                    return;
+                  // The viewer's page count, once it has one.
+                  void viewer
+                    .call(
+                      "Runtime.evaluate",
+                      {
+                        contextId: context.id,
+                        returnByValue: true,
+                        awaitPromise: true,
+                        expression: `new Promise((resolve) => {
                 const step = () => {
                   const pages = document.querySelector("pdf-viewer")?.shadowRoot
                     ?.querySelector("viewer-toolbar")?.shadowRoot
@@ -362,14 +381,22 @@ for (const [layout, viewport] of [
                 };
                 step();
               })`,
-              },
-              sessionId,
-            );
-            viewer.close();
-            return Response.json({
-              pages: (read.result as { result: { value: number } }).result
-                .value,
+                      },
+                      sessionId,
+                    )
+                    .then((read) =>
+                      resolve(
+                        (read.result as { result: { value: number } }).result
+                          .value,
+                      ),
+                    );
+                },
+              );
             });
+            await viewer.call("Target.setAutoAttach", autoAttach);
+            const read = await pages;
+            viewer.close();
+            return Response.json({ pages: read });
           }
           if (url.pathname === "/page-check") {
             // The Chat frame, and the page opened on its own, in this
@@ -490,7 +517,7 @@ for (const [layout, viewport] of [
           width: layout === "phone" ? 390 : 1280,
           // The picture and PDF of one share are one card; every other
           // file its own.
-          groups: 6,
+          groups: 7,
           caption: "Before vs after",
           inlineLoaded: true,
           inlineFits: true,
@@ -504,7 +531,7 @@ for (const [layout, viewport] of [
           },
           // Every live share stays live with the browser's clock 10 days on
           // (the picture that does not decode is live but unavailable).
-          liveWithSkew: 5,
+          liveWithSkew: 6,
           viewer: {
             natural: 1200,
             fits: true,
@@ -527,12 +554,29 @@ for (const [layout, viewport] of [
             messages: [],
           },
           expiry: {
-            // The open viewer now says the copy expired, with nothing to
-            // open or download; the card likewise.
+            // The open viewer keeps the picture it showed and says the
+            // copy expired, with nothing to download; the card keeps it
+            // too, with nothing to open or download (#1983).
             viewerOpen: true,
-            viewerSays: "soon.svgExpired: the agent can share it again",
+            viewerSays: "soon.svgExpired: kept here while Chat is open",
+            viewerKept: true,
             viewerActionable: false,
+            cardKept: true,
             cardActionable: false,
+          },
+          markdown: {
+            // Rendered in place: a heading and bold text, no download
+            // needed; a picture beside the agent's file is not fetched.
+            heading: "Release notes",
+            bold: "point",
+            localPicture: false,
+            download: "/api/world/shares/share-22222222222222222222?download=1",
+            // In the viewer, the same rendering.
+            viewerHeading: "Release notes",
+            // Once its copy expires, what Chat showed stays readable.
+            keptHeading: "Release notes",
+            keptSays: "Expired: kept here while Chat is open",
+            keptDownload: false,
           },
         });
         // Every control can be tapped on a phone.
@@ -547,6 +591,10 @@ for (const [layout, viewport] of [
         expect(
           served.slice(advancedAt).some((path) => path.includes("1111111111")),
         ).toBe(false);
+        // The note shown in place is read once and kept, not asked again.
+        expect(
+          served.filter((path) => path.includes("2222222222")).length,
+        ).toBe(1);
       } finally {
         browser?.kill();
         server.stop(true);

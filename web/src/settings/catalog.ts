@@ -11,4 +11,5 @@ import "./catalog/notifications.settings";
 import "../world/focus.settings";
 import "../world/runtimeGrouping.settings";
 import "../world/usage/usagePrices.settings";
+import "../components/chat/chatSends.settings";
 import "./catalog/rest.settings";

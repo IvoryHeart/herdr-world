@@ -72,6 +72,8 @@ export function createArtefactShelf(deps: {
     string,
     { at: number; candidates: readonly ArtefactCandidate[] }
   >();
+  /** Told each shelf World reads, for whatever asked for it. */
+  const listened = new Set<(shelf: ArtefactShelf) => unknown>();
 
   async function residentCandidates(
     resident: ApartmentResident,
@@ -168,12 +170,25 @@ export function createArtefactShelf(deps: {
           byPlace.set(artefact.id, artefact);
       }
       const all = [...byPlace.values()].sort(byNewest);
-      return {
+      const shelf = {
         connection_id: connectionId,
         connection_generation: generation,
         observed_at: deps.now(),
         artefacts: all.slice(0, ARTEFACT_SHELF_LIMIT),
         truncated: all.length > ARTEFACT_SHELF_LIMIT,
+      };
+      for (const listener of listened) listener(shelf);
+      return shelf;
+    },
+    /**
+     * Calls `listener` with each shelf World reads (the shares feature lands
+     * a harness's own sends from it, #1983) without waiting for it; returns
+     * the unsubscribe.
+     */
+    onListed(listener: (shelf: ArtefactShelf) => unknown) {
+      listened.add(listener);
+      return () => {
+        listened.delete(listener);
       };
     },
   };

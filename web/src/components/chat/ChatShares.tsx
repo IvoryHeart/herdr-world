@@ -8,6 +8,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -20,9 +21,30 @@ import {
   worldShareUrl,
   type WorldShare,
 } from "../../../../shared/worldShares";
+import { lazyWithReload } from "../../lazyWithReload";
 import { agentAt, agentShares } from "../../world/agentShares";
 import { worldRuntimeStore } from "../../world/runtimeStore";
+import { sharedText } from "./shareTexts";
 import "./chatShares.css";
+
+// Files' viewers load only when Chat shows a file they draw (#1983).
+const SharePreview = lazyWithReload(
+  "chat-share-preview",
+  () => import("./SharePreview"),
+);
+
+/** Kinds Chat shows in place through Files' viewers: no download (#1983). */
+const PREVIEWED = new Set<WorldShare["kind"]>(["markdown", "text", "pdf"]);
+
+function Preview({ share }: { share: WorldShare }) {
+  return (
+    <Suspense
+      fallback={<div className="file-preview-state">Loading the preview…</div>}
+    >
+      <SharePreview share={share} />
+    </Suspense>
+  );
+}
 
 /**
  * The files this Chat's agent shared (#1837): World's published `shares`
@@ -45,10 +67,12 @@ export function useChatShares(
 type Viewing = { id: string } | null;
 
 const EXPIRED = "Expired: the agent can share it again";
+const KEPT = "Expired: kept here while Chat is open";
 
 /**
- * The full-size picture, page or PDF over the conversation; Escape closes.
- * It follows World's record: once the copy expires it shows that instead.
+ * The full-size picture, page, PDF or text over the conversation; Escape
+ * closes. What it showed stays readable when the copy expires meanwhile;
+ * only Download goes (#1983). Opened after expiry, it says so.
  */
 function ShareViewer({
   share,
@@ -71,6 +95,8 @@ function ShareViewer({
   }, [onClose]);
   const url = worldShareUrl(share.id);
   const expired = share.state === "expired";
+  const [shownOnOpen] = useState(!expired);
+  const shown = shownOnOpen || sharedText(share.id) !== undefined;
   return (
     <div
       className="chat-share-viewer"
@@ -85,7 +111,7 @@ function ShareViewer({
         <span className="chat-share-viewer-name" title={share.name}>
           {share.name}
         </span>
-        {expired ? null : (
+        {!expired ? (
           <a
             className="chat-share-action"
             href={worldShareUrl(share.id, true)}
@@ -93,7 +119,9 @@ function ShareViewer({
           >
             <Download size={14} aria-hidden="true" /> Download
           </a>
-        )}
+        ) : shown ? (
+          <span className="chat-share-meta">{KEPT}</span>
+        ) : null}
         <button
           ref={close}
           type="button"
@@ -104,18 +132,21 @@ function ShareViewer({
           <X size={16} aria-hidden="true" />
         </button>
       </div>
-      <div className="chat-share-viewer-body" data-share-state={share.state}>
-        {expired ? (
+      <div
+        className="chat-share-viewer-body"
+        data-share-state={share.state}
+        data-share-kind={share.kind}
+      >
+        {!shown ? (
           <p className="chat-share-viewer-note">{EXPIRED}</p>
+        ) : PREVIEWED.has(share.kind) ? (
+          <Preview share={share} />
         ) : share.kind === "image" ? (
           <img src={url} alt={share.name} />
         ) : share.kind === "html" ? (
           // Served sandboxed too (features/shares): no script, no request out.
           <iframe src={url} title={share.name} sandbox="" />
-        ) : (
-          // Chrome refuses to show a PDF in a sandboxed frame.
-          <iframe src={url} title={share.name} />
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -132,6 +163,11 @@ function ShareFile({
   // download, and Retry asks again.
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Shown while World served the copy: it stays readable here after the
+  // copy expires, without Download (#1983).
+  const [shownOnMount] = useState(share.state === "shared");
+  const shown = shownOnMount || sharedText(share.id) !== undefined;
+  const expired = share.state === "expired";
   const meta = `${shareSizeText(share.size)} · ${share.type.split(";")[0]}`;
   const download = (label: string | null) => (
     <a
@@ -144,7 +180,10 @@ function ShareFile({
       {label}
     </a>
   );
-  if (share.state === "expired")
+  if (
+    expired &&
+    (!shown || failed || share.kind === "file" || share.kind === "html")
+  )
     return (
       <div className="chat-share-file is-expired" data-share-state="expired">
         <Paperclip size={14} aria-hidden="true" />
@@ -154,7 +193,7 @@ function ShareFile({
         <span className="chat-share-meta">{EXPIRED}</span>
       </div>
     );
-  if (share.kind === "image" && failed)
+  if (share.kind === "image" && failed && !expired)
     return (
       <div className="chat-share-file" data-share-state="unavailable">
         <ImageOff size={16} aria-hidden="true" />
@@ -178,9 +217,12 @@ function ShareFile({
     );
   if (share.kind === "image")
     return (
-      <figure className="chat-share-image" data-share-state="shared">
+      <figure className="chat-share-image" data-share-state={share.state}>
+        {/* Kept in place once expired (the same element, so the picture
+            is not asked for again), but nothing is left to open. */}
         <button
           type="button"
+          disabled={expired}
           onClick={() => onOpen(share)}
           aria-label={`Open ${share.name} full size`}
         >
@@ -196,9 +238,40 @@ function ShareFile({
           <span className="chat-share-name" title={share.name}>
             {share.name}
           </span>
-          <span className="chat-share-meta">{shareSizeText(share.size)}</span>
+          <span className="chat-share-meta">
+            {expired ? KEPT : shareSizeText(share.size)}
+          </span>
         </figcaption>
       </figure>
+    );
+  if (PREVIEWED.has(share.kind))
+    return (
+      <div
+        className="chat-share-shown"
+        data-share-state={share.state}
+        data-share-kind={share.kind}
+      >
+        <div className="chat-share-file">
+          <FileText size={16} aria-hidden="true" />
+          <span className="chat-share-name" title={share.name}>
+            {share.name}
+          </span>
+          <span className="chat-share-meta">{expired ? KEPT : meta}</span>
+          {/* A kept PDF is not kept for a second viewer; text is. */}
+          {expired && share.kind === "pdf" ? null : (
+            <button
+              type="button"
+              className="chat-share-action"
+              onClick={() => onOpen(share)}
+              aria-label={`Open ${share.name} full size`}
+            >
+              Open
+            </button>
+          )}
+          {expired ? null : download(null)}
+        </div>
+        <Preview share={share} />
+      </div>
     );
   const Icon = share.kind === "html" ? Globe : FileText;
   return (
@@ -208,7 +281,7 @@ function ShareFile({
         {share.name}
       </span>
       <span className="chat-share-meta">{meta}</span>
-      {share.kind === "pdf" || share.kind === "html" ? (
+      {share.kind === "html" ? (
         <button
           type="button"
           className="chat-share-action"

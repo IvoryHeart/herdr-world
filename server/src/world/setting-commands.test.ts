@@ -363,3 +363,42 @@ test("usage price commands carry your own rates whole and the daily download as 
   const on = await toggled.settings.submit(parseSettingCommand(refresh)!);
   expect(settingCommandSummary(on)).toBe("Daily price download on");
 });
+
+test("Files your agents send is a World setting: two values, and history says where sends land (#1983)", async () => {
+  const land = {
+    id: "cmd-sends",
+    entity: { kind: "setting", key: "chatNativeSends" },
+    field: "value",
+    expected: null,
+    value: "chat",
+  } as const;
+  expect(parseSettingCommand(land)).toEqual(land);
+  for (const wrong of [
+    { ...land, value: "always" },
+    { ...land, expected: "never" },
+  ])
+    expect(() => parseSettingCommand(wrong)).toThrow(
+      "invalid World setting command",
+    );
+  const { settings, held } = commands(
+    async (value, before) => ({ before, value }),
+    { held: null },
+  );
+  const on = await settings.submit(parseSettingCommand(land)!);
+  expect(on.state).toBe("stored");
+  expect(held()).toBe("chat");
+  expect(settingCommandSummary(on)).toBe(
+    "Files your agents send: show in Chat",
+  );
+  const off = await settings.submit(
+    parseSettingCommand({
+      ...land,
+      id: "cmd-sends-3",
+      expected: "chat",
+      value: "wait",
+    })!,
+  );
+  expect(settingCommandSummary(off)).toBe(
+    "Files your agents send: wait for Share to Chat",
+  );
+});

@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { closeFd, openStoredCopy, readFd } from "./opened";
+import { SHARE_TEXT_PREVIEW_MAX_BYTES } from "../../../../shared/worldShares";
 import {
   copySharedFile,
   removeCopies,
@@ -230,18 +231,53 @@ test("World serves a share by its kind", () => {
       type: "application/octet-stream",
       kind: "file",
     });
+  // A file World read as UTF-8 text shows as text; Markdown by its name
+  // (#1983). Pages, pictures and PDFs keep their own kind.
+  expect(shareType("data.csv", true)).toEqual({
+    type: "text/plain; charset=utf-8",
+    kind: "text",
+  });
+  expect(shareType("README.markdown", true)).toEqual({
+    type: "text/markdown; charset=utf-8",
+    kind: "markdown",
+  });
+  expect(shareType("page.html", true).kind).toBe("html");
+  expect(shareType("a.svg", true).kind).toBe("image");
 });
 
-test("a file named like an object property is copied as an ordinary download", async () => {
+test("a file named like an object property is copied by its content: text as text, anything else a download", async () => {
   const { work, store } = scratch();
   const notes = join(work, "notes.constructor");
   writeFileSync(notes, "notes");
   expect(await copySharedFile(notes, store)).toMatchObject({
     name: "notes.constructor",
     size: 5,
+    type: "text/plain; charset=utf-8",
+    kind: "text",
+  });
+  const tool = join(work, "x.__proto__");
+  writeFileSync(tool, Buffer.from([0x61, 0, 0x62]));
+  expect(await copySharedFile(tool, store)).toMatchObject({
     type: "application/octet-stream",
     kind: "file",
   });
+});
+
+test("only valid UTF-8 within the preview limit is copied as text (#1983)", async () => {
+  const { work, store } = scratch(2 * SHARE_TEXT_PREVIEW_MAX_BYTES);
+  const latin = join(work, "latin.txt");
+  writeFileSync(latin, Buffer.from([0x63, 0x61, 0x66, 0xe9]));
+  expect((await copySharedFile(latin, store)).kind).toBe("file");
+  const cut = join(work, "cut.md");
+  // A multi-byte character cut short at the end is not text.
+  writeFileSync(cut, Buffer.from([0x23, 0x20, 0xe2, 0x82]));
+  expect((await copySharedFile(cut, store)).kind).toBe("file");
+  const big = join(work, "big.md");
+  writeFileSync(big, "a".repeat(SHARE_TEXT_PREVIEW_MAX_BYTES + 1));
+  expect((await copySharedFile(big, store)).kind).toBe("file");
+  const fits = join(work, "fits.md");
+  writeFileSync(fits, `# Café\n${"a".repeat(1000)}`);
+  expect((await copySharedFile(fits, store)).kind).toBe("markdown");
 });
 
 test("a short write is finished before the next read, and a stalled one refuses", async () => {

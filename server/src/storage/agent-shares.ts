@@ -63,8 +63,18 @@ export function agentShare(body: unknown): AgentShare {
   )
     throw new Error("expected a shared file");
   // The agent is the record's owner, not a field of the item.
-  const { id, name, size, type, kind, caption, by, shared_at, expires_at } =
-    published;
+  const {
+    id,
+    name,
+    size,
+    type,
+    kind,
+    caption,
+    by,
+    send,
+    shared_at,
+    expires_at,
+  } = published;
   return {
     id,
     name,
@@ -73,6 +83,7 @@ export function agentShare(body: unknown): AgentShare {
     kind,
     caption,
     by,
+    send,
     shared_at,
     expires_at,
     connection_id: value!.connection_id as string,

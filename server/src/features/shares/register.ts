@@ -2,12 +2,21 @@ import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import {
   AGENT_SHARE_LIMIT,
+  CHAT_NATIVE_SEND_WINDOW_MS,
+  shareOfSend,
+  CHAT_NATIVE_SENDS_SETTING_KEY,
+  parseChatNativeSends,
   SHARE_CAPTION_LIMIT,
   SHARE_FILES_LIMIT,
   SHARE_ID,
   WORLD_SHARE_PATH,
   type WorldShare,
+  type WorldShareSend,
 } from "../../../../shared/worldShares";
+import type {
+  ArtefactShelf,
+  ShelvedArtefact,
+} from "../../../../shared/agentArtefacts";
 import { agentListRecord } from "../../../../shared/agentMetadata";
 import { taskSummarySessionFingerprint } from "../../../../shared/worldFacts";
 import type { AgentShare } from "../../storage/agent-shares";
@@ -111,6 +120,7 @@ const published = (
   kind: share.kind,
   caption: share.caption,
   by: share.by,
+  send: share.send,
   shared_at: share.shared_at,
   expires_at: share.expires_at,
   state: now < share.expires_at ? "shared" : "expired",
@@ -306,8 +316,9 @@ export function createShares(
     paths: readonly string[],
     caption: string | null,
     by: WorldShare["by"],
-    /** For Share to Chat: the maker is still the one in that pane. */
+    /** For a harness's own send: the maker is still the one in that pane. */
     still: () => Promise<boolean> = async () => true,
+    send: WorldShareSend | null = null,
   ): Promise<ShareResult> {
     if (!paths.length) throw new ShareRefusal("name at least one file");
     if (paths.length > SHARE_FILES_LIMIT)
@@ -331,6 +342,7 @@ export function createShares(
         kind: copy.kind,
         caption,
         by,
+        send,
         shared_at: at,
         expires_at: at + into.retentionMs,
         connection_id: seat.connection_id,
@@ -368,6 +380,142 @@ export function createShares(
     };
   }
 
+  const sendKey = (id: string, madeAt: string | null) => `${id}\0${madeAt}`;
+  /** Sends being copied now, so one send is never copied twice at once. */
+  const landing = new Set<string>();
+  /** Whether World already shows this send in Chat as a share. */
+  const landed = (sent: ShelvedArtefact) =>
+    shareOfSend(
+      all().map(({ share }) => share),
+      sent,
+    ) !== null;
+
+  /**
+   * Copies a harness's own send (the Library's `native_send` record, read
+   * on this computer at exactly its generation) for the agent that made it,
+   * only while that agent is the one seated in its pane: the owner's Share
+   * to Chat, or the send landing by the owner's setting (#1983).
+   */
+  async function adoptSend(
+    sent: ShelvedArtefact,
+    generation: number,
+    by: WorldShare["by"],
+  ) {
+    const connection = sent.made_by.connection_id;
+    const pane = sent.made_by.pane_id;
+    const maker = sent.made_by.session;
+    if (sent.where.type !== "file" || !maker)
+      throw new ShareRefusal(
+        "World can't tell which agent sent this file; ask the agent to run herdr-world share",
+      );
+    const key = sendKey(sent.id, sent.made_at);
+    if (landing.has(key) || (sent.made_at && landed(sent)))
+      throw new ShareRefusal("World already shows this file in Chat");
+    landing.add(key);
+    try {
+      const terminal = await occupied(connection, generation, pane, maker);
+      if (!terminal)
+        throw new ShareRefusal(
+          "The agent that sent this file is no longer in that pane; nothing was shared",
+        );
+      return await save(
+        admit(connection, generation, terminal),
+        [sent.where.path],
+        sent.caption ?? null,
+        by,
+        async () =>
+          (await occupied(connection, generation, pane, maker)) === terminal,
+        sent.made_at ? { artefact: sent.id, made_at: sent.made_at } : null,
+      );
+    } finally {
+      landing.delete(key);
+    }
+  }
+  /** Sends World tried to land and could not verify; they wait for the owner. */
+  const refused = new Set<string>();
+  const landsInChat = async () =>
+    parseChatNativeSends(
+      (await kernel.settings.read()).ui[CHAT_NATIVE_SENDS_SETTING_KEY],
+    ) === "chat";
+
+  /**
+   * With the owner's setting on, each recent send on a shelf World read
+   * lands in Chat as a share, if World verifies the agent that made it: a
+   * running agent on this computer, seated in that pane now with the same
+   * session. Any other send keeps its Share to Chat card (#1983).
+   */
+  async function landSends(shelf: ArtefactShelf) {
+    const now = kernel.clock.now();
+    const recent = shelf.artefacts.filter((sent) => {
+      const at = sent.made_at ? Date.parse(sent.made_at) : Number.NaN;
+      return (
+        sent.evidence === "native_send" &&
+        sent.gone_maker === null &&
+        sent.exists !== false &&
+        sent.where.type === "file" &&
+        sent.made_by.session &&
+        sent.made_by.connection_id === shelf.connection_id &&
+        Number.isFinite(at) &&
+        Math.abs(now - at) <= CHAT_NATIVE_SEND_WINDOW_MS &&
+        !refused.has(sendKey(sent.id, sent.made_at)) &&
+        !landing.has(sendKey(sent.id, sent.made_at)) &&
+        !landed(sent)
+      );
+    });
+    if (
+      !recent.length ||
+      stopped ||
+      localConnection(
+        kernel,
+        shelf.connection_id,
+        shelf.connection_generation,
+      ) !== true ||
+      !(await landsInChat().catch(() => false))
+    )
+      return;
+    for (const sent of recent) {
+      try {
+        // The generation the shelf was read at: only it is ever asked about.
+        await adoptSend(sent, shelf.connection_generation, "agent");
+      } catch (error) {
+        refused.add(sendKey(sent.id, sent.made_at));
+        while (refused.size > 256)
+          refused.delete(refused.values().next().value!);
+        kernel.logger.warn(
+          `A harness's own send waits for Share to Chat: ${(error as Error).message}`,
+        );
+      }
+    }
+  }
+  // The read is not held up by the copies; the promise is for tests.
+  const unlisten = shelf.onListed((read) =>
+    landSends(read).catch((error) =>
+      kernel.logger.warn(
+        `World could not land a harness's own send in Chat: ${(error as Error).message}`,
+      ),
+    ),
+  );
+
+  /**
+   * While the setting is on, World reads each local host's shelf once a
+   * minute (with the store's schedule), so a send lands even when no Chat
+   * is open; a Chat or Library read lands it sooner.
+   */
+  let reading: Promise<void> | null = null;
+  const readShelves = async () => {
+    if (!(await landsInChat().catch(() => false))) return;
+    const hosts = [
+      ...(kernel.connections()?.list() ?? []),
+      ...(kernel.core()?.list() ?? []),
+    ];
+    for (const host of hosts) {
+      if (stopped) return;
+      if (localConnection(kernel, host.id, host.generation) !== true) continue;
+      // A host that is not ready, or moved meanwhile, is read next time.
+      await shelf.list(host.id, host.generation).catch(() => undefined);
+    }
+  };
+
   /**
    * World's own schedule for the store: the retention sweep at start and
    * every hour (or retention) whether or not any runtime uploads, and a new
@@ -401,6 +549,9 @@ export function createShares(
       expiredKey = expired;
       changed();
     }
+    reading ??= readShelves().finally(() => {
+      reading = null;
+    });
     const nextExpiry = Math.min(
       ...all()
         .map(({ share }) => share.expires_at)
@@ -471,6 +622,7 @@ export function createShares(
     stop: {
       quiesce: () => {
         stopped = true;
+        unlisten();
         timer?.cancel();
         timer = null;
       },
@@ -536,24 +688,8 @@ export function createShares(
             throw new ShareRefusal(
               "The agent sent or changed this file again since Chat showed it; share it from its newest card",
             );
-          const terminal = await occupied(connection, generation, pane, maker);
-          if (!terminal)
-            throw new ShareRefusal(
-              "The agent that sent this file is no longer in that pane; nothing was shared",
-            );
           sendReply(
-            {
-              id,
-              result: await save(
-                admit(connection, generation, terminal),
-                [path],
-                caption,
-                "owner",
-                async () =>
-                  (await occupied(connection, generation, pane, maker)) ===
-                  terminal,
-              ),
-            },
+            { id, result: await adoptSend(sent, generation, "owner") },
             "world-shares",
           );
         } catch (error) {
