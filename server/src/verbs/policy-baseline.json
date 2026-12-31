@@ -1,4 +1,6 @@
 {
+  "cli:agent bin": "deny allow allow deny deny deny",
+  "cli:agent unbin": "deny allow allow deny deny deny",
   "cli:apartments": "deny allow allow deny deny deny",
   "cli:ask": "deny allow allow deny deny deny",
   "cli:ask acknowledge": "deny allow allow deny deny deny",

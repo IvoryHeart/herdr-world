@@ -551,17 +551,23 @@ async function run() {
       .find((b) => b.textContent === "Put in the bin")
       ?.click();
     await held;
-    const add = calls.find((c) => c.method === "world.bin.add");
+    const command = calls.find(
+      (c) => c.method === "world.command" && c.params.field === "binned",
+    );
+    const add = (
+      command?.params.options as { bin?: Record<string, unknown> } | undefined
+    )?.bin;
+    check(command?.params.value === "true", "the bin uses the World command");
     check(
-      JSON.stringify(add?.params.confirmation) ===
+      JSON.stringify(add?.confirmation) ===
         JSON.stringify({
           core_id: "c0ffee",
           terminals: [
             { address: "t2", pid: 12, occupant: "p2" },
             { address: "t3", pid: 13, occupant: "p3" },
           ],
-        }) && add?.params.runtime === "herdr-core",
-      `the bin carries the confirmation: ${JSON.stringify(add?.params)}`,
+        }) && add?.runtime === "herdr-core",
+      `the bin carries the confirmation: ${JSON.stringify(add)}`,
     );
     // Open again for the captures.
     void putInBin(builder, "town");

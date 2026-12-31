@@ -29,6 +29,7 @@ if (process.env.TOWN_BUS_COUNTDOWN_DOM !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { bridge } = await import("../../api");
   const { WorldBin } = await import("../bin/WorldBin");
+  const { worldBinStore } = await import("../bin/useWorldBin");
   const { TownBusLayer, useTownBin } = await import("./TownBusLayer");
   const { resetTownBusDemo, townBusDemoShown } = await import("./townBusDemo");
   const { layoutTown, TOWN_SHAPES } = await import("./townLayout");
@@ -75,33 +76,42 @@ if (process.env.TOWN_BUS_COUNTDOWN_DOM !== "1") {
 
   // The service's bin, as World's bridge serves it.
   let served: BinState;
-  let notify: ((control: { type: string }) => void) | null = null;
   /** The next trips Town measured and sent World (world.bin.route). */
   const reported: { ids: string[]; route_m: number; stops: number }[] = [];
+  let routeSettled: Promise<unknown> = Promise.resolve();
+  const route = worldBinStore().route.bind(worldBinStore());
+  worldBinStore().route = (report) => {
+    const pending = route(report);
+    routeSettled = pending;
+    return pending;
+  };
   /** When `served` was read; a later reply is the same state, read now. */
   let servedAt = 0;
   bridge.call = (async (method: string, params?: never) => {
     if (method === "world.bin.route") reported.push(params!);
-    else if (method !== "world.bin.list")
+    else if (method !== "world.snapshot")
       throw new Error(`unexpected ${method}`);
     const since = clock - servedAt;
     const { bus } = served;
     return {
-      ...served,
-      bus: {
-        ...bus,
-        next_ms: bus.next_ms === null ? null : Math.max(0, bus.next_ms - since),
-        elapsed_ms:
-          bus.elapsed_ms === null || bus.stopped
-            ? bus.elapsed_ms
-            : bus.elapsed_ms + since,
+      revision,
+      observed_at: clock,
+      connections: [],
+      bin: {
+        ...served,
+        bus: {
+          ...bus,
+          next_ms:
+            bus.next_ms === null ? null : Math.max(0, bus.next_ms - since),
+          elapsed_ms:
+            bus.elapsed_ms === null || bus.stopped
+              ? bus.elapsed_ms
+              : bus.elapsed_ms + since,
+        },
       },
     };
   }) as typeof bridge.call;
-  bridge.onControl = ((callback: (control: { type: string }) => void) => {
-    notify = callback;
-    return () => (notify = null);
-  }) as unknown as typeof bridge.onControl;
+  bridge.onControl = (() => () => {}) as typeof bridge.onControl;
   bridge.onStatus = (() => () => {}) as typeof bridge.onStatus;
 
   // Agents in three buildings, so riders wait at different stops.
@@ -232,8 +242,10 @@ if (process.env.TOWN_BUS_COUNTDOWN_DOM !== "1") {
   };
   const changed = async () => {
     await act(async () => {
-      notify?.({ type: "world_bin_changed" });
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await worldBinStore().refresh();
+    });
+    await act(async () => {
+      await routeSettled;
     });
   };
   /** Steps a quarter second at a time to `time`, checking both each step. */
@@ -252,7 +264,9 @@ if (process.env.TOWN_BUS_COUNTDOWN_DOM !== "1") {
     serve([entry("a", false)], waitA);
     await act(async () => {
       root.render(createElement(Scene, { town: false }));
-      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      await worldBinStore().refresh();
     });
     expect(shown().chip).toBe("bus back in 1:45");
     // Town opens a little later: its stops tick with the bin, not out of
@@ -261,6 +275,9 @@ if (process.env.TOWN_BUS_COUNTDOWN_DOM !== "1") {
     await act(async () => {
       root.render(createElement(Scene, { town: true }));
       await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      await routeSettled;
     });
     expect(agree()).toBe("1:45");
     // Town measured the next trip on its roads and told World.

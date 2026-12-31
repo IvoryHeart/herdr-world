@@ -825,6 +825,7 @@ worldBridge.call = async (method, params) => {
   if (method === "world.snapshot")
     return {
       revision: appearanceRevision,
+      bin: binState(),
       observed_at: 1,
       connections: publishedConnections(),
       appearance: publishedAppearance(),
@@ -834,6 +835,12 @@ worldBridge.call = async (method, params) => {
         connectionObservations(shownConnections),
       ),
     };
+  if (method === "world.command" && params?.field === "binned") {
+    if (params.value === "true")
+      binAdds.push((params.options as { bin: Record<string, unknown> }).bin);
+    appearanceRevision++;
+    return { ...params, state: "stored", observed: params.value };
+  }
   if (method === "world.command" && params?.field === "colour") {
     // A room's or building's colour through World (world-agent-identity
     // 8.2): World's own store commits it, and the commit is its observation.
@@ -1967,6 +1974,7 @@ async function run() {
       waitFor,
       (bin) => {
         binShown = bin;
+        appearanceRevision++;
       },
       {
         connection_id: connection!.connectionId,

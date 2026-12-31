@@ -314,3 +314,74 @@ test("the bin request names the pane on its connection and generation, never a p
   // World decides whether the tab keeps its last pane (rpc/bin.ts).
   expect("preserve_tab" in request).toBe(false);
 });
+
+test("the bin observes the page replica without owning its lifecycle", async () => {
+  const listeners = new Set<() => void>();
+  let lifecycleCalls = 0;
+  let published = { status: "ready", bin: state({ entries: [entry("a")] }) };
+  const publication = {
+    get: () => published,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    start: () => {
+      lifecycleCalls++;
+    },
+    stop: () => {
+      lifecycleCalls++;
+    },
+    refresh: async () => {
+      for (const listener of listeners) listener();
+    },
+  };
+  const store = new WorldBinStore(
+    {
+      call: async () => {
+        throw new Error("The bin reads only the replica");
+      },
+      onControl: () => () => {},
+      onStatus: () => () => {},
+    },
+    () => 0,
+    publication,
+  );
+  store.start();
+  expect(store.get().entries.map(({ id }) => id)).toEqual(["a"]);
+  published = { status: "ready", bin: state({ revision: 2 }) };
+  await publication.refresh();
+  expect(store.get().entries).toEqual([]);
+  store.stop();
+  expect(listeners.size).toBe(0);
+  expect(lifecycleCalls).toBe(0);
+  // Strict Mode remount reads the current publication without starting timers
+  // or stopping the replica that Town, Board and Desk share.
+  store.start();
+  expect(store.get().verified).toBe(true);
+  store.stop();
+  expect(lifecycleCalls).toBe(0);
+});
+
+test("bin commands work on plain HTTP without crypto.randomUUID", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  Object.defineProperty(globalThis, "crypto", {
+    value: undefined,
+    configurable: true,
+  });
+  try {
+    const f = fixture();
+    f.replies.push({ state: "stored" }, state({ entries: [entry("a")] }));
+    expect(await f.store.add(entry("a"))).toBeNull();
+    const first = f.calls[0]![1]!.id;
+    expect(typeof first).toBe("string");
+    expect(String(first).length).toBeGreaterThan(0);
+    f.replies.push({ state: "stored" }, state({ revision: 2 }));
+    expect(await f.store.restore("a")).toBeNull();
+    expect(f.calls[2]![1]!.id).not.toBe(first);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "crypto", descriptor);
+    else Reflect.deleteProperty(globalThis, "crypto");
+  }
+});

@@ -16,7 +16,7 @@ export function worldBinStore() {
   return shared;
 }
 
-/** The bin, kept fresh while any component shows it. */
+/** Observe the page replica; WorldFoundationApp owns its lifecycle. */
 export function useWorldBin(): WorldBin {
   const bin = worldBinStore();
   useEffect(() => {

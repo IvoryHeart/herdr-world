@@ -422,6 +422,7 @@ const ZERO = { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
  */
 const publishedWorld = () => ({
   revision: serviceRevision,
+  bin: binState(),
   observed_at: 1,
   connections: world.hosts.map((host, index) =>
     publishedConnection({
@@ -533,7 +534,14 @@ const colourCommand = (params: Record<string, unknown>) => {
 const originalAskCall = bridge.call.bind(bridge);
 bridge.call = (async (method: string, params?: Record<string, unknown>) => {
   if (method === "world.asks.get") return structuredClone(askLedger);
-  if (publishingWorld && method === "world.snapshot") return publishedWorld();
+  if (method === "world.snapshot") return publishedWorld();
+  if (method === "world.command" && params?.field === "binned") {
+    binCalls.push(method);
+    if (params.value === "true")
+      binAdds.push((params.options as { bin: Record<string, unknown> }).bin);
+    serviceRevision++;
+    return { ...params, state: "stored", observed: params.value };
+  }
   if (publishingWorld && method === "world.command")
     return params?.field === "colour"
       ? colourCommand(params)
@@ -543,6 +551,7 @@ bridge.call = (async (method: string, params?: Record<string, unknown>) => {
     if (method === "world.bin.add") binAdds.push(params ?? {});
     if (method === "world.bin.pause") binStopped = true;
     if (method === "world.bin.resume") binStopped = false;
+    serviceRevision++;
     return binState();
   }
   return originalAskCall(method, params);
@@ -3014,7 +3023,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
       );
       check(!chip.hasAttribute("data-bin-over"), "the mark clears on drop");
       // A bus stopped from Town opens the tray; closing it lets the bus go on.
-      await worldBinStore().stopBus();
+      await withTestClock(clock, worldBinStore().stopBus());
       await waitFor(
         () => worldBinStore().get().bus.stopped,
         "the bus is stopped",
@@ -3069,6 +3078,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
       document.body.appendChild(dockHost);
       const dockRoot = createRoot(dockHost);
       dockRoot.render(<WorldBin always dock={hubDock()} />);
+      await withTestClock(clock, worldBinStore().refresh());
       await waitFor(
         () => Boolean(document.querySelector(".world-bin-dock .board-hub")),
         "the hub stands in the bin's dock",

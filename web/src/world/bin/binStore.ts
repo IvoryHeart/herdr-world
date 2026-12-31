@@ -1,4 +1,5 @@
 import { clock } from "../../clock";
+import { createRequestId } from "../../requestId";
 import type { BridgeControlMsg, ConnectionStatus } from "../../api";
 import {
   binStopField,
@@ -22,6 +23,7 @@ export type WorldBin = BinState & {
 type Publication = {
   get(): { bin?: BinState; status: string };
   subscribe(listener: () => void): () => void;
+  /** Lifecycle stays with the page, never the Bin subscriber. */
   start(): void;
   stop(): void;
   refresh(): Promise<unknown>;
@@ -269,7 +271,6 @@ export class WorldBinStore {
     this.users += 1;
     if (this.users > 1) return;
     if (this.publication) {
-      this.publication.start();
       const read = () => {
         const { bin, status } = this.publication!.get();
         if (bin && status === "ready") {
@@ -299,7 +300,6 @@ export class WorldBinStore {
     this.users = Math.max(0, this.users - 1);
     if (this.users) return;
     this.generation += 1;
-    this.publication?.stop();
     for (const unlisten of this.unlisten) unlisten();
     this.unlisten = [];
   }
@@ -336,7 +336,7 @@ export class WorldBinStore {
   ) {
     try {
       const result = (await this.client.call("world.command", {
-        id: crypto.randomUUID(),
+        id: createRequestId(),
         entity: {
           kind: "pane",
           connection_id: request.connection_id,
