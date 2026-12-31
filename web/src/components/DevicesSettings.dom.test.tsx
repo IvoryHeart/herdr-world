@@ -139,6 +139,78 @@ if (process.env.DEVICES_SETTINGS_DOM !== "1") {
     await act(async () => root.unmount());
   });
 
+  test("an answer that arrives before World reconnects still reaches the page mounted afresh", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const { fake, finish } = client();
+    await act(async () => {
+      root.render(createElement(DevicesSettings, { key: 1, client: fake }));
+    });
+    await settle();
+    const input = host.querySelector<HTMLInputElement>(
+      "#sign-in-new-password",
+    )!;
+    await act(async () => typeInto(input, "a long enough password"));
+    await act(async () => {
+      host
+        .querySelector("form")!
+        .dispatchEvent(
+          new window.Event("submit", { bubbles: true, cancelable: true }),
+        );
+    });
+    // The answer comes first, to the page still mounted...
+    finish();
+    await settle();
+    expect(host.querySelector('[role="status"]')!.textContent).toContain(
+      "Password saved.",
+    );
+    // ...then the session renews and the page mounts afresh.
+    await act(async () => root.render(null));
+    await act(async () => {
+      root.render(createElement(DevicesSettings, { key: 2, client: fake }));
+    });
+    await settle();
+    expect(host.querySelector('[role="status"]')!.textContent).toBe(
+      "Password saved. Every other device is signed out; this one stays signed in.",
+    );
+    settleSettingsLink();
+    await act(async () => root.unmount());
+  });
+
+  test("once Settings moves on, a page opened later starts quiet", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const { fake, finish } = client();
+    await act(async () => {
+      root.render(createElement(DevicesSettings, { key: 1, client: fake }));
+    });
+    await settle();
+    const input = host.querySelector<HTMLInputElement>(
+      "#sign-in-new-password",
+    )!;
+    await act(async () => typeInto(input, "yet another long password"));
+    await act(async () => {
+      host
+        .querySelector("form")!
+        .dispatchEvent(
+          new window.Event("submit", { bubbles: true, cancelable: true }),
+        );
+    });
+    finish();
+    await settle();
+    // Settings closes with no reconnect; opened later, it says nothing old.
+    await act(async () => root.render(null));
+    settleSettingsLink();
+    await act(async () => {
+      root.render(createElement(DevicesSettings, { key: 2, client: fake }));
+    });
+    await settle();
+    expect(host.querySelector('[role="status"]')!.textContent).toBe("");
+    await act(async () => root.unmount());
+  });
+
   test("a page still showing hears the confirmation itself", async () => {
     const host = document.createElement("div");
     document.body.append(host);

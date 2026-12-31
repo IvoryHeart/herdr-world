@@ -7,7 +7,11 @@ import {
   type SignInClient,
   type SignInOverview,
 } from "../signIn";
-import { keepSettingsAt } from "../settings/links";
+import {
+  keepSettingsAt,
+  noteKeptSettings,
+  takeKeptSettingsNote,
+} from "../settings/links";
 import { AddDevice } from "./AddDevice";
 import "./SignIn.css";
 
@@ -75,22 +79,16 @@ function ago(seconds: number): string {
 
 /**
  * A password change ends this browser's session too and gives it a new one,
- * so World reconnects and Settings mounts this page again. What the change
- * said reaches the page shown then: every mounted page hears it, and with
- * none mounted the next one to mount takes it.
+ * so World reconnects and Settings mounts this page again. The answer may
+ * arrive before or after that remount, so what the change said reaches every
+ * page mounted now and is kept with the Settings link for the page that
+ * mounts afresh.
  */
 const hearers = new Set<(message: string) => void>();
-let unheard = "";
 
 function tell(message: string, carry: boolean) {
-  if (hearers.size) for (const hear of hearers) hear(message);
-  else if (carry) unheard = message;
-}
-
-function takeUnheard() {
-  const message = unheard;
-  unheard = "";
-  return message;
+  for (const hear of hearers) hear(message);
+  if (carry) noteKeptSettings(message);
 }
 
 /**
@@ -109,7 +107,7 @@ export function DevicesSettings({
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState(takeUnheard);
+  const [message, setMessage] = useState(takeKeptSettingsNote);
   const [error, setError] = useState("");
   useEffect(() => {
     hearers.add(setMessage);
