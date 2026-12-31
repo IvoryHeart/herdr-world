@@ -401,7 +401,11 @@ level, in the "as built" notes under D8.
   Openings add up, so one closes while another opens.
 - **Two readers of one rule.** The islands' merged meshes move in the vertex
   shader (`isles/islesRoom.ts`): each part carries the point it stands on, a
-  building one for all of it, a street its two ends. Everything placed one
+  building one for all of it, a street its two ends. A building's is on the
+  street its door opens on (`isles/islesStreets.ts` `islesStandings`), so a
+  row keeps to its street and its paths their length; the ground an opened
+  neighbour takes lies behind it. The ring bends where the ground does, so
+  its streets and the bus stay on it. Everything placed one
   by one asks `spatial/play/shownAt.ts` where a spot of the layout is drawn
   (`isles/islesRoomRule.ts`). All else, bus times and walks included, keeps
   the layout's coordinates.
@@ -445,7 +449,7 @@ level, in the "as built" notes under D8.
   - *Observatory* (`isles/islesObservatory.tsx`): a terrace per harness's
     gauges, the sky chart laid out behind them.
   - *Post office* (`isles/islesPost.tsx`): a counter per kind of mail, yours
-    first.
+    in the middle before the gate, clear of the map; on a phone nearest it.
 - **The card of a building that is open** is one row at the screen's foot: the
   building itself shows the rest.
 - **In the code** an office's plot kind keeps the name `tower`.
@@ -1637,7 +1641,9 @@ Any open place:
 - **As built (port commit 3: labels and camera).** Labels take the
   prototype's styles: islands as its districts (name in spaced capitals,
   runtimes, a status line from the agents World places there and the
-  machine's state), rooms as light plates with a dot a desk (where a big
+  machine's state), rooms as light plates with a dot a desk, or past five a
+  dot and count per state (`isles/islesDots.ts`), so the name stays whole
+  (where a big
   room's dots would cover another label its name stands alone, as it is
   or one label up or down, so a crowded island still names it; once the
   houses read every room's plate is placed before its island's name, which

@@ -116,13 +116,15 @@ function trolley(k: IslesKit) {
   k.cyl(0.02, 0.02, 0.7, 5, lit("#39424b"), -0.48, 0.9, 0).rotation.z = 0.5;
 }
 
-/** Where the trolley stands, from the Agents counter's middle. */
+/** Where the trolley stands, from the Agents counter's middle: the side a part row leaves free. */
 const TROLLEY = { x: 2.2, z: 1.95 };
+const trolleySide = (phone: boolean) => (phone ? 1 : -1);
 
 /** Draws the counters: their rooms, cabinets and whoever waits. */
 function drawPost(
   plan: ReturnType<typeof postCampus>,
   facts: IslesPostFacts,
+  phone: boolean,
 ): IslesCampusParts {
   const build = new IslesCampusBuilder();
   const y = ISLES_CAMPUS_FLOOR;
@@ -145,7 +147,12 @@ function drawPost(
     });
   }
   const agents = zoneOf(plan, "agents");
-  build.kit(agents.x + TROLLEY.x, y, agents.z + TROLLEY.z, trolley);
+  build.kit(
+    agents.x + trolleySide(phone) * TROLLEY.x,
+    y,
+    agents.z + TROLLEY.z,
+    trolley,
+  );
   // A pillar box by the gate.
   build.kit(1.3, 0, plan.d / 2 - 0.55, (k) => {
     k.cyl(0.3, 0.3, 1.4, 12, lit("#b3202a"), 0, 0.7, 0);
@@ -272,7 +279,13 @@ export function islesPostPlace(
     labels.push({
       id: "trolley",
       look: "post-none",
-      rect: plate(agents.x + 1.5, 0.12, front(agents), 2.7, 0.4),
+      rect: plate(
+        agents.x + trolleySide(phone) * 1.5,
+        0.12,
+        front(agents),
+        2.7,
+        0.4,
+      ),
       content: (
         <span>
           {facts.outgoing.waiting
@@ -313,7 +326,13 @@ export function islesPostPlace(
             label: `${more} more waiting: open Needs you`,
             look: "post-more",
             text: `+ ${more} more`,
-            rect: plate(agents.x - 1.9, 0.12, front(agents), 1.7, 0.44),
+            rect: plate(
+              agents.x - trolleySide(phone) * 1.9,
+              0.12,
+              front(agents),
+              1.7,
+              0.44,
+            ),
             run: () => open(),
           } satisfies IslesInPlaceControl,
         ]
@@ -339,7 +358,7 @@ export function islesPostPlace(
           .map((letter) => [letter.key, letter.kind, letter.look]),
         phone,
       ]),
-      draw: () => drawPost(plan, facts),
+      draw: () => drawPost(plan, facts, phone),
     },
     ground: () => ({ x: 0, z: 0, w: plan.w, d: plan.d }),
   };

@@ -9,8 +9,10 @@
  * it gains in width, what stands right of it moves right, and behind and in
  * front the same way with its depth. Inside its footprint's row and column
  * the ground stretches evenly between the two. Two points never come closer
- * along either axis, so nothing that stood apart overlaps, and nothing
- * changes sides. Several openings add up, so one closes while the next opens.
+ * along either axis, and nothing changes sides. A building moves as the
+ * street its door opens on (`front`), so its neighbours in the row keep to
+ * their street and their paths their length. Several openings add up, so one
+ * closes while the next opens.
  *
  * Pure; no three.js. The islands' shaders move their merged meshes by the
  * same rule (isles/islesRoom.ts).
@@ -24,8 +26,11 @@ export type RoomOpening = {
   key: string;
   /** The island it stands on: its key and centre in the layout. */
   island: { key: string; x: number; z: number };
-  /** Its closed footprint, in world metres of the layout. */
-  base: RoomRect;
+  /**
+   * Its closed footprint, in world metres of the layout, and the `front` it
+   * moves by for other openings: the z of its street, or its middle.
+   */
+  base: RoomRect & { front?: number };
   /** The ground it covers when fully open. */
   grown: { w: number; d: number };
   /** How far it is open, 0–1. */
@@ -141,14 +146,27 @@ export function roomSourceOn(
   return { x: (moved) => x(moved - whole.x), z: (moved) => z(moved - whole.z) };
 }
 
+/**
+ * How far the opening building itself has moved: its middle stands still in
+ * its own cut, and the other openings move it with its street.
+ */
+export const roomShiftOf = (
+  { key, island, base }: RoomOpening,
+  openings: readonly RoomOpening[],
+) =>
+  roomShiftOn(
+    island,
+    { x: base.x, z: base.front ?? base.z },
+    openings.filter((one) => one.key !== key || one.island.key !== island.key),
+  );
+
 /** The ground `opening` covers now, moved with everything else. */
 export function roomGround(
   opening: RoomOpening,
   openings: readonly RoomOpening[],
 ): RoomRect {
   const { base } = opening;
-  // Its own centre stands still in its own cut; the other opening moves it.
-  const by = roomShiftOn(opening.island, base, openings);
+  const by = roomShiftOf(opening, openings);
   const grown = roomGrowth(opening);
   return {
     x: base.x + by.x,

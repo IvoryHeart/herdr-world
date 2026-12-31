@@ -9,6 +9,7 @@ import { groups } from "./islesBus.fixture";
 import { islesRoads, shoreWobble } from "./islesPlaces";
 import { islesRoomRule } from "./islesRoomRule";
 import { ISLES_SHALLOWS_REACH, islesShallowsField } from "./islesShallows";
+import { islesFront } from "./islesStreets";
 
 const layout = layoutIslands(groups(9));
 const bridges = islesRoads(layout, islandBridges(layout), () => true);
@@ -33,7 +34,8 @@ test("everything inside a building moves as the building, and the ground beside 
   for (const one of home.plots) {
     if (one.key === "university") continue;
     const middle = { x: home.x + one.x, z: home.z + one.z };
-    const by = roomShiftOn(home, middle, [opening()]);
+    const front = home.z + islesFront(home, one.key, one.z);
+    const by = roomShiftOn(home, { x: middle.x, z: front }, [opening()]);
     for (const dx of [-0.8, 0, 0.8]) {
       const spot = rule({ x: middle.x + dx, z: middle.z + 0.4 });
       expect(spot.x - middle.x - dx).toBeCloseTo(by.x, 9);

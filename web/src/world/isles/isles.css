@@ -60,7 +60,7 @@
   gap: 7px;
   min-width: 24px;
   min-height: 24px;
-  max-width: 220px;
+  max-width: 280px;
   padding: 3px 9px 3px 8px;
   border: 1px solid rgba(255, 255, 255, 0.75);
   border-radius: 999px;
@@ -81,9 +81,9 @@
   cursor: pointer;
 }
 
-/* A label with its sign may be wider, so a short sign shows whole. */
+/* A label with its sign may be wider; past that the sign gives way, never the name. */
 .isles-label[data-signed="true"] {
-  max-width: 280px;
+  max-width: 340px;
 }
 
 /* A label without room for its sign shows its name alone (islesLabels.ts). */
@@ -96,6 +96,10 @@
 }
 
 .isles-label-sign {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: #7a8491;
   font-weight: 500;
   font-size: 11px;
@@ -108,7 +112,6 @@
   color: #4a5462;
 }
 
-/* A room's desks, one dot each: working, asking, finished, out of fuel, quiet. */
 /* A crowded room's plate: its name alone (islesLabels.ts `fitsOf`). */
 .isles-label[data-plain="true"] .isles-label-dots {
   display: none;
@@ -140,35 +143,6 @@
   line-height: 16px;
   letter-spacing: 0.02em;
   text-transform: none;
-}
-
-.isles-label-dots {
-  display: inline-flex;
-  gap: 3px;
-}
-
-.isles-label-dots i {
-  display: block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #8e98a4;
-}
-
-.isles-label-dots i[data-state="w"] {
-  background: #3f7fd9;
-}
-
-.isles-label-dots i[data-state="a"] {
-  background: #d98314;
-}
-
-.isles-label-dots i[data-state="d"] {
-  background: #2a9460;
-}
-
-.isles-label-dots i[data-state="t"] {
-  background: #8a6fd1;
 }
 
 /* An island: its name in spaced capitals over the sea, as the prototype's districts. */
