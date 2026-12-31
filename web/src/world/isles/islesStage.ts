@@ -334,6 +334,7 @@ export class IslesStage extends IslesStageCamera {
         open: island.home ? this.place.key : null,
         harnesses: island.home ? scene.harnesses : undefined,
         cut: island.home ? cut : undefined,
+        roofless: this.roofless,
       };
       this.islandMeshes.set(island, dress, islandShown(island));
     }
@@ -378,10 +379,16 @@ export class IslesStage extends IslesStageCamera {
     this.hideNames();
   }
 
-  /** The campuses on screen (islesPlaceController.ts), opening, open or closing. */
-  setCampuses(drawings: readonly IslesCampusDrawing[]) {
+  /**
+   * The campuses on screen (islesPlaceController.ts), opening, open or
+   * closing; `shut`: every other the view knows, drawn while roofs are off.
+   */
+  setCampuses(
+    drawings: readonly IslesCampusDrawing[],
+    shut: readonly IslesCampusDrawing[] = [],
+  ) {
     if (this.disposed) return;
-    this.room.set(drawings);
+    this.room.set(drawings, shut);
     this.makeRules();
     this.request("state");
   }
@@ -430,13 +437,35 @@ export class IslesStage extends IslesStageCamera {
     this.judgedPose = pose;
     const to = this.flight?.to ?? pose;
     if (this.place.judge(this.layout, to)) this.refresh();
-    this.islandMeshes.showRoofs(pose.distance >= this.lift);
-    this.actors.openHouses(pose.distance < this.lift);
+    this.islandMeshes.showRoofs(!this.open);
+    this.actors.openHouses(this.open);
     const height = this.canvas.clientHeight || 1;
     const width = this.canvas.clientWidth || 1;
     this.bridges.judge(this.camera, width, height);
     this.actors.frame(this.camera, height, this.camera.fov);
     this.stats.closeups = this.actors.closeupCount;
+  }
+
+  /**
+   * Takes every building's roof and upper walls off, however far the camera
+   * stands, or puts them back: the islands draw the insides of what a close-up
+   * leaves shut (islesFloorplan.ts), and the places that open on one floor
+   * stand in their walls as small as they fit.
+   */
+  setRoofless(off: boolean) {
+    if (this.disposed || !this.takeRoofs(off)) return;
+    this.room.roofless(off);
+    this.judgedPose = null;
+    this.refresh();
+    this.wake();
+  }
+
+  /** Straight down, the desks' screens lie flat to be read. */
+  override lookDown(on: boolean) {
+    super.lookDown(on);
+    this.actors.layScreens(on);
+    this.judgedPose = null;
+    this.request("state");
   }
 
   /** After each frame drawn from a new pose or size (not one that moved only the sea), so labels project again. Returns the unsubscribe. */
@@ -710,7 +739,13 @@ export class IslesStage extends IslesStageCamera {
       (bus && !this.still());
     this.aimCamera();
     this.judge();
-    this.signs.frame(this.camera, this.size.height, !this.open);
+    this.signs.frame(
+      this.camera,
+      this.size.height,
+      !this.open,
+      this.roofless,
+      this.down ? (this.pose?.azimuth ?? 0) : null,
+    );
     this.sky.mesh.position.copy(this.camera.position);
     this.renderer.info.reset();
     if (this.bloom?.shown) this.bloom.composer.render(dt);
@@ -719,7 +754,7 @@ export class IslesStage extends IslesStageCamera {
     // The labels follow the camera, never the sea's motion.
     const pose = this.pose;
     const view = pose
-      ? `${pose.x},${pose.y},${pose.z},${pose.distance},${pose.azimuth},${pose.elevation},${this.camera.aspect},${this.container.clientWidth},${this.room.version}`
+      ? `${pose.x},${pose.y},${pose.z},${pose.distance},${pose.azimuth},${pose.elevation},${this.camera.aspect},${this.container.clientWidth},${this.room.version},${this.roofless}`
       : "";
     if (view !== this.viewKey) {
       this.viewKey = view;

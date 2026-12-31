@@ -80,7 +80,7 @@ export function useIslesFollow({
     if (!stage || !was || !pose) return;
     // The user moved the camera: it stays, and so does the focus.
     if (!samePose(pose, was.pose)) return void (followed.current = null);
-    if (!stage.open) return;
+    if (!stage.closeUp) return;
     const target =
       byKey.get(was.key) ??
       (was.plot ? byKey.get(`house:${was.plot}`) : undefined) ??

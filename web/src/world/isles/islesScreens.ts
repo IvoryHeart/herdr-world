@@ -128,6 +128,8 @@ export type IslesScreenDesk = {
   face: IslesScreenFace;
   /** Its monitor's share of a whole one's width (a tower tab's panes, port-66). */
   monitor?: number;
+  /** How much smaller its desk is drawn, in a closed office of many rows. */
+  size?: number;
 };
 
 /** Screens drawn at once, nearest first: an 8 × 8 atlas of faces. */
@@ -138,6 +140,13 @@ const SLOT = { w: 128, h: 64 };
 const AHEAD = 0.415;
 const UP = 0.69;
 const SIZE = { w: 0.56, h: 0.28 };
+/**
+ * Where a screen lies for a camera straight above: flat over its desk, clear
+ * of the monitor's top, in metres before its seat and over the floor.
+ */
+export const ISLES_SCREEN_LAID = { ahead: 0.43, up: 0.88 };
+/** A face lies this far over its lit plate. */
+const OVER_PLATE = 0.015;
 /**
  * A screen reads only this close, in metres: every desk of a room's
  * close-up, a phone's set back for its band too (port-54).
@@ -210,9 +219,10 @@ export class IslesScreens {
 
   /**
    * The nearest desks' screens for the camera, while the buildings are
-   * open close up; none otherwise. Returns how many are drawn.
+   * open close up; none otherwise. `laid`: flat, for a camera straight
+   * above. Returns how many are drawn.
    */
-  frame(camera: Camera, open: boolean) {
+  frame(camera: Camera, open: boolean, laid = false) {
     const at = camera.position;
     const near = open
       ? this.desks
@@ -227,17 +237,24 @@ export class IslesScreens {
           .slice(0, ISLES_SCREENS)
       : [];
     near.forEach(({ desk }, index) => {
-      const { seat, face, monitor = 1 } = desk;
+      const { seat, face, monitor = 1, size = 1 } = desk;
       this.draw(index, face);
-      this.scale.set(SIZE.w * monitor, SIZE.h, 1);
+      this.scale.set(SIZE.w * monitor * size, SIZE.h * size, 1);
       const ahead = { x: Math.cos(seat.face), z: Math.sin(seat.face) };
+      const far = (laid ? ISLES_SCREEN_LAID.ahead : AHEAD) * size;
+      const up = laid ? ISLES_SCREEN_LAID.up + OVER_PLATE : UP;
       this.position.set(
-        seat.x + ahead.x * AHEAD,
-        seat.y + UP,
-        seat.z + ahead.z * AHEAD,
+        seat.x + ahead.x * far,
+        seat.y + up * size,
+        seat.z + ahead.z * far,
       );
-      // Facing its seat, and the street behind it.
-      this.euler.set(0, -Math.PI / 2 - seat.face, 0);
+      // Facing its seat, and the street behind it; laid, the sky.
+      this.euler.set(
+        laid ? -Math.PI / 2 : 0,
+        -Math.PI / 2 - seat.face,
+        0,
+        "YXZ",
+      );
       this.rotation.setFromEuler(this.euler);
       this.matrix.compose(this.position, this.rotation, this.scale);
       this.mesh.setMatrixAt(index, this.matrix);

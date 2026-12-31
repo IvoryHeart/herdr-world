@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { WorldObject } from "../worldObject";
+import { islesPlanView } from "./islesPlanView";
 import { islesPlayPorts } from "./islesPlayPorts";
 import type { IslesStageHandle } from "./islesStage";
 import type { IslesTarget } from "./islesTargets";
@@ -122,4 +123,23 @@ test("an open building holds the lens, never the camera", () => {
   expect(ports.stage("stage.turnLeft")).toBeNull();
   expect(ports.stage("stage.zoomIn")).toBeNull();
   expect(calls).toEqual(["turn -1", "zoom 1"]);
+});
+
+test("roofs off comes with straight down and goes with it, straight down alone too, while a building is open as well", () => {
+  islesPlanView.reset();
+  for (const placeOpen of [false, true]) {
+    const { calls, ports } = setup(placeOpen);
+    expect(ports.stage("stage.roofs")).toBeNull();
+    expect(islesPlanView.get()).toEqual({ roofless: true, down: true });
+    expect(ports.stage("stage.down")).toBeNull();
+    expect(islesPlanView.get()).toEqual({ roofless: true, down: false });
+    ports.stage("stage.roofs");
+    expect(islesPlanView.get()).toEqual({ roofless: false, down: false });
+    ports.stage("stage.down");
+    expect(islesPlanView.get()).toEqual({ roofless: false, down: true });
+    ports.stage("stage.down");
+    expect(islesPlanView.get()).toEqual({ roofless: false, down: false });
+    // The open building stays, and the camera is the stage's own to move.
+    expect(calls).toEqual([]);
+  }
 });

@@ -48,7 +48,9 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
   const { act, createElement, useState } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { IslesOverlay } = await import("./IslesOverlay");
+  const { islesPlanView } = await import("./islesPlanView");
   const { islesPlayPorts } = await import("./islesPlayPorts");
+  const { setMakeRoom } = await import("../spatial/play/shownAt");
   const { usePlayKeys } = await import("../spatial/play/usePlayKeys");
   const { deleteShortcutPreset, getShortcutSnapshot, updateShortcut } =
     await import("../../shortcutPreferences");
@@ -164,6 +166,11 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         throw new Error("The overlay casts no rays");
       },
       open: false,
+      closeUp: false,
+      roofless: false,
+      down: false,
+      setRoofless: () => undefined,
+      lookDown: () => undefined,
       setGhosts: () => undefined,
       onHands: () => () => undefined,
       setSelecting: () => undefined,
@@ -242,6 +249,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
+    let meant: { hovered?: string; selected?: string } = {};
     const render = () =>
       act(() =>
         root.render([
@@ -254,6 +262,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
             stage,
             targets: list,
             focused: null,
+            ...meant,
             onFocus: (key) => calls.push(`focused ${key}`),
             onActivate: (t) => calls.push(`activate ${t.key}`),
             onNext: (n) => calls.push(`next ${n}`),
@@ -262,6 +271,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
             placeOpen,
             hides,
             onLeavePlace: () => calls.push("leave"),
+            map: createElement("nav", { className: "isles-minimap" }),
+            legend: createElement("div", { className: "isles-legend" }),
             onLens: (next) => {
               lens = next;
               calls.push(`lens ${next}`);
@@ -293,7 +304,14 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       act(() => root.unmount());
       host.remove();
     };
-    return { host, overlay, calls, key, click, done };
+    /** The camera straight down or not, with what is pointed at or selected. */
+    const look = (down: boolean, next: typeof meant = {}) => {
+      stage.down = down;
+      meant = next;
+      render();
+      act(() => view.forEach((listener) => listener()));
+    };
+    return { host, overlay, calls, key, click, look, done };
   }
 
   test("the list tree: islands, then within each its houses and their agents, then places with the Warehouse's trucks, then piers; names carry state", () => {
@@ -597,6 +615,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       "Zoom in",
       "Turn left",
       "Turn right",
+      "Roofs off",
+      "Straight down",
       "Frame all islands",
       "Next that needs you",
       "More",
@@ -625,6 +645,45 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       false,
     );
     closed.done();
+  });
+
+  test("a desktop's map stands over the controls whatever is open, under a lens's legend; a phone has the legend alone", () => {
+    for (const placeOpen of [false, true]) {
+      const desk = mount(targets, false, placeOpen);
+      const corner = desk.host.querySelector(".isles-corner")!;
+      expect(corner.firstElementChild!.className).toBe("isles-legend");
+      const panel = corner.lastElementChild!;
+      expect([...panel.children].map((child) => child.classList[0])).toEqual([
+        "isles-minimap",
+        "isles-controls",
+      ]);
+      expect(panel.firstElementChild!.hasAttribute("hidden")).toBe(false);
+      desk.done();
+    }
+    const phone = mount(targets, true, false);
+    expect(phone.host.querySelector(".isles-minimap")).toBeNull();
+    expect(phone.host.querySelectorAll(".isles-legend")).toHaveLength(1);
+    phone.done();
+  });
+
+  test("Roofs off and Straight down are switches beside the turns, and show whether they are on", () => {
+    islesPlanView.reset();
+    const { host, click, done } = mount();
+    const on = () =>
+      ["Roofs off", "Straight down"].map((label) =>
+        host
+          .querySelector(`.isles-controls [aria-label="${label}"]`)!
+          .getAttribute("aria-pressed"),
+      );
+    expect(on()).toEqual(["false", "false"]);
+    click('[aria-label="Roofs off"]');
+    expect(on()).toEqual(["true", "true"]);
+    click('[aria-label="Straight down"]');
+    expect(on()).toEqual(["true", "false"]);
+    click('[aria-label="Roofs off"]');
+    expect(on()).toEqual(["false", "false"]);
+    islesPlanView.reset();
+    done();
   });
 
   test("the stage's keys turn, zoom, frame islands, step Next and lenses; never while typing", () => {
@@ -917,6 +976,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
           "Attention",
           "Spend",
           "Pull requests",
+          "Roofs off",
+          "Straight down",
           "Next that needs you",
           "Town Master",
           expect.stringMatching(/^Bin/),
@@ -935,8 +996,20 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         expect(host.querySelector('[role="menu"]')).toBeNull();
         calls.length = 0;
         click('.isles-controls [aria-label="Lenses and islands"]');
+        const switches = () =>
+          items()
+            .filter((item) => item.getAttribute("role") === "menuitemcheckbox")
+            .map((item) => item.getAttribute("aria-checked"));
+        expect(switches()).toEqual(["false", "false"]);
         act(() =>
           items()[3].dispatchEvent(new MouseEvent("click", { bubbles: true })),
+        );
+        expect(islesPlanView.get()).toEqual({ roofless: true, down: true });
+        click('.isles-controls [aria-label="Lenses and islands"]');
+        expect(switches()).toEqual(["true", "true"]);
+        act(() => islesPlanView.reset());
+        act(() =>
+          items()[5].dispatchEvent(new MouseEvent("click", { bubbles: true })),
         );
         expect(calls).toEqual(["next 1"]);
         click('.isles-controls [aria-label="More options"]');
@@ -975,6 +1048,50 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     // Leaning right at the edge: back in, 4 px from it.
     expect(label("agent:edge-r").dataset.lean).toBe("left");
     expect(bubble("agent:edge-r")).toBe("translate(-178px, 0px)");
+    done();
+  });
+
+  test("from straight above a shut office's desks say their work on their screens; a bubble stands only for the one pointed at or selected", () => {
+    const desk = (key: string, x: number) =>
+      target(key, "agent", "home", x, {
+        plot: "r1",
+        agent: key,
+        name: `${key}, Working, in r1`,
+        priority: 0,
+        work: "Redraw the icon set",
+        lean: "left",
+      });
+    const { host, look, done } = mount([
+      desk("agent:one", 150),
+      desk("agent:two", 450),
+    ]);
+    const silent = () =>
+      ["agent:one", "agent:two"].filter(
+        (key) =>
+          host.querySelector<HTMLElement>(`[data-names="${key}"]`)!.dataset
+            .silent === "true",
+      );
+    expect(silent()).toEqual([]);
+    look(true);
+    expect(silent()).toEqual(["agent:one", "agent:two"]);
+    look(true, { hovered: "agent:one" });
+    expect(silent()).toEqual(["agent:two"]);
+    look(true, { selected: "agent:two" });
+    expect(silent()).toEqual(["agent:one"]);
+    // Open, its desks are whole and apart: all say it.
+    setMakeRoom(
+      Object.assign((spot: { x: number; z: number }) => spot, {
+        floor: () => ({ x0: 0, x1: 900, z0: 0, z1: 900 }),
+      }),
+    );
+    try {
+      look(true);
+      expect(silent()).toEqual([]);
+    } finally {
+      setMakeRoom(null);
+    }
+    look(false);
+    expect(silent()).toEqual([]);
     done();
   });
 

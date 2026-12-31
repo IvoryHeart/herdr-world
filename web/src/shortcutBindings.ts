@@ -117,6 +117,8 @@ const base = {
   "stage.zoomIn": ["Equal", "Plus"],
   "stage.zoomOut": ["Minus"],
   "stage.all": ["0"],
+  "stage.roofs": ["R"],
+  "stage.down": ["V"],
   "stage.lens": ["L"],
   "stage.lensPrevious": ["Shift+L"],
   // A per-host building's sections (towns-per-host D2), while it is open.

@@ -35,6 +35,11 @@ const PHONE_ELEVATION = 1.08;
 export const islesElevation = (aspect: number) =>
   aspect < 1 / 1.05 ? PHONE_ELEVATION : ELEVATION;
 /**
+ * Straight down, the one other angle the user can ask for (islesPlanView.ts):
+ * a hair short of it, so the camera still knows which way is up.
+ */
+export const ISLES_DOWN = Math.PI / 2 - 1e-3;
+/**
  * A place that still opens upward, a level over another, is seen from the
  * front at the prototype's pitch (`viewFor`: 0.42 rad), looking down into
  * it. A place on one floor keeps the one angle (islesCampusPose).
@@ -59,6 +64,7 @@ export function islesFrame(
   radius: number,
   aspect: number,
   azimuth = 0,
+  elevation = islesElevation(aspect),
 ): IslesCameraPose {
   const half = MathUtils.degToRad(ISLES_FOV / 2);
   // The narrower of the two fields must hold the circle.
@@ -69,7 +75,7 @@ export function islesFrame(
     z,
     distance: Math.max(MIN_DISTANCE, 1.1 * Math.max(vertical, horizontal)),
     azimuth,
-    elevation: islesElevation(aspect),
+    elevation,
   };
 }
 
@@ -100,6 +106,7 @@ export function islesHousePose(
   azimuth = 0,
   /** The screen's width over its height. */
   aspect = 16 / 10,
+  elevation = islesElevation(aspect),
 ): IslesCameraPose {
   const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
   return {
@@ -111,7 +118,7 @@ export function islesHousePose(
       (office > 0 ? OFFICE_SPAN : HOUSE_SPAN) / (k * aspect),
     ),
     azimuth,
-    elevation: islesElevation(aspect),
+    elevation,
   };
 }
 
@@ -128,8 +135,8 @@ export function islesCampusPose(
   ground: { x: number; z: number; w: number; d: number },
   screen: { w: number; h: number },
   band: IslesFrameBand | null = null,
+  elevation = islesElevation(screen.w / Math.max(1, screen.h)),
 ): IslesCameraPose {
-  const elevation = islesElevation(screen.w / Math.max(1, screen.h));
   const free = {
     w: Math.max(80, band?.right ?? screen.w),
     top: band?.top ?? 0,
@@ -192,10 +199,11 @@ export function islesFitBox(
     headroom?: number;
     /** The share of the screen's height the box may take (the rest is tool bar). */
     room?: number;
+    elevation?: number;
   } = {},
 ): IslesCameraPose {
   const portrait = aspect < 1 / 1.05;
-  const elevation = islesElevation(aspect);
+  const elevation = options.elevation ?? islesElevation(aspect);
   const azimuth = options.azimuth ?? (portrait ? 0.08 : 0.2);
   const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
   // A phone frames most of the archipelago's width, the cluster rather than
@@ -269,6 +277,7 @@ export function islesIslandPose(
   azimuth: number | undefined,
   /** The screen's height in CSS pixels: a landscape one keeps its tool bar's 76 px free. */
   height?: number,
+  elevation?: number,
 ) {
   const coast = islesCoastBox(island);
   const box = {
@@ -279,6 +288,7 @@ export function islesIslandPose(
   };
   return islesFitBox(box, aspect, {
     azimuth,
+    elevation,
     squeeze: aspect < 1 ? 0.78 : 1,
     headroom: ISLAND_VIEW_HEADROOM,
     room:
@@ -382,15 +392,21 @@ export function islesFitInBand(
   band: IslesFrameBand | null,
   /** Each island's name: where it stands, and half its width on screen. */
   names: readonly IslesNameSpan[] = [],
+  /** Another angle than the one the screen's shape gives, and its turn. */
+  angle: { elevation?: number; azimuth?: number } = {},
 ): IslesCameraPose {
-  if (!band) return islesFitBox(box, width / height);
+  if (!band) return islesFitBox(box, width / height, angle);
   const free = Math.max(1, band.bottom - band.top);
   const right = Math.min(width, Math.max(1, band.right ?? width));
   // Every island whole in the band, none cropped under the rail: a
   // cropped island's name would stand over its neighbour's houses. The
   // margin holds the near corners, which perspective widens.
   const fit = (edge: number) => {
-    const pose = islesFitBox(box, edge / free, { squeeze: 1, pad: 1.12 });
+    const pose = islesFitBox(box, edge / free, {
+      ...angle,
+      squeeze: 1,
+      pad: 1.12,
+    });
     const fitted = { ...pose, distance: (pose.distance * height) / free };
     return panIslesPose(
       fitted,
@@ -511,13 +527,14 @@ export function blendIslesPose(
 export function islesWorldPose(
   pose: IslesCameraPose,
   aspect = 16 / 10,
+  elevation = islesElevation(aspect),
 ): IslesCameraPose {
   return {
     x: pose.x,
     z: pose.z,
     distance: pose.distance,
     azimuth: pose.azimuth,
-    elevation: islesElevation(aspect),
+    elevation,
   };
 }
 

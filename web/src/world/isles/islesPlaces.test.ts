@@ -278,14 +278,49 @@ describe("desks and windows", () => {
     expect(plot).toMatchObject({ kind: "tower", floors: 1 });
     const plan = islesOfficePlan(plot);
     const spots = tabs.map((_, unit) => deskSpot(plot, unit, tabs));
-    // Its places are the open floor's, drawn in to the closed walls: they
-    // stretch out to it as it opens, and all stand on the one floor.
+    // Its places are the open floor's, drawn in to the closed walls, and all
+    // stand on the one floor: each desk where its own is on the open floor at
+    // the walls' scale, and its panes round its middle, as small as it is.
     expect(new Set(spots.map(({ seat }) => seat.y)).size).toBe(1);
     spots.forEach(({ seat }, unit) => {
       const open = plan.seats[unit]!;
-      expect(((seat.x - plot.x) * plan.w) / TOWER_WIDTH).toBeCloseTo(open.x, 9);
-      expect(((seat.z - plot.z) * plan.d) / TOWER_DEPTH).toBeCloseTo(open.z, 9);
+      const { size = 1 } = spots[unit]!;
+      const middle = (open.desk.x * (TOWER_WIDTH - 0.2)) / plan.floor.w;
+      expect(seat.x - plot.x).toBeCloseTo(
+        middle + (open.x - open.desk.x) * size,
+        9,
+      );
+      expect(
+        ((seat.z - plot.z) * plan.floor.d) / (TOWER_DEPTH - 0.2),
+      ).toBeCloseTo(open.z, 9);
     });
+    // Drawn that small, every desk with its chair lies inside the walls and
+    // none touches another.
+    const tops = spots.flatMap(({ seat, size = 1 }, unit) => {
+      const { desk, first } = plan.seats[unit]!;
+      if (!first) return [];
+      const x = (desk.x * (TOWER_WIDTH - 0.2)) / plan.floor.w;
+      const half = (desk.width * size) / 2;
+      const z = seat.z - plot.z;
+      return [
+        { x0: x - half, x1: x + half, z0: z - 0.6 * size, z1: z + 0.2 * size },
+      ];
+    });
+    expect(tops).toHaveLength(new Set(tabs).size);
+    for (const top of tops) {
+      expect(top.x0).toBeGreaterThan(-TOWER_WIDTH / 2);
+      expect(top.x1).toBeLessThan(TOWER_WIDTH / 2);
+      expect(top.z0).toBeGreaterThan(-TOWER_DEPTH / 2);
+      expect(top.z1).toBeLessThan(TOWER_DEPTH / 2);
+      for (const other of tops)
+        if (other !== top)
+          expect(
+            top.x1 <= other.x0 ||
+              other.x1 <= top.x0 ||
+              top.z1 <= other.z0 + 1e-9 ||
+              other.z1 <= top.z0 + 1e-9,
+          ).toBe(true);
+    }
     // A row of desks per row of Town's, in its order from the back, each
     // left to right.
     const lines = [...new Set(plan.seats.map(({ z }) => z))];

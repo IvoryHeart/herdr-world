@@ -19,10 +19,10 @@ const chrome =
     ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     : undefined);
 
-// IslesTheme.browser.tsx: the colours of the selection card, the summary and a
-// phone's tray in each theme, and an open room's name on a wall of any size.
+// IslesTheme.browser.tsx: the colours of the selection card, the summary, a
+// phone's tray and the map's card and controls in each theme, and an open room's name on a wall of any size.
 test.skipIf(!chrome)(
-  "the World view's selection card and summary follow the theme, and an open room's name is whole at any zoom",
+  "the World view's selection card, summary and map controls follow the theme, and an open room's name is whole at any zoom",
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "isles-theme-"));
     const { assets } = await buildWorldBrowserBundle("isles/IslesTheme", dir);

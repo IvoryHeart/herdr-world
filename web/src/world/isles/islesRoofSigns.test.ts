@@ -45,8 +45,17 @@ test("each room's roof says its name and how many desks wait and work", () => {
   const [front, back] = signs[0]!.faces;
   expect(front.y).toBeLessThan(islesRoofTop(plot));
   expect(front.z).toBeGreaterThan(back.z);
-  expect(islesRoofSide(signs[0]!, { z: front.z + 20 })).toBe(0);
-  expect(islesRoofSide(signs[0]!, { z: back.z - 20 })).toBe(1);
+  const side = (z: number, down: number | null = null) =>
+    islesRoofSide(signs[0]!, { z, down });
+  expect(side(front.z + 20)).toBe(0);
+  expect(side(back.z - 20)).toBe(1);
+  // Straight down, a room on either side of the screen's middle reads the
+  // same way up: by the camera's turn, wherever it stands.
+  for (const z of [front.z + 20, back.z - 20]) {
+    expect(side(z, 0)).toBe(0);
+    expect(side(z, 0.6)).toBe(0);
+    expect(side(z, Math.PI)).toBe(1);
+  }
   expect(
     islesRoofSigns({ layout, scene, label: String, shown: () => false }),
   ).toEqual([]);

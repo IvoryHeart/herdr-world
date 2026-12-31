@@ -18,6 +18,7 @@ import {
 import { shownAt } from "../spatial/play/shownAt";
 import { AGENT_MARK_COLORS } from "../spatial/stateColors";
 import { ISLES_FOV } from "./islesCamera";
+import { ISLES_FLOOR } from "./islesPlaces";
 import type { IslesRoomLight } from "./islesRoofSigns";
 
 /** The beam over the roof, in metres. */
@@ -27,19 +28,31 @@ const LAMP_PX = 30;
 /** How far above the roof the lamp hangs, in metres, and over an open room. */
 const LAMP_UP = 1.1;
 const OPEN_UP = -0.35;
+/** And over the floor of a town without roofs. */
+const LOW_UP = 0.5;
 
-/** Where a room's lamp hangs: over its roof, or while that is off close up (`open`) at its back wall, clear of the desks. */
+/**
+ * Where a room's lamp hangs: over its roof, or while that is off close up
+ * (`open`) at its back wall, clear of the desks; with every roof off
+ * (`none`), at that wall's end, clear of the room's name.
+ */
 export const islesLampAt = (
   {
     x,
     y,
     z,
     back,
+    end,
     lifts,
-  }: Pick<IslesRoomLight, "x" | "y" | "z" | "back" | "lifts">,
+  }: Pick<IslesRoomLight, "x" | "y" | "z" | "back" | "end" | "lifts">,
   open: boolean,
+  none = false,
 ) =>
-  open && lifts ? { x, y: y + OPEN_UP, z: back } : { x, y: y + LAMP_UP, z };
+  none
+    ? { x: end, y: ISLES_FLOOR + LOW_UP, z: back }
+    : open && lifts
+      ? { x, y: y + OPEN_UP, z: back }
+      : { x, y: y + LAMP_UP, z };
 
 const GLYPH = { blocked: "!", ask: "?" } as const;
 type Mark = IslesRoomLight["mark"];
@@ -150,8 +163,8 @@ export class IslesRoomLightMeshes {
     }
   }
 
-  /** Turns the lamps to the camera, at their size on a stage `height` tall; `open`: the roofs are off. */
-  frame(camera: Camera, height: number, open: boolean) {
+  /** Turns the lamps to the camera, at their size on a stage `height` tall; `open`: the roofs near it are off, `none`: every one is. */
+  frame(camera: Camera, height: number, open: boolean, none = false) {
     if (this.beams) this.beams.visible = !open;
     const metres =
       (2 * Math.tan((ISLES_FOV * Math.PI) / 360) * LAMP_PX) / (height || 1);
@@ -160,7 +173,7 @@ export class IslesRoomLightMeshes {
       let n = 0;
       for (const light of this.lights) {
         if (light.mark !== mark) continue;
-        const at = shownAt(islesLampAt(light, open));
+        const at = shownAt(islesLampAt(light, open, none));
         this.position.set(at.x, at.y, at.z);
         const size = metres * camera.position.distanceTo(this.position);
         this.matrix.compose(

@@ -17,6 +17,7 @@ import {
   type IslesScreenBox,
   islesVisibleLabels,
 } from "./islesLabels";
+import { islesNameEnd, islesRowsBelow, islesSaysWork } from "./islesDeskNames";
 import type { IslesLensId } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
 import {
@@ -80,6 +81,9 @@ type Props = {
   placeOpen?: boolean;
   /** Leaves the open place (the dock's All, Next and islands). */
   onLeavePlace?: () => void;
+  /** The desktop card's minimap and a lens's legend (IslesDock.tsx). */
+  map?: ReactNode;
+  legend?: ReactNode;
   /** M on an agent in the list moves it, as in Town (useIslesMoves.tsx). */
   onMove?: (target: IslesTarget) => void;
   /** The overlay's element, for what listens on its labels (useIslesCarry.ts). */
@@ -112,6 +116,9 @@ const PIN_INK: Record<IslesPinMark, string> = {
 
 /** A bubble's width before the page has laid it out: its widest, 210 px. */
 const BUBBLE_WIDTH = 214;
+/** A plain name at a desk, not a pin that calls for the user. */
+const namesDesk = ({ kind, mark }: IslesTarget) =>
+  kind === "desk" || (kind === "agent" && !mark);
 /** Its height before layout: three lines, 44 px. */
 const BUBBLE_HEIGHT = 44;
 /** A bubble under its label (a tower desk's) stands this far below it, as isles.css. */
@@ -156,6 +163,8 @@ export function IslesOverlay({
   onLens,
   placeOpen = false,
   onLeavePlace,
+  map,
+  legend,
   onMove,
   onRoot,
   children,
@@ -177,6 +186,8 @@ export function IslesOverlay({
   focusedRef.current = focused;
   const hoveredRef = useRef(hovered);
   hoveredRef.current = hovered;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   // Labels for every target that may show: names, pins and the focused one.
   const labelled = useMemo(
     () =>
@@ -190,12 +201,20 @@ export function IslesOverlay({
     [targets],
   );
 
+  const rowsBelow = useMemo(() => islesRowsBelow(targets), [targets]);
+
   /** Projects every label and shows those that fit. */
   const place = useCallback(() => {
     if (!stage) return;
     const next = new Map<string, IslesLabelSpot>();
     for (const target of labelled) {
-      const spot = stage.project(target.x, target.y, target.z);
+      const { y, z } = (stage.roofless && target.low) || target;
+      const spot = stage.project(target.x, y, z);
+      if (stage.down && namesDesk(target)) {
+        spot.y = islesNameEnd(target, rowsBelow.get(target.key), (...at) =>
+          stage.project(...at),
+        );
+      }
       const middle = target.middle
         ? stage.project(target.middle.x, 0, target.middle.z)
         : null;
@@ -214,6 +233,7 @@ export function IslesOverlay({
       {
         ...stage.size,
         distance: stage.distance,
+        roofless: stage.roofless,
         ...(stage.view ? { at: { x: stage.view.x, z: stage.view.z } } : {}),
       },
       focusedRef.current,
@@ -229,6 +249,14 @@ export function IslesOverlay({
         target.lean ? [[target.key, target.lean] as const] : [],
       ),
     );
+    const meant = [focusedRef.current, hoveredRef.current, selectedRef.current];
+    const silent = new Set(
+      labelled.flatMap((target) =>
+        stage.down && namesDesk(target) && !islesSaysWork(target, meant)
+          ? [target.key]
+          : [],
+      ),
+    );
     const bubbles: (IslesBubble & {
       element: HTMLElement;
       work: HTMLElement;
@@ -238,6 +266,7 @@ export function IslesOverlay({
       const show = Boolean(spot) && shown.has(key);
       // A hidden label is inert: neither seen, read nor pressed.
       element.hidden = !show;
+      element.dataset.silent = silent.has(key) ? "true" : "false";
       const fit = fits.get(key);
       element.dataset.signed = fit?.signed ? "true" : "false";
       element.dataset.named = fit?.named ? "true" : "false";
@@ -247,7 +276,7 @@ export function IslesOverlay({
       if (show && spot) {
         const x = spot.x + (fit?.dx ?? 0);
         element.style.transform = `translate(${Math.round(x)}px, ${Math.round(spot.y + (fit?.dy ?? 0))}px) translate(-50%, -100%)`;
-        const lean = leans.get(key);
+        const lean = silent.has(key) ? undefined : leans.get(key);
         const bubble = lean
           ? element.querySelector<HTMLElement>(".isles-pin-work")
           : null;
@@ -311,10 +340,10 @@ export function IslesOverlay({
       );
     }
     root.current?.setAttribute("data-labels", String(shown.size));
-  }, [stage, labelled]);
+  }, [stage, labelled, rowsBelow]);
   const placeRef = useRef(place);
   placeRef.current = place;
-  useLayoutEffect(() => place(), [place, focused, hovered]);
+  useLayoutEffect(() => place(), [place, focused, hovered, selected]);
   useEffect(() => {
     if (!stage) return;
     return stage.onView(() => placeRef.current());
@@ -579,6 +608,8 @@ export function IslesOverlay({
         onNext={() => onNext(1)}
         placeOpen={placeOpen}
         onLeave={() => onLeavePlace?.()}
+        map={map}
+        legend={legend}
       />
       <IslesTopRight />
       <div className="world-sr-only" role="status" aria-live="polite">

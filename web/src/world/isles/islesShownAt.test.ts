@@ -222,7 +222,7 @@ test("the hover mark, and a building opened in place", () => {
   expect([place.group.position.x, place.group.position.z]).toEqual([103, 44]);
 });
 
-test("the minimap's islands, bridges, dots and frame", () => {
+test("the minimap's islands, buildings, bridges, dots and frame", () => {
   const map = () =>
     islesMinimap({
       layout,
@@ -240,10 +240,7 @@ test("the minimap's islands, bridges, dots and frame", () => {
   ];
   const pairs = [
     [still.box, after.box],
-    [
-      { x: still.fit.x0, z: still.fit.z0 },
-      { x: after.fit.x0, z: after.fit.z0 },
-    ],
+    ...still.buildings.map((one, n) => [one, after.buildings[n]!]),
     ...still.islands.map((one, n) => [one.nameAt, after.islands[n]!.nameAt]),
     ...still.bridges.flatMap((one, n) => [
       [one.from, after.bridges[n]!.from],
@@ -252,6 +249,7 @@ test("the minimap's islands, bridges, dots and frame", () => {
     ...still.dots.map((one, n) => [one, after.dots[n]!]),
   ] as const;
   expect(still.dots.length).toBeGreaterThan(0);
+  expect(still.buildings.length).toBeGreaterThan(0);
   expect(still.bridges.length).toBeGreaterThan(0);
   for (const [a, b] of pairs) expect(by(a!, b!)).toEqual([MOVE.x, MOVE.z]);
   expect(after.islands[0]!.path).not.toBe(still.islands[0]!.path);

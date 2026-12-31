@@ -82,13 +82,22 @@ const readsFrom = (target: IslesTarget) =>
 /** Whether `target`'s label reads at this camera distance (its kind's range). */
 export function islesTargetReads(
   target: IslesTarget,
-  view: { height: number; distance: number },
+  view: { height: number; distance: number; roofless?: boolean },
 ) {
   const pixels = unitPixels(view.height, view.distance);
-  return (
-    pixels >= readsFrom(target) &&
-    pixels < (READS_UNTIL[target.kind] ?? Number.POSITIVE_INFINITY)
-  );
+  // Without its roof a room's name is only its plate, which stands at its
+  // back wall, clear of its desks: it reads however close.
+  const until =
+    view.roofless && target.kind === "house"
+      ? Number.POSITIVE_INFINITY
+      : (READS_UNTIL[target.kind] ?? Number.POSITIVE_INFINITY);
+  // A place without its building's own front is only a floor: it is named
+  // from as far as the rooms are.
+  const from =
+    view.roofless && target.kind === "place" && target.low
+      ? Math.min(READS_FROM.house, readsFrom(target))
+      : readsFrom(target);
+  return pixels >= from && pixels < until;
 }
 
 /** Screen pixels per prototype unit at `distance` on a screen `height` tall. */
@@ -476,6 +485,8 @@ export function islesVisibleLabels(
     distance: number;
     /** Where the camera looks, on the sea, in world metres. */
     at?: { x: number; z: number };
+    /** Every roof is off, and the names painted on them with it. */
+    roofless?: boolean;
   },
   focused: string | null = null,
   cap = ISLES_LABEL_CAP,
@@ -623,6 +634,7 @@ export function islesVisibleLabels(
     target.kind !== "island" &&
     !target.beacon &&
     !target.look &&
+    !(view.roofless && building(target)) &&
     // A pin that needs you speaks; a resting one (the lounge's "z") only
     // on hover, as the buildings' names (owner try 6, item 11).
     !(target.kind === "agent" && target.mark && !calm(target)) &&

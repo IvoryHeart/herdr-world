@@ -5,6 +5,7 @@ import {
   islesMinimap,
   islesMinimapPoint,
   islesMinimapPose,
+  islesMinimapView,
 } from "./islesMinimapDrawing";
 import { islesBeaches } from "./islesPlaces";
 import { CALM_PINS, type IslesTarget, islesTargets } from "./islesTargets";
@@ -206,4 +207,54 @@ test("two agents side by side show two dots: the later one steps aside until bot
   expect(Math.hypot(done!.x - ask!.x, done!.z - ask!.z)).toBeGreaterThanOrEqual(
     (ask!.r + done!.r) * drawing.unit,
   );
+});
+
+test("every building stands on the map, those with an agent that needs you marked", () => {
+  const { drawing, layout } = mapOf([
+    { name: "home", rooms: [["working", "blocked"], ["working"]] },
+  ]);
+  const plots = layout.islands.flatMap((island) => island.plots);
+  expect(drawing.buildings.map((one) => one.key)).toEqual(
+    plots.map((plot) => plot.key),
+  );
+  const [island] = layout.islands;
+  for (const [n, plot] of plots.entries()) {
+    const { x, z, w, d } = drawing.buildings[n]!;
+    // About its own spot, inside the map.
+    expect(x + w / 2).toBeCloseTo(island!.x + plot.x, 6);
+    expect(z + d / 2).toBeCloseTo(island!.z + plot.z, 6);
+    expect(w * d).toBeGreaterThan(0);
+  }
+  // One room holds the agent that asks; finished work marks none.
+  expect(drawing.buildings.filter((one) => one.ask)).toHaveLength(1);
+  const done = mapOf(
+    [{ name: "home", rooms: [["working"]] }],
+    () => true,
+    [],
+    (target) =>
+      target.kind === "agent" ? { ...target, mark: "done" } : target,
+  ).drawing;
+  expect(done.dots.length).toBeGreaterThan(0);
+  expect(done.buildings.some((one) => one.ask)).toBe(false);
+});
+
+test("the camera's view is cut to the map: whole inside it, along its edge past it, nothing off it", () => {
+  const drawing = { box: { x: 0, z: 0, w: 10, d: 8 } };
+  const inside = [
+    { x: 2, z: 2 },
+    { x: 6, z: 2 },
+    { x: 6, z: 5 },
+    { x: 2, z: 5 },
+  ];
+  expect(islesMinimapView(inside, drawing, 0)).toEqual(inside);
+  const wide = inside.map(({ x, z }) => ({
+    x: (x - 4) * 10,
+    z: (z - 3.5) * 10,
+  }));
+  const cut = islesMinimapView(wide, drawing, 1);
+  expect(new Set(cut.map(({ x, z }) => `${x},${z}`))).toEqual(
+    new Set(["1,1", "9,1", "9,7", "1,7"]),
+  );
+  const away = inside.map(({ x, z }) => ({ x: x + 20, z }));
+  expect(islesMinimapView(away, drawing, 0)).toEqual([]);
 });

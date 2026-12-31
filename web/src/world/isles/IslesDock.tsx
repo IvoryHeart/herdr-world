@@ -1,7 +1,9 @@
 import {
+  ArrowDownToDot,
   CloudSun,
   FileText,
   Layers,
+  LayoutDashboard,
   MapPin,
   Maximize,
   Minus,
@@ -50,15 +52,18 @@ import { usePlayKeyBadge } from "../spatial/play/playKeyBadge";
 import { TownSkyControl } from "../spatial/TownSkyControl";
 import { sharedGreeting } from "../townMasterGreeting";
 import { ISLES_LENSES, type IslesLensId } from "./islesLens";
+import { islesPlanView } from "./islesPlanView";
 import type { IslesStageHandle } from "./islesStage";
 import type { IslesTarget } from "./islesTargets";
+import "../town/townOverlay.css";
 import "./islesDock.css";
 
 /**
- * The World view's frame, as the prototype's (world-view design D14): a
- * glass dock at the bottom centre (zoom, the turns, All and Next) and, on a
- * desktop, chimes and Spec at the top right, under World's own bar. The rest folds into the dock's More (owner try 5, item
- * 13): the lenses, the sky, the islands, the Town Master and the bin. A phone keeps World's bottom bar and has
+ * The World view's frame (world-view design D14): on a desktop, one card at
+ * the bottom left with the minimap over the camera's controls (zoom, the
+ * turns, Roofs off, Straight down, All and Next), there whatever is open, and
+ * chimes and Spec at the top right, under World's own bar. The rest folds
+ * into the card's More: the sky, the islands, the Town Master and the bin. A phone keeps World's bottom bar and has
  * Town's camera rail instead, with the turns, and the rest in its More.
  */
 
@@ -70,6 +75,8 @@ const SKY = "sky";
 const MASTER = "town-master";
 const BIN = "bin";
 const NEXT = "next";
+const ROOFS = "roofs";
+const DOWN = "down";
 
 export function IslesDock({
   stage,
@@ -80,6 +87,8 @@ export function IslesDock({
   onNext,
   placeOpen,
   onLeave,
+  map,
+  legend,
 }: {
   stage: IslesStageHandle | null;
   lens: IslesLensId;
@@ -90,6 +99,10 @@ export function IslesDock({
   placeOpen: boolean;
   /** Leaves the open place: All, Next and an island fly to the world. */
   onLeave(): void;
+  /** The desktop's minimap (IslesMinimap.tsx), over the controls. */
+  map?: ReactNode;
+  /** What the lens on shows (IslesLegend.tsx), above them. */
+  legend?: ReactNode;
 }) {
   const shell = useStageShellControls();
   const rail = useIslesRail(!!shell);
@@ -101,6 +114,7 @@ export function IslesDock({
     return binding ? formatShortcut(binding, platform) : "";
   };
   const [sky, setSky] = useState(false);
+  const plan = useSyncExternalStore(islesPlanView.subscribe, islesPlanView.get);
   const bin = useWorldBin();
   const held = bin.entries.length + bin.closing.length;
   // The prototype keeps its whole dock while a place is open: All, Next and
@@ -116,13 +130,17 @@ export function IslesDock({
     text?: string,
     title = label,
     shortcut?: ShortcutId,
+    /** A switch: whether it is on. */
+    on?: boolean,
   ) => (
     <button
       type="button"
       className="isles-dock-button"
       aria-label={label}
       title={title}
+      aria-pressed={on}
       data-play-key={shortcut && badge(shortcut)}
+      data-wide={text && ""}
       onClick={onClick}
     >
       {icon}
@@ -168,6 +186,8 @@ export function IslesDock({
   );
   const pick = (key: string) => {
     if (key === NEXT) leave(onNext)();
+    else if (key === ROOFS) islesPlanView.toggleRoofs();
+    else if (key === DOWN) islesPlanView.toggleDown();
     else if (key === SKY) setSky(true);
     else if (key === MASTER) sharedGreeting().toggle();
     else if (key === BIN) openWorldBin();
@@ -184,62 +204,67 @@ export function IslesDock({
   // zoom (pinch zooms too) and the sky in World's More.
   if (shell)
     return (
-      <div
-        ref={rail}
-        className="isles-controls isles-dock"
-        role="toolbar"
-        aria-label="World view controls"
-        aria-orientation="vertical"
-        data-phone="true"
-      >
-        {/* In an open place its path's World leaves it, so the rail keeps
+      <>
+        {legend}
+        <div
+          ref={rail}
+          className="isles-controls isles-dock"
+          role="toolbar"
+          aria-label="World view controls"
+          aria-orientation="vertical"
+          data-phone="true"
+        >
+          {/* In an open place its path's World leaves it, so the rail keeps
             one column in the band its path and search leave. */}
-        {placeOpen
-          ? null
-          : button(
-              "Frame all islands",
-              <Maximize size={18} aria-hidden="true" />,
-              leave(() => stage?.frameAll(true)),
-            )}
-        {turns}
-        {/* Pinch zooms; the zoom steps and the sky wait in More, which
+          {placeOpen
+            ? null
+            : button(
+                "Frame all islands",
+                <Maximize size={18} aria-hidden="true" />,
+                leave(() => stage?.frameAll(true)),
+              )}
+          {turns}
+          {/* Pinch zooms; the zoom steps and the sky wait in More, which
             opens the sky's panel here, beside the rail. */}
-        <div className="isles-sky" data-bare="">
-          <TownSkyControl trigger={false} open={sky} onOpenChange={setSky} />
-        </div>
-        {shell.moreOpen ? (
-          <IslesMoreRows
-            onZoom={(direction) => stage?.zoomStep(direction)}
-            onSky={() => setSky(true)}
-            onDone={shell.toggleMore}
+          <div className="isles-sky" data-bare="">
+            <TownSkyControl trigger={false} open={sky} onOpenChange={setSky} />
+          </div>
+          {shell.moreOpen ? (
+            <IslesMoreRows
+              onZoom={(direction) => stage?.zoomStep(direction)}
+              onSky={() => setSky(true)}
+              onDone={shell.toggleMore}
+            />
+          ) : null}
+          {/* Not "More": World's own More options (⋮) stands under it. */}
+          <IslesMenu
+            label="Lenses and islands"
+            menu="Lenses and islands"
+            icon={<Layers size={18} aria-hidden="true" />}
+            items={[
+              ...ISLES_LENSES.map((id) => ({
+                key: id,
+                label: TOWN_LENS_NAMES[id],
+                checked: lens === id,
+              })),
+              // The town as a plan: no roofs, seen from above (islesPlanView.ts).
+              { key: ROOFS, label: "Roofs off", on: plan.roofless },
+              { key: DOWN, label: "Straight down", on: plan.down },
+              { key: NEXT, label: "Next that needs you" },
+              { key: MASTER, label: "Town Master" },
+              binItem,
+              ...islandItems,
+            ]}
+            onPick={pick}
           />
-        ) : null}
-        {/* Not "More": World's own More options (⋮) stands under it. */}
-        <IslesMenu
-          label="Lenses and islands"
-          menu="Lenses and islands"
-          icon={<Layers size={18} aria-hidden="true" />}
-          items={[
-            ...ISLES_LENSES.map((id) => ({
-              key: id,
-              label: TOWN_LENS_NAMES[id],
-              checked: lens === id,
-            })),
-            { key: NEXT, label: "Next that needs you" },
-            { key: MASTER, label: "Town Master" },
-            binItem,
-            ...islandItems,
-          ]}
-          onPick={pick}
-        />
-        <StageMoreButton controls={shell} className="isles-dock-button" />
-      </div>
+          <StageMoreButton controls={shell} className="isles-dock-button" />
+        </div>
+      </>
     );
-  // A desktop's dock (owner try 5, item 13): zoom out and in, the turns,
-  // All and Next; the sky (Your clock) waits in More, with the Town
-  // Master, the bin and the islands, so the dock stays short. The lenses
-  // stand on the summary card (owner try 6, item 6).
-  return (
+  // A desktop's controls stand under its map; the sky (Your clock) waits in
+  // More, with the Town Master, the bin and the islands. The lenses stand on
+  // the summary card (owner try 6, item 6).
+  const controls = (
     <div
       className="isles-controls isles-dock"
       role="toolbar"
@@ -261,8 +286,25 @@ export function IslesDock({
         shortcutTitle("Zoom in", "stage.zoomIn"),
         "stage.zoomIn",
       )}
-      <span className="isles-dock-sep" />
       {turns}
+      {button(
+        "Roofs off",
+        <LayoutDashboard size={18} aria-hidden="true" />,
+        islesPlanView.toggleRoofs,
+        undefined,
+        shortcutTitle("Roofs off", "stage.roofs"),
+        "stage.roofs",
+        plan.roofless,
+      )}
+      {button(
+        "Straight down",
+        <ArrowDownToDot size={18} aria-hidden="true" />,
+        islesPlanView.toggleDown,
+        undefined,
+        shortcutTitle("Straight down", "stage.down"),
+        "stage.down",
+        plan.down,
+      )}
       {button(
         "Frame all islands",
         <Maximize size={18} aria-hidden="true" />,
@@ -279,7 +321,7 @@ export function IslesDock({
         shortcutTitle("Next that needs you", "town.next"),
         "town.next",
       )}
-      {/* The sky's panel, opened from More, stands over the dock's end. */}
+      {/* The sky's panel, opened from More, stands beside the card. */}
       <div className="isles-sky" data-bare="">
         <TownSkyControl trigger={false} open={sky} onOpenChange={setSky} />
       </div>
@@ -295,6 +337,15 @@ export function IslesDock({
         ]}
         onPick={pick}
       />
+    </div>
+  );
+  return (
+    <div className="isles-corner">
+      {legend}
+      <div className="isles-panel">
+        {map}
+        {controls}
+      </div>
     </div>
   );
 }
@@ -394,9 +445,9 @@ export function IslesTopRight() {
 }
 
 /**
- * A control that opens a menu: the dock's More, above it, or the phone
+ * A control that opens a menu: the desktop card's More, above it, or the phone
  * rail's, beside it. Arrow keys move through it and Escape closes it;
- * an item with `checked` is a radio item.
+ * an item with `checked` is a radio item, one with `on` a switch.
  */
 function IslesMenu({
   label,
@@ -413,7 +464,10 @@ function IslesMenu({
     label: string;
     name?: string;
     kbd?: string;
+    /** One of several to choose from. */
     checked?: boolean;
+    /** A switch of its own. */
+    on?: boolean;
   }[];
   onPick(key: string): void;
 }) {
@@ -465,8 +519,14 @@ function IslesMenu({
             <li key={item.key} role="none">
               <button
                 type="button"
-                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-                aria-checked={item.checked}
+                role={
+                  item.on !== undefined
+                    ? "menuitemcheckbox"
+                    : item.checked === undefined
+                      ? "menuitem"
+                      : "menuitemradio"
+                }
+                aria-checked={item.on ?? item.checked}
                 aria-label={item.name ?? item.label}
                 onClick={() => {
                   setOpen(false);

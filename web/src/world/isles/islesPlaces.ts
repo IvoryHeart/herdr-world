@@ -161,6 +161,29 @@ export function islesOfficePlan(
   return plan;
 }
 
+/** A closed office's walls and a hand's breadth inside them, in metres. */
+const OFFICE_INSET = 0.1;
+/** A desk with its chair from front to back, and air beside it, in metres. */
+const DESK_DEEP = 0.8;
+const DESK_AIR = 0.06;
+
+/**
+ * How an open office's floor goes into its closed walls: how much nearer its
+ * desks stand each way, and how much smaller they and their agents are drawn
+ * there so none overlaps (whole, until a room has many rows).
+ */
+function officeInside({ floor, pitch, seats }: OfficePlan) {
+  const x = (TOWER_WIDTH - 2 * OFFICE_INSET) / floor.w;
+  const z = (TOWER_DEPTH - 2 * OFFICE_INSET) / floor.d;
+  const widest = Math.max(...seats.map(({ desk }) => desk.width));
+  const size = Math.min(
+    1,
+    (pitch.x * x) / (widest + DESK_AIR),
+    (pitch.z * z) / DESK_DEEP,
+  );
+  return { x, z, size };
+}
+
 /** The office's windows round its walls, one a desk: the front row's on the front, the others' on the sides, any more at the back. */
 function officeWindow(plot: IslandPlot, cell: OfficeCell, rows: number) {
   const from = rows - 1 - cell.floor;
@@ -194,7 +217,9 @@ function officeWindow(plot: IslandPlot, cell: OfficeCell, rows: number) {
  * share of a full monitor's width each stands in, `desk` where the desk
  * they share stands (the first pane draws it) and each pane's stretch of
  * it, in metres. An office's places are its opened floor's, drawn in to the
- * closed building's walls: opening stretches them out to where they are.
+ * closed building's walls, `size` as large there (what stands at them, and
+ * the widths here, are drawn so much smaller): opening takes each out to its
+ * own place (islesOffice.ts `unpacked`).
  */
 export function deskSpot(
   plot: IslandPlot,
@@ -205,6 +230,7 @@ export function deskSpot(
   window: IslesSpot;
   monitor?: number;
   desk?: { x: number; first: boolean; share: number; width: number };
+  size?: number;
 } {
   // Each desk's tab, or a count of desks each its own tab.
   const tabs =
@@ -220,15 +246,15 @@ export function deskSpot(
       share: 0,
       of: 1,
     };
-    const inX = TOWER_WIDTH / plan.w;
-    const inZ = TOWER_DEPTH / plan.d;
+    const inside = officeInside(plan);
+    const middle = plot.x + place.desk.x * inside.x;
     const share = place.desk.width / place.of;
     return {
       ...(place.of > 1
         ? {
             monitor: Math.min(1, (share - 0.04) / MONITOR),
             desk: {
-              x: plot.x + place.desk.x * inX,
+              x: middle,
               first: place.first,
               share,
               width: place.desk.width,
@@ -236,11 +262,12 @@ export function deskSpot(
           }
         : {}),
       seat: {
-        x: plot.x + place.x * inX,
+        x: middle + (place.x - place.desk.x) * inside.size,
         y: ISLES_FLOOR,
-        z: plot.z + place.z * inZ,
+        z: plot.z + place.z * inside.z,
         face: ISLES_SEAT_FACE,
       },
+      size: inside.size,
       window: officeWindow(plot, cell, plan.rows),
     };
   }

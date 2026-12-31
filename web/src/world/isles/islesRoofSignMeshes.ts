@@ -16,6 +16,7 @@ import { shownAt } from "../spatial/play/shownAt";
 import { AGENT_MARK_COLORS, TOWN_STATE_COLORS } from "../spatial/stateColors";
 import {
   type IslesRoofSign,
+  type IslesRoofReader,
   islesRoofSide,
   islesSignLines,
 } from "./islesRoofSigns";
@@ -100,7 +101,7 @@ class Page {
     this.sides = [];
   }
 
-  face(camera: { z: number }) {
+  face(camera: IslesRoofReader) {
     let changed = false;
     this.signs.forEach((sign, slot) => {
       const side = this.hidden.has(sign.key)
@@ -261,10 +262,11 @@ export class IslesRoofSignMeshes {
     for (const page of this.pages) page.hide(keys);
   }
 
-  /** Turns each sign to the camera's side; `roofs`: while the roofs are on. */
-  frame(camera: Camera, roofs: boolean) {
+  /** Turns each sign to the camera's side; `roofs`: while the roofs are on; `down`: its turn, looking straight down. */
+  frame(camera: Camera, roofs: boolean, down: number | null) {
     this.group.visible = roofs;
-    if (roofs) for (const page of this.pages) page.face(camera.position);
+    const reader = { z: camera.position.z, down };
+    if (roofs) for (const page of this.pages) page.face(reader);
   }
 
   dispose() {

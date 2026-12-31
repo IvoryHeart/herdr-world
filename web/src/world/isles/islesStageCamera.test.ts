@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { injectClock } from "../../clock";
 import { openPlace } from "../spatial/openPlace";
-import { islesCampusPose, islesWorldPose } from "./islesCamera";
+import {
+  ISLES_DOWN,
+  islesCampusPose,
+  islesElevation,
+  islesWorldPose,
+} from "./islesCamera";
 import {
   type IslesCampusPlace,
   IslesInPlaceController,
 } from "./islesPlaceController";
+import { ISLES_GROUND } from "./islesPlaces";
 import { IslesStageCamera } from "./islesStageCamera";
 import type { IslesStageHandle } from "./islesStageHandle";
 
@@ -198,4 +204,43 @@ test("in an office wider than a phone each desk comes into the free part of the 
     expect(onScreen(camera, desk, free)).toBe(true);
     expect(camera.at.distance).toBeCloseTo(whole.distance, 5);
   }
+});
+
+test("straight down turns the open office north up and frames it again, and back at the usual angle; a camera the user moved keeps its spot and height", () => {
+  const { camera } = opened();
+  const usual = camera.at;
+  camera.lookDown(true);
+  expect(camera.at).toEqual(islesCampusPose(BIG, SCREEN, null, ISLES_DOWN));
+  expect(camera.at.elevation).toBe(ISLES_DOWN);
+  camera.lookDown(false);
+  expect(camera.at).toEqual(usual);
+  const moved = { ...usual, x: 4, distance: usual.distance / 2, azimuth: 1 };
+  camera.fly(moved);
+  camera.lookDown(true);
+  expect(camera.at).toEqual({ ...moved, azimuth: 0, elevation: ISLES_DOWN });
+});
+
+test("leaving a building opened before the camera looked down returns to where it stood, seen from above", () => {
+  const { camera, controller } = opened();
+  camera.lookDown(true);
+  controller.stepTo(0);
+  expect(camera.at).toMatchObject({ x: 0, z: 0, elevation: ISLES_DOWN });
+  expect(camera.at.distance).toBeCloseTo(60, 6);
+});
+
+test("a plate over an open building stands, from straight above, where the usual angle shows it over its floor; anything else where it is", () => {
+  const { camera } = opened();
+  const y = ISLES_GROUND + 1.5;
+  /** How far up the screen a plate stands over what else is there, in metres. */
+  const lift = (height: number) => {
+    const plate = camera.project(0, height, 0, true);
+    return (camera.project(0, height, 0).y - plate.y) / plate.metre;
+  };
+  expect(lift(y)).toBe(0);
+  camera.lookDown(true);
+  // Straight above, height alone is no way up the screen: the plate moves
+  // up it as far as the usual angle's floor lies behind it.
+  const tilt = islesElevation(SCREEN.w / SCREEN.h);
+  expect(lift(y)).toBeCloseTo(1.5 / Math.tan(tilt), 2);
+  expect(lift(ISLES_GROUND)).toBe(0);
 });
