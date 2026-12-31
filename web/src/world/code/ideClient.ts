@@ -117,6 +117,35 @@ export type IdeOpenRequest = {
   folder: string;
 };
 
+/** Open a file in the workbench one Code frame of this page shows. @internal */
+export type IdeRevealRequest = {
+  instanceId: string;
+  connectionId: string;
+  generation: number;
+  /** The frame's page mark (keptWorkbenches.tsx): which window is this page's. */
+  page: string;
+  /** Absolute, on the project's host. */
+  path: string;
+  line?: number;
+};
+
+type IdeRevealRefusal = {
+  code:
+    | "stale"
+    | "unknown-connection"
+    | "not-open"
+    | "loading"
+    | "many"
+    | "unsupported"
+    | "path"
+    | "failed";
+  message: string;
+};
+
+/** @internal */
+export type IdeRevealResult =
+  { ok: true } | { ok: false; refusal: IdeRevealRefusal };
+
 /** What the Code view calls; tests and the testing switch supply others. */
 export type IdeClient = {
   status(refresh?: boolean): Promise<IdeStatus>;
@@ -124,6 +153,8 @@ export type IdeClient = {
   disable(provider: IdeProviderId): Promise<IdeStatus>;
   configure(provider: IdeProviderId, binary: string | null): Promise<IdeStatus>;
   open(request: IdeOpenRequest): Promise<IdeOpenResult>;
+  /** Opens a file in a ready workbench in place: it never reloads. */
+  reveal(request: IdeRevealRequest): Promise<IdeRevealResult>;
   stop(instanceId: string): Promise<IdeStatus>;
   /** Stops listing one World can't reach, once it was stopped by hand. */
   forget(instanceId: string): Promise<IdeStatus>;
@@ -282,6 +313,36 @@ export function parseIdeOpenResult(value: unknown): IdeOpenResult {
   };
 }
 
+const REVEAL_REFUSALS = new Set<string>([
+  "stale",
+  "unknown-connection",
+  "not-open",
+  "loading",
+  "many",
+  "unsupported",
+  "path",
+  "failed",
+]);
+
+function parseIdeRevealResult(value: unknown): IdeRevealResult {
+  if (record(value) && value.ok === true) return { ok: true };
+  const refusal =
+    record(value) && record(value.refusal) ? value.refusal : undefined;
+  return {
+    ok: false,
+    refusal: {
+      code:
+        refusal && text(refusal.code) && REVEAL_REFUSALS.has(refusal.code)
+          ? (refusal.code as IdeRevealRefusal["code"])
+          : "failed",
+      message:
+        refusal && text(refusal.message)
+          ? refusal.message
+          : "VS Code didn't open the file.",
+    },
+  };
+}
+
 /** The service's client: `world.ide.*` and its change notice. */
 export const serviceIdeClient: IdeClient = {
   status: async (refresh) =>
@@ -304,6 +365,8 @@ export const serviceIdeClient: IdeClient = {
     ),
   open: async (request) =>
     parseIdeOpenResult(await bridge.call("world.ide.open", request)),
+  reveal: async (request) =>
+    parseIdeRevealResult(await bridge.call("world.ide.reveal", request)),
   stop: async (instanceId) =>
     parseIdeStatus(await bridge.call("world.ide.stop", { instanceId })),
   forget: async (instanceId) =>
@@ -576,6 +639,14 @@ export function fixtureIdeClient(kind: IdeFixture): IdeClient {
       changed();
       return { ok: true, instance };
     },
+    // Its servers never become ready, so no workbench can open a file.
+    reveal: async () => ({
+      ok: false,
+      refusal: {
+        code: "not-open",
+        message: "This IDE server isn't open in Code right now.",
+      },
+    }),
     stop: async (instanceId) => {
       instances = instances.filter(
         (instance) => instance.id !== instanceId || instance.unreachable,

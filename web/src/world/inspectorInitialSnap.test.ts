@@ -27,3 +27,15 @@ test("Town's dock opens readable, then at the width it was resized to", () => {
   expect(inspectorInitialDock("town", "float", { width: 640 })).toBeUndefined();
   expect(inspectorInitialDock("desk", null, null)).toBeUndefined();
 });
+
+test("Code's windows open docked at a readable width beside the workbench", () => {
+  expect(inspectorInitialSnap("code", "floating", "float")).toBe("right");
+  expect(inspectorInitialDock("code", null, null)).toEqual({
+    width: TOWN_DOCK_WIDTH,
+    upToHalf: true,
+  });
+  expect(inspectorInitialDock("code", "float", { width: 640 })).toEqual({
+    width: TOWN_DOCK_WIDTH,
+    upToHalf: true,
+  });
+});

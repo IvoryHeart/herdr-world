@@ -24,6 +24,12 @@ import {
 import { createPortal } from "react-dom";
 import type { EditorView as CodeMirrorEditorView } from "@codemirror/view";
 import { ChevronLeft, FolderPlus, RefreshCw, X } from "lucide-react";
+import { OpenInCodeButton } from "../world/code/OpenInCodeButton";
+import {
+  loadCodeMirrorPreviewDeps,
+  openPreviewSearch,
+  type CodeMirrorPreviewDeps,
+} from "./filePreviewCodeMirror";
 import { fileReviewLineLabel, MAX_QUOTE_LENGTH } from "../annotations";
 import {
   FileAnnotationDrag,
@@ -87,53 +93,6 @@ type PendingFileAnnotation =
       quote: string;
       section: string[];
     };
-
-type CodeMirrorPreviewDeps = Awaited<
-  ReturnType<typeof importCodeMirrorPreviewDeps>
->;
-
-let codeMirrorPreviewDepsPromise: Promise<CodeMirrorPreviewDeps> | null = null;
-
-async function importCodeMirrorPreviewDeps() {
-  const [codemirror, state, view, searchModule] = await Promise.all([
-    import("codemirror"),
-    import("@codemirror/state"),
-    import("@codemirror/view"),
-    import("@codemirror/search"),
-  ]);
-
-  return {
-    basicSetup: codemirror.basicSetup,
-    configuredShortcutGuard: state.Prec.highest(
-      view.keymap.of([
-        { key: "Mod-f", run: () => true },
-        { key: "Mod-a", run: () => true },
-      ]),
-    ),
-    Compartment: state.Compartment,
-    Decoration: view.Decoration,
-    RangeSet: state.RangeSet,
-    GutterMarker: view.GutterMarker,
-    gutter: view.gutter,
-    EditorState: state.EditorState,
-    EditorView: view.EditorView,
-    ViewPlugin: view.ViewPlugin,
-    keymap: view.keymap,
-    openSearchPanel: searchModule.openSearchPanel,
-    search: searchModule.search,
-    searchKeymap: searchModule.searchKeymap,
-  };
-}
-
-function loadCodeMirrorPreviewDeps() {
-  codeMirrorPreviewDepsPromise ??= importCodeMirrorPreviewDeps();
-  return codeMirrorPreviewDepsPromise;
-}
-
-function openPreviewSearch(view: CodeMirrorEditorView | null) {
-  if (!view) return;
-  void loadCodeMirrorPreviewDeps().then((deps) => deps.openSearchPanel(view));
-}
 
 export function FilePreviewContent(props: FilePreviewContentProps) {
   const client = useConnectionClient();
@@ -504,6 +463,15 @@ function FilePreviewBody({
                   aria-hidden="true"
                 />
               </button>
+            ) : null}
+            {!showingChanges && entry && preview?.type !== "directory" ? (
+              <OpenInCodeButton
+                client={connectionClient}
+                root={preview?.root ?? ""}
+                path={preview?.path ?? ""}
+                line={line}
+                workspaceId={preview?.workspace_id}
+              />
             ) : null}
             {!showingChanges && hasPreviewText && !preview?.truncated ? (
               <button
