@@ -27,15 +27,14 @@ import {
   type TownEdgeTarget,
 } from "./townEdgeArrows";
 import { TOWN_TILE, type TownLayout } from "./townLayout";
+import { townNextStep, type TownNextCursor } from "../../../../shared/townNext";
 import type { TownModel } from "./townModel";
 import {
   townEdgeMarked,
   townKeyIgnored,
   townNeedsYouAgentKey,
   townNextLabel,
-  townNextStep,
   type TownEdgeMarked,
-  type TownNextCursor,
 } from "./townNext";
 import { townReceptionMark } from "./townReceptionFilter";
 import type { TownRendererHandle } from "./townRenderer";
