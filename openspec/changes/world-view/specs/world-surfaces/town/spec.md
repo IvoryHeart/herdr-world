@@ -506,8 +506,9 @@ A building on one floor SHALL open where it stands. What lies to each side
 SHALL slide away by half of what the building grows, so nothing changes
 sides. Buildings SHALL move without stretching, streets and the coast SHALL
 stretch, and other islands SHALL move whole. Labels, presses, agents and the
-bus SHALL stand where the town is drawn. Closing SHALL put everything back
-exactly.
+bus SHALL stand where the town is drawn. An open room's name SHALL be whole
+and the same size at every zoom, with no label over it. Closing SHALL put
+everything back exactly.
 
 #### Scenario: Open and close the University
 
@@ -533,6 +534,11 @@ exactly.
 
 - **WHEN** a building is open and the user zooms, pans or turns
 - **THEN** it stays open and the camera's angle over the ground does not change
+
+#### Scenario: Zoom out over an open room
+
+- **WHEN** a room is open and the user zooms all the way out
+- **THEN** its name is still written whole and readable, and other labels stand clear of it
 
 #### Scenario: Find an agent in its room
 
@@ -683,7 +689,8 @@ while a building stands open in place.
 In Town and the World view every way of finding an agent or room SHALL select
 it: a press, a find key, the user's number, a letter, an arrow key or a search
 result. The selected thing SHALL have a ring on the map and a card at the foot
-of the view with its name, its state, its question and its actions. A second
+of the view with its name, its state, its question and its actions. In the
+World view the card SHALL follow the page's light or dark theme. A second
 press on it, or Enter, SHALL open an agent's Chat.
 
 #### Scenario: A first and a second press
@@ -695,6 +702,11 @@ press on it, or Enter, SHALL open an agent's Chat.
 
 - **WHEN** the user presses open ground beside an open building, or only hovers an agent
 - **THEN** the press clears the selection and the building stays open, and the hover previews the agent and selects nothing
+
+#### Scenario: The card in the dark theme
+
+- **WHEN** something is selected in the World view and the page's theme changes from light to dark
+- **THEN** the card turns dark with light text, and turns light again with the light theme
 
 ### Requirement: A selection is one agent on one runtime generation
 

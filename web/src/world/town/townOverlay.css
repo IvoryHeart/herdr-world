@@ -14,8 +14,11 @@
 .town-shell,
 .town-view-shell,
 .town-summary,
-.board-lens-dock {
-  /* Board view docks the Town lens legend and recap (BoardLenses.tsx). */
+.board-lens-dock,
+:root[data-theme="dark"] .spatial-play {
+  /* Board view docks the Town lens legend and recap (BoardLenses.tsx). The
+     World view's selection card (spatial/play/play.css), light of itself,
+     takes this glass in the dark theme. */
   /* 88 % opaque: text keeps WCAG AA over a white or a black town. No
      backdrop blur: the canvas below redraws every frame, so a blur would be
      recomputed each frame (it timed out software-GL browser tests). */
