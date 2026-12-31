@@ -10,6 +10,7 @@ import {
   opensWorld,
   runOpenWorld,
   runPair,
+  START_NOTICE_MS,
   START_WAIT_MS,
 } from "./sign-in";
 
@@ -75,16 +76,65 @@ function cli(url: string, env: Record<string, string> = {}) {
 const codeIn = (out: string[]) =>
   /(\d{3}) (\d{3})/.exec(out.join("\n"))!.slice(1).join("");
 
-/** Runs each wait at once, first doing `between`. */
+/**
+ * Runs each 1-second wait between checks at once, first doing `between`.
+ * Longer timers (the start notice and the start deadline) never fire.
+ */
 function instantScheduler(between: () => void = () => {}): Scheduler {
   return {
-    schedule(callback) {
-      queueMicrotask(() => {
-        between();
-        callback();
-      });
-      return { cancel() {} };
+    schedule(callback, delayMs) {
+      let cancelled = false;
+      if (delayMs <= 1_000)
+        queueMicrotask(() => {
+          if (cancelled) return;
+          between();
+          callback();
+        });
+      return {
+        cancel() {
+          cancelled = true;
+        },
+      };
     },
+  };
+}
+
+/** Virtual time: timers fire only when the test moves time on. */
+function manualScheduler() {
+  let now = 0;
+  const timers: { due: number; callback: () => void; done: boolean }[] = [];
+  const onSchedule: (() => void)[] = [];
+  const scheduler: Scheduler = {
+    schedule(callback, delayMs) {
+      const timer = { due: now + delayMs, callback, done: false };
+      timers.push(timer);
+      for (const wake of onSchedule.splice(0)) wake();
+      return {
+        cancel() {
+          timer.done = true;
+        },
+      };
+    },
+  };
+  return {
+    scheduler,
+    /** Resolves when the code under test schedules its next timer. */
+    nextSchedule: () =>
+      new Promise<void>((resolve) => {
+        onSchedule.push(resolve);
+      }),
+    advance(ms: number) {
+      now += ms;
+      const due = timers
+        .filter((timer) => !timer.done && timer.due <= now)
+        .sort((a, b) => a.due - b.due);
+      for (const timer of due) {
+        if (timer.done) continue;
+        timer.done = true;
+        timer.callback();
+      }
+    },
+    elapsed: () => now,
   };
 }
 
@@ -178,16 +228,62 @@ describe("herdr-world open", () => {
     const refusing = await refusingPort();
     try {
       const { context, out } = cli(refusing.url, { DISPLAY: ":0" });
-      let waits = 0;
-      await expect(
-        runOpenWorld(["--print"], context, {
-          scheduler: instantScheduler(() => waits++),
-        }),
-      ).rejects.toThrow("World isn't running");
-      expect(waits).toBe(START_WAIT_MS / 1_000);
+      const time = manualScheduler();
+      let failure: unknown;
+      const run = runOpenWorld(["--print"], context, {
+        scheduler: time.scheduler,
+      }).catch((error) => {
+        failure = error;
+      });
+      // Each refused check is followed by a 1-second wait.
+      while (!failure && time.elapsed() < START_WAIT_MS) {
+        await time.nextSchedule();
+        time.advance(1_000);
+      }
+      await run;
+      expect(String(failure)).toContain("World isn't running");
+      expect(time.elapsed()).toBe(START_WAIT_MS);
       expect(out).toEqual(["Starting World…"]);
     } finally {
       refusing.close();
+    }
+  });
+
+  test("a World that accepts but never answers is given up on at 30 seconds, request time included", async () => {
+    // Takes connections and keeps them open without a word.
+    const held: import("node:net").Socket[] = [];
+    let accepted!: () => void;
+    const firstConnection = new Promise<void>((resolve) => {
+      accepted = resolve;
+    });
+    const silent = createServer((socket) => {
+      held.push(socket);
+      accepted();
+    });
+    await new Promise<void>((resolve) =>
+      silent.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = silent.address() as AddressInfo;
+    try {
+      const { context, out } = cli(`http://127.0.0.1:${port}`, {
+        DISPLAY: ":0",
+      });
+      const time = manualScheduler();
+      const run = runOpenWorld(["--print"], context, {
+        scheduler: time.scheduler,
+      });
+      await firstConnection;
+      // Not silent while it waits.
+      time.advance(START_NOTICE_MS);
+      expect(out).toEqual(["Starting World…"]);
+      // The deadline cancels the request still in flight.
+      time.advance(START_WAIT_MS - START_NOTICE_MS);
+      await expect(run).rejects.toThrow("World isn't running");
+      expect(held).toHaveLength(1);
+      expect(out).toEqual(["Starting World…"]);
+    } finally {
+      for (const socket of held) socket.destroy();
+      silent.close();
     }
   });
 
@@ -196,12 +292,17 @@ describe("herdr-world open", () => {
     const { url, local } = world();
     try {
       const { context, out } = cli(refusing.url, { DISPLAY: ":0" });
-      let waits = 0;
-      // World answers on its own port after a few seconds.
-      const scheduler = instantScheduler(() => {
-        if (++waits === 3) context.runtime.env.HERDR_WORLD_URL = url;
+      const time = manualScheduler();
+      const run = runOpenWorld(["--print"], context, {
+        scheduler: time.scheduler,
       });
-      expect(await runOpenWorld(["--print"], context, { scheduler })).toBe(0);
+      // World answers on its own port after a few seconds.
+      for (let check = 0; check < 3; check++) {
+        await time.nextSchedule();
+        time.advance(1_000);
+      }
+      context.runtime.env.HERDR_WORLD_URL = url;
+      expect(await run).toBe(0);
       expect(out[0]).toBe("Starting World…");
       expect(out[1]).toStartWith(`${local}/login#k=`);
     } finally {

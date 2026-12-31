@@ -53,6 +53,9 @@ never the client's address; tries SHALL be throttled per client and globally.
   starting
 - **THEN** it says "Starting World…" and keeps trying for up to 30 seconds
   before it reports that World isn't running
+- **AND** the 30 seconds count from its first request and include request
+  time: a World that accepts connections without answering is given up on at
+  30 seconds, with "Starting World…" said within the first few seconds
 
 #### Scenario: Expired or reused link
 
