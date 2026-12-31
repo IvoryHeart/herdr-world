@@ -34,6 +34,9 @@ class Camera extends IslesStageCamera {
   get at() {
     return this.pose!;
   }
+  roofs(off: boolean) {
+    return this.takeRoofs(off);
+  }
   setCampuses() {}
   makeRoom() {}
   setPlace() {}
@@ -204,6 +207,26 @@ test("in an office wider than a phone each desk comes into the free part of the 
     expect(onScreen(camera, desk, free)).toBe(true);
     expect(camera.at.distance).toBeCloseTo(whole.distance, 5);
   }
+});
+
+test("roofs off and on again leave the camera as it is: moved, turned and near, straight down, or over an open office", () => {
+  const keeps = (camera: Camera) => {
+    const before = { ...camera.at };
+    expect(camera.roofs(true)).toBe(true);
+    expect(camera.roofless).toBe(true);
+    expect(camera.at).toEqual(before);
+    camera.roofs(false);
+    expect(camera.at).toEqual(before);
+  };
+  // An office open on its floor, then the world.
+  keeps(opened().camera);
+  const camera = new Camera();
+  camera.frame(
+    islesWorldPose({ x: 7, z: -4, distance: 23, azimuth: 0.8, elevation: 1 }),
+  );
+  keeps(camera);
+  camera.lookDown(true);
+  keeps(camera);
 });
 
 test("straight down turns the open office north up and frames it again, and back at the usual angle; a camera the user moved keeps its spot and height", () => {

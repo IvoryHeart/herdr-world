@@ -305,8 +305,9 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       host.remove();
     };
     /** The camera straight down or not, with what is pointed at or selected. */
-    const look = (down: boolean, next: typeof meant = {}) => {
+    const look = (down: boolean, next: typeof meant = {}, roofless = false) => {
       stage.down = down;
+      stage.roofless = roofless;
       meant = next;
       render();
       act(() => view.forEach((listener) => listener()));
@@ -703,11 +704,11 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       );
     expect(on()).toEqual(["false", "false"]);
     click('[aria-label="Roofs off"]');
-    expect(on()).toEqual(["true", "true"]);
-    click('[aria-label="Straight down"]');
     expect(on()).toEqual(["true", "false"]);
+    click('[aria-label="Straight down"]');
+    expect(on()).toEqual(["true", "true"]);
     click('[aria-label="Roofs off"]');
-    expect(on()).toEqual(["false", "false"]);
+    expect(on()).toEqual(["false", "true"]);
     islesPlanView.reset();
     done();
   });
@@ -1030,9 +1031,9 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         act(() =>
           items()[3].dispatchEvent(new MouseEvent("click", { bubbles: true })),
         );
-        expect(islesPlanView.get()).toEqual({ roofless: true, down: true });
+        expect(islesPlanView.get()).toEqual({ roofless: true, down: false });
         click('.isles-controls [aria-label="Lenses and islands"]');
-        expect(switches()).toEqual(["true", "true"]);
+        expect(switches()).toEqual(["true", "false"]);
         act(() => islesPlanView.reset());
         act(() =>
           items()[5].dispatchEvent(new MouseEvent("click", { bubbles: true })),
@@ -1077,7 +1078,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     done();
   });
 
-  test("from straight above a shut office's desks say their work on their screens; a bubble stands only for the one pointed at or selected", () => {
+  test("with the roofs off or from straight above a shut office's desks say their work on their screens; a bubble stands only for the one pointed at or selected", () => {
     const desk = (key: string, x: number) =>
       target(key, "agent", "home", x, {
         plot: "r1",
@@ -1103,6 +1104,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     look(true, { hovered: "agent:one" });
     expect(silent()).toEqual(["agent:two"]);
     look(true, { selected: "agent:two" });
+    expect(silent()).toEqual(["agent:one"]);
+    look(false, { selected: "agent:two" }, true);
     expect(silent()).toEqual(["agent:one"]);
     // Open, its desks are whole and apart: all say it.
     setMakeRoom(

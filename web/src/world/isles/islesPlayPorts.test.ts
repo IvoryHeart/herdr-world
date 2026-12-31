@@ -125,17 +125,15 @@ test("an open building holds the lens, never the camera", () => {
   expect(calls).toEqual(["turn -1", "zoom 1"]);
 });
 
-test("roofs off comes with straight down and goes with it, straight down alone too, while a building is open as well", () => {
+test("roofs off and straight down switch alone, while a building is open as well", () => {
   islesPlanView.reset();
   for (const placeOpen of [false, true]) {
     const { calls, ports } = setup(placeOpen);
     expect(ports.stage("stage.roofs")).toBeNull();
-    expect(islesPlanView.get()).toEqual({ roofless: true, down: true });
-    expect(ports.stage("stage.down")).toBeNull();
     expect(islesPlanView.get()).toEqual({ roofless: true, down: false });
+    expect(ports.stage("stage.down")).toBeNull();
+    expect(islesPlanView.get()).toEqual({ roofless: true, down: true });
     ports.stage("stage.roofs");
-    expect(islesPlanView.get()).toEqual({ roofless: false, down: false });
-    ports.stage("stage.down");
     expect(islesPlanView.get()).toEqual({ roofless: false, down: true });
     ports.stage("stage.down");
     expect(islesPlanView.get()).toEqual({ roofless: false, down: false });

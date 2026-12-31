@@ -1,6 +1,6 @@
 /**
  * How the World view is looked at, as a plan: every building's roof off, and
- * the camera straight above. Per-browser presentation in this page's memory,
+ * the camera straight above, each switched alone. Per-browser presentation in this page's memory,
  * as the camera's own pose is (world-view design D12): kept across view
  * switches, never stored, and no World fact.
  */
@@ -25,10 +25,9 @@ export const islesPlanView = {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
-  /** Roofs off comes with the view from straight above; on puts both back. */
+  /** Every roof off or on again; the camera stays as it is. */
   toggleRoofs() {
-    const roofless = !view.roofless;
-    set({ roofless, down: roofless });
+    set({ ...view, roofless: !view.roofless });
   },
   /** Straight down or at the usual angle, the roofs as they are. */
   toggleDown() {

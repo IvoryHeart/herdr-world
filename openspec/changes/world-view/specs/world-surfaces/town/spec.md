@@ -611,12 +611,14 @@ While it is on, every building of every island SHALL stand without its roof
 and upper walls at any distance, its inside drawn where the building stands.
 Agents, desks, robots and buildings SHALL stay pressable where they are drawn,
 and every building SHALL be named without a hover from where rooms' names read.
+Turning it on or off SHALL NOT move, turn or tilt the camera.
 
 #### Scenario: The town as a plan
 
 - **WHEN** the user presses the Roofs off key on the map
 - **THEN** every room and office shows its desks, agents and screens, and every civic building its floor, holding its one-floor campus drawn small where it has one
-- **AND** pressing the key again puts the roofs and the usual angle back
+- **AND** the camera stays where it is, at its angle
+- **AND** pressing the key again puts the roofs back
 
 #### Scenario: Pressing an agent in a shut office
 
@@ -626,9 +628,9 @@ and every building SHALL be named without a hover from where rooms' names read.
 
 ### Requirement: World view looks straight down
 
-Roofs off SHALL come with the camera straight down, north up. Straight down
-SHALL also be a key and a control of its own, with the roofs on or off.
-Both SHALL be this page's own: kept while the user switches views, never
+Straight down SHALL be a key and a control of its own, north up, with the
+roofs on or off, and SHALL leave the roofs as they are.
+Both switches SHALL be this page's own: kept while the user switches views, never
 stored or published.
 
 #### Scenario: Reading a desk from above
@@ -636,20 +638,20 @@ stored or published.
 - **WHEN** the camera looks straight down on an open room
 - **THEN** each desk's screen lies flat to be read, and an agent's name stands clear of its head and its screen
 
-#### Scenario: Reading a shut office from above
+#### Scenario: Reading a shut office
 
-- **WHEN** the camera looks straight down on a shut office whose agents are named
+- **WHEN** a shut office whose agents are named is seen with the roofs off, or from straight above
 - **THEN** no name lies on another row's screens, and only the agent pointed at or selected has a bubble with its work
 
 #### Scenario: Roofs off from the usual angle
 
-- **GIVEN** the roofs are off
+- **GIVEN** the roofs are off and the camera looks straight down
 - **WHEN** the user presses the Straight down key
 - **THEN** the camera returns to the usual angle and the roofs stay off
 
 #### Scenario: A building open
 
-- **WHEN** a building is open and the user turns Roofs off on
+- **WHEN** a building is open and the user turns Straight down on
 - **THEN** the building stays open and is framed from straight above as it opens at the usual angle, whole unless its names would be too small to read, its names and controls over what they name
 
 ### Requirement: World view keeps a map with the camera's controls

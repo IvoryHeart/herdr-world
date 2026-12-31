@@ -418,7 +418,8 @@ level, in the "as built" notes under D8.
 - **The camera** keeps one angle (`isles/islesCamera.ts`). A place that still
   opens upward is seen from its front as before.
 - **Roofs off and Straight down** (`isles/islesPlanView.ts`) are page memory,
-  as the camera's pose is: no other view needs to agree on them. Roofs off is
+  as the camera's pose is: no other view needs to agree on them. Each
+  switches alone: Roofs off never moves the camera. Roofs off is
   part of what an island is drawn from, so its insides
   (`isles/islesFloorplan.ts`) are built once per toggle and cost nothing with
   the roofs on. Buildings do not open to their full size: 14 of them would push

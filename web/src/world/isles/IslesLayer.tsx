@@ -211,7 +211,7 @@ export function IslesLayer(props: Props) {
   }, [stage, ringed]);
   const focusedRoom = focused ? (byKey.get(focused)?.plot ?? null) : null;
 
-  /* ---------- As a plan: roofs off, from above ---------- */
+  /* ---------- As a plan: roofs off; from above ---------- */
   const plan = useSyncExternalStore(islesPlanView.subscribe, islesPlanView.get);
   useEffect(() => {
     stage?.setRoofless(plan.roofless);
