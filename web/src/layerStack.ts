@@ -13,6 +13,8 @@ import { useSystemBack } from "./systemBack";
  * - A layer that `stays` (a place open in Town) is closed only by Escape,
  *   Back or its own controls: a press outside closes the layers above it and
  *   stops there, so the user can pan and zoom around it.
+ * - A layer that is `held` (a drag) stays on top of any that opens while it
+ *   lasts: Escape and Back end it before what opened under it.
  *
  * The
  * stack listens in the capture phase on window, before the terminal or any
@@ -38,6 +40,8 @@ type Layer = {
    * camera level says no: that Escape is the field's (owner try 5).
    */
   fromFields: boolean | "own";
+  /** Above every layer that is not, whichever opened first. */
+  held: boolean;
   restore: HTMLElement | null;
   /** Where focus goes if `restore` is gone, e.g. a menu item that closed. */
   fallback: HTMLElement | null;
@@ -268,7 +272,8 @@ export function openLayerCount() {
  * `close` must close the layer; the reason says why. A layer that `stays`
  * is not closed by a press outside (nor is any layer below it); Escape, Back
  * and the layer's own controls still close it. With `phoneBackOnly` it takes
- * a phone's Back but never joins the browser's Back on a desktop.
+ * a phone's Back but never joins the browser's Back on a desktop. A `held`
+ * layer stays on top of those that open after it.
  */
 export function useLayer(
   open: boolean,
@@ -279,6 +284,7 @@ export function useLayer(
     stays = false,
     fromFields = true,
     phoneBackOnly = false,
+    held = false,
   }: {
     element: () => Element | null;
     anchors?: () => Iterable<Element | null>;
@@ -286,6 +292,7 @@ export function useLayer(
     /** Escape typed in a field closes it; "own": in a field of its own. */
     fromFields?: boolean | "own";
     phoneBackOnly?: boolean;
+    held?: boolean;
   },
 ) {
   listen();
@@ -320,8 +327,8 @@ export function useLayer(
       layer.closedBy = "back";
       layer.close("back");
     },
-    "popup",
-    phoneBackOnly ? { desktop: false } : {},
+    held ? "held" : "popup",
+    { desktop: phoneBackOnly ? false : "stacked" },
   );
   useEffect(() => {
     if (!open) return;
@@ -331,10 +338,12 @@ export function useLayer(
       close: (reason) => latest.current.close(reason),
       stays,
       fromFields,
+      held,
       restore: opener.current.restore,
       fallback: opener.current.fallback,
     };
-    stack.push(layer);
+    const above = held ? -1 : stack.findIndex((other) => other.held);
+    stack.splice(above < 0 ? stack.length : above, 0, layer);
     current.current = layer;
     return () => {
       if (current.current === layer) current.current = null;

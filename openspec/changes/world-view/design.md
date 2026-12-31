@@ -687,8 +687,10 @@ A place that opens upward:
   its desk as one desk under one plate, never as a separate bench.
   A building before the room in focus (the keyboard's, a search's or the
   selected room) is not drawn, and its labels hide, so a close-up of the
-  room is clear; one before something only hovered stays see-through. A
-  machine's core rooms stand after its TUI's in one stretch of the path:
+  room is clear; one before something only hovered stays see-through. That
+  holds close up, while the houses stand open: from farther out every
+  building is drawn, so a room closed again, still World's selected one,
+  leaves the town whole. A machine's core rooms stand after its TUI's in one stretch of the path:
   herdr-core numbers no room, so a core room's order in a merged building
   is its runtime's offset, never NaN among the TUI's numbers. Core rooms'
   plates carry no number for the same reason: core publishes none, and a
@@ -746,7 +748,9 @@ A place that opens upward:
   building, a desk), flying back to where it stood; with none left it does
   nothing. Escape typed in a text field or a terminal stays there, unless
   the field is in a layer of its own: Escape in the search the camera flew
-  from closes the search first (`layerStack.ts` `escapeLayer`). A bus
+  from closes the search first (`layerStack.ts` `escapeLayer`). A drag is
+  `held`: it stays above whatever opens while it lasts, so Escape and Back
+  end it before the building or selection under it. A bus
   stopped from the map stays stopped only while a tray is open: a page
   whose first read of the bin finds it stopped, with its tray shut (a
   reload), lets it go on, in every view (`bin/WorldBin.tsx`). After a
@@ -1796,7 +1800,8 @@ and never for a guess: a command line does not prove that a program is a tick.
   label; over a figure or a desk, a light ring with a soft glow on the
   floor under it, sized to it, as the label's ring. The buildings that stand between the camera and any you mean (the
   one hovered, on the stage or by its label, the keyboard's or the one
-  pressed, and the selected room; for an agent or a desk, its house) are
+  pressed, and close up the selected room; for an agent or a desk, its
+  house) are
   drawn see-through as a fine screen door, judged again at every camera
   move and turn, and a press passes through them. With a house open close
   up (selected, or the keyboard's), labels standing behind it are not

@@ -20,8 +20,8 @@ const AIMED = new Set<IslesTarget["kind"]>(["house", "place", "agent", "desk"]);
  * What the pointer means on the World view's stage (world-view design D11):
  * a press or a hover goes to the figure, desk or building it lands on, and
  * the buildings in front of the ones you mean (hovered, on the stage or by
- * its label; the keyboard's or the pressed target; the selected room) are
- * drawn see-through and
+ * its label; the keyboard's or the pressed target; close up, the selected
+ * room) are drawn see-through and
  * let a press through. A press that lands on none goes to the nearest
  * label's anchor, as before. While a place is open nothing is see-through:
  * the cutaway clears the place (islesCutaway.ts); everything else visible
@@ -129,9 +129,20 @@ export function useIslesAim({
   // What stands in front of them, judged again as the camera moves: see-
   // through before a hovered one, gone before the room in focus (the
   // keyboard's, a search's or the selected one), so a close-up of it is
-  // clear, its floors never seen through a haze (port-58).
+  // clear, its floors never seen through a haze (port-58). From farther out
+  // every building is drawn, one before a target you mean see-through. A
+  // building just closed changes nothing: still World's selected room, and
+  // the keyboard's as it goes back to where it was opened from, it is not
+  // meant again until it is hovered or reached anew. While the camera flies
+  // back from it nothing is judged at all, nor under a pointer that rests.
   const aimedRef = useRef(aimed);
   aimedRef.current = aimed;
+  const closing = useClosed(openPlace, focused);
+  const meantRef = useRef(aimed);
+  meantRef.current = aimed.filter(
+    ({ key }) =>
+      key === hovered || (key === focused && !isBuilding(key, closing.shut)),
+  );
   const chosen = aimed.filter(
     (target) =>
       target.key === focused ||
@@ -141,26 +152,35 @@ export function useIslesAim({
   chosenRef.current = chosen;
   const aimedKey =
     aimed
-      .map((target) => `${chosen.includes(target) ? "!" : ""}${target.key}`)
+      .map(
+        (target) =>
+          `${chosen.includes(target) ? "!" : ""}${meantRef.current.includes(target) ? "?" : ""}${target.key}`,
+      )
       .join("\n") || null;
   useEffect(() => {
     if (!stage) return;
     const judge = () => {
       // With every roof off no building stands before another.
       const pose = stage.roofless ? null : stage.view;
+      const near = stage.open;
+      // The flight back starts with the close, or within the same update.
+      if (closing.leaving === "back" && !stage.flying) closing.leaving = null;
+      if (closing.leaving) closing.leaving = "back";
+      const none = placeOpen || closing.leaving || !pose || !aimedKey;
       const out =
-        placeOpen || !pose || !aimedKey
-          ? []
-          : islesGhosts(buildings, pose, chosenRef.current);
-      const keys =
-        placeOpen || !pose || !aimedKey
-          ? []
-          : [
-              ...new Set([
-                ...out,
-                ...islesGhosts(buildings, pose, aimedRef.current),
-              ]),
-            ].slice(0, ISLES_GHOSTS);
+        none || !near ? [] : islesGhosts(buildings, pose, chosenRef.current);
+      const keys = none
+        ? []
+        : [
+            ...new Set([
+              ...out,
+              ...islesGhosts(
+                buildings,
+                pose,
+                near ? aimedRef.current : meantRef.current,
+              ),
+            ]),
+          ].slice(0, ISLES_GHOSTS);
       ghosts.current = new Set(keys);
       gone.current = new Set(out);
       stage.setGhosts(keys, gone.current);
@@ -230,6 +250,30 @@ export function useIslesAim({
     sight,
     behindOpen,
   };
+}
+
+/** Whether target `key` is building `building`. */
+const isBuilding = (key: string | null, building: string | null) =>
+  building !== null &&
+  (key === `house:${building}` || key === `place:${building}`);
+
+/**
+ * The building closed last: `shut` while the keyboard, back on it, has not
+ * left it since; `leaving` from the close until the camera has flown back.
+ */
+function useClosed(openPlace: string | null, focused: string | null) {
+  const closed = useRef({
+    open: openPlace,
+    shut: null as string | null,
+    leaving: null as "closed" | "back" | null,
+  }).current;
+  if (closed.open !== openPlace) {
+    closed.shut = openPlace === null ? closed.open : null;
+    closed.leaving = closed.shut === null ? null : "closed";
+    closed.open = openPlace;
+  }
+  if (!isBuilding(focused, closed.shut)) closed.shut = null;
+  return closed;
 }
 
 /** Pressed while a place is open, these open their window over it. */

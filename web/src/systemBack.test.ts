@@ -116,7 +116,8 @@ async function registerDomTests() {
     "./systemBack"
   );
 
-  type Name = "sheet" | "more" | "composer" | "files" | "window" | "inner";
+  type Name =
+    "sheet" | "more" | "composer" | "files" | "window" | "inner" | "drag";
   const levels = {
     sheet: "popup",
     more: "popup",
@@ -125,6 +126,7 @@ async function registerDomTests() {
     // An agent window and its inner view: layers on a desktop too (#1636).
     window: "screen",
     inner: "panel",
+    drag: "held",
   } as const;
   // Popups stack above a desktop layer by default; Composer asks to.
   const desktopLayers: Partial<Record<Name, true | "stacked">> = {
@@ -166,6 +168,7 @@ async function registerDomTests() {
         createElement(Layer, { name: "more" }),
         createElement(Layer, { name: "window" }),
         createElement(Layer, { name: "inner" }),
+        createElement(Layer, { name: "drag" }),
       ),
     );
   }
@@ -379,6 +382,18 @@ async function registerDomTests() {
     expect(closed).toEqual(["sheet"]);
     expect(open.has("composer")).toBe(true);
     await set([]);
+  });
+
+  test("Back ends what is held before a popup that opened after it", async () => {
+    await start();
+    await set(["drag"]);
+    await set(["drag", "sheet"]);
+    await userBack();
+    expect(closed).toEqual(["drag"]);
+    await userBack();
+    expect(closed).toEqual(["drag", "sheet"]);
+    await userBack();
+    expect(at()).toBe("/a");
   });
 
   test("a layer opened while a Back is pending keeps its entry", async () => {
