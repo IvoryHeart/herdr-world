@@ -1,3 +1,4 @@
+import { parseAppViewArgs } from "./world-app-args";
 import { localWorldRequest } from "../http/local-world";
 import { harnessName } from "../../../shared/harnessLabels";
 import {
@@ -325,6 +326,13 @@ export function parseWorldArgs(
   json?: boolean;
   plain?: boolean;
 } {
+  if (
+    word === "agent" ||
+    word === "pane" ||
+    word === "ls" ||
+    (word === "board" && args[0] === "show")
+  )
+    return parseAppViewArgs(word, args);
   if (word === "group" || word === "pod" || word === "team")
     return parseGroupArgs(word, args);
   const agent = featureCli.find((entry) => entry.command.name === word)?.agent;
@@ -351,7 +359,6 @@ export function parseWorldArgs(
   });
   switch (word) {
     case "whoami":
-    case "ls":
     case "harnesses": {
       const { values } = parsed(args, {}, 0);
       return {
@@ -914,6 +921,12 @@ export async function runWorldCommand(
 }
 
 const WORDS: { name: string; summary: string; actions?: string[] }[] = [
+  { name: "agent", summary: "move an agent desk to a room", actions: ["move"] },
+  {
+    name: "pane",
+    summary: "move a terminal desk to a room",
+    actions: ["move"],
+  },
   {
     name: "group",
     summary: "list Groups and edit World-owned Teams and Pods",
@@ -928,7 +941,7 @@ const WORDS: { name: string; summary: string; actions?: string[] }[] = [
   {
     name: "board",
     summary: "agents: Board cards and registry elements",
-    actions: ["card", "element"],
+    actions: ["show", "card", "element"],
   },
   {
     name: "town",
@@ -966,7 +979,14 @@ export function worldCommands(): CliCommand[] {
     name,
     summary,
     actions,
-    flags: ["--json", "--connection"],
+    flags: [
+      "--json",
+      "--connection",
+      ...(name === "ls" ? ["--after", "--wait-ms"] : []),
+      ...(["agent", "pane"].includes(name)
+        ? ["--allow-close-room", "--expected-room"]
+        : []),
+    ],
     help: () => WORLD_SKILL,
     run: (args, context) => runWorldCommand(name, args, context),
   }));

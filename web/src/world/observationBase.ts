@@ -57,6 +57,8 @@ export function sameObservationHost(
   return (
     a.snapshot === b.snapshot &&
     metadata.every((key) => a[key] === b[key]) &&
+    (a.deskColumns === b.deskColumns ||
+      JSON.stringify(a.deskColumns) === JSON.stringify(b.deskColumns)) &&
     (a.authority === b.authority ||
       JSON.stringify(a.authority) === JSON.stringify(b.authority))
   );

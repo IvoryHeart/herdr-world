@@ -8,7 +8,13 @@
     "quint/world-write-path.test.ts",
     "server/src/world/commands.test.ts",
     "server/src/world/snapshot.test.ts",
-    "web/src/world/worldReplica.test.ts"
+    "web/src/world/worldReplica.test.ts",
+    "server/src/world/world-cross-view.test.ts",
+    "server/src/world/world-cli-move.test.ts",
+    "server/src/world/revision-wait.test.ts",
+    "server/src/world/snapshot-view-facts.test.ts",
+    "server/src/world/host-read.test.ts",
+    "web/src/world/observationBase.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/1406",
   "status": "pending",
@@ -23,9 +29,16 @@
       "quint/world-write-path.test.ts",
       "server/src/world/commands.test.ts",
       "server/src/world/snapshot.test.ts",
-      "web/src/world/worldReplica.test.ts"
+      "web/src/world/worldReplica.test.ts",
+      "server/src/world/world-cross-view.test.ts",
+      "server/src/world/world-cli-move.test.ts",
+      "server/src/world/revision-wait.test.ts",
+      "server/src/world/snapshot-view-facts.test.ts",
+      "server/src/world/host-read.test.ts",
+      "web/src/world/observationBase.test.ts"
     ],
     "checks": ["bun run verification:gate"],
     "review": "New design contract pending PR review."
-  }
+  },
+  "evidenceDecision": "Issue #1993 adds a CLI entry to the existing placement protocol, not a cross-runtime agent migration. The unchanged write-path model covers compare-and-set, original generation, history-before-send, acknowledgement epoch and observation; new direct CLI and two-browser consumer cases cover qualified names, plain panes, foreign destinations, refusal, returned replacement IDs and unknown-without-retry. The fake-scheduler wait cases enumerate immediate change, coalescing, deadline and cancellation with zero snapshot reads while dormant. Column routing uses the former whole shared rule and is compared through both browser replicas and ls. Full mapped verification remains required in PR CI. Publication side-fact cases preserve an unchanged peer topology reference while changing column/authority facts separately, and leave immutable source snapshots untouched; the production browser acceptance retains its unchanged-peer decode assertion. Fresh host reads also re-read receipt timestamps, including a delayed receipt with unchanged native status, while discarding receipt text."
 }

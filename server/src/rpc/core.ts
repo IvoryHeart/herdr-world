@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { publishedCatalog } from "./launcher-probe";
 import { moveCore } from "../herdr-core/town-move";
 import type { PublishedConversations } from "../agent/published-conversation";
@@ -52,7 +53,6 @@ import type { ReadyRuntimeLease } from "../connections/manager";
 import { defaultGuiSettings, type GuiSettings } from "../config/gui-settings";
 import type { CoreTopologyPort } from "../storage/core-topology";
 import type { BridgeRpcContext } from "./context";
-import { followCoreDeskMove } from "../world/agent-move-sides";
 import { settlingMessage } from "../world/move-settle";
 
 /** A core connection's rooms and terminals, as a desk move reads them. */
@@ -317,6 +317,43 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
           pane_id: String(p.pane_id ?? ""),
           workspace_id: String(p.workspace_id ?? ""),
         };
+        if (request.kind === "desk") {
+          const commands = rpc.services.worldCommands;
+          if (!commands)
+            throw new CoreOperationRefused("World commands are unavailable.");
+          const before = await coreDeskRows(lease);
+          const source = before.panes.find(
+            (pane) => pane.tab_id === request.tab_id,
+          );
+          if (!source)
+            throw new CoreOperationRefused("The desk changed; look again.");
+          const command = await commands.submit({
+            id: `core-move-${randomUUID()}`,
+            entity: {
+              kind: "tab",
+              connection_id: connectionId,
+              generation: lease.generation,
+              tab_id: request.tab_id,
+            },
+            field: "placement",
+            expected:
+              typeof p.expected_source_workspace_id === "string"
+                ? p.expected_source_workspace_id
+                : String(source.workspace_id),
+            value: request.workspace_id,
+            options: { allow_close_room: p.allow_close_room === true },
+          });
+          return reply(
+            command.result ?? {
+              status: "failed",
+              rolled_back: false,
+              topology_known: false,
+              message:
+                command.detail ??
+                "The move outcome is unknown; read World again.",
+            },
+          );
+        }
         const log = rpc.services.logger?.child("agent-move");
         const fields = {
           from: `${connectionId}#${lease.generation}`,
@@ -329,9 +366,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
         // One move per agent until it settles (world/move-settle.ts).
         const moving = {
           connection_id: connectionId,
-          ...(request.kind === "desk"
-            ? { tab_id: request.tab_id }
-            : { terminal_id: request.pane_id }),
+          terminal_id: request.pane_id,
         };
         const settling = rpc.services.moveSettle?.wait(moving) ?? 0;
         if (settling) {
@@ -346,8 +381,6 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             message: settlingMessage("This desk", settling),
           });
         }
-        const before =
-          request.kind === "desk" ? await coreDeskRows(lease) : null;
         const result = await moveCore(lease, request);
         if (result.status === "moved") {
           rpc.services.moveSettle?.mark({
@@ -360,31 +393,6 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
               terminal_id: pane.current,
             });
         }
-        // Core gives a moved desk a new tab ID: its Board facts follow.
-        const revision =
-          before && result.status === "moved"
-            ? await followCoreDeskMove(
-                {
-                  board: rpc.services.board,
-                  publishBoardChanged: rpc.services.publishBoardChanged,
-                },
-                {
-                  connection_id: connectionId,
-                  generation: lease.generation,
-                  tab_id: request.tab_id,
-                },
-                before,
-                result,
-                (await coreDeskRows(lease).catch(() => before)).workspaces,
-              ).catch((error: unknown) => {
-                log?.warn("move rehome", {
-                  ...fields,
-                  outcome: "failed",
-                  message: String(error),
-                });
-                return null;
-              })
-            : null;
         (result.status === "moved" ? log?.info : log?.warn)?.call(
           log,
           "move outcome",
@@ -395,7 +403,6 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
               ? {
                   at_tab: result.tab_id,
                   room_at: result.workspace_id,
-                  revision,
                 }
               : { message: result.message }),
             ...(result.status === "refused" ? { reason: result.reason } : {}),

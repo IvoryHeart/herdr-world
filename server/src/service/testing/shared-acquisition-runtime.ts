@@ -48,6 +48,7 @@ export class AcquisitionHost {
   screens = 0;
   screenText = "synthetic shared screen";
   turns = 0;
+  turnMetadata = 0;
   readonly instances: HerdrRuntimeOptions[] = [];
   failNext = new Set<string>();
   pending?: { method: string; arrived(): void; promise: Promise<void> };
@@ -196,7 +197,14 @@ export class AcquisitionHost {
             })),
           };
         },
-        readTurn: async (params: { pane_id: string }) => {
+        readTurn: async (params: {
+          pane_id: string;
+          metadata_only?: boolean;
+        }) => {
+          if (params.metadata_only) {
+            this.turnMetadata++;
+            return { turn: { started_at: null, ended_at: null } };
+          }
           this.turns++;
           const pane = this.model.panes.find(
             (pane) => pane.pane_id === params.pane_id,

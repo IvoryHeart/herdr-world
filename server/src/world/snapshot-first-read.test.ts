@@ -134,8 +134,11 @@ test("the first read after a start says it is still reading the agents, then nam
         agents.find((agent) => agent.agent_id === pane.agent_id)?.conversation
           .item,
       ]),
-      // Without hosts, `ls` lists the connections themselves.
-      cli: (worldLs(reply) as { agents_reading?: true }[])[0]!.agents_reading,
+      cli: (
+        worldLs(reply) as unknown as {
+          connections: { agents_reading?: true }[];
+        }
+      ).connections[0]!.agents_reading,
     };
   };
   try {

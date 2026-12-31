@@ -64,6 +64,11 @@ export function createWorldCliService(deps: {
   };
   snapshots(): {
     snapshot(params: Record<string, never>): Promise<WorldSnapshotResult>;
+    waitForRevision?(
+      after: number,
+      ms: number,
+      signal?: AbortSignal,
+    ): Promise<boolean>;
   } | null;
   sources?(): Promise<WorldSourcesSnapshot>;
   townMoveQueues: TownMoveContext["queues"];
@@ -350,6 +355,12 @@ export function createWorldCliService(deps: {
       if (!snapshots) throw new Error("World snapshot service is unavailable");
       return snapshots.snapshot({});
     },
+    waitForRevision: (after, ms, signal) => {
+      const source = deps.snapshots();
+      if (!source?.waitForRevision)
+        throw new CliError("unavailable", "Revision waits are unavailable");
+      return source.waitForRevision(after, ms, signal);
+    },
     sources: deps.sources,
     appearance: deps.appearance,
     undoSetting: deps.undoSetting,
@@ -551,7 +562,7 @@ export function createWorldCliService(deps: {
         serverPort,
         bearerAuth,
         handle: async (body, locate) => {
-          const reply = await cli.handle(body as never, locate);
+          const reply = await cli.handle(body as never, locate, req.signal);
           if (
             reply.ok &&
             (body as { command?: unknown })?.command === "ask withdraw"

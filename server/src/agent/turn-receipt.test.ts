@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AtifStep, AtifTrajectory, SessionFile } from "./session-types";
-import { latestTurnReceipt } from "./turn-receipt";
+import { latestTurnReceipt, latestTurnTiming } from "./turn-receipt";
 
 const file: SessionFile = { path: "/sessions/example.jsonl", mtimeMs: 0 };
 
@@ -16,6 +16,25 @@ const at = (minute: number) =>
   new Date(Date.UTC(2026, 0, 1, 9, minute)).toISOString();
 
 describe("latestTurnReceipt", () => {
+  test("routing timing matches the receipt without private content or bookkeeping", () => {
+    const source = trajectory([
+      { source: "user", message: "PRIVATE-REQUEST", timestamp: at(1) },
+      { source: "agent", message: "PRIVATE-REPORT", timestamp: at(2) },
+      { source: "agent", message: "Token usage", timestamp: at(3) },
+      { source: "system", message: "hook", timestamp: at(4) },
+    ]);
+    const receipt = latestTurnReceipt(file, source)!;
+    expect(latestTurnTiming(source)).toEqual({
+      started_at: receipt.started_at,
+      ended_at: receipt.ended_at,
+    });
+    expect(latestTurnTiming(source)).toEqual({
+      started_at: at(1),
+      ended_at: at(2),
+    });
+    expect(JSON.stringify(latestTurnTiming(source))).not.toContain("PRIVATE");
+    expect(latestTurnTiming(trajectory([]))).toBeNull();
+  });
   test("summarizes only the work after the latest user message", () => {
     const receipt = latestTurnReceipt(
       file,

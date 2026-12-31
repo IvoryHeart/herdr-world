@@ -140,7 +140,7 @@ export function townMoveActions({
     if (!desk || !room || movingKey) return "returned";
     // Herdr closes a room when its last desk leaves; ask first.
     if (
-      !desk.coreOpen &&
+      (!desk.coreOpen || !needsAgentHandoff(desk, room)) &&
       !allowCloseRoom &&
       (source?.observedDeskCount ?? 2) <= 1
     ) {

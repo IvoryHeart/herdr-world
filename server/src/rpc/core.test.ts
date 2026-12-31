@@ -1,3 +1,4 @@
+import { corePlacementFixture } from "../herdr-core/testing/core-placement";
 import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
@@ -611,7 +612,7 @@ describe("world.core.* answers only the core connection it names", () => {
   );
 });
 
-test("world.core.move is refused with why, sends nothing to core and keeps the desk's Board colour and pin", async () => {
+test("world.core.move enters World placement and keeps the desk's Board colour and pin", async () => {
   const w = await world();
   const a = await createCoreRoom(w.lease(), w.topology, "a", "/srv/example/a");
   const b = await createCoreRoom(w.lease(), w.topology, "b", "/srv/example/b");
@@ -639,7 +640,9 @@ test("world.core.move is refused with why, sends nothing to core and keeps the d
   initial.layout.colors[key] = "teal";
   initial.layout.desk_pins[key] = { cell: null };
   const board = new BoardStore({ read: () => initial, commit: () => {} });
+  const { commands, history } = await corePlacementFixture(w, board);
   const services = {
+    worldCommands: commands,
     board: () => board,
     publishBoardChanged: () => {},
     moveSettle: createMoveSettle(),
@@ -654,6 +657,7 @@ test("world.core.move is refused with why, sends nothing to core and keeps the d
       kind: "desk",
       tab_id: tab,
       workspace_id: b.workspace_id,
+      allow_close_room: true,
     },
     { services },
   );
@@ -663,6 +667,7 @@ test("world.core.move is refused with why, sends nothing to core and keeps the d
   expect(w.fake.calls.slice(before).some((c) => c.method === "doc.set")).toBe(
     true,
   );
+  expect(history).toContain("accepted");
   const after = await w.rows();
   const nextTab = String(after.panes.find((p) => p.pane_id === "t1")!.tab_id);
   const nextKey = tabCardKey(

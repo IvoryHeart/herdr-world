@@ -701,7 +701,7 @@ export class WorldCommands {
       this.settle(
         entry,
         applied
-          ? entry.runtime === "herdr-core" && !pin
+          ? entry.runtime === "herdr-core" && !pin && !placement
             ? "stored"
             : "observed"
           : entry.sendError

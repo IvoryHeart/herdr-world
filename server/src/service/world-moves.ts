@@ -1,3 +1,8 @@
+import { settlingMessage } from "../world/move-settle";
+import { moveCore } from "../herdr-core/town-move";
+import { followCoreDeskMove } from "../world/agent-move-sides";
+import type { CoreRpcServices } from "../rpc/core";
+import { createMoveQueue } from "../world/desk-move";
 /**
  * Desk and agent-pane moves through World (openspec world-one-object 9.1):
  * the `placement` field of a `world.command`. A desk's place is its room, an
@@ -8,7 +13,7 @@
  * view follows the command's published state, and the first read after the
  * move settles it with where the desk or pane is.
  *
- * herdr-core desks keep their runtime's own move (`world.core.move`).
+ * herdr-core desks use their existing versioned app-layout move on this path.
  */
 
 import type { ConnectionManager } from "../connections/manager";
@@ -21,7 +26,6 @@ import {
   type PlacementSent,
   type WorldCommandInput,
 } from "../world/commands";
-import type { createMoveQueue } from "../world/desk-move";
 import type { MoveSettle } from "../world/move-settle";
 import { executeTownMove } from "../world/town-move";
 
@@ -48,6 +52,7 @@ export function createWorldMoves(deps: {
   connectionManager: ConnectionManager<LegacyConnectionRuntime>;
   snapshots: Pick<ObservedSnapshots, "topology">;
   moves?: WorldMovePorts;
+  core?(): CoreRpcServices | undefined;
   publishBoard(revision: number): void;
   log(message: string): void;
 }) {
@@ -70,6 +75,65 @@ export function createWorldMoves(deps: {
     const entity = command.entity as PlacedEntity;
     const { connection_id: id, generation } = entity;
     const moves = deps.moves;
+    const core = deps.core?.();
+    if (
+      !deps.connectionManager.has(id) &&
+      core?.manager.has(id) &&
+      moves &&
+      entity.kind === "tab"
+    ) {
+      const lease = core.manager.readyRuntimeLease(id);
+      if (!lease || lease.generation !== generation || !lease.isCurrent())
+        throw new WorldCommandRefused(RECONNECTED);
+      let queue = moves.queues.get(id);
+      if (!queue) {
+        queue = createMoveQueue();
+        moves.queues.set(id, queue);
+      }
+      return queue(async () => {
+        if (!lease.isCurrent()) throw new WorldCommandRefused(RECONNECTED);
+        const waiting =
+          moves.settle?.wait({ connection_id: id, tab_id: entity.tab_id }) ?? 0;
+        if (waiting)
+          throw new WorldCommandRefused(settlingMessage("This desk", waiting));
+        const [{ workspaces = [] }, { panes = [] }] = await Promise.all([
+          lease.runtime.operations.listWorkspaces(),
+          lease.runtime.operations.listTerminals(),
+        ]);
+        const result = await moveCore(lease, {
+          kind: "desk",
+          tab_id: entity.tab_id,
+          workspace_id: command.value,
+          expected_source_workspace_id: command.expected,
+          allow_close_room: command.options?.allow_close_room === true,
+        });
+        if (result.status === "refused")
+          throw new WorldCommandRefused(result.message, { ...result });
+        if (result.status === "moved") {
+          moves.settle?.mark({ connection_id: id, tab_id: result.tab_id });
+          await followCoreDeskMove(
+            { board: moves.board, publishBoardChanged: deps.publishBoard },
+            { connection_id: id, generation, tab_id: entity.tab_id },
+            {
+              workspaces: workspaces.map((w) => String(w.workspace_id)),
+              panes,
+            },
+            result,
+            (
+              await lease.runtime.operations
+                .listWorkspaces()
+                .catch(() => ({ workspaces }))
+            ).workspaces?.map((w) => String(w.workspace_id)) ?? [],
+          ).catch((error) => deps.log(`Board did not follow a move: ${error}`));
+          return { result: { ...result }, observe: result.tab_id };
+        }
+        return {
+          result: { ...result },
+          observe: entity.tab_id,
+          failed: result.message,
+        };
+      });
+    }
     if (!deps.connectionManager.has(id) || !moves) {
       const message = "This host moves its desks through its own runtime.";
       throw new WorldCommandRefused(message, {

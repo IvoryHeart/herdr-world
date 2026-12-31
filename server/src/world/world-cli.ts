@@ -1,3 +1,4 @@
+import { moveDesk } from "./world-cli-move";
 import { runBoardElementCommand } from "./world-cli-elements";
 import { planBoardPatch } from "./board-plan";
 import { featureCliHandlers } from "../features/cli-catalog";
@@ -72,7 +73,7 @@ export {
   type CliHost,
 } from "./world-cli-actor";
 import type { WorldSnapshotResult } from "./snapshot";
-import { worldLs } from "./world-cli-ls";
+import { readWorldPublication } from "./world-cli-read";
 import {
   LEDGER_LIMITS,
   RESULT_STATUSES,
@@ -83,12 +84,9 @@ import {
   type LedgerStore,
 } from "./world-ledger";
 /**
- * The World service's side of the `herdr-world` agent CLI (cli/world.ts).
- * Agents change World objects themselves: Board cards and colours, desk order
- * in Town, spawn claims, questions for the owner and task results. Every
- * Board change is recorded with its actor and time and can be conditionally
- * undone. Groups retain bounded recent attribution, separate from Board undo. Herdr changes need `herdr: true` and cannot be undone by World.
- * Nothing here merges, deletes Herdr objects or reaches outside World.
+ * The CLI's service owner: reads the published World and records mutations
+ * through World's existing commands and stores. Native moves retain their
+ * captured connection and generation; unknown outcomes are never replayed.
  */
 export type WorldCliDeps = {
   features?: FeatureApis;
@@ -124,6 +122,11 @@ export type WorldCliDeps = {
   /** Herdr connection alerting for a core/unplaced asker; absent: default. */
   ownerAlertConnectionId?(): string | null;
   snapshot(): Promise<WorldSnapshotResult>;
+  waitForRevision?(
+    after: number,
+    ms: number,
+    signal?: AbortSignal,
+  ): Promise<boolean>;
   sources?(): Promise<GroupWorkSources>;
   elements?: import("./board-element-service").BoardElementService;
   groupMove?(request: GroupMoveRequest, recheck?: () => void): Promise<unknown>;
@@ -672,10 +675,19 @@ export function createWorldCli(
           actor,
         );
       }
+      case "agent move":
+      case "pane move":
+        return moveDesk(
+          deps,
+          command === "agent move" ? "agent" : "pane",
+          params,
+          actor,
+        );
       case "whoami":
         return actor;
       case "ls":
-        return worldLs(await deps.snapshot());
+      case "board show":
+        return readWorldPublication(deps, command, params);
       case "harnesses": {
         // Each host's harnesses as World published them (agent-university D5).
         const wanted =
@@ -873,7 +885,15 @@ export function createWorldCli(
     async handle(
       request: WorldCliRequest,
       locate: CallerLocator | null,
+      signal?: AbortSignal,
     ): Promise<WorldCliResponse> {
+      const requestDeps = Object.create(deps, {
+        signal: {
+          value: signal
+            ? AbortSignal.any([signal, ...(deps.signal ? [deps.signal] : [])])
+            : deps.signal,
+        },
+      });
       let actor: CliActor | undefined;
       try {
         const command = request?.command;
@@ -889,7 +909,7 @@ export function createWorldCli(
           // the common policy/flags first; verified-only commands are checked
           // after identity resolution, before running their effects.
           actor: "cli_verified",
-          authorized: () => !deps.signal?.aborted,
+          authorized: () => !requestDeps.signal?.aborted,
           capabilities: () => new Set(["world"]),
           preconditions: () => true,
         };
@@ -919,7 +939,7 @@ export function createWorldCli(
         recheck();
         const evidence = commandEvidence(declaration);
         const result = await run(
-          guardCliCommand(deps, recheck),
+          guardCliCommand(requestDeps, recheck),
           command as WorldCliCommand,
           params,
           actor,
