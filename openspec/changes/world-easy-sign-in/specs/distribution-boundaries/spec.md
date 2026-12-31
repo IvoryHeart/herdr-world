@@ -5,8 +5,8 @@
 Managed-service installation SHALL NOT print the generated login token or
 tokenized URLs. It SHALL print World's plain local and available LAN URLs,
 how to sign in (`herdr-world open`, `herdr-world pair`) and the recovery-key
-file's path. When the service listens on the network it SHALL say so plainly,
-that every device must sign in, and how to keep it on this computer only. Service log files SHALL be owner-only before the service starts.
+file's path, and SHALL say when the service listens on the network.
+Service log files SHALL be owner-only before the service starts.
 Commands that exist to print a sign-in link (`herdr-world url`,
 `herdr-world plugin url`, `herdr-world auth rotate`) are outside this rule.
 
@@ -17,6 +17,12 @@ Commands that exist to print a sign-in link (`herdr-world url`,
 - **THEN** generated-token access output includes plain local and available
   LAN URLs, the sign-in commands and the recovery-key file path, without the
   token or a token query parameter
+
+#### Scenario: Service listens on the network
+
+- **WHEN** installation finishes and the service listens on the network
+- **THEN** the output says so plainly, says that every device must sign in,
+  and says how to keep World on this computer only
 
 #### Scenario: Log creation and repair
 
