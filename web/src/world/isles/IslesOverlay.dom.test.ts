@@ -347,6 +347,32 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     done();
   });
 
+  test("a big room's plate counts its desks by state after its name; a small one keeps a dot each", () => {
+    const { host, done } = mount([
+      target("Control room", "house", "home", 100, {
+        dots: [
+          ...Array.from({ length: 16 }, () => "done" as const),
+          "blocked",
+          "ask",
+        ],
+      }),
+      target("api", "house", "home", 300, { dots: ["done", "blocked"] }),
+    ]);
+    const plates = [...host.querySelectorAll(".isles-label-house")].map(
+      (plate) => ({
+        text: plate.textContent,
+        dots: [...plate.querySelectorAll<HTMLElement>("i")].map(
+          (dot) => dot.dataset.state,
+        ),
+      }),
+    );
+    expect(plates).toEqual([
+      { text: "Control room216", dots: ["a", "d"] },
+      { text: "api", dots: ["d", "a"] },
+    ]);
+    done();
+  });
+
   test("the list holds the robots: a checker under its truck, a tick in its room", () => {
     // Robots have no agent; their key alone lists them.
     const robot = (id: string, extra: Partial<Target>) =>

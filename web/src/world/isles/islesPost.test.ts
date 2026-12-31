@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { townLookFor } from "../spatial/look";
-import { campusBuilding, overlapping } from "./islesCampus.fixture";
+import { campusBuilding, overlapping, underMap } from "./islesCampus.fixture";
 import { type IslesPostFacts, islesPostPlace } from "./islesPost";
 
 /*
@@ -56,4 +56,13 @@ test("no name or button lies over another as drawn, on any screen", () => {
         waiting,
         over: overlapping(place(waiting, phone), 1, phone),
       }).toEqual({ phone, waiting, over: [] });
+});
+
+test("a desktop's map card covers no letter at the Agents counter", () => {
+  for (const waiting of [3, 4, 5])
+    expect(underMap(place(waiting, false), "letter:")).toEqual([]);
+  // Six fill the row: the corner of one, on the narrowest screen beside a card.
+  expect(underMap(place(9, false), "letter:")).toEqual([
+    "1236, card 424: letter:k3",
+  ]);
 });

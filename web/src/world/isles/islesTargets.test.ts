@@ -760,10 +760,20 @@ describe("labels", () => {
       );
       return { shown, fits };
     };
-    // Fifteen desks' dots reach over the small room beside it; the name fits.
-    const beside = place([
+    // Fifteen desks fold into a count, which stands beside a small room.
+    const counted = place([
       room("alpha", 300, 1),
       room("TownControls", 440, 15),
+    ]);
+    expect(counted.fits.get("TownControls")).toEqual({
+      dx: 0,
+      dy: 0,
+      signed: false,
+    });
+    // Nearer, the count would reach over it; the name fits.
+    const beside = place([
+      room("alpha", 300, 1),
+      room("TownControls", 395, 15),
     ]);
     expect([...beside.shown]).toEqual(["alpha", "TownControls"]);
     expect(beside.fits.get("alpha")).toEqual({ dx: 0, dy: 0, signed: false });

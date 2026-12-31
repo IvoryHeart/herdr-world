@@ -9,6 +9,7 @@
 import type { IslandLayout } from "../spatial/islands";
 import { shownAt } from "../spatial/play/shownAt";
 import { ISLES_FOV, type IslesNameSpan } from "./islesCamera";
+import { islesDotsWidth } from "./islesDots";
 import {
   CALM_PINS,
   type IslesTarget,
@@ -222,7 +223,7 @@ export function islesLabelSize(
       height: signed ? 36 : 24,
     };
   const extra =
-    (target.dots && !plain ? 6 + target.dots.length * 9 : 0) +
+    (target.dots && !plain ? 6 + islesDotsWidth(target.dots) : 0) +
     (target.kind === "place" ? 20 : 0) +
     // Herdr's room number (islesBadges.css), dropped only where even the
     // name alone crowds (bare).
@@ -230,7 +231,7 @@ export function islesLabelSize(
       ? 0
       : 12 + String(target.number).length * 7);
   return {
-    width: Math.min(signed ? 280 : 220, 20 + text.length * 7 + extra),
+    width: Math.min(signed ? 340 : 280, 20 + text.length * 7 + extra),
     height: 24,
   };
 }

@@ -56,7 +56,7 @@ const lookOf = (plot: IslandPlot): IslesPlotLook => ({
 /** An office's floor as it stands open, in metres from its middle. */
 const opened = (plot: IslandPlot, look = lookOf(plot)) =>
   islesOfficeDrawing(
-    { key: "i", x: 0, z: 0 } as unknown as IslandLayout,
+    { key: "i", x: 0, z: 0, plots: [plot] } as unknown as IslandLayout,
     plot,
     look,
   ).draw();

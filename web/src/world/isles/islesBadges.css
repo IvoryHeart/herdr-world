@@ -154,3 +154,41 @@
     0 10px 30px -12px rgba(18, 30, 42, 0.32);
   z-index: 1;
 }
+
+/* A room's desks, a dot each or a dot and count per state (islesLabels.ts
+   `islesDots`): working, asking, finished, out of fuel, quiet. */
+.isles-label-dots {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
+.isles-label-dots b {
+  margin-right: 3px;
+  font-size: 11px;
+}
+
+.isles-label-dots i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8e98a4;
+}
+
+.isles-label-dots i[data-state="w"] {
+  background: #3f7fd9;
+}
+
+.isles-label-dots i[data-state="a"] {
+  background: #d98314;
+}
+
+.isles-label-dots i[data-state="d"] {
+  background: #2a9460;
+}
+
+.isles-label-dots i[data-state="t"] {
+  background: #8a6fd1;
+}

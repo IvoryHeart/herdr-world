@@ -17,13 +17,13 @@ import {
   ROOM_OPENINGS,
   type RoomOpening,
   type RoomRect,
-  roomShiftOn,
+  roomShiftOf,
 } from "../spatial/makeRoom";
 import type { createIslesGlow } from "./islesGlow";
 import { IslesKit } from "./islesKit";
 import { merge, part } from "./islesParts";
 import { ISLES_FLOOR, ISLES_GROUND } from "./islesPlaces";
-import { islesFootprint } from "./islesStreets";
+import { islesFootprint, islesFront } from "./islesStreets";
 import type { IslandLayout, IslandPlot } from "../spatial/islands";
 
 /**
@@ -288,7 +288,7 @@ export class IslesCampusBuilder {
   }
 }
 
-/** The building an opening starts from: its island and its closed walls. */
+/** The building an opening starts from: its island, its closed walls and its street. */
 export function islesCampusBase(island: IslandLayout, plot: IslandPlot) {
   const wall = islesFootprint(plot);
   return {
@@ -299,6 +299,7 @@ export function islesCampusBase(island: IslandLayout, plot: IslandPlot) {
       z: island.z + plot.z,
       w: wall.x1 - wall.x0,
       d: wall.z1 - wall.z0,
+      front: island.z + islesFront(island, plot.key, plot.z),
     },
   };
 }
@@ -441,7 +442,7 @@ class CampusSlot {
     this.group.visible = Boolean(opening && opening.open > 0);
     if (!opening) return;
     const { base, grown, open } = opening;
-    const by = roomShiftOn(island, base, openings);
+    const by = roomShiftOf(opening, openings);
     this.group.position.set(base.x + by.x, ISLES_GROUND, base.z + by.z);
     this.uniforms.uIslesUnfold.value.set(
       (1 - Math.min(1, base.w / grown.w)) * (1 - open),
@@ -459,12 +460,12 @@ class CampusSlot {
     open: number,
     openings: readonly RoomOpening[],
   ) {
-    const { island, base, grown } = this.drawing!.opening;
+    const { base, grown } = this.drawing!.opening;
     const small = Math.min(
       (walls.w - INSIDE) / grown.w,
       (walls.d - INSIDE) / grown.d,
     );
-    const by = roomShiftOn(island, base, openings);
+    const by = roomShiftOf(this.drawing!.opening, openings);
     const shut = 1 - open;
     this.group.visible = true;
     this.group.scale.setScalar(small + (1 - small) * open);
