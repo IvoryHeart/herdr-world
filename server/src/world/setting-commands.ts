@@ -36,6 +36,11 @@ import {
   type UsagePriceRatesSetting,
   type UsagePriceRefresh,
 } from "../../../shared/usagePrices";
+import {
+  parseUsagePingChoice,
+  USAGE_PING_SETTING_KEY,
+  type UsagePingChoice,
+} from "../../../shared/usagePing";
 
 type SettingCommandOf<Key extends string, Value> = {
   id: string;
@@ -54,7 +59,8 @@ export type SettingCommandInput =
       typeof USAGE_PRICE_RATES_SETTING_KEY,
       UsagePriceRatesSetting
     >
-  | SettingCommandOf<typeof USAGE_PRICE_REFRESH_SETTING_KEY, UsagePriceRefresh>;
+  | SettingCommandOf<typeof USAGE_PRICE_REFRESH_SETTING_KEY, UsagePriceRefresh>
+  | SettingCommandOf<typeof USAGE_PING_SETTING_KEY, UsagePingChoice>;
 
 /** Each setting a command may change, with its value's parser. */
 const SETTINGS: Record<
@@ -67,6 +73,8 @@ const SETTINGS: Record<
   // Usage prices (#1890): your own rates and the daily price download.
   [USAGE_PRICE_RATES_SETTING_KEY]: parseUsagePriceRatesSetting,
   [USAGE_PRICE_REFRESH_SETTING_KEY]: parseUsagePriceRefresh,
+  // The opt-in usage ping (#1936): on, off or ask later.
+  [USAGE_PING_SETTING_KEY]: parseUsagePingChoice,
 };
 
 const ORDER_CHANGED = "The agent order changed since you looked; look again.";
@@ -145,6 +153,12 @@ const named = (value: unknown) => {
   return grouping ? NAMES[grouping] : "unset";
 };
 
+const USAGE_PING_NAMES: Record<UsagePingChoice, string> = {
+  on: "on",
+  off: "off",
+  later: "ask later",
+};
+
 /** What a setting command changes, as its history line names it. */
 function changeOf(record: SettingCommandRecord) {
   if (record.entity.key === AGENT_ORDER_SETTING_KEY) {
@@ -161,6 +175,8 @@ function changeOf(record: SettingCommandRecord) {
   }
   if (record.entity.key === USAGE_PRICE_REFRESH_SETTING_KEY)
     return `Daily price download ${record.value as UsagePriceRefresh}`;
+  if (record.entity.key === USAGE_PING_SETTING_KEY)
+    return `Usage ping ${USAGE_PING_NAMES[record.value as UsagePingChoice]}`;
   return `Group runtimes ${named(record.before)} → ${NAMES[record.value as RuntimeGrouping]}`;
 }
 

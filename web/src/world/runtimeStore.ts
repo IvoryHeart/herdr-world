@@ -5,6 +5,7 @@ import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
 import type { UsagePriceStatus } from "../../../shared/usagePrices";
+import type { UsagePingStatus } from "../../../shared/usagePing";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import {
   unreachedAuthority,
@@ -186,6 +187,8 @@ export type WorldRuntimeState = {
   vault?: VaultStatus;
   /** What usage estimates are priced with (shared/usagePrices.ts). */
   usagePrices?: UsagePriceStatus;
+  /** The opt-in usage ping: choice, whether to ask, the payload (#1936). */
+  usagePing?: UsagePingStatus;
   error: string | null;
 };
 

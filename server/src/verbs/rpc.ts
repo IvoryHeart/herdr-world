@@ -13,6 +13,7 @@ import {
   USAGE_PRICE_REFRESH_SETTING_KEY,
   USAGE_RATE_MAX,
 } from "../../../shared/usagePrices";
+import { USAGE_PING_SETTING_KEY } from "../../../shared/usagePing";
 import { declare, object, policies, text } from "./declaration";
 import { rpcInput, rpcOutput } from "./rpc-contracts";
 import { WORLD_COMMAND_LIMITS } from "../world/commands";
@@ -48,6 +49,11 @@ const usagePriceRates = object({
   ),
 });
 const usagePriceRefresh = Type.Union([Type.Literal("on"), Type.Literal("off")]);
+const usagePingChoice = Type.Union([
+  Type.Literal("on"),
+  Type.Literal("off"),
+  Type.Literal("later"),
+]);
 
 const browser = policies({ browser: "allow" });
 const rpc = (
@@ -772,6 +778,17 @@ export const rpcVerbs = [
         field: Type.Literal("value"),
         expected: Type.Union([usagePriceRefresh, Type.Null()]),
         value: usagePriceRefresh,
+      }),
+      // A World setting: the opt-in usage ping (#1936).
+      object({
+        id: text,
+        entity: object({
+          kind: Type.Literal("setting"),
+          key: Type.Literal(USAGE_PING_SETTING_KEY),
+        }),
+        field: Type.Literal("value"),
+        expected: Type.Union([usagePingChoice, Type.Null()]),
+        value: usagePingChoice,
       }),
       // Teach a skill at another harness (agent-university D12).
       object({

@@ -15,6 +15,7 @@ import { watchWorld } from "../world/world-watches";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
 import { randomUUID } from "node:crypto";
+import { startServiceUsagePing } from "./usage-ping";
 import { rmSync } from "node:fs";
 import type { Server, ServerWebSocket } from "bun";
 import { appearanceKey } from "../features/appearance/register";
@@ -492,8 +493,14 @@ async function compose(
     publish: republishWorld,
     features: () => features,
   });
+  // The opt-in "I'm running" ping: inert until a yes and an address (#1936).
+  const usagePing = startServiceUsagePing(
+    { settings, clock, scheduler, version: config.appVersion },
+    (line) => logger.warn(line),
+  );
   const publication = composeWorldPublication({
     agents: agentRecords,
+    usagePing: () => usagePing,
     ...watch.now.published,
     usage: () => worldUsage,
     asks: () => worldCli.openAsks(),
@@ -969,6 +976,7 @@ async function compose(
     focus.stop();
     await worldCli.stop();
     await bin.stop();
+    await usagePing.close();
     // Drop browser sockets as a process exit does; pages reconnect.
     for (const ws of [...browsers.clients]) ws.terminate();
     try {

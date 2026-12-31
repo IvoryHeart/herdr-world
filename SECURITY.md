@@ -163,3 +163,23 @@ trusted executable-code infrastructure.
 
 Update requests require normal listener authentication plus `x-herdr-world-update: 1`.
 That header does not replace login.
+
+## What World sends
+
+World sends no usage data unless you say yes. The opt-in usage ping is off by
+default; Settings asks once (Yes, No or Ask later, with the exact payload one
+click away), and **Settings → This World → Privacy** changes it at any time.
+With a yes, World sends at most one HTTPS POST a day of exactly this JSON:
+
+```json
+{"schema":1,"version":"0.4.2","os":"linux","arch":"x64","channel":"npm","days_active":3}
+```
+
+`channel` is how World was installed (homebrew, npm, plugin, installer, binary
+or source) and `days_active` is how many of the last seven UTC days World ran
+while the ping was on. There is no identifier, host or user name, path, agent
+or project data; the request carries no cookies or credentials and follows no
+redirects. A failure is silent and waits for the next day. Releases ship with
+no collector, so nothing is sent until `HERDR_WORLD_USAGE_PING_URL` names one
+(HTTPS, or HTTP to loopback). `HERDR_WORLD_USAGE_PING=off` overrides any choice.
+The choice and the days active live in `settings.json`.
