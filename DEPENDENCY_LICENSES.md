@@ -7339,7 +7339,7 @@ Sources:
 
 Sources:
 
-- `ws@8.23.2` — `LICENSE`
+- `ws@8.23.4` — `LICENSE`
 
     Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
     Copyright (c) 2013 Arnout Kazemier and contributors
