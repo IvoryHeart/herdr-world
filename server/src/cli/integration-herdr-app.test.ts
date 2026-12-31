@@ -103,11 +103,11 @@ test("what the app saved in the layout outlives an update", async () => {
   const marker = join(root, "mods/world/herdr-world.json");
   const used = JSON.parse(readFileSync(at, "utf8"));
   used.children[0].content.props = {
-    role: "sign",
+    piece: "strip",
     world: "desk",
     example: true,
   };
-  used.children[1].active = "office";
+  used.children[1].children[0].active = "board";
   writeFileSync(at, JSON.stringify(used));
   // Using the app does not make the view outdated.
   await run("status", "herdr-app");
@@ -125,10 +125,10 @@ test("what the app saved in the layout outlives an update", async () => {
   await syncWorldIntegrations(context);
   const next = JSON.parse(readFileSync(at, "utf8"));
   expect(next.children[0].content.props).toEqual({
-    role: "sign",
+    piece: "strip",
     world: "desk",
   });
-  expect(next.children[1].active).toBe("town");
+  expect(next.children[1].children[0].active).toBe("town");
 });
 
 /** The two installers: World's own, and the script for another computer. */
@@ -268,7 +268,7 @@ test.each(INSTALLERS)(
     edit(at, (layout) => {
       layout.children[0].content.props.world = 'desk "\\ & $HOME';
       layout.children[0].content.props.program = "/opt/world";
-      layout.children[1].active = "office";
+      layout.children[1].children[0].active = "board";
     });
     const used = readFileSync(at, "utf8");
     expect(await put(way, one)).toBe(true);
@@ -282,11 +282,11 @@ test.each(INSTALLERS)(
     expect(await put(way, one)).toBe(true);
     const next = JSON.parse(readFileSync(at, "utf8"));
     expect(next.children[0].content.props).toEqual({
-      role: "sign",
+      piece: "strip",
       world: 'desk "\\ & $HOME',
       program: "/opt/world",
     });
-    expect(next.children[1].active).toBe("town");
+    expect(next.children[1].children[0].active).toBe("town");
     expect(files(one.root)).toEqual(
       [...Object.keys(HERDR_APP_FILES), MARKER].sort(),
     );

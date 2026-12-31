@@ -390,7 +390,7 @@ async function herdrAppAction(action: string, context: CliContext) {
       `${HERDR_APP}: ${
         done === "current"
           ? "World's view is already current"
-          : `${done} World's view. In the app, press ctrl-shift-l until World shows; Herdr's own layouts come first.`
+          : `${done} World's view. In the app, choose "World: back to World" in the palette, or press ctrl-shift-l until World shows.`
       }`,
     );
   } else if (action === "uninstall") {

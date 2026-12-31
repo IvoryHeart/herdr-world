@@ -14,6 +14,9 @@
 - [x] Give every building a link to its page of World's Settings, with `open settings <place>` owning which page that is.
 - [x] Update the integration guide, the README, the recipe and the capability notes.
 - [x] Fix forward from the 0.4.1 end-to-end test: install again after an uninstall of a view the app ran, a way back to this computer's World when the chosen machine is gone, and a letter with its age for every question World counts (`ls` lists `asks`), the last view kept while World is stopped, rooms of an unreachable runtime marked, and a carpet that fits a narrow window.
+- [x] One World window: Town, Board and Desk in one stack, Spaces as Herdr's own layout, a dock of live terminals, every place a piece that can stand alone, the same states in every piece, read-only towards agents.
+- [x] A Town to play in: buildings open in place, one at a time, an action card from the shared table, a Needs you drawer, keys for next, terminal, open, find and back.
+- [ ] Lift and move a desk through World's move command, once World has it (#1993).
 
 ## Acceptance
 

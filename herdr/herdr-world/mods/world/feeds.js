@@ -115,11 +115,17 @@ export function pull(cx, feeds, now = false) {
 
 let shown = "town";
 let lookedAt = 0;
-/** The building on show. */
+/**
+ * The view on show: Town, Board or Desk. After a restart the app brings back
+ * the layout as it was while this code starts afresh, so it is read from the
+ * layout, never remembered. A layout from before #1994 names its stack
+ * `buildings`.
+ */
 export function showing() {
   if (clock.now() - lookedAt > 400) {
     lookedAt = clock.now();
-    shown = node(layout(), "buildings")?.active ?? shown;
+    const tree = layout();
+    shown = (node(tree, "views") ?? node(tree, "buildings"))?.active ?? shown;
   }
   return shown;
 }

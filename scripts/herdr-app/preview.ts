@@ -1,7 +1,7 @@
 /**
  * Draws herdr/herdr-world/preview.png, the layout's picture in Herdr's gallery:
- * the Town over close-ups of the Office with an open desk, the Post office, the
- * Warehouse, the Shipyard and the Observatory.
+ * the Town over close-ups of the Office open in place with a docked desk, and
+ * the Post office, the Warehouse, the Shipyard and the Observatory as pieces.
  *
  *   bun scripts/herdr-app/preview.ts [out.png]
  *
@@ -302,11 +302,16 @@ async function shoot(part: Part, terminal: string) {
   const layout = JSON.parse(
     readFileSync(join(LAYOUT, "layouts/world.json"), "utf8"),
   );
-  layout.children[1].active = place;
-  if (place === "office") {
+  const [views, dock] = layout.children[1].children;
+  const [town] = views.children;
+  // The Town as you find it, the Office opened in place with a desk in the
+  // dock, and the other buildings each standing alone as a piece.
+  if (place === "town") town.content.props.open = false;
+  else if (place === "office") {
+    town.content.props.open = "office";
     withDesks(layout, [terminal]);
-    layout.children[1].children[1].children[1].size = { px: DESK };
-  }
+    dock.size = { px: DESK };
+  } else town.content.props = { piece: place };
   const app = (file: string, value: unknown) =>
     writeFileSync(home(place, file), JSON.stringify(value));
   mkdirSync(home(place, "layouts"), { recursive: true });

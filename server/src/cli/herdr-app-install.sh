@@ -38,8 +38,15 @@ plain() {
       fail "Refusing to write through $at: it is not an ordinary folder."
   done
 }
+# Whether $1 is one of the lines of $2. A shell match, not grep: it runs once
+# per file, and a process each time made a large install slow.
+nl='
+'
 among() {
-  printf '%s\n' "$2" | grep -qxF -- "$1"
+  case "$nl$2$nl" in
+    *"$nl$1$nl"*) true ;;
+    *) false ;;
+  esac
 }
 
 plain "$marker"
@@ -96,7 +103,17 @@ done
 stage=$(mktemp -d ./.herdr-world.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
-mkdir -p "$stage/layouts" "$stage/mods/world/art"
+# Every folder the files stand in, as World's program lists them.
+folders() {
+  for file in $files; do
+    case $file in
+      */*) printf '%s\n' "${file%/*}" ;;
+    esac
+  done | sort -u
+}
+for folder in $(folders); do
+  mkdir -p "$stage/$folder"
+done
 @WRITE@
 # Until the end the marker keeps the old layout's hash: an install cut short is
 # still World's, and the next one finishes it.
@@ -120,7 +137,9 @@ else
   mv -f "$stage/unfinished" "$stage/first/${marker##*/}"
   mv "$stage/first" mods/world
 fi
-mkdir -p mods/world/art
+for folder in $(folders); do
+  mkdir -p "$folder"
+done
 for file in $files; do
   [ "$file" = "$layout" ] || mv -f "$stage/$file" "$file"
 done
@@ -135,7 +154,7 @@ if [ "$was" != "$hash" ] || [ ! -f "$layout" ]; then
     done
   fi
   KEPT=$kept awk '{
-    role = "\"role\": \"sign\""
+    role = "\"piece\": \"strip\""
     at = index($0, role)
     if (at) {
       end = at + length(role) - 1
@@ -148,4 +167,4 @@ for file in $owned; do
   among "$file" "$files" || rm -f "$file"
 done
 mv -f "$stage/$marker" "$marker"
-echo "Installed. In the Herdr app, press ctrl-shift-l until World shows; Herdr's own layouts come first."
+echo "Installed. In the Herdr app, choose \"World: back to World\" in the palette, or press ctrl-shift-l until World shows."

@@ -200,6 +200,15 @@ function leftover(root: string) {
   );
 }
 
+/** The folders inside `mods/world` that hold these files, and itself, deepest first. */
+function foldersOf(files: readonly string[]) {
+  const folders = new Set(["mods/world"]);
+  for (const file of files)
+    for (let at = dirname(file); at.startsWith("mods/world/"); at = dirname(at))
+      folders.add(at);
+  return [...folders].sort((a, b) => b.split("/").length - a.split("/").length);
+}
+
 /** The caller has checked every file (`requirePlain`) before the first goes. */
 function remove(root: string, files: readonly string[]) {
   for (const file of files) {
@@ -207,7 +216,7 @@ function remove(root: string, files: readonly string[]) {
     if (existsSync(path)) unlinkSync(path);
   }
   // Deepest first; a folder with something of the person's stays.
-  for (const folder of ["mods/world/art", "mods/world"])
+  for (const folder of foldersOf(files))
     try {
       rmdirSync(join(root, folder));
     } catch (error) {
@@ -295,7 +304,8 @@ export async function syncHerdrApp(runtime: CliRuntime) {
     : null;
 }
 
-const END = "END_OF_HERDR_WORLD_FILE";
+/** `text` as one single-quoted shell word. */
+const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 /**
  * The same install as a shell script (herdr-app-install.sh), for a computer
  * whose Herdr app is connected to this one and has no World: it runs there,
@@ -311,9 +321,8 @@ export async function herdrAppScript() {
     HASH: markerOf(files).layout,
     FILES: Object.keys(files).join("\n"),
     WRITE: Object.entries(all)
-      .map(
-        ([file, text]) => `cat >"$stage/${file}" <<'${END}'\n${text}${END}\n`,
-      )
+      // The shell's own printf: no process for each file.
+      .map(([file, text]) => `printf '%s' ${quoted(text)} >"$stage/${file}"\n`)
       .join(""),
   };
   return script

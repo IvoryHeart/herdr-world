@@ -1,19 +1,18 @@
-// Moving about: which building shows, and the desks open beside the Office.
+// The dock: up to six live terminals beside the view, each on a desk with its
+// plate. It stays while Town, Board and Desk take turns.
 //
 // A desk is a terminal of herdr-core. An agent of the Herdr TUI has none, so
 // its desk is a helper: a core terminal running Herdr's own `terminal attach`,
 // which World names. Closing the desk ends the helper, never the agent.
 import { hc, layout, notify, run, terminals } from "herdr";
 import { coreOf, town } from "./facts.js";
-import { show, showing, source, state } from "./feeds.js";
+import { source, state } from "./feeds.js";
 import { DESKS_AT_ONCE, openDesks, withDesks } from "./office-model.js";
+import { memory, told } from "./play/memory.js";
 import { chosen, parse, site, world } from "./world.js";
 
-export function goTo(place) {
-  if (showing() === place) return;
-  show(place);
-  run("layout.select", { stack: "buildings", child: place });
-}
+/** Going to a building opens it in place in the Town. */
+export { openPlace as goTo } from "./play/places.js";
 
 /** On a helper: whose terminal it shows, and World's word for "not a desk". */
 export const HELPER = "world.desk";
@@ -55,6 +54,22 @@ export function seating() {
       ? agent.terminal
       : (helpers.get(seat(agent)) ?? null);
 }
+
+let thisTurn = null;
+/**
+ * `seating()` read once for everything drawn in one turn of the script: the
+ * Office and each desk drawn as a piece of its own share one list.
+ */
+export function seatingNow() {
+  if (!thisTurn) {
+    thisTurn = seating();
+    Promise.resolve().then(() => {
+      thisTurn = null;
+    });
+  }
+  return thisTurn;
+}
+
 /** Whether this terminal is here, and whom of these agents it shows. */
 export function occupant(terminal, agents) {
   const one = at(terminal);
@@ -215,7 +230,6 @@ function openAll(agents, cx, desks) {
         await Promise.all(made.map(end));
         return;
       }
-      goTo("office");
       await cx.sleep(150);
       if (still()) run("pane.focus", { terminal: ready[0] });
     } finally {
@@ -283,6 +297,7 @@ export function clearEnded() {
     (one) => here.has(one) || !inReach.has(machineOf(one)),
   );
   if (left.length < open.length && placed(left)) {
+    giveBack();
     // Its runtime may have stopped, as the Herdr TUI's agents' viewers end
     // with it: say so rather than let the desk vanish.
     const gone = open.length - left.length;
@@ -294,5 +309,14 @@ export function clearEnded() {
   }
 }
 
-export const closeDesk = (terminal) =>
-  setDesks(openDesks(layout()).filter((one) => one !== terminal));
+/** The keyboard goes back to the view, so its keys work without a click. */
+function giveBack() {
+  memory.refocus += 1;
+  told();
+}
+
+export function closeDesk(terminal) {
+  const done = setDesks(openDesks(layout()).filter((one) => one !== terminal));
+  giveBack();
+  return done;
+}
