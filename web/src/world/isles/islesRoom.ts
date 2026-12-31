@@ -14,13 +14,15 @@ import {
 } from "../spatial/makeRoom";
 import { islesGhostId } from "./islesOpen";
 import { ISLES_GROUND } from "./islesPlaces";
+import type { IslesRoad } from "./islesStreets";
 
 /**
  * Making room on the graphics card (world-view design D7): the islands'
  * merged meshes slide apart for a building opened in place by the rule of
  * spatial/makeRoom.ts. Each vertex carries the point it moves as, its
- * anchor, in its island's own metres: a building or tree its centre, a
- * street its end, the coast and the ground themselves (`islesAnchored`).
+ * anchor, in its island's own metres: a building the street before its door
+ * (islesStreets.ts `islesStandings`), a tree its centre, a street its end,
+ * the coast and the ground themselves (`islesAnchored`).
  * The openings are uniforms every such material shares, so a frame of the
  * movement writes a few numbers: no rebuild, no upload, no draw call.
  *
@@ -66,20 +68,29 @@ export function islesAnchored<T extends BufferGeometry>(
 
 /**
  * Anchors a street at its two ends, so it stretches along its length and
- * keeps its width: each vertex moves as the end it is nearer.
+ * keeps its width: each vertex moves as the end it is nearer, or as the
+ * point that end `moves` as.
  */
 export function islesAnchoredAlong(
   geometry: BufferGeometry,
-  { ax, az, bx, bz }: { ax: number; az: number; bx: number; bz: number },
+  {
+    ax,
+    az,
+    bx,
+    bz,
+    moves,
+  }: Pick<IslesRoad, "ax" | "az" | "bx" | "bz" | "moves">,
 ) {
+  const a = moves?.a ?? { x: ax, z: az };
+  const b = moves?.b ?? { x: bx, z: bz };
   const position = geometry.getAttribute("position");
   const mx = (ax + bx) / 2;
   const mz = (az + bz) / 2;
   return anchor(geometry, (i) =>
     (position.getX(i) - mx) * (bx - ax) + (position.getZ(i) - mz) * (bz - az) >
     0
-      ? [bx, bz]
-      : [ax, az],
+      ? [b.x, b.z]
+      : [a.x, a.z],
   );
 }
 
@@ -120,7 +131,11 @@ vec2 islesRoom() {
   vec2 shift = vec2(0.0);
   for (int i = 0; i < ${ROOM_OPENINGS}; i++) {
     vec2 at = island;
-    if (distance(island, uIslesRoomIsland[i].xy) < 0.01) at += ${ANCHOR}.xy;
+    if (distance(island, uIslesRoomIsland[i].xy) < 0.01) {
+      // The opening building itself stands still in its own cut.
+      if (${ANCHOR}.w > 0.5 && abs(${ANCHOR}.w - uIslesRoomIsland[i].z) < 0.5) continue;
+      at += ${ANCHOR}.xy;
+    }
     shift += uIslesRoomGrow[i] * clamp((at - uIslesRoomBase[i].xy) / uIslesRoomBase[i].zw, -1.0, 1.0);
   }
   return shift * ${ANCHOR}.z;

@@ -3,10 +3,7 @@ import { BoxGeometry, MeshStandardMaterial } from "three";
 import { officePlan, universityCampus } from "../spatial/campus";
 import {
   islandBridges,
-  type IslandPlot,
   islesTowerCells,
-  ISLES_BUS_DEPOT,
-  ISLES_TOWN_HALL,
   layoutIslands,
 } from "../spatial/islands";
 import {
@@ -24,48 +21,71 @@ import {
   islesAnchoredAlong,
   withAnchors,
 } from "./islesRoom";
-import { islesFootprint, islesIslandRoads } from "./islesStreets";
+import { islesRoomRule } from "./islesRoomRule";
+import {
+  islesIslandRoads,
+  islesNearestOnRoad,
+  islesStandings,
+} from "./islesStreets";
 
 /** World's real layout for `count` groups: every footprint and street, in world metres. */
 function town(count: number) {
   const layout = layoutIslands(groups(count));
   const beaches = islesBeaches(layout, islandBridges(layout));
-  const buildings = layout.islands.flatMap((island) => {
-    const at = (key: string, plot: IslandPlot | null, rect: RoomRect) => ({
+  const buildings = layout.islands.flatMap((island) =>
+    islesStandings(island).map(({ key, walls, moves }) => ({
       key,
-      plot,
+      plot: island.plots.find((plot) => plot.key === key) ?? null,
       island,
-      rect: { ...rect, x: island.x + rect.x, z: island.z + rect.z },
-    });
-    return [
-      ...island.plots.map((plot) => {
-        const wall = islesFootprint(plot);
-        return at(plot.key, plot, {
-          x: plot.x,
-          z: plot.z,
-          w: wall.x1 - wall.x0,
-          d: wall.z1 - wall.z0,
-        });
-      }),
-      ...(island.home
-        ? [
-            at("town-hall", null, ISLES_TOWN_HALL),
-            at("bus-depot", null, ISLES_BUS_DEPOT),
-          ]
-        : []),
-    ];
-  });
+      rect: {
+        x: island.x + (walls.x0 + walls.x1) / 2,
+        z: island.z + (walls.z0 + walls.z1) / 2,
+        w: walls.x1 - walls.x0,
+        d: walls.z1 - walls.z0,
+        front: island.z + moves.z,
+      },
+    })),
+  );
   const roads = layout.islands.flatMap((island) =>
     islesIslandRoads(island, island.plots, beaches.get(island.key)!).map(
       (road) => ({
         island,
+        kind: road.kind,
         a: { x: island.x + road.ax, z: island.z + road.az },
         b: { x: island.x + road.bx, z: island.z + road.bz },
+        // The points its ends move as, as islesAnchoredAlong writes them.
+        as: [
+          road.moves?.a ?? { x: road.ax, z: road.az },
+          road.moves?.b ?? { x: road.bx, z: road.bz },
+        ].map(({ x, z }) => ({ x: island.x + x, z: island.z + z })),
       }),
     ),
   );
-  return { buildings, roads };
+  return { layout, buildings, roads };
 }
+
+/** The roads of `island` as drawn with `openings`. */
+const drawn = (
+  { roads }: ReturnType<typeof town>,
+  island: Building["island"],
+  openings: readonly RoomOpening[],
+) =>
+  roads
+    .filter((road) => road.island === island)
+    .map((road) => {
+      const [a, b] = [road.a, road.b].map((end, n) => {
+        const by = roomShiftOn(island, road.as[n]!, openings);
+        return { x: end.x + by.x, z: end.z + by.z };
+      });
+      return {
+        ax: a!.x,
+        az: a!.z,
+        bx: b!.x,
+        bz: b!.z,
+        width: 1,
+        kind: road.kind,
+      };
+    });
 
 type Building = ReturnType<typeof town>["buildings"][number];
 
@@ -103,8 +123,8 @@ const grounds = (
       (one) => one.key === key && one.island.key === island.key,
     );
     if (own) return roomGround(own, openings);
-    const by = roomShiftOn(island, rect, openings);
-    return { ...rect, x: rect.x + by.x, z: rect.z + by.z };
+    const by = roomShiftOn(island, { x: rect.x, z: rect.front }, openings);
+    return { x: rect.x + by.x, z: rect.z + by.z, w: rect.w, d: rect.d };
   });
 
 const under = (point: { x: number; z: number }, ground: RoomRect) =>
@@ -113,7 +133,8 @@ const under = (point: { x: number; z: number }, ground: RoomRect) =>
 
 for (const count of [1, 9, 30, 31])
   test(`the real town of ${count} groups makes room: no overlap, no street under an open building, exactly itself again after closing`, () => {
-    const { buildings, roads } = town(count);
+    const all = town(count);
+    const { buildings } = all;
     const opens = buildings.filter(
       ({ plot }) => plot && plot.key !== "town-centre",
     );
@@ -142,28 +163,120 @@ for (const count of [1, 9, 30, 31])
                 worst = Math.max(worst, roomOverlap(now[i]!, now[j]!));
         }
         const open = [openingOf(a, phone, 1)];
-        const ground = roomGround(open[0]!, open);
-        for (const road of roads) {
-          if (road.island !== a.island) continue;
-          const [from, to] = [road.a, road.b].map((end) => {
-            const by = roomShiftOn(road.island, end, open);
-            return { x: end.x + by.x, z: end.z + by.z };
-          });
+        // No street under any building, the opened one's neighbours too.
+        const near = grounds(
+          buildings.filter(
+            ({ island, key }) => island === a.island && key !== "town-centre",
+          ),
+          open,
+        );
+        for (const { ax, az, bx, bz } of drawn(all, a.island, open))
           for (let k = 0; k <= 60; k++) {
             const t = k / 60;
-            const point = {
-              x: from!.x + (to!.x - from!.x) * t,
-              z: from!.z + (to!.z - from!.z) * t,
-            };
-            if (under(point, ground)) buried++;
+            const point = { x: ax + (bx - ax) * t, z: az + (bz - az) * t };
+            if (near.some((ground) => under(point, ground))) buried++;
           }
-        }
         // A, then B, then closed: exactly the layout that was there.
         expect(grounds(buildings, [openingOf(b, phone, 0)])).toEqual(before);
       }
     expect(worst).toBeLessThan(1e-9);
     expect(buried).toBe(0);
   });
+
+for (const count of [9, 30])
+  test(`with a building open the streets of ${count} groups still join, and every door keeps its short path to them`, () => {
+    const all = town(count);
+    const opens = all.buildings.filter(
+      ({ plot }) => plot && plot.key !== "town-centre",
+    );
+    const every = Math.max(1, Math.floor(opens.length / 24));
+    const loose: string[] = [];
+    let walks = 0;
+    for (let n = 0; n < opens.length; n += every) {
+      const a = opens[n]!;
+      const b = opens[(n + 1) % opens.length]!;
+      for (const openings of [
+        [openingOf(a, false, 1)],
+        // Halfway from one to the next, its neighbour in the row.
+        [openingOf(a, false, 0.5), openingOf(b, false, 0.5)],
+      ]) {
+        const still = drawn(all, a.island, []);
+        const now = drawn(all, a.island, openings);
+        now.forEach((road, i) => {
+          const was = still[i]!;
+          if (road.kind === "walk") {
+            walks++;
+            const length = ({ az, bz }: typeof road) => bz - az;
+            if (Math.abs(length(road) - length(was)) > 1e-6)
+              loose.push(`${a.key}: a walk ${length(road)} long`);
+          }
+          // An end that stood on the other streets still stands on them.
+          const off = (roads: typeof now, x: number, z: number) =>
+            Math.min(
+              ...roads
+                .filter(
+                  ({ kind }, j) =>
+                    j !== i && (kind === "street" || kind === "ring"),
+                )
+                .map((other) => islesNearestOnRoad(other, x, z).distance),
+            );
+          for (const [end, before, after] of [
+            ["start", off(still, was.ax, was.az), off(now, road.ax, road.az)],
+            ["end", off(still, was.bx, was.bz), off(now, road.bx, road.bz)],
+          ] as const)
+            if (before < 0.7 && after > before + 0.05)
+              loose.push(
+                `${a.key}: a ${road.kind}'s ${end} ${before.toFixed(2)} off, now ${after.toFixed(2)}`,
+              );
+        });
+        // Each door's walk still starts at its wall.
+        const doors = grounds(
+          all.buildings.filter(({ island }) => island === a.island),
+          openings,
+        );
+        for (const { kind, ax, az } of now)
+          if (
+            kind === "walk" &&
+            !doors.some(
+              ({ x, z, d }) =>
+                Math.abs(ax - x) < 1e-6 && Math.abs(az - z - d / 2) < 1e-6,
+            )
+          )
+            loose.push(`${a.key}: a walk from no door`);
+      }
+    }
+    expect(walks).toBeGreaterThan(0);
+    expect([...new Set(loose)]).toEqual([]);
+  });
+
+test("with any building open, what drives or walks the home town's roads stays on them as drawn", () => {
+  const all = town(9);
+  const home = all.layout.islands.find((island) => island.home)!;
+  const roads = all.roads.filter(({ island }) => island === home);
+  let off = 0;
+  let seen = 0;
+  for (const building of all.buildings) {
+    if (building.island !== home || !building.plot) continue;
+    if (building.key === "town-centre") continue;
+    const openings = [openingOf(building, false, 1)];
+    const rule = islesRoomRule(all.layout, [], openings);
+    drawn(all, home, openings).forEach((road, i) => {
+      // A path to the beach is short, and the bridges' own.
+      if (road.kind === "path") return;
+      const { a, b } = roads[i]!;
+      for (let k = 0; k <= 12; k++) {
+        const at = rule({
+          x: a.x + ((b.x - a.x) * k) / 12,
+          z: a.z + ((b.z - a.z) * k) / 12,
+        });
+        off = Math.max(off, islesNearestOnRoad(road, at.x, at.z).distance);
+        seen++;
+      }
+    });
+  }
+  expect(seen).toBeGreaterThan(1000);
+  expect(off).toBeLessThan(0.01);
+});
 
 test("a building's parts share its anchor, a street's its nearer end, the ground its own points", () => {
   const box = () => new BoxGeometry(1, 1, 4).toNonIndexed();

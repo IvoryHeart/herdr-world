@@ -192,7 +192,7 @@ Windows SHALL glow in the room's most urgent published state.
 #### Scenario: Frame an island
 
 - **WHEN** the user frames an island
-- **THEN** its houses' roofs lift and walls drop so desks show, its offices keep their roofs until opened, and each room plate shows its name and a state dot per agent
+- **THEN** its houses' roofs lift and walls drop so desks show, its offices keep their roofs until opened, and each room plate shows its name and its agents' state dots
 
 ### Requirement: World view agents use World's destinations and marks
 
@@ -499,6 +499,27 @@ SHALL be a part of that floor, framed nearer.
 - **WHEN** the time of day is night and the user opens the Library
 - **THEN** the reading garden's lamps are on, its text passes the place's contrast check, and the rest of the world stays dimmed
 
+### Requirement: Streets go round an open building
+
+While a building is open, streets SHALL go round its ground and stay joined to
+each other and to the ring road. Each other building SHALL stay on the street
+its door opens on, its path as long as before.
+
+#### Scenario: The rooms beside an open room
+
+- **WHEN** a room opens in a row of rooms
+- **THEN** its neighbours stand on the street before them with their short paths unbroken, the new space lies behind them, and no road ends in the grass
+
+### Requirement: A room's plate keeps its name whole
+
+A room's or place's label SHALL show its whole name before anything else it
+says. A room with more than five marks SHALL count them by state.
+
+#### Scenario: A room of sixteen finished agents
+
+- **WHEN** the label of a room with sixteen finished agents shows
+- **THEN** it reads the room's whole name, then one green dot and 16
+
 ### Requirement: A building that opens makes the town make room
 
 A building on one floor SHALL open where it stands. What lies to each side
@@ -720,7 +741,7 @@ cover another.
 #### Scenario: Post office
 
 - **WHEN** letters wait and the user opens the Post office
-- **THEN** their agents wait at the first counter, and a counter World reads nothing for says it is not connected
+- **THEN** their agents wait at the Agents counter, and a counter World reads nothing for says it is not connected
 
 #### Scenario: The open building's card
 

@@ -2,6 +2,7 @@ import { AGENT_MARKS } from "../agentMarks";
 import { AGENT_MARK_COLORS } from "../spatial/stateColors";
 import { IslesDock, IslesTopRight } from "./IslesDock";
 import {
+  Fragment,
   type KeyboardEvent,
   type ReactNode,
   useCallback,
@@ -11,6 +12,7 @@ import {
   useRef,
 } from "react";
 import { useShortcutPreferences } from "../../shortcutPreferences";
+import { islesDots } from "./islesDots";
 import {
   type IslesLabelFit,
   type IslesLabelSpot,
@@ -814,12 +816,12 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
       <span className="isles-label-text">{target.text}</span>
       {target.dots ? (
         <span className="isles-label-dots" aria-hidden="true">
-          {target.dots.map((dot, index) => (
-            <i
-              // biome-ignore lint/suspicious/noArrayIndexKey: a desk's place
-              key={index}
-              data-state={dot ? DOT_STATE[dot] : undefined}
-            />
+          {islesDots(target.dots).map(({ dot, count }, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a desk's place
+            <Fragment key={index}>
+              <i data-state={dot ? DOT_STATE[dot] : undefined} />
+              {count ? <b>{count}</b> : null}
+            </Fragment>
           ))}
         </span>
       ) : null}

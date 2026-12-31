@@ -18,6 +18,7 @@ import { box, merge, part } from "./islesParts";
 import { islesAnchored, withAnchors } from "./islesRoom";
 import { islandLand } from "./islesGround";
 import { islesGardenParts, islesLoungeCentre } from "./islesLounge";
+import { islesFront } from "./islesStreets";
 import {
   houseSize,
   ISLES_BEACH,
@@ -243,7 +244,7 @@ export function islandGeometry(
     [out.lit, out.glow, out.roof].forEach((list, n) => {
       const drawn = list.slice(from[n]);
       for (const geometry of drawn) islesGhostTag(geometry, id);
-      islesAnchored(drawn, at.x, at.z, id);
+      islesAnchored(drawn, at.x, islesFront(island, key, at.z), id);
     });
   };
   for (const plot of shown)

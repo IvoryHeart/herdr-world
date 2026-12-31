@@ -1,12 +1,12 @@
 import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
-import { ISLES_BUS_DEPOT, ISLES_TOWN_HALL } from "../spatial/islands";
 import {
   type RoomOpening,
   type RoomRect,
+  roomShiftOf,
   roomShiftOn,
 } from "../spatial/makeRoom";
 import { shoreWobble } from "./islesPlaces";
-import { islesFootprint } from "./islesStreets";
+import { islesStandings } from "./islesStreets";
 
 type Spot = { x: number; z: number; plate?: boolean };
 
@@ -32,7 +32,10 @@ const inside = (at: Spot, rect: RoomRect) =>
  * spatial/play/shownAt.ts asks. It finds what the spot stands on, as the
  * islands' own meshes are anchored (islesRoom.ts):
  *
- * - inside a building's walls, it moves as that building does;
+ * - inside a building's walls, it moves as that building does, with the
+ *   street before its door;
+ * - in front of a building, between its walls and that street, it moves out
+ *   as far as they do, so its path keeps its length;
  * - inside the opening building itself, it moves as `within` says (its
  *   contents unfold on its floor), or stretches with the ground;
  * - on a bridge, between how its two ends move, as the bridge is drawn;
@@ -46,24 +49,16 @@ export function islesRoomRule(
 ): (spot: Spot) => Spot {
   const towns = layout.islands.map((island) => {
     const shore = shoreWobble(island);
-    const at = (key: string, rect: RoomRect) => ({
+    const buildings = islesStandings(island).map(({ key, walls, moves }) => ({
       key,
-      rect: { ...rect, x: island.x + rect.x, z: island.z + rect.z },
-    });
-    const buildings = [
-      ...island.plots.map((plot) => {
-        const wall = islesFootprint(plot);
-        return at(plot.key, {
-          x: plot.x,
-          z: plot.z,
-          w: wall.x1 - wall.x0,
-          d: wall.z1 - wall.z0,
-        });
-      }),
-      ...(island.home
-        ? [at("town-hall", ISLES_TOWN_HALL), at("bus-depot", ISLES_BUS_DEPOT)]
-        : []),
-    ];
+      rect: {
+        x: island.x + (walls.x0 + walls.x1) / 2,
+        z: island.z + (walls.z0 + walls.z1) / 2,
+        w: walls.x1 - walls.x0,
+        d: walls.z1 - walls.z0,
+      },
+      moves: { x: island.x + moves.x, z: island.z + moves.z },
+    }));
     return {
       island,
       buildings,
@@ -116,15 +111,25 @@ export function islesRoomRule(
     }
     const { island, buildings } = near;
     const building = buildings.find(({ rect }) => inside(spot, rect));
-    if (!building) return on(island, spot);
+    if (!building) {
+      const yard = buildings.find(
+        ({ rect, moves }) =>
+          Math.abs(spot.x - rect.x) <= rect.w / 2 &&
+          spot.z > rect.z &&
+          spot.z < moves.z,
+      );
+      return on(island, yard ? { x: spot.x, z: yard.moves.z } : spot);
+    }
     const opening = openings.find(
       (one) => one.key === building.key && one.island.key === island.key,
     );
-    if (!opening) return on(island, building.rect);
-    const unfolded = within?.(opening.key, spot, opening.open);
-    if (!unfolded) return on(island, spot);
-    const whole = on(island, building.rect);
-    return { x: whole.x + unfolded.x, z: whole.z + unfolded.z };
+    if (!opening) return on(island, building.moves);
+    // Whole with its campus, and across its own floor as that unfolds.
+    const whole = roomShiftOf(opening, openings);
+    const across =
+      within?.(opening.key, spot, opening.open) ??
+      roomShiftOn(island, spot, [opening]);
+    return { x: whole.x + across.x, z: whole.z + across.z };
   };
   return (spot) => {
     const by = shiftOf(spot);

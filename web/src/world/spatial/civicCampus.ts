@@ -15,8 +15,13 @@ const COUNTER_GAP = { x: 1.2, z: 1.3 };
 /** Who waits at a counter: their places from its room's middle. */
 const QUEUE = { across: 3, x: 1.86, z: 1.72 };
 
-/** @internal The counters, left to right: the one with your letters first. */
-export const POST_COUNTERS = ["agents", "mail", "chats"] as const;
+/**
+ * @internal The counters, left to right: the one with your letters in the
+ * middle, before the gate, where a desktop's map covers none of them.
+ */
+export const POST_COUNTERS = ["mail", "agents", "chats"] as const;
+/** On a phone, one behind the other: yours nearest the gate. */
+const PHONE_COUNTERS = ["chats", "mail", "agents"] as const;
 
 type PostPlan = Campus & {
   /** Where the agents waiting stand, first at the counter. */
@@ -28,17 +33,23 @@ type PostPlan = Campus & {
  * other, the one your letters wait at nearest the gate.
  */
 export function postCampus(waiting: number, phone: boolean): PostPlan {
-  const keys = phone ? [...POST_COUNTERS].reverse() : POST_COUNTERS;
+  const keys = phone ? PHONE_COUNTERS : POST_COUNTERS;
   const court = wrapped(keys, phone ? 1 : keys.length, COUNTER, COUNTER_GAP);
   const campus = centred(court.zones, court.w, court.d);
   const agents = campus.zones.find((zone) => zone.key === "agents")!;
   const held = Math.min(waiting, QUEUE.across * 2);
   return {
     ...campus,
-    queue: Array.from({ length: held }, (_, n) => ({
-      x: agents.x + ((n % QUEUE.across) - (QUEUE.across - 1) / 2) * QUEUE.x,
-      z: agents.z + 0.15 + Math.floor(n / QUEUE.across) * QUEUE.z,
-    })),
+    queue: Array.from({ length: held }, (_, n) => {
+      const row = Math.floor(n / QUEUE.across);
+      // A desktop's map stands at the left: a part row keeps to the right.
+      const free = phone || !row ? 0 : QUEUE.across * 2 - held;
+      const place = (n % QUEUE.across) + free;
+      return {
+        x: agents.x + (place - (QUEUE.across - 1) / 2) * QUEUE.x,
+        z: agents.z + 0.15 + row * QUEUE.z,
+      };
+    }),
   };
 }
 

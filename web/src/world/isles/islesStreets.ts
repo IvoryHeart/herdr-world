@@ -18,6 +18,11 @@
  *   point there: the gate's is the bus's stop) out onto the beach, where
  *   the bridge lands.
  *
+ * While a building stands open (spatial/makeRoom.ts) each road's ends move
+ * as the ground there, and a door's walk moves whole with the street it
+ * meets, as its building does (`islesStandings`): it keeps its length, and
+ * no road ends in the grass.
+ *
  * Pure: a function of the layout, so every browser draws the same roads.
  * Units are metres, relative to the island's centre.
  */
@@ -26,6 +31,8 @@ import {
   houseSize,
   ISLES_HOME_STREETS,
   type IslandLayout,
+  ISLES_BUS_DEPOT,
+  ISLES_TOWN_HALL,
   type IslandPlot,
   plotRect,
 } from "../spatial/islands";
@@ -61,7 +68,11 @@ export type IslesRoad = {
   bz: number;
   width: number;
   kind: "ring" | "street" | "walk" | "path";
+  /** The point an end moves as when a building opens, where not its own. */
+  moves?: { a?: Point; b?: Point };
 };
+
+type Point = { x: number; z: number };
 
 /** The ring road's width, and a door's walk's. */
 const RING_WIDTH = 0.7;
@@ -148,6 +159,35 @@ function ringCrossings(
   return [west, east] as const;
 }
 
+/**
+ * The ring's corners, with one more wherever it crosses one of these lines:
+ * a street's, so the two stay joined, and the edges of a building's row and
+ * column, between which the ground stretches as that building opens.
+ */
+function bent(
+  corners: readonly Point[],
+  xs: ReadonlySet<number>,
+  zs: ReadonlySet<number>,
+) {
+  return corners.flatMap((p, n) => {
+    const q = corners[(n + 1) % corners.length]!;
+    const shares = [
+      ...[...xs].map((x) => (x - p.x) / (q.x - p.x)),
+      ...[...zs].map((z) => (z - p.z) / (q.z - p.z)),
+    ]
+      .filter((t) => t > 1e-6 && t < 1 - 1e-6)
+      .sort((a, b) => a - b)
+      .filter((t, k, all) => !k || t - all[k - 1]! > 1e-6);
+    return [
+      p,
+      ...shares.map((t) => ({
+        x: p.x + (q.x - p.x) * t,
+        z: p.z + (q.z - p.z) * t,
+      })),
+    ];
+  });
+}
+
 /** `[from, to]` spans joined where they touch or overlap. */
 function joined(spans: [number, number][]) {
   const out: [number, number][] = [];
@@ -172,27 +212,26 @@ export function islesNearestOnRoad(road: IslesRoad, x: number, z: number) {
   return { ...at, distance: Math.hypot(x - at.x, z - at.z) };
 }
 
-/** The roads of the home island's town: its streets, each met by the ring, and its doors' walks. */
-function homeTown(
-  plots: readonly IslandPlot[],
-  corners: readonly { x: number; z: number }[],
-) {
-  const roads: IslesRoad[] = [];
-  // East-west streets: [z, from, to, width].
-  const across: [number, number, number, number][] = [];
+/** An east-west street: [z, from, to, width]. */
+type Across = [number, number, number, number];
+
+/** The street ahead of a door, of those within its reach; undefined with none. */
+const ahead = (across: readonly Across[], door: Point) =>
+  across
+    .filter(([z]) => z > door.z && z - door.z <= DOOR_REACH)
+    .sort((a, b) => a[0] - b[0])[0];
+
+/** The home town's east-west streets: its own, the civic row's and one ahead of each further row. */
+function homeStreets(plots: readonly IslandPlot[]) {
+  const across: Across[] = [];
   for (const [ax, az, bx, bz, width] of ISLES_HOME_STREETS)
     if (az === bz) across.push([az, Math.min(ax, bx), Math.max(ax, bx), width]);
-    else roads.push({ ax, az, bx, bz, width, kind: "street" });
   const buildings = plots.filter((plot) => plot.key !== "town-centre");
   if (buildings.some((plot) => plot.kind === "civic"))
     across.push([CIVIC_FRONT_STREET, -16.4, 16.4, ROW_STREET]);
-  const ahead = (door: { x: number; z: number }) =>
-    across
-      .filter(([z]) => z > door.z && z - door.z <= DOOR_REACH)
-      .sort((a, b) => a[0] - b[0])[0];
   for (const plot of [...buildings].sort((a, b) => a.z - b.z)) {
     const door = islesDoor(plot);
-    if (ahead(door)) continue;
+    if (ahead(across, door)) continue;
     // Its row's street, between it and the next row.
     const z = plot.z + ROW_AHEAD;
     const row = buildings.filter((one) => Math.abs(one.z - plot.z) < 0.01);
@@ -203,15 +242,107 @@ function homeTown(
       ROW_STREET,
     ]);
   }
+  return across;
+}
+
+/** What stands on an island: its key, its walls, and the point it moves as. */
+type IslesStanding = {
+  key: string;
+  walls: ReturnType<typeof islesFootprint>;
+  moves: Point;
+};
+
+const standings = new WeakMap<IslandLayout, IslesStanding[]>();
+
+/**
+ * An island's buildings, each with the point it moves as when another opens
+ * beside it (spatial/makeRoom.ts): straight ahead of its door, on the street
+ * its walk meets. So a row keeps to its street, and the ground its opened
+ * neighbour takes lies behind it. Relative to the island.
+ */
+export function islesStandings(island: IslandLayout): IslesStanding[] {
+  let known = standings.get(island);
+  if (!known) {
+    const across = island.home ? homeStreets(island.plots) : [];
+    const stand = (
+      key: string,
+      walls: IslesStanding["walls"],
+      front = walls,
+    ) => {
+      const x = (walls.x0 + walls.x1) / 2;
+      const middle = (walls.z0 + walls.z1) / 2;
+      const street = island.home
+        ? ahead(across, { x, z: walls.z1 })?.[0]
+        : front.z1;
+      return { key, walls, moves: { x, z: street ?? middle } };
+    };
+    const rect = ({
+      x,
+      z,
+      w,
+      d,
+    }: {
+      x: number;
+      z: number;
+      w: number;
+      d: number;
+    }) => ({
+      x0: x - w / 2,
+      x1: x + w / 2,
+      z0: z - d / 2,
+      z1: z + d / 2,
+    });
+    known = [
+      ...island.plots.map((plot) =>
+        stand(plot.key, islesFootprint(plot), plotRect(plot)),
+      ),
+      ...(island.home
+        ? [
+            stand("town-hall", rect(ISLES_TOWN_HALL)),
+            stand("bus-depot", rect(ISLES_BUS_DEPOT)),
+          ]
+        : []),
+    ];
+    standings.set(island, known);
+  }
+  return known;
+}
+
+/** The z building `key` moves as (`islesStandings`), or `middle` for none. */
+export const islesFront = (island: IslandLayout, key: string, middle: number) =>
+  islesStandings(island).find((one) => one.key === key)?.moves.z ?? middle;
+
+/** The roads of the home island's town: its streets, each met by the ring, and its doors' walks. */
+function homeTown(
+  plots: readonly IslandPlot[],
+  across: readonly Across[],
+  corners: readonly { x: number; z: number }[],
+  /** The point the plaza moves as: the Town hall's walk reaches it. */
+  plaza: Point | undefined,
+) {
+  const roads: IslesRoad[] = [];
+  for (const [ax, az, bx, bz, width] of ISLES_HOME_STREETS)
+    if (az !== bz)
+      roads.push({
+        ax,
+        az,
+        bx,
+        bz,
+        width,
+        kind: "street",
+        ...(ax === 0 && plaza ? { moves: { b: plaza } } : {}),
+      });
+  const buildings = plots.filter((plot) => plot.key !== "town-centre");
   for (const [z, from, to, width] of across) {
     const [west, east] = ringCrossings(corners, z, from, to);
     roads.push({ ax: west, az: z, bx: east, bz: z, width, kind: "street" });
   }
   for (const plot of buildings) {
     const door = islesDoor(plot);
-    const street = ahead(door);
+    const street = ahead(across, door);
     if (!street) continue;
     const to = street[0] - street[3] / 2;
+    const as = { x: door.x, z: street[0] };
     if (to - door.z > 0.05)
       roads.push({
         ax: door.x,
@@ -220,6 +351,7 @@ function homeTown(
         bz: to,
         width: WALK_WIDTH,
         kind: "walk",
+        moves: { a: as, b: as },
       });
   }
   return roads;
@@ -244,6 +376,7 @@ function cellStreets(plots: readonly IslandPlot[]) {
     for (const x of [x0, x1]) add(along, x, [z0, z1]);
     const door = islesDoor(plot);
     const to = z1 - STREET_WIDTH / 2;
+    const as = { x: door.x, z: z1 };
     if (to - door.z > 0.05)
       roads.push({
         ax: door.x,
@@ -252,6 +385,7 @@ function cellStreets(plots: readonly IslandPlot[]) {
         bz: to,
         width: WALK_WIDTH,
         kind: "walk",
+        moves: { a: as, b: as },
       });
   }
   for (const [z, spans] of across)
@@ -263,6 +397,8 @@ function cellStreets(plots: readonly IslandPlot[]) {
         bz: z,
         width: STREET_WIDTH,
         kind: "street",
+        // Each end reaches just past its corner, and keeps to it.
+        moves: { a: { x: from, z }, b: { x: to, z } },
       });
   for (const [x, spans] of along)
     for (const [from, to] of joined(spans))
@@ -284,7 +420,18 @@ export function islesIslandRoads(
   beach: Pick<IslesBeach, "gate" | "landings">,
 ): IslesRoad[] {
   const ends = [beach.gate, ...beach.landings];
-  const corners = ring(island, ends);
+  const across = island.home ? homeStreets(plots) : [];
+  const walls = island.home
+    ? islesStandings(island).map((one) => one.walls)
+    : [];
+  const corners = bent(
+    ring(island, ends),
+    new Set(walls.flatMap(({ x0, x1 }) => [x0, x1])),
+    new Set([
+      ...across.map(([z]) => z),
+      ...walls.flatMap(({ z0, z1 }) => [z0, z1]),
+    ]),
+  );
   const roads: IslesRoad[] = (island.home ? corners : []).map((p, n) => {
     const q = corners[(n + 1) % corners.length]!;
     return {
@@ -296,7 +443,14 @@ export function islesIslandRoads(
       kind: "ring",
     };
   });
-  const town = island.home ? homeTown(plots, corners) : cellStreets(plots);
+  const town = island.home
+    ? homeTown(
+        plots,
+        across,
+        corners,
+        islesStandings(island).find((one) => one.key === "town-centre")?.moves,
+      )
+    : cellStreets(plots);
   roads.push(...town);
   const streets = town.filter((road) => road.kind === "street");
   // The gate's path and each landing's: from the ring on the home island,
