@@ -170,6 +170,7 @@ const app = {
   }[],
   cores: "{}",
   visible: true,
+  zoom: 1,
   theme: { surface: "#1a1d21", foreground: "#f4f5f6", muted: "#a0a4aa" },
   typed: "",
 };
@@ -246,6 +247,7 @@ mock.module("herdr", () => ({
     return app.terminals;
   },
   theme: () => app.theme,
+  settings: () => ({ zoom: app.zoom }),
   window: () => ({ visible: app.visible }),
 }));
 
@@ -262,6 +264,7 @@ const books = await load("library-model.js");
 const crates = await load("warehouse-model.js");
 const feeds = await load("feeds.js");
 const { NEEDS_WORLD, site } = await load("world.js");
+const { Measured, NARROW } = await load("kit.js");
 const { skyNow, perHost, streets } = await load("town.js");
 const { default: World } = await load("main.js");
 
@@ -330,6 +333,7 @@ function fresh(place: string, exec: typeof app.exec) {
   app.machines = [{ name: null, layout: "ready" }];
   app.cores = "{}";
   app.typed = "";
+  app.zoom = 1;
   site.found = null;
   now = NOW;
   feeds.setExample(false);
@@ -2022,4 +2026,18 @@ test("its pictures are Town's, and World's installer has every file", async () =
   expect(drawn.stderr.toString()).toBe("");
   expect(drawn.exitCode).toBe(0);
   expect(readFileSync(LIST, "utf8")).toBe(listing());
+});
+
+test("a place knows its width at any zoom of the app", () => {
+  fresh("town", async () => said({}));
+  const place = new Measured();
+  let tell: any;
+  place.measured({ on_size_change: (told: any) => (tell = told) });
+  expect(place.width).toBe(place.first);
+  tell({ width: 1300, height: 900 }, { notify() {} });
+  expect(place.width).toBe(1300);
+  // Zoomed after it was told: the app does not tell the same size again.
+  app.zoom = 2.6;
+  expect(place.width).toBe(500);
+  expect(place.width).toBeLessThan(NARROW);
 });

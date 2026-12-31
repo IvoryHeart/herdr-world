@@ -8,7 +8,16 @@ import { C, list, many, plural, shade } from "./colours.js";
 import { goTo } from "./desks.js";
 import { LS, town, townPlan } from "./facts.js";
 import { feed, got } from "./feeds.js";
-import { art, at, dot, framed, pixel, settingsLink } from "./kit.js";
+import {
+  Measured,
+  NARROW,
+  art,
+  at,
+  dot,
+  framed,
+  pixel,
+  settingsLink,
+} from "./kit.js";
 import { lanes, PULLS, piers, SHIPYARD, shipOf } from "./shipyard.js";
 import { sailing } from "./warehouse-model.js";
 
@@ -108,8 +117,8 @@ export function streets(plan, lots, width) {
   };
 }
 
-export class Town {
-  width = 1400;
+export class Town extends Measured {
+  first = 1400;
 
   feeds() {
     return [LS, WEATHER, PULLS, SHIPYARD, ...lanes()];
@@ -123,22 +132,28 @@ export class Town {
     const light = SKIES[sky.light];
     const page = v_flex().size_full().bg(light.grass);
     return framed(page, { needs: [LS], feeds: this.feeds() }, () => {
-      const plan = townPlan();
-      const edged = list(plan?.edge).length > 0;
+      const whole = townPlan();
+      const edged = this.width >= NARROW && list(whole?.edge).length > 0;
+      // A narrow town has no right side: what stands there joins its row, and
+      // the edge is a last street.
+      const plan =
+        whole && this.width < NARROW
+          ? {
+              rows: [...list(whole.rows), { places: whole.edge }].map(
+                (row) => ({
+                  places: [...list(row.places), ...list(row.right)],
+                }),
+              ),
+            }
+          : whole;
       const {
         streets: lines,
         edge,
         scale,
       } = streets(plan, this.lots(town()), this.width - (edged ? EDGE : 0));
-      return v_flex()
-        .id("town")
+      return this.measured(v_flex().id("town"))
         .size_full()
         .overflow_y_scrollbar()
-        .on_size_change((size, cx) => {
-          if (Math.abs(size.width - this.width) < 8) return;
-          this.width = size.width;
-          cx.notify();
-        })
         .child(this.sky(sky, light))
         .child(
           h_flex()

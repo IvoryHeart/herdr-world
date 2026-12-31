@@ -16,6 +16,7 @@ import {
 } from "./desks.js";
 import { LS, harness, town } from "./facts.js";
 import {
+  Measured,
   S,
   across,
   art,
@@ -31,6 +32,8 @@ const COUNTER = 250;
 const LOUNGE = 200;
 const CELL = 140;
 
+/** The street beside a building and its walls, left and right together. */
+const OUTSIDE = 36;
 /** Where reception's carpet begins, right of the counter. */
 const CARPET_LEFT = 232;
 /** The carpet's border and padding, and room for the "+N" of the rest. */
@@ -74,9 +77,7 @@ export const tip = (agent) =>
     .filter(Boolean)
     .join("\n");
 
-export class Office {
-  width = 1200;
-
+export class Office extends Measured {
   feeds() {
     return [LS];
   }
@@ -85,14 +86,7 @@ export class Office {
     const open = opened();
     const seat = seating();
     this.isOpen = (agent) => open.has(seat(agent));
-    const page = v_flex()
-      .size_full()
-      .bg("#4a7d3b")
-      .on_size_change((size, cx) => {
-        if (Math.abs(size.width - this.width) < 20) return;
-        this.width = size.width;
-        cx.notify();
-      });
+    const page = this.measured(v_flex()).size_full().bg("#4a7d3b");
     return framed(page, { needs: [LS], feeds: [LS] }, () =>
       v_flex()
         .id("street")
@@ -183,8 +177,9 @@ export class Office {
   /** The back wall, the counter and everyone who came to see you. */
   reception(host, theme) {
     // Who fits on the carpet; the rest are a number at its end.
-    const room = this.width - COUNTER - 80;
-    const carpet = carpetFor(this.width, host.queue.length);
+    const width = this.width - OUTSIDE;
+    const room = width - COUNTER - 80;
+    const carpet = carpetFor(width, host.queue.length);
     const shown = host.queue.slice(0, carpet.shown);
     const more = host.queue.length - shown.length;
     const lounge = room - Math.max(3, shown.length) * VISITOR > LOUNGE;
