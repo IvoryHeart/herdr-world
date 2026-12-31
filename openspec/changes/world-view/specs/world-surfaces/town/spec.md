@@ -581,7 +581,7 @@ metre.
 
 Opened, the University SHALL have its hiring hall at the gate, holding the
 saved agent profiles, and behind it a school for every harness World
-publishes for the host, the installed ones first. A school SHALL hold a
+publishes for the host, the installed ones nearest the hall. A school SHALL hold a
 library of its skills, a laboratory of its MCP servers and a lecture hall of
 its saved agents. Pressing a school SHALL frame it and open its panel.
 
@@ -591,6 +591,12 @@ its saved agents. Pressing a school SHALL frame it and open its panel.
 - **WHEN** the user opens the University
 - **THEN** Claude Code's school shows its three rooms, Codex's is grey with Log in, and Kimi Code's is a fenced plot
 - **AND** each names its harness
+
+#### Scenario: A host with every harness listed
+
+- **GIVEN** World lists 21 harnesses for the host and four of them are installed
+- **WHEN** the user opens the University on a desktop
+- **THEN** the four installed schools' names are in sight, clear of the path and the search field, and the fenced plots stand behind them
 
 #### Scenario: A stale host
 

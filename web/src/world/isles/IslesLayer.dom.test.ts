@@ -252,7 +252,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         frame = rect;
         for (const listener of views) listener();
       },
-      project: () => ({ x: W / 2, y: H / 2, front: true }),
+      project: () => ({ x: W / 2, y: H / 2, front: true, metre: 40 }),
     };
     return {
       handle: handle as unknown as IslesStageHandle,
@@ -519,7 +519,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     let source = new browser.DOMRect(572, 146, 126, 20);
     view.stage.raw.open = true;
     view.stage.raw.distance = 10;
-    view.stage.raw.project = () => ({ x: 613, y: 134, front: true });
+    view.stage.raw.project = () => ({ x: 613, y: 134, front: true, metre: 40 });
     await act(async () => view.stage.drawn());
     const originalRect = HTMLElement.prototype.getBoundingClientRect;
     const measured = spyOn(

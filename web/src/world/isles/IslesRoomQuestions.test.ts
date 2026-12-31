@@ -21,6 +21,7 @@ const view = (metre: number, width = 1200) => ({
     x: width / 2 + x * metre,
     y: 400 + z * metre,
     front: true,
+    metre,
   }),
 });
 const keys = (lights: IslesRoomLight[], stage = view(40)) =>
