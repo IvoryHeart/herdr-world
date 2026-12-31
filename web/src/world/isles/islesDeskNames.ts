@@ -53,3 +53,14 @@ export function islesNameEnd(
   // Turned about, the next row is up the screen, out of the name's way.
   return row > project(target.x, 0, target.z).y ? Math.min(end, row) : end;
 }
+
+/**
+ * Seen from straight above, whether a desk's bubble says its work: on an open
+ * floor all do. In a shut office a bubble would lie on the next row's
+ * screens, and each screen says its own work, so only a desk that is `meant`
+ * (pointed at, reached or selected) has one.
+ */
+export const islesSaysWork = (
+  target: Pick<IslesTarget, "key" | "x" | "z">,
+  meant: readonly (string | null)[],
+) => meant.includes(target.key) || shownFloor(target) !== null;

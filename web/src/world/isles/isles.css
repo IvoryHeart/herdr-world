@@ -386,7 +386,9 @@
    leaning away from its room's middle, clear of the edge and its
    neighbours. */
 
-.isles-label-agent[data-named="true"] .isles-pin-work {
+/* From straight above a shut office's screens say it (islesDeskNames.ts). */
+.isles-label-agent[data-named="true"]:not([data-silent="true"])
+  .isles-pin-work {
   display: -webkit-box;
 }
 
@@ -945,7 +947,7 @@
 
 /* The bubble as the prototype's: an icon tile, the step in bold over its
    status line (IslesOverlay.tsx `WORK_ICONS`). */
-.isles-label-agent[data-named="true"]
+.isles-label-agent[data-named="true"]:not([data-silent="true"])
   .isles-pin-work:has(.isles-pin-work-icon) {
   display: flex;
   align-items: center;

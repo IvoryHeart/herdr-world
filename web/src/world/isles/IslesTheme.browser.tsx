@@ -151,6 +151,23 @@ function contrast(element: Element, scene: Rgba) {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
+/** How a desk's work bubble is drawn, with its icon and without. */
+function bubble(silent: boolean) {
+  const label = document.createElement("div");
+  label.className = "isles-label isles-label-agent";
+  label.dataset.named = "true";
+  label.dataset.silent = String(silent);
+  label.innerHTML = `
+    <span class="isles-pin-work"><span class="isles-pin-work-icon"></span></span>
+    <span class="isles-pin-work">Redraw</span>`;
+  document.body.append(label);
+  const drawn = [...label.querySelectorAll(".isles-pin-work")].map(
+    (work) => getComputedStyle(work).display !== "none",
+  );
+  label.remove();
+  return drawn;
+}
+
 /** An open room's name on a wall `wall` pixels wide. */
 function roomName(wall: number, text: string) {
   const overlay = document.createElement("div");
@@ -241,6 +258,9 @@ function run() {
             );
         }
   }
+
+  same("a desk's bubble", bubble(false), [true, true]);
+  same("a silent desk's bubble", bubble(true), [false, false]);
 
   const near = roomName(320, "design-system");
   same("a name near", [near.whole, near.font], [true, "13px"]);

@@ -17,7 +17,7 @@ import {
   type IslesScreenBox,
   islesVisibleLabels,
 } from "./islesLabels";
-import { islesNameEnd, islesRowsBelow } from "./islesDeskNames";
+import { islesNameEnd, islesRowsBelow, islesSaysWork } from "./islesDeskNames";
 import type { IslesLensId } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
 import {
@@ -186,6 +186,8 @@ export function IslesOverlay({
   focusedRef.current = focused;
   const hoveredRef = useRef(hovered);
   hoveredRef.current = hovered;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   // Labels for every target that may show: names, pins and the focused one.
   const labelled = useMemo(
     () =>
@@ -247,6 +249,14 @@ export function IslesOverlay({
         target.lean ? [[target.key, target.lean] as const] : [],
       ),
     );
+    const meant = [focusedRef.current, hoveredRef.current, selectedRef.current];
+    const silent = new Set(
+      labelled.flatMap((target) =>
+        stage.down && namesDesk(target) && !islesSaysWork(target, meant)
+          ? [target.key]
+          : [],
+      ),
+    );
     const bubbles: (IslesBubble & {
       element: HTMLElement;
       work: HTMLElement;
@@ -256,6 +266,7 @@ export function IslesOverlay({
       const show = Boolean(spot) && shown.has(key);
       // A hidden label is inert: neither seen, read nor pressed.
       element.hidden = !show;
+      element.dataset.silent = silent.has(key) ? "true" : "false";
       const fit = fits.get(key);
       element.dataset.signed = fit?.signed ? "true" : "false";
       element.dataset.named = fit?.named ? "true" : "false";
@@ -265,7 +276,7 @@ export function IslesOverlay({
       if (show && spot) {
         const x = spot.x + (fit?.dx ?? 0);
         element.style.transform = `translate(${Math.round(x)}px, ${Math.round(spot.y + (fit?.dy ?? 0))}px) translate(-50%, -100%)`;
-        const lean = leans.get(key);
+        const lean = silent.has(key) ? undefined : leans.get(key);
         const bubble = lean
           ? element.querySelector<HTMLElement>(".isles-pin-work")
           : null;
@@ -332,7 +343,7 @@ export function IslesOverlay({
   }, [stage, labelled, rowsBelow]);
   const placeRef = useRef(place);
   placeRef.current = place;
-  useLayoutEffect(() => place(), [place, focused, hovered]);
+  useLayoutEffect(() => place(), [place, focused, hovered, selected]);
   useEffect(() => {
     if (!stage) return;
     return stage.onView(() => placeRef.current());
