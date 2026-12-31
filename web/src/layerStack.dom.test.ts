@@ -33,12 +33,13 @@ if (process.env.LAYER_STACK_DOM !== "1") {
 } else {
   const { act, createElement, Fragment, useRef } = await import("react");
   const { createRoot } = await import("react-dom/client");
-  const { useLayer } = await import("./layerStack");
+  const { closeTopLayer, useLayer } = await import("./layerStack");
 
   const closed: string[] = [];
   let searchOpen = true;
   let levelOpen = false;
   let levelFields: boolean | "own" = false;
+  let dragOpen = false;
 
   function Search() {
     const ref = useRef<HTMLDivElement>(null);
@@ -60,6 +61,15 @@ if (process.env.LAYER_STACK_DOM !== "1") {
     return null;
   }
 
+  function Drag() {
+    useLayer(dragOpen, () => closed.push("drag"), {
+      element: () => null,
+      stays: true,
+      held: true,
+    });
+    return null;
+  }
+
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -71,6 +81,7 @@ if (process.env.LAYER_STACK_DOM !== "1") {
           null,
           createElement(Search),
           createElement(Level),
+          createElement(Drag),
         ),
       ),
     );
@@ -80,6 +91,29 @@ if (process.env.LAYER_STACK_DOM !== "1") {
         new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
       );
     });
+
+  test("a held layer stays above one that opens after it: Escape and the on-screen Back end it first", async () => {
+    searchOpen = false;
+    for (const step of [
+      () => escape(document.body),
+      () => act(async () => void closeTopLayer()),
+    ]) {
+      dragOpen = true;
+      await render();
+      levelOpen = true;
+      await render();
+      await step();
+      expect(closed).toEqual(["drag"]);
+      dragOpen = false;
+      await render();
+      await step();
+      expect(closed).toEqual(["drag", "level"]);
+      levelOpen = false;
+      await render();
+      closed.length = 0;
+    }
+    searchOpen = true;
+  });
 
   test("Escape in a search the camera flew from closes the search, then the camera's level; a field in no layer keeps it", async () => {
     // The search opens; choosing a result takes the camera a level in,
