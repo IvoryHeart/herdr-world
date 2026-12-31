@@ -95,3 +95,37 @@ lies along the town's right edge.
 - A building's look and chosen colour are published too (`townThemeIndex`), so its roof
   is the one browser Town draws.
 - Sizes, gaps and where a long row wraps belong to each view.
+
+## D8. One window of pieces
+
+The view was ten tabs, one per place. It is now one layout: a strip, a stack of
+Town, Board and Desk, and a dock of live terminals. Spaces is the person's own
+Herdr layout, so the view never redraws terminals Herdr already draws.
+
+- Every building, room, desk and agent is a piece, written once. A block names it
+  (`{mod:"world", props:{piece:"library"}}`), so the palette can put Needs you or a
+  building beside any terminal. A room and an agent at their desk are named by
+  World's key (`{piece:"room", room}`, `{piece:"agent", agent}`); the Office and a
+  room draw each desk on show as a nested agent piece, and a piece that says what
+  it draws redraws only when that changed, so news about one agent redraws one desk.
+- One reader and one selection serve a window. They live in the mod's memory, not in
+  Herdr's shared state, which every window and runtime would see; they survive a
+  layout switch, which restarts pieces. So do the open building, the typed search
+  and each floor's scroll handle (`play/scrolls.js`), so a building is where it was
+  left after Spaces and back.
+- The open view comes back from Herdr's own `layout()` after a restart.
+- A live terminal is always its own block, so the app, not the view, draws it.
+
+Rejected: one layout per view (a switch would restart every terminal), and keeping
+the selection in Herdr's shared state (it is not a fact other windows should share).
+
+## D9. Playing in place
+
+Town opens a building on its plot instead of in a tab, as a game opens a house
+without leaving the street. The view animates the opening itself. The action card
+takes its actions and their order from `shared/townCard.ts`, its keys from
+`shared/townKeys.ts`, `N`'s step through who needs you (World's order) from
+`shared/townNext.ts` and a room's opening shift from `shared/makeRoom.ts`: rules
+World's Town has, written small in `shared/` so browser Town and the app agree;
+what the app cannot do stays in place, dimmed. Moving a desk is World's command and
+waits for it (#1993).

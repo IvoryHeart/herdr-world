@@ -30,6 +30,7 @@ import {
   sizeText,
 } from "./library-model.js";
 import { openAgent } from "./desks.js";
+import { scrolled } from "./play/scrolls.js";
 import { world } from "./world.js";
 
 const SPINES = 26;
@@ -259,10 +260,10 @@ export class Library extends Measured {
 
   /** A column that scrolls on its own; `share` is its part of the width. */
   column(id, share, title, note, rows) {
-    const inside = v_flex()
-      .id(id)
-      .size_full()
-      .overflow_y_scrollbar()
+    const inside = scrolled(
+      v_flex().id(id).size_full().overflow_y_scrollbar(),
+      id,
+    )
       .p(16)
       .gap(12)
       .child(

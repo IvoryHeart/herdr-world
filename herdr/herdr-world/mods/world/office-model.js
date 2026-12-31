@@ -170,6 +170,21 @@ export function office(result, cores = {}) {
   const all = [...people.values()];
   const waits = hosts.flatMap((host) => host.queue);
   const queued = new Set(waits.map((one) => one.agent));
+  const blocked = waits.filter((one) => one.kind === "blocked");
+  // Each question is a letter of its own, also one from a plain terminal or
+  // one World placed on no terminal here (`agent` null): as many as World
+  // counts.
+  const questions = asks
+    ? asks.map((one) => ({
+        kind: "ask",
+        at: Number(one.at) || null,
+        askId: text(one.ask_id),
+        agent: everyone.get(paneKey(one.connection_id, one.pane_id)) ?? null,
+      }))
+    : all
+        .filter((one) => one.mood === "ask" && !queued.has(one))
+        .map((agent) => ({ kind: "ask", at: null, agent }));
+  const listed = new Set();
   return {
     hosts,
     people: all,
@@ -180,23 +195,16 @@ export function office(result, cores = {}) {
     })),
     // The Post office: who waits for an answer, and who has finished, in
     // World's order; a question from someone still working comes after.
-    // Each question is a letter of its own, also one from a plain terminal
-    // or one World placed on no terminal here (`agent` null): as many as
-    // World counts.
-    letters: [
-      ...waits.filter((one) => one.kind === "blocked"),
-      ...(asks
-        ? asks.map((one) => ({
-            kind: "ask",
-            at: Number(one.at) || null,
-            askId: text(one.ask_id),
-            agent:
-              everyone.get(paneKey(one.connection_id, one.pane_id)) ?? null,
-          }))
-        : all
-            .filter((one) => one.mood === "ask" && !queued.has(one))
-            .map((agent) => ({ kind: "ask", at: null, agent }))),
-    ],
+    letters: [...blocked, ...questions],
+    // Needs you: everyone waiting for you, in World's own order of what needs
+    // you (shared/needsYou.ts, published as `asks` then the blocked in
+    // `reception`): its questions oldest first, then its blocked agents
+    // oldest first. Each person once, where World lists them first; nothing
+    // here sorts them again.
+    waiting: [...questions, ...blocked].filter(
+      (one) =>
+        one.agent && !listed.has(one.agent.key) && listed.add(one.agent.key),
+    ),
     parcels: waits.filter((one) => one.kind !== "blocked"),
     needsYou: Number(result.needs_you) || 0,
     working: result.town.working,
@@ -229,9 +237,15 @@ export function coreNames(status, machines) {
 
 export const DESKS_AT_ONCE = 6;
 
+/**
+ * The dock beside the views: up to six live terminals. A layout from before
+ * #1994 named it `desks`, beside the Office.
+ */
+const dockOf = (tree) => node(tree, "dock") ?? node(tree, "desks");
+
 /** The terminals on the open desks, in the order they were opened. */
 export const openDesks = (tree) =>
-  list(node(tree, "desks")?.children)
+  list(dockOf(tree)?.children)
     .flatMap((column) => list(column.children))
     .flatMap((desk) => list(desk.children))
     .map((block) => block.content?.props)
@@ -242,7 +256,7 @@ export const openDesks = (tree) =>
 const EMPTY = {
   id: "desk-none",
   type: "block",
-  content: { mod: "world", props: { role: "empty" } },
+  content: { mod: "world", props: { piece: "empty" } },
 };
 
 function desk(terminal, order) {
@@ -261,7 +275,7 @@ function desk(terminal, order) {
         size: { px: 40 },
         content: {
           mod: "world",
-          props: { role: "plate", terminal, order },
+          props: { piece: "plate", terminal, order },
         },
       },
       { id: `${id}-screen`, type: "block", content: { terminal } },
@@ -270,17 +284,18 @@ function desk(terminal, order) {
 }
 
 /**
- * The layout with these terminals on the open desks: one column for up to
- * two, then two columns. No terminals puts the desks away and gives the
- * floor the whole width again.
+ * The layout with these terminals in the dock: one column for up to two, then
+ * two columns. No terminals hides the dock and gives the view the whole
+ * width again.
  */
 export function withDesks(tree, terminals) {
-  const desks = node(tree, "desks");
+  const desks = dockOf(tree);
   if (!desks) return null;
   const before = openDesks(tree).length;
   const wide = (count) => count > 2;
   if (terminals.length && (!before || wide(before) !== wide(terminals.length)))
-    desks.size = { weight: wide(terminals.length) ? 2.2 : 1.3 };
+    // The Town keeps a little more than half while one column is docked.
+    desks.size = { weight: wide(terminals.length) ? 1.6 : 0.85 };
   if (terminals.length) delete desks.hidden;
   else desks.hidden = true;
   const columns = wide(terminals.length) ? 2 : 1;

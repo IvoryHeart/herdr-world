@@ -9,6 +9,7 @@ import { LS } from "./facts.js";
 import { got, pull, setExample, state } from "./feeds.js";
 import { lookOf } from "./look.js";
 import { notice, openInWorld, start, starting, strip } from "./world.js";
+import { scrolled } from "./play/scrolls.js";
 
 export const art = (name) => `mods/world/art/${name}.svg`;
 /** One of Town's pixels is this many of the window's. */
@@ -143,10 +144,17 @@ export function hall(
   return framed(page, { needs, feeds }, body);
 }
 
-/** The strips and notices over `page`, then `body` inside what is left. */
-export function framed(page, { needs, feeds }, body) {
+/** Whether the piece being drawn is nested in the Town; drawing is synchronous. */
+export const drawing = { nested: false };
+
+/**
+ * The strips and notices over `page`, then `body` inside what is left. A
+ * piece `nested` in the Town leaves the example and "old" strips to it, so
+ * the window says each once, with one Start World button.
+ */
+export function framed(page, { needs, feeds, nested = drawing.nested }, body) {
   const records = needs.map(got);
-  if (records.some((one) => one.reply && example(one)))
+  if (!nested && records.some((one) => one.reply && example(one)))
     page.child(
       strip("An example. None of this is yours.", "Close", (cx) => {
         setExample(false);
@@ -160,7 +168,7 @@ export function framed(page, { needs, feeds }, body) {
   const late =
     records.find((one) => one.late) ??
     (ls.late && records.every((one) => one.reply) ? ls : null);
-  if (late) {
+  if (late && !nested) {
     const ago = clock.now() - late.readAt;
     page.child(
       strip(
@@ -192,6 +200,23 @@ export function framed(page, { needs, feeds }, body) {
   );
 }
 const example = (record) => record.readAt === 0;
+
+/**
+ * What `framed` draws from these reads, as one string: a piece that redraws
+ * only when what it draws changed still redraws when its frame does.
+ */
+export function frameOf(needs) {
+  const now = clock.now();
+  return JSON.stringify([
+    starting(),
+    ...[...needs.map(got), got(LS)].map((one) => [
+      Boolean(one.reply),
+      example(one),
+      one.late ? Math.floor((now - one.readAt) / 60_000) : null,
+      one.problem ?? null,
+    ]),
+  ]);
+}
 
 export const quiet = (words) =>
   div().text_size(13).text_color(C.dim).child(words);
@@ -261,10 +286,7 @@ export function link(id, label, click) {
 
 /** The scrolling floor of a building. */
 export const floor = (id, rows) =>
-  v_flex()
-    .id(id)
-    .size_full()
-    .overflow_y_scrollbar()
+  scrolled(v_flex().id(id).size_full().overflow_y_scrollbar(), id)
     .p(16)
     .gap(14)
     .children(rows.filter(Boolean));

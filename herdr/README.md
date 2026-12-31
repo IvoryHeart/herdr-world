@@ -1,10 +1,11 @@
 # Herdr World in the Herdr app
 
 The Herdr app view is one of World's views, next to Town, Board and Desk. It
-draws World's town in the [Herdr desktop app](https://herdr.dev/gallery/): the
-town itself, arranged as World arranges it, the Office with desks that open as live
-terminals, and the Post office, Warehouse, Shipyard, Library, University,
-Observatory, Apartments and City hall.
+draws World's town in the [Herdr desktop app](https://herdr.dev/gallery/), as one
+window: a town you can play in, arranged as World arranges it, whose Office, Post
+office, Warehouse, Shipyard, Library, University, Observatory, Apartments and City
+hall open in place, with desks that dock as live terminals. The palette also opens
+each building, or "Needs you", on its own beside your terminals.
 [`RECIPE.md`](herdr-world/RECIPE.md) says what it shows, what it runs and how it
 is built.
 
@@ -19,9 +20,11 @@ It is a separate thing from the Herdr TUI plugin (`herdr-plugin.toml`).
    herdr-world integration install herdr-app
    ```
 
-3. In the app, press `ctrl-shift-l` until World shows. The key goes through your
-   layouts in turn, Herdr's own first (such as its Windows 98 one), so it also
-   takes you back; yours stay as they were.
+3. In the app, open the palette and choose **World: back to World**, or press
+   `ctrl-shift-l` until World shows. The key goes through your layouts in turn,
+   Herdr's own first (such as its Windows 98 one); yours stay as they were.
+   **Spaces** on World's strip takes you to your own layout, and the palette brings
+   World back.
 
 `herdr-world update` keeps it in step with World. `herdr-world integration
 uninstall herdr-app` removes it, and later updates leave it out.
@@ -41,7 +44,7 @@ runs World's command on the other computer, over Herdr's own connection.
    hc exec --on <machine> -- sh -lc 'herdr-world integration export herdr-app' | sh
    ```
 
-3. Press `ctrl-shift-l` until World shows. The sign says **on <machine>**; click it
+3. Choose **World: back to World** in the palette. The sign says **on <machine>**; click it
    to go to the next computer that has World.
 
 Run step 2 again after World is updated there. **Open in browser** and

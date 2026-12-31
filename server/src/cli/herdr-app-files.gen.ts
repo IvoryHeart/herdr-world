@@ -382,31 +382,91 @@ import f125 from "../../../herdr/herdr-world/mods/world/office-model.js" with {
 import f126 from "../../../herdr/herdr-world/mods/world/office.js" with {
   type: "text",
 };
-import f127 from "../../../herdr/herdr-world/mods/world/post.js" with {
+import f127 from "../../../herdr/herdr-world/mods/world/pieces/agent.js" with {
   type: "text",
 };
-import f128 from "../../../herdr/herdr-world/mods/world/shipyard.js" with {
+import f128 from "../../../herdr/herdr-world/mods/world/pieces/card.js" with {
   type: "text",
 };
-import f129 from "../../../herdr/herdr-world/mods/world/sign.js" with {
+import f129 from "../../../herdr/herdr-world/mods/world/pieces/inside.js" with {
   type: "text",
 };
-import f130 from "../../../herdr/herdr-world/mods/world/town.js" with {
+import f130 from "../../../herdr/herdr-world/mods/world/pieces/needs.js" with {
   type: "text",
 };
-import f131 from "../../../herdr/herdr-world/mods/world/tree.js" with {
+import f131 from "../../../herdr/herdr-world/mods/world/pieces/registry.js" with {
   type: "text",
 };
-import f132 from "../../../herdr/herdr-world/mods/world/university.js" with {
+import f132 from "../../../herdr/herdr-world/mods/world/pieces/room.js" with {
   type: "text",
 };
-import f133 from "../../../herdr/herdr-world/mods/world/warehouse-model.js" with {
+import f133 from "../../../herdr/herdr-world/mods/world/pieces/seats.js" with {
   type: "text",
 };
-import f134 from "../../../herdr/herdr-world/mods/world/warehouse.js" with {
+import f134 from "../../../herdr/herdr-world/mods/world/pieces/view.js" with {
   type: "text",
 };
-import f135 from "../../../herdr/herdr-world/mods/world/world.js" with {
+import f135 from "../../../herdr/herdr-world/mods/world/play/act.js" with {
+  type: "text",
+};
+import f136 from "../../../herdr/herdr-world/mods/world/play/ground.js" with {
+  type: "text",
+};
+import f137 from "../../../herdr/herdr-world/mods/world/play/keys.js" with {
+  type: "text",
+};
+import f138 from "../../../herdr/herdr-world/mods/world/play/memory.js" with {
+  type: "text",
+};
+import f139 from "../../../herdr/herdr-world/mods/world/play/places.js" with {
+  type: "text",
+};
+import f140 from "../../../herdr/herdr-world/mods/world/play/rules/makeRoom.js" with {
+  type: "text",
+};
+import f141 from "../../../herdr/herdr-world/mods/world/play/rules/townCard.js" with {
+  type: "text",
+};
+import f142 from "../../../herdr/herdr-world/mods/world/play/rules/townKeys.js" with {
+  type: "text",
+};
+import f143 from "../../../herdr/herdr-world/mods/world/play/rules/townNext.js" with {
+  type: "text",
+};
+import f144 from "../../../herdr/herdr-world/mods/world/play/scrolls.js" with {
+  type: "text",
+};
+import f145 from "../../../herdr/herdr-world/mods/world/play/selection.js" with {
+  type: "text",
+};
+import f146 from "../../../herdr/herdr-world/mods/world/post.js" with {
+  type: "text",
+};
+import f147 from "../../../herdr/herdr-world/mods/world/shipyard.js" with {
+  type: "text",
+};
+import f148 from "../../../herdr/herdr-world/mods/world/sign.js" with {
+  type: "text",
+};
+import f149 from "../../../herdr/herdr-world/mods/world/town.js" with {
+  type: "text",
+};
+import f150 from "../../../herdr/herdr-world/mods/world/tree.js" with {
+  type: "text",
+};
+import f151 from "../../../herdr/herdr-world/mods/world/university.js" with {
+  type: "text",
+};
+import f152 from "../../../herdr/herdr-world/mods/world/views/notes.js" with {
+  type: "text",
+};
+import f153 from "../../../herdr/herdr-world/mods/world/warehouse-model.js" with {
+  type: "text",
+};
+import f154 from "../../../herdr/herdr-world/mods/world/warehouse.js" with {
+  type: "text",
+};
+import f155 from "../../../herdr/herdr-world/mods/world/world.js" with {
   type: "text",
 };
 
@@ -539,13 +599,33 @@ export const HERDR_APP_FILES: Readonly<Record<string, string>> = {
   "mods/world/observatory.js": f124,
   "mods/world/office-model.js": f125,
   "mods/world/office.js": f126,
-  "mods/world/post.js": f127,
-  "mods/world/shipyard.js": f128,
-  "mods/world/sign.js": f129,
-  "mods/world/town.js": f130,
-  "mods/world/tree.js": f131,
-  "mods/world/university.js": f132,
-  "mods/world/warehouse-model.js": f133,
-  "mods/world/warehouse.js": f134,
-  "mods/world/world.js": f135,
+  "mods/world/pieces/agent.js": f127,
+  "mods/world/pieces/card.js": f128,
+  "mods/world/pieces/inside.js": f129,
+  "mods/world/pieces/needs.js": f130,
+  "mods/world/pieces/registry.js": f131,
+  "mods/world/pieces/room.js": f132,
+  "mods/world/pieces/seats.js": f133,
+  "mods/world/pieces/view.js": f134,
+  "mods/world/play/act.js": f135,
+  "mods/world/play/ground.js": f136,
+  "mods/world/play/keys.js": f137,
+  "mods/world/play/memory.js": f138,
+  "mods/world/play/places.js": f139,
+  "mods/world/play/rules/makeRoom.js": f140,
+  "mods/world/play/rules/townCard.js": f141,
+  "mods/world/play/rules/townKeys.js": f142,
+  "mods/world/play/rules/townNext.js": f143,
+  "mods/world/play/scrolls.js": f144,
+  "mods/world/play/selection.js": f145,
+  "mods/world/post.js": f146,
+  "mods/world/shipyard.js": f147,
+  "mods/world/sign.js": f148,
+  "mods/world/town.js": f149,
+  "mods/world/tree.js": f150,
+  "mods/world/university.js": f151,
+  "mods/world/views/notes.js": f152,
+  "mods/world/warehouse-model.js": f153,
+  "mods/world/warehouse.js": f154,
+  "mods/world/world.js": f155,
 };
