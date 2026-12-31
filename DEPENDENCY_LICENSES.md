@@ -14,16 +14,16 @@ Manifest author metadata is retained here when provided.
 - `@aws-sdk/credential-provider-http@3.972.74` — AWS SDK for JavaScript Team (https://aws.amazon.com/sdk-for-javascript/)
 - `@aws-sdk/credential-provider-login@3.972.79` — AWS SDK for JavaScript Team (https://aws.amazon.com/sdk-for-javascript/)
 - `@aws-sdk/nested-clients@3.997.46` — AWS SDK for JavaScript Team (https://aws.amazon.com/sdk-for-javascript/)
-- `@earendil-works/chord@1.10.0` — Earendil Works
-- `@earendil-works/pi-agent-core@1.10.0` — Mario Zechner
-- `@earendil-works/pi-ai@1.10.0` — Mario Zechner
-- `@earendil-works/pi-codemode@1.10.0` — Earendil Works
-- `@earendil-works/pi-coding-agent@1.10.0` — Mario Zechner
-- `@earendil-works/pi-durable@1.10.0` — Earendil Works
-- `@earendil-works/pi-mcp@1.10.0` — Earendil Works
-- `@earendil-works/pi-schema@1.10.0` — Earendil Works
-- `@earendil-works/pi-telemetry@1.10.0` — Mario Zechner
-- `@earendil-works/pi-tui@1.10.0` — Mario Zechner
+- `@earendil-works/chord@1.12.0` — Earendil Works
+- `@earendil-works/pi-agent-core@1.12.0` — Mario Zechner
+- `@earendil-works/pi-ai@1.12.0` — Mario Zechner
+- `@earendil-works/pi-codemode@1.12.0` — Earendil Works
+- `@earendil-works/pi-coding-agent@1.12.0` — Mario Zechner
+- `@earendil-works/pi-durable@1.12.0` — Earendil Works
+- `@earendil-works/pi-mcp@1.12.0` — Earendil Works
+- `@earendil-works/pi-schema@1.12.0` — Earendil Works
+- `@earendil-works/pi-telemetry@1.12.0` — Mario Zechner
+- `@earendil-works/pi-tui@1.12.0` — Mario Zechner
 - `@lobehub/icons-static-svg@1.107.0` — LobeHub <i@lobehub.com>
 - `bun-types@1.5.0`
 - `data-uri-to-buffer@4.0.1` — Nathan Rajlich <nathan@tootallnate.net> (http://n8.io/)
@@ -235,7 +235,6 @@ Sources:
 - `@isaacs/fs-minipass@4.0.1` — `LICENSE`
 - `isexe@2.0.0` — `LICENSE`
 - `mute-stream@3.0.0` — `LICENSE`
-- `semver@7.8.5` — `LICENSE`
 - `semver@7.8.6` — `LICENSE`
 - `which@2.0.2` — `LICENSE`
 
@@ -498,106 +497,6 @@ Sources:
     OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
     PERFORMANCE OF THIS SOFTWARE.
 
-### 0eb004541463faa2
-
-Sources:
-
-- `@fontsource/jetbrains-mono@5.3.1` — `LICENSE`
-
-    Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) JetBrainsMono-Italic[wght].ttf: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
-
-    This Font Software is licensed under the SIL Open Font License, Version 1.1.
-    This license is copied below, and is also available with a FAQ at:
-    http://scripts.sil.org/OFL
-
-
-    -----------------------------------------------------------
-    SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
-    -----------------------------------------------------------
-
-    PREAMBLE
-    The goals of the Open Font License (OFL) are to stimulate worldwide
-    development of collaborative font projects, to support the font creation
-    efforts of academic and linguistic communities, and to provide a free and
-    open framework in which fonts may be shared and improved in partnership
-    with others.
-
-    The OFL allows the licensed fonts to be used, studied, modified and
-    redistributed freely as long as they are not sold by themselves. The
-    fonts, including any derivative works, can be bundled, embedded,
-    redistributed and/or sold with any software provided that any reserved
-    names are not used by derivative works. The fonts and derivatives,
-    however, cannot be released under any other type of license. The
-    requirement for fonts to remain under this license does not apply
-    to any document created using the fonts or their derivatives.
-
-    DEFINITIONS
-    "Font Software" refers to the set of files released by the Copyright
-    Holder(s) under this license and clearly marked as such. This may
-    include source files, build scripts and documentation.
-
-    "Reserved Font Name" refers to any names specified as such after the
-    copyright statement(s).
-
-    "Original Version" refers to the collection of Font Software components as
-    distributed by the Copyright Holder(s).
-
-    "Modified Version" refers to any derivative made by adding to, deleting,
-    or substituting -- in part or in whole -- any of the components of the
-    Original Version, by changing formats or by porting the Font Software to a
-    new environment.
-
-    "Author" refers to any designer, engineer, programmer, technical
-    writer or other person who contributed to the Font Software.
-
-    PERMISSION & CONDITIONS
-    Permission is hereby granted, free of charge, to any person obtaining
-    a copy of the Font Software, to use, study, copy, merge, embed, modify,
-    redistribute, and sell modified and unmodified copies of the Font
-    Software, subject to the following conditions:
-
-    1) Neither the Font Software nor any of its individual components,
-    in Original or Modified Versions, may be sold by itself.
-
-    2) Original or Modified Versions of the Font Software may be bundled,
-    redistributed and/or sold with any software, provided that each copy
-    contains the above copyright notice and this license. These can be
-    included either as stand-alone text files, human-readable headers or
-    in the appropriate machine-readable metadata fields within text or
-    binary files as long as those fields can be easily viewed by the user.
-
-    3) No Modified Version of the Font Software may use the Reserved Font
-    Name(s) unless explicit written permission is granted by the corresponding
-    Copyright Holder. This restriction only applies to the primary font name as
-    presented to the users.
-
-    4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
-    Software shall not be used to promote, endorse or advertise any
-    Modified Version, except to acknowledge the contribution(s) of the
-    Copyright Holder(s) and the Author(s) or with their explicit written
-    permission.
-
-    5) The Font Software, modified or unmodified, in part or in whole,
-    must be distributed entirely under this license, and must not be
-    distributed under any other license. The requirement for fonts to
-    remain under this license does not apply to any document created
-    using the Font Software.
-
-    TERMINATION
-    This license becomes null and void if any of the above conditions are
-    not met.
-
-    DISCLAIMER
-    THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
-    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
-    OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
-    COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
-    INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
-    DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-    FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
-    OTHER DEALINGS IN THE FONT SOFTWARE.
-
 ### 136fee1129ea96ce
 
 Sources:
@@ -667,7 +566,7 @@ Sources:
 
 Sources:
 
-- `vite@8.4.5` — `LICENSE.md`
+- `vite@8.4.6` — `LICENSE.md`
 
     # Vite core license
     Vite is released under the MIT license:
@@ -3585,6 +3484,106 @@ Sources:
        See the License for the specific language governing permissions and
        limitations under the License.
 
+### 1dc9c4e557f35270
+
+Sources:
+
+- `@fontsource/pixelify-sans@6.0.0` — `LICENSE`
+
+    Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
+
+    This Font Software is licensed under the SIL Open Font License, Version 1.1.
+    This license is copied below, and is also available with a FAQ at:
+    https://scripts.sil.org/OFL
+
+
+    -----------------------------------------------------------
+    SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+    -----------------------------------------------------------
+
+    PREAMBLE
+    The goals of the Open Font License (OFL) are to stimulate worldwide
+    development of collaborative font projects, to support the font creation
+    efforts of academic and linguistic communities, and to provide a free and
+    open framework in which fonts may be shared and improved in partnership
+    with others.
+
+    The OFL allows the licensed fonts to be used, studied, modified and
+    redistributed freely as long as they are not sold by themselves. The
+    fonts, including any derivative works, can be bundled, embedded,
+    redistributed and/or sold with any software provided that any reserved
+    names are not used by derivative works. The fonts and derivatives,
+    however, cannot be released under any other type of license. The
+    requirement for fonts to remain under this license does not apply
+    to any document created using the fonts or their derivatives.
+
+    DEFINITIONS
+    "Font Software" refers to the set of files released by the Copyright
+    Holder(s) under this license and clearly marked as such. This may
+    include source files, build scripts and documentation.
+
+    "Reserved Font Name" refers to any names specified as such after the
+    copyright statement(s).
+
+    "Original Version" refers to the collection of Font Software components as
+    distributed by the Copyright Holder(s).
+
+    "Modified Version" refers to any derivative made by adding to, deleting,
+    or substituting -- in part or in whole -- any of the components of the
+    Original Version, by changing formats or by porting the Font Software to a
+    new environment.
+
+    "Author" refers to any designer, engineer, programmer, technical
+    writer or other person who contributed to the Font Software.
+
+    PERMISSION & CONDITIONS
+    Permission is hereby granted, free of charge, to any person obtaining
+    a copy of the Font Software, to use, study, copy, merge, embed, modify,
+    redistribute, and sell modified and unmodified copies of the Font
+    Software, subject to the following conditions:
+
+    1) Neither the Font Software nor any of its individual components,
+    in Original or Modified Versions, may be sold by itself.
+
+    2) Original or Modified Versions of the Font Software may be bundled,
+    redistributed and/or sold with any software, provided that each copy
+    contains the above copyright notice and this license. These can be
+    included either as stand-alone text files, human-readable headers or
+    in the appropriate machine-readable metadata fields within text or
+    binary files as long as those fields can be easily viewed by the user.
+
+    3) No Modified Version of the Font Software may use the Reserved Font
+    Name(s) unless explicit written permission is granted by the corresponding
+    Copyright Holder. This restriction only applies to the primary font name as
+    presented to the users.
+
+    4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+    Software shall not be used to promote, endorse or advertise any
+    Modified Version, except to acknowledge the contribution(s) of the
+    Copyright Holder(s) and the Author(s) or with their explicit written
+    permission.
+
+    5) The Font Software, modified or unmodified, in part or in whole,
+    must be distributed entirely under this license, and must not be
+    distributed under any other license. The requirement for fonts to
+    remain under this license does not apply to any document created
+    using the Font Software.
+
+    TERMINATION
+    This license becomes null and void if any of the above conditions are
+    not met.
+
+    DISCLAIMER
+    THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+    OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+    COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+    INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+    DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+    OTHER DEALINGS IN THE FONT SOFTWARE.
+
 ### 1f7269cdcd8d4d30
 
 Sources:
@@ -3615,7 +3614,7 @@ Sources:
 
 Sources:
 
-- `@biomejs/biome@2.6.11` — `LICENSE-MIT`
+- `@biomejs/biome@2.6.12` — `LICENSE-MIT`
 
     MIT License
 
@@ -3774,7 +3773,7 @@ Sources:
 
 Sources:
 
-- `@biomejs/biome@2.6.11` — `LICENSE-APACHE`
+- `@biomejs/biome@2.6.12` — `LICENSE-APACHE`
 
                                   Apache License
                             Version 2.0, January 2004
@@ -6162,10 +6161,10 @@ Sources:
 Sources:
 
 - `@oxc-project/types@0.162.0` — `LICENSE`
-- `@oxc-project/types@0.163.0` — `LICENSE`
+- `@oxc-project/types@0.164.0` — `LICENSE`
 - `oxc-parser@0.162.0` — `LICENSE`
 - `oxc-resolver@11.25.0` — `LICENSE`
-- `oxlint@1.98.0` — `LICENSE`
+- `oxlint@1.99.0` — `LICENSE`
 
     MIT License
 
@@ -7153,41 +7152,42 @@ Sources:
 Sources:
 
 - `@radix-ui/primitive@1.1.4` — `LICENSE`
-- `@radix-ui/react-arrow@1.1.21` — `LICENSE`
+- `@radix-ui/react-arrow@1.1.23` — `LICENSE`
 - `@radix-ui/react-compose-refs@1.1.3` — `LICENSE`
 - `@radix-ui/react-compose-refs@1.1.7` — `LICENSE`
 - `@radix-ui/react-context@1.1.4` — `LICENSE`
 - `@radix-ui/react-context@1.3.2` — `LICENSE`
 - `@radix-ui/react-dialog@1.1.17` — `LICENSE`
 - `@radix-ui/react-dismissable-layer@1.1.13` — `LICENSE`
-- `@radix-ui/react-dismissable-layer@1.2.5` — `LICENSE`
+- `@radix-ui/react-dismissable-layer@1.3.1` — `LICENSE`
 - `@radix-ui/react-focus-guards@1.1.4` — `LICENSE`
-- `@radix-ui/react-focus-guards@1.2.2` — `LICENSE`
+- `@radix-ui/react-focus-guards@1.2.4` — `LICENSE`
 - `@radix-ui/react-focus-scope@1.1.10` — `LICENSE`
-- `@radix-ui/react-focus-scope@1.3.5` — `LICENSE`
+- `@radix-ui/react-focus-scope@1.4.1` — `LICENSE`
 - `@radix-ui/react-id@1.1.2` — `LICENSE`
-- `@radix-ui/react-id@1.1.7` — `LICENSE`
-- `@radix-ui/react-popover@1.4.1` — `LICENSE`
-- `@radix-ui/react-popper@1.5.1` — `LICENSE`
+- `@radix-ui/react-id@1.1.9` — `LICENSE`
+- `@radix-ui/react-popover@1.5.1` — `LICENSE`
+- `@radix-ui/react-popper@1.5.3` — `LICENSE`
 - `@radix-ui/react-portal@1.1.12` — `LICENSE`
-- `@radix-ui/react-portal@1.3.1` — `LICENSE`
-- `@radix-ui/react-presence@1.1.15` — `LICENSE`
+- `@radix-ui/react-portal@1.3.3` — `LICENSE`
+- `@radix-ui/react-presence@1.1.17` — `LICENSE`
 - `@radix-ui/react-presence@1.1.6` — `LICENSE`
 - `@radix-ui/react-primitive@2.1.6` — `LICENSE`
-- `@radix-ui/react-primitive@2.2.4` — `LICENSE`
+- `@radix-ui/react-primitive@2.2.6` — `LICENSE`
 - `@radix-ui/react-slot@1.3.0` — `LICENSE`
-- `@radix-ui/react-slot@1.5.4` — `LICENSE`
+- `@radix-ui/react-slot@1.5.6` — `LICENSE`
 - `@radix-ui/react-use-callback-ref@1.1.2` — `LICENSE`
-- `@radix-ui/react-use-callback-ref@1.1.7` — `LICENSE`
+- `@radix-ui/react-use-callback-ref@1.1.9` — `LICENSE`
 - `@radix-ui/react-use-controllable-state@1.2.3` — `LICENSE`
-- `@radix-ui/react-use-controllable-state@1.3.4` — `LICENSE`
+- `@radix-ui/react-use-controllable-state@1.3.6` — `LICENSE`
 - `@radix-ui/react-use-effect-event@0.0.3` — `LICENSE`
-- `@radix-ui/react-use-effect-event@0.0.7` — `LICENSE`
+- `@radix-ui/react-use-effect-event@0.0.9` — `LICENSE`
 - `@radix-ui/react-use-escape-keydown@1.1.2` — `LICENSE`
 - `@radix-ui/react-use-layout-effect@1.1.2` — `LICENSE`
-- `@radix-ui/react-use-layout-effect@1.1.6` — `LICENSE`
-- `@radix-ui/react-use-size@1.1.8` — `LICENSE`
-- `@radix-ui/utils@0.0.6` — `LICENSE`
+- `@radix-ui/react-use-layout-effect@1.1.8` — `LICENSE`
+- `@radix-ui/react-use-size@1.1.10` — `LICENSE`
+- `@radix-ui/react-visually-hidden@1.2.19` — `LICENSE`
+- `@radix-ui/utils@0.0.8` — `LICENSE`
 
     MIT License
 
@@ -7482,7 +7482,7 @@ Sources:
 
 Sources:
 
-- `@fission-ai/openspec@2.4.1` — `LICENSE`
+- `@fission-ai/openspec@2.4.2` — `LICENSE`
 
     MIT License
 
@@ -7810,7 +7810,7 @@ Sources:
 
 Sources:
 
-- `get-tsconfig@4.14.7` — `LICENSE`
+- `get-tsconfig@4.14.8` — `LICENSE`
 - `resolve-pkg-maps@1.0.0` — `LICENSE`
 
     MIT License
@@ -7894,106 +7894,6 @@ Sources:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
-
-### 8fd14e360e81b3e5
-
-Sources:
-
-- `@fontsource/pixelify-sans@5.3.1` — `LICENSE`
-
-    Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
-
-    This Font Software is licensed under the SIL Open Font License, Version 1.1.
-    This license is copied below, and is also available with a FAQ at:
-    http://scripts.sil.org/OFL
-
-
-    -----------------------------------------------------------
-    SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
-    -----------------------------------------------------------
-
-    PREAMBLE
-    The goals of the Open Font License (OFL) are to stimulate worldwide
-    development of collaborative font projects, to support the font creation
-    efforts of academic and linguistic communities, and to provide a free and
-    open framework in which fonts may be shared and improved in partnership
-    with others.
-
-    The OFL allows the licensed fonts to be used, studied, modified and
-    redistributed freely as long as they are not sold by themselves. The
-    fonts, including any derivative works, can be bundled, embedded,
-    redistributed and/or sold with any software provided that any reserved
-    names are not used by derivative works. The fonts and derivatives,
-    however, cannot be released under any other type of license. The
-    requirement for fonts to remain under this license does not apply
-    to any document created using the fonts or their derivatives.
-
-    DEFINITIONS
-    "Font Software" refers to the set of files released by the Copyright
-    Holder(s) under this license and clearly marked as such. This may
-    include source files, build scripts and documentation.
-
-    "Reserved Font Name" refers to any names specified as such after the
-    copyright statement(s).
-
-    "Original Version" refers to the collection of Font Software components as
-    distributed by the Copyright Holder(s).
-
-    "Modified Version" refers to any derivative made by adding to, deleting,
-    or substituting -- in part or in whole -- any of the components of the
-    Original Version, by changing formats or by porting the Font Software to a
-    new environment.
-
-    "Author" refers to any designer, engineer, programmer, technical
-    writer or other person who contributed to the Font Software.
-
-    PERMISSION & CONDITIONS
-    Permission is hereby granted, free of charge, to any person obtaining
-    a copy of the Font Software, to use, study, copy, merge, embed, modify,
-    redistribute, and sell modified and unmodified copies of the Font
-    Software, subject to the following conditions:
-
-    1) Neither the Font Software nor any of its individual components,
-    in Original or Modified Versions, may be sold by itself.
-
-    2) Original or Modified Versions of the Font Software may be bundled,
-    redistributed and/or sold with any software, provided that each copy
-    contains the above copyright notice and this license. These can be
-    included either as stand-alone text files, human-readable headers or
-    in the appropriate machine-readable metadata fields within text or
-    binary files as long as those fields can be easily viewed by the user.
-
-    3) No Modified Version of the Font Software may use the Reserved Font
-    Name(s) unless explicit written permission is granted by the corresponding
-    Copyright Holder. This restriction only applies to the primary font name as
-    presented to the users.
-
-    4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
-    Software shall not be used to promote, endorse or advertise any
-    Modified Version, except to acknowledge the contribution(s) of the
-    Copyright Holder(s) and the Author(s) or with their explicit written
-    permission.
-
-    5) The Font Software, modified or unmodified, in part or in whole,
-    must be distributed entirely under this license, and must not be
-    distributed under any other license. The requirement for fonts to
-    remain under this license does not apply to any document created
-    using the Font Software.
-
-    TERMINATION
-    This license becomes null and void if any of the above conditions are
-    not met.
-
-    DISCLAIMER
-    THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
-    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
-    OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
-    COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
-    INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
-    DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-    FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
-    OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ### 9219a3ebed1d1e1b
 
@@ -8298,7 +8198,7 @@ Sources:
 
 Sources:
 
-- `rolldown@1.5.1` — `LICENSE`
+- `rolldown@1.6.0` — `LICENSE`
 
     MIT License
 
@@ -9138,7 +9038,7 @@ Sources:
 
 Sources:
 
-- `diff2html@3.8.17` — `LICENSE.md`
+- `diff2html@3.8.32` — `LICENSE.md`
 
     Copyright 2014-2016 Rodrigo Fernandes https://rtfpessoa.github.io/
 
@@ -9225,7 +9125,7 @@ Sources:
 - `@codemirror/search@6.7.3` — `LICENSE`
 - `@codemirror/state@6.7.6` — `LICENSE`
 - `@codemirror/streamparser@6.0.0` — `LICENSE`
-- `@codemirror/view@6.44.4` — `LICENSE`
+- `@codemirror/view@6.44.5` — `LICENSE`
 - `codemirror@6.0.2` — `LICENSE`
 
     MIT License
@@ -9349,8 +9249,8 @@ Sources:
 
 Sources:
 
-- `formatly@0.12.3` — `LICENSE.md`
-- `parse-standard-args@0.3.0` — `LICENSE.md`
+- `formatly@0.14.1` — `LICENSE.md`
+- `parse-standard-args@0.6.0` — `LICENSE.md`
 
     # MIT License
 
@@ -10399,7 +10299,7 @@ Sources:
 Sources:
 
 - `globster@1.0.2` — `LICENSE`
-- `knip@6.57.0` — `LICENSE`
+- `knip@6.59.0` — `LICENSE`
 
     ISC License (ISC)
 
@@ -10704,7 +10604,7 @@ Sources:
 Sources:
 
 - `marked@18.0.11` — `LICENSE`
-- `marked@18.4.2` — `LICENSE`
+- `marked@18.4.4` — `LICENSE`
 
     # License information
 
@@ -10778,6 +10678,106 @@ Sources:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
+
+### dfbd64f8a465680b
+
+Sources:
+
+- `@fontsource/jetbrains-mono@6.0.1` — `LICENSE`
+
+    Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+    This Font Software is licensed under the SIL Open Font License, Version 1.1.
+
+    This license is copied below, and is also available with a FAQ at: https://scripts.sil.org/OFL
+
+
+    -----------------------------------------------------------
+    SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+    -----------------------------------------------------------
+
+    PREAMBLE
+    The goals of the Open Font License (OFL) are to stimulate worldwide
+    development of collaborative font projects, to support the font creation
+    efforts of academic and linguistic communities, and to provide a free and
+    open framework in which fonts may be shared and improved in partnership
+    with others.
+
+    The OFL allows the licensed fonts to be used, studied, modified and
+    redistributed freely as long as they are not sold by themselves. The
+    fonts, including any derivative works, can be bundled, embedded,
+    redistributed and/or sold with any software provided that any reserved
+    names are not used by derivative works. The fonts and derivatives,
+    however, cannot be released under any other type of license. The
+    requirement for fonts to remain under this license does not apply
+    to any document created using the fonts or their derivatives.
+
+    DEFINITIONS
+    "Font Software" refers to the set of files released by the Copyright
+    Holder(s) under this license and clearly marked as such. This may
+    include source files, build scripts and documentation.
+
+    "Reserved Font Name" refers to any names specified as such after the
+    copyright statement(s).
+
+    "Original Version" refers to the collection of Font Software components as
+    distributed by the Copyright Holder(s).
+
+    "Modified Version" refers to any derivative made by adding to, deleting,
+    or substituting -- in part or in whole -- any of the components of the
+    Original Version, by changing formats or by porting the Font Software to a
+    new environment.
+
+    "Author" refers to any designer, engineer, programmer, technical
+    writer or other person who contributed to the Font Software.
+
+    PERMISSION & CONDITIONS
+    Permission is hereby granted, free of charge, to any person obtaining
+    a copy of the Font Software, to use, study, copy, merge, embed, modify,
+    redistribute, and sell modified and unmodified copies of the Font
+    Software, subject to the following conditions:
+
+    1) Neither the Font Software nor any of its individual components,
+    in Original or Modified Versions, may be sold by itself.
+
+    2) Original or Modified Versions of the Font Software may be bundled,
+    redistributed and/or sold with any software, provided that each copy
+    contains the above copyright notice and this license. These can be
+    included either as stand-alone text files, human-readable headers or
+    in the appropriate machine-readable metadata fields within text or
+    binary files as long as those fields can be easily viewed by the user.
+
+    3) No Modified Version of the Font Software may use the Reserved Font
+    Name(s) unless explicit written permission is granted by the corresponding
+    Copyright Holder. This restriction only applies to the primary font name as
+    presented to the users.
+
+    4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+    Software shall not be used to promote, endorse or advertise any
+    Modified Version, except to acknowledge the contribution(s) of the
+    Copyright Holder(s) and the Author(s) or with their explicit written
+    permission.
+
+    5) The Font Software, modified or unmodified, in part or in whole,
+    must be distributed entirely under this license, and must not be
+    distributed under any other license. The requirement for fonts to
+    remain under this license does not apply to any document created
+    using the Font Software.
+
+    TERMINATION
+    This license becomes null and void if any of the above conditions are
+    not met.
+
+    DISCLAIMER
+    THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+    OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+    COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+    INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+    DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+    OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ### dff1a84cb7036527
 
@@ -11195,7 +11195,7 @@ Sources:
 Sources:
 
 - `typebox@1.3.27` — `license`
-- `typebox@1.4.10` — `license`
+- `typebox@1.4.13` — `license`
 
     TypeBox
 
@@ -11927,7 +11927,7 @@ Sources:
 
 Sources:
 
-- `lucide-react@1.94.0` — `LICENSE`
+- `lucide-react@1.96.0` — `LICENSE`
 
     ISC License
 
@@ -12218,7 +12218,7 @@ Sources:
 
 Sources:
 
-- `@vitejs/plugin-react@6.3.1` — `LICENSE`
+- `@vitejs/plugin-react@6.4.0` — `LICENSE`
 
     MIT License
 
@@ -12324,7 +12324,7 @@ Sources:
 
 Sources:
 
-- `skills@1.9.1` — `LICENSE`
+- `skills@1.10.1` — `LICENSE`
 
     MIT License
 
