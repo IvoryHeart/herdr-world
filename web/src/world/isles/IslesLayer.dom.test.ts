@@ -21,6 +21,10 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         env: { ...process.env, ISLES_LAYER_DOM: "1" },
         stdout: "pipe",
         stderr: "pipe",
+        // Stopped before this test's own limit, a stall says below how far
+        // it came.
+        timeout: 20_000,
+        killSignal: "SIGKILL",
       },
     );
     const [out, err, code] = await Promise.all([
