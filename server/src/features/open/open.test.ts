@@ -362,10 +362,10 @@ test("an agent on the Herdr TUI names the program that shows its terminal", asyn
 
 const view = { kind: "view", view: "desk", label: "Desk" } as const;
 type Delivered = { target: unknown; all: boolean }[];
-function handler(actor: CliActor, pages = 2) {
+function handler(actor: CliActor, pages = 2, use: OpenSources = sources) {
   const delivered: Delivered = [];
   const service = {
-    sources,
+    sources: use,
     link: (target: unknown) =>
       worldOpenLink("http://localhost:8080", target as typeof view),
     networkLinks: (target: unknown) => [
@@ -515,4 +515,133 @@ test("open shows the element in the page that saw the owner last, or in every pa
   expect(service.link(view)).toStartWith(
     `http://127.0.0.1:9100/${WORLD_LINK_HASH}`,
   );
+});
+
+const docHost = (id: string, label: string) => ({
+  ...connection(id, {
+    workspaces: [
+      { workspace_id: "w1", name: "Harbour", cwd: "/example/harbour" },
+      { workspace_id: "w2", name: "Home", cwd: "/home/example" },
+    ],
+    panes: [
+      {
+        pane_id: "p1",
+        workspace_id: "w2",
+        agent: "claude",
+        name: "Rowan",
+        cwd: "/srv/example/scratch",
+      },
+      { pane_id: "p2", workspace_id: "w2", name: "Shell", cwd: "/" },
+    ],
+  }),
+  label,
+});
+const docSources: OpenSources = {
+  ...sources,
+  snapshot: async () =>
+    ({
+      revision: 1,
+      observed_at: 0,
+      connections: [docHost("alpha", "Alpha"), docHost("beta", "Beta")],
+    }) as unknown as WorldSnapshotResult,
+};
+const openDoc = (params: Record<string, unknown>, actor: CliActor = onAlpha) =>
+  resolveOpen(openRequest({ kind: "doc", ...params }), actor, docSources);
+
+test("a document resolves in a room's folder or an agent's working folder on the caller's host", async () => {
+  expect(await openDoc({ id: "/example/harbour/docs/./plan.md" })).toEqual({
+    kind: "doc",
+    connection_id: "alpha",
+    generation: 3,
+    workspace_id: "w1",
+    path: "/example/harbour/docs/plan.md",
+    label: "plan.md",
+  });
+  // An agent's working folder is read through that agent's room.
+  expect(
+    await openDoc({ id: "/srv/example/scratch/report.html" }),
+  ).toMatchObject({
+    workspace_id: "w2",
+    path: "/srv/example/scratch/report.html",
+  });
+  // The caller's own room is preferred when its folder also holds it.
+  expect(
+    await openDoc(
+      { id: "/example/harbour/a.md" },
+      { ...onAlpha, workspace_id: "w1" },
+    ),
+  ).toMatchObject({ workspace_id: "w1" });
+  // Without a host of its own, a caller must name one where both hold it.
+  const both = await failure(openDoc({ id: "/example/harbour/a.md" }, someone));
+  expect(both.code).toBe("refused");
+  expect(both.message).toContain("add --connection");
+  expect(
+    await openDoc(
+      { id: "/example/harbour/a.md", connection_id: "beta" },
+      someone,
+    ),
+  ).toMatchObject({ connection_id: "beta" });
+});
+
+test("a document outside every folder World shows is refused, and a home or root folder never counts", async () => {
+  for (const id of [
+    "/etc/passwd",
+    "/home/example/.ssh/id_example",
+    "/example/harbour/../secrets.txt",
+    "/example/harbour-other/a.md",
+    "/example/harbour",
+  ]) {
+    const refused = await failure(openDoc({ id }));
+    expect(refused.code).toBe("refused");
+    expect(refused.message).toContain("never a whole disk or home folder");
+    expect(refused.message).toContain("on Alpha");
+  }
+  expect((await failure(openDoc({ id: "notes/plan.md" }))).code).toBe("usage");
+});
+
+test("open doc takes a relative path from the caller's folder and keeps spaces", () => {
+  expect(
+    parseWorldArgs("open", ["doc", "notes/../notes and plans.md"]).params,
+  ).toMatchObject({
+    kind: "doc",
+    id: `${process.cwd()}/notes and plans.md`,
+  });
+  expect(
+    parseWorldArgs("open", ["doc", "/example/harbour/a.md", "--print"]),
+  ).toMatchObject({
+    params: { kind: "doc", id: "/example/harbour/a.md", print: true },
+    plain: true,
+  });
+});
+
+test("a verified agent opens a document; an unverified caller gets only its link", async () => {
+  const target = {
+    kind: "doc",
+    connection_id: "alpha",
+    generation: 3,
+    workspace_id: "w1",
+    path: "/example/harbour/plan.md",
+    label: "plan.md",
+  } as const;
+  expect(isWorldOpenTarget(target)).toBe(true);
+  expect(isWorldOpenTarget({ ...target, path: "/example/harbour/../x" })).toBe(
+    false,
+  );
+  expect(isWorldOpenTarget({ ...target, path: "plan.md" })).toBe(false);
+  const verified = handler(onAlpha, 2, docSources);
+  expect(await verified.run({ kind: "doc", id: target.path })).toMatchObject({
+    target,
+    opened: 1,
+  });
+  expect(verified.delivered).toEqual([{ target, all: false }]);
+  const unverified = handler(
+    { label: "terminal", verified: false, connection_id: "alpha" },
+    2,
+    docSources,
+  );
+  expect(await unverified.run({ kind: "doc", id: target.path })).toMatchObject({
+    opened: 0,
+    print_only: "unverified caller",
+  });
+  expect(unverified.delivered).toEqual([]);
 });

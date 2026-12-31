@@ -27,7 +27,7 @@
 - One search: `web/src/world/worldFinder.ts`, `web/src/world/WorldViewToolbar.tsx`, `web/src/world/viewSearchShortcut.ts`, `web/src/commandBoxKey.ts`, `web/src/world/town/useTownSearch.ts`, `web/src/world/board/useBoardSearch.ts`
 - Find any agent: `web/src/world/worldCommandBox.tsx`, `web/src/components/CommandCombobox.tsx`, `web/src/components/CommandActionItem.tsx`, `shared/harnessLabels.ts`
 - herdr-core terminal in Spaces and its strip (#1390): `web/src/world/SpacesCoreTerminal.tsx`, `web/src/world/SpacesCoreStrip.tsx`, `web/src/world/spacesCore.ts`, `web/src/world/useSpacesCore.ts`, `web/src/world/spacesCoreTerminal.css`, `spacesSurface.tabs` in `web/src/appShellLayout.tsx`, `selectTab` in `web/src/appShellState.ts` (prop type in `web/src/appProps.ts`), `selectOnly` in `web/src/components/WorkspaceTree.tsx`
-- `herdr-world open` (#1383): `shared/worldOpen.ts` (kinds, link), `shared/placeSettings.ts` (the Settings page of each place), `server/src/features/open/` (resolve, CLI, delivery), last sighting in `server/src/features/presence/register.ts`, `web/src/world/worldOpen.ts` through `openFound` in `WorldFoundationApp.tsx`, links via `listenForTaskNotificationActivation` in `web/src/taskNotifications.ts`, `entryId` in `web/src/world/town/TownLibraryHall.tsx`
+- `web/src/world/document/`: the document window of `herdr-world open doc` (#1975), with `shared/worldDocument.ts` (which folders a document may come from, checked on the service and in the page), `doc` in `server/src/features/open/resolve.ts` and `placeWorldDocument` in `web/src/world/worldOpen.ts`; the window `DocumentWindow.tsx` (mounted in `WorldControlPlane.tsx`; opened by `documentEvents.ts`), `DocumentBody.tsx` (`WorldPanel` and the Files preview), `documentFollow.ts` (re-reads through the connection's `file.read`), `documentWindow.css`. The rest of `herdr-world open` (#1383): `shared/worldOpen.ts` (kinds, link), `shared/placeSettings.ts` (the Settings page of each place), `server/src/features/open/` (resolve, CLI, delivery), last sighting in `server/src/features/presence/register.ts`, `web/src/world/worldOpen.ts` through `openFound` in `WorldFoundationApp.tsx`, links via `listenForTaskNotificationActivation` in `web/src/taskNotifications.ts`, `entryId` in `web/src/world/town/TownLibraryHall.tsx`
 - `web/src/layerStack.ts`
 - Runtime groups and the navigator: `web/src/world/runtimeGrouping.ts`, `web/src/world/runtimeGrouping.settings.tsx`, `web/src/world/useHostGroups.ts`, `web/src/world/navigatorGroups.ts`, `web/src/world/WorldNavigator.tsx`
 - Spaces rows read World's published names (#1525): `usePublishedPaneName` and `AgentRow` in `web/src/components/WorkspaceAgentRows.tsx` (agent and terminal titles, context-menu header), `nestedAgentPaneIds` in `web/src/components/WorkspaceRows.tsx`, the tab chips' desk name in `web/src/workspaceTabChips.ts` and server-session tab labels in `web/src/useAllServerAgentSessions.ts`
@@ -42,7 +42,7 @@
 - `web/src/world/visualRouteActions.test.ts`
 - `web/src/world/worldSearch.test.ts`
 - One search: `web/src/world/worldFinder.test.ts`, `web/src/world/viewSearchShortcut.dom.test.ts`, `web/src/world/worldSearchMatches.test.ts`, `web/src/world/HostsFilter.browser.tsx` (delayed workspace arrivals publish through World for pending/timeout Inspector admission), `web/src/world/WorldTerminalHandoff.browser.tsx`
-- Find: `web/src/world/spacesCore.test.ts`, `web/src/world/useSpacesCore.dom.test.ts`, `web/src/world/WorldNavigatorWorktree.browser.tsx` (core host rows), `web/src/world/worldCommandBox.test.tsx`, `web/src/commandBoxKey.dom.test.ts`, `web/src/foundTerminalReveal.dom.test.ts`; open: `server/src/features/open/open.test.ts`, `web/src/world/worldOpen.test.ts`
+- Find: `web/src/world/spacesCore.test.ts`, `web/src/world/useSpacesCore.dom.test.ts`, `web/src/world/WorldNavigatorWorktree.browser.tsx` (core host rows), `web/src/world/worldCommandBox.test.tsx`, `web/src/commandBoxKey.dom.test.ts`, `web/src/foundTerminalReveal.dom.test.ts`; open: `server/src/features/open/open.test.ts`, `web/src/world/worldOpen.test.ts`, `shared/worldDocument.test.ts`, `web/src/world/document/documentFollow.test.ts`
 - `web/src/systemBack.browser.tsx`
 - `web/src/world/SharedViewCreation.browser.tsx` waits for the selected view's rendered effects, canonical URL and owned Back traversal before starting creation; creation must then preserve that route.
 - `web/src/world/runtimeGrouping.test.ts`
@@ -56,7 +56,7 @@
 - The Hosts filter is not the operational connection selector.
 - Actions capture the explicit entity; hidden Spaces focus must never supply a target.
 - Retired Office/Graph/Tree routes redirect without creating a Back loop.
-- `herdr-world open` is shell navigation's only CLI and opens only through `openFound`, search's path; connection CLI ownership is in runtime-federation.
+- `herdr-world open` is shell navigation's only CLI and opens only through `openFound`, search's path, except a document, which search does not list and which opens in its own window; connection CLI ownership is in runtime-federation.
 
 ## Usage reference
 
@@ -84,7 +84,8 @@
     Chat, or the terminal when its harness has no Chat), a room
     (`workspace:<ID>` or its name), a question (its ask ID), a Library entry
     (a memory entry ID or path, or an artefact ID), a view, and the Settings
-    page of a place of the town (`settings observatory`; `shared/placeSettings.ts`).
+    page of a place of the town (`settings observatory`; `shared/placeSettings.ts`),
+    and a document (`doc <path>`, below).
   - **Where it opens:** the World page that saw the owner last; with `--all`,
     every open page. It lands where choosing the element in search lands.
     Any target other than a Settings page first closes an open Settings
@@ -106,6 +107,20 @@
   - **Waiting:** a link opened as World starts waits for its host's first
     snapshot; a Library entry also waits for that host's first shelf read
     (`libraryDecided` in `web/src/world/memory/memoryTargets.ts`).
+  - **A document** (`open doc <path>`, #1975): a relative path is taken from
+    the caller's folder. World shows it only from inside a room's folder or
+    an agent's working folder on that host, never from a disk's root or a
+    home folder; anything else exits 3, and a page refuses a hand-made link
+    to it. The check is on the path's words, so a symbolic link inside an
+    allowed folder is followed. The caller's own host is searched first
+    (`--connection` names another). The page opens it in a window beside
+    Town, Board or Desk (over Town from Spaces; full screen on a phone, Back
+    closes it), one document at a time. The Files preview renders it:
+    Markdown with its pictures, HTML when it is inside the room's checkout,
+    images, PDF, other text as it is. The window reads it through the host's
+    connection, again every 3 seconds while the page is shown, and shows a new
+    version when the file changes; a missing file shows its error until it
+    returns. World never writes it.
 
 ## Workspace, Tab, and Pane Navigation
 

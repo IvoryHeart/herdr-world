@@ -12,6 +12,7 @@ import {
   type WorldOpenTarget,
 } from "../../../shared/worldOpen";
 import { PLACE_SETTINGS } from "../../../shared/placeSettings";
+import { DOCUMENT_REFUSED, documentPlace } from "../../../shared/worldDocument";
 import type { MemoryLibraryRequest } from "./memory/memoryEvents";
 import { worldIntentViews } from "./worldInspectorSelection";
 import type { WorldObject, WorldObjectNode } from "./worldObject";
@@ -45,8 +46,49 @@ export type WorldOpenDeps = {
   libraryReady(request: MemoryLibraryRequest): boolean;
   /** Calls back whenever what the Library knows may have changed. */
   onLibraryChange(listener: () => void): () => void;
+  /** Open a document's window (#1975), already checked against World. */
+  openDocument(target: WorldDocumentTarget): void;
   notify(kind: "info" | "error", message: string, detail: string): void;
 };
+
+export type WorldDocumentTarget = Extract<WorldOpenTarget, { kind: "doc" }>;
+
+/**
+ * A document target checked against this page's World: its host's current
+ * generation and a room there whose folder, or an agent's working folder,
+ * holds it (shared/worldDocument.ts). A link made by hand, or for a folder
+ * no room or agent works in any more, is refused here as on the service.
+ * @internal Exported for its unit tests.
+ */
+export function placeWorldDocument(
+  target: WorldDocumentTarget,
+  world: Pick<WorldObject, "leaves" | "spaces">,
+): WorldDocumentTarget | string {
+  const host = <T extends { connectionId: string; stale: boolean }>(
+    nodes: readonly T[],
+  ) =>
+    nodes.filter(
+      (node) => node.connectionId === target.connection_id && !node.stale,
+    );
+  const spaces = host(world.spaces);
+  const leaves = host(world.leaves);
+  const generation = (spaces[0] ?? leaves[0])?.generation;
+  if (generation === undefined)
+    return "Its host is offline or no longer in World.";
+  const place = documentPlace(
+    target.path,
+    spaces.map((space) => space.workspace),
+    leaves.map((leaf) => leaf.pane),
+    target.workspace_id,
+  );
+  if (!place) return `${DOCUMENT_REFUSED}.`;
+  return {
+    ...target,
+    generation,
+    workspace_id: place.workspace_id,
+    path: place.path,
+  };
+}
 
 const WINDOW_VIEW: Record<WorldOpenShow, InspectorView> = {
   chat: "history",
@@ -101,6 +143,14 @@ export async function openWorldTarget(
         );
       deps.openQuestion(target.ask_id);
       return true;
+    case "doc": {
+      const placed = placeWorldDocument(target, deps.world);
+      if (typeof placed === "string") return cannot(placed);
+      // Spaces has no windows beside it; the document opens over Town.
+      if (deps.view === "spaces") deps.setView("town");
+      deps.openDocument(placed);
+      return true;
+    }
     case "library":
       return (
         deps.openLibrary(libraryRequestOf(target)) ||

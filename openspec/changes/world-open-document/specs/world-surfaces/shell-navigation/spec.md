@@ -1,0 +1,35 @@
+## ADDED Requirements
+
+### Requirement: Agents open a document for the owner
+
+`herdr-world open doc <path>` SHALL open a document in the World page that saw the owner last, or with `--all` in every open page, and print its link, like every `open` kind; `--print` SHALL print only the link, and an unverified caller SHALL get the link only. A relative path SHALL be taken from the caller's folder. World SHALL never change the file.
+
+#### Scenario: An agent opens the report it wrote
+
+- **WHEN** a verified agent whose working folder is a room's project folder runs `herdr-world open doc docs/report.md`
+- **THEN** the page that saw the owner last opens a window beside its view showing the report rendered, with its pictures
+- **AND** the command prints the link and exits 0
+
+### Requirement: Open shows only documents from folders World shows
+
+World SHALL show a document only from inside a room's folder or an agent's working folder on that host, as the World snapshot publishes them, and never from a disk's root or a home folder. The service SHALL refuse any other path with a message naming the allowed folders (exit 3), and a page SHALL refuse a link to one.
+
+#### Scenario: A file outside World's folders is refused
+
+- **WHEN** an agent runs `herdr-world open doc /etc/hosts`, and no room's folder or agent's working folder holds it
+- **THEN** the command exits 3 with a message naming the folders World shows, and no page changes
+- **AND** a hand-made link to that path opens nothing and says why
+
+### Requirement: A document opens in a window that follows the file
+
+The page SHALL show the document in a window beside Town, Board or Desk, full screen on a phone. It SHALL render Markdown with its pictures, HTML, images and PDF, and other text as it is, and SHALL show the new version when the file changes while the window is open.
+
+#### Scenario: The document follows the file
+
+- **WHEN** the document window is open and the agent writes a new version of the file
+- **THEN** the window shows the new version within a few seconds, without the owner reloading it
+
+#### Scenario: A phone shows it full screen
+
+- **WHEN** the owner opens the printed link on a phone
+- **THEN** the document opens full screen, and Back closes it

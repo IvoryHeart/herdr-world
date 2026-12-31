@@ -8,7 +8,9 @@ import { townScaleConnections } from "./town/townScaleScene";
 import { worldIntentViews } from "./worldInspectorSelection";
 import {
   openWorldTarget,
+  placeWorldDocument,
   worldOpenReady,
+  type WorldDocumentTarget,
   type WorldOpenDeps,
 } from "./worldOpen";
 import { WORLD_VIEWS, type WorldView } from "./worldViewRouting";
@@ -43,6 +45,7 @@ function page(view: WorldView = "town", library = true) {
     },
     libraryReady: () => true,
     onLibraryChange: () => () => {},
+    openDocument: (target) => calls.push(`doc ${JSON.stringify(target)}`),
     notify: (kind, message) => calls.push(`${kind}: ${message}`),
   };
   return { calls, closed, deps };
@@ -271,4 +274,68 @@ test("a Library entry waits until the Library knows its host", () => {
     { connectionId: "alpha", wing: "artefacts", artefactId: "made-1" },
     { connectionId: "alpha", wing: "artefacts", artefactId: "made-1" },
   ]);
+});
+
+const docTarget = (
+  path: string,
+  extra: Partial<WorldDocumentTarget> = {},
+): WorldDocumentTarget => ({
+  kind: "doc",
+  connection_id: room.connectionId,
+  generation: room.generation,
+  workspace_id: room.nativeId,
+  path,
+  label: path.split("/").pop()!,
+  ...extra,
+});
+const roomFolder = String((room.workspace as { cwd?: unknown }).cwd);
+
+test("a document in a room's folder opens in its window, over Town from Spaces", async () => {
+  const target = docTarget(`${roomFolder}/notes/plan.md`);
+  const town = page("town");
+  expect(await openWorldTarget(target, town.deps)).toBe(true);
+  expect(town.calls).toEqual([`doc ${JSON.stringify(target)}`]);
+  expect(town.closed).toEqual(["settings closed"]);
+  const spaces = page("spaces");
+  expect(await openWorldTarget(target, spaces.deps)).toBe(true);
+  expect(spaces.calls).toEqual(["view town", `doc ${JSON.stringify(target)}`]);
+  expect(worldOpenReady(target, town.deps)).toBe(true);
+  expect(
+    worldOpenReady(target, {
+      world: { leaves: [], spaces: [] },
+      libraryReady: () => true,
+    }),
+  ).toBe(false);
+});
+
+test("a hand-made document link outside World's folders is refused in the page", async () => {
+  for (const path of [
+    "/etc/passwd",
+    `${roomFolder}-other/secret.md`,
+    `${roomFolder}/../../etc/passwd`,
+  ]) {
+    const { calls, deps } = page();
+    expect(await openWorldTarget(docTarget(path), deps)).toBe(false);
+    expect(calls).toEqual([`error: Can't open ${path.split("/").pop()}`]);
+  }
+});
+
+test("a document link follows its host's current generation and room", () => {
+  const target = docTarget(`${roomFolder}/./a/../plan.md`, {
+    generation: room.generation + 7,
+    workspace_id: "gone-room",
+  });
+  const placed = placeWorldDocument(target, world);
+  expect(placed).toEqual({
+    ...target,
+    generation: room.generation,
+    workspace_id: room.nativeId,
+    path: `${roomFolder}/plan.md`,
+  });
+  expect(
+    placeWorldDocument(docTarget(`${roomFolder}/plan.md`), {
+      spaces: world.spaces.map((space) => ({ ...space, stale: true })),
+      leaves: world.leaves.map((leaf) => ({ ...leaf, stale: true })),
+    }),
+  ).toBe("Its host is offline or no longer in World.");
 });

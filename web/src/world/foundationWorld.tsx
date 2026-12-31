@@ -8,6 +8,7 @@
 import { closeSettings, openSettings } from "../settings/host";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { store, useStoreSelector } from "../store";
+import { requestWorldDocument } from "./document/documentEvents";
 import { libraryAvailable, libraryDecided } from "./memory/memoryTargets";
 import type { MemoryLibraryRequest } from "./memory/memoryEvents";
 import {
@@ -96,7 +97,12 @@ export function FoundationStartupRelease({
 export function FoundationWorldOpen(
   props: Omit<
     WorldOpenDeps,
-    "world" | "openLibrary" | "libraryReady" | "openSettings" | "closeSettings"
+    | "world"
+    | "openLibrary"
+    | "libraryReady"
+    | "openSettings"
+    | "closeSettings"
+    | "openDocument"
   > & {
     openMemoryLibrary(request: MemoryLibraryRequest): void;
   },
@@ -114,6 +120,7 @@ export function FoundationWorldOpen(
       return true;
     },
     libraryReady: (request) => libraryDecided(full, request),
+    openDocument: requestWorldDocument,
   });
   return null;
 }
