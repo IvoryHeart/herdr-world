@@ -209,3 +209,51 @@ test("a finished, unreviewed idle agent is published done, in its row and counts
   expect(connection.snapshot.panes[1]!.status).toBe("idle");
   expect(withFinishedStatuses([connection], undefined)[0]).toBe(connection);
 });
+
+test("a failed task run World started is finished, never needs you, and leaves when it runs again", () => {
+  const failed = {
+    pane_id: "w1:p9",
+    terminal_id: "terminal-w1:p9",
+    status: "unknown",
+    facts: {
+      task_run: {
+        name: "test",
+        from: "package.json",
+        state: "failed",
+        exit_code: 1,
+        started_at: 100,
+        seconds: 2,
+      },
+    },
+  };
+  const alpha = host([failed]);
+  expect(worldFinished([alpha], [], none, NOW).entries).toEqual([
+    { connection_id: "alpha", pane_id: "w1:p9", at: 2100, task: true },
+  ]);
+  // Its terminal is no agent: no row or count turns done (#1928).
+  const shell = {
+    connection_id: "alpha",
+    snapshot: { panes: [{ pane_id: "w1:p9", status: "idle" }] },
+  };
+  expect(
+    withFinishedStatuses([shell], {
+      entries: [{ connection_id: "alpha", pane_id: "w1:p9", task: true }],
+    })[0],
+  ).toBe(shell);
+  const again = {
+    ...failed,
+    facts: {
+      task_run: { name: "test", from: "package.json", state: "running" },
+    },
+  };
+  expect(worldFinished([host([again])], [], none, NOW).entries).toEqual([]);
+  // A host World lost contact with publishes no finished run.
+  expect(
+    worldFinished(
+      [host([failed], { stale: true, actionable: false })],
+      [],
+      none,
+      NOW,
+    ).entries,
+  ).toEqual([]);
+});

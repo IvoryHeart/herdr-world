@@ -168,6 +168,12 @@ export type CoreLaunchRequest = {
    * desk a view creates in the room joins it (#1841).
    */
   place?: boolean;
+  /** A plain shell's own program instead of the host shell (a project task's wrapper). */
+  argv?: string[];
+  /** Its environment (no `HC_` keys): a project task's wrapper and command. */
+  env?: Record<string, string>;
+  /** World's own `herdr-world.*` labels to start it with. */
+  labels?: Record<string, string>;
 };
 
 export type CoreLaunchOutcome =
@@ -260,6 +266,7 @@ export async function launchCore(
       : undefined;
   const tabLabel = label || (kind ?? "Shell");
   const labels: Record<string, string> = {
+    ...(kind === null ? request.labels : {}),
     // A terminal a client starts has seen nothing yet (labels.md).
     ...(placed ? { "herdr.seen": "0" } : {}),
     ...(spawnedBy ? { [CORE_SPAWNED_BY_LABEL]: spawnedBy } : {}),
@@ -318,8 +325,9 @@ export async function launchCore(
                 : []),
               ...(text && promptArgument ? promptArgument(text) : []),
             ])
-          : [],
+          : (request.argv ?? []),
         ...(cwd ? { cwd } : {}),
+        ...(kind === null && request.env ? { env: request.env } : {}),
         labels,
         keep: placed,
         ...(name ? { name } : {}),

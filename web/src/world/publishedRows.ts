@@ -2,6 +2,7 @@ import {
   publishedStatus,
   type WorldAgentStatus,
 } from "../../../shared/agentStatus";
+import { taskRunText, type WorldTaskRun } from "../../../shared/worldTaskRuns";
 import type { Pane, Tab, Workspace } from "../types";
 
 /**
@@ -95,4 +96,33 @@ export function publishedPanes<Row extends Pick<Pane, "status">>(
     const status = publishedStatus(pane.status, stale);
     return pane.status === status ? pane : { ...pane, status };
   });
+}
+
+/**
+ * A terminal's project task run as World publishes it (`facts.task_run`,
+ * shared/worldTaskRuns.ts), with the words every view shows: on a stale
+ * host World lost contact, so the run reads unknown.
+ */
+export function publishedTaskRun(
+  host: PublishedHost | undefined,
+  paneId: string,
+):
+  | {
+      run: WorldTaskRun;
+      state: WorldTaskRun["state"] | "unknown";
+      text: string;
+      workspaceId: string;
+      roomName: string;
+    }
+  | undefined {
+  const pane = host?.snapshot?.panes.find((row) => row.pane_id === paneId);
+  const run = pane?.facts?.task_run;
+  if (!host || !pane || !run) return undefined;
+  return {
+    run,
+    state: host.stale ? "unknown" : run.state,
+    text: taskRunText(run, host.stale ? "lost" : "ready"),
+    workspaceId: pane.workspace_id,
+    roomName: publishedRoomName(host, pane.workspace_id) ?? "",
+  };
 }

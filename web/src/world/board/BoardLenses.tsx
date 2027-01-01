@@ -18,6 +18,7 @@ import {
 } from "react";
 import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
 import { questMark, type useAgentQuests } from "../agentQuests";
+import { TaskRunBadge } from "../ProjectTasks";
 import { DeskWorkBadge } from "../town/DeskWorkBadge";
 import {
   deskBadges,
@@ -233,19 +234,33 @@ export function BoardWorkBadges({
 /** A tab's pull request badge, as on Town's desk nameplate. */
 export function BoardTabBadge({ tab }: { tab: BoardTab }) {
   const badge = useContext(BoardBadges).get(boardLensDeskKey(tab));
-  if (!badge) return null;
+  const runs = tab.panes.filter((pane) => pane.leaf.taskRun);
+  if (!badge && !runs.length) return null;
   return (
     // The board takes presses for its gestures; the badge keeps its own.
     <span
       className="board-work-badge"
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <DeskWorkBadge
-        badge={badge}
-        deskLabel={
-          tab.label /* world-read-allow runtime_label: Published World projection */
-        }
-      />
+      {badge ? (
+        <DeskWorkBadge
+          badge={badge}
+          deskLabel={
+            tab.label /* world-read-allow runtime_label: Published World projection */
+          }
+        />
+      ) : null}
+      {runs.map((pane) => (
+        <TaskRunBadge
+          key={pane.key}
+          connectionId={pane.leaf.connectionId}
+          paneId={pane.leaf.pane.pane_id}
+          label={
+            tab.label /* world-read-allow runtime_label: Published World projection */
+          }
+          className="board-task-run"
+        />
+      ))}
     </span>
   );
 }

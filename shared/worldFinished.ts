@@ -14,6 +14,9 @@
  * identity and stop `world.desk.review` names to mark it, checked against
  * what the service's reads saw (server/src/world/world-finishes.ts).
  *
+ * A task run World started that failed (its terminal's published
+ * `task_run`, shared/worldTaskRuns.ts) is finished too, never "needs you".
+ *
  * The entries are oldest finish first. A stale or offline host has none:
  * World cannot tell what its agents do now (shared/agentStatus.ts).
  */
@@ -32,6 +35,7 @@ import {
   type WaitingSince,
   type WorldNeedsYou,
 } from "./needsYou";
+import { type WorldTaskRun, taskRunEndedAt } from "./worldTaskRuns";
 
 /** What `world.desk.review` names to mark a finish Desk has no stop for. */
 type WorldFinishReview = DeskIdentity & { stop: string };
@@ -42,6 +46,11 @@ type WorldFinishedEntry = {
   /** When the agent finished, if World knows. */
   at?: number;
   review?: WorldFinishReview;
+  /**
+   * A task run World started that failed (openspec project-tasks): it stays
+   * finished until the task runs again there or its terminal closes.
+   */
+  task?: true;
 };
 
 export type WorldFinished = { entries: WorldFinishedEntry[] };
@@ -55,7 +64,11 @@ export type FinishSeen = (
   key: string,
 ) => { at: number | null; stop: string; reviewed: boolean } | null;
 
-type Facts = { session_fingerprint?: unknown; last_activity_at?: unknown };
+type Facts = {
+  session_fingerprint?: unknown;
+  last_activity_at?: unknown;
+  task_run?: WorldTaskRun;
+};
 
 const time = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value > 0
@@ -98,6 +111,17 @@ export function worldFinished(
   for (const connection of connections) {
     if (!liveConnection(connection)) continue;
     for (const pane of connection.snapshot?.panes ?? []) {
+      const run = ((pane.facts ?? {}) as Facts).task_run;
+      if (run?.state === "failed") {
+        const at = taskRunEndedAt(run);
+        entries.push({
+          connection_id: connection.connection_id,
+          pane_id: String(pane.pane_id),
+          ...(at === null ? {} : { at }),
+          task: true,
+        });
+        continue;
+      }
       if (!isAgentPane(pane)) continue;
       const status = pane.status;
       if (status !== "idle" && status !== "done") continue;
@@ -159,14 +183,15 @@ type FinishedConnection = {
  * in `finished`. The service applies this once to the reply's connections,
  * rows and status counts alike, so Town, Desk, Board, Spaces and
  * `herdr-world ls` read one state; reviewing the finish makes it idle
- * again. The rows and counts are copies.
+ * again. A failed task run is its terminal's finish, not an agent's, so it
+ * changes no status. The rows and counts are copies.
  */
 export function withFinishedStatuses<Connection extends FinishedConnection>(
   connections: readonly Connection[],
   finished: WorldFinished | undefined,
 ): Connection[] {
   const panes = new Map<string, Set<string>>();
-  for (const entry of finished?.entries ?? [])
+  for (const entry of (finished?.entries ?? []).filter((each) => !each.task))
     panes.set(
       entry.connection_id,
       (panes.get(entry.connection_id) ?? new Set()).add(entry.pane_id),

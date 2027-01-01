@@ -18,6 +18,8 @@ type WorldFinishedEntry = {
    * (herdr-core): `world.desk.review` checks it against World's reads.
    */
   review?: { identity: DeskIdentity; stop: string };
+  /** A failed task run World started (openspec project-tasks). */
+  task?: true;
 };
 
 export type WorldFinished = { entries: WorldFinishedEntry[] };
@@ -57,6 +59,7 @@ export function parseWorldFinished(value: unknown): WorldFinished | undefined {
       ...(identity && stop && validDeskIdentity(identity)
         ? { review: { identity, stop } }
         : {}),
+      ...(entry.task === true ? { task: true as const } : {}),
     });
   }
   return { entries };

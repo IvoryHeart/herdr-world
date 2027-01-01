@@ -2,22 +2,20 @@ import { useId, useMemo, useState } from "react";
 import { CODE_WIDE_MIN_WIDTH } from "./codeWidth";
 import {
   Blocks,
-  Bot,
   Code2,
   ExternalLink,
   FolderOpen,
   Loader2,
   PanelRightClose,
   PanelRightOpen,
+  Play,
   Server,
   Square,
-  SquareTerminal,
 } from "lucide-react";
 import { worldLocalStorage } from "../../browserStorage";
-import { AgentIcon } from "../../components/AgentIcon";
 import { CloseButton } from "../../components/CloseButton";
 import { useViewTheme } from "../../themeScope";
-import type { WorldLeafObject, WorldObject } from "../worldObject";
+import type { WorldObject } from "../worldObject";
 import {
   CODE_PROJECT_KEY,
   type CodeProject,
@@ -25,6 +23,7 @@ import {
   displayFolder,
   readCodeProjectKey,
 } from "./codeProjects";
+import { ProjectContext } from "./CodeProjectContext";
 import { useCodeOpen } from "./useCodeOpen";
 import {
   type IdeClient,
@@ -63,19 +62,13 @@ import {
   pageOnWorldComputer,
   useDesktopEditorPrefs,
 } from "./desktopEditorLinks";
+import { spaceRoomActionCapabilities } from "../officeRoomActions";
+import { openProjectTasks, taskRoomOf } from "../ProjectTasks";
 import "./CodeView.css";
 
 export { IdeIntegrationsSettings } from "./IdeIntegrationsSettings";
 
 const RAIL_KEY = "code.rail";
-
-const STATUS_LABELS: Record<WorldLeafObject["status"], string> = {
-  working: "Working",
-  idle: "Idle",
-  blocked: "Needs you",
-  done: "Done",
-  unknown: "Unknown",
-};
 
 function writeProjectKey(key: string) {
   try {
@@ -174,6 +167,11 @@ export default function CodeView({
   // Known only when the service lists this computer's connections.
   const remote =
     project !== null && local.size > 0 && !local.has(project.connectionId);
+  // The project's room that can start a terminal runs its tasks.
+  const taskSpace =
+    project?.spaces.find(
+      (space) => spaceRoomActionCapabilities(space).createSeat,
+    ) ?? null;
   const [railOpen, setRailOpen] = useState(readRailOpen);
   const railId = useId();
   const [refusals, setRefusals] = useState<Record<string, ProjectRefusal>>({});
@@ -419,6 +417,17 @@ export default function CodeView({
           </span>
         ) : null}
         <span className="code-view-bar-spacer" />
+        {taskSpace ? (
+          <button
+            type="button"
+            className="code-view-bar-action"
+            title="Run a project task: test, build…"
+            onClick={() => openProjectTasks(taskRoomOf(taskSpace))}
+          >
+            <Play size={13} aria-hidden />
+            <span>Tasks</span>
+          </button>
+        ) : null}
         {enabledProviders.length > 1 ? (
           <label className="code-view-provider">
             <span className="world-sr-only">IDE</span>
@@ -889,108 +898,4 @@ function groupByHost(projects: CodeProject[]) {
     groups.set(project.hostLabel, list);
   }
   return [...groups.entries()];
-}
-
-function ProjectContext({
-  id,
-  project,
-  onOpenAgent,
-  onOpenTerminal,
-}: {
-  id: string;
-  project: CodeProject;
-  onOpenAgent: (id: string) => unknown;
-  onOpenTerminal: (id: string) => unknown;
-}) {
-  const agents = project.leaves.filter((leaf) => leaf.kind === "agent");
-  const terminals = project.leaves.filter((leaf) => leaf.kind !== "agent");
-  return (
-    <aside
-      id={id}
-      className="code-view-context"
-      aria-label="Project agents and terminals"
-    >
-      <ContextGroup
-        title="Agents"
-        empty="No agents in this project."
-        leaves={agents}
-        onOpen={onOpenAgent}
-      />
-      <ContextGroup
-        title="Terminals"
-        empty="No terminals."
-        leaves={terminals}
-        onOpen={onOpenTerminal}
-      />
-      {project.spaces.length ? (
-        <p className="code-view-context-rooms">
-          {project.spaces.length === 1 ? "Room" : "Rooms"}:{" "}
-          {project.spaces.map((space) => space.label).join(", ")}
-        </p>
-      ) : null}
-    </aside>
-  );
-}
-
-function ContextGroup({
-  title,
-  empty,
-  leaves,
-  onOpen,
-}: {
-  title: string;
-  empty: string;
-  leaves: WorldLeafObject[];
-  onOpen: (id: string) => unknown;
-}) {
-  return (
-    <section className="code-view-context-group">
-      <h3>
-        {title}
-        {leaves.length ? <span>{leaves.length}</span> : null}
-      </h3>
-      {leaves.length ? (
-        <ul>
-          {leaves.map((leaf) => {
-            const live = !leaf.stale;
-            return (
-              <li key={leaf.id}>
-                <button
-                  type="button"
-                  className="code-view-leaf"
-                  data-status={leaf.status}
-                  disabled={!live}
-                  title={live ? `Open ${leaf.name}` : `${leaf.name} is stale`}
-                  onClick={() => {
-                    // Opening reports its own failures in the Inspector.
-                    void Promise.resolve(onOpen(leaf.id)).catch(
-                      () => undefined,
-                    );
-                  }}
-                >
-                  {leaf.kind === "agent" ? (
-                    leaf.pane.agent ? (
-                      <AgentIcon agent={leaf.pane.agent} compact />
-                    ) : (
-                      <Bot size={14} aria-hidden />
-                    )
-                  ) : (
-                    <SquareTerminal size={14} aria-hidden />
-                  )}
-                  <span className="code-view-leaf-name">{leaf.name}</span>
-                  {leaf.kind === "agent" ? (
-                    <span className="code-view-leaf-status">
-                      {STATUS_LABELS[leaf.status]}
-                    </span>
-                  ) : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="code-view-muted">{empty}</p>
-      )}
-    </section>
-  );
 }
