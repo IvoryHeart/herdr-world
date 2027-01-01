@@ -5,8 +5,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { CircleHelp, Command, Maximize2, Server } from "lucide-react";
+import {
+  CircleHelp,
+  Command,
+  Maximize2,
+  Menu as MenuIcon,
+  Server,
+} from "lucide-react";
+import { clock } from "../clock";
 import { openCommandBox } from "../commandBoxKey";
+import { openMenu } from "../components/menuReach";
 import { helpAnchor } from "../help/helpEntry";
 import { helpTabForView, openHelp } from "../help/helpEvents";
 import { shortcutTitle, useShortcutPreferences } from "../shortcutPreferences";
@@ -28,7 +36,7 @@ import "./WorldViewPicker.css";
  * one choice away here: a row beside Exit Zen on desktop, and a corner button
  * with a short menu on a phone, where the thumb rests. The phone's menu also
  * holds Hosts, which a desktop reaches from the topbar that slides back over
- * Exit Zen.
+ * Exit Zen. Both offer the Menu (#1998), which opens with the topbar in.
  */
 export function WorldViewPicker({
   view,
@@ -90,6 +98,16 @@ export function WorldViewPicker({
             onClick={() => openHelp(helpTabForView(view))}
           >
             <CircleHelp size={14} aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="world-view-picker-command world-view-picker-menu-button"
+            aria-label="Menu"
+            title="Menu: Settings, Help and more"
+            aria-haspopup="dialog"
+            onClick={openMenu}
+          >
+            <MenuIcon size={14} aria-hidden />
           </button>
         </div>
       </>
@@ -274,6 +292,17 @@ function PhoneViewPicker({
           >
             <CircleHelp size={18} aria-hidden />
             What can I do here?
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup="dialog"
+            // After the views menu hands focus back, so the Menu keeps it.
+            onClick={() => choose(() => clock.setTimeout(openMenu))}
+          >
+            <MenuIcon size={18} aria-hidden />
+            Menu
+            <span className="world-view-picker-detail">Settings and help</span>
           </button>
           <button
             type="button"

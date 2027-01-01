@@ -467,6 +467,7 @@ export default function App(props: AppProps = {}) {
               zenMode={zenMode}
               zenAvailable={!mobile || zenOnMobile || zenOnMobileList}
               onZenModeChange={chooseZenMode}
+              parked={zenActive || topbarHidden}
               onShowShortcuts={openShortcutCheatSheet}
               onMobileTerminalShortcutsChange={setMobileTerminalShortcuts}
               onMobileTerminalSideShortcutsChange={

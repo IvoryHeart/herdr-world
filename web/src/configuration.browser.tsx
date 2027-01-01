@@ -1130,11 +1130,13 @@ async function run() {
   await advance();
   // The Menu holds the few things people do every day; Settings holds the rest.
   for (const label of [
-    "Settings",
     "Find or act",
     "Zen mode",
-    "Join our Discord",
+    "Settings",
+    "Integrations",
     "Help",
+    "Tell us on Discord",
+    "Tell us in Discussions",
   ])
     check(
       (() => {
@@ -1215,10 +1217,10 @@ async function run() {
       );
       const rect = menu.getBoundingClientRect();
       for (const label of [
-        "Settings",
         "Find or act",
-        "Join our Discord",
+        "Settings",
         "Help",
+        "Tell us on Discord",
         "Log out",
       ]) {
         const row = button(label);
@@ -1236,7 +1238,9 @@ async function run() {
           Math.abs(menu.getBoundingClientRect().height - rect.height) < 1,
         `${theme}: an upward drag moved or resized the Menu`,
       );
-      await swipe(button("Settings"), 0, 60, true);
+      // Drag from the Menu's first row (Find or act since #1998); a drag that
+      // ran its action would close the Menu, so isConnected catches it.
+      await swipe(button("Find or act"), 0, 60, true);
       check(
         menu.isConnected &&
           Math.abs(menu.getBoundingClientRect().top - rect.top) < 1,
@@ -2286,23 +2290,28 @@ async function run() {
         `${label} opened an incorrect or unsafe destination`,
       );
     }
-    // The Menu itself offers the Discord too, without opening Help.
-    click("Menu");
-    click("Join our Discord");
-    await waitFor(() => !document.getElementById("herdr-world-config-menu"));
-    check(
-      !document.querySelector(".settings-home"),
-      "Join our Discord on the Menu opened Settings",
-    );
-    check(
-      JSON.stringify(openedLinks[openedLinks.length - 1]) ===
-        JSON.stringify([
-          "https://discord.gg/7E82afgBTQ",
-          "_blank",
-          "noopener,noreferrer",
-        ]),
-      "the Menu's Join our Discord opened an incorrect or unsafe destination",
-    );
+    // The Menu itself offers Tell us (#1998), the Discord first and the
+    // Show and tell discussions second, without opening Help.
+    for (const [label, url] of [
+      ["Tell us on Discord", "https://discord.gg/7E82afgBTQ"],
+      [
+        "Tell us in Discussions",
+        "https://github.com/IvoryHeart/herdr-world/discussions/categories/show-and-tell",
+      ],
+    ]) {
+      click("Menu");
+      click(label!);
+      await waitFor(() => !document.getElementById("herdr-world-config-menu"));
+      check(
+        !document.querySelector(".settings-home"),
+        `${label} on the Menu opened Settings`,
+      );
+      check(
+        JSON.stringify(openedLinks[openedLinks.length - 1]) ===
+          JSON.stringify([url, "_blank", "noopener,noreferrer"]),
+        `the Menu's ${label} opened an incorrect or unsafe destination`,
+      );
+    }
   } finally {
     window.open = originalOpen;
   }

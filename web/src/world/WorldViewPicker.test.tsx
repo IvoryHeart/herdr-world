@@ -28,6 +28,7 @@ if (process.env.WORLD_VIEW_PICKER_TEST !== "1") {
     HTMLButtonElement: dom.HTMLButtonElement,
     HTMLInputElement: dom.HTMLInputElement,
     CustomEvent: dom.CustomEvent,
+    Event: dom.Event,
     KeyboardEvent: dom.KeyboardEvent,
     Element: dom.Element,
     Node: dom.Node,
@@ -57,6 +58,8 @@ if (process.env.WORLD_VIEW_PICKER_TEST !== "1") {
   const { useHostsFilter } = await import("./hostsFilter");
   const { worldHosts } = await import("../worldHosts");
   const { worldLocalStorage } = await import("../browserStorage");
+  const { injectClock } = await import("../clock");
+  const { OPEN_MENU_EVENT } = await import("../components/menuReach");
 
   const hosts = worldHosts({
     connections: ["alpha", "beta"].map((id) => ({
@@ -204,6 +207,41 @@ if (process.env.WORLD_VIEW_PICKER_TEST !== "1") {
     await openHosts();
     await tab(button("All hosts", panel()!), true);
     expect(panel()).toBeNull();
+  });
+
+  test("Zen's controls open the Menu: a desktop row button, a phone corner item (#1998)", async () => {
+    let opened = 0;
+    const onOpen = () => opened++;
+    window.addEventListener(OPEN_MENU_EVENT, onOpen);
+    const timers: Array<() => void> = [];
+    const restore = injectClock({
+      setTimeout: (callback) => timers.push(callback),
+    });
+    try {
+      await act(() => root.render(<Harness mobile={false} />));
+      const row = $('.world-view-picker[role="group"]')!.parentElement!;
+      const menu = row.querySelector<HTMLButtonElement>(
+        'button[aria-label="Menu"]',
+      );
+      expect(menu?.getAttribute("aria-haspopup")).toBe("dialog");
+      await click(menu);
+      expect(opened).toBe(1);
+
+      await act(() => root.render(<Harness mobile />));
+      await click($(".world-view-picker-fab"));
+      const item = button("Menu", $('[role="menu"]')!);
+      expect(item?.getAttribute("role")).toBe("menuitem");
+      await click(item);
+      // The corner menu closes and hands focus back before the Menu opens.
+      expect($('[role="menu"]')).toBeNull();
+      expect(opened).toBe(1);
+      expect(timers).toHaveLength(1);
+      timers.shift()!();
+      expect(opened).toBe(2);
+    } finally {
+      restore();
+      window.removeEventListener(OPEN_MENU_EVENT, onOpen);
+    }
   });
 
   test("the desktop view row stays without Hosts", async () => {

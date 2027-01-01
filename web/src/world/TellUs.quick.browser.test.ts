@@ -21,7 +21,7 @@ const chrome =
     : Bun.which("google-chrome") || Bun.which("chromium"));
 
 test.skipIf(!chrome)(
-  "Tell us you use World shows in Help and What's new until dismissed, sending nothing",
+  "Tell us (Discord first, Discussions second) shows in Help and What's new until dismissed, sending nothing",
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "world-tell-us-"));
     const assets = new Map<string, Blob>();
@@ -84,19 +84,20 @@ test.skipIf(!chrome)(
         "Tell us link",
         15_000,
       );
-      const link = {
-        text: "Tell us you use World ›",
-        opensDiscussion: true,
-        newTab: true,
-        noOpener: true,
-        visible: true,
+      const each = { newTab: true, noOpener: true, visible: true };
+      const tellUs = {
+        text: "Using World? Tell us on Discord or in Discussions",
+        links: [
+          { name: "Tell us on Discord", to: "discord", ...each },
+          { name: "Tell us in Discussions", to: "discussions", ...each },
+        ],
       };
       expect(observed).toEqual({
-        before: { help: link, news: link },
+        before: { help: tellUs, helpLeads: true, news: tellUs },
         dismissLabel: "Dismiss Tell us you use World",
-        afterDismiss: { help: null, news: null },
+        afterDismiss: { help: null, helpLeads: false, news: null },
         stored: "1",
-        nextVisit: { help: null, news: null },
+        nextVisit: { help: null, helpLeads: false, news: null },
         sent: [],
       });
     } finally {

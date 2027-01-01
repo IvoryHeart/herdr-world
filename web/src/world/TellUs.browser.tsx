@@ -1,12 +1,13 @@
-// Fixture for TellUs.quick.browser.test.ts: "Tell us you use World" in Help
-// and the Town Master's What's new, its dismissal and that it sends nothing.
+// Fixture for TellUs.quick.browser.test.ts: "Using World? Tell us" in Help
+// and the Town Master's What's new, the Discord first and Discussions second,
+// its dismissal and that it sends nothing.
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { HELP_ENTRIES } from "../help/entries";
 import { HelpPanel } from "../help/HelpPanel";
 import { TownMasterGreetingCard } from "../features/town-master/TownMasterCard";
 import { worldLocalStorage } from "../browserStorage";
-import { TELL_US_URL } from "../settings/publicLinks";
+import { DISCORD_INVITE, TELL_US_URL } from "../settings/publicLinks";
 import "../styles/tokens.css";
 import "../styles/base.css";
 
@@ -79,22 +80,44 @@ function unmount() {
 }
 
 function links() {
-  const inHelp = document.querySelector(".help-panel .help-tell-us a");
-  const inNews = document.querySelector(
-    ".town-master-greeting-news .help-tell-us a",
-  );
-  const shown = (link: Element | null) => {
-    if (!(link instanceof HTMLAnchorElement)) return null;
-    const box = link.getBoundingClientRect();
+  const shown = (place: Element | null) => {
+    const anchors = Array.from(place?.querySelectorAll("a") ?? []);
+    if (!place || anchors.length === 0) return null;
     return {
-      text: link.textContent,
-      opensDiscussion: link.href === TELL_US_URL,
-      newTab: link.target === "_blank",
-      noOpener: link.rel.includes("noopener"),
-      visible: box.width > 0 && box.height > 0,
+      text: place.querySelector(".help-tell-us-text")?.textContent ?? null,
+      links: anchors.map((link) => {
+        const box = link.getBoundingClientRect();
+        return {
+          name: link.getAttribute("aria-label"),
+          to:
+            link.href === DISCORD_INVITE
+              ? "discord"
+              : link.href === TELL_US_URL
+                ? "discussions"
+                : link.href,
+          newTab: link.target === "_blank",
+          noOpener: link.rel.includes("noopener"),
+          visible: box.width > 0 && box.height > 0,
+        };
+      }),
     };
   };
-  return { help: shown(inHelp), news: shown(inNews) };
+  const inHelp = document.querySelector(".help-panel .help-tell-us");
+  const entries = document.querySelector(".help-panel .help-panel-entries");
+  return {
+    help: shown(inHelp),
+    // What's new leads with it, above the entries.
+    helpLeads:
+      !!inHelp &&
+      !!entries &&
+      !!(
+        inHelp.compareDocumentPosition(entries) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+      ),
+    news: shown(
+      document.querySelector(".town-master-greeting-news .help-tell-us"),
+    ),
+  };
 }
 
 try {
