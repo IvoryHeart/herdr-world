@@ -14,7 +14,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ShelvedArtefact } from "../../../../shared/agentArtefacts";
+import type {
+  ArtefactShelf,
+  ShelvedArtefact,
+} from "../../../../shared/agentArtefacts";
 import type {
   AgentShare,
   AgentShareOperation,
@@ -65,6 +68,8 @@ function world(
     /** The fixture clock's start; the store's own time by default. */
     startAt?: number;
     onLibraryRead?: () => void;
+    /** The owner's "Files your agents send" setting (#1983). */
+    nativeSends?: "wait" | "chat";
   } = {},
 ) {
   const work = realpathSync(mkdtempSync(join(tmpdir(), "shares-")));
@@ -113,6 +118,10 @@ function world(
   });
   const connections = {
     has: (id: string) => id === "local" || id === "remote",
+    list: () => [
+      { id: "local", generation: leases.local!.generation },
+      { id: "remote", generation: leases.remote!.generation },
+    ],
     readyRuntimeLease: (id: string) =>
       id === "local"
         ? lease(id, { sshHost: () => undefined })
@@ -122,6 +131,7 @@ function world(
   };
   const core = {
     has: (id: string) => id === "core",
+    list: () => [{ id: "core", generation: leases.core!.generation }],
     readyRuntimeLease: (id: string) =>
       id === "core" ? lease(id, { local: true }) : null,
   };
@@ -166,16 +176,44 @@ function world(
     connections: () => connections as never,
     core: () => core as never,
     config: { host: "127.0.0.1", port: 8787 } as FeatureKernel["config"],
+    settings: {
+      read: () => ({ ui: { chatNativeSends: settings.nativeSends } }),
+    } as unknown as FeatureKernel["settings"],
     observations: {
       worldSnapshots: {
         snapshot: async () => ({ connections: [host] }),
       },
     } as unknown as FeatureKernel["observations"],
   });
+  const settings = { nativeSends: options.nativeSends ?? "wait" };
+  // The Library as World reads it: each read tells its listeners.
+  const listened = new Set<(shelf: ArtefactShelf) => unknown>();
+  const shelfReads: string[] = [];
+  /** What each listener made of each read, so a test awaits it. */
+  const handled: unknown[] = [];
+  const readWaiters: { id: string; resolve: () => void }[] = [];
   const shelf = {
-    list: async () => {
+    list: async (connection_id = "local", connection_generation = 3) => {
       options.onLibraryRead?.();
-      return { artefacts: sent };
+      shelfReads.push(connection_id);
+      const read: ArtefactShelf = {
+        connection_id,
+        connection_generation,
+        observed_at: now,
+        artefacts: sent.filter(
+          (one) => one.made_by.connection_id === connection_id,
+        ),
+        truncated: false,
+      };
+      for (const listener of listened) handled.push(listener(read));
+      for (const waiter of readWaiters.splice(0))
+        if (waiter.id === connection_id) waiter.resolve();
+        else readWaiters.push(waiter);
+      return read;
+    },
+    onListed: (listener: (shelf: ArtefactShelf) => unknown) => {
+      listened.add(listener);
+      return () => listened.delete(listener);
     },
   };
   const instance = createShares(kernel, (() => shelf) as never, store);
@@ -196,6 +234,21 @@ function world(
     api: instance.api as SharesService,
     rpc: instance.rpc,
     changes,
+    settings,
+    shelfReads,
+    sent,
+    /** Settles once World has handled every shelf read so far. */
+    handled: async () => {
+      for (let done = 0; done < handled.length; done++) await handled[done];
+    },
+    library: shelf,
+    /** Resolves once World has read this host's Library. */
+    shelfReadOf: (id: string) => {
+      if (shelfReads.includes(id)) return Promise.resolve();
+      const { promise, resolve } = Promise.withResolvers<void>();
+      readWaiters.push({ id, resolve });
+      return promise;
+    },
     later: (ms: number) => {
       now += ms;
     },
@@ -288,17 +341,39 @@ test("an agent's share is copied, published on its agent and served inline with 
   expect(api.published()[0]!.state).toBe("shared");
 });
 
-test("pages are sandboxed, PDFs inline, other files downloads, and a copy past its expiry says so", async () => {
+test("pages are sandboxed, PDFs and readable text inline, other files downloads, and a copy past its expiry says so", async () => {
   const { work, api, later } = world();
-  const paths = ["page.html", "report.pdf", "data.csv"].map((name) => {
-    const path = join(work, name);
-    writeFileSync(path, name);
-    return path;
-  });
+  const paths = ["page.html", "report.pdf", "data.csv", "notes.md"].map(
+    (name) => {
+      const path = join(work, name);
+      writeFileSync(path, name);
+      return path;
+    },
+  );
+  const tool = join(work, "tool.bin");
+  writeFileSync(tool, Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0, 0, 0]));
+  paths.push(tool);
   const { shares } = await api.share(agentActor(), paths, null);
-  const [page, pdf, csv] = await Promise.all(
+  const [page, pdf, csv, notes, binary] = await Promise.all(
     shares.map((share) => fetchShare(api, share.id)),
   );
+  // Readable text shows in Chat as text, Markdown rendered (#1983); a
+  // file that is not text stays a download.
+  expect(shares.map((share) => share.kind)).toEqual([
+    "html",
+    "pdf",
+    "text",
+    "markdown",
+    "file",
+  ]);
+  expect(notes!.headers.get("content-type")).toBe(
+    "text/markdown; charset=utf-8",
+  );
+  expect(notes!.headers.get("content-disposition")).toStartWith("inline");
+  expect(notes!.headers.get("content-security-policy")).toStartWith("sandbox");
+  expect(binary!.headers.get("content-disposition")).toStartWith("attachment");
+  await notes!.body!.cancel();
+  await binary!.body!.cancel();
   expect(page!.headers.get("content-security-policy")).toContain("sandbox");
   // A shared page loads nothing from anywhere: no HTTPS styles either.
   expect(page!.headers.get("content-security-policy")).toBe(
@@ -309,7 +384,8 @@ test("pages are sandboxed, PDFs inline, other files downloads, and a copy past i
   expect(await csv!.text()).toBe("data.csv");
   expect(pdf!.headers.get("content-type")).toBe("application/pdf");
   expect(pdf!.headers.get("content-disposition")).toStartWith("inline");
-  expect(csv!.headers.get("content-disposition")).toStartWith("attachment");
+  expect(csv!.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+  expect(csv!.headers.get("content-disposition")).toStartWith("inline");
   const asked = await fetchShare(api, shares[1]!.id, "?download=1");
   expect(asked.headers.get("content-disposition")).toStartWith("attachment");
   // A body nobody reads closes its copy when it is cancelled.
@@ -319,11 +395,9 @@ test("pages are sandboxed, PDFs inline, other files downloads, and a copy past i
   expect(expired.status).toBe(410);
   expect(await expired.text()).toContain("expired");
   expect(api.list(agentActor())[0]!.state).toBe("expired");
-  expect(api.published().map((one) => one.state)).toEqual([
-    "expired",
-    "expired",
-    "expired",
-  ]);
+  expect(api.published().map((one) => one.state)).toEqual(
+    Array(5).fill("expired"),
+  );
   // An unknown or malformed ID is not found; another path is not this route.
   expect((await fetchShare(api, "share-00000000000000000000")).status).toBe(
     404,
@@ -631,7 +705,11 @@ test("a core-only World clears an expired copy with no upload or share, and agai
 });
 
 /** Share to Chat on the fixture's one send, as the card asks for it. */
-async function adoptSent(fixture: ReturnType<typeof world>, path: string) {
+async function adoptSent(
+  fixture: ReturnType<typeof world>,
+  path: string,
+  card: Record<string, unknown> = {},
+) {
   let error: string | undefined;
   let reply: unknown;
   await fixture.rpc["world.shares.adopt"]!({
@@ -645,6 +723,7 @@ async function adoptSent(fixture: ReturnType<typeof world>, path: string) {
       caption: null,
       made_at: null,
       maker_session: MAKER_SESSION,
+      ...card,
     },
     sendReply: (value: { result: unknown }) => {
       reply = value.result;
@@ -759,4 +838,132 @@ test("Share to Chat on a stale or non-actionable observation of the host is refu
   expect((await adoptSent(fixture, report)).reply).toMatchObject({
     agent_id: "a-1",
   });
+});
+
+/** A harness's own send, as the Library records it, made just now. */
+const recentSend = (
+  path: string,
+  madeAt: number,
+  connection_id = "local",
+): ShelvedArtefact => ({
+  ...sentFile(path),
+  id: "artefact-0123456789abcdef",
+  made_at: new Date(madeAt).toISOString(),
+  made_by: { ...sentFile(path).made_by, connection_id },
+});
+
+test("with Files your agents send on Show in Chat, a verified agent's send lands in Chat once, as the agent's share (#1983)", async () => {
+  const work = mkdtempSync(join(tmpdir(), "shares-land-"));
+  roots.push(work);
+  const report = join(work, "report.md");
+  writeFileSync(report, "# Report\n\nAll green.");
+  const holder: { fixture?: ReturnType<typeof world> } = {};
+  const fixture = world([], { nativeSends: "chat" });
+  holder.fixture = fixture;
+  const sent = recentSend(report, fixture.time());
+  fixture.sent.push(sent);
+  await fixture.library.list();
+  await fixture.handled();
+  const [share] = fixture.api.published();
+  expect(fixture.api.published()).toHaveLength(1);
+  expect(share).toMatchObject({
+    agent_id: "a-1",
+    name: "report.md",
+    kind: "markdown",
+    by: "agent",
+    send: { artefact: sent.id, made_at: sent.made_at },
+    state: "shared",
+  });
+  // Read again (another Chat, a restart of the view): still one share.
+  await fixture.library.list();
+  await fixture.handled();
+  expect(fixture.api.published()).toHaveLength(1);
+  expect(uploadsOf(fixture.store)).toHaveLength(1);
+  // Share to Chat on the card it replaced is refused, never a second copy.
+  const adopt = await adoptSent(fixture, report, {
+    made_at: sent.made_at,
+    caption: null,
+  });
+  expect(adopt.error).toContain("already shows this file in Chat");
+  expect(uploadsOf(fixture.store)).toHaveLength(1);
+});
+
+test("a send waits for Share to Chat by default, and always when World can't verify its agent (#1983)", async () => {
+  const work = mkdtempSync(join(tmpdir(), "shares-wait-"));
+  roots.push(work);
+  const report = join(work, "report.md");
+  writeFileSync(report, "# Report");
+  // The default: nothing lands.
+  const waiting = world([], {});
+  waiting.sent.push(recentSend(report, waiting.time()));
+  await waiting.library.list();
+  await waiting.handled();
+  expect(waiting.api.published()).toEqual([]);
+  // On Show in Chat: a send whose maker left the pane, one from another
+  // computer, one with no maker session, and an old one all wait.
+  const cases: [string, (fixture: ReturnType<typeof world>) => void][] = [
+    ["replaced", (fixture) => replaceMaker(fixture)],
+    [
+      "remote",
+      (fixture) => {
+        fixture.sent[0] = recentSend(report, fixture.time(), "remote");
+      },
+    ],
+    [
+      "no session",
+      (fixture) => {
+        fixture.sent[0]!.made_by.session = null;
+      },
+    ],
+    [
+      "old",
+      (fixture) => {
+        fixture.sent[0] = recentSend(report, fixture.time() - 11 * 60_000);
+      },
+    ],
+  ];
+  for (const [name, change] of cases) {
+    const fixture = world([], { nativeSends: "chat" });
+    fixture.sent.push(recentSend(report, fixture.time()));
+    change(fixture);
+    await fixture.library.list(fixture.sent[0]!.made_by.connection_id);
+    await fixture.handled();
+    expect({ name, published: fixture.api.published() }).toEqual({
+      name,
+      published: [],
+    });
+    expect(uploadsOf(fixture.store)).toEqual([]);
+  }
+  // Waiting, the owner's Share to Chat still works and records the send.
+  const owner = world([], {});
+  const sent = recentSend(report, owner.time());
+  owner.sent.push(sent);
+  const adopted = await adoptSent(owner, report, {
+    made_at: sent.made_at,
+    caption: null,
+  });
+  expect(adopted.error).toBeUndefined();
+  expect(owner.api.published()[0]).toMatchObject({
+    by: "owner",
+    send: { artefact: sent.id, made_at: sent.made_at },
+  });
+});
+
+test("on Show in Chat, World reads this computer's Libraries on its own schedule, so a send lands with no Chat open (#1983)", async () => {
+  const work = mkdtempSync(join(tmpdir(), "shares-tick-"));
+  roots.push(work);
+  const report = join(work, "report.md");
+  writeFileSync(report, "notes");
+  const fixture = world([], { nativeSends: "chat" });
+  fixture.sent.push(recentSend(report, fixture.time()));
+  const readCore = fixture.shelfReadOf("core");
+  fixture.instance.listening!(8787);
+  await readCore;
+  await fixture.handled();
+  // Local Herdr and local core; never the remote host.
+  expect(fixture.shelfReads).toEqual(["local", "core"]);
+  expect(fixture.api.published()).toMatchObject([
+    { name: "report.md", kind: "markdown", by: "agent" },
+  ]);
+  fixture.instance.stop!.quiesce!();
 });

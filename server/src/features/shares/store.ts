@@ -2,7 +2,10 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdtemp, open, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { imageMimeForPath, isHtmlPath } from "../../../../shared/filePreview";
-import type { WorldShareKind } from "../../../../shared/worldShares";
+import {
+  SHARE_TEXT_PREVIEW_MAX_BYTES,
+  type WorldShareKind,
+} from "../../../../shared/worldShares";
 import {
   closeFd,
   fileIdentity,
@@ -64,8 +67,18 @@ const OTHER_TYPES: ReadonlyMap<string, string> = new Map([
   ["zip", "application/zip"],
 ]);
 
-/** @internal What World serves a shared file as, from its name. */
-export function shareType(name: string): {
+const MARKDOWN = /\.(?:md|markdown|mdown|mkdn)$/i;
+
+/**
+ * @internal What World serves a shared file as: a picture, page or PDF by
+ * its name; a `readable` file (UTF-8 text within the preview limit, as the
+ * copy found it) as Markdown or text that Chat previews (#1983); anything
+ * else as a download.
+ */
+export function shareType(
+  name: string,
+  readable = false,
+): {
   type: string;
   kind: WorldShareKind;
 } {
@@ -75,6 +88,9 @@ export function shareType(name: string): {
     return { type: "text/html; charset=utf-8", kind: "html" };
   const extension = name.toLowerCase().split(".").pop() ?? "";
   if (extension === "pdf") return { type: "application/pdf", kind: "pdf" };
+  if (readable && MARKDOWN.test(name))
+    return { type: "text/markdown; charset=utf-8", kind: "markdown" };
+  if (readable) return { type: "text/plain; charset=utf-8", kind: "text" };
   return {
     type: OTHER_TYPES.get(extension) ?? "application/octet-stream",
     kind: "file",
@@ -184,12 +200,25 @@ export async function copySharedFile(
     const copy = await open(stored, "wx", 0o600);
     let size = 0;
     let identity;
+    // Whether the bytes read as text Chat can preview: UTF-8 without NUL,
+    // within the Files preview's limit.
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let readable = true;
     try {
       const buffer = Buffer.allocUnsafe(1024 * 1024);
       for (;;) {
         const bytesRead = await readFd(source, buffer);
         if (!bytesRead) break;
         size += bytesRead;
+        if (readable && size > SHARE_TEXT_PREVIEW_MAX_BYTES) readable = false;
+        if (readable)
+          try {
+            const chunk = buffer.subarray(0, bytesRead);
+            if (chunk.includes(0)) readable = false;
+            else decoder.decode(chunk, { stream: true });
+          } catch {
+            readable = false;
+          }
         // The file may grow while it is copied.
         if (size > store.maxBytes)
           throw new ShareRefusal(
@@ -197,6 +226,12 @@ export async function copySharedFile(
           );
         await writeAll(copy, buffer, bytesRead);
       }
+      if (readable)
+        try {
+          decoder.decode();
+        } catch {
+          readable = false;
+        }
       identity = fileIdentity(await copy.stat({ bigint: true }));
     } finally {
       await copy.close();
@@ -205,7 +240,7 @@ export async function copySharedFile(
       id: newShareId(),
       name,
       size,
-      ...shareType(name),
+      ...shareType(name, readable),
       stored,
       stored_id: identity,
       source: path,

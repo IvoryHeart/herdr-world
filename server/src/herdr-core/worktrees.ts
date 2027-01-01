@@ -98,7 +98,7 @@ function guard(
 /** The repository a folder belongs to: its main checkout (Herdr's repo_root). */
 export async function repositoryOf(host: CoreHostRuntime, folder: string) {
   const root = await host.worktreeGit.inspect(folder);
-  if (!root)
+  if (!root?.gitCommonDir)
     throw new CoreOperationRefused(`${folder} is not in a Git repository.`);
   const main = root.gitCommonDir.endsWith("/.git")
     ? root.gitCommonDir.slice(0, -"/.git".length)

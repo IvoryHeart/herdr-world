@@ -25,6 +25,12 @@ harness's client, so World showed nothing (#1837).
   its Chat card says it was sent in that harness and offers **Share to Chat**,
   which copies the file only after World checks it against the host's Library
   record of that call.
+- Chat shows a shared Markdown file rendered, a text or code file as text and
+  a PDF in place, through Files' own viewers, with Download as a secondary
+  action; what Chat showed stays readable after the copy expires (#1983).
+- Settings → Agents → **Files your agents send** chooses whether a verified
+  agent's own send lands in Chat right away or waits for Share to Chat
+  (the default). An unverified send always waits.
 
 ## Capabilities
 

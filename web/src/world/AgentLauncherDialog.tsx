@@ -27,6 +27,7 @@ import {
   type RetainedOutcome,
   type LauncherCatalog,
 } from "./agentProfiles";
+import { useWorldColleges } from "./colleges";
 import { HarnessReadinessSummary } from "./HarnessReadinessSummary";
 import { ProfileSprite } from "./ProfileSprite";
 import type { WorldObject } from "./worldObject";
@@ -149,6 +150,17 @@ export function AgentLauncherDialog({
       : null;
   const [task, setTask] = useState("");
   const [catalog, setCatalog] = useState<LauncherCatalog | null>(null);
+  // The room's host as World publishes its harnesses (world.snapshot).
+  const colleges = useWorldColleges();
+  const collegeHost = room
+    ? (colleges.find(
+        (host) =>
+          host.connection_id === room.connectionId &&
+          host.generation === room.generation,
+      ) ??
+      colleges.find((host) => host.connection_id === room.connectionId) ??
+      null)
+    : null;
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [checks, setChecks] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
@@ -596,7 +608,9 @@ export function AgentLauncherDialog({
                   <RefreshCw size={13} aria-hidden="true" /> Check again
                 </button>
               </div>
-              {catalog ? <HarnessReadinessSummary catalog={catalog} /> : null}
+              {catalog ? (
+                <HarnessReadinessSummary catalog={catalog} host={collegeHost} />
+              ) : null}
               <div className="agent-launcher-kinds">
                 {target && !catalog && !catalogError ? (
                   <span className="agent-launcher-note">

@@ -85,9 +85,16 @@ GitHub-profile contact address.
 session data, and workspace uploads/deletions. This is privileged administration,
 not a sandbox or multi-user permission system.
 
-The default bind is `127.0.0.1`. Every listener requires login, including
-`127.0.0.1`, `localhost` and `::1`. Configure `HERDR_WORLD_PASSWORD` with
-8–1024 characters or use the generated persistent token. Passwords of at least
+A hand-started World (`herdr-world` without a service) listens on
+`127.0.0.1`. The managed service that the installer and
+`herdr-world service install` set up listens on the network (`HOST=0.0.0.0`
+in its environment file) so a phone can be added, and says so when it is
+installed. To keep it on this computer only, set `HOST=127.0.0.1` in that file
+and run `herdr-world service restart`. Every listener requires login,
+including `127.0.0.1`, `localhost` and `::1`: one-time links and codes, the
+generated 256-bit recovery key, or an optional password. Configure
+`HERDR_WORLD_PASSWORD` with 8–1024 characters or use the generated persistent
+token; a password is not needed for the network listener. Passwords of at least
 15 characters are recommended beyond a trusted private network; startup warns
 when a configured password is shorter. Successful login
 creates a bounded session signed with a separate random key in private World
@@ -98,8 +105,9 @@ Repeated login failures receive a cooldown.
 Each signed-in device gets its own session; World stores only its digest, signs
 it out after 14 idle days or 30 days, and **Settings → Devices and password**
 signs one or all other devices out at once. One-time sign-in links and 6-digit
-pairing codes work once for two minutes, with per-client and global limits on
-wrong codes. A password chosen in Settings (15 characters or more) is stored
+pairing codes work once for two minutes; a code stops working after five
+wrong tries (counted per code, so one address behind a proxy never pauses
+everyone), with per-client and global limits on how fast tries come. A password chosen in Settings (15 characters or more) is stored
 as an Argon2id hash; choosing, changing or removing it signs every device out
 and the browser that made the change continues on a new session. The
 generated token remains a recovery key; it, the session signing key, the Web
@@ -121,11 +129,13 @@ private networks or VPNs. It does not replace the password or generated token.
 PIN failures have separate per-client limits and a global one-hour cooldown;
 password/token recovery remains available during a PIN lockout.
 
-**Do not expose Herdr World directly to the public internet.** For non-loopback:
+**Do not expose Herdr World directly to the public internet.** On a trusted
+home or office network the service's network listener with sign-in is the
+intended setup. Beyond one:
 
-- Set a strong `HERDR_WORLD_PASSWORD`; prefer it to `--password`, which exposes
-  secrets in process arguments.
 - Use HTTPS or a trusted VPN; restrict access with a firewall/reverse proxy.
+- A password is optional; if you set `HERDR_WORLD_PASSWORD`, make it strong
+  and prefer it to `--password`, which exposes secrets in process arguments.
 - Treat worktree hooks as executable code.
 
 The service automatically rejects privileged browser HTTP and WebSocket requests whose

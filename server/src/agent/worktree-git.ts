@@ -3,7 +3,8 @@ import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
 
 export type WorktreeGitRoot = {
   canonicalRoot: string;
-  gitCommonDir: string;
+  /** Null for a plain folder that is not in Git. */
+  gitCommonDir: string | null;
   gitIdentity?: string;
   branch: string | null;
   head?: string;
@@ -46,26 +47,45 @@ export function createWorktreeGit(args: {
       8_000,
     );
   return {
+    /**
+     * The folder at `path` as the target filesystem resolves it. A Git
+     * checkout reports its root, common Git directory and branch; a plain
+     * folder (Git says it is not a repository, or the host has no Git)
+     * reports itself with `gitCommonDir: null`. Null means the folder is
+     * missing or unreachable, or Git failed for another reason (#2025).
+     */
     async inspect(path: string): Promise<WorktreeGitRoot | null> {
       if (!path.startsWith("/") || path.includes("\0")) return null;
-      const result = await run(`cd -P ${args.shQuote(path)} || exit 1
-root=$(git rev-parse --show-toplevel) || exit 1
+      const result =
+        await run(`cd -P ${args.shQuote(path)} 2>/dev/null || exit 1
+stamp() { stat -Lc '%d:%i:%w' "$@" 2>/dev/null || stat -f '%d:%i:%B' "$@" 2>/dev/null; }
+folder() {
+  dir=$(pwd -P) || exit 1
+  identity=$(stamp "$dir") || exit 1
+  printf '%s\\0\\0\\0\\0%s\\0' "$dir" "$identity"
+  exit 0
+}
+command -v git >/dev/null 2>&1 || folder
+if ! root=$(LC_ALL=C git rev-parse --show-toplevel 2>&1); then
+  case "$root" in *"not a git repository"*) folder ;; esac
+  exit 1
+fi
 cd -P "$root" || exit 1
 root=$(pwd -P) || exit 1
 common=$(git rev-parse --git-common-dir) || exit 1
 common=$(cd -P "$common" && pwd -P) || exit 1
 branch=$(git symbolic-ref --quiet --short HEAD) || branch=
 head=$(git rev-parse --verify HEAD 2>/dev/null) || head=
-identity=$(stat -Lc '%d:%i:%w' "$root" "$common" 2>/dev/null || stat -f '%d:%i:%B' "$root" "$common" 2>/dev/null) || exit 1
+identity=$(stamp "$root" "$common") || exit 1
 printf '%s\\0%s\\0%s\\0%s\\0%s\\0' "$root" "$common" "$branch" "$head" "$identity"`);
       if (result.code !== 0) return null;
       const [canonicalRoot, gitCommonDir, branch, head, gitIdentity] =
         result.stdout.split("\0");
-      if (!canonicalRoot?.startsWith("/") || !gitCommonDir?.startsWith("/"))
-        return null;
+      if (!canonicalRoot?.startsWith("/")) return null;
+      if (gitCommonDir && !gitCommonDir.startsWith("/")) return null;
       return {
         canonicalRoot,
-        gitCommonDir,
+        gitCommonDir: gitCommonDir || null,
         ...(gitIdentity ? { gitIdentity } : {}),
         branch: branch || null,
         ...(head ? { head } : {}),

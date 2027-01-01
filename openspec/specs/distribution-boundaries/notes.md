@@ -40,6 +40,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 
 **Code:**
 
+- `scripts/install-herdr-world.sh`, `scripts/install-herdr-world.test.ts` (standalone installer in a clean fake home: "Starting World..." with up to 30 s of retries before reporting a problem; the last lines say how to run `herdr-world open`, with the `export PATH` line and the full path when this terminal does not search the install folder); `server/src/cli/sign-in.ts` (`open`/`pair` wait up to 30 s for a World that is still starting)
 - `scripts/check-delivery.ts`, `scripts/gate-commands.test.ts` (static file-budget command, retained command groups and failure propagation)
 
 - `scripts/test-file-budgets.ts`, `scripts/test-file-budgets.test.ts`, `scripts/check-test-budgets.ts`, `scripts/test-file-budgets.json`, `scripts/test-file-timings.json` (per-file CI observations, lane ceilings, owner approval ratchet and current-run JUnit enforcement using the newest available attempt per shard; `scripts/unchanged-renames.ts` preserves proven source identity across exact moves and imports of byte-identical moved modules for both cached and current observations)
@@ -167,7 +168,8 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `server/src/config/service-automatic.test.ts`, `scripts/npm-postinstall.mjs`, `scripts/npm-postinstall.test.js`, `scripts/stage-npm-release.ts`, `scripts/stage-npm-release.test.ts` (automatic global package service lifecycle, opt-out and exact generated-service ownership)
 - `scripts/release-channel-upgrade.py`, `scripts/release-walk/channel_upgrade_test.py` (independent fresh standalone/Homebrew/npm journeys, running upgrades, authenticated served-version checks, preserved data and persisted service paths)
 - `server/src/config/service-manager.ts`, `server/src/config/service-manager.test.ts`
-  (TTY-gated access output, owner-only service log preparation)
+  (TTY-gated access output, owner-only service log preparation; a network
+  listener says so and names `HOST=127.0.0.1` in the config file to keep it local)
 - `server/src/cli/update-finish.ts`
 - `server/src/cli/rollback-schema.ts`, `server/src/cli/update.ts`, `server/src/cli/update.test.ts` (rollback schema probe, frozen release schemas and refusal)
 - `server/src/config/homebrew-handoff.ts` (Homebrew upgrade restart from the post-install sandbox, signalling only the launchd job for World's label or the systemd unit's main process; startup move of a keg-pinned definition)

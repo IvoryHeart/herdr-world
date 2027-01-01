@@ -102,13 +102,20 @@ Connection and retry never install or start herdr-core.
    restarts manual; Homebrew filters unprefixed variables.
 3. On Linux/macOS, World is already running as your user service and starts again
    at login. The standalone installer ends by opening World signed in; otherwise
-   run `herdr-world open`. **Town** opens first. On Windows, or after opting
+   run `herdr-world open`. If your terminal says `herdr-world: command not
+   found`, paste the `export PATH=…` line the installer printed, or use the
+   full path it shows. The service listens on your network so you can add a
+   phone; every device must sign in. To keep it on this computer only, set
+   `HOST=127.0.0.1` in the service config and run
+   `herdr-world service restart`. **Town** opens first. On Windows, or after opting
    out, run `herdr-world` and then `herdr-world open` in another terminal.
    If no runtime is running, choose **Set up herdr-core**, or **Use the Herdr
    TUI instead**, and confirm. **Hosts → Manage connections** also offers
    **Install herdr-core…** locally and on saved Unix SSH hosts.
 4. Choose **New agent**, select an installed harness you have signed in to,
-   and start it. Tap its desk for Chat or Terminal. With core, the launcher
+   and start it. With none installed, New agent lists the harnesses World
+   supports and how to install each: install one, sign in to it, then
+   **Check again**. Tap its desk for Chat or Terminal. With core, the launcher
    says **Starts in herdr-core**.
 
 Rerun the standalone installer, use
@@ -132,11 +139,13 @@ unchanged. See [deployment](./docs/DEPLOYMENT.md) for upgrades, services and SSH
   minutes. For a World you started by hand, turn on **Let devices on my
   network connect** first.
 - **No screen** (SSH): `herdr-world open` prints World's address and a 6-digit
-  code to type on the device you sign in from.
-- **Locked out:** run `herdr-world open` on the World computer.
-- **Behind a proxy:** every client shares the proxy's address, so wrong codes
-  from one person pause codes for everyone for five minutes. QR links and
-  `herdr-world open` keep working.
+  code to type on the device you sign in from, and the `ssh -L` line to use
+  if that address can't be reached.
+- **Locked out:** run `herdr-world open` on the World computer, or scan the QR
+  code. The recovery key also signs in where a password is asked; see it with
+  `herdr-world auth show --reveal`.
+- **Wrong codes:** a code stops working after five wrong tries; show a new one
+  and it works at once, also behind a proxy.
 
 **Settings → Devices and password** lists signed-in devices, signs one or all
 others out, and lets you choose your own password.

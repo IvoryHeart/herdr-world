@@ -1,6 +1,7 @@
 import { CORE_LOCAL_ADDRESS_PATTERN } from "../../../shared/coreAddress";
 import { RUNTIME_GROUPING_SETTING_KEY } from "../../../shared/hostGrouping";
 import { NETWORK_ACCESS_SETTING_KEY } from "../../../shared/networkAccess";
+import { CHAT_NATIVE_SENDS_SETTING_KEY } from "../../../shared/worldShares";
 import { Type } from "typebox";
 import {
   AGENT_ORDER_LIMITS,
@@ -53,6 +54,10 @@ const usagePingChoice = Type.Union([
   Type.Literal("on"),
   Type.Literal("off"),
   Type.Literal("later"),
+]);
+const chatNativeSends = Type.Union([
+  Type.Literal("wait"),
+  Type.Literal("chat"),
 ]);
 
 const browser = policies({ browser: "allow" });
@@ -796,6 +801,17 @@ export const rpcVerbs = [
         field: Type.Literal("value"),
         expected: Type.Union([usagePingChoice, Type.Null()]),
         value: usagePingChoice,
+      }),
+      // Where a harness's own send-file call lands in Chat (#1983).
+      object({
+        id: text,
+        entity: object({
+          kind: Type.Literal("setting"),
+          key: Type.Literal(CHAT_NATIVE_SENDS_SETTING_KEY),
+        }),
+        field: Type.Literal("value"),
+        expected: Type.Union([chatNativeSends, Type.Null()]),
+        value: chatNativeSends,
       }),
       // Teach a skill at another harness (agent-university D12).
       object({

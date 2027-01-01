@@ -215,12 +215,30 @@ printf 'Installed herdr-world %s to %s\n' "$package_version" "$target"
 if [ -n "$backup" ]; then
   printf 'Previous binary saved to %s\n' "$backup"
 fi
-case ":${PATH:-}:" in
-*":$install_dir:"*) ;;
-*)
-  printf 'Add %s to PATH to run herdr-world directly.\n' "$install_dir"
-  ;;
-esac
+
+# The last lines say how to run World from the terminal that ran this
+# installer. A new account's open terminal often does not search
+# ~/.local/bin yet, even when its next login will, so `herdr-world` alone
+# would say "command not found": give the exact line to paste for this
+# terminal and the full path that works right now.
+how_to_run() {
+  case ":${PATH:-}:" in
+  *":$install_dir:"*)
+    printf '\nOpen World any time: herdr-world open\n'
+    printf 'Add your phone:      herdr-world pair\n'
+    ;;
+  *)
+    case "$install_dir" in
+    "$HOME"/*) path_dir="\$HOME/${install_dir#"$HOME"/}" ;;
+    *) path_dir="$install_dir" ;;
+    esac
+    printf "\nherdr-world is in %s, which this terminal doesn't search yet.\n" "$install_dir"
+    printf 'To use herdr-world here, paste:\n\n  export PATH="%s:$PATH"\n\n' "$path_dir"
+    printf 'Or run it now with its full path:\n\n  %s open\n\n' "$target"
+    printf 'If a new terminal says "command not found" too, add the export line to your\nshell startup file (~/.profile, ~/.bashrc or ~/.zshrc).\n'
+    ;;
+  esac
+}
 
 # A replacement finishes through the newly installed release's update path.
 # Probe support because this script can also install older, pinned releases.
@@ -231,6 +249,7 @@ if [ -n "$backup" ] || [ -n "$legacy_launcher_target" ]; then
     if ! HERDR_WORLD_SKIP_HERDR="$skip_herdr" "$target" update --finish-install; then
       fail "World is installed, but finishing the upgrade failed; run \`$target update --finish-install\` to retry (preserve HERDR_WORLD_SKIP_HERDR=1 if set)."
     fi
+    how_to_run
     exit 0
     ;;
   *)
@@ -675,21 +694,24 @@ case "$integration_help" in
 esac
 
 # Last: sign this computer's browser in with a one-time link, or with no screen
-# print World's address and a 6-digit code. The service may still be starting,
-# so a few tries. Older releases have no sign-in link (no `pair` command).
+# print World's address and a 6-digit code. World takes 2-3 s to start (8-10 s
+# on a busy computer), so wait up to 30 s before reporting a problem. A current
+# `open` waits by itself; an older one fails at once and is asked again each
+# second. Its errors are kept until the wait is over. Older releases have no
+# sign-in link (no `pair` command).
 open_world() {
   "$target" pair --help >/dev/null 2>&1 || return 0
-  printf '\nHerdr World is running.\n'
-  open_attempt=1
-  while ! "$target" open; do
-    if [ "$open_attempt" -ge 5 ]; then
-      printf 'Open it later with `%s open`; add your phone with `%s pair`.\n' "$target" "$target"
-      return 0
+  printf '\nStarting World...\n'
+  open_errors="$tmp/open-errors"
+  open_deadline=$(($(date +%s) + 30))
+  until "$target" open 2>"$open_errors"; do
+    if [ "$(date +%s)" -ge "$open_deadline" ]; then
+      sed '/^Starting World/d' "$open_errors" >&2
+      printf 'World did not answer within 30 seconds. See `%s service status`, then run `%s open`.\n' "$target" "$target" >&2
+      break
     fi
-    open_attempt=$((open_attempt + 1))
     sleep 1
   done
-  printf 'Add your phone: %s pair\n' "$target"
 }
 
 # Install through the new binary's ownership checks; preserve config and data.
@@ -701,3 +723,4 @@ if [ "${HERDR_WORLD_NO_SERVICE:-}" != "1" ]; then
     printf 'World is installed, but service setup failed; run `%s service install` to retry.\n' "$target" >&2
   fi
 fi
+how_to_run

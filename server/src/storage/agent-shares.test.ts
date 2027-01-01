@@ -60,6 +60,7 @@ const share = (terminal_id: string, at: number): AgentShare => ({
   kind: "image",
   caption: "Before vs after",
   by: "agent",
+  send: null,
   shared_at: at,
   expires_at: at + 86_400_000,
   connection_id: "core",
@@ -179,7 +180,21 @@ test("a share naming another terminal, or a bad record, is refused", () => {
   expect(() => agentShare({ ...share("t1", 1), id: "share-../x" })).toThrow();
   expect(() => agentShare({ ...share("t1", 1), kind: "script" })).toThrow();
   expect(() => agentShare({ ...share("t1", 1), stored_id: "x" })).toThrow();
+  expect(() =>
+    agentShare({ ...share("t1", 1), send: { artefact: "x", made_at: "1" } }),
+  ).toThrow();
   writer.close();
+});
+
+test("a share keeps the native send it came from; a record saved before sends reads back with none (#1983)", () => {
+  const send = {
+    artefact: "artefact-0123456789abcdef",
+    made_at: "2026-12-31T10:00:00.000Z",
+  };
+  expect(agentShare({ ...share("t1", 1), send }).send).toEqual(send);
+  const before: Record<string, unknown> = { ...share("t1", 1) };
+  delete before.send;
+  expect(agentShare(before).send).toBeNull();
 });
 
 test("an ended agent's shares are not read back", () => {

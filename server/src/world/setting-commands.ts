@@ -29,6 +29,11 @@ import {
   parseAgentOrderSetting,
 } from "../../../shared/worldAgentOrder";
 import {
+  CHAT_NATIVE_SENDS_SETTING_KEY,
+  parseChatNativeSends,
+  type ChatNativeSends,
+} from "../../../shared/worldShares";
+import {
   parseUsagePriceRatesSetting,
   parseUsagePriceRefresh,
   USAGE_PRICE_RATES_SETTING_KEY,
@@ -60,7 +65,8 @@ export type SettingCommandInput =
       UsagePriceRatesSetting
     >
   | SettingCommandOf<typeof USAGE_PRICE_REFRESH_SETTING_KEY, UsagePriceRefresh>
-  | SettingCommandOf<typeof USAGE_PING_SETTING_KEY, UsagePingChoice>;
+  | SettingCommandOf<typeof USAGE_PING_SETTING_KEY, UsagePingChoice>
+  | SettingCommandOf<typeof CHAT_NATIVE_SENDS_SETTING_KEY, ChatNativeSends>;
 
 /** Each setting a command may change, with its value's parser. */
 const SETTINGS: Record<
@@ -75,6 +81,8 @@ const SETTINGS: Record<
   [USAGE_PRICE_REFRESH_SETTING_KEY]: parseUsagePriceRefresh,
   // The opt-in usage ping (#1936): on, off or ask later.
   [USAGE_PING_SETTING_KEY]: parseUsagePingChoice,
+  // Where a harness's own send-file call lands in Chat (#1983).
+  [CHAT_NATIVE_SENDS_SETTING_KEY]: parseChatNativeSends,
 };
 
 const ORDER_CHANGED = "The agent order changed since you looked; look again.";
@@ -177,6 +185,10 @@ function changeOf(record: SettingCommandRecord) {
     return `Daily price download ${record.value as UsagePriceRefresh}`;
   if (record.entity.key === USAGE_PING_SETTING_KEY)
     return `Usage ping ${USAGE_PING_NAMES[record.value as UsagePingChoice]}`;
+  if (record.entity.key === CHAT_NATIVE_SENDS_SETTING_KEY)
+    return record.value === "chat"
+      ? "Files your agents send: show in Chat"
+      : "Files your agents send: wait for Share to Chat";
   return `Group runtimes ${named(record.before)} → ${NAMES[record.value as RuntimeGrouping]}`;
 }
 

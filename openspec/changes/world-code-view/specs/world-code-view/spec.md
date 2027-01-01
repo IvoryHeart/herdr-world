@@ -140,12 +140,41 @@ SHALL NOT see the IDE token or socket path; paths reach the host as arguments.
 #### Scenario: Open in Code without an IDE
 
 - **WHEN** the owner presses Open in Code while no IDE is enabled for that host
-- **THEN** Code shows the project and its existing explanation of how to enable an IDE, and nothing starts
+- **THEN** Code shows the project, its existing explanation of how to enable an IDE and Open in desktop VS Code for that file, and nothing starts
 
 #### Scenario: A server that cannot open files
 
 - **WHEN** the project's IDE server has no command line or window socket World can reach
 - **THEN** Code says this IDE server can't open files from World, and the workbench stays as it was
+
+### Requirement: Desktop editor fallback
+
+Where the browser editor cannot run (no IDE enabled, or an IDE that needs a
+secure page on a plain-HTTP page), Open in Code SHALL offer the same file and
+line in a desktop editor on the device the page is open on, starting with VS
+Code. That device's browser SHALL open the link; World SHALL NOT start an
+editor on its own computer for it, and SHALL keep no key, password or SSH
+option for it.
+
+#### Scenario: Plain HTTP from another device
+
+- **WHEN** the owner presses Open in Code on a phone or laptop whose page is plain HTTP and the enabled IDE needs a secure page
+- **THEN** Code explains why the browser editor can't run and offers Open in desktop VS Code for that file and line, asking once for the SSH alias by which that device reaches the files' computer, kept in that device's browser only, and refusing a value that is not an OpenSSH alias or user@host
+
+#### Scenario: Page on World's computer
+
+- **WHEN** the page is at localhost on World's computer and the file is on that computer
+- **THEN** Open in desktop VS Code opens the file as a local file at its line, with no alias asked
+
+#### Scenario: Desktop editor as the default
+
+- **WHEN** the owner has ticked this device's setting that Open in Code opens files in desktop VS Code, also where the browser editor can run, and presses Open in Code with a loaded workbench
+- **THEN** this device's browser opens the file in desktop VS Code at once, Code says so, and the browser workbench neither opens nor reveals anything
+
+#### Scenario: Desktop handoff for a stale project
+
+- **WHEN** the project's connection goes stale or its generation changes, before or after Open in Code sent a file to the desktop editor
+- **THEN** Code drops the waiting desktop request and never opens it, and while the connection is stale offers no desktop link and says the connection is stale
 
 ### Requirement: Code follows the room
 

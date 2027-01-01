@@ -206,7 +206,7 @@ export function mountSourceLinksFixture(
     size: 500,
     expanded: false,
   };
-  let changeView: (view: "history" | "files") => void = () => {};
+  let changeView: (view: "history" | "files" | "changes") => void = () => {};
   let openRanger: (file: SourceFileLink) => void = () => {};
   const terminalFile = (path: string, line = 12) =>
     window.dispatchEvent(
@@ -312,7 +312,7 @@ export function mountSourceLinksFixture(
     candidate,
     subject,
     observation,
-    changeView: (view: "history" | "files") => changeView(view),
+    changeView: (view: "history" | "files" | "changes") => changeView(view),
     terminalFile,
     dispose: () => {
       root.unmount();

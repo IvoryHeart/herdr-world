@@ -296,7 +296,8 @@ export function createCoreHostRuntime(args: {
         (await panes({ workspace_id })).find((pane) => pane.cwd)?.cwd;
       const root = folder ? await worktreeGit.inspect(folder) : null;
       current();
-      if (!root) return { worktrees: [] };
+      // A plain folder has no Git worktrees to list.
+      if (!root?.gitCommonDir) return { worktrees: [] };
       const listed = await worktreeGit.list(root.canonicalRoot);
       current();
       return {

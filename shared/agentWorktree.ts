@@ -15,7 +15,11 @@ export type AgentWorktreeSubject = {
 export type AgentWorktreeCandidate = {
   candidateId: string;
   canonicalRoot: string;
-  gitCommonDir: string;
+  /**
+   * Null when the agent's folder is a plain folder, not in Git: Files reads
+   * it, and there is no branch, Changes or history (#2025).
+   */
+  gitCommonDir: string | null;
   gitIdentity?: string;
   branch: string | null;
   head?: string;

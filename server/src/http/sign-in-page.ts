@@ -1,5 +1,23 @@
 import { SIGN_IN_HEADER } from "./sign-in";
 
+/**
+ * The full path of the running `herdr-world`, for a terminal that does not
+ * search its folder yet (a new account's open terminal and `~/.local/bin`).
+ * Home is written `~`, so the page names no user. Null when World is not the
+ * standalone binary, or in Homebrew, whose folder is on PATH.
+ */
+export function worldCommandPath(
+  execPath: string,
+  home: string,
+): string | null {
+  if (!/(^|[\\/])herdr-world(-rc)?(\.exe)?$/.test(execPath)) return null;
+  if (/[\\/]Cellar[\\/]/.test(execPath)) return null;
+  const base = home.replace(/[\\/]+$/, "");
+  return base && execPath.startsWith(`${base}/`)
+    ? `~${execPath.slice(base.length)}`
+    : execPath;
+}
+
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
@@ -20,8 +38,22 @@ export function renderSignInPage(options: {
   hasPassword: boolean;
   /** A PIN is configured (HERDR_WORLD_PIN): asked for first. */
   pin?: boolean;
+  /** The generated key works as a recovery key (no fixed password). */
+  recoveryKey?: boolean;
+  /** `worldCommandPath` of the running World, when it has one. */
+  commandPath?: string | null;
 }): string {
-  const { returnPath, onThisComputer, hasPassword, pin = false } = options;
+  const {
+    returnPath,
+    onThisComputer,
+    hasPassword,
+    pin = false,
+    recoveryKey = false,
+    commandPath = null,
+  } = options;
+  const fullOpen = commandPath
+    ? `<code>${escapeHtml(commandPath)} open</code>`
+    : "";
   const first = pin ? "pin" : hasPassword ? "password" : "code";
   const modes = pin ? ["pin", "code", "password"] : ["code", "password"];
   const use: Record<string, string> = {
@@ -101,7 +133,12 @@ export function renderSignInPage(options: {
       onThisComputer
         ? `<div class="here">
       <p>You're on the computer that runs World. Run this in a terminal and you're in:</p>
-      <div class="cmd"><code id="cmd">herdr-world open</code><button class="copy" id="copy" type="button" hidden>Copy</button></div>
+      <div class="cmd"><code id="cmd">herdr-world open</code><button class="copy" id="copy" type="button" hidden>Copy</button></div>${
+        fullOpen
+          ? `
+      <p class="hint" id="full-path">Says “command not found”? Use the full path: ${fullOpen}</p>`
+          : ""
+      }
     </div>`
         : ""
     }
@@ -129,7 +166,11 @@ export function renderSignInPage(options: {
     <div class="err" id="err" role="alert"></div>
     <button class="submit" id="btn" type="submit" form="${first === "password" ? "pw" : first}-form">Sign in</button>
     <p class="hint" id="code-hint">Already signed in on another device? Use <strong>Add a device</strong> there, or run <code>herdr-world pair</code> on the World computer.</p>
-    <p class="hint" id="pw-hint"${first === "password" ? "" : " hidden"}>Locked out? Run <code>herdr-world open</code> on the World computer.</p>
+    <p class="hint" id="pw-hint"${first === "password" ? "" : " hidden"}>${
+      recoveryKey
+        ? `${hasPassword ? "Forgot it? The recovery key works here too. " : ""}See the recovery key with <code>herdr-world auth show --reveal</code> on the World computer. `
+        : ""
+    }Locked out? Run <code>herdr-world open</code> on the World computer${fullOpen ? ` (or ${fullOpen})` : ""}, or scan the QR code from <strong>Add a device</strong>.</p>
     ${modes
       .map(
         (mode) =>
@@ -160,7 +201,8 @@ const SIGN_IN_SCRIPT = `  const $=id=>document.getElementById(id),main=document.
   const code=$('code'),pw=$('pw'),pin=$('pin'),btn=$('btn'),err=$('err'),reveal=$('reveal');
   const others=[...document.querySelectorAll('[data-use]')];
   const forms={pin:'pin-form',code:'code-form',password:'pw-form'},fields={pin,code,password:pw};
-  const link=/^#k=([A-Za-z0-9_-]{43})$/.exec(location.hash);
+  const OTHER_WAYS='run herdr-world open on the World computer, or scan the QR code.';
+  const linkIn=()=>/^#k=([A-Za-z0-9_-]{43})$/.exec(location.hash);
   let mode=main.dataset.mode,sending=false;
   const show=next=>{
     mode=next;err.textContent='';
@@ -177,8 +219,10 @@ const SIGN_IN_SCRIPT = `  const $=id=>document.getElementById(id),main=document.
       if(r.ok){location.replace(main.dataset.next+location.hash);return true;}
       if(r.status===429){
         const wait=Math.ceil((Number(r.headers.get('retry-after'))||60)/60);
-        err.textContent='Too many tries. Wait '+wait+(wait===1?' minute':' minutes')+' and try again.';
-      }else err.textContent=r.status===401?wrong:'That did not work. Try again.';
+        err.textContent='Too many tries. Wait '+wait+(wait===1?' minute':' minutes')+' and try again, or '+OTHER_WAYS;
+      }else if(r.status===401&&(await r.json().catch(()=>({}))).error==='code off')
+        err.textContent='This code stopped working after 5 wrong tries. Show a new code and type it, or '+OTHER_WAYS;
+      else err.textContent=r.status===401?wrong:'That did not work. Try again.';
     }catch{err.textContent="Can't reach World. Check your connection and try again.";}
     sending=false;btn.disabled=false;
     return false;
@@ -188,7 +232,7 @@ const SIGN_IN_SCRIPT = `  const $=id=>document.getElementById(id),main=document.
     if(digits.length!==6){err.textContent='Enter all 6 digits.';return;}
     if(await send('/api/login/code',{code:digits},'That code is wrong or has expired. Check it, or show a new one.')===false){code.value='';code.focus();}
   };
-  $('code-form').onsubmit=event=>{event.preventDefault();sendCode();};
+  $('code-form').onsubmit=event=>{event.preventDefault();return sendCode();};
   code.oninput=()=>{if(code.value.replace(/\\D/g,'').length===6)sendCode();};
 __PIN__  $('pw-form').onsubmit=async event=>{
     event.preventDefault();
@@ -209,11 +253,17 @@ __PIN__  $('pw-form').onsubmit=async event=>{
     copy.hidden=false;
     copy.onclick=async()=>{try{await navigator.clipboard.writeText($('cmd').textContent);copy.textContent='Copied';}catch{}};
   }
-  if(link){
+  // A link pasted into this open tab changes only the part after #, which
+  // reloads nothing: take it when it arrives, as on load.
+  const useLink=()=>{
+    const link=linkIn();
+    if(!link||sending)return;
     history.replaceState(null,'',location.pathname+location.search);
     $('card').hidden=true;$('busy').hidden=false;
     send('/api/login/link',{secret:link[1]},'This link has expired or was already used. Ask for a new one, or enter a code.').then(done=>{
       if(done)return;
       $('busy').hidden=true;$('card').hidden=false;
     });
-  }`;
+  };
+  addEventListener('hashchange',useLink);
+  useLink();`;

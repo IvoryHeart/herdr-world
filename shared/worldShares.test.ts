@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   namesFolder,
+  parseChatNativeSends,
   parseWorldShares,
   shareSizeText,
   worldShareUrl,
@@ -16,6 +17,7 @@ const share: WorldShare = {
   kind: "image",
   caption: null,
   by: "agent",
+  send: null,
   shared_at: 1,
   expires_at: 2,
   state: "shared",
@@ -39,6 +41,38 @@ test("the replica keeps only well-formed shares, and never a path", () => {
   expect(parseWorldShares([{ ...share, state: "expired" }])).toEqual([
     { ...share, state: "expired" },
   ]);
+});
+
+test("a share names the native send it came from, or none; text and Markdown are kinds (#1983)", () => {
+  const send = {
+    artefact: "artefact-0123456789abcdef",
+    made_at: "2026-12-31T10:00:00.000Z",
+  };
+  const before: Partial<typeof share> = { ...share };
+  delete before.send;
+  expect(
+    parseWorldShares([
+      before,
+      { ...share, send },
+      { ...share, kind: "markdown" },
+      { ...share, kind: "text" },
+      { ...share, send: { artefact: "artefact-1", made_at: send.made_at } },
+      { ...share, send: { artefact: send.artefact, made_at: "" } },
+      { ...share, send: "artefact-0123456789abcdef" },
+    ]),
+  ).toEqual([
+    share,
+    { ...share, send },
+    { ...share, kind: "markdown" },
+    { ...share, kind: "text" },
+  ]);
+});
+
+test("the send setting reads only its two values (#1983)", () => {
+  expect(parseChatNativeSends("chat")).toBe("chat");
+  expect(parseChatNativeSends("wait")).toBe("wait");
+  for (const value of [undefined, null, "", "Chat", true, 1])
+    expect(parseChatNativeSends(value)).toBeNull();
 });
 
 test("links stay on World's origin and sizes read plainly", () => {
