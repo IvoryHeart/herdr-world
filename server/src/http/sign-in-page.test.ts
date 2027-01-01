@@ -2,11 +2,19 @@ import { describe, expect, test } from "bun:test";
 import { createContext, runInContext } from "node:vm";
 import { type HTMLButtonElement, type HTMLElement, Window } from "happy-dom";
 import { SIGN_IN_HEADER } from "./sign-in";
-import { renderSignInPage } from "./sign-in-page";
+import { renderSignInPage, worldCommandPath } from "./sign-in-page";
 
 const SECRET = "A".repeat(43);
 
-function signInPage(options: { pin?: boolean; hash?: string } = {}) {
+function signInPage(
+  options: {
+    pin?: boolean;
+    hash?: string;
+    onThisComputer?: boolean;
+    recoveryKey?: boolean;
+    commandPath?: string | null;
+  } = {},
+) {
   const window = new Window({
     settings: {
       disableJavaScriptEvaluation: true,
@@ -18,9 +26,11 @@ function signInPage(options: { pin?: boolean; hash?: string } = {}) {
   document.write(
     renderSignInPage({
       returnPath: "/town",
-      onThisComputer: false,
+      onThisComputer: options.onThisComputer ?? false,
       hasPassword: true,
       pin: options.pin,
+      recoveryKey: options.recoveryKey,
+      commandPath: options.commandPath,
     }),
   );
   const calls: { url: string; body: unknown; headers: HeadersInit }[] = [];
@@ -45,18 +55,23 @@ function signInPage(options: { pin?: boolean; hash?: string } = {}) {
     },
   };
   let status = 200;
+  let reply: string | null = null;
+  const hashListeners: (() => void)[] = [];
   const context = createContext({
     document,
     location,
     history,
     navigator: {},
+    addEventListener: (type: string, listener: () => void) => {
+      if (type === "hashchange") hashListeners.push(listener);
+    },
     fetch: async (url: string, init: RequestInit) => {
       calls.push({
         url,
         body: JSON.parse(String(init.body)),
         headers: init.headers!,
       });
-      return new Response(null, { status });
+      return new Response(reply, { status });
     },
   });
   runInContext(document.querySelector("script")!.textContent, context);
@@ -67,8 +82,14 @@ function signInPage(options: { pin?: boolean; hash?: string } = {}) {
     calls,
     location,
     leaves,
-    fail: (next: number) => {
+    fail: (next: number, body: unknown = null) => {
       status = next;
+      reply = body === null ? null : JSON.stringify(body);
+    },
+    /** Pastes a link into this open tab: only the part after # changes. */
+    paste: (hash: string) => {
+      location.hash = hash;
+      for (const listener of hashListeners) listener();
     },
     use: (mode: string) => $<HTMLButtonElement>(`[data-use="${mode}"]`).click(),
     submit: (form: string) =>
@@ -144,5 +165,83 @@ describe("sign-in page without a PIN", () => {
     expect(page.$("#code-form").hidden).toBe(false);
     expect(page.$("#pw-form").hidden).toBe(true);
     expect(page.$('[data-use="password"]').textContent).toBe("Use a password");
+  });
+});
+
+describe("sign-in page help", () => {
+  test("a link pasted into the open tab signs in", async () => {
+    const page = signInPage();
+    expect(page.calls).toHaveLength(0);
+    page.paste("#other");
+    expect(page.calls).toHaveLength(0);
+    page.paste(`#k=${SECRET}`);
+    expect(page.location.hash).toBe("");
+    expect(page.calls[0]).toMatchObject({
+      url: "/api/login/link",
+      body: { secret: SECRET },
+    });
+    await page.leaves;
+    expect(page.location.replacements).toEqual(["/town"]);
+  });
+
+  test("a code that stopped working names the other ways in", async () => {
+    const page = signInPage();
+    page.use("code");
+    page.fail(401, { error: "code off" });
+    page.$<HTMLElement & { value: string }>("#code").value = "123456";
+    await page.submit("code-form");
+    expect(page.$("#err").textContent).toBe(
+      "This code stopped working after 5 wrong tries. Show a new code and type it, or run herdr-world open on the World computer, or scan the QR code.",
+    );
+  });
+
+  test("too many tries names the other ways in", async () => {
+    const page = signInPage();
+    page.fail(429);
+    page.$<HTMLElement & { value: string }>("#pw").value = "not it";
+    await page.submit("pw-form");
+    expect(page.$("#err").textContent).toContain(
+      "Wait 1 minute and try again, or run herdr-world open on the World computer, or scan the QR code.",
+    );
+  });
+
+  test("the password hint names the recovery key command and the way back in", () => {
+    const page = signInPage({ recoveryKey: true });
+    const hint = page.$("#pw-hint").textContent;
+    expect(hint).toContain("The recovery key works here too.");
+    expect(hint).toContain("herdr-world auth show --reveal");
+    expect(hint).toContain("herdr-world open");
+    expect(signInPage().$("#pw-hint").textContent).not.toContain("--reveal");
+  });
+
+  test("on the World computer the page shows the full path to run", () => {
+    const page = signInPage({
+      onThisComputer: true,
+      commandPath: "~/.local/bin/herdr-world",
+    });
+    expect(page.$("#full-path").textContent).toContain(
+      "~/.local/bin/herdr-world open",
+    );
+    expect(
+      signInPage({ onThisComputer: true, commandPath: null }).$("#full-path"),
+    ).toBeNull();
+  });
+});
+
+describe("worldCommandPath", () => {
+  test("shortens the home folder and skips what is not World's binary", () => {
+    expect(
+      worldCommandPath("/home/example/.local/bin/herdr-world", "/home/example"),
+    ).toBe("~/.local/bin/herdr-world");
+    expect(worldCommandPath("/opt/world/herdr-world-rc", "/home/example")).toBe(
+      "/opt/world/herdr-world-rc",
+    );
+    expect(worldCommandPath("/usr/local/bin/bun", "/home/example")).toBeNull();
+    expect(
+      worldCommandPath(
+        "/opt/homebrew/Cellar/herdr-world/1.0/bin/herdr-world",
+        "/home/example",
+      ),
+    ).toBeNull();
   });
 });

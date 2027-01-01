@@ -14,6 +14,8 @@ const OLD_SWITCH_PARAM = "settings";
 
 let read = false;
 let pendingLink: string | null = null;
+/** What the change that kept Settings open said; see noteKeptSettings. */
+let keptNote = "";
 
 function take(href: string) {
   const url = new URL(href);
@@ -40,6 +42,33 @@ export function pendingSettingsLink() {
 /** Settings closed or opened elsewhere: a remounted Menu opens nothing. */
 export function settleSettingsLink() {
   pendingLink = null;
+  keptNote = "";
+}
+
+/**
+ * Settings opens at `id` again if the Menu mounts afresh before it moves on:
+ * a password change renews this browser's session, so World reconnects and
+ * the Menu, keyed by the connection, mounts again.
+ */
+export function keepSettingsAt(id: string) {
+  pendingLink = id;
+  keptNote = "";
+}
+
+/**
+ * What the change that kept Settings open said, for the page that mounts
+ * afresh after World reconnects: the answer may arrive before or after that
+ * remount. Kept only while Settings stays at the kept entry.
+ */
+export function noteKeptSettings(note: string) {
+  if (pendingLink !== null) keptNote = note;
+}
+
+/** The kept note, once: a page mounting afresh shows it. */
+export function takeKeptSettingsNote() {
+  const note = keptNote;
+  keptNote = "";
+  return note;
 }
 
 /** The address that opens Settings at an entry or category. */
@@ -55,5 +84,6 @@ export function settingsLink(id: string, page = location.href) {
 export function __loadSettingsLinkForTests(href: string) {
   read = true;
   pendingLink = null;
+  keptNote = "";
   take(href);
 }

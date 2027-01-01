@@ -98,6 +98,15 @@ if [ "$*" = "pair --help" ]; then
 fi
 if [ "$*" = "open" ]; then
   echo "$*" >> "$WORLD_SERVICE_LOG"
+  if [ -n "\${OPEN_FAILS:-}" ]; then
+    opened=$(cat "$OPEN_COUNT" 2>/dev/null || echo 0)
+    echo $((opened + 1)) > "$OPEN_COUNT"
+    if [ "$opened" -lt "$OPEN_FAILS" ]; then
+      echo "Starting World…" >&2
+      echo "World isn't running: it did not answer within 30 seconds." >&2
+      exit 1
+    fi
+  fi
   echo "World is open in your browser."
   exit 0
 fi
@@ -259,6 +268,93 @@ describe("release installer", () => {
     },
   );
 
+  test("a fresh install ends by saying how to run herdr-world open from this terminal", () => {
+    const fixture = createInstallerFixture();
+    const result = runInstaller(fixture, undefined, {
+      HERDR_WORLD_SKIP_HERDR: "1",
+    });
+    expect(result.exitCode).toBe(0);
+    const lines = result.stdout.toString().trimEnd().split("\n");
+    // The install folder is not on this terminal's PATH, as for a new account.
+    const ending = lines.slice(-12).join("\n");
+    expect(ending).toContain(`  ${fixture.installDir}/herdr-world open`);
+    expect(ending).toContain('  export PATH="$HOME/install:$PATH"');
+    expect(lines.at(-1)).toBe(
+      "shell startup file (~/.profile, ~/.bashrc or ~/.zshrc).",
+    );
+  });
+
+  test("with the install folder on PATH, it ends with the short command", () => {
+    const fixture = createInstallerFixture();
+    const result = runInstaller(fixture, undefined, {
+      HERDR_WORLD_SKIP_HERDR: "1",
+      PATH: `${fixture.installDir}:${isolatedPath(fixture.fakeBin)}`,
+    });
+    expect(result.exitCode).toBe(0);
+    const lines = result.stdout.toString().trimEnd().split("\n");
+    expect(lines.slice(-2)).toEqual([
+      "Open World any time: herdr-world open",
+      "Add your phone:      herdr-world pair",
+    ]);
+  });
+
+  /** `sleep` and `date +%s` on a counter, so the 30 s wait takes no time. */
+  function fakeClock(fixture: ReturnType<typeof createInstallerFixture>) {
+    const clock = join(fixture.root, "clock");
+    const realDate = Bun.which("date") ?? "/bin/date";
+    writeFileSync(
+      join(fixture.fakeBin, "sleep"),
+      `#!/bin/sh\nn=$(cat "${clock}" 2>/dev/null || echo 0)\necho $((n + $1)) > "${clock}"\n`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(fixture.fakeBin, "date"),
+      `#!/bin/sh\nif [ "$*" = "+%s" ]; then echo $((1000 + $(cat "${clock}" 2>/dev/null || echo 0))); else exec ${realDate} "$@"; fi\n`,
+      { mode: 0o755 },
+    );
+  }
+
+  test("World still starting is waited for, not reported as stopped", () => {
+    const fixture = createInstallerFixture();
+    fakeClock(fixture);
+    const result = runInstaller(fixture, undefined, {
+      HERDR_WORLD_SKIP_HERDR: "1",
+      OPEN_FAILS: "8",
+      OPEN_COUNT: join(fixture.root, "open-count"),
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString()).toContain("Starting World...");
+    expect(result.stdout.toString()).toContain(
+      "World is open in your browser.",
+    );
+    expect(result.stderr.toString()).not.toContain("isn't running");
+    expect(readFileSync(fixture.serviceLog, "utf8")).toBe(
+      `service install --automatic\n${"open\n".repeat(9)}`,
+    );
+  });
+
+  test("a World that never answers is reported after 30 seconds, once", () => {
+    const fixture = createInstallerFixture();
+    fakeClock(fixture);
+    const result = runInstaller(fixture, undefined, {
+      HERDR_WORLD_SKIP_HERDR: "1",
+      OPEN_FAILS: "1000",
+      OPEN_COUNT: join(fixture.root, "open-count"),
+    });
+    expect(result.exitCode).toBe(0);
+    const errors = result.stderr.toString();
+    expect(errors).toContain("World did not answer within 30 seconds.");
+    expect(errors.match(/isn't running/g)).toHaveLength(1);
+    expect(errors).not.toContain("Starting World");
+    expect(readFileSync(join(fixture.root, "open-count"), "utf8").trim()).toBe(
+      "31",
+    );
+    // It still ends by saying how to run World from this terminal.
+    expect(result.stdout.toString()).toContain(
+      `  ${fixture.installDir}/herdr-world open`,
+    );
+  });
+
   test("a release without sign-in links ends after its service starts", () => {
     const fixture = createInstallerFixture(undefined, "0.2.7");
     const result = runInstaller(fixture, undefined, {
@@ -268,7 +364,7 @@ describe("release installer", () => {
     expect(readFileSync(fixture.serviceLog, "utf8")).toBe(
       "service install --automatic\n",
     );
-    expect(result.stdout.toString()).not.toContain("Herdr World is running.");
+    expect(result.stdout.toString()).not.toContain("Starting World");
   });
 
   test("service setup failure preserves the install and reports the exact retry", () => {

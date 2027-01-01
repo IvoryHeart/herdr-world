@@ -39,26 +39,91 @@ export type SignInCliPorts = {
 
 const POLL_MS = 1_000;
 const OPENER_GRACE_MS = 1_500;
+/**
+ * World takes 2–3 s to start, 8–10 s on a busy computer: right after an
+ * install or a restart, wait this long before saying it isn't running.
+ * @internal
+ */
+export const START_WAIT_MS = 30_000;
+/**
+ * A first answer slower than this means World is still starting.
+ * @internal
+ */
+export const START_NOTICE_MS = 2_000;
 const ONCE = "It works once, for 2 minutes.";
+const NOT_RUNNING =
+  "World isn't running: it did not answer within 30 seconds. Start it with `herdr-world service restart`, then try again.";
 
-const waitFor = (scheduler: Scheduler, ms: number) =>
+/** Wait `ms`, or less when `signal` ends first. */
+const waitFor = (scheduler: Scheduler, ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
-    scheduler.schedule(resolve, ms);
+    const timer = scheduler.schedule(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
+    function done() {
+      timer.cancel();
+      signal?.removeEventListener("abort", done);
+      resolve();
+    }
   });
 
+/** An error that a World still starting gives: not listening, or no CLI key. */
+const startingError = (error: string | undefined) =>
+  /not reachable|no World CLI token/.test(error ?? "");
+
+/**
+ * Ask the service on this computer. With a scheduler, a World that is still
+ * starting (not listening yet, no CLI key written yet, or listening but not
+ * answering yet) is waited for: START_WAIT_MS from the first request, request
+ * time included, after which a request still in flight is cancelled. "Starting
+ * World…" is said once on stderr, when a check fails or the first answer takes
+ * longer than START_NOTICE_MS.
+ */
 async function call<T>(
   context: CliContext,
   command: string,
   params: Record<string, unknown> = {},
+  scheduler?: Scheduler,
 ): Promise<T> {
-  const reply = await httpTransport(context, SIGN_IN_CLI_PATH)(command, params);
-  if (!reply.ok)
+  if (!scheduler) {
+    const reply = await httpTransport(context, SIGN_IN_CLI_PATH)(
+      command,
+      params,
+    );
+    if (reply.ok) return reply.result as T;
     throw new Error(
-      /not reachable/.test(reply.error ?? "")
-        ? "World isn't running. Start it with `herdr-world service restart`, then try again."
+      startingError(reply.error)
+        ? NOT_RUNNING
         : (reply.error ?? "World did not answer"),
     );
-  return reply.result as T;
+  }
+  const deadline = new AbortController();
+  const timeUp = scheduler.schedule(() => deadline.abort(), START_WAIT_MS);
+  let said = false;
+  const sayStarting = () => {
+    if (said) return;
+    said = true;
+    context.error("Starting World…");
+  };
+  const slow = scheduler.schedule(sayStarting, START_NOTICE_MS);
+  try {
+    for (;;) {
+      const reply = await httpTransport(
+        context,
+        SIGN_IN_CLI_PATH,
+        deadline.signal,
+      )(command, params);
+      if (reply.ok) return reply.result as T;
+      if (deadline.signal.aborted) throw new Error(NOT_RUNNING);
+      if (!startingError(reply.error))
+        throw new Error(reply.error ?? "World did not answer");
+      sayStarting();
+      await waitFor(scheduler, POLL_MS, deadline.signal);
+      if (deadline.signal.aborted) throw new Error(NOT_RUNNING);
+    }
+  } finally {
+    timeUp.cancel();
+    slow.cancel();
+  }
 }
 
 /** This computer's own address, always the same host so the cookie is too. */
@@ -123,20 +188,36 @@ function spaced(code: string): string {
   return `${code.slice(0, 3)} ${code.slice(3)}`;
 }
 
+const overSsh = (context: CliContext) =>
+  Boolean(context.runtime.env.SSH_CONNECTION || context.runtime.env.SSH_TTY);
+
 /** No screen here: the address and six digits to type on another device. */
-async function printCode(context: CliContext): Promise<number> {
-  const pairing = await call<Pairing>(context, "sign-in pair");
+async function printCode(
+  context: CliContext,
+  scheduler: Scheduler,
+): Promise<number> {
+  const pairing = await call<Pairing>(context, "sign-in pair", {}, scheduler);
   const target = pairing.addresses[0];
+  const port = new URL(localOrigin(context)).port;
+  const forward = `  ssh -L ${port}:localhost:${port} <this computer>`;
   context.log("This computer has no screen to open a browser on.");
   context.log("");
   if (target) {
     context.log(`On your phone or computer, open  ${target.origin}`);
     context.log(`and type the code  ${spaced(pairing.code)}`);
+    // The address may be one a firewall or another network keeps out.
+    if (overSsh(context)) {
+      context.log("");
+      context.log("Can't open it? On the computer you sign in from, run:");
+      context.log("");
+      context.log(forward);
+      context.log("");
+      context.log(`then open  http://localhost:${port}  and type the code.`);
+    }
   } else {
-    const port = new URL(localOrigin(context)).port;
     context.log("World answers only on this computer. Forward its port:");
     context.log("");
-    context.log(`  ssh -L ${port}:localhost:${port} <this computer>`);
+    context.log(forward);
     context.log("");
     context.log(`then open  http://localhost:${port}`);
     context.log(`and type the code  ${spaced(pairing.code)}`);
@@ -154,15 +235,21 @@ export async function runOpenWorld(
   const scheduler = ports.scheduler ?? systemScheduler;
   const launch =
     ports.launch ?? ((command) => launchBrowser(command, scheduler));
-  const origin = localOrigin(context);
+  // World's address is read after it answers: a World still starting may
+  // not have written what the address and key are read from.
+  if (!args.includes("--print") && !browserCommand(context, ""))
+    return printCode(context, scheduler);
+  const { secret } = await call<{ secret: string }>(
+    context,
+    "sign-in open",
+    {},
+    scheduler,
+  );
+  const link = oneTimeLink(localOrigin(context), secret);
   if (args.includes("--print")) {
-    const { secret } = await call<{ secret: string }>(context, "sign-in open");
-    context.log(oneTimeLink(origin, secret));
+    context.log(link);
     return EXIT_OK;
   }
-  if (!browserCommand(context, origin)) return printCode(context);
-  const { secret } = await call<{ secret: string }>(context, "sign-in open");
-  const link = oneTimeLink(origin, secret);
   if (await launch(browserCommand(context, link)!)) {
     context.log("World is open in your browser.");
     return EXIT_OK;
@@ -203,7 +290,7 @@ export async function runPair(
   const address = values.address?.trim();
   if (values.address !== undefined && (!address || /[\s/?#@]/.test(address)))
     throw new UsageError("--address must be a host name or IP address");
-  const pairing = await call<Pairing>(context, "sign-in pair");
+  const pairing = await call<Pairing>(context, "sign-in pair", {}, scheduler);
   let target = pairing.addresses[0];
   if (address) {
     const base = new URL(localOrigin(context));

@@ -238,6 +238,8 @@ export function serviceEndpoint(context: CliContext) {
 export function httpTransport(
   context: CliContext,
   path = "/api/world/cli",
+  /** Ends the request early, such as at a caller's overall deadline. */
+  signal?: AbortSignal,
 ): WorldCliTransport {
   return async (command, params) => {
     let endpoint: ReturnType<typeof serviceEndpoint>;
@@ -275,7 +277,9 @@ export function httpTransport(
           },
         }),
 
-        signal: AbortSignal.timeout(60_000),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(60_000)])
+          : AbortSignal.timeout(60_000),
       });
     } catch (error) {
       return {

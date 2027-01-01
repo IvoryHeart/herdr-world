@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { homedir } from "node:os";
 
 import {
   assertValidAuthPassword,
@@ -14,7 +15,7 @@ import {
   type SignInHow,
   type SignIns,
 } from "./sign-in";
-import { renderSignInPage } from "./sign-in-page";
+import { renderSignInPage, worldCommandPath } from "./sign-in-page";
 
 /**
  * Before #1250 every World used this one name. Browsers share cookies across
@@ -231,6 +232,8 @@ export function createAuthHandlers(args: {
   const pinAttempts = new Map<string, LoginAttempts>();
   /** Kept apart, so a mistyped code never blocks a password. */
   const codeAttempts = new Map<string, LoginAttempts>();
+  /** The sign-in page's full path for `herdr-world open`. */
+  const commandPath = worldCommandPath(process.execPath, homedir());
   let pinFailures = 0;
   let pinBlockedUntil = 0;
 
@@ -809,25 +812,31 @@ export function createAuthHandlers(args: {
     return oneTimeReply(req, how, ip);
   }
 
-  /** Spend the six digits another device shows, under the login throttle. */
+  /**
+   * Spend the six digits another device shows. Wrong digits count against
+   * the code itself (five end it, from any address) and against the shared
+   * limit, not against the address: one person behind a proxy never pauses
+   * everyone, and the next code shown works at once. The per-address request
+   * rate still applies.
+   */
   async function handleCodeLogin(req: Request, ip: string): Promise<Response> {
     if (!signIns) return new Response("not found", { status: 404 });
     const refused = signInRequestRefused(req, true);
     if (refused) return refused;
     const attempts = beginLogin(ip, codeAttempts);
     if (attempts instanceof Response) return attempts;
-    // An unreadable body counts below, like any other wrong answer.
     const body = (await readJsonBody(req, LOGIN_MAX_BODY_BYTES).catch(
       () => null,
     )) as { code?: unknown } | null;
     if (codeAttempts.get(ip) !== attempts || attempts.expiresAt <= clock.now())
       return tooManyAttempts(LOGIN_WINDOW_MS);
-    const cooldown = checkCooldown(attempts, clock.now());
-    if (cooldown) return cooldown;
     const name = deviceName(req.headers.get("user-agent"));
     const how = signIns.redeemCode(body?.code, name, ip);
-    if (how && how !== "busy") attempts.failures = 0;
-    else if (!how) failLogin(attempts);
+    if (how === "off")
+      return Response.json(
+        { error: "code off" },
+        { status: 401, headers: { "cache-control": "no-store" } },
+      );
     return oneTimeReply(req, how, ip);
   }
 
@@ -855,6 +864,8 @@ export function createAuthHandlers(args: {
           onThisComputer,
           hasPassword: signIns.hasPassword() || !args.urlLoginToken,
           pin: Boolean(args.pin),
+          recoveryKey: Boolean(args.urlLoginToken),
+          commandPath,
         })
       : renderLoginPage(Boolean(args.pin), args.tokenCommand, next);
     return new Response(page, {
