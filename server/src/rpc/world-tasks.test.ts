@@ -184,7 +184,7 @@ test("a lost connection types nothing: before the terminal, or while it starts",
 });
 
 /** herdr-core's `test` terminal, its run over and its own shell in front. */
-async function coreRun() {
+async function coreRun(exit = "1") {
   const w = await coreWorld();
   worlds.push(w);
   await w.connect();
@@ -198,7 +198,7 @@ async function coreRun() {
     "herdr-world.task-name": "test",
     "herdr-world.task-from": "package.json",
     "herdr-world.task-id": taskCommandId("npm run test", "/srv/example"),
-    "herdr-world.task-exit": "1",
+    "herdr-world.task-exit": exit,
   });
   await w.synchronize();
   const again = async () => {
@@ -282,4 +282,24 @@ test("Run again on herdr-core types nothing in a terminal that got busy or has n
     expect(typed()).toEqual([]);
     expect(result ?? {}).not.toMatchObject({ reused: true });
   }
+});
+
+test("Run again on herdr-core types nothing while the run has not ended, though its wrapper's sh is the shell in front", async () => {
+  // The run reports no exit: World's own view of it, then only core's answer
+  // right before the write (it was started again in the meantime).
+  const running = await coreRun("");
+  await running.again();
+  expect(running.typed()).toEqual([]);
+
+  const restarted = await coreRun();
+  restarted.w.fake.onCall = (method) => {
+    if (method === "terminal.get")
+      restarted.w.fake.terminal(restarted.address)!.labels = {
+        ...restarted.w.fake.terminal(restarted.address)!.labels,
+        "herdr-world.task-exit": "",
+      };
+  };
+  const { result } = await restarted.again();
+  expect(restarted.typed()).toEqual([]);
+  expect(result ?? {}).not.toMatchObject({ reused: true });
 });
