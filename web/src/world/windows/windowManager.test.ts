@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  besideWindowRect,
   createWindowManager,
   DOCKED_WINDOW_WIDTH,
   fitDock,
@@ -356,5 +357,31 @@ describe("fit snaps", () => {
       stage,
     );
     expect(windowGeometry(state, "a", stage)?.width).toBe(596);
+  });
+});
+
+describe("a window opened beside another", () => {
+  test("takes the larger free side at full height", () => {
+    expect(
+      besideWindowRect({ left: 0, top: 40, width: 500, height: 400 }, stage),
+    ).toEqual({ left: 508, top: 0, width: 640, height: 800 });
+    expect(
+      besideWindowRect({ left: 700, top: 0, width: 500, height: 400 }, stage),
+    ).toEqual({ left: 52, top: 0, width: 640, height: 800 });
+  });
+
+  test("uses all the free room when it is narrower than preferred", () => {
+    expect(
+      besideWindowRect({ left: 0, top: 0, width: 720, height: 400 }, stage),
+    ).toEqual({ left: 728, top: 0, width: 472, height: 800 });
+  });
+
+  test("covers the half away from a wide window when no side fits", () => {
+    expect(
+      besideWindowRect({ left: 50, top: 0, width: 1000, height: 400 }, stage),
+    ).toEqual({ left: 604, top: 0, width: 596, height: 800 });
+    expect(
+      besideWindowRect({ left: 300, top: 0, width: 880, height: 400 }, stage),
+    ).toEqual({ left: 0, top: 0, width: 596, height: 800 });
   });
 });

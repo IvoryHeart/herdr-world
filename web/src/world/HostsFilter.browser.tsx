@@ -1239,7 +1239,6 @@ async function operationalScenario(unmount: () => void) {
           terminalActive={false}
           onChange={() => {}}
           onClose={() => {}}
-          onResourceFocus={() => {}}
           onTerminalPortalChange={() => {}}
           onBind={() => {
             binds++;

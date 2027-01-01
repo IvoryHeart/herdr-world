@@ -295,7 +295,6 @@ function Fixture() {
             change((current) => current.map((c) => ({ ...c, ...patch })))
           }
           onClose={() => change([])}
-          onResourceFocus={noop}
           onTerminalPortalChange={noop}
         />
       ))}

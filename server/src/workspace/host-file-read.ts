@@ -43,11 +43,17 @@ export async function readHostFile({
     if (result.code !== 0) throw failure(result, "realpath");
     return result.stdout.toString("utf8").replace(/\n$/, "");
   };
-  const root = await real(rootPath);
   const absolute = requestedPath.startsWith("/");
+  // An absolute path is read on its own: the room's folder may have moved or
+  // gone without touching the file (#1988).
+  const roomRoot = await real(rootPath).catch((error: unknown) => {
+    if (absolute) return null;
+    throw error;
+  });
   const target = await real(
-    absolute ? requestedPath : posix.join(root, requestedPath),
+    absolute ? requestedPath : posix.join(roomRoot!, requestedPath),
   );
+  const root = roomRoot ?? posix.dirname(target);
   if (!absolute && target !== root && !target.startsWith(`${root}/`))
     throw new Error("path escaped the workspace checkout");
   const path = absolute ? target : target.slice(root.length + 1);
