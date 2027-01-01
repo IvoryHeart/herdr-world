@@ -15,6 +15,7 @@ const LOADED_ON_FIRST_OPEN = [
   "features/town-master/TownMasterCard.tsx",
   "world/groups/GroupsBody.tsx",
   "world/apartments/ApartmentsDialog.tsx",
+  "world/worldCodeSearch.ts",
   "components/AgentHistoryChat.tsx",
   "components/WorktreeLifecycleDialog.tsx",
 ];
@@ -51,7 +52,7 @@ function staticImportGraph(entry: string) {
   return reached;
 }
 
-test("Town's first load leaves Desk, Groups, Apartments and worktree dialogs for first open", () => {
+test("Town's first load leaves Desk, Groups, Apartments, worktree dialogs and file search for first open", () => {
   const startup = staticImportGraph(join(src, "world/WorldFoundationApp.tsx"));
   // The walk does follow the app: Town's controls are in it.
   expect(startup.has(join(src, "world/WorldControlPlane.tsx"))).toBe(true);

@@ -34,7 +34,11 @@ export type CodeSearchFound = {
   notes: string[];
 };
 
-export type CodeSearch = (query: string) => Promise<CodeSearchFound>;
+export type CodeSearch = {
+  (query: string): Promise<CodeSearchFound>;
+  /** Called as the box opens, for a view that loads its search then. */
+  prepare?: () => void;
+};
 
 export type OpenFile = (
   workspaceId: string,
@@ -91,6 +95,9 @@ export function useCodeSearch(
   // The view makes a new search each render; the latest one runs.
   const latest = useRef(codeSearch);
   latest.current = codeSearch;
+  useEffect(() => {
+    if (open) latest.current?.prepare?.();
+  }, [open]);
   const [answer, setAnswer] = useState<{
     query: string;
     found: CodeSearchFound;
