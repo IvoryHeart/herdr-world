@@ -9,13 +9,19 @@ file's path. Service log files SHALL be owner-only before the service starts.
 Commands that exist to print a sign-in link (`herdr-world url`,
 `herdr-world plugin url`, `herdr-world auth rotate`) are outside this rule.
 
-#### Scenario: Interactive or non-interactive installation
+#### Scenario: Interactive installation
+
+- **WHEN** a person runs `herdr-world service install` with stdout attached to a TTY
+- **THEN** generated-token access output includes plain local and available LAN
+  URLs, the sign-in commands and where the recovery key is kept, without the
+  token or a token query parameter
+
+#### Scenario: Non-interactive installation or repair
 
 - **WHEN** service installation, a Homebrew post-install finish or a service
-  self-repair runs, with or without a terminal
-- **THEN** generated-token access output includes plain local and available
-  LAN URLs, the sign-in commands and the recovery-key file path, without the
-  token or a token query parameter
+  self-repair runs with stdout not attached to a TTY
+- **THEN** the access output is the same as with a terminal, without the token
+  or a token query parameter
 
 #### Scenario: Log creation and repair
 
@@ -23,6 +29,7 @@ Commands that exist to print a sign-in link (`herdr-world url`,
   launchd, Windows task)
 - **THEN** stdout and stderr logs are owner-only (`0600`) before the service
   manager starts the service
+- **AND** existing log contents are preserved while their permissions are tightened
 
 #### Scenario: Standalone installer finish
 

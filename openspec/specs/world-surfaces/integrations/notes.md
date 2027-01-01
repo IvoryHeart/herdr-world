@@ -23,27 +23,21 @@
 - `server/src/integrations/registry.ts`
 - `server/src/vault/` (`vault.ts`: the one vault, key place, migration, status; `vault-lock.ts`: the cross-process lock, renamed in with its owner record and taken over under `vault.json.lock.takeover`; `keychain.ts`: probes that never prompt; `vault-watch.ts`: `vault` in `world.snapshot`), `shared/worldVault.ts`; session and Web Push keys: `server/src/config/session-secret.ts`, `server/src/notifications/web-push.ts`
 - `web/src/world/vaultStatusControl.ts` (the Vault tab reads the replica's `vault`; installed by `web/src/world/worldCommands.ts`)
-- `scripts/vault-legacy.fixture.ts` (an older data folder for trying the migration, or `--unreadable`: a vault World can't open)
-- `server/src/cli/vault.ts` (`herdr-world vault show|reset`), the Vault check in `server/src/cli/doctor.ts`
+- `server/src/cli/vault.ts` (`herdr-world vault show|reset`), the Vault check in `server/src/cli/doctor.ts`; `scripts/vault-legacy.fixture.ts` (an older data folder for trying the migration, or `--unreadable`: a vault World can't open)
 - `web/src/components/IntegrationsSettings.tsx`
 - `server/src/cli/integration.ts`
 - `server/src/cli/integration-herdr-app.ts` (install, status, sync, export; `herdr-app-files.gen.ts` embeds the files)
-- `herdr/herdr-world/` (the layout and its one mod, `mods/world/`: `world.js` finds and asks World, `feeds.js` and `facts.js` hold its last answers, a file per building; `pieces/` names every piece and draws the card and Needs you, `play/` holds the selection, keys, actions and opening in place, `views/` Board and Desk)
+- `herdr/herdr-world/` (the layout and its one mod, `mods/world/`: `world.js` finds and asks World, `feeds.js` and `facts.js` hold its last answers, a file per building; `pieces/` names every piece and draws the card and Needs you, `play/` holds the selection, keys, actions and opening in place, `views/` Board and Desk); `herdr/herdr-world/mods/world/pieces/room.js`, `pieces/agent.js`, `pieces/seats.js` (a room and an agent standing alone; the Office's desks as nested agent pieces), `play/scrolls.js` (floor scroll handles kept in module memory)
 - `shared/townKeys.ts`, `shared/townCard.ts`, `shared/townNext.ts`, `shared/makeRoom.ts` (the keys, card actions, step through who needs you and room shift the app's Town shares with World's Town; built into `mods/world/play/rules/`)
-- `herdr/herdr-world/mods/world/pieces/room.js`, `pieces/agent.js`, `pieces/seats.js` (a room and an agent standing alone; the Office's desks as nested agent pieces), `play/scrolls.js` (floor scroll handles kept in module memory)
 - `scripts/herdr-app/` (`bun run herdr-app:build`: pictures from Town's painters, and the file list)
 
 **Tests:**
 
-- `server/src/features/integrations/register.test.ts`
-- `server/src/features/integrations/rpc.test.ts`
-- `server/src/integrations/registry.test.ts`
+- `server/src/features/integrations/register.test.ts`, `server/src/features/integrations/rpc.test.ts`, `server/src/integrations/registry.test.ts`
 - `server/src/vault/vault.test.ts`, `vault-watch.test.ts`, `keychain.test.ts` (fake helpers; never the real keychain); `server/src/world/world-cross-view.test.ts` (one published vault)
-- `server/src/config/session-secret.test.ts`, `server/src/notifications/web-push.test.ts`, `server/src/cli/push.test.ts`, `server/src/cli/vault.test.ts`
-- `scripts/vault-legacy-fixture.test.ts`
+- `server/src/config/session-secret.test.ts`, `server/src/notifications/web-push.test.ts`, `server/src/cli/push.test.ts`, `server/src/cli/vault.test.ts`, `scripts/vault-legacy-fixture.test.ts`
 - `web/src/configuration.browser.tsx`
-- `server/src/cli/integration.test.ts`
-- `server/src/cli/integration-herdr-app.test.ts`
+- `server/src/cli/integration.test.ts`, `server/src/cli/integration-herdr-app.test.ts`
 - `scripts/herdr-mod.test.ts` (the view against a fake app; the pictures and file list are current)
 - `shared/townCard.test.ts`, `shared/makeRoom.test.ts`, `web/src/world/town/townNext.test.ts`
 
