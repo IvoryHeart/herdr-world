@@ -23,7 +23,8 @@ export function createUsageProjects(deps: {
     if (!git) return null;
     const root = await git.inspect(path).catch(() => null);
     if (!deps.current(connection, generation)) return null;
-    const value = root
+    // Usage groups by repository; a plain folder is not one.
+    const value = root?.gitCommonDir
       ? usageProject(
           connection,
           generation,

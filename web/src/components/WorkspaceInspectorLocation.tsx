@@ -31,8 +31,10 @@ export function WorkspaceInspectorLocation({
   onOpenChange(open: boolean): void;
 }) {
   const { mobile } = useLayoutPreferences();
+  // A plain folder (#2025) has no branch; its line says it is not in Git.
+  const plainFolder = worktree?.selected?.gitCommonDir === null;
   const worktreeDescription = worktree?.selected
-    ? `Viewing ${worktree.selected.canonicalRoot}, ${worktree.selected.branch ?? "detached HEAD"}. ${AGENT_WORKTREE_SOURCE_LABELS[worktree.selected.source]}${worktree.observation?.state === "stale" ? ", stale" : ""}`
+    ? `Viewing ${worktree.selected.canonicalRoot}, ${plainFolder ? "not in Git" : (worktree.selected.branch ?? "detached HEAD")}. ${AGENT_WORKTREE_SOURCE_LABELS[worktree.selected.source]}${worktree.observation?.state === "stale" ? ", stale" : ""}`
     : worktree?.observation?.state === "ambiguous"
       ? `${worktree.observation.candidates.length} worktrees; choose`
       : "Choose a worktree";
@@ -65,7 +67,7 @@ export function WorkspaceInspectorLocation({
     <>
       {" "}
       {worktree ? <AgentWorktreePicker view={worktree} /> : null}
-      {!worktree || worktree.target ? (
+      {!worktree || (worktree.target && !plainFolder) ? (
         <PullRequestCard
           key={connectionClientScopeKey(
             client,
