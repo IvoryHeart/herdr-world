@@ -252,7 +252,7 @@ for (const [layout, viewport] of [
       await add(
         "share-22222222222222222222",
         "notes.md",
-        "# Release notes\n\n- First **point**\n\n![away](./local.png)\n",
+        "# Release notes\n\n- First **point**\n\n![away](./local.png)\n\nSee [the plan](/srv/example/plan.md:3).\n",
         { shared_at: 1050, expires_at: now + HOUR },
       );
       // As World publishes them: no path, and the state by World's clock.
@@ -570,6 +570,10 @@ for (const [layout, viewport] of [
             heading: "Release notes",
             bold: "point",
             localPicture: false,
+            // A file path with no way to open it here stays text, never an
+            // address on World's own site (#1981).
+            pathText: "the plan",
+            pathLinks: 0,
             download: "/api/world/shares/share-22222222222222222222?download=1",
             // In the viewer, the same rendering.
             viewerHeading: "Release notes",

@@ -137,6 +137,10 @@ async function run() {
     heading: heading.textContent,
     bold: $(".chat-share-markdown strong", card(ids.notes))?.textContent,
     localPicture: !!$(".chat-share-markdown img[src]", card(ids.notes)),
+    pathText: $(".chat-share-markdown .source-file-refused", card(ids.notes))
+      ?.textContent,
+    pathLinks: card(ids.notes)!.querySelectorAll(".chat-share-markdown a")
+      .length,
     download: $<HTMLAnchorElement>(
       '[aria-label="Download notes.md"]',
     )?.getAttribute("href"),
