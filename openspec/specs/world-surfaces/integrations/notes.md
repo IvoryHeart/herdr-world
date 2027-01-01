@@ -54,8 +54,8 @@
   release changed it.
 - A terminal's address is unique on one core: match by core ID, never by name.
 - The app view keeps its selection in mod memory, never Herdr's shared state; after a
-  restart it reads the view on show from `layout()`. A move is `agent move
-  --expected-room` on the desk's connection (`ls` `contract_version` ≥ 1 has it).
+  restart it reads the view on show from `layout()`. A move is `agent move --expected-room`
+  (`ls` `contract_version` ≥ 1) with the addresses pinned at its start; stale, it sends nothing.
 - CLI integration commands configure harness skills; they are not a second registry owner.
 
 ## Usage reference

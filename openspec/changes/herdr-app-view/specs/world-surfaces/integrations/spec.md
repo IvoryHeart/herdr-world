@@ -209,12 +209,17 @@ Moving a desk SHALL be World's move command, sent on the desk's own connection a
 #### Scenario: Move by key or card
 
 - **WHEN** the person selects an agent and presses `M` or chooses Move to… on its card
-- **THEN** the view lists the other rooms of the desk's runtime, and choosing one moves it through World's move command; `Esc` closes the list
+- **THEN** the view lists the other rooms of the desk's runtime, showing only what World publishes about each and no count of its own, and choosing one moves it through World's move command; `Esc` closes the list
 
 #### Scenario: The last desk of a room
 
 - **WHEN** World answers that moving a room's last desk would close the room
 - **THEN** the view asks first, moves nothing unless the person agrees, and then sends the move again allowing the room to close
+
+#### Scenario: The desk changed before the answer
+
+- **WHEN** World shows the desk in another room, on another generation of its connection or gone, or a chosen room otherwise, after a drag, the room list or the last-desk question started the move
+- **THEN** the view says nothing was moved and sends nothing; a move only ever sends the addresses and source room it started with
 
 #### Scenario: World without the move command
 

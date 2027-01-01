@@ -2770,6 +2770,96 @@ test("moving a room's last desk asks first, and only a yes lets World close the 
   expect(app.told).toContain("Juniper is in recipe-box now.");
 });
 
+/** The demo World once Juniper stands in notes, or its connection came back as generation 2. */
+function changedWorld(change: "moved" | "reconnected") {
+  const world = structuredClone(demoWorld(now));
+  const runtime = world.groups[0].runtimes[0];
+  if (change === "reconnected") runtime.connection_generation = 2;
+  else {
+    const [garden, , notes] = runtime.workspaces;
+    const at = garden.tabs.findIndex((tab: any) => tab.tab_id === "tab-d1");
+    notes.tabs.push(...garden.tabs.splice(at, 1));
+  }
+  return { ...world, contract_version: 1 };
+}
+
+test("a refused move World shows differently before the yes is stale, and sends nothing", async () => {
+  for (const change of ["moved", "reconnected"] as const) {
+    const calls: string[][] = [];
+    let changed = false;
+    fresh("town", async (_program, args) => {
+      calls.push(args);
+      if (args[0] === "ls")
+        return changed
+          ? said({ ok: true, result: changedWorld(change) })
+          : lsMoving();
+      if (args[0] !== "agent") return said({});
+      return said({
+        ok: false,
+        code: "refused",
+        error:
+          "Moving the last desk closes its room; use --allow-close-room to confirm.",
+      });
+    });
+    const town = await block("town", { view: true });
+    await town.tick();
+    await town.later();
+    await town.click(JUNIPER);
+    await town.key("m");
+    await town.click("move-to-demo:recipes");
+    // The question as it was drawn, before World's next answer.
+    const yes = find(town.draw(), "move-close")!;
+    changed = true;
+    feeds.got({ args: ["ls", "--json"] }).nextAt = 0;
+    await town.tick();
+    // Drawn again, it says the move is stale and offers no yes.
+    const ask = find(town.draw(), "move-ask")!;
+    expect(words(ask)).toContain("Not moved");
+    expect(find(ask, "move-close")).toBeUndefined();
+    // Even the yes drawn before sends nothing: not for the new room, nor on the new connection.
+    yes.clicks[0]!({}, town.cx);
+    await town.settle();
+    const moves = calls.filter((args) => args[0] === "agent");
+    expect(moves).toEqual([
+      [...MOVE_JUNIPER, "--expected-room", "garden", "--json"],
+    ]);
+    expect(app.told.at(-1)).toContain("Nothing was moved");
+    expect(find(town.draw(), "move-ask")).toBeUndefined();
+  }
+});
+
+test("the list of rooms is pinned to the desk as World showed it, and goes stale when it moves", async () => {
+  const calls: string[][] = [];
+  let changed = false;
+  fresh("town", async (_program, args) => {
+    calls.push(args);
+    if (args[0] === "ls")
+      return changed
+        ? said({ ok: true, result: changedWorld("reconnected") })
+        : lsMoving();
+    return said({ ok: true, result: { status: "moved" } });
+  });
+  const town = await block("town", { view: true });
+  await town.tick();
+  await town.later();
+  await town.click(JUNIPER);
+  await town.key("m");
+  const row = find(town.draw(), "move-to-demo:recipes")!;
+  // No desk counts of its own: the picker shows only what World publishes.
+  expect(words(find(town.draw(), "move-picker")!).join(" ")).not.toMatch(
+    /\d+ desks?\b/,
+  );
+  changed = true;
+  feeds.got({ args: ["ls", "--json"] }).nextAt = 0;
+  await town.tick();
+  expect(words(find(town.draw(), "move-picker")!)).toContain("Not moved");
+  expect(find(town.draw(), "move-to-demo:recipes")).toBeUndefined();
+  row.clicks[0]!({}, town.cx);
+  await town.settle();
+  expect(calls.some((args) => args[0] === "agent")).toBe(false);
+  expect(app.told.at(-1)).toContain("Nothing was moved");
+});
+
 test("a World without the move command moves nothing, and says it needs updating", async () => {
   const calls: string[][] = [];
   fresh("town", async (_program, args) => {
@@ -2838,7 +2928,7 @@ test("a desk dragged onto another room moves there; a short press is still a cli
     "Drop on a room to move Juniper · Esc cancels",
   );
   hover("demo:recipes");
-  expect(memory.drag.over).toBe("demo:recipes");
+  expect(memory.drag.over.key).toBe("demo:recipes");
   // Its own room, or a room of another computer, is no place to drop it.
   hover("demo-studio:weather");
   hover("demo:recipes", false);

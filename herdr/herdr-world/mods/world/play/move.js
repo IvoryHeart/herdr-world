@@ -5,10 +5,17 @@
 // World's to say: World refuses to move a room's last desk, this window asks,
 // and only a yes sends the move again with `--allow-close-room`. Town, Board
 // and Desk all show the move from World's next answer.
+//
+// A move is pinned when it starts: the desk's connection, generation and pane,
+// the room it stood in and the room it goes to, as World showed them then. The
+// list, the drag and the question all send exactly those addresses, and once
+// World shows the desk or the room anywhere else (moved, reconnected, gone)
+// the move is stale and nothing is sent: a refused move never turns into one
+// for another room, another connection or a replacement desk.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { notify } from "herdr";
-import { C, plural, shade } from "../colours.js";
+import { C, shade } from "../colours.js";
 import { LS, town } from "../facts.js";
 import { got, pull, state } from "../feeds.js";
 import { button, site, world } from "../world.js";
@@ -32,28 +39,92 @@ export function noMove() {
 export const EXAMPLE_MOVE = "The example moves nothing. Your own World does.";
 
 /**
+ * A desk as World shows it when a move starts: its immutable address and the
+ * room it stands in. Null when World shows it in no room.
+ */
+function pinDesk(agent) {
+  const from = find("room", agent.roomKey)?.room;
+  if (!from) return null;
+  return {
+    key: agent.key,
+    name: agent.name,
+    connection: agent.connection,
+    generation: agent.generation,
+    pane: agent.pane,
+    roomKey: from.key,
+    roomId: from.id,
+    roomName: from.name,
+  };
+}
+
+/** A room as World shows it when it is picked or a desk is held over it. */
+const pinRoom = (room) => ({
+  key: room.key,
+  name: room.name,
+  connection: room.connection,
+  generation: room.generation,
+  id: room.id,
+  current: room.current,
+});
+
+/**
+ * Whether World shows the pinned desk anywhere else now: moved, on another
+ * generation of its connection, or gone. A stale move sends nothing.
+ */
+function deskStale(desk) {
+  const now = find("agent", desk.key)?.agent;
+  return (
+    !now ||
+    now.connection !== desk.connection ||
+    now.generation !== desk.generation ||
+    now.pane !== desk.pane ||
+    now.roomKey !== desk.roomKey ||
+    find("room", now.roomKey)?.room?.id !== desk.roomId
+  );
+}
+
+/** Whether World shows the pinned room otherwise now, or no longer lists it. */
+function roomStale(to) {
+  const now = find("room", to.key)?.room;
+  return (
+    !now ||
+    !now.current ||
+    now.connection !== to.connection ||
+    now.generation !== to.generation ||
+    now.id !== to.id
+  );
+}
+
+/**
  * Whether World could take the desk to this room: another room of the same
  * runtime on the same connection, as World last told it. World checks again.
  */
-const canGo = (agent, room) =>
-  room.connection === agent.connection &&
-  room.generation === agent.generation &&
-  room.key !== agent.roomKey &&
+const canGo = (desk, room) =>
+  room.connection === desk.connection &&
+  room.generation === desk.generation &&
+  room.key !== desk.roomKey &&
   room.current;
 
 /** The rooms a desk can go to, in World's order, with their buildings. */
-export function roomsFor(agent, view = town()) {
+export function roomsFor(desk, view = town()) {
   return (view?.hosts ?? []).flatMap((host) =>
     host.rooms
-      .filter((room) => canGo(agent, room))
+      .filter((room) => canGo(desk, room))
       .map((room) => ({ room, host })),
   );
 }
 
+const STALE =
+  "World shows that desk or room differently now. Nothing was moved; look where it is and move it again.";
+
 /** `M` and Move to…: the list of rooms, over the Town. */
 export function pickRoom(agent) {
-  memory.picking = agent.key;
+  const desk = pinDesk(agent);
   memory.asking = null;
+  if (!desk) {
+    memory.picking = null;
+    notify({ title: "Not moved", body: STALE, level: "warning" });
+  } else memory.picking = desk;
   told();
 }
 
@@ -68,34 +139,30 @@ export function stopMoving() {
 }
 
 /**
- * Sends World's move command for one desk. Without `allow` a room's last desk
- * is refused by World, and this window asks before sending it again.
+ * Sends World's move command for one pinned desk to one pinned room, with the
+ * addresses and source room pinned when the move started. Without `allow` a
+ * room's last desk is refused by World, and this window asks before sending
+ * the same move again.
  */
-export function moveDesk(agentKey, roomKey, cx, allow = false) {
+export function moveDesk(desk, to, cx, allow = false) {
   memory.picking = null;
   memory.asking = null;
   told();
-  const agent = find("agent", agentKey)?.agent;
-  const room = find("room", roomKey)?.room;
-  if (!agent || !room) {
-    notify({
-      title: "Not moved",
-      body: "World no longer lists that desk or room.",
-      level: "warning",
-    });
-    return;
-  }
   if (state.example) {
     notify({ title: "Not here", body: EXAMPLE_MOVE, level: "info" });
     return;
   }
-  const from = find("room", agent.roomKey)?.room;
+  if (deskStale(desk) || roomStale(to)) {
+    notify({ title: "Not moved", body: STALE, level: "warning" });
+    return;
+  }
   const args = [
     "agent",
     "move",
-    `${agent.connection}#${agent.generation}/pane:${agent.pane}`,
-    `${room.connection}#${room.generation}/room:${room.id}`,
-    ...(from ? ["--expected-room", from.id] : []),
+    `${desk.connection}#${desk.generation}/pane:${desk.pane}`,
+    `${to.connection}#${to.generation}/room:${to.id}`,
+    "--expected-room",
+    desk.roomId,
     ...(allow ? ["--allow-close-room"] : []),
     "--json",
   ];
@@ -113,11 +180,11 @@ export function moveDesk(agentKey, roomKey, cx, allow = false) {
         problem.kind === "refused" &&
         problem.detail.includes("--allow-close-room")
       ) {
-        memory.asking = { agent: agentKey, room: roomKey };
+        memory.asking = { desk, to };
         told();
       } else
         notify({
-          title: `${agent.name} was not moved`,
+          title: `${desk.name} was not moved`,
           body:
             problem.detail ||
             (problem.kind === "outdated"
@@ -128,7 +195,7 @@ export function moveDesk(agentKey, roomKey, cx, allow = false) {
     } else if (reply.result.status === "moved")
       notify({
         title: "Moved",
-        body: `${agent.name} is in ${room.name} now.`,
+        body: `${desk.name} is in ${to.name} now.`,
         level: "success",
       });
     else
@@ -147,8 +214,10 @@ export function moveDesk(agentKey, roomKey, cx, allow = false) {
 
 /** A press on a desk: it becomes a drag once the pointer moves far enough. */
 export function lift(agent, event) {
+  const desk = pinDesk(agent);
+  if (!desk) return;
   memory.drag = {
-    agent: agent.key,
+    desk,
     from: event.position,
     on: false,
     over: null,
@@ -189,8 +258,12 @@ export function dragMove(event) {
 export function hoverRoom(room, hovered) {
   const drag = memory.drag;
   if (!drag?.on) return;
-  const over = hovered ? room.key : drag.over === room.key ? null : drag.over;
-  if (over === drag.over) return;
+  const over = hovered
+    ? pinRoom(room)
+    : drag.over?.key === room.key
+      ? null
+      : drag.over;
+  if (over?.key === drag.over?.key) return;
   drag.over = over;
   told();
 }
@@ -203,9 +276,8 @@ export function drop(_event, cx) {
   // A press that never went far is a click, and selects as before.
   if (!drag.on) return;
   told();
-  const agent = find("agent", drag.agent)?.agent;
-  const room = drag.over && find("room", drag.over)?.room;
-  if (agent && room && canGo(agent, room)) moveDesk(agent.key, room.key, cx);
+  if (drag.over && canGo(drag.desk, drag.over))
+    moveDesk(drag.desk, drag.over, cx);
 }
 
 /** A view that draws desks follows a drag across the whole window. */
@@ -216,15 +288,14 @@ export const dragging = (el) =>
 
 /** Whether the lifted desk is this one. */
 export const lifted = (agent) =>
-  Boolean(memory.drag?.on && memory.drag.agent === agent.key);
+  Boolean(memory.drag?.on && memory.drag.desk.key === agent.key);
 
 /** While a desk is lifted: "over" the room under it, "can" each other it can go to. */
 export function dropState(room) {
   const drag = memory.drag;
   if (!drag?.on) return null;
-  const agent = find("agent", drag.agent)?.agent;
-  if (!agent || !canGo(agent, room)) return null;
-  return drag.over === room.key ? "over" : "can";
+  if (!canGo(drag.desk, room)) return null;
+  return drag.over?.key === room.key ? "over" : "can";
 }
 
 // ── What stands over the view ────────────────────────────────────────
@@ -265,10 +336,21 @@ const quietButton = (id, label, click) =>
     .on_click((_event, cx) => click(cx))
     .child(label);
 
+/** A move World no longer shows as it was: it is dropped, and says so. */
+const stale = (id) =>
+  panel(id)
+    .child(title("Not moved"))
+    .child(div().text_size(12).text_color(C.text).child(STALE))
+    .child(
+      h_flex()
+        .justify_end()
+        .child(quietButton("move-stale", "Close", () => stopMoving())),
+    );
+
 function picker() {
-  const agent = find("agent", memory.picking)?.agent;
-  if (!agent) return null;
-  const rooms = roomsFor(agent);
+  const desk = memory.picking;
+  if (deskStale(desk)) return stale("move-picker");
+  const rooms = roomsFor(desk);
   const buildings = new Set(rooms.map(({ host }) => host.key)).size;
   let last = null;
   const rows = [];
@@ -287,7 +369,7 @@ function picker() {
         .cursor_pointer()
         .bg(C.wood)
         .hover((s) => s.bg(C.woodLight))
-        .on_click((_event, cx) => moveDesk(agent.key, room.key, cx))
+        .on_click((_event, cx) => moveDesk(desk, pinRoom(room), cx))
         .child(
           div()
             .flex_none()
@@ -303,18 +385,11 @@ function picker() {
             .text_size(13)
             .text_color(C.cream)
             .child(room.name),
-        )
-        .child(
-          div()
-            .flex_none()
-            .text_size(11)
-            .text_color(C.dim)
-            .child(plural(room.agents.length, "desk")),
         ),
     );
   }
   return panel("move-picker")
-    .child(title(`Move ${agent.name} to…`))
+    .child(title(`Move ${desk.name} to…`))
     .child(
       rooms.length
         ? v_flex()
@@ -335,18 +410,16 @@ function picker() {
 }
 
 function question() {
-  const { agent: key, room: to } = memory.asking;
-  const agent = find("agent", key)?.agent;
-  const room = find("room", to)?.room;
-  if (!agent || !room) return null;
+  const { desk, to } = memory.asking;
+  if (deskStale(desk) || roomStale(to)) return stale("move-ask");
   return panel("move-ask")
-    .child(title(`Close ${agent.room}?`))
+    .child(title(`Close ${desk.roomName}?`))
     .child(
       div()
         .text_size(12)
         .text_color(C.text)
         .child(
-          `${agent.name} is the last desk in ${agent.room}. Moving it to ${room.name} closes ${agent.room}.`,
+          `${desk.name} is the last desk in ${desk.roomName}. Moving it to ${to.name} closes ${desk.roomName}.`,
         ),
     )
     .child(
@@ -356,14 +429,13 @@ function question() {
         .child(quietButton("move-keep", "Keep it", () => stopMoving()))
         .child(
           button("move-close", "Move and close the room", (cx) =>
-            moveDesk(key, to, cx, true),
+            moveDesk(desk, to, cx, true),
           ),
         ),
     );
 }
 
 function hint() {
-  const agent = find("agent", memory.drag.agent)?.agent;
   return h_flex()
     .absolute()
     .top(12)
@@ -380,9 +452,7 @@ function hint() {
         .border_color(C.gold)
         .text_size(12)
         .text_color(C.cream)
-        .child(
-          `Drop on a room to move ${agent?.name ?? "the desk"} · Esc cancels`,
-        ),
+        .child(`Drop on a room to move ${memory.drag.desk.name} · Esc cancels`),
     );
 }
 
