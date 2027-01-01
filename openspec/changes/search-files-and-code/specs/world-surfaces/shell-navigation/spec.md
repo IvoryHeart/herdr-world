@@ -7,8 +7,8 @@ The command box SHALL, in every view, find files (**Files**) and lines in files
 connection and runtime generation. It SHALL bound each search's projects,
 results and time and say what a bound or a host left out. These groups SHALL
 follow every other group, so a shown or selected row does not move. Choosing a
-result SHALL open the file at that line in the file viewer, or in Code when
-Code is in front, with no index or stored data.
+result SHALL open it there in the file viewer, or in Code when Code is in
+front, with no index or stored data.
 
 #### Scenario: The project in front
 
