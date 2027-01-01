@@ -237,7 +237,6 @@ if (process.env.INSPECTOR_CHAT_WORKTREE_DOM_TEST !== "1") {
       onClose() {
         closes += 1;
       },
-      onResourceFocus() {},
       onTerminalPortalChange() {},
       // Town's window bar: Back at the start, and Close.
       windowControls: {

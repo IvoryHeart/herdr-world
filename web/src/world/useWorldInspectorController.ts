@@ -612,9 +612,11 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
   workspaceSurfaceSelectionHandlerRef.current = (request, preferred) => {
     if (request.signal?.aborted) return Promise.resolve(false);
     const openNode = (node: WorldObjectNode, world = aggregateWorld) => {
+      // A file opens in the room's file viewer, so a file request keeps the
+      // agent window on its own view instead of switching it to Files.
       const opening = applySelection(
         node.id,
-        request.view ?? preferred?.(node) ?? null,
+        (request.file ? undefined : request.view) ?? preferred?.(node) ?? null,
         true,
         world,
         request.signal,
@@ -636,11 +638,9 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
             )
               return conversation;
             admitted = true;
-            return {
-              ...conversation,
-              view: "files" as const,
-              fileIntent: { ...file },
-            };
+            // The file opens in the room's file viewer beside this window;
+            // the window keeps its own view (Chat or Terminal).
+            return { ...conversation, fileIntent: { ...file } };
           },
         );
         if (admitted) {

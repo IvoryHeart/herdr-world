@@ -14,6 +14,10 @@ import {
   type ReviewAnnotation,
 } from "./annotations";
 import { worldLocalStorage } from "./browserStorage";
+import {
+  filePreviewCacheKey,
+  readCachedPreview,
+} from "./components/fileExplorerResources";
 import { store } from "./store";
 import type { ShortcutId } from "./shortcutBindings";
 import {
@@ -210,6 +214,7 @@ export async function checkAnnotationUX(
   let previewDelivery: ReturnType<
     typeof Promise.withResolvers<FilePreview>
   > | null = null;
+  let previewRead: Record<string, unknown> = {};
   let client: ConnectionClient = {
     connectionId: "annotation-test",
     generation: 1,
@@ -251,6 +256,7 @@ export async function checkAnnotationUX(
         return delivery.promise;
       }
       if (method === "file.read") {
+        previewRead = params;
         previewDelivery = Promise.withResolvers<FilePreview>();
         return previewDelivery.promise;
       }
@@ -1437,14 +1443,15 @@ export async function checkAnnotationUX(
       store.get().notice?.detail?.includes("Original draft retained") === true,
       "retired completion did not explain retained draft",
     );
-    // A hidden Inspector may finish loading after another workspace owns Annotations.
+    // A file opened from the Inspector reads in its pane's file viewer
+    // (#1988), which may finish after another workspace owns Annotations.
     flushSync(() => openInspector());
     await until(
       () => document.querySelector('.file-row[data-file-path="example.ts"]'),
       "file fixture missing",
     );
     click('.file-row[data-file-path="example.ts"]');
-    await until(() => previewDelivery, "old Inspector preview did not start");
+    await until(() => previewDelivery, "old file viewer read did not start");
     click('button[aria-label="Close Workspace Inspector"]');
     const original = store.get();
     const secondWorkspace: Workspace = {
@@ -1532,18 +1539,20 @@ export async function checkAnnotationUX(
       truncated: false,
     });
     previewDelivery = null;
+    const hiddenRead = filePreviewCacheKey(
+      client,
+      String(previewRead.workspace_id),
+      String(previewRead.path),
+    );
     await until(
-      () =>
-        document
-          .querySelector(".file-preview")
-          ?.textContent?.includes("run();"),
-      "hidden Inspector preview did not complete",
+      () => readCachedPreview(hiddenRead)?.text === "run();",
+      "hidden file viewer read did not complete",
     );
     check(
       readReviewAnnotations(worldLocalStorage, secondKey)[0]?.stale !== true &&
         document.querySelector<HTMLTextAreaElement>(".annotation-card textarea")
           ?.value === "Other checkout",
-      "old Inspector reanchored the active workspace's draft",
+      "old file read reanchored the active workspace's draft",
     );
     click(".annotation-delivery-actions button:last-child");
     await until(() => delivery, "scope delivery did not start");

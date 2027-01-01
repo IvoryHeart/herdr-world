@@ -45,7 +45,9 @@ const opened = async (done: () => boolean, message: string) => {
 const {
   target,
   host,
+  viewer,
   reads,
+  resolves,
   candidate,
   subject,
   observation,
@@ -92,42 +94,48 @@ async function run() {
   link?.click();
   await opened(
     () =>
-      target.querySelector(".cm-activeLine")?.textContent ===
+      viewer.querySelector(".cm-activeLine")?.textContent ===
       "const line12 = 12;",
     "Source line 12 was not rendered",
   );
   check(
-    target.querySelector(".inspector-files-resource:not(.is-hidden)"),
-    "Clicking Chat source must activate Files in the same Inspector",
+    target.querySelector(".inspector-history-resource:not(.is-hidden)") &&
+      target.querySelector(".inspector-files-resource.is-hidden"),
+    "Clicking Chat source must keep Chat shown and open the file in the viewer",
   );
   check(
     location.href === origin,
     "A source link must preserve the browser location",
   );
   check(
-    reads.some(
-      (read) =>
-        read.path === "src/main.ts" &&
-        JSON.stringify(read.agent_worktree) ===
+    resolves.some(
+      (resolve) =>
+        (resolve.paths as string[]).includes("src/main.ts") &&
+        JSON.stringify(resolve.agent_worktree) ===
           JSON.stringify({
             subject,
             revision: observation.revision,
             candidateId: candidate.candidateId,
           }),
     ),
-    "The file read must carry its originating worktree and runtime",
+    "The link must resolve through its originating worktree and runtime",
   );
-  const detail = target.querySelector<HTMLElement>(
-    ".workspace-inspector-file-detail",
+  check(
+    reads.some(
+      (read) =>
+        read.path === `${data.main}/src/main.ts` && !("agent_worktree" in read),
+    ),
+    "The viewer must read the file by its own path, not the agent's folder",
   );
+  const detail = viewer.querySelector<HTMLElement>(".file-viewer-detail");
   check(
     detail &&
       detail.getBoundingClientRect().width > 0 &&
       detail.getBoundingClientRect().height > 0,
-    "Files detail must be visible, including on phones",
+    "The viewer must show the file, including on phones",
   );
   check(
-    target.querySelector(".cm-activeLine")?.textContent ===
+    viewer.querySelector(".cm-activeLine")?.textContent ===
       "const line12 = 12;",
     "The source preview must reveal line 12",
   );
@@ -140,12 +148,12 @@ async function run() {
   inline?.click();
   await opened(
     () =>
-      target.querySelector(".cm-activeLine")?.textContent ===
+      viewer.querySelector(".cm-activeLine")?.textContent ===
       "const line7 = 7;",
     "The new source line was not rendered",
   );
   check(
-    target.querySelector(".cm-activeLine")?.textContent === "const line7 = 7;",
+    viewer.querySelector(".cm-activeLine")?.textContent === "const line7 = 7;",
     "Reopening the same file must reveal the newly requested line",
   );
   check(
@@ -161,25 +169,29 @@ async function run() {
   older?.click();
   await opened(
     () =>
-      target.querySelector(".cm-activeLine")?.textContent ===
+      viewer.querySelector(".cm-activeLine")?.textContent ===
       "// sibling line 12",
     "The older message did not open from its recorded folder",
   );
   check(
-    reads.some(
-      (read) =>
-        read.path === data.paths.sibling &&
-        JSON.stringify(read.agent_worktree) ===
+    resolves.some(
+      (resolve) =>
+        (resolve.paths as string[]).includes(data.paths.sibling!) &&
+        JSON.stringify(resolve.agent_worktree) ===
           JSON.stringify({
             subject,
             revision: observation.revision,
             candidateId: candidate.candidateId,
           }),
-    ),
-    "An older message must use its exact recorded host path and retain the current binding",
+    ) &&
+      reads.some(
+        (read) =>
+          read.path === data.paths.sibling && !("agent_worktree" in read),
+      ),
+    "An older message must open its exact recorded host path, resolved with the current binding",
   );
   check(
-    target
+    viewer
       .querySelector(".file-preview-location")
       ?.textContent?.includes("reference"),
     "The older message's preview must label its actual repository",
@@ -206,25 +218,25 @@ async function run() {
     await opened(
       () =>
         kind === "missing"
-          ? !!target.querySelector(".file-preview-state[role=alert]")
-          : target.querySelector(".cm-activeLine")?.textContent ===
+          ? !!viewer.querySelector(".file-preview-state[role=alert]")
+          : viewer.querySelector(".cm-activeLine")?.textContent ===
             `// ${kind} line 12`,
       `${label} did not open`,
     );
     if (kind === "missing") {
       check(
-        target
+        viewer
           .querySelector(".file-preview-state[role=alert]")
           ?.textContent?.includes("File not found"),
         "Missing must say File not found",
       );
       check(
-        target
+        viewer
           .querySelector(".file-preview-state[role=alert]")
           ?.textContent?.includes(data.paths.missing),
         "Missing must show full path",
       );
-      const copy = target.querySelector<HTMLButtonElement>(
+      const copy = viewer.querySelector<HTMLButtonElement>(
         '[aria-label="Copy file path"]',
       );
       check(copy, "Missing must offer Copy");
@@ -235,7 +247,7 @@ async function run() {
       );
     } else {
       check(
-        target
+        viewer
           .querySelector(".file-preview-location")
           ?.textContent?.includes(
             kind === "linked"
@@ -264,16 +276,13 @@ async function run() {
     await opened(
       () =>
         kind === "missing"
-          ? !!target.querySelector(".file-preview-state[role=alert]")
-          : target.querySelector(".cm-activeLine")?.textContent ===
+          ? !!viewer.querySelector(".file-preview-state[role=alert]")
+          : viewer.querySelector(".cm-activeLine")?.textContent ===
             `// ${kind} line 12`,
       `Ranger ${label} did not open`,
     );
     check(
-      reads[reads.length - 1]?.path ===
-        (kind === "linked" || kind === "ignored"
-          ? data.paths[kind].slice(data.main.length + 1)
-          : data.paths[kind]),
+      reads[reads.length - 1]?.path === data.paths[kind],
       `Ranger ${label} must keep the referenced host path`,
     );
   }
@@ -316,8 +325,8 @@ async function run() {
     await opened(
       () =>
         kind === "missing"
-          ? !!target.querySelector(".file-preview-state[role=alert]")
-          : target.querySelector(".cm-activeLine")?.textContent ===
+          ? !!viewer.querySelector(".file-preview-state[role=alert]")
+          : viewer.querySelector(".cm-activeLine")?.textContent ===
             `// ${kind} line 9`,
       `Terminal ${kind} did not open at line 9`,
     );

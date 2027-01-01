@@ -130,6 +130,46 @@ export function fitWindow(rect: Rect, size: Size): Rect {
     top: clamp(rect.top, 0, size.height - height),
   };
 }
+/** A window opened beside another prefers this width and needs at least the minimum. */
+const BESIDE_WINDOW_WIDTH = 640;
+const BESIDE_WINDOW_MINIMUM = 360;
+/**
+ * Where a window opens beside another (a file viewer beside its agent): the
+ * full height of the larger free side, up to {@link BESIDE_WINDOW_WIDTH}.
+ * When neither side has room, it takes the half away from the other window.
+ */
+export function besideWindowRect(other: Rect, size: Size): Rect {
+  const leftFree = Math.max(0, other.left - GAP);
+  const rightFree = Math.max(0, size.width - (other.left + other.width) - GAP);
+  const right = rightFree >= leftFree;
+  const free = right ? rightFree : leftFree;
+  if (free >= Math.min(BESIDE_WINDOW_MINIMUM, size.width)) {
+    const width = Math.min(free, BESIDE_WINDOW_WIDTH);
+    return fitWindow(
+      {
+        left: right ? other.left + other.width + GAP : other.left - GAP - width,
+        top: 0,
+        width,
+        height: size.height,
+      },
+      size,
+    );
+  }
+  const width = Math.max(
+    Math.min(BESIDE_WINDOW_MINIMUM, size.width),
+    Math.floor((size.width - GAP) / 2),
+  );
+  const otherOnRight = other.left + other.width / 2 >= size.width / 2;
+  return fitWindow(
+    {
+      left: otherOnRight ? 0 : size.width - width,
+      top: 0,
+      width,
+      height: size.height,
+    },
+    size,
+  );
+}
 export function initialWindowRect(index: number, size: Size): Rect {
   return fitWindow(
     {

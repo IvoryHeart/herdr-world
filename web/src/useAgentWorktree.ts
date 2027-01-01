@@ -33,6 +33,9 @@ export function useAgentWorktree(
     terminalId?: string;
     sessionFingerprint?: string;
     foregroundCwd?: string;
+    /** The checkout picked for the pane on this page (#1988), used while offered. */
+    pageChoice?: string;
+    onSelect?: (id: string) => void;
   },
 ) {
   const subject = useMemo(
@@ -163,11 +166,18 @@ export function useAgentWorktree(
     input.foregroundCwd,
   ]);
   const observation = read.owner === owner ? read.observation : null;
+  const picked = observation?.candidates.some(
+    (candidate) => candidate.candidateId === input.pageChoice,
+  )
+    ? input.pageChoice
+    : undefined;
   const selected =
     observation?.candidates.find(
       (candidate) =>
         candidate.candidateId ===
-        (choice?.owner === owner ? choice.id : observation.selectedCandidateId),
+        (choice?.owner === owner
+          ? choice.id
+          : (picked ?? observation.selectedCandidateId)),
     ) ?? null;
   const current = client.isCurrent();
   const target = useMemo<AgentWorktreeTarget | null>(
@@ -222,7 +232,15 @@ export function useAgentWorktree(
         : client,
     [client, input.enabled, target, bindingChanged, binding],
   );
-  const select = useCallback((id: string) => setChoice({ owner, id }), [owner]);
+  const onSelectRef = useRef(input.onSelect);
+  onSelectRef.current = input.onSelect;
+  const select = useCallback(
+    (id: string) => {
+      setChoice({ owner, id });
+      onSelectRef.current?.(id);
+    },
+    [owner],
+  );
   const view: AgentWorktreeView | undefined = input.enabled
     ? {
         observation,

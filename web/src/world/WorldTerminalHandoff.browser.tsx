@@ -3962,26 +3962,30 @@ async function run() {
       detail: fileRequest,
     });
     window.dispatchEvent(terminalFileEvent);
+    // #1988: the file opens in the room's file viewer beside the Reviewer,
+    // read by its own absolute path, and the Reviewer keeps its Terminal.
+    const fileViewerWindow = () =>
+      document.querySelector<HTMLElement>(
+        '.world-panel-frame[aria-label="Files · Studio window"]',
+      );
     await until(
       () =>
-        reviewerFloatingWindow.querySelector(
-          '.workspace-inspector[data-view="files"]',
-        ) &&
+        fileViewerWindow()?.classList.contains("is-active") &&
         calls.some(
           ({ method, params }) =>
-            method === "file.read" && params.path === "src/review.ts",
+            method === "file.read" &&
+            String(params.path).endsWith("/src/review.ts") &&
+            !params.agent_worktree,
         ),
-      "terminal file opened in originating Reviewer Inspector",
+      "terminal file opened in the file viewer beside the Reviewer Inspector",
     );
     check(
       terminalFileEvent.defaultPrevented &&
-        builderInspector.getAttribute("data-view") === "files",
-      "terminal file changed another Inspector's resource",
-    );
-    check(
-      Number(reviewerFloatingWindow.style.zIndex) >=
-        Number(builderWindow.style.zIndex),
-      "terminal file did not raise originating Inspector",
+        builderInspector.getAttribute("data-view") === "files" &&
+        reviewerFloatingWindow
+          .querySelector(".workspace-inspector")
+          ?.getAttribute("data-view") === "terminal",
+      "terminal file changed an Inspector's resource",
     );
     for (const stale of [
       { runtimeGeneration: runtimeGeneration - 1 },
@@ -4239,7 +4243,8 @@ async function run() {
       "Snapped right",
       "independent resource fixture",
     );
-    // The resource case owns its retained file, formerly opened by admission.
+    // #1988: a terminal file opens in the room's file viewer, read by its own
+    // absolute path; the agent window keeps its Terminal.
     await openAgent("Reviewer");
     window.dispatchEvent(
       new CustomEvent(INSPECTOR_TERMINAL_FILE_EVENT, {
@@ -4261,26 +4266,34 @@ async function run() {
         },
       }),
     );
+    const resourceViewer = () =>
+      document.querySelector<HTMLElement>(
+        '.world-panel-frame[aria-label="Files · Studio window"]',
+      );
     await until(
       () =>
+        resourceViewer() &&
         calls.some(
           ({ method, params }) =>
-            method === "file.read" && params.path === "src/review.ts",
+            method === "file.read" &&
+            String(params.path).endsWith("/src/review.ts") &&
+            !params.agent_worktree,
         ),
-      "independent retained file",
+      "independent file in the file viewer",
     );
-    document
-      .querySelector<HTMLButtonElement>(
-        '.world-managed-window.is-active [role="tab"][aria-label="Terminal"]',
-      )!
-      .click();
     await until(
       () =>
         document.querySelector(
-          '.world-managed-window.is-active .workspace-inspector[data-view="terminal"]',
+          '[role="dialog"][aria-label="Reviewer Inspector"] .workspace-inspector[data-view="terminal"]',
         ),
-      "independent retained file leaves Terminal visible",
+      "independent file leaves Terminal visible",
     );
+    resourceViewer()!
+      .querySelector<HTMLButtonElement>(
+        'button[aria-label="Close Files · Studio window"]',
+      )!
+      .click();
+    await until(() => !resourceViewer(), "file viewer closes");
     viewSelect.value = "board";
     viewSelect.dispatchEvent(new Event("change", { bubbles: true }));
     await until(
@@ -4701,15 +4714,8 @@ async function run() {
       () => persistentReviewerInspector?.getAttribute("data-view") === "files",
       "compact World Inspector Files view",
     );
-    // Selecting Files commits data-view before the effect drills into the
-    // retained file. Wait for its back action so a missing button cannot silently
-    // skip returning to the explorer on a slow renderer.
-    const compactFilesBack = () =>
-      persistentReviewerInspector?.querySelector<HTMLButtonElement>(
-        'button[aria-label="Files"]:not([role="tab"])',
-      );
-    await until(compactFilesBack, "compact Files retained-file back action");
-    compactFilesBack()!.click();
+    // Files keeps only its tree: files open in the file viewer (#1988), so
+    // there is no retained file to drill into.
     const compactFilesResource = persistentReviewerInspector?.querySelector(
       ".inspector-files-resource:not(.is-hidden)",
     );
@@ -4720,7 +4726,7 @@ async function run() {
         (compactFilesResource
           ?.querySelector(".file-explorer-side")
           ?.getBoundingClientRect().height ?? 0) > 0,
-      "compact Files explorer layout after the back action",
+      "compact Files explorer layout",
     );
     check(
       (compactFilesResource?.getBoundingClientRect().height ?? 0) > 0 &&

@@ -193,7 +193,6 @@ if (process.env.INSPECTOR_WORKTREE_DOM_TEST !== "1") {
       onClose() {
         closes += 1;
       },
-      onResourceFocus() {},
       onTerminalPortalChange() {},
     };
     try {

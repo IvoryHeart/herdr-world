@@ -1,5 +1,4 @@
 import { worldAct } from "../../../shared/worldActions";
-import { useLayer } from "../layerStack";
 import { useEffectCallback } from "../useEffectCallback";
 import { UncertainRequestError } from "../api";
 import { worldLocalStorage } from "../browserStorage";
@@ -51,11 +50,7 @@ import { store, useStoreSelector } from "../store";
 import { copyTextFromUserGesture } from "../terminalClipboard";
 import { useConnectionClient } from "../useConnectionClient";
 import { setWorkspacePathDragData } from "../workspacePathDrag";
-import {
-  revealInFileManager,
-  revealMenuLabel,
-  useCanRevealInFileManager,
-} from "../fileManager";
+import { revealInFileManager, useCanRevealInFileManager } from "../fileManager";
 import type {
   FileExplorerEntry,
   FileExplorerList,
@@ -101,6 +96,12 @@ import {
   uploadExplorerFile,
   deleteExplorerEntry,
 } from "./fileExplorerResources";
+import {
+  ENTRY_MENU_HEIGHT,
+  ENTRY_MENU_WIDTH,
+  FileExplorerEntryMenu,
+  type FileExplorerEntryMenuState,
+} from "./FileExplorerEntryMenu";
 import "./FileExplorerDialog.css";
 
 const LONG_PRESS_MS = 550;
@@ -153,15 +154,20 @@ export function FileExplorerPanel({
   onPreviewChange,
   onPinFileTab,
   onActiveDiffEntriesChange,
+  onOpenFile,
+  folders,
 }: {
   open: boolean;
   workspaceId?: string;
   resourceKey?: string;
   initialDirectory?: string;
   activePath?: string;
+  folders?: FileExplorerFolders;
   previewRequestRef?: React.MutableRefObject<number>;
   keyboardActive?: boolean;
   onClose: () => void;
+  /** Open a chosen file elsewhere (the file viewer window) by its absolute path. */
+  onOpenFile?: FileExplorerOpenFile;
   onPreviewChange?: (
     selection: ActiveFilePreviewSelection,
     meta?: FilePreviewSelectionMeta,
@@ -174,6 +180,7 @@ export function FileExplorerPanel({
   return (
     <aside className="file-explorer-side" aria-label="File Explorer">
       <FileExplorerContent
+        key={folders?.key}
         open={open}
         workspaceId={workspaceId}
         resourceKey={resourceKey}
@@ -187,174 +194,27 @@ export function FileExplorerPanel({
         onPreviewChange={onPreviewChange}
         onPinFileTab={onPinFileTab}
         onActiveDiffEntriesChange={onActiveDiffEntriesChange}
+        onOpenFile={onOpenFile}
+        expandedPaths={folders?.expanded}
+        onExpandedChange={folders?.onChange}
       />
     </aside>
   );
 }
 
-type FileExplorerEntryMenuState = {
-  x: number;
-  y: number;
-  entry: FileExplorerEntry | null;
+/** A pane's remembered open folders, used instead of the shared tree cache's (#1988). */
+export type FileExplorerFolders = {
+  /** The pane; a new pane starts a fresh tree with its own folders. */
+  key: string;
+  expanded: readonly string[];
+  onChange: (paths: string[]) => void;
 };
 
-// Maximum number of directory actions, used to position the actions popup.
-const ENTRY_MENU_ITEM_COUNT = 5;
-const ENTRY_MENU_WIDTH = 220;
-const ENTRY_MENU_HEIGHT = ENTRY_MENU_ITEM_COUNT * 34 + 8;
-
-function FileExplorerEntryMenu({
-  state,
-  onClose,
-  onDownload,
-  onCopy,
-  onReveal,
-  onDelete,
-  onCreateDirectory,
-  onRefresh,
-}: {
-  state: FileExplorerEntryMenuState | null;
-  onClose: () => void;
-  onDownload: (entry: FileExplorerEntry) => void;
-  onCopy: (entry: FileExplorerEntry) => void;
-  onReveal?: (entry: FileExplorerEntry) => void;
-  onDelete?: (entry: FileExplorerEntry) => void;
-  onCreateDirectory?: (directory: string) => void;
-  onRefresh: () => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  // Escape, a press outside and Back close it through the shared stack, which
-  // returns focus to what had it.
-  useLayer(state !== null, () => onCloseRef.current(), {
-    element: () => ref.current,
-  });
-
-  useEffect(() => {
-    if (!state) return;
-    const close = () => onCloseRef.current();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Tab") {
-        e.preventDefault();
-        close();
-        return;
-      }
-      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
-      const buttons = Array.from(
-        ref.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']") ??
-          [],
-      );
-      const currentIndex = buttons.indexOf(
-        document.activeElement as HTMLButtonElement,
-      );
-      if (!buttons.length || currentIndex < 0) return;
-      e.preventDefault();
-      const nextIndex =
-        e.key === "Home"
-          ? 0
-          : e.key === "End"
-            ? buttons.length - 1
-            : e.key === "ArrowDown"
-              ? (currentIndex + 1) % buttons.length
-              : (currentIndex - 1 + buttons.length) % buttons.length;
-      buttons[nextIndex]?.focus();
-    };
-    const t = setTimeout(() => {
-      window.addEventListener("keydown", onKey);
-      window.addEventListener("scroll", close, true);
-      ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    }, 0);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", close, true);
-    };
-  }, [state]);
-
-  if (!state) return null;
-
-  const { entry } = state;
-  const isDirectory = entry?.type === "directory";
-  const items: { label: string; action: () => void; danger?: boolean }[] = entry
-    ? [
-        ...(isDirectory && onCreateDirectory
-          ? [
-              {
-                label: "New folder",
-                action: () => onCreateDirectory(entry.path),
-              },
-            ]
-          : []),
-        {
-          label: isDirectory ? "Download directory" : "Download file",
-          action: () => onDownload(entry),
-        },
-        {
-          label: "Copy absolute path",
-          action: () => onCopy(entry),
-        },
-        ...(onReveal
-          ? [
-              {
-                label: revealMenuLabel(isDirectory),
-                action: () => onReveal(entry),
-              },
-            ]
-          : []),
-        ...(onDelete
-          ? [
-              {
-                label: isDirectory ? "Delete directory" : "Delete file",
-                danger: true,
-                action: () => onDelete(entry),
-              },
-            ]
-          : []),
-      ]
-    : [
-        ...(onCreateDirectory
-          ? [{ label: "New folder", action: () => onCreateDirectory("") }]
-          : []),
-        { label: "Refresh files", action: onRefresh },
-      ];
-  const menuMargin = 8;
-  const menuWidth = ENTRY_MENU_WIDTH;
-  const style: React.CSSProperties = {
-    position: "fixed",
-    width: `min(${ENTRY_MENU_WIDTH}px, calc(100vw - 2 * ${menuMargin}px))`,
-    left: Math.max(
-      menuMargin,
-      Math.min(state.x, window.innerWidth - menuWidth - menuMargin),
-    ),
-    top: Math.max(
-      menuMargin,
-      Math.min(
-        state.y,
-        window.innerHeight - (items.length * 34 + 8) - menuMargin,
-      ),
-    ),
-    zIndex: 1000,
-  };
-
-  return (
-    <div ref={ref} className="context-menu" style={style} role="menu">
-      {items.map((item) => (
-        <button
-          key={item.label}
-          className={`context-menu-item ${item.danger ? "is-danger" : ""}`}
-          role="menuitem"
-          onClick={() => {
-            onClose();
-            item.action();
-          }}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
-  );
-}
+/** Open a file by absolute path in World's file viewer window. */
+export type FileExplorerOpenFile = (
+  path: string,
+  options: { line?: number; fragment?: string; error?: string },
+) => void;
 
 function FileExplorerContent({
   open,
@@ -370,6 +230,9 @@ function FileExplorerContent({
   onPreviewChange,
   onPinFileTab,
   onActiveDiffEntriesChange,
+  onOpenFile,
+  expandedPaths,
+  onExpandedChange,
 }: {
   open: boolean;
   workspaceId?: string;
@@ -377,6 +240,9 @@ function FileExplorerContent({
   initialDirectory?: string;
   onClose: () => void;
   showCloseButton: boolean;
+  expandedPaths?: readonly string[];
+  onExpandedChange?: (paths: string[]) => void;
+  onOpenFile?: FileExplorerOpenFile;
   previewPlacement?: "inline" | "external";
   previewRequestRef?: React.MutableRefObject<number>;
   activePath?: string;
@@ -504,6 +370,17 @@ function FileExplorerContent({
   const runtimeContextRef = useRef(runtimeContext);
   runtimeContextRef.current = runtimeContext;
   const { search, rootInfo, children, expanded, error } = cache;
+  const expandedPathsRef = useRef(expandedPaths);
+  expandedPathsRef.current = expandedPaths;
+  const onExpandedChangeRef = useRef(onExpandedChange);
+  onExpandedChangeRef.current = onExpandedChange;
+  const reportedExpandedRef = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    // The first value is the shared cache before the pane's folders are applied.
+    if (reportedExpandedRef.current)
+      onExpandedChangeRef.current?.([...expanded]);
+    reportedExpandedRef.current = expanded;
+  }, [expanded]);
   const gitSummaryState = useGitDiffSummaryState(
     connectionClient,
     cacheWorkspaceId,
@@ -714,7 +591,9 @@ function FileExplorerContent({
       initialDirectory && isWorkspaceRelativePath(initialDirectory)
         ? directoryPaths(initialDirectory)
         : [];
-    const initialExpanded = new Set(cached.expanded);
+    const initialExpanded = new Set(
+      expandedPathsRef.current ?? cached.expanded,
+    );
     for (const path of initialPaths) initialExpanded.add(path);
     const initialCache = { ...cached, expanded: initialExpanded };
     writeExplorerCache(
@@ -1030,6 +909,11 @@ function FileExplorerContent({
     snippet?: string,
   ) => {
     if (!workspace?.workspace_id || entry.type === "directory") return;
+    if (onOpenFile && !refresh) {
+      // The file viewer window reads and refreshes the file itself.
+      onOpenFile(entryAbsolutePath(entry), { line, fragment });
+      return;
+    }
     onActiveDiffEntriesChange?.(
       gitStatusMaps.fileStatuses.get(entry.path)?.entries ?? [],
     );

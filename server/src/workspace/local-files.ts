@@ -94,11 +94,17 @@ export async function readLocalFile(
   rootPath: string,
   requestedPath: string,
 ): Promise<FilePreviewResult> {
-  const rootReal = await realpath(rootPath);
   const requestedAbsolute = isAbsolute(requestedPath);
+  // An absolute path is read on its own: the room's folder may have moved or
+  // gone without touching the file (#1988).
+  const roomRoot = await realpath(rootPath).catch((error: unknown) => {
+    if (requestedAbsolute) return null;
+    throw error;
+  });
   const targetReal = await realpath(
-    requestedAbsolute ? requestedPath : resolve(rootReal, requestedPath),
+    requestedAbsolute ? requestedPath : resolve(roomRoot!, requestedPath),
   );
+  const rootReal = roomRoot ?? dirname(targetReal);
   if (!requestedAbsolute) assertInsideRoot(rootReal, targetReal);
   const info = await stat(targetReal);
   const displayPath = requestedAbsolute

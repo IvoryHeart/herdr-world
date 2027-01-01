@@ -17,17 +17,17 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 
 **Code:**
 - `server/src/workspace/git-snapshot.ts` and `server/src/utils/process-utils.ts` release a timed-out local Unix Last Step lock after the writer exits. Retry after it finishes. SSH termination remains separate.
-
 - `web/src/components/WorktreeLifecycleDialog.tsx`, `web/src/components/WorktreeLifecycleDialog.test.ts`
-- `server/src/workspace/files.ts`, `server/src/workspace/files.test.ts`
+- `server/src/workspace/files.ts`, `server/src/workspace/files.test.ts`; `server/src/workspace/local-files.ts` and `server/src/workspace/host-file-read.ts` (with their tests) read an absolute path without the room's current folder (#1988)
 - `web/src/world/inspectorOpening.ts` — admits native focus only after paint and keeps delayed failures with the presentation intent.
 - `web/src/world/InspectorPaneSelector.tsx` — qualified membership shared by both runtime projections.
 - `web/src/components/InspectorPaneMap.tsx`, `web/src/components/InspectorPaneMap.css`; `web/src/components/InspectorPaneMap.browser.tsx` (run by `VisualPreview.browser.test.ts`) loads the window's sheets after the map's, as the built app does, and checks the glyph is first and uncovered in plain and Town titles at phone and desktop widths.
 - `web/src/components/InspectorLoadingShell.tsx`, `web/src/world/inspectorFocusTrial.ts`, `web/src/world/inspectorPreload.ts`
 - `web/src/world/useWorldInspectorWindows.ts`, `web/src/world/WorldTerminalPortalList.tsx`, `web/src/TabTerminalPaneLayout.tsx`, `web/src/components/useTerminalAutoFocus.ts`
-- `web/src/world/WorldInspectorConversation.tsx`, `web/src/components/WorkspaceInspectorHost.tsx`
+- `web/src/world/WorldInspectorConversation.tsx`, `web/src/components/WorkspaceInspectorHost.tsx` (`useInspectorNavigationSplit.ts`: the saved width of its Files and Changes lists)
 - Back to chat: `web/src/components/InspectorWindowBack.tsx` (control, inner-view and desktop window layers); `web/src/systemBack.ts` with `web/src/systemBack.test.ts` (`desktop`; stacked popups and Composer join it above an agent window); `web/src/world/SharedViewCreation.browser.tsx` (Files → Chat → closed, desktop and phone); `web/src/world/WorldTerminalHandoff.browser.tsx` (‹ beside maximize at 548px, ⋯ fallback in narrow Columns); `web/src/world/windows/WindowControls.test.ts` (`backItem`).
 - Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
+- `web/src/world/fileViewer/` — file viewer (#1988): `fileViewerState.ts` (per-pane tabs, scroll, tree folders and picked checkout in page memory, pruning, `spacesFileViewerPane`; `useViewerTreeFolders` feeds `FileExplorerPanel`'s `folders`), `fileViewerRead.ts` (read space, refresh, deleted), `FileViewerWindows.tsx` (a `WorldPanel` per room, opened from `web/src/world/WorldControlPlane.tsx`), `besideWindowRect` in `web/src/world/windows/windowManager.ts` with `web/src/world/useWorldInspectorWindows.ts`; `SpacesFileViewer.tsx` (Spaces' docked viewer: the open Inspector's room's, else the focused room's, mounted by `SpacesFileViewerSlot` in `web/src/appShellLayout.tsx`); opens come from `openInViewer` in `web/src/world/WorldInspectorConversation.tsx`, `handleTerminalWorkspaceFile` in `web/src/appPanelActions.ts` `openInFileViewer` (quick open, Changes, App commands) in `web/src/appPanelActions.ts`, and `openInViewer` in `web/src/appShellChrome.tsx` (Spaces, the active pane via `spacesViewerPaneId`); pruning by `useFileViewerPruning` in `FileViewerWindows.tsx` (called from `WorldControlPlane.tsx` and `SpacesFileViewer.tsx`); the checkout picked on this page through `pageChoice`/`onSelect` in `web/src/useAgentWorktree.ts`; and the tree-only Files in `web/src/components/WorkspaceInspectorHost.tsx` / `web/src/components/FileExplorerDialog.tsx` (`onOpenFile`)
 - `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`; no worktree (#1790): `agentHasNoWorktree` in `web/src/useAgentWorktree.ts`, host reads and the **No worktree** note (`AgentWorktreeResource` `hostClient`, `AgentWorktreeHostNote`) in `web/src/components/AgentWorktreePicker.tsx`
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
@@ -40,7 +40,6 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/coreInspector.ts`
 
 **Tests:**
-
 - `web/src/world/InspectorInstantOpen.quick.browser.test.ts`, `web/src/world/InspectorInstantOpen.browser.tsx` — synthetic click-to-paint breakdown and desktop/phone ordering/failure acceptance.
 - `web/src/world/coreInspector.test.ts` — native-focus admission fences bounded-list absence, while retired generations still remove windows.
 - `web/src/world/inspectorOpening.test.ts` — deterministic supersession/abort before paint and during native focus, same-window retry ownership and post-settlement retirement.
@@ -48,7 +47,8 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/testing/inspectorChatAcceptance.tsx` — Chat controls and core/TUI selectors, including missing layout and vertical splits.
 - `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`
 - `web/src/chatFocus.test.ts`, `web/src/sourceFileNavigation.test.ts`
-- `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.quick.browser.test.ts`, `server/src/agent/worktree.test.ts`; `server/src/herdr-core/source-links-host.quick.browser.test.ts` with `web/src/sourceFileHostLinks.browser.tsx` and `server/src/herdr-core/testing/host-source-links.fixture.ts` — an agent without a worktree in Town's agent window at 1280px and 390px: Files selected, media, failures in Files, Chat width and scroll place
+- `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.quick.browser.test.ts`, `server/src/agent/worktree.test.ts`; `server/src/herdr-core/source-links-host.quick.browser.test.ts` with `web/src/sourceFileHostLinks.browser.tsx` and `server/src/herdr-core/testing/host-source-links.fixture.ts` — an agent without a worktree in Town's agent window at 1280px and 390px: the file viewer opens with Chat shown, media, failures in the viewer, Chat width and scroll place, a stale host keeping the last text
+- `web/src/filePreviewNavigation.browser.test.ts` with `web/src/filePreviewNavigation.browser.tsx` — Spaces: the file viewer docks beside the stage while the Inspector keeps Files (`checkSpacesFileViewer`); Files tree, quick open and preview links open the viewer, with link/tree/refresh ordering, alias fragments, refresh and its failure, and the Inspector's Changes at two widths
 
 **Pitfalls:**
 
@@ -164,18 +164,60 @@ its request on detached HEAD; unrelated detached checkouts stay unresolved.
 Preview is read-only: no synthetic terminal tabs or cross-worktree merged changes.
 See [resource ownership](../../../../docs/ARCHITECTURE.md#workspace-resource-ownership).
 
+## File viewer
+
+Any file opened in Town, Board or Desk (a Files tree click, quick open, a
+Chat, Ranger or terminal link, Changes, a document link) opens in the pane's
+**Files · room** viewer. On desktop it opens beside the agent window; on a
+phone it is a screen over the agent with Back. In Spaces every file the room
+opens (the Inspector's Files tree, quick open, Changes, links in a preview,
+Chat and terminal links) opens the viewer of the room's active pane (the
+room's own viewer when the Inspector shows another room), docked to the right
+of the terminal and Inspector (close it with ×; Back on a phone). Spaces docks
+whichever open viewer a file last opened in, of the room the Inspector shows
+and the focused room's active pane: a file from an Inspector showing another
+room appears beside it, and a later terminal, Chat or Inspector open in the
+focused room shows that room's file again. The Inspector
+keeps its Files tree, as in Town, so reading never requires leaving Chat. The agent window keeps
+Chat or Terminal. The viewer has its own tabs (close one with ×; closing the
+last closes the window). Closing the window keeps the tabs for the next open.
+
+The navigator and viewer belong to the pane: each pane keeps its open files,
+shown file, scroll position per file, the Files tree's open folders and a
+checkout picked instead of its own working folder, keyed by connection and
+pane id, never by the agent's current folder. The state stays while the pane lives (its agent finishing or
+waiting in the bin keeps it) and is forgotten once a fully observed host no
+longer has the pane; an offline or stale host forgets nothing. Nothing is
+stored for now: the state lives in page memory only (24 panes × 12 files, 64
+folders and one checkout each), every view of the page shows the same state
+for a pane, and a reload or another device starts fresh, each pane showing its
+own working folder. A picked checkout lasts until reload.
+
+Each tab holds the file's absolute path on the room's connection and reads it
+without the agent's worktree binding (on the host's Files rules, through the
+room or another live room on the same connection), so a moved working folder
+never closes or blanks it. The host reads an absolute path without the room's
+current folder, so a room whose folder was moved or removed still reads its
+open files; a relative path still needs that folder. The shown file is read
+again every 4 s while the viewer is visible, and a cached text shows at once
+while a newly shown file is read again. **Refresh preview** is busy until its
+read returns. A deleted file shows **Deleted · showing the last text**; an
+offline or stale host keeps the last text and shows **Host offline or stale ·
+showing the last text** until the host is current again. The Files tree stays in
+the agent window (tree-only) because the viewer then needs no side panel of its
+own; review annotations on a file are not offered in the viewer yet.
+
 ## Agent file references
 
-Click a file reference in Chat or a Ranger answer to open Inspector **Files** at
-its line. Terminal references retain `:line[:column]` through **Preview file**
+Click a file reference in Chat or a Ranger answer to open it in the room's
+**file viewer** at its line. Terminal references retain `:line[:column]` through **Preview file**
 on desktop and phone. A linked worktree, ignored folder (including `.agents/`)
 or sibling repo opens without changing spaces. The preview labels the actual
 repo/worktree and branch observed on the file's host; non-Git files show their
 directory. **File not found** includes the full path and **Copy**.
 
-A link always opens in **Files**, with Files selected; a link that cannot open
-says why there, in one line, and Chat keeps its full width and its scroll
-place. An agent with no worktree (a coordinator in a repository root, a plain
+In every view a Chat link opens in the **file viewer**, and Chat stays shown;
+a link that cannot open says why there, in one line. An agent with no worktree (a coordinator in a repository root, a plain
 folder) still opens its links: absolute and recorded-folder paths read on its
 own connection under the host's Files rules below, without a worktree binding,
 and Files shows **No worktree · The file opened from Chat is read on this

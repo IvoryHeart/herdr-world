@@ -484,16 +484,19 @@ async function run() {
         terminalActive={false}
         onChange={() => {}}
         onClose={() => {}}
-        onResourceFocus={() => {}}
         onTerminalPortalChange={() => {}}
       />
     </div>,
   );
   Object.assign(window, { __concurrentStage: "attached-and-files" });
   await Promise.all([bothAttached.promise, filesStarted.promise]);
-  // The Inspector and its file preview load lazily; measure once both are in.
+  // The Inspector loads lazily; measure once its Files tree is in. Files is
+  // tree-only here: a file opens in World's file viewer window (#1988).
   await waitForDom(
-    () => document.querySelector(".file-preview-file-content") !== null,
+    () =>
+      document.querySelector(
+        ".inspector-files-resource.is-tree-only:not(.is-hidden)",
+      ) !== null,
   );
   await waitForDom(
     () => document.querySelectorAll(".xterm-helper-textarea").length === 2,
