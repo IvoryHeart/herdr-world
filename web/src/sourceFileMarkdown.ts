@@ -1,5 +1,5 @@
 import { findTerminalFileLinkCandidates } from "./terminalFileLinks";
-import { parseSourceFileLink } from "./sourceFileLinks";
+import { parseSourceFileLink, sourceFilePathRule } from "./sourceFileLinks";
 
 const FILE_EXTENSION = /\.[a-z][a-z0-9]{0,11}$/i;
 const BASENAME_REFERENCE =
@@ -143,13 +143,33 @@ function punctuatedReferenceRanges(text: string): ReferenceRange[] | null {
   return ranges;
 }
 
-/** Run after Markdown sanitization, only inside an Inspector's Chat. */
-export function decorateSourceFileLinks(root: HTMLElement) {
+/** A path World won't open: its words stay as text, the reason on hover. */
+export function refuseSourceFileLink(element: Element, reason: string) {
+  const span = element.ownerDocument.createElement("span");
+  span.className = "source-file-refused";
+  span.setAttribute("title", reason);
+  span.append(...element.childNodes);
+  element.replaceWith(span);
+  return span;
+}
+
+/**
+ * Run after Markdown sanitization, where a view opens agent file links in
+ * World. `folder` is the folder the agent published with the message: a
+ * relative path opens only from it. Every link says on hover what it opens;
+ * a path World won't open stays plain text with the reason (#1981).
+ */
+export function decorateSourceFileLinks(root: HTMLElement, folder?: string) {
   const mark = (anchor: HTMLAnchorElement, href: string) => {
+    const rule = sourceFilePathRule(href, folder);
+    if (rule?.kind === "refused")
+      return refuseSourceFileLink(anchor, rule.reason);
     anchor.setAttribute("data-source-file", href);
     anchor.setAttribute("href", "#");
+    if (rule) anchor.setAttribute("title", rule.title);
     anchor.removeAttribute("target");
     anchor.removeAttribute("rel");
+    return anchor;
   };
   const referenceFragment = (
     text: string,
@@ -162,8 +182,8 @@ export function decorateSourceFileLinks(root: HTMLElement) {
       const href = text.slice(range.start, range.end);
       const anchor = root.ownerDocument.createElement("a");
       anchor.textContent = href;
-      mark(anchor, href);
       fragment.append(anchor);
+      mark(anchor, href);
       from = range.end;
     }
     fragment.append(text.slice(from));
@@ -191,7 +211,8 @@ export function decorateSourceFileLinks(root: HTMLElement) {
   const texts: Text[] = [];
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    if (!node.parentElement?.closest("a, pre")) texts.push(node);
+    if (!node.parentElement?.closest("a, pre, .source-file-refused"))
+      texts.push(node);
   }
   for (const node of texts) {
     const text = node.textContent ?? "";

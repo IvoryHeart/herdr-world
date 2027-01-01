@@ -66,6 +66,7 @@ function SharedText({ share, read }: { share: WorldShare; read: Read }) {
     );
   return share.kind === "markdown" ? (
     <MarkdownPreview
+      agentText
       text={read.text}
       className="chat-share-markdown"
       imageUrlResolver={webImage}

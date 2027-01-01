@@ -118,6 +118,7 @@ export function AgentMessageContent({
       ) : !isTool && viewMode === "rendered" ? (
         <div className="agent-message-modal-content is-rendered">
           <MarkdownPreview
+            agentText
             sourceCwd={message.cwd}
             text={message.text}
             className="agent-message-markdown"

@@ -97,13 +97,19 @@ export function sourceFileWithinWorktree(
   return parts.length ? { ...link, path: parts.join("/") } : null;
 }
 
-/** Absolute references use the host's existing Files policy; relative ones stay confined. */
+/**
+ * Absolute references use the host's existing Files policy; relative ones stay
+ * confined. An absolute path under `root` is shown relative to it, so pass only
+ * the root the file is then read under (#1981); without a root the path stays
+ * exactly as written. @internal
+ */
 export function sourceFileOnHost(
   root: string | undefined,
   link: SourceFileLink,
   cwd = root,
 ): SourceFileLink | null {
-  const windows = /^[a-z]:[\\/]/i.test(root ?? "");
+  const windows =
+    /^[a-z]:[\\/]/i.test(root ?? "") || /^[a-z]:[\\/]/i.test(link.path);
   if (!windows && link.path.includes("\\")) return null;
   const path = windows ? link.path.replace(/\\/g, "/") : link.path;
   if (/^(?:\/|[a-z]:\/)/i.test(path)) {
@@ -113,6 +119,91 @@ export function sourceFileOnHost(
     );
   }
   return sourceFileWithinWorktree(root ?? "", link, cwd);
+}
+
+/**
+ * A file another view asks an Inspector to open: a full path exactly as
+ * written, since the explorer's root may not be the folder it is read under
+ * (#1981); a relative one confined under `root`. A full path inside the
+ * agent's selected worktree (`worktreeRoot`) is read through that worktree,
+ * as a Chat link is, so its read stays confined to the checkout.
+ */
+export function sourceFileAsAsked(
+  root: string | undefined,
+  link: SourceFileLink,
+  worktreeRoot?: string,
+): SourceFileLink | null {
+  return sourceFileOnHost(
+    /^(?:\/|[a-z]:[\\/])/i.test(link.path) ? worktreeRoot : root,
+    link,
+  );
+}
+
+/** What World does with one path an agent wrote, and the words on hover. */
+export type SourceFilePathRule =
+  | { kind: "open"; link: SourceFileLink; title: string }
+  | { kind: "refused"; reason: string };
+
+const lineSuffix = (link: SourceFileLink) =>
+  link.line !== undefined ? ` at line ${link.line}` : "";
+
+/**
+ * The one rule for a file path in agent text, in every view (Chat, results,
+ * questions, Library, phone): undefined is a web link. A full path opens
+ * exactly that path; a relative path opens only from the folder the agent
+ * published with the message (`folder`), never from a repository root, a
+ * starting folder or a workspace; anything else stays plain text with a short
+ * reason.
+ */
+export function sourceFilePathRule(
+  href: string,
+  folder?: string,
+): SourceFilePathRule | undefined {
+  const parsed = parseSourceFileLink(href);
+  if (parsed === undefined) return undefined;
+  if (parsed === null)
+    return {
+      kind: "refused",
+      reason: "World can't open this: it isn't a plain file path.",
+    };
+  const path = parsed.path;
+  if (path.startsWith("~"))
+    return {
+      kind: "refused",
+      reason: "World can't open a ~ path. Ask the agent for the full path.",
+    };
+  if (/^(?:\/|[a-z]:[\\/])/i.test(path)) {
+    const file = sourceFileOnHost(undefined, parsed);
+    return file
+      ? {
+          kind: "open",
+          link: file,
+          title: `Open ${file.path}${lineSuffix(file)}`,
+        }
+      : {
+          kind: "refused",
+          reason:
+            "World opens a full path only as written, without '..' steps.",
+        };
+  }
+  const base = hostFolder(folder);
+  if (!base)
+    return {
+      kind: "refused",
+      reason:
+        "A relative path, and the agent published no folder for this message. Ask for the full path.",
+    };
+  const file = sourceFileFromMessage(undefined, parsed, base);
+  return file
+    ? {
+        kind: "open",
+        link: file,
+        title: `${parsed.path}${lineSuffix(file)}, relative to ${base}`,
+      }
+    : {
+        kind: "refused",
+        reason: `World can't open this path from ${base}.`,
+      };
 }
 
 /** An absolute host folder recorded with a message or pane, normalized; else undefined. */
@@ -159,7 +250,10 @@ export type SourceFileExists = (
   paths: readonly string[],
 ) => Promise<ReadonlySet<string>>;
 
-/** Where an agent was when it wrote a relative path (#1875). */
+/**
+ * Where a terminal pane was when its output named a relative path (#1875).
+ * Agent text never uses these fallbacks: it opens only from its own folder.
+ */
 export type SourceFileFolders = {
   /** The folder recorded with the message (or the pane's current folder). */
   cwd?: string;
@@ -185,8 +279,8 @@ function folderAncestors(folder: string) {
 }
 
 /**
- * The folders a relative path may be relative to, in order: the recorded
- * folder, the repository root of that folder (the nearest folder holding
+ * The folders a relative path in terminal output may be relative to, in
+ * order: the pane's folder, the repository root of that folder (the nearest folder holding
  * `.git`, as Git finds it), then the starting folder. One existence batch.
  */
 export async function sourceFileBases(
@@ -251,20 +345,20 @@ export type SourceFileResolution =
   | { kind: "unsupported" };
 
 /**
- * The one resolver for an agent's file links in every view (Chat, History,
- * Inspector conversation, terminal): the first candidate that exists on the
- * agent's host, or "missing" with every candidate tried. At most two bounded
- * existence batches; nothing is written.
+ * The one resolver for a file link in agent text (Chat, History, the
+ * Inspector conversation): exactly the admitted target, a full path as written
+ * or a relative one joined to the folder recorded with the message, and never
+ * another folder (#1981). "missing" names that one place looked. One bounded
+ * existence batch; nothing is written.
  */
 export async function resolveSourceFileLink(
   root: string | undefined,
   link: SourceFileLink,
-  folders: SourceFileFolders,
+  cwd: string | undefined,
   exists: SourceFileExists,
 ): Promise<SourceFileResolution> {
-  const absolute = /^(?:\/|[a-z]:[\\/])/i.test(link.path);
-  const bases = absolute ? [] : await sourceFileBases(root, folders, exists);
-  const candidates = sourceFileCandidates(root, link, bases);
+  const folder = hostFolder(cwd);
+  const candidates = sourceFileCandidates(root, link, folder ? [folder] : []);
   if (!candidates.length) return { kind: "unsupported" };
   const found = await exists(candidates.map((file) => file.path));
   const file = candidates.find((candidate) => found.has(candidate.path));
