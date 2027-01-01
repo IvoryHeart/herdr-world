@@ -1,6 +1,7 @@
 import { RefreshCw } from "lucide-react";
 import { useMemo } from "react";
 import { type IdeClient, pageIdeClient } from "./ideClient";
+import { DesktopEditorSettings } from "./DesktopEditor";
 import { IdeProviderList } from "./IdeProviders";
 import { IdeServerList } from "./IdeServers";
 import { useIdeStatus } from "./useIdeStatus";
@@ -9,7 +10,8 @@ import "./IdeProviders.css";
 /**
  * Settings → Integrations: the installed IDEs on World's own computer, the
  * same rows the Code view shows before one is enabled, and every IDE server
- * World started that still runs, here or on an SSH host, with Stop.
+ * World started that still runs, here or on an SSH host, with Stop; and
+ * this device's desktop editor for Open in Code (DesktopEditor.tsx).
  */
 export function IdeIntegrationsSettings({ client }: { client?: IdeClient }) {
   const ide = useMemo(() => client ?? pageIdeClient(), [client]);
@@ -49,6 +51,7 @@ export function IdeIntegrationsSettings({ client }: { client?: IdeClient }) {
           {error ?? "Looking for installed IDEs…"}
         </p>
       )}
+      <DesktopEditorSettings />
     </section>
   );
 }
