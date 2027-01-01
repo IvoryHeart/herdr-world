@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { WorldCommandRefused } from "./commands";
 import { moveDesk } from "./world-cli-move";
 import type { WorldCliDeps } from "./world-cli";
 import type { WorldSnapshotResult } from "./snapshot";
@@ -135,6 +136,42 @@ test("refuses changed generation, changed source, stale host, ambiguity and fore
   ).rejects.toThrow("offline or stale");
   expect(f.writes).toHaveLength(0);
 });
+test("a room's last desk is refused with the flag that confirms it, whichever runtime says so", async () => {
+  // The TUI's own words (desk-move.ts), then herdr-core's (town-move.ts). The
+  // Herdr app's view asks "Close the room?" when it reads the flag.
+  for (const [message, told] of [
+    [
+      "This is the room's last desk; moving it closes the room.",
+      "This is the room's last desk; moving it closes the room. Use --allow-close-room to confirm.",
+    ],
+    [
+      "Moving the last desk closes its room; use --allow-close-room to confirm.",
+      "Moving the last desk closes its room; use --allow-close-room to confirm.",
+    ],
+  ] as const) {
+    const result = { status: "refused", reason: "room_would_close", message };
+    for (const appearance of [
+      async () => {
+        throw new WorldCommandRefused(message, result);
+      },
+      async () => ({
+        command: { state: "refused", detail: message, result },
+      }),
+    ]) {
+      const f = fixture();
+      f.deps.appearance = appearance as never;
+      await expect(
+        moveDesk(
+          f.deps,
+          "agent",
+          { target: "p1", destination: "recipes" },
+          { label: "test", verified: false },
+        ),
+      ).rejects.toMatchObject({ code: "refused", message: told, result });
+    }
+  }
+});
+
 test("unknown native outcomes are explicit and dispatch is never replayed", async () => {
   const f = fixture();
   let sends = 0;

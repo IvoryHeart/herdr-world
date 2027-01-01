@@ -3,6 +3,25 @@ import { CliError } from "./world-cli-errors";
 import type { WorldCliDeps } from "./world-cli";
 import type { CliActor } from "./world-ledger";
 
+const CLOSES_ROOM = "--allow-close-room";
+
+/**
+ * World's refusal as the command line gives it. Each runtime words a room's
+ * last desk its own way; here every one names the flag that confirms it, which
+ * is also how the Herdr app's view knows to ask.
+ */
+function moveRefused(message: string, result: unknown) {
+  const closes =
+    (result as { reason?: unknown } | undefined)?.reason === "room_would_close";
+  return new CliError(
+    "refused",
+    closes && !message.includes(CLOSES_ROOM)
+      ? `${message} Use ${CLOSES_ROOM} to confirm.`
+      : message,
+    result,
+  );
+}
+
 /** Resolve against one publication, retaining its owner through admission. */
 export async function moveDesk(
   deps: WorldCliDeps,
@@ -149,16 +168,12 @@ export async function moveDesk(
     );
   } catch (error) {
     if (error instanceof WorldCommandRefused)
-      throw new CliError("refused", error.message, error.result);
+      throw moveRefused(error.message, error.result);
     throw error;
   }
   const command = outcome.command;
   if (command.state === "refused")
-    throw new CliError(
-      "refused",
-      command.detail ?? "Move refused",
-      command.result,
-    );
+    throw moveRefused(command.detail ?? "Move refused", command.result);
   const result = command.result;
   if (
     command.state === "uncertain" ||
