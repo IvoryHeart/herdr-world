@@ -1,7 +1,12 @@
 /** Process-bound Chat evidence, read with individual commands and parsed in World. */
 import { posix } from "node:path";
 import type { HostShell } from "../host-access/host";
-import { hostReach } from "../host-access/host";
+import {
+  HostUnavailableError,
+  hostReach,
+  onlyMissing,
+} from "../host-access/host";
+import { NOT_WHOLE } from "../host-access/remembered";
 import { statArgv } from "../host-access/stat";
 import {
   folderVariables,
@@ -22,8 +27,29 @@ export function processId(pid: number): number {
   return pid;
 }
 
+/** Hosts (one shell per connection generation) found to have no `/proc`. */
+const withoutProc = new WeakSet<HostShell>();
+
 export function processFileEvidence(shell: HostShell) {
-  const exec = async (argv: string[]) => shell.exec(argv, 3000);
+  // A command refused over SSH (255) or ended before it finished on the
+  // host (-1) says nothing about the process: the host could not be read,
+  // and the caller says so (as for a command that could not run at all).
+  const exec = async (argv: string[]) => {
+    let reply: Awaited<ReturnType<HostShell["exec"]>>;
+    try {
+      reply = await shell.exec(argv, 3000);
+    } catch (error) {
+      // An SSH command that could not run: the host, not the process.
+      if (error instanceof HostUnavailableError || !(error instanceof Error))
+        throw error;
+      throw new HostUnavailableError(error.message);
+    }
+    if (reply.code === NOT_WHOLE)
+      throw new HostUnavailableError("This host's command did not finish");
+    if (reply.code === 255 && shell.route === "command")
+      throw new HostUnavailableError("This host could not be reached");
+    return reply;
+  };
   const head = async (file: string, limit: number) => {
     if (shell.readText) {
       const text = await shell.readText(file, 3000);
@@ -33,10 +59,17 @@ export function processFileEvidence(shell: HostShell) {
     return reply.code === 0 ? reply.stdout.toString("utf8") : "";
   };
   const start = async (pid: number) => {
-    const linux = await exec(["cat", "--", `/proc/${pid}/stat`]);
-    if (linux.code === 0) {
-      const text = linux.stdout.toString("utf8");
-      return text.slice(text.lastIndexOf(")") + 2).split(" ")[19] ?? "";
+    // A host whose `cat` said the file is missing and whose `ps` then
+    // answered has no `/proc`: asking it again on every poll only queues a
+    // command that fails. Any other failing `cat` says nothing about `/proc`.
+    let missing = false;
+    if (!withoutProc.has(shell)) {
+      const linux = await exec(["cat", "--", `/proc/${pid}/stat`]);
+      if (linux.code === 0) {
+        const text = linux.stdout.toString("utf8");
+        return text.slice(text.lastIndexOf(")") + 2).split(" ")[19] ?? "";
+      }
+      missing = linux.code === 1 && onlyMissing(linux.stderr);
     }
     const mac = await exec([
       "env",
@@ -47,7 +80,9 @@ export function processFileEvidence(shell: HostShell) {
       "-p",
       String(pid),
     ]);
-    return mac.code === 0 ? mac.stdout.toString("utf8").trim() : "";
+    if (mac.code !== 0) return "";
+    if (missing) withoutProc.add(shell);
+    return mac.stdout.toString("utf8").trim();
   };
   const kind = processRecord.kind;
   const configs = async () => {

@@ -13,6 +13,7 @@
 import { CoreRpcError } from "../herdr-core/errors";
 import type { CoreHostFileMethod } from "../herdr-core/client";
 import { shQuote } from "../utils/process-utils";
+import { NOT_WHOLE } from "../host-access/remembered";
 
 /** A host's harness files could not be read or written. */
 export class HarnessHostError extends Error {}
@@ -107,7 +108,7 @@ export function coreHarnessRunner(
         reply.timed_out !== true &&
         reply.truncated !== true;
       return {
-        code: whole ? (reply.code as number) : 1,
+        code: whole ? (reply.code as number) : NOT_WHOLE,
         stdout: base64Text(reply.stdout),
         stderr: base64Text(reply.stderr),
       };

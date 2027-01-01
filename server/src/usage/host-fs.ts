@@ -29,6 +29,7 @@ import {
 } from "../agent/harness-access";
 import { shQuote } from "../utils/process-utils";
 import { sshReadCommandArgv } from "../terminal/ssh-command";
+import { NOT_WHOLE } from "../host-access/remembered";
 
 type HostBytes = { code: number; stdout: Buffer; stderr: string };
 
@@ -86,7 +87,7 @@ export function coreUsageHost(core: CoreFiles, windows = false): UsageHost {
         reply.timed_out !== true &&
         reply.truncated !== true;
       return {
-        code: whole ? (reply.code as number) : 1,
+        code: whole ? (reply.code as number) : NOT_WHOLE,
         stdout:
           typeof reply.stdout === "string"
             ? Buffer.from(reply.stdout, "base64")
