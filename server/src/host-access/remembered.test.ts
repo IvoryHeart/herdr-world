@@ -167,7 +167,8 @@ test("a Linux host whose cat timed out or was refused keeps reading /proc", asyn
   const slow = new Set(["cat"]);
   const linux = remoteHost({ proc: true, slow });
   const evidence = processFileEvidence(linux.shell);
-  expect(await evidence.start(42)).toBe("Fri Jan  1 09:00:00 2027");
+  // The read fails as the host's, never as a ps date for a Linux record.
+  await expect(evidence.start(42)).rejects.toBeInstanceOf(HostUnavailableError);
   slow.clear();
   expect(await evidence.start(42)).toBe("987654");
   // Over SSH: a refused session (255) for cat, then a healthy host.
@@ -190,7 +191,7 @@ test("a Linux host whose cat timed out or was refused keeps reading /proc", asyn
     },
   });
   const overSsh = processFileEvidence(shell);
-  expect(await overSsh.start(42)).toBe("Fri Jan  1 09:00:00 2027");
+  await expect(overSsh.start(42)).rejects.toBeInstanceOf(HostUnavailableError);
   refused = false;
   expect(await overSsh.start(42)).toBe("987654");
   expect(commands.filter((line) => line.includes("/proc/"))).toHaveLength(2);

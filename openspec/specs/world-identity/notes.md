@@ -8,7 +8,7 @@
 
 **Code:**
 
-- `server/src/agent/process-folder.ts`, `process-file-evidence.ts`, `server/src/world/harness-folders.ts`, `process-conversations.ts` and `server/src/service/world-agents.ts` qualify each foreground process by terminal, generation and start time. `server/src/agent/process-folder.test.ts` uses synthetic process inputs. A process read whose host could not be read (a lost or timed-out herdr-core command) gives the reason "the host cannot be read", not "the process names no conversation".
+- `server/src/agent/process-folder.ts`, `process-file-evidence.ts`, `server/src/world/harness-folders.ts`, `process-conversations.ts` and `server/src/service/world-agents.ts` qualify each foreground process by terminal, generation and start time. `server/src/agent/process-folder.test.ts` uses synthetic process inputs. A process read whose host could not be read (a lost or timed-out herdr-core command, a command that ran past its time on the host, or an SSH command that was refused or could not run) gives the reason "the host cannot be read", not "the process names no conversation".
 - `server/src/agent/published-conversation.ts`, `session-resolver.ts`, `server/src/world/snapshot.ts` and `world-cli-ls.ts` carry the folder key through to Chat and the CLI. `shared/worldFacts.ts`, `web/src/world/deskAgentLabels.ts`, `officeAgent.ts`, `town/TownPeek.tsx` and `web/src/components/AgentChat.tsx` use the published label. Denied or ambiguous evidence leaves the key null. Herdr's own resume may drop a folder override.
 
 - `server/src/storage/world-ids.ts`
