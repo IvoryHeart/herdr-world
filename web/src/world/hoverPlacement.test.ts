@@ -235,6 +235,53 @@ describe("hover cards and tooltips stay on screen (#2005)", () => {
     expect(overlaps(placed, tip, control)).toBe(false);
   });
 
+  test("a top bar control's tooltip hangs below the bar, not over its buttons", () => {
+    const tip = { width: 120, height: 32 };
+    // A title control in the top bar, near the right edge.
+    const control = box(1160, 8, 32, 32);
+    const placed = placeTooltip({
+      anchor: control,
+      size: tip,
+      area,
+      obstacles: [],
+      scale: 1,
+    });
+    expect(placed.side).toBe("bottom");
+    expect(overlaps(placed, tip, topbar)).toBe(false);
+    expect(inside(placed, tip, area, 12)).toBe(true);
+    // Shifted along the edge, its arrow still points at the control.
+    expect(placed.left + placed.arrow).toBeCloseTo(1176, 0);
+  });
+
+  test("a navigator row's tooltip sits beside the navigator, clear of it", () => {
+    const tip = { width: 160, height: 32 };
+    const navigator = box(0, 48, 290, 752);
+    const clear = areaClearOf(area, [navigator]);
+    const row = box(8, 300, 276, 28);
+    const placed = placeTooltip({
+      anchor: row,
+      size: tip,
+      area: clear,
+      obstacles: [],
+      scale: 1,
+    });
+    expect(placed.side).toBe("right");
+    expect(overlaps(placed, tip, navigator)).toBe(false);
+    expect(inside(placed, tip, clear, 12)).toBe(true);
+  });
+
+  test("a card beside an anchor outside the area stays inside it", () => {
+    // A building half under the top bar: its card below starts past the bar.
+    const placed = placeBeside({
+      anchor: box(500, 20, 60, 24),
+      size: card,
+      area,
+      side: "bottom",
+    });
+    expect(placed.side).toBe("bottom");
+    expect(inside(placed, card, area)).toBe(true);
+  });
+
   test("a title tooltip keeps clear of an open floating window", () => {
     const tip = { width: 160, height: 32 };
     const control = box(600, 300, 40, 24);

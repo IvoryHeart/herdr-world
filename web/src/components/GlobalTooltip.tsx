@@ -100,6 +100,18 @@ const boxOf = (rect: DOMRect): Box => ({
 });
 
 /**
+ * A tooltip's usual side: above its element, or, for a control in chrome
+ * outside the visible area (a top bar button, a navigator row), the side
+ * facing the view, so it never lies over the chrome's other controls.
+ */
+function usualSide(anchor: Box, area: Box): HoverSide {
+  if (anchor.bottom <= area.top) return "bottom";
+  if (anchor.right <= area.left) return "right";
+  if (anchor.left >= area.right) return "left";
+  return "top";
+}
+
+/**
  * Where a tooltip of `size` goes beside `anchor` by the shared rule, in CSS
  * pixels at `scale` (--ui-scale), with its arrow's distance along its edge
  * to the anchor's middle.
@@ -122,7 +134,7 @@ export function placeTooltip({
     anchor,
     size,
     area,
-    side: "top",
+    side: usualSide(anchor, area),
     obstacles,
     offset: 9,
     gap: VIEWPORT_PADDING,
@@ -184,9 +196,10 @@ export function GlobalTooltip() {
   const [fit, setFit] = useState<TooltipFit | null>(null);
 
   // Once shown, the tooltip's measured box is placed by the shared rule
-  // (world/hoverPlacement.ts, #2005): above its element, else on the side
-  // with the most room, shifted along that edge to stay inside the visible
-  // area (clear of the top bar and navigator) and off open floating windows.
+  // (world/hoverPlacement.ts, #2005): above its element (below a top bar
+  // control), else on the side with the most room, shifted along that edge
+  // to stay inside the visible area (clear of the top bar and navigator,
+  // its own included) and off open floating windows.
   // It follows camera moves, resizes and windows opening, moving or closing.
   useLayoutEffect(() => {
     const element = activeElementRef.current;
@@ -199,8 +212,9 @@ export function GlobalTooltip() {
       const next = placeTooltip({
         anchor: boxOf(element.getBoundingClientRect()),
         size: { width: size.width, height: size.height },
-        // Chrome holding the element (a top bar button's own bar) is no cover.
-        area: visibleArea(tip, undefined, element),
+        // All chrome counts, the element's own bar too: its tooltip keeps
+        // clear of the bar's other controls.
+        area: visibleArea(tip),
         obstacles: floatingWindowBoxes(element),
         scale: uiScale(),
       });

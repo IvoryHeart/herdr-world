@@ -59,13 +59,8 @@ export function areaClearOf(area: Box, covers: readonly Box[]): Box {
 /**
  * Where `element` can be seen: the window, narrowed by every ancestor that
  * clips its overflow (the Town's stage), less the chrome covering its edges.
- * Chrome holding `element` or `owner` (what a tooltip describes) is no cover.
  */
-export function visibleArea(
-  element: Element,
-  bounds?: Box,
-  owner: Element = element,
-): Box {
+export function visibleArea(element: Element, bounds?: Box): Box {
   let area: Box = bounds ?? {
     left: 0,
     top: 0,
@@ -86,7 +81,7 @@ export function visibleArea(
     };
   }
   const covers = [...document.querySelectorAll<HTMLElement>(COVERS)]
-    .filter((cover) => !cover.contains(element) && !cover.contains(owner))
+    .filter((cover) => !cover.contains(element))
     .filter((cover) => {
       const style = getComputedStyle(cover);
       return style.display !== "none" && style.visibility !== "hidden";

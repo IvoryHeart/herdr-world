@@ -76,7 +76,8 @@ export type HoverPlacement = {
  * usual axis, or centres on the anchor, then shifts to stay inside `area`.
  * An obstacle (an open floating window) beyond the anchor on a side ends
  * that side's room where the card's band would meet it; one over the
- * anchor itself is ignored.
+ * anchor itself is ignored. An anchor outside `area` (a top bar button,
+ * a navigator row) still gets a card fully inside it, past the chrome.
  * @internal Test seam.
  */
 export function placeBeside({
@@ -131,32 +132,30 @@ export function placeBeside({
       let limit = area.top + gap;
       for (const box of inBand)
         if (box.top < anchor.top) limit = Math.max(limit, box.bottom + gap);
-      room = anchor.top - offset - limit;
-      main = room >= need ? anchor.top - offset - need : limit;
+      const end = Math.min(anchor.top - offset, area.bottom - gap);
+      room = end - limit;
+      main = room >= need ? end - need : limit;
     } else if (on === "bottom") {
       let limit = area.bottom - gap;
       for (const box of inBand)
         if (box.bottom > anchor.bottom) limit = Math.min(limit, box.top - gap);
-      room = limit - anchor.bottom - offset;
-      main =
-        room >= need
-          ? anchor.bottom + offset
-          : Math.max(area.top + gap, limit - need);
+      const begin = Math.max(anchor.bottom + offset, area.top + gap);
+      room = limit - begin;
+      main = room >= need ? begin : Math.max(area.top + gap, limit - need);
     } else if (on === "left") {
       let limit = area.left + gap;
       for (const box of inBand)
         if (box.left < anchor.left) limit = Math.max(limit, box.right + gap);
-      room = anchor.left - offset - limit;
-      main = room >= need ? anchor.left - offset - need : limit;
+      const end = Math.min(anchor.left - offset, area.right - gap);
+      room = end - limit;
+      main = room >= need ? end - need : limit;
     } else {
       let limit = area.right - gap;
       for (const box of inBand)
         if (box.right > anchor.right) limit = Math.min(limit, box.left - gap);
-      room = limit - anchor.right - offset;
-      main =
-        room >= need
-          ? anchor.right + offset
-          : Math.max(area.left + gap, limit - need);
+      const begin = Math.max(anchor.right + offset, area.left + gap);
+      room = limit - begin;
+      main = room >= need ? begin : Math.max(area.left + gap, limit - need);
     }
     const fits = room >= need && crossExtent <= crossHigh - crossLow;
     return {
