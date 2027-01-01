@@ -31,6 +31,12 @@ front, with no index or stored data.
 - **THEN** Code shows that result's project, opens its IDE as Open would if
   none runs, and its workbench opens the file at that line
 
+#### Scenario: A folder outside git
+
+- **WHEN** a project's folder is not a git repository
+- **THEN** its file names and lines are still found, in that plain folder
+- **AND** its host is not said to have failed to answer
+
 #### Scenario: Typing cancels the search before
 
 - **WHEN** the user types again before a search answers
