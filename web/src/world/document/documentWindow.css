@@ -1,0 +1,12 @@
+/* `herdr-world open doc` (#1975): Files' preview fills the panel window. */
+.world-document {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.world-document > .file-preview {
+  flex: 1;
+  min-height: 0;
+}

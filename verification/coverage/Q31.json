@@ -15,7 +15,8 @@
     "server/src/http/terminal-upload.test.ts",
     "server/src/service/listener.test.ts",
     "server/src/herdr-core/source-links.test.ts",
-    "server/src/herdr-core/source-links.quick.browser.test.ts"
+    "server/src/herdr-core/source-links.quick.browser.test.ts",
+    "server/src/workspace/document-files.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/186",
   "technique": "alternative",
@@ -23,7 +24,7 @@
   "status": "alternative-evidence",
   "remaining": "Filesystem permissions, symlink/path and upload semantics require implementation/platform evidence; no universal filesystem or remote atomicity claim.",
   "requiredChecks": ["bun run check", "bun run verification:gate"],
-  "evidenceDecision": "Real filesystem/upload/path tests exercise traversal, native cwd, publication and cancellation using owned synthetic fixtures. Host-file references preserve existing read authority and lease/cache admission. Real synthetic core/Git tests cover worktree and ignored content, sibling identity, absent paths and relative symlink escape; desktop/phone browser consumers cover Chat, Ranger and terminal line intent with the same host file handlers. Controlled deferred source reads and every individual host/session/generation mismatch exercise admission/publication without adding a new concurrent writer or recovery state. Full verification remains a CI check per the crew mandate. Mutation regressions refuse encoded traversal to an existing file outside the static root, including canonical-path containment. Real POSIX cleanup and upload scripts refuse foreign-owned or group/other-writable roots before sweeping or staging; only the uid stat observation is synthetic. Native Windows upload semantics remain separate platform evidence. Exact upload size and deadline boundaries retain direct checks. Issue #1727 directly exercises sanitizeMutationPath before downstream containment: leading, interior, trailing and standalone parent segments are refused, while repeated separators and names beginning with two dots remain valid. This checks the existing stateless file.move/file.mkdir admission guard, not a new filesystem or concurrency claim. Issue #1728 mutation regressions: an upload never reaches the old SSH host once its connection is replaced while it streams or waits for an SSH session, keeps the five-minute deadline at the listener and the SSH copy, and a Windows SSH host refuses Unix transfers before any handler runs.",
+  "evidenceDecision": "Real filesystem/upload/path tests exercise traversal, native cwd, publication and cancellation using owned synthetic fixtures. Host-file references preserve existing read authority and lease/cache admission. Real synthetic core/Git tests cover worktree and ignored content, sibling identity, absent paths and relative symlink escape; desktop/phone browser consumers cover Chat, Ranger and terminal line intent with the same host file handlers. Controlled deferred source reads and every individual host/session/generation mismatch exercise admission/publication without adding a new concurrent writer or recovery state. Full verification remains a CI check per the crew mandate. Mutation regressions refuse encoded traversal to an existing file outside the static root, including canonical-path containment. Real POSIX cleanup and upload scripts refuse foreign-owned or group/other-writable roots before sweeping or staging; only the uid stat observation is synthetic. Native Windows upload semantics remain separate platform evidence. Exact upload size and deadline boundaries retain direct checks. Issue #1727 directly exercises sanitizeMutationPath before downstream containment: leading, interior, trailing and standalone parent segments are refused, while repeated separators and names beginning with two dots remain valid. This checks the existing stateless file.move/file.mkdir admission guard, not a new filesystem or concurrency claim. Issue #1728 mutation regressions: an upload never reaches the old SSH host once its connection is replaced while it streams or waits for an SSH session, keeps the five-minute deadline at the listener and the SSH copy, and a Windows SSH host refuses Unix transfers before any handler runs. Issue #1975: a document opened with `herdr-world open doc` is read relative to a folder the host re-checks against the room's and its agents' folders; real synthetic tests refuse a symbolic link leading out of that folder, absolute and whole-filesystem paths and any write, and render HTML with its stylesheet from an agent's folder. This narrows an existing read; it adds no writer, ordering or recovery state.",
   "partialEvidence": {
     "models": [],
     "contracts": ["verification/consumer-evidence.md"],
@@ -35,7 +36,8 @@
       "server/src/http/terminal-upload.test.ts",
       "server/src/service/listener.test.ts",
       "server/src/herdr-core/source-links.test.ts",
-      "server/src/herdr-core/source-links.quick.browser.test.ts"
+      "server/src/herdr-core/source-links.quick.browser.test.ts",
+      "server/src/workspace/document-files.test.ts"
     ],
     "checks": ["bun run check"],
     "review": "Accepted within documented bounds by review 5516249164; existing consumer/platform checks and excluded claims remain mandatory."

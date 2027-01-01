@@ -337,10 +337,11 @@ test("skill guide changes require a version bump", () => {
     15: "a79402d151667c314419168a24f37d229d313d78a89e0ab053593b2b4bff5215",
     16: "67d138f9ac86467da2ae40b03aed1c6a47c907c5b01282615139457c316a286e",
     17: "181f6667d64ae733028f34d476243a7091d3869171782ff687373ec1bfa89516",
+    18: "e771f7532dba9209c2e1d1a0803b45f96d5aed61aad1e162f5d2837894fc0b49",
   };
   expect(createHash("sha256").update(WORLD_SKILL).digest("hex")).toBe(
     digests[WORLD_SKILL_VERSION]!,
-  ); // Version 17: desktop reads and desk moves. Version 16: open settings <place>.
+  ); // Version 18 (#1975): open doc <path>. Version 17: desktop reads and desk moves. Version 16: open settings <place>.
   // Version 15 (#1837): sharing makes a copy the owner can open where a
   // path doesn't reach, from a Herdr pane or a herdr-core terminal alike.
   expect(WORLD_SKILL).not.toContain("only text");

@@ -11,6 +11,12 @@ import {
   type WorldOpenView,
 } from "../../../../shared/worldOpen";
 import { SETTINGS_PLACES } from "../../../../shared/placeSettings";
+import {
+  DOCUMENT_PATH_LIMIT,
+  DOCUMENT_REFUSED,
+  documentPath,
+  documentPlace,
+} from "../../../../shared/worldDocument";
 import type { CliActor, LedgerAsk } from "../../world/world-ledger";
 import type { WorldSnapshotResult } from "../../world/snapshot";
 import { CliError } from "../../world/world-cli-errors";
@@ -56,7 +62,13 @@ export function openRequest(params: Record<string, unknown>): OpenRequest {
       `open needs a kind: ${WORLD_OPEN_KIND_NAMES.join(", ")}`,
     );
   const id = str(params.id).trim();
-  if (!id || id.length > (kind === "file" ? WORLD_OPEN_PATH_LIMIT + 12 : 512))
+  const limit =
+    kind === "file"
+      ? WORLD_OPEN_PATH_LIMIT + 12
+      : kind === "doc"
+        ? DOCUMENT_PATH_LIMIT
+        : 512;
+  if (!id || id.length > limit)
     throw new CliError(
       "usage",
       `open ${kind} needs an id: ${WORLD_OPEN_KINDS[kind as WorldOpenKind].ids}`,
@@ -156,6 +168,7 @@ export async function resolveOpen(
       `No connection ${request.connection_id}; herdr-world connections lists them`,
     );
   if (kind === "library") return library(request, actor, connections, sources);
+  if (kind === "doc") return doc(request, actor, connections);
   const found =
     kind === "agent"
       ? agents(request, connections)
@@ -191,7 +204,7 @@ function one(
       [
         kind === "file"
           ? `${chosen.length} hosts have a folder holding "${id}"; add --connection:`
-          : `"${id}" names ${chosen.length} ${kind}s; name one by its ID${kind === "agent" ? " (pane:<ID>) or add --connection" : " (workspace:<ID>) or add --connection"}:`,
+          : `"${id}" names ${chosen.length} ${kind}s; ${kind === "doc" ? "add --connection" : `name one by its ID${kind === "agent" ? " (pane:<ID>)" : " (workspace:<ID>)"} or add --connection`}:`,
         ...chosen.slice(0, MAX_LISTED).map((entry) => `  ${entry.where}`),
         ...(chosen.length > MAX_LISTED
           ? [`  … and ${chosen.length - MAX_LISTED} more`]
@@ -429,6 +442,61 @@ async function library(
         });
   }
   return one("library", request.id, actor, found);
+}
+
+/**
+ * A document (#1975) on the named host, else the caller's, else any current
+ * one, read through a room there: only from a folder World shows on that
+ * host (shared/worldDocument.ts). The file itself is not read here.
+ */
+function doc(
+  request: OpenRequest,
+  actor: CliActor,
+  connections: readonly Connection[],
+): WorldOpenTarget {
+  const path = documentPath(request.id);
+  if (!path)
+    throw new CliError(
+      "usage",
+      `open doc needs the document's path; "${request.id}" is not one`,
+    );
+  const own = connections.filter(
+    (connection) => connection.connection_id === actor.connection_id,
+  );
+  const hosts =
+    request.connection_id !== undefined || !own.length ? connections : own;
+  const found = hosts.flatMap((connection): Found[] => {
+    const place = documentPlace(
+      path.path,
+      connection.snapshot?.workspaces ?? [],
+      connection.snapshot?.panes ?? [],
+      connection.connection_id === actor.connection_id
+        ? actor.workspace_id
+        : undefined,
+    );
+    if (!place) return [];
+    const label = basename(place.path);
+    return [
+      {
+        connection,
+        where: `${connection.label} › ${place.path} (--connection ${connection.connection_id})`,
+        target: {
+          kind: "doc",
+          connection_id: connection.connection_id,
+          generation: connection.generation,
+          workspace_id: place.workspace_id,
+          path: place.path,
+          label: clip(label),
+        },
+      },
+    ];
+  });
+  if (!found.length)
+    throw new CliError(
+      "refused",
+      `${DOCUMENT_REFUSED}; ${path.path} is in none of them${hosts.length === 1 ? ` on ${hosts[0]!.label}` : ""}. herdr-world ls shows the rooms and agents.`,
+    );
+  return one("doc", request.id, actor, found);
 }
 
 const basename = (path: string) => path.split(/[\\/]/).pop() || path;

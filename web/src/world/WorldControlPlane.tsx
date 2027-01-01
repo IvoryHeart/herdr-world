@@ -25,6 +25,7 @@ import { useDeskReveal } from "./deskReveal";
 import { useStableCallback } from "./useStableCallback";
 import { WorldViewStage } from "./WorldViewStage";
 import { GroupsWindow } from "./groups/GroupsWindow";
+import { DocumentWindow } from "./document/DocumentWindow";
 import {
   floatingTerminalGeometryId,
   writeFloatingTerminalDock,
@@ -504,6 +505,8 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
         onOpenTerminal={(id) => void openTerminalById(id)}
         pinned={aggregatePinned}
       />
+      {/* `herdr-world open doc` (#1975): a document beside the view. */}
+      <DocumentWindow />
       {workspaceCreationOpen ? (
         <CreateWorkspaceDialog
           open
