@@ -1,27 +1,22 @@
-// The street sign over the town: every building, World's counts, and which
+// The strip over the window: Town, Board and Desk (the views of its one
+// stack), Spaces (the person's own Herdr layout), World's counts, and which
 // computer's World this is.
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, window } from "herdr";
 import { C } from "./colours.js";
-import { clearEnded, goTo } from "./desks.js";
+import { clearEnded } from "./desks.js";
 import { LS, readCores, town } from "./facts.js";
 import { changed, pull, showing, state } from "./feeds.js";
 import { art, pixel } from "./kit.js";
+import { step } from "./play/act.js";
+import { memory, told } from "./play/memory.js";
+import { VIEWS, openPlace, showView, toSpaces } from "./play/places.js";
 import { nextWorld, openInWorld, otherWorlds, site } from "./world.js";
 
-const PLACES = [
-  ["town", "Town"],
-  ["office", "Office"],
-  ["post", "Post office"],
-  ["warehouse", "Warehouse"],
-  ["shipyard", "Shipyard"],
-  ["library", "Library"],
-  ["university", "University"],
-  ["observatory", "Observatory"],
-  ["apartments", "Apartments"],
-  ["center", "City hall"],
-];
+/** Spaces is Herdr's own layout: World's window has no copy of it. */
+const SPACES_HINT =
+  "Your own Herdr layout. The palette's “World: back to World” comes straight back; ctrl-shift-l steps through Herdr's layouts to it.";
 /** Below this the counts lose their words, and then the tabs scroll. */
 const WIDE = 1500;
 
@@ -66,18 +61,28 @@ export class Sign {
           .min_w(0)
           .gap(4)
           .overflow_x_scroll()
-          .children(PLACES.map(([id, label]) => this.tab(id, label))),
+          .children(VIEWS.map(([id, label]) => this.tab(id, label)))
+          .child(this.tab("spaces", "Spaces")),
       )
       .when(Boolean(view), (el) =>
         el
           .child(
-            this.count("b-blocked", view.needsYou, wide && "for you", "post"),
+            this.count("b-blocked", view.needsYou, wide && "for you", () => {
+              // Needs you comes out and the oldest waiting is visited.
+              memory.drawer = true;
+              step(1);
+              told();
+            }),
           )
           .child(
-            this.count("b-typing1", view.working, wide && "working", "office"),
+            this.count("b-typing1", view.working, wide && "working", () =>
+              openPlace("office"),
+            ),
           )
           .child(
-            this.count("b-done", view.finished, wide && "finished", "post"),
+            this.count("b-done", view.finished, wide && "finished", () =>
+              openPlace("post"),
+            ),
           ),
       )
       .when(Boolean(!state.example && site.found && otherWorlds()), (el) =>
@@ -124,71 +129,90 @@ export class Sign {
 
   tab(id, label) {
     const on = showing() === id;
-    return h_flex()
-      .id(`go-${id}`)
-      .flex_none()
-      .h(30)
-      .px(10)
-      .items_center()
-      .rounded(4)
-      .cursor_pointer()
-      .border(2)
-      .border_color(C.outline)
-      .bg(on ? C.gold : C.wood)
-      .text_color(on ? "#2a1a04" : C.text)
-      .text_size(12)
-      .font_semibold()
-      .when(!on, (el) => el.hover((s) => s.bg(C.woodLight)))
-      .on_click((_event, cx) => {
-        goTo(id);
-        cx.notify();
-      })
-      .child(label);
+    return (
+      h_flex()
+        .id(`go-${id}`)
+        .flex_none()
+        .h(30)
+        .px(10)
+        .items_center()
+        .rounded(4)
+        .cursor_pointer()
+        .border(2)
+        .border_color(C.outline)
+        .bg(on ? C.gold : C.wood)
+        .text_color(on ? "#2a1a04" : C.text)
+        .text_size(12)
+        .font_semibold()
+        .when(!on, (el) => el.hover((s) => s.bg(C.woodLight)))
+        .when(id === "spaces", (el) => el.tooltip(SPACES_HINT))
+        // The strip moves the window; its own controls keep the press.
+        .on_mouse_down("left", keep)
+        .on_click((_event, cx) => {
+          if (id === "spaces") toSpaces();
+          else showView(id);
+          cx.notify();
+        })
+        .child(label)
+    );
   }
 
-  count(icon, number, words, place) {
+  count(icon, number, words, go) {
     const names = {
       "b-blocked": "for you",
       "b-typing1": "working",
       "b-done": "finished",
     };
-    return h_flex()
-      .id(`count-${icon}`)
-      .flex_none()
-      .gap(5)
-      .px(5)
-      .py(4)
-      .rounded(4)
-      .items_center()
-      .cursor_pointer()
-      .hover((s) => s.bg(C.wood))
-      .tooltip(`${number} ${names[icon]}`)
-      .on_click((_event, cx) => {
-        goTo(place);
-        cx.notify();
-      })
-      .child(pixel(icon, 13, 14, 1.5))
-      .child(
-        div()
-          .text_size(12)
-          .text_color(C.text)
-          .child(words ? `${number} ${words}` : String(number)),
-      );
+    return (
+      h_flex()
+        .id(`count-${icon}`)
+        .flex_none()
+        .gap(5)
+        .px(5)
+        .py(4)
+        .rounded(4)
+        .items_center()
+        .cursor_pointer()
+        .hover((s) => s.bg(C.wood))
+        .tooltip(`${number} ${names[icon]}`)
+        // The strip moves the window; its own controls keep the press.
+        .on_mouse_down("left", keep)
+        .on_click((_event, cx) => {
+          go();
+          cx.notify();
+        })
+        .child(pixel(icon, 13, 14, 1.5))
+        .child(
+          div()
+            .text_size(12)
+            .text_color(C.text)
+            .child(words ? `${number} ${words}` : String(number)),
+        )
+    );
   }
 
   small(id, label, hint, click) {
-    return div()
-      .id(id)
-      .flex_none()
-      .px(8)
-      .py(6)
-      .rounded(4)
-      .cursor_pointer()
-      .text_size(12)
-      .text_color(C.dim)
-      .hover((s) => s.bg(C.wood).text_color(C.text))
-      .tooltip(hint)
-      .on_click((_event, cx) => click(cx))
-      .child(label);
+    return (
+      div()
+        .id(id)
+        .flex_none()
+        .px(8)
+        .py(6)
+        .rounded(4)
+        .cursor_pointer()
+        .text_size(12)
+        .text_color(C.dim)
+        .hover((s) => s.bg(C.wood).text_color(C.text))
+        .tooltip(hint)
+        // The strip moves the window; its own controls keep the press.
+        .on_mouse_down("left", keep)
+        .on_click((_event, cx) => click(cx))
+        .child(label)
+    );
   }
+}
+
+/** A press on one of the strip's controls is the control's, not the window's. */
+function keep(_event, cx) {
+  cx.stop_propagation();
 }

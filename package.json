@@ -56,7 +56,7 @@
     "notices:generate": "bun scripts/dependency-notices.ts",
     "notices:check": "bun scripts/dependency-notices.ts --check",
     "features:generate": "bun scripts/features.ts",
-    "herdr-app:build": "bun scripts/herdr-app/art.ts && bun scripts/herdr-app/files.ts",
+    "herdr-app:build": "bun scripts/herdr-app/art.ts && bun scripts/herdr-app/shared.ts && bun scripts/herdr-app/files.ts",
     "features:check": "bun scripts/features.ts --check",
     "format": "biome format --write .",
     "format:staged": "bun scripts/format-staged.ts",

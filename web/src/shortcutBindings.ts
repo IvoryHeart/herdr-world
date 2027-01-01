@@ -1,3 +1,5 @@
+import { TOWN_KEYS } from "../../shared/townKeys";
+
 export type ShortcutPlatform = "mac" | "windows" | "linux";
 export const SHORTCUT_PLATFORMS: Record<ShortcutPlatform, string> = {
   mac: "macOS / iOS",
@@ -81,9 +83,8 @@ const base = {
   "annotation.submit": ["Ctrl+Enter"],
   "annotations.copy": ["Ctrl+Shift+C"],
   "annotations.prefill": ["Ctrl+Enter"],
-  // Town has no text entry: its keys are plain letters, ignored while typing.
-  "town.next": ["N"],
-  "town.previous": ["Shift+N"],
+  // Town's keys, shared with the Herdr app's Town.
+  ...TOWN_KEYS,
   // A per-host building's sections (towns-per-host D2), while it is open.
   "town.sectionPrevious": ["BracketLeft"],
   "town.sectionNext": ["BracketRight"],

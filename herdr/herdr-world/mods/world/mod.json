@@ -1,1 +1,145 @@
-{ "place": "none" }
+{
+  "place": "none",
+  "focusable": true,
+  "palette": [
+    {
+      "title": "World: back to World",
+      "command": "layout.switch",
+      "args": {
+        "name": "world"
+      },
+      "words": "town window layout",
+      "group": "World"
+    },
+    {
+      "title": "World: Needs you",
+      "command": "pane.split",
+      "args": {
+        "direction": "right",
+        "mod": "world",
+        "props": {
+          "piece": "needs"
+        }
+      },
+      "words": "waiting blocked asks",
+      "group": "World"
+    },
+    {
+      "title": "World: Office",
+      "command": "tab.new",
+      "args": {
+        "name": "Office",
+        "mod": "world",
+        "props": {
+          "piece": "office"
+        }
+      },
+      "words": "agents rooms desks",
+      "group": "World"
+    },
+    {
+      "title": "World: Post office",
+      "command": "tab.new",
+      "args": {
+        "name": "Post office",
+        "mod": "world",
+        "props": {
+          "piece": "post"
+        }
+      },
+      "words": "letters for you finished",
+      "group": "World"
+    },
+    {
+      "title": "World: Warehouse",
+      "command": "tab.new",
+      "args": {
+        "name": "Warehouse",
+        "mod": "world",
+        "props": {
+          "piece": "warehouse"
+        }
+      },
+      "words": "pull requests",
+      "group": "World"
+    },
+    {
+      "title": "World: Shipyard",
+      "command": "tab.new",
+      "args": {
+        "name": "Shipyard",
+        "mod": "world",
+        "props": {
+          "piece": "shipyard"
+        }
+      },
+      "words": "releases ships",
+      "group": "World"
+    },
+    {
+      "title": "World: Library",
+      "command": "tab.new",
+      "args": {
+        "name": "Library",
+        "mod": "world",
+        "props": {
+          "piece": "library"
+        }
+      },
+      "words": "skills memory read",
+      "group": "World"
+    },
+    {
+      "title": "World: University",
+      "command": "tab.new",
+      "args": {
+        "name": "University",
+        "mod": "world",
+        "props": {
+          "piece": "university"
+        }
+      },
+      "words": "hire harness",
+      "group": "World"
+    },
+    {
+      "title": "World: Observatory",
+      "command": "tab.new",
+      "args": {
+        "name": "Observatory",
+        "mod": "world",
+        "props": {
+          "piece": "observatory"
+        }
+      },
+      "words": "limits usage pace",
+      "group": "World"
+    },
+    {
+      "title": "World: Apartments",
+      "command": "tab.new",
+      "args": {
+        "name": "Apartments",
+        "mod": "world",
+        "props": {
+          "piece": "apartments"
+        }
+      },
+      "words": "finished sessions",
+      "group": "World"
+    },
+    {
+      "title": "World: City hall",
+      "command": "tab.new",
+      "args": {
+        "name": "City hall",
+        "mod": "world",
+        "props": {
+          "piece": "center"
+        }
+      },
+      "words": "usage cost",
+      "group": "World"
+    }
+  ]
+}

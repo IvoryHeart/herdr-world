@@ -10,6 +10,7 @@ import { townLookFor } from "../web/src/world/town/townSprites";
 import { townLookOf } from "../web/src/world/agentProfiles";
 import { TERMINAL_COLOR_HEX } from "../web/src/world/terminalColor";
 import { LIST, listing } from "./herdr-app/files";
+import { RULES_DIR, ruleFiles } from "./herdr-app/shared";
 
 /**
  * World's view for the Herdr desktop app (`herdr/herdr-world`): one mod, a
@@ -33,10 +34,16 @@ const PLACES = [
   "center",
 ];
 
+/** A scroll handle: how far its area is scrolled, and whether it was released. */
+type Scroll = { y: number; released: boolean; offset: () => object };
 type Node = {
   words: string[];
   id?: string;
   clicks: ((event: unknown, cx: unknown) => void)[];
+  /** What a key does while it has the keyboard. */
+  keys?: (event: unknown, cx: unknown) => void;
+  focus?: unknown;
+  scroll?: Scroll;
   children: Node[];
   bg?: string;
   ink?: string;
@@ -63,6 +70,9 @@ function element(path?: unknown): any {
             if (args[0]) args[1](self);
           } else if (name === "id") node.id = args[0];
           else if (name === "on_click") node.clicks.push(args[0]);
+          else if (name === "on_key_down") node.keys = args[0];
+          else if (name === "track_focus") node.focus = args[0];
+          else if (name === "track_scroll") node.scroll = args[0];
           else if (name === "hover") {
             const over = element();
             args[0](over);
@@ -170,9 +180,24 @@ const app = {
   }[],
   cores: "{}",
   visible: true,
+  zoom: 1,
   theme: { surface: "#1a1d21", foreground: "#f4f5f6", muted: "#a0a4aa" },
   typed: "",
+  layouts: ["main", "world"],
+  /** What holds the keyboard: a view's focus handle or a text field. */
+  focus: null as unknown,
+  /** Every text field made, by its placeholder. */
+  inputs: {} as Record<string, { focus: () => void }>,
 };
+/** A node of the window's layout by its id. */
+function layoutNode(tree: any, id: string): any {
+  if (tree?.id === id) return tree;
+  for (const child of tree?.children ?? []) {
+    const found = layoutNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
 mock.module("gpui-kit", () => ({
   View: class {},
   div: element,
@@ -182,8 +207,47 @@ mock.module("gpui-kit", () => ({
 mock.module("gpui-base", () => ({
   h_flex: () => element(),
   v_flex: () => element(),
-  Input: { new: () => element() },
-  InputState: { new: () => ({ value: () => app.typed, on: () => true }) },
+  // Only an InputState makes an Input: the app cannot read anything else.
+  Input: {
+    new: (state: { kind?: string }) => {
+      if (state?.kind !== "input-state")
+        throw new Error("Error converting from js 'undefined' into type 'f64'");
+      return element();
+    },
+  },
+  InputState: {
+    new: (options?: { placeholder?: string }) => {
+      const state = {
+        kind: "input-state",
+        value: () => app.typed,
+        on: () => true,
+        focus: () => {
+          app.focus = state;
+        },
+        blur: () => {
+          if (app.focus === state) app.focus = null;
+        },
+        set_value: () => {},
+      };
+      app.inputs[options?.placeholder ?? ""] = state;
+      return state;
+    },
+  },
+  // The app's scroll handle: it holds how far its area is scrolled, and
+  // throws once released.
+  ScrollHandle: {
+    new: (): Scroll => {
+      const handle: Scroll = {
+        y: 0,
+        released: false,
+        offset: () => {
+          if (handle.released) throw new Error("entity released");
+          return { x: 0, y: handle.y };
+        },
+      };
+      return handle;
+    },
+  },
   TextView: {
     // The app writes it in its own colours, whatever is set around it.
     markdown: (_id: string, text: string) =>
@@ -231,6 +295,9 @@ mock.module("herdr", () => ({
   machines: () => app.machines,
   home: () => "/work",
   layout: () => structuredClone(app.layout),
+  layouts: () => app.layouts,
+  // No command comes unless a test sends one.
+  nextCommand: () => new Promise(() => {}),
   notify: ({ body }: { body: string }) => app.told.push(body),
   props: () => app.props,
   run: (name: string, args: any) => {
@@ -238,7 +305,8 @@ mock.module("herdr", () => ({
     // The app takes these one after another, a moment after they are asked.
     queueMicrotask(() => {
       if (name === "layout.set") app.layout = args.layout;
-      if (name === "layout.select") app.layout.children[1].active = args.child;
+      if (name === "layout.select")
+        layoutNode(app.layout, args.stack).active = args.child;
     });
   },
   terminals: () => {
@@ -246,6 +314,7 @@ mock.module("herdr", () => ({
     return app.terminals;
   },
   theme: () => app.theme,
+  settings: () => ({ zoom: app.zoom }),
   window: () => ({ visible: app.visible }),
 }));
 
@@ -262,15 +331,26 @@ const books = await load("library-model.js");
 const crates = await load("warehouse-model.js");
 const feeds = await load("feeds.js");
 const { NEEDS_WORLD, site } = await load("world.js");
+const { Measured, NARROW } = await load("kit.js");
 const { skyNow, perHost, streets } = await load("town.js");
 const { default: World } = await load("main.js");
+const { memory } = await load("play/memory.js");
+/** The window's memory as a new window has it. */
+const MEMORY = { ...memory, scroll: {}, floors: {} };
 
 /** One block of the layout; `settle` waits for everything it started. */
-async function block(role: string, more: object = {}) {
+async function block(piece: string, more: object = {}) {
   const tasks: Promise<unknown>[] = [];
   const opened: string[] = [];
   const ticks: ((cx: unknown) => void)[] = [];
+  const afters: ((cx: unknown) => void)[] = [];
   let asked = 0;
+  let focused = 0;
+  let starting = false;
+  /** Redraws each nested view asked for itself, by what it shows. */
+  const redraws = new Map<string, number>();
+  const made: string[] = [];
+  const released = new Set<unknown>();
   const cx: any = {
     notify: () => {
       asked += 1;
@@ -280,35 +360,129 @@ async function block(role: string, more: object = {}) {
     sleep: async (ms: number) => {
       if (app.taken && ms > 500) app.terminals = [];
     },
-    timer: { every: (_ms: number, tick: any) => ticks.push(tick) },
-    spawn: (body: (cx: unknown) => Promise<unknown>) => {
-      tasks.push(body(cx));
+    timer: {
+      every: (_ms: number, tick: any) => ticks.push(tick),
+      after: (_ms: number, then: any) => afters.push(then),
+    },
+    spawn: (body: any) => {
+      // A loop that lasts as long as the copy has no end to wait for.
+      if (body.forever) body(cx);
+      else tasks.push(body(cx));
+    },
+    stop_propagation() {},
+    focus_handle: () => {
+      const handle = {
+        focus: () => {
+          focused += 1;
+          app.focus = handle;
+        },
+        is_focused: () => app.focus === handle,
+        release() {},
+      };
+      return handle;
+    },
+    // A nested view: drawn where it is placed, as the app does. One made in
+    // any call but its holder's own (`init` or its timer; another block may
+    // have told the change) is released by the app, so it may only be made
+    // there. Each has its own context, so its redraws are its own.
+    new: (Kind: any, props: any) => {
+      if (!starting) throw new Error("a nested view made outside its own call");
+      const label = props?.agent ?? props?.room ?? props?.piece;
+      const own: any = Object.create(cx);
+      own.notify = () => {
+        redraws.set(label, (redraws.get(label) ?? 0) + 1);
+      };
+      own.timer = {
+        every: (_ms: number, tick: any) => ticks.push(() => tick(own)),
+        after: (_ms: number, then: any) => afters.push(() => then(own)),
+      };
+      own.spawn = (body: any) => {
+        if (body.forever) body(own);
+        else tasks.push(body(own));
+      };
+      const nested = new Kind();
+      nested.init?.(props, own);
+      const view = {
+        get node() {
+          if (released.has(view)) throw new Error("a released view drawn");
+          return nested.render().node;
+        },
+        set_props: (next: any) => nested.update?.(next),
+        release() {
+          released.add(view);
+        },
+      };
+      made.push(label);
+      return view;
     },
   };
-  app.props = { role, ...more };
+  app.props = { piece, ...more };
   const view = new World();
-  view.init({}, cx);
+  starting = true;
+  try {
+    view.init({}, cx);
+  } finally {
+    starting = false;
+  }
   const settle = async () => {
     for (let done = 0; done < tasks.length; done++) await tasks[done];
   };
   await settle();
   /** What the timer does next: feeds that became due are read. */
   const tick = async () => {
-    for (const one of ticks) one(cx);
+    // A timer runs in its own view's call: it may make nested views.
+    starting = true;
+    try {
+      for (const one of [...ticks]) one(cx);
+    } finally {
+      starting = false;
+    }
     await settle();
   };
   const draw = () => view.render().node as Node;
-  const press = (id: string) => find(draw(), id)!.clicks[0]!({}, cx);
-  const click = async (id: string) => {
-    press(id);
+  const press = (id: string, event: object = {}) =>
+    find(draw(), id)!.clicks[0]!(event, cx);
+  const click = async (id: string, event: object = {}) => {
+    press(id, event);
     await settle();
   };
+  /** A desk or room opens on the second click; the first selects it. */
+  const twice = (id: string) => click(id, { click_count: 2 });
   return {
     draw,
     press,
     click,
+    twice,
     opened,
     tick,
+    settle,
+    /**
+     * A key pressed in the piece's page: the page has the keyboard unless a
+     * text field in it has (the person clicked the page before).
+     */
+    key: async (key: string, shift = false) => {
+      const page = (function first(node: Node): Node | undefined {
+        return node.keys ? node : node.children.map(first).find(Boolean);
+      })(draw());
+      if ((app.focus as { kind?: string } | null)?.kind !== "input-state")
+        app.focus = page!.focus;
+      page!.keys!(
+        { key, keystroke: shift ? `shift-${key}` : key, modifiers: { shift } },
+        cx,
+      );
+      await settle();
+    },
+    /** What was put off for later (a slide's end) happens now. */
+    later: async () => {
+      for (const one of afters.splice(0)) one(cx);
+      await settle();
+    },
+    /** How often each nested view asked to be drawn again, by what it shows. */
+    redraws,
+    /** Every nested view made, by what it shows. */
+    made,
+    /** How often it took the keyboard. */
+    focused: () => focused,
     /** How often it asked to be drawn again. */
     asked: () => asked,
     text: () => words(draw()).join("\n"),
@@ -318,8 +492,11 @@ async function block(role: string, more: object = {}) {
 function fresh(place: string, exec: typeof app.exec) {
   app.exec = exec;
   app.layout = layoutFile();
-  app.layout.children[1].active = place;
+  const views = layoutNode(app.layout, "views");
+  if (views.children.some((one: any) => one.id === place)) views.active = place;
+  app.layouts = ["main", "world"];
   app.ran = [];
+  app.focus = null;
   app.terminals = [];
   app.hc = [];
   app.told = [];
@@ -330,10 +507,13 @@ function fresh(place: string, exec: typeof app.exec) {
   app.machines = [{ name: null, layout: "ready" }];
   app.cores = "{}";
   app.typed = "";
+  app.zoom = 1;
   site.found = null;
   now = NOW;
   feeds.setExample(false);
   feeds.show(place);
+  Object.assign(memory, { ...MEMORY, scroll: {}, floors: {} });
+  memory.selection.set([]);
 }
 const said = (value: unknown): Exec => ({
   code: 0,
@@ -407,6 +587,34 @@ test("every question World counts is a letter, also one from a plain terminal", 
     ["blocked", "Rowan", NOW - 4 * 60_000],
     ["blocked", "Aspen", NOW - 2 * 60_000],
     ["ask", "Hazel", null],
+  ]);
+});
+
+test("reception keeps World's order across buildings, never building by building", () => {
+  // World lists the studio's blocked agent and finished work first.
+  const world: any = demoWorld(NOW);
+  const [rowan, aspen, maple, fern, willow] = world.reception;
+  world.reception = [aspen, rowan, willow, maple, fern];
+  const view = office.office(world);
+  const names = (rows: any[]) => rows.map((one) => one.agent?.name ?? null);
+  expect(
+    names(view.letters.filter((one: any) => one.kind === "blocked")),
+  ).toEqual(["Aspen", "Rowan"]);
+  expect(names(view.parcels)).toEqual(["Willow", "Maple", "Fern"]);
+  const blocked = view.waiting.filter((one: any) => one.kind === "blocked");
+  expect(names(blocked)).toEqual(
+    ["Aspen", "Rowan"].filter(
+      (name) =>
+        !view.waiting.some(
+          (one: any) => one.kind === "ask" && one.agent.name === name,
+        ),
+    ),
+  );
+  expect(blocked.length).toBeGreaterThan(0);
+  // Each building's own reception is still its own, in World's order.
+  expect(view.hosts.map((host: any) => names(host.queue))).toEqual([
+    ["Rowan", "Maple", "Fern"],
+    ["Aspen", "Willow"],
   ]);
 });
 
@@ -573,7 +781,7 @@ test("desks open beside the floor and leave the layout as it was", () => {
   expect(office.openDesks(asShipped)).toEqual([]);
   const open = office.withDesks(layoutFile(), ["t1", "mac/t2", "t3"]);
   expect(office.openDesks(open)).toEqual(["t1", "mac/t2", "t3"]);
-  const row = (tree: any) => tree.children[1].children[1].children[1];
+  const row = (tree: any) => layoutNode(tree, "dock");
   expect(row(open).hidden).toBeUndefined();
   expect(row(open).children).toHaveLength(2);
   const shut = office.withDesks(open, []);
@@ -629,17 +837,14 @@ test("a letter opens its agent's terminal here, whichever runtime has it", async
   });
   app.terminals = [{ address: "d2" }];
   // The sign learns which herdr-core is this computer's.
-  await block("sign");
+  await block("strip");
   const { click, text, opened } = await block("post");
   expect(text()).toContain("Rowan");
   await click('letter-["demo","d2"]');
   expect(office.openDesks(app.layout)).toEqual(["d2"]);
-  expect(app.ran.map(([name]) => name)).toEqual([
-    "layout.set",
-    "layout.select",
-    "pane.focus",
-  ]);
-  expect(app.layout.children[1].active).toBe("office");
+  // The desk joins the dock; the view on show stays as it was.
+  expect(app.ran.map(([name]) => name)).toEqual(["layout.set", "pane.focus"]);
+  expect(layoutNode(app.layout, "views").active).toBe("town");
   expect(app.hc).toEqual([]);
   // The Herdr TUI's agent: World says how, a helper terminal shows it.
   const letter = 'letter-["demo-studio","s1"]';
@@ -727,10 +932,10 @@ test("a crowded town is drawn from one list of the app's terminals", async () =>
     expect([place, app.listed <= 1]).toEqual([place, true]);
   }
   fresh("office", live);
-  await block("sign");
-  const { click, draw } = await block("office");
+  await block("strip");
+  const { twice, draw } = await block("office");
   const desk = 'desk-["demo-studio","s1x7"]';
-  await click(desk);
+  await twice(desk);
   const [helper] = office.openDesks(app.layout);
   expect(app.terminals.map((one) => one.address)).toEqual([helper]);
   const { draw: plate } = await block("plate", { terminal: helper });
@@ -790,6 +995,51 @@ test("a drawing the app cut off is tried again, a finished one is left alone", a
   expect(asked()).toBe(tired + 1);
 });
 
+test("a room and an agent stand alone, and news about one agent redraws that desk alone", async () => {
+  let world: any = demoWorld(now);
+  fresh("office", async () => said({ ok: true, result: world }));
+  const juniper = '["demo","d1"]';
+  const sorrel = '["demo","d5"]';
+  // Named by World's keys, each is its own piece, never the Town.
+  const one = await block("agent", { agent: juniper });
+  await one.tick();
+  expect(one.text()).toContain("Juniper");
+  expect(one.text()).not.toContain("Sorrel");
+  const room = await block("room", { room: "demo:garden" });
+  await room.tick();
+  expect(room.made).toEqual(
+    expect.arrayContaining([juniper, '["demo","d2"]', sorrel]),
+  );
+  expect(room.text()).toContain("garden-planner");
+  expect(room.text()).toContain("Sorrel");
+  expect(room.text()).not.toContain("recipe-box");
+  const gone = await block("room", { room: "demo:nowhere" });
+  await gone.tick();
+  expect(gone.text()).toContain("World has no such room now.");
+  // In the Office every desk on show is a nested piece of its own.
+  const { tick, draw, asked, redraws, made } = await block("office");
+  await tick();
+  draw();
+  expect(made).toEqual(expect.arrayContaining([juniper, sorrel]));
+  // The window looks at its layout again, and has nothing new to show.
+  now += 1_000;
+  await tick();
+  await tick();
+  const before = asked();
+  const drawn = new Map(redraws);
+  // World says Juniper does something else: only Juniper's desk redraws.
+  world = structuredClone(world);
+  world.groups[0].runtimes[0].workspaces[0].tabs[0].panes[0].title =
+    "Plant spacing";
+  now += 10_000;
+  await tick();
+  await tick();
+  expect(redraws.get(juniper)).toBe((drawn.get(juniper) ?? 0) + 1);
+  expect(redraws.get(sorrel) ?? 0).toBe(drawn.get(sorrel) ?? 0);
+  expect(asked()).toBe(before);
+  expect(words(draw()).join("\n")).toContain("Plant spacing");
+});
+
 test("a terminal on another computer is shown over Herdr's connection to it", async () => {
   let known = false;
   fresh("post", async (_program, args) => {
@@ -801,7 +1051,7 @@ test("a terminal on another computer is shown over Herdr's connection to it", as
   });
   app.cores = '{"machines":[{"id":"core-b","name":"studio-mac"}]}';
   now += 60_000;
-  await block("sign");
+  await block("strip");
   const place = await block("post");
   const letter = 'letter-["demo-studio","s1"]';
   await place.click(letter);
@@ -817,7 +1067,7 @@ test("a terminal on another computer is shown over Herdr's connection to it", as
   expect(office.openDesks(app.layout)).toEqual(["studio-mac/h1"]);
 
   // Out of reach, its desk waits; ended while the machine answers, it goes.
-  const sign = await block("sign");
+  const sign = await block("strip");
   app.unseen = app.terminals;
   app.terminals = [{ address: "here" }];
   await sign.tick();
@@ -838,7 +1088,7 @@ test("a click opens only the terminal it was meant for, and leaves no helper beh
     during();
     return said(opens(args, attach, more));
   });
-  const sign = await block("sign");
+  const sign = await block("strip");
   const place = await block("post");
   const letter = 'letter-["demo-studio","s1"]';
   const helpers = () => app.terminals.length;
@@ -926,7 +1176,7 @@ test("a reader, a room and a row of the accounts lead to terminals; a finished a
     return said(demoReply(args, now));
   });
   app.terminals = ["d1", "d2", "d3"].map((address) => ({ address }));
-  await block("sign");
+  await block("strip");
   const library = await block("library");
   await library.tick();
   await library.click("reader-d1");
@@ -936,7 +1186,7 @@ test("a reader, a room and a row of the accounts lead to terminals; a finished a
   const room = Object.values(
     mixed().groups[1].runtimes[0].workspaces,
   )[0] as any;
-  await floor.click(`room-demo-studio:${room.workspace_id}`);
+  await floor.twice(`room-demo-studio:${room.workspace_id}`);
   expect(app.hc.filter(([verb]) => verb === "run").length).toBeGreaterThan(1);
   expect(
     office.openDesks(app.layout).every((one: string) => one[0] === "h"),
@@ -944,7 +1194,7 @@ test("a reader, a room and a row of the accounts lead to terminals; a finished a
   // A room whose terminals are all here: the list is read to draw the floor
   // for the click, and once more for everyone in the room.
   app.listed = 0;
-  await floor.click(
+  await floor.twice(
     `room-demo:${mixed().groups[0].runtimes[0].workspaces[0].workspace_id}`,
   );
   expect(office.openDesks(app.layout)).toEqual(["d1", "d2"]);
@@ -958,20 +1208,33 @@ test("a reader, a room and a row of the accounts lead to terminals; a finished a
   for (const one of [library, floor, flats]) expect(one.opened).toEqual([]);
 });
 
-test("only the building on show reads World, and the sign always counts", async () => {
+test("only the view on show reads World, and the strip always counts", async () => {
   const reads: string[] = [];
-  fresh("observatory", async (_program, args) => {
+  fresh("board", async (_program, args) => {
     reads.push(args[0]!);
     return args[0] === "ls" ? ls() : said({ ok: true, result: {} });
   });
-  const library = await block("library");
-  const sign = await block("sign");
+  const town = await block("town", { view: true });
+  const sign = await block("strip");
   expect(reads.filter((one) => one !== "--version")).toEqual(["ls"]);
   expect(sign.text()).toContain("3");
   expect(find(sign.draw(), "count-b-blocked")).toBeDefined();
-  // Going in starts its reads.
-  await sign.click("go-library");
-  await library.tick();
+  // Town, Board and Desk are the stack's children; Spaces is Herdr's own.
+  expect(
+    ["town", "board", "desk", "spaces"].map((id) =>
+      Boolean(find(sign.draw(), `go-${id}`)),
+    ),
+  ).toEqual([true, true, true, true]);
+  // Going to Town shows it in the stack and starts its reads.
+  await sign.click("go-town");
+  expect(app.ran.at(-1)).toEqual([
+    "layout.select",
+    { stack: "views", child: "town" },
+  ]);
+  await town.tick();
+  expect(reads).toContain("weather");
+  // A building standing alone in a tab always reads what it shows.
+  await block("library");
   expect(reads).toContain("memory");
 });
 
@@ -1035,7 +1298,7 @@ test.each(["localhost", "127.0.0.1", "[::1]"])(
       { name: "asleep", layout: "unavailable" },
       { name: "desk", layout: "ready" },
     ];
-    const sign = await block("sign");
+    const sign = await block("strip");
     expect(site.found.on).toBe("desk");
     expect(asked.some(([on]) => on === "asleep")).toBe(false);
     expect(sign.text()).toContain("on desk");
@@ -1059,11 +1322,11 @@ test.each(["--version", "ls"])(
       return args[0] === "ls" ? ls() : said({ ok: true, result: {} });
     });
     // The app drops these blocks' work: nothing they asked ever answers.
-    void block("sign");
+    void block("strip");
     void block("town");
     await asked.promise;
     dropping = false;
-    const sign = await block("sign");
+    const sign = await block("strip");
     const town = await block("town");
     expect(town.text()).toContain("laptop");
     expect(find(sign.draw(), "count-b-blocked")).toBeDefined();
@@ -1406,7 +1669,7 @@ test("another World's book and people are put away, and its late answers too", a
   await reading.promise;
   // Another World answers from here on, before the first one's page came.
   await choose("/two/world");
-  const sign = await block("sign", { program: "/two/world" });
+  const sign = await block("strip", { program: "/two/world" });
   late.resolve(
     said({ ok: true, result: { content: "The first World's page." } }),
   );
@@ -1458,7 +1721,7 @@ test("a chosen World is never swapped for another", async () => {
   expect(town.text()).toContain("The World you chose cannot be reached");
   await town.click("elsewhere");
   expect(app.layout.children[0].content.props).toEqual({
-    role: "sign",
+    piece: "strip",
     world: "",
   });
   expect(town.text()).toContain("laptop");
@@ -1476,7 +1739,7 @@ test("a chosen machine that Herdr no longer has still leads back to this compute
   expect(town.text()).toContain("Use this computer's World");
   await town.click("elsewhere");
   expect(app.layout.children[0].content.props).toEqual({
-    role: "sign",
+    piece: "strip",
     world: "",
   });
   expect(town.text()).toContain("laptop");
@@ -1579,7 +1842,7 @@ test("rooms of a runtime World cannot reach are marked, and a desk that ends say
   expect((await block("town")).text()).toContain(", 1 not reachable");
   // Its open desk's viewer ends with it: the desk goes with a word.
   app.terminals = [{ address: "d1" }, { address: "d6" }];
-  const sign = await block("sign");
+  const sign = await block("strip");
   app.layout = office.withDesks(app.layout, ["d1"]);
   app.told = [];
   await sign.tick();
@@ -1616,7 +1879,7 @@ test("a building whose command this World lacks says so, and the rest stay", asy
   );
   const { text } = await block("university");
   expect(text()).toContain("This needs a newer World");
-  expect((await block("sign")).text()).toContain("Town");
+  expect((await block("strip")).text()).toContain("Town");
   fresh("office", app.exec);
   expect((await block("office")).text()).toContain("garden-planner");
 });
@@ -1632,7 +1895,7 @@ test("an older World asks to be updated in every building, and names both versio
           ? said({ ok: true, result: old })
           : said({ ok: true, ...demoReply(args, NOW) }),
     );
-    await block("sign");
+    await block("strip");
     const text = (await block(place)).text();
     expect(text).toContain("This needs a newer World");
     expect(text).toContain(`Herdr World ${NEEDS_WORLD} or later`);
@@ -1939,7 +2202,7 @@ test("every text of every building can be read", async () => {
   fresh("town", async () => said({}));
   feeds.setExample(true);
   const seen: Record<string, string[]> = {};
-  for (const place of [...PLACES, "sign"]) {
+  for (const place of [...PLACES, "strip", "needs", "board", "desk"]) {
     feeds.show(place);
     const one = await block(place);
     seen[place] = faint(one.draw());
@@ -1998,14 +2261,34 @@ test("every place draws its example, and says it is one", async () => {
   }
 });
 
-test("the layout has every place, and the mod folder all it draws", () => {
-  expect(layoutFile().children[1].children.map((one: any) => one.id)).toEqual(
-    PLACES,
+test("the layout has one window: the strip, the views' stack and the dock", () => {
+  const tree = layoutFile();
+  const ids = (one: any) => one.children.map((child: any) => child.id);
+  expect(ids(tree)).toEqual(["sign", "world"]);
+  expect(tree.children[0].content.props).toEqual({ piece: "strip" });
+  expect(ids(layoutNode(tree, "world"))).toEqual(["views", "dock"]);
+  const views = layoutNode(tree, "views");
+  expect([views.type, views.active]).toEqual(["stack", "town"]);
+  expect(views.children.map((one: any) => one.content.props)).toEqual(
+    ["town", "board", "desk"].map((piece) => ({ piece, view: true })),
   );
-  const files = readdirSync(MOD);
-  expect(files.filter((file) => !/\.(?:js|json)$|^art$/.test(file))).toEqual(
-    [],
-  );
+  // The dock is hidden while empty, and has nothing but World's own pieces.
+  const dock = layoutNode(tree, "dock");
+  expect(dock.hidden).toBe(true);
+  expect(dock.children.map((one: any) => one.content)).toEqual([
+    { mod: "world", props: { piece: "empty" } },
+  ]);
+  // Scripts, its settings, its art, its pieces and the shared rules the
+  // build wrote.
+  const files = readdirSync(MOD, { recursive: true }) as string[];
+  expect(
+    files.filter(
+      (file) =>
+        !/\.(?:js|json)$|^art(?:\/.*\.svg)?$|^(?:play(?:\/rules)?|pieces|views)$/.test(
+          file,
+        ),
+    ),
+  ).toEqual([]);
   // Drawn by the cases above.
   expect(art.size).toBeGreaterThan(80);
   for (const path of art) expect(existsSync(join(ROOT, path))).toBe(true);
@@ -2022,4 +2305,339 @@ test("its pictures are Town's, and World's installer has every file", async () =
   expect(drawn.stderr.toString()).toBe("");
   expect(drawn.exitCode).toBe(0);
   expect(readFileSync(LIST, "utf8")).toBe(listing());
+});
+
+test("a place knows its width at any zoom of the app", () => {
+  fresh("town", async () => said({}));
+  const place = new Measured();
+  let tell: any;
+  place.measured({ on_size_change: (told: any) => (tell = told) });
+  expect(place.width).toBe(place.first);
+  tell({ width: 1300, height: 900 }, { notify() {} });
+  expect(place.width).toBe(1300);
+  // Zoomed after it was told: the app does not tell the same size again.
+  app.zoom = 2.6;
+  expect(place.width).toBe(500);
+  expect(place.width).toBeLessThan(NARROW);
+});
+
+test("the app's Town follows the shared rules, as the build wrote them", async () => {
+  const want = await ruleFiles();
+  // Written by `bun run herdr-app:build`; this fails while one differs.
+  expect(readdirSync(RULES_DIR).sort()).toEqual(Object.keys(want).sort());
+  for (const [name, text] of Object.entries(want))
+    expect(readFileSync(join(RULES_DIR, name), "utf8")).toBe(text);
+});
+
+const ground = await load("play/ground.js");
+const { seated } = await load("office.js");
+const { waiting } = await load("play/act.js");
+const { pieceOf } = await load("pieces/registry.js");
+
+test("a building opens in place: neighbours slide aside, streets below slide down, closing restores", () => {
+  const lot = (key: string) => ({
+    key,
+    name: key,
+    line: "",
+    picture: ["house-post", 192, 96],
+  });
+  const laid = {
+    scale: 1,
+    edge: [],
+    streets: [
+      { middle: [lot("a"), lot("b"), lot("c")], right: [] },
+      { middle: [lot("d"), lot("e")], right: [] },
+    ],
+  };
+  for (const view of [
+    { width: 900, height: 640 },
+    { width: 1600, height: 1000 },
+  ]) {
+    const map = ground.layOut(laid, view.width);
+    const closed = ground.placeAll(map, null, view);
+    const b = map.lots.find((one: any) => one.lot.key === "b");
+    const open = ground.placeAll(
+      map,
+      ground.openingOf(b, view, view.width < NARROW),
+      view,
+    );
+    const at = (all: any, key: string) =>
+      all.lots.find((one: any) => one.lot.key === key);
+    const world = (all: any, key: string) => ({
+      x: at(all, key).x + all.camera.x,
+      y: at(all, key).y + all.camera.y,
+    });
+    // On its street the neighbours only slide sideways, and keep their side.
+    expect(at(open, "a").x + at(open, "a").w).toBeLessThanOrEqual(open.open.x);
+    expect(at(open, "c").x).toBeGreaterThanOrEqual(open.open.x + open.open.w);
+    expect(world(open, "a").y).toBe(world(closed, "a").y);
+    expect(world(open, "c").y).toBe(world(closed, "c").y);
+    // The street below slides down, under the open building, in its order.
+    expect(world(open, "d").y).toBeGreaterThan(world(closed, "d").y);
+    expect(at(open, "d").y).toBeGreaterThanOrEqual(open.open.y + open.open.h);
+    expect(at(open, "d").x).toBeLessThan(at(open, "e").x);
+    // It fills the window but for a strip of street round it.
+    expect(open.open.w).toBe(view.width - 2 * ground.PEEK);
+    // Closing puts everything back exactly.
+    expect(ground.placeAll(map, null, view)).toEqual(closed);
+  }
+});
+
+test("a crowded Office draws those who need you first and counts the rest", () => {
+  const agents = (n: number, mood = "working") =>
+    Array.from({ length: n }, (_, k) => ({ key: `${mood}${k}`, mood }));
+  const rooms = [
+    { agents: [...agents(20), ...agents(2, "blocked")] },
+    ...Array.from({ length: 6 }, () => ({ agents: agents(12) })),
+  ];
+  const seats = seated(rooms);
+  expect(seats[0].shown.slice(0, 2).map((one: any) => one.mood)).toEqual([
+    "blocked",
+    "blocked",
+  ]);
+  expect(seats[0].shown).toHaveLength(12);
+  expect(seats[0].more).toBe(10);
+  // No more than sixty on one screen.
+  const drawn = seats.reduce(
+    (sum: number, one: any) => sum + one.shown.length,
+    0,
+  );
+  expect(drawn).toBe(60);
+  expect(seats.at(-1).more).toBe(12);
+});
+
+test("the Town starts in your Office, and Esc closes what a click opened", async () => {
+  fresh("town", async () => ls());
+  const town = await block("town", { view: true });
+  await town.tick();
+  const office = memory.open as string;
+  expect(office).toMatch(/^office-/);
+  expect(find(town.draw(), `close-${office}`)).toBeDefined();
+  // Another building closes the first; one Esc goes back to the street.
+  await town.click("lot-post");
+  expect(memory.open).toBe("post");
+  expect(find(town.draw(), `lot-${office}`)).toBeDefined();
+  await town.key("escape");
+  expect(memory.open).toBe(null);
+  expect(find(town.draw(), "lot-post")).toBeDefined();
+  // Open grass only clears the selection.
+  await town.click("lot-library");
+  find(town.draw(), "town")!.clicks[0]!({}, {});
+  expect(memory.open).toBe("library");
+  expect(memory.selection.get()).toEqual([]);
+});
+
+test("N, Shift+N and T visit who needs you and dock their terminal; T again goes to their tab", async () => {
+  fresh("town", async (_program, args) => {
+    if (args[0] === "ls") return said({ ok: true, result: mixed() });
+    if (args[0] === "open") return said(opens(args));
+    return said({});
+  });
+  app.terminals = [{ address: "d2" }];
+  await block("strip");
+  const town = await block("town", { view: true });
+  const all = waiting().map((one: any) => one.agent.name);
+  expect(all.length).toBeGreaterThan(2);
+  const on = () => memory.selection.get()[0]?.key;
+  await town.key("n");
+  expect(on()).toBe(waiting()[0].agent.key);
+  await town.key("n");
+  expect(on()).toBe(waiting()[1].agent.key);
+  await town.key("n", true);
+  expect(on()).toBe(waiting()[0].agent.key);
+  // Rowan waits on this computer's herdr-core: the card has her nine actions.
+  const rowan = waiting().findIndex((one: any) => one.agent.name === "Rowan");
+  while (on() !== waiting()[rowan].agent.key) await town.key("n");
+  await town.settle();
+  const card = find(town.draw(), "card")!;
+  expect(words(card)).toContain("Rowan");
+  expect(words(card)).toContain("Dimmed: do this in World's page.");
+  const cells = (function all(node: Node): string[] {
+    return [
+      ...(node.id?.startsWith("act-") ? [node.id] : []),
+      ...node.children.flatMap(all),
+    ];
+  })(card);
+  expect(cells).toHaveLength(9);
+  // T docks her terminal and leaves the view as it was.
+  await town.key("t");
+  expect(office.openDesks(app.layout)).toEqual(["d2"]);
+  expect(layoutNode(app.layout, "views").active).toBe("town");
+  // T again: her tab in Herdr's own layout.
+  await town.key("t");
+  expect(app.ran.slice(-2)).toEqual([
+    ["layout.switch", { name: "main" }],
+    ["agent.focus", { terminal: expect.any(String) }],
+  ]);
+  // Nothing here answers or chats with her: those stay in place, dimmed.
+  const now = find(town.draw(), "card")!;
+  expect(find(now, "act-answer")!.clicks).toHaveLength(0);
+  expect(find(now, "act-chat")!.clicks).toHaveLength(0);
+  expect(find(now, "act-terminal")!.clicks).toHaveLength(1);
+});
+
+test("letters typed in Find are Find's, and a closed desk gives the keyboard back", async () => {
+  fresh("town", async () => ls());
+  const town = await block("town", { view: true });
+  await town.key("/");
+  expect(memory.searching).toBe(true);
+  expect(find(town.draw(), "find")).toBeDefined();
+  const before = memory.selection.get();
+  await town.key("n");
+  expect(memory.selection.get()).toEqual(before);
+  await town.key("escape");
+  expect(memory.searching).toBe(false);
+  // A docked terminal closes: the Town has the keyboard again, unasked.
+  app.layout = office.withDesks(app.layout, ["t1"]);
+  app.terminals = [{ address: "t1" }];
+  const plate = await block("plate", { terminal: "t1" });
+  const focused = town.focused();
+  plate.press("close");
+  await town.settle();
+  await plate.tick();
+  await town.settle();
+  expect(town.focused()).toBeGreaterThan(focused);
+  // The plate's block going takes the keyboard back: the Town's own timer
+  // takes it once more, and only once.
+  const asked = town.focused();
+  await town.tick();
+  expect(town.focused()).toBe(asked + 1);
+  await town.tick();
+  expect(town.focused()).toBe(asked + 1);
+});
+
+test("an open building is where it was left after Herdr's own layout and back", async () => {
+  fresh("town", async () => ls());
+  await (await block("town", { view: true })).tick();
+  const office = memory.open as string;
+  const street = `street-${office.slice("office-".length)}`;
+  // Each floor scrolls with a handle the window keeps.
+  const scrolled = async (open: string, id: string) => {
+    memory.open = open;
+    const town = await block("town", { view: true });
+    // It slides in, and stands.
+    await town.later();
+    return find(town.draw(), id)!.scroll!;
+  };
+  const letters = await scrolled("post", "post-floor");
+  letters.y = 240;
+  const offices = await scrolled(office, street);
+  offices.y = 90;
+  // The layout restarts every piece; both come back as they were.
+  expect(await scrolled("post", "post-floor")).toBe(letters);
+  expect(letters.y).toBe(240);
+  expect(await scrolled(office, street)).toBe(offices);
+  expect(offices.y).toBe(90);
+  // A handle the app let go of is made again, at the top.
+  letters.released = true;
+  const again = await scrolled("post", "post-floor");
+  expect(again).not.toBe(letters);
+  expect(again.y).toBe(0);
+});
+
+test("an Office World tells of after the Town started keeps its place too", async () => {
+  // The Town starts before World's first reply.
+  let reply = () => {};
+  const replied = new Promise<void>((done) => {
+    reply = done;
+  });
+  fresh("town", async (_program, args) => {
+    if (args[0] !== "ls") return said({});
+    await replied;
+    return ls();
+  });
+  const starting = block("town", { view: true });
+  expect(Object.keys(memory.floors).some((id) => id.startsWith("street"))).toBe(
+    false,
+  );
+  reply();
+  const first = await starting;
+  await first.tick();
+  const office = memory.open as string;
+  expect(office).toMatch(/^office-/);
+  const street = `street-${office.slice("office-".length)}`;
+  // Its Office opens with a handle the window keeps, before it is scrolled.
+  await first.later();
+  const kept = find(first.draw(), street)!.scroll!;
+  expect(kept).toBe(memory.floors[street]);
+  kept.y = 90;
+  // Herdr's own layout and back: the same place.
+  const again = await block("town", { view: true });
+  await again.later();
+  expect(find(again.draw(), street)!.scroll).toBe(kept);
+  expect(kept.y).toBe(90);
+});
+
+test("letters typed in a building's own search are its own, not Town's", async () => {
+  fresh("town", async () => ls());
+  const town = await block("town", { view: true });
+  await town.click("lot-library");
+  town.draw();
+  expect(memory.open).toBe("library");
+  const before = memory.selection.get();
+  app.inputs["Find a book"]!.focus();
+  await town.key("n");
+  await town.key("t");
+  expect(memory.selection.get()).toEqual(before);
+  expect(memory.open).toBe("library");
+  expect(app.ran).toEqual([]);
+  // Esc gives the keyboard back to the Town, and N visits again.
+  await town.key("escape");
+  expect(app.focus).not.toBe(app.inputs["Find a book"]);
+  await town.key("n");
+  const keys = waiting().map((one: any) => one.agent.key);
+  expect(keys).toContainEqual(memory.selection.get()[0]?.key);
+});
+
+test("Spaces is Herdr's own layout; on the way back the dock's terminal gets the keyboard once", async () => {
+  fresh("town", async () => ls());
+  const sign = await block("strip");
+  await sign.click("go-spaces");
+  expect(app.ran.at(-1)).toEqual(["layout.switch", { name: "main" }]);
+  expect(memory.away).toBe(true);
+  // The layout restarts every piece; module memory keeps what was open.
+  memory.open = "library";
+  app.layout = office.withDesks(app.layout, ["t1", "t2"]);
+  app.ran = [];
+  await block("town", { view: true });
+  expect(app.ran).toEqual([["pane.focus", { terminal: "t2" }]]);
+  expect(memory.open).toBe("library");
+  expect(memory.away).toBe(false);
+  await block("town", { view: true });
+  expect(app.ran).toHaveLength(1);
+});
+
+test("the palette opens buildings and Needs you as pieces of their own, and comes back", () => {
+  const mod = JSON.parse(readFileSync(join(MOD, "mod.json"), "utf8"));
+  expect(mod.focusable).toBe(true);
+  const entries = mod.palette.map((one: any) => [one.command, one.args]);
+  expect(entries).toContainEqual(["layout.switch", { name: "world" }]);
+  expect(entries).toContainEqual([
+    "pane.split",
+    { direction: "right", mod: "world", props: { piece: "needs" } },
+  ]);
+  for (const place of PLACES.filter((one) => one !== "town"))
+    expect(
+      entries.some(
+        ([command, args]: [string, any]) =>
+          command === "tab.new" && args.props.piece === place,
+      ),
+    ).toBe(true);
+  // Every piece a palette entry or layout names is one the mod draws.
+  for (const [, args] of entries)
+    if (args.props) expect(pieceOf(args.props)).toBe(args.props.piece);
+  // Layouts from before name their blocks by role.
+  expect(pieceOf({ role: "sign" })).toBe("strip");
+  expect(pieceOf({ role: "library" })).toBe("library");
+  expect(pieceOf({ piece: "nothing" })).toBe("town");
+});
+
+test("Needs you stands beside a terminal and visits whoever is clicked", async () => {
+  fresh("office", async () => ls());
+  const needs = await block("needs");
+  const first = waiting()[0].agent;
+  expect(needs.text()).toContain(`Needs you · ${waiting().length}`);
+  await needs.click(`needs-${first.key}`);
+  expect(memory.selection.get()[0].key).toBe(first.key);
+  expect(memory.open).toMatch(/^office-/);
 });

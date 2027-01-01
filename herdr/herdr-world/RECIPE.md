@@ -2,7 +2,8 @@
 
 A window drawn as a small pixel-art town, with your coding agents in it. Every
 machine is an office building, every room a carpet and every agent a person at a
-desk; click a desk and its live terminal opens beside the floor. Around the offices
+desk; click a building and it opens on its plot, click a desk and its live terminal
+docks at the right. Around the offices
 stand a post office for what waits for you, a warehouse of pull requests, a shipyard
 of releases, a library of what your agents read, a university, an observatory for
 limits, apartments for finished agents and a city hall for what it all used. All of
@@ -14,11 +15,15 @@ it comes from
 
 ## What you see
 
-- **Sign**, across the top, 52 px, `#3a2f2b`: World's ram mark in gold `#ffd166`; a
-  tab per building (the one showing is gold); on the right "3 for you", "4 working"
-  and "3 finished", each with Town's speech bubble; which computer's World this is,
-  when there is a choice; **Open in browser**. Under 1500 px the counts lose their
-  words, and then the tabs scroll.
+- **Strip**, across the top, 52 px, `#3a2f2b`: World's ram mark in gold `#ffd166`;
+  **Town · Board · Desk · Spaces** (the one showing is gold); on the right "3 for
+  you", "4 working" and "3 finished", each with Town's speech bubble; which
+  computer's World this is, when there is a choice; **Open in browser**. Under
+  1500 px the counts lose their words, and then the names scroll. **Spaces** is your
+  own Herdr layout, unchanged; the palette's "World: back to World" comes straight
+  back, and `ctrl-shift-l` steps through every layout, World's among them.
+- **Board** and **Desk** are World's views of the same names; here each is a short
+  note with a button that opens it in World's page.
 - **Town:** the sky by the hour and the weather, then grass and streets with World's
   buildings where World's own Town has them. World sends the arrangement (`town` in
   `ls`): rows of places, what stands at a row's right end, and what lies along the
@@ -31,7 +36,17 @@ it comes from
   quarters; longer than that, it goes on in a second street, in the same order. Each building has a
   wooden sign with its name, what is in it, and "!3" in orange when something there
   needs you. Offices wear their machine's color.
-- **Office:** World's buildings, below each other: one per machine, or per runtime
+  - **A building opens in place:** it grows on its plot, its neighbours slide
+    sideways and the streets below slide down; closing it puts every one back
+    exactly. One is open at a time: opening another closes the first. A tall one
+    scrolls under its name, which stays at the top. Nothing zooms. The Town starts
+    with your agents' Office open.
+  - **The card**, at the bottom centre, is what is selected and its nine actions,
+    always in the same places, from World's shared table. What this window does
+    not do stays in its place, dimmed, and says "Do this in World's page";
+    **Open in World** opens it there.
+  - **Needs you**, a thin drawer at the right: who waits, oldest first.
+- **Office**, open in the Town or alone in a tab: World's buildings, below each other: one per machine, or per runtime
   when World groups them so.
   - The roof has the building's name and "7 agents in 3 rooms". Rooms of a runtime
     World cannot reach now (the Herdr TUI stopped while the core runs) stay as
@@ -42,10 +57,12 @@ it comes from
     Those that do not fit are a number, "+14". The carpet always ends inside the
     floor: on a narrow one it moves left over the counter, so someone still shows.
   - Rooms on a plank floor, in the room's own color, rooms with agents first. Each
-    desk is the person, a laptop, the name, and what the agent is doing. Plain
+    desk is the person, a laptop, the name, and what the agent is doing. About 60
+    full desks are drawn at most: a fuller room shows the desks that need you first,
+    then the rest as "+14". Plain
     terminals are small chips under the desks; a chip whose terminal asked
     something has the blue `?`.
-- **Desks**, right of the floor, hidden until one opens: up to six live terminals,
+- **Dock**, right of the view, hidden until a desk opens: up to six live terminals,
   one column for one or two, two columns from three. Over each is a 40 px wooden
   plate with name, room, state and **Close**.
 - **The other buildings** share a frame: a band of the building's wall with its
@@ -82,11 +99,22 @@ it comes from
 | idle | none | laptop off, a mug, the person paler |
 | unknown | none | laptop off, the person paler |
 
+- **Keys** in the Town: `N` / `Shift+N` the next / previous agent that needs you;
+  `T` docks its terminal, and `T` again goes to its tab in your own Herdr layout
+  when the terminal is herdr-core's; `Enter` opens; `M` moves; `/` finds; `Esc`
+  goes one step back (Find, then the selection, then the open building). Letters
+  typed into a docked terminal, the find box or a building's own search stay there; when a docked terminal
+  closes, the keyboard comes back to the view. Clicking the grass only clears the
+  selection; `Esc` or a click on an open building's name closes it.
+- **Moving a desk** is World's command. Until World has it (#1993) a desk does not
+  lift, and `M` says this needs a newer World.
+- **Read only towards agents:** this window answers, chats, marks done, starts,
+  bins and pairs nothing.
 - **Nothing moves by itself.** Hover lightens what can be clicked, and a tooltip
   says what the click does.
 - **Click an agent anywhere** (a desk, a visitor, a chip, a letter in the Post
-  office, a reader in the Library, a row in the City hall): its live terminal opens
-  beside the Office floor and takes the keyboard. A seventh desk replaces the one
+  office, a reader in the Library, a row in the City hall): its live terminal docks
+  at the right of the view and takes the keyboard. A seventh desk replaces the one
   opened first. A desk whose terminal ends (its program or its runtime stopped,
   as the Herdr TUI's agents' viewers do with it) is put away with a word saying so.
 - **An agent in the Herdr TUI** opens the same way. The TUI shows a terminal to one
@@ -124,44 +152,59 @@ it comes from
 World is looked for on this computer first, then on the machines Herdr is connected
 to. On those the same commands run over Herdr's own connection, two at a time and
 half as often. World needs no open port, and no login or token is kept here. The
-choice is the sign block's prop `world`: a machine's name, or `""` for this
+choice is the strip block's prop `world`: a machine's name, or `""` for this
 computer. A chosen World that is out of reach says so; it is never swapped for
 another, but every building offers the way back to this computer's World (and
 to the other machines'), also when its machine was removed from Herdr. The prop `program` names another World program to run, such as a preview.
 
 ## Built from
 
-`layouts/world.json`, no title bar, the sign drags the window:
+`layouts/world.json`, no title bar, the strip drags the window:
 
 ```
 root (column)
-├─ sign        {role: "sign"}, 52 px
-└─ buildings (stack)
-   ├─ town        {role: "town"}
-   ├─ office (row)
-   │  ├─ floor    {role: "office"}
-   │  └─ desks    (row, hidden while empty)
-   └─ post, warehouse, shipyard, library,
-      university, observatory, apartments, center
+├─ sign        {piece: "strip"}, 52 px
+└─ world (row)
+   ├─ views (stack)
+   │  ├─ town     {piece: "town", view: true}
+   │  ├─ board    {piece: "board", view: true}
+   │  └─ desk     {piece: "desk", view: true}
+   └─ dock (row, hidden while empty)
 ```
 
-Every block is the one mod `world`, and its `role` prop says which. An open desk is
-a column in `desks`: a `{role: "plate", terminal}` block over a terminal block.
-Opening one rewrites the layout with `layout.set`, so open desks are still open
-after a restart. An agent in the Herdr TUI has no terminal in this app, so its desk
+Every block is the one mod `world`, and its `piece` prop says which
+(`pieces/registry.js`; a layout from before names it `role`). Any block, tab or pane
+can hold one piece alone, `{mod: "world", props: {piece: "library"}}`: the palette
+opens each building in a tab and "World: Needs you" beside the focused pane. A room
+and one agent at their desk stand alone by World's key, `{piece: "room", room}` and
+`{piece: "agent", agent}`; the Office and a room draw every desk on show as a nested
+agent piece, so news about one agent redraws that desk alone. An open
+desk is a column in `dock`: a `{piece: "plate", terminal}` block over a terminal
+block. Opening one rewrites the layout with `layout.set`, so open desks and the view
+on show are still there after a restart. The window's selection, open building and
+docked terminal are kept in the mod's memory (`play/memory.js`), never in Herdr's
+shared state, so they outlast a layout switch; so do the typed searches and each
+floor's scroll handle (`play/scrolls.js`). An agent in the Herdr TUI has no terminal in this app, so its desk
 holds a helper: a terminal that runs the TUI's own `herdr terminal attach`, labelled
 `world.desk` with the agent and `world.float` so World does not list it as a desk.
 **Close** ends the helper, never the agent. No shipped mod is used.
 
-- `main.js` picks the role; there is a file per building. `world.js` finds and asks
+- `main.js` picks the piece; there is a file per building. `town.js` is the Town and
+  the open building, `pieces/` its inside, the card, the Needs you drawer, a room
+  and an agent, `play/` the
+  selection, the keys, the actions and the opening in place, `views/` Board and
+  Desk. `play/rules/` is built from World's `shared/` rules (`townKeys`,
+  `townCard`, `townNext`, `makeRoom`) by `bun run herdr-app:build`. `world.js` finds and asks
   World, `feeds.js` keeps its last answers for all blocks (only the building on show
   reads), `facts.js` holds the one `ls` answer, `look.js` gives each agent the person
   World's Town draws, `demo.js` is the example (the sign's prop `{"example": true}`).
 - Art: `art/` is drawn by World's build from Town's own painters, as SVG. People are
   four or five layers, tinted with `text_color`.
 - `herdr` functions: `exec`, `hc`, `home`, `machines`, `checking`, `window`,
-  `layout`, `terminals`, `notify`, `run`. Commands: `layout.set`, `layout.select`,
-  `pane.focus`, `window.*`.
+  `layout`, `layouts`, `terminals`, `notify`, `run`, `nextCommand`, `props`,
+  `settings`, `theme`. Commands: `layout.set`, `layout.select`, `layout.switch`,
+  `agent.focus`, `pane.focus`, `window.*`; the palette adds `tab.new` and
+  `pane.split`.
 - Programs, on the computer that has World unless it says otherwise:
 
   | Program | When |
@@ -214,6 +257,17 @@ itself asks GitHub for the Warehouse and the Shipyard.
   name; without a match say that the machine is not connected.
 - When another World is chosen, drop every answer of the last one, late ones too.
 - A mod may only use files in its own folder.
+- A block that wakes because another block changed the selection runs in that
+  block's call: an entity, timer or focus made there goes with it. Make nested
+  pieces in the holder's own `init`, and do delayed work from its own timers.
+- Palette commands reach every block of the window: send typed commands and let only
+  the block they name act on them.
+- A layout switch starts every piece again. Keep what must outlast it in module
+  memory, and read the view on show from `layout()` after a restart. A scroll
+  handle has no setter: keep the handle itself, and make a new one if the app
+  released it.
+- A piece with `shape()` redraws only when that string changed. Leave nested
+  desks out of it by key, or every desk's news redraws the whole view.
 - A read running while the layout changes can be cut off and never end. Time out the
   "already reading" mark (45 s here).
 - `image()` draws an SVG once at its natural size: export it at the size shown. A
@@ -235,4 +289,8 @@ itself asks GitHub for the Warehouse and the Shipyard.
   **Start World** appears and nothing starts until it is clicked.
 - With World only on a connected machine, the sign says "on <machine>" and a desk
   there opens as a live terminal here.
-- The buildings read well at 900 by 640 and 1600 by 1000.
+- The buildings read well at 900 by 640 and 1600 by 1000, and at 125% zoom in a
+  900 px window nothing is cut off.
+- The Library opens in place and `Esc` puts the street back exactly; three docked
+  terminals survive Desk → Spaces → back; after **Close**, `N` works without a click.
+- With 60 desks open no drawing says "interrupted".

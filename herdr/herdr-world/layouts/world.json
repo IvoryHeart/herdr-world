@@ -18,143 +18,75 @@
       "content": {
         "mod": "world",
         "props": {
-          "role": "sign"
+          "piece": "strip"
         }
       }
     },
     {
-      "id": "buildings",
-      "type": "stack",
-      "active": "town",
+      "id": "world",
+      "type": "row",
+      "gap": 0,
       "children": [
         {
-          "id": "town",
-          "type": "block",
-          "content": {
-            "mod": "world",
-            "props": {
-              "role": "town"
-            }
-          }
-        },
-        {
-          "id": "office",
-          "type": "row",
-          "gap": 8,
-          "padding": [0, 0],
+          "id": "views",
+          "type": "stack",
+          "active": "town",
+          "min": 360,
           "children": [
             {
-              "id": "floor",
+              "id": "town",
               "type": "block",
-              "min": 320,
               "content": {
                 "mod": "world",
                 "props": {
-                  "role": "office"
+                  "piece": "town",
+                  "view": true
                 }
               }
             },
             {
-              "id": "desks",
-              "type": "row",
-              "gap": 8,
-              "padding": [8, 8],
-              "min": 360,
-              "hidden": true,
-              "children": [
-                {
-                  "id": "desk-none",
-                  "type": "block",
-                  "content": {
-                    "mod": "world",
-                    "props": {
-                      "role": "empty"
-                    }
-                  }
+              "id": "board",
+              "type": "block",
+              "content": {
+                "mod": "world",
+                "props": {
+                  "piece": "board",
+                  "view": true
                 }
-              ]
+              }
+            },
+            {
+              "id": "desk",
+              "type": "block",
+              "content": {
+                "mod": "world",
+                "props": {
+                  "piece": "desk",
+                  "view": true
+                }
+              }
             }
           ]
         },
         {
-          "id": "post",
-          "type": "block",
-          "content": {
-            "mod": "world",
-            "props": {
-              "role": "post"
+          "id": "dock",
+          "type": "row",
+          "gap": 8,
+          "padding": [8, 8],
+          "min": 320,
+          "hidden": true,
+          "children": [
+            {
+              "id": "desk-none",
+              "type": "block",
+              "content": {
+                "mod": "world",
+                "props": {
+                  "piece": "empty"
+                }
+              }
             }
-          }
-        },
-        {
-          "id": "warehouse",
-          "type": "block",
-          "content": {
-            "mod": "world",
-            "props": {
-              "role": "warehouse"
-            }
-          }
-        },
-        {
-          "id": "shipyard",
-          "type": "block",
-          "content": {
-            "mod": "world",
-            "props": {
-              "role": "shipyard"
-            }
-          }
-        },
-        {
-          "id": "library",
-          "type": "block",
-          "content": {
-            "mod": "world",
-            "props": {
-              "role": "library"
-            }
-          }
-        },
-        {
-          "id": "university",
-          "type": "block",
-          "content": {
-            "mod": "world",
-            "props": {
-              "role": "university"
-            }
-          }
-        },
-        {
-          "id": "observatory",
-          "type": "block",
-          "content": {
-            "mod": "world",
-            "props": {
-              "role": "observatory"
-            }
-          }
-        },
-        {
-          "id": "apartments",
-          "type": "block",
-          "content": {
-            "mod": "world",
-            "props": {
-              "role": "apartments"
-            }
-          }
-        },
-        {
-          "id": "center",
-          "type": "block",
-          "content": {
-            "mod": "world",
-            "props": {
-              "role": "center"
-            }
-          }
+          ]
         }
       ]
     }
