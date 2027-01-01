@@ -1,7 +1,18 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { taskCommandId } from "../../../shared/worldTaskRuns";
+import { coreWorld } from "../herdr-core/testing/core-world";
 import { TASK_RUN_LINE } from "../world/project-tasks";
-import { type HerdrTaskPorts, runHerdrTask } from "./world-tasks";
+import type { BridgeRpcContext } from "./context";
+import {
+  type HerdrTaskPorts,
+  handleWorldTaskRpc,
+  runHerdrTask,
+} from "./world-tasks";
+
+const worlds: Awaited<ReturnType<typeof coreWorld>>[] = [];
+afterEach(async () => {
+  for (const w of worlds.splice(0)) await w.dispose();
+});
 
 const task = {
   name: "test",
@@ -170,4 +181,105 @@ test("a lost connection types nothing: before the terminal, or while it starts",
   expect(dropping.calls.some((call) => call.method === "pane.send_input")).toBe(
     false,
   );
+});
+
+/** herdr-core's `test` terminal, its run over and its own shell in front. */
+async function coreRun() {
+  const w = await coreWorld();
+  worlds.push(w);
+  await w.connect();
+  const shell = { pid: 61001, name: "sh", argv: ["sh"], cwd: "/srv/example" };
+  const address = w.fake.create({
+    argv: ["/bin/sh"],
+    pid: shell.pid,
+    foreground: shell,
+  });
+  w.fake.label(address, {
+    "herdr-world.task-name": "test",
+    "herdr-world.task-from": "package.json",
+    "herdr-world.task-id": taskCommandId("npm run test", "/srv/example"),
+    "herdr-world.task-exit": "1",
+  });
+  await w.synchronize();
+  const again = async () => {
+    const replies: { result?: unknown }[] = [];
+    const errors: string[] = [];
+    await handleWorldTaskRpc({
+      id: "1",
+      method: "world.task.run",
+      params: {
+        connection_id: "box",
+        connection_generation: w.lease().generation,
+        workspace_id: "room",
+        from: "package.json",
+        name: "test",
+        command: "npm run test",
+        pane_id: address,
+      },
+      requestIsCurrent: () => true,
+      sendReply: (message: { result?: unknown }) => replies.push(message),
+      sendError: (_context: string, error: unknown) =>
+        errors.push(String(error)),
+      services: {
+        connectionManager: { has: () => false },
+        coreControl: {
+          manager: w.core.manager,
+          topology: w.topology,
+          hostRuntime: () => ({
+            files: {
+              readWorkspaceFile: async ({ path }: { path: string }) => {
+                if (path !== "package.json") throw new Error("File not found");
+                return {
+                  root: "/srv/example",
+                  text: JSON.stringify({ scripts: { test: "exit 1" } }),
+                };
+              },
+              listWorkspaceFiles: async () => ({ entries: [] }),
+            },
+          }),
+        },
+        publishWorldInvalidation: () => {},
+        logger: { warn: () => {} },
+        worldCli: { recordRuntimeChange: async () => "c1" },
+      },
+    } as unknown as BridgeRpcContext);
+    return { result: replies[0]?.result, errors };
+  };
+  const typed = () =>
+    w.fake.calls
+      .filter((call) => call.method === "terminal.send")
+      .map((call) => call.params);
+  return { w, address, again, typed };
+}
+
+test("Run again on herdr-core types the wrapper in the last run's idle shell", async () => {
+  const { address, again, typed } = await coreRun();
+  const { result, errors } = await again();
+  expect(errors).toEqual([]);
+  expect(result).toMatchObject({
+    status: "started",
+    pane_id: address,
+    reused: true,
+  });
+  expect(typed()).toMatchObject([
+    { terminal: address, text: TASK_RUN_LINE, force: true },
+  ]);
+});
+
+test("Run again on herdr-core types nothing in a terminal that got busy or has no shell of its own in front", async () => {
+  for (const front of [
+    { pid: 61002, name: "vim", argv: ["vim"], cwd: "/srv/example" },
+    { pid: 61002, name: "sh", argv: ["sh"], cwd: "/srv/example" },
+    { pid: 61001, name: "claude", argv: ["claude"], cwd: "/srv/example" },
+  ]) {
+    const { w, address, again, typed } = await coreRun();
+    // Only core's own answer right before the write shows it.
+    w.fake.onCall = (method) => {
+      if (method === "terminal.get")
+        w.fake.terminal(address)!.foreground = front;
+    };
+    const { result } = await again();
+    expect(typed()).toEqual([]);
+    expect(result ?? {}).not.toMatchObject({ reused: true });
+  }
 });

@@ -179,6 +179,10 @@
   (`publishedTaskRun`), `web/src/world/ProjectTasks.tsx` (Run dialog, Run again,
   Ask agent to fix, `TaskRunBadge` on Town desks, Board cards and Desk);
   `ls --json` gives each pane's `task_run`
+  Run again on herdr-core types its line with `typeInShell`
+  (`server/src/herdr-core/input-check.ts`), only in the terminal's own idle
+  shell. Ask agent to fix leaves its message for the agent's Chat box in
+  `web/src/components/chat/chatHandoff.ts`.
 - `shared/worldPins.ts` (one pin per tab and room, as card keys: World's own in
   Board `layout.desk_pins` for Herdr TUI tabs and every room, a core tab's from its
   shared `herdr.pinned` label; parsed and bounded), `server/src/service/world-pins.ts`

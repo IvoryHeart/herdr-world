@@ -326,17 +326,18 @@ async function runCoreTask(
       labels[CORE_TASK_RUN_LABELS[TASK_RUN_TOKENS.id]!] === id
     ) {
       const fence = CoreOperationFence.admit(lease, request.reusePaneId);
-      await lease.runtime.send(
-        fence,
-        { text: TASK_RUN_LINE, force: true },
-        { cancel: new AbortController().signal },
-      );
-      return {
-        status: "started",
-        workspace_id: workspaceId,
-        pane_id: request.reusePaneId,
-        reused: true,
-      };
+      // A shell that got busy since gets nothing; the run opens a terminal.
+      if (
+        await lease.runtime.typeInShell(fence, TASK_RUN_LINE, {
+          cancel: new AbortController().signal,
+        })
+      )
+        return {
+          status: "started",
+          workspace_id: workspaceId,
+          pane_id: request.reusePaneId,
+          reused: true,
+        };
     }
   }
   const outcome = await launchCore(
