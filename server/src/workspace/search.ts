@@ -68,17 +68,17 @@ export async function searchWorkspaceFiles({
   const needle = query.toLowerCase();
   let truncated = false;
   const deadline = Date.now() + SEARCH_TIMEOUT_MS;
-  for (const args of commands) {
-    const argv = bindProcess(
+  const shell = (script: string) =>
+    bindProcess(
       host
-        ? sshReadCommandArgv(
-            host,
-            `git -C ${shQuote(root)} ${args.map(shQuote).join(" ")}`,
-            [],
-            "file.search",
-          )
-        : ["git", "-C", root, ...args],
+        ? sshReadCommandArgv(host, script, [], "file.search")
+        : ["sh", "-c", script],
     );
+  /** Runs one command into `results`; a failure is returned, not thrown. */
+  const run = async (
+    argv: string[],
+  ): Promise<{ code: number; error: Error } | undefined> => {
+    let failure: { code: number; error: Error } | undefined;
     // Waiting for a session slot spends the search's own deadline.
     const session = await holdSshSession(argv, {
       timeoutMs: deadline - Date.now(),
@@ -181,14 +181,73 @@ export async function searchWorkspaceFiles({
       session.signal?.throwIfAborted();
       if (timedOut) throw new Error("File search timed out");
       if (!truncated && code !== 0 && !(mode === "content" && code === 1)) {
-        throw new Error(stderr.trim().slice(0, 1000) || "File search failed");
+        failure = {
+          code,
+          error: new Error(
+            stderr.trim().slice(0, 1000) || "File search failed",
+          ),
+        };
       }
     } finally {
       clearTimeout(timer);
       if (!truncated) proc.kill();
       session.release();
     }
+    return failure;
+  };
+  for (const args of commands) {
+    const failure = await run(
+      bindProcess(
+        host
+          ? sshReadCommandArgv(
+              host,
+              `git -C ${shQuote(root)} ${args.map(shQuote).join(" ")}`,
+              [],
+              "file.search",
+            )
+          : ["git", "-C", root, ...args],
+      ),
+    );
+    if (
+      failure &&
+      failure.code === 128 &&
+      results.length === 0 &&
+      args === commands[0]
+    ) {
+      // A folder is enough; git is extra. Outside a git repository the same
+      // folder is searched plainly: the script exits 3 when the folder is in
+      // git after all, so git's own failure stands.
+      const plain = await run(
+        shell(plainSearchScript(root, query, mode, showHidden, shQuote)),
+      );
+      if (plain?.code === 3) throw failure.error;
+      if (plain) throw plain.error;
+      break;
+    }
+    if (failure) throw failure.error;
     if (truncated) break;
   }
   return { results: results.slice(0, RESULT_LIMIT), truncated };
+}
+
+/**
+ * File search in a folder outside git: `find` for names, and
+ * `git grep --no-index` (which needs no repository and still honours
+ * `.gitignore` files) for content. Hidden files and folders are left out
+ * unless shown, as in a checkout. Exits 2 when the folder can't be entered
+ * and 3 when it is in git after all.
+ */
+function plainSearchScript(
+  root: string,
+  query: string,
+  mode: "files" | "content",
+  showHidden: boolean,
+  shQuote: (value: string) => string,
+) {
+  const search =
+    mode === "files"
+      ? // An unreadable subfolder is skipped, not a failure.
+        `find . ${showHidden ? "" : "-name '.?*' -prune -o "}-type f -print0 2>/dev/null; exit 0`
+      : `exec git grep --no-index --exclude-standard --no-color --no-column -n -z -I -i -F -e ${shQuote(query)} -- .${showHidden ? "" : ` ${shQuote(":(exclude).*")} ${shQuote(":(exclude)**/.*")}`}`;
+  return `cd ${shQuote(root)} || exit 2; if git rev-parse --git-dir >/dev/null 2>&1; then exit 3; fi; ${search}`;
 }

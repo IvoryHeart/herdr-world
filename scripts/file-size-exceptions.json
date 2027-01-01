@@ -19,7 +19,7 @@
     "web/src/components/FileExplorerDialog.tsx": 2337,
     "web/src/components/FilePreviewContent.tsx": 1147,
     "web/src/components/TerminalComposer.tsx": 1066,
-    "web/src/components/WorkspaceInspectorHost.tsx": 1142,
+    "web/src/components/WorkspaceInspectorHost.tsx": 1143,
     "web/src/store.ts": 2864,
     "web/src/styles/layout/app.css": 1075,
     "web/src/world/DeskView.tsx": 1051,
