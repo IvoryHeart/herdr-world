@@ -124,4 +124,103 @@ if (process.env.HERDR_GLOBAL_TOOLTIP_DOM_TEST !== "1") {
       await browser.happyDOM.close();
     }
   });
+
+  test("a top bar control's tooltip is placed below the bar, clear of its buttons (#2005)", async () => {
+    const { Window } = await import("happy-dom");
+    const browser = new Window({
+      url: "http://localhost",
+      width: 1280,
+      height: 800,
+    });
+    const timers = new Map<number, () => void>();
+    let nextTimer = 0;
+    Object.assign(browser, {
+      setTimeout: (callback: () => void) => {
+        timers.set(++nextTimer, callback);
+        return nextTimer;
+      },
+      clearTimeout: (id: number) => timers.delete(id),
+    });
+    const originals = new Map<string, PropertyDescriptor | undefined>();
+    for (const [key, value] of Object.entries({
+      window: browser,
+      document: browser.document,
+      HTMLElement: browser.HTMLElement,
+      Element: browser.Element,
+      Node: browser.Node,
+      getComputedStyle: browser.getComputedStyle.bind(browser),
+      IS_REACT_ACT_ENVIRONMENT: true,
+    })) {
+      originals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, {
+        value,
+        configurable: true,
+        writable: true,
+      });
+    }
+    // Layout a DOM without a renderer cannot give: the bar, its control
+    // and the tooltip's measured size.
+    const rect = (left: number, top: number, width: number, height: number) =>
+      ({
+        left,
+        top,
+        width,
+        height,
+        right: left + width,
+        bottom: top + height,
+      }) as DOMRect;
+    const elements = browser.HTMLElement.prototype as unknown as HTMLElement;
+    const measure = elements.getBoundingClientRect;
+    elements.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.getAttribute("role") === "tooltip") return rect(0, 0, 120, 32);
+      return measure.call(this);
+    };
+    const { createRoot } = await import("react-dom/client");
+    const { GlobalTooltip } = await import("./GlobalTooltip");
+    const container = document.createElement("div");
+    const bar = document.createElement("header");
+    bar.className = "topbar";
+    bar.getBoundingClientRect = () => rect(0, 0, 1280, 48);
+    const version = document.createElement("button");
+    version.setAttribute("title", "World version");
+    version.getBoundingClientRect = () => rect(1200, 8, 32, 32);
+    bar.append(version);
+    document.body.append(container, bar);
+    // Nothing here clips (a bare DOM reports no overflow value).
+    for (const node of [document.documentElement, document.body, container])
+      Object.assign(node.style, { overflowX: "visible", overflowY: "visible" });
+    const root = createRoot(container);
+    try {
+      await React.act(async () => root.render(<GlobalTooltip />));
+      await React.act(async () => {
+        version.dispatchEvent(
+          new browser.PointerEvent("pointerover", {
+            bubbles: true,
+            pointerType: "mouse",
+          }) as unknown as Event,
+        );
+      });
+      await React.act(async () => {
+        const due = [...timers.values()];
+        timers.clear();
+        for (const callback of due) callback();
+      });
+      const tip = document.querySelector<HTMLElement>("[role='tooltip']");
+      expect(tip?.textContent).toBe("World version");
+      expect(tip?.className).toContain("global-tooltip-placed");
+      expect(tip?.className).toContain("global-tooltip-bottom");
+      const left = Number.parseFloat(tip?.style.left ?? "");
+      const top = Number.parseFloat(tip?.style.top ?? "");
+      // Below the 48px bar, inside the window, not over the bar's buttons.
+      expect(top).toBeGreaterThanOrEqual(48);
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(left + 120).toBeLessThanOrEqual(1280);
+    } finally {
+      await React.act(async () => root.unmount());
+      for (const [key, descriptor] of originals)
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      await browser.happyDOM.close();
+    }
+  });
 }

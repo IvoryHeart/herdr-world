@@ -14,7 +14,10 @@ import type { TownRoomActions } from "./TownCanvas";
 import { ReceptionEntry } from "./TownReceptionEntry";
 import { useTownPortraits } from "./townAppearance";
 import { TownPortraitImage } from "./TownPortraitImage";
-import { TownReceptionMarquee } from "./TownReceptionMarquee";
+import {
+  TownReceptionBoard,
+  TownReceptionMarquee,
+} from "./TownReceptionMarquee";
 import {
   TownRoomOverviewSummary,
   TownRoomPlaque,
@@ -447,7 +450,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
                     !askingKeys.has(agent.key),
                 }))}
               />
-              <div className="town-reception-board">
+              <TownReceptionBoard open={building.hostKey === openReceptionKey}>
                 <div className="town-reception-title">
                   {hostColor ? (
                     <ColorSwatchButton
@@ -558,7 +561,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
                     folded={false}
                   />
                 ) : null}
-              </div>
+              </TownReceptionBoard>
             </div>
             {building.rooms.map((placed) => {
               const room = model.rooms.get(placed.key);

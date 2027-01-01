@@ -1,6 +1,7 @@
 import { clock } from "../../clock";
 import { useEffect, useRef, useState } from "react";
 import { helpAnchor } from "../../help/helpEntry";
+import { HoverTip } from "../HoverTip";
 import type { OfficeRoom } from "../herdrOfficeProjection";
 import "./townRuntimeIcon.css";
 
@@ -98,9 +99,9 @@ export function TownRuntimeIcon({
       onBlur={() => setTapped(false)}
     >
       <TownRuntimeGlyph kind={kind} size={size} />
-      <span className="town-runtime-tip" aria-hidden="true">
+      <HoverTip className="town-runtime-tip" aria-hidden="true" shown={tapped}>
         {tag}
-      </span>
+      </HoverTip>
     </button>
   );
 }
@@ -122,9 +123,9 @@ export function TownRuntimeMark({
   return (
     <span className="town-runtime-mark" data-runtime={kind}>
       <TownRuntimeGlyph kind={kind} size={size} />
-      <span className="town-runtime-tip" aria-hidden="true">
+      <HoverTip className="town-runtime-tip" aria-hidden="true">
         {tag}
-      </span>
+      </HoverTip>
       <span className="town-visually-hidden">{` (${tag})`}</span>
     </span>
   );

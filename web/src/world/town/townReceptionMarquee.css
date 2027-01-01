@@ -113,8 +113,10 @@
   gap: 6px;
   box-sizing: border-box;
   width: max-content;
-  min-width: max(100%, 160px);
-  max-width: 420px;
+  /* Never bigger than the visible area (hoverPlacement.ts fitToArea). */
+  min-width: min(max(100%, 160px), var(--hover-fit-width, 10000px));
+  max-width: min(420px, var(--hover-fit-width, 420px));
+  max-height: var(--hover-fit-height, none);
   padding: 8px 10px 10px;
   background: rgba(14, 17, 24, 0.94);
   border: 2px solid #4b5568;
@@ -128,6 +130,13 @@
   transition:
     opacity 0.12s ease,
     visibility 0.12s;
+}
+
+/* Capped to the visible area, the board scrolls to its last row. */
+.town-reception-board.is-scrollable {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .town-reception-busy .town-reception-board {

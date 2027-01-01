@@ -55,6 +55,35 @@
   background: color-mix(in srgb, var(--panel-2) 94%, white 6%);
 }
 
+/* Placed by the shared rule (world/hoverPlacement.ts): its box is set
+   directly, and the arrow points at the element's middle. */
+.global-tooltip-placed {
+  transform: none;
+}
+
+.global-tooltip-placed::after {
+  left: var(--global-tooltip-arrow, 50%);
+}
+
+.global-tooltip-left::after,
+.global-tooltip-right::after {
+  top: var(--global-tooltip-arrow, 50%);
+}
+
+.global-tooltip-left::after {
+  left: auto;
+  right: -5px;
+  transform: translateY(-50%) rotate(-45deg);
+}
+
+.global-tooltip-right::after {
+  left: -5px;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  transform: translateY(-50%) rotate(-45deg);
+}
+
 @keyframes tooltip-in {
   from {
     opacity: 0;

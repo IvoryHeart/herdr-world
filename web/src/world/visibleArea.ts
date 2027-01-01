@@ -12,6 +12,13 @@ export type Box = { left: number; top: number; right: number; bottom: number };
  */
 const COVERS = ".sidebar, .topbar, .zen-dock";
 
+/**
+ * Shared floating windows and the canvas that holds them: hover cards keep
+ * clear of open windows (hoverPlacement.ts), so a window opening, moving or
+ * closing places them again.
+ */
+const WINDOWS = ".world-window-canvas, .world-managed-window";
+
 const boxOf = (rect: DOMRect | Box): Box => ({
   left: rect.left,
   top: rect.top,
@@ -84,7 +91,10 @@ export function visibleArea(element: Element, bounds?: Box): Box {
   return areaClearOf(area, covers);
 }
 
-/** Follow layout and shell reveal events without a timer or a Town render. */
+/**
+ * Follow layout, shell reveal and floating window events without a timer or
+ * a Town render.
+ */
 export function observeVisibleArea(element: HTMLElement, measure: () => void) {
   let frame = 0;
   const transitioning = new Set<Element>();
@@ -101,7 +111,7 @@ export function observeVisibleArea(element: HTMLElement, measure: () => void) {
           .some((animation) => animation.playState === "running")
       )
         transitioning.delete(cover);
-    for (const cover of document.querySelectorAll(COVERS)) {
+    for (const cover of document.querySelectorAll(`${COVERS}, ${WINDOWS}`)) {
       if (observed.has(cover)) continue;
       observed.add(cover);
       mutations.observe(cover, {

@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { AgentArtefact } from "../../../../shared/agentArtefacts";
 import { MadeSummary } from "../MadeSummary";
+import { useHoverPlacement } from "../hoverPlacement";
 import {
   ArrowRightLeft,
   FolderOpen,
@@ -121,7 +122,6 @@ export function TownPeek({
   onClose(): void;
   onHold(hold: boolean): void;
 }) {
-  const card = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   const portrait = useTownPortraits();
   // Follow the newest message unless the reader has scrolled up in it.
@@ -144,42 +144,30 @@ export function TownPeek({
     if (follow.current && screen.current)
       screen.current.scrollTop = screen.current.scrollHeight;
   }, [text]);
-  const [placed, setPlaced] = useState<{ left: number; top: number } | null>(
-    null,
-  );
-
-  useEffect(() => {
-    if (!card.current) return;
-    const box = card.current.getBoundingClientRect();
-    const parent = card.current.offsetParent?.getBoundingClientRect();
-    const originX = parent?.left ?? 0;
-    const originY = parent?.top ?? 0;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    let left = anchor.x + 18;
-    if (left + box.width > width - 12) left = anchor.x - box.width - 18;
-    left = Math.max(12, left);
-    const top = Math.min(
-      Math.max(12, anchor.y - box.height / 2),
-      height - box.height - 12,
-    );
-    setPlaced({ left: left - originX, top: top - originY });
-    // The card is re-placed when its anchor point or content size changes.
-  }, [anchor.x, anchor.y, agent.key, text, choices.length]);
+  // Beside the point it was opened from, by the shared rule: right, else
+  // the side with the most room (hoverPlacement.ts, #2005).
+  const placed = useHoverPlacement<HTMLDivElement>({
+    shown: true,
+    side: "right",
+    offset: 18,
+    anchor: () => ({
+      left: anchor.x,
+      right: anchor.x,
+      top: anchor.y,
+      bottom: anchor.y,
+    }),
+    key: `${anchor.x},${anchor.y},${agent.key},${text},${choices.length}`,
+  });
 
   return (
     <div
-      ref={card}
+      ref={placed.ref}
       className={`town-peek${agent.semanticStatus === "blocked" ? " town-peek-blocked" : ""}`}
       role="dialog"
       tabIndex={-1}
       data-agent-key={agent.key}
       aria-label={`${agent.displayLabel} peek`}
-      style={
-        placed
-          ? { left: placed.left, top: placed.top }
-          : { visibility: "hidden" }
-      }
+      style={{ left: 0, top: 0 }}
       onPointerEnter={() => onHold(true)}
       onPointerLeave={() => onHold(false)}
       onFocus={() => onHold(true)}

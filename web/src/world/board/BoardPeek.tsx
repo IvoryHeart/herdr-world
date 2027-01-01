@@ -8,7 +8,8 @@
  */
 
 import { viewOnlyMessage } from "../viewOnly";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useHoverPlacement } from "../hoverPlacement";
 import { AgentLatestMessage } from "../AgentHoverCard";
 import { agentStateWord } from "../agentMarks";
 import { sharedDeskStore, type WorldDeskStore } from "../deskStateStore";
@@ -92,7 +93,6 @@ export function BoardPeek({
     ? townQuestion(townScreenLines(screen), choices.length > 0 && canReply)
         .question
     : [];
-  const card = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const text = `${report.conversation?.latest?.id ?? ""}${question.join("\n")}`;
@@ -100,29 +100,23 @@ export function BoardPeek({
     if (follow.current && body.current)
       body.current.scrollTop = body.current.scrollHeight;
   }, [text]);
-  const [placed, setPlaced] = useState<{ left: number; top: number } | null>(
-    null,
-  );
   const [moving, setMoving] = useState(false);
-  useEffect(() => {
-    if (!card.current) return;
-    // A phone shows the peek as a sheet; CSS places it.
-    if (isPhone()) return setPlaced({ left: 0, top: 0 });
-    const box = card.current.getBoundingClientRect();
-    const parent = card.current.offsetParent?.getBoundingClientRect();
-    let left = anchor.x + 14;
-    if (left + box.width > window.innerWidth - 12)
-      left = anchor.x - box.width - 14;
-    left = Math.max(12, left);
-    const top = Math.min(
-      Math.max(12, anchor.y - box.height / 2),
-      window.innerHeight - box.height - 12,
-    );
-    setPlaced({
-      left: left - (parent?.left ?? 0),
-      top: top - (parent?.top ?? 0),
-    });
-  }, [anchor.x, anchor.y, text, choices.length]);
+  // A phone shows the peek as a sheet that CSS places; elsewhere it sits
+  // beside the point it was opened from by the shared rule: right, else the
+  // side with the most room (hoverPlacement.ts, #2005).
+  const [phone] = useState(isPhone);
+  const placed = useHoverPlacement<HTMLDivElement>({
+    shown: !phone,
+    side: "right",
+    offset: 14,
+    anchor: () => ({
+      left: anchor.x,
+      right: anchor.x,
+      top: anchor.y,
+      bottom: anchor.y,
+    }),
+    key: `${anchor.x},${anchor.y},${text},${choices.length}`,
+  });
   const answer = async (key: string) => {
     try {
       await sendTownReply(leaf, key, false);
@@ -136,18 +130,12 @@ export function BoardPeek({
   };
   return (
     <div
-      ref={card}
+      ref={placed.ref}
       className={`board-peek board-s-${done ? "done" : status}`}
       role="dialog"
       aria-label={`${name} peek`}
       data-leaf={leaf.id}
-      style={
-        placed && !isPhone()
-          ? { left: placed.left, top: placed.top }
-          : placed
-            ? undefined
-            : { visibility: "hidden" }
-      }
+      style={phone ? undefined : { left: 0, top: 0 }}
       onPointerEnter={() => onHold(true)}
       onPointerLeave={() => onHold(false)}
       onKeyDown={(event) => {
