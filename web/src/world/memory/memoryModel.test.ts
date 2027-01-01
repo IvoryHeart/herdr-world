@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { MemoryCatalog } from "../../../../shared/memory";
+import { memoryFixtureClient } from "./memoryFixture";
 import {
   MEMORY_FIXTURE_AGENT_NAMES as NAMES,
   MEMORY_FIXTURE_TARGET,
-  memoryFixtureClient,
   setMemoryFixtureForTests,
-} from "./memoryFixture";
+} from "./memorySwitchFixture";
 import {
   formatAge,
   formatBytes,

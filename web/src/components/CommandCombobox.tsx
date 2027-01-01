@@ -30,12 +30,20 @@ import { type TextAction, runTextAction } from "./commandTextActions";
 import { useViewSearchShortcut } from "../world/viewSearchShortcut";
 import { type FinderSearch, useFinderBoxClosed } from "../world/worldFinder";
 import { useFindPages } from "./commandFindPages";
+import {
+  type CodeSearch,
+  CodeSearchStatus,
+  type OpenFile,
+  useCodeSearch,
+} from "./commandCodeSearch";
+import {
+  commandNumberedActions,
+  runCommandNumberShortcut,
+} from "./commandNumberShortcuts";
 import { luckyWorktreeBranchName } from "../luckyName";
 import { normalizeSearchText } from "../searchText";
-import { SHORTCUT_NUMBERS } from "../shortcutBindings";
 import {
   shortcutLabel,
-  shortcutMatches,
   shortcutTitle,
   useShortcutPreferences,
 } from "../shortcutPreferences";
@@ -52,19 +60,13 @@ import {
   terminalComposerCloseWarning,
   terminalComposerDraftPaneIds,
 } from "../terminalComposer";
-import type { FileExplorerEntry, Pane, Tab, Workspace } from "../types";
+import type { Pane, Tab, Workspace } from "../types";
 import { shortId } from "../utils";
 import { canCreateWorktree, worktreeCreationSource } from "../worktree";
 import { ActionItem, runSecondaryKey } from "./CommandActionItem";
 import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
 import { ConfirmDialog, TextInputDialog } from "./ModalDialogs";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandList,
-} from "./ui/command";
+import { Command, CommandGroup, CommandInput, CommandList } from "./ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import {
   offeredArrangementChoices,
@@ -109,6 +111,8 @@ export type ActionDefinition = {
 };
 
 export type ActionGroupDefinition = {
+  /** Tells apart two groups with one heading (Files: the path, its finds). */
+  key?: string;
   heading: string;
   actions: ActionDefinition[];
   /** A page of a longer list of finds, alike rows distinct (commandFindPages). */
@@ -135,6 +139,10 @@ export type CommandExtension = {
    * the text it resumes with, each change as it is typed, and its closing.
    */
   finderSearch?: FinderSearch;
+  /** Files and In files: the files and lines a search finds (#1943). */
+  codeSearch?: CodeSearch;
+  /** The node the view has selected: its room is the project in front. */
+  selectedNodeId?: string;
   placeholder?: string;
 };
 
@@ -174,7 +182,6 @@ export function commandFilter(
   const tokens = query.split(" ").filter(Boolean);
   if (tokens.length === 0) return 1;
   if (tokens.every((token) => combined.includes(token))) return 0.75;
-  if (tokens.some((token) => combined.includes(token))) return 0.35;
 
   return 0;
 }
@@ -236,51 +243,6 @@ export function commandPathQuery(value: string) {
   return "";
 }
 
-type CommandNumberShortcutModifiers = Pick<
-  KeyboardEvent,
-  "altKey" | "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey"
->;
-
-type CommandNumberShortcutEvent = CommandNumberShortcutModifiers &
-  Pick<KeyboardEvent, "preventDefault" | "repeat" | "stopPropagation">;
-
-export function commandNumberShortcutIndex(
-  event: CommandNumberShortcutModifiers,
-) {
-  const number = SHORTCUT_NUMBERS.find((n) =>
-    shortcutMatches(event, `command.${n}`),
-  );
-  return number === undefined ? null : number - 1;
-}
-
-export function commandNumberedActions<T>(
-  groups: readonly { actions: readonly T[] }[],
-) {
-  return groups.flatMap((group) => group.actions).slice(0, 9);
-}
-
-export function commandNumberShortcutTarget<T>(
-  event: CommandNumberShortcutModifiers,
-  actions: readonly T[],
-) {
-  const index = commandNumberShortcutIndex(event);
-  return index === null ? null : (actions[index] ?? null);
-}
-
-export function runCommandNumberShortcut<T>(
-  event: CommandNumberShortcutEvent,
-  actions: readonly T[],
-  runAction: (action: T) => void,
-) {
-  if (event.repeat) return false;
-  const action = commandNumberShortcutTarget(event, actions);
-  if (action === null) return false;
-  event.preventDefault();
-  event.stopPropagation();
-  runAction(action);
-  return true;
-}
-
 export function CommandCombobox(
   props: Parameters<typeof OwnedCommandCombobox>[0],
 ) {
@@ -301,11 +263,12 @@ function OwnedCommandCombobox({
   extension = EMPTY_COMMAND_EXTENSION,
   find,
   finderSearch,
+  codeSearch,
   onShowShortcuts,
 }: {
   operationalShortcutsEnabled?: boolean;
   onOpenFileExplorer?: (workspaceId?: string) => void;
-  onOpenFile?: (workspaceId: string, entry: FileExplorerEntry) => void;
+  onOpenFile?: OpenFile;
   onOpenDiffViewer?: (workspaceId?: string) => void;
   onSelectTab?: (tabId: string) => void | Promise<unknown>;
   arrangementControl?: WindowArrangementControl;
@@ -314,6 +277,7 @@ function OwnedCommandCombobox({
   find?: CommandExtension["find"];
   /** The search shared with the current view (CommandExtension.finderSearch). */
   finderSearch?: FinderSearch;
+  codeSearch?: CodeSearch;
   onShowShortcuts?: () => void;
 }) {
   useCreationProgress();
@@ -1058,6 +1022,7 @@ function OwnedCommandCombobox({
       )
     : [];
   const findGroups = useFindPages(find, search, findFrom, setFindFrom);
+  const code = useCodeSearch(codeSearch, search, open, onOpenFile);
   const actionGroups: ActionGroupDefinition[] = [
     ...(!extension.groups.length || extension.context
       ? [
@@ -1184,6 +1149,8 @@ function OwnedCommandCombobox({
         }),
       }))
       .filter((group) => group.actions.length > 0),
+    // Found files come last, so they never move a row already shown.
+    ...code.groups,
   ];
   const numberedActions = commandNumberedActions(displayedActionGroups);
   const numberShortcutIndexByKey = new Map(
@@ -1279,9 +1246,12 @@ function OwnedCommandCombobox({
               }
             />
             <CommandList>
-              <CommandEmpty>No actions found.</CommandEmpty>
+              <CodeSearchStatus code={code} />
               {displayedActionGroups.map((group) => (
-                <CommandGroup key={group.heading} heading={group.heading}>
+                <CommandGroup
+                  key={group.key ?? group.heading}
+                  heading={group.heading}
+                >
                   {group.actions.map((action) => (
                     <ActionItem
                       key={action.key}
@@ -1313,6 +1283,7 @@ function OwnedCommandCombobox({
                   ))}
                 </CommandGroup>
               ))}
+              <CodeSearchStatus code={code} after />
             </CommandList>
           </Command>
         </PopoverContent>

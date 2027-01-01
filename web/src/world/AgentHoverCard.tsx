@@ -1,6 +1,7 @@
 import { MarkdownPreview } from "../components/markdown";
 import { AgentMark } from "../components/AgentMark";
 import { agentMarkKind } from "./agentMarks";
+import { useHoverPlacement } from "./hoverPlacement";
 import { formatUiDateTime } from "../uiLocale";
 import {
   useConversationRead,
@@ -91,8 +92,12 @@ export function AgentHoverCard({
 }) {
   // A view-only agent has no conversation World can read.
   const read = useConversationRead(leaf, !leaf.viewOnly);
+  // Floating over its item, it shifts to stay inside the list and the window
+  // by the shared rule (hoverPlacement.ts, #2005).
+  const placed = useHoverPlacement<HTMLDivElement>({ shown: floating });
   return (
     <div
+      ref={placed.ref}
       className={floating ? "agent-hover-card is-floating" : "agent-hover-card"}
       id={id}
       role="tooltip"

@@ -1,3 +1,4 @@
+import { worldLocalStorage } from "../../browserStorage";
 import type {
   WorldLeafObject,
   WorldObject,
@@ -25,6 +26,17 @@ export type CodeProject = {
   stale: boolean;
 };
 
+/** This browser's chosen Code project (a codeProjectKey), a presentation choice. */
+export const CODE_PROJECT_KEY = "code.project";
+
+export function readCodeProjectKey() {
+  try {
+    return worldLocalStorage.getItem(CODE_PROJECT_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function codeProjectKey(connectionId: string, folder: string) {
   return `${connectionId}\u0000${folder}`;
 }
@@ -49,6 +61,12 @@ function spaceFolder(space: WorldSpaceObject) {
 
 function within(path: string, folder: string) {
   return folder === "/" || path === folder || path.startsWith(`${folder}/`);
+}
+
+/** Whether a leaf reports working in `folder` or below it. */
+export function leafWorksIn(leaf: WorldLeafObject, folder: string) {
+  const own = leafFolder(leaf);
+  return own !== null && within(own, folder);
 }
 
 function basename(folder: string) {
@@ -162,6 +180,8 @@ export type CodeProjectTarget = {
   generation: number;
   workspaceId?: string;
   paneId?: string;
+  /** The project itself, when the request knows it (World's search). */
+  projectKey?: string;
   path?: string;
 };
 
@@ -171,8 +191,9 @@ export type CodeProjectFound =
 /**
  * The project a request opens, on its own connection only: the deepest
  * project folder holding the file (or the agent's folder), else the room's
- * project. A connection that changed since (another generation) or went
- * stale is refused, never replaced by another connection's project.
+ * project. A request that names its project gets that one. A connection that
+ * changed since (another generation) or went stale is refused, never
+ * replaced by another connection's project.
  */
 export function codeProjectFor(
   projects: readonly CodeProject[],
@@ -187,7 +208,9 @@ export function codeProjectFor(
       .filter((project) => within(path, project.folder))
       .sort((a, b) => b.folder.length - a.folder.length)[0];
   let found: CodeProject | undefined;
-  if (target.path) found = deepest(target.path);
+  if (target.projectKey)
+    found = on.find((project) => project.key === target.projectKey);
+  else if (target.path) found = deepest(target.path);
   else if (target.paneId) {
     const leaf = on
       .flatMap((project) => project.leaves)
@@ -201,7 +224,10 @@ export function codeProjectFor(
     found = on.find((project) =>
       project.spaces.some((space) => space.nativeId === target.workspaceId),
     );
-  if (!found) return { refused: target.path ? "no-folder" : "gone" };
+  if (!found)
+    return {
+      refused: target.path && !target.projectKey ? "no-folder" : "gone",
+    };
   if (found.stale || found.generation !== target.generation)
     return { refused: "stale" };
   return { project: found };

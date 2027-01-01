@@ -12,11 +12,10 @@ import { bridge } from "../../api";
 import {
   MEMORY_FIXTURE_AGENT_NAMES,
   MEMORY_FIXTURE_TARGET,
-  memoryFixtureClient,
   memoryFixtureOn,
   memoryFixtureHasMemory,
   memoryFixtureGone,
-} from "./memoryFixture";
+} from "./memorySwitchFixture";
 
 /**
  * The browser's side of the memory API (docs/memory-api.md): every call
@@ -141,6 +140,18 @@ const bridgeClient = memoryClientOver((action, params) =>
   bridge.call(`world.memory.${action}`, params, MEMORY_CALL_MS),
 );
 
+/** The `?memoryFixture` switch's synthetic host, loaded when it is asked. */
+const fixture = () =>
+  import("./memoryFixture").then((module) => module.memoryFixtureClient());
+const fixtureClient: MemoryClient = {
+  list: async (...args) => (await fixture()).list(...args),
+  search: async (...args) => (await fixture()).search(...args),
+  read: async (...args) => (await fixture()).read(...args),
+  create: async (...args) => (await fixture()).create(...args),
+  update: async (...args) => (await fixture()).update(...args),
+  remove: async (...args) => (await fixture()).remove(...args),
+};
+
 let override: MemoryClient | null = null;
 /** For tests: answer every memory call with `client` (null restores). */
 export function setMemoryClientForTests(client: MemoryClient | null) {
@@ -155,7 +166,7 @@ export function setMemoryClientForTests(client: MemoryClient | null) {
 /** The client: a test's, the `?memoryFixture` switch's, else the bridge. */
 export function memoryClient(): MemoryClient {
   if (override) return override;
-  if (memoryFixtureOn()) return memoryFixtureClient();
+  if (memoryFixtureOn()) return fixtureClient;
   return bridgeClient;
 }
 

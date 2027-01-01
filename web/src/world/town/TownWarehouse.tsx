@@ -8,6 +8,7 @@ import {
   type FocusEvent,
 } from "react";
 import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
+import { HoverTip } from "../HoverTip";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import {
   TOWN_WAREHOUSE_SLOTS,
@@ -235,12 +236,12 @@ export const TownWarehouse = memo(function TownWarehouse({
                 enter?.(parcel.key);
               }}
             >
-              <span className="town-warehouse-label" aria-hidden="true">
+              <HoverTip className="town-warehouse-label" aria-hidden="true">
                 <b>{townWarehouseName(parcel)}</b>
                 <span>
                   {parcel.repo} · {parcel.why}
                 </span>
-              </span>
+              </HoverTip>
             </button>
           );
         })}

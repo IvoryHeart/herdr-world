@@ -16,6 +16,7 @@ import {
   PopoverTrigger,
 } from "../../components/ui/popover";
 import { useNow } from "../handoffs";
+import { HoverTip } from "../HoverTip";
 import { needsYouAskKey, needsYouItems, openNeedsYou } from "../needsYou";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import { useReviewedWork } from "../useReviewedWork";
@@ -417,10 +418,10 @@ function PostYard({
                 openCard(entry.id, event.currentTarget);
               }}
             >
-              <span className="town-post-label" aria-hidden="true">
+              <HoverTip className="town-post-label" aria-hidden="true">
                 <b>{townLetterFrom(entry)}</b>
                 <span>{townLetterLine(entry, 60)}</span>
-              </span>
+              </HoverTip>
             </button>
           );
         })}

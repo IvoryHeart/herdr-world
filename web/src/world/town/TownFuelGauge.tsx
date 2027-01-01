@@ -12,6 +12,7 @@ import {
   type TownFuelWindow,
   townFuelNoteText,
 } from "./townLimits";
+import { HoverTip } from "../HoverTip";
 import "./townFuel.css";
 
 /** A window's level in words: "5 h 60 % left", or "5 h limit reached". */
@@ -99,9 +100,14 @@ function TownFuelTip({
       >
         {children}
       </button>
-      <span id={detailsId} role="tooltip" className="town-fuel-details">
+      <HoverTip
+        id={detailsId}
+        role="tooltip"
+        className="town-fuel-details"
+        shown={open}
+      >
         {details}
-      </span>
+      </HoverTip>
     </div>
   );
 }

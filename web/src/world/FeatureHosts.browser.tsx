@@ -11,7 +11,7 @@ import { setApartmentsClient } from "./apartments/useApartments";
 import { fixtureHost, fixtureWorld } from "./board/boardFixture";
 import { onLibraryRequest, takeLibraryRequest } from "./memory/libraryRequest";
 import { openMemoryLibrary } from "./memory/memoryEvents";
-import { setMemoryFixtureForTests } from "./memory/memoryFixture";
+import { setMemoryFixtureForTests } from "./memory/memorySwitchFixture";
 import { fixtureApartmentsClient } from "./testing/apartmentsFixture";
 import { WORLD_VIEW_PATHS } from "./worldViewRouting";
 import "../styles/tokens.css";

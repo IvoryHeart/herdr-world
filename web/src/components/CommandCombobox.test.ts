@@ -3,13 +3,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   commandFilter,
+  commandPathQuery,
+  normalizeSearchText,
+} from "./CommandCombobox";
+import {
   commandNumberedActions,
   commandNumberShortcutIndex,
   commandNumberShortcutTarget,
-  commandPathQuery,
-  normalizeSearchText,
   runCommandNumberShortcut,
-} from "./CommandCombobox";
+} from "./commandNumberShortcuts";
 import {
   offeredArrangementChoices,
   type WindowArrangementControl,
@@ -33,6 +35,19 @@ describe("command combobox search helpers", () => {
     ]);
     expect(workspaceScore).toBeGreaterThan(tabScore);
     expect(workspaceScore).toBeGreaterThan(0);
+  });
+
+  test("a phrase sharing one word with a command does not match it", () => {
+    // A line pasted from a test file once listed window commands (#1943).
+    expect(
+      commandFilter(
+        "Fit left Fit the window to the left half",
+        "cart fits left",
+      ),
+    ).toBe(0);
+    expect(
+      commandFilter("Fit left Fit the window to the left half", "fit left"),
+    ).toBeGreaterThan(0);
   });
 
   test("detects direct file path queries without treating words as paths", () => {

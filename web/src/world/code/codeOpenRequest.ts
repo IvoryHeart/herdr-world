@@ -21,6 +21,8 @@ export type CodeOpenRequest = {
    * World starts an IDE server only when asked.
    */
   open?: boolean;
+  /** The project World's search found the file in (codeProjectKey). */
+  projectKey?: string;
   /** A file to open, absolute on that connection's host; it opens the IDE. */
   path?: string;
   line?: number;
