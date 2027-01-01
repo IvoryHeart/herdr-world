@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import type { Clock } from "../service/clock";
-import { rememberHostFact } from "../host-access/remembered";
+import { NOT_WHOLE, rememberHostFact } from "../host-access/remembered";
 import {
   harnessEntry,
   type HarnessFolders,
@@ -373,6 +373,9 @@ async function discoverHostFolders(
   let complete = true;
   async function run(argv: string[]) {
     const result = await shell.exec(argv, 3000);
+    // A reply cut short or ended by its time on the host (-1) or a refused
+    // SSH session (255) is no answer: this discovery is not kept.
+    if (result.code === NOT_WHOLE || result.code === 255) complete = false;
     return result.code === 0 ? result.stdout.toString().replace(/\n$/, "") : "";
   }
   async function real(file: string) {

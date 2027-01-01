@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { commandHostShell, coreHostShell, HostUnavailableError } from "./host";
-import { HOST_FACT_MS, rememberHostFact } from "./remembered";
+import { HOST_FACT_MS, NOT_WHOLE, rememberHostFact } from "./remembered";
+import { coreUsageHost } from "../usage/host-fs";
+import { coreHarnessRunner } from "../agent/harness-access";
 import { CoreUnavailableError } from "../herdr-core/errors";
 import { hostFoldersFor } from "../agent/harness-folders";
 import { processFileEvidence } from "../agent/process-file-evidence";
@@ -92,7 +94,13 @@ test("an agent poll on a remote host re-reads neither its variables nor its harn
   const { shell, commands, clock } = remoteHost();
   const poll = async () => {
     const env = await shell.variables(["HOME", "CLAUDE_CONFIG_DIR"], 3000);
-    return hostFoldersFor(shell, "claude", { home: env.HOME!, env });
+    return hostFoldersFor(
+      shell,
+      "claude",
+      { home: env.HOME!, env },
+      false,
+      clock,
+    );
   };
   // Several agents polled at the same moment share one read of each fact.
   const first = await Promise.all([poll(), poll(), poll()]);
@@ -107,9 +115,11 @@ test("an agent poll on a remote host re-reads neither its variables nor its harn
   await poll();
   expect(commands).toHaveLength(asked);
   // After a minute the host is asked again, so a new folder shows up.
+  const finds = () => commands.filter((c) => c.startsWith("find")).length;
+  const found = finds();
   clock.advance(HOST_FACT_MS);
   await poll();
-  expect(commands.length).toBeGreaterThan(asked);
+  expect(finds()).toBeGreaterThan(found);
 });
 
 test("a discovery or variable read a lost command cut short is not kept", async () => {
@@ -184,4 +194,58 @@ test("a Linux host whose cat timed out or was refused keeps reading /proc", asyn
   refused = false;
   expect(await overSsh.start(42)).toBe("987654");
   expect(commands.filter((line) => line.includes("/proc/"))).toHaveLength(2);
+});
+
+test("a folder discovery a reply cut short on the host made incomplete is asked again", async () => {
+  const ctx = { home: "/example", env: { HOME: "/example" } };
+  const finds = (commands: string[]) =>
+    commands.filter((c) => c.startsWith("find")).length;
+  // herdr-core's host shell: a find that ran past its time (-1).
+  const slow = new Set(["find"]);
+  const core = remoteHost({ slow });
+  await hostFoldersFor(core.shell, "claude", ctx, false, core.clock);
+  slow.clear();
+  const before = finds(core.commands);
+  await hostFoldersFor(core.shell, "claude", ctx, false, core.clock);
+  expect(finds(core.commands)).toBeGreaterThan(before);
+  // The usage host's port says the same, not find's own exit 1.
+  let cut = true;
+  const usageCommands: string[] = [];
+  const usage = coreUsageHost({
+    async hostFiles(_method, params) {
+      const argv = params.argv as string[];
+      usageCommands.push(argv.join(" "));
+      if (argv[0] === "find" && cut)
+        return { ...output("", 124), timed_out: true };
+      if (argv[0] === "realpath") return output(`${argv.at(-1)}\n`);
+      return output("", 1);
+    },
+  });
+  expect((await usage.exec(["find", "/example"], 3000)).code).toBe(NOT_WHOLE);
+  const harness = coreHarnessRunner(
+    { hostFiles: async () => ({ ...output("", 124), timed_out: true }) },
+    false,
+  );
+  expect((await harness.exec(["find", "/example"], 3000)).code).toBe(NOT_WHOLE);
+  await hostFoldersFor(usage, "claude", ctx, false, core.clock);
+  cut = false;
+  const usageBefore = finds(usageCommands);
+  await hostFoldersFor(usage, "claude", ctx, false, core.clock);
+  expect(finds(usageCommands)).toBeGreaterThan(usageBefore);
+  // Over SSH: a refused session (255).
+  let refused = true;
+  const sshLines: string[] = [];
+  const overSsh = commandHostShell({
+    windows: false,
+    async run(line) {
+      sshLines.push(line);
+      if (refused) return { code: 255, stdout: "", stderr: "ssh: refused" };
+      return { code: 1, stdout: "" };
+    },
+  });
+  await hostFoldersFor(overSsh, "claude", ctx, false, core.clock);
+  refused = false;
+  const sshBefore = sshLines.length;
+  await hostFoldersFor(overSsh, "claude", ctx, false, core.clock);
+  expect(sshLines.length).toBeGreaterThan(sshBefore);
 });

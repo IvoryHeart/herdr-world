@@ -25,7 +25,7 @@ import {
   type Scheduler,
 } from "../service/clock";
 import { shQuote } from "../utils/process-utils";
-import { rememberHostFact } from "./remembered";
+import { NOT_WHOLE, rememberHostFact } from "./remembered";
 import { dialectProbes, parseStatLines, type StatDialect } from "./stat";
 
 type HostOutput = { code: number; stdout: Buffer; stderr: string };
@@ -233,7 +233,7 @@ export function coreHostShell(core: CoreFiles, windows = false): HostShell {
       reply.timed_out !== true &&
       reply.truncated !== true;
     return {
-      code: whole ? (reply.code as number) : -1,
+      code: whole ? (reply.code as number) : NOT_WHOLE,
       stdout:
         typeof reply.stdout === "string"
           ? Buffer.from(reply.stdout, "base64")

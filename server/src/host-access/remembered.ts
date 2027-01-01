@@ -11,6 +11,11 @@ import { systemClock, type Clock } from "../service/clock";
 
 /** @internal How long a remembered host fact stands before the next read asks again. */
 export const HOST_FACT_MS = 60_000;
+/**
+ * The exit code every herdr-core command port gives a reply that is not
+ * whole: cut at core's output limit or ended by its time on the host.
+ */
+export const NOT_WHOLE = -1;
 /** Facts per owner; past this the oldest is forgotten first. */
 const MAX_FACTS = 256;
 
