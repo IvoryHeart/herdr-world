@@ -182,7 +182,7 @@
   `web/src/world/worldObject.ts` (`taskRun`), `web/src/world/publishedRows.ts`
   (`publishedTaskRun`), `web/src/world/ProjectTasks.tsx` (Run dialog, Run again,
   Ask agent to fix, `TaskRunBadge` on Town desks, Board cards and Desk);
-  `ls --json` gives each pane's `task_run`
+  `ls --json` gives each pane's `task_run`.
   Run again on herdr-core types its line with `typeInShell`
   (`server/src/herdr-core/input-check.ts`), only in the terminal's own idle
   shell. Ask agent to fix leaves its message for the agent's Chat box in
