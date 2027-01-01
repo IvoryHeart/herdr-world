@@ -9,7 +9,8 @@ commands, that a run is going, or whether it passed (#1944).
   scripts and `.vscode/tasks.json` (shell and process tasks, run in their
   `options.cwd`). World adds no task file; a file it cannot read is named,
   not fatal, and a task it cannot run as VS Code would (`options.env`,
-  `options.shell`, `dependsOn`, per-platform overrides) is named, not offered.
+  `options.shell`, `dependsOn`, per-platform overrides, `${workspaceFolder}`
+  in the command of a task run in another folder) is named, not offered.
 - Run a task from a room's menu (Town plaque, Board's room bar), Code's bar or
   search ("run test"). A dialog shows the exact command first; nothing runs
   until Run is pressed.

@@ -198,8 +198,34 @@ function unsupported(entry: Row): string | null {
     if (typeof options.cwd !== "string") return "its options.cwd is not text";
     if (expand(options.cwd) === null)
       return "its options.cwd uses a variable other than ${workspaceFolder}";
+    // World writes ${workspaceFolder} as "." and changes to options.cwd
+    // first, so a workspace-root path in the command would point inside
+    // that folder instead; refuse rather than run another script.
+    if (taskFolder(entry) !== null && usesWorkspaceFolder(entry))
+      return "it uses ${workspaceFolder} in its command with options.cwd set to another folder";
   }
   return null;
+}
+
+/** Whether the task's command or arguments name ${workspaceFolder}. */
+function usesWorkspaceFolder(entry: Row): boolean {
+  const texts = [
+    entry.command,
+    ...(Array.isArray(entry.args) ? entry.args : []).map((arg) =>
+      isRow(arg) ? arg.value : arg,
+    ),
+  ];
+  return texts.some(
+    (text) => typeof text === "string" && text.includes("${workspaceFolder}"),
+  );
+}
+
+/** The task's options.cwd when it is a folder other than the project's, or null. */
+function taskFolder(entry: Row): string | null {
+  const options = isRow(entry.options) ? entry.options : {};
+  const cwd = typeof options.cwd === "string" ? expand(options.cwd) : null;
+  if (!cwd || cwd === "." || cwd === "./") return null;
+  return cwd;
 }
 
 /**
@@ -208,10 +234,8 @@ function unsupported(entry: Row): string | null {
  * fails if that folder is missing.
  */
 function inFolder(entry: Row, command: string): string {
-  const options = isRow(entry.options) ? entry.options : {};
-  const cwd = typeof options.cwd === "string" ? expand(options.cwd) : null;
-  if (!cwd || cwd === "." || cwd === "./") return command;
-  return `cd ${shellWord(cwd)} || exit; ${command}`;
+  const cwd = taskFolder(entry);
+  return cwd === null ? command : `cd ${shellWord(cwd)} || exit; ${command}`;
 }
 
 function vscodeTasks(text: string): Parsed {

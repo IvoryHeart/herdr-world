@@ -26,6 +26,7 @@ World SHALL list a project's tasks from its own `package.json` scripts and `.vsc
 - **WHEN** a `.vscode/tasks.json` task sets `options.env`, `options.shell`, `dependsOn` or a per-platform override
 - **THEN** World does not offer it and names it, with the reason, as a problem of that file
 - **AND** a task with `options.cwd` runs its command in that folder of the project
+- **AND** a task whose command or arguments use `${workspaceFolder}` while its `options.cwd` is another folder is not offered, so a workspace-root path never resolves inside that folder
 
 #### Scenario: Run again after the terminal moved
 

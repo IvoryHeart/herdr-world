@@ -156,6 +156,23 @@ test("a task runs in its options.cwd; one World can't run as VS Code would is re
         { label: "other cwd", command: "x", options: { cwd: "${env:HOME}" } },
         { label: "chained", command: "x", dependsOn: ["build"] },
         { label: "per os", command: "x", linux: { command: "y" } },
+        {
+          label: "root script from app",
+          command: "sh",
+          args: ["${workspaceFolder}/check.sh"],
+          options: { cwd: "${workspaceFolder}/app" },
+        },
+        {
+          label: "root tool from app",
+          command: "${workspaceFolder}/bin/tool",
+          options: { cwd: "app" },
+        },
+        {
+          label: "root script at root",
+          command: "sh",
+          args: [{ value: "${workspaceFolder}/check.sh", quoting: "strong" }],
+          options: { cwd: "${workspaceFolder}" },
+        },
       ],
     }),
     lockfiles: [],
@@ -168,6 +185,11 @@ test("a task runs in its options.cwd; one World can't run as VS Code would is re
       test: true,
     },
     { name: "root", from: ".vscode/tasks.json", command: "npm test" },
+    {
+      name: "root script at root",
+      from: ".vscode/tasks.json",
+      command: "sh ./check.sh",
+    },
   ]);
   expect(list.problems.map((problem) => problem.message)).toEqual([
     "World does not offer “with env”: it sets options.env, which World cannot run as VS Code would.",
@@ -175,5 +197,7 @@ test("a task runs in its options.cwd; one World can't run as VS Code would is re
     "World does not offer “other cwd”: its options.cwd uses a variable other than ${workspaceFolder}, which World cannot run as VS Code would.",
     "World does not offer “chained”: it sets dependsOn, which World cannot run as VS Code would.",
     "World does not offer “per os”: it sets linux, which World cannot run as VS Code would.",
+    "World does not offer “root script from app”: it uses ${workspaceFolder} in its command with options.cwd set to another folder, which World cannot run as VS Code would.",
+    "World does not offer “root tool from app”: it uses ${workspaceFolder} in its command with options.cwd set to another folder, which World cannot run as VS Code would.",
   ]);
 });
