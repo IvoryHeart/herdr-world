@@ -653,7 +653,6 @@
       "web/src/world/memory/memoryClient.ts#setMemoryClientForTests",
       "web/src/world/memory/memoryFixture.ts#UNCERTAIN_MARK",
       "web/src/world/memory/memoryFixture.ts#memoryFixtureTouch",
-      "web/src/world/memory/memoryFixture.ts#setMemoryFixtureForTests",
       "web/src/world/memory/memoryTargets.ts#memoryHostsOf",
       "web/src/world/memory/memoryTargets.ts#worldHasMemory",
       "web/src/world/needsYou.ts#resetNeedsYouForTest",

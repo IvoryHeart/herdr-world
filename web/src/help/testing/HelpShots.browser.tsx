@@ -41,7 +41,7 @@ import {
 } from "../../world/testing/site-shots/siteStage";
 import { setApartmentsClient } from "../../world/apartments/useApartments";
 import { fixtureApartmentsClient } from "../../world/testing/apartmentsFixture";
-import { setMemoryFixtureForTests } from "../../world/memory/memoryFixture";
+import { setMemoryFixtureForTests } from "../../world/memory/memorySwitchFixture";
 import {
   type MemoryLibraryRequest,
   WORLD_MEMORY_EVENT,

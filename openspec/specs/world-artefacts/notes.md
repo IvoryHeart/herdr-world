@@ -35,7 +35,7 @@
 - `web/src/world/memory/MemoryLibraryHost.tsx` (`artefactRoute`: room to read, Open in Files)
 - `web/src/world/memory/memoryTargets.ts` (`memoryHostsOf`: hosts without memory marked `memory: false`; their shelves read by the publisher; `libraryAvailable`)
 - `web/src/world/memory/memoryClient.ts` (`libraryHosts`, `noteHostMade`: which hosts the Library offers)
-- `web/src/world/memory/artefactFixture.ts` (`?memoryFixture` shelf)
+- `web/src/world/memory/artefactFixture.ts` (`?memoryFixture` shelf, loaded only with that switch: `memorySwitchFixture.ts`)
 - `web/src/world/town/TownLibrary.tsx` (sign count)
 - `web/src/world/MadeSummary.tsx`, `madeSummary.css` (Desk and Town summary)
 - `web/src/components/chat/ChatMade.tsx`, `chatMade.css` (Chat summary and cards)

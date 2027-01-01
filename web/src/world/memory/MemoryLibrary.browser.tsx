@@ -13,8 +13,9 @@ import { AgentMemoryLink } from "./AgentMemoryLink";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import { requestLibrary } from "./libraryRequest";
-import { memoryFixtureTouch, setMemoryFixtureForTests } from "./memoryFixture";
-import { MEMORY_FIXTURE_TARGET } from "./memoryFixture";
+import { memoryFixtureTouch } from "./memoryFixture";
+import { setMemoryFixtureForTests } from "./memorySwitchFixture";
+import { MEMORY_FIXTURE_TARGET } from "./memorySwitchFixture";
 import { memoryCatalogState } from "./memoryClient";
 
 /*

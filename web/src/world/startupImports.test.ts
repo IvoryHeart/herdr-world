@@ -16,6 +16,9 @@ const LOADED_ON_FIRST_OPEN = [
   "world/groups/GroupsBody.tsx",
   "world/apartments/ApartmentsDialog.tsx",
   "world/worldCodeSearch.ts",
+  // The `?memoryFixture` testing switch's synthetic host.
+  "world/memory/memoryFixture.ts",
+  "world/memory/artefactFixture.ts",
   "components/AgentHistoryChat.tsx",
   "components/WorktreeLifecycleDialog.tsx",
 ];

@@ -55,7 +55,7 @@ import { FeatureHosts } from "../../features/FeatureHosts";
 import { NeedsYouHost } from "../NeedsYouTab";
 import { WorldViewPicker } from "../WorldViewPicker";
 import { setApartmentsClient } from "../apartments/useApartments";
-import { setMemoryFixtureForTests } from "../memory/memoryFixture";
+import { setMemoryFixtureForTests } from "../memory/memorySwitchFixture";
 import { fixtureApartmentsClient } from "../testing/apartmentsFixture";
 import { checkTownBusTrip } from "./townBusTrip.browser";
 import type { BinState } from "../../../../shared/bin";
