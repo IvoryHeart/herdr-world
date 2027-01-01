@@ -11,7 +11,8 @@ import "../../styles/base.css";
  * Chat's shared-file cards (#1837) as one agent's conversation shows them,
  * from the shares the test's World fixture publishes (`/world`): a
  * captioned picture and PDF from one `share`, a download, an expired
- * picture, a page, a picture that does not decode and one about to expire.
+ * picture, a page, a picture that does not decode, one about to expire and
+ * a Markdown note shown in place (#1983).
  * The fixture serves the copies through World's real route; the page
  * reports what the owner would see at this window's width.
  */
@@ -22,6 +23,7 @@ const ids = {
   page: "share-eeeeeeeeeeeeeeeeeeee",
   broken: "share-ffffffffffffffffffff",
   soon: "share-11111111111111111111",
+  notes: "share-22222222222222222222",
 };
 
 let publish: (shares: WorldShare[]) => void = () => {};
@@ -124,7 +126,29 @@ async function run() {
     viewer: {} as Record<string, unknown>,
     page: {} as Record<string, unknown>,
     expiry: {} as Record<string, unknown>,
+    markdown: {} as Record<string, unknown>,
   };
+  // The Markdown note renders in place, through Files' Markdown preview.
+  const heading = await until(
+    () => $(".chat-share-markdown h1", card(ids.notes)),
+    "the rendered note",
+  );
+  result.markdown = {
+    heading: heading.textContent,
+    bold: $(".chat-share-markdown strong", card(ids.notes))?.textContent,
+    localPicture: !!$(".chat-share-markdown img[src]", card(ids.notes)),
+    download: $<HTMLAnchorElement>(
+      '[aria-label="Download notes.md"]',
+    )?.getAttribute("href"),
+  };
+  $<HTMLButtonElement>('[aria-label="Open notes.md full size"]')!.click();
+  result.markdown.viewerHeading = (
+    await until(
+      () => $(".chat-share-viewer .chat-share-markdown h1"),
+      "the note full size",
+    )
+  ).textContent;
+  await closeViewer();
   // Tap the picture: it opens full size over the conversation.
   $<HTMLButtonElement>(
     `[data-share-ids~="${ids.picture}"] .chat-share-image > button`,
@@ -203,9 +227,25 @@ async function run() {
   result.expiry = {
     viewerOpen: !!viewer,
     viewerSays: viewer?.textContent,
-    viewerActionable: !!(viewer && $("img, iframe, a[download]", viewer)),
-    cardActionable: !!$("img, button, a[download]", card(ids.soon)),
+    viewerKept: !!(viewer && $(".chat-share-viewer-body img", viewer)),
+    viewerActionable: !!(viewer && $("a[download]", viewer)),
+    cardKept: !!$("img", card(ids.soon)),
+    cardActionable: !!$("button:not(:disabled), a[download]", card(ids.soon)),
   };
+  // The note shown before its copy expired stays readable, without Download.
+  await until(
+    () => $('[data-share-state="expired"]', card(ids.notes)),
+    "the note to show the expiry",
+  );
+  result.markdown.keptHeading = $(
+    ".chat-share-markdown h1",
+    card(ids.notes),
+  )?.textContent;
+  result.markdown.keptSays = $(
+    ".chat-share-meta",
+    card(ids.notes),
+  )?.textContent;
+  result.markdown.keptDownload = !!$("a[download]", card(ids.notes));
   await closeViewer();
   await report(result);
 }

@@ -106,7 +106,10 @@ import {
 } from "../../../web/src/world/town/townBuildings";
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
-import type { WorldHostAuthority } from "../../../shared/worldFacts";
+import {
+  taskSummarySessionFingerprint,
+  type WorldHostAuthority,
+} from "../../../shared/worldFacts";
 import { readWorldObject } from "../../../web/src/world/worldObject";
 import {
   hostConnectionSentence,
@@ -172,8 +175,10 @@ import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
 import {
   AGENT_SHARE_LIMIT,
   SHARE_FILES_LIMIT,
+  shareOfSend,
   type WorldShare,
 } from "../../../shared/worldShares";
+import type { ArtefactShelf } from "../../../shared/agentArtefacts";
 import { agentAt, agentShares } from "../../../web/src/world/agentShares";
 import { feature as sharesFeature } from "../features/shares/register";
 import { createSignIns } from "../http/sign-in";
@@ -784,6 +789,7 @@ function service(
                             ? harness.path
                             : harness.id,
                           source: `runtime:${harness.harness}`,
+                          agent: harness.harness,
                         },
                       }
                     : {}),
@@ -6147,7 +6153,10 @@ test("shares: each agent's shares show alike in every browser's Chat and the CLI
       // Each read a millisecond later: every share has its own time.
       clock: { now: () => (moment += 1), monotonic: () => moment },
     }),
-    (() => ({ list: async () => ({ artefacts: [] }) })) as never,
+    (() => ({
+      list: async () => ({ artefacts: [] }),
+      onListed: () => () => {},
+    })) as never,
   ).api);
   const actorOf = (seat: { connection_id: string; terminal_id: string }) => ({
     label: "claude",
@@ -6234,6 +6243,163 @@ test("shares: each agent's shares show alike in every browser's Chat and the CLI
   expect((await ls(quietActor)).map((one) => [one.id, one.state])).toEqual([
     [quietShare.id, "shared"],
   ]);
+  expect(world.writes).toEqual([]);
+  store.close();
+  rmSync(files, { recursive: true, force: true });
+});
+
+// Files your agents send (#1983): the owner's one choice is a World setting,
+// stored once and published to every browser; with it on, an agent's own
+// send World verifies lands as a share, and every browser's Chat (which
+// hides the send's Share to Chat card) and the CLI's `share ls` agree.
+test("shares: Show in Chat is one World setting every view shows, and the send it lands is one share in every browser's Chat and the CLI", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const files = mkdtempSync(join(tmpdir(), "world-sends-"));
+  const late: { api?: ReturnType<typeof sharesFeature.create>["api"] } = {};
+  const world = service(
+    { ...twoMachines, harness: harnessSessionFixtures[0]! },
+    store.port,
+    undefined,
+    undefined,
+    undefined,
+    () => late.api?.published() ?? [],
+  );
+  await world.reply();
+  await store.settled();
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const showsInChat = async () => {
+    for (const replica of replicas) await replica.refresh();
+    return replicas.map(
+      (replica) => replica.get().uiSettings?.ui.chatNativeSends ?? null,
+    );
+  };
+  // Nothing stored: every browser waits for Share to Chat.
+  expect(await showsInChat()).toEqual([null, null]);
+  expect(
+    await world.world.settingCommands.submit({
+      id: "sends-1",
+      entity: { kind: "setting", key: "chatNativeSends" },
+      field: "value",
+      expected: null,
+      value: "chat",
+    }),
+  ).toMatchObject({ state: "stored" });
+  expect(await showsInChat()).toEqual(["chat", "chat"]);
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toContain(
+    "Files your agents send: show in Chat",
+  );
+
+  // The agent seated on this computer's Herdr TUI, as World publishes it.
+  const snapshot = await world.snapshots.snapshot();
+  const tui = snapshot.connections.find((one) => one.connection_id === "tui")!;
+  const pane = tui.snapshot!.panes.find(
+    (one) => (one as { agent_session?: unknown }).agent_session,
+  ) as unknown as {
+    pane_id: string;
+    agent_id: string;
+    agent_session: Parameters<typeof taskSummarySessionFingerprint>[0];
+  };
+  const lease = (runtime: object) => ({
+    generation: tui.generation,
+    isCurrent: () => true,
+    runtime,
+  });
+  const listened = new Set<(shelf: ArtefactShelf) => unknown>();
+  const warnings: string[] = [];
+  let moment = Date.parse("2026-12-20T10:00:00Z");
+  const sharesApi = (late.api = sharesFeature.create(
+    testFeatureKernel({
+      storage: { agents: store.port } as unknown as FeatureKernel["storage"],
+      connections: () =>
+        ({
+          has: (id: string) => id === "tui",
+          list: () => [],
+          readyRuntimeLease: () => lease({ sshHost: () => undefined }),
+        }) as never,
+      core: () => undefined as never,
+      config: { host: "127.0.0.1", port: 8787 } as FeatureKernel["config"],
+      clock: { now: () => (moment += 1), monotonic: () => moment },
+      logger: { warn: (line: string) => warnings.push(line) } as never,
+      // World's own settings file and published snapshot, as in the service.
+      settings: world.settings as unknown as FeatureKernel["settings"],
+      observations: {
+        worldSnapshots: world.snapshots,
+      } as unknown as FeatureKernel["observations"],
+    }),
+    (() => ({
+      list: async () => ({ artefacts: [] }),
+      onListed: (listener: (shelf: ArtefactShelf) => unknown) => {
+        listened.add(listener);
+        return () => listened.delete(listener);
+      },
+    })) as never,
+  ).api);
+  const notes = join(files, "notes.md");
+  writeFileSync(notes, "# Release notes\n");
+  const sent = {
+    id: "artefact-0123456789abcdef",
+    title: "notes.md",
+    kind: "report",
+    where: { type: "file", path: notes },
+    made_at: "2026-12-20T09:59:00.000Z",
+    evidence: "native_send",
+    caption: null,
+    exists: true,
+    made_by: {
+      connection_id: "tui",
+      pane_id: pane.pane_id,
+      agent: "claude",
+      workspace_id: null,
+      session: taskSummarySessionFingerprint(pane.agent_session),
+    },
+    gone_maker: null,
+    gone_room: null,
+  } as const;
+  // The Library read World makes for Chat, twice: the send lands once.
+  const read = {
+    connection_id: "tui",
+    connection_generation: tui.generation,
+    artefacts: [sent],
+  } as unknown as ArtefactShelf;
+  for (let i = 0; i < 2; i++)
+    await Promise.all([...listened].map((listener) => listener(read)));
+  for (const replica of replicas) await replica.refresh();
+  const chats = replicas.map((replica) => {
+    const state = replica.get();
+    const shares = agentShares(state.shares, pane.agent_id);
+    return {
+      shares: shares.map((share) => `${share.name} ${share.kind} ${share.by}`),
+      // The send's Share to Chat card gives way to this share.
+      landed: shareOfSend(shares, { id: sent.id, made_at: sent.made_at })?.id,
+    };
+  });
+  expect(warnings).toEqual([]);
+  expect(chats[0]!.shares).toEqual(["notes.md markdown agent"]);
+  expect(chats[0]!.landed).toEqual(expect.any(String));
+  expect(chats[1]).toEqual(chats[0]);
+  const listed = (
+    (await sharesCli[0]!.handlers["share ls"]!({
+      params: {},
+      actor: {
+        label: "claude",
+        verified: true,
+        connection_id: "tui",
+        connection_generation: tui.generation,
+        terminal_id: (
+          tui.snapshot!.panes.find(
+            (one) => one.pane_id === pane.pane_id,
+          ) as unknown as { terminal_id: string }
+        ).terminal_id,
+      },
+      get: (() => sharesApi) as never,
+      recheck: () => {},
+    })) as { shares: { id: string; name: string; kind: string }[] }
+  ).shares;
+  expect(listed.map((one) => one.id)).toEqual([chats[0]!.landed!]);
   expect(world.writes).toEqual([]);
   store.close();
   rmSync(files, { recursive: true, force: true });

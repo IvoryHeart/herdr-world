@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { harnessName } from "../../../../shared/harnessLabels";
 import { bridge } from "../../api";
 import type { ShelvedArtefact } from "../../../../shared/agentArtefacts";
+import { shareOfSend, type WorldShare } from "../../../../shared/worldShares";
 import {
   artefactShelfState,
   requestArtefactShelf,
@@ -177,12 +178,20 @@ function NativeSendCard({
 
 /**
  * The one thing Chat still places among its messages: a file a harness sent
- * itself, at the time it sent it, since its Share to Chat lives there (#1837).
+ * itself, at the time it sent it, since its Share to Chat lives there (#1837),
+ * until it is a share.
  * Everything else it made is only in the Made line and the Library (#1847).
  */
-export function chatSentCards({ artefacts, generation }: ChatMade) {
+export function chatSentCards(
+  { artefacts, generation }: ChatMade,
+  shares: readonly WorldShare[],
+) {
   return artefacts.flatMap((artefact) =>
-    artefact.made_at && artefact.evidence === "native_send"
+    artefact.made_at &&
+    artefact.evidence === "native_send" &&
+    // A send World landed in Chat, or the owner shared, shows as that
+    // share instead, in every browser (#1983).
+    !shareOfSend(shares, artefact)
       ? [
           {
             key: `made:${artefact.id}`,
