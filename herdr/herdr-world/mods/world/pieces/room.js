@@ -5,7 +5,8 @@
 import { v_flex } from "gpui-base";
 import { LS, town } from "../facts.js";
 import { frameOf, framed, quiet } from "../kit.js";
-import { Office, seated } from "../office.js";
+import { Office, seated, withMover } from "../office.js";
+import { dragging } from "../play/move.js";
 
 export class RoomPiece extends Office {
   constructor({ room } = {}) {
@@ -42,19 +43,21 @@ export class RoomPiece extends Office {
 
   render() {
     this.looking();
-    const page = v_flex().size_full().bg("#4a7d3b");
-    return framed(page, { needs: [LS], feeds: [LS] }, () => {
-      const found = this.found();
-      return v_flex()
-        .id(`room-piece-${this.roomKey}`)
-        .size_full()
-        .overflow_y_scrollbar()
-        .p(14)
-        .child(
-          found
-            ? this.room(found.seat, found.host.live)
-            : quiet("World has no such room now."),
-        );
-    });
+    const page = dragging(v_flex().size_full().bg("#4a7d3b"));
+    return withMover(
+      framed(page, { needs: [LS], feeds: [LS] }, () => {
+        const found = this.found();
+        return v_flex()
+          .id(`room-piece-${this.roomKey}`)
+          .size_full()
+          .overflow_y_scrollbar()
+          .p(14)
+          .child(
+            found
+              ? this.room(found.seat, found.host.live)
+              : quiet("World has no such room now."),
+          );
+      }),
+    );
   }
 }

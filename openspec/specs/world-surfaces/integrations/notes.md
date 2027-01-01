@@ -8,10 +8,11 @@
 - Hosts management and each source's settings remain the routes for actual changes.
 - Desktop and phone use the same settings screen.
 - The Herdr app view ([how to add it](../../../../herdr/README.md)): one window,
-  Town · Board · Desk · Spaces (Herdr's own layout; palette "World: back to World"
+  Town · Board · Desk · Spaces (Herdr's own layout; palette "Layout: World"
   returns), buildings open in place, card, Needs you drawer, keys and a dock of live
   terminals; every place is a piece a Herdr block can hold alone. Read-only towards
-  agents, it reads World's command line only, here or on a connected machine.
+  agents but for moving a desk (drag, or `M`), it reads World's command line only,
+  here or on a connected machine. Start World acts on the World the window reads.
 - `herdr-world integration install|uninstall|status herdr-app` manages it; `export`
   prints an installer for a computer without World.
 - TUI/core runtime rows retain their own connection and generation; harness skills are local.
@@ -27,7 +28,7 @@
 - `web/src/components/IntegrationsSettings.tsx`
 - `server/src/cli/integration.ts`
 - `server/src/cli/integration-herdr-app.ts` (install, status, sync, export; `herdr-app-files.gen.ts` embeds the files)
-- `herdr/herdr-world/` (the layout and its one mod, `mods/world/`: `world.js` finds and asks World, `feeds.js` and `facts.js` hold its last answers, a file per building; `pieces/` names every piece and draws the card and Needs you, `play/` holds the selection, keys, actions and opening in place, `views/` Board and Desk); `herdr/herdr-world/mods/world/pieces/room.js`, `pieces/agent.js`, `pieces/seats.js` (a room and an agent standing alone; the Office's desks as nested agent pieces), `play/scrolls.js` (floor scroll handles kept in module memory)
+- `herdr/herdr-world/` (the layout and its one mod, `mods/world/`: `world.js` finds and asks World, `feeds.js` and `facts.js` hold its last answers, a file per building; `pieces/` names every piece and draws the card and Needs you, `play/` holds the selection, keys, actions and opening in place, `views/` Board and Desk); `herdr/herdr-world/mods/world/pieces/room.js`, `pieces/agent.js`, `pieces/seats.js` (a room and an agent standing alone; the Office's desks as nested agent pieces), `play/scrolls.js` (floor scroll handles kept in module memory), `play/move.js` (drag, room list and last-desk question for World's move command)
 - `shared/townKeys.ts`, `shared/townCard.ts`, `shared/townNext.ts`, `shared/makeRoom.ts` (the keys, card actions, step through who needs you and room shift the app's Town shares with World's Town; built into `mods/world/play/rules/`)
 - `scripts/herdr-app/` (`bun run herdr-app:build`: pictures from Town's painters, and the file list)
 
@@ -53,7 +54,8 @@
   release changed it.
 - A terminal's address is unique on one core: match by core ID, never by name.
 - The app view keeps its selection in mod memory, never Herdr's shared state; after a
-  restart it reads the view on show from `layout()`. Moving a desk waits for #1993.
+  restart it reads the view on show from `layout()`. A move is `agent move --expected-room`
+  (`ls` `contract_version` ≥ 1) with the addresses pinned at its start; stale, it sends nothing.
 - CLI integration commands configure harness skills; they are not a second registry owner.
 
 ## Usage reference

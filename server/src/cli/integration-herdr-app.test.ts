@@ -268,6 +268,7 @@ test.each(INSTALLERS)(
     edit(at, (layout) => {
       layout.children[0].content.props.world = 'desk "\\ & $HOME';
       layout.children[0].content.props.program = "/opt/world";
+      layout.children[0].content.props.start = "/opt/world serve &";
       layout.children[1].children[0].active = "board";
     });
     const used = readFileSync(at, "utf8");
@@ -285,6 +286,7 @@ test.each(INSTALLERS)(
       piece: "strip",
       world: 'desk "\\ & $HOME',
       program: "/opt/world",
+      start: "/opt/world serve &",
     });
     expect(next.children[1].children[0].active).toBe("town");
     expect(files(one.root)).toEqual(
