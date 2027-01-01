@@ -9,7 +9,12 @@ import { open, readdir, readlink, stat } from "node:fs/promises";
 import { systemScheduler, type Scheduler } from "../service/clock";
 import { posix } from "node:path";
 import type { HostShell } from "../host-access/host";
-import { hostReach } from "../host-access/host";
+import {
+  HostUnavailableError,
+  hostReach,
+  onlyMissing,
+} from "../host-access/host";
+import { NOT_WHOLE } from "../host-access/remembered";
 import { statArgv } from "../host-access/stat";
 import {
   folderPaths,
@@ -144,9 +149,29 @@ export const localProcessFiles = boundedProcessFiles(
   systemScheduler,
 );
 
+/** Hosts (one shell per connection generation) found to have no `/proc`. */
+const withoutProc = new WeakSet<HostShell>();
+
 export function processFileEvidence(shell: HostShell, files?: ProcessFiles) {
-  const exec = async (argv: string[]) =>
-    shell.exec(argv, PROCESS_FILE_TIMEOUT_MS);
+  // A command refused over SSH (255) or ended before it finished on the
+  // host (-1) says nothing about the process: the host could not be read,
+  // and the caller says so (as for a command that could not run at all).
+  const exec = async (argv: string[]) => {
+    let reply: Awaited<ReturnType<HostShell["exec"]>>;
+    try {
+      reply = await shell.exec(argv, PROCESS_FILE_TIMEOUT_MS);
+    } catch (error) {
+      // An SSH command that could not run: the host, not the process.
+      if (error instanceof HostUnavailableError || !(error instanceof Error))
+        throw error;
+      throw new HostUnavailableError(error.message);
+    }
+    if (reply.code === NOT_WHOLE)
+      throw new HostUnavailableError("This host's command did not finish");
+    if (reply.code === 255 && shell.route === "command")
+      throw new HostUnavailableError("This host could not be reached");
+    return reply;
+  };
   const head = async (file: string, limit: number) => {
     if (files) return (await files.read(file, limit)) ?? "";
     if (shell.readText) {
@@ -156,13 +181,26 @@ export function processFileEvidence(shell: HostShell, files?: ProcessFiles) {
     const reply = await exec(["head", "-c", String(limit), "--", file]);
     return reply.code === 0 ? reply.stdout.toString("utf8") : "";
   };
-  const procStat = async (pid: number) => {
-    if (files) return files.read(`/proc/${pid}/stat`, 4096);
+  // `missing`: the host's `cat` answered that the file does not exist.
+  const procStat = async (
+    pid: number,
+  ): Promise<{ text: string | null; missing: boolean }> => {
+    if (files)
+      return {
+        text: await files.read(`/proc/${pid}/stat`, 4096),
+        missing: false,
+      };
+    // A host whose `cat` said the file is missing and whose `ps` then
+    // answered has no `/proc`: asking it again on every poll only queues a
+    // command that fails. Any other failing `cat` says nothing about `/proc`.
+    if (withoutProc.has(shell)) return { text: null, missing: false };
     const linux = await exec(["cat", "--", `/proc/${pid}/stat`]);
-    return linux.code === 0 ? linux.stdout.toString("utf8") : null;
+    return linux.code === 0
+      ? { text: linux.stdout.toString("utf8"), missing: false }
+      : { text: null, missing: linux.code === 1 && onlyMissing(linux.stderr) };
   };
   const start = async (pid: number) => {
-    const text = await procStat(pid);
+    const { text, missing } = await procStat(pid);
     if (text !== null)
       return text.slice(text.lastIndexOf(")") + 2).split(" ")[19] ?? "";
     // Without /proc this computer is not Linux: no program would find more.
@@ -176,7 +214,9 @@ export function processFileEvidence(shell: HostShell, files?: ProcessFiles) {
       "-p",
       String(pid),
     ]);
-    return mac.code === 0 ? mac.stdout.toString("utf8").trim() : "";
+    if (mac.code !== 0) return "";
+    if (missing) withoutProc.add(shell);
+    return mac.stdout.toString("utf8").trim();
   };
   const listDescriptors = async (pid: number) => {
     if (files) return files.descriptors(pid);
