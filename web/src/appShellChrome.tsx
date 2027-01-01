@@ -310,6 +310,7 @@ export function useAppShellChrome(ctx: AppShellChromeScope) {
   return {
     ...ctx,
     inspectorSlot,
+    inspectorViewerPane: inspectorState?.open ? viewerPane : null,
     desktopSidebarHidden,
     zenActive,
     sidebarShown,

@@ -117,19 +117,22 @@ export function spacesViewerPaneId(
 }
 
 /**
- * The viewer Spaces docks: the open one on its connection that a file was
- * last opened in (panes are most recently used first), whichever room or
- * pane it belongs to, so a file opened from the Inspector for another room
- * still shows beside the terminal.
+ * The viewer Spaces docks (#1988): the first of `places` with an open viewer.
+ * Spaces passes the room the open Inspector shows first, so its Files tree,
+ * quick open and Changes land beside it even when it shows another room than
+ * the focused one, then the focused room's active pane.
  */
 export function spacesFileViewerPane(
   state: FileViewerState,
-  connectionId: string,
+  places: readonly (FileViewerPaneRef | null | undefined)[],
 ): FileViewerPane | undefined {
-  return state.panes.find(
-    (pane) =>
-      pane.connectionId === connectionId && state.open.includes(pane.key),
-  );
+  for (const place of places) {
+    if (!place) continue;
+    const key = fileViewerPaneKey(place);
+    if (state.open.includes(key))
+      return state.panes.find((pane) => pane.key === key);
+  }
+  return undefined;
 }
 
 /**

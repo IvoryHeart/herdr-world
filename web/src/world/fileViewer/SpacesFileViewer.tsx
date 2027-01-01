@@ -6,6 +6,7 @@ import { readWorldObject } from "../worldObject";
 import { FileViewerPaneView, useFileViewerPruning } from "./FileViewerWindows";
 import { fileViewerTitle } from "./fileViewerRead";
 import {
+  type FileViewerPaneRef,
   spacesFileViewerPane,
   useFileViewerState,
   useFileViewerStore,
@@ -16,15 +17,17 @@ import "./fileViewer.css";
  * Spaces' file viewer (#1988): the same viewer, tabs and store as Town's
  * window, docked beside the Spaces room's terminal and Inspector on desktop
  * and a full screen with Back on a phone. Spaces has no World windows, so it
- * docks the open viewer a file was last opened in on this connection: the
- * Inspector's Files tree (whichever room it shows), quick open, Changes, Chat
- * and terminal links all land in the panel beside the terminal.
+ * docks the viewer of the room the open Inspector shows, where its Files tree,
+ * quick open and Changes land, or else the focused room's active pane's,
+ * where terminal and Chat links land.
  */
 export default function SpacesFileViewer({
   connectionId,
+  places,
   mobile,
 }: {
   connectionId: string;
+  places: readonly (FileViewerPaneRef | null | undefined)[];
   mobile: boolean;
 }) {
   const store = useFileViewerStore();
@@ -37,7 +40,7 @@ export default function SpacesFileViewer({
   );
   useFileViewerPruning(world);
   const spaces = world.spaces;
-  const pane = spacesFileViewerPane(state, connectionId);
+  const pane = spacesFileViewerPane(state, places);
   const key = pane?.key;
   const close = useCallback(() => {
     if (key) store.closeWindow(key);

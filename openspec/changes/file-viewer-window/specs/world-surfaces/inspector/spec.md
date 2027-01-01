@@ -12,8 +12,8 @@ or Files tree shown. The viewer SHALL use the same preview as Files.
 - **WHEN** a file opens in Spaces from the Inspector's Files tree, quick open, Changes, a link in a
   preview, a Chat link or a terminal link
 - **THEN** the file opens in the viewer of the room's active pane (or the room's own viewer when
-  the Inspector shows another room), and that viewer is docked beside the terminal and Inspector,
-  whichever room the Inspector shows; the Inspector keeps its Files tree, so reading never requires
+  the Inspector shows another room), and that viewer is docked beside the terminal and Inspector
+  (while the Inspector is open, the viewer of the room it shows); the Inspector keeps its Files tree, so reading never requires
   leaving Chat
 
 #### Scenario: Placement

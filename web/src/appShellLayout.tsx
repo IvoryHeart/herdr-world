@@ -37,7 +37,9 @@ import { TabBar } from "./components/TabBar";
 import { WindowArrangementMenu } from "./components/WindowArrangementMenu";
 import { lazyWithReload } from "./lazyWithReload";
 import {
+  type FileViewerPaneRef,
   spacesFileViewerPane,
+  spacesViewerPaneId,
   useFileViewerState,
   useFileViewerStore,
 } from "./world/fileViewer/fileViewerState";
@@ -76,14 +78,18 @@ const SpacesFileViewer = lazyWithReload(
   () => import("./world/fileViewer/SpacesFileViewer"),
 );
 
-/** Spaces' file viewer (#1988), loaded only once a viewer is open. */
+/**
+ * Spaces' file viewer (#1988), loaded only once one it docks is open: the
+ * open Inspector's room's, then the focused room's active pane's.
+ */
 function SpacesFileViewerSlot(props: {
   connectionId: string;
+  places: readonly (FileViewerPaneRef | null | undefined)[];
   mobile: boolean;
 }) {
   const store = useFileViewerStore();
   const state = useFileViewerState(store);
-  if (!spacesFileViewerPane(state, props.connectionId)) return null;
+  if (!spacesFileViewerPane(state, props.places)) return null;
   return (
     <Suspense fallback={null}>
       <SpacesFileViewer {...props} />
@@ -225,6 +231,8 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
     selectWorkspaceSurfaceInspectorView,
     assistantEntry,
     topbar,
+    activePaneId,
+    inspectorViewerPane,
   } = ctx;
   return (
     <div
@@ -797,6 +805,20 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
             {!hasWorkspaceSurface && s.activeConnectionId ? (
               <SpacesFileViewerSlot
                 connectionId={s.activeConnectionId}
+                places={[
+                  inspectorViewerPane,
+                  focusedWorkspace
+                    ? {
+                        connectionId: s.activeConnectionId,
+                        workspaceId: focusedWorkspace.workspace_id,
+                        paneId: spacesViewerPaneId(
+                          s.panes,
+                          activePaneId,
+                          focusedWorkspace.workspace_id,
+                        ),
+                      }
+                    : undefined,
+                ]}
                 mobile={mobile}
               />
             ) : null}

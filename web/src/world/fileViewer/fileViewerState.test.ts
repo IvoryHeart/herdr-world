@@ -105,29 +105,28 @@ describe("file viewer state", () => {
     expect(spacesViewerPaneId(panes, undefined, "w1")).toBeUndefined();
   });
 
-  test("Spaces docks the viewer a file was last opened in on its connection", () => {
-    expect(spacesFileViewerPane(EMPTY_FILE_VIEWER, "local")).toBeUndefined();
-    // The Inspector shows another room than the focused one: its open still
-    // lands in the docked viewer.
+  test("Spaces docks the Inspector's room viewer, then the focused room's", () => {
+    const inspector = { connectionId: "local", workspaceId: "w2" };
+    const other = fileViewerPaneKey(inspector);
+    expect(
+      spacesFileViewerPane(EMPTY_FILE_VIEWER, [inspector, pane]),
+    ).toBeUndefined();
+    // The focused room's viewer shows while the Inspector's room has none.
     let state = open();
-    state = openFileInViewer(state, {
-      connectionId: "local",
-      workspaceId: "w2",
-      path: "/other/b.md",
-    });
-    const other = fileViewerPaneKey({
-      connectionId: "local",
-      workspaceId: "w2",
-    });
-    expect(spacesFileViewerPane(state, "local")?.key).toBe(other);
+    expect(spacesFileViewerPane(state, [inspector, pane])?.key).toBe(key);
+    // The Inspector shows another room: its opens land in the docked viewer,
+    // even after a file opens in the focused room's.
+    state = openFileInViewer(state, { ...inspector, path: "/other/b.md" });
     state = open(state, "/repo/c.md");
-    expect(spacesFileViewerPane(state, "local")?.key).toBe(key);
-    // Closing it shows the other open viewer; another connection shows none.
-    state = closeViewerWindow(state, key);
-    expect(spacesFileViewerPane(state, "local")?.key).toBe(other);
-    expect(spacesFileViewerPane(state, "remote")).toBeUndefined();
+    expect(spacesFileViewerPane(state, [inspector, pane])?.key).toBe(other);
+    // Without an Inspector, or once its viewer closes, the focused room's.
+    expect(spacesFileViewerPane(state, [undefined, pane])?.key).toBe(key);
     state = closeViewerWindow(state, other);
-    expect(spacesFileViewerPane(state, "local")).toBeUndefined();
+    expect(spacesFileViewerPane(state, [inspector, pane])?.key).toBe(key);
+    // Another room's open viewer never shows for the focused room.
+    state = closeViewerWindow(state, key);
+    state = openFileInViewer(state, { ...inspector, path: "/other/b.md" });
+    expect(spacesFileViewerPane(state, [undefined, pane])).toBeUndefined();
   });
 
   test("refuses a request without a path, connection or room", () => {
