@@ -7,7 +7,7 @@ Navigation guidance only; OpenSpec ignores this file.
 **Surfaces:**
 
 - View picker and `/code` on desktop and phone.
-- Code's bar: project picker, host and folder, IDE, New tab, Stop, Servers, rail toggle.
+- Code's bar: project picker, host and folder, IDE, New tab, Stop, Servers, Tasks, rail toggle.
 - Settings → Integrations lists the IDE rows and Running IDE servers.
 - Connection removal lists that connection's IDE servers; removing stops none.
 - TUI and herdr-core projects share the same view and rail components.
@@ -61,6 +61,7 @@ Navigation guidance only; OpenSpec ignores this file.
   (`desktop`), `codeFailures.tsx` (`InsecurePage` children),
   `IdeIntegrationsSettings.tsx`; `shared/sshDestination.ts` (alias rule shared
   with `server/src/terminal/ssh-command.ts`).
+- `web/src/world/ProjectTasks.tsx` (Tasks: the project's first room that can start terminals)
 
 **Tests:**
 

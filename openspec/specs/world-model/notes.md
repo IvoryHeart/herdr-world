@@ -169,6 +169,24 @@
   `needsYouOn` in `shared/needsYou.ts`) and a building's `unreachable_rooms`;
   fixtures state it with `publishedFinished` in
   `web/src/world/testing/needsYouFixture.ts`
+- `shared/worldTaskRuns.ts` (one task run per terminal: Herdr metadata tokens
+  `world_task*` or herdr-core labels `herdr-world.task-*`, read by
+  `taskRunOf`; `server/src/herdr-core/topology.ts` carries core labels into pane
+  tokens) published as `task_run` in `shared/worldFacts.ts`; a failed run is a
+  finished entry with `task: true` in `shared/worldFinished.ts` (no review mark;
+  stale host leaves). Tasks come from `shared/projectTasks.ts`
+  (`package.json`, `.vscode/tasks.json`), read on the room's host by
+  `server/src/world/project-tasks.ts` (also the report wrapper and the fix
+  prompt) and started by `server/src/rpc/world-tasks.ts` (`world.task.list|run|fix`,
+  bound to the room's connection and generation). Browser side
+  `web/src/world/worldObject.ts` (`taskRun`), `web/src/world/publishedRows.ts`
+  (`publishedTaskRun`), `web/src/world/ProjectTasks.tsx` (Run dialog, Run again,
+  Ask agent to fix, `TaskRunBadge` on Town desks, Board cards and Desk);
+  `ls --json` gives each pane's `task_run`.
+  Run again on herdr-core types its line with `typeInShell`
+  (`server/src/herdr-core/input-check.ts`), only in the terminal's own idle
+  shell. Ask agent to fix leaves its message for the agent's Chat box in
+  `web/src/components/chat/chatHandoff.ts`.
 - `shared/worldPins.ts` (one pin per tab and room, as card keys: World's own in
   Board `layout.desk_pins` for Herdr TUI tabs and every room, a core tab's from its
   shared `herdr.pinned` label; parsed and bounded), `server/src/service/world-pins.ts`

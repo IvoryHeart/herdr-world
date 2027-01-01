@@ -1,5 +1,6 @@
 export { worldObjectWithWatches } from "./worldWatches";
 import { deskColumnIndex } from "./deskPublished";
+import type { WorldTaskRun } from "../../../shared/worldTaskRuns";
 import { compareWorldOrder } from "../../../shared/hostGrouping";
 import { roomInputCache } from "./worldRoomCache";
 import { boundedLabel } from "./worldText";
@@ -174,6 +175,8 @@ export type WorldLeafObject = WorldObjectBase & {
   stateLabels: Partial<Record<WorldAgentStatus, string>>;
   watched?: boolean;
   lastActivityAt?: number;
+  /** Its project task run, as World published it (shared/worldTaskRuns.ts). */
+  taskRun?: WorldTaskRun;
   spaceLabel: string;
   /**
    * A live herdr-core terminal World watches in its Inspector's Terminal tab
@@ -679,6 +682,7 @@ function* constructHost(
         ...(facts.last_activity_at
           ? { lastActivityAt: facts.last_activity_at }
           : {}),
+        ...(facts.task_run ? { taskRun: facts.task_run } : {}),
       };
       children.push(child);
       yield 1;

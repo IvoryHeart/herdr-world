@@ -36,6 +36,7 @@ import { leafPinnedBy } from "./deskPins";
 import { setDeskPinned, useDeskPins } from "./useDeskPins";
 import { putInBin, WorldBin } from "./bin/WorldBin";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
+import { ProjectTasksHost } from "./ProjectTasks";
 import { CoreWorktreesHost } from "./CoreWorktrees";
 import { useLegacyTownMaster } from "./town/legacyTownMaster";
 import { BoardHub } from "./board/BoardHub";
@@ -478,6 +479,10 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       <CoreKillConfirmHost />
       <CoreWorktreesHost />
       {active ? <FileViewerWindows spaces={aggregateWorld.spaces} /> : null}
+      <ProjectTasksHost
+        world={presentedWorld}
+        openChat={(id) => stableOpenInspectorView(id, "history")}
+      />
       <WorldBin
         always={view === "town" || view === "board"}
         bus={view === "town"}

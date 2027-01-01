@@ -13,6 +13,7 @@
 
 - `web/src/world/board/`
 - `web/src/world/board/boardAttention.ts`
+- Project tasks: the room bar's Run task… (`useBoardHerdrActions.tsx`) and a card's run badge (`BoardLenses.tsx`, `TaskRunBadge` from `web/src/world/ProjectTasks.tsx`); a failed task run in finished has no Mark reviewed
 - Names: `web/src/world/board/boardRoom.ts` (tab titles), `web/src/world/board/useBoardHerdrActions.tsx`, `web/src/world/board/BoardHub.tsx`, `web/src/world/board/useBoardPaneMoves.tsx`, `web/src/world/board/workLensModel.ts` show World's published `name` (`shared/worldNames.ts`)
 - `web/src/world/BoardView.tsx`
 - `web/src/world/BoardView.browser.tsx`, `web/src/world/testing/BoardView.ts`, `web/src/world/testing/boardJourneys.ts`, `web/src/world/testing/boardJourneys.test.ts` (individual native scenarios in ten bounded file registrations; exact scenario ownership and completion at every original full viewport/motion setting)

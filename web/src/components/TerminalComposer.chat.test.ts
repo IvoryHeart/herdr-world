@@ -190,6 +190,24 @@ if (process.env.CHAT_COMPOSER_DOM_TEST !== "1") {
       expect(document.activeElement === otherInput).toBe(true);
       expect(host.querySelector("textarea")).toBe(textarea);
       expect(textarea.value).toBe("kept draft");
+      // What World hands to this agent's Chat goes in this box, after what
+      // is typed, and into no other draft; nothing is sent.
+      const { handToChat } = await import("./chat/chatHandoff");
+      const target = {
+        connectionId: "alpha",
+        generation: 7,
+        paneId: "pane-a",
+        terminalId: "terminal-a",
+      };
+      await act(async () => handToChat(target, "fix the build"));
+      expect(textarea.value).toBe("kept draft\n\nfix the build");
+      expect(drafts.readTerminalComposerDraft(terminalKey)).toBe(
+        "terminal draft",
+      );
+      expect(sent).toEqual([]);
+      await act(async () =>
+        drafts.writeTerminalComposerDraft(chatKey, "kept draft"),
+      );
       await act(async () => otherInput.focus());
       fingerprint = "session-b";
       await render();

@@ -46,10 +46,13 @@ import { useLeafPinned } from "./useDeskPins";
 import { useGreetingAnchor } from "./townMasterGreeting";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
 import { useFoldingSearch, usePhoneViewport } from "./useFoldingSearch";
-import { ListFilter } from "lucide-react";
+import { DeskControls, type DeskMode } from "./DeskControls";
 export { otherHostSummaries } from "./deskOtherHostsModel";
 import "./DeskView.css";
 import { MadeSummary, artefactsMade, useAgentArtefacts } from "./MadeSummary";
+import { DeskTaskRuns } from "./ProjectTasks";
+import { useWorldFinished } from "./useWorldFinished";
+import { partitionTaskRuns } from "./deskTaskRuns";
 
 import {
   partitionDesk as partitionSharedDesk,
@@ -59,12 +62,6 @@ import {
 export const partitionDesk = partitionSharedDesk;
 type Item = DeskItem<WorldLeafObject, TurnReceipt>;
 
-export type DeskMode = "now" | "agents" | "reviewed";
-const DESK_MODES: { mode: DeskMode; label: string }[] = [
-  { mode: "now", label: "Now" },
-  { mode: "agents", label: "Agents" },
-  { mode: "reviewed", label: "Reviewed" },
-];
 const PREVIEW_DELAY_MS = 150;
 
 export { agentFolder, matchesQuery } from "./deskAgentLabels";
@@ -153,6 +150,7 @@ export function DeskBoard({
   const asks = useWorldAsks();
   const asking = useAsksForWorld(asks, world);
   const agents = useMemo(() => deskAgents(world, asking), [world, asking]);
+  const finished = useWorldFinished();
   const {
     stops,
     stopIds,
@@ -228,6 +226,15 @@ export function DeskBoard({
   }
   const { needs, review, working, quiet } = lanes;
   const pendingReview = review.filter((item) => !item.handled);
+  // Task runs: a failed one is finished work to look at, a running one is
+  // in flight (openspec project-tasks); never Needs you.
+  const taskRuns = partitionTaskRuns(
+    world,
+    finished,
+    (leaf) =>
+      !matchesQuery(leaf, null, query) ||
+      agents.some((agent) => agent.id === leaf.id),
+  );
   const matches = (item: Item) =>
     matchesQuery(item.leaf, item.receipt, query, item.question);
   const shownNeeds = needs.filter(matches);
@@ -821,56 +828,14 @@ export function DeskBoard({
               : undefined
           }
         />
-        <div className="desk-controls">
-          <div className="desk-modes" role="tablist" aria-label="Desk views">
-            {DESK_MODES.map((candidate) => (
-              <button
-                key={candidate.mode}
-                type="button"
-                role="tab"
-                aria-selected={mode === candidate.mode}
-                className={mode === candidate.mode ? "is-active" : ""}
-                onClick={() => setMode(candidate.mode)}
-              >
-                {candidate.label}
-                <span className="desk-mode-count">
-                  {modeCount[candidate.mode]}
-                </span>
-              </button>
-            ))}
-          </div>
-          {search.folded ? (
-            <button
-              ref={search.toggleRef}
-              type="button"
-              className="desk-search-toggle"
-              aria-label="Filter Desk"
-              title="Filter Desk"
-              onClick={search.expand}
-            >
-              <ListFilter size={16} aria-hidden="true" />
-            </button>
-          ) : (
-            <label className="desk-search" {...search.boxProps}>
-              <span className="desk-search-label">Filter</span>
-              <input
-                ref={search.inputRef}
-                type="search"
-                value={query}
-                placeholder="Agent, workspace, tab, folder or request"
-                aria-label="Filter Desk"
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    setQuery("");
-                    search.fold();
-                    event.currentTarget.blur();
-                  }
-                }}
-              />
-            </label>
-          )}
-        </div>
+        <DeskControls
+          mode={mode}
+          onMode={setMode}
+          counts={modeCount}
+          query={query}
+          onQuery={setQuery}
+          search={search}
+        />
       </header>
       {error || stateError ? (
         <p className="desk-error" role="alert">
@@ -908,12 +873,18 @@ export function DeskBoard({
               <ol>{shownReview.map(card)}</ol>
             ) : query && pendingReview.length ? (
               noMatch
-            ) : (
+            ) : taskRuns.review.length ? null : (
               <p className="desk-empty">
                 Nothing to review. Finished turns land here with the request,
                 the agent&rsquo;s report and the files it edited.
               </p>
             )}
+            <DeskTaskRuns
+              leaves={taskRuns.review}
+              label="Failed task runs"
+              onOpen={onOpen}
+              onError={setError}
+            />
           </section>
           <section className="desk-lane is-working" aria-label="In flight">
             <h2>
@@ -923,9 +894,15 @@ export function DeskBoard({
               <ol>{shownWorking.map(card)}</ol>
             ) : query && working.length ? (
               noMatch
-            ) : (
+            ) : taskRuns.working.length ? null : (
               <p className="desk-empty">No agent is working right now.</p>
             )}
+            <DeskTaskRuns
+              leaves={taskRuns.working}
+              label="Running task runs"
+              onOpen={onOpen}
+              onError={setError}
+            />
             {shownQuiet.length ? (
               <details className="desk-quiet">
                 <summary>
@@ -935,6 +912,20 @@ export function DeskBoard({
                 <ul className="desk-rows">
                   {shownQuiet.map((leaf) => row(leaf, true))}
                 </ul>
+              </details>
+            ) : null}
+            {taskRuns.ended.length ? (
+              <details className="desk-quiet">
+                <summary>
+                  {taskRuns.ended.length} ended task run
+                  {taskRuns.ended.length === 1 ? "" : "s"}
+                </summary>
+                <DeskTaskRuns
+                  leaves={taskRuns.ended}
+                  label="Ended task runs"
+                  onOpen={onOpen}
+                  onError={setError}
+                />
               </details>
             ) : null}
           </section>

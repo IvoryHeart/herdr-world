@@ -66,6 +66,27 @@ describe("the command box finds what the views' search finds", () => {
     expect(worldFindGroup(world, "no-such-place-anywhere", none)).toBeNull();
   });
 
+  test('"run test" offers to run a task in each room that can start terminals', () => {
+    const rows = worldFindGroup(world, "run test", none)!.actions.filter(
+      (action) => action.key.startsWith("world-task-"),
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThanOrEqual(WORLD_COMMAND_FINDS);
+    expect(rows[0]!.title).toStartWith("Run a task in ");
+    const room = rows[0]!.title.slice("Run a task in ".length);
+    const narrowed = worldFindGroup(world, `run test ${room}`, none)!.actions;
+    expect(
+      narrowed
+        .filter((action) => action.key.startsWith("world-task-"))
+        .every((action) => action.title.includes(room)),
+    ).toBe(true);
+    expect(
+      worldFindGroup(world, "harbor", none)!.actions.some((action) =>
+        action.key.startsWith("world-task-"),
+      ),
+    ).toBe(false);
+  });
+
   test("names first, at most a page, and choosing opens the node", () => {
     const chosen: string[] = [];
     const group = worldFindGroup(world, "harbor", {

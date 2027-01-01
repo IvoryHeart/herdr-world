@@ -449,6 +449,44 @@ export const rpcVerbs = [
       kind: Type.Union([Type.Literal("room"), Type.Literal("tab")]),
     }),
   ),
+  // A project's tasks (openspec project-tasks): read a room's task files,
+  // run the exact command shown in a new terminal of that room, and build
+  // the "Ask agent to fix" message from a run's terminal, each on the host's own connection and generation.
+  rpc(
+    "world.task.list",
+    "read",
+    "world",
+    object({
+      connection_id: text,
+      connection_generation: Type.Integer({ minimum: 0 }),
+      workspace_id: text,
+    }),
+  ),
+  rpc(
+    "world.task.run",
+    "opaque",
+    "world",
+    object({
+      connection_id: text,
+      connection_generation: Type.Integer({ minimum: 0 }),
+      workspace_id: text,
+      from: text,
+      name: text,
+      command: text,
+      pane_id: Type.Optional(text),
+    }),
+  ),
+  rpc(
+    "world.task.fix",
+    "read",
+    "world",
+    object({
+      connection_id: text,
+      connection_generation: Type.Integer({ minimum: 0 }),
+      workspace_id: text,
+      pane_id: text,
+    }),
+  ),
   rpc(
     "world.core.launch",
     "opaque",

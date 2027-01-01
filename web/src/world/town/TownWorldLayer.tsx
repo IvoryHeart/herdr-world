@@ -6,6 +6,7 @@ import { ColorSwatchButton } from "../../components/ColorSwatch";
 import { TOWN_DESK_EXPANSION_STEP } from "../herdrOfficeProjection";
 import { TERMINAL_COLOR_HEX } from "../terminalColor";
 import { DeskWorkBadge } from "./DeskWorkBadge";
+import { TaskRunBadge } from "../ProjectTasks";
 import type { TownHud } from "./scene/townHud";
 import { useTownAges } from "./useTownHud";
 import { TownBuildingSign } from "./TownBuildingSign";
@@ -750,6 +751,15 @@ export const TownWorldLayer = memo(function TownWorldLayer({
                                 badge={deskBadges.get(desk.key)}
                                 deskLabel={desk.displayLabel}
                               />
+                              {desk.paneDevices.map((device) => (
+                                <TaskRunBadge
+                                  key={device.key}
+                                  connectionId={device.paneRef.connectionId}
+                                  paneId={device.paneRef.nativeId}
+                                  label={desk.displayLabel}
+                                  className="town-desk-task"
+                                />
+                              ))}
                             </TownDeskTitle>
                             {desk.observedPaneCount >
                             desk.paneDevices.length ? (
