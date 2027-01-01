@@ -44,6 +44,12 @@ for (const [kind, names] of [
 ] as const)
   for (const name of names.split(" ")) blocked.set(name, kind);
 
+/** Whether the runtime-reported foreground group leader is a shell. */
+export function foregroundIsShell(leader: unknown): boolean {
+  const name = row(leader)?.name;
+  return typeof name === "string" && shells.has(base(name));
+}
+
 /** Both runtimes pass only the runtime-reported foreground group leader. */
 export function foregroundInputRefusal(leader: unknown): string | null {
   const process = row(leader);
