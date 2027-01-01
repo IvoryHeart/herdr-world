@@ -32,7 +32,7 @@ import {
 } from "../workspaceResource";
 import { coreAuthorityFrom, provideFloatShellAuthority } from "./floatShell";
 import { worldRuntimeStore } from "./runtimeStore";
-import { worldCodeSearch } from "./worldCodeSearch";
+import { lazyCodeSearch } from "./lazyCodeSearch";
 import type { WorldObjectNode } from "./worldObject";
 import { useCodeFront } from "./code/useCodeFront";
 import { useViewRequests } from "./useViewRequests";
@@ -621,7 +621,7 @@ export default function WorldFoundationApp() {
               ...visualActionExtension,
               find: worldFind,
               finderSearch,
-              codeSearch: worldCodeSearch(view, hostsFilter.ids, {
+              codeSearch: lazyCodeSearch(view, hostsFilter.ids, {
                 window: workspaceSurfaceInspectorConversation,
                 selected: visualActionExtension.selectedNodeId,
                 open: workspaceSurfaceSelectionRef,

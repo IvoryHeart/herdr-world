@@ -35,7 +35,8 @@ Markdown links raw (`[cart.ts](src/cart.ts)`), and Files said "1 matches".
 
 ## Impact
 
-- `web/src/components/commandCodeSearch.tsx`, `web/src/world/worldCodeSearch.ts`,
+- `web/src/components/commandCodeSearch.tsx`, `web/src/world/worldCodeSearch.ts`
+  (loaded as the box opens by `web/src/world/lazyCodeSearch.ts`),
   `web/src/components/CommandCombobox.tsx`,
   `web/src/components/commandNumberShortcuts.ts`,
   `web/src/world/WorldFoundationApp.tsx`, `web/src/App.tsx`,

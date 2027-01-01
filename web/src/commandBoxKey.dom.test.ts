@@ -550,6 +550,7 @@ if (process.env.COMMAND_BOX_KEY_DOM !== "1") {
     type Found = Awaited<ReturnType<CodeSearch>>;
     const asked: { query: string; answer: (found: Found) => void }[] = [];
     const opened: unknown[] = [];
+    let prepared = 0;
     const element = document.createElement("div");
     document.body.append(element);
     const root = createRoot(element);
@@ -573,8 +574,11 @@ if (process.env.COMMAND_BOX_KEY_DOM !== "1") {
                   ],
                 }
               : null,
-          codeSearch: (query) =>
-            new Promise<Found>((answer) => asked.push({ query, answer })),
+          codeSearch: Object.assign(
+            (query: string) =>
+              new Promise<Found>((answer) => asked.push({ query, answer })),
+            { prepare: () => prepared++ },
+          ),
           onOpenFile: (workspaceId, entry, _origin, _fragment, line) =>
             opened.push([workspaceId, entry.path, line]),
         }),
@@ -596,9 +600,12 @@ if (process.env.COMMAND_BOX_KEY_DOM !== "1") {
         )!.set!.call(input(), value);
         input().dispatchEvent(new Event("input", { bubbles: true }));
       });
+    // The view's search loads as the box opens, before anything is typed.
+    expect(prepared).toBe(0);
     act(() => {
       document.body.dispatchEvent(keyK({ ctrlKey: true }));
     });
+    expect(prepared).toBe(1);
     type("cart");
     // The agent shows at once; files are searched once typing pauses.
     expect(asked).toEqual([]);
