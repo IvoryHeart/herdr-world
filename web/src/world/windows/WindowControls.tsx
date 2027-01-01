@@ -5,6 +5,7 @@ import {
 import {
   ChevronLeft,
   Maximize2,
+  Menu as MenuIcon,
   Minimize2,
   Minus,
   MoreHorizontal,
@@ -20,6 +21,8 @@ import {
 } from "../../components/ColorSwatch";
 import { measuredFixedPositionScale } from "../../fixedPositionScale";
 import { useLayer } from "../../layerStack";
+import { openMenu, useMenuParked } from "../../components/menuReach";
+import { clock } from "../../clock";
 import type { FitSide, SnapTarget } from "./windowManager";
 import "./windows.css";
 import "../../components/WorkspaceInspectorActions.css";
@@ -121,11 +124,21 @@ type MenuItem = {
 export function WindowControls({
   controls,
   label = "window",
+  appMenu = false,
 }: {
   controls: ManagedWindowControls;
   label?: string;
+  /**
+   * An agent window: while Zen or the window's own bar parks the topbar, the
+   * bar offers the Menu (Settings, Help and the rest) itself (#1998).
+   */
+  appMenu?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const offerMenu = useMenuParked() && appMenu;
+  // A compact or narrow bar has no room to spare: the Menu is a ⋯ item there,
+  // so it never pushes Back to chat off the bar (#1998).
+  const menuInBar = offerMenu && !controls.compact && !controls.narrow;
   const pinItems: MenuItem[] = controls.pin
     ? [
         {
@@ -150,6 +163,18 @@ export function WindowControls({
         ]
       : []),
     ...(controls.compact ? pinItems : []),
+    // After the phone desk pin, which stays the first ⋯ item.
+    ...(offerMenu && !menuInBar
+      ? [
+          {
+            key: "app-menu",
+            label: "Menu",
+            detail: "Settings, Help and more",
+            // Opens once ⋯ has closed and handed focus back.
+            run: () => clock.setTimeout(openMenu),
+          },
+        ]
+      : []),
     ...(controls.attention?.onDefault
       ? [
           {
@@ -300,6 +325,18 @@ export function WindowControls({
         }
       }}
     >
+      {menuInBar ? (
+        <button
+          type="button"
+          className="world-window-app-menu"
+          aria-label="Menu"
+          title="Menu: Settings, Help and more"
+          aria-haspopup="dialog"
+          onClick={openMenu}
+        >
+          <MenuIcon size={16} aria-hidden="true" />
+        </button>
+      ) : null}
       <button
         ref={trigger}
         type="button"

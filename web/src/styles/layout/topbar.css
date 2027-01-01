@@ -207,9 +207,13 @@
 }
 
 /* A popover opened from the keyboard must not measure a sliding anchor, and
-   its trigger must stay visible while the pointer moves to the portal. */
+   its trigger must stay visible while the pointer moves to the portal. The
+   Menu opened from a window bar or the Zen controls (menuReach.ts) keeps the
+   topbar in, as its dropdown hangs from it. */
 .app.zen .topbar:has([data-state="open"]),
-.topbar.is-zen:has([data-state="open"]) {
+.topbar.is-zen:has([data-state="open"]),
+.app.zen .topbar:has(.config-dropdown),
+.topbar.is-zen:has(.config-dropdown) {
   transform: none;
   transition: none;
 }

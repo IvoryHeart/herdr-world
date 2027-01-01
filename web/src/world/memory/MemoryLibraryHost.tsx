@@ -60,13 +60,13 @@ function artefactRoute(
   return {
     workspace: (artefact) =>
       via(artefact)[0]?.workspaceId ?? roomOf(artefact) ?? null,
-    openInFiles(artefact) {
+    openInFiles(artefact, file) {
       if (artefact.where.type !== "file") return null;
-      const path = artefact.where.path;
+      const path = file?.path ?? artefact.where.path;
       const leaf = via(artefact).find((one) => one.capabilities.files);
       if (!leaf) return null;
       return () => {
-        requestArtefactFile(leaf.id, path);
+        requestArtefactFile(leaf.id, path, file?.line);
         onOpen({
           connectionId: leaf.connectionId,
           runtimeGeneration: leaf.generation,

@@ -12,8 +12,9 @@
 }
 
 .usage-ping-card {
+  gap: 6px;
   margin: 0 12px 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--line, currentColor);
   border-radius: 8px;
 }
@@ -43,7 +44,19 @@
 .usage-ping-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+/* In the card's choice row the preview reads as a link, after the choices. */
+.usage-ping-actions .usage-ping-preview-toggle {
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .usage-ping-switch {
@@ -52,11 +65,16 @@
   align-items: flex-start;
 }
 
-.usage-ping-preview pre {
-  margin: 6px 0 0;
+.usage-ping-preview pre,
+.usage-ping-card pre {
+  margin: 0;
   padding: 6px 8px;
   border-radius: 6px;
   background: var(--panel-2, rgb(127 127 127 / 12%));
   font-size: 11px;
   white-space: pre-wrap;
+}
+
+.usage-ping-preview pre {
+  margin-top: 6px;
 }

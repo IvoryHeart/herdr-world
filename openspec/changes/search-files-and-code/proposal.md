@@ -18,7 +18,9 @@ Markdown links raw (`[cart.ts](src/cart.ts)`), and Files said "1 matches".
 - The service's existing `file.search` runs on each project's own connection
   and runtime generation, with a 4 s limit; at most 6 files and 10 lines show.
   A cut list, a skipped project, an offline host or one that didn't answer is
-  said. A later keystroke drops the earlier search's answer.
+  said. A later keystroke drops the earlier search's answer. A folder is
+  enough: outside git, `file.search` searches the plain folder (`find` for
+  names, `git grep --no-index` for lines), for the box and Files alike.
 - Choosing a row opens the file at that line in the file viewer (an agent's
   beside its own window). With Code in front it opens in Code: Code shows that project,
   opens its IDE as Open would, and the workbench opens the file at the line in
@@ -44,7 +46,7 @@ Markdown links raw (`[cart.ts](src/cart.ts)`), and Files said "1 matches".
   `web/src/world/code/codeOpenRequest.ts`, `web/src/world/code/CodeView.tsx`,
   `web/src/world/DeskScreen.tsx`,
   `web/src/world/DeskView.tsx`, `web/src/fileSearch.ts`,
-  `web/src/components/FileExplorerDialog.tsx`.
+  `web/src/components/FileExplorerDialog.tsx`, `server/src/workspace/search.ts`.
 - No index and no new stored data; Code's existing `code.project` key is read
   where it was already written (`server/src/storage/catalog.ts` names the
   reader).

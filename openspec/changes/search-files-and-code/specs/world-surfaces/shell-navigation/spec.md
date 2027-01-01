@@ -32,6 +32,12 @@ front, with no index or stored data.
   none runs, and its workbench opens the file at that line as Open in Code
   does: in place, with unsaved edits and terminals left as they were
 
+#### Scenario: A folder outside git
+
+- **WHEN** a project's folder is not a git repository
+- **THEN** its file names and lines are still found, in that plain folder
+- **AND** its host is not said to have failed to answer
+
 #### Scenario: Typing cancels the search before
 
 - **WHEN** the user types again before a search answers

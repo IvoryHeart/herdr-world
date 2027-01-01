@@ -6,7 +6,7 @@ import type {
 } from "../../../shared/assistant";
 import {
   SourceFileLinkContext,
-  parseSourceFileLink,
+  sourceFilePathRule,
   type SourceFileLink,
 } from "../sourceFileLinks";
 
@@ -34,9 +34,12 @@ function RangerSourceFiles({
       ]),
     ).values(),
   ];
+  // A source names a workspace, not a folder the agent published, so only a
+  // full path opens; a relative one stays plain text (#1981).
   const open = (href: string) => {
-    const file = parseSourceFileLink(href);
-    if (!file) return;
+    const rule = sourceFilePathRule(href);
+    if (rule?.kind !== "open") return;
+    const file = rule.link;
     if (origins.length === 1) onOpen(origins[0]!, file);
     else setPending(file);
   };
@@ -77,6 +80,7 @@ export function RangerAnswer({
   return (
     <RangerSourceFiles sources={message.sources} onOpen={onOpen}>
       <MarkdownPreview
+        agentText
         text={message.text}
         className="assistant-markdown"
         breaks

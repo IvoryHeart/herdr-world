@@ -521,14 +521,15 @@ function InspectorResources({
 
   useInspectorFileIntent(conversation.fileIntent, connectionClient, {
     root: fileRoot,
+    worktreeRoot: worktree.view?.selected?.canonicalRoot,
     ready: !!(scope && workspace),
     consume: () => onChange({ fileIntent: undefined }),
     open: (entry, fragment, line) =>
       openInViewer(entry.path, { fragment, line }),
   });
 
-  useArtefactFileRequests(conversation, !!(scope && workspace), (entry) =>
-    openInViewer(entry.path),
+  useArtefactFileRequests(conversation, !!(scope && workspace), (entry, line) =>
+    openInViewer(entry.path, { line }),
   );
 
   useEffect(() => {

@@ -544,8 +544,7 @@
     },
     "server/src/workspace/search.ts": {
       "counts": {
-        "Date.now": 3,
-        "setTimeout": 1
+        "Date.now": 3
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },

@@ -744,6 +744,7 @@ export function AssistantTasks({
                       {message.role === "assistant" ? (
                         message.text ? (
                           <MarkdownPreview
+                            agentText
                             text={message.text}
                             className="assistant-markdown"
                             breaks

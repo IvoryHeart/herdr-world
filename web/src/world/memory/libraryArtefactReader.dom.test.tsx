@@ -329,7 +329,7 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
       read: async (_target, _workspace, path) =>
         ({
           path,
-          text: "Synthetic weekly report",
+          text: "Synthetic weekly report, see [next](/srv/example/beta/next.md:4) and [sibling](plan-b.md).",
           truncated: false,
         }) as unknown as import("../../types").FilePreview,
     });
@@ -351,9 +351,14 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     const page = browser.document.body;
     const text = () => page.textContent ?? "";
     const time = await manualClock();
+    const linked: unknown[] = [];
     const library = await openLibrary(
       {},
-      { workspace: () => "w1", openInFiles: () => null },
+      {
+        workspace: () => "w1",
+        openInFiles: (_artefact, file) =>
+          file ? () => void linked.push(file) : null,
+      },
     );
     await act(async () => {
       root.render(library);
@@ -414,6 +419,22 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     });
     await flushTasks();
     expect(text()).toContain("Synthetic weekly report");
+    // #1981: a full path in the document opens exactly as written, at its
+    // line; a relative one opens from the document's own folder.
+    for (const name of ["next", "sibling"]) {
+      const link = Array.from(
+        page.querySelectorAll("a[data-source-file]") as unknown as ArrayLike<{
+          textContent: string | null;
+          click(): void;
+        }>,
+      ).find((one) => one.textContent === name);
+      if (!link) throw new Error(`No ${name} link in the document`);
+      await act(async () => link.click());
+    }
+    expect(linked).toEqual([
+      { path: "/srv/example/beta/next.md", line: 4 },
+      { path: "/srv/example/alpha/plan-b.md" },
+    ]);
 
     // An agent that keeps memory starts there: memory is read again.
     publishMemoryHosts([{ ...host, memory: true }]);

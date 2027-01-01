@@ -21,8 +21,10 @@ import { bridge } from "../../api";
 import { ImagePreview } from "../../components/ImagePreview";
 import { MarkdownPreview } from "../../components/markdown";
 import { PdfPreview } from "../../components/PdfPreview";
+import type { SourceFileLink } from "../../sourceFileLinks";
 import type { FilePreview } from "../../types";
 import { workspaceFileUrl } from "../../workspaceFileUrl";
+import { AgentFileLinks } from "../AgentFileLinks";
 import { artefactShelfClient } from "./artefactShelfClient";
 import {
   artefactMaker,
@@ -57,8 +59,14 @@ const iconOf = (artefact: ShelvedArtefact) =>
 /** How a picked artefact reaches its host: a room to read it, and Files. */
 export type ArtefactRoute = {
   workspace(artefact: ShelvedArtefact): string | null;
-  /** Opens the file in an agent's Files on its host; null when none can. */
-  openInFiles(artefact: ShelvedArtefact): (() => void) | null;
+  /**
+   * Opens the file in an agent's Files on its host; null when none can.
+   * `file` opens a path the document links to instead (#1981).
+   */
+  openInFiles(
+    artefact: ShelvedArtefact,
+    file?: SourceFileLink,
+  ): (() => void) | null;
 };
 
 type Shared = {
@@ -148,6 +156,12 @@ type Read =
   | { status: "loading" }
   | { status: "ready"; preview: FilePreview }
   | { status: "failed"; error: string };
+
+/** A document's own folder: its relative links resolve there. */
+const folderOf = (file: string) =>
+  file.startsWith("/")
+    ? file.slice(0, file.lastIndexOf("/")) || "/"
+    : undefined;
 
 export function ArtefactReader({
   target,
@@ -265,7 +279,19 @@ export function ArtefactReader({
             World can't show this file here. Open it in Files.
           </p>
         ) : shape === "markdown" ? (
-          <MarkdownPreview text={read.preview.text} />
+          <AgentFileLinks
+            open={(link) => {
+              const go = route.openInFiles(artefact, link);
+              go?.();
+              return Boolean(go);
+            }}
+          >
+            <MarkdownPreview
+              agentText
+              text={read.preview.text}
+              sourceCwd={folderOf(file)}
+            />
+          </AgentFileLinks>
         ) : (
           <pre className="library-artefact-text">{read.preview.text}</pre>
         )}
