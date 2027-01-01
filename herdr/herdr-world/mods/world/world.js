@@ -1,5 +1,6 @@
 // Reading Herdr World. Everything comes from World's own command line, here or
-// on a machine this Herdr is connected to; nothing here writes to World.
+// on a machine this Herdr is connected to. The one change sent back is a desk's
+// move, through World's own move command (play/move.js).
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, home, layout, machines, notify, run } from "herdr";
@@ -49,7 +50,7 @@ export function problemOf(reply, valid = () => true) {
  * machine Herdr is connected to. There the same program runs over Herdr's own
  * connection, so World needs no open port, login or token here.
  */
-export const site = { found: null, turn: 0, key: null };
+export const site = { found: null, turn: 0, key: null, last: null };
 
 /** What was read from another World is not this one's: `turn` tells them apart. */
 function settle(found) {
@@ -57,6 +58,8 @@ function settle(found) {
   if (site.key !== null && site.key !== key) site.turn += 1;
   site.key = key;
   site.found = found;
+  // Kept when World stops answering: Start World starts this one.
+  site.last = found;
   return found;
 }
 
@@ -64,6 +67,15 @@ function settle(found) {
 const given = () => node(layout(), "sign")?.content?.props ?? {};
 /** The World the person chose; null: the nearest. */
 export const chosen = () => given().world ?? null;
+/**
+ * Whether Start World can start the World this window reads. World's own
+ * service is the installed World; a World the sign's `program` prop names (a
+ * preview, say) starts only by the sign's `start` prop, its own command.
+ */
+export const canStart = () => !given().program || Boolean(given().start);
+/** What to do when Start World can't start the World this window reads. */
+export const startYourself = () =>
+  `This window reads ${given().program}: start that World the way you started it.`;
 
 const HOME_PROGRAM = [
   "-c",
@@ -255,17 +267,37 @@ export function openInWorld(args, cx) {
 let startingUntil = 0;
 /** Whether a Start World pressed a moment ago may still be starting it. */
 export const starting = () => clock.now() < startingUntil;
-/** Starts World's own service again; only ever from a click. */
+/** The World this window last read, while the sign still names it. */
+function lastRead() {
+  const last = site.last;
+  if (!last) return null;
+  const { program, world: on } = given();
+  if (program && last.program !== program) return null;
+  if (typeof on === "string" && (last.on ?? "") !== on) return null;
+  return last;
+}
+
+/** How the World this window reads starts: its `start` prop, else its service. */
+function starter(at) {
+  const { start: own } = given();
+  if (own) return ["sh", ["-c", own]];
+  return [at.program, [...at.first, "service", "restart"]];
+}
+
+/**
+ * Starts the World this window reads, on the machine it reads it from; only
+ * ever from a click. A World that stopped answering is the one this window
+ * read last, not the nearest a fresh look would find.
+ */
 export function start(cx, again) {
-  if (clock.now() < startingUntil) return;
+  if (clock.now() < startingUntil || !canStart()) return;
   startingUntil = clock.now() + START_MS;
   cx.notify();
   cx.spawn(async (cx) => {
-    const at = await find();
+    const at = site.found ?? lastRead() ?? (await find());
+    const [program, args] = at ? starter(at) : [];
     const answer = at
-      ? await exec(at.program, [...at.first, "service", "restart"], {
-          on: at.on,
-        }).catch(() => null)
+      ? await exec(program, args, { on: at.on }).catch(() => null)
       : null;
     startingUntil = 0;
     if (answer?.code !== 0)
@@ -327,9 +359,11 @@ const NOTICES = {
 export function notice(problem, { again, example }) {
   const [title, usual] = NOTICES[problem.kind] ?? NOTICES.stopped;
   const has = problem.kind === "outdated" && site.found?.version;
+  const own = problem.kind === "stopped" && !canStart();
+  const usually = has ? `${usual} It has ${has} now.` : usual;
   const help =
     (problem.kind === "refused" && problem.detail) ||
-    (has ? `${usual} It has ${has} now.` : usual);
+    (own ? `${usually} ${startYourself()}` : usually);
   const buttons = h_flex().flex_wrap().gap(8).pt(6);
   if (problem.kind === "missing")
     buttons
@@ -339,7 +373,7 @@ export function notice(problem, { again, example }) {
         ),
       )
       .child(button("guide", "Read the guide", (cx) => cx.open_url(GUIDE)));
-  if (problem.kind === "stopped")
+  if (problem.kind === "stopped" && !own)
     buttons.child(
       button("start", starting() ? "Starting…" : "Start World", (cx) =>
         start(cx, again),

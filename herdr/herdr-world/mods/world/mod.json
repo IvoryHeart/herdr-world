@@ -3,15 +3,6 @@
   "focusable": true,
   "palette": [
     {
-      "title": "World: back to World",
-      "command": "layout.switch",
-      "args": {
-        "name": "world"
-      },
-      "words": "town window layout",
-      "group": "World"
-    },
-    {
       "title": "World: Needs you",
       "command": "pane.split",
       "args": {

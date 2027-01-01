@@ -129,7 +129,7 @@ function layoutFor(root: string, text: string) {
     const old = signOf(JSON.parse(readFileSync(join(root, LAYOUT), "utf8")));
     const next = JSON.parse(text);
     const sign = signOf(next)!;
-    const kept = ["world", "program"].filter(
+    const kept = ["world", "program", "start"].filter(
       (prop) => typeof old?.props?.[prop] === "string",
     );
     if (!kept.length) return text;

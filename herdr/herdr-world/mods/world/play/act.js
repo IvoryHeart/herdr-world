@@ -1,23 +1,21 @@
 // What the selected thing is, as World publishes it, and what this window can
 // do with it. The nine actions and their places come from the shared table
-// (rules/townCard.js); the app only looks and opens. It answers, chats,
-// marks done, starts, bins and pairs nothing: those stay in place, dimmed,
-// and World's page does them.
+// (rules/townCard.js); the app looks, opens, and moves desks through World's
+// move command (move.js). It answers, chats, marks done, starts, bins and
+// pairs nothing: those stay in place, dimmed, and World's page does them.
 import { notify, run } from "herdr";
 import { openDesk } from "../desks.js";
 import { town } from "../facts.js";
 import { state } from "../feeds.js";
-import { NEEDS_WORLD, openInWorld } from "../world.js";
+import { openInWorld } from "../world.js";
 import { memory, select, selected, told } from "./memory.js";
+import { EXAMPLE_MOVE, movable, noMove, pickRoom, stopMoving } from "./move.js";
 import { closePlace, openPlace, toSpaces } from "./places.js";
 import { townActions } from "./rules/townCard.js";
 import { townNextStep } from "./rules/townNext.js";
 import { liveRefs, refOf } from "./selection.js";
 
 export const IN_WORLD = "Do this in World's page";
-/** Until World has the move command (#1993), a desk does not lift here. */
-export const NO_MOVE = `Moving a desk needs a newer World than ${NEEDS_WORLD}: its move command.`;
-export const movable = () => false;
 
 const PLACE_NAMES = {
   post: "Post office",
@@ -37,7 +35,7 @@ const hostOf = (agent, view = town()) =>
   );
 
 /** An agent or room World lists now, by its key. */
-function find(kind, key, view = town()) {
+export function find(kind, key, view = town()) {
   const hosts = view?.hosts ?? [];
   if (kind === "room")
     for (const host of hosts) {
@@ -106,7 +104,10 @@ export function subjectOf(chosen) {
 export function appWhy(id, chosen) {
   if (id === "terminal" && chosen?.agent) return null;
   if (id === "chat" && !chosen?.agent) return null;
-  if (id === "move" && chosen?.agent) return movable() ? null : NO_MOVE;
+  if (id === "move" && chosen?.agent) {
+    if (state.example) return EXAMPLE_MOVE;
+    return movable() ? null : noMove();
+  }
   return IN_WORLD;
 }
 
@@ -171,13 +172,18 @@ export function openIt(chosen, cx) {
 export function act(id, cx) {
   const chosen = current();
   if (!chosen) return;
-  const why = appWhy(id, chosen);
+  // A move asks the shared table first: a plain terminal has no desk, and an
+  // offline host's desk does not move.
+  const table =
+    id === "move" ? actionsOf(chosen).find((one) => one.id === id) : null;
+  const why = table?.why ?? appWhy(id, chosen);
   if (why) {
     notify({ title: "Not here", body: why, level: "info" });
     return;
   }
   if (id === "terminal") terminal(chosen, cx);
   else if (id === "chat") openIt(chosen, cx);
+  else if (id === "move") pickRoom(chosen.agent);
 }
 
 /** Everyone waiting for you, as World orders them (office-model.js). */
@@ -211,8 +217,12 @@ export function step(by) {
   if (next) visit(waiting()[next.index].agent);
 }
 
-/** `Esc`: one step back. Find, then the selection, then the open building. */
+/**
+ * `Esc`: one step back. A move (its list of rooms, its question, a lifted
+ * desk), then Find, then the selection, then the open building.
+ */
 export function back() {
+  if (stopMoving()) return;
   if (memory.searching) {
     memory.searching = false;
     memory.search = "";

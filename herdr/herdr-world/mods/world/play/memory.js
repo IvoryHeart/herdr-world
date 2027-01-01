@@ -30,6 +30,12 @@ export const memory = {
   refocus: 0,
   /** Whether Needs you is out; it comes out by itself when someone waits. */
   drawer: null,
+  /** The desk `M` is moving, pinned as World showed it: the list of rooms is open (`move.js`). */
+  picking: null,
+  /** The pinned move World refused because it closes a room, asked before it is sent again. */
+  asking: null,
+  /** A desk pressed, and lifted once the pointer went far enough (`move.js`). */
+  drag: null,
 };
 
 let waiting = [];

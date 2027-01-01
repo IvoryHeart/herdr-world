@@ -10,4 +10,5 @@ agent move TARGET DESTINATION and pane move TARGET DESTINATION SHALL move the ta
 #### Scenario: Refuse unsafe placement
 - **WHEN** its desk changed, host reconnected, destination belongs to another computer or runtime, or its last desk leaves without --allow-close-room
 - **THEN** World refuses with a readable reason before mutation
+- **AND** the refusal for a room's last desk names --allow-close-room on both runtimes
 - **AND** an unknown outcome is reported unknown without automatic retry

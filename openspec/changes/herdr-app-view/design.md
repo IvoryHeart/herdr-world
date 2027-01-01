@@ -127,5 +127,11 @@ takes its actions and their order from `shared/townCard.ts`, its keys from
 `shared/townKeys.ts`, `N`'s step through who needs you (World's order) from
 `shared/townNext.ts` and a room's opening shift from `shared/makeRoom.ts`: rules
 World's Town has, written small in `shared/` so browser Town and the app agree;
-what the app cannot do stays in place, dimmed. Moving a desk is World's command and
-waits for it (#1993).
+what the app cannot do stays in place, dimmed. Moving a desk is World's move
+command: a drag onto a room or `M` and a room list send `agent move` with the
+desk's connection, generation and the room it was shown in, ask before a room's
+last desk closes it, and show the result from World's next `ls`. Those
+addresses are pinned when the move starts and sent unchanged; once World shows
+the desk or a room differently the move is stale and nothing is sent. The app has no
+drag payload, so the view tracks the press and the room under the pointer
+itself. `ls`'s contract version says whether World has the command.

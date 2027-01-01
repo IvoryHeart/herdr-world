@@ -16,7 +16,7 @@ import { nextWorld, openInWorld, otherWorlds, site } from "./world.js";
 
 /** Spaces is Herdr's own layout: World's window has no copy of it. */
 const SPACES_HINT =
-  "Your own Herdr layout. The palette's “World: back to World” comes straight back; ctrl-shift-l steps through Herdr's layouts to it.";
+  "Your own Herdr layout. The palette's “Layout: World” comes straight back; ctrl-shift-l steps through Herdr's layouts to it.";
 /** Below this the counts lose their words, and then the tabs scroll. */
 const WIDE = 1500;
 
