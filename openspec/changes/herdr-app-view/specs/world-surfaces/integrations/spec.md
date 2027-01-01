@@ -119,7 +119,7 @@ The view SHALL be one Herdr layout, World, whose strip names Town, Board, Desk a
 
 #### Scenario: Spaces and back
 
-- **WHEN** the person opens Spaces, and comes back through the palette's "World: back to World"
+- **WHEN** the person opens Spaces, and comes back through the palette's "Layout: World"
 - **THEN** Spaces is their own Herdr layout, unchanged, and World comes back with its open view, its docked terminals and the keyboard on the terminal that had it
 
 #### Scenario: Live terminals are docked
@@ -143,7 +143,7 @@ Every building, room, desk and agent of the view SHALL be one piece that can als
 
 ### Requirement: The Herdr app view does nothing to an agent
 
-The view SHALL not answer, chat, mark done, start, bin or pair an agent. It SHALL open a terminal, and move a desk only through World's command.
+The view SHALL not answer, chat, mark done, start, bin or pair an agent. It SHALL open a terminal, and move a desk only through World's move command.
 
 #### Scenario: What the view does not do
 
@@ -199,9 +199,38 @@ The view's Town SHALL take World's shared keys: `N` and `Shift+N` to the next an
 
 ### Requirement: Moving a desk from the Herdr app
 
-Moving a desk SHALL be World's move command. Until World has that command, the desk SHALL not lift and the view SHALL say that a newer World is needed for that alone.
+Moving a desk SHALL be World's move command, sent on the desk's own connection and generation with the room the view showed it in. The view SHALL know World has that command from the contract version `ls` publishes. Until World has it, the desk SHALL not lift and the view SHALL say that a newer World is needed for that alone. What the desk shows afterwards SHALL be World's next answer, in every view.
+
+#### Scenario: Drag a desk
+
+- **WHEN** the person drags an agent's desk onto another room of the same runtime and lets go
+- **THEN** World's move command moves it there, and every view, the browser's Town among them, shows it in that room
+
+#### Scenario: Move by key or card
+
+- **WHEN** the person selects an agent and presses `M` or chooses Move to… on its card
+- **THEN** the view lists the other rooms of the desk's runtime, and choosing one moves it through World's move command; `Esc` closes the list
+
+#### Scenario: The last desk of a room
+
+- **WHEN** World answers that moving a room's last desk would close the room
+- **THEN** the view asks first, moves nothing unless the person agrees, and then sends the move again allowing the room to close
 
 #### Scenario: World without the move command
 
-- **WHEN** the person presses `M` on an agent and World lacks the move command
-- **THEN** the view says moving needs a newer World, and every other action keeps working
+- **WHEN** the person presses `M` on an agent, or drags its desk, and World lacks the move command
+- **THEN** the view says moving needs a newer World, moves nothing, and every other action keeps working
+
+### Requirement: Start World starts the World the window reads
+
+Start World SHALL act on the World this window reads: the one it last read on the machine it reads it from, not the nearest World a new look would find. A window that names its own World program SHALL start it only by the start command its layout names, and otherwise SHALL say how to start it instead of restarting the installed World.
+
+#### Scenario: World on another machine stops
+
+- **WHEN** the World this window read on a connected machine stops and the person presses Start World
+- **THEN** that machine's World service restarts, even when this computer has a World too
+
+#### Scenario: A window on another World program
+
+- **WHEN** the window's layout names a World program, with or without a start command, and that World is stopped
+- **THEN** Start World runs the named start command, or without one the view says to start that World the way the person started it and offers no button

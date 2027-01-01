@@ -20,7 +20,7 @@ it comes from
   you", "4 working" and "3 finished", each with Town's speech bubble; which
   computer's World this is, when there is a choice; **Open in browser**. Under
   1500 px the counts lose their words, and then the names scroll. **Spaces** is your
-  own Herdr layout, unchanged; the palette's "World: back to World" comes straight
+  own Herdr layout, unchanged; the palette's "Layout: World" comes straight
   back, and `ctrl-shift-l` steps through every layout, World's among them.
 - **Board** and **Desk** are World's views of the same names; here each is a short
   note with a button that opens it in World's page.
@@ -102,14 +102,26 @@ it comes from
 - **Keys** in the Town: `N` / `Shift+N` the next / previous agent that needs you;
   `T` docks its terminal, and `T` again goes to its tab in your own Herdr layout
   when the terminal is herdr-core's; `Enter` opens; `M` moves; `/` finds; `Esc`
-  goes one step back (Find, then the selection, then the open building). Letters
+  goes one step back (a move's list or question, then Find, then the selection,
+  then the open building). Letters
   typed into a docked terminal, the find box or a building's own search stay there; when a docked terminal
   closes, the keyboard comes back to the view. Clicking the grass only clears the
   selection; `Esc` or a click on an open building's name closes it.
-- **Moving a desk** is World's command. Until World has it (#1993) a desk does not
-  lift, and `M` says this needs a newer World.
-- **Read only towards agents:** this window answers, chats, marks done, starts,
-  bins and pairs nothing.
+- **Moving a desk** is World's move command, as on World's page. Drag a desk onto
+  another room: past a few pixels it lifts and fades, the rooms it can go to get a
+  light edge, the one under the pointer a gold one, and a line at the top says
+  "Drop on a room to move … · Esc cancels". Or select it and press `M` (or **Move
+  to…** on the card): a list of the rooms of its own computer and runtime, in
+  World's order, under their buildings; click one. Either runs `herdr-world agent
+  move` with the desk and room as World names them (connection, generation and id)
+  and the room the desk was in, then reads `ls` again, so Town, Board and Desk all
+  show it where World put it. World refuses to move a room's last desk; the window
+  then asks "Close <room>?" and only **Move and close the room** sends it again with
+  `--allow-close-room`. A plain terminal has no desk to move. A World without the
+  move command (its `ls` has no `contract_version`) moves nothing: the desk does
+  not lift, and `M` says World needs `herdr-world update`.
+- **Read only towards agents:** apart from moving desks, this window answers,
+  chats, marks done, starts, bins and pairs nothing.
 - **Nothing moves by itself.** Hover lightens what can be clicked, and a tooltip
   says what the click does.
 - **Click an agent anywhere** (a desk, a visitor, a chip, a letter in the Post
@@ -156,6 +168,13 @@ choice is the strip block's prop `world`: a machine's name, or `""` for this
 computer. A chosen World that is out of reach says so; it is never swapped for
 another, but every building offers the way back to this computer's World (and
 to the other machines'), also when its machine was removed from Herdr. The prop `program` names another World program to run, such as a preview.
+
+**Start World** starts the World this window reads, on the machine it reads it
+from: the one it read last, not the nearest a fresh look would find. World's own
+service is the installed World, so with `program` set it runs the strip block's
+prop `start` instead, a command run with `sh -c` on that machine (the preview's own
+start script, say). Without `start` it starts nothing and says to start that World
+the way it was started. `herdr-world update` keeps `world`, `program` and `start`.
 
 ## Built from
 
@@ -223,7 +242,8 @@ holds a helper: a terminal that runs the TUI's own `herdr terminal attach`, labe
   | `herdr-world open … --print --json` | on a click that opens World, or an agent in the Herdr TUI; it returns the links and the program that shows the terminal |
   | `hc run` / `hc get` / `hc kill` | when a desk of an agent in the Herdr TUI opens and closes; it runs `herdr terminal attach` on the computer World names |
   | `curl` (here) | on that click, to find the link this computer can reach |
-  | `herdr-world service restart` | only on **Start World** |
+  | `herdr-world agent move <desk> <room> --expected-room <room> --json` | on a drop or a room picked after `M`; again with `--allow-close-room` only after **Move and close the room** |
+  | `herdr-world service restart`, or `sh -c <start>` when `program` is set | only on **Start World** |
 
 The mod reads no files, asks for no password and saves nothing but the layout. World
 itself asks GitHub for the Warehouse and the Shipyard.

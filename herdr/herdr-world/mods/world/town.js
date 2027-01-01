@@ -47,6 +47,7 @@ import {
 } from "./play/ground.js";
 import { actionOf } from "./play/keys.js";
 import { follow, forever, memory, select, told } from "./play/memory.js";
+import { dragging, mover } from "./play/move.js";
 import { closePlace, lotOf, openPlace, yourOffice } from "./play/places.js";
 import { FLOORS, keepScrolls, streetOf } from "./play/scrolls.js";
 import { lanes, PULLS, piers, SHIPYARD, shipOf } from "./shipyard.js";
@@ -291,7 +292,7 @@ export class Town extends Measured {
       new Date(clock.now()).getHours(),
     );
     const light = SKIES[sky.light];
-    const page = v_flex().id("town-page").size_full().bg(light.grass);
+    const page = dragging(v_flex().id("town-page").size_full().bg(light.grass));
     if (this.handle)
       page
         .track_focus(this.handle)
@@ -334,6 +335,7 @@ export class Town extends Measured {
     // it. The streets keep left of it, so it covers no building.
     const drawer =
       waiting().length > 0 && (memory.drawer ?? this.width >= DRAWER_ROOM);
+    const over = mover();
     const width = this.width - (drawer ? DRAWER : 0);
     const view = { width, height: this.tall };
     const narrow = width < NARROW;
@@ -452,6 +454,8 @@ export class Town extends Measured {
             .justify_center()
             .child(this.card.entity ?? div()),
         )
+        // Moving a desk: its list of rooms, its question, or a lifted desk's line.
+        .when(Boolean(over), (el) => el.child(over))
     );
   }
 

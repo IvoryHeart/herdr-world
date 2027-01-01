@@ -49,6 +49,13 @@ type Node = {
   ink?: string;
   /** What it turns into under the pointer. */
   over?: { bg?: string; ink?: string };
+  /** What a press of the left button on it does. */
+  down?: (event: unknown, cx: unknown) => void;
+  /** What every pointer move, and the left button coming up, in the window do. */
+  windowMove?: (event: unknown, cx: unknown) => void;
+  windowUp?: (event: unknown, cx: unknown) => void;
+  /** What the pointer coming onto it, or leaving it, does. */
+  hovered?: (hovered: boolean, cx: unknown) => void;
 };
 const art = new Set<string>();
 function element(path?: unknown): any {
@@ -71,6 +78,12 @@ function element(path?: unknown): any {
           } else if (name === "id") node.id = args[0];
           else if (name === "on_click") node.clicks.push(args[0]);
           else if (name === "on_key_down") node.keys = args[0];
+          else if (name === "on_mouse_down" && args[0] === "left")
+            node.down = args[1];
+          else if (name === "on_window_mouse_move") node.windowMove = args[0];
+          else if (name === "on_window_mouse_up" && args[0] === "left")
+            node.windowUp = args[1];
+          else if (name === "on_hover") node.hovered = args[0];
           else if (name === "track_focus") node.focus = args[0];
           else if (name === "track_scroll") node.scroll = args[0];
           else if (name === "hover") {
@@ -450,6 +463,8 @@ async function block(piece: string, more: object = {}) {
   const twice = (id: string) => click(id, { click_count: 2 });
   return {
     draw,
+    /** The context the app hands the copy's handlers. */
+    cx,
     press,
     click,
     twice,
@@ -509,6 +524,7 @@ function fresh(place: string, exec: typeof app.exec) {
   app.typed = "";
   app.zoom = 1;
   site.found = null;
+  site.last = null;
   now = NOW;
   feeds.setExample(false);
   feeds.show(place);
@@ -2611,7 +2627,17 @@ test("the palette opens buildings and Needs you as pieces of their own, and come
   const mod = JSON.parse(readFileSync(join(MOD, "mod.json"), "utf8"));
   expect(mod.focusable).toBe(true);
   const entries = mod.palette.map((one: any) => [one.command, one.args]);
-  expect(entries).toContainEqual(["layout.switch", { name: "world" }]);
+  // The way back is Herdr's own palette entry for the layout, "Layout:
+  // World": Herdr drops a mod's entry that runs the same command, so the mod
+  // names none, and the guides name Herdr's.
+  expect(
+    entries.some(([command]: [string]) => command === "layout.switch"),
+  ).toBe(false);
+  for (const guide of ["../README.md", "RECIPE.md"]) {
+    const text = readFileSync(join(ROOT, guide), "utf8");
+    expect(text).toContain("Layout: World");
+    expect(text).not.toContain("back to World");
+  }
   expect(entries).toContainEqual([
     "pane.split",
     { direction: "right", mod: "world", props: { piece: "needs" } },
@@ -2640,4 +2666,263 @@ test("Needs you stands beside a terminal and visits whoever is clicked", async (
   await needs.click(`needs-${first.key}`);
   expect(memory.selection.get()[0].key).toBe(first.key);
   expect(memory.open).toMatch(/^office-/);
+});
+
+// ── Moving a desk ────────────────────────────────────────────────────
+
+/** `ls` from a World with the move command, or from one before it. */
+const lsMoving = (moves = true) =>
+  said({
+    ok: true,
+    result: { ...demoWorld(now), ...(moves ? { contract_version: 1 } : {}) },
+  });
+const JUNIPER = 'desk-["demo","d1"]';
+const VERSION: Exec = { code: 0, stdout: "herdr-world 0.4.1\n", stderr: "" };
+const MOVE_JUNIPER = ["agent", "move", "demo#1/pane:d1", "demo#1/room:recipes"];
+/** The first node that does `what`. */
+const withHandler = (node: Node, what: keyof Node): Node | undefined =>
+  node[what]
+    ? node
+    : node.children.map((child) => withHandler(child, what)).find(Boolean);
+
+test("M lists the rooms the desk can go to and moves it through World's move command", async () => {
+  const calls: string[][] = [];
+  fresh("town", async (_program, args) => {
+    calls.push(args);
+    if (args[0] === "ls") return lsMoving();
+    if (args[0] === "agent")
+      return said({ ok: true, result: { status: "moved" } });
+    return said({});
+  });
+  const town = await block("town", { view: true });
+  await town.tick();
+  await town.later();
+  await town.click(JUNIPER);
+  await town.key("m");
+  const picker = find(town.draw(), "move-picker")!;
+  expect(words(picker)).toContain("Move Juniper to…");
+  // Only the other rooms of the same computer and runtime, in World's order.
+  const rooms = (function all(node: Node): string[] {
+    return [
+      ...(node.id?.startsWith("move-to-") ? [node.id] : []),
+      ...node.children.flatMap(all),
+    ];
+  })(picker);
+  expect(rooms).toEqual(["move-to-demo:recipes", "move-to-demo:notes"]);
+  // Esc closes the list first; the selection stays.
+  await town.key("escape");
+  expect(find(town.draw(), "move-picker")).toBeUndefined();
+  expect(memory.selection.get()[0]?.key).toBe('["demo","d1"]');
+  await town.key("m");
+  const reads = calls.filter((args) => args[0] === "ls").length;
+  await town.click("move-to-demo:recipes");
+  expect(calls).toContainEqual([
+    ...MOVE_JUNIPER,
+    "--expected-room",
+    "garden",
+    "--json",
+  ]);
+  expect(app.told).toContain("Juniper is in recipe-box now.");
+  expect(find(town.draw(), "move-picker")).toBeUndefined();
+  // World's next answer shows where the desk is, in every view.
+  expect(calls.filter((args) => args[0] === "ls").length).toBe(reads + 1);
+});
+
+test("moving a room's last desk asks first, and only a yes lets World close the room", async () => {
+  const calls: string[][] = [];
+  fresh("town", async (_program, args) => {
+    calls.push(args);
+    if (args[0] === "ls") return lsMoving();
+    if (args[0] !== "agent") return said({});
+    return args.includes("--allow-close-room")
+      ? said({ ok: true, result: { status: "moved" } })
+      : said({
+          ok: false,
+          code: "refused",
+          error:
+            "Moving the last desk closes its room; use --allow-close-room to confirm.",
+        });
+  });
+  const town = await block("town", { view: true });
+  await town.tick();
+  await town.later();
+  await town.click(JUNIPER);
+  const moves = () => calls.filter((args) => args[0] === "agent");
+  for (const answer of ["move-keep", "move-close"]) {
+    await town.key("m");
+    await town.click("move-to-demo:recipes");
+    const ask = find(town.draw(), "move-ask")!;
+    expect(words(ask)).toContain("Close garden-planner?");
+    await town.click(answer);
+    expect(find(town.draw(), "move-ask")).toBeUndefined();
+  }
+  // Keep it sent nothing more; Move and close the room sent it once again.
+  expect(moves()).toHaveLength(3);
+  expect(moves()[0]).not.toContain("--allow-close-room");
+  expect(moves()[1]).not.toContain("--allow-close-room");
+  expect(moves()[2]).toEqual([
+    ...MOVE_JUNIPER,
+    "--expected-room",
+    "garden",
+    "--allow-close-room",
+    "--json",
+  ]);
+  expect(app.told).toContain("Juniper is in recipe-box now.");
+});
+
+test("a World without the move command moves nothing, and says it needs updating", async () => {
+  const calls: string[][] = [];
+  fresh("town", async (_program, args) => {
+    calls.push(args);
+    if (args[0] === "--version") return VERSION;
+    if (args[0] === "ls") return lsMoving(false);
+    return said({});
+  });
+  const town = await block("town", { view: true });
+  await town.tick();
+  await town.later();
+  await town.click(JUNIPER);
+  await town.key("m");
+  expect(find(town.draw(), "move-picker")).toBeUndefined();
+  expect(app.told.at(-1)).toContain("needs a newer World");
+  expect(app.told.at(-1)).toContain("herdr-world update");
+  expect(app.told.at(-1)).toContain("It has 0.4.1 now.");
+  // A drag does not lift the desk either.
+  const page = withHandler(town.draw(), "windowMove")!;
+  find(town.draw(), JUNIPER)!.down!({ position: { x: 0, y: 0 } }, town.cx);
+  page.windowMove!(
+    { position: { x: 40, y: 0 }, pressed_button: "left" },
+    town.cx,
+  );
+  expect(memory.drag).toBe(null);
+  expect(calls.some((args) => args[0] === "agent")).toBe(false);
+  expect(app.told.at(-1)).toBe(
+    "Moving a desk needs a newer World, with its move command. Run herdr-world update in a terminal on the computer World is on. It has 0.4.1 now.",
+  );
+});
+
+test("a desk dragged onto another room moves there; a short press is still a click", async () => {
+  const calls: string[][] = [];
+  fresh("office", async (_program, args) => {
+    calls.push(args);
+    if (args[0] === "ls") return lsMoving();
+    if (args[0] === "agent")
+      return said({ ok: true, result: { status: "moved" } });
+    return said({});
+  });
+  const floor = await block("office");
+  await floor.tick();
+  const page = () => withHandler(floor.draw(), "windowMove")!;
+  const press = (x: number) =>
+    find(floor.draw(), JUNIPER)!.down!({ position: { x, y: 0 } }, floor.cx);
+  const move = (x: number, held = "left") =>
+    page().windowMove!(
+      { position: { x, y: 0 }, pressed_button: held },
+      floor.cx,
+    );
+  const hover = (room: string, on = true) =>
+    find(floor.draw(), `carpet-${room}`)!.hovered!(on, floor.cx);
+  const up = async () => {
+    page().windowUp!({ position: { x: 0, y: 0 } }, floor.cx);
+    await floor.settle();
+  };
+  // A press that hardly moves is a click: nothing lifts, nothing moves.
+  press(100);
+  move(103);
+  expect(floor.text()).not.toContain("Drop on a room");
+  await up();
+  // Past a few pixels the desk lifts; the rooms it can go to are edged.
+  press(100);
+  move(140);
+  expect(floor.text()).toContain(
+    "Drop on a room to move Juniper · Esc cancels",
+  );
+  hover("demo:recipes");
+  expect(memory.drag.over).toBe("demo:recipes");
+  // Its own room, or a room of another computer, is no place to drop it.
+  hover("demo-studio:weather");
+  hover("demo:recipes", false);
+  await up();
+  expect(calls.some((args) => args[0] === "agent")).toBe(false);
+  // Letting go of the button elsewhere drops nothing.
+  press(100);
+  move(140);
+  move(150, "none");
+  expect(memory.drag).toBe(null);
+  // Dropped on a room of its own runtime, it moves there through World.
+  press(100);
+  move(140);
+  hover("demo:notes");
+  await up();
+  expect(calls.filter((args) => args[0] === "agent")).toEqual([
+    [
+      "agent",
+      "move",
+      "demo#1/pane:d1",
+      "demo#1/room:notes",
+      "--expected-room",
+      "garden",
+      "--json",
+    ],
+  ]);
+  expect(app.told).toContain("Juniper is in notes now.");
+  expect(floor.text()).not.toContain("Drop on a room");
+});
+
+test("Start World starts the World this window reads, not the nearest or the installed one", async () => {
+  const calls: [string, string[], string | null][] = [];
+  let here = false;
+  let stopped = false;
+  fresh("office", async (program, args, on) => {
+    calls.push([program, args, on]);
+    // The other machine stops answering; this computer has a World of its own.
+    if (on === "box" && stopped && args[0] !== "service")
+      throw new Error("no answer");
+    if (args[0] === "--version")
+      return on === "box" || here
+        ? VERSION
+        : { code: 127, stdout: "", stderr: "" };
+    if (on !== "box")
+      return said({ ok: false, code: "unavailable", error: "not reachable" });
+    return said(demoReply(args, now));
+  });
+  app.machines = [
+    { name: null, layout: "ready" },
+    { name: "box", layout: "ready" },
+  ];
+  const floor = await block("office");
+  expect(floor.text()).toContain("garden-planner");
+  expect(site.found.on).toBe("box");
+  // World on the other machine stops; this computer gets a World meanwhile.
+  stopped = true;
+  here = true;
+  now += 21_000;
+  await floor.tick();
+  expect(site.found).toBe(null);
+  expect(floor.text()).toContain("garden-planner");
+  await floor.click("strip");
+  const started = calls.filter(([, args]) => args[0] === "service");
+  expect(started).toEqual([["herdr-world", ["service", "restart"], "box"]]);
+});
+
+test("a World the sign names by program starts only by its own start command", async () => {
+  const calls: [string, string[]][] = [];
+  fresh("library", async (program, args) => {
+    calls.push([program, args]);
+    if (args[0] === "--version") return VERSION;
+    return said({ ok: false, code: "unavailable", error: "not reachable" });
+  });
+  const props = app.layout.children[0].content.props;
+  props.program = "/work/preview/herdr-world";
+  const library = await block("library");
+  // World's service is the installed World: no button restarts it instead.
+  expect(library.text()).toContain("World is not running");
+  expect(library.text()).toContain(
+    "This window reads /work/preview/herdr-world: start that World the way you started it.",
+  );
+  expect(find(library.draw(), "start")).toBeUndefined();
+  props.start = "/work/preview/start.sh";
+  await library.click("start");
+  expect(calls.filter(([, args]) => args[0] === "service")).toEqual([]);
+  expect(calls).toContainEqual(["sh", ["-c", "/work/preview/start.sh"]]);
 });

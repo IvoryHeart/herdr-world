@@ -16,7 +16,7 @@
 - [x] Fix forward from the 0.4.1 end-to-end test: install again after an uninstall of a view the app ran, a way back to this computer's World when the chosen machine is gone, and a letter with its age for every question World counts (`ls` lists `asks`), the last view kept while World is stopped, rooms of an unreachable runtime marked, and a carpet that fits a narrow window.
 - [x] One World window: Town, Board and Desk in one stack, Spaces as Herdr's own layout, a dock of live terminals, every place a piece that can stand alone, the same states in every piece, read-only towards agents.
 - [x] A Town to play in: buildings open in place, one at a time, an action card from the shared table, a Needs you drawer, keys for next, terminal, open, find and back.
-- [ ] Lift and move a desk through World's move command, once World has it (#1993).
+- [x] Lift and move a desk through World's move command, by drag or `M`, asking before a room's last desk closes it; Start World acts on the World the window reads; the palette's way back is Herdr's own "Layout: World".
 
 ## Acceptance
 

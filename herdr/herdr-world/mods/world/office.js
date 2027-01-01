@@ -1,8 +1,9 @@
 // World's Office: every host is a building, every room a carpet, every agent
 // someone at a desk. A click selects a desk or room for the action card; a
-// second click opens a desk as a live terminal in the dock. It only reads
-// World, and keeps nothing except which desks are open, which is part of this
-// layout. The app draws without a GPU, so at most DESKS desks are drawn in
+// second click opens a desk as a live terminal in the dock, and a desk dragged
+// onto another room moves there through World's move command (play/move.js).
+// It only reads World, and keeps nothing except which desks are open, which is
+// part of this layout. The app draws without a GPU, so at most DESKS desks are drawn in
 // full, ROOM_DESKS to a room, those that need you first; the rest are "+N".
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -23,6 +24,7 @@ import {
   across,
   art,
   at,
+  drawing,
   frameOf,
   framed,
   person,
@@ -32,6 +34,14 @@ import {
 import { Seats } from "./pieces/seats.js";
 import { agentRef, roomRef } from "./play/act.js";
 import { memory, select, selected } from "./play/memory.js";
+import {
+  dragging,
+  dropState,
+  hoverRoom,
+  lift,
+  lifted,
+  mover,
+} from "./play/move.js";
 import { scrolled, streetOf } from "./play/scrolls.js";
 import { sameRef } from "./play/selection.js";
 
@@ -107,6 +117,7 @@ export const tip = (agent) =>
     `${agent.name} · ${MOODS[agent.mood]?.word ?? (agent.asks ? "terminal with a question" : "terminal")}`,
     agent.doing,
     "Click selects it; click again to open its terminal",
+    agent.mood === "shell" ? null : "Drag it onto another room to move it",
   ]
     .filter(Boolean)
     .join("\n");
@@ -139,7 +150,10 @@ export function deskOf(agent, { picked = false, open = false } = {}) {
     .cursor_pointer()
     .hover((s) => s.bg("#ffffff18"))
     .tooltip(tip(agent))
-    .on_click((event, cx) => pickAgent(agent, event, cx));
+    .on_mouse_down("left", (event) => lift(agent, event))
+    .on_click((event, cx) => pickAgent(agent, event, cx))
+    // Lifted, it stays faint where it was until World moves it.
+    .when(lifted(agent), (el) => el.opacity(0.4).border_color(C.gold));
   // While something slides, a desk is only its person and their state.
   if (memory.moving)
     return cell
@@ -225,6 +239,16 @@ export function deskOf(agent, { picked = false, open = false } = {}) {
   );
 }
 
+/**
+ * A piece standing alone in its block draws a move's list of rooms and its
+ * question over itself; nested in the Town, the Town draws them once.
+ */
+export function withMover(page) {
+  if (drawing.nested) return page;
+  const over = mover();
+  return over ? page.relative().child(over) : page;
+}
+
 export class Office extends Measured {
   /** The selection draws a gold frame round its desk or room. */
   follows = true;
@@ -289,22 +313,24 @@ export class Office extends Measured {
 
   render() {
     this.looking();
-    const page = this.measured(v_flex()).size_full().bg("#4a7d3b");
-    return framed(page, { needs: [LS], feeds: [LS] }, () =>
-      scrolled(
-        v_flex().id(streetOf(this.host)).size_full().overflow_y_scrollbar(),
-        streetOf(this.host),
-      )
-        .p(14)
-        .gap(18)
-        .child(
-          h_flex()
-            .flex_none()
-            .w_full()
-            .justify_end()
-            .child(settingsLink("hosts")),
+    const page = dragging(this.measured(v_flex()).size_full().bg("#4a7d3b"));
+    return withMover(
+      framed(page, { needs: [LS], feeds: [LS] }, () =>
+        scrolled(
+          v_flex().id(streetOf(this.host)).size_full().overflow_y_scrollbar(),
+          streetOf(this.host),
         )
-        .children(this.buildings()),
+          .p(14)
+          .gap(18)
+          .child(
+            h_flex()
+              .flex_none()
+              .w_full()
+              .justify_end()
+              .child(settingsLink("hosts")),
+          )
+          .children(this.buildings()),
+      ),
     );
   }
 
@@ -508,14 +534,26 @@ export class Office extends Measured {
     );
     const urgent = room.needs;
     const picked = this.chosen(roomRef(room));
+    // While a desk is lifted, each room it can go to is edged, the one under
+    // it in gold.
+    const drop = dropState(room);
     return (
       v_flex()
+        .id(`carpet-${room.key}`)
         .flex_none()
         .max_w_full()
         .w(columns * CELL + 36)
         .bg(carpet)
         .border(6)
-        .border_color(shade(carpet, -0.3))
+        .border_color(
+          drop === "over"
+            ? C.gold
+            : drop === "can"
+              ? shade(carpet, 0.35)
+              : shade(carpet, -0.3),
+        )
+        .on_hover((hovered) => hoverRoom(room, hovered))
+        .on_mouse_move(() => hoverRoom(room, true))
         .rounded(2)
         .shadow_sm()
         .child(

@@ -20,7 +20,7 @@ It is a separate thing from the Herdr TUI plugin (`herdr-plugin.toml`).
    herdr-world integration install herdr-app
    ```
 
-3. In the app, open the palette and choose **World: back to World**, or press
+3. In the app, open the palette and choose **Layout: World**, or press
    `ctrl-shift-l` until World shows. The key goes through your layouts in turn,
    Herdr's own first (such as its Windows 98 one); yours stay as they were.
    **Spaces** on World's strip takes you to your own layout, and the palette brings
@@ -44,7 +44,7 @@ runs World's command on the other computer, over Herdr's own connection.
    hc exec --on <machine> -- sh -lc 'herdr-world integration export herdr-app' | sh
    ```
 
-3. Choose **World: back to World** in the palette. The sign says **on <machine>**; click it
+3. Choose **Layout: World** in the palette. The sign says **on <machine>**; click it
    to go to the next computer that has World.
 
 Run step 2 again after World is updated there. **Open in browser** and
