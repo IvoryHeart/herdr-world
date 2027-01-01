@@ -46,9 +46,14 @@ test("Library, session, harness and usage commands share one core's exec slots",
   const host = await busyHost();
   const usage = coreUsageHost(host.client);
   const harness = coreHarnessRunner(host.client, false);
-  const names = ["ONE", "TWO", "THREE", "FOUR"];
+  // Distinct names per reader: the same variable read twice is shared
+  // (host-access/remembered.ts), so only different reads reach the host.
+  const waves = Array.from({ length: 5 }, (_, wave) =>
+    ["ONE", "TWO", "THREE", "FOUR"].map((name) => `${name}_${wave}`),
+  );
+  const names = waves[0]!;
   const commands = [
-    ...Array.from({ length: 5 }, () => host.shell.variables(names, 3000)),
+    ...waves.map((wave) => host.shell.variables(wave, 3000)),
     harness.exec(["printenv", "FIVE"], 3000),
     usage.exec(["printenv", "SIX"], 3000),
   ];
@@ -60,11 +65,7 @@ test("Library, session, harness and usage commands share one core's exec slots",
     expect(results[0]).toEqual(
       Object.fromEntries(names.map((name) => [name, name])),
     );
-    expect(host.started).toEqual([
-      ...Array(5).fill(names).flat(),
-      "FIVE",
-      "SIX",
-    ]);
+    expect(host.started).toEqual([...waves.flat(), "FIVE", "SIX"]);
   } finally {
     host.release();
     host.client.close();

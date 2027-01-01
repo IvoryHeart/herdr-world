@@ -4,7 +4,7 @@ import {
   CODEX_SEVERAL_THREADS,
 } from "../agent/process-transcript";
 import { coreHostShell } from "../host-access/host";
-import { CoreRpcError } from "../herdr-core/errors";
+import { CoreRpcError, CoreUnavailableError } from "../herdr-core/errors";
 
 import {
   createAgentSessionFileAccess,
@@ -718,6 +718,109 @@ test("a herdr-core agent on an SSH host is read on that host", async () => {
   expect(commands.every((argv) => !["sh", "bash"].includes(argv[0]!))).toBe(
     true,
   );
+});
+
+test("a herdr-core host World cannot read says so, not that the process names no conversation", async () => {
+  let lost = true;
+  const shell = coreHostShell({
+    async hostFiles(method, params) {
+      // A command queue so full that hc never answers in time.
+      if (lost) throw new CoreUnavailableError(`timeout: ${method}`);
+      if (method === "file.read")
+        throw new CoreRpcError("missing", -32000, "not_found");
+      const argv = params.argv as string[];
+      const text = argv[0] === "printenv" ? "/config\n" : "";
+      return {
+        code: text ? 0 : 1,
+        stdout: Buffer.from(text).toString("base64"),
+        stderr: "",
+      };
+    },
+  });
+  const files = createAgentSessionFileAccess({
+    shell,
+    runBinaryProcessWithTimeout: async () => {
+      throw new Error("unexpected SSH");
+    },
+    shQuote: (s) => s,
+  });
+  const seat = () => ({
+    foreground: { pid: 4243, name: "claude", argv: ["claude"] },
+    occupancy: 1,
+  });
+  expect(await readCore(seat, files, "claude")).toEqual({
+    state: "unknown",
+    reason: "the host cannot be read",
+  });
+  // Once the host answers and holds no record, the process names nothing.
+  lost = false;
+  expect(await readCore(seat, files, "claude")).toEqual({
+    state: "unknown",
+    reason: "the process names no conversation",
+  });
+});
+
+test("a command that ran past its time on the host, or an SSH host that failed, says the host cannot be read", async () => {
+  const seat = () => ({
+    foreground: { pid: 4243, name: "claude", argv: ["claude"] },
+    occupancy: 1,
+  });
+  const unreadable = {
+    state: "unknown",
+    reason: "the host cannot be read",
+  } as const;
+  // herdr-core: hc ended the command at its time on the host (-1).
+  let slow = true;
+  const core = createAgentSessionFileAccess({
+    shell: coreHostShell({
+      async hostFiles(method, params) {
+        if (method === "file.read")
+          throw new CoreRpcError("missing", -32000, "not_found");
+        const argv = params.argv as string[];
+        if (argv[0] === "printenv")
+          return {
+            code: 0,
+            stdout: Buffer.from("/config\n").toString("base64"),
+          };
+        if (slow) return { code: 124, timed_out: true, stdout: "", stderr: "" };
+        return { code: 1, stdout: "", stderr: "" };
+      },
+    }),
+    runBinaryProcessWithTimeout: async () => {
+      throw new Error("unexpected SSH");
+    },
+    shQuote: (s) => s,
+  });
+  expect(await readCore(seat, core, "claude")).toEqual(unreadable);
+  slow = false;
+  expect(await readCore(seat, core, "claude")).toEqual({
+    state: "unknown",
+    reason: "the process names no conversation",
+  });
+  // A Herdr TUI host over SSH: a refused session (255), then one that
+  // could not run at all.
+  let failure: "refused" | "thrown" | null = "refused";
+  const ssh = createAgentSessionFileAccess({
+    sshHost: "host.example",
+    shQuote: (text) => `'${text}'`,
+    async runBinaryProcessWithTimeout(argv) {
+      const line = argv.at(-1)!;
+      if (line.includes("'printenv'"))
+        return { code: 0, stdout: Buffer.from("/config\n"), stderr: "" };
+      if (failure === "thrown") throw new Error("ssh exited");
+      if (failure === "refused")
+        return { code: 255, stdout: Buffer.alloc(0), stderr: "refused" };
+      return { code: 1, stdout: Buffer.alloc(0), stderr: "" };
+    },
+  });
+  expect(await readCore(seat, ssh, "claude")).toEqual(unreadable);
+  failure = "thrown";
+  expect(await readCore(seat, ssh, "claude")).toEqual(unreadable);
+  failure = null;
+  expect(await readCore(seat, ssh, "claude")).toEqual({
+    state: "unknown",
+    reason: "the process names no conversation",
+  });
 });
 
 test("claims are read on a changed listing or after 5 s, kept per generation, and come before Herdr's report", async () => {

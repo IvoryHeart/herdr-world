@@ -44,6 +44,7 @@ import {
   directorySession,
 } from "../agent/directory-session";
 import { harnessName, harnessOfArgv } from "../herdr-core/harness";
+import { HostUnavailableError } from "../host-access/host";
 import type {
   WorldAgentEntry,
   WorldConnectionSnapshot,
@@ -201,11 +202,16 @@ async function readFront(
     process.pid as number,
     seen.unchanged ?? (() => true),
   );
+  // A host that could not be read says nothing about the conversation.
+  let unread = false;
   const session =
     RECORDS.has(harness) && files
       ? await withAgentFolders(files.folderCache, preferred ?? undefined, () =>
           processSession(harness, process, files),
-        ).catch(() => undefined)
+        ).catch((error: unknown) => {
+          unread = error instanceof HostUnavailableError;
+          return undefined;
+        })
       : undefined;
   if (seen.unchanged && !seen.unchanged())
     return {
@@ -221,7 +227,8 @@ async function readFront(
       state: "unknown",
       reason: `${harness} keeps no process record World reads`,
     };
-  if (!files) return { state: "unknown", reason: "the host cannot be read" };
+  if (!files || unread)
+    return { state: "unknown", reason: "the host cannot be read" };
   return claimOf(harness, session);
 }
 
