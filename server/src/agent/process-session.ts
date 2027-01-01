@@ -9,6 +9,7 @@ import { isAbsolute } from "node:path";
 import type { ProcessUnknown } from "./process-transcript";
 import type { AgentSessionFileAccess } from "./session-file-access";
 import { harnessName, harnessOfArgv } from "../herdr-core/harness";
+import { HostUnavailableError } from "../host-access/host";
 
 /** A session named by ID or by an absolute transcript path. */
 export type HarnessSession = { kind: "id" | "path"; value: string };
@@ -20,7 +21,9 @@ export type FrontProcess = { pid?: unknown; name?: unknown; argv?: unknown };
  * A native session record or writable transcript owned by the foreground,
  * read on the agent's host. Only the harness process itself counts: a
  * wrapper in front (a shell running a script that starts the harness) is no
- * evidence. A failed read is no evidence either. A Codex read that names no
+ * evidence. A failed read is no evidence either; when the host itself could
+ * not be read and nothing named a conversation, that failure is thrown so the
+ * caller can say so. A Codex read that names no
  * single current thread is `unknown`: the caller keeps the conversation
  * unknown rather than fall back to an older claim such as launch arguments.
  */
@@ -35,15 +38,23 @@ export async function processSession(
     (harnessOfArgv(foreground.argv) ?? harnessName(foreground.name)) !== agent
   )
     return;
+  // A read the host could not answer is no evidence, but it is not "names
+  // nothing" either: it is thrown when nothing else named a conversation.
+  let unread: HostUnavailableError | undefined;
+  const failed = (error: unknown) => {
+    if (error instanceof HostUnavailableError) unread ??= error;
+    return null;
+  };
   if (agent === "claude") {
     const id = await files
       .findClaudeSessionForProcess?.(foreground.pid)
-      .catch(() => null);
+      .catch(failed);
     if (id) return { kind: "id", value: id };
   }
   const session = await files
     .findAgentSessionForProcess?.(agent, foreground.pid)
-    .catch(() => null);
+    .catch(failed);
+  if (!session && unread) throw unread;
   // A caller can choose any --debug-file name, including another UUID.
   // Only the native default debug filename supplies session evidence.
   if (

@@ -4,7 +4,7 @@ import {
   CODEX_SEVERAL_THREADS,
 } from "../agent/process-transcript";
 import { coreHostShell } from "../host-access/host";
-import { CoreRpcError } from "../herdr-core/errors";
+import { CoreRpcError, CoreUnavailableError } from "../herdr-core/errors";
 
 import {
   createAgentSessionFileAccess,
@@ -718,6 +718,46 @@ test("a herdr-core agent on an SSH host is read on that host", async () => {
   expect(commands.every((argv) => !["sh", "bash"].includes(argv[0]!))).toBe(
     true,
   );
+});
+
+test("a herdr-core host World cannot read says so, not that the process names no conversation", async () => {
+  let lost = true;
+  const shell = coreHostShell({
+    async hostFiles(method, params) {
+      // A command queue so full that hc never answers in time.
+      if (lost) throw new CoreUnavailableError(`timeout: ${method}`);
+      if (method === "file.read")
+        throw new CoreRpcError("missing", -32000, "not_found");
+      const argv = params.argv as string[];
+      const text = argv[0] === "printenv" ? "/config\n" : "";
+      return {
+        code: text ? 0 : 1,
+        stdout: Buffer.from(text).toString("base64"),
+        stderr: "",
+      };
+    },
+  });
+  const files = createAgentSessionFileAccess({
+    shell,
+    runBinaryProcessWithTimeout: async () => {
+      throw new Error("unexpected SSH");
+    },
+    shQuote: (s) => s,
+  });
+  const seat = () => ({
+    foreground: { pid: 4243, name: "claude", argv: ["claude"] },
+    occupancy: 1,
+  });
+  expect(await readCore(seat, files, "claude")).toEqual({
+    state: "unknown",
+    reason: "the host cannot be read",
+  });
+  // Once the host answers and holds no record, the process names nothing.
+  lost = false;
+  expect(await readCore(seat, files, "claude")).toEqual({
+    state: "unknown",
+    reason: "the process names no conversation",
+  });
 });
 
 test("claims are read on a changed listing or after 5 s, kept per generation, and come before Herdr's report", async () => {

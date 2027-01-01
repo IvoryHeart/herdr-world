@@ -25,6 +25,7 @@ import {
   type Scheduler,
 } from "../service/clock";
 import { shQuote } from "../utils/process-utils";
+import { rememberHostFact } from "./remembered";
 import { dialectProbes, parseStatLines, type StatDialect } from "./stat";
 
 type HostOutput = { code: number; stdout: Buffer; stderr: string };
@@ -145,20 +146,32 @@ async function printenv(
   names: readonly string[],
   timeoutMs: number,
   parallel = names.length || 1,
+  owner?: HostShell,
+  clock?: Clock,
 ) {
+  const one = async (name: string) => {
+    const result = await exec(["printenv", name], timeoutMs);
+    if (result.code === 1) return undefined;
+    if (result.code !== 0)
+      throw new HostUnavailableError("This host's environment is unreadable");
+    return result.stdout.toString("utf8").replace(/\n$/, "") || undefined;
+  };
   const values: Record<string, string | undefined> = {};
   for (let at = 0; at < names.length; at += parallel)
     await Promise.all(
       names.slice(at, at + parallel).map(async (name) => {
         if (!NAME.test(name)) throw new Error("Invalid variable name");
-        const result = await exec(["printenv", name], timeoutMs);
-        if (result.code === 1) return;
-        if (result.code !== 0)
-          throw new HostUnavailableError(
-            "This host's environment is unreadable",
-          );
-        values[name] =
-          result.stdout.toString("utf8").replace(/\n$/, "") || undefined;
+        // The login shell's variables change rarely: every agent poll on
+        // this connection generation shares one read per name for a while.
+        const value = owner
+          ? await rememberHostFact(
+              owner,
+              `printenv\u0000${name}`,
+              async () => ({ value: await one(name), keep: true }),
+              clock,
+            )
+          : await one(name);
+        if (value !== undefined) values[name] = value;
       }),
     );
   return values;
@@ -231,7 +244,7 @@ export function coreHostShell(core: CoreFiles, windows = false): HostShell {
           : "",
     };
   };
-  return {
+  const shell: HostShell = {
     route: "core",
     checkRead() {
       const methods = core.hostMethods?.();
@@ -307,8 +320,10 @@ export function coreHostShell(core: CoreFiles, windows = false): HostShell {
       }
     },
     // Leave room for simultaneous Library, harness and session reads.
-    variables: (names, timeoutMs) => printenv(exec, names, timeoutMs, 4),
+    variables: (names, timeoutMs) =>
+      printenv(exec, names, timeoutMs, 4, shell, clock),
   };
+  return shell;
 }
 
 /** Programs that only read: safe for a transport to run twice. */
@@ -366,12 +381,14 @@ export function commandHostShell(options: {
       input,
       READ_ONLY.has(argv[0] ?? ""),
     );
-  return {
+  const shell: HostShell = {
     route: "command",
     windows: options.windows,
     exec,
-    variables: (names, timeoutMs) => printenv(exec, names, timeoutMs),
+    variables: (names, timeoutMs) =>
+      printenv(exec, names, timeoutMs, undefined, shell),
   };
+  return shell;
 }
 
 const MISSING = /: (?:No such file or directory|Not a directory)$/;

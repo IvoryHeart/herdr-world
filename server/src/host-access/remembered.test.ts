@@ -1,0 +1,148 @@
+import { expect, test } from "bun:test";
+import { coreHostShell, HostUnavailableError } from "./host";
+import { HOST_FACT_MS, rememberHostFact } from "./remembered";
+import { CoreUnavailableError } from "../herdr-core/errors";
+import { hostFoldersFor } from "../agent/harness-folders";
+import { processFileEvidence } from "../agent/process-file-evidence";
+
+const clockAt = (start = 1_000) => {
+  let at = start;
+  return {
+    now: () => at,
+    monotonic: () => at,
+    advance: (ms: number) => {
+      at += ms;
+    },
+  };
+};
+const output = (text: string, code = 0) => ({
+  code,
+  stdout: Buffer.from(text).toString("base64"),
+  stderr: "",
+});
+
+/**
+ * A remote herdr-core host that records every command. `lost` makes the
+ * named program fail the way a full command queue does: hc never answers.
+ */
+function remoteHost(options: { proc?: boolean; lost?: Set<string> } = {}) {
+  const commands: string[] = [];
+  const clock = clockAt();
+  const shell = coreHostShell({
+    clock,
+    async hostFiles(method, params) {
+      if (method !== "machine.exec") throw new Error(`unexpected ${method}`);
+      const argv = params.argv as string[];
+      commands.push(argv.join(" "));
+      if (options.lost?.has(argv[0]!))
+        throw new CoreUnavailableError("timeout: machine.exec");
+      if (argv[0] === "printenv")
+        return argv[1] === "HOME" ? output("/example\n") : output("", 1);
+      if (argv[0] === "cat" && argv.at(-1)!.startsWith("/proc/"))
+        return options.proc
+          ? output(`42 (claude) ${Array(19).fill("0").join(" ")} 987654`)
+          : output("", 1);
+      if (argv[0] === "env" && argv.includes("ps"))
+        return output("Fri Jan  1 09:00:00 2027\n");
+      if (argv[0] === "realpath" || argv[0] === "readlink")
+        return output(`${argv.at(-1)}\n`);
+      if (argv[0] === "find" && argv.includes("-type") && argv[1] !== "/")
+        return output(`${argv[1]}\n`);
+      return output("", 1);
+    },
+  });
+  return { shell, commands, clock };
+}
+
+test("concurrent readers share one read; a kept fact stands for its time, a failed one is asked again", async () => {
+  const clock = clockAt();
+  const owner = {};
+  let reads = 0;
+  const read = async () => ({ value: ++reads, keep: true });
+  const [a, b] = await Promise.all([
+    rememberHostFact(owner, "k", read, clock),
+    rememberHostFact(owner, "k", read, clock),
+  ]);
+  expect([a, b, reads]).toEqual([1, 1, 1]);
+  clock.advance(HOST_FACT_MS - 1);
+  expect(await rememberHostFact(owner, "k", read, clock)).toBe(1);
+  clock.advance(1);
+  expect(await rememberHostFact(owner, "k", read, clock)).toBe(2);
+  // Another owner (a new connection generation) reads afresh.
+  expect(await rememberHostFact({}, "k", read, clock)).toBe(3);
+  // A failed read and an incomplete one are both asked again at once.
+  const failing = async () => {
+    throw new Error("lost");
+  };
+  await expect(rememberHostFact(owner, "f", failing, clock)).rejects.toThrow(
+    "lost",
+  );
+  expect(await rememberHostFact(owner, "f", read, clock)).toBe(4);
+  const partial = async () => ({ value: -1, keep: false });
+  expect(await rememberHostFact(owner, "p", partial, clock)).toBe(-1);
+  expect(await rememberHostFact(owner, "p", read, clock)).toBe(5);
+});
+
+test("an agent poll on a remote host re-reads neither its variables nor its harness folders", async () => {
+  const { shell, commands, clock } = remoteHost();
+  const poll = async () => {
+    const env = await shell.variables(["HOME", "CLAUDE_CONFIG_DIR"], 3000);
+    return hostFoldersFor(shell, "claude", { home: env.HOME!, env });
+  };
+  // Several agents polled at the same moment share one read of each fact.
+  const first = await Promise.all([poll(), poll(), poll()]);
+  const asked = commands.length;
+  expect(commands.filter((c) => c === "printenv HOME")).toHaveLength(1);
+  expect(commands.filter((c) => c.startsWith("find"))).not.toHaveLength(0);
+  expect(first[1]).toEqual(first[0]);
+  // The next polls, seconds later, ask the host nothing.
+  clock.advance(5_000);
+  expect(await poll()).toEqual(first[0]!);
+  clock.advance(5_000);
+  await poll();
+  expect(commands).toHaveLength(asked);
+  // After a minute the host is asked again, so a new folder shows up.
+  clock.advance(HOST_FACT_MS);
+  await poll();
+  expect(commands.length).toBeGreaterThan(asked);
+});
+
+test("a discovery or variable read a lost command cut short is not kept", async () => {
+  const lost = new Set(["find", "printenv"]);
+  const { shell, commands } = remoteHost({ lost });
+  await expect(shell.variables(["HOME"], 3000)).rejects.toBeInstanceOf(
+    HostUnavailableError,
+  );
+  const ctx = { home: "/example", env: { HOME: "/example" } };
+  await hostFoldersFor(shell, "claude", ctx);
+  lost.clear();
+  const before = commands.length;
+  expect(await shell.variables(["HOME"], 3000)).toEqual({
+    HOME: "/example",
+  });
+  await hostFoldersFor(shell, "claude", ctx);
+  expect(commands.slice(before)).toContain("printenv HOME");
+  expect(commands.slice(before).some((c) => c.startsWith("find"))).toBe(true);
+});
+
+test("a host without /proc is asked for a process's start with ps only, once it has shown it", async () => {
+  const mac = remoteHost();
+  const evidence = processFileEvidence(mac.shell);
+  expect(await evidence.start(4243)).toBe("Fri Jan  1 09:00:00 2027");
+  expect(await evidence.start(4243)).toBe("Fri Jan  1 09:00:00 2027");
+  expect(await processFileEvidence(mac.shell).start(4244)).toBe(
+    "Fri Jan  1 09:00:00 2027",
+  );
+  expect(mac.commands.filter((c) => c.startsWith("cat"))).toEqual([
+    "cat -- /proc/4243/stat",
+  ]);
+  // A Linux host keeps reading /proc, and never needs ps.
+  const linux = remoteHost({ proc: true });
+  const onLinux = processFileEvidence(linux.shell);
+  expect(await onLinux.start(42)).toBe("987654");
+  expect(await onLinux.start(42)).toBe("987654");
+  expect(linux.commands).toEqual([
+    "cat -- /proc/42/stat",
+    "cat -- /proc/42/stat",
+  ]);
+});

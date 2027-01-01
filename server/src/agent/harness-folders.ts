@@ -4,6 +4,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
+import type { Clock } from "../service/clock";
+import { rememberHostFact } from "../host-access/remembered";
 import {
   harnessEntry,
   type HarnessFolders,
@@ -325,21 +327,50 @@ export function sessionRoots(id: string, ctx = localContext()) {
   );
 }
 
-/** A remote route never falls through to this machine's file system. */
+/**
+ * A remote route never falls through to this machine's file system. The
+ * folders found stand for a short while per connection generation
+ * (`rememberHostFact`): every agent poll asks, and each discovery costs
+ * several commands on the host. A discovery a failed command cut short is
+ * not kept.
+ */
 export async function hostFoldersFor(
   shell: FolderShell,
   id: string,
   ctx: FolderContext,
   data = false,
-) {
+  clock?: Clock,
+): Promise<HarnessFolder[]> {
   const facts = harnessEntry(id).folders;
   if (!facts || ctx.platform === "win32") return [];
-  const remote = folderResolver(path.posix, createHash, fs);
-  const it = remote.candidates(
-    facts,
-    scoped(id, ctx, data && !!facts.data),
+  const asked = scoped(id, ctx, data && !!facts.data);
+  const key = JSON.stringify([
+    harnessEntry(id).id,
     data,
+    asked.home,
+    asked.platform ?? null,
+    asked.hostId ?? null,
+    asked.agents ?? null,
+    Object.entries(asked.env).sort(([a], [b]) => a.localeCompare(b)),
+  ]);
+  const rows = await rememberHostFact(
+    shell,
+    `folders\u0000${key}`,
+    () => discoverHostFolders(shell, facts, asked, data),
+    clock,
   );
+  return rows.map((row) => ({ ...row, found_by: [...row.found_by] }));
+}
+
+async function discoverHostFolders(
+  shell: FolderShell,
+  facts: HarnessFolders,
+  asked: FolderContext,
+  data: boolean,
+) {
+  const remote = folderResolver(path.posix, createHash, fs);
+  const it = remote.candidates(facts, asked, data);
+  let complete = true;
   async function run(argv: string[]) {
     const result = await shell.exec(argv, 3000);
     return result.code === 0 ? result.stdout.toString().replace(/\n$/, "") : "";
@@ -411,8 +442,14 @@ export async function hostFoldersFor(
     return [dir];
   }
   let next = it.next();
-  while (!next.done) next = it.next(await answer(next.value).catch(() => []));
-  return next.value;
+  while (!next.done)
+    next = it.next(
+      await answer(next.value).catch(() => {
+        complete = false;
+        return [];
+      }),
+    );
+  return { value: next.value, keep: complete };
 }
 
 export async function hostPaths(

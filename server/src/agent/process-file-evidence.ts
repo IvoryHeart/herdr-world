@@ -22,6 +22,9 @@ export function processId(pid: number): number {
   return pid;
 }
 
+/** Hosts (one shell per connection generation) found to have no `/proc`. */
+const withoutProc = new WeakSet<HostShell>();
+
 export function processFileEvidence(shell: HostShell) {
   const exec = async (argv: string[]) => shell.exec(argv, 3000);
   const head = async (file: string, limit: number) => {
@@ -33,10 +36,14 @@ export function processFileEvidence(shell: HostShell) {
     return reply.code === 0 ? reply.stdout.toString("utf8") : "";
   };
   const start = async (pid: number) => {
-    const linux = await exec(["cat", "--", `/proc/${pid}/stat`]);
-    if (linux.code === 0) {
-      const text = linux.stdout.toString("utf8");
-      return text.slice(text.lastIndexOf(")") + 2).split(" ")[19] ?? "";
+    // A host whose `ps` answered where `/proc` did not has no `/proc`:
+    // asking it again on every poll only queues a command that fails.
+    if (!withoutProc.has(shell)) {
+      const linux = await exec(["cat", "--", `/proc/${pid}/stat`]);
+      if (linux.code === 0) {
+        const text = linux.stdout.toString("utf8");
+        return text.slice(text.lastIndexOf(")") + 2).split(" ")[19] ?? "";
+      }
     }
     const mac = await exec([
       "env",
@@ -47,7 +54,9 @@ export function processFileEvidence(shell: HostShell) {
       "-p",
       String(pid),
     ]);
-    return mac.code === 0 ? mac.stdout.toString("utf8").trim() : "";
+    if (mac.code !== 0) return "";
+    withoutProc.add(shell);
+    return mac.stdout.toString("utf8").trim();
   };
   const kind = processRecord.kind;
   const configs = async () => {
