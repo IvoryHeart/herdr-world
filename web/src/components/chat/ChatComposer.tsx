@@ -9,6 +9,7 @@ import {
 } from "../../terminalImageUpload";
 import { terminalUploadedPathsText } from "../../terminalFileDrop";
 import { TerminalComposer } from "../TerminalComposer";
+import { takeChatHandoffs } from "./chatHandoff";
 import { chatKeyName, chatKeyRows } from "./chatKeys";
 
 const noop = () => {};
@@ -79,6 +80,17 @@ export function ChatComposer({
   const composerRef = useRef<HTMLDivElement>(null);
   const draftKey = chatComposerDraftKey(client, pane, fingerprint);
   const attachmentScope = chatAttachmentScope(client, pane, fingerprint);
+  const { connectionId } = client;
+  const generation = connectionClientScopeGeneration(client);
+  const { pane_id: paneId, terminal_id: terminalId } = pane;
+  useEffect(
+    () =>
+      takeChatHandoffs(
+        { connectionId, generation, paneId, terminalId },
+        draftKey,
+      ),
+    [connectionId, generation, paneId, terminalId, draftKey],
+  );
   useEffect(() => {
     if (!active || !focusIntent) return;
     let cancelled = false;

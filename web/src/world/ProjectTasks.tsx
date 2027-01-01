@@ -3,10 +3,8 @@ import { createPortal } from "react-dom";
 import { CloseButton } from "../components/CloseButton";
 import { focusDialogElement } from "../components/dialogFocus";
 import { store } from "../store";
-import {
-  appendToPaneComposerDraft,
-  holdTerminalComposerDraftScope,
-} from "../terminalComposer";
+import { handToChat } from "../components/chat/chatHandoff";
+import { holdTerminalComposerDraftScope } from "../terminalComposer";
 import {
   type TaskListing,
   type TaskRoom,
@@ -266,10 +264,13 @@ function FixDialog({
             ),
           );
       }
-      appendToPaneComposerDraft(
-        agent.connectionId,
-        agent.generation,
-        { pane_id: agent.pane.pane_id, terminal_id: agent.terminalId },
+      handToChat(
+        {
+          connectionId: agent.connectionId,
+          generation: agent.generation,
+          paneId: agent.pane.pane_id,
+          terminalId: agent.terminalId,
+        },
         prompt,
       );
       close();
