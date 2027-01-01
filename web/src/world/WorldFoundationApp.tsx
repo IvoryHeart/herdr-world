@@ -9,7 +9,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -33,6 +32,7 @@ import {
 } from "../workspaceResource";
 import { coreAuthorityFrom, provideFloatShellAuthority } from "./floatShell";
 import { worldRuntimeStore } from "./runtimeStore";
+import { worldCodeSearch } from "./worldCodeSearch";
 import type { WorldObjectNode } from "./worldObject";
 import { useCodeFront } from "./code/useCodeFront";
 import { useViewRequests } from "./useViewRequests";
@@ -95,7 +95,7 @@ import {
   worldLeafColorTarget,
 } from "./worldCommandBox";
 import { useTerminalColors } from "./useTerminalColors";
-import { worldFinder } from "./worldFinder";
+import { useViewFinderSearch, worldFinder } from "./worldFinder";
 import type { WorldSearchResult } from "./worldSearch";
 import { townLandmarkResults } from "./town/townSearch";
 import {
@@ -372,21 +372,7 @@ export default function WorldFoundationApp() {
       : undefined;
   // The search Town and Board light as it is typed (worldFinder.ts).
   const lights = view === "town" || view === "board";
-  // A view change ends the search the last view showed.
-  useEffect(() => () => worldFinder.end(), [view]);
-  const finderSearch = useMemo(
-    () => ({
-      seed: () => {
-        const running = worldFinder.get();
-        return running?.view === view ? running.query : "";
-      },
-      change: (query: string) => {
-        if (lights) worldFinder.type(view, query);
-      },
-      closed: () => worldFinder.closed(),
-    }),
-    [view, lights],
-  );
+  const finderSearch = useViewFinderSearch(view, lights);
   const chosenAgain = (result: WorldSearchResult) => {
     const running = worldFinder.get();
     return running?.view === view && running.chosen?.result.id === result.id;
@@ -635,6 +621,11 @@ export default function WorldFoundationApp() {
               ...visualActionExtension,
               find: worldFind,
               finderSearch,
+              codeSearch: worldCodeSearch(view, hostsFilter.ids, {
+                window: workspaceSurfaceInspectorConversation,
+                selected: visualActionExtension.selectedNodeId,
+                open: workspaceSurfaceSelectionRef,
+              }),
             },
             view,
             setView,

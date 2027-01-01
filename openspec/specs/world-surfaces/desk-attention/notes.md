@@ -15,6 +15,7 @@
 - `web/src/world/useReviewedWork.ts`
 - `web/src/world/useReviewedWork.test.ts`
 - `web/src/world/DeskView.tsx`
+- `web/src/world/DeskScreen.tsx` (a card's screen lines; `linkText` shows a Markdown link in an ask, report or row as its text, #1943)
 - `web/src/world/DeskOtherHosts.tsx`
 - `web/src/world/deskAgentLabels.ts` (an agent's place and runtime line; its name is World's published `name`, `shared/worldNames.ts`)
 - `web/src/world/MadeSummary.tsx` (what the agent made, on its card; opens the Library)
@@ -29,7 +30,7 @@
 **Tests:**
 
 - `web/src/features/FeatureHosts.test.ts` (view discovery, navigation order and exact callback forwarding)
-- `web/src/world/DeskView.test.ts`
+- `web/src/world/DeskView.test.ts` (also `linkText`)
 - `web/src/world/DeskView.quick.browser.test.ts`
 - `server/src/world/desk-watches.test.ts`
 - `server/src/rpc/desk.test.ts` (direct feature admission with separate ports)
