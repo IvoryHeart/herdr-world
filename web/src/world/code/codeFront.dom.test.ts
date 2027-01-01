@@ -67,6 +67,7 @@ if (process.env.CODE_FRONT_DOM !== "1") {
     revealed: IdeRevealRequest[];
     setRunning(keys: string[]): void;
     setCanOpen(value: boolean): void;
+    setFailed(value: boolean): void;
   };
   const harness = {} as Harness;
   const client = {
@@ -79,6 +80,7 @@ if (process.env.CODE_FRONT_DOM !== "1") {
     const [chosen, setChosen] = useState<string | null>(null);
     const [running, setRunning] = useState<string[]>([]);
     const [canOpen, setCanOpen] = useState(true);
+    const [failed, setFailed] = useState(false);
     const shown = projects.find((entry) => entry.key === chosen) ?? api;
     const instance = running.includes(shown.key) ? ready(shown) : undefined;
     front.useShownCodeProject(shown.key);
@@ -90,13 +92,19 @@ if (process.env.CODE_FRONT_DOM !== "1") {
       showingFrame: instance !== undefined,
       canOpen,
       desktopFirst: false,
-      failed: false,
+      failed,
       opening: false,
       client,
       choose: setChosen,
       open: async (target) => void harness.opened.push(target.key),
     });
-    Object.assign(harness, { project: shown, code, setRunning, setCanOpen });
+    Object.assign(harness, {
+      project: shown,
+      code,
+      setRunning,
+      setCanOpen,
+      setFailed,
+    });
     return null;
   }
 
@@ -188,6 +196,19 @@ if (process.env.CODE_FRONT_DOM !== "1") {
     );
     expect(harness.code.note).toContain("connection changed or went stale");
     expect(harness.opened).toEqual([feature.key]);
+    expect(harness.revealed).toHaveLength(4);
+  });
+
+  test("a file stops waiting when its project's IDE is refused or fails to open", async () => {
+    await act(async () =>
+      front.openFoundInCode(nested, "/srv/example/api/packages/cart/a.ts", 4),
+    );
+    expect(harness.opened).toEqual([feature.key, nested.key]);
+    await act(async () => harness.setFailed(true));
+    // The IDE opened later, by hand, starts without the file.
+    await act(async () => harness.setFailed(false));
+    await act(async () => harness.setRunning([nested.key]));
+    expect(harness.opened).toEqual([feature.key, nested.key]);
     expect(harness.revealed).toHaveLength(4);
   });
 
