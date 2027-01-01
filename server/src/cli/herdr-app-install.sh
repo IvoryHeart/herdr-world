@@ -148,7 +148,7 @@ done
 if [ "$was" != "$hash" ] || [ ! -f "$layout" ]; then
   kept=
   if [ -f "$layout" ]; then
-    for prop in world program; do
+    for prop in world program start; do
       pair=$(grep -oE "\"$prop\"[[:space:]]*:[[:space:]]*\"([^\"\\\\]|\\\\.)*\"" "$layout" | sed -n 1p)
       [ -z "$pair" ] || kept="$kept, $pair"
     done
@@ -167,4 +167,4 @@ for file in $owned; do
   among "$file" "$files" || rm -f "$file"
 done
 mv -f "$stage/$marker" "$marker"
-echo "Installed. In the Herdr app, choose \"World: back to World\" in the palette, or press ctrl-shift-l until World shows."
+echo "Installed. In the Herdr app, choose \"Layout: World\" in the palette, or press ctrl-shift-l until World shows."

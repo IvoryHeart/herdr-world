@@ -9,6 +9,7 @@ import { frameOf, framed, quiet } from "../kit.js";
 import { deskOf } from "../office.js";
 import { agentRef } from "../play/act.js";
 import { memory, selected } from "../play/memory.js";
+import { dragging } from "../play/move.js";
 import { sameRef } from "../play/selection.js";
 
 export class AgentPiece {
@@ -55,8 +56,9 @@ export class AgentPiece {
 
   render() {
     if (this.nested) return this.desk();
+    // Standing alone, its desk may be dragged onto a room another block shows.
     return framed(
-      v_flex().size_full().p(14),
+      dragging(v_flex().size_full().p(14)),
       { needs: [LS], feeds: [LS] },
       () => this.desk(),
     );

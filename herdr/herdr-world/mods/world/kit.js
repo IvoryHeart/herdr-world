@@ -8,7 +8,15 @@ import { C, span } from "./colours.js";
 import { LS } from "./facts.js";
 import { got, pull, setExample, state } from "./feeds.js";
 import { lookOf } from "./look.js";
-import { notice, openInWorld, start, starting, strip } from "./world.js";
+import {
+  canStart,
+  notice,
+  openInWorld,
+  start,
+  startYourself,
+  starting,
+  strip,
+} from "./world.js";
 import { scrolled } from "./play/scrolls.js";
 
 export const art = (name) => `mods/world/art/${name}.svg`;
@@ -170,12 +178,13 @@ export function framed(page, { needs, feeds, nested = drawing.nested }, body) {
     (ls.late && records.every((one) => one.reply) ? ls : null);
   if (late && !nested) {
     const ago = clock.now() - late.readAt;
+    const text = `World stopped answering ${ago < 60_000 ? "just now" : `${span(ago)} ago`}. This is what it last said.`;
     page.child(
-      strip(
-        `World stopped answering ${ago < 60_000 ? "just now" : `${span(ago)} ago`}. This is what it last said.`,
-        starting() ? "Starting…" : "Start World",
-        (cx) => start(cx, (cx) => pull(cx, feeds, true)),
-      ),
+      canStart()
+        ? strip(text, starting() ? "Starting…" : "Start World", (cx) =>
+            start(cx, (cx) => pull(cx, feeds, true)),
+          )
+        : strip(`${text} ${startYourself()}`),
     );
   }
   // A World too old for the town is too old for every building.
@@ -209,6 +218,7 @@ export function frameOf(needs) {
   const now = clock.now();
   return JSON.stringify([
     starting(),
+    canStart(),
     ...[...needs.map(got), got(LS)].map((one) => [
       Boolean(one.reply),
       example(one),
