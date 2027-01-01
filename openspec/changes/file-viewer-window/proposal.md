@@ -15,9 +15,10 @@ or blank it.
 - In Spaces, every file the Inspector or the room opens (Files tree, quick
   open, Changes, links in a preview, Chat and terminal links) opens in the
   viewer of the room's active pane, docked beside the terminal and Inspector
-  on desktop and a screen with Back on a phone. While the Inspector is open,
-  Spaces docks the viewer of the room it shows, so a file opened from an
-  Inspector showing another room still appears. The Inspector keeps its Files
+  on desktop and a screen with Back on a phone. Spaces docks the open viewer the
+  latest open targeted, so a file opened from an Inspector showing another
+  room appears, and a later terminal or Chat open in the focused room shows
+  that room's file. The Inspector keeps its Files
   tree, as in Town, so reading never requires leaving Chat.
 - The navigator and viewer belong to the pane. Each pane keeps its own open
   files, shown file, scroll position per file, the Files tree's open folders

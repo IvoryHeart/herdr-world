@@ -71,8 +71,13 @@ type FileViewerState = {
   panes: readonly FileViewerPane[];
   /** Panes whose viewer window is open, oldest first. */
   open: readonly string[];
-  /** Per open pane: the window it opened beside, and a raise counter. */
-  windows: Readonly<Record<string, { besideId?: string; focus: number }>>;
+  /**
+   * Per open pane: the window it opened beside, a raise counter, and when a
+   * file last opened in it (higher is later, among the open windows).
+   */
+  windows: Readonly<
+    Record<string, { besideId?: string; focus: number; opened: number }>
+  >;
 };
 
 /** Which pane a request is for: its connection, pane and room. */
@@ -117,22 +122,26 @@ export function spacesViewerPaneId(
 }
 
 /**
- * The viewer Spaces docks (#1988): the first of `places` with an open viewer.
- * Spaces passes the room the open Inspector shows first, so its Files tree,
- * quick open and Changes land beside it even when it shows another room than
- * the focused one, then the focused room's active pane.
+ * The viewer Spaces docks (#1988): of the `places` with an open viewer (the
+ * room the open Inspector shows and the focused room's active pane), the one
+ * a file last opened in. An Inspector Files tree open shows beside it even when
+ * it shows another room than the focused one, and a later terminal, Chat or
+ * Inspector open in the focused room shows that room's file again.
  */
 export function spacesFileViewerPane(
   state: FileViewerState,
   places: readonly (FileViewerPaneRef | null | undefined)[],
 ): FileViewerPane | undefined {
+  let latest: string | undefined;
   for (const place of places) {
     if (!place) continue;
     const key = fileViewerPaneKey(place);
-    if (state.open.includes(key))
-      return state.panes.find((pane) => pane.key === key);
+    const window = state.windows[key];
+    if (!state.open.includes(key) || !window) continue;
+    if (!latest || window.opened > (state.windows[latest]?.opened ?? 0))
+      latest = key;
   }
-  return undefined;
+  return latest ? state.panes.find((pane) => pane.key === latest) : undefined;
 }
 
 /**
@@ -262,6 +271,9 @@ export function openFileInViewer(
   const key = pane.key;
   const isOpen = state.open.includes(key);
   const window = state.windows[key];
+  const opened =
+    Math.max(0, ...Object.values(state.windows).map((entry) => entry.opened)) +
+    1;
   return {
     panes: withPane(state, {
       ...pane,
@@ -274,6 +286,7 @@ export function openFileInViewer(
       [key]: {
         besideId: window?.besideId ?? request.besideId,
         focus: (window?.focus ?? 0) + 1,
+        opened,
       },
     },
   };

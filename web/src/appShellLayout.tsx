@@ -79,8 +79,9 @@ const SpacesFileViewer = lazyWithReload(
 );
 
 /**
- * Spaces' file viewer (#1988), loaded only once one it docks is open: the
- * open Inspector's room's, then the focused room's active pane's.
+ * Spaces' file viewer (#1988), loaded only once one it docks is open: of the
+ * open Inspector's room's and the focused room's active pane's, the one a
+ * file last opened in.
  */
 function SpacesFileViewerSlot(props: {
   connectionId: string;

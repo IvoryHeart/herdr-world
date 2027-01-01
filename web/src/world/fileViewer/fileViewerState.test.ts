@@ -31,7 +31,11 @@ describe("file viewer state", () => {
       besideId: "agent-1",
     });
     expect(state.open).toEqual([key]);
-    expect(state.windows[key]).toEqual({ besideId: "agent-1", focus: 1 });
+    expect(state.windows[key]).toEqual({
+      besideId: "agent-1",
+      focus: 1,
+      opened: 1,
+    });
     expect(state.panes[0]).toMatchObject({
       key,
       paneId: "p1",
@@ -55,7 +59,11 @@ describe("file viewer state", () => {
       fragment: "usage",
     });
     // The window stays where it first opened and is raised on every open.
-    expect(state.windows[key]).toEqual({ besideId: "agent-1", focus: 3 });
+    expect(state.windows[key]).toEqual({
+      besideId: "agent-1",
+      focus: 3,
+      opened: 3,
+    });
     expect(state.open).toEqual([key]);
   });
 
@@ -105,7 +113,7 @@ describe("file viewer state", () => {
     expect(spacesViewerPaneId(panes, undefined, "w1")).toBeUndefined();
   });
 
-  test("Spaces docks the Inspector's room viewer, then the focused room's", () => {
+  test("Spaces docks the viewer a file last opened in", () => {
     const inspector = { connectionId: "local", workspaceId: "w2" };
     const other = fileViewerPaneKey(inspector);
     expect(
@@ -114,10 +122,23 @@ describe("file viewer state", () => {
     // The focused room's viewer shows while the Inspector's room has none.
     let state = open();
     expect(spacesFileViewerPane(state, [inspector, pane])?.key).toBe(key);
-    // The Inspector shows another room: its opens land in the docked viewer,
-    // even after a file opens in the focused room's.
+    // The Inspector shows room B: a file opened from its tree shows, though
+    // room A is focused.
     state = openFileInViewer(state, { ...inspector, path: "/other/b.md" });
+    expect(spacesFileViewerPane(state, [inspector, pane])?.key).toBe(other);
+    // Then a path clicked in room A's terminal opens in A's pane viewer: A's
+    // file shows, not B's.
     state = open(state, "/repo/c.md");
+    const shown = spacesFileViewerPane(state, [inspector, pane]);
+    expect(shown?.key).toBe(key);
+    expect(shown?.activePath).toBe("/repo/c.md");
+    // Choosing a tab, scrolling or opening tree folders is no open.
+    state = selectViewerFile(state, other, "/other/b.md");
+    state = scrollViewerFile(state, other, "/other/b.md", 40);
+    state = expandViewerFolders(state, inspector, ["/other"]);
+    expect(spacesFileViewerPane(state, [inspector, pane])?.key).toBe(key);
+    // Another open from the Inspector tree shows B's viewer again.
+    state = openFileInViewer(state, { ...inspector, path: "/other/d.md" });
     expect(spacesFileViewerPane(state, [inspector, pane])?.key).toBe(other);
     // Without an Inspector, or once its viewer closes, the focused room's.
     expect(spacesFileViewerPane(state, [undefined, pane])?.key).toBe(key);
@@ -169,7 +190,11 @@ describe("file viewer state", () => {
       "/repo/b.ts",
       "/repo/c.ts",
     ]);
-    expect(state.windows[key]).toEqual({ besideId: "agent-3", focus: 1 });
+    expect(state.windows[key]).toEqual({
+      besideId: "agent-3",
+      focus: 1,
+      opened: 1,
+    });
   });
 
   test("remembers scroll; a reopen without a place keeps it, a line replaces it", () => {

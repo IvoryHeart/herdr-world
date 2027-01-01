@@ -173,10 +173,11 @@ phone it is a screen over the agent with Back. In Spaces every file the room
 opens (the Inspector's Files tree, quick open, Changes, links in a preview,
 Chat and terminal links) opens the viewer of the room's active pane (the
 room's own viewer when the Inspector shows another room), docked to the right
-of the terminal and Inspector (close it with ×; Back on a phone). While the
-Inspector is open Spaces docks the viewer of the room it shows, so its Files
-tree, quick open and Changes appear beside it even for another room;
-otherwise, or while that viewer is closed, the focused room's active pane's. The Inspector
+of the terminal and Inspector (close it with ×; Back on a phone). Spaces docks
+whichever open viewer a file last opened in, of the room the Inspector shows
+and the focused room's active pane: a file from an Inspector showing another
+room appears beside it, and a later terminal, Chat or Inspector open in the
+focused room shows that room's file again. The Inspector
 keeps its Files tree, as in Town, so reading never requires leaving Chat. The agent window keeps
 Chat or Terminal. The viewer has its own tabs (close one with ×; closing the
 last closes the window). Closing the window keeps the tabs for the next open.

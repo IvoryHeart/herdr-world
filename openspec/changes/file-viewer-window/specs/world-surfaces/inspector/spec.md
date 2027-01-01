@@ -13,7 +13,8 @@ or Files tree shown. The viewer SHALL use the same preview as Files.
   preview, a Chat link or a terminal link
 - **THEN** the file opens in the viewer of the room's active pane (or the room's own viewer when
   the Inspector shows another room), and that viewer is docked beside the terminal and Inspector
-  (while the Inspector is open, the viewer of the room it shows); the Inspector keeps its Files tree, so reading never requires
+  (of the Inspector's room's and the focused room's open viewers, the one the latest open targeted,
+  whether from a terminal, Chat or the Inspector); the Inspector keeps its Files tree, so reading never requires
   leaving Chat
 
 #### Scenario: Placement
