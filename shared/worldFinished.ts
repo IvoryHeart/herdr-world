@@ -15,7 +15,8 @@
  * what the service's reads saw (server/src/world/world-finishes.ts).
  *
  * A task run World started that failed (its terminal's published
- * `task_run`, shared/worldTaskRuns.ts) is finished too, never "needs you".
+ * `task_run`, shared/worldTaskRuns.ts) is finished too, never "needs you",
+ * unless an agent runs in that terminal now: then the agent's finishes count.
  *
  * The entries are oldest finish first. A stale or offline host has none:
  * World cannot tell what its agents do now (shared/agentStatus.ts).
@@ -48,7 +49,8 @@ type WorldFinishedEntry = {
   review?: WorldFinishReview;
   /**
    * A task run World started that failed (openspec project-tasks): it stays
-   * finished until the task runs again there or its terminal closes.
+   * finished until the task runs again there, an agent starts there or its
+   * terminal closes.
    */
   task?: true;
 };
@@ -112,7 +114,8 @@ export function worldFinished(
     if (!liveConnection(connection)) continue;
     for (const pane of connection.snapshot?.panes ?? []) {
       const run = ((pane.facts ?? {}) as Facts).task_run;
-      if (run?.state === "failed") {
+      // An agent that runs there now has finishes of its own.
+      if (run?.state === "failed" && !isAgentPane(pane)) {
         const at = taskRunEndedAt(run);
         entries.push({
           connection_id: connection.connection_id,

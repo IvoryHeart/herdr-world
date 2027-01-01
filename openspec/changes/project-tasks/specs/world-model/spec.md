@@ -14,7 +14,7 @@ World SHALL list a project's tasks from its own `package.json` scripts and `.vsc
 
 - **WHEN** the run's command exits
 - **THEN** every view shows passed for exit code 0, otherwise failed with the exit code, with the time taken
-- **AND** a failed run joins the finished items without a review mark until it runs again or its terminal closes, and Desk lists it under To review while a running one stays In flight
+- **AND** a failed run joins the finished items without a review mark until it runs again, an agent starts in its terminal or the terminal closes, and Desk lists it under To review while a running one stays In flight
 
 #### Scenario: Lost contact
 
