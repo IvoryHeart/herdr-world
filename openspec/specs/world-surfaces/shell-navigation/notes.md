@@ -163,7 +163,9 @@
   each row labelled with project and host. An agent working in a worktree
   outside its room's folder is its own project, searched in that worktree
   (`agent_worktree`, as its Files does) and opened in its Files; when its
-  worktree can't be read the box says so. Spaces searches its host's rooms
+  worktree can't be read the box says so, and its room's checkout stands in
+  only when the agent reports working inside that checkout (never another
+  room's folder, never an unreported one). Spaces searches its host's rooms
   only. At most 6 files and 10 lines show; a cut list, a skipped project, an
   offline host or one that didn't answer in 4 s is said below the rows.
   Choosing a row opens the file at that line in **Files**; with Code in

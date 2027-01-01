@@ -367,6 +367,47 @@ describe("serviceFileSearch", () => {
     expect(calls.at(-1)!.method).toBe("file.search");
   });
 
+  test("an unread worktree that another room covers is said, not replaced by its own room", async () => {
+    const api = space("api", "local", "/srv/example/api");
+    const featureRoom = space("feature", "local", "/srv/example/feature");
+    const builder = agent("builder", api, "/srv/example/feature/src");
+    const targets = codeSearchTargets(world([api, featureRoom], [builder]), {
+      connectionId: "local",
+      workspaceId: "w-api",
+      paneId: "p-builder",
+    });
+    expect(targets).toEqual([
+      expect.objectContaining({
+        workspaceId: "w-api",
+        agent: expect.objectContaining({
+          paneId: "p-builder",
+          roomFallback: false,
+        }),
+      }),
+    ]);
+    const calls: Call[] = [];
+    const found = await searchCode(
+      targets,
+      "cart",
+      serviceFileSearch(() => client(calls, null)),
+    );
+    expect(calls.map((call) => call.method)).toEqual(["agent_worktree.get"]);
+    expect(found).toEqual({
+      files: [],
+      content: [],
+      notes: ["builder's worktree couldn't be read; api was not searched."],
+    });
+  });
+
+  test("an agent reporting no folder is not replaced by its room", () => {
+    const api = space("api", "local", "/srv/example/api");
+    const [target] = codeSearchTargets(
+      world([api], [agent("quiet", api, "")]),
+      { connectionId: "local", workspaceId: "w-api", paneId: "p-quiet" },
+    );
+    expect(target!.agent).toMatchObject({ roomFallback: false });
+  });
+
   test("a skipped target is not said to be unanswered", async () => {
     const found = await searchCode([target("api")], "cart", async () => {
       throw new CodeSearchSkipped("api was skipped.");

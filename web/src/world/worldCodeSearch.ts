@@ -27,6 +27,7 @@ import { shownCodeProject, openInCode } from "./code/codeFront";
 import {
   type CodeProject,
   codeProjects,
+  leafWorksIn,
   readCodeProjectKey,
 } from "./code/codeProjects";
 import { currentFoundationWorld } from "./foundationWorld";
@@ -51,8 +52,10 @@ export type CodeSearchAgent = {
   sessionFingerprint: string | null;
   name: string;
   /**
-   * Its folder lies in its room's: with its worktree unread, the room's
-   * checkout is searched instead. Otherwise nothing stands in for it.
+   * Its reported folder lies in its project's room checkout: with its
+   * worktree unread, that checkout is searched instead. Otherwise (a folder
+   * outside it, even one another room covers, or none reported) nothing
+   * stands in for it.
    */
   roomFallback: boolean;
 };
@@ -168,7 +171,8 @@ function agentTarget(
       ...(leaf.pane.terminal_id ? { terminalId: leaf.pane.terminal_id } : {}),
       sessionFingerprint: leaf.agentSessionFingerprint ?? null,
       name: leaf.name,
-      roomFallback: project.spaces.length > 0,
+      roomFallback:
+        project.spaces.length > 0 && leafWorksIn(leaf, project.folder),
     },
     ...(unavailable ? { unavailable } : {}),
   };

@@ -63,6 +63,12 @@ function within(path: string, folder: string) {
   return folder === "/" || path === folder || path.startsWith(`${folder}/`);
 }
 
+/** Whether a leaf reports working in `folder` or below it. */
+export function leafWorksIn(leaf: WorldLeafObject, folder: string) {
+  const own = leafFolder(leaf);
+  return own !== null && within(own, folder);
+}
+
 function basename(folder: string) {
   if (folder === "/") return "/";
   return folder.slice(folder.lastIndexOf("/") + 1);
