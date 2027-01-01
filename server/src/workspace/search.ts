@@ -1,3 +1,4 @@
+import { systemScheduler, type Scheduler } from "../service/clock";
 import { sshReadCommandArgv } from "../terminal/ssh-command";
 import { trackSshProcess } from "../terminal/ssh-metrics";
 import { holdSshSession } from "../terminal/ssh-sessions";
@@ -19,6 +20,7 @@ export async function searchWorkspaceFiles({
   showHidden,
   shQuote,
   bindProcess,
+  scheduler = systemScheduler,
 }: {
   bindProcess: (argv: string[]) => string[];
   root: string;
@@ -27,6 +29,7 @@ export async function searchWorkspaceFiles({
   mode: "files" | "content";
   showHidden: boolean;
   shQuote: (value: string) => string;
+  scheduler?: Scheduler;
 }) {
   const commands =
     mode === "files"
@@ -74,6 +77,8 @@ export async function searchWorkspaceFiles({
         ? sshReadCommandArgv(host, script, [], "file.search")
         : ["sh", "-c", script],
     );
+  // A local search leads a process group, so ending it ends all it started.
+  const ownGroup = !host && process.platform !== "win32";
   /** Runs one command into `results`; a failure is returned, not thrown. */
   const run = async (
     argv: string[],
@@ -89,6 +94,7 @@ export async function searchWorkspaceFiles({
       proc = Bun.spawn(argv, {
         signal: session.signal,
         killSignal: "SIGKILL",
+        detached: ownGroup,
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
@@ -97,6 +103,14 @@ export async function searchWorkspaceFiles({
       session.release();
       throw error;
     }
+    const endAll = () => {
+      if (!ownGroup) return proc.kill();
+      try {
+        process.kill(-proc.pid, "SIGKILL");
+      } catch {
+        // The whole group has already ended.
+      }
+    };
     const stderrText = new Response(proc.stderr).text();
     trackSshProcess(argv, proc.exited, stderrText);
     const decoder = new TextDecoder();
@@ -107,10 +121,10 @@ export async function searchWorkspaceFiles({
     let snippet = "";
     let field: "path" | "line" | "snippet" = "path";
     let timedOut = false;
-    const timer = setTimeout(
+    const timer = scheduler.schedule(
       () => {
         timedOut = true;
-        proc.kill();
+        endAll();
       },
       Math.max(0, deadline - Date.now()),
     );
@@ -171,7 +185,7 @@ export async function searchWorkspaceFiles({
           field = "path";
           if (results.length > RESULT_LIMIT) {
             truncated = true;
-            proc.kill();
+            endAll();
             break;
           }
         }
@@ -189,8 +203,8 @@ export async function searchWorkspaceFiles({
         };
       }
     } finally {
-      clearTimeout(timer);
-      if (!truncated) proc.kill();
+      timer.cancel();
+      if (!truncated) endAll();
       session.release();
     }
     return failure;

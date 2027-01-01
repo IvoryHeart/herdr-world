@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Scheduler } from "../service/clock";
 import { shQuote } from "../utils/process-utils";
 import { searchWorkspaceFiles } from "./search";
 
@@ -218,4 +219,80 @@ test("searches a plain folder outside git, and says plainly when the folder is g
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+/**
+ * A plain folder searched with a stand-in `find` that leaves its work to a
+ * child. `said` reads what the two say on a pipe both hold open: it ends only
+ * once neither runs.
+ */
+async function withStandInFind(
+  child: string,
+  run: (
+    search: (scheduler?: Scheduler) => ReturnType<typeof searchWorkspaceFiles>,
+    said: ReadableStreamDefaultReader<Uint8Array>,
+  ) => Promise<void>,
+) {
+  const root = await mkdtemp(join(tmpdir(), "roamgate-search-find-"));
+  const alive = join(root, "alive");
+  await mkdir(join(root, "bin"));
+  await mkdir(join(root, "project"));
+  expect(Bun.spawnSync(["mkfifo", alive]).exitCode).toBe(0);
+  await writeFile(
+    join(root, "bin", "find"),
+    `#!/bin/sh\nexec 9>${shQuote(alive)}\necho started >&9\n(${child}) &\nwait\n`,
+    { mode: 0o755 },
+  );
+  const listener = Bun.spawn(["cat", alive], { stdout: "pipe" });
+  try {
+    await run(
+      (scheduler) =>
+        searchWorkspaceFiles({
+          bindProcess: (argv) => [
+            "env",
+            `PATH=${join(root, "bin")}:${process.env.PATH}`,
+            ...argv,
+          ],
+          root: join(root, "project"),
+          query: "match",
+          mode: "files",
+          showHidden: false,
+          shQuote,
+          scheduler,
+        }),
+      listener.stdout.getReader(),
+    );
+  } finally {
+    listener.kill();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test("a plain file-name search cut at its limit leaves no process running", async () => {
+  // More to say than anyone reads, until it is ended.
+  await withStandInFind(
+    "i=0; while :; do i=$((i+1)); printf './match-%s.txt\\0' $i; done",
+    async (search, said) => {
+      const cut = await search();
+      expect(cut.results).toHaveLength(100);
+      expect(cut.truncated).toBe(true);
+      while (!(await said.read()).done);
+    },
+  );
+});
+
+test("a plain file-name search that says nothing ends at its time limit, with all it started", async () => {
+  await withStandInFind("exec sleep 60", async (search, said) => {
+    let limit = () => {};
+    const late = search({
+      schedule(callback) {
+        limit = callback;
+        return { cancel() {} };
+      },
+    });
+    expect((await said.read()).done).toBe(false);
+    limit();
+    await expect(late).rejects.toThrow("File search timed out");
+    while (!(await said.read()).done);
+  });
 });
