@@ -4,7 +4,14 @@ import {
   runBinaryProcessWithTimeout,
 } from "./process";
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createFileHandlers } from "./files";
@@ -200,4 +207,44 @@ test("SSH worktree canonicalization executes on the target host", async () => {
   });
   expect(commands[0]?.[0]).toBe("ssh");
   expect(commands[0]?.join(" ")).toContain("example-host");
+});
+
+test("SSH inspection reports a plain folder with no Git directory", async () => {
+  const git = createWorktreeGit({
+    sshHost: () => "example-host",
+    shQuote,
+    runProcessWithCodeTimeout: async () => ({
+      code: 0,
+      stdout: ["/remote/notes", "", "", "", "12:34:0", ""].join("\0"),
+      stderr: "",
+    }),
+  });
+  expect(await git.inspect("/remote/alias")).toEqual({
+    canonicalRoot: "/remote/notes",
+    gitCommonDir: null,
+    gitIdentity: "12:34:0",
+    branch: null,
+  });
+});
+
+test("a plain local folder is inspected as itself; a missing one is null", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "agent-folder-inspect-"));
+  try {
+    const git = createWorktreeGit({
+      sshHost: () => undefined,
+      runProcessWithCodeTimeout,
+      shQuote,
+    });
+    const folder = join(directory, "plain notes");
+    await mkdir(folder);
+    const real = await realpath(folder);
+    expect(await git.inspect(folder)).toMatchObject({
+      canonicalRoot: real,
+      gitCommonDir: null,
+      branch: null,
+    });
+    expect(await git.inspect(join(directory, "removed"))).toBeNull();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

@@ -119,3 +119,83 @@ test("a truncated candidate keeps the full path in its accessible radio name", (
   expect(html).toContain(`aria-label="${path} · Branch match"`);
   expect(html).toContain(`title="${path}"`);
 });
+
+test("a plain folder shows its name and one quiet not-in-Git line, with no branch or warning", () => {
+  const folder = {
+    ...view.observation!.candidates[0]!,
+    candidateId: "folder",
+    canonicalRoot: "/scratch/notes",
+    gitCommonDir: null,
+    branch: null,
+    source: "foreground_cwd" as const,
+    evidence: {
+      sourceRef: "Herdr pane foreground_cwd",
+      observedAt: "2026-01-01T00:00:00Z",
+      basis: "reported" as const,
+    },
+  };
+  const plain: AgentWorktreeView = {
+    ...view,
+    selected: folder,
+    target: {
+      subject: view.observation!.subject,
+      revision: "r",
+      candidateId: "folder",
+    },
+    observation: {
+      ...view.observation!,
+      state: "resolved",
+      selectedCandidateId: "folder",
+      candidates: [folder],
+    },
+  };
+  const line = renderToStaticMarkup(
+    createElement(AgentWorktreeLine, { view: plain }),
+  );
+  expect(line).toContain("notes");
+  expect(line).toContain("not in Git");
+  expect(line).not.toContain("detached HEAD");
+  expect(line).not.toContain("unavailable");
+  expect(line).not.toContain("is-ambiguous");
+  const picker = renderToStaticMarkup(
+    createElement(AgentWorktreePicker, { view: plain }),
+  );
+  expect(picker).toContain("Live pane · folder, not in Git");
+  expect(picker).toContain(
+    "This folder isn&#x27;t in Git, so it has no branch, Changes or history.",
+  );
+});
+
+test("a removed folder says so plainly instead of asking to choose", () => {
+  const removed: AgentWorktreeView = {
+    ...view,
+    observation: {
+      ...view.observation!,
+      state: "unavailable",
+      candidates: [],
+      reason: "The agent's folder was removed or can't be reached.",
+      unavailableEvidence: [
+        {
+          path: "/scratch/gone",
+          source: "foreground_cwd",
+          reason: "The folder is missing or can't be reached.",
+        },
+      ],
+    },
+  };
+  expect(
+    renderToStaticMarkup(createElement(AgentWorktreeLine, { view: removed })),
+  ).toContain("Folder unavailable");
+  const gate = renderToStaticMarkup(
+    createElement(AgentWorktreeGate, {
+      view: removed,
+      onChoose() {},
+      children: createElement("p", null, "Files"),
+    }),
+  );
+  expect(gate).toContain("Folder unavailable");
+  expect(gate).toContain(
+    "The agent&#x27;s folder was removed or can&#x27;t be reached.",
+  );
+  expect(gate).not.toContain("<p>Files</p>");
+});

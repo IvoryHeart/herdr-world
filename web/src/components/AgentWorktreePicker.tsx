@@ -16,6 +16,7 @@ import {
 import {
   Activity,
   FileText,
+  Folder,
   FolderGit2,
   GitBranch,
   MessageSquare,
@@ -29,8 +30,10 @@ import "./AgentWorktreePicker.css";
 export function AgentWorktreeLine({ view }: { view: AgentWorktreeView }) {
   const { selected, observation, target } = view;
   const source = selected?.source;
-  const Icon =
-    source === "foreground_cwd"
+  const plainFolder = selected?.gitCommonDir === null;
+  const Icon = plainFolder
+    ? Folder
+    : source === "foreground_cwd"
       ? Activity
       : source === "session_cwd"
         ? FileText
@@ -65,7 +68,10 @@ export function AgentWorktreeLine({ view }: { view: AgentWorktreeView }) {
             </span>
             <span className="agent-worktree-line-branch">
               {" "}
-              · {selected.branch ?? "detached HEAD"}
+              ·{" "}
+              {plainFolder
+                ? "not in Git"
+                : (selected.branch ?? "detached HEAD")}
               {stale ? " · stale" : ""}
             </span>
           </>
@@ -73,6 +79,9 @@ export function AgentWorktreeLine({ view }: { view: AgentWorktreeView }) {
           `${observation.candidates.length} worktrees · choose`
         ) : view.loading ? (
           "Reading worktree…"
+        ) : observation?.unavailableEvidence?.length &&
+          !observation.candidates.length ? (
+          "Folder unavailable"
         ) : (
           "Worktree unavailable · choose"
         )}
@@ -112,6 +121,7 @@ export function AgentWorktreePicker({ view }: { view: AgentWorktreeView }) {
               </span>
               <small>
                 {AGENT_WORKTREE_SOURCE_LABELS[candidate.source]}
+                {candidate.gitCommonDir === null ? " · folder, not in Git" : ""}
                 {stale
                   ? " · stale"
                   : view.observation?.state === "ambiguous"
@@ -126,7 +136,14 @@ export function AgentWorktreePicker({ view }: { view: AgentWorktreeView }) {
         <p title={view.selected.canonicalRoot}>
           Viewing {middleEllipsis(view.selected.canonicalRoot, 64)}
         </p>
-      ) : (
+      ) : null}
+      {view.selected?.gitCommonDir === null ? (
+        <p className="agent-worktree-plain-folder">
+          This folder isn&apos;t in Git, so it has no branch, Changes or
+          history.
+        </p>
+      ) : null}
+      {view.selected ? null : (
         <p>
           {view.observation?.reason ??
             "Choose a worktree for Files and Changes."}
@@ -219,7 +236,10 @@ export function AgentWorktreeGate({
       <strong>
         {view.observation?.state === "stale"
           ? "Worktree evidence is stale"
-          : "Choose a worktree"}
+          : view.observation?.state === "unavailable" &&
+              view.observation.unavailableEvidence?.length
+            ? "Folder unavailable"
+            : "Choose a worktree"}
       </strong>
       <span>
         {view.observation?.reason ??

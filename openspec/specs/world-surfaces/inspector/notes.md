@@ -36,7 +36,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/components/TerminalView.tsx` (file links in `bindTerminalOutput.ts`, `openPathInInspector` in `useTerminalViewSession.ts`, the menu in `TerminalViewLayout.tsx`), `web/src/components/TerminalFileLinkMenu.tsx`
 - `web/src/world/useWorldInspectorController.ts`
 - `web/src/testing/SourceLinksFixture.tsx`
-- `server/src/agent/worktree.ts`
+- `server/src/agent/worktree.ts`; folder inspection (Git or plain, `gitCommonDir` null for a plain folder) in `server/src/agent/worktree-git.ts` and `shared/agentWorktree.ts`
 - `web/src/world/coreInspector.ts`
 
 **Tests:**
@@ -47,7 +47,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/testing/inspectorChatAcceptance.tsx` — Chat controls and core/TUI selectors, including missing layout and vertical splits.
 - `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`
 - `web/src/chatFocus.test.ts`, `web/src/sourceFileNavigation.test.ts`
-- `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.quick.browser.test.ts`, `server/src/agent/worktree.test.ts`; `server/src/herdr-core/source-links-host.quick.browser.test.ts` with `web/src/sourceFileHostLinks.browser.tsx` and `server/src/herdr-core/testing/host-source-links.fixture.ts` — an agent without a worktree in Town's agent window at 1280px and 390px: the file viewer opens with Chat shown, media, failures in the viewer, Chat width and scroll place, a stale host keeping the last text
+- `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.quick.browser.test.ts`, `server/src/agent/worktree.test.ts`; `server/src/herdr-core/source-links-host.quick.browser.test.ts` with `web/src/sourceFileHostLinks.browser.tsx` and `server/src/herdr-core/testing/host-source-links.fixture.ts` — an agent without a worktree in Town's agent window at 1280px and 390px: the file viewer opens with Chat shown, media, failures in the viewer, Chat width and scroll place, a stale host keeping the last text; with `web/src/agentPlainFolder.browser.tsx`, an agent in a plain folder (#2025); `server/src/herdr-core/agent-folder.test.ts` — plain, Git and removed agent folders through the herdr-core host runtime; `server/src/workspace/agent-worktree-files.test.ts` — local and SSH folder inspection
 - `web/src/filePreviewNavigation.browser.test.ts` with `web/src/filePreviewNavigation.browser.tsx` — Spaces: the file viewer docks beside the stage while the Inspector keeps Files (`checkSpacesFileViewer`); Files tree, quick open and preview links open the viewer, with link/tree/refresh ordering, alias fragments, refresh and its failure, and the Inspector's Changes at two widths
 
 **Pitfalls:**
@@ -108,8 +108,12 @@ evidence as stale; opening Files reads it again. Files never silently
 falls back to the workspace checkout. Only an agent whose worktree evidence has
 been read and has none selected opens Chat links on the host (see Agent file
 references).
-Detached HEAD is supported. An outside-Git or inaccessible cwd is shown as
-unconfirmed evidence, without scanning neighboring repositories.
+Detached HEAD is supported. A folder outside Git is the agent's folder (#2025):
+Files lists it, the location line reads **<folder> · not in Git**, Changes and
+Commits are absent, and the chooser marks it **folder, not in Git** with one line
+saying it has no branch, Changes or history. It never seeds `git worktree list`.
+A removed or unreachable folder reads **Folder unavailable · The agent's folder
+was removed or can't be reached.**, without scanning neighboring folders.
 
 An agent may still report its checkout with `herdr-world agent-checkout
 /absolute/checkout --pane w1:p1`, optionally `--pr HTTPS_URL`. The report belongs

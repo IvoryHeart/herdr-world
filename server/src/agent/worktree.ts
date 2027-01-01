@@ -13,6 +13,7 @@ import { agentSessionOf, parseAgentCheckoutTokens } from "./checkout-context";
 import type { ListedWorktree, WorktreeGitRoot } from "./worktree-git";
 
 type Metadata = { cwd?: string; branch?: string | null; sourceRef: string };
+const MISSING_FOLDER = "The folder is missing or can't be reached.";
 const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const rank: Record<AgentWorktreeSource, number> = {
@@ -216,13 +217,15 @@ export function createAgentWorktree(args: {
           unavailableEvidence.push({
             path: source.path,
             source: source.source,
-            reason: "Could not confirm a reachable Git worktree.",
+            reason: MISSING_FOLDER,
           });
       }
+      // Only a Git checkout seeds discovery; a plain folder has no worktrees.
       let seed: string | null =
-        [...candidates.values()].sort(
-          (a, b) => rank[a.source] - rank[b.source],
-        )[0]?.canonicalRoot ?? null;
+        [...candidates.values()]
+          .filter((candidate) => candidate.gitCommonDir)
+          .sort((a, b) => rank[a.source] - rank[b.source])[0]?.canonicalRoot ??
+        null;
       if (!seed && current.workspaceId) {
         // A known workspace scopes discovery; it is never an agent-worktree fallback.
         const result = await args.resources.getWorkspace({
@@ -232,7 +235,7 @@ export function createAgentWorktree(args: {
         const known = await inspect(
           workspace ? checkoutPath(workspace) || text(workspace.cwd) : "",
         );
-        seed = known?.canonicalRoot ?? null;
+        seed = known?.gitCommonDir ? known.canonicalRoot : null;
       }
       const branch =
         current.metadata?.branch !== undefined
@@ -261,7 +264,7 @@ export function createAgentWorktree(args: {
             const tree = limited[index++]!;
             const root = await inspect(tree.path);
             if (
-              root &&
+              root?.gitCommonDir &&
               (await inspect(seed!))?.gitCommonDir === root.gitCommonDir
             )
               add(
@@ -321,7 +324,11 @@ export function createAgentWorktree(args: {
         ...(unavailableEvidence.length ? { unavailableEvidence } : {}),
         ...(listed.length > limited.length ? { truncated: true } : {}),
         ...(state === "unavailable"
-          ? { reason: "No current agent worktree evidence is available." }
+          ? {
+              reason: unavailableEvidence.length
+                ? "The agent's folder was removed or can't be reached."
+                : "No current agent folder evidence is available.",
+            }
           : {}),
       };
       if (cache.size >= 128 && !cache.has(subject.paneId)) {

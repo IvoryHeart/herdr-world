@@ -304,7 +304,9 @@ function InspectorResources({
               kind: "worktree" as const,
               connectionId: conversation.connectionId,
               workspaceId: workspace.workspace_id,
-              repoKey: worktree.view.selected.gitCommonDir,
+              repoKey:
+                worktree.view.selected.gitCommonDir ??
+                worktree.view.selected.canonicalRoot,
               checkoutKey: JSON.stringify([
                 worktree.view.selected.gitCommonDir,
                 worktree.view.selected.canonicalRoot,
@@ -593,12 +595,25 @@ function InspectorResources({
       worldInspectorWindowId(conversation),
     );
 
+  // A plain folder, not in Git, has no Changes or history (#2025): Files
+  // shows it, and its tabs are simply absent.
+  const plainFolder = worktree.view?.selected?.gitCommonDir === null;
+  const availableViews = plainFolder
+    ? conversation.availableViews.filter(
+        (view) => view !== "changes" && view !== "commits",
+      )
+    : conversation.availableViews;
+  const shownView =
+    plainFolder &&
+    (conversation.view === "changes" || conversation.view === "commits")
+      ? "files"
+      : conversation.view;
   const inspectorState: WorkspaceInspectorState = {
     scope,
     open: true,
     // While it learns whether Chat can open, the window is Chat's.
-    view: chatPending ? "history" : conversation.view,
-    availableViews: conversation.availableViews,
+    view: chatPending ? "history" : shownView,
+    availableViews,
     dock: conversation.dock,
     size: conversation.size,
     expanded: floating ? false : conversation.expanded,

@@ -133,6 +133,11 @@ async function run() {
     !data.observation.selectedCandidateId,
     "The synthetic agent must have no worktree",
   );
+  check(
+    data.observation.state === "unavailable" &&
+      data.observation.unavailableEvidence?.length === 1,
+    "The synthetic agent's folder must be reported as removed (#2025)",
+  );
   // Read back in Chat; the place must survive opening files.
   await opened(
     () => (list()?.scrollHeight ?? 0) > (list()?.clientHeight ?? 0) * 2,
