@@ -38,7 +38,7 @@ Chat, Ranger and terminal local file links SHALL open the file viewer window at 
 - **AND** when it does not exist, the file viewer says “File not found” with the requested path and the place looked, and no missing file is read
 - **AND** a message or Ranger answer with no published folder keeps a relative path as plain text; no other folder replaces it
 
-#### Scenario: A relative reference in terminal output opens the file that exists
+#### Scenario: A relative reference opens the file that exists
 
 - **WHEN** terminal output has a relative file reference and the terminal pane's folder is known
 - **THEN** the reference opens the first file that exists on that host and connection under, in order: that folder, its repository root (the nearest folder at or above it holding `.git`), the agent's starting folder when it differs, then its workspace root, as before
