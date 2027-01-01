@@ -1,7 +1,7 @@
 /** Process-bound Chat evidence, read with individual commands and parsed in World. */
 import { posix } from "node:path";
 import type { HostShell } from "../host-access/host";
-import { hostReach } from "../host-access/host";
+import { hostReach, onlyMissing } from "../host-access/host";
 import { statArgv } from "../host-access/stat";
 import {
   folderVariables,
@@ -36,14 +36,18 @@ export function processFileEvidence(shell: HostShell) {
     return reply.code === 0 ? reply.stdout.toString("utf8") : "";
   };
   const start = async (pid: number) => {
-    // A host whose `ps` answered where `/proc` did not has no `/proc`:
-    // asking it again on every poll only queues a command that fails.
+    // A host whose `cat` said the file is missing and whose `ps` then
+    // answered has no `/proc`: asking it again on every poll only queues a
+    // command that fails. A timed-out (-1) or refused (255) `cat` says
+    // nothing about `/proc`.
+    let missing = false;
     if (!withoutProc.has(shell)) {
       const linux = await exec(["cat", "--", `/proc/${pid}/stat`]);
       if (linux.code === 0) {
         const text = linux.stdout.toString("utf8");
         return text.slice(text.lastIndexOf(")") + 2).split(" ")[19] ?? "";
       }
+      missing = linux.code === 1 && onlyMissing(linux.stderr);
     }
     const mac = await exec([
       "env",
@@ -55,7 +59,7 @@ export function processFileEvidence(shell: HostShell) {
       String(pid),
     ]);
     if (mac.code !== 0) return "";
-    withoutProc.add(shell);
+    if (missing) withoutProc.add(shell);
     return mac.stdout.toString("utf8").trim();
   };
   const kind = processRecord.kind;

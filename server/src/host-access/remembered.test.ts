@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { coreHostShell, HostUnavailableError } from "./host";
+import { commandHostShell, coreHostShell, HostUnavailableError } from "./host";
 import { HOST_FACT_MS, rememberHostFact } from "./remembered";
 import { CoreUnavailableError } from "../herdr-core/errors";
 import { hostFoldersFor } from "../agent/harness-folders";
@@ -15,17 +15,19 @@ const clockAt = (start = 1_000) => {
     },
   };
 };
-const output = (text: string, code = 0) => ({
+const output = (text: string, code = 0, stderr = "") => ({
   code,
   stdout: Buffer.from(text).toString("base64"),
-  stderr: "",
+  stderr: Buffer.from(stderr).toString("base64"),
 });
 
 /**
  * A remote herdr-core host that records every command. `lost` makes the
  * named program fail the way a full command queue does: hc never answers.
  */
-function remoteHost(options: { proc?: boolean; lost?: Set<string> } = {}) {
+function remoteHost(
+  options: { proc?: boolean; lost?: Set<string>; slow?: Set<string> } = {},
+) {
   const commands: string[] = [];
   const clock = clockAt();
   const shell = coreHostShell({
@@ -36,12 +38,15 @@ function remoteHost(options: { proc?: boolean; lost?: Set<string> } = {}) {
       commands.push(argv.join(" "));
       if (options.lost?.has(argv[0]!))
         throw new CoreUnavailableError("timeout: machine.exec");
+      // The program ran past its own time on the host: hc ends it.
+      if (options.slow?.has(argv[0]!))
+        return { ...output("", 124), timed_out: true };
       if (argv[0] === "printenv")
         return argv[1] === "HOME" ? output("/example\n") : output("", 1);
       if (argv[0] === "cat" && argv.at(-1)!.startsWith("/proc/"))
         return options.proc
           ? output(`42 (claude) ${Array(19).fill("0").join(" ")} 987654`)
-          : output("", 1);
+          : output("", 1, `cat: ${argv.at(-1)}: No such file or directory\n`);
       if (argv[0] === "env" && argv.includes("ps"))
         return output("Fri Jan  1 09:00:00 2027\n");
       if (argv[0] === "realpath" || argv[0] === "readlink")
@@ -145,4 +150,38 @@ test("a host without /proc is asked for a process's start with ps only, once it 
     "cat -- /proc/42/stat",
     "cat -- /proc/42/stat",
   ]);
+});
+
+test("a Linux host whose cat timed out or was refused keeps reading /proc", async () => {
+  // Over herdr-core: a cat that ran past its time on the host (-1).
+  const slow = new Set(["cat"]);
+  const linux = remoteHost({ proc: true, slow });
+  const evidence = processFileEvidence(linux.shell);
+  expect(await evidence.start(42)).toBe("Fri Jan  1 09:00:00 2027");
+  slow.clear();
+  expect(await evidence.start(42)).toBe("987654");
+  // Over SSH: a refused session (255) for cat, then a healthy host.
+  let refused = true;
+  const commands: string[] = [];
+  const shell = commandHostShell({
+    windows: false,
+    async run(line) {
+      commands.push(line);
+      if (line.includes("/proc/"))
+        return refused
+          ? { code: 255, stdout: "", stderr: "ssh: connect failed" }
+          : {
+              code: 0,
+              stdout: `42 (claude) ${Array(19).fill("0").join(" ")} 987654`,
+            };
+      if (line.includes("lstart"))
+        return { code: 0, stdout: "Fri Jan  1 09:00:00 2027\n" };
+      return { code: 1, stdout: "" };
+    },
+  });
+  const overSsh = processFileEvidence(shell);
+  expect(await overSsh.start(42)).toBe("Fri Jan  1 09:00:00 2027");
+  refused = false;
+  expect(await overSsh.start(42)).toBe("987654");
+  expect(commands.filter((line) => line.includes("/proc/"))).toHaveLength(2);
 });
