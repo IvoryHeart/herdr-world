@@ -206,14 +206,16 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
     authorized?: () => boolean,
   ): Promise<{ status: string | null; turn: number; started: boolean | null }>;
   /**
-   * Types one line into a terminal whose own shell is in front, as core says
-   * right before the write: false, and nothing typed, if anything else is.
+   * Types one line into a terminal whose own shell is in front and that
+   * `ready` accepts, both by core's record right before the write: false, and
+   * nothing typed, otherwise.
    * For World's own project tasks; agent text goes through `send`, which
    * refuses a shell.
    */
   typeInShell(
     fence: CoreFence,
     line: string,
+    ready: (record: CoreTerminalRecord) => boolean,
     options: { cancel: AbortSignal; timeoutMs?: number },
   ): Promise<boolean>;
   label(fence: CoreFence, labels: Record<string, string>): Promise<void>;
@@ -951,11 +953,11 @@ export function createCoreConnectionRuntime(
         stopWatching();
       }
     },
-    typeInShell: (fence, line, options) =>
+    typeInShell: (fence, line, ready, options) =>
       write(
         fence,
         true,
-        (current) => typeShellLine(current, fence, line, options),
+        (current) => typeShellLine(current, fence, line, ready, options),
         false,
       ),
     label: (fence, labels) =>

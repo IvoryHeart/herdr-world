@@ -28,11 +28,16 @@ export function checkInput(record: CoreTerminalRecord) {
   if (reason) throw new Error(`agent_not_ready: ${reason}`);
 }
 
-/** Types the line if the terminal's own shell is in front; else false. */
+/**
+ * Types the line if the terminal's own shell is in front and `ready` accepts
+ * core's record of it; else false. A shell in front alone does not mean it is
+ * idle: a script it runs without job control is in front as that same shell.
+ */
 export async function typeShellLine(
   current: CoreClient,
   fence: CoreOperationFence<CoreConnectionRuntime>,
   line: string,
+  ready: (record: CoreTerminalRecord) => boolean,
   options: { cancel: AbortSignal; timeoutMs?: number },
 ): Promise<boolean> {
   const { address } = fence.occupant!;
@@ -43,7 +48,8 @@ export async function typeShellLine(
     record.state !== "live" ||
     typeof record.pid !== "number" ||
     front?.pid !== record.pid ||
-    !foregroundIsShell(front)
+    !foregroundIsShell(front) ||
+    !ready(record)
   )
     return false;
   await current.sendText(address, line, { ...options, force: true });

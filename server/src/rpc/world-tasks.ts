@@ -313,24 +313,23 @@ async function runCoreTask(
     const record = lease.runtime.core.mirror
       .terminals()
       .find((t) => !t.remote && t.address === request.reusePaneId);
-    const labels = record?.labels ?? {};
-    const foreground = isRecord(record?.foreground) ? record.foreground : null;
-    const free =
-      record?.state === "live" &&
-      typeof record.pid === "number" &&
-      foreground?.pid === record.pid;
-    if (
-      free &&
+    // The same task, command and folder, and its run has reported its exit:
+    // while it runs, its wrapper is the shell in front and would read this.
+    const over = (labels: Readonly<Record<string, unknown>> = {}) =>
       labels[CORE_TASK_RUN_LABELS[TASK_RUN_TOKENS.name]!] === task.name &&
       labels[CORE_TASK_RUN_LABELS[TASK_RUN_TOKENS.from]!] === task.from &&
-      labels[CORE_TASK_RUN_LABELS[TASK_RUN_TOKENS.id]!] === id
-    ) {
+      labels[CORE_TASK_RUN_LABELS[TASK_RUN_TOKENS.id]!] === id &&
+      Boolean(labels[CORE_TASK_RUN_LABELS[TASK_RUN_TOKENS.exit]!]);
+    if (record?.state === "live" && over(record.labels)) {
       const fence = CoreOperationFence.admit(lease, request.reusePaneId);
-      // A shell that got busy since gets nothing; the run opens a terminal.
+      // A terminal that is not idle gets nothing; the run opens a new one.
       if (
-        await lease.runtime.typeInShell(fence, TASK_RUN_LINE, {
-          cancel: new AbortController().signal,
-        })
+        await lease.runtime.typeInShell(
+          fence,
+          TASK_RUN_LINE,
+          (now) => over(now.labels),
+          { cancel: new AbortController().signal },
+        )
       )
         return {
           status: "started",

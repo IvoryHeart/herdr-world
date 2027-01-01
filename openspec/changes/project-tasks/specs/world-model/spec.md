@@ -32,7 +32,7 @@ World SHALL list a project's tasks from its own `package.json` scripts and `.vsc
 
 - **WHEN** the user changes folder in a run's terminal and then picks Run again
 - **THEN** the task runs in the project folder it was started for, never the terminal's current folder
-- **AND** if the room's project folder changed since, World opens a new terminal for the run
+- **AND** if the room's project folder changed since, or that terminal is not idle because the task still runs there, World types nothing into it and opens a new terminal for the run
 
 #### Scenario: A task file cannot be read
 
