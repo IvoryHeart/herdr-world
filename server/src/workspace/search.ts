@@ -1,3 +1,9 @@
+import {
+  type Clock,
+  type Scheduler,
+  systemClock,
+  systemScheduler,
+} from "../service/clock";
 import { sshReadCommandArgv } from "../terminal/ssh-command";
 import { trackSshProcess } from "../terminal/ssh-metrics";
 import { holdSshSession } from "../terminal/ssh-sessions";
@@ -19,6 +25,8 @@ export async function searchWorkspaceFiles({
   showHidden,
   shQuote,
   bindProcess,
+  clock = systemClock,
+  scheduler = systemScheduler,
 }: {
   bindProcess: (argv: string[]) => string[];
   root: string;
@@ -27,6 +35,8 @@ export async function searchWorkspaceFiles({
   mode: "files" | "content";
   showHidden: boolean;
   shQuote: (value: string) => string;
+  clock?: Clock;
+  scheduler?: Scheduler;
 }) {
   const commands =
     mode === "files"
@@ -67,7 +77,7 @@ export async function searchWorkspaceFiles({
   const seen = new Set<string>();
   const needle = query.toLowerCase();
   let truncated = false;
-  const deadline = Date.now() + SEARCH_TIMEOUT_MS;
+  const deadline = clock.monotonic() + SEARCH_TIMEOUT_MS;
   const shell = (script: string) =>
     bindProcess(
       host
@@ -81,12 +91,16 @@ export async function searchWorkspaceFiles({
     let failure: { code: number; error: Error } | undefined;
     // Waiting for a session slot spends the search's own deadline.
     const session = await holdSshSession(argv, {
-      timeoutMs: deadline - Date.now(),
+      timeoutMs: deadline - clock.monotonic(),
     });
     let proc: ReturnType<typeof Bun.spawn<"ignore", "pipe", "pipe">>;
     try {
       session.signal?.throwIfAborted();
+      // Its own process group, so a stop reaches what it starts too: the
+      // plain-folder shell's `find` would otherwise keep running and hold the
+      // output open past the time limit.
       proc = Bun.spawn(argv, {
+        detached: true,
         signal: session.signal,
         killSignal: "SIGKILL",
         stdin: "ignore",
@@ -97,6 +111,15 @@ export async function searchWorkspaceFiles({
       session.release();
       throw error;
     }
+    const stop = () => {
+      try {
+        process.kill(-proc.pid, "SIGKILL");
+      } catch {
+        // The whole group has already exited.
+        proc.kill();
+      }
+    };
+    session.signal?.addEventListener("abort", stop, { once: true });
     const stderrText = new Response(proc.stderr).text();
     trackSshProcess(argv, proc.exited, stderrText);
     const decoder = new TextDecoder();
@@ -107,12 +130,12 @@ export async function searchWorkspaceFiles({
     let snippet = "";
     let field: "path" | "line" | "snippet" = "path";
     let timedOut = false;
-    const timer = setTimeout(
+    const timer = scheduler.schedule(
       () => {
         timedOut = true;
-        proc.kill();
+        stop();
       },
-      Math.max(0, deadline - Date.now()),
+      Math.max(0, deadline - clock.monotonic()),
     );
     try {
       const reader = proc.stdout.getReader();
@@ -171,7 +194,7 @@ export async function searchWorkspaceFiles({
           field = "path";
           if (results.length > RESULT_LIMIT) {
             truncated = true;
-            proc.kill();
+            stop();
             break;
           }
         }
@@ -189,8 +212,10 @@ export async function searchWorkspaceFiles({
         };
       }
     } finally {
-      clearTimeout(timer);
-      if (!truncated) proc.kill();
+      timer.cancel();
+      session.signal?.removeEventListener("abort", stop);
+      // Anything the command left behind stops with the search.
+      stop();
       session.release();
     }
     return failure;

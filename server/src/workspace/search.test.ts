@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Scheduler } from "../service/clock";
 import { shQuote } from "../utils/process-utils";
 import { searchWorkspaceFiles } from "./search";
 
@@ -217,5 +219,106 @@ test("searches a plain folder outside git, and says plainly when the folder is g
     ).rejects.toThrow(/removed/);
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+/**
+ * A plain-folder name search whose `find` starts a child that keeps the
+ * output pipe open, as a deep tree does. The child also holds a FIFO the test
+ * reads: its end is the event that every process of the search has stopped.
+ */
+async function lingeringFind(names: number) {
+  const root = await mkdtemp(join(tmpdir(), "roamgate-search-group-"));
+  const bin = join(root, ".bin");
+  const fifo = join(root, ".alive");
+  await mkdir(bin);
+  expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
+  const printed = Array.from(
+    { length: names },
+    (_, index) => `./needle-${index}.txt`,
+  );
+  await writeFile(
+    join(bin, "find"),
+    [
+      "#!/bin/sh",
+      `exec 3>${shQuote(fifo)}`,
+      'echo "$$" >&3',
+      ...(printed.length
+        ? [`printf '%s\\0' ${printed.map(shQuote).join(" ")}`]
+        : []),
+      "exec sleep 30",
+      "",
+    ].join("\n"),
+  );
+  await chmod(join(bin, "find"), 0o755);
+  const stream = createReadStream(fifo);
+  let pid = 0;
+  const started = new Promise<void>((resolve) =>
+    stream.once("data", (chunk) => {
+      pid = Number(String(chunk).trim());
+      resolve();
+    }),
+  );
+  const stopped = new Promise<void>((resolve) => stream.once("end", resolve));
+  stream.on("data", () => {});
+  const timers = new Set<() => void>();
+  const scheduler: Scheduler = {
+    schedule(callback) {
+      timers.add(callback);
+      return { cancel: () => timers.delete(callback) };
+    },
+  };
+  const search = searchWorkspaceFiles({
+    bindProcess: (argv) =>
+      argv[0] === "sh"
+        ? ["env", `PATH=${bin}:${process.env.PATH ?? ""}`, ...argv]
+        : argv,
+    root,
+    query: "needle",
+    mode: "files",
+    showHidden: false,
+    shQuote,
+    scheduler,
+  });
+  return {
+    search,
+    started,
+    stopped,
+    timers,
+    async cleanup() {
+      if (pid) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {}
+      }
+      stream.destroy();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+test("a cut plain-folder name search stops find and its children", async () => {
+  const run = await lingeringFind(150);
+  try {
+    const result = await run.search;
+    expect(result.results).toHaveLength(100);
+    expect(result.truncated).toBe(true);
+    await run.stopped;
+  } finally {
+    await run.cleanup();
+  }
+});
+
+test("a plain-folder name search ends at its time limit and stops find and its children", async () => {
+  const run = await lingeringFind(0);
+  try {
+    await run.started;
+    // Only the plain search's own deadline is pending; git's has ended.
+    expect(run.timers.size).toBe(1);
+    for (const fire of run.timers) fire();
+    await expect(run.search).rejects.toThrow("File search timed out");
+    await run.stopped;
+  } finally {
+    await run.cleanup();
   }
 });
