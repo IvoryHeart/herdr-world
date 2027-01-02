@@ -24,7 +24,8 @@
 - `server/src/cli/integration.ts`
 - `server/src/cli/integration-herdr-app.ts` (install, status, sync, export; `herdr-app-files.gen.ts` embeds the files)
 - `herdr/herdr-world/` (the layout and its one mod, `mods/world/`: `world.js` finds and asks World, `feeds.js` and `facts.js` hold its last answers, a file per building)
-- `scripts/herdr-app/` (`bun run herdr-app:build`: pictures from Town's painters, and the file list)
+- `herdr/herdr-world-panel/` (the same mod as one block for a person's own window: `panel.js`; made by `scripts/herdr-app/panel.ts`, never edited by hand)
+- `scripts/herdr-app/` (`bun run herdr-app:build`: pictures from Town's painters, the file list and the panel's folder; `preview.ts [panel]` draws the gallery pictures)
 
 **Tests:**
 

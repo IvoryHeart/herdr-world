@@ -2,15 +2,16 @@
 // and notices every building has.
 import { div, image, svg } from "gpui-kit";
 import { Input, h_flex, v_flex } from "gpui-base";
-import { theme } from "herdr";
+import { settings, theme } from "herdr";
 import { clock } from "./clock.js";
 import { C, span } from "./colours.js";
 import { LS } from "./facts.js";
 import { got, pull, setExample, state } from "./feeds.js";
 import { lookOf } from "./look.js";
+import { ART } from "./name.js";
 import { notice, openInWorld, start, starting, strip } from "./world.js";
 
-export const art = (name) => `mods/world/art/${name}.svg`;
+export const art = (name) => `${ART}/${name}.svg`;
 /** One of Town's pixels is this many of the window's. */
 export const S = 2;
 export const pixel = (name, w, h, scale = S) =>
@@ -19,6 +20,30 @@ export const pixel = (name, w, h, scale = S) =>
     .w(w * scale)
     .h(h * scale);
 export const at = (el, x, y) => el.absolute().left(x).top(y);
+
+/** Below this a building folds: what stood side by side goes on top. */
+export const NARROW = 700;
+/** A place that draws by its width, in the pixels it draws with. */
+export class Measured {
+  /** Its width until the app has told it. */
+  first = 1200;
+  told = null;
+
+  /** The app tells a size with its zoom in it, and draws without. */
+  get width() {
+    return this.told === null
+      ? this.first
+      : this.told / (settings()?.zoom || 1);
+  }
+
+  measured(el) {
+    return el.on_size_change((size, cx) => {
+      if (Math.abs(size.width - this.told) < 8) return;
+      this.told = size.width;
+      cx.notify();
+    });
+  }
+}
 
 /** A floor or wall, repeated across the widest window. */
 export const across = (name, w, h, times = 3, scale = S) =>

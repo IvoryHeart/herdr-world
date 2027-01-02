@@ -145,7 +145,9 @@ root (column)
       university, observatory, apartments, center
 ```
 
-Every block is the one mod `world`, and its `role` prop says which. An open desk is
+Every block is the one mod `world`, and its `role` prop says which. (A block without one
+is all of them in one, for a window of your own:
+[`herdr-world-panel`](../herdr-world-panel/RECIPE.md) is the same mod under its own name.) An open desk is
 a column in `desks`: a `{role: "plate", terminal}` block over a terminal block.
 Opening one rewrites the layout with `layout.set`, so open desks are still open
 after a restart. An agent in the Herdr TUI has no terminal in this app, so its desk
@@ -153,14 +155,15 @@ holds a helper: a terminal that runs the TUI's own `herdr terminal attach`, labe
 `world.desk` with the agent and `world.float` so World does not list it as a desk.
 **Close** ends the helper, never the agent. No shipped mod is used.
 
-- `main.js` picks the role; there is a file per building. `world.js` finds and asks
+- `main.js` picks the role; there is a file per building, listed in `places.js`.
+  `name.js` has the folder's name. `world.js` finds and asks
   World, `feeds.js` keeps its last answers for all blocks (only the building on show
   reads), `facts.js` holds the one `ls` answer, `look.js` gives each agent the person
   World's Town draws, `demo.js` is the example (the sign's prop `{"example": true}`).
 - Art: `art/` is drawn by World's build from Town's own painters, as SVG. People are
   four or five layers, tinted with `text_color`.
 - `herdr` functions: `exec`, `hc`, `home`, `machines`, `checking`, `window`,
-  `layout`, `terminals`, `notify`, `run`. Commands: `layout.set`, `layout.select`,
+  `layout`, `terminals`, `settings`, `theme`, `notify`, `run`. Commands: `layout.set`, `layout.select`,
   `pane.focus`, `window.*`.
 - Programs, on the computer that has World unless it says otherwise:
 
@@ -216,6 +219,7 @@ itself asks GitHub for the Warehouse and the Shipyard.
 - A mod may only use files in its own folder.
 - A read running while the layout changes can be cut off and never end. Time out the
   "already reading" mark (45 s here).
+- `on_size_change` tells a size with the app's zoom in it: divide by `settings().zoom`.
 - `image()` draws an SVG once at its natural size: export it at the size shown. A
   percentage width on a scrolling element counts twice: size a box around it.
 - `init()` runs for real during `herdr-app check`: show the example there, and run

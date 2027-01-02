@@ -10,6 +10,7 @@ import {
   shade,
   text,
 } from "./colours.js";
+import { MOD } from "./name.js";
 import { node } from "./tree.js";
 
 const paneKey = (connection, pane) => JSON.stringify([connection, pane]);
@@ -242,7 +243,7 @@ export const openDesks = (tree) =>
 const EMPTY = {
   id: "desk-none",
   type: "block",
-  content: { mod: "world", props: { role: "empty" } },
+  content: { mod: MOD, props: { role: "empty" } },
 };
 
 function desk(terminal, order) {
@@ -260,7 +261,7 @@ function desk(terminal, order) {
         type: "block",
         size: { px: 40 },
         content: {
-          mod: "world",
+          mod: MOD,
           props: { role: "plate", terminal, order },
         },
       },

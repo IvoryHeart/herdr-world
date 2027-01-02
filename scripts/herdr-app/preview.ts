@@ -1,9 +1,11 @@
 /**
  * Draws herdr/herdr-world/preview.png, the layout's picture in Herdr's gallery:
  * the Town over close-ups of the Office with an open desk, the Post office, the
- * Warehouse, the Shipyard and the Observatory.
+ * Warehouse, the Shipyard and the Observatory. With `panel` it draws
+ * herdr/herdr-world-panel/preview.png instead: that mod in an ordinary window
+ * of the app, beside a terminal.
  *
- *   bun scripts/herdr-app/preview.ts [out.png]
+ *   bun scripts/herdr-app/preview.ts [panel] [out.png]
  *
  * Every part is the shipped layout in the real Herdr app, photographed by
  * `herdr-app shot`. The app runs on a screen of its own (Xvfb), with its own
@@ -35,6 +37,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const LAYOUT = join(import.meta.dir, "../../herdr/herdr-world");
 const MOD = join(LAYOUT, "mods/world");
+const PANEL = join(import.meta.dir, "../../herdr/herdr-world-panel");
 const { demoReply } = await import(join(MOD, "demo.js"));
 const { withDesks } = await import(join(MOD, "office-model.js"));
 
@@ -123,6 +126,13 @@ if (process.argv[2] === "world") {
   );
   process.exit(0);
 }
+
+/** The person's own spaces beside the panel: name, status, tab. */
+const SPACES = [
+  ["garden-planner", "working", "Seed calendar"],
+  ["recipe-box", "blocked", "Shopping list"],
+  ["weather-station", "done", "Wind chart"],
+] as const;
 
 // ── The collage ───────────────────────────────────────────────────────
 
@@ -293,6 +303,93 @@ async function world() {
   return address as string;
 }
 
+/** A folder for one app, with nothing of a first start left to show. */
+function settle(place: string, size: number[], zoom: number) {
+  const app = (file: string, value: unknown) =>
+    writeFileSync(home(place, file), JSON.stringify(value));
+  mkdirSync(home(place, "layouts"), { recursive: true });
+  app("shared.json", { "frame.welcomed": "skipped" });
+  // Else each new home says that the app was updated.
+  app("update-notes.json", { last_run: version, presented: [] });
+  app("settings.json", {
+    updates: "off",
+    telemetry: false,
+    sounds: { enabled: false },
+    appearance: "dark",
+    zoom,
+  });
+  app("window.json", { state: "windowed", bounds: [0, 0, ...size] });
+  return app;
+}
+
+/**
+ * Photographs an app's window once nothing in it changes any more, or, when a
+ * sidebar with a turning mark is `busy` for ever, after a while.
+ */
+async function still(
+  place: string,
+  mine: Record<string, string>,
+  busy = false,
+) {
+  const picture = at(`${place}.png`);
+  let last = "";
+  let same = 0;
+  for (let tries = 0; same < 3 && !(busy && tries > 15); tries += 1) {
+    if (tries > 120) throw new Error(`${place} never came to rest`);
+    await sleep(500);
+    try {
+      run("herdr-app", ["shot", picture], mine);
+    } catch {
+      continue; // Not open yet.
+    }
+    const now = Bun.hash(readFileSync(picture)).toString();
+    same = tries > 8 && now === last ? same + 1 : 0;
+    last = now;
+  }
+  const { errors } = JSON.parse(run("herdr-app", ["status"], mine));
+  if (errors.length) throw new Error(`${place}: ${JSON.stringify(errors)}`);
+  return picture;
+}
+
+/** The app's own zoom in the panel's picture, so a card of it can be read. */
+const PANEL_ZOOM = 1.2;
+/** How wide the panel is there, in the app's pixels. */
+const PANEL_WIDTH = 540;
+
+/**
+ * The panel as someone gets it: the app's own first layout, copied to be
+ * theirs, where the app itself puts a new mod.
+ */
+async function shootPanel() {
+  const place = "panel";
+  const size = [WIDTH * FINE, HEIGHT * FINE];
+  settle(place, size, PANEL_ZOOM * FINE);
+  cpSync(join(PANEL, "mods"), home(place, "mods"), { recursive: true });
+  const mine = { HERDR_APP_HOME: home(place) };
+  begin(at("bin/herdr-app"), [], mine);
+  const ask = (...args: string[]) => run("herdr-app", ["do", ...args], mine);
+  await until("the app", () => run("herdr-app", ["status"], mine));
+  for (const [name, status, tab] of SPACES) {
+    const show = `printf '\\033]7501;%s\\007\\033[?25l' "$1"; cat "$2"; sleep 9999`;
+    const report = `state=${status}:app=claude-code`;
+    ask(
+      ...["space.new", "--name", name, "--tab", tab, "--argv"],
+      JSON.stringify(["sh", "-c", show, "agent", report, at("screen.txt")]),
+    );
+  }
+  ask("space.select:1");
+  ask("layout.clone", "--name", "main", "--as", "mine");
+  const docked = await until("the panel", () => {
+    const { children } = JSON.parse(
+      readFileSync(home(place, "layouts/mine.json"), "utf8"),
+    );
+    return children.find((one: any) => one.content?.mod === "world-panel").id;
+  });
+  ask("layout.resize", "--id", docked, "--px", String(PANEL_WIDTH));
+  const picture = await still(place, mine, true);
+  return [picture, "-filter", "Lanczos", "-resize", `${WIDTH}x${HEIGHT}!`];
+}
+
 /** One building in a window of its part's shape, as a picture. */
 async function shoot(part: Part, terminal: string) {
   const { place, w, h, zoom } = part;
@@ -307,42 +404,14 @@ async function shoot(part: Part, terminal: string) {
     withDesks(layout, [terminal]);
     layout.children[1].children[1].children[1].size = { px: DESK };
   }
-  const app = (file: string, value: unknown) =>
-    writeFileSync(home(place, file), JSON.stringify(value));
-  mkdirSync(home(place, "layouts"), { recursive: true });
+  const app = settle(place, size, scale);
   cpSync(MOD, home(place, "mods/world"), { recursive: true });
   app("shared.json", { layout: "world", "frame.welcomed": "skipped" });
-  // Else each new home says that the app was updated.
-  app("update-notes.json", { last_run: version, presented: [] });
   app("layouts/world.json", layout);
-  app("settings.json", {
-    updates: "off",
-    telemetry: false,
-    sounds: { enabled: false },
-    appearance: "dark",
-    zoom: scale,
-  });
-  app("window.json", { state: "windowed", bounds: [0, 0, ...size] });
 
   const mine = { HERDR_APP_HOME: home(place) };
   const window = begin(at("bin/herdr-app"), [], mine);
-  const picture = at(`${place}.png`);
-  let last = "";
-  let same = 0;
-  for (let tries = 0; same < 3; tries += 1) {
-    if (tries > 120) throw new Error(`${place} never came to rest`);
-    await sleep(500);
-    try {
-      run("herdr-app", ["shot", picture], mine);
-    } catch {
-      continue; // Not open yet.
-    }
-    const now = Bun.hash(readFileSync(picture)).toString();
-    same = tries > 8 && now === last ? same + 1 : 0;
-    last = now;
-  }
-  const { errors } = JSON.parse(run("herdr-app", ["status"], mine));
-  if (errors.length) throw new Error(`${place}: ${JSON.stringify(errors)}`);
+  const picture = await still(place, mine);
   const closed = new Promise((done) => window.once("exit", done));
   window.kill();
   await closed;
@@ -397,14 +466,21 @@ const version = run("herdr-app", ["--version"], { PATH: process.env.PATH })
   .trim()
   .split(" ")
   .at(-1);
-const out = resolve(process.argv[2] ?? join(LAYOUT, "preview.png"));
+const panel = process.argv[2] === "panel";
+const out = resolve(
+  process.argv[panel ? 3 : 2] ?? join(panel ? PANEL : LAYOUT, "preview.png"),
+);
+/** Writes the finished picture, small, with nothing about how it was made. */
+const save = (drawing: string[]) =>
+  run("convert", [...drawing, "-strip", ...SMALL, `PNG8:${out}`]);
 try {
   await screen();
   if (leaving) await leaving;
   const terminal = await world();
   if (leaving) await leaving;
+  if (panel) save(await shootPanel());
   const drawn: string[][] = [];
-  const queue = [...PARTS.entries()];
+  const queue = panel ? [] : [...PARTS.entries()];
   const draw = async () => {
     for (let next = queue.shift(); next && !leaving; next = queue.shift())
       drawn[next[0]] = await shoot(next[1], terminal);
@@ -413,7 +489,7 @@ try {
   if (!leaving) {
     const size = `${WIDTH}x${HEIGHT}`;
     const canvas = ["-size", size, "xc:#17120e", ...drawn.flat()];
-    run("convert", [...canvas, "-strip", ...SMALL, `PNG8:${out}`]);
+    if (!panel) save(canvas);
     console.log(out);
   }
   await finish(0);

@@ -3,10 +3,25 @@
 // A desk is a terminal of herdr-core. An agent of the Herdr TUI has none, so
 // its desk is a helper: a core terminal running Herdr's own `terminal attach`,
 // which World names. Closing the desk ends the helper, never the agent.
-import { hc, layout, notify, run, terminals } from "herdr";
+//
+// In a layout that is not World's there is no place beside the Office, and the
+// layout is the person's: a terminal that is in one of their tabs is shown
+// there, and any other opens in one window over them.
+import {
+  closeOverlay,
+  hc,
+  layout,
+  notify,
+  openOverlay,
+  panes,
+  run,
+  terminals,
+} from "herdr";
 import { coreOf, town } from "./facts.js";
-import { show, showing, source, state } from "./feeds.js";
+import { changed, show, showing, source, state } from "./feeds.js";
+import { MOD } from "./name.js";
 import { DESKS_AT_ONCE, openDesks, withDesks } from "./office-model.js";
+import { signIn } from "./tree.js";
 import { chosen, parse, site, world } from "./world.js";
 
 export function goTo(place) {
@@ -21,8 +36,19 @@ export const HELPER = "world.desk";
 const RUNS = "world.runs";
 const HIDDEN = "world.float";
 
+/** Whether desks open beside the Office: only in World's own layout. */
+export const besideOffice = () => Boolean(signIn(layout()));
+
+/** The desk in a window of its own: { terminal, overlay }, or null. */
+let single = null;
+
 /** The terminals on the open desks. */
-export const opened = () => new Set(state.example ? [] : openDesks(layout()));
+export function opened() {
+  if (state.example) return new Set();
+  const tree = layout();
+  if (signIn(tree)) return new Set(openDesks(tree));
+  return new Set(single ? [single.terminal] : []);
+}
 const at = (address) => terminals().find((one) => one.address === address);
 const isHere = (terminal) => Boolean(terminal && at(terminal));
 
@@ -86,9 +112,14 @@ async function end(terminal) {
   if (isHelper(one)) await hc(["kill", terminal]).catch(() => null);
 }
 
-/** Whether these are the desks now: a moment later in `layout()`. */
+/**
+ * Whether these are the desks now: a moment later in `layout()`. The one place
+ * that writes a layout's desks, and only in World's own: a block called `desks`
+ * in any other is the person's, even with a desk in it.
+ */
 function placed(desks) {
-  const next = withDesks(layout(), desks);
+  const tree = layout();
+  const next = signIn(tree) && withDesks(tree, desks);
   if (next) run("layout.set", { layout: next });
   return Boolean(next);
 }
@@ -99,6 +130,57 @@ function setDesks(list) {
   if (!placed(list)) return false;
   for (const one of before) if (!list.includes(one)) end(one);
   return true;
+}
+
+/**
+ * Shows one terminal in a layout that is not World's. The app gives a window's
+ * terminal the keyboard on a click only; `pane.focus` knows no such pane.
+ */
+function present(terminal) {
+  if (panes().some((one) => one.terminal === terminal)) {
+    run("pane.focus", { terminal });
+    return;
+  }
+  if (single?.terminal === terminal) return;
+  const overlay = openOverlay({
+    kind: "window",
+    // One desk at a time, where the person last left it.
+    key: `${MOD}-desk`,
+    width: 0.55,
+    height: 0.65,
+    layout: {
+      type: "column",
+      background: "#3a2f2b",
+      children: [
+        {
+          id: `${MOD}-desk-plate`,
+          type: "block",
+          size: { px: 40 },
+          content: { mod: MOD, props: { role: "plate", terminal } },
+        },
+        {
+          id: `${MOD}-desk-screen`,
+          type: "block",
+          content: { terminal },
+        },
+      ],
+    },
+  });
+  single = { terminal, overlay };
+  changed();
+}
+
+/** That window has gone, however it was closed: so does a helper in it. */
+export async function leftWindow(terminal, overlay) {
+  if (single?.overlay === overlay) {
+    single = null;
+    changed();
+  }
+  // Opened again meanwhile, in the window that took this one's place.
+  if (single?.terminal === terminal) return;
+  // The app may be quitting: of all there is, it still sends this command.
+  if (isHelper(at(terminal))) run("terminal.kill", { terminal });
+  else await end(terminal);
 }
 
 const starting = new Set();
@@ -211,6 +293,10 @@ function openAll(agents, cx, desks) {
           level: "warning",
         });
       if (!ready.length) return;
+      if (!besideOffice()) {
+        present(ready[0]);
+        return;
+      }
       if (!desks(ready)) {
         await Promise.all(made.map(end));
         return;
@@ -264,7 +350,9 @@ export function openRoom(room, cx) {
   if (state.example || !room) return;
   const all = room.agents.length ? room.agents : room.shells;
   const live = all.filter((one) => one.current).slice(0, DESKS_AT_ONCE);
-  if (live.length) openAll(live, cx, setDesks);
+  // Elsewhere there is one desk: that of who waits there, else the first.
+  const first = live.find((one) => one.mood === "blocked") ?? live[0];
+  if (live.length) openAll(besideOffice() ? live : [first], cx, setDesks);
   else if (all.length) away(all[0].host);
 }
 
@@ -294,5 +382,7 @@ export function clearEnded() {
   }
 }
 
-export const closeDesk = (terminal) =>
-  setDesks(openDesks(layout()).filter((one) => one !== terminal));
+export function closeDesk(terminal, overlay) {
+  if (overlay) closeOverlay(overlay);
+  else setDesks(openDesks(layout()).filter((one) => one !== terminal));
+}

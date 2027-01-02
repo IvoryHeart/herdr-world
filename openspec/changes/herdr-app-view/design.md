@@ -95,3 +95,21 @@ lies along the town's right edge.
 - A building's look and chosen colour are published too (`townThemeIndex`), so its roof
   is the one browser Town draws.
 - Sizes, gaps and where a long row wraps belong to each view.
+
+## D8. The panel is the view under another name
+
+Herdr's gallery lists layouts and mods apart. A person with a window of their own
+wants one block, not another window.
+
+- A block of the view's mod without a role is the panel: every place in one, with a bar
+  to go from one to the next. No second drawing of a place exists.
+- The gallery's folder needs real files, so `herdr-app:build` writes them from the
+  layout's mod. Only the name and the first place in a window differ; a test fails on
+  any other difference.
+- It has a name of its own, `world-panel`. The installer refuses a `mods/world` it did
+  not write, so a mod of that name would block World's layout later.
+- The person's layout is theirs. Terminals open in the tab they are in or in one window
+  over the layout, and the chosen World is kept in the window's shared state.
+
+Rejected: a mod per building (ten folders with the same art and the same reads), and a
+symbolic link between the folders (the gallery and a download show a file, not a folder).

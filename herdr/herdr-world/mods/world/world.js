@@ -2,10 +2,19 @@
 // on a machine this Herdr is connected to; nothing here writes to World.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, home, layout, machines, notify, run } from "herdr";
+import {
+  exec,
+  home,
+  layout,
+  machines,
+  notify,
+  run,
+  setShared,
+  shared,
+} from "herdr";
 import { clock } from "./clock.js";
 import { C } from "./colours.js";
-import { node } from "./tree.js";
+import { signIn } from "./tree.js";
 
 /**
  * The first release with everything this view asks for. An older one is known
@@ -60,8 +69,11 @@ function settle(found) {
   return found;
 }
 
-/** What the sign's props say about World. */
-const given = () => node(layout(), "sign")?.content?.props ?? {};
+/** The World chosen in a layout that is not World's: the window keeps it. */
+const CHOICE = "herdr-world.from";
+/** What the person said about World: on the sign, else in the window. */
+const given = () =>
+  signIn(layout())?.props ?? { world: shared(CHOICE) ?? null };
 /** The World the person chose; null: the nearest. */
 export const chosen = () => given().world ?? null;
 
@@ -148,11 +160,11 @@ export async function nextWorld() {
     if (!found) continue;
     settle(found);
     const tree = layout();
-    const sign = node(tree, "sign");
-    if (sign?.content) {
-      sign.content.props = { ...sign.content.props, world: on ?? "" };
+    const sign = signIn(tree);
+    if (sign) {
+      sign.props = { ...sign.props, world: on ?? "" };
       run("layout.set", { layout: tree });
-    }
+    } else setShared(CHOICE, on ?? "");
     return true;
   }
   return false;

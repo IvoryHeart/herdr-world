@@ -9,7 +9,18 @@ import { C, span } from "./colours.js";
 import { demoText } from "./demo.js";
 import { LS } from "./facts.js";
 import { feed, got, pull, source, state } from "./feeds.js";
-import { art, chip, counter, hall, person, quiet, searchBox } from "./kit.js";
+import {
+  Measured,
+  NARROW,
+  art,
+  chip,
+  counter,
+  hall,
+  link,
+  person,
+  quiet,
+  searchBox,
+} from "./kit.js";
 import {
   KINDS,
   browse,
@@ -49,8 +60,9 @@ function booksOf({ connection, generation }) {
   return feeds.get(key);
 }
 
-export class Library {
+export class Library extends Measured {
   constructor() {
+    super();
     this.connection = null;
     this.from = source();
     this.clear();
@@ -172,16 +184,41 @@ export class Library {
           .size_full()
           .child(this.desk(shelves, shelf, this.view.tables))
           .child(
-            h_flex()
-              .flex_1()
-              .min_h(0)
-              .items_stretch()
-              .child(this.readingRoom(shown.tables))
-              .child(this.stacks(shown.cases))
-              .child(this.lectern()),
+            this.measured(div().flex_1().min_h(0).w_full()).child(
+              this.width < NARROW ? this.folio(shown) : this.rooms(shown),
+            ),
           );
       },
     );
+  }
+
+  rooms({ tables, cases }) {
+    return h_flex()
+      .size_full()
+      .items_stretch()
+      .child(this.readingRoom(tables))
+      .child(this.stacks(cases))
+      .child(this.lectern());
+  }
+
+  /** A narrow library: the readers over the stacks, or the open book. */
+  folio({ tables, cases }) {
+    if (!this.book)
+      return v_flex()
+        .size_full()
+        .child(this.readingRoom(tables))
+        .child(this.stacks(cases));
+    return v_flex()
+      .size_full()
+      .child(
+        link("shelve", "Back to the shelves", (cx) => {
+          this.book = null;
+          this.home = null;
+          this.page = null;
+          cx.notify();
+        }),
+      )
+      .child(div().flex_1().min_h(0).w_full().child(this.lectern()));
   }
 
   /** The circulation desk: find a book, pick a host and a project. */
@@ -237,15 +274,11 @@ export class Library {
           .child(div().text_size(12).text_color(C.dim).child(note)),
       )
       .children(rows);
-    return div()
-      .flex_none()
-      .w(share)
-      .h_full()
-      .min_h(0)
-      .bg(PANEL)
-      .border_r(1)
-      .border_color("#3a2f2b")
-      .child(inside);
+    const box =
+      this.width < NARROW
+        ? div().flex_1().w_full().border_b(1)
+        : div().flex_none().w(share).h_full().border_r(1);
+    return box.min_h(0).bg(PANEL).border_color("#3a2f2b").child(inside);
   }
 
   readingRoom(tables) {

@@ -8,3 +8,14 @@ export function node(tree, id) {
   }
   return null;
 }
+
+/**
+ * What World's own layout says about World, on its sign; null in any other
+ * layout, which is the person's and never rewritten.
+ */
+export function signIn(tree) {
+  const content = node(tree, "sign")?.content;
+  return content?.props?.role === "sign" && node(tree, "desks")
+    ? content
+    : null;
+}
