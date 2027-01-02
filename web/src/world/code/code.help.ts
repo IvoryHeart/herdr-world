@@ -8,7 +8,7 @@ export const CODE_HELP: readonly HelpEntry[] = [
     summary: "Open your project's VS Code beside its agents and terminals.",
     steps: [
       "Choose Code beside the views; on a phone, in the views menu.",
-      "Pick a project in the bar at the top.",
+      "Pick a project in the bar at the top, or press Open in Code on a file in Files or Changes, a room's menu or an agent's window ⋯.",
       "Press Open (enable an IDE the first time), or Try again if it stopped.",
     ],
     place: "code",

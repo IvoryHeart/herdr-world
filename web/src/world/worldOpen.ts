@@ -17,6 +17,7 @@ import type { MemoryLibraryRequest } from "./memory/memoryEvents";
 import { worldIntentViews } from "./worldInspectorSelection";
 import type { WorldObject, WorldObjectNode } from "./worldObject";
 import { listenForWorldOpenRequests } from "./worldOpenRequest";
+import { requestCodeOpen } from "./code/codeOpenRequest";
 import type { WorldView } from "./worldViewRouting";
 
 /**
@@ -162,6 +163,19 @@ export async function openWorldTarget(
         deps.openLibrary(libraryRequestOf(target)) ||
         cannot("The Library has nothing to show on that host right now.")
       );
+    case "file":
+      // Code opens it in its project's workbench, on that connection and
+      // generation only; it says there what it can't open.
+      requestCodeOpen({
+        connectionId: target.connection_id,
+        generation: target.generation,
+        ...(target.workspace_id ? { workspaceId: target.workspace_id } : {}),
+        path: target.path,
+        ...(target.line ? { line: target.line } : {}),
+        label: target.label,
+      });
+      deps.setView("code");
+      return true;
     case "room": {
       const node = deps.world.spaces.find(
         (space) =>

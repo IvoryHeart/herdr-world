@@ -50,6 +50,7 @@ import type { SourceSecrets } from "./secrets";
 import { runPullRequestVerb, type PullRequestVerbRequest } from "./actions";
 import type { CachedDetail } from "./pullRequestDetail";
 import type { Scheduler } from "../service/ports";
+import { authenticationRetryDelay } from "../utils/auth-retry";
 
 /**
  * World's work sources. GitHub/Jira are on by default and can be switched off;
@@ -113,6 +114,7 @@ export type SourcesServiceOptions = {
   runtimeOwners?(): Pick<TopologyConnection, "connection_id" | "generation">[];
   resolver: CheckoutResolver;
   now?: () => number;
+  random?: () => number;
   refreshMs?: number;
   linkMs?: number;
   /** How long a request waits for a refresh before answering. */
@@ -180,6 +182,8 @@ export class SourcesService {
   /** The next bay change by time alone, armed on the service scheduler. */
   #expiry: { at: number; cancel(): void } | null = null;
   #closed = false;
+  #githubAuthAttempts = 0;
+  #githubRetryAt = 0;
 
   constructor(options: SourcesServiceOptions) {
     this.#options = options;
@@ -582,8 +586,11 @@ export class SourcesService {
     source.checkedAt = 0;
     this.#linkedAt = 0;
     // A retired fetch keeps only its retired map, including on window changes.
-    if (id === "github")
+    if (id === "github") {
+      this.#githubAuthAttempts = 0;
+      this.#githubRetryAt = 0;
       this.#details = keepItems ? new Map(this.#details) : new Map();
+    }
     if (keepItems) return;
     source.items = [];
     source.issueCoverage = null;
@@ -597,7 +604,11 @@ export class SourcesService {
     const source = this.#sources[id];
     if (source.refreshing) return source.refreshing;
     const now = this.#now();
+    const authRetry = id === "github" && this.#githubRetryAt > 0;
+    if (authRetry && !force && now < this.#githubRetryAt) return;
+    if (authRetry && force) this.#githubAuthAttempts = 0;
     if (
+      !authRetry &&
       source.checkedAt &&
       now - source.checkedAt < (force ? MIN_FORCED_MS : this.#refreshMs)
     )
@@ -605,6 +616,20 @@ export class SourcesService {
     const generation = source.generation;
     const task = this.#fetch(id, now).then((result) => {
       if (generation !== source.generation) return;
+      if (id === "github") {
+        if (!result.ok && result.authFailure) {
+          this.#githubRetryAt =
+            this.#now() +
+            authenticationRetryDelay(
+              this.#githubAuthAttempts++,
+              60_000,
+              this.#options.random ?? Math.random,
+            );
+        } else {
+          this.#githubAuthAttempts = 0;
+          this.#githubRetryAt = 0;
+        }
+      }
       source.checkedAt = now;
       if (result.ok) {
         source.items = result.items;

@@ -1,4 +1,6 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { rightDockedWidth } from "./windows/windowManager";
+import { codeOpenOf, requestCodeOpen } from "./code/codeOpenRequest";
 import { worldLocalStorage } from "../browserStorage";
 import { useChimeHost, WORLD_SOUNDS_EVENT } from "../chimes/chimeHost";
 import { FocusDialogHost } from "./FocusControls";
@@ -73,6 +75,9 @@ import {
   coreInspectorTerminal,
   useCoreTerminalDrafts,
 } from "./coreInspectorTerminal";
+
+/** The narrowest workbench Code keeps beside its docked windows. */
+const CODE_BESIDE_MIN_WIDTH = 720;
 
 const WorldInspectorConversationView = lazyWithReload(
   "world-inspector-conversation",
@@ -348,6 +353,30 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
     };
   };
 
+  // An agent window shows its project in Code (#1942), on the connection
+  // and generation World published for it, Herdr or herdr-core alike.
+  const inspectorCode = (conversation: WorldInspectorConversation) => {
+    const node =
+      presentedWorld.nodeById.get(conversation.nodeId) ??
+      coreNode(conversation.nodeId);
+    if ((node?.kind !== "agent" && node?.kind !== "terminal") || node.stale)
+      return null;
+    return {
+      onCode: () => requestCodeOpen({ ...codeOpenOf(node), open: true }),
+    };
+  };
+
+  // Windows docked right sit beside Code's workbench (#1942) while it keeps
+  // a usable width; narrower, they float over it as in other views.
+  const codeDocked =
+    view === "code"
+      ? rightDockedWidth(managedWindows, windowStage, compactArrangement)
+      : 0;
+  const codeBeside =
+    codeDocked > 0 && windowStage.width - codeDocked >= CODE_BESIDE_MIN_WIDTH
+      ? codeDocked
+      : 0;
+
   // A herdr-core agent or terminal opens in the same Inspector as a Herdr
   // one: its Chat, its watched Terminal (World holds the size that fits it
   // while no Herdr app leads), Files and Changes.
@@ -559,6 +588,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
           onOpenFiles={stableOpenFiles}
           onOpenTerminal={stableOpenTerminalById}
           onNodeAnchorsChange={setVisualConversationAnchors}
+          codeBeside={codeBeside}
         />
         {connectionRequired ? null : (
           <>
@@ -919,6 +949,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
                 });
               },
               pin: inspectorPin(conversation),
+              code: inspectorCode(conversation),
               bin: inspectorBin(conversation),
               // The colour is chosen from the swatch beside the name.
               back: view === "town" ? { label: "Back to Town" } : undefined,

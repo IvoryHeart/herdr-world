@@ -38,7 +38,12 @@ export type SourceRefresh =
       /** Present only when the issue searches read less than GitHub matched. */
       issueCoverage?: { shown: number; total: number | null };
     }
-  | { ok: false; state: "not_connected" | "error"; detail: string };
+  | {
+      ok: false;
+      state: "not_connected" | "error";
+      detail: string;
+      authFailure?: true;
+    };
 
 const TIMEOUT_MS = 20_000;
 /** One refresh, every page included. */
@@ -340,7 +345,12 @@ export async function refreshGitHub(
   if (auth.code === 127)
     return { ok: false, state: "not_connected", detail: GITHUB_NOT_INSTALLED };
   if (auth.code !== 0)
-    return { ok: false, state: "not_connected", detail: GITHUB_SIGNED_OUT };
+    return {
+      ok: false,
+      state: "not_connected",
+      detail: GITHUB_SIGNED_OUT,
+      authFailure: true,
+    };
   const query = async (text: string) => {
     const remaining = Math.min(TIMEOUT_MS, deadline - clock());
     if (remaining <= 0) throw new RefreshDeadline();

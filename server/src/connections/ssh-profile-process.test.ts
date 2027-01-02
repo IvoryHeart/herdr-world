@@ -541,16 +541,32 @@ test("production bridge supervises two independent SSH profile tunnels", async (
     await expect(
       rpc("connections.connect", { id: "ssh-auth" }),
     ).rejects.toThrow("authentication failed");
-    await Bun.sleep(1200);
     const authAttempts = readFileSync(join(state, "auth-fail.attempts"), "utf8")
       .trim()
       .split("\n");
     expect(authAttempts).toHaveLength(1);
+    const authStatus = (await rpc("connections.list")).connections.find(
+      (item: any) => item.id === "ssh-auth",
+    );
+    expect(authStatus).toMatchObject({
+      state: "reconnecting",
+      retry_at: expect.any(Number),
+      error: { message: expect.stringContaining("authentication failed") },
+    });
+    await expect(
+      rpc("connections.connect", { id: "ssh-auth" }),
+    ).rejects.toThrow("authentication failed");
     expect(
-      (await rpc("connections.list")).connections.find(
-        (item: any) => item.id === "ssh-auth",
-      ).state,
-    ).toBe("error");
+      readFileSync(join(state, "auth-fail.attempts"), "utf8")
+        .trim()
+        .split("\n"),
+    ).toHaveLength(2);
+    const retriedAuth = (await rpc("connections.list")).connections.find(
+      (item: any) => item.id === "ssh-auth",
+    );
+    expect(retriedAuth.state).toBe("reconnecting");
+    expect(retriedAuth.retry_at).toEqual(expect.any(Number));
+    expect(retriedAuth.generation).not.toBe(authStatus.generation);
 
     const legacyState = JSON.parse(
       readFileSync(join(state, "legacy-host.json"), "utf8"),

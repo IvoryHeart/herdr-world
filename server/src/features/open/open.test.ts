@@ -280,6 +280,157 @@ test("a view resolves by its name", async () => {
   );
 });
 
+test("a file opens in Code on the host whose deepest folder holds it", async () => {
+  const north = connection("north", {
+    workspaces: [
+      {
+        workspace_id: "w1",
+        name: "Harbour",
+        cwd: "/srv/example",
+        worktree: { checkout_path: "/srv/example/harbour" },
+      },
+      { workspace_id: "w2", name: "Docs", cwd: "/srv/example/docs" },
+      { workspace_id: "w3", name: "Home", cwd: "/srv" },
+    ],
+    panes: [
+      {
+        pane_id: "p1",
+        workspace_id: "w1",
+        agent: "claude",
+        name: "Rowan",
+        cwd: "/srv/example/harbour",
+        foreground_cwd: "/srv/example/harbour/web",
+      },
+    ],
+  });
+  const south = connection("south", {
+    workspaces: [{ workspace_id: "w9", name: "Harbour", cwd: "/srv/example" }],
+    panes: [],
+  });
+  const away = connection(
+    "west",
+    {
+      workspaces: [{ workspace_id: "w5", name: "Attic", cwd: "/srv/attic" }],
+      panes: [],
+    },
+    { stale: true, actionable: false },
+  );
+  const fileSources: OpenSources = {
+    ...sources,
+    snapshot: async () =>
+      ({
+        revision: 1,
+        observed_at: 0,
+        connections: [north, south, away],
+      }) as unknown as WorldSnapshotResult,
+  };
+  const openFile = (
+    id: string,
+    actor: CliActor = someone,
+    extra: Record<string, unknown> = {},
+  ) =>
+    resolveOpen(
+      openRequest({ kind: "file", id, code: true, ...extra }),
+      actor,
+      fileSources,
+    );
+  const onNorth: CliActor = { ...someone, connection_id: "north" };
+  // The room's checkout holds it; the agent's deeper folder wins there.
+  expect(await openFile("/srv/example/harbour/README.md:12", onNorth)).toEqual({
+    kind: "file",
+    connection_id: "north",
+    generation: 3,
+    workspace_id: "w1",
+    path: "/srv/example/harbour/README.md",
+    line: 12,
+    label: "README.md:12",
+  });
+  expect(await openFile("/srv/example/harbour/web/app.ts", onNorth)).toEqual({
+    kind: "file",
+    connection_id: "north",
+    generation: 3,
+    path: "/srv/example/harbour/web/app.ts",
+    label: "app.ts",
+  });
+  // Two hosts hold the folder: the caller's own wins, else it is refused.
+  const both = await failure(openFile("/srv/example/notes.md"));
+  expect(both.code).toBe("refused");
+  expect(both.message).toContain(
+    '2 hosts have a folder holding "/srv/example/notes.md"',
+  );
+  expect(both.message).toContain("--connection south");
+  expect(await openFile("/srv/example/notes.md", onNorth)).toMatchObject({
+    connection_id: "north",
+    workspace_id: "w3",
+  });
+  expect(
+    await openFile("/srv/example/notes.md", someone, {
+      connection_id: "south",
+    }),
+  ).toMatchObject({ connection_id: "south", workspace_id: "w9" });
+  // An offline host's file is refused, never moved to another host.
+  expect(
+    (
+      await failure(
+        openFile("/srv/attic/box.txt", someone, { connection_id: "west" }),
+      )
+    ).message,
+  ).toContain("offline");
+  expect((await failure(openFile("/elsewhere/x.txt"))).code).toBe("not_found");
+  // --code is required, the path is absolute, and --code opens files only.
+  expect(
+    (
+      await failure(
+        Promise.resolve().then(() =>
+          openRequest({ kind: "file", id: "/srv/example/a.ts" }),
+        ),
+      )
+    ).message,
+  ).toContain("needs --code");
+  expect(
+    (
+      await failure(
+        Promise.resolve().then(() =>
+          openRequest({ kind: "file", id: "a.ts:3", code: true }),
+        ),
+      )
+    ).message,
+  ).toContain("absolute path");
+  expect(
+    (
+      await failure(
+        Promise.resolve().then(() =>
+          openRequest({ kind: "room", id: "Harbour", code: true }),
+        ),
+      )
+    ).code,
+  ).toBe("usage");
+  expect(
+    isWorldOpenTarget({
+      kind: "file",
+      connection_id: "north",
+      generation: 3,
+      path: "/srv/example/a.ts",
+      line: 4,
+      label: "a.ts:4",
+    }),
+  ).toBe(true);
+  for (const bad of [
+    { path: "a.ts" },
+    { path: "/srv/example/a.ts", line: 0 },
+    { path: "/srv/\nexample" },
+  ])
+    expect(
+      isWorldOpenTarget({
+        kind: "file",
+        connection_id: "north",
+        generation: 3,
+        label: "a.ts",
+        ...bad,
+      }),
+    ).toBe(false);
+});
+
 test("the CLI parses kinds, show flags and --print, refusing malformed commands", () => {
   expect(parseWorldArgs("open", ["agent", "Rowan", "--chat"])).toMatchObject({
     command: "open",
@@ -291,6 +442,11 @@ test("the CLI parses kinds, show flags and --print, refusing malformed commands"
   expect(
     parseWorldArgs("open", ["view", "town", "--print", "--json"]).plain,
   ).toBeUndefined();
+  expect(
+    parseWorldArgs("open", ["file", "/srv/example/a.ts:7", "--code"]),
+  ).toMatchObject({
+    params: { kind: "file", id: "/srv/example/a.ts:7", code: true },
+  });
   for (const args of [
     [],
     ["planet", "x"],
@@ -298,6 +454,8 @@ test("the CLI parses kinds, show flags and --print, refusing malformed commands"
     ["agent", "Rowan", "--chat", "--files"],
     ["room", "Harbour", "--terminal"],
     ["view", "town", "--all", "--print"],
+    ["file", "/srv/example/a.ts"],
+    ["room", "Harbour", "--code"],
   ])
     expect(() => parseWorldArgs("open", args)).toThrow();
 });

@@ -490,6 +490,7 @@ describe("GitHub source", () => {
       ok: false,
       state: "not_connected",
       detail: GITHUB_SIGNED_OUT,
+      authFailure: true,
     });
   });
 
