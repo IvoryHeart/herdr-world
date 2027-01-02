@@ -31,16 +31,28 @@ async function spawn(argv: string[], env: Environment, input?: Buffer) {
 }
 
 /** A Herdr-TUI-only host: every line it was sent is kept in `lines`. */
-export function shTestHost(env: Environment) {
+export function shTestHost(
+  env: Environment,
+  run?: (line: string, input?: Buffer) => ReturnType<typeof spawn>,
+) {
   const lines: string[] = [];
+  let spawned = 0;
   const shell = commandHostShell({
     windows: false,
     run: async (line, _timeoutMs, input) => {
       lines.push(line);
+      if (run) return (await run(line, input))!;
+      spawned++;
       return (await spawn(["sh", "-c", line], env, input))!;
     },
   });
-  return { shell, lines };
+  return {
+    shell,
+    lines,
+    get spawned() {
+      return spawned;
+    },
+  };
 }
 
 /**

@@ -22,6 +22,7 @@ import { coreTestHost, shTestHost } from "../host-access/testing/hosts";
 import type { HostShell } from "../host-access/host";
 import { remoteMemoryFiles } from "./files";
 import { prepareLibraryCases, type LibraryHostFixture } from "./library.cases";
+import { tuiProcess } from "./testing/tui-process";
 
 const cleanup: string[] = [];
 afterEach(() => {
@@ -90,12 +91,23 @@ export const messages = ["File exists", "Already exists"] as const;
 /** A Herdr-TUI-only host: one plain quoted command per fact. */
 export async function tuiCase(scenario: Scenario, message: string) {
   const host = hostFolder();
-  const remote = shTestHost({ HOME: join(host.root, "home") });
+  const env = { HOME: join(host.root, "home") };
+  // The update journey checks the same facts hundreds of times. Keep its
+  // process work in-memory; native shell coverage stays in the other scenarios
+  // and host-access/tui-library-update.live.test.ts.
+  const remote = shTestHost(
+    env,
+    scenario === "update" ? tuiProcess(env) : undefined,
+  );
   const cases = await prepareLibraryCases(
     remoteMemoryFiles(existenceMessage(remote.shell, message)),
     host,
   );
   await cases[scenario]();
+  if (scenario === "update") {
+    expect(remote.spawned).toBe(0);
+    expect(remote.lines.length).toBeLessThanOrEqual(600);
+  }
   expect(remote.lines.length).toBeGreaterThan(0);
   for (const line of remote.lines) {
     expect(line).not.toContain("\n");
