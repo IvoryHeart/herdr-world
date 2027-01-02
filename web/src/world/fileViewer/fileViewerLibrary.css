@@ -1,0 +1,218 @@
+/*
+ * The viewer's Files | Library switch and its Library (#2035): the Library
+ * side, the rules page and Read by, in the Library's own colours. Loaded
+ * with the navigator or the Library's lazy parts, never at startup.
+ */
+.file-viewer-library,
+.file-viewer-library ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.file-viewer-library-shelf {
+  padding: 8px 10px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-viewer-library-entry {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 10px 4px 18px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.file-viewer-library-entry:hover,
+.file-viewer-library-entry[aria-current="true"] {
+  background: var(--panel-2);
+}
+.file-viewer-library-entry:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+/* Files | Library: the switch at the top of the side panel. */
+.file-viewer-sides {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.file-viewer-sides button {
+  flex: 1;
+  min-height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.file-viewer-sides button[aria-pressed="true"] {
+  background: var(--panel-2);
+  border-color: var(--accent);
+  color: var(--text);
+}
+/* The Library's own colours (the reading hall's day parchment, oak and
+   shelf kinds), on the Library side, its rules page and Read by. */
+.file-viewer-navigator.is-library,
+.file-viewer-library-page {
+  --library-paper: #f4ecd8;
+  --library-paper-2: #eadfc2;
+  --library-ink: #2b2118;
+  --library-muted: #5e4f3e;
+  --library-line: rgb(70 45 20 / 0.24);
+  --library-accent: #7a4f00;
+  /* Text inside (the rules' Markdown) reads in ink on the paper. */
+  --text: var(--library-ink);
+  --muted: var(--library-muted);
+  --border: var(--library-line);
+  --accent: var(--library-accent);
+  --panel-2: var(--library-paper-2);
+  background: var(--library-paper);
+  color: var(--library-ink);
+}
+.file-viewer-navigator.is-library .file-viewer-sides,
+.file-viewer-navigator.is-library .file-viewer-root {
+  border-color: var(--library-line);
+}
+.file-viewer-navigator.is-library .file-viewer-sides button,
+.file-viewer-navigator.is-library .file-viewer-root select {
+  border-color: var(--library-line);
+  background: var(--library-paper);
+  color: var(--library-ink);
+}
+.file-viewer-navigator.is-library
+  .file-viewer-sides
+  button[aria-pressed="true"] {
+  background: var(--library-paper-2);
+  border-color: var(--library-accent);
+}
+.file-viewer-navigator.is-library
+  :is(.file-viewer-root-label, .file-viewer-tree-note) {
+  color: var(--library-muted);
+}
+.file-viewer-library-rules {
+  margin: 8px 8px 2px;
+  min-height: 28px;
+  border: 1px solid var(--library-accent);
+  border-radius: 6px;
+  background: var(--library-paper-2);
+  color: var(--library-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.file-viewer-library-side {
+  display: flex;
+  flex-direction: column;
+}
+.file-viewer-library > li {
+  border-left: 3px solid var(--shelf, var(--library-line));
+  margin: 6px 0 0 6px;
+}
+.is-library .file-viewer-library-shelf {
+  color: var(--shelf, var(--library-muted));
+  font-weight: 600;
+}
+.is-library .file-viewer-library-entry {
+  display: grid;
+  color: var(--library-ink);
+  padding-left: 12px;
+}
+.is-library .file-viewer-library-entry:hover,
+.is-library .file-viewer-library-entry[aria-current="true"] {
+  background: var(--library-paper-2);
+}
+.file-viewer-library-name,
+.file-viewer-library-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-viewer-library-who {
+  color: var(--library-muted);
+  font-size: 11px;
+}
+.file-viewer-readby {
+  margin: 0;
+  padding: 4px 10px;
+  border-bottom: 1px solid rgb(70 45 20 / 0.24);
+  background: #f4ecd8;
+  color: #2b2118;
+  font-size: 12px;
+}
+.file-viewer-readby-label {
+  color: #7a4f80;
+  font-weight: 600;
+}
+.file-viewer-detail.file-viewer-library-page {
+  overflow: auto;
+}
+.file-viewer-rules {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+.file-viewer-rules-title {
+  margin: 0;
+  font-size: 15px;
+}
+.file-viewer-library-page .file-viewer-empty {
+  color: var(--library-muted);
+}
+.file-viewer-rules-file {
+  border: 1px solid var(--library-line);
+  border-left: 4px solid var(--shelf, var(--library-line));
+  border-radius: 6px;
+  background: var(--library-paper);
+  overflow: hidden;
+}
+.file-viewer-rules-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--library-paper-2);
+  font-size: 12px;
+}
+.file-viewer-rules-kind {
+  color: var(--shelf, var(--library-muted));
+  font-weight: 600;
+}
+.file-viewer-rules-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-viewer-rules-head button {
+  min-height: 24px;
+  padding: 2px 10px;
+  border: 1px solid var(--library-line);
+  border-radius: 6px;
+  background: var(--library-paper);
+  color: var(--library-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.file-viewer-rules-text {
+  margin: 0;
+  padding: 8px 12px;
+  max-height: 60vh;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+}

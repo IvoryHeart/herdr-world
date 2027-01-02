@@ -139,6 +139,7 @@
   "rpc:file.resolve": "allow deny deny deny deny deny",
   "rpc:file.reveal": "deny deny deny deny deny deny",
   "rpc:file.search": "allow deny deny deny deny deny",
+  "rpc:file.write": "deny deny deny deny deny deny",
   "rpc:forward.candidates": "allow deny deny deny deny deny",
   "rpc:forward.close": "deny deny deny deny deny deny",
   "rpc:forward.list": "allow deny deny deny deny deny",

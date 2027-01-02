@@ -356,6 +356,28 @@ export function parseRemoteFileUpload(stdout: string): FileUploadResult {
   };
 }
 
+/** An SSH host's shell that can send a file's bytes on standard input. */
+export function sshWriteShell(
+  host: string,
+  run: RunProcessWithInputTimeout,
+  purpose = "files.upload",
+) {
+  return commandHostShell({
+    windows: false,
+    run: (line, timeoutMs, input, readOnly) =>
+      run(
+        (readOnly ? sshReadCommandArgv : sshCommandArgv)(
+          host,
+          line,
+          [],
+          purpose,
+        ),
+        input ?? "",
+        timeoutMs,
+      ),
+  });
+}
+
 export async function uploadRemoteFile(args: {
   runProcessWithInputTimeout: RunProcessWithInputTimeout;
   host: string;
@@ -367,21 +389,7 @@ export async function uploadRemoteFile(args: {
   shell?: HostShell;
 }) {
   const shell =
-    args.shell ??
-    commandHostShell({
-      windows: false,
-      run: (line, timeoutMs, input, readOnly) =>
-        args.runProcessWithInputTimeout(
-          (readOnly ? sshReadCommandArgv : sshCommandArgv)(
-            args.host,
-            line,
-            [],
-            "files.upload",
-          ),
-          input ?? "",
-          timeoutMs,
-        ),
-    });
+    args.shell ?? sshWriteShell(args.host, args.runProcessWithInputTimeout);
   const facts = hostFacts(shell, UPLOAD_TIMEOUT_MS);
   const root = await requireReal(facts, args.rootPath);
   const dir = await requireReal(facts, posix.join(root, args.directory));

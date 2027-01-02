@@ -16,6 +16,7 @@ export const CORE_HOST_METHODS = [
   "file.read",
   "file.search",
   "file.reveal",
+  "file.write",
   "git.diff_summary",
   "git.diff_file",
   "git.pull_request",

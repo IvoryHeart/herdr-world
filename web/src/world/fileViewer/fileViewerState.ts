@@ -13,7 +13,8 @@
  * is in.
  *
  * It lives only in the open page's memory (#1988: nothing stored for now), so
- * a reload or another device starts fresh. Each pane shows its own working
+ * a reload or another device starts fresh. That includes an edit not saved
+ * yet (#2035): its draft stays with its tab until saved or discarded. Each pane shows its own working
  * folder by default; a checkout picked instead lasts until reload.
  *
  * Everything here but the store instance and its hook is pure.
@@ -29,7 +30,10 @@ import { inspectorFileEntry } from "../../components/inspectorCheckout";
  */
 export const FILE_VIEWER_PANE_LIMIT = 24;
 /**
- * Open files (tabs) per pane; the oldest inactive one closes first.
+ * Open files (tabs) per pane; the oldest inactive saved one closes first.
+ * A tab with unsaved changes never closes by itself: at most this many
+ * files have unsaved changes at once (`fileViewerDraftsFull`), so a pane
+ * holds at most this many edited tabs and the shown one.
  * @internal
  */
 export const FILE_VIEWER_FILE_LIMIT = 12;
@@ -40,7 +44,7 @@ const ID_LIMIT = 256;
 /** A pane id standing for a room that has no pane to own its viewer. */
 const ROOM_PANE_PREFIX = "room:";
 
-type FileViewerFile = {
+export type FileViewerFile = {
   /** Absolute path on the pane's host. */
   path: string;
   line?: number;
@@ -49,6 +53,33 @@ type FileViewerFile = {
   error?: string;
   /** How far the file was scrolled, in pixels. */
   scroll?: number;
+  /**
+   * A Library item: read and saved through the host's Library, not Files.
+   * Its tab is still held by the entry's absolute path, so the same file
+   * opened from Files is this tab; the way it is read stays the one it
+   * first opened with, so its draft and base never change hands.
+   */
+  library?: FileViewerLibraryItem;
+  /** Not a file: the Library's rules page for the pane's project. */
+  rules?: true;
+  /** The text being edited, until saved or discarded (page memory only). */
+  draft?: FileViewerDraft;
+};
+
+/** A Library entry: its source and path on the pane's host. */
+export type FileViewerLibraryItem = { sourceId: string; path: string };
+
+/**
+ * An edit in progress. `base` names the text it started from (the file's
+ * fingerprint, or a Library item's revision), so a save is refused when the
+ * file changed since; `original` is that text, so unsaved changes show.
+ */
+type FileViewerDraft = {
+  text: string;
+  original: string;
+  base: string;
+  /** The editor shows; false shows the rendered file with the draft text. */
+  editing: boolean;
 };
 
 export type FileViewerPane = {
@@ -64,7 +95,29 @@ export type FileViewerPane = {
   expanded?: readonly string[];
   /** The checkout picked in the pane's Files and Changes, until reload. */
   worktree?: string;
+  /** The navigator's side: Files (absent) or the host's Library. */
+  side?: "files" | "library";
+  /**
+   * The Files side's top folder: a room (project) on the pane's host by its
+   * id. Absent shows the pane's own room.
+   */
+  root?: string;
+  /**
+   * The Library side's project, by the Library's project id, or
+   * `FILE_VIEWER_ALL_PROJECTS`. Absent shows the pane's agent's project.
+   */
+  libraryProject?: string;
+  /**
+   * The navigator was shown or hidden by hand; absent, it shows when the
+   * viewer is wide enough and hides on a narrow one (a phone's sheet).
+   */
+  navigator?: boolean;
 };
+
+/** The Library side's choice standing for every project. */
+export const FILE_VIEWER_ALL_PROJECTS = "all";
+/** The tab holding the Library's rules page; never a file's path. */
+export const FILE_VIEWER_RULES_TAB = "library:rules";
 
 type FileViewerState = {
   /** Every pane with viewer state, most recently used first. */
@@ -90,6 +143,7 @@ export type FileViewerPaneRef = {
 
 type FileViewerOpen = FileViewerPaneRef & {
   path: string;
+  library?: FileViewerLibraryItem;
   line?: number;
   fragment?: string;
   error?: string;
@@ -152,6 +206,30 @@ export function fileViewerPath(path: string, root?: string | null): string {
   return root ? absolutePath(root, inspectorFileEntry(path)) : path;
 }
 
+/** Whether the file has changes not saved yet. */
+export function fileViewerDirty(file: Pick<FileViewerFile, "draft">): boolean {
+  return Boolean(file.draft && file.draft.text !== file.draft.original);
+}
+
+/**
+ * Whether `path` must wait to be edited: as many other files as the pane
+ * keeps already have unsaved changes. Only unsaved changes hold a place, so
+ * saving, discarding or closing one frees it; a file with unsaved changes
+ * of its own always stays editable.
+ */
+export function fileViewerDraftsFull(
+  pane: Pick<FileViewerPane, "files">,
+  path: string,
+): boolean {
+  let others = 0;
+  for (const file of pane.files) {
+    if (!fileViewerDirty(file)) continue;
+    if (file.path === path) return false;
+    others += 1;
+  }
+  return others >= FILE_VIEWER_FILE_LIMIT;
+}
+
 /** @internal */
 export const EMPTY_FILE_VIEWER: FileViewerState = {
   panes: [],
@@ -183,8 +261,13 @@ function boundFiles(
 ): FileViewerFile[] {
   const kept = [...files];
   while (kept.length > FILE_VIEWER_FILE_LIMIT) {
-    const index = kept.findIndex((file) => file.path !== activePath);
-    kept.splice(index < 0 ? 0 : index, 1);
+    // Unsaved changes are never dropped: only a saved file closes, and the
+    // edited ones are bounded by `fileViewerDraftsFull`.
+    const clean = kept.findIndex(
+      (file) => file.path !== activePath && !fileViewerDirty(file),
+    );
+    if (clean < 0) break;
+    kept.splice(clean, 1);
   }
   return kept;
 }
@@ -222,10 +305,15 @@ function withPane(
   state: FileViewerState,
   pane: FileViewerPane,
 ): FileViewerState["panes"] {
-  return [pane, ...state.panes.filter((entry) => entry.key !== pane.key)].slice(
-    0,
-    FILE_VIEWER_PANE_LIMIT,
-  );
+  const kept = [pane, ...state.panes.filter((entry) => entry.key !== pane.key)];
+  // The least recently used pane goes first, but never one with unsaved
+  // changes: those leave only when their pane closes (`pruneFileViewer`).
+  for (let index = kept.length - 1; kept.length > FILE_VIEWER_PANE_LIMIT; ) {
+    if (index <= 0) break;
+    if (!kept[index]!.files.some(fileViewerDirty)) kept.splice(index, 1);
+    index -= 1;
+  }
+  return kept;
 }
 
 function updatePane(
@@ -253,10 +341,21 @@ export function openFileInViewer(
   request: FileViewerOpen,
 ): FileViewerState {
   if (!validPath(request.path) || !validRef(request)) return state;
+  if (request.path === FILE_VIEWER_RULES_TAB) return state;
   const pane = paneFor(state, request);
   const previous = pane.files.find((entry) => entry.path === request.path);
+  // One file, one tab: an open tab keeps the way it is read, whichever
+  // entry point opens the same absolute path again.
+  const library = previous
+    ? previous.library
+    : request.library &&
+        validId(request.library.sourceId) &&
+        validPath(request.library.path)
+      ? { sourceId: request.library.sourceId, path: request.library.path }
+      : undefined;
   const file: FileViewerFile = {
     path: request.path,
+    ...(library ? { library } : {}),
     ...(request.line !== undefined ? { line: request.line } : {}),
     ...(request.fragment ? { fragment: request.fragment } : {}),
     ...(request.error ? { error: request.error } : {}),
@@ -264,9 +363,22 @@ export function openFileInViewer(
     ...(previous?.scroll && request.line === undefined && !request.fragment
       ? { scroll: previous.scroll }
       : {}),
+    // Reopening a file keeps its unsaved changes.
+    ...(previous?.draft ? { draft: previous.draft } : {}),
   };
+  return showTab(state, pane, file, request.besideId);
+}
+
+/** Show `file` as the pane's active tab, opening or raising its window. */
+function showTab(
+  state: FileViewerState,
+  pane: FileViewerPane,
+  file: FileViewerFile,
+  besideId: string | undefined,
+): FileViewerState {
+  const previous = pane.files.some((entry) => entry.path === file.path);
   const nextFiles = previous
-    ? pane.files.map((entry) => (entry === previous ? file : entry))
+    ? pane.files.map((entry) => (entry.path === file.path ? file : entry))
     : [...pane.files, file];
   const key = pane.key;
   const isOpen = state.open.includes(key);
@@ -284,12 +396,33 @@ export function openFileInViewer(
     windows: {
       ...state.windows,
       [key]: {
-        besideId: window?.besideId ?? request.besideId,
+        besideId: window?.besideId ?? besideId,
         focus: (window?.focus ?? 0) + 1,
         opened,
       },
     },
   };
+}
+
+/**
+ * Open the Library's rules page in the pane's viewer, on the Library side
+ * at the pane's agent's project (the agent window's Library button).
+ * @internal
+ */
+export function openLibraryRules(
+  state: FileViewerState,
+  request: FileViewerPaneRef & { besideId?: string },
+): FileViewerState {
+  if (!validRef(request)) return state;
+  const pane: FileViewerPane = { ...paneFor(state, request), side: "library" };
+  // The page follows the agent's project again.
+  delete pane.libraryProject;
+  return showTab(
+    state,
+    pane,
+    { path: FILE_VIEWER_RULES_TAB, rules: true },
+    request.besideId,
+  );
 }
 
 /** @internal */
@@ -366,6 +499,130 @@ export function scrollViewerFile(
   });
 }
 
+function updateFile(
+  state: FileViewerState,
+  key: string,
+  path: string,
+  change: (file: FileViewerFile) => FileViewerFile,
+): FileViewerState {
+  return updatePane(state, key, (pane) => {
+    const file = pane.files.find((entry) => entry.path === path);
+    if (!file) return pane;
+    const next = change(file);
+    return next === file
+      ? pane
+      : {
+          ...pane,
+          files: pane.files.map((entry) => (entry === file ? next : entry)),
+        };
+  });
+}
+
+/**
+ * Start editing the file from `text` (named by `base`), or show its editor
+ * again when a draft is already kept.
+ * @internal
+ */
+export function editViewerFile(
+  state: FileViewerState,
+  key: string,
+  path: string,
+  text: string,
+  base: string,
+): FileViewerState {
+  if (!base) return state;
+  const pane = state.panes.find((entry) => entry.key === key);
+  if (!pane) return state;
+  const shown = pane.files.find((file) => file.path === path);
+  if (!shown || shown.rules || fileViewerDraftsFull(pane, path)) return state;
+  return updateFile(state, key, path, (file) =>
+    file.draft
+      ? file.draft.editing
+        ? file
+        : { ...file, draft: { ...file.draft, editing: true } }
+      : { ...file, draft: { text, original: text, base, editing: true } },
+  );
+}
+
+/** Keep the edited text. @internal */
+export function changeViewerDraft(
+  state: FileViewerState,
+  key: string,
+  path: string,
+  text: string,
+): FileViewerState {
+  const pane = state.panes.find((entry) => entry.key === key);
+  if (pane && fileViewerDraftsFull(pane, path)) return state;
+  return updateFile(state, key, path, (file) =>
+    !file.draft || file.draft.text === text
+      ? file
+      : { ...file, draft: { ...file.draft, text } },
+  );
+}
+
+/** Show the editor or the rendered file; the draft stays. @internal */
+export function showViewerDraft(
+  state: FileViewerState,
+  key: string,
+  path: string,
+  editing: boolean,
+): FileViewerState {
+  return updateFile(state, key, path, (file) =>
+    !file.draft || file.draft.editing === editing
+      ? file
+      : { ...file, draft: { ...file.draft, editing } },
+  );
+}
+
+/**
+ * The host now holds `text` (named by `base`): it is the draft's new start,
+ * and what was typed since the save was sent stays unsaved.
+ * @internal
+ */
+export function savedViewerDraft(
+  state: FileViewerState,
+  key: string,
+  path: string,
+  text: string,
+  base: string,
+): FileViewerState {
+  return updateFile(state, key, path, (file) =>
+    file.draft
+      ? { ...file, draft: { ...file.draft, original: text, base } }
+      : file,
+  );
+}
+
+/**
+ * Start the draft again from the host's current text, dropping unsaved
+ * changes (Reload), or drop it altogether when `text` is null (Discard).
+ * @internal
+ */
+export function resetViewerDraft(
+  state: FileViewerState,
+  key: string,
+  path: string,
+  disk: { text: string; base: string } | null,
+): FileViewerState {
+  return updateFile(state, key, path, (file) => {
+    if (!file.draft) return file;
+    if (!disk) {
+      const next = { ...file };
+      delete next.draft;
+      return next;
+    }
+    return {
+      ...file,
+      draft: {
+        text: disk.text,
+        original: disk.text,
+        base: disk.base,
+        editing: file.draft.editing,
+      },
+    };
+  });
+}
+
 /** Keep the pane's Files tree folders that are open. @internal */
 export function expandViewerFolders(
   state: FileViewerState,
@@ -393,6 +650,54 @@ export function chooseViewerWorktree(
   if (pane.worktree === worktree && state.panes[0]?.key === pane.key)
     return state;
   return { ...state, panes: withPane(state, { ...pane, worktree }) };
+}
+
+/** Show another top folder in the pane's navigator. @internal */
+export function chooseViewerRoot(
+  state: FileViewerState,
+  key: string,
+  root: string,
+): FileViewerState {
+  if (!validId(root)) return state;
+  return updatePane(state, key, (pane) =>
+    pane.root === root ? pane : { ...pane, root },
+  );
+}
+
+/** Show the navigator's Files or Library side. @internal */
+export function chooseViewerSide(
+  state: FileViewerState,
+  key: string,
+  side: "files" | "library",
+): FileViewerState {
+  return updatePane(state, key, (pane) =>
+    (pane.side ?? "files") === side ? pane : { ...pane, side },
+  );
+}
+
+/** Show another project on the Library side and its rules page. @internal */
+export function chooseViewerLibraryProject(
+  state: FileViewerState,
+  key: string,
+  project: string,
+): FileViewerState {
+  if (!validId(project)) return state;
+  return updatePane(state, key, (pane) =>
+    pane.libraryProject === project
+      ? pane
+      : { ...pane, libraryProject: project },
+  );
+}
+
+/** Show or hide the pane's navigator. @internal */
+export function showViewerNavigator(
+  state: FileViewerState,
+  key: string,
+  shown: boolean,
+): FileViewerState {
+  return updatePane(state, key, (pane) =>
+    pane.navigator === shown ? pane : { ...pane, navigator: shown },
+  );
 }
 
 /**
@@ -462,6 +767,8 @@ export function createFileViewerStore() {
       return state.panes.find((pane) => pane.key === key) ?? null;
     },
     open: (request: FileViewerOpen) => update(openFileInViewer(state, request)),
+    openRules: (request: FileViewerPaneRef & { besideId?: string }) =>
+      update(openLibraryRules(state, request)),
     select: (key: string, path: string) =>
       update(selectViewerFile(state, key, path)),
     closeFile: (key: string, path: string) =>
@@ -469,10 +776,31 @@ export function createFileViewerStore() {
     closeWindow: (key: string) => update(closeViewerWindow(state, key)),
     scroll: (key: string, path: string, top: number) =>
       update(scrollViewerFile(state, key, path, top)),
+    edit: (key: string, path: string, text: string, base: string) =>
+      update(editViewerFile(state, key, path, text, base)),
+    change: (key: string, path: string, text: string) =>
+      update(changeViewerDraft(state, key, path, text)),
+    show: (key: string, path: string, editing: boolean) =>
+      update(showViewerDraft(state, key, path, editing)),
+    saved: (key: string, path: string, text: string, base: string) =>
+      update(savedViewerDraft(state, key, path, text, base)),
+    reset: (
+      key: string,
+      path: string,
+      disk: { text: string; base: string } | null,
+    ) => update(resetViewerDraft(state, key, path, disk)),
     expand: (ref: FileViewerPaneRef, expanded: readonly string[]) =>
       update(expandViewerFolders(state, ref, expanded)),
     chooseWorktree: (ref: FileViewerPaneRef, worktree: string) =>
       update(chooseViewerWorktree(state, ref, worktree)),
+    chooseRoot: (key: string, root: string) =>
+      update(chooseViewerRoot(state, key, root)),
+    chooseSide: (key: string, side: "files" | "library") =>
+      update(chooseViewerSide(state, key, side)),
+    chooseLibraryProject: (key: string, project: string) =>
+      update(chooseViewerLibraryProject(state, key, project)),
+    showNavigator: (key: string, shown: boolean) =>
+      update(showViewerNavigator(state, key, shown)),
     prune: (livePanes: (connectionId: string) => ReadonlySet<string> | null) =>
       update(pruneFileViewer(state, livePanes)),
   };

@@ -8,6 +8,7 @@ import {
   readFloatingTerminalSnapDock,
   readWindowFitWidth,
   readFloatingTerminalGeometry,
+  savedFloatingTerminalGeometry,
   writeFloatingTerminalDock,
   writeWindowFitWidth,
   writeFloatingTerminalGeometry,
@@ -127,6 +128,40 @@ function memoryStorage(initial: string | null) {
   };
   return storage;
 }
+
+describe("saved window places", () => {
+  test("a window's place returns only when it was saved, fitted to the viewport (#2035)", () => {
+    const storage = memoryStorage(null);
+    const id = '["file-viewer","host-a","pane-a"]';
+    const viewport = { width: 800, height: 600 };
+    expect(savedFloatingTerminalGeometry(storage, id, viewport)).toBeNull();
+    writeFloatingTerminalGeometry(storage, id, {
+      left: 40,
+      top: 30,
+      width: 500,
+      height: 400,
+    });
+    expect(savedFloatingTerminalGeometry(storage, id, viewport)).toEqual({
+      left: 40,
+      top: 30,
+      width: 500,
+      height: 400,
+    });
+    expect(
+      savedFloatingTerminalGeometry(
+        storage,
+        '["file-viewer","host-a","pane-b"]',
+        viewport,
+      ),
+    ).toBeNull();
+    expect(
+      savedFloatingTerminalGeometry(storage, id, viewport, (geometry) => ({
+        ...geometry,
+        left: 0,
+      })),
+    ).toEqual({ left: 0, top: 30, width: 500, height: 400 });
+  });
+});
 
 describe("window docks", () => {
   test("keep the last dock per window and ignore unknown values", () => {

@@ -142,6 +142,7 @@ export function WorkspaceInspectorHost({
   terminalColor,
   agentSettings,
   paneMap,
+  agentLibrary,
   onWindowMaximize,
   windowMaximized = false,
   onClose,
@@ -218,6 +219,8 @@ export function WorkspaceInspectorHost({
   terminalColor?: ManagedWindowControls["color"];
   agentSettings?: ReactNode;
   paneMap?: ReactNode;
+  /** The agent's Library button: its project's rules in the viewer (#2035). */
+  agentLibrary?: ReactNode;
   onWindowMaximize?: () => void;
   windowMaximized?: boolean;
   onClose: () => void;
@@ -642,6 +645,20 @@ export function WorkspaceInspectorHost({
       />
     </div>
   );
+  const drag =
+    controlMode === "floating"
+      ? {
+          handle: "is-window-drag-handle",
+          move: "Move Inspector window",
+          hint: "Drag to move Inspector",
+        }
+      : windowMovable
+        ? {
+            handle: "is-window-drag-handle is-docked-window-drag-handle",
+            move: "Move docked Inspector",
+            hint: "Drag to move docked Inspector",
+          }
+        : null;
   return (
     <aside
       ref={hostRef}
@@ -661,28 +678,10 @@ export function WorkspaceInspectorHost({
         // holds the view selector. The shell's own Inspector uses the
         // phone's terminal bar instead.
         hidden={mobile && state.view === "terminal" && !windowControls}
-        className={`workspace-inspector-head ${
-          controlMode === "floating"
-            ? "is-window-drag-handle"
-            : windowMovable
-              ? "is-window-drag-handle is-docked-window-drag-handle"
-              : ""
-        }`}
-        tabIndex={controlMode === "floating" || windowMovable ? 0 : undefined}
-        aria-label={
-          controlMode === "floating"
-            ? "Move Inspector window"
-            : windowMovable
-              ? "Move docked Inspector"
-              : undefined
-        }
-        title={
-          controlMode === "floating"
-            ? "Drag to move Inspector"
-            : windowMovable
-              ? "Drag to move docked Inspector"
-              : undefined
-        }
+        className={`workspace-inspector-head ${drag?.handle ?? ""}`}
+        tabIndex={drag ? 0 : undefined}
+        aria-label={drag?.move}
+        title={drag?.hint}
       >
         {barBack}
         {agentContext ? (
@@ -763,6 +762,7 @@ export function WorkspaceInspectorHost({
           onViewChange={onViewChange}
           onKeyDown={handleTabKeyDown}
         />
+        {agentContext ? agentLibrary : null}
         {agentContext &&
         interestChoice &&
         !(windowControls && (mobile || viewsInMenu)) ? (

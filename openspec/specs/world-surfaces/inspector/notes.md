@@ -27,7 +27,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/WorldInspectorConversation.tsx`, `web/src/components/WorkspaceInspectorHost.tsx`
 - Back to chat: `web/src/components/InspectorWindowBack.tsx` (control, inner-view and desktop window layers); `web/src/systemBack.ts` with `web/src/systemBack.test.ts` (`desktop`; stacked popups and Composer join it above an agent window); `web/src/world/SharedViewCreation.browser.tsx` (Files → Chat → closed, desktop and phone); `web/src/world/WorldTerminalHandoff.browser.tsx` (‹ beside maximize at 548px, ⋯ fallback in narrow Columns); `web/src/world/windows/WindowControls.test.ts` (`backItem`).
 - Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
-- `web/src/world/fileViewer/` — file viewer (#1988): `fileViewerState.ts` (per-pane tabs, scroll, tree folders and picked checkout in page memory, pruning, `spacesFileViewerPane`; `useViewerTreeFolders` feeds `FileExplorerPanel`'s `folders`), `fileViewerRead.ts` (read space, refresh, deleted), `FileViewerWindows.tsx` (a `WorldPanel` per room, opened from `web/src/world/WorldControlPlane.tsx`), `besideWindowRect` in `web/src/world/windows/windowManager.ts` with `web/src/world/useWorldInspectorWindows.ts`; `SpacesFileViewer.tsx` (Spaces' docked viewer: the open Inspector's room's, else the focused room's, mounted by `SpacesFileViewerSlot` in `web/src/appShellLayout.tsx`); opens come from `openInViewer` in `web/src/world/WorldInspectorConversation.tsx`, `handleTerminalWorkspaceFile` in `web/src/appPanelActions.ts` `openInFileViewer` (quick open, Changes, App commands) in `web/src/appPanelActions.ts`, and `openInViewer` in `web/src/appShellChrome.tsx` (Spaces, the active pane via `spacesViewerPaneId`); pruning by `useFileViewerPruning` in `FileViewerWindows.tsx` (called from `WorldControlPlane.tsx` and `SpacesFileViewer.tsx`); the checkout picked on this page through `pageChoice`/`onSelect` in `web/src/useAgentWorktree.ts`; and the tree-only Files in `web/src/components/WorkspaceInspectorHost.tsx` / `web/src/components/FileExplorerDialog.tsx` (`onOpenFile`)
+- `web/src/world/fileViewer/` — file viewer (#1988): `fileViewerState.ts` (per-pane tabs, scroll, tree folders and picked checkout in page memory, pruning, `spacesFileViewerPane`; `useViewerTreeFolders` feeds `FileExplorerPanel`'s `folders`), `fileViewerRead.ts` (read space, refresh, deleted), `FileViewerWindows.tsx` (a `WorldPanel` per room, opened from `web/src/world/WorldControlPlane.tsx`), `besideWindowRect` in `web/src/world/windows/windowManager.ts` with `web/src/world/useWorldInspectorWindows.ts`; `SpacesFileViewer.tsx` (Spaces' docked viewer: the open Inspector's room's, else the focused room's, mounted by `SpacesFileViewerSlot` in `web/src/appShellLayout.tsx`); opens come from `openInViewer` in `web/src/world/WorldInspectorConversation.tsx`, `handleTerminalWorkspaceFile` in `web/src/appPanelActions.ts` `openInFileViewer` (quick open, Changes, App commands) in `web/src/appPanelActions.ts`, and `openInViewer` in `web/src/appShellChrome.tsx` (Spaces, the active pane via `spacesViewerPaneId`); pruning by `useFileViewerPruning` in `FileViewerWindows.tsx` (called from `WorldControlPlane.tsx` and `SpacesFileViewer.tsx`); the checkout picked on this page through `pageChoice`/`onSelect` in `web/src/useAgentWorktree.ts`; and the tree-only Files in `web/src/components/WorkspaceInspectorHost.tsx` / `web/src/components/FileExplorerDialog.tsx` (`onOpenFile`); navigator, editor and window place (#2035): `FileViewerBody.tsx` (tabs, reads, edit bar, `useFileViewerEdit`), `FileViewerNavigator.tsx` (lazy; Files | Library switch, rooms with `FileExplorerPanel`), `FileViewerLibrary.tsx` with `fileViewerLibrary.css` (lazy; Library side, rules page, "Read by", readers from the Library hall's `hallReaders`/`bookReaders` via `fileViewerLibraryModel.ts`; tabs keyed by `memoryEntryPath` in `shared/memory.ts`), `AgentLibraryButton.tsx` (agent window header, `agentLibrary` in `WorkspaceInspectorHost.tsx`), `FileViewerEditor.tsx` (lazy CodeMirror 6; `fileViewerEditorDoc.ts` keeps the line separator), `fileViewerSave.ts` (`world.act` `file.write`, Library `update`), the server `file.write` in `server/src/workspace/file-write.ts` with `shared/textFingerprint.ts`, and `savedFloatingTerminalGeometry` in `web/src/world/floatingTerminalPreferences.ts` (window place keyed by `fileViewerPlaceKey`, written by `WorldPanel`'s `placeKey` in `WorldControlPlane.tsx`)
 - `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`; no worktree (#1790): `agentHasNoWorktree` in `web/src/useAgentWorktree.ts`, host reads and the **No worktree** note (`AgentWorktreeResource` `hostClient`, `AgentWorktreeHostNote`) in `web/src/components/AgentWorktreePicker.tsx`
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
@@ -204,8 +204,28 @@ while a newly shown file is read again. **Refresh preview** is busy until its
 read returns. A deleted file shows **Deleted · showing the last text**; an
 offline or stale host keeps the last text and shows **Host offline or stale ·
 showing the last text** until the host is current again. The Files tree stays in
-the agent window (tree-only) because the viewer then needs no side panel of its
-own; review annotations on a file are not offered in the viewer yet.
+the agent window (tree-only); review annotations on a file are not offered in
+the viewer yet.
+
+The viewer's side panel is a navigator (#2035): **Project** picks a top folder,
+one of the host's rooms or **Library**. A room shows the same Files tree; the
+Library lists its notes by source. Opening one opens it as a viewer tab. Below
+560px wide the navigator hides; the panel button beside the tabs shows it over
+the file. **Edit** turns a text file into an editor (CodeMirror 6, loaded the
+first time): Ctrl+D adds the next match, Ctrl+Alt+↑/↓ add cursors, Ctrl+F finds,
+Ctrl+H or Ctrl+Alt+F replaces, Ctrl+G goes to a line, Ctrl+Z / Ctrl+Shift+Z or
+Ctrl+Y undo and redo, Ctrl+S saves. Markdown has a **View / Edit** switch; View
+renders the draft. A tab with unsaved changes shows ●, and so does the window
+title. **Save** writes through World (`file.write` on the room's own connection
+and generation, a Library note by its revision) and is refused when the file
+changed since the draft started: the viewer then offers **Reload (drop mine)**
+or **Keep mine** (the next save overwrites). A draft with nothing unsaved
+follows the file on disk. Folders, binary and images, files over 512 KiB and
+Library entries that are not Markdown notes stay read-only with the reason
+shown. Closing a dirty tab or the page asks first; drafts are never stored.
+On desktop the window moves by its title bar and resizes, and its place and
+size per pane are kept with the floating windows' places (the catalogued
+`worldFloatingTerminalGeometry:v1`); on a phone it stays a screen with Back.
 
 ## Agent file references
 

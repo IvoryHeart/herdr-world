@@ -215,6 +215,7 @@ export const rpcVerbs = [
   rpc("file.resolve", "read", "runtime"),
   closed("file.reveal", "opaque"),
   rpc("file.search", "read", "runtime"),
+  closed("file.write", "reconcilable"),
   rpc("git.commit", "read", "runtime"),
   rpc("git.commit_file", "read", "runtime"),
   rpc("git.commit_preview", "read", "runtime"),

@@ -78,7 +78,12 @@ export async function readHostFile({
   if (info.size <= limit && shell.readText) {
     const text = await shell.readText(target, PREVIEW_TIMEOUT_MS);
     if (text === null) throw new Error(`No such file: ${target}`);
-    if (text !== NOT_TEXT) bytes = Buffer.from(text, "utf8");
+    // A text that is not the whole file (hc dropped a byte order mark, or
+    // the file changed since stat) is read again as bytes below.
+    if (text !== NOT_TEXT) {
+      const read = Buffer.from(text, "utf8");
+      if (read.length === info.size) bytes = read;
+    }
   }
   if (!bytes) {
     if (shell.route === "command")

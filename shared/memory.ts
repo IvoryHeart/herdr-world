@@ -115,6 +115,18 @@ export type MemorySource = {
   state: "available" | "missing" | "refused";
   reason?: string;
 };
+/**
+ * An entry's absolute path on its host: a file source's own path, or the
+ * entry under a folder source. The entry's ID is derived from it, and the
+ * file viewer holds a Library entry's tab by it, so a file opened from the
+ * Library and from Files is one tab.
+ */
+export function memoryEntryPath(
+  source: Pick<MemorySource, "shape" | "path">,
+  entry: string,
+): string {
+  return source.shape === "file" ? source.path : `${source.path}/${entry}`;
+}
 export type MemoryEntry = {
   /** Native core reads can lack modification metadata. */
   metadata_known?: boolean;

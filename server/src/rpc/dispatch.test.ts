@@ -159,6 +159,41 @@ describe("RPC namespace admission", () => {
     expect(replies).toEqual([{ id: "request", result: { ok: true } }]);
   });
 
+  test("file.write reaches the connection's own file writer", async () => {
+    const written: unknown[] = [];
+    const replies: unknown[] = [];
+    const rpc = {
+      method: "file.write",
+      id: "save",
+      params: { workspace_id: "room", path: "a.md", text: "b", base: "x" },
+      connection: {
+        files: {
+          writeWorkspaceFile: async (params: unknown) => {
+            written.push(params);
+            return { path: "a.md" };
+          },
+        },
+      },
+      sendReply: (reply: unknown) => {
+        replies.push(reply);
+        return true;
+      },
+      sendError: (_context: string, error: unknown) => {
+        throw error;
+      },
+    } as unknown as ConnectionRpcContext;
+    let pending: false | Promise<false | void> = false;
+    for (const handle of handlers) {
+      pending = handle(rpc);
+      if (pending !== false) break;
+    }
+    await pending;
+    expect(written).toEqual([
+      { workspace_id: "room", path: "a.md", text: "b", base: "x" },
+    ]);
+    expect(replies).toEqual([{ id: "save", result: { path: "a.md" } }]);
+  });
+
   test("bridge replies start synchronously and stop dispatch", async () => {
     let replied = false;
     const result = handleBridgeRpc({

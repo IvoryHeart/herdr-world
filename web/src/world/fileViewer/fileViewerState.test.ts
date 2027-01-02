@@ -4,17 +4,30 @@ import {
   FILE_VIEWER_EXPANDED_LIMIT,
   FILE_VIEWER_FILE_LIMIT,
   FILE_VIEWER_PANE_LIMIT,
+  FILE_VIEWER_RULES_TAB,
+  changeViewerDraft,
+  chooseViewerLibraryProject,
+  chooseViewerRoot,
+  chooseViewerSide,
   chooseViewerWorktree,
   closeViewerFile,
   closeViewerWindow,
   createFileViewerStore,
+  editViewerFile,
   expandViewerFolders,
+  fileViewerDirty,
+  fileViewerDraftsFull,
   fileViewerPaneKey,
   livePaneIds,
+  openLibraryRules,
   openFileInViewer,
   pruneFileViewer,
+  resetViewerDraft,
+  savedViewerDraft,
   scrollViewerFile,
   selectViewerFile,
+  showViewerDraft,
+  showViewerNavigator,
   spacesFileViewerPane,
   spacesViewerPaneId,
 } from "./fileViewerState";
@@ -305,5 +318,239 @@ describe("file viewer state", () => {
     const reloaded = createFileViewerStore();
     expect(reloaded.getState()).toBe(EMPTY_FILE_VIEWER);
     expect(reloaded.pane(pane)).toBeNull();
+  });
+});
+
+describe("file viewer drafts (#2035)", () => {
+  const file = (state: ReturnType<typeof open>, path = "/repo/a.md") =>
+    state.panes[0]?.files.find((entry) => entry.path === path);
+
+  test("an edit keeps its draft with the tab, marked unsaved once changed", () => {
+    let state = open();
+    state = editViewerFile(state, key, "/repo/a.md", "one\n", "fp1");
+    expect(file(state)?.draft).toEqual({
+      text: "one\n",
+      original: "one\n",
+      base: "fp1",
+      editing: true,
+    });
+    expect(fileViewerDirty(file(state)!)).toBe(false);
+    state = changeViewerDraft(state, key, "/repo/a.md", "two\n");
+    expect(fileViewerDirty(file(state)!)).toBe(true);
+    // Starting the edit again keeps what was typed.
+    state = showViewerDraft(state, key, "/repo/a.md", false);
+    state = editViewerFile(state, key, "/repo/a.md", "disk\n", "fp2");
+    expect(file(state)?.draft).toMatchObject({ text: "two\n", base: "fp1" });
+    // Reopening the file from elsewhere keeps the draft too.
+    state = open(state, "/repo/a.md", { line: 3 });
+    expect(file(state)?.draft?.text).toBe("two\n");
+  });
+
+  test("a save moves the draft's start; typing since stays unsaved", () => {
+    let state = editViewerFile(open(), key, "/repo/a.md", "one\n", "fp1");
+    state = changeViewerDraft(state, key, "/repo/a.md", "two\n");
+    state = savedViewerDraft(state, key, "/repo/a.md", "two\n", "fp2");
+    expect(file(state)?.draft).toMatchObject({
+      original: "two\n",
+      base: "fp2",
+    });
+    expect(fileViewerDirty(file(state)!)).toBe(false);
+    state = savedViewerDraft(
+      state,
+      key,
+      "/repo/a.md",
+      "one-and-a-half\n",
+      "fp3",
+    );
+    expect(fileViewerDirty(file(state)!)).toBe(true);
+  });
+
+  test("reload takes the host's text; discard drops the draft", () => {
+    let state = editViewerFile(open(), key, "/repo/a.md", "one\n", "fp1");
+    state = changeViewerDraft(state, key, "/repo/a.md", "mine\n");
+    state = resetViewerDraft(state, key, "/repo/a.md", {
+      text: "theirs\n",
+      base: "fp9",
+    });
+    expect(file(state)?.draft).toEqual({
+      text: "theirs\n",
+      original: "theirs\n",
+      base: "fp9",
+      editing: true,
+    });
+    state = resetViewerDraft(state, key, "/repo/a.md", null);
+    expect(file(state)?.draft).toBeUndefined();
+  });
+
+  test("the tab limit closes saved files before unsaved ones", () => {
+    let state = editViewerFile(open(), key, "/repo/a.md", "a", "fp");
+    state = changeViewerDraft(state, key, "/repo/a.md", "a2");
+    for (let index = 0; index < FILE_VIEWER_FILE_LIMIT; index += 1)
+      state = open(state, `/repo/f${index}.ts`);
+    const paths = state.panes[0]!.files.map((entry) => entry.path);
+    expect(paths).toHaveLength(FILE_VIEWER_FILE_LIMIT);
+    expect(paths).toContain("/repo/a.md");
+    expect(paths).not.toContain("/repo/f0.ts");
+  });
+
+  test("unsaved drafts are never dropped: twelve edited tabs and a thirteenth keep every draft", () => {
+    let state = EMPTY_FILE_VIEWER;
+    const edited = Array.from(
+      { length: FILE_VIEWER_FILE_LIMIT },
+      (_, index) => `/repo/e${index}.ts`,
+    );
+    for (const path of edited) {
+      state = open(state, path);
+      state = editViewerFile(state, key, path, "old", `fp-${path}`);
+      state = changeViewerDraft(state, key, path, `new ${path}`);
+    }
+    expect(fileViewerDraftsFull(state.panes[0]!, "/repo/thirteenth.ts")).toBe(
+      true,
+    );
+    expect(fileViewerDraftsFull(state.panes[0]!, edited[0]!)).toBe(false);
+    state = open(state, "/repo/thirteenth.ts");
+    const files = state.panes[0]!.files;
+    expect(files.map((entry) => entry.path)).toEqual([
+      ...edited,
+      "/repo/thirteenth.ts",
+    ]);
+    for (const path of edited)
+      expect(file(state, path)?.draft?.text).toBe(`new ${path}`);
+    // A thirteenth edit waits until one is saved, discarded or closed.
+    expect(
+      editViewerFile(state, key, "/repo/thirteenth.ts", "text", "fp13"),
+    ).toBe(state);
+    state = resetViewerDraft(state, key, edited[0]!, null);
+    expect(fileViewerDraftsFull(state.panes[0]!, "/repo/thirteenth.ts")).toBe(
+      false,
+    );
+    state = editViewerFile(state, key, "/repo/thirteenth.ts", "text", "fp13");
+    expect(file(state, "/repo/thirteenth.ts")?.draft?.base).toBe("fp13");
+  });
+
+  test("saving one of twelve edited files frees its place for another edit", () => {
+    let state = EMPTY_FILE_VIEWER;
+    const edited = Array.from(
+      { length: FILE_VIEWER_FILE_LIMIT },
+      (_, index) => `/repo/e${index}.ts`,
+    );
+    for (const path of edited) {
+      state = open(state, path);
+      state = editViewerFile(state, key, path, "old", `fp-${path}`);
+      state = changeViewerDraft(state, key, path, `new ${path}`);
+    }
+    state = open(state, "/repo/thirteenth.ts");
+    expect(
+      editViewerFile(state, key, "/repo/thirteenth.ts", "text", "fp13"),
+    ).toBe(state);
+
+    // Select and save one of the twelve: its draft stays, now unchanged.
+    const saved = edited[3]!;
+    state = selectViewerFile(state, key, saved);
+    state = savedViewerDraft(state, key, saved, `new ${saved}`, "fp-saved");
+    expect(file(state, saved)?.draft?.editing).toBe(true);
+    expect(fileViewerDirty(file(state, saved)!)).toBe(false);
+
+    // The thirteenth now edits.
+    state = selectViewerFile(state, key, "/repo/thirteenth.ts");
+    expect(fileViewerDraftsFull(state.panes[0]!, "/repo/thirteenth.ts")).toBe(
+      false,
+    );
+    state = editViewerFile(state, key, "/repo/thirteenth.ts", "text", "fp13");
+    state = changeViewerDraft(state, key, "/repo/thirteenth.ts", "text 2");
+    expect(fileViewerDirty(file(state, "/repo/thirteenth.ts")!)).toBe(true);
+
+    // The saved file holds no place any more: back at twelve unsaved
+    // files, it waits too, and typing into it changes nothing.
+    expect(fileViewerDraftsFull(state.panes[0]!, saved)).toBe(true);
+    expect(changeViewerDraft(state, key, saved, "more")).toBe(state);
+    expect(
+      state.panes[0]!.files.filter((entry) => fileViewerDirty(entry)),
+    ).toHaveLength(FILE_VIEWER_FILE_LIMIT);
+  });
+
+  test("a pane with unsaved changes outlives the kept-pane limit", () => {
+    let state = editViewerFile(open(), key, "/repo/a.md", "a", "fp");
+    state = changeViewerDraft(state, key, "/repo/a.md", "a2");
+    for (let index = 0; index <= FILE_VIEWER_PANE_LIMIT; index += 1)
+      state = openFileInViewer(state, {
+        connectionId: "local",
+        paneId: `other-${index}`,
+        workspaceId: "w1",
+        path: "/repo/x.ts",
+      });
+    expect(state.panes).toHaveLength(FILE_VIEWER_PANE_LIMIT);
+    expect(
+      state.panes.find((entry) => entry.key === key)?.files[0]?.draft?.text,
+    ).toBe("a2");
+  });
+
+  test("one file, one tab: Files and the Library open the same tab and draft", () => {
+    const library = { sourceId: "src-1", path: "MEMORY.md" };
+    const path = "/work/example/notes/MEMORY.md";
+    // Opened from Files first: the Library's open selects that tab.
+    let state = open(EMPTY_FILE_VIEWER, path);
+    state = editViewerFile(state, key, path, "one", "fp1");
+    state = changeViewerDraft(state, key, path, "mine");
+    state = open(state, path, { library });
+    expect(state.panes[0]?.files).toHaveLength(1);
+    expect(file(state, path)).toMatchObject({ draft: { text: "mine" } });
+    expect(file(state, path)?.library).toBeUndefined();
+    // Opened from the Library first: Files selects it, read the same way.
+    let other = open(EMPTY_FILE_VIEWER, path, { library });
+    other = editViewerFile(other, key, path, "one", "rev1");
+    other = changeViewerDraft(other, key, path, "mine");
+    other = open(other, path, { line: 2 });
+    expect(other.panes[0]?.files).toEqual([
+      {
+        path,
+        library,
+        line: 2,
+        draft: { text: "mine", original: "one", base: "rev1", editing: true },
+      },
+    ]);
+  });
+
+  test("the Library button opens the rules page on the Library side", () => {
+    let state = open();
+    state = chooseViewerLibraryProject(state, key, "proj-2");
+    state = openLibraryRules(state, { ...pane, besideId: "agent-1" });
+    const shown = state.panes[0]!;
+    expect(shown.side).toBe("library");
+    // The page follows the agent's project again.
+    expect(shown.libraryProject).toBeUndefined();
+    expect(shown.activePath).toBe(FILE_VIEWER_RULES_TAB);
+    expect(shown.files.at(-1)).toEqual({
+      path: FILE_VIEWER_RULES_TAB,
+      rules: true,
+    });
+    expect(state.open).toEqual([key]);
+    // Pressing it again raises the same tab, and it is never edited.
+    const again = openLibraryRules(state, pane);
+    expect(again.panes[0]?.files).toHaveLength(2);
+    expect(editViewerFile(again, key, FILE_VIEWER_RULES_TAB, "x", "fp")).toBe(
+      again,
+    );
+    // A file open cannot take the rules tab's place.
+    expect(open(again, FILE_VIEWER_RULES_TAB)).toBe(again);
+  });
+
+  test("the navigator's root and visibility stay with the pane", () => {
+    let state = open();
+    expect(state.panes[0]?.root).toBeUndefined();
+    state = chooseViewerRoot(state, key, "w2");
+    expect(state.panes[0]?.root).toBe("w2");
+    expect(chooseViewerRoot(state, key, "w2")).toBe(state);
+    expect(state.panes[0]?.side).toBeUndefined();
+    state = chooseViewerSide(state, key, "library");
+    expect(state.panes[0]?.side).toBe("library");
+    expect(chooseViewerSide(state, key, "library")).toBe(state);
+    state = chooseViewerLibraryProject(state, key, "all");
+    expect(state.panes[0]?.libraryProject).toBe("all");
+    expect(state.panes[0]?.navigator).toBeUndefined();
+    state = showViewerNavigator(state, key, false);
+    expect(state.panes[0]?.navigator).toBe(false);
+    state = showViewerNavigator(state, key, true);
+    expect(state.panes[0]?.navigator).toBe(true);
   });
 });
