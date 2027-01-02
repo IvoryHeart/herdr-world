@@ -14,6 +14,7 @@ import {
   SETTINGS_PLACES,
   type SettingsPlace,
 } from "./placeSettings";
+import { DOCUMENT_PATH_LIMIT, documentPath } from "./worldDocument";
 
 /** The views a `view` target can name: web/src/world/worldViewRouting.ts. */
 export const WORLD_OPEN_VIEWS = [
@@ -46,6 +47,10 @@ export const WORLD_OPEN_KINDS = {
   library: {
     summary: "a Library entry: a memory file or something an agent made",
     ids: "its memory entry ID, artefact ID or memory file path",
+  },
+  doc: {
+    summary: "a document an agent wrote, rendered in a window",
+    ids: "its path, in a room's folder or an agent's working folder",
   },
   view: {
     summary: "one of World's views",
@@ -91,6 +96,16 @@ export type WorldOpenTarget =
       connection_id: string;
       wing: "memory" | "artefacts";
       entry_id: string;
+      label: string;
+    }
+  | {
+      kind: "doc";
+      connection_id: string;
+      generation: number;
+      /** The room it is read through; the page chooses again if it is gone. */
+      workspace_id: string;
+      /** Absolute, "." and ".." resolved (shared/worldDocument.ts). */
+      path: string;
       label: string;
     }
   | { kind: "view"; view: WorldOpenView; label: string }
@@ -160,6 +175,15 @@ export function isWorldOpenTarget(value: unknown): value is WorldOpenTarget {
         text(t.connection_id) &&
         (t.wing === "memory" || t.wing === "artefacts") &&
         text(t.entry_id)
+      );
+    case "doc":
+      return (
+        text(t.connection_id) &&
+        generation(t.generation) &&
+        text(t.workspace_id) &&
+        typeof t.path === "string" &&
+        t.path.length <= DOCUMENT_PATH_LIMIT &&
+        documentPath(t.path)?.path === t.path
       );
     case "view":
       return oneOf(WORLD_OPEN_VIEWS, t.view);

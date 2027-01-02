@@ -3,6 +3,11 @@ import type { HostResources } from "../adapters/runtime-ports";
 import { sshReadCommandArgv } from "../terminal/ssh-command";
 import { checkoutPath as getCheckoutPath } from "./utils";
 import {
+  DOCUMENT_REFUSED,
+  documentFolderAllowed,
+  documentFolderKey,
+} from "../../../shared/worldDocument";
+import {
   downloadContentDisposition,
   inlineContentDisposition,
   sanitizeExplorerPath,
@@ -67,6 +72,19 @@ import { readHostFile } from "./host-file-read";
 import type { HostShell } from "../host-access/host";
 
 const agentRoot = Symbol("agent worktree root");
+/** How many admitted document folders one host's reads remember. */
+const KEPT_DOCUMENT_FOLDERS = 64;
+
+/** A document's read names a path inside its folder, never an absolute one. */
+function refuseDocumentEscape(params: Record<string, unknown>, path: string) {
+  if (
+    params.document_folder !== undefined &&
+    (params.scope === "filesystem" ||
+      path.startsWith("/") ||
+      /^[a-z]:/i.test(path))
+  )
+    throw new Error(DOCUMENT_REFUSED);
+}
 const MAX_FILE_RESOLUTION_CANDIDATES = 32;
 const MAX_FILE_RESOLUTION_PATH_LENGTH = 4096;
 
@@ -119,20 +137,83 @@ export function createFileHandlers({
     );
   }
 
+  // Folders World has shown documents from on this host (a document's
+  // folder, an agent worktree Files read), by room. In memory only, bounded,
+  // oldest dropped first: an open document keeps reading by its own path
+  // after the agent's working folder moves on (#1975).
+  const keptFolders = new Map<string, true>();
+  const keptFolder = (workspaceId: string, folder: string) => {
+    const key = documentFolderKey(folder);
+    return key ? JSON.stringify([workspaceId, key]) : null;
+  };
+  function keepFolder(workspaceId: string, folder: string) {
+    const key = keptFolder(workspaceId, folder);
+    if (!key) return;
+    keptFolders.delete(key);
+    keptFolders.set(key, true);
+    if (keptFolders.size > KEPT_DOCUMENT_FOLDERS)
+      keptFolders.delete(keptFolders.keys().next().value!);
+  }
+
+  /**
+   * `herdr-world open doc` (#1975): a document is read relative to the
+   * folder World showed it in: this room's folder or one of its agents'
+   * working folders now, or a folder this host's reads already admitted
+   * (so an open document survives the agent moving away). The read's own
+   * real-path check then refuses anything outside it, symlinks included.
+   * Only reads take it.
+   */
+  async function documentWorkspace(
+    workspaceId: string,
+    workspace: any,
+    value: unknown,
+  ) {
+    const folder = typeof value === "string" ? value : "";
+    const paneResult = await resources.listTerminals({});
+    const panes = Array.isArray((paneResult as any)?.panes)
+      ? (paneResult as any).panes
+      : [];
+    const kept = keptFolder(workspaceId, folder);
+    if (
+      !(kept && keptFolders.has(kept)) &&
+      !documentFolderAllowed(
+        folder,
+        workspaceId,
+        [{ workspace_id: workspaceId, cwd: workspace?.cwd }],
+        panes,
+      )
+    )
+      throw new Error(DOCUMENT_REFUSED);
+    keepFolder(workspaceId, folder);
+    return {
+      ...workspace,
+      cwd: folder,
+      worktree: { ...workspace?.worktree, checkout_path: folder },
+      [agentRoot]: folder,
+    };
+  }
+
   async function getWorkspace(
     workspaceId: string,
     params: Record<string, unknown>,
+    readsDocument = false,
   ) {
     const result = await resources.getWorkspace({
       workspace_id: workspaceId,
     });
     const workspace = (result as any)?.workspace ?? result;
+    if (params.document_folder !== undefined) {
+      if (!readsDocument || params.agent_worktree !== undefined)
+        throw new Error("A document opened from World is only read.");
+      return documentWorkspace(workspaceId, workspace, params.document_folder);
+    }
     if (params.agent_worktree === undefined) return workspace;
     if (!resolveAgentWorktreeTarget)
       throw new Error("Agent worktree selection is unavailable.");
     const selected = await resolveAgentWorktreeTarget(params.agent_worktree);
     if (selected.workspaceId !== workspaceId)
       throw new Error("Agent worktree no longer belongs to this workspace.");
+    keepFolder(workspaceId, selected.root);
     return {
       ...workspace,
       cwd: selected.root,
@@ -146,7 +227,8 @@ export function createFileHandlers({
     if (!workspaceId) throw new Error(`${method} requires workspace_id`);
     const path = sanitizePreviewPath(params.path);
     if (!path) throw new Error(`${method} requires path`);
-    const workspace = await getWorkspace(workspaceId, params);
+    refuseDocumentEscape(params, path);
+    const workspace = await getWorkspace(workspaceId, params, true);
     const checkoutPath = await explorerRoot(workspaceId, workspace);
     if (!checkoutPath) throw new Error("workspace has no directory path");
     return { workspaceId, workspace, checkoutPath, path };
@@ -163,7 +245,8 @@ export function createFileHandlers({
         ? sanitizeFilesystemPath(params.path)
         : sanitizeExplorerPath(params.path);
     if (!path) throw new Error(`${method} requires path`);
-    const workspace = await getWorkspace(workspaceId, params);
+    refuseDocumentEscape(params, path);
+    const workspace = await getWorkspace(workspaceId, params, true);
     const checkoutPath = await explorerRoot(workspaceId, workspace);
     if (!checkoutPath) throw new Error("workspace has no directory path");
     return { checkoutPath, path };

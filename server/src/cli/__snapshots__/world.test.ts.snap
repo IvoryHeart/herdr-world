@@ -248,13 +248,17 @@ or, with explicit consent, its room.
 herdr-world open <kind> <id> shows the owner one part of World in the World
 page they used last (--all: every page) and prints a link that does the
 same; --print prints only the link. It never changes anything. Kinds: agent
-(--chat, --terminal or --files), room, question, library, view, settings
-(of a place of the town, such as observatory). Name the
+(--chat, --terminal or --files), room, question, library, doc, view,
+settings (of a place of the town, such as observatory). Name the
 element as World does, or by pane:ID, tab:ID, workspace:ID, an ask ID or a
-Library entry ID; an ambiguous name is refused with its matches.
+Library entry ID; an ambiguous name is refused with its matches. open doc
+<path> shows a document you wrote (Markdown with its pictures, HTML, an
+image, a PDF or text) in a window that follows the file; it must be in a
+room's folder or your working folder.
 
     herdr-world open agent Rowan --chat
     herdr-world open question q-example
+    herdr-world open doc docs/plan.md
     herdr-world open library made-example --print
 
 ## If you hold the Town master seat

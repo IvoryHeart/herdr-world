@@ -232,6 +232,12 @@ export function WorkspaceInspectorHost({
     ((fileSelection.host && hostConnectionClient) || fileSelection.unopened)
       ? (hostConnectionClient ?? connectionClient)
       : undefined;
+  const hostNote = agentWorktree && (hostFile || agentWorktree.kept) && (
+    <AgentWorktreeHostNote
+      view={agentWorktree}
+      onChoose={() => setLocationOpen(true)}
+    />
+  );
   const hostRef = useRef<HTMLElement | null>(null);
   const [fileTabs, setFileTabs] = useState(() =>
     readResourceFileTabs(worldLocalStorage, state.scope),
@@ -825,18 +831,13 @@ export function WorkspaceInspectorHost({
             retain={presentationStale}
             held={worktreeStale}
             onChoose={() => setLocationOpen(true)}
-            hostClient={hostFile}
+            files={{ hostClient: hostFile }}
           >
             <div
               id={navigationIds.files}
               className="workspace-inspector-navigation"
             >
-              {hostFile && agentWorktree ? (
-                <AgentWorktreeHostNote
-                  view={agentWorktree}
-                  onChoose={() => setLocationOpen(true)}
-                />
-              ) : (
+              {hostNote || (
                 <FileExplorerPanel
                   open
                   workspaceId={workspace.workspace_id}
@@ -906,6 +907,7 @@ export function WorkspaceInspectorHost({
                   )?.focus()
                 }
               />
+              {compact && agentWorktree?.kept && hostNote}
               <InspectorFilePreview
                 entry={fileSelection.entry}
                 preview={fileSelection.preview}

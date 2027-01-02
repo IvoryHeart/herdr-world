@@ -9,5 +9,6 @@ export function workspaceFileParams(url: URL) {
     filename: value("filename"),
     inline: value("inline") === "1",
     agent_worktree: value("agent_worktree"),
+    document_folder: value("document_folder"),
   };
 }

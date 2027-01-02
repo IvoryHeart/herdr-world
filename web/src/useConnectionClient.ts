@@ -67,7 +67,12 @@ export type ConnectionClientScope = Pick<
   ConnectionClient,
   "connectionId" | "generation"
 > &
-  Partial<Pick<ConnectionClient, "serverRuntimeGeneration" | "agentWorktree">>;
+  Partial<
+    Pick<
+      ConnectionClient,
+      "serverRuntimeGeneration" | "agentWorktree" | "documentFolder"
+    >
+  >;
 
 export function connectionClientScopeGeneration(client: ConnectionClientScope) {
   return client.serverRuntimeGeneration ?? client.generation;
@@ -84,6 +89,9 @@ export function connectionClientScopeKey(
     ...parts,
     ...(scope.agentWorktree !== undefined
       ? [{ agentWorktree: scope.agentWorktree }]
+      : []),
+    ...(scope.documentFolder !== undefined
+      ? [{ documentFolder: scope.documentFolder }]
       : []),
   ]);
 }

@@ -247,7 +247,7 @@ export function AgentWorktreeResource({
   retain,
   held,
   onChoose,
-  hostClient,
+  files,
   children,
 }: {
   className: string;
@@ -257,22 +257,29 @@ export function AgentWorktreeResource({
   held: boolean;
   onChoose(): void;
   /**
-   * Shown without a current worktree: a file a Chat link opened on the host
-   * (or the reason it could not open), read through this unbound client.
+   * Set only on Files. `hostClient`: shown without a current worktree, a file
+   * a Chat link opened on the host (or the reason it could not open), read
+   * through this unbound client.
    */
-  hostClient?: ConnectionClient;
+  files?: { hostClient?: ConnectionClient };
   children: ReactNode;
 }) {
+  // A file kept after the worktree changed reads from its own folder (#1975).
+  // Only Files shows it: Changes and Commits keep reading the agent's current
+  // worktree through the gate's bound client.
+  const kept = files ? view?.kept : undefined;
+  const client =
+    kept?.client ?? (files && view && !view.target ? files.hostClient : null);
   return (
     <div
       ref={(element) => {
-        element?.toggleAttribute("inert", held);
+        element?.toggleAttribute("inert", held && !kept);
       }}
       className={className}
       style={style}
     >
-      {hostClient && view && !view.target ? (
-        <ResourceConnectionClientContext.Provider value={hostClient}>
+      {client ? (
+        <ResourceConnectionClientContext.Provider value={client}>
           {children}
         </ResourceConnectionClientContext.Provider>
       ) : (
@@ -288,7 +295,11 @@ export function AgentWorktreeResource({
   );
 }
 
-/** Files' place for the tree while it shows a host file without a worktree. */
+/**
+ * Files' place for the tree while it shows a host file without a worktree,
+ * or a file kept open by its own path after the agent's worktree changed
+ * (#1975), which the owner switches from when they choose.
+ */
 export function AgentWorktreeHostNote({
   view,
   onChoose,
@@ -296,6 +307,20 @@ export function AgentWorktreeHostNote({
   view: AgentWorktreeView;
   onChoose(): void;
 }) {
+  const kept = view.kept;
+  if (kept)
+    return (
+      <div className="agent-worktree-host-note" role="status">
+        <strong>The agent&apos;s folder changed</strong>
+        <span title={kept.folder}>
+          This file stays open from {middleEllipsis(kept.folder, 48)} and
+          updates when it changes.
+        </span>
+        <button type="button" onClick={kept.onSwitch}>
+          Switch to the agent&apos;s new folder
+        </button>
+      </div>
+    );
   return (
     <div className="agent-worktree-host-note" role="status">
       <strong>

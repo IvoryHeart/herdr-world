@@ -1,6 +1,7 @@
 import { inspectorFileEntry } from "../components/inspectorCheckout";
 import { useHostConnectionNotice } from "./HostConnectionNotice";
 import { emptyDiff, emptyFile } from "./inspectorEmptySelections";
+import { useKeptInspectorFile } from "./useKeptInspectorFile";
 import { useInspectorFileIntent } from "./useInspectorFileIntent";
 import { useChatOpening } from "./useChatOpening";
 import { useCoreRuntimeConnection } from "./runtimeHooks";
@@ -346,6 +347,47 @@ function InspectorResources({
     setFileSelection(emptyFile());
     setDiffSelection(emptyDiff());
   }, [resourceBinding]);
+  // A file open in Files stays open by its own path when the agent's
+  // worktree changes; the owner switches folders when they choose (#1975).
+  const loadFileRef = useRef<(selection: ActiveFilePreviewSelection) => void>(
+    () => {},
+  );
+  const keptFile = useKeptInspectorFile({
+    base: baseConnectionClient,
+    workspaceId: workspace?.workspace_id,
+    binding: resourceKey,
+    root: worktree.view?.target
+      ? worktree.view.selected?.canonicalRoot
+      : undefined,
+    onReturn: (selection) => loadFileRef.current(selection),
+  });
+  const showFile = (selection: ActiveFilePreviewSelection) => {
+    setFileSelection(selection);
+    keptFile.remember(selection);
+  };
+  const shownFile = keptFile.kept?.selection ?? fileSelection;
+  // Files reads a kept file from its own folder and offers to switch.
+  const keptFolder = keptFile.kept?.folder;
+  const worktreeView = useMemo(
+    () =>
+      worktree.view && {
+        ...worktree.view,
+        select: (id: string) => {
+          keptFile.forget();
+          worktree.view!.select(id);
+        },
+        ...(keptFolder && keptFile.client
+          ? {
+              kept: {
+                client: keptFile.client,
+                folder: keptFolder,
+                onSwitch: keptFile.forget,
+              },
+            }
+          : {}),
+      },
+    [worktree.view, keptFile.forget, keptFile.client, keptFolder],
+  );
   const terminalPortalChangeRef = useRef(onTerminalPortalChange);
   const focusRef = useRef(onFocus);
   terminalPortalChangeRef.current = onTerminalPortalChange;
@@ -400,8 +442,9 @@ function InspectorResources({
         return;
       const requestId = previewRequestRef.current + 1;
       previewRequestRef.current = requestId;
+      keptFile.drop();
       const shown = { entry, fragment, line, ...(host ? { host } : {}) };
-      setFileSelection({
+      showFile({
         ...shown,
         preview: null,
         loading: true,
@@ -415,7 +458,7 @@ function InspectorResources({
           if (!reader.isCurrent() || previewRequestRef.current !== requestId) {
             return;
           }
-          setFileSelection({
+          showFile({
             ...shown,
             preview,
             loading: false,
@@ -426,7 +469,7 @@ function InspectorResources({
           if (!reader.isCurrent() || previewRequestRef.current !== requestId) {
             return;
           }
-          setFileSelection({
+          showFile({
             ...shown,
             preview: null,
             loading: false,
@@ -434,8 +477,13 @@ function InspectorResources({
           });
         });
     },
+    // showFile and keptFile change only with the worktree, as resourceBinding does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [connectionClient, hostClient, workspace, resourceBinding],
   );
+  loadFileRef.current = (selection) =>
+    selection.entry &&
+    loadFile(selection.entry, selection.fragment, selection.line);
 
   useEffect(() => {
     const openTerminalFile = (event: Event) => {
@@ -497,7 +545,7 @@ function InspectorResources({
   });
 
   useEffect(() => {
-    if (conversation.view !== "files" || !scope || fileSelection.entry) return;
+    if (conversation.view !== "files" || !scope || shownFile.entry) return;
     const path = readResourceFileSelection(worldLocalStorage, scope);
     if (!path) return;
     const name = path.split("/").filter(Boolean).pop() ?? path;
@@ -509,7 +557,7 @@ function InspectorResources({
       mtime_ms: 0,
       hidden: name.startsWith("."),
     });
-  }, [conversation.view, fileSelection.entry, loadFile, scope]);
+  }, [conversation.view, shownFile.entry, loadFile, scope]);
 
   useEffect(() => {
     if (!scope || !fileSelection.entry?.path || fileSelection.unopened) return;
@@ -684,7 +732,7 @@ function InspectorResources({
                   ) : undefined)
                 }
                 chatFocusIntent={conversation.chatFocusIntent}
-                fileSelection={fileSelection}
+                fileSelection={shownFile}
                 previewRequestRef={previewRequestRef}
                 diffSelection={diffSelection}
                 connectionClient={connectionClient}
@@ -698,8 +746,11 @@ function InspectorResources({
                         : connectionClient
                       ).isCurrent()) &&
                     resourceBindingRef.current === resourceBinding
-                  )
-                    setFileSelection(selection);
+                  ) {
+                    // Another file chosen (a Chat link): nothing stays kept.
+                    if (selection.entry) keptFile.drop();
+                    showFile(selection);
+                  }
                 }}
                 onDiffSelectionChange={(selection) => {
                   if (
@@ -734,7 +785,8 @@ function InspectorResources({
                 onSelectFileTab={openFile}
                 onOpenDocument={openFile}
                 onRefreshFile={() => {
-                  if (fileSelection.entry) {
+                  if (keptFile.kept) keptFile.refresh();
+                  else if (fileSelection.entry) {
                     loadFile(
                       fileSelection.entry,
                       fileSelection.fragment,
@@ -824,6 +876,7 @@ function InspectorResources({
                 onBack={() => {
                   if (conversation.view === "files") {
                     previewRequestRef.current += 1;
+                    keptFile.forget();
                     setFileSelection(emptyFile());
                     writeResourceFileSelection(worldLocalStorage, scope, null);
                   } else {
@@ -853,7 +906,7 @@ function InspectorResources({
                           )?.avatar
                       : undefined,
                 }}
-                agentWorktree={worktree.view}
+                agentWorktree={worktreeView}
                 presentationStale={presentationStale}
                 worktreeStale={worktreeStale}
               />

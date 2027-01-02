@@ -22,6 +22,15 @@ export type AgentWorktreeView = {
   loading: boolean;
   refresh(): void;
   select(id: string): void;
+  /** A file Files kept open from its own folder after the worktree changed (#1975). */
+  kept?: AgentWorktreeKept;
+};
+
+/** Read through `client`, rooted at `folder`, until the owner switches. */
+type AgentWorktreeKept = {
+  client: ConnectionClient;
+  folder: string;
+  onSwitch(): void;
 };
 
 export function useAgentWorktree(

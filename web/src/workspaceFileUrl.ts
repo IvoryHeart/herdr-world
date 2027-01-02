@@ -5,7 +5,10 @@ import { relativePathWithinCheckout } from "./workspaceResource";
 
 type FileUrlClient = Pick<
   ConnectionClient,
-  "connectionId" | "serverRuntimeGeneration" | "agentWorktree"
+  | "connectionId"
+  | "serverRuntimeGeneration"
+  | "agentWorktree"
+  | "documentFolder"
 >;
 
 export function workspaceFileUrl(

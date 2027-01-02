@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { parseCommandArgs, UsageError } from "../../cli/command";
 import {
   WORLD_OPEN_KIND_NAMES,
@@ -20,6 +20,12 @@ element in the World browser page the owner used last (--all: every open
 page), in that view's own form, where choosing it in search lands. It also
 prints a link that does the same; --print prints only the link. open never
 changes anything. A caller World cannot verify opens nothing and gets the link.
+
+open doc <path> shows a document an agent wrote in a window beside the view
+(full screen on a phone): Markdown with its pictures, HTML, an image or a PDF
+rendered, any other text as it is; it follows the file as it changes. A
+relative path is taken from this folder. World shows only documents in a
+room's folder or an agent's working folder, never a whole disk or home folder.
 With --json, any caller also gets the element, and for a Herdr TUI agent
 "attach": the program that shows its terminal inside another terminal, and
 whether it runs on World's computer.
@@ -55,11 +61,15 @@ function parseOpenArgs(args: string[]) {
     throw new UsageError("choose one of --chat, --terminal and --files");
   if (values.all && values.print)
     throw new UsageError("--print only prints the link; drop --all");
-  const id = rest.join(" ");
+  const id = rest.join(" ").trim();
   const params: Record<string, unknown> = {
     kind: kind ?? "",
-    // A file's path is the caller's folder's when it is relative.
-    id: kind === "file" && id && !id.startsWith("/") ? resolve(id) : id,
+    // A file's or document's path is the caller's: relative to the folder it
+    // runs in.
+    id:
+      (kind === "file" || kind === "doc") && id && !isAbsolute(id)
+        ? resolve(id)
+        : id,
     ...(values.code ? { code: true } : {}),
     ...(shows[0] ? { show: shows[0] } : {}),
     ...(values.connection !== undefined
