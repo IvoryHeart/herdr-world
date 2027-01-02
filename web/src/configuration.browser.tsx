@@ -297,7 +297,11 @@ const worldFetch = (url: string, init?: RequestInit) => {
     registryReads++;
     return Response.json(integrationsSnapshot());
   }
-  if (url === "/api/world/sources" || url.startsWith("/api/world/sources?"))
+  if (
+    url === "/api/world/sources" ||
+    url.startsWith("/api/world/sources?") ||
+    url === "/api/world/sources/refresh"
+  )
     return Response.json({
       observedAt: 1,
       refreshing: false,
