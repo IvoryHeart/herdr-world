@@ -18,7 +18,7 @@ const chrome =
   Bun.env.CHROME_BIN || Bun.which("google-chrome") || Bun.which("chromium");
 for (const width of [1280, 390])
   test.skipIf(!chrome)(
-    `Chat links of an agent without a worktree open in Files, media previews or explains, failures say why there (${width}px)`,
+    `Chat links of an agent without a worktree open in the file viewer, media previews or explains, failures say why there (${width}px)`,
     async () => {
       const dir = await mkdtemp(join(tmpdir(), "source-file-host-"));
       const files = await hostSourceLinksFixture();

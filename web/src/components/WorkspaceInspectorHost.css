@@ -542,3 +542,8 @@
   width: 40px;
   height: 40px;
 }
+
+/* Files opens in World's file viewer window (#1988): only the tree stays. */
+.workspace-inspector-resource.inspector-files-resource.is-tree-only {
+  grid-template-columns: minmax(0, 1fr);
+}

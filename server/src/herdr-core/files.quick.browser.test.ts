@@ -455,7 +455,7 @@ test.skipIf(!chrome || !git || process.platform === "win32")(
                 scope: "document",
                 selector:
                   stage === "files"
-                    ? ".workspace-inspector-file-detail"
+                    ? ".file-viewer-detail"
                     : stage === "chat" || stage === "open-chat"
                       ? ".agent-chat > *"
                       : stage === "terminal"

@@ -36,6 +36,13 @@ import { MobileTabSheet } from "./components/MobileTabSheet";
 import { TabBar } from "./components/TabBar";
 import { WindowArrangementMenu } from "./components/WindowArrangementMenu";
 import { lazyWithReload } from "./lazyWithReload";
+import {
+  type FileViewerPaneRef,
+  spacesFileViewerPane,
+  spacesViewerPaneId,
+  useFileViewerState,
+  useFileViewerStore,
+} from "./world/fileViewer/fileViewerState";
 import { OperationalContext, store } from "./store";
 import type { useAppShellChrome } from "./appShellChrome";
 
@@ -65,6 +72,31 @@ const WorkspaceTree = lazyWithReload("workspace-navigator", () =>
     default: module.WorkspaceTree,
   })),
 );
+
+const SpacesFileViewer = lazyWithReload(
+  "spaces-file-viewer",
+  () => import("./world/fileViewer/SpacesFileViewer"),
+);
+
+/**
+ * Spaces' file viewer (#1988), loaded only once one it docks is open: of the
+ * open Inspector's room's and the focused room's active pane's, the one a
+ * file last opened in.
+ */
+function SpacesFileViewerSlot(props: {
+  connectionId: string;
+  places: readonly (FileViewerPaneRef | null | undefined)[];
+  mobile: boolean;
+}) {
+  const store = useFileViewerStore();
+  const state = useFileViewerState(store);
+  if (!spacesFileViewerPane(state, props.places)) return null;
+  return (
+    <Suspense fallback={null}>
+      <SpacesFileViewer {...props} />
+    </Suspense>
+  );
+}
 
 export type AppShellLayoutScope = ReturnType<typeof useAppShellChrome> & {
   topbar: ReactNode;
@@ -201,6 +233,8 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
     selectWorkspaceSurfaceInspectorView,
     assistantEntry,
     topbar,
+    activePaneId,
+    inspectorViewerPane,
   } = ctx;
   return (
     <div
@@ -770,6 +804,26 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
               ) : null}
               {!hasWorkspaceSurface && !inspectorPortal ? inspectorSlot : null}
             </div>
+            {!hasWorkspaceSurface && s.activeConnectionId ? (
+              <SpacesFileViewerSlot
+                connectionId={s.activeConnectionId}
+                places={[
+                  inspectorViewerPane,
+                  focusedWorkspace
+                    ? {
+                        connectionId: s.activeConnectionId,
+                        workspaceId: focusedWorkspace.workspace_id,
+                        paneId: spacesViewerPaneId(
+                          s.panes,
+                          activePaneId,
+                          focusedWorkspace.workspace_id,
+                        ),
+                      }
+                    : undefined,
+                ]}
+                mobile={mobile}
+              />
+            ) : null}
             <AnnotationPanel
               key={annotationStorageKey}
               open={annotationsOpen && !!annotationScope}

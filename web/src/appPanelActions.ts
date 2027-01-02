@@ -16,6 +16,11 @@ import {
 import { worldLocalStorage } from "./browserStorage";
 import { activeTerminalInput } from "./activeTerminalInput";
 import { useCallback } from "react";
+import {
+  fileViewerPath,
+  spacesViewerPaneId,
+  useFileViewerStore,
+} from "./world/fileViewer/fileViewerState";
 import { paneHasAgentHistory } from "./components/agentSession";
 import { focusIfUnchanged } from "./components/dialogFocus";
 import { type ActiveDiffSelection } from "./components/DiffViewerPanel";
@@ -363,22 +368,50 @@ export function useAppPanelActions(ctx: AppPanelActionsScope) {
       openInspector("files", workspaceId, { focusInspector }),
     [openInspector],
   );
+  const fileViewerStore = useFileViewerStore();
+  // A file opens in its pane's file viewer (#1988), held by its absolute path
+  // on this connection; Chat, Terminal and the Inspector's tree stay as
+  // they are. Without a pane it is the room's active pane's viewer, the one
+  // Spaces shows.
+  const openInFileViewer = useCallback(
+    (
+      workspaceId: string,
+      path: string,
+      place: { paneId?: string; line?: number; fragment?: string },
+    ) => {
+      const snapshot = operations.get();
+      const workspace = snapshot.workspaces.find(
+        (candidate) => candidate.workspace_id === workspaceId,
+      );
+      fileViewerStore.open({
+        connectionId: connectionClient.connectionId,
+        paneId:
+          place.paneId ??
+          spacesViewerPaneId(
+            snapshot.panes,
+            activePaneIdForSnapshot(snapshot),
+            workspaceId,
+          ),
+        workspaceId,
+        path: fileViewerPath(
+          path,
+          workspace?.worktree?.checkout_path ?? workspace?.cwd,
+        ),
+        line: place.line,
+        fragment: place.fragment,
+      });
+    },
+    [connectionClient, fileViewerStore, operations],
+  );
   const openFileExplorerFile = useCallback(
     (
       workspaceId: string,
       entry: FileExplorerEntry,
-      originPaneId?: string,
+      _originPaneId?: string,
       fragment?: string,
       line?: number,
-    ) =>
-      openInspector("files", workspaceId, {
-        entry,
-        path: entry.path,
-        originPaneId,
-        fragment,
-        line,
-      }),
-    [openInspector],
+    ) => openInFileViewer(workspaceId, entry.path, { fragment, line }),
+    [openInFileViewer],
   );
   const openDiffViewer = useCallback(
     (workspaceId?: string, focusInspector = true) =>
@@ -653,15 +686,12 @@ export function useAppPanelActions(ctx: AppPanelActionsScope) {
       ) {
         return;
       }
-      openFileExplorerFile(
-        request.workspaceId,
-        inspectorFileEntry(request.path),
-        request.paneId,
-        undefined,
-        request.line,
-      );
+      openInFileViewer(request.workspaceId, request.path, {
+        paneId: request.paneId,
+        line: request.line,
+      });
     },
-    [connectionClient, openFileExplorerFile],
+    [connectionClient, openInFileViewer],
   );
   const openPaneNotification = useTaskNotificationTarget({
     client: connectionClient,

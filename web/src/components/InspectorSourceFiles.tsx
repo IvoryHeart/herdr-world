@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import type { FileExplorerOpenFile } from "./FileExplorerDialog";
 import type { ConnectionClient } from "../api";
 import {
   agentHasNoWorktree,
@@ -36,10 +37,17 @@ export type InspectorSourceFilesProps = {
   previewRequestRef: React.MutableRefObject<number>;
   onSelection?: (selection: ActiveFilePreviewSelection) => void;
   onOpen(): void;
+  /**
+   * Open the resolved file elsewhere (World's file viewer beside the agent)
+   * instead of this Inspector's Files. A link that cannot open arrives with
+   * its reason as `error`.
+   */
+  onOpenFile?: FileExplorerOpenFile;
 };
 
 /**
- * A Chat link opens in this Inspector's Files: through its admitted worktree
+ * A Chat link opens in World's file viewer when `onOpenFile` is given, or
+ * else in this Inspector's Files: through its admitted worktree
  * binding, or, when the agent has no worktree, on the host. A relative link
  * opens the first file that exists under the message's folder, its repository
  * root or the agent's starting folder (`resolveSourceFileLink`). A link that
@@ -74,17 +82,20 @@ export function InspectorSourceFiles({
   }, [binding]);
   const navigate = (href: string, cwd?: string) => {
     const onSelection = source.onSelection;
-    if (!onSelection) return;
+    const onOpenFile = source.onOpenFile;
+    if (!onSelection && !onOpenFile) return;
     const parsed = parseSourceFileLink(href);
     // No worktree to bind: the host's Files rules decide what may be read.
     const host = Boolean(agentHasNoWorktree(worktree) && source.hostClient);
     const reader = host ? source.hostClient! : client;
     const show = (selection: ActiveFilePreviewSelection) => {
-      onSelection(host ? { ...selection, host: true } : selection);
+      onSelection?.(host ? { ...selection, host: true } : selection);
       source.onOpen();
     };
     const fail = (message: string) => {
       ++source.previewRequestRef.current;
+      if (onOpenFile)
+        return onOpenFile(parsed?.path || href, { error: message });
       show({
         entry: inspectorFileEntry(parsed?.path || href),
         preview: null,
@@ -143,7 +154,7 @@ export function InspectorSourceFiles({
         line: file.line,
         fragment: file.fragment,
       }) satisfies ActiveFilePreviewSelection;
-    show(pendingSelection(link));
+    if (!onOpenFile) show(pendingSelection(link));
     const update = (next: ActiveFilePreviewSelection) => {
       if (admitted())
         source.onSelection?.(host ? { ...next, host: true } : next);
@@ -180,16 +191,23 @@ export function InspectorSourceFiles({
       .catch(() => ({ kind: "found" as const, link }))
       .then((result) => {
         if (!admitted()) return;
-        if (result.kind === "found") return open(result.link);
+        if (result.kind === "found") {
+          if (!onOpenFile) return open(result.link);
+          // The viewer reads the file itself, by its own path.
+          const { path, line, fragment } = result.link;
+          return onOpenFile(path, { line, fragment });
+        }
         const tried =
           result.kind === "missing"
             ? result.tried.map((file) => file.path)
             : [link.path];
+        const error = `File not found: ${parsed.path}\nLooked for ${tried.join(", ")}.`;
+        if (onOpenFile) return onOpenFile(link.path, { error });
         update({
           ...pendingSelection(link),
           loading: false,
           unopened: true,
-          error: `File not found: ${parsed.path}\nLooked for ${tried.join(", ")}.`,
+          error,
         });
       });
   };

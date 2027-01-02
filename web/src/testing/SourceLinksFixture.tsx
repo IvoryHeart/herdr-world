@@ -12,6 +12,7 @@ import { RangerAnswer } from "../components/RangerSourceFiles";
 import { INSPECTOR_TERMINAL_FILE_EVENT } from "../world/inspectorTerminalHandoff";
 import { worldInspectorWindowId } from "../world/worldTerminalPresentation";
 import type { SourceFileLink } from "../sourceFileLinks";
+import { createFileViewerTestHost } from "../world/testing/fileViewerHost";
 
 export type SourceLinksFixtureData = {
   main: string;
@@ -90,6 +91,7 @@ export function mountSourceLinksFixture(
     : [olderMessage, message];
   const latest = entries[entries.length - 1]!;
   const reads: Record<string, unknown>[] = [];
+  const resolves: Record<string, unknown>[] = [];
   const client: ConnectionClient = {
     connectionId: "box",
     generation: 1,
@@ -99,6 +101,7 @@ export function mountSourceLinksFixture(
     async call(method, params = {}) {
       if (method.startsWith("file.") || method === "agent_worktree.get") {
         if (method === "file.read") reads.push(params);
+        if (method === "file.resolve") resolves.push(params);
         return callHost(method, params);
       }
       if (
@@ -169,6 +172,16 @@ export function mountSourceLinksFixture(
   const target = document.createElement("div");
   target.style.cssText = "height:90vh;width:96vw;position:relative";
   document.body.append(host, target);
+  // The file viewer window's body: files open here, beside the agent.
+  const viewerSpace = {
+    connectionId: "box",
+    nativeId: data.pane.workspace_id,
+    generation: data.generation,
+    label: "Example",
+  };
+  const fileViewer = createFileViewerTestHost([viewerSpace]);
+  const viewer = fileViewer.element;
+  const viewerStore = fileViewer.store;
   const initial: WorldInspectorConversation = {
     nodeId: "node",
     resourceIdentity: "resource",
@@ -214,13 +227,11 @@ export function mountSourceLinksFixture(
     const [conversation, setConversation] = useState(initial);
     changeView = (view) => setConversation((current) => ({ ...current, view }));
     openRanger = (file) =>
-      setConversation((current) => ({
-        ...current,
-        view: "files",
-        fileIntent: { ...file },
-      }));
+      // As World's controller: the file opens in the viewer, the window
+      // keeps its view.
+      setConversation((current) => ({ ...current, fileIntent: { ...file } }));
     return (
-      <>
+      <fileViewer.Provider>
         <p>
           Synthetic file links. No live runtime or files are used by this
           preview.
@@ -266,7 +277,6 @@ export function mountSourceLinksFixture(
             setConversation((current) => ({ ...current, ...change }))
           }
           onClose={() => {}}
-          onResourceFocus={() => {}}
           onTerminalPortalChange={() => {}}
           windowControls={
             options.window
@@ -283,7 +293,7 @@ export function mountSourceLinksFixture(
               : undefined
           }
         />
-      </>
+      </fileViewer.Provider>
     );
   }
   const root = createRoot(host);
@@ -291,7 +301,13 @@ export function mountSourceLinksFixture(
   return {
     target,
     host,
+    viewer,
+    viewerStore,
+    /** The room's host goes stale (true) or is current again (false). */
+    setViewerHostStale: (stale: boolean) =>
+      fileViewer.setSpaces([{ ...viewerSpace, stale }]),
     reads,
+    resolves,
     initial,
     candidate,
     subject,
@@ -302,6 +318,7 @@ export function mountSourceLinksFixture(
       root.unmount();
       host.remove();
       target.remove();
+      fileViewer.dispose();
     },
   };
 }

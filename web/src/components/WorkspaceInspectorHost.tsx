@@ -83,7 +83,11 @@ import {
   type DiffViewerPanelHandle,
   type DiffViewerPanelProps,
 } from "./DiffViewerPanel";
-import { FileExplorerPanel } from "./FileExplorerDialog";
+import {
+  type FileExplorerFolders,
+  type FileExplorerOpenFile,
+  FileExplorerPanel,
+} from "./FileExplorerDialog";
 import type { ActiveFilePreviewSelection } from "./FilePreviewContent";
 import { InspectorFilePreview } from "./LazyFilePreviewContent";
 import { FilePreviewTabs } from "./FilePreviewTabs";
@@ -120,6 +124,8 @@ export function WorkspaceInspectorHost({
   onReanchorDiffAnnotations,
   onEditAnnotation,
   onOpenDocument,
+  onOpenFileInViewer,
+  treeFolders,
   onRefreshFile,
   onTerminalPortalChange,
   onTerminalPopOut,
@@ -181,6 +187,10 @@ export function WorkspaceInspectorHost({
   >[0]["onPreviewChange"];
   onDiffSelectionChange: DiffViewerPanelProps["onSelectionChange"];
   onOpenDocument: (path: string, fragment?: string) => void;
+  /** World's file viewer (#1988): Files is tree-only, links open there. */
+  onOpenFileInViewer?: FileExplorerOpenFile;
+  /** The pane's open folders in Files, kept by its file viewer (#1988). */
+  treeFolders?: FileExplorerFolders;
   onRefreshFile: () => void;
   onTerminalPortalChange?: (element: HTMLDivElement | null) => void;
   onTerminalPopOut?: () => void;
@@ -241,6 +251,7 @@ export function WorkspaceInspectorHost({
   }, [fileSelection.entry?.path, state.scope]);
   // Restore the active file when entering Files from another view.
   const restoreFileOnViewEntry = useEffectCallback(() => {
+    if (onOpenFileInViewer) return;
     if (state.view === "files" && !fileSelection.entry && fileTabs.activePath)
       onSelectFileTab(fileTabs.activePath);
   });
@@ -254,7 +265,7 @@ export function WorkspaceInspectorHost({
     const tabs = closeResourceFileTab(current, path, directory);
     writeResourceFileTabs(worldLocalStorage, state.scope, tabs);
     setFileTabs(tabs);
-    if (current.activePath === tabs.activePath) return;
+    if (onOpenFileInViewer || current.activePath === tabs.activePath) return;
     previewRequestRef.current += 1;
     if (tabs.activePath) onSelectFileTab(tabs.activePath);
     else
@@ -530,6 +541,106 @@ export function WorkspaceInspectorHost({
       open={locationOpen}
       onOpenChange={setLocationOpen}
     />
+  );
+  const filesSplit = splitEnabled && !onOpenFileInViewer;
+  const filesDetail = onOpenFileInViewer ? null : (
+    <div
+      id={detailIds.files}
+      className="workspace-inspector-detail workspace-inspector-file-detail"
+      role="tabpanel"
+      aria-label={fileTabs.activePath ?? "File preview"}
+      tabIndex={-1}
+    >
+      <FilePreviewTabs
+        tabs={fileTabs}
+        panelId={detailIds.files}
+        onSelect={(path) => {
+          setDrillInByView((current) => ({ ...current, files: true }));
+          onSelectFileTab(path);
+        }}
+        onPin={onPinFileTab}
+        onClose={onCloseFileTab}
+        onEmptyFocus={() =>
+          (
+            hostRef.current?.querySelector<HTMLElement>(
+              ".inspector-files-resource .file-row[role='treeitem'][tabindex='0']",
+            ) ?? filesTabRef.current
+          )?.focus()
+        }
+      />
+      <InspectorFilePreview
+        entry={fileSelection.entry}
+        preview={fileSelection.preview}
+        loading={fileSelection.loading}
+        error={fileSelection.error}
+        fragment={fileSelection.fragment}
+        line={fileSelection.line}
+        snippet={fileSelection.snippet}
+        onOpenFile={onOpenDocument}
+        onRefresh={onRefreshFile}
+        backAction={
+          compact && drillInByView.files && fileSelection.entry
+            ? {
+                label: "Files",
+                onClick: () => {
+                  setDrillInByView((current) => ({ ...current, files: false }));
+                  onBack();
+                },
+              }
+            : undefined
+        }
+        annotations={annotations}
+        onCreateAnnotation={onCreateAnnotation}
+        onReanchorAnnotations={onReanchorFileAnnotations}
+        onOpenChanges={
+          primaryFileChangesEntry
+            ? () =>
+                diffViewerRef.current?.selectWorkingEntries(fileChangesEntries)
+            : undefined
+        }
+        changesKey={fileChangesKey || undefined}
+        changesContent={
+          primaryFileChangesEntry ? (
+            <Suspense
+              fallback={
+                <div className="diff-content-state">
+                  <span className="file-loading-spinner" />
+                  Loading diff viewer
+                </div>
+              }
+            >
+              <DiffContentView
+                key={`${contentResourceKey}:file-changes`}
+                entry={
+                  fileDiffSelectionMatches
+                    ? diffSelection.entry
+                    : primaryFileChangesEntry
+                }
+                file={fileDiffSelectionMatches ? diffSelection.file : null}
+                loading={!fileDiffSelectionMatches || diffSelection.loading}
+                error={fileDiffSelectionMatches ? diffSelection.error : null}
+                entries={fileChangesEntries}
+                files={fileDiffSelectionMatches ? diffSelection.files : {}}
+                fileErrors={
+                  fileDiffSelectionMatches ? diffSelection.fileErrors : {}
+                }
+                resourceKey={`${contentResourceKey}:file:${fileChangesKey}`}
+                mobile={compact}
+                connectionClient={connectionClient}
+                annotations={annotations}
+                onCreateAnnotation={onCreateAnnotation}
+                onReanchorAnnotations={onReanchorDiffAnnotations}
+                onEditAnnotation={onEditAnnotation}
+                onSelectFile={(entry) =>
+                  diffViewerRef.current?.selectWorkingEntry(entry)
+                }
+                embedded
+              />
+            </Suspense>
+          ) : undefined
+        }
+      />
+    </div>
   );
   return (
     <aside
@@ -819,8 +930,10 @@ export function WorkspaceInspectorHost({
           <AgentWorktreeResource
             className={`workspace-inspector-resource inspector-files-resource ${
               state.view === "files" ? "" : "is-hidden"
-            } ${splitEnabled ? "has-split-resizer" : ""}`}
-            style={splitEnabled ? splitStyle("files") : undefined}
+            } ${filesSplit ? "has-split-resizer" : ""} ${
+              onOpenFileInViewer ? "is-tree-only" : ""
+            }`}
+            style={filesSplit ? splitStyle("files") : undefined}
             view={agentWorktree}
             retain={presentationStale}
             held={worktreeStale}
@@ -838,6 +951,7 @@ export function WorkspaceInspectorHost({
                 />
               ) : (
                 <FileExplorerPanel
+                  folders={treeFolders}
                   open
                   workspaceId={workspace.workspace_id}
                   resourceKey={resourceKey}
@@ -866,10 +980,11 @@ export function WorkspaceInspectorHost({
                   }}
                   onPinFileTab={onPinFileTab}
                   onActiveDiffEntriesChange={setFileDiffEntries}
+                  onOpenFile={onOpenFileInViewer}
                 />
               )}
             </div>
-            {splitEnabled ? (
+            {filesSplit ? (
               <InspectorSplitResizer
                 ratio={navigationRatios.files}
                 resetRatio={defaultNavigationRatio}
@@ -879,121 +994,7 @@ export function WorkspaceInspectorHost({
                 onCommit={(ratio) => commitNavigationRatio("files", ratio)}
               />
             ) : null}
-            <div
-              id={detailIds.files}
-              className="workspace-inspector-detail workspace-inspector-file-detail"
-              role="tabpanel"
-              aria-label={fileTabs.activePath ?? "File preview"}
-              tabIndex={-1}
-            >
-              <FilePreviewTabs
-                tabs={fileTabs}
-                panelId={detailIds.files}
-                onSelect={(path) => {
-                  setDrillInByView((current) => ({
-                    ...current,
-                    files: true,
-                  }));
-                  onSelectFileTab(path);
-                }}
-                onPin={onPinFileTab}
-                onClose={onCloseFileTab}
-                onEmptyFocus={() =>
-                  (
-                    hostRef.current?.querySelector<HTMLElement>(
-                      ".inspector-files-resource .file-row[role='treeitem'][tabindex='0']",
-                    ) ?? filesTabRef.current
-                  )?.focus()
-                }
-              />
-              <InspectorFilePreview
-                entry={fileSelection.entry}
-                preview={fileSelection.preview}
-                loading={fileSelection.loading}
-                error={fileSelection.error}
-                fragment={fileSelection.fragment}
-                line={fileSelection.line}
-                snippet={fileSelection.snippet}
-                onOpenFile={onOpenDocument}
-                onRefresh={onRefreshFile}
-                backAction={
-                  compact && drillInByView.files && fileSelection.entry
-                    ? {
-                        label: "Files",
-                        onClick: () => {
-                          setDrillInByView((current) => ({
-                            ...current,
-                            files: false,
-                          }));
-                          onBack();
-                        },
-                      }
-                    : undefined
-                }
-                annotations={annotations}
-                onCreateAnnotation={onCreateAnnotation}
-                onReanchorAnnotations={onReanchorFileAnnotations}
-                onOpenChanges={
-                  primaryFileChangesEntry
-                    ? () =>
-                        diffViewerRef.current?.selectWorkingEntries(
-                          fileChangesEntries,
-                        )
-                    : undefined
-                }
-                changesKey={fileChangesKey || undefined}
-                changesContent={
-                  primaryFileChangesEntry ? (
-                    <Suspense
-                      fallback={
-                        <div className="diff-content-state">
-                          <span className="file-loading-spinner" />
-                          Loading diff viewer
-                        </div>
-                      }
-                    >
-                      <DiffContentView
-                        key={`${contentResourceKey}:file-changes`}
-                        entry={
-                          fileDiffSelectionMatches
-                            ? diffSelection.entry
-                            : primaryFileChangesEntry
-                        }
-                        file={
-                          fileDiffSelectionMatches ? diffSelection.file : null
-                        }
-                        loading={
-                          !fileDiffSelectionMatches || diffSelection.loading
-                        }
-                        error={
-                          fileDiffSelectionMatches ? diffSelection.error : null
-                        }
-                        entries={fileChangesEntries}
-                        files={
-                          fileDiffSelectionMatches ? diffSelection.files : {}
-                        }
-                        fileErrors={
-                          fileDiffSelectionMatches
-                            ? diffSelection.fileErrors
-                            : {}
-                        }
-                        resourceKey={`${contentResourceKey}:file:${fileChangesKey}`}
-                        mobile={compact}
-                        connectionClient={connectionClient}
-                        annotations={annotations}
-                        onCreateAnnotation={onCreateAnnotation}
-                        onReanchorAnnotations={onReanchorDiffAnnotations}
-                        onEditAnnotation={onEditAnnotation}
-                        onSelectFile={(entry) =>
-                          diffViewerRef.current?.selectWorkingEntry(entry)
-                        }
-                        embedded
-                      />
-                    </Suspense>
-                  ) : undefined
-                }
-              />
-            </div>
+            {filesDetail}
           </AgentWorktreeResource>
           <AgentWorktreeResource
             className={`workspace-inspector-resource inspector-changes-resource ${
@@ -1162,6 +1163,7 @@ export function WorkspaceInspectorHost({
                 previewRequestRef,
                 hostClient: hostConnectionClient,
                 onSelection: onFileSelectionChange,
+                onOpenFile: onOpenFileInViewer,
                 onOpen: () => {
                   setDrillInByView((current) => ({
                     ...current,
