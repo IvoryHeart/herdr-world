@@ -50,7 +50,8 @@ outbox; runtime observations own original occupancy and native input admission.
 
 - `server/src/world/answer-foreground.test.ts`
 - `server/src/world/answer-dispatch.ts`
-- `server/src/world/result-delivery.ts`, `server/src/world/result-delivery.test.ts`, `server/src/world/world-cli-results.ts`
+- `server/src/world/result-delivery.ts`, `server/src/world/world-cli-results.ts`
+- `server/src/world/result-delivery.test.ts` (batching, receipt and admission), `server/src/world/result-recovery.test.ts` (restart and retention), `server/src/world/result-harnesses.test.ts` (every harness on both adapters), `server/src/world/testing/result-delivery-fixture.ts` (isolated storage and native runtime)
 - `shared/worldResults.ts`, `shared/needsYou.ts`, `web/src/world/worldNeedsYou.ts`
 - `server/src/storage/world-storage.ts`, `server/src/storage/world-writer.ts`, `server/src/storage/catalog.ts`
 - `server/src/service/world-commands.ts`, `server/src/world/world-cross-view.test.ts`

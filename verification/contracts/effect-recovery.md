@@ -88,8 +88,11 @@ and native consumer jobs remain required.
 `server/src/world/result-delivery.test.ts` exercises the same opaque runner and
 real SQLite with reference-only `wake` rows and the production checked input
 path. It covers three-result batching, content isolation, task-limited stdout
-receipts, protected retention, busy and draft admission, closed/replaced/offline
-receivers, both runtime adapters and all `SESSION_AGENTS` harnesses. TUI lacks
+receipts, busy and draft admission, and closed/replaced/offline receivers.
+`server/src/world/result-recovery.test.ts` covers reopen schedules and protected
+retention; `server/src/world/result-harnesses.test.ts` covers both runtime adapters
+and all `SESSION_AGENTS` harnesses. Each suite uses fresh isolated storage and
+native runtimes from `server/src/world/testing/result-delivery-fixture.ts`. TUI lacks
 checked draft preservation and therefore submits no automatic wake, publishing
 its explicit limitation in Needs you. Core tests use its framed client and
 native send with idle/draft admission; synthetic native input is not proof of
