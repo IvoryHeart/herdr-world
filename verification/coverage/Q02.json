@@ -22,7 +22,7 @@
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/145",
   "technique": "shared-lifecycle",
-  "assessment": "profile replacement/retry admission consumer mapping; classified default recovery beyond six failures, capped jitter and explicit finite-policy/cancellation fixtures",
+  "assessment": "profile replacement/retry admission consumer mapping; classified default recovery beyond six failures, capped network and authentication jitter, immediate Reconnect and success resets, permanent host-key refusal and explicit finite-policy/cancellation fixtures",
   "status": "shared-model",
   "remaining": "Persistence atomicity and retry clock/jitter remain real integration evidence; manager readiness alone does not prove catalogue consistency.",
   "requiredChecks": ["bun run check", "bun run verification:gate"],
