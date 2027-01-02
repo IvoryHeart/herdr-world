@@ -219,6 +219,52 @@ test("a reconnect detaches the IDE and reattaches under the new generation; the 
   expect(h.launched()).toEqual([pid]);
 });
 
+test("Open in Code opens a file only in the page's server on its own connection and generation; the path goes as data", async () => {
+  const h = harness();
+  const instance = await h.open();
+  const page = "page-cccccccccccccccc";
+  const file = `${h.at.project}/src/it's $(here).ts`;
+  const reveal = (overrides: Record<string, unknown> = {}) =>
+    h.service.reveal({
+      instanceId: instance.id,
+      connectionId: LOCAL.id,
+      generation: 1,
+      page,
+      path: file,
+      line: 7,
+      ...overrides,
+    });
+  const code = async (overrides: Record<string, unknown> = {}) => {
+    const result = await reveal(overrides);
+    return result.ok ? "ok" : result.refusal.code;
+  };
+  const before = h.scripts.length;
+  // A stale or unknown connection is refused, never replaced by another.
+  expect(await code({ generation: 2 })).toBe("stale");
+  expect(await code({ connectionId: "gone" })).toBe("unknown-connection");
+  h.set([LOCAL, SSH_CONNECTION]);
+  expect(await code({ connectionId: SSH_CONNECTION.id, generation: 4 })).toBe(
+    "not-open",
+  );
+  expect(await code({ path: "src/a.ts" })).toBe("path");
+  expect(await code({ path: "/a\nb" })).toBe("path");
+  expect(await code({ line: 0 })).toBe("path");
+  expect(await code({ page: "page; rm" })).toBe("not-open");
+  expect(h.scripts.length).toBe(before);
+  // No window for the page on the host: World looks again, then says so.
+  expect(await code()).toBe("loading");
+  const looks = h.scripts.slice(before);
+  expect(looks.length).toBe(30);
+  for (const look of looks) {
+    expect(look.stdin).toBe(`${page}\n${file}\n7\n`);
+    expect(look.script).not.toContain("here");
+    expect(look.script).not.toContain(page);
+  }
+  // A reconnect meanwhile: the server's attachment is stale.
+  h.set([{ ...LOCAL, generation: 2 }]);
+  expect(await code({ generation: 2 })).toBe("stale");
+});
+
 test("a connection change while detection is pending starts no server", async () => {
   let detected!: (value: string) => void;
   const h = harness({

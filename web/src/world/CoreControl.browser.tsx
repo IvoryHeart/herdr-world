@@ -322,6 +322,8 @@ async function findScene() {
     { initializeShortcutPreferences },
     { quietGreetingForTest },
     { default: WorldFoundationApp },
+    { onCodeOpenRequest },
+    { writeCodeNavigatorHidden },
   ] = await Promise.all([
     import("../store"),
     import("./runtimeStore"),
@@ -329,8 +331,16 @@ async function findScene() {
     import("../shortcutPreferences"),
     import("./townMasterGreeting"),
     import("./WorldFoundationApp"),
+    import("./code/codeOpenRequest"),
+    import("./code/codeWidth"),
   ]);
   quietGreetingForTest();
+  // Code keeps World's navigator open here, as a person who unfolded it.
+  writeCodeNavigatorHidden(false);
+  let codeRequests = 0;
+  onCodeOpenRequest(() => {
+    codeRequests += 1;
+  });
   history.replaceState(null, "", "/");
   initializeLayoutPreferences();
   initializeShortcutPreferences();
@@ -457,6 +467,29 @@ async function findScene() {
       await input({ key: "Escape" });
     await advance();
   }
+  // Code follows the room (#1942): with Code in front, choosing a room in
+  // World's navigator switches Code's project and opens no Files or agent
+  // window over the workbench.
+  store.clearNotice();
+  await setView("code");
+  await closeWindows();
+  const island = document.querySelector<HTMLButtonElement>(".zen-island");
+  if (island) await clickAt(island);
+  const coreRoom = () =>
+    document.querySelector<HTMLElement>(
+      `[data-world-navigator-host="${id}"] [role="treeitem"]`,
+    );
+  await until(coreRoom, "the navigator lists the core room");
+  const before = codeRequests;
+  await clickAt(coreRoom()!);
+  await advance(20);
+  await advance(20);
+  check(
+    view() === "code" &&
+      codeRequests === before + 1 &&
+      !document.querySelector("[data-window-id]"),
+    `choosing a room with Code in front: view ${view()}, ${codeRequests - before} Code requests, window ${document.querySelector("[data-window-id] .workspace-inspector")?.getAttribute("data-view") ?? (document.querySelector("[data-window-id]") ? "open" : "none")}`,
+  );
 }
 async function run() {
   const viewport = document.createElement("meta");

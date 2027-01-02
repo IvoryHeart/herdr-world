@@ -36,6 +36,12 @@ import {
   isHardwareRenderer,
 } from "../../web/src/world/testing/chromeRendering";
 
+/** Every owned Chrome process uses an ephemeral profile and avoids desktop credentials. */
+export const HEADLESS_CHROME_FLAGS = [
+  "--headless=new",
+  "--password-store=basic",
+] as const;
+
 /** Queue conservatively, but never download/start Chrome for synthetic unit probes. */
 export function browserSelectionNeedsChrome(
   args: string[],
@@ -125,14 +131,13 @@ export async function browserSession(
       [
         launch.chrome,
         ...launch.args,
-        "--headless=new",
+        ...HEADLESS_CHROME_FLAGS,
         "--remote-debugging-port=0",
         `--user-data-dir=${profile}`,
         "--no-first-run",
         "--no-default-browser-check",
         "--mute-audio",
         "--force-device-scale-factor=1",
-        "--password-store=basic",
         "--disable-dev-shm-usage",
         "--disable-background-networking",
         "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2",
@@ -960,7 +965,7 @@ export async function warmChrome(
     const child = Bun.spawn(
       [
         chrome,
-        "--headless=new",
+        ...HEADLESS_CHROME_FLAGS,
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-dev-shm-usage",
@@ -999,7 +1004,7 @@ export function smokeTestChrome(chrome: string) {
     const result = Bun.spawnSync(
       [
         chrome,
-        "--headless=new",
+        ...HEADLESS_CHROME_FLAGS,
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-dev-shm-usage",
@@ -1025,7 +1030,7 @@ export async function runProbeChrome(chrome: string, profile: string) {
   const child = Bun.spawn(
     [
       chrome,
-      "--headless=new",
+      ...HEADLESS_CHROME_FLAGS,
       "--no-first-run",
       "--no-default-browser-check",
       `--user-data-dir=${profile}`,

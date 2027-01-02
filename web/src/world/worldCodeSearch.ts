@@ -508,7 +508,7 @@ export function worldCodeSearch(
         codeSearchTargets(world, projectKey ? { projectKey } : null),
         query,
         serviceFileSearch(),
-        (target, path, line) => openInCode(target.key, path, line),
+        (target, path, line) => openInCode(target, path, line),
       );
     }
     return searchCode(

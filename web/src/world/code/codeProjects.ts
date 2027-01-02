@@ -173,3 +173,54 @@ export function codeProjects(world: WorldObject): CodeProject[] {
 export function displayFolder(folder: string) {
   return folder.replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, "~");
 }
+
+/** What a Code open request names: a file, an agent's folder or a room. */
+export type CodeProjectTarget = {
+  connectionId: string;
+  generation: number;
+  workspaceId?: string;
+  paneId?: string;
+  path?: string;
+};
+
+export type CodeProjectFound =
+  { project: CodeProject } | { refused: "gone" | "stale" | "no-folder" };
+
+/**
+ * The project a request opens, on its own connection only: the deepest
+ * project folder holding the file (or the agent's folder), else the room's
+ * project. A connection that changed since (another generation) or went
+ * stale is refused, never replaced by another connection's project.
+ */
+export function codeProjectFor(
+  projects: readonly CodeProject[],
+  target: CodeProjectTarget,
+): CodeProjectFound {
+  const on = projects.filter(
+    (project) => project.connectionId === target.connectionId,
+  );
+  if (!on.length) return { refused: "gone" };
+  const deepest = (path: string) =>
+    on
+      .filter((project) => within(path, project.folder))
+      .sort((a, b) => b.folder.length - a.folder.length)[0];
+  let found: CodeProject | undefined;
+  if (target.path) found = deepest(target.path);
+  else if (target.paneId) {
+    const leaf = on
+      .flatMap((project) => project.leaves)
+      .find((entry) => entry.nativeId === target.paneId);
+    const folder = leaf ? leafFolder(leaf) : null;
+    found =
+      (folder ? deepest(folder) : undefined) ??
+      on.find((project) => leaf && project.leaves.includes(leaf));
+  }
+  if (!found && target.workspaceId && !target.path)
+    found = on.find((project) =>
+      project.spaces.some((space) => space.nativeId === target.workspaceId),
+    );
+  if (!found) return { refused: target.path ? "no-folder" : "gone" };
+  if (found.stale || found.generation !== target.generation)
+    return { refused: "stale" };
+  return { project: found };
+}

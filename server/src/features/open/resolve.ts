@@ -2,7 +2,9 @@ import {
   WORLD_OPEN_KIND_NAMES,
   WORLD_OPEN_KINDS,
   WORLD_OPEN_SHOWS,
+  WORLD_OPEN_PATH_LIMIT,
   WORLD_OPEN_VIEWS,
+  isWorldOpenPath,
   type WorldOpenKind,
   type WorldOpenShow,
   type WorldOpenTarget,
@@ -32,6 +34,8 @@ export type OpenRequest = {
   id: string;
   show?: WorldOpenShow;
   connection_id?: string;
+  /** `file`: the absolute path and line its id names. */
+  file?: { path: string; line?: number };
 };
 
 type Row = Record<string, unknown>;
@@ -52,7 +56,7 @@ export function openRequest(params: Record<string, unknown>): OpenRequest {
       `open needs a kind: ${WORLD_OPEN_KIND_NAMES.join(", ")}`,
     );
   const id = str(params.id).trim();
-  if (!id || id.length > 512)
+  if (!id || id.length > (kind === "file" ? WORLD_OPEN_PATH_LIMIT + 12 : 512))
     throw new CliError(
       "usage",
       `open ${kind} needs an id: ${WORLD_OPEN_KINDS[kind as WorldOpenKind].ids}`,
@@ -71,12 +75,33 @@ export function openRequest(params: Record<string, unknown>): OpenRequest {
   const connection = params.connection_id;
   if (connection !== undefined && !str(connection))
     throw new CliError("usage", "--connection needs a connection ID");
+  if (params.code !== undefined && kind !== "file")
+    throw new CliError("usage", "--code opens a file: herdr-world open file");
+  const file = kind === "file" ? fileOf(id, params.code) : undefined;
   return {
     kind: kind as WorldOpenKind,
     id,
     ...(show !== undefined ? { show: show as WorldOpenShow } : {}),
+    ...(file ? { file } : {}),
     ...(connection !== undefined ? { connection_id: str(connection) } : {}),
   };
+}
+
+/** `PATH[:LINE]`: an absolute path, then an optional line from 1. */
+function fileOf(id: string, code: unknown) {
+  if (code !== true)
+    throw new CliError(
+      "usage",
+      "open file needs --code: World opens files in the Code view",
+    );
+  const match = /^(.*):([1-9][0-9]{0,8})$/.exec(id);
+  const path = match ? match[1]! : id;
+  if (!isWorldOpenPath(path))
+    throw new CliError(
+      "usage",
+      "open file needs an absolute path, as PATH or PATH:LINE",
+    );
+  return { path, ...(match ? { line: Number(match[2]) } : {}) };
 }
 
 /**
@@ -134,7 +159,9 @@ export async function resolveOpen(
   const found =
     kind === "agent"
       ? agents(request, connections)
-      : rooms(request.id, connections);
+      : kind === "file"
+        ? files(request, connections)
+        : rooms(request.id, connections);
   return one(kind, id, actor, found);
 }
 
@@ -149,9 +176,10 @@ function one(
       "not_found",
       `No ${kind} "${id}" in World; herdr-world ls lists them`,
     );
-  // A pane, tab or room ID is the caller's own host's when it names one there.
+  // A pane, tab or room ID is the caller's own host's when it names one
+  // there; so is a path, which every host may have.
   const local =
-    found.length > 1 && /^(pane|tab|workspace):/.test(id)
+    found.length > 1 && (kind === "file" || /^(pane|tab|workspace):/.test(id))
       ? found.filter(
           (entry) => entry.connection.connection_id === actor.connection_id,
         )
@@ -161,7 +189,9 @@ function one(
     throw new CliError(
       "refused",
       [
-        `"${id}" names ${chosen.length} ${kind}s; name one by its ID${kind === "agent" ? " (pane:<ID>) or add --connection" : " (workspace:<ID>) or add --connection"}:`,
+        kind === "file"
+          ? `${chosen.length} hosts have a folder holding "${id}"; add --connection:`
+          : `"${id}" names ${chosen.length} ${kind}s; name one by its ID${kind === "agent" ? " (pane:<ID>) or add --connection" : " (workspace:<ID>) or add --connection"}:`,
         ...chosen.slice(0, MAX_LISTED).map((entry) => `  ${entry.where}`),
         ...(chosen.length > MAX_LISTED
           ? [`  … and ${chosen.length - MAX_LISTED} more`]
@@ -207,6 +237,76 @@ function rooms(id: string, connections: readonly Connection[]): Found[] {
         : [];
     }),
   );
+}
+
+/** An absolute folder without a trailing slash (web/src/world/code/codeProjects.ts). */
+function folderOf(value: unknown) {
+  if (!isWorldOpenPath(value)) return null;
+  return value.replace(/\/+$/, "") || "/";
+}
+const within = (path: string, folder: string) =>
+  folder === "/" || path === folder || path.startsWith(`${folder}/`);
+
+/**
+ * A file opens in the Code project whose folder holds it, on each host: a
+ * room's checkout (or working directory, else its first terminal's), or an
+ * agent's own folder, as the Code view lists projects. The deepest folder
+ * wins on a host; a host with none has no such file in World.
+ */
+function files(request: OpenRequest, connections: readonly Connection[]) {
+  const { path, line } = request.file!;
+  return connections.flatMap((connection): Found[] => {
+    const panes = connection.snapshot?.panes ?? [];
+    const paneFolder = (pane: Row) =>
+      folderOf(str(pane.foreground_cwd) || str(pane.cwd));
+    let best: { folder: string; workspace?: string; name: string } | null =
+      null;
+    const consider = (folder: string | null, name: string, room?: string) => {
+      if (!folder || !within(path, folder)) return;
+      if (
+        !best ||
+        folder.length > best.folder.length ||
+        (folder.length === best.folder.length && room && !best.workspace)
+      )
+        best = { folder, name, ...(room ? { workspace: room } : {}) };
+    };
+    for (const room of connection.snapshot?.workspaces ?? []) {
+      const workspaceId = str(room.workspace_id);
+      const worktree = room.worktree as Row | undefined;
+      const folder =
+        folderOf(str(worktree?.checkout_path) || str(room.cwd)) ??
+        panes
+          .filter((pane) => str(pane.workspace_id) === workspaceId)
+          .map(paneFolder)
+          .find((value) => value !== null) ??
+        null;
+      consider(folder, roomName(room), workspaceId || undefined);
+    }
+    for (const pane of panes)
+      if (str(pane.agent)) consider(paneFolder(pane), str(pane.name));
+    const chosen = best as {
+      folder: string;
+      workspace?: string;
+      name: string;
+    } | null;
+    if (!chosen) return [];
+    const label = `${basename(path)}${line ? `:${line}` : ""}`;
+    return [
+      {
+        connection,
+        where: `${connection.label} › ${chosen.name || chosen.folder} (${chosen.folder}, --connection ${connection.connection_id})`,
+        target: {
+          kind: "file",
+          connection_id: connection.connection_id,
+          generation: connection.generation,
+          ...(chosen.workspace ? { workspace_id: chosen.workspace } : {}),
+          path,
+          ...(line ? { line } : {}),
+          label,
+        },
+      },
+    ];
+  });
 }
 
 function agents(request: OpenRequest, connections: readonly Connection[]) {

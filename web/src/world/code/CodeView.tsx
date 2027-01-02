@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from "react";
+import { CODE_WIDE_MIN_WIDTH } from "./codeWidth";
 import {
   Blocks,
   Bot,
@@ -24,6 +25,7 @@ import {
   displayFolder,
   readCodeProjectKey,
 } from "./codeProjects";
+import { useCodeOpen } from "./useCodeOpen";
 import {
   type IdeClient,
   type IdeInstance,
@@ -32,7 +34,7 @@ import {
   type IdeRefusal,
   pageIdeClient,
 } from "./ideClient";
-import { useSearchedFileOpening, useShownCodeProject } from "./codeFront";
+import { useShownCodeProject } from "./codeFront";
 import {
   ReloadedNote,
   useKeptWorkbenches,
@@ -61,8 +63,6 @@ import "./CodeView.css";
 export { IdeIntegrationsSettings } from "./IdeIntegrationsSettings";
 
 const RAIL_KEY = "code.rail";
-/** Below this width the rail starts collapsed, leaving VS Code the room. */
-const RAIL_OPEN_MIN_WIDTH = 1100;
 
 const STATUS_LABELS: Record<WorldLeafObject["status"], string> = {
   working: "Working",
@@ -89,7 +89,7 @@ function readRailOpen() {
   } catch {
     // Storage off: fall back to the width.
   }
-  return window.innerWidth >= RAIL_OPEN_MIN_WIDTH;
+  return window.innerWidth >= CODE_WIDE_MIN_WIDTH;
 }
 
 function writeRailOpen(open: boolean) {
@@ -263,20 +263,9 @@ export default function CodeView({
     }
   };
 
-  // World's search: it searches the project shown here, and opens a file
-  // it found in that project's workbench at the line (#1943).
+  // World's search searches the project shown here, and opens a file it
+  // found through Open in Code's request (useCodeOpen, #1943).
   useShownCodeProject(project?.key ?? null);
-  const searchedFiles = useSearchedFileOpening({
-    projects,
-    project,
-    instance,
-    showingFrame,
-    blocked: Boolean(refusedOver || insecure),
-    opening: opening !== null,
-    canOpen: provider !== null,
-    choose,
-    open: (target) => void open(target),
-  });
 
   /**
    * Try again where nothing was opened (the secure-address screen): read
@@ -293,6 +282,20 @@ export default function CodeView({
   };
 
   /** Opens the IDE list over the view; the failure stays beneath it. */
+  const codeOpen = useCodeOpen({
+    ready: Boolean(ide.status),
+    projects,
+    project,
+    canOpen: Boolean(provider) && !insecure,
+    showingFrame,
+    instance,
+    opening: opening !== null,
+    failed: Boolean(refusedOver) || instance?.state === "failed",
+    client,
+    choose,
+    open: (target) => open(target),
+  });
+
   const chooseIde = () => {
     setServersOpen(false);
     setIdesOpen(true);
@@ -349,7 +352,10 @@ export default function CodeView({
             <select
               id={selectId}
               value={project?.key ?? ""}
-              onChange={(event) => choose(event.target.value)}
+              onChange={(event) => {
+                codeOpen.drop();
+                choose(event.target.value);
+              }}
             >
               {groupByHost(projects).map(([host, entries]) => (
                 <optgroup key={host} label={host}>
@@ -525,14 +531,18 @@ export default function CodeView({
         <section className="code-view-stage" aria-label="IDE">
           <WorkbenchFrames
             frames={keptFrames}
-            addresses={searchedFiles}
             front={showingFrame ? instance.id : null}
             title={(entry) =>
               `${providerLabel(entry)} — ${displayFolder(entry.folder)}`
             }
             theme={theme}
           />
-          {showingFrame && restartNote ? (
+          {codeOpen.note ? (
+            <p className="code-view-reloaded code-view-open-note" role="status">
+              <span>{codeOpen.note}</span>
+              <CloseButton onClick={codeOpen.closeNote} />
+            </p>
+          ) : showingFrame && restartNote ? (
             <p className="code-view-reloaded" role="status">
               <span>{RESTARTED}</span>
               <CloseButton onClick={() => setRestartSeen(restartNote)} />

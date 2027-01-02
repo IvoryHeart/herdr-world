@@ -63,6 +63,13 @@ export type AppProps = {
   inspectorContext?: WorkspaceInspectorContext | null;
   /** Slides the topbar away while the host's own window bar stands in. */
   topbarHidden?: boolean;
+  /** Leaves out the terminal tab strip, while a view needs the width. */
+  tabBarHidden?: boolean;
+  /**
+   * The navigator's fold while a view keeps its own (Code, #1942): shown
+   * as given, and toggling it tells the view instead of the shell.
+   */
+  navigatorFold?: { hidden: boolean; onChange(hidden: boolean): void } | null;
   /** Keeps a separate Zen choice for this surface, e.g. one World view. */
   zenScope?: string;
   /** Zen for a scope the user has not toggled yet. */
