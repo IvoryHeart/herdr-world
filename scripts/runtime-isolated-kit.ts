@@ -136,6 +136,7 @@ export function kitEnv(
     HERDR_CLIENT_SOCKET_PATH: p.render,
     HC_SESSION: kit.session,
     HERDR_WORLD_DATA_DIR: p.world,
+    ...(kit.port ? { HERDR_WORLD_URL: `http://127.0.0.1:${kit.port}` } : {}),
     HERDR_WORLD_INSTANCE_REGISTRY_DIR: join(kit.root, "registry"),
     // Owner git, source integrations and credential helpers must remain absent.
     GIT_CONFIG_GLOBAL: join(kit.root, "gitconfig"),

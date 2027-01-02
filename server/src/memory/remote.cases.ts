@@ -82,7 +82,14 @@ function existenceMessage(shell: HostShell, message: string): HostShell {
 // Each scenario starts from a fresh host folder, as the live host checks do
 // (`host-access/*-library-*.live.test.ts`), so one slow spawn route cannot
 // push the whole journey past the test limit.
-export const scenarios = ["read", "update", "create", "remove"] as const;
+export const scenarios = [
+  "read",
+  "updateConflict",
+  "updateLink",
+  "updateStageConflict",
+  "create",
+  "remove",
+] as const;
 export type Scenario = (typeof scenarios)[number];
 /** GNU/BSD's and uutils' messages for the same collision. */
 export const messages = ["File exists", "Already exists"] as const;

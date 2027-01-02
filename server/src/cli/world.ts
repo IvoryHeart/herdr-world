@@ -199,6 +199,10 @@ export function serviceEndpoint(context: CliContext) {
   if (!base || !token) {
     const setup = readServiceSetup(context.runtime);
     if (!base) {
+      if (!setup.configExists)
+        throw new Error(
+          `no World service settings at ${setup.configPath}; set HERDR_WORLD_URL to this instance's loopback URL, or restore its service settings; refusing to guess a default address`,
+        );
       cert ??= setup.env.HERDR_WORLD_TLS_CERT;
       base = new URL(probeUrl(readServiceAccess(setup))).origin;
     }

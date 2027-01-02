@@ -75,24 +75,39 @@ In a separate terminal start the dedicated TUI (replace `preview-example` with a
 unique synthetic session for this worktree):
 
 ```bash
-herdr --session preview-example
+env -u HERDR_SOCKET_PATH -u HERDR_CLIENT_SOCKET_PATH -u HERDR_PANE_ID \
+  herdr --session preview-example
 ```
 
 Then start World from the worktree; choose an unused port other than 8787/8788:
 
 ```bash
-PORT=8799 HERDR_WORLD_DATA_DIR="$PWD/.agents/preview-data" \
+env -u HERDR_SOCKET_PATH -u HERDR_CLIENT_SOCKET_PATH -u HERDR_PANE_ID \
+  PORT=8799 HERDR_WORLD_DATA_DIR="$PWD/.agents/preview-data" \
   bun server/src/index.ts --host 127.0.0.1 --session preview-example \
   --public-dir ./server/public
 ```
 
-Open the printed login URL in a separate browser profile. Keep only the synthetic
-connection; do not copy installed connection/settings files into this data folder.
+Herdr panes inherit control/render socket paths and a pane ID for their current
+session. Clear those variables on both commands, even with `--session`. World
+refuses startup if `--session` or `HERDR_SESSION` disagrees with an inherited
+socket, with a message naming the conflicting variables. Explicit `--socket-path`
+and `--client-socket-path` flags still take precedence; omit them for this recipe.
+
+Open the printed login URL in a separate browser profile. Before creating or
+selecting agents, open **Manage connections** and check that its only connection
+uses `preview-example`'s control/render sockets (under
+`herdr/sessions/preview-example/` in Herdr's config folder). If any other session
+or runtime appears, stop this preview and correct its isolation before continuing.
+Do not copy installed connection/settings files into this data folder.
 Create demo workspaces and terminals in that TUI, then check Town and its Inspector.
 Rebuild the frontend and reload after edits. Stop your preview before replacing
 it; leave other worktrees' listeners and data alone. For CLI checks, point
 `HERDR_WORLD_URL` at this listener and use the same `HERDR_WORLD_DATA_DIR` so the
-CLI locates its token. Preview data and built assets stay untracked.
+CLI locates its token. The data folder alone does not select a listener. If the
+CLI cannot find its service settings and no `HERDR_WORLD_URL` is set, it refuses
+before sending a request rather than trying the default port. Preview data and
+built assets stay untracked.
 
 Previews share Shipyard's private per-user instance registry by default, even
 with different data folders. Set `HERDR_WORLD_INSTANCE_REGISTRY_DIR` in a

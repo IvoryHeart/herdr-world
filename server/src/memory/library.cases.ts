@@ -137,7 +137,7 @@ export async function prepareLibraryCases(
       });
   };
 
-  const update = async () => {
+  const updateConflict = async () => {
     const read = (await service.call("read", at("CLAUDE.md"))) as MemoryRead;
     // A file changed while it is read is a conflict, never half a read.
     hook = () =>
@@ -154,6 +154,9 @@ export async function prepareLibraryCases(
         content: "Lost update\n",
       }),
     ).rejects.toMatchObject({ code: "conflict" });
+  };
+
+  const updateLink = async () => {
     const fresh = (await service.call("read", at("CLAUDE.md"))) as MemoryRead;
     const updated = (await service.call("update", {
       ...at("CLAUDE.md"),
@@ -169,7 +172,13 @@ export async function prepareLibraryCases(
     expect(await host.text(path.join(host.root, "outside.md"))).toBe(
       "Private\n",
     );
+  };
 
+  const updateStageConflict = async () => {
+    await host.write(
+      path.join(project, "AGENTS.md"),
+      "Edited through the link\n",
+    );
     // A same-size edit while the private copy is prepared must not be lost,
     // including on hosts whose stat timestamps have only whole seconds.
     const beforeStage = (await service.call(
@@ -264,7 +273,20 @@ export async function prepareLibraryCases(
       "Edited through the link\n",
     );
   };
-  return { read, update, create, remove };
+  const update = async () => {
+    await updateConflict();
+    await updateLink();
+    await updateStageConflict();
+  };
+  return {
+    read,
+    update,
+    updateConflict,
+    updateLink,
+    updateStageConflict,
+    create,
+    remove,
+  };
 }
 
 /** All scenarios, in the same order, for the in-process file-port checks. */
