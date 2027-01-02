@@ -102,6 +102,12 @@ export type WorldRuntimeWatchAdmission = {
 };
 
 export type WorldRuntimeConnection = {
+  deskColumns?: Readonly<
+    Record<
+      string,
+      import("../../../shared/deskPublication").PublishedDeskColumn
+    >
+  >;
   token?: string | null;
   connectionId: string;
   label: string;

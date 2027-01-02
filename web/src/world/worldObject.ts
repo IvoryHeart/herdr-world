@@ -1,4 +1,5 @@
 export { worldObjectWithWatches } from "./worldWatches";
+import { deskColumnIndex } from "./deskPublished";
 import { compareWorldOrder } from "../../../shared/hostGrouping";
 import { roomInputCache } from "./worldRoomCache";
 import { boundedLabel } from "./worldText";
@@ -187,6 +188,12 @@ export type WorldObjectNode =
 
 export type WorldObject = {
   version: 1;
+  deskColumns?: Readonly<
+    Record<
+      string,
+      import("../../../shared/deskPublication").PublishedDeskColumn
+    >
+  >;
   hosts: WorldHostObject[];
   spaces: WorldSpaceObject[];
   leaves: WorldLeafObject[];
@@ -473,6 +480,7 @@ export async function prepareWorldObject(
   }
   const world: WorldObject = {
     version: 1,
+    deskColumns: deskColumnIndex(connections),
     hosts,
     spaces,
     leaves,
@@ -759,6 +767,7 @@ export function readWorldObject(
   );
   const world: WorldObject = {
     version: 1,
+    deskColumns: deskColumnIndex(connections),
     hosts,
     spaces,
     leaves,
@@ -791,6 +800,7 @@ export function worldObjectForConnection(
     : [];
   return {
     version: 1,
+    deskColumns: world.deskColumns,
     hosts,
     spaces,
     leaves,

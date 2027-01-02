@@ -490,6 +490,7 @@ describe("World commands", () => {
 /** Desk and agent-pane moves (world-one-object 9.1) on one Herdr host. */
 function placements(
   send: (command: WorldCommandInput) => Promise<void | PlacementSent>,
+  runtime: "herdr" | "herdr-core" = "herdr",
 ) {
   let epoch = 0;
   let publishes = 0;
@@ -501,7 +502,7 @@ function placements(
   ]);
   const commands = new WorldCommands({
     now: () => 1_000,
-    runtime: (id) => (id === "alpha" ? "herdr" : null),
+    runtime: (id) => (id === "alpha" ? runtime : null),
     rooms: () => [],
     placed: (entity) =>
       places.get(
@@ -807,5 +808,21 @@ describe("World orders", () => {
       detail:
         "The host's rooms changed since you looked; look again and retry.",
     });
+  });
+});
+
+test("core desk placement is observed from its runtime document, never a World-store commit", async () => {
+  const h = placements(
+    async () => ({
+      result: { status: "moved", tab_id: "new" },
+      observe: "new",
+    }),
+    "herdr-core",
+  );
+  expect(await h.commands.submit(h.desk())).toMatchObject({ state: "sent" });
+  expect(h.read([{ tab_id: "new", workspace_id: "w2" }], [])).toBeTrue();
+  expect(h.commands.published()[0]).toMatchObject({
+    state: "observed",
+    observed: "w2",
   });
 });

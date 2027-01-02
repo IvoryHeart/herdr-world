@@ -1,3 +1,5 @@
+import type { PublishedDeskColumn } from "../../../../shared/deskPublication";
+import { publishDeskColumns } from "../../../../shared/deskPublication";
 import { withNames } from "../../../../shared/worldNames";
 import { withStatuses } from "../../../../shared/agentStatus";
 import { hostAuthority, withFacts } from "../../../../shared/worldFacts";
@@ -94,11 +96,45 @@ export function publishedConnection<
   const host = connection as unknown as Lifecycle;
   const wire = "snapshot_generation" in host;
   const rows = snapshot as unknown as Rows | null;
+  const facts = rows ? withFacts(withStatuses(withNames(rows))) : null;
+  const id = String(host.connection_id ?? host.connectionId ?? "fixture");
+  const generation = Number(host.generation ?? 0);
+  const columns = Array.isArray(host.desk_columns)
+    ? (host.desk_columns as PublishedDeskColumn[])
+    : facts
+      ? publishDeskColumns(
+          [
+            {
+              connection_id: id,
+              label: String(host.label ?? id),
+              is_default: host.is_default === true || host.isDefault === true,
+              generation,
+              snapshot_generation: Number(
+                host.snapshot_generation ??
+                  host.snapshotGeneration ??
+                  generation,
+              ),
+              state: String(host.state ?? "ready"),
+              stale: host.stale === true,
+              snapshot: facts,
+            },
+          ],
+          [],
+          undefined,
+          undefined,
+          0,
+        )
+      : [];
+  const deskColumns = Object.fromEntries(
+    columns.map((row) => [row.pane_id, row]),
+  );
+
   return {
     ...connection,
     // The service derives authority from the host's lifecycle on every
     // publication, so a fixture that changes a host's state changes it too.
     authority: authorityOf(host),
+    ...(wire ? { desk_columns: columns } : { deskColumns }),
     ...(rows
       ? {
           snapshot: {
@@ -106,7 +142,7 @@ export function publishedConnection<
             ...(rows.workspaces && !("coverage" in rows && rows.coverage)
               ? { coverage: coverageOf(rows, wire) }
               : {}),
-            ...withFacts(withStatuses(withNames(rows))),
+            ...facts,
           },
         }
       : {}),

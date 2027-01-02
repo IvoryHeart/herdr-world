@@ -134,6 +134,11 @@ export type WorldWatchAdmission = {
 };
 
 export type WorldConnectionSnapshot = {
+  desk_columns?: import("../../../shared/deskPublication").PublishedDeskColumn[];
+  pane_actions?: Record<
+    string,
+    import("../../../shared/elements/actions").ElementAction[]
+  >;
   connection_id: string;
   label: string;
   source: string;
@@ -165,6 +170,8 @@ export type WorldConnectionSnapshot = {
  * in the store and are not published.
  */
 export type WorldAgentEntry = {
+  actions?: import("../../../shared/elements/actions").ElementAction[];
+  desk?: import("../../../shared/deskPublication").PublishedDeskColumn;
   harness_folder?: string | null;
   agent_id: string;
   state: "live" | "away" | "unresolved" | "ended";
@@ -207,6 +214,10 @@ export type WorldAgentEntry = {
 };
 
 export type WorldSnapshotResult = {
+  board?: Pick<
+    import("./board-types").BoardDocument,
+    "revision" | "layout" | "notes" | "strings" | "shapes" | "elements"
+  >;
   revision: number;
   observed_at: number;
   connections: WorldConnectionSnapshot[];
@@ -277,4 +288,21 @@ export type WorldPublication = {
     agents: WorldAgentEntry[];
     connections: WorldConnectionSnapshot[];
   };
+};
+
+/**
+ * An admitted read: it began at the host's current epoch, on the current
+ * generation, after every read already applied. Commands settle only here.
+ */
+export type AdmittedRead = {
+  connectionId: string;
+  generation: number;
+  /** The host epoch the read began in (its invalidation version). */
+  epoch: number;
+  rooms: readonly Record<string, unknown>[];
+  /** The read's tab rows, as the runtime listed them. */
+  tabs: readonly Record<string, unknown>[];
+  /** The read's pane rows (a herdr-core tab's pin is on its terminals). */
+  panes: readonly Record<string, unknown>[];
+  snapshot?: WorldSnapshot;
 };

@@ -17,6 +17,8 @@ type LsRoom = {
   }[];
 };
 export type LsResult = {
+  unchanged?: boolean;
+  revision?: number;
   grouping?: string;
   /** Town buildings under the setting; hosts are machines either way. */
   buildings?: number;
@@ -43,7 +45,15 @@ export type LsResult = {
  * rooms, each room's desks and their agents by World's one name, then any
  * host World holds no runtime on.
  */
-export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
+export function lsHuman({
+  grouping,
+  buildings,
+  groups,
+  hosts,
+  unchanged,
+  revision,
+}: LsResult) {
+  if (unchanged) return `Unchanged at revision ${revision}`;
   const runtimeLines = (runtime: LsRuntime) => [
     `  ${runtime.kind} ${runtime.version ?? "(version unknown)"} — ${runtime.state}`,
     ...(runtime.workspaces ?? []).flatMap((room) => [

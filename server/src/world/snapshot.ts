@@ -1,7 +1,10 @@
+import { publishedViewFacts } from "./snapshot-view-facts";
+import { RevisionWaiters } from "./revision-wait";
 import { withFolderLabels } from "./harness-folders";
 import { groupHostSnapshots } from "./host-snapshots";
 import { HostInvalidations } from "./snapshot-invalidation";
 import type {
+  AdmittedRead,
   CachedSnapshot,
   HostReader,
   RawHostSnapshot,
@@ -14,6 +17,7 @@ import type {
   WorldPublication,
 } from "./snapshot-types";
 export type {
+  AdmittedRead,
   WorldSnapshotPriority,
   WorldWorkspaceCoverage,
   WorldSnapshotCoverage,
@@ -24,7 +28,7 @@ export type {
   WorldHostSnapshot,
 } from "./snapshot-types";
 import { parseSnapshotParameters } from "./snapshot-parameters";
-import { hostAuthority, withFacts } from "../../../shared/worldFacts";
+import { withFacts } from "../../../shared/worldFacts";
 import type { WorldFinished } from "../../../shared/worldFinished";
 import { withFinishedStatuses } from "../../../shared/worldFinished";
 import { WorldObservation, parseObservationBase } from "./observation-v1";
@@ -79,23 +83,6 @@ type Registry<Runtime> = {
   readyRuntimeLease(connectionId: ConnectionId): RuntimeLease<Runtime> | null;
 };
 
-/**
- * An admitted read: it began at the host's current epoch, on the current
- * generation, after every read already applied. Commands settle only here.
- */
-export type AdmittedRead = {
-  connectionId: string;
-  generation: number;
-  /** The host epoch the read began in (its invalidation version). */
-  epoch: number;
-  rooms: readonly Record<string, unknown>[];
-  /** The read's tab rows, as the runtime listed them. */
-  tabs: readonly Record<string, unknown>[];
-  /** The read's pane rows (a herdr-core tab's pin is on its terminals). */
-  panes: readonly Record<string, unknown>[];
-  snapshot?: WorldSnapshot;
-};
-
 type HostOutcome = { raw: RawHostSnapshot } | { error: string };
 type HostWork<Runtime> = {
   status: WorldRuntimeStatus;
@@ -115,6 +102,7 @@ type HostWork<Runtime> = {
 export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
   readonly observation: WorldObservation;
   private revision = 0;
+  private readonly waiters: RevisionWaiters;
   private readonly cache = new Map<string, CachedSnapshot>();
   private readonly projections = new WeakMap<
     RawHostSnapshot,
@@ -164,6 +152,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     private readonly taskTurn: timing.TaskTurn = timing.systemTaskTurn,
   ) {
     this.observation = new WorldObservation(incarnation);
+    this.waiters = new RevisionWaiters(() => this.revision, scheduler);
   }
 
   /** How each host is read (default: its four lists, nothing more). */
@@ -184,6 +173,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
   /** A published value beside topology changed: advance the revision. */
   publish(): number {
     this.revision += 1;
+    this.waiters.changed();
     return this.revision;
   }
 
@@ -245,7 +235,12 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       const cached = this.cache.get(connectionId);
       if (cached) cached.dirty = true;
     }
+    this.waiters.changed();
     return this.revision;
+  }
+
+  waitForRevision(after: number, ms: number, signal?: AbortSignal) {
+    return this.waiters.wait(after, ms, signal);
   }
 
   async snapshot(params?: unknown): Promise<WorldSnapshotResult> {
@@ -351,12 +346,9 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       if (hostWork) hostWork.late = true;
       return this.fallback(status, "observation deadline exceeded");
     });
-    // One coherent publication: the revision is taken first, World's own
-    // values are read after it, and every host is then brought up to the
-    // newest admitted read, all with no await in between. Each value is
-    // therefore at least as new as the revision it is published under, so a
-    // value a browser already adopted is never published again as older data
-    // under a newer revision.
+    // Read own values after taking the revision, then join the newest host
+    // observations without another await. Every value is at least that new;
+    // a newer response must never regress a value a browser already adopted.
     let revision = this.revision;
     let published: WorldPublished = {};
     for (let attempt = 0; this.publication; attempt++) {
@@ -366,7 +358,8 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     }
     const newest = this.newest(gathered, priorities);
     const attributed = this.publication?.attribute?.(newest);
-    const derived = this.publication?.derive?.(published, newest);
+    const { desk_columns: columns, ...derived } =
+      this.publication?.derive?.(published, newest) ?? {};
     const inventory = derived?.harnesses ?? published.harnesses;
     // A finished, unreviewed agent is `done` (shared/worldFinished.ts).
     const connections = withFinishedStatuses(
@@ -380,14 +373,9 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     return {
       ...published,
       ...derived,
-      ...(attributed ? { agents: attributed.agents } : {}),
+      ...publishedViewFacts(connections, attributed?.agents, columns),
       revision,
       observed_at: this.now(),
-      // What World may do on each host (shared/worldFacts.ts).
-      connections: connections.map((connection) => ({
-        ...connection,
-        authority: hostAuthority(connection),
-      })),
       ...(this.registry.hosts
         ? { hosts: groupHostSnapshots(this.registry.hosts(), connections) }
         : {}),

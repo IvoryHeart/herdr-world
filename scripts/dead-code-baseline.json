@@ -511,7 +511,6 @@
       "web/src/world/DeskView.tsx#focusIndexOf",
       "web/src/world/DeskView.tsx#matchesQuery",
       "web/src/world/DeskView.tsx#otherHostSummaries",
-      "web/src/world/DeskView.tsx#partitionDesk",
       "web/src/world/FocusControls.tsx#FocusDialog",
       "web/src/world/FocusControls.tsx#useFocusEnd",
       "web/src/world/NeedsYouItem.tsx#NeedsYouText",

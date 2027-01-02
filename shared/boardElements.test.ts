@@ -14,8 +14,11 @@ test("registry includes the existing Board kinds and four data additions", () =>
     "log",
     "document",
     "link",
+    "agent",
+    "drawing",
+    "zone",
   ]);
-  expect(new Set(BOARD_ELEMENT_TYPES.map((entry) => entry.kind)).size).toBe(11);
+  expect(new Set(BOARD_ELEMENT_TYPES.map((entry) => entry.kind)).size).toBe(14);
 });
 
 const file = {

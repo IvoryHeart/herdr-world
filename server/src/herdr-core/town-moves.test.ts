@@ -1,3 +1,6 @@
+import { corePlacementFixture } from "./testing/core-placement";
+import { join } from "node:path";
+import { BoardStore } from "../world/board-store";
 import { moveCore } from "./town-move";
 import { createRpcDispatcher } from "../service/rpc-dispatch";
 import type { RpcServices } from "../rpc/context";
@@ -101,6 +104,8 @@ test("Town moves core agents and desks through the shared layout", async () => {
     office.deskRoster.find(({ desk }) =>
       desk.paneDevices.some((device) => device.paneRef.nativeId === address),
     )!.desk;
+  const board = new BoardStore(join(core.root, "board.json"));
+  const { commands, history } = await corePlacementFixture(core, board);
   const requests: string[] = [];
   bridge.connection = ((id: string) => {
     requests.push(id);
@@ -112,6 +117,7 @@ test("Town moves core agents and desks through the shared layout", async () => {
     const dispatch = createRpcDispatcher(
       {
         clients: new Set([socket]),
+        worldCommands: commands,
         connectionManager: new ConnectionManager<LegacyConnectionRuntime>(
           "tui",
         ),
@@ -138,9 +144,10 @@ test("Town moves core agents and desks through the shared layout", async () => {
     await requestDeskMove(
       desk("t3"),
       office.rooms.find((r) => r.key === desk("t1").roomKey)!,
-      false,
+      true,
     ),
   ];
+  expect(history).toContain("accepted");
   for (const outcome of outcomes)
     expect(outcome).toMatchObject({ status: "moved" });
   expect(requests).toEqual([]);
@@ -235,4 +242,46 @@ test("a desk moved into a folder room joins that room's desk", async () => {
   expect(moved.workspace_id).toBe(resident.workspace_id);
   expect(moved.tab_id).not.toBe(resident.tab_id);
   expect(core.fake.terminal(second)!.keep).toBe(true);
+});
+
+test("a plain-terminal last desk requires confirmation and retains source compare-and-set", async () => {
+  const core = await coreWorld();
+  worlds.push(core);
+  const first = core.fake.create({ argv: ["sh"], cwd: "/srv/example/garden" });
+  const second = core.fake.create({
+    argv: ["sh"],
+    cwd: "/srv/example/recipes",
+  });
+  await core.connect();
+  await core.synchronize();
+  const before = await core.rows();
+  const source = before.panes.find((p) => p.pane_id === first)!;
+  const target = before.panes.find((p) => p.pane_id === second)!;
+  const request = {
+    kind: "desk" as const,
+    tab_id: String(source.tab_id),
+    workspace_id: String(target.workspace_id),
+    expected_source_workspace_id: String(source.workspace_id),
+    allow_close_room: false,
+  };
+  const writes = () =>
+    core.fake.calls.filter((c) => c.method === "doc.set").length;
+  const count = writes();
+  expect(await moveCore(core.lease(), request)).toMatchObject({
+    status: "refused",
+    reason: "room_would_close",
+  });
+  expect(writes()).toBe(count);
+  expect(
+    await moveCore(core.lease(), {
+      ...request,
+      expected_source_workspace_id: "changed",
+    }),
+  ).toMatchObject({ status: "refused" });
+  expect(writes()).toBe(count);
+  expect(
+    await moveCore(core.lease(), { ...request, allow_close_room: true }),
+  ).toMatchObject({ status: "moved" });
+  expect(writes()).toBe(count + 1);
+  expect(core.fake.terminal(first)).not.toBeNull();
 });

@@ -25,6 +25,11 @@ const outputs = {
   ls: Type.Union([
     Type.Array(object()),
     object({ hosts: Type.Array(object()), connections: Type.Array(object()) }),
+    object({
+      unchanged: Type.Literal(true),
+      revision: Type.Integer(),
+      contract_version: Type.Integer(),
+    }),
   ]),
   history: Type.Array(object()),
   "ask ls": Type.Array(object()),
@@ -61,6 +66,9 @@ export const cliVerbs = [
   cli("board element put", { element: object() }),
   cli("board element delete", { id: text, rev: Type.Integer({ minimum: 1 }) }),
   cli("board element read", { id: text }, "read"),
+  cli("board show", {}, "read"),
+  cli("agent move", { ...target, destination: text }),
+  cli("pane move", { ...target, destination: text }),
   cli("whoami", {}, "read"),
   cli("ls", {}, "read"),
   cli("harnesses", { connection: Type.Optional(text) }, "read"),

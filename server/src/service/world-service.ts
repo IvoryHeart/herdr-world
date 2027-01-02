@@ -492,6 +492,7 @@ async function compose(
     features: () => features,
   });
   const publication = composeWorldPublication({
+    scheduler,
     agents: agentRecords,
     ...watch.now.published,
     usage: () => worldUsage,
@@ -952,6 +953,7 @@ async function compose(
     // Refuse requests (503), reconnects, pushes, Ranger starts and new answer waits.
     stopping = true;
     watch.now?.stop();
+    publication.stop();
     worldSources.close();
     shipyard.stop();
     askPeers.stop();

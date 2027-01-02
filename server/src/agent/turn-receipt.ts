@@ -97,13 +97,8 @@ function sessionKey(file: SessionFile) {
 
 export const FULL_REPORT_CHARS = 32_000;
 
-export function latestTurnReceipt(
-  file: SessionFile,
-  trajectory: AtifTrajectory,
-  reportChars = MAX_REPORT_CHARS,
-): TurnReceipt | null {
+function turnRange(trajectory: AtifTrajectory) {
   const steps = trajectory.steps;
-  if (!steps.length) return null;
   let start = -1;
   for (let index = steps.length - 1; index >= 0; index -= 1) {
     const step = steps[index];
@@ -114,6 +109,28 @@ export function latestTurnReceipt(
   }
   const askStep = start >= 0 ? steps[start] : undefined;
   const turn = steps.slice(start + 1);
+  return { askStep, turn, stop: turn.findLast(isProgress) };
+}
+
+/** Public routing metadata, without constructing requests, reports or file lists. */
+export function latestTurnTiming(trajectory: AtifTrajectory) {
+  if (!trajectory.steps.length) return null;
+  const { askStep, turn, stop } = turnRange(trajectory);
+  const started = time(askStep) ?? time(turn[0]);
+  const ended = time(stop);
+  return {
+    started_at: started === null ? null : new Date(started).toISOString(),
+    ended_at: ended === null ? null : new Date(ended).toISOString(),
+  };
+}
+
+export function latestTurnReceipt(
+  file: SessionFile,
+  trajectory: AtifTrajectory,
+  reportChars = MAX_REPORT_CHARS,
+): TurnReceipt | null {
+  if (!trajectory.steps.length) return null;
+  const { askStep, turn, stop } = turnRange(trajectory);
   let report: AtifStep | undefined;
   const files = new Set<string>();
   let toolCalls = 0;
@@ -135,7 +152,6 @@ export function latestTurnReceipt(
   // The stop is the agent's last real progress. System records (hooks,
   // resumes) and accounting placeholders such as a trailing usage record are
   // bookkeeping: they neither extend the work nor create a new stop.
-  const stop = turn.findLast(isProgress);
   const ended = time(stop);
   const listed = [...files];
   const fullReport = report

@@ -3,7 +3,7 @@
  * (world-one-object 9.1): a `placement` World command on the exact
  * connection and runtime generation that owns it, which the service runs
  * (server/src/service/world-moves.ts) and every view follows in World's
- * publication. herdr-core moves stay its runtime's own (`world.core.move`).
+ * publication. The core compatibility endpoint submits the same placement.
  */
 
 import { bridge } from "../../api";
@@ -211,6 +211,10 @@ export async function requestDeskMove(
       kind: "desk",
       tab_id: desk.tabRef.nativeId,
       workspace_id: room.workspaceRef.nativeId,
+      allow_close_room: allowCloseRoom,
+      ...(from
+        ? { expected_source_workspace_id: from.workspaceRef.nativeId }
+        : {}),
     });
   return requestPlacement(
     {
