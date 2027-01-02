@@ -22,6 +22,49 @@ move the managed service: `herdr-world auth`, `url` and `service install` then
 use the login token in that folder. The lock is `instance.lock` in the data
 directory; a lock left by a World that is no longer running is taken over.
 
+### Public site analytics (owner steps)
+
+The GitHub Pages site at herdr.world can use GoatCounter for aggregate page,
+referring-host and install-copy/release/download click counts. It is open source
+and needs no analytics server to operate. World itself loads no analytics.
+
+1. Create a hosted [GoatCounter account](https://www.goatcounter.com/) for the
+   open-source project, choosing a site code. In **Settings → Data collection**,
+   disable **Sessions**, individual pageview/hit storage and all optional
+   browser, system, location, language and screen-size collection. Keep page,
+   event and referrer counts only. Do this before enabling deployment.
+2. In the GitHub repository, open **Settings → Secrets and variables → Actions
+   → Variables**, and add `SITE_ANALYTICS_CODE` containing only that site code
+   (the part before `.goatcounter.com`, lowercase letters, digits and hyphens).
+   This is a public identifier, not an API token. No secret is required.
+3. Open **Actions → Deploy Pages → Run workflow**, choosing `main`. Variable
+   changes do not automatically deploy. To disable counting, remove the variable
+   and run that workflow again.
+
+Sign in at `https://<site-code>.goatcounter.com` to view the dashboard. Select a
+date range to see page totals and referrers; select a page to see its referring
+hosts. Events appear alongside pages: `install-copy-homebrew`,
+`install-copy-npm`, `install-copy-standalone`, `release` and `download`. Event
+referrers are the public page where the click happened. The `release` event
+includes links labelled Download that open GitHub's release page; `download`
+means a direct release-asset link. These are click counts, not completed installs
+or downloads, and reloads count again. DNT, blockers and offline browsers reduce
+the totals; no unique visitors are measured.
+
+For a local build, run `SITE_ANALYTICS_CODE=<site-code> bun run build:site`.
+Omit the variable to build without any counting script or endpoint. All built
+HTML pages get a privacy line reflecting that configuration. The small local
+script sends fixed page/event names and referring hostnames only, discarding
+URL queries, fragments and referrer paths. It disables sessions on every
+request, honours Do Not Track, accesses no browser storage, and omits credentials
+so counting cannot send or accept cookies. Network failures do not delay links
+or copying. No third-party script runs on the page. See GoatCounter's
+[counting endpoint](https://www.goatcounter.com/help/pixel),
+[sessions](https://www.goatcounter.com/help/sessions) and
+[privacy policy](https://www.goatcounter.com/help/privacy) for its aggregate
+storage and handling of network metadata; raw IP addresses and User-Agent
+headers are not stored. The account settings above also disable derived metrics.
+
 ### Durable questions, results and backups
 
 `world.sqlite` in that instance's data directory holds agent questions, answers,

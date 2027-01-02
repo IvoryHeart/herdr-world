@@ -8,6 +8,7 @@ type Step = {
   run?: string;
   uses?: string;
   if?: string;
+  env?: Record<string, string>;
   with?: { key?: string; path?: string; "restore-keys"?: string };
 };
 const workflow = Bun.YAML.parse(
@@ -27,6 +28,15 @@ const gateIndex = steps.findIndex(
 );
 const gate = steps[gateIndex]?.run ?? "";
 const roots: string[] = [];
+
+test("Pages passes the optional repository analytics code only to the site build", () => {
+  const configured = steps.filter((step) => step.env?.SITE_ANALYTICS_CODE);
+  expect(configured).toHaveLength(1);
+  expect(configured[0]?.run).toBe("bun run build:site");
+  expect(configured[0]?.env?.SITE_ANALYTICS_CODE).toBe(
+    "${{ vars.SITE_ANALYTICS_CODE }}",
+  );
+});
 
 test("Pages reuses media only when all render inputs match, and always builds the current site", () => {
   const cache = steps.find(
@@ -74,7 +84,7 @@ test("Pages installs the shared reviewed Chrome before browser tests and film re
     steps.findIndex((step) => step.run === "bun install --frozen-lockfile"),
   );
   for (const command of [
-    "bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-workflow.test.ts scripts/pages-film.quick.browser.test.ts",
+    "bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-analytics.test.ts scripts/pages-workflow.test.ts scripts/pages-film.quick.browser.test.ts",
     "bun run film:render",
   ]) {
     expect(steps.findIndex((step) => step.run === command)).toBeGreaterThan(
@@ -100,7 +110,7 @@ test("Pages installs locked dependencies before testing, building and rendering 
   expect(installIndex).toBeGreaterThan(setupIndex);
   for (const command of [
     "bun run security:check",
-    "bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-workflow.test.ts scripts/pages-film.quick.browser.test.ts",
+    "bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-analytics.test.ts scripts/pages-workflow.test.ts scripts/pages-film.quick.browser.test.ts",
     "bun run build:site",
     "bun run film:render",
   ]) {
@@ -141,6 +151,7 @@ test("Pages deploys on main pushes or manual dispatch and checks installer avail
       "scripts/test-chrome.ts",
       "tools/chrome/test-chrome.json",
       "scripts/pages-content.ts",
+      "scripts/pages-analytics.ts",
       "scripts/openspec-notes.ts",
       "scripts/pages-*.test.ts",
       ".github/workflows/pages.yml",
