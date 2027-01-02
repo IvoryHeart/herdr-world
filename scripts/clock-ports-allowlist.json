@@ -548,13 +548,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/workspace/search.ts": {
-      "counts": {
-        "Date.now": 3,
-        "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "server/src/workspace/status.ts": {
       "counts": {
         "Date.now": 2,

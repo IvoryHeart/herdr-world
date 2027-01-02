@@ -29,7 +29,7 @@ import {
   Upload,
 } from "lucide-react";
 import { FilesystemBrowser } from "./FilesystemBrowser";
-import { createFileSearchMatcher } from "../fileSearch";
+import { createFileSearchMatcher, matchCount } from "../fileSearch";
 import { connectionHttpPath } from "../connectionHttp";
 import { connectionStorageKey } from "../connectionStorage";
 import { downloadFileFromUrl } from "../downloadFile";
@@ -2307,7 +2307,7 @@ function FileExplorerContent({
                     ) : searchState.response?.results.length ? (
                       <>
                         <div className="file-row file-row-muted" role="status">
-                          {searchState.response.results.length} matches
+                          {matchCount(searchState.response.results.length)}
                         </div>
                         {searchState.response.results.map((result, index) => (
                           <button

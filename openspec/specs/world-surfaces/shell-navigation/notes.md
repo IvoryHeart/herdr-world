@@ -25,7 +25,7 @@
 - `web/src/world/visualRouteActions.ts`
 - `web/src/world/worldSearch.ts`
 - One search: `web/src/world/worldFinder.ts`, `web/src/world/WorldViewToolbar.tsx`, `web/src/world/viewSearchShortcut.ts`, `web/src/commandBoxKey.ts`, `web/src/world/town/useTownSearch.ts`, `web/src/world/board/useBoardSearch.ts`
-- Find any agent: `web/src/world/worldCommandBox.tsx`, `web/src/components/CommandCombobox.tsx`, `web/src/components/CommandActionItem.tsx`, `shared/harnessLabels.ts`
+- Find any agent: `web/src/world/worldCommandBox.tsx`, `web/src/components/CommandCombobox.tsx`, `web/src/components/CommandActionItem.tsx`, `web/src/components/commandNumberShortcuts.ts`, `shared/harnessLabels.ts`; Files and In files (#1943): `web/src/components/commandCodeSearch.tsx` (the box's rows, typing pause on `web/src/clock.ts`, stale answers dropped, **No matches**), `web/src/world/worldCodeSearch.ts` (which projects, the service's `file.search` on each project's connection and generation, limits and notes; loaded as the box opens by `web/src/world/lazyCodeSearch.ts`), `server/src/workspace/search.ts` (`file.search`; a folder outside git is searched plainly), `codeSearch` in `web/src/world/WorldFoundationApp.tsx` and `web/src/App.tsx`, `readCodeProjectKey` in `web/src/world/code/codeProjects.ts`, `web/src/world/code/codeFront.ts` (the project Code displays; a result opened in its workbench, used by `web/src/world/code/CodeView.tsx` and `web/src/world/code/keptWorkbenches.tsx`)
 - herdr-core terminal in Spaces and its strip (#1390): `web/src/world/SpacesCoreTerminal.tsx`, `web/src/world/SpacesCoreStrip.tsx`, `web/src/world/spacesCore.ts`, `web/src/world/useSpacesCore.ts`, `web/src/world/spacesCoreTerminal.css`, `spacesSurface.tabs` in `web/src/appShellLayout.tsx`, `selectTab` in `web/src/appShellState.ts` (prop type in `web/src/appProps.ts`), `selectOnly` in `web/src/components/WorkspaceTree.tsx`
 - `herdr-world open` (#1383): `shared/worldOpen.ts` (kinds, link), `shared/placeSettings.ts` (the Settings page of each place), `server/src/features/open/` (resolve, CLI, delivery), last sighting in `server/src/features/presence/register.ts`, `web/src/world/worldOpen.ts` through `openFound` in `WorldFoundationApp.tsx`, links via `listenForTaskNotificationActivation` in `web/src/taskNotifications.ts`, `entryId` in `web/src/world/town/TownLibraryHall.tsx`
 - `web/src/layerStack.ts`
@@ -42,7 +42,7 @@
 - `web/src/world/visualRouteActions.test.ts`
 - `web/src/world/worldSearch.test.ts`
 - One search: `web/src/world/worldFinder.test.ts`, `web/src/world/viewSearchShortcut.dom.test.ts`, `web/src/world/worldSearchMatches.test.ts`, `web/src/world/HostsFilter.browser.tsx` (delayed workspace arrivals publish through World for pending/timeout Inspector admission), `web/src/world/WorldTerminalHandoff.browser.tsx`
-- Find: `web/src/world/spacesCore.test.ts`, `web/src/world/useSpacesCore.dom.test.ts`, `web/src/world/WorldNavigatorWorktree.browser.tsx` (core host rows), `web/src/world/worldCommandBox.test.tsx`, `web/src/commandBoxKey.dom.test.ts`, `web/src/foundTerminalReveal.dom.test.ts`; open: `server/src/features/open/open.test.ts`, `web/src/world/worldOpen.test.ts`
+- Find: `web/src/world/spacesCore.test.ts`, `web/src/world/useSpacesCore.dom.test.ts`, `web/src/world/WorldNavigatorWorktree.browser.tsx` (core host rows), `web/src/world/worldCommandBox.test.tsx`, `web/src/commandBoxKey.dom.test.ts` (also Files and In files: after the agents, selection kept, opened at the line, a stale search dropped, **No matches**), `web/src/world/worldCodeSearch.test.ts` (no matches, offline host, host not answering, cut list, too many projects, an agent's own worktree, Code's project), `web/src/world/code/codeFront.dom.test.ts` (opened at the line in Code), `web/src/components/CommandCombobox.test.ts`, `web/src/foundTerminalReveal.dom.test.ts`; open: `server/src/features/open/open.test.ts`, `web/src/world/worldOpen.test.ts`
 - `web/src/systemBack.browser.tsx`
 - `web/src/world/SharedViewCreation.browser.tsx` waits for the selected view's rendered effects, canonical URL and owned Back traversal before starting creation; creation must then preserve that route.
 - `web/src/world/runtimeGrouping.test.ts`
@@ -154,7 +154,27 @@
   from a terminal or text field). It is World's one search: `/` and
   `Cmd+F`/`Ctrl+F` open the same box, and so do a view's search button and the
   phone's **Find or act**. A workspace-relative or
-  absolute path opens the file. Agents are found in its **In World** group,
+  absolute path opens the file. Two characters or more, after typing
+  pauses, also search files: **Files** (names) and **In files** (lines) come
+  after every other group, so agents and rooms stay first and the selected
+  row stays. The project in front is searched alone (the project Code
+  displays, the open window's agent worktree or room, the selected agent or
+  room; in Spaces the focused room); with none, up to 5 shown projects are,
+  each row labelled with project and host. An agent working in a worktree
+  outside its room's folder is its own project, searched in that worktree
+  (`agent_worktree`, as its Files does) and opened in its Files; when its
+  worktree can't be read the box says so, and its room's checkout stands in
+  only when the agent reports working inside that checkout (never another
+  room's folder, never an unreported one). Spaces searches its host's rooms
+  only. At most 6 files and 10 lines show; a cut list, a skipped project, an
+  offline host or one that didn't answer in 4 s is said below the rows.
+  Choosing a row opens the file at that line in **Files**; with Code in
+  front, it goes through Open in Code's request (`codeFront.ts` →
+  `codeOpenRequest.ts`) on the search's connection and generation: Code
+  shows that project, starts its IDE if none runs and reveals the file at
+  its line in place. Nothing found
+  says **No matches**; a phrase
+  must contain every word of a command to list it. Agents are found in its **In World** group,
   in every view (see Find or act in terminal-windows notes); Spaces has no
   separate list of its own connection's agents. The group shows 12 finds at a
   time; its **Next** and **Previous** rows page through the rest without closing

@@ -425,6 +425,7 @@ export default function App(props: AppProps = {}) {
             // #1355): its finds and the search it shares with the view.
             find={visualActionExtension?.find}
             finderSearch={visualActionExtension?.finderSearch}
+            codeSearch={visualActionExtension?.codeSearch}
             onOpenFileExplorer={openFileExplorer}
             onOpenFile={openFileExplorerFile}
             onOpenDiffViewer={openDiffViewer}

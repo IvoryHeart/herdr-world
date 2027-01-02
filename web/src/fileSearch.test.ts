@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createFileSearchMatcher } from "./fileSearch";
+import { createFileSearchMatcher, matchCount } from "./fileSearch";
 
 const entries = [
   { name: "readme.md", path: "readme.md" },
@@ -65,4 +65,12 @@ test("large brace ranges stay usable without unbounded expansion", () => {
       path: "r1.md",
     }),
   ).toBe(true);
+});
+
+describe("matchCount", () => {
+  test("says one match in the singular", () => {
+    expect(matchCount(1)).toBe("1 match");
+    expect(matchCount(0)).toBe("0 matches");
+    expect(matchCount(3)).toBe("3 matches");
+  });
 });

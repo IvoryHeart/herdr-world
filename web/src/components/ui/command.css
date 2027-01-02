@@ -61,6 +61,13 @@
   text-align: center;
 }
 
+/* What a search of files left out or is still doing, below its rows. */
+.command-code-status {
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .command-group {
   padding: 4px 0;
 }

@@ -16,7 +16,7 @@
  * search result, never World state: the views read World from World.
  */
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { WorldSearchResult } from "./worldSearch";
 import type { WorldView } from "./worldViewRouting";
 
@@ -84,6 +84,30 @@ export type FinderSearch = {
   change(search: string): void;
   closed(): void;
 };
+
+/**
+ * The search the box shares with `view`; Town and Board (`lights`) light it
+ * as it is typed. A view change ends the search the last view showed.
+ */
+export function useViewFinderSearch(
+  view: WorldView,
+  lights: boolean,
+): FinderSearch {
+  useEffect(() => () => worldFinder.end(), [view]);
+  return useMemo(
+    () => ({
+      seed: () => {
+        const running = worldFinder.get();
+        return running?.view === view ? running.query : "";
+      },
+      change: (query: string) => {
+        if (lights) worldFinder.type(view, query);
+      },
+      closed: () => worldFinder.closed(),
+    }),
+    [view, lights],
+  );
+}
 
 /**
  * Closing the box, however it closes, ends a search nothing was chosen from.

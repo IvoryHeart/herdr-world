@@ -18,7 +18,13 @@ import { AgentIcon } from "../../components/AgentIcon";
 import { CloseButton } from "../../components/CloseButton";
 import { useViewTheme } from "../../themeScope";
 import type { WorldLeafObject, WorldObject } from "../worldObject";
-import { type CodeProject, codeProjects, displayFolder } from "./codeProjects";
+import {
+  CODE_PROJECT_KEY,
+  type CodeProject,
+  codeProjects,
+  displayFolder,
+  readCodeProjectKey,
+} from "./codeProjects";
 import { useCodeOpen } from "./useCodeOpen";
 import {
   type IdeClient,
@@ -28,6 +34,7 @@ import {
   type IdeRefusal,
   pageIdeClient,
 } from "./ideClient";
+import { useShownCodeProject } from "./codeFront";
 import {
   ReloadedNote,
   useKeptWorkbenches,
@@ -55,7 +62,6 @@ import "./CodeView.css";
 
 export { IdeIntegrationsSettings } from "./IdeIntegrationsSettings";
 
-const PROJECT_KEY = "code.project";
 const RAIL_KEY = "code.rail";
 
 const STATUS_LABELS: Record<WorldLeafObject["status"], string> = {
@@ -66,17 +72,9 @@ const STATUS_LABELS: Record<WorldLeafObject["status"], string> = {
   unknown: "Unknown",
 };
 
-function readProjectKey() {
-  try {
-    return worldLocalStorage.getItem(PROJECT_KEY);
-  } catch {
-    return null;
-  }
-}
-
 function writeProjectKey(key: string) {
   try {
-    worldLocalStorage.setItem(PROJECT_KEY, key);
+    worldLocalStorage.setItem(CODE_PROJECT_KEY, key);
   } catch {
     // Storage off: the choice lasts for this page.
   }
@@ -141,7 +139,7 @@ export default function CodeView({
   // change alone doesn't fire the frame's prefers-color-scheme change event.
   const theme = useViewTheme();
   const projects = useMemo(() => codeProjects(world), [world]);
-  const [chosen, setChosen] = useState<string | null>(readProjectKey);
+  const [chosen, setChosen] = useState<string | null>(readCodeProjectKey);
   const local = new Set(ide.status?.localConnections ?? []);
   const instances = ide.status?.instances ?? [];
   // The remembered project; else one with a running IDE; else the first
@@ -264,6 +262,10 @@ export default function CodeView({
       setOpening(null);
     }
   };
+
+  // World's search searches the project shown here, and opens a file it
+  // found through Open in Code's request (useCodeOpen, #1943).
+  useShownCodeProject(project?.key ?? null);
 
   /**
    * Try again where nothing was opened (the secure-address screen): read

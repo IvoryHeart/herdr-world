@@ -54,6 +54,7 @@ if (process.env.COMMAND_BOX_KEY_DOM !== "1") {
   const { selectShortcutPreset } = await import("./shortcutPreferences");
   const { commandBoxKey, openCommandBox } = await import("./commandBoxKey");
   const { CommandCombobox } = await import("./components/CommandCombobox");
+  type CodeSearch = import("./components/commandCodeSearch").CodeSearch;
 
   type Keys = { ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean };
   const keyK = (keys: Keys) =>
@@ -524,5 +525,154 @@ if (process.env.COMMAND_BOX_KEY_DOM !== "1") {
     typedField.remove();
     act(() => root.unmount());
     element.remove();
+  });
+  test("files and lines come after the agents, open at their line, and nonsense says No matches", async () => {
+    selectShortcutPreset("linux");
+    const { injectClock } = await import("./clock");
+    // Typing pauses are timers on the injected clock; the test fires them.
+    const timers = new Map<number, () => void>();
+    let nextTimer = 0;
+    const restoreClock = injectClock({
+      setTimeout: (callback) => {
+        timers.set(++nextTimer, callback);
+        return nextTimer;
+      },
+      clearTimeout: (timer) => {
+        if (timer !== undefined) timers.delete(timer);
+      },
+    });
+    const pause = () =>
+      act(() => {
+        const due = [...timers.values()];
+        timers.clear();
+        for (const callback of due) callback();
+      });
+    type Found = Awaited<ReturnType<CodeSearch>>;
+    const asked: { query: string; answer: (found: Found) => void }[] = [];
+    const opened: unknown[] = [];
+    let prepared = 0;
+    const element = document.createElement("div");
+    document.body.append(element);
+    const root = createRoot(element);
+    act(() =>
+      root.render(
+        createElement(CommandCombobox, {
+          extension: { captureKey: null, groups: [] },
+          find: (search) =>
+            search.includes("cart")
+              ? {
+                  heading: "In World",
+                  actions: [
+                    {
+                      key: "find-cart-agent",
+                      icon: null,
+                      title: "cart",
+                      detail: "Agent · atlas › harbor",
+                      score: 0.95,
+                      run() {},
+                    },
+                  ],
+                }
+              : null,
+          codeSearch: Object.assign(
+            (query: string) =>
+              new Promise<Found>((answer) => asked.push({ query, answer })),
+            { prepare: () => prepared++ },
+          ),
+          onOpenFile: (workspaceId, entry, _origin, _fragment, line) =>
+            opened.push([workspaceId, entry.path, line]),
+        }),
+      ),
+    );
+    const popover = () => document.querySelector(".command-popover");
+    const input = () => popover()!.querySelector<HTMLInputElement>("input")!;
+    const rows = () => [
+      ...document.querySelectorAll<HTMLElement>("[cmdk-item]"),
+    ];
+    const selected = () =>
+      rows().find((row) => row.getAttribute("aria-selected") === "true")
+        ?.dataset.value;
+    const type = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )!.set!.call(input(), value);
+        input().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    // The view's search loads as the box opens, before anything is typed.
+    expect(prepared).toBe(0);
+    act(() => {
+      document.body.dispatchEvent(keyK({ ctrlKey: true }));
+    });
+    expect(prepared).toBe(1);
+    type("cart");
+    // The agent shows at once; files are searched once typing pauses.
+    expect(asked).toEqual([]);
+    expect(popover()!.textContent).toContain("Searching files…");
+    const agentRow = selected();
+    expect(agentRow).toContain("find-cart-agent");
+    pause();
+    expect(asked.map((entry) => entry.query)).toEqual(["cart"]);
+    await act(async () => {
+      asked[0]!.answer({
+        files: [{ key: "f", path: "src/cart.ts", workspaceId: "w1" }],
+        content: [
+          {
+            key: "l",
+            path: "src/cart.ts",
+            line: 12,
+            snippet: "export function cart() {",
+            workspaceId: "w1",
+          },
+        ],
+        notes: ["Showing 10 of 14 lines. Type more to narrow."],
+      });
+    });
+    const text = popover()!.textContent!;
+    expect(text).toContain("Files");
+    expect(text).toContain("In files");
+    expect(text).toContain("src/cart.ts:12");
+    expect(text).toContain("Showing 10 of 14 lines. Type more to narrow.");
+    expect(text).not.toContain("Searching files…");
+    // The rows came after the agent, which keeps the first place and the selection.
+    expect(rows()[0]!.dataset.value).toBe(agentRow);
+    expect(selected()).toBe(agentRow);
+    // Choosing a line opens its file at that line.
+    act(() => {
+      rows()
+        .find((row) => row.textContent?.includes("src/cart.ts:12"))!
+        .click();
+    });
+    expect(opened).toEqual([["w1", "src/cart.ts", 12]]);
+    expect(popover()).toBeNull();
+    // A later keystroke cancels the search before: its answer never shows.
+    act(() => {
+      document.body.dispatchEvent(keyK({ ctrlKey: true }));
+    });
+    type("qq");
+    pause();
+    type("qqzx");
+    pause();
+    expect(asked.map((entry) => entry.query)).toEqual(["cart", "qq", "qqzx"]);
+    await act(async () => {
+      asked[1]!.answer({
+        files: [{ key: "stale", path: "src/stale.ts", workspaceId: "w1" }],
+        content: [],
+        notes: [],
+      });
+      asked[2]!.answer({ files: [], content: [], notes: [] });
+    });
+    // Nothing found: No matches, and no command that shares a letter.
+    expect(popover()!.textContent).not.toContain("src/stale.ts");
+    expect(popover()!.textContent).toContain("No matches");
+    expect(rows()).toHaveLength(0);
+    expect(popover()!.textContent).not.toContain("No actions found");
+    act(() => {
+      input().dispatchEvent(keyK({ ctrlKey: true }));
+    });
+    act(() => root.unmount());
+    element.remove();
+    restoreClock();
   });
 }

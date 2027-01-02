@@ -1,3 +1,4 @@
+import { worldLocalStorage } from "../../browserStorage";
 import type {
   WorldLeafObject,
   WorldObject,
@@ -25,6 +26,17 @@ export type CodeProject = {
   stale: boolean;
 };
 
+/** This browser's chosen Code project (a codeProjectKey), a presentation choice. */
+export const CODE_PROJECT_KEY = "code.project";
+
+export function readCodeProjectKey() {
+  try {
+    return worldLocalStorage.getItem(CODE_PROJECT_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function codeProjectKey(connectionId: string, folder: string) {
   return `${connectionId}\u0000${folder}`;
 }
@@ -49,6 +61,12 @@ function spaceFolder(space: WorldSpaceObject) {
 
 function within(path: string, folder: string) {
   return folder === "/" || path === folder || path.startsWith(`${folder}/`);
+}
+
+/** Whether a leaf reports working in `folder` or below it. */
+export function leafWorksIn(leaf: WorldLeafObject, folder: string) {
+  const own = leafFolder(leaf);
+  return own !== null && within(own, folder);
 }
 
 function basename(folder: string) {

@@ -30,3 +30,8 @@ export function createFileSearchMatcher(search: string) {
       ).toLowerCase(),
     );
 }
+
+/** "1 match", "3 matches". */
+export function matchCount(count: number) {
+  return `${count} ${count === 1 ? "match" : "matches"}`;
+}
