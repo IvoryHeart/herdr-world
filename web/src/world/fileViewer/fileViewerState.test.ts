@@ -3,18 +3,28 @@ import {
   EMPTY_FILE_VIEWER,
   FILE_VIEWER_EXPANDED_LIMIT,
   FILE_VIEWER_FILE_LIMIT,
+  FILE_VIEWER_LIBRARY_ROOT,
   FILE_VIEWER_PANE_LIMIT,
+  changeViewerDraft,
+  chooseViewerRoot,
   chooseViewerWorktree,
   closeViewerFile,
   closeViewerWindow,
   createFileViewerStore,
+  editViewerFile,
   expandViewerFolders,
+  fileViewerDirty,
   fileViewerPaneKey,
+  libraryViewerPath,
   livePaneIds,
   openFileInViewer,
   pruneFileViewer,
+  resetViewerDraft,
+  savedViewerDraft,
   scrollViewerFile,
   selectViewerFile,
+  showViewerDraft,
+  showViewerNavigator,
   spacesFileViewerPane,
   spacesViewerPaneId,
 } from "./fileViewerState";
@@ -305,5 +315,102 @@ describe("file viewer state", () => {
     const reloaded = createFileViewerStore();
     expect(reloaded.getState()).toBe(EMPTY_FILE_VIEWER);
     expect(reloaded.pane(pane)).toBeNull();
+  });
+});
+
+describe("file viewer drafts (#2035)", () => {
+  const file = (state: ReturnType<typeof open>, path = "/repo/a.md") =>
+    state.panes[0]?.files.find((entry) => entry.path === path);
+
+  test("an edit keeps its draft with the tab, marked unsaved once changed", () => {
+    let state = open();
+    state = editViewerFile(state, key, "/repo/a.md", "one\n", "fp1");
+    expect(file(state)?.draft).toEqual({
+      text: "one\n",
+      original: "one\n",
+      base: "fp1",
+      editing: true,
+    });
+    expect(fileViewerDirty(file(state)!)).toBe(false);
+    state = changeViewerDraft(state, key, "/repo/a.md", "two\n");
+    expect(fileViewerDirty(file(state)!)).toBe(true);
+    // Starting the edit again keeps what was typed.
+    state = showViewerDraft(state, key, "/repo/a.md", false);
+    state = editViewerFile(state, key, "/repo/a.md", "disk\n", "fp2");
+    expect(file(state)?.draft).toMatchObject({ text: "two\n", base: "fp1" });
+    // Reopening the file from elsewhere keeps the draft too.
+    state = open(state, "/repo/a.md", { line: 3 });
+    expect(file(state)?.draft?.text).toBe("two\n");
+  });
+
+  test("a save moves the draft's start; typing since stays unsaved", () => {
+    let state = editViewerFile(open(), key, "/repo/a.md", "one\n", "fp1");
+    state = changeViewerDraft(state, key, "/repo/a.md", "two\n");
+    state = savedViewerDraft(state, key, "/repo/a.md", "two\n", "fp2");
+    expect(file(state)?.draft).toMatchObject({
+      original: "two\n",
+      base: "fp2",
+    });
+    expect(fileViewerDirty(file(state)!)).toBe(false);
+    state = savedViewerDraft(
+      state,
+      key,
+      "/repo/a.md",
+      "one-and-a-half\n",
+      "fp3",
+    );
+    expect(fileViewerDirty(file(state)!)).toBe(true);
+  });
+
+  test("reload takes the host's text; discard drops the draft", () => {
+    let state = editViewerFile(open(), key, "/repo/a.md", "one\n", "fp1");
+    state = changeViewerDraft(state, key, "/repo/a.md", "mine\n");
+    state = resetViewerDraft(state, key, "/repo/a.md", {
+      text: "theirs\n",
+      base: "fp9",
+    });
+    expect(file(state)?.draft).toEqual({
+      text: "theirs\n",
+      original: "theirs\n",
+      base: "fp9",
+      editing: true,
+    });
+    state = resetViewerDraft(state, key, "/repo/a.md", null);
+    expect(file(state)?.draft).toBeUndefined();
+  });
+
+  test("the tab limit closes saved files before unsaved ones", () => {
+    let state = editViewerFile(open(), key, "/repo/a.md", "a", "fp");
+    state = changeViewerDraft(state, key, "/repo/a.md", "a2");
+    for (let index = 0; index < FILE_VIEWER_FILE_LIMIT; index += 1)
+      state = open(state, `/repo/f${index}.ts`);
+    const paths = state.panes[0]!.files.map((entry) => entry.path);
+    expect(paths).toHaveLength(FILE_VIEWER_FILE_LIMIT);
+    expect(paths).toContain("/repo/a.md");
+    expect(paths).not.toContain("/repo/f0.ts");
+  });
+
+  test("a Library item is its own tab, apart from the same file in Files", () => {
+    const item = { sourceId: "src-1", path: "/work/example/notes/MEMORY.md" };
+    const tab = libraryViewerPath(item);
+    let state = open(EMPTY_FILE_VIEWER, item.path);
+    state = open(state, tab, { library: item });
+    expect(state.panes[0]?.files).toEqual([
+      { path: item.path },
+      { path: tab, library: item },
+    ]);
+  });
+
+  test("the navigator's root and visibility stay with the pane", () => {
+    let state = open();
+    expect(state.panes[0]?.root).toBeUndefined();
+    state = chooseViewerRoot(state, key, FILE_VIEWER_LIBRARY_ROOT);
+    expect(state.panes[0]?.root).toBe(FILE_VIEWER_LIBRARY_ROOT);
+    expect(chooseViewerRoot(state, key, FILE_VIEWER_LIBRARY_ROOT)).toBe(state);
+    expect(state.panes[0]?.navigator).toBeUndefined();
+    state = showViewerNavigator(state, key, false);
+    expect(state.panes[0]?.navigator).toBe(false);
+    state = showViewerNavigator(state, key, true);
+    expect(state.panes[0]?.navigator).toBe(true);
   });
 });

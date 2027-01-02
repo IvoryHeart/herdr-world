@@ -26,6 +26,7 @@ const CORE_HOST_CALLS = {
   "file.move": (host) => host.files.moveWorkspaceFile,
   "file.read": (host) => host.files.readWorkspaceFile,
   "file.search": (host) => host.files.searchWorkspaceFiles,
+  "file.write": (host) => host.files.writeWorkspaceFile,
   "git.diff_summary": (host) => host.files.readGitDiffSummary,
   "git.diff_file": (host) => host.files.readGitDiffFile,
   "git.pull_request": (host) => host.files.readWorkspacePullRequest,

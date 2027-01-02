@@ -10,9 +10,12 @@ export function FilePreviewTabs({
   onPin,
   onClose,
   onEmptyFocus,
+  dirty,
 }: {
   tabs: ResourceFileTabs;
   panelId: string;
+  /** Tabs holding changes not saved yet, marked with a dot. */
+  dirty?: ReadonlySet<string>;
   onSelect: (path: string) => void;
   onPin: (path: string) => void;
   onClose: (path: string) => void;
@@ -60,6 +63,7 @@ export function FilePreviewTabs({
         const parent = path.slice(0, -(name.length + 1));
         const active = path === tabs.activePath;
         const preview = path === tabs.previewPath;
+        const unsaved = dirty?.has(path) ?? false;
         return (
           <div
             className={`file-preview-tab ${active ? "is-active" : ""} ${preview ? "is-preview" : ""}`}
@@ -81,8 +85,14 @@ export function FilePreviewTabs({
               id={`${id}-${index}`}
               aria-controls={panelId}
               aria-selected={active}
-              aria-label={path}
-              title={preview ? `${path} · Double-click to keep open` : path}
+              aria-label={unsaved ? `${path} (unsaved changes)` : path}
+              title={
+                preview
+                  ? `${path} · Double-click to keep open`
+                  : unsaved
+                    ? `${path} · Unsaved changes`
+                    : path
+              }
               aria-description={
                 preview
                   ? "Temporary preview. Press Enter to keep open."
@@ -122,6 +132,11 @@ export function FilePreviewTabs({
             >
               <File size={13} aria-hidden="true" />
               <span className="file-preview-tab-name">{name}</span>
+              {unsaved ? (
+                <span className="file-preview-tab-unsaved" aria-hidden="true">
+                  ●
+                </span>
+              ) : null}
               {duplicateName && parent ? (
                 <span className="file-preview-tab-parent">{parent}</span>
               ) : null}

@@ -84,3 +84,8 @@
     justify-content: center;
   }
 }
+.file-preview-tab-unsaved {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 10px;
+}

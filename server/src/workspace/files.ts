@@ -37,6 +37,7 @@ import {
   resolveRemoteFilePaths,
   uploadRemoteFile,
   mutateRemoteFile,
+  sshWriteShell,
 } from "./remote-files";
 import {
   pullGit,
@@ -64,6 +65,7 @@ import { HtmlPreviewError, readHtmlPreviewFile } from "./html-preview-files";
 import { HTML_PREVIEW_CSP, renderHtmlPreview } from "./html-preview";
 import { searchWorkspaceFiles } from "./search";
 import { readHostFile } from "./host-file-read";
+import { writeHostText, writeLocalText } from "./file-write";
 import type { HostShell } from "../host-access/host";
 
 const agentRoot = Symbol("agent worktree root");
@@ -597,6 +599,36 @@ export function createFileHandlers({
     };
   }
 
+  /** Saves the viewer editor's text over the file it was opened from. */
+  async function writeText(params: Record<string, unknown>) {
+    const { workspaceId, checkoutPath, path } = await fileTarget(
+      params,
+      "file.write",
+    );
+    const host = sshHost();
+    const shell =
+      hostShell?.() ??
+      (host
+        ? sshWriteShell(host, runProcessWithInputTimeout, "files.write")
+        : null);
+    const request = {
+      rootPath: checkoutPath,
+      path,
+      text: params.text,
+      base: params.base,
+    };
+    const written = await (shell
+      ? writeHostText(shell, request)
+      : writeLocalText(request)
+    ).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/ENOENT|No such file/i.test(message))
+        throw new Error(`File not found: ${path}`);
+      throw error;
+    });
+    return { workspace_id: workspaceId, ...written };
+  }
+
   async function deleteFile(params: Record<string, unknown>) {
     const { workspaceId, checkoutPath, path } = await deleteTarget(params);
     const host = sshHost();
@@ -865,6 +897,7 @@ export function createFileHandlers({
     downloadWorkspaceFile: downloadFile,
     uploadWorkspaceFile: uploadFile,
     deleteWorkspaceFile: deleteFile,
+    writeWorkspaceFile: writeText,
     createWorkspaceDirectory: (params: Record<string, unknown>) =>
       mutateFile(params, false),
     moveWorkspaceFile: (params: Record<string, unknown>) =>

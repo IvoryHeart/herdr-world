@@ -680,9 +680,15 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
                       onRaise={() =>
                         windowCommand({ type: "raise", id: entry.id })
                       }
-                      onPlace={(rect) =>
-                        windowCommand({ type: "place", id: entry.id, rect })
-                      }
+                      onPlace={(rect) => {
+                        if (panel.placeKey)
+                          writeFloatingTerminalGeometry(
+                            worldLocalStorage,
+                            panel.placeKey,
+                            rect,
+                          );
+                        windowCommand({ type: "place", id: entry.id, rect });
+                      }}
                       onSnap={(target) =>
                         windowCommand({ type: "snap", id: entry.id, target })
                       }

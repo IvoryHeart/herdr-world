@@ -3,6 +3,7 @@ import {
   floatingTerminalGeometryId,
   readFloatingTerminalDock,
   readFloatingTerminalGeometry,
+  savedFloatingTerminalGeometry,
   readFloatingTerminalSnapDock,
   readWindowFitWidth,
   writeFloatingTerminalDock,
@@ -158,7 +159,17 @@ export function useWorldInspectorWindows({
       panels.length
         ? [
             ...windowInputs,
-            ...panels.map(({ id, label, initialSnap, besideId }) => {
+            ...panels.map(({ id, label, initialSnap, besideId, placeKey }) => {
+              // A window moved before reopens where it was left.
+              const saved = placeKey
+                ? savedFloatingTerminalGeometry(
+                    worldLocalStorage,
+                    placeKey,
+                    windowStage,
+                    fitWindow,
+                  )
+                : null;
+              if (saved) return { id, label, initialGeometry: saved };
               const beside =
                 besideId && managedWindowsRef.current
                   ? windowGeometry(

@@ -13,7 +13,8 @@ export function handleFilesRpc(
       method === "file.move" ||
       method === "file.read" ||
       method === "file.search" ||
-      method === "file.reveal"
+      method === "file.reveal" ||
+      method === "file.write"
     )
   )
     return false;
@@ -32,6 +33,7 @@ async function dispatchFilesRpc(
     resolveWorkspaceFiles,
     revealWorkspaceFile,
     searchWorkspaceFiles,
+    writeWorkspaceFile,
   } = connection.files;
   if (method === "file.list") {
     try {
@@ -68,6 +70,15 @@ async function dispatchFilesRpc(
       sendReply({ id, result }, "file-read");
     } catch (e) {
       sendError("file-read-error", e);
+    }
+    return;
+  }
+  if (method === "file.write") {
+    try {
+      const result = await writeWorkspaceFile(params ?? {});
+      sendReply({ id, result }, "file-write");
+    } catch (e) {
+      sendError("file-write-error", e);
     }
     return;
   }

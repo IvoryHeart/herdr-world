@@ -58,6 +58,23 @@ export function readFloatingTerminalGeometry(
   }
 }
 
+/** The place a window was last left at, or null when none was saved. */
+export function savedFloatingTerminalGeometry(
+  storage: GeometryStorage,
+  id: string,
+  viewport: FloatingTerminalSize,
+  fit = clampFloatingTerminalGeometry,
+) {
+  try {
+    const saved = parseSaved(
+      storage.getItem(FLOATING_TERMINAL_GEOMETRY_KEY),
+    ).find((entry) => entry.id === id)?.geometry;
+    return saved ? fit(saved, viewport) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function writeFloatingTerminalGeometry(
   storage: GeometryStorage,
   id: string,

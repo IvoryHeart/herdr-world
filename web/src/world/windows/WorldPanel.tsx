@@ -33,6 +33,11 @@ export type WorldPanelEntry = {
   initialSnap?: SnapTarget;
   /** Open beside this window (an agent's), on its larger free side. */
   besideId?: string;
+  /**
+   * Remember the place and size the window was last moved to under this
+   * key, as Inspector windows are; it reopens there.
+   */
+  placeKey?: string;
   onClose(): void;
 };
 
@@ -177,6 +182,7 @@ export function WorldPanel({
   label,
   initialSnap,
   besideId,
+  placeKey,
   focusKey,
   onClose,
   children,
@@ -185,6 +191,7 @@ export function WorldPanel({
   label: string;
   initialSnap?: SnapTarget;
   besideId?: string;
+  placeKey?: string;
   /** A launcher increments this to restore and raise an already-open panel. */
   focusKey?: number;
   onClose(): void;
@@ -203,9 +210,10 @@ export function WorldPanel({
         label,
         initialSnap,
         besideId,
+        placeKey,
         onClose: () => close.current(),
       }),
-    [register, id, label, initialSnap, besideId],
+    [register, id, label, initialSnap, besideId, placeKey],
   );
   useLayoutEffect(() => {
     if (focusKey !== undefined) focus?.(id);
@@ -231,6 +239,7 @@ export function WorldPanelWindow({
     <div className="world-panel-window">
       <header
         className="world-panel-bar is-window-drag-handle"
+        data-window-drag-handle
         title="Drag to move"
       >
         <WindowBackButton controls={controls} label={`${label} window`} />
