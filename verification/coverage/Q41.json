@@ -52,7 +52,8 @@
     "scripts/flaky-test-policy.test.ts",
     "scripts/flaky-tests.test.ts",
     "scripts/ci-unit-shards.test.ts",
-    "scripts/ci-unit-comparison.test.ts"
+    "scripts/ci-unit-comparison.test.ts",
+    "scripts/ci-unit-comparison-run.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/186",
   "technique": "alternative",

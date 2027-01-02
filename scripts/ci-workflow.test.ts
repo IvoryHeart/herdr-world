@@ -1076,8 +1076,7 @@ test("unit shards run four files at a time, build only for their consumers and r
   ).toMatchObject({
     run: "bun scripts/ci-unit-comparison.ts required",
     env: {
-      UNIT_COMPARISON_BASE:
-        "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}",
+      UNIT_COMPARISON_BASE: "${{ github.event.merge_group.base_sha }}",
     },
   });
 });

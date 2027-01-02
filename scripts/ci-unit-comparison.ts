@@ -12,6 +12,35 @@ import { selectedCITests } from "./ci-tests";
 import { parseJUnit } from "./test-retry";
 import type { ValidationSelection } from "./validation-scope";
 
+/**
+ * The revision the requirement diffs from. A pull request run checks out its
+ * merge ref, whose first parent is the base branch tip that ref was built on
+ * and whose second parent is the PR head. The event's recorded
+ * pull_request.base.sha can be older than that tip, and diffing from it would
+ * count the base branch's later commits as the PR's own changes. Diffing from
+ * the first parent leaves only what this PR changes.
+ */
+function unitComparisonBase(
+  event: string,
+  recordedBase: string | undefined,
+): string | undefined {
+  const git = (...args: string[]) => {
+    const result = Bun.spawnSync(["git", ...args], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return result.exitCode === 0 ? result.stdout.toString().trim() : undefined;
+  };
+  if (event === "workflow_dispatch") return git("rev-parse", "origin/main");
+  if (event !== "pull_request") return recordedBase;
+  const parents = git("rev-list", "--parents", "-n", "1", "HEAD")?.split(" ");
+  assert(
+    parents?.length === 3,
+    "Pull request checkout is not its two-parent merge ref",
+  );
+  return parents[1];
+}
+
 /** @internal */
 export const UNIT_COMPARISON_RUNS = 20;
 
@@ -252,12 +281,10 @@ if (import.meta.main) {
         process.env.GITHUB_EVENT_NAME || "",
       )
     ) {
-      const base =
-        process.env.GITHUB_EVENT_NAME === "workflow_dispatch"
-          ? Bun.spawnSync(["git", "rev-parse", "origin/main"])
-              .stdout.toString()
-              .trim()
-          : process.env.UNIT_COMPARISON_BASE;
+      const base = unitComparisonBase(
+        process.env.GITHUB_EVENT_NAME || "",
+        process.env.UNIT_COMPARISON_BASE,
+      );
       assert(
         base && /^[a-f0-9]{40}$/.test(base),
         "Missing immutable unit comparison base",
