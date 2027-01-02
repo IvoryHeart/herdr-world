@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { TownRendererHandle } from "./townRenderer";
+import { HoverTip } from "../HoverTip";
 import "./townQuest.css";
 
 /** What a seat's quest pennant shows: the agent's quest and its progress. */
@@ -98,9 +99,9 @@ export function TownQuestPennant({
           />
         </span>
       ) : null}
-      <span className="town-quest-label" aria-hidden="true">
+      <HoverTip className="town-quest-label" aria-hidden="true" shown={open}>
         <b>Quest</b> {quest.title} <small>{quest.progress}</small>
-      </span>
+      </HoverTip>
     </button>
   );
 }
