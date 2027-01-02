@@ -169,6 +169,10 @@
   height: 100%;
   min-height: 0;
 }
+/* Windows docked right sit beside the workbench, not over it (#1942). */
+.world-code-keeper[data-shown="true"] {
+  margin-right: var(--world-code-beside, 0px);
+}
 .world-code-keeper[data-shown="false"] {
   position: absolute;
   top: 0;

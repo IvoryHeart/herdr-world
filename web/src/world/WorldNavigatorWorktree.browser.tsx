@@ -130,6 +130,7 @@ const observation = parseWorldSnapshotResult({
 });
 check(observation?.connections.length === 3, "the observation did not parse");
 const selected: string[] = [];
+const openedInCode: string[] = [];
 
 initializeLayoutPreferences();
 const mount = document.createElement("main");
@@ -139,6 +140,9 @@ createRoot(mount).render(
     world={readWorldObject(observation?.connections ?? [], null)}
     onSelect={(node, view) => {
       selected.push(`${node.kind} ${node.nativeId} ${view ?? ""}`.trim());
+    }}
+    onOpenInCode={(node) => {
+      openedInCode.push(`${node.connectionId} ${node.kind} ${node.nativeId}`);
     }}
   />,
 );
@@ -207,6 +211,27 @@ async function menuFor(item: HTMLElement | undefined): Promise<string[]> {
   return labels;
 }
 
+/** Opens the row's menu and chooses an entry by its label. */
+async function chooseFromMenu(item: HTMLElement | undefined, label: string) {
+  if (!item) return;
+  const rect = item.getBoundingClientRect();
+  item.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      clientX: rect.left + 12,
+      clientY: rect.top + rect.height / 2,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await presentNavigator();
+  const entry = [
+    ...document.querySelectorAll<HTMLButtonElement>(".context-menu-item"),
+  ].find((button) => button.textContent?.trim() === label);
+  check(entry, `the menu has no ${label}`);
+  entry?.click();
+  await presentNavigator();
+}
+
 async function run() {
   await presentNavigator(50);
   check(
@@ -272,6 +297,24 @@ async function run() {
   check(
     !coreTree?.querySelector('[title="New workspace"]'),
     "the herdr-core host offers New workspace",
+  );
+
+  // A room's menu offers Open in Code on both runtimes (#1942): a Herdr
+  // room among its other actions, a herdr-core room as its only action.
+  check(
+    plain.includes("Open in Code"),
+    "the Herdr room's menu lacks Open in Code",
+  );
+  const coreRoom = row(coreTree, "core-room");
+  const coreRoomMenu = await menuFor(coreRoom);
+  check(
+    JSON.stringify(coreRoomMenu) === JSON.stringify(["Open in Code"]),
+    `the herdr-core room's menu offers ${JSON.stringify(coreRoomMenu)}`,
+  );
+  await chooseFromMenu(coreRoom, "Open in Code");
+  check(
+    JSON.stringify(openedInCode) === JSON.stringify(["core space core-room"]),
+    `Open in Code on the herdr-core room opened ${JSON.stringify(openedInCode)}`,
   );
 
   await fetch("/result", {

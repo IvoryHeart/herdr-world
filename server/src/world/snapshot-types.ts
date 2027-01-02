@@ -157,6 +157,11 @@ export type WorldConnectionSnapshot = {
   snapshot: WorldSnapshot | null;
   /** What World may do on this host, as published (shared/worldFacts.ts). */
   authority?: WorldHostAuthority;
+  /**
+   * World is still recording the agents its read saw here: their IDs and
+   * conversations follow in the next revision (#1928).
+   */
+  agents_reading?: true;
 };
 
 /**
@@ -283,4 +288,21 @@ export type WorldPublication = {
     agents: WorldAgentEntry[];
     connections: WorldConnectionSnapshot[];
   };
+};
+
+/**
+ * An admitted read: it began at the host's current epoch, on the current
+ * generation, after every read already applied. Commands settle only here.
+ */
+export type AdmittedRead = {
+  connectionId: string;
+  generation: number;
+  /** The host epoch the read began in (its invalidation version). */
+  epoch: number;
+  rooms: readonly Record<string, unknown>[];
+  /** The read's tab rows, as the runtime listed them. */
+  tabs: readonly Record<string, unknown>[];
+  /** The read's pane rows (a herdr-core tab's pin is on its terminals). */
+  panes: readonly Record<string, unknown>[];
+  snapshot?: WorldSnapshot;
 };

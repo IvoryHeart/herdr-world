@@ -4,7 +4,12 @@ import type {
   WorldObject,
   WorldSpaceObject,
 } from "../worldObject";
-import { codeProjects, displayFolder, projectFolder } from "./codeProjects";
+import {
+  codeProjectFor,
+  codeProjects,
+  displayFolder,
+  projectFolder,
+} from "./codeProjects";
 
 const space = (
   id: string,
@@ -164,4 +169,88 @@ test("displayFolder shortens only the home part", () => {
   expect(displayFolder("/home/example/api")).toBe("~/api");
   expect(displayFolder("/Users/example")).toBe("~");
   expect(displayFolder("/srv/home/example")).toBe("/srv/home/example");
+});
+
+describe("codeProjectFor", () => {
+  const api = space("s1", "local", "api", "/srv/example/api", {
+    nativeId: "w1",
+  } as Partial<WorldSpaceObject>);
+  const docs = space("s2", "local", "docs", "/srv/example/api/docs", {
+    nativeId: "w2",
+  } as Partial<WorldSpaceObject>);
+  const far = space("s3", "remote", "api", "/srv/example/api", {
+    nativeId: "w1",
+  } as Partial<WorldSpaceObject>);
+  const helper = {
+    ...leaf("l1", "local", "s1", "/srv/example/tools/linked"),
+    nativeId: "p1",
+  } as WorldLeafObject;
+  const projects = codeProjects(world([api, docs, far], [helper]));
+  const at = { connectionId: "local", generation: 3 };
+  const folder = (found: ReturnType<typeof codeProjectFor>) =>
+    "project" in found ? found.project.folder : found.refused;
+
+  test("a file opens in the deepest project folder holding it, on its own connection", () => {
+    expect(
+      folder(
+        codeProjectFor(projects, { ...at, path: "/srv/example/api/a.ts" }),
+      ),
+    ).toBe("/srv/example/api");
+    expect(
+      folder(
+        codeProjectFor(projects, {
+          ...at,
+          path: "/srv/example/api/docs/index.md",
+        }),
+      ),
+    ).toBe("/srv/example/api/docs");
+    const remote = codeProjectFor(projects, {
+      connectionId: "remote",
+      generation: 3,
+      path: "/srv/example/api/a.ts",
+    });
+    expect("project" in remote && remote.project.connectionId).toBe("remote");
+    // A folder no project holds is refused, never opened in a room nearby.
+    expect(
+      folder(
+        codeProjectFor(projects, {
+          ...at,
+          path: "/srv/example/elsewhere/a.ts",
+          workspaceId: "w1",
+        }),
+      ),
+    ).toBe("no-folder");
+  });
+
+  test("a room opens its project, an agent its own folder's", () => {
+    expect(folder(codeProjectFor(projects, { ...at, workspaceId: "w2" }))).toBe(
+      "/srv/example/api/docs",
+    );
+    expect(folder(codeProjectFor(projects, { ...at, paneId: "p1" }))).toBe(
+      "/srv/example/tools/linked",
+    );
+  });
+
+  test("a changed or stale connection is refused, never replaced by another", () => {
+    expect(
+      folder(
+        codeProjectFor(projects, { ...at, generation: 4, workspaceId: "w1" }),
+      ),
+    ).toBe("stale");
+    expect(
+      folder(
+        codeProjectFor(projects, {
+          connectionId: "gone",
+          generation: 3,
+          workspaceId: "w1",
+        }),
+      ),
+    ).toBe("gone");
+    const stale = codeProjects(
+      world([{ ...api, stale: true } as WorldSpaceObject], []),
+    );
+    expect(folder(codeProjectFor(stale, { ...at, workspaceId: "w1" }))).toBe(
+      "stale",
+    );
+  });
 });

@@ -329,6 +329,7 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
     stale: item.stale,
     actionable: item.actionable,
     ...(authority ? { authority } : {}),
+    ...(item.agents_reading === true ? { agentsReading: true as const } : {}),
     ...(Array.isArray(item.desk_columns)
       ? {
           deskColumns: Object.fromEntries(

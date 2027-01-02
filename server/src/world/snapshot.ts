@@ -4,6 +4,7 @@ import { withFolderLabels } from "./harness-folders";
 import { groupHostSnapshots } from "./host-snapshots";
 import { HostInvalidations } from "./snapshot-invalidation";
 import type {
+  AdmittedRead,
   CachedSnapshot,
   HostReader,
   RawHostSnapshot,
@@ -16,6 +17,7 @@ import type {
   WorldPublication,
 } from "./snapshot-types";
 export type {
+  AdmittedRead,
   WorldSnapshotPriority,
   WorldWorkspaceCoverage,
   WorldSnapshotCoverage,
@@ -27,6 +29,8 @@ export type {
 } from "./snapshot-types";
 import { parseSnapshotParameters } from "./snapshot-parameters";
 import { withFacts } from "../../../shared/worldFacts";
+import type { WorldFinished } from "../../../shared/worldFinished";
+import { withFinishedStatuses } from "../../../shared/worldFinished";
 import { WorldObservation, parseObservationBase } from "./observation-v1";
 import * as observation from "./snapshot-observers";
 import { nativeId, priorityKey } from "./snapshot-identity";
@@ -77,23 +81,6 @@ type Registry<Runtime> = {
   list(): WorldRuntimeStatus[];
   hosts?(): WorldHost[];
   readyRuntimeLease(connectionId: ConnectionId): RuntimeLease<Runtime> | null;
-};
-
-/**
- * An admitted read: it began at the host's current epoch, on the current
- * generation, after every read already applied. Commands settle only here.
- */
-export type AdmittedRead = {
-  connectionId: string;
-  generation: number;
-  /** The host epoch the read began in (its invalidation version). */
-  epoch: number;
-  rooms: readonly Record<string, unknown>[];
-  /** The read's tab rows, as the runtime listed them. */
-  tabs: readonly Record<string, unknown>[];
-  /** The read's pane rows (a herdr-core tab's pin is on its terminals). */
-  panes: readonly Record<string, unknown>[];
-  snapshot?: WorldSnapshot;
 };
 
 type HostOutcome = { raw: RawHostSnapshot } | { error: string };
@@ -374,10 +361,14 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     const { desk_columns: columns, ...derived } =
       this.publication?.derive?.(published, newest) ?? {};
     const inventory = derived?.harnesses ?? published.harnesses;
-    const connections = withFolderLabels(
-      attributed?.connections ?? newest,
-      attributed?.agents,
-      Array.isArray(inventory) ? inventory : undefined,
+    // A finished, unreviewed agent is `done` (shared/worldFinished.ts).
+    const connections = withFinishedStatuses(
+      withFolderLabels(
+        attributed?.connections ?? newest,
+        attributed?.agents,
+        Array.isArray(inventory) ? inventory : undefined,
+      ),
+      (derived?.finished ?? published.finished) as WorldFinished | undefined,
     );
     return {
       ...published,

@@ -89,3 +89,66 @@ test("a refused open logs its refusal code and never the folder or a token", asy
   expect(JSON.stringify(lines)).not.toContain(TOKEN);
   expect((reply as { ok: boolean }).ok).toBe(false);
 });
+
+test("Open in Code logs how it went, never the path, the page mark or the host", async () => {
+  const PATH = "/srv/example/private-project/src/secret-name.ts";
+  const PAGE = "page-cccccccccccccccc";
+  const lines: { message: string; fields?: Record<string, unknown> }[] = [];
+  const replies: unknown[] = [];
+  const results = [
+    { ok: true },
+    { ok: false, refusal: { code: "stale", message: `stale ${PATH}` } },
+  ];
+  const seen: unknown[] = [];
+  for (const result of results)
+    await handleIdeRpc({
+      method: "world.ide.reveal",
+      params: {
+        instanceId: "a1b2c3d4e5f6a7b8",
+        connectionId: "local",
+        generation: 1,
+        page: PAGE,
+        path: PATH,
+        line: 3,
+      },
+      id: "reveal-1",
+      requestIsCurrent: () => true,
+      services: {
+        ide: {
+          reveal: async (request: unknown) => {
+            seen.push(request);
+            return result;
+          },
+        },
+        logger: {
+          info: (message: string, fields?: Record<string, unknown>) =>
+            lines.push({ message, fields }),
+        },
+      },
+      sendReply: (value: { result: unknown }) => {
+        replies.push(value.result);
+        return true;
+      },
+      sendError: (_method: string, error: unknown) => {
+        throw error;
+      },
+    } as unknown as BridgeRpcContext);
+  expect(seen[0]).toEqual({
+    instanceId: "a1b2c3d4e5f6a7b8",
+    connectionId: "local",
+    generation: 1,
+    page: PAGE,
+    path: PATH,
+    line: 3,
+  });
+  expect(replies).toEqual(results);
+  expect(lines).toEqual([
+    {
+      message: "IDE reveal",
+      fields: { outcome: "opened", server: "a1b2c3d4e5f6a7b8" },
+    },
+    { message: "IDE reveal", fields: { outcome: "refused", refusal: "stale" } },
+  ]);
+  expect(JSON.stringify(lines)).not.toContain(PATH);
+  expect(JSON.stringify(lines)).not.toContain(PAGE);
+});
