@@ -83,6 +83,10 @@ for (const failure of [
       join(packagePath, "herdr-world"),
       `#!/bin/sh
 if [ "$1" = "--version" ]; then echo 'herdr-world 9.8.7'; exit 0; fi
+if [ "$1 $2" = "update --finish-install" ]; then
+  printf '%s|%s|%s\\n' "$0" "$HERDR_WORLD_SKIP_HERDR" "$HERDR_WORLD_NO_SERVICE" > "$FIXTURE_ASSETS/handoff"
+  exit 0
+fi
 if [ "$1 $2" = "plugin version" ] && [ "${failure}" != "native-command" ]; then echo 'herdr-world 9.8.7'; [ "${failure}" != "native-exit" ]; exit $?; fi
 exit 2
 `,
@@ -143,6 +147,11 @@ exec /bin/mv "$@"
     expect(result.exitCode, result.stderr.toString()).toBe(
       failure === "none" ? 0 : failure === "download" ? 22 : 1,
     );
+    if (failure === "none") {
+      expect(readFileSync(join(assets, "handoff"), "utf8")).toBe(
+        `${join(server, "herdr-world")}|1|${process.env.HERDR_WORLD_NO_SERVICE ?? ""}\n`,
+      );
+    }
     if (failure === "none")
       expect(
         Bun.spawnSync([join(server, "herdr-world"), "plugin", "version"])

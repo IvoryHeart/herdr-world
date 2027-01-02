@@ -91,7 +91,7 @@ describe("service definition rendering", () => {
     );
     expect(definition).not.toContain('EnvironmentFile="');
     expect(definition).toContain(
-      "ExecStart=/opt/Herdr\\x20%%\\x20GUI/herdr-world",
+      "ExecStart=/opt/Herdr\\x20%%\\x20GUI/herdr-world service run /dev/null",
     );
     expect(definition).not.toContain('ExecStart="');
     expect(definition).toContain("Restart=always");
@@ -113,7 +113,7 @@ describe("service definition rendering", () => {
     );
     expect(definition).toContain("<key>KeepAlive</key>");
     expect(definition).not.toContain("RESTART_SUPERVISOR");
-    expect(definition).toContain("exec &quot;$2&quot;");
+    expect(definition).toContain("exec &quot;$2&quot; service run /dev/null");
   });
 
   test("renders a direct-executable Windows login task", () => {
@@ -513,11 +513,13 @@ describe("service commands", () => {
     expect(code).toBe(0);
     const definition = readFileSync(definitionPath, "utf8");
     expect(definition).toContain(`ExecStart=${wrapperCommand}`);
-    expect(definition).toContain("Restart=always");
-    expect(logs).toContain(`Preserved custom ExecStart: ${wrapperCommand}`);
+    expect(definition).not.toContain("Restart=always");
+    expect(logs).toContain(
+      `Preserved edited service definition: ${definitionPath}`,
+    );
   });
 
-  test("replaces a stale custom command that does not invoke this binary", () => {
+  test("preserves a stale custom command that does not invoke this binary", () => {
     if (process.platform === "win32") return;
     const homeDir = tempHome();
     const definitionPath = join(
@@ -552,7 +554,7 @@ describe("service commands", () => {
 
     expect(code).toBe(0);
     expect(readFileSync(definitionPath, "utf8")).toContain(
-      "ExecStart=/opt/herdr-world-test/bin/herdr-world",
+      "ExecStart=/usr/local/bin/service-wrapper -- /opt/herdr-world-test/bin/herdr-world-old",
     );
   });
 
@@ -1330,7 +1332,12 @@ describe("worldServiceStatus", () => {
           return 0;
         },
       ),
-    ).toEqual({ installed: true, active: true, definition: paths.definition });
+    ).toMatchObject({
+      installed: true,
+      active: true,
+      definition: paths.definition,
+      startMode: "bare",
+    });
     expect(commands).toEqual([
       ["systemctl", "--user", "is-active", "--quiet", "herdr-world.service"],
     ]);

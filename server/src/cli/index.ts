@@ -40,8 +40,16 @@ import type { FeatureCli } from "../features/cli-contract";
 const serviceCommand: CliCommand = {
   name: "service",
   summary: "install and manage the Herdr World user service",
-  actions: ["install", "status", "restart", "reload", "uninstall", "logs"],
-  flags: ["--force", "--automatic", "--follow", "--lines"],
+  actions: [
+    "run",
+    "install",
+    "status",
+    "restart",
+    "reload",
+    "uninstall",
+    "logs",
+  ],
+  flags: ["--force", "--automatic", "--follow", "--lines", "--json"],
   help: () => "Run `herdr-world service --help`.",
   async run(args, context) {
     if (args[0] === "logs" && !wantsHelp(args.slice(1)))

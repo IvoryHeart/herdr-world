@@ -285,7 +285,7 @@ refuses a service belonging to another installation or a user-written definition
 Set `HERDR_WORLD_NO_SERVICE=1` in the installing terminal to keep service setup
 and handoff manual. It is independent of `HERDR_WORLD_SKIP_HERDR=1` and
 `HERDR_WORLD_SKIP_INTEGRATIONS=1`. With the Homebrew command below, export the
-variable before the whole command. Run `herdr-world` yourself after opting out.
+variable before the whole command. Run `herdr-world service run` yourself after opting out.
 If the user manager is unavailable, installation keeps the package and reports
 the failure with `herdr-world service install` as the retry command.
 
@@ -1067,8 +1067,8 @@ Supply a PEM certificate chain (leaf first) and a matching unencrypted private
 key, through flags or the environment settings above:
 
 ```bash
-herdr-world --host 0.0.0.0 --port 8443 \
-  --tls-cert /path/to/cert-chain.pem --tls-key /path/to/private-key.pem
+HOST=0.0.0.0 PORT=8443 HERDR_WORLD_TLS_CERT=/path/to/cert-chain.pem \
+  HERDR_WORLD_TLS_KEY=/path/to/private-key.pem herdr-world service run
 ```
 
 Missing, unreadable, malformed, or mismatched TLS files stop startup. World
@@ -1158,6 +1158,18 @@ written terminal frame and record attach watchdog firings. They carry timings an
 identifiers, never input.
 
 ## User service
+
+Use `herdr-world service run` to start the server in the foreground. An optional
+file argument loads environment assignments; without one, inherited settings
+apply. Unix service definitions use `service run /dev/null` so rollback to
+v0.4.2 works: the service manager loads the real environment file only once.
+Updates migrate untouched generated definitions and keep stopped services
+stopped. Hand-edited definitions remain intact. `herdr-world service status
+--json` reports `startMode` (`service-run`, `bare`, `custom` or `missing`), the
+start command and any migration hint. `herdr-world doctor` reports the same old
+start and the exact line to change. After changing that line, use `herdr-world
+service reload` to apply it.
+
 
 ```bash
 herdr-world service install

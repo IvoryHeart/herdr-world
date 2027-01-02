@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
   renderLaunchdService,
@@ -43,12 +43,13 @@ function service(platform: string, executable?: string) {
   mkdirSync(dirname(paths.definition), { recursive: true });
   writeFileSync(
     paths.definition,
-    platform === "linux"
+    (platform === "linux"
       ? renderSystemdService(
           executable ?? cli.context.runtime.execPath,
           paths.config,
         )
-      : renderLaunchdService(executable ?? cli.context.runtime.execPath, paths),
+      : renderLaunchdService(executable ?? cli.context.runtime.execPath, paths)
+    ).replace(" service run /dev/null", ""),
   );
 }
 
@@ -97,6 +98,13 @@ describe("installer update finalization", () => {
       expect(
         await createUpdateCommand(fake).run(["--finish-install"], cli.context),
       ).toBe(0);
+      const paths = resolveServicePaths(
+        platform === "linux" ? "systemd" : "launchd",
+        cli.home,
+      );
+      expect(readFileSync(paths.definition, "utf8")).toContain(
+        "service run /dev/null",
+      );
       expect(fake.calls).toEqual([
         [cli.context.runtime.execPath, "herdr", "upgrade"],
         [cli.context.runtime.execPath, "integration", "sync"],
@@ -112,7 +120,7 @@ describe("installer update finalization", () => {
         cli.commands.some((argv) =>
           platform === "linux"
             ? argv.includes("restart") && argv.includes("herdr-world.service")
-            : argv.includes("kickstart"),
+            : argv.includes("bootstrap"),
         ),
       ).toBe(true);
     },
@@ -138,7 +146,7 @@ describe("installer update finalization", () => {
       );
       expect(
         cli.commands.some(
-          (argv) => argv.includes("restart") || argv.includes("kickstart"),
+          (argv) => argv.includes("restart") || argv.includes("bootstrap"),
         ),
       ).toBe(false);
     },
@@ -151,6 +159,7 @@ describe("installer update finalization", () => {
         runtime: {
           platform: state === "unsupported" ? "unsupported" : "linux",
         },
+        runCommand: (args) => (args.includes("is-active") ? 4 : 0),
       });
       if (state === "inactive") service("linux");
       expect(
@@ -159,10 +168,19 @@ describe("installer update finalization", () => {
           cli.context,
         ),
       ).toBe(0);
-      expect(cli.output.join("\n")).toContain("not restarted");
-      expect(cli.output.join("\n")).toContain(
-        "Restart any running herdr-world process",
-      );
+      if (state === "inactive") {
+        expect(cli.output.join("\n")).toContain("left it stopped");
+        expect(
+          cli.commands.some(
+            (args) => args.includes("restart") || args.includes("enable"),
+          ),
+        ).toBe(false);
+      } else {
+        expect(cli.output.join("\n")).toContain("not restarted");
+        expect(cli.output.join("\n")).toContain(
+          "Restart any running herdr-world process",
+        );
+      }
     },
   );
 

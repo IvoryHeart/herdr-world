@@ -94,7 +94,7 @@ test.skipIf(!python)(
       },
     );
     expect(result.error).toBeUndefined();
-    expect(result.stdout + result.stderr).toContain("Ran 5 tests");
+    expect(result.stdout + result.stderr).toContain("Ran 7 tests");
     expect(result.status, result.stdout + result.stderr).toBe(0);
   },
 );

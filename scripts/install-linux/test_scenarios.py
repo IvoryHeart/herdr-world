@@ -1,5 +1,12 @@
 """Exercise acceptance assertions offline, without containers or World processes."""
 import ast
+import contextlib
+import hashlib
+import io
+import json
+import tempfile
+from unittest.mock import patch
+import service_start
 import copy
 from pathlib import Path
 import unittest
@@ -55,6 +62,38 @@ class InstallerAssertions(unittest.TestCase):
         world, _ = self.world('installing', lines=['Starting herdr-core...'])
         with self.assertRaises(AssertionError):
             world.setup()
+
+    def test_service_health_checks_same_address_and_sign_in_token(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root)
+            data = home / 'data'
+            data.mkdir()
+            token = 'synthetic-login-token'
+            (data / 'auth-token').write_text(token)
+            env = home / '.config/herdr-world/herdr-world.env'
+            env.parent.mkdir(parents=True)
+            env.write_text(f'HOST=127.0.0.1\nPORT=45678\nHERDR_WORLD_DATA_DIR={data}\n')
+            requests = []
+
+            def open_request(request, timeout):
+                requests.append(request)
+                response = io.BytesIO(json.dumps({'version': 'candidate'}).encode())
+                response.headers = {'Set-Cookie': 'fixture=session; HttpOnly'}
+                return contextlib.closing(response)
+
+            with patch.object(service_start.urllib.request, 'urlopen', open_request):
+                self.assertEqual(service_start.health(home, {}, 'candidate'), hashlib.sha256(token.encode()).hexdigest())
+                with self.assertRaises(AssertionError):
+                    service_start.health(home, {}, 'baseline')
+            self.assertEqual(requests[0].full_url, 'http://127.0.0.1:45678/api/login')
+            self.assertEqual(json.loads(requests[0].data), {'password': token})
+            self.assertEqual(requests[1].headers['Cookie'], 'fixture=session')
+
+    def test_service_start_requires_journal_cursor_before_mutation(self):
+        mutations = []
+        with self.assertRaisesRegex(AssertionError, 'cursor'):
+            service_start.wait_start(lambda: mutations.append('restart'), lambda *args: '')
+        self.assertEqual(mutations, [])
 
     @staticmethod
     def profiles(connection_id):

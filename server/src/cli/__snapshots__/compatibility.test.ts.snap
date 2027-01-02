@@ -77,6 +77,7 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
 [
   {
     "actions": [
+      "run",
       "install",
       "status",
       "restart",
@@ -89,6 +90,7 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
       "--automatic",
       "--follow",
       "--lines",
+      "--json",
     ],
     "name": "service",
     "summary": "install and manage the Herdr World user service",

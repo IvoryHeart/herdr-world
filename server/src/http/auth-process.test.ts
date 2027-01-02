@@ -529,7 +529,13 @@ test("a second World on the same data folder refuses to start", async () => {
     await withAuthServer(
       async () => {
         expect(existsSync(join(data, "instance.lock"))).toBeTrue();
-        const second = Bun.spawn([process.execPath, "server/src/index.ts"], {
+        const startCommand = [
+          process.execPath,
+          "server/src/index.ts",
+          "service",
+          "run",
+        ];
+        const second = Bun.spawn(startCommand, {
           cwd: join(import.meta.dir, "../../.."),
           env: {
             ...process.env,

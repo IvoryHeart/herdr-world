@@ -25,7 +25,9 @@ class World:
 
     def __enter__(self):
         import websocket
-        self.process = subprocess.Popen([str(self.binary)], env=self.env, cwd=self.home,
+        empty = self.home / 'service-run-empty.env'
+        empty.write_text('')
+        self.process = subprocess.Popen([str(self.binary), 'service', 'run', str(empty)], env=self.env, cwd=self.home,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, bufsize=1)
 

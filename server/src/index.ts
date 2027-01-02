@@ -8,7 +8,7 @@ import {
   RECOMMENDED_PASSWORD_LENGTH,
 } from "./config/auth-token";
 import { resolveDataPaths } from "./config/data-paths";
-import { movePinnedHomebrewService } from "./config/homebrew-handoff";
+import { repairGeneratedService } from "./config/service-start-migration";
 import { runPluginCommand } from "./config/plugin-command";
 import {
   browserUrlFor,
@@ -63,25 +63,25 @@ const cliResult = await runCli(
   cliCommandList,
 );
 if (cliResult === CONTINUE_TO_SERVER) {
-  // `service run <env>` loaded the service environment; start the listener.
+  // `service run [env]` selected foreground startup; start the listener.
   process.argv.splice(2);
 } else if (cliResult !== null) {
   process.exit(cliResult);
 }
-// A Homebrew upgrade restarts the service on the new keg; a definition an
-// older World wrote still names its own keg, which `brew cleanup` removes.
-// This runs before the listener and the data-folder lock: moving it to opt
-// restarts the service and ends this process.
-const movedService = await movePinnedHomebrewService({
+// Repair an untouched generated definition before listening or locking data.
+// This also runs after the in-app updater replaces the binary and exits.
+// systemd reloads in place; launchd repair restarts this job from a separate session.
+const repairedService = await repairGeneratedService({
   execPath: process.execPath,
   platform: process.platform,
   homeDir: homedir(),
   supervised: isSupervisorManagedEnvironment(process.env),
+  env: process.env,
   log: (message) => console.log(message),
 });
-if (movedService !== null && movedService !== 0)
+if (repairedService !== null && repairedService !== 0)
   console.error(
-    `Moving the service definition to Homebrew's opt path failed (exit ${movedService}); starting from the current path.`,
+    `Repairing the generated service start failed (exit ${repairedService}); starting from the current definition. Run \`herdr-world service install\` to retry.`,
   );
 const config = loadServerConfig(APP_VERSION, {
   helpText: () => topLevelHelp(cliCommandList),

@@ -19,7 +19,14 @@ import {
   VERIFIED_HERDR_VERSION,
 } from "../server/src/herdr/release";
 
-const cases = ["fresh", "core-only", "tui", "stopped", "upgrade"] as const;
+const cases = [
+  "fresh",
+  "core-only",
+  "tui",
+  "stopped",
+  "upgrade",
+  "service-start",
+] as const;
 type Run = (args: string[], env?: Record<string, string>) => Promise<string>;
 type Resources = { containers: Set<string>; image?: string };
 
@@ -213,7 +220,9 @@ async function main() {
         const checks = out
           .split("\n")
           .filter((line) =>
-            /^\[(fresh|core-only|tui|stopped|upgrade)\]/.test(line),
+            /^\[(fresh|core-only|tui|stopped|upgrade|service-start)\]/.test(
+              line,
+            ),
           );
         for (const line of checks) console.info(line);
         if (args[0] === "docker" && args[1] === "build") {
@@ -353,7 +362,7 @@ async function main() {
             `[${scenario}] PASS systemd PID 1 and lingering user manager`,
           );
           await user("python3", "/opt/install-test/scenarios.py", scenario);
-          if (scenario === "fresh") {
+          if (scenario === "fresh" || scenario === "service-start") {
             await run(["docker", "restart", "--timeout", "20", container]);
             await run([
               "docker",
@@ -370,7 +379,11 @@ async function main() {
               "is-active",
               "user@1000.service",
             ]);
-            await user("python3", "/opt/install-test/scenarios.py", "reboot");
+            await user(
+              "python3",
+              "/opt/install-test/scenarios.py",
+              scenario === "fresh" ? "reboot" : "service-reboot",
+            );
           }
         } catch (error) {
           abort.signal.throwIfAborted();

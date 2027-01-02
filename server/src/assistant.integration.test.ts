@@ -176,7 +176,13 @@ async function fixture() {
     }),
     { mode: 0o600 },
   );
-  const child = Bun.spawn([process.execPath, "server/src/index.ts"], {
+  const startCommand = [
+    process.execPath,
+    "server/src/index.ts",
+    "service",
+    "run",
+  ];
+  const child = Bun.spawn(startCommand, {
     cwd: join(import.meta.dir, "../.."),
     env: {
       ...environment,

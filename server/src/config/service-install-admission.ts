@@ -44,7 +44,6 @@ export function automaticServiceInstallAllowed(
       log(
         "The managed service is not running; automatic setup left it stopped. Run `herdr-world service install` to enable and start it.",
       );
-      return false;
     }
     return true;
   }

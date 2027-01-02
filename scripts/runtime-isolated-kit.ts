@@ -126,6 +126,9 @@ export function kitEnv(
     XDG_CACHE_HOME: join(kit.root, "cache"),
     XDG_RUNTIME_DIR: join(kit.root, "run"),
     TMPDIR: join(kit.root, "tmp"),
+    HOST: "127.0.0.1",
+    PORT: "0",
+    PUBLIC_DIR: join(repository, "server/public"),
     WORLD_RUNTIME_KIT: kit.token,
     CLAUDE_CONFIG_DIR: join(kit.root, "claude"),
     CODEX_HOME: join(kit.root, "codex"),
@@ -516,16 +519,8 @@ export async function startKit(
     launch(kit, "world", [
       process.execPath,
       join(repository, "server/src/index.ts"),
-      "--host",
-      "127.0.0.1",
-      "--port",
-      "0",
-      "--socket-path",
-      p.tui,
-      "--client-socket-path",
-      p.render,
-      "--public-dir",
-      join(repository, "server/public"),
+      "service",
+      "run",
     ]);
     kit.port = await fileEvent(root, () => {
       const log = readFileSync(join(root, "world.log"), "utf8");

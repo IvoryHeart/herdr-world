@@ -54,7 +54,7 @@ try {
     runtimeEnvironment(join(root, "home")),
     undefined,
     200,
-    [binary],
+    [binary, "service", "run"],
     version,
   );
 } finally {

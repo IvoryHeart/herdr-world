@@ -21,7 +21,7 @@ HOME = Path.home()
 BIN = HOME / '.local/bin'
 REGISTRY = Path(os.environ['HERDR_WORLD_CONNECTIONS_PATH'])
 UNIT = HOME / '.config/systemd/user/herdr-core-login.service'
-CASE = 'fresh' if sys.argv[1] == 'reboot' else sys.argv[1]
+CASE = {'reboot': 'fresh', 'service-reboot': 'service-start'}.get(sys.argv[1], sys.argv[1])
 PASSWORD = 'install-fixture-password'
 signal.signal(signal.SIGALRM, lambda *_: sys.exit('case deadline exceeded'))
 signal.alarm(15 * 60)
@@ -119,7 +119,7 @@ class World:
     def __enter__(self):
         env = {**os.environ, 'HOST': '127.0.0.1', 'PORT': '0',
                'HERDR_WORLD_PASSWORD': PASSWORD}
-        self.process = subprocess.Popen(['herdr-world'], env=env,
+        self.process = subprocess.Popen(['herdr-world', 'service', 'run'], env=env,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, bufsize=1)
         self.logs = []
@@ -235,6 +235,10 @@ class World:
 
 
 def scenario():
+    if sys.argv[1] in ('service-start', 'service-reboot'):
+        from service_start import service_start
+        service_start(install, run, CONFIG, HOME, step, sys.argv[1] == 'service-reboot')
+        return
     if sys.argv[1] == 'reboot':
         with step('reboot starts core through the lingering user unit'):
             # Block on the real user default target's start transaction.

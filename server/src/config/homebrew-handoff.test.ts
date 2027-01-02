@@ -18,7 +18,6 @@ import {
   handOffHomebrewService,
   homebrewKeg,
   listLinuxProcesses,
-  movePinnedHomebrewService,
   parseDarwinProcesses,
   type WorldProcess,
 } from "./homebrew-handoff";
@@ -27,6 +26,8 @@ import {
   renderSystemdService,
   resolveServicePaths,
 } from "./service-definitions";
+
+import { repairGeneratedService } from "./service-start-migration";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -228,7 +229,7 @@ test("a supervised World moves a keg-pinned definition to opt before it listens"
     writeFileSync(paths.definition, render(old));
     const installs: string[] = [];
     const move = (supervised: boolean, execPath = old) =>
-      movePinnedHomebrewService({
+      repairGeneratedService({
         execPath,
         platform,
         homeDir: root,
@@ -246,9 +247,20 @@ test("a supervised World moves a keg-pinned definition to opt before it listens"
     expect(installs).toEqual([current]);
     writeFileSync(paths.definition, render(opt));
     expect(await move(true)).toBeNull();
+    writeFileSync(
+      paths.definition,
+      render(opt).replace(" service run /dev/null", ""),
+    );
+    expect(await move(true)).toBe(0);
+    expect(installs).toHaveLength(2);
+    writeFileSync(
+      paths.definition,
+      render(opt).replace(" service run /dev/null", "") + "\n# operator edit\n",
+    );
+    expect(await move(true)).toBeNull();
     writeFileSync(paths.definition, render("/usr/local/bin/herdr-world"));
     expect(await move(true)).toBeNull();
-    expect(installs).toHaveLength(1);
+    expect(installs).toHaveLength(2);
   }
 });
 

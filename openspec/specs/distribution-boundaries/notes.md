@@ -17,6 +17,18 @@
   The public site's Homebrew box displays and copies the same two-command
   sequence, with the consent explanation and a link to the full trust guidance.
 - Server feature wiring and presence composition: [contributor guide](../../../docs/development.md#verification).
+- `herdr-world service run [environment-file]` starts the foreground server. Unix
+  services pass `/dev/null` for rollback to v0.4.2; systemd/launchd alone load the
+  real file. `service status --json` exposes `startMode` and a migration hint;
+  doctor warns about old/custom starts. Updates preserve edited definitions.
+  After an in-app binary update, the first supervised start repairs an untouched
+  generated definition before listening. systemd reloads without restarting its
+  own process group; launchd uses a separate installer session to re-register.
+  Foreground/opted-out starts and other installations stay untouched.
+  Stopped services migrate even if a foreground listener holds the configured port.
+  Explicit install and plugin Restart retain marked edits and custom wrappers
+  while restarting the service. `service install --force` (also plugin Start)
+  replaces the definition, including a custom wrapper.
 - `herdr-world service install` prints the login token and tokenized local/LAN
   URLs only when stdout is a TTY. Redirected installs, Homebrew's post-install
   finish and the Homebrew self-repair print the token-file path, plain URLs and
@@ -39,6 +51,11 @@ advisory 50-run report. Bundle-growing PRs may include a reasoned asset-budget
 history update; headroom summaries expose exact bytes/file deltas and budget edits.
 
 **Code:**
+
+- `server/src/config/service-start.ts`, `server/src/config/service-command.ts`, `server/src/config/service-definitions.ts`, `server/src/config/service-manager.ts`, `server/src/config/service-install-admission.ts` (whole-template migration, optional foreground file and start diagnostics)
+- `server/src/cli/update-finish.ts`, `server/src/config/homebrew-handoff.ts`, `server/src/config/service-start-migration.ts`, `server/src/index.ts`, `server/src/http/update.ts`, `scripts/install-plugin.sh` (all-channel install handoff, supervised binary-update repair and canonical plugin path)
+- `server/src/config/service-start.test.ts`, `server/src/config/service-start-migration.test.ts`, `server/src/config/testing/legacy-service-run.fixture.ts`, `scripts/install-linux/service_start.py`, `scripts/install-linux.ts` (previous-release loader and native restart/reboot/rollback acceptance)
+
 
 - `scripts/check-delivery.ts`, `scripts/gate-commands.test.ts` (static file-budget command, retained command groups and failure propagation)
 
