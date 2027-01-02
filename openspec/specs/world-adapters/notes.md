@@ -5,8 +5,19 @@
 **Surfaces:**
 
 - Harness detection, status, transcripts and runtime adapters.
+- Planned agent operation boundary:
+  [world-agent-operations design](../../changes/world-agent-operations/design.md).
+  Runtime/source translation stays behind typed adapters with published
+  kind/action/property declarations. Agents need not have panes; terminal
+  operations target panes explicitly. Implementation and
+  consumer mappings remain tracked in the change's tasks.
 
 **Code:**
+
+- `server/src/world/world-cli.ts`, `world-cli-protocol.ts` and
+  `server/src/service/world-commands.ts` are the planned shared admission path;
+  `server/src/adapters/herdr-runtime.ts` and `server/src/herdr-core/` own native
+  translation. Catalog and pane-less actor conformance remain active tasks.
 
 - `shared/harnessRegistry.ts` (World's one harness registry; see
   [Adding a harness](#adding-a-harness))
