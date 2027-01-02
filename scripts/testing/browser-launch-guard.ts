@@ -12,11 +12,9 @@ export function browserLaunchProblems(files: Map<string, string>): string[] {
   for (const [path, source] of files) {
     // This unit file executes shell fakes to verify quoting and startup refusal.
     if (
-      [
-        "scripts/testing/browser-session.ts",
-        "scripts/test-chrome.test.ts",
-      ].includes(path) ||
-      !source.includes("--headless")
+      path === "scripts/test-chrome.test.ts" ||
+      (!source.includes("--headless") &&
+        !source.includes("HEADLESS_CHROME_FLAGS"))
     )
       continue;
     const ast = parse(source, {
@@ -27,25 +25,28 @@ export function browserLaunchProblems(files: Map<string, string>): string[] {
       node: Node | undefined,
       bindings: Map<string, Node>,
       seen = new Set<string>(),
+      sharedOnly = false,
     ): boolean => {
       if (!node) return false;
       if (node.type === "StringLiteral")
-        return String(node.value).startsWith("--headless");
+        return !sharedOnly && String(node.value).startsWith("--headless");
       if (node.type === "Identifier") {
         const name = String(node.name);
+        if (name === "HEADLESS_CHROME_FLAGS") return true;
         if (seen.has(name)) return false;
         return hasHeadless(
           bindings.get(name),
           bindings,
           new Set([...seen, name]),
+          sharedOnly,
         );
       }
       if (node.type === "ArrayExpression")
         return (node.elements as Node[]).some((item) =>
-          hasHeadless(item, bindings, seen),
+          hasHeadless(item, bindings, seen, sharedOnly),
         );
       if (node.type === "SpreadElement")
-        return hasHeadless(node.argument as Node, bindings, seen);
+        return hasHeadless(node.argument as Node, bindings, seen, sharedOnly);
       return false;
     };
     const inspect = (node: Node, inherited = new Map<string, Node>()) => {
@@ -86,7 +87,11 @@ export function browserLaunchProblems(files: Map<string, string>): string[] {
         object.name === "Bun" &&
         property?.type === "Identifier" &&
         /^spawn(?:Sync)?$/.test(String(property.name)) &&
-        hasHeadless((node.arguments as Node[])[0], bindings)
+        hasHeadless((node.arguments as Node[])[0], bindings) &&
+        !(
+          path === "scripts/testing/browser-session.ts" &&
+          hasHeadless((node.arguments as Node[])[0], bindings, new Set(), true)
+        )
       )
         problems.push(
           `${path}:${node.loc?.start.line}: launch Chrome through the shared browser-session helper`,

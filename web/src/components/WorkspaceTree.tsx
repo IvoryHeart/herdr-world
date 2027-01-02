@@ -140,6 +140,7 @@ export function WorkspaceTree({
   observedTopology,
   onSelect,
   onBrowseFiles,
+  onOpenInCode,
   onReviewChanges,
   onSelectAgent,
   onBrowseFilesForAgent,
@@ -157,6 +158,8 @@ export function WorkspaceTree({
   observedTopology?: { workspaces: Workspace[]; tabs: Tab[]; panes: Pane[] };
   onSelect?: (workspace: Workspace) => void;
   onBrowseFiles?: (workspace: Workspace) => void;
+  /** Show the room's project in the Code view. */
+  onOpenInCode?: (workspace: Workspace) => void;
   onReviewChanges?: (workspace: Workspace) => void;
   onSelectAgent?: (pane: Pane) => void;
   onBrowseFilesForAgent?: (pane: Pane) => void;
@@ -694,8 +697,12 @@ export function WorkspaceTree({
               onAgentContextMenu={(pane, x, y) =>
                 selectOnly ? undefined : setAgentMenu({ pane, x, y })
               }
+              // A select-only (herdr-core) room's menu holds Open in Code
+              // alone (#1942); its runtime actions stay out.
               onContextMenu={(w, x, y) =>
-                selectOnly ? undefined : setMenu({ workspace: w, x, y })
+                selectOnly && !onOpenInCode
+                  ? undefined
+                  : setMenu({ workspace: w, x, y })
               }
               workspaceDrag={
                 selectOnly
@@ -908,6 +915,8 @@ export function WorkspaceTree({
         onPinnedChange={updatePinnedWorkspace}
         onBrowseFiles={onBrowseFiles}
         onReviewChanges={onReviewChanges}
+        onOpenInCode={onOpenInCode}
+        codeOnly={selectOnly}
         onClose={() => setMenu(null)}
       />
       <AgentContextMenu

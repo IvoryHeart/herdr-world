@@ -141,11 +141,10 @@
   min-width: 0;
 }
 
+/* No phone rule hides .modal-actions here: Settings has no footer of its own
+   (its sheet handle and Close dismiss it), and every action row inside a
+   page, such as Jira's Save and Remove token, stays at every width (#1932). */
 :where(html[data-layout="mobile"]) {
-  .configuration-modal .modal-actions {
-    display: none;
-  }
-
   .configuration-backdrop {
     padding: calc(12px + env(safe-area-inset-top, 0px)) 0 0;
   }

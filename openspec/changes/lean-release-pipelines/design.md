@@ -36,7 +36,14 @@ create-pull-request action completes mislav's same branch with those tested inpu
 and the tap's own install check. Only `homebrew-pr` uses the tag-only `release`
 environment, where `HOMEBREW_TAP_TOKEN` lives; npm keeps OIDC trusted publishing
 without an environment. Find/reuse an existing proposal before invoking
-mislav; serialized release runs prevent duplicate proposals. Compare existing
+mislav; serialized release runs prevent duplicate proposals. The same job then
+merges the proposal (#1926): Release already installed this Formula on both Macs,
+so the tap's own `Herdr reuse` check only confirms it. The job polls that check on
+the head whose tap files match the tested bytes for at most 60 minutes and
+squash-merges with `--match-head-commit`; anything else leaves the PR open and
+fails the job, which keeps label completion behind it. Polling stays in the job
+rather than tap auto-merge, which would need tap settings and required checks and
+would report no failure back to Release. Compare existing
 GitHub bytes/npm integrity before skipping them.
 Explicit job status conditions keep downstream publication running when a full
 rerun skips the candidate because its tested artifact was retained. The summary

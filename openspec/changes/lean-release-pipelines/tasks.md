@@ -18,6 +18,7 @@
 - [x] Repair exact dispatch overrides in manifest mode, regress workflow/config wiring and RC-to-final tag validation (#1404).
 - [x] Apply the owner's patch-by-default strategy, scope the tap token to the release environment, and regress workflow/config wiring (#1404 review).
 - [x] Run fresh merge-group Linux validation under Delivery checks, audit side workflows, regress trigger/check identity and no-reuse selection, and document the queue flow (#1404 owner feedback).
+- [x] Merge the tap PR automatically once its macOS checks pass at the tested head; leave it open on failure, cancellation, timeout or drift; two owner steps remain (#1926).
 - [ ] Owner acceptance: independent review, hosted RC rehearsal and week-long measurements.
 
 ## 4. Model lane acceleration (#1443)
