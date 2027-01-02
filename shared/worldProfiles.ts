@@ -224,7 +224,7 @@ export function legacyTownMasterTarget(
     !terminalId ||
     !paneId ||
     connection.stale ||
-    !(connection.actionable || runtimeHas(connection.runtime, "metadata"))
+    !(connection.actionable || runtimeHas(connection.runtime, "terminalSeat"))
   )
     return null;
   return {

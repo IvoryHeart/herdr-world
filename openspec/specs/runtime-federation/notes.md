@@ -20,6 +20,10 @@
 
 **Code:**
 
+- `server/src/verbs/rpc.ts`: browser admission for qualified runtime screens, explicit connection opt-in and synthetic preview actions.
+- `server/src/verbs/admission.test.ts`: valid generation/occupant targets, opt-in booleans and refusal of malformed screen or fixture requests.
+- `shared/runtimeAbilities.ts`: core retains its existing review ability; focused topology gates native Herdr step reads, and terminal-seat support preserves core metadata admission without admitting an unactionable Herdr host.
+
 - `server/src/tmux/connections.test.ts`: discovery opt-in and profile compatibility.
 - `server/src/tmux/native.test.ts`: private-socket second-viewer size and restart evidence.
 - `server/src/tmux/runtime.test.ts`: native reads, identity fences and third-provider leases.

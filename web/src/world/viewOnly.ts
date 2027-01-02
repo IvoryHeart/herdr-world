@@ -9,7 +9,9 @@ export function deskPrimaryAction(
   leaf: WorldLeafObject,
   lane: "needs" | "review" | "working",
 ) {
-  const watchingOnly = Boolean(leaf.viewOnly && !leaf.coreControl);
+  const watchingOnly = Boolean(
+    leaf.viewOnly && !leaf.coreControl && !leaf.watch,
+  );
   return {
     watchingOnly,
     needsAnswer: lane === "needs" && !watchingOnly,

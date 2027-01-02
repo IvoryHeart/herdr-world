@@ -292,3 +292,38 @@ test("world.command admits every entity and setting a view changes through World
       "invalid parameters",
     );
 });
+
+test("tmux browser verbs admit qualified reads and opt-in, refusing malformed targets", () => {
+  const browser: Admission = { ...admitted(), actor: "browser" };
+  const screen = registeredVerb("rpc", "world.runtime.screen");
+  const target = {
+    connection_id: "fixture-tmux",
+    generation: 3,
+    pane: "%0",
+    occupant: "process-A",
+  };
+  expect(screen?.recovery).toBe("read");
+  admitVerb(screen, target, browser);
+  for (const invalid of [
+    { ...target, generation: -1 },
+    { ...target, generation: 1.5 },
+    { ...target, occupant: "" },
+    { ...target, pane: "x".repeat(513) },
+    { connection_id: "fixture-tmux", pane: "%0" },
+  ])
+    expect(() => admitVerb(screen, invalid, browser)).toThrow(
+      "invalid parameters",
+    );
+  const enabled = registeredVerb("rpc", "connections.runtime_enabled");
+  for (const value of [true, false])
+    admitVerb(enabled, { id: "fixture-tmux", enabled: value }, browser);
+  expect(() =>
+    admitVerb(enabled, { id: "fixture-tmux", enabled: "yes" }, browser),
+  ).toThrow("invalid parameters");
+  const fixture = registeredVerb("rpc", "connections.runtime_fixture");
+  for (const action of ["add", "restart"])
+    admitVerb(fixture, { action }, browser);
+  expect(() => admitVerb(fixture, { action: "type" }, browser)).toThrow(
+    "invalid parameters",
+  );
+});

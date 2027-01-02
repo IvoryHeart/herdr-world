@@ -94,7 +94,12 @@ export class TownStepReads {
         continue;
       }
       // A herdr-core agent has no Herdr conversation to read a step from.
-      if (!runtimeHas(leaf.support ?? leaf.runtime, "focusedTopology"))
+      if (
+        !runtimeHas(
+          leaf.support ?? leaf.runtime ?? leaf.pane.runtime,
+          "focusedTopology",
+        )
+      )
         continue;
       const client = (this.options.clientFor ?? leafClient)(leaf);
       if (!client) continue;

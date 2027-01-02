@@ -280,3 +280,21 @@ test("a herdr-core agent is never read or watched for a Herdr step", async () =>
   expect(calls.map((call) => call.params.pane_ids)).toEqual([["pane-a"]]);
   expect(store.get("core")).toBeUndefined();
 });
+
+test("Town uses the published provider abilities before a legacy pane kind", async () => {
+  const watching = {
+    ...leaf("watching"),
+    support: {
+      kind: "fixture-watch",
+      label: "Fixture",
+      level: "Read",
+      abilities: ["screen"],
+    },
+  } as WorldLeafObject;
+  const { store, calls, watched } = setup([watching]);
+  store.want([watching.id]);
+  await flushTasks();
+  expect([...watched.keys()]).toEqual([]);
+  expect(calls).toEqual([]);
+  expect(store.get(watching.id)).toBeUndefined();
+});

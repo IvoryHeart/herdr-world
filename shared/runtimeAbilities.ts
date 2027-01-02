@@ -101,6 +101,7 @@ registerRuntimeDescriptor({
     "metadata",
     "sharedLayout",
     "terminalSeat",
+    "review",
     "resume",
     "message",
     "answer",
