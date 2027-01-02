@@ -107,3 +107,101 @@ The view SHALL use World on this computer when it is there, and otherwise on a m
 
 - **WHEN** the view reads World on a connected machine
 - **THEN** it runs at most two commands at once and refreshes half as often as on this computer, and only the place on show reads
+
+### Requirement: One World window in the Herdr app
+
+The view SHALL be one Herdr layout, World, whose strip names Town, Board, Desk and Spaces, World's counts, which World it reads and a link that opens World's page. Town, Board and Desk SHALL be the views of one Herdr stack, and Spaces SHALL be the person's own Herdr layout. Live terminals SHALL stand in a dock at the right of the view.
+
+#### Scenario: The open view survives
+
+- **WHEN** Board is open and the app starts again
+- **THEN** the window shows Board and the strip says Board
+
+#### Scenario: Spaces and back
+
+- **WHEN** the person opens Spaces, and comes back through the palette's "World: back to World"
+- **THEN** Spaces is their own Herdr layout, unchanged, and World comes back with its open view, its docked terminals and the keyboard on the terminal that had it
+
+#### Scenario: Live terminals are docked
+
+- **WHEN** the person opens desks
+- **THEN** up to six live terminals stand at the right of the view, each with its plate and Close, the dock is hidden while it is empty, and closing one gives the keyboard back to the view
+
+### Requirement: Pieces of the Herdr app view
+
+Every building, room, desk and agent of the view SHALL be one piece that can also stand alone in any Herdr block or pane. Every piece of one window SHALL share one reader and one selection, kept outside Herdr's shared state.
+
+#### Scenario: A piece on its own
+
+- **WHEN** a block or pane holds a piece, as the palette's "World: Needs you" beside a terminal
+- **THEN** that piece shows the same facts and the same states as in the World window
+
+#### Scenario: World does not answer a piece
+
+- **WHEN** World is loading, has stopped answering, is out of reach or too old, or the window shows the example
+- **THEN** every piece says the same of it, keeps what World last said with its age, and offers one Start World where that helps
+
+### Requirement: The Herdr app view does nothing to an agent
+
+The view SHALL not answer, chat, mark done, start, bin or pair an agent. It SHALL open a terminal, and move a desk only through World's command.
+
+#### Scenario: What the view does not do
+
+- **WHEN** the person picks an action World's page does and this window does not
+- **THEN** the action stays in its place, dimmed, and says to do it in World's page, and one button opens World there
+
+### Requirement: A Town to play in, in the Herdr app
+
+The view's Town SHALL open a building in place: it grows on its plot, its neighbours slide aside and the streets below slide down, and closing it restores the street exactly. Opening a second building SHALL close the first. Town SHALL start with the agents' Office open.
+
+#### Scenario: Open and close in place
+
+- **WHEN** the person opens the Library and presses `Esc`
+- **THEN** the Library grows on its plot and the street around it makes room, and after `Esc` the street is exactly as before
+
+#### Scenario: One building at a time
+
+- **WHEN** a building is open and the person clicks another
+- **THEN** the first closes as the second opens, and one `Esc` returns to the street
+
+#### Scenario: A tall building
+
+- **WHEN** an open building is taller than the view
+- **THEN** it scrolls with its name staying at the top, and nothing zooms
+
+#### Scenario: A full Office
+
+- **WHEN** an Office has more desks than fit
+- **THEN** at most about sixty full desks are drawn, each room shows the desks that need the person first and the rest as a number, and no drawing is cut off
+
+### Requirement: The Herdr app Town's card and drawer
+
+The view's Town SHALL show an action card for the selection with the nine actions of World's shared table, in its order, and SHALL show what needs the person, oldest first, in a drawer at the right.
+
+#### Scenario: Same actions as World's Town
+
+- **WHEN** an agent is selected
+- **THEN** the card shows the nine actions World's Town offers for it, in the same places
+
+### Requirement: The Herdr app Town's keys
+
+The view's Town SHALL take World's shared keys: `N` and `Shift+N` to the next and previous agent that needs the person, `T` to dock its terminal and `T` again to its tab in Herdr's own layout for a herdr-core terminal, `Enter` to open, `M` to move, `/` to find and `Esc` one step back.
+
+#### Scenario: Visit agents by key
+
+- **WHEN** the person presses `N` and then `T`
+- **THEN** the next agent that needs them is selected and its terminal docks
+
+#### Scenario: Letters belong to what has the keyboard
+
+- **WHEN** the person types in a docked terminal or in the find box
+- **THEN** the letters go there only, and after the terminal closes `N` works without a click
+
+### Requirement: Moving a desk from the Herdr app
+
+Moving a desk SHALL be World's move command. Until World has that command, the desk SHALL not lift and the view SHALL say that a newer World is needed for that alone.
+
+#### Scenario: World without the move command
+
+- **WHEN** the person presses `M` on an agent and World lacks the move command
+- **THEN** the view says moving needs a newer World, and every other action keeps working

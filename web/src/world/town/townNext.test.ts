@@ -4,8 +4,8 @@ import {
   townKeyIgnored,
   townNeedsYouAgentKey,
   townNextLabel,
-  townNextStep,
 } from "./townNext";
+import { townNextStep } from "../../../../shared/townNext";
 
 const items = ["ask:1", "leaf:blocked", "leaf:done"];
 

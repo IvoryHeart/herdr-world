@@ -22,6 +22,10 @@ low. World can be a window of that app, as it is a page of the browser.
   `apartments`; colours, looks and harness names in `ls`; pace words in `usage`;
   links other computers can use in `open`. All are read-only and are World's own
   published facts.
+- **One World window and a Town to play in**: Town, Board, Desk and Spaces in one
+  window, live terminals docked at its right, buildings that open in place, an
+  action card, a Needs you drawer and keys. Every place is a piece that can stand
+  alone in a Herdr block. The view stays read-only towards agents.
 
 ## Impact
 

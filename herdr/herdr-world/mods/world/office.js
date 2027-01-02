@@ -1,7 +1,9 @@
 // World's Office: every host is a building, every room a carpet, every agent
-// someone at a desk. A desk opens as a live terminal beside the floor. It
-// only reads World, and keeps nothing except which desks are open, which is
-// part of this layout.
+// someone at a desk. A click selects a desk or room for the action card; a
+// second click opens a desk as a live terminal in the dock. It only reads
+// World, and keeps nothing except which desks are open, which is part of this
+// layout. The app draws without a GPU, so at most DESKS desks are drawn in
+// full, ROOM_DESKS to a room, those that need you first; the rest are "+N".
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clock } from "./clock.js";
@@ -12,25 +14,60 @@ import {
   openDesk,
   openRoom,
   opened,
-  seating,
+  seatingNow,
 } from "./desks.js";
 import { LS, harness, town } from "./facts.js";
 import {
+  Measured,
   S,
   across,
   art,
   at,
+  frameOf,
   framed,
   person,
   pixel,
   settingsLink,
 } from "./kit.js";
+import { Seats } from "./pieces/seats.js";
+import { agentRef, roomRef } from "./play/act.js";
+import { memory, select, selected } from "./play/memory.js";
+import { scrolled, streetOf } from "./play/scrolls.js";
+import { sameRef } from "./play/selection.js";
 
 const VISITOR = 84;
 const COUNTER = 250;
 const LOUNGE = 200;
 const CELL = 140;
+/** The most desks drawn in full on one screen, and in one room. */
+export const DESKS = 60;
+export const ROOM_DESKS = 12;
+/** The moods that need you, drawn before everyone else. */
+const NEEDING = new Set(["blocked", "ask"]);
 
+/**
+ * The desks each room draws, those that need you first, and how many more it
+ * has: no more than `perRoom` in a room and `most` in all.
+ */
+export function seated(rooms, most = DESKS, perRoom = ROOM_DESKS) {
+  let left = most;
+  return rooms.map((room) => {
+    const needing = room.agents.filter((one) => NEEDING.has(one.mood));
+    const rest = room.agents.filter((one) => !NEEDING.has(one.mood));
+    const shown = [...needing, ...rest].slice(
+      0,
+      Math.max(0, Math.min(perRoom, left)),
+    );
+    left -= shown.length;
+    return { room, shown, more: room.agents.length - shown.length };
+  });
+}
+
+/** One click selects, a second opens. */
+const twice = (event) => (event?.click_count ?? 1) >= 2;
+
+/** The street beside a building and its walls, left and right together. */
+const OUTSIDE = 36;
 /** Where reception's carpet begins, right of the counter. */
 const CARPET_LEFT = 232;
 /** The carpet's border and padding, and room for the "+N" of the rest. */
@@ -69,35 +106,195 @@ export const tip = (agent) =>
   [
     `${agent.name} · ${MOODS[agent.mood]?.word ?? (agent.asks ? "terminal with a question" : "terminal")}`,
     agent.doing,
-    "Click to open its terminal",
+    "Click selects it; click again to open its terminal",
   ]
     .filter(Boolean)
     .join("\n");
 
-export class Office {
-  width = 1200;
+/** Selects an agent; a second click opens its desk. */
+export function pickAgent(agent, event, cx) {
+  cx.stop_propagation();
+  if (twice(event)) openDesk(agent, cx);
+  else select(agentRef(agent));
+}
+
+/**
+ * A desk: its chair, its person, the table and the laptop on it. The agent
+ * piece draws it, alone or in the Office; `picked` frames it in gold and
+ * `open` lights its name while its terminal is in the dock.
+ */
+export function deskOf(agent, { picked = false, open = false } = {}) {
+  const mood = MOODS[agent.mood];
+  const away = agent.mood === "idle" || agent.mood === "unknown";
+  const middle = CELL / 2;
+  const cell = div()
+    .id(`desk-${agent.key}`)
+    .relative()
+    .flex_none()
+    .w(CELL)
+    .h(158)
+    .rounded(4)
+    .border(2)
+    .border_color(picked ? C.gold : "#00000000")
+    .cursor_pointer()
+    .hover((s) => s.bg("#ffffff18"))
+    .tooltip(tip(agent))
+    .on_click((event, cx) => pickAgent(agent, event, cx));
+  // While something slides, a desk is only its person and their state.
+  if (memory.moving)
+    return cell
+      .child(at(div(), middle - 14, 24).child(person(agent, "sit")))
+      .when(Boolean(mood.bubble), (el) =>
+        el.child(at(pixel(mood.bubble, 13, 14), middle + 14, 2)),
+      );
+  return (
+    cell
+      .child(at(pixel("chair", 16, 13), middle - 16, 32))
+      .child(
+        at(div(), middle - 14, 24)
+          .when(away, (el) => el.opacity(0.75))
+          .child(person(agent, "sit")),
+      )
+      .child(
+        at(svg(art("desk")), middle - 38, 54)
+          .w(76)
+          .h(68)
+          .text_color(shade(agent.colour, 0.08)),
+      )
+      .child(at(pixel("desk-line", 38, 34), middle - 38, 54))
+      .when(agent.mood === "working", (el) =>
+        el.child(
+          at(div(), middle - 22, 56)
+            .w(44)
+            .h(26)
+            .rounded(8)
+            .bg("#bfe6ff55"),
+        ),
+      )
+      .child(at(pixel("laptop", 16, 9), middle - 16, 60))
+      // The lid's logo, lit in World's colour for the harness.
+      .when(!away, (el) =>
+        el.child(
+          at(div(), middle - 2, 66)
+            .size(4)
+            .bg(harness(agent.harness).colour),
+        ),
+      )
+      .when(agent.mood === "done", (el) =>
+        el.child(at(pixel("papers", 13, 11), middle + 10, 80)),
+      )
+      .when(agent.mood === "idle", (el) =>
+        el.child(at(pixel("mug", 5, 6), middle + 20, 62)),
+      )
+      .when(Boolean(mood.bubble), (el) =>
+        el.child(at(pixel(mood.bubble, 13, 14), middle + 14, 2)),
+      )
+      .child(
+        v_flex()
+          .absolute()
+          .left(6)
+          .right(6)
+          .top(112)
+          .items_center()
+          .child(
+            div()
+              .max_w_full()
+              .px(7)
+              .py(2)
+              .rounded(3)
+              .truncate()
+              .bg(open ? C.gold : "#17120eee")
+              .border(1)
+              .border_color(agent.colour)
+              .text_size(12)
+              .text_color(open ? C.ink : C.cream)
+              .child(agent.name),
+          )
+          .when(Boolean(agent.doing), (el) =>
+            el.child(
+              div()
+                .max_w_full()
+                .pt(2)
+                .truncate()
+                .text_size(11)
+                .text_color("#ffffffcc")
+                .child(agent.doing),
+            ),
+          ),
+      )
+  );
+}
+
+export class Office extends Measured {
+  /** The selection draws a gold frame round its desk or room. */
+  follows = true;
+
+  /** `host`: only that building, as when it opens in place in the Town. */
+  /** `inside`: open in the Town, whose header already names the building. */
+  constructor({ host, inside } = {}) {
+    super();
+    this.host = host ?? null;
+    this.inside = inside === true;
+    this.seats = new Seats();
+  }
+
+  /** In its own call: a nested agent piece for each desk it draws. */
+  tick(cx) {
+    if (!town()) return;
+    this.seats.keep(
+      cx,
+      seated(this.hosts().flatMap((host) => host.rooms)).flatMap((seat) =>
+        seat.shown.map((agent) => agent.key),
+      ),
+    );
+  }
+
+  /**
+   * What the Office itself draws: its frame, buildings, rooms and reception,
+   * with each desk that has a piece of its own only by its key.
+   */
+  shape() {
+    const ownDesk = (agent) =>
+      this.seats.entity(agent.key) ? agent.key : agent;
+    return JSON.stringify([
+      frameOf([LS]),
+      town() &&
+        this.hosts().map((host) => ({
+          ...host,
+          rooms: host.rooms.map((room) => ({
+            ...room,
+            agents: room.agents.map(ownDesk),
+          })),
+        })),
+    ]);
+  }
 
   feeds() {
     return [LS];
   }
 
-  render() {
+  /** The buildings shown: one when it opens in place, else all. */
+  hosts() {
+    const all = town().hosts;
+    if (!this.host) return all;
+    return all.filter((one) => one.key === this.host);
+  }
+
+  /** Which desks are in the dock now, as this drawing shows them. */
+  looking() {
     const open = opened();
-    const seat = seating();
+    const seat = seatingNow();
     this.isOpen = (agent) => open.has(seat(agent));
-    const page = v_flex()
-      .size_full()
-      .bg("#4a7d3b")
-      .on_size_change((size, cx) => {
-        if (Math.abs(size.width - this.width) < 20) return;
-        this.width = size.width;
-        cx.notify();
-      });
+  }
+
+  render() {
+    this.looking();
+    const page = this.measured(v_flex()).size_full().bg("#4a7d3b");
     return framed(page, { needs: [LS], feeds: [LS] }, () =>
-      v_flex()
-        .id("street")
-        .size_full()
-        .overflow_y_scrollbar()
+      scrolled(
+        v_flex().id(streetOf(this.host)).size_full().overflow_y_scrollbar(),
+        streetOf(this.host),
+      )
         .p(14)
         .gap(18)
         .child(
@@ -107,11 +304,24 @@ export class Office {
             .justify_end()
             .child(settingsLink("hosts")),
         )
-        .children(town().hosts.map((host) => this.building(host))),
+        .children(this.buildings()),
     );
   }
 
-  building(host) {
+  /** Every building, its rooms seated within the screen's desks. */
+  buildings() {
+    const hosts = this.hosts();
+    const all = seated(hosts.flatMap((host) => host.rooms));
+    let k = 0;
+    return hosts.map((host) =>
+      this.building(
+        host,
+        host.rooms.map(() => all[k++]),
+      ),
+    );
+  }
+
+  building(host, seats) {
     const theme = host.theme;
     const people = host.rooms.reduce((sum, one) => sum + one.agents.length, 0);
     return v_flex()
@@ -123,34 +333,36 @@ export class Office {
       .shadow_md()
       .overflow_hidden()
       .bg(theme.floor)
-      .child(
-        h_flex()
-          .flex_none()
-          .h(34)
-          .px(14)
-          .gap(10)
-          .items_center()
-          // Dark enough for the words on it, whichever colour was chosen.
-          .bg(shade(theme.roof, -0.25))
-          .border_b(4)
-          .border_color(shade(theme.roof, -0.5))
-          .child(
-            div()
-              .text_size(15)
-              .font_semibold()
-              .text_color(C.cream)
-              .child(host.name),
-          )
-          .child(
-            div()
-              .text_size(12)
-              .text_color(C.text)
-              .child(
-                host.live
-                  ? `${people} ${people === 1 ? "agent" : "agents"} in ${host.rooms.length} ${host.rooms.length === 1 ? "room" : "rooms"}${host.away ? `; ${host.away} not reachable, as World last saw them` : ""}`
-                  : "not reachable; this is what World last saw",
-              ),
-          ),
+      .when(!this.inside, (el) =>
+        el.child(
+          h_flex()
+            .flex_none()
+            .h(34)
+            .px(14)
+            .gap(10)
+            .items_center()
+            // Dark enough for the words on it, whichever colour was chosen.
+            .bg(shade(theme.roof, -0.25))
+            .border_b(4)
+            .border_color(shade(theme.roof, -0.5))
+            .child(
+              div()
+                .text_size(15)
+                .font_semibold()
+                .text_color(C.cream)
+                .child(host.name),
+            )
+            .child(
+              div()
+                .text_size(12)
+                .text_color(C.text)
+                .child(
+                  host.live
+                    ? `${people} ${people === 1 ? "agent" : "agents"} in ${host.rooms.length} ${host.rooms.length === 1 ? "room" : "rooms"}${host.away ? `; ${host.away} not reachable, as World last saw them` : ""}`
+                    : "not reachable; this is what World last saw",
+                ),
+            ),
+        ),
       )
       .child(this.reception(host, theme))
       .child(
@@ -174,7 +386,7 @@ export class Office {
               .items_start()
               .p(14)
               .gap(14)
-              .children(host.rooms.map((room) => this.room(room, host.live))),
+              .children(seats.map((seat) => this.room(seat, host.live))),
           ),
       )
       .when(!host.live, (el) => el.opacity(0.6));
@@ -183,8 +395,9 @@ export class Office {
   /** The back wall, the counter and everyone who came to see you. */
   reception(host, theme) {
     // Who fits on the carpet; the rest are a number at its end.
-    const room = this.width - COUNTER - 80;
-    const carpet = carpetFor(this.width, host.queue.length);
+    const width = this.width - OUTSIDE;
+    const room = width - COUNTER - 80;
+    const carpet = carpetFor(width, host.queue.length);
     const shown = host.queue.slice(0, carpet.shown);
     const more = host.queue.length - shown.length;
     const lounge = room - Math.max(3, shown.length) * VISITOR > LOUNGE;
@@ -262,7 +475,7 @@ export class Office {
       .tooltip(
         `${tip(agent)}${since ? `\nWaiting ${span(clock.now() - since)}` : ""}`,
       )
-      .on_click((_event, cx) => openDesk(agent, cx))
+      .on_click((event, cx) => pickAgent(agent, event, cx))
       .child(
         div()
           .relative()
@@ -281,10 +494,20 @@ export class Office {
       );
   }
 
-  room(room, live = true) {
+  /** Whether the selection is this agent or room. */
+  chosen(ref) {
+    const now = selected();
+    return Boolean(now && ref && sameRef(now, ref));
+  }
+
+  room({ room, shown, more }, live = true) {
     const carpet = room.carpet ?? shade(room.colour, -0.38);
-    const columns = Math.min(Math.max(room.agents.length, 2), 12);
+    const columns = Math.min(
+      Math.max(shown.length + (more ? 1 : 0), 2),
+      ROOM_DESKS,
+    );
     const urgent = room.needs;
+    const picked = this.chosen(roomRef(room));
     return (
       v_flex()
         .flex_none()
@@ -314,11 +537,17 @@ export class Office {
                 .rounded(2)
                 .bg("#5a3d28")
                 .border(2)
-                .border_color("#2a1c12")
+                .border_color(picked ? C.gold : "#2a1c12")
                 .cursor_pointer()
                 .hover((s) => s.bg("#7a5536"))
-                .tooltip("Open this room's desks")
-                .on_click((_event, cx) => openRoom(room, cx))
+                .tooltip(
+                  "Click selects this room; click again to open its desks",
+                )
+                .on_click((event, cx) => {
+                  cx.stop_propagation();
+                  if (twice(event)) openRoom(room, cx);
+                  else select(roomRef(room));
+                })
                 .child(
                   div()
                     .truncate()
@@ -352,7 +581,25 @@ export class Office {
                 h_flex()
                   .w_full()
                   .flex_wrap()
-                  .children(room.agents.map((agent) => this.desk(agent))),
+                  .children(shown.map((agent) => this.desk(agent)))
+                  .when(more > 0, (el) =>
+                    el.child(
+                      v_flex()
+                        .id(`more-${room.key}`)
+                        .flex_none()
+                        .w(CELL / 2)
+                        .h(158)
+                        .items_center()
+                        .justify_center()
+                        .tooltip(
+                          `${more} more in this room. World's page shows every desk.`,
+                        )
+                        .text_size(15)
+                        .font_semibold()
+                        .text_color(C.cream)
+                        .child(`+${more}`),
+                    ),
+                  ),
               ),
             )
             .when(room.shells.length > 0, (el) =>
@@ -371,96 +618,17 @@ export class Office {
     );
   }
 
-  /** A desk: its chair, its person, the table and the laptop on it. */
+  /**
+   * A desk is a nested agent piece once the Office's own call made one, so
+   * news about one agent redraws that desk alone; until then it is drawn here.
+   */
   desk(agent) {
-    const mood = MOODS[agent.mood];
-    const away = agent.mood === "idle" || agent.mood === "unknown";
-    const middle = CELL / 2;
     return (
-      div()
-        .id(`desk-${agent.key}`)
-        .relative()
-        .flex_none()
-        .w(CELL)
-        .h(158)
-        .rounded(4)
-        .cursor_pointer()
-        .hover((s) => s.bg("#ffffff18"))
-        .tooltip(tip(agent))
-        .on_click((_event, cx) => openDesk(agent, cx))
-        .child(at(pixel("chair", 16, 13), middle - 16, 32))
-        .child(
-          at(div(), middle - 14, 24)
-            .when(away, (el) => el.opacity(0.75))
-            .child(person(agent, "sit")),
-        )
-        .child(
-          at(svg(art("desk")), middle - 38, 54)
-            .w(76)
-            .h(68)
-            .text_color(shade(agent.colour, 0.08)),
-        )
-        .child(at(pixel("desk-line", 38, 34), middle - 38, 54))
-        .when(agent.mood === "working", (el) =>
-          el.child(
-            at(div(), middle - 22, 56)
-              .w(44)
-              .h(26)
-              .rounded(8)
-              .bg("#bfe6ff55"),
-          ),
-        )
-        .child(at(pixel("laptop", 16, 9), middle - 16, 60))
-        // The lid's logo, lit in World's colour for the harness.
-        .when(!away, (el) =>
-          el.child(
-            at(div(), middle - 2, 66)
-              .size(4)
-              .bg(harness(agent.harness).colour),
-          ),
-        )
-        .when(agent.mood === "done", (el) =>
-          el.child(at(pixel("papers", 13, 11), middle + 10, 80)),
-        )
-        .when(agent.mood === "idle", (el) =>
-          el.child(at(pixel("mug", 5, 6), middle + 20, 62)),
-        )
-        .when(Boolean(mood.bubble), (el) =>
-          el.child(at(pixel(mood.bubble, 13, 14), middle + 14, 2)),
-        )
-        .child(
-          v_flex()
-            .absolute()
-            .left(6)
-            .right(6)
-            .top(112)
-            .items_center()
-            .child(
-              div()
-                .max_w_full()
-                .px(7)
-                .py(2)
-                .rounded(3)
-                .truncate()
-                .bg(this.isOpen(agent) ? C.gold : "#17120eee")
-                .border(1)
-                .border_color(agent.colour)
-                .text_size(12)
-                .text_color(this.isOpen(agent) ? C.ink : C.cream)
-                .child(agent.name),
-            )
-            .when(Boolean(agent.doing), (el) =>
-              el.child(
-                div()
-                  .max_w_full()
-                  .pt(2)
-                  .truncate()
-                  .text_size(11)
-                  .text_color("#ffffffcc")
-                  .child(agent.doing),
-              ),
-            ),
-        )
+      this.seats.entity(agent.key) ??
+      deskOf(agent, {
+        picked: this.chosen(agentRef(agent)),
+        open: this.isOpen(agent),
+      })
     );
   }
 
